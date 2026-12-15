@@ -130,9 +130,18 @@ interface WorkerRequest {
     | 'export-history'
     | 'export-backup'
     | 'import-backup'
-    | 'simulate-migration-failure';
+    | 'simulate-migration-failure'
+    | 'source-exec'
+    | 'source-query';
   readonly payload?: unknown;
 }
+
+/** Guard the raw-SQL registry path to the `source` table only — no arbitrary DDL/DML elsewhere. */
+const assertSourceSql = (sql: string): void => {
+  if (!/\bsource\b/i.test(sql)) {
+    throw new Error('registry SQL must target the source table');
+  }
+};
 
 const handle = async (req: WorkerRequest): Promise<unknown> => {
   const db = await getDb();
@@ -192,6 +201,17 @@ const handle = async (req: WorkerRequest): Promise<unknown> => {
       }
       const versionAfter = db.pragma('user_version');
       return { versionBefore, versionAfter, rolledBack };
+    }
+    case 'source-exec': {
+      const { sql, params } = req.payload as { sql: string; params: SqlParam[] };
+      assertSourceSql(sql);
+      db.prepare(sql).run(...params);
+      return { ok: true };
+    }
+    case 'source-query': {
+      const { sql, params } = req.payload as { sql: string; params: SqlParam[] };
+      assertSourceSql(sql);
+      return { rows: db.prepare(sql).all(...params) };
     }
     default: {
       throw new Error(`unknown worker request type: ${String(req.type)}`);

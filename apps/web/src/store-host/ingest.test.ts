@@ -1,0 +1,179 @@
+// Ingest glue unit tests: pure normalizer dispatch + idempotency + city search. A fake dbClient (no
+// worker, no OPFS) captures inserted signals so the wiring is a fast Node unit test — the real
+// opfs-sahpool insert path is covered by the store suite (02-02) and the inspector (02-05).
+
+import { fixedClock, type Signal, seededRng } from '@widgethub/core';
+import { describe, expect, it, vi } from 'vitest';
+import { seedDefaultSources } from './default-sources.js';
+import { geocodeCity, type IngestDbClient, ingestPayload } from './ingest.js';
+import type { Registry } from './registry.js';
+import type { SourceRow } from './scheduler.js';
+
+// A representative Open-Meteo forecast body (the shape the connector sniffs: current + hourly, with
+// a declared utc_offset so timestamps are deterministic). Inlined — the host passes the transport
+// body as a string and ingestPayload JSON-parses it for the open-meteo connector.
+const openMeteoOk = (): string =>
+  JSON.stringify({
+    latitude: 51.5,
+    longitude: -0.12,
+    utc_offset_seconds: 0,
+    timezone: 'GMT',
+    current_units: { time: 'iso8601', temperature_2m: '°C', weather_code: 'wmo code' },
+    current: { time: '2025-12-15T11:00', temperature_2m: 4.3, weather_code: 3 },
+    hourly_units: { time: 'iso8601', temperature_2m: '°C' },
+    hourly: {
+      time: ['2025-12-15T10:00', '2025-12-15T11:00', '2025-12-15T12:00'],
+      temperature_2m: [3.1, 4.3, 5.0],
+    },
+  });
+
+const makeSource = (over: Partial<SourceRow> = {}): SourceRow => ({
+  id: 'src-weather',
+  connector: 'open-meteo',
+  endpoint: 'https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12',
+  cadenceSeconds: 1800,
+  conditionalRequests: false,
+  status: 'active',
+  etag: null,
+  lastModified: null,
+  lastPolledAtMs: null,
+  userSupplied: false,
+  ...over,
+});
+
+interface FakeDb extends IngestDbClient {
+  readonly inserted: Signal[][];
+}
+
+const makeDb = (): FakeDb => {
+  const inserted: Signal[][] = [];
+  return {
+    inserted,
+    async insert(signals) {
+      // Emulate the store's idempotent partial unique index on (source_id, stream_key, upstream_id):
+      // a signal whose upstream_id was already inserted does not count again.
+      const keyOf = (s: Signal): string =>
+        `${s.sourceId}|${s.streamKey}|${s.provenance.upstreamId ?? ''}`;
+      const seen = new Set(inserted.flat().map(keyOf));
+      let count = 0;
+      for (const s of signals) {
+        const key = keyOf(s);
+        if (s.provenance.upstreamId !== undefined && seen.has(key)) continue;
+        seen.add(key);
+        count += 1;
+      }
+      inserted.push([...signals]);
+      return { inserted: count };
+    },
+  };
+};
+
+describe('ingest ingestPayload (connectors → store, SIG-02)', () => {
+  it('ingesting an Open-Meteo ok payload produces signals and calls insert', async () => {
+    const db = makeDb();
+    const result = await ingestPayload(db, makeSource(), openMeteoOk(), {
+      clock: fixedClock(1_765_800_000_000),
+      rng: seededRng(1),
+    });
+    expect(result.inserted).toBeGreaterThan(0);
+    expect(db.inserted).toHaveLength(1);
+    expect(db.inserted[0]?.every((s) => s.sourceId === 'src-weather')).toBe(true);
+  });
+
+  it('re-ingesting the same payload is idempotent (same upstream ids, zero new rows)', async () => {
+    const db = makeDb();
+    const deps = { clock: fixedClock(1_765_800_000_000), rng: seededRng(1) };
+    const first = await ingestPayload(db, makeSource(), openMeteoOk(), deps);
+    const second = await ingestPayload(db, makeSource(), openMeteoOk(), deps);
+    expect(first.inserted).toBeGreaterThan(0);
+    // The second ingest of the identical payload inserts zero new rows (upstream_id collision).
+    expect(second.inserted).toBe(0);
+  });
+
+  it('routes each source.connector to the correct normalizer', async () => {
+    const db = makeDb();
+    // An unknown connector yields no signals (no normalizer registered) — no throw.
+    const unknown = await ingestPayload(db, makeSource({ connector: 'nope' }), '{}', {
+      clock: fixedClock(1_765_800_000_000),
+      rng: seededRng(1),
+    });
+    expect(unknown.inserted).toBe(0);
+
+    // The rss connector routes to the RSS normalizer: a minimal RSS body yields at least one signal.
+    const rssBody =
+      '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><item><title>a</title><guid>g1</guid></item></channel></rss>';
+    const rss = await ingestPayload(
+      db,
+      makeSource({ id: 'src-rss', connector: 'rss', conditionalRequests: true }),
+      rssBody,
+      { clock: fixedClock(1_765_800_000_000), rng: seededRng(2) },
+    );
+    expect(rss.inserted).toBeGreaterThan(0);
+  });
+
+  it('geocodeCity parses a mocked Open-Meteo geocoding response into candidates (D-07)', async () => {
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                name: 'London',
+                latitude: 51.5074,
+                longitude: -0.1278,
+                country: 'United Kingdom',
+                admin1: 'England',
+              },
+              { name: 'London', latitude: 42.9834, longitude: -81.233, country: 'Canada' },
+            ],
+          }),
+          { status: 200 },
+        ),
+    ) as unknown as typeof fetch;
+    const candidates = await geocodeCity('London', { fetchFn });
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0]?.name).toBe('London');
+    expect(candidates[0]?.latitude).toBeCloseTo(51.5074);
+    expect(candidates[1]?.country).toBe('Canada');
+  });
+
+  it('geocodeCity returns [] on a blocked/thrown fetch (honest, no proxy)', async () => {
+    const fetchFn = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    expect(await geocodeCity('London', { fetchFn })).toEqual([]);
+  });
+});
+
+describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
+  it('seeds the curated set once; a second call adds nothing', async () => {
+    const added: { connector: string; endpoint: string; id: string }[] = [];
+    let idCounter = 0;
+    const registry: Registry = {
+      async addSource(spec) {
+        idCounter += 1;
+        const id = `seed-${idCounter}`;
+        added.push({ connector: spec.connector, endpoint: spec.endpoint, id });
+        return { ok: true, id };
+      },
+      async removeSource() {},
+      async pauseSource() {},
+      async resumeSource() {},
+      async listSources() {
+        return added.map((a) =>
+          makeSource({ id: a.id, connector: a.connector, endpoint: a.endpoint }),
+        );
+      },
+      async setSourceStatus() {},
+      async recordPoll() {},
+    };
+
+    const firstSeed = await seedDefaultSources(registry);
+    expect(firstSeed.length).toBeGreaterThan(0);
+    const countAfterFirst = added.length;
+
+    const secondSeed = await seedDefaultSources(registry);
+    expect(secondSeed).toEqual([]);
+    expect(added.length).toBe(countAfterFirst);
+  });
+});

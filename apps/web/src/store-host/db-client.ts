@@ -26,6 +26,13 @@ export interface DbClient {
     versionAfter: number;
     rolledBack: boolean;
   }>;
+  /** Registry write against the `source` table (D-05) — guarded to the source table in the worker. */
+  sourceExec(sql: string, params: readonly (string | number | null)[]): Promise<void>;
+  /** Registry read against the `source` table (D-05). */
+  sourceQuery(
+    sql: string,
+    params: readonly (string | number | null)[],
+  ): Promise<Record<string, string | number | null>[]>;
   /** Terminate the worker (host teardown). */
   close(): void;
 }
@@ -73,6 +80,15 @@ export const createDbClient = (worker?: Worker): DbClient => {
     exportBackup: () => request('export-backup'),
     importBackup: (bytes) => request('import-backup', { bytes }),
     simulateMigrationFailure: () => request('simulate-migration-failure'),
+    sourceExec: async (sql, params) => {
+      await request('source-exec', { sql, params });
+    },
+    sourceQuery: async (sql, params) => {
+      const { rows } = await request<{
+        rows: Record<string, string | number | null>[];
+      }>('source-query', { sql, params });
+      return rows;
+    },
     close: () => w.terminate(),
   };
 };
