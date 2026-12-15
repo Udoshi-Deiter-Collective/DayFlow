@@ -12,6 +12,7 @@
 import type { Signal } from '@widgethub/core';
 import type { Db } from '../db.js';
 import { rowToParams, SIGNAL_COLUMNS, signalToRow } from '../serialize.js';
+import { expiresAtFor } from './retention.js';
 
 const PLACEHOLDERS = SIGNAL_COLUMNS.map(() => '?').join(', ');
 const COLUMN_LIST = SIGNAL_COLUMNS.join(', ');
@@ -21,14 +22,16 @@ const INSERT_SQL = `INSERT INTO signal (${COLUMN_LIST}) VALUES (${PLACEHOLDERS})
 
 /**
  * Insert signals idempotently, returning the number of rows actually written (conflicts count 0).
- * Each signal is serialized through `signalToRow`; `expires_at` stamping (SIG-05) is layered on in a
- * later step so this stays the single INSERT path.
+ * Each signal is serialized through `signalToRow`, then `expires_at` is stamped from the signal's
+ * `ttlSeconds` or its retention class (SIG-05) so GC is a later index scan rather than a per-row
+ * classify. The stamp is applied on the already-serialized row, keeping this the single INSERT path.
  */
 export const insertSignals = (db: Db, signals: readonly Signal[]): number => {
   const stmt = db.prepare(INSERT_SQL);
   let inserted = 0;
   for (const signal of signals) {
-    const { changes } = stmt.run(...rowToParams(signalToRow(signal)));
+    const row = { ...signalToRow(signal), expires_at: expiresAtFor(signal) };
+    const { changes } = stmt.run(...rowToParams(row));
     inserted += changes;
   }
   return inserted;

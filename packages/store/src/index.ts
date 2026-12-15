@@ -23,6 +23,15 @@ export { exportSignalHistory, type SignalHistoryExport } from './repo/export.js'
 export { insertSignals } from './repo/insert.js';
 export { signalsByObservedWindow, signalsSinceIngested } from './repo/query.js';
 export { rebuildDerived, rebuildDigest } from './repo/rebuild.js';
+export {
+  classFor,
+  expiresAtFor,
+  RETENTION_DAYS,
+  type RetentionResult,
+  type RollupResult,
+  rollupHighCadence,
+  runRetention,
+} from './repo/retention.js';
 export { DERIVED_SQL, V1_SQL } from './schema/v1.js';
 export {
   rowToParams,
