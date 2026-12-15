@@ -1,0 +1,23 @@
+{
+  "name": "@widgethub/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview --port 4173 --strictPort"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@widgethub/tokens": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "8.4.3",
+    "@vitejs/plugin-react": "6.3.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}

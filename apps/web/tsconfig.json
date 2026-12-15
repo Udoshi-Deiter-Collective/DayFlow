@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "rootDir": "src",
+    "outDir": "../../.tsbuild/web",
+    "noEmit": false
+  },
+  "references": [{ "path": "../../packages/tokens/tsconfig.json" }],
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

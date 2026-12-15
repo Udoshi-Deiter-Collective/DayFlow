@@ -73,7 +73,9 @@ const boundaryRules = (root = '') => [
     comment:
       'ADR-0006 / ADR-0009: the nine forms are rendered by @widgethub/forms. A charting library is ' +
       'roughly 10x the bundle for capability we have explicitly banned, and makes the native ' +
-      'widget renderer impossible.',
+      'widget renderer impossible. DENYLIST SYNC: the bundle-level complement is ' +
+      'scripts/check-bundle-composition.mjs (CHARTING_LIBRARIES) - keep the two denylists ' +
+      'string-identical; change one, change the other.',
     from: { path: `^${root}(packages|apps)/` },
     to: {
       path: 'node_modules/(recharts|d3|d3-[a-z-]+|vega|vega-lite|echarts|chart\\.js|victory|victory-[a-z-]+|@nivo/[a-z-]+|plotly\\.js|highcharts|apexcharts)/',

@@ -1,0 +1,51 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Two projects: `visual` (toHaveScreenshot regression) and `a11y` (axe). The project NAMES are a
+// plan-01 contract — root package.json declares `test:forms` → --project=visual and `test:a11y` →
+// --project=a11y. Determinism settings are load-bearing: a flaky visual gate gets disabled, and a
+// disabled gate is worse than none. `retries: 0` is deliberate — a retry converts a real
+// regression into an intermittent one. `timezoneId: 'UTC'` + fixed locale remove rendering drift.
+export default defineConfig({
+  testDir: './apps/web/e2e',
+  fullyParallel: true,
+  forbidOnly: !!process.env['CI'],
+  retries: 0,
+  reporter: [['list'], ['html', { open: 'never' }]],
+  snapshotPathTemplate: '{testDir}/__screenshots__/{projectName}/{arg}{ext}',
+  expect: {
+    toHaveScreenshot: {
+      maxDiffPixelRatio: 0.001,
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+    },
+  },
+  webServer: {
+    command: 'pnpm --filter @widgethub/web preview',
+    url: 'http://127.0.0.1:4173',
+    reuseExistingServer: !process.env['CI'],
+    timeout: 120_000,
+  },
+  use: {
+    baseURL: 'http://127.0.0.1:4173',
+    timezoneId: 'UTC',
+    locale: 'en-US',
+    colorScheme: 'light',
+  },
+  projects: [
+    {
+      name: 'visual',
+      testMatch: /visual\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+        deviceScaleFactor: 1,
+      },
+    },
+    {
+      name: 'a11y',
+      testMatch: /a11y\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+});

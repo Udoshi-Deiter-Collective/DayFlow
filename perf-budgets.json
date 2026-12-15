@@ -1,0 +1,170 @@
+{
+  "$comment": "Normative source: docs/PERFORMANCE.md. Every row here must be either enforced today or carry the phase that activates it. scripts/check-perf-budgets.mjs fails if a row has neither. A budget may be deferred; it may never be deleted.",
+  "budgets": [
+    {
+      "id": "web-main-bundle-gzip",
+      "metric": "Web main bundle (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 184320,
+      "ceiling_human": "180 KB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
+      "id": "web-per-widget-incremental-gzip",
+      "metric": "Per-widget incremental bundle",
+      "reference_hardware": "R1",
+      "ceiling_bytes": 12288,
+      "ceiling_human": "12 KB",
+      "enforcement": "deferred",
+      "activates_in_phase": 8,
+      "defer_reason": "No widgets exist until Phase 8 (WDG-01). Measurable the moment the first widget bundle splits out."
+    },
+    {
+      "id": "cold-start-interactive-r1",
+      "metric": "Cold start → interactive board (cached)",
+      "reference_hardware": "R1",
+      "ceiling_ms": 1100,
+      "ceiling_human": "1.1 s",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "Milestone M2 owns the Glance/board shell; a GitHub-hosted runner is not R1, so a cold-start trace activates on a self-hosted R1 runner once a real board renders."
+    },
+    {
+      "id": "warm-start-board-r1",
+      "metric": "Warm start → board",
+      "reference_hardware": "R1",
+      "ceiling_ms": 400,
+      "ceiling_human": "0.4 s",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "Requires a warm board to re-open; needs the Phase-2 store and a real board shell on an R1 runner."
+    },
+    {
+      "id": "glance-hotkey-first-paint-r1",
+      "metric": "Glance hotkey → first paint",
+      "reference_hardware": "R1",
+      "ceiling_ms": 180,
+      "ceiling_human": "180 ms",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "The Glance hotkey surface is an M2 deliverable; measurable on R1 once the desktop shell exists."
+    },
+    {
+      "id": "engine-tick-60-widgets-r1",
+      "metric": "Full engine tick, 60 widgets",
+      "reference_hardware": "R1",
+      "ceiling_ms": 6,
+      "ceiling_human": "6 ms",
+      "enforcement": "deferred",
+      "activates_in_phase": 4,
+      "defer_reason": "The engine lands in Phase 4 (ENG-09). A GitHub-hosted runner is not R1; activating this requires a self-hosted R1 runner."
+    },
+    {
+      "id": "reflow-animation-r1",
+      "metric": "Reflow animation",
+      "reference_hardware": "R1",
+      "ceiling_human": "60 fps, ≤ 1 dropped frame",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "Reflow is produced by the Phase-5 layout solver + scheduler; a dropped-frame assertion needs a rendered, moving board on R1."
+    },
+    {
+      "id": "chronoscope-scrub-frame-r1",
+      "metric": "Chronoscope scrub frame, 60 widgets",
+      "reference_hardware": "R1",
+      "ceiling_ms": 8,
+      "ceiling_human": "8 ms",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "Chronoscope is an M2 deliverable; the scrub-frame budget activates on R1 when the time-scrub surface exists."
+    },
+    {
+      "id": "idle-cpu-r1",
+      "metric": "Idle CPU (board open, 60 widgets)",
+      "reference_hardware": "R1",
+      "ceiling_percent": 0.4,
+      "ceiling_human": "0.4%",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "Idle CPU is dominated by the Phase-5 single-scheduler/visibility policy; measurable on R1 once a 60-widget board ticks under that scheduler."
+    },
+    {
+      "id": "steady-state-rss-r1",
+      "metric": "Steady-state RSS",
+      "reference_hardware": "R1",
+      "ceiling_bytes": 167772160,
+      "ceiling_human": "160 MB",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "Needs a long-running 60-widget board; the steady state only exists once the engine + scheduler drive a populated board on R1."
+    },
+    {
+      "id": "battery-8h-ambient-r1",
+      "metric": "Battery, 8 h ambient open",
+      "reference_hardware": "R1",
+      "ceiling_human": "4%/h",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "A battery-drain proxy requires a long-running ambient board; activates with the Phase-5 scheduler on R1 reference hardware."
+    },
+    {
+      "id": "desktop-installer-size",
+      "metric": "Desktop installer",
+      "reference_hardware": "R1",
+      "ceiling_bytes": 25165824,
+      "ceiling_human": "24 MB",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "The Tauri desktop installer is an M2 deliverable (ADR-0002); its size is measurable once a desktop build exists."
+    },
+    {
+      "id": "ci-cold-start-trace-r1-r4",
+      "metric": "CI suite: cold start trace",
+      "reference_hardware": "R1,R4",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "Part of the per-release-candidate CI suite on R1 and R4; needs a real board shell on self-hosted reference hardware."
+    },
+    {
+      "id": "ci-warm-start-trace-r1-r4",
+      "metric": "CI suite: warm start trace",
+      "reference_hardware": "R1,R4",
+      "enforcement": "deferred",
+      "activates_in_phase": 2,
+      "defer_reason": "Per-release-candidate CI suite on R1 and R4; needs the Phase-2 store and a board shell."
+    },
+    {
+      "id": "ci-tick-benchmark-r1-r4",
+      "metric": "CI suite: 60-widget tick benchmark",
+      "reference_hardware": "R1,R4",
+      "enforcement": "deferred",
+      "activates_in_phase": 4,
+      "defer_reason": "The engine tick benchmark activates with the Phase-4 engine on self-hosted R1/R4 runners."
+    },
+    {
+      "id": "ci-idle-cpu-sample-r1-r4",
+      "metric": "CI suite: 10-minute idle CPU sample",
+      "reference_hardware": "R1,R4",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "A 10-minute idle sample needs the Phase-5 scheduler driving a populated board on reference hardware."
+    },
+    {
+      "id": "ci-battery-proxy-r1-r4",
+      "metric": "CI suite: 1-hour ambient battery proxy",
+      "reference_hardware": "R1,R4",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "A 1-hour ambient battery proxy needs a long-running board under the Phase-5 scheduler."
+    },
+    {
+      "id": "ci-reflow-soak-r1-r4",
+      "metric": "CI suite: 500-tick reflow soak",
+      "reference_hardware": "R1,R4",
+      "enforcement": "deferred",
+      "activates_in_phase": 5,
+      "defer_reason": "The 500-tick reflow soak checks dropped frames and memory growth; it needs the Phase-5 layout solver and scheduler."
+    }
+  ]
+}
