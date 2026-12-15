@@ -1,0 +1,178 @@
+# Roadmap: WidgetHub
+
+## Overview
+
+This milestone (GSD v1 = PRD **M0 + M1**, web alpha) builds the substrate, then the engine, then the surface, then the proof. It starts with build gates that enforce the project's own invariants before any feature code exists — `core` with zero runtime deps, the palette validator, the full CI suite. On that it lays the signal substrate (append-only, rebuildable, idempotent) and the first four keyless connectors, so every later phase is testable against real provider data rather than fixtures. Two independent branches then grow from that base: the nine-form visual grammar (depends only on tokens) and the deterministic salience engine (depends only on signals). They converge in the board UI — the first phase where a user can see, understand, and overrule a deviation-ranked board. Instrumentation lands next, deliberately not last: the hero-verdict loop, the replay corpus, and the alert pipeline all answer the same question — "did we earn this moment of the user's attention?" The final two phases widen the data surface (self-custody, crypto, manual platform exports) and then put twenty widgets behind a 120-second onboarding, which is the point at which 150 alpha users can be on an instrumented board and the thesis can be validated or killed.
+
+**Milestone exit = PRD M0 exit + M1 exit:** a board rendering nine forms from live keyless connectors with the palette validator and perf harness green in CI (M0), then 150 alpha users, time-to-orient benchmark running, hero precision instrumented and reporting, onboarding completion ≥ 70% (M1). Kill criterion: hero precision < 0.55 after remediation (PRD §2.4).
+
+**Calendar note (not effort-gated):** the replay-corpus consent collection and Gmail CASA assessment start on the *calendar* at the beginning of this milestone regardless of which phase owns their deliverable. Phase 2 is the earliest point consented signal histories can be captured; Phase 6 owns the runner and the compensated-collection program. Do not let the phase number delay the consent clock.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Foundation & Build Gates** - The monorepo enforces its own invariants before any feature code exists
+- [ ] **Phase 2: Signals, Store & Keyless Data** - Real provider data lands as immutable signals that everything derived rebuilds from
+- [ ] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly
+- [ ] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines
+- [ ] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board
+- [ ] **Phase 6: Interruption & Measurement** - The product earns every interruption and measures whether the board was right
+- [ ] **Phase 7: Money & Import Connectors** - The user watches their own money and brings their own platform exports, device-direct
+- [ ] **Phase 8: Widget Catalog & First Run** - Twenty widgets across life areas, reachable in 120 seconds, none of which advise or flatter
+
+## Phase Details
+
+### Phase 1: Foundation & Build Gates
+**Goal**: The repository refuses violations of its own architecture before a single widget exists — boundaries, palette, and the full check suite are gates, not guidelines
+**Depends on**: Nothing (first phase)
+**Requirements**: FOUND-01, FOUND-02, FOUND-03
+**Success Criteria** (what must be TRUE):
+  1. A PR that adds a runtime dependency to `core`, or references DOM/network/filesystem from it, fails CI with a named boundary violation
+  2. A PR introducing a raw color value, a non-token reference, or a contrast-failing pair fails the build via the palette validator — on all four theme surfaces independently
+  3. Every PR runs lint, typecheck, production bundle build, unit, visual-regression, a11y, and performance suites, and a performance-budget breach on reference hardware fails the build rather than warning
+**Plans**: TBD (est. 3)
+**Parallelizable**: Lumen token definitions and the package-boundary/CI harness are independent and can be planned as concurrent plans
+
+### Phase 2: Signals, Store & Keyless Data
+**Goal**: Signals become the sole source of truth — append-only, idempotent, time-honest, durable — and four keyless providers are already filling it with real data
+**Depends on**: Phase 1
+**Requirements**: SIG-01, SIG-02, SIG-03, SIG-04, SIG-05, CONN-01, CONN-02
+**Success Criteria** (what must be TRUE):
+  1. Open-Meteo, ICS calendar, RSS/Atom, and solar/lunar connectors fetch device-direct with conditional requests and backoff, and their output is visible as signals in the store
+  2. Deleting and rebuilding `metric_sample` and `baseline` from `signal` alone produces byte-identical tables
+  3. Re-fetching the same provider window twice adds zero new signal rows (idempotent on `upstream_id` or content hash)
+  4. A transaction ingested 48 hours late lands on its true observed date, is picked up by baselines there, and does not register as a new anomaly
+  5. Each connector passes the certification checklist including the full failure matrix (401/403/429/5xx/malformed/empty/clock-skew), and a forced migration failure rolls back cleanly from the pre-migration backup
+**Plans**: TBD (est. 5)
+
+### Phase 3: The Nine Forms
+**Goal**: Every quantitative claim the product makes renders through a closed visual grammar that cannot be bypassed, cannot show a pie chart, cannot hide staleness, and always has a table twin
+**Depends on**: Phase 1 (tokens + palette validator; independent of Phase 2)
+**Requirements**: FORM-01, FORM-02, FORM-03, FORM-04, FORM-05, FORM-06, FORM-07, A11Y-01
+**Success Criteria** (what must be TRUE):
+  1. All nine forms render per their mark specs at every size tier in all four themes, and the visual-regression matrix (tiers × themes × CVD simulations × reduced-motion) is green
+  2. A pie, donut, or dual-axis form cannot be expressed — it is absent from the form union and fails typecheck; a quantitative widget that declares no comparator fails the linter
+  3. Shrinking any form below its legibility floor steps it down its declared degradation ladder, terminating at the 2×1 stat tile, instead of rendering illegibly
+  4. Data older than 2× its expected cadence renders with an age chip and reduced opacity, and forecast marks are visually distinct from measurements at a glance
+  5. Every form exposes a keyboard-reachable table-view twin, the user can switch between two light and two dark themes, and axe reports zero serious/critical issues across the form gallery
+**Plans**: TBD (est. 5)
+**UI hint**: yes
+
+### Phase 4: Salience Engine
+**Goal**: A pure, deterministic engine turns signal history into a stable, explainable, one-hero board ordered by deviation from the user's own baselines — and proves it by replay
+**Depends on**: Phase 2
+**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10, QUAL-03
+**Success Criteria** (what must be TRUE):
+  1. Scoring any fixture board yields a seven-term decomposition that sums exactly to the score, with baselines computed as rolling median + MAD per cycle segment and comparators from fewer than 7 in-segment observations labeled provisional
+  2. Replaying an identical signal history and profile twice produces a byte-identical layout, and the engine source contains no ambient `Date.now()` or `Math.random()` — clock and entropy are injected, enforced by lint
+  3. Under a synthetic churn storm the damping holds: hysteresis δ=0.06, 2-tick dwell, ≤ 3 moves/board/hour, ≤ 1 hero change/15 min with T0 exempt — and no reflow commits while the pointer is within the board, focus is within, scroll is under 400 ms old, or the tab has been foregrounded under 1.5 s
+  4. Every board state in the corpus has exactly one hero; pins, mutes, and snoozes override the engine unconditionally; and affinity never suppresses a > 2.5σ anomaly or a T1+ alert
+  5. A full tick (score + damp + solve + commit) completes in a worker under 16 ms p95 for 60 widgets on reference hardware, day-0 cold start renders a populated template board from keyless data, and branch coverage on `salience`/`layout`/`baseline`/`rules` is ≥ 95% with the cross-platform golden-layout test green
+**Plans**: TBD (est. 5)
+
+### Phase 5: Board UI & Control Surface
+**Goal**: The deviation-ranked board becomes a surface a person can read in eleven seconds, interrogate, and overrule — with nothing ever moving behind their back or disappearing without a trace
+**Depends on**: Phase 3, Phase 4
+**Requirements**: BOARD-01, BOARD-02, BOARD-03, BOARD-04, BOARD-05, BOARD-06, BOARD-07, BOARD-08, BOARD-09, A11Y-02
+**Success Criteria** (what must be TRUE):
+  1. Widgets pack onto a responsive grid across five size tiers in salience order at every breakpoint, and DOM plus accessibility-tree order equals salience order regardless of visual position
+  2. Opening "Why is this here?" on any widget names its top contributing terms in plain language sourced from the real engine decomposition; holding `?` shows the board-wide overlay (rank, score, dominant term per widget) and `W` latches it
+  3. The user can pin, mute, snooze, and shelve any widget, and every such action plus every layout change is undoable via a 30-second toast and layout history
+  4. Quiet widgets collapse into a visible calm shelf with a count — nothing is ever silently removed — and every action in the product is reachable from the `⌘K` palette, with CI failing on any orphaned action
+  5. All motion respects `prefers-reduced-motion`, "Keep my layout still" extends dwell to 10 ticks, the first reflow a user ever sees is narrated in place with `[Why?]` and `[Keep it still]`, and the whole board is 100% keyboard operable at 200% text zoom with no loss of content or function
+**Plans**: TBD (est. 5)
+**UI hint**: yes
+
+### Phase 6: Interruption & Measurement
+**Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption and every hero placement reports back whether it was worth it
+**Depends on**: Phase 4, Phase 5
+**Requirements**: ALERT-01, ALERT-02, ALERT-03, ALERT-04, ALERT-05, A11Y-03, QUAL-01, QUAL-02, QUAL-04
+**Success Criteria** (what must be TRUE):
+  1. Four tiers deliver under token-bucket budgets enforced in code with T0 capped at 2/month; budget overflow demotes to T1 and writes a log record — never a silent drop — and the T0 qualifying set is a frozen code constant whose extension requires a documented decision
+  2. T1 alerts arriving inside a 20-minute window bundle into a single delivery, quiet hours suppress everything below T0, and no alert above T2 can fire from a provisional baseline or a confidence below 0.8
+  3. Every delivered alert carries a worth-it control whose responses compute alert precision, and hero-verdict feedback (👍/👎, at most once per day) computes and reports hero precision against the 0.70 target
+  4. Screen-reader announcements are tiered and rate-limited — reflow is silent, only T0/T1 alerts and hero changes announce
+  5. The replay-corpus program is operational end to end — consent flow, compensated collection, and a replay runner that fails an engine change on a hero-precision regression greater than 3 points — and telemetry is opt-in, off by default, aggregate-only, with the literal last payload inspectable in settings
+**Plans**: TBD (est. 5)
+
+### Phase 7: Money & Import Connectors
+**Goal**: The user can watch their own money and import their own platform history without a credential, a key, or a byte of personal data leaving the device
+**Depends on**: Phase 2
+**Requirements**: CONN-03, CONN-04, CONN-05, CONN-06, CONN-07, CONN-08
+**Success Criteria** (what must be TRUE):
+  1. The user can add a BTC, ETH, or SOL watch address and see balances and activity arrive as signals from keyless public chain APIs, with private keys and seed phrases refused at the input layer
+  2. Crypto spot prices arrive from keyless public feeds, and every source carries a recorded licence class in `DATA_SOURCES.md` with a release gate failing on a non-commercial licence behind a shipped first-party connector
+  3. The user can connect Gemini with a self-supplied read-only key held in the device keystore — never in the signals DB, `localStorage`, or any sync payload — and certification rejects any keyed device-direct connector that ships a WidgetHub-owned key
+  4. Broker and exchange-sourced price fields carry a non-null `ttlSeconds` honoring provider storage terms, and expiry renders the Phase 3 staleness treatment rather than showing stale numbers as current
+  5. The user can import a TikTok export or Google Takeout archive through one manual-import connector with per-platform normalizers, producing `fetchedVia: 'manual'` signals, and a weeks-deep backfill raises zero phantom "new since last looked" alerts
+**Plans**: TBD (est. 4)
+
+**Scope guard** (carried from research, do not relax under deadline pressure): Coinbase, Kraken, Binance.US, and Robinhood-crypto are CORS-blocked from a browser and are **M2/M3 Tauri/RN connectors**, not web-alpha work. Do not "fix" the CORS wall with a relay proxy — it converts a zero-custody design into credential handling and pulls GLBA Safeguards forward a milestone for no capability gain. SnapTrade and Plaid Investments are likewise out of this milestone (confidential OAuth client, relay required).
+
+### Phase 8: Widget Catalog & First Run
+**Goal**: Twenty widgets exist across the life areas, none of them can advise or flatter, and a new user reaches a populated personal board built from them in under two minutes
+**Depends on**: Phase 3, Phase 5, Phase 6, Phase 7
+**Requirements**: WDG-01, WDG-02, WDG-03, WDG-04, A11Y-04, ONB-01, ONB-02, ONB-03
+**Success Criteria** (what must be TRUE):
+  1. Twenty first-party widgets ship across at least five life areas, each passing its manifest gates — comparator, a11y summary, table columns, scopes, privacy
+  2. Self-custody and crypto widgets (balance vs 90-day sparkband, holdings allocation flow, unusual-volatility baseline band) are descriptive with comparators, and the finance linter denylist rejects directive verbs, projections, and prescriptive band labels; health-area copy is descriptive, never interpretive
+  3. A widget declaring a follower, subscriber, or like count as a primary metric is rejected at manifest review by a denylist rule, not a style note
+  4. A new user reaches a populated, personalized board in ≤ 120 seconds from life-area selection with no account required, never seeing a blank board, and sets the alert contract from three plain-language presets before any alert can fire
+  5. Simple mode exposes no grid editing and no thresholds while every L2 outcome remains reachable at L0 by other means, default copy reads at a 9th-grade level (7th for alerts), and every number on the board states its unit, period, and comparator
+**Plans**: TBD (est. 5)
+**UI hint**: yes
+
+## Requirement Coverage
+
+All 62 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
+
+| Category | Count | Phase(s) |
+|----------|-------|----------|
+| FOUND (3) | 3 | Phase 1 |
+| SIG (5) | 5 | Phase 2 |
+| CONN (8) | 2 / 6 | Phase 2 (CONN-01, 02) · Phase 7 (CONN-03..08) |
+| FORM (7) | 7 | Phase 3 |
+| ENG (10) | 10 | Phase 4 |
+| BOARD (9) | 9 | Phase 5 |
+| ALERT (5) | 5 | Phase 6 |
+| QUAL (4) | 1 / 3 | Phase 4 (QUAL-03) · Phase 6 (QUAL-01, 02, 04) |
+| A11Y (4) | 1 each | Phase 3 (A11Y-01) · Phase 5 (A11Y-02) · Phase 6 (A11Y-03) · Phase 8 (A11Y-04) |
+| WDG (4) | 4 | Phase 8 |
+| ONB (3) | 3 | Phase 8 |
+| **Total** | **62** | **8 phases** |
+
+Accessibility is deliberately distributed rather than deferred to a terminal phase — WCAG 2.2 AA is a from-the-start constraint (PRD WH-120..124), so each a11y requirement is assigned to the earliest phase in which it is end-to-end verifiable.
+
+## PRD Milestone Rollup
+
+| GSD Phase | PRD Milestone | Contribution to the PRD exit gate |
+|-----------|---------------|------------------------------------|
+| 1, 2, 3 | M0 | Monorepo, CI, tokens + palette validator, Signal envelope, SQLite store and migrations, nine forms with the full visual-regression matrix, keyless connectors |
+| 4, 5 | M0 → M1 | A board rendering nine forms from live keyless connectors (M0 exit) once Phase 5 lands; salience engine, Why overlay, pin/mute/snooze/undo (M1) |
+| 6 | M1 | Alert pipeline with tiers and budgets, hero-verdict feedback loop, replay-corpus collection program |
+| 7, 8 | M1 | Device-direct connectors, first 20 widgets, 120-second onboarding — the instrumented-alpha exit |
+
+**M0 exit is satisfied at the end of Phase 5**, not Phase 3: the PRD's M0 gate requires a board rendering real data, which needs the layout surface. **M1 exit is satisfied at the end of Phase 8** plus the calendar-gated alpha recruitment (150 users) that Phase 8 enables but does not itself complete.
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Foundation & Build Gates | 0/3 | Not started | - |
+| 2. Signals, Store & Keyless Data | 0/5 | Not started | - |
+| 3. The Nine Forms | 0/5 | Not started | - |
+| 4. Salience Engine | 0/5 | Not started | - |
+| 5. Board UI & Control Surface | 0/5 | Not started | - |
+| 6. Interruption & Measurement | 0/5 | Not started | - |
+| 7. Money & Import Connectors | 0/4 | Not started | - |
+| 8. Widget Catalog & First Run | 0/5 | Not started | - |
+
+Plan counts are estimates until `/gsd-plan-phase` refines each phase.

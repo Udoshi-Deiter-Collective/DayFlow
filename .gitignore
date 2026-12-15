@@ -71,3 +71,6 @@ Thumbs.db
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Claude Code personal overrides
+.claude/settings.local.json

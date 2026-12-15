@@ -124,4 +124,88 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 
 ## Traceability
 
-(Filled by roadmap creation.)
+All 62 v1 requirements map to exactly one phase. No orphans, no duplicates.
+Phase structure: `.planning/ROADMAP.md`.
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| FOUND-01 | Phase 1 — Foundation & Build Gates | Pending |
+| FOUND-02 | Phase 1 — Foundation & Build Gates | Pending |
+| FOUND-03 | Phase 1 — Foundation & Build Gates | Pending |
+| SIG-01 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| SIG-02 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| SIG-03 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| SIG-04 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| SIG-05 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| CONN-01 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| CONN-02 | Phase 2 — Signals, Store & Keyless Data | Pending |
+| FORM-01 | Phase 3 — The Nine Forms | Pending |
+| FORM-02 | Phase 3 — The Nine Forms | Pending |
+| FORM-03 | Phase 3 — The Nine Forms | Pending |
+| FORM-04 | Phase 3 — The Nine Forms | Pending |
+| FORM-05 | Phase 3 — The Nine Forms | Pending |
+| FORM-06 | Phase 3 — The Nine Forms | Pending |
+| FORM-07 | Phase 3 — The Nine Forms | Pending |
+| A11Y-01 | Phase 3 — The Nine Forms | Pending |
+| ENG-01 | Phase 4 — Salience Engine | Pending |
+| ENG-02 | Phase 4 — Salience Engine | Pending |
+| ENG-03 | Phase 4 — Salience Engine | Pending |
+| ENG-04 | Phase 4 — Salience Engine | Pending |
+| ENG-05 | Phase 4 — Salience Engine | Pending |
+| ENG-06 | Phase 4 — Salience Engine | Pending |
+| ENG-07 | Phase 4 — Salience Engine | Pending |
+| ENG-08 | Phase 4 — Salience Engine | Pending |
+| ENG-09 | Phase 4 — Salience Engine | Pending |
+| ENG-10 | Phase 4 — Salience Engine | Pending |
+| QUAL-03 | Phase 4 — Salience Engine | Pending |
+| BOARD-01 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-02 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-03 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-04 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-05 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-06 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-07 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-08 | Phase 5 — Board UI & Control Surface | Pending |
+| BOARD-09 | Phase 5 — Board UI & Control Surface | Pending |
+| A11Y-02 | Phase 5 — Board UI & Control Surface | Pending |
+| ALERT-01 | Phase 6 — Interruption & Measurement | Pending |
+| ALERT-02 | Phase 6 — Interruption & Measurement | Pending |
+| ALERT-03 | Phase 6 — Interruption & Measurement | Pending |
+| ALERT-04 | Phase 6 — Interruption & Measurement | Pending |
+| ALERT-05 | Phase 6 — Interruption & Measurement | Pending |
+| A11Y-03 | Phase 6 — Interruption & Measurement | Pending |
+| QUAL-01 | Phase 6 — Interruption & Measurement | Pending |
+| QUAL-02 | Phase 6 — Interruption & Measurement | Pending |
+| QUAL-04 | Phase 6 — Interruption & Measurement | Pending |
+| CONN-03 | Phase 7 — Money & Import Connectors | Pending |
+| CONN-04 | Phase 7 — Money & Import Connectors | Pending |
+| CONN-05 | Phase 7 — Money & Import Connectors | Pending |
+| CONN-06 | Phase 7 — Money & Import Connectors | Pending |
+| CONN-07 | Phase 7 — Money & Import Connectors | Pending |
+| CONN-08 | Phase 7 — Money & Import Connectors | Pending |
+| WDG-01 | Phase 8 — Widget Catalog & First Run | Pending |
+| WDG-02 | Phase 8 — Widget Catalog & First Run | Pending |
+| WDG-03 | Phase 8 — Widget Catalog & First Run | Pending |
+| WDG-04 | Phase 8 — Widget Catalog & First Run | Pending |
+| A11Y-04 | Phase 8 — Widget Catalog & First Run | Pending |
+| ONB-01 | Phase 8 — Widget Catalog & First Run | Pending |
+| ONB-02 | Phase 8 — Widget Catalog & First Run | Pending |
+| ONB-03 | Phase 8 — Widget Catalog & First Run | Pending |
+
+### Coverage by phase
+
+| Phase | Requirements | Count |
+|-------|--------------|-------|
+| 1. Foundation & Build Gates | FOUND-01, FOUND-02, FOUND-03 | 3 |
+| 2. Signals, Store & Keyless Data | SIG-01, SIG-02, SIG-03, SIG-04, SIG-05, CONN-01, CONN-02 | 7 |
+| 3. The Nine Forms | FORM-01, FORM-02, FORM-03, FORM-04, FORM-05, FORM-06, FORM-07, A11Y-01 | 8 |
+| 4. Salience Engine | ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10, QUAL-03 | 11 |
+| 5. Board UI & Control Surface | BOARD-01, BOARD-02, BOARD-03, BOARD-04, BOARD-05, BOARD-06, BOARD-07, BOARD-08, BOARD-09, A11Y-02 | 10 |
+| 6. Interruption & Measurement | ALERT-01, ALERT-02, ALERT-03, ALERT-04, ALERT-05, A11Y-03, QUAL-01, QUAL-02, QUAL-04 | 9 |
+| 7. Money & Import Connectors | CONN-03, CONN-04, CONN-05, CONN-06, CONN-07, CONN-08 | 6 |
+| 8. Widget Catalog & First Run | WDG-01, WDG-02, WDG-03, WDG-04, A11Y-04, ONB-01, ONB-02, ONB-03 | 8 |
+| **Total** | | **62** |
+
+**Note on the accessibility split:** A11Y-01..04 are deliberately distributed (P3, P5, P6, P8) rather than collected into a terminal accessibility phase. WCAG 2.2 AA is a from-the-start constraint (WH-120..124), so each requirement is assigned to the earliest phase in which it is end-to-end verifiable.
+
+**Note on instrumentation ordering:** QUAL-01/02/04 land in Phase 6 of 8, not last. The replay-corpus consent collection is calendar-gated and its clock starts at the beginning of the milestone regardless of which phase owns the deliverable; Phase 2 is the earliest point consented signal histories can be captured.

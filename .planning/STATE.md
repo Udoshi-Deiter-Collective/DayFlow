@@ -1,0 +1,69 @@
+# Project State
+
+## Project Reference
+
+See: .planning/PROJECT.md (updated 2026-12-14)
+
+**Core value:** A user opens WidgetHub, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
+**Current focus:** Phase 1 — Foundation & Build Gates
+
+## Current Position
+
+Phase: 1 of 8 (Foundation & Build Gates)
+Plan: 0 of ~3 in current phase
+Status: Ready to plan
+Last activity: 2026-12-14 — Roadmap created; 62 v1 requirements mapped across 8 phases
+
+Progress: [░░░░░░░░░░] 0%
+
+## Performance Metrics
+
+**Velocity:**
+- Total plans completed: 0
+- Average duration: —
+- Total execution time: 0.0 hours
+
+**By Phase:**
+
+| Phase | Plans | Total | Avg/Plan |
+|-------|-------|-------|----------|
+| - | - | - | - |
+
+**Recent Trend:**
+- Last 5 plans: —
+- Trend: —
+
+*Updated after each plan completion*
+
+## Accumulated Context
+
+### Decisions
+
+Decisions are logged in PROJECT.md Key Decisions table.
+Recent decisions affecting current work:
+
+- [Init]: GSD milestone 1 = PRD M0+M1 (web alpha) — smallest scope that can validate or kill the deviation-ranked-board thesis
+- [Init]: PRD §13 stack and the 10 ADRs are *consumed*, not re-derived; deviating from an ADR requires a new ADR
+- [Init]: Youth-media + fintech research mandate resolved — Instagram/Facebook/Snapchat out (no personal-account read API exists), YouTube/TikTok to Tier B for M2, self-custody + keyless crypto + Gemini BYO-key in for v1
+- [Roadmap]: Accessibility distributed across phases (A11Y-01→P3, 02→P5, 03→P6, 04→P8) rather than a terminal a11y phase — WCAG 2.2 AA is a from-the-start constraint
+- [Roadmap]: Instrumentation placed at Phase 6 of 8, not last, because the replay corpus is calendar-gated
+
+### Pending Todos
+
+[From .planning/todos/pending/ — ideas captured during sessions]
+
+None yet.
+
+### Blockers/Concerns
+
+- **Requirement count drift:** REQUIREMENTS.md carries 62 v1 requirements, not the 44 cited in the init prompt (research added CONN-03..08, WDG-02/03 and others after the count was taken). Roadmap maps all 62.
+- **Calendar-gated, starts now regardless of phase order:** replay-corpus consent collection (Phase 2 is the earliest point histories can be captured; Phase 6 owns the runner) and the Gmail restricted-scope CASA assessment. Neither compresses with engineering effort.
+- **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
+- **Unresearched gap:** minor-user/age-gating across youth-media connectors (COPPA, platform teen-account rules). Do not fold into any connector phase without its own research pass.
+- **Perishable finding:** the fintech CORS measurements (2026-12-14, 24 endpoints) must be re-measured before each release; Phase 7 depends on them.
+
+## Session Continuity
+
+Last session: 2026-12-14
+Stopped at: ROADMAP.md and STATE.md written; REQUIREMENTS.md traceability filled
+Resume file: None
