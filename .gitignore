@@ -1,0 +1,73 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+vendor/
+__pycache__/
+*.egg-info/
+.venv/
+
+# Build output
+dist/
+build/
+out/
+.next/
+.vite/
+*.tsbuildinfo
+apps/desktop/src-tauri/target/
+apps/mobile/ios/build/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/ios/Pods/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.keystore
+*.jks
+secrets/
+.well-known/private/
+
+# Local data stores
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+data/
+.widgethub/
+
+# Replay corpus — consented personal signal histories. NEVER commit.
+packages/testkit/corpus/
+!packages/testkit/corpus/.gitkeep
+!packages/testkit/corpus/README.md
+
+# Test & coverage output
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+__snapshots__/*.actual.png
+maestro-output/
+
+# Tooling
+.turbo/
+.eslintcache
+.cache/
+
+# Editors & OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
