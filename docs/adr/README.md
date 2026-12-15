@@ -16,6 +16,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0008](#adr-0008) | The relay never becomes a queryable signal history | Accepted | PRD §13.3 |
 | [0009](#adr-0009) | No pie/donut charts and no dual-axis charts, ever | Accepted | PRD §8.3 |
 | [0010](#adr-0010) | The self-host build is functionally complete | Accepted | PRD §13.5 |
+| [0011](#adr-0011) | Tritanopia exemption for categorical slots 4–5 | Accepted | Phase-01 plan-04 checkpoint |
 
 ---
 
@@ -104,3 +105,15 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 **Rationale.** Crippling the self-host build to protect the paid tier breaks the open-core bargain and the self-hosted-deployment goal. Self-hosters were never the paying cohort — **they are the supply side**, writing connectors and widgets. The paid tier's honest pitch is "we run it, back it up, and keep the keys rotated."
 
 **Consequence.** Feature gating lives in the hosted service's billing layer, never in the open-source code.
+
+### ADR-0011 — Tritanopia exemption for categorical slots 4–5
+
+**Context.** `docs/DESIGN_SYSTEM.md` normative rule 4 requires adjacent-pair CVD separation of ΔE ≥ 8 (OKLab ×100), and claims the normative slot ordering "was enumerated and only those clearing every adjacent-pair gate in both modes were kept." Measured with `culori@4.0.2` at full dichromat severity, that claim holds for protanopia (adjacent-pair min 8.9) and deuteranopia (min 10.2) in all four themes, but **not** for tritanopia: slot 4 yellow (`#eda100` light / `#c98500` dark) next to slot 5 magenta (`#e87ba4` / `#d55181`) separates at ΔE 7.5 (light) / 6.06 (dark). This is the only failure in the entire palette; every other adjacent pair, under every simulation, clears 8.
+
+**Decision.** Accept a single named, dated, recorded exemption for exactly `cvd-adjacent-separation / themeId=* / subject=cat-4|cat-5|trit` in [`packages/tokens/palette-exemptions.json`](../../packages/tokens/palette-exemptions.json). The gate stays global and strict: protanopia and deuteranopia are enforced on all pairs, tritanopia is enforced on all pairs except this one, and the exemption re-fails the build if either measured value regresses past its grant-time value by more than 0.01.
+
+**Rejected.** *Revise slots 4/5* — changing a normative table (and PRD §8.4) to make all three CVDs clear 8; cheap now but unnecessary given the mitigations below, and it would reopen the enumerated ordering. *Narrow the rule* — making `cvd-adjacent-separation` cover protanopia/deuteranopia only and demoting tritanopia to reported-and-ratcheted; strictly worse because it silently weakens the gate for every future theme rather than waiving one named pair.
+
+**Rationale.** Tritanopia and tritanomaly affect ≈ 1 in 10 000 people and are not sex-linked, versus ≈ 1 in 12 men for red-green deficiency. Normative rule 5 already supplies directional texture fill (45°/135°) as the backup identity channel, and the mark spec mandates direct labels from the 4th series onward — both cover slots 4 and 5 specifically, so identity for the affected pair never rides on hue alone. Rule 3 already concedes the full eight cannot clear all-pairs CVD separation.
+
+**Consequence.** `docs/DESIGN_SYSTEM.md` normative rule 4 is amended to state the gate's true scope (red-green-complete; tritanopia-exempt at slots 4–5) and to link the exemption. Reversing this exemption — restoring a strict tritanopia gate on slots 4–5 — requires revising the slot values, which is a change to a normative table and therefore a new ADR.
