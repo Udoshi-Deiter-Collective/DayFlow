@@ -50,11 +50,11 @@ updated: 2026-12-15
 | 03-T3 | 03 | 2 | CONN-01, CONN-02 | T-02-13 | bounded RRULE expansion (DoS); certification recorded | unit | `pnpm exec vitest run --project connectors -t "ics"` | ❌ Wave 0 | ⬜ pending |
 | 04-T1 | 04 | 3 | CONN-01, CONN-02 | T-02-18, T-02-19, T-02-20 | https-only URL guard; response cap+timeout; backoff breaker | unit | `pnpm exec vitest run -t "transport" && -t "url-guard" && -t "circuit"` | ❌ Wave 0 | ⬜ pending |
 | 04-T2 | 04 | 3 | SIG-04, CONN-01 | T-02-24 | opfs-sahpool worker (no COOP/COEP); scheduler conditional req | integration | `pnpm exec vitest run -t "scheduler" && pnpm build` | ❌ Wave 0 | ⬜ pending |
-| 04-T3 | 04 | 3 | SIG-02, CONN-01 | T-02-21, T-02-22, T-02-23 | idempotent ingest; opt-in geolocation; no-proxy honest fail | unit | `pnpm exec vitest run -t "ingest" && pnpm build && pnpm boundaries` | ❌ Wave 0 | ⬜ pending |
-| 05-T1 | 05 | 4 | SIG-01, CONN-01 | T-02-26 | token-only UI; XSS-safe React rendering | unit | `pnpm exec vitest run -t "format" && node scripts/scan-raw-colors.mjs` | ❌ Wave 0 | ⬜ pending |
-| 05-T2 | 05 | 4 | SIG-01, SIG-05 | T-02-25, T-02-28 | visible hash verdict; URL guard inline | unit+build | `pnpm build && node scripts/scan-raw-colors.mjs && pnpm test:bundle` | ❌ Wave 0 | ⬜ pending |
-| 05-T3 | 05 | 4 | SIG-01 | T-02-28 | real opfs boot + hash MATCH + axe zero serious/critical | e2e (Playwright) | `pnpm exec playwright test apps/web/e2e/inspector.spec.ts` | ❌ Wave 0 | ⬜ pending |
-| 05-T4 | 05 | 4 | CONN-01, SIG-02, SIG-03, SIG-05 | T-02-21, T-02-23 | live fetch, CORS honesty, GC, export — by hand | checkpoint:human-verify | n/a (human UAT; automated proofs in 02-T2/05-T3) | n/a | ⬜ pending |
+| 04-T3 | 04 | 3 | SIG-02, CONN-01 | T-02-21, T-02-22, T-02-23 | idempotent ingest; opt-in geolocation; no-proxy honest fail | unit | `pnpm exec vitest run -t "ingest" && pnpm boundaries && pnpm typecheck && pnpm build && pnpm lint` | ❌ Wave 0 | ⬜ pending |
+| 05-T1 | 05 | 4 | SIG-01, CONN-01 | T-02-26 | token-only UI; XSS-safe React rendering | unit | `pnpm exec vitest run -t "format" && node scripts/scan-raw-colors.mjs && pnpm validate:palette` | ❌ Wave 0 | ⬜ pending |
+| 05-T2 | 05 | 4 | SIG-01, SIG-04, SIG-05 | T-02-25, T-02-28 | visible hash verdict; migration-rollback affordance; URL guard inline | unit+build | `pnpm build && node scripts/scan-raw-colors.mjs && pnpm validate:palette && pnpm test:bundle` | ❌ Wave 0 | ⬜ pending |
+| 05-T3 | 05 | 4 | SIG-01 | T-02-28 | real opfs boot + hash MATCH + axe zero serious/critical (inspector block in a11y.spec.ts) | e2e (Playwright) | `pnpm exec playwright test --project=a11y` | ❌ Wave 0 | ⬜ pending |
+| 05-T4 | 05 | 4 | CONN-01, SIG-02, SIG-03, SIG-04, SIG-05 | T-02-21, T-02-23 | live fetch, CORS honesty, forced-migration rollback (success criterion 5), GC, export — by hand | checkpoint:human-verify | n/a (human UAT; automated proofs in 02-T1/02-T2/05-T3) | n/a | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -80,6 +80,7 @@ updated: 2026-12-15
 | Live connector fetch against real providers | CONN-01 | Network/CORS behavior can't run in CI (perishable default set) | Add a source, click fetch-now, verify signals appear with correct ages; fetch again → no duplicates |
 | CORS-blocked feed fails honestly, no proxy | D-08 | Live CORS wall; verify in the network tab | Add a known-blocked feed (e.g. BBC RSS); confirm `stalled` + plain reason; confirm no proxy request |
 | City search without geolocation prompt | D-07 | Browser permission behavior | Add weather via city search; confirm no geolocation prompt unless "use my location" clicked |
+| Forced migration failure rolls back, DB intact | SIG-04 (ROADMAP success criterion 5) | Must be hand-demonstrable per D-04 (automated proof in 02-T1 store migration test) | Click "Simulate migration failure (rollback test)" in the Rebuild panel; confirm the verdict reads rolled-back-cleanly with user_version unchanged and the inspector still opens |
 
 ---
 
