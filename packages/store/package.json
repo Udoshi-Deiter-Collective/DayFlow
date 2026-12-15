@@ -1,0 +1,26 @@
+{
+  "name": "@widgethub/store",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run --project store"
+  },
+  "dependencies": {
+    "@widgethub/core": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1"
+  },
+  "peerDependencies": {},
+  "optionalDependencies": {}
+}

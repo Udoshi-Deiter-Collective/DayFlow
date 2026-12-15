@@ -7,7 +7,7 @@
  * guards `main` without reading YAML or waiting on a runner.
  *
  * SINGLE SOURCE OF TRUTH for the job-name list is the CI_JOBS array below. It MUST stay in step
- * with the `name:` values of the ten suite jobs in `.github/workflows/ci.yml`:
+ * with the `name:` values of the suite jobs in `.github/workflows/ci.yml`:
  * scripts/check-workflow-hygiene.mjs asserts, mechanically, that the two match — so a job added to
  * one and forgotten in the other fails the `security` gate. The `ci-ok` aggregator and the
  * commented `replay` stub are workflow-only (there is no local equivalent of "all jobs succeeded")
@@ -25,7 +25,7 @@
 import { spawnSync } from 'node:child_process';
 
 /**
- * The ten CI suite jobs, in workflow order. `job` matches the `name:` in ci.yml character for
+ * The CI suite jobs, in workflow order. `job` matches the `name:` in ci.yml character for
  * character. `cmds` is the ordered command list; a job fails on the first non-zero command.
  * `browser: true` marks a job that needs a real browser — skipped locally unless RUN_BROWSER=1.
  *
@@ -92,6 +92,15 @@ const CI_JOBS = [
       ['pnpm', 'run', 'security:deps'],
       ['pnpm', 'run', 'security:workflows'],
       ['pnpm', 'audit', '--audit-level', 'high', '--prod'],
+    ],
+  },
+  {
+    // Phase-2 cross-package integration: store SQL round-trips (node:sqlite) + connector normalizer
+    // matrices. Needs no browser — these run in plain Node, so they run locally by default.
+    job: 'integration',
+    cmds: [
+      ['pnpm', 'run', 'test:store'],
+      ['pnpm', 'run', 'test:connectors'],
     ],
   },
 ];
@@ -171,7 +180,7 @@ function runPipeline() {
         `(${skipped.map((s) => s.job).join(', ')}); they run in CI. Use RUN_BROWSER=1 to run them here.`,
     );
   } else {
-    console.log('\nAll ten CI suites passed locally.');
+    console.log('\nAll CI suites passed locally.');
   }
 }
 

@@ -17,6 +17,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0009](#adr-0009) | No pie/donut charts and no dual-axis charts, ever | Accepted | PRD §8.3 |
 | [0010](#adr-0010) | The self-host build is functionally complete | Accepted | PRD §13.5 |
 | [0011](#adr-0011) | Tritanopia exemption for categorical slots 4–5 | Accepted | Phase-01 plan-04 checkpoint |
+| [0012](#adr-0012) | Official @sqlite.org/sqlite-wasm + opfs-sahpool VFS for the web store, deviating from PRD §14.1's wa-sqlite | Accepted | Phase-02 research + D-12 |
 
 ---
 
@@ -117,3 +118,13 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 **Rationale.** Tritanopia and tritanomaly affect ≈ 1 in 10 000 people and are not sex-linked, versus ≈ 1 in 12 men for red-green deficiency. Normative rule 5 already supplies directional texture fill (45°/135°) as the backup identity channel, and the mark spec mandates direct labels from the 4th series onward — both cover slots 4 and 5 specifically, so identity for the affected pair never rides on hue alone. Rule 3 already concedes the full eight cannot clear all-pairs CVD separation.
 
 **Consequence.** `docs/DESIGN_SYSTEM.md` normative rule 4 is amended to state the gate's true scope (red-green-complete; tritanopia-exempt at slots 4–5) and to link the exemption. Reversing this exemption — restoring a strict tritanopia gate on slots 4–5 — requires revising the slot values, which is a change to a normative table and therefore a new ADR.
+
+### ADR-0012 — Official sqlite-wasm + opfs-sahpool for the web store
+
+**Context.** PRD §14.1 names `wa-sqlite` as the browser SQLite for the web store. Phase-2 research (2026-12-15, HIGH confidence, tool-verified) found two facts that change the calculus. First, the SQLite team now publishes an official WASM build — `@sqlite.org/sqlite-wasm`, current at `3.55.0-build1` (2026-12-09), Apache-2.0 — whereas `wa-sqlite@1.0.0` is a single-maintainer project whose npm `latest` predates the official build's cadence. Second, the official build's `opfs-sahpool` VFS is the one persistence VFS that needs **no COOP/COEP response headers and no SharedArrayBuffer** (verified against sqlite.org/wasm/doc/persistence.md); the standard `opfs` VFS and wa-sqlite's SAB-based variants silently require cross-origin isolation, which breaks embedding and is easy to miss until deploy. `opfs-sahpool` also exposes exactly the two synchronous methods SIG-04 needs: `exportFile(name) → Uint8Array` (pre-migration backup) and `importDb(name, bytes)` (clean rollback).
+
+**Decision.** The web store uses the official `@sqlite.org/sqlite-wasm` with the `opfs-sahpool` VFS, running in a dedicated DB worker (the VFS requires a Worker; main-thread sync access handles are unavailable). This is a deliberate, recorded deviation from PRD §14.1's named `wa-sqlite`.
+
+**Rejected.** *`wa-sqlite` + `OPFSCoopSyncVFS`* — it supports limited multi-tab concurrency and good large-DB performance (the PowerSync 2026 survey recommends it), but multi-tab concurrency is a non-requirement here: WidgetHub already mandates a single engine worker that owns derivation (ENG-09, Appendix C.2), so one writer is the design, not a limitation. Its SAB-based VFS reopens the COOP/COEP header question the official `opfs-sahpool` closes, and the project is single-maintainer. *Node-side `better-sqlite3` for store tests* — it has a native `install` script that the empty `onlyBuiltDependencies` supply-chain allowlist (Phase-1 T-3) blocks; store SQL round-trip tests use Node 22's built-in `node:sqlite` instead, adding zero build-script surface.
+
+**Consequence.** The `opfs-sahpool` single-connection constraint is acceptable — indeed a feature — given the single-engine-worker design. No cross-origin-isolation headers to deploy, a simpler PWA, and purpose-built synchronous backup/restore for the migration path. The CORS measurements that informed the default-feed set (02-RESEARCH) are perishable and must be re-verified before each release. Reversing this decision — returning to `wa-sqlite` or the SAB-based `opfs` VFS — reopens the header question and therefore requires a new ADR.
