@@ -33,7 +33,7 @@ Scope decided 2026-12-14: foundations + the salience engine on web. Exits when 1
 
 ### Validated
 
-(None yet — ship to validate)
+- Foundation & build gates (FOUND-01..03) — Validated in Phase 1: boundaries (9 named dependency-cruiser rules + core purity), palette validator (11 rules × 4 surfaces, exemptions + ratchet), and the full 12-gate check suite wired as named, SHA-pinned, non-bypassable CI jobs with visual/a11y/perf as hard gates. Residual: branch protection awaits a GitHub remote (01-HUMAN-UAT.md); 6 advisory review warnings in 01-REVIEW.md (headline: culori in prod bundle).
 
 ### Active
 
@@ -62,7 +62,7 @@ High-level; the full normative register is PRD Appendix A, and `.planning/REQUIR
 
 ## Context
 
-- Docs-first repo: 3 commits, no code yet. PRD + 16-doc suite + visual spec are complete and internally consistent.
+- Phase 1 complete (2026-12-15): pnpm/turbo monorepo, Lumen tokens + palette gate, boundary gate, sentinel app with visual/a11y/perf gates, 10-job CI. PRD + 16-doc suite + visual spec remain the normative source.
 - Monorepo layout, stack choices, and 10 ADRs are already decided (PRD §13, `docs/adr/`). Planning should *consume* these, not re-derive them. Deviating from an ADR requires a new ADR.
 - House standards apply (user CLAUDE.md): TypeScript strict, no `any`, named exports, immutability, conventional commits.
 - Two instrumentation threads start at M1 regardless of phase order: the replay corpus (consented signal histories) and hero-precision telemetry. Both are calendar-gated, not effort-gated.
@@ -107,4 +107,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-14 after initialization*
+*Last updated: 2026-12-15 after Phase 1 completion*
