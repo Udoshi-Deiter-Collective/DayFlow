@@ -3,6 +3,12 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
+  // The DB worker (src/store-host/db-worker.ts) is spawned as `new Worker(new URL('./db-worker.ts',
+  // import.meta.url), { type: 'module' })`. Vite handles that form natively and bundles the worker
+  // as its own ES-module chunk; `worker.format: 'es'` is set explicitly so the worker chunk is an ES
+  // module (opfs-sahpool uses ESM import of the wasm module) and never falls back to IIFE, which
+  // would break the dynamic sqlite-wasm import. opfs-sahpool needs NO COOP/COEP headers (ADR-0012).
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: true,
