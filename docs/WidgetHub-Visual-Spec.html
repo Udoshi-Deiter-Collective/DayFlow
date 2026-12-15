@@ -1,0 +1,2030 @@
+<title>WidgetHub — Visual Specification</title>
+
+<style>
+  /* ── Lumen tokens. Light is the complete palette; dark is SELECTED, not inverted. ── */
+  :root {
+    color-scheme: light;
+    --plane:      #f9f9f7;
+    --surface:    #fcfcfb;
+    --surface-2:  #f2f1ed;
+    --surface-3:  #eae8e2;
+    --ink:        #0b0b0b;
+    --ink-2:      #52514e;
+    --muted:      #898781;
+    --grid:       #e1e0d9;
+    --rule:       #c3c2b7;
+    --hair:       rgba(11,11,11,0.11);
+    --hair-2:     rgba(11,11,11,0.05);
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+    --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+    --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #5598e7; --seq-4: #2a78d6; --seq-5: #184f95;
+    --good: #0ca30c; --warn: #fab219; --serious: #ec835a; --crit: #d03b3b;
+    --good-text: #006300;
+    --grid-ink: 0.30;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --plane:      #0d0d0d;
+      --surface:    #1a1a19;
+      --surface-2:  #232321;
+      --surface-3:  #2c2c2a;
+      --ink:        #ffffff;
+      --ink-2:      #c3c2b7;
+      --muted:      #898781;
+      --grid:       #2c2c2a;
+      --rule:       #383835;
+      --hair:       rgba(255,255,255,0.12);
+      --hair-2:     rgba(255,255,255,0.05);
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+      --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+      --seq-1: #184f95; --seq-2: #256abf; --seq-3: #3987e5; --seq-4: #86b6ef; --seq-5: #cde2fb;
+      --good-text: #0ca30c;
+      --grid-ink: 0.55;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --plane:      #0d0d0d;
+    --surface:    #1a1a19;
+    --surface-2:  #232321;
+    --surface-3:  #2c2c2a;
+    --ink:        #ffffff;
+    --ink-2:      #c3c2b7;
+    --muted:      #898781;
+    --grid:       #2c2c2a;
+    --rule:       #383835;
+    --hair:       rgba(255,255,255,0.12);
+    --hair-2:     rgba(255,255,255,0.05);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --seq-1: #184f95; --seq-2: #256abf; --seq-3: #3987e5; --seq-4: #86b6ef; --seq-5: #cde2fb;
+    --good-text: #0ca30c;
+    --grid-ink: 0.55;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--plane);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+  /* ── Shell ───────────────────────────────────────────────────────────── */
+  .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 0; }
+
+  nav {
+    position: sticky; top: 0; align-self: start;
+    height: 100vh; overflow-y: auto;
+    padding: 28px 20px 40px;
+    border-right: 1px solid var(--hair);
+    background: var(--surface);
+  }
+  nav .navtitle {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 18px;
+  }
+  nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+  nav a {
+    display: grid; grid-template-columns: 26px 1fr; gap: 6px;
+    padding: 5px 6px; border-radius: 4px;
+    color: var(--ink-2); text-decoration: none; font-size: 12.5px; line-height: 1.35;
+  }
+  nav a span:first-child {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 10.5px; color: var(--muted); padding-top: 1px;
+  }
+  nav a:hover { background: var(--surface-2); color: var(--ink); }
+  nav a:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+
+  main { min-width: 0; padding: 0 0 96px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 32px; }
+  .measure { max-width: 68ch; }
+
+  /* ── Masthead ────────────────────────────────────────────────────────── */
+  header.masthead { padding: 56px 0 30px; border-bottom: 2px solid var(--ink); margin-bottom: 8px; }
+  .eyebrow {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
+  }
+  h1 {
+    font-size: 40px; line-height: 1.08; font-weight: 640; letter-spacing: -0.022em;
+    margin: 12px 0 10px; text-wrap: balance; max-width: 20ch;
+  }
+  .standfirst { font-size: 17px; color: var(--ink-2); max-width: 60ch; margin: 0 0 22px; }
+
+  .meta { display: flex; flex-wrap: wrap; gap: 0; border-top: 1px solid var(--hair); }
+  .meta div {
+    flex: 1 1 150px; padding: 10px 14px 10px 0; border-right: 1px solid var(--hair);
+  }
+  .meta div:last-child { border-right: 0; }
+  .meta dt {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 9.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px;
+  }
+  .meta dd { margin: 0; font-size: 13px; font-weight: 520; }
+
+  /* ── Sections ────────────────────────────────────────────────────────── */
+  section { padding-top: 46px; scroll-margin-top: 16px; }
+  h2 {
+    font-size: 13px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase;
+    margin: 0 0 4px; display: flex; align-items: baseline; gap: 10px;
+  }
+  h2 .num {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px; color: var(--s1); letter-spacing: .04em;
+  }
+  .sectionrule { height: 1px; background: var(--rule); margin: 10px 0 22px; }
+  .lede { font-size: 15.5px; color: var(--ink-2); margin: 0 0 26px; }
+  p { margin: 0 0 14px; }
+  strong { font-weight: 620; color: var(--ink); }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 3px;
+  }
+
+  /* ── Figure plates ───────────────────────────────────────────────────── */
+  figure {
+    margin: 0 0 34px; background: var(--surface);
+    border: 1px solid var(--hair); border-radius: 3px;
+    position: relative; overflow: hidden;
+  }
+  .plate { position: relative; padding: 34px 22px 20px; }
+  .plate::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px),
+      linear-gradient(to right,  var(--grid) 1px, transparent 1px);
+    background-size: 18px 18px;
+    opacity: var(--grid-ink);
+  }
+  .plate > svg { position: relative; display: block; width: 100%; height: auto; }
+  .fignum {
+    position: absolute; top: 0; left: 0; z-index: 2;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 10px; letter-spacing: .11em; text-transform: uppercase;
+    color: var(--muted); background: var(--surface);
+    padding: 7px 11px 6px; border-right: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+  }
+  figcaption {
+    padding: 13px 18px 15px; border-top: 1px solid var(--hair);
+    font-size: 13.5px; line-height: 1.5; color: var(--ink-2); background: var(--surface-2);
+  }
+  figcaption b { color: var(--ink); font-weight: 600; }
+
+  /* ── SVG role classes ────────────────────────────────────────────────── */
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .t-ink   { fill: var(--ink); }
+  .t-ink2  { fill: var(--ink-2); }
+  .t-mut   { fill: var(--muted); }
+  .t-acc   { fill: var(--s1); }
+  .t-crit  { fill: var(--crit); }
+  .t-mono  { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .lbl     { font-size: 11px; }
+  .lbl-s   { font-size: 9.5px; }
+  .lbl-k   { font-size: 9px; letter-spacing: .09em; text-transform: uppercase; }
+  .val     { font-size: 20px; font-weight: 620; }
+  .val-l   { font-size: 30px; font-weight: 640; }
+
+  .st-grid { stroke: var(--grid); stroke-width: 1; fill: none; }
+  .st-rule { stroke: var(--rule); stroke-width: 1; fill: none; }
+  .st-hair { stroke: var(--hair); stroke-width: 1; fill: none; }
+  .st-ink  { stroke: var(--ink); fill: none; }
+  .st-ink2 { stroke: var(--ink-2); fill: none; }
+  .st-mut  { stroke: var(--muted); fill: none; }
+  .st-s1   { stroke: var(--s1); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .st-s2   { stroke: var(--s2); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .st-crit { stroke: var(--crit); fill: none; }
+
+  .f-surface  { fill: var(--surface); }
+  .f-s2bg     { fill: var(--surface-2); }
+  .f-s3bg     { fill: var(--surface-3); }
+  .f-s1       { fill: var(--s1); }
+  .f-s1-wash  { fill: var(--s1); opacity: .10; }
+  .f-s2       { fill: var(--s2); }
+  .f-s3       { fill: var(--s3); }
+  .f-s4       { fill: var(--s4); }
+  .f-s5       { fill: var(--s5); }
+  .f-s6       { fill: var(--s6); }
+  .f-s7       { fill: var(--s7); }
+  .f-s8       { fill: var(--s8); }
+  .f-mut      { fill: var(--muted); }
+  .f-good     { fill: var(--good); }
+  .f-warn     { fill: var(--warn); }
+  .f-serious  { fill: var(--serious); }
+  .f-crit     { fill: var(--crit); }
+  .f-none     { fill: none; }
+
+  .card { fill: var(--surface); stroke: var(--hair); stroke-width: 1; }
+  .card-2 { fill: var(--surface-2); stroke: var(--hair); stroke-width: 1; }
+  .ghost { fill: var(--surface-2); stroke: var(--rule); stroke-width: 1; stroke-dasharray: 3 3; }
+  .dim { opacity: .34; }
+
+  /* ── Tables ──────────────────────────────────────────────────────────── */
+  .tablewrap { overflow-x: auto; margin: 0 0 30px; border: 1px solid var(--hair); border-radius: 3px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; background: var(--surface); }
+  th, td { text-align: left; padding: 8px 13px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+  thead th {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+    background: var(--surface-2); border-bottom: 1px solid var(--rule); white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.n { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* ── Callout ─────────────────────────────────────────────────────────── */
+  .note {
+    border-left: 2px solid var(--s1); padding: 2px 0 2px 16px;
+    margin: 0 0 24px; color: var(--ink-2); font-size: 14.5px; max-width: 66ch;
+  }
+  .note b { color: var(--ink); }
+
+  footer {
+    margin-top: 60px; padding-top: 22px; border-top: 1px solid var(--hair);
+    font-size: 12.5px; color: var(--muted);
+  }
+  footer a { color: var(--ink-2); }
+
+  @media (max-width: 1000px) {
+    .shell { grid-template-columns: 1fr; }
+    nav {
+      position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--hair);
+      padding: 16px 20px;
+    }
+    nav ol { flex-direction: row; flex-wrap: wrap; gap: 2px 4px; }
+    nav a { grid-template-columns: auto; padding: 4px 8px; background: var(--surface-2); }
+    nav a span:first-child { display: none; }
+    .wrap { padding: 0 20px; }
+    h1 { font-size: 30px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="shell">
+<nav aria-label="Figures">
+  <div class="navtitle">Plates</div>
+  <ol>
+    <li><a href="#f1"><span>01</span><span>Waterfall → board</span></a></li>
+    <li><a href="#f2"><span>02</span><span>Board anatomy</span></a></li>
+    <li><a href="#f3"><span>03</span><span>One ordering, four packings</span></a></li>
+    <li><a href="#f4"><span>04</span><span>The nine forms</span></a></li>
+    <li><a href="#f5"><span>05</span><span>Degradation ladder</span></a></li>
+    <li><a href="#f6"><span>06</span><span>Score decomposition</span></a></li>
+    <li><a href="#f7"><span>07</span><span>Engine pipeline</span></a></li>
+    <li><a href="#f8"><span>08</span><span>Damping</span></a></li>
+    <li><a href="#f9"><span>09</span><span>The Why overlay</span></a></li>
+    <li><a href="#f10"><span>10</span><span>Chronoscope</span></a></li>
+    <li><a href="#f11"><span>11</span><span>Lens</span></a></li>
+    <li><a href="#f12"><span>12</span><span>Runtime topology</span></a></li>
+    <li><a href="#f13"><span>13</span><span>Alert tiers &amp; budget</span></a></li>
+    <li><a href="#f14"><span>14</span><span>Widget lifecycle</span></a></li>
+    <li><a href="#f15"><span>15</span><span>Mobile surfaces</span></a></li>
+    <li><a href="#f16"><span>16</span><span>Onboarding, 120 s</span></a></li>
+    <li><a href="#f17"><span>17</span><span>Roadmap</span></a></li>
+  </ol>
+</nav>
+
+<main>
+<div class="wrap">
+
+<header class="masthead">
+  <div class="eyebrow">Acumenus Data Sciences · ACUM-PRD-WH-001 · Plate book</div>
+  <h1>WidgetHub Visual Specification</h1>
+  <p class="standfirst">Seventeen plates illustrating the mechanisms in the product requirements document — the board, the nine forms, the salience engine, and the interactions that make a self-arranging dashboard legible rather than unsettling.</p>
+  <dl class="meta">
+    <div><dt>Companion to</dt><dd>WidgetHub PRD v1.0</dd></div>
+    <div><dt>Date</dt><dd class="mono">2026-12-14</dd></div>
+    <div><dt>Palette</dt><dd>Lumen, validated</dd></div>
+    <div><dt>Status</dt><dd>Draft for review</dd></div>
+  </dl>
+</header>
+
+<p class="lede measure" style="padding-top:26px">Every figure here is drawn with the system it documents — the same categorical slots, the same 2&nbsp;px marks, the same hairline grid, the same light and dark steps. Where a plate shows a number, the number is illustrative; where it shows a <em>mechanism</em>, the mechanism is normative.</p>
+
+<!-- ════════════════ 01 ════════════════ -->
+<section id="f1">
+  <h2><span class="num">01</span> The problem</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Four applications, four reverse-chronological feeds, every item at equal visual weight. The one thing that needed the user today is in there somewhere. Finding it is work the system had enough information to do for them.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 01</div>
+      <svg viewBox="0 0 880 330" role="img" aria-label="Left: four parallel feeds of identically weighted rows with one critical item buried. Right: one board where that item is the hero and the rest are ranked below it.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <text x="0" y="12" class="t-mut lbl-k t-mono">Today, four apps</text>
+        <text x="520" y="12" class="t-mut lbl-k t-mono">WidgetHub</text>
+
+        <!-- four feeds -->
+        <g>
+          <text x="0"   y="34" class="t-ink2 lbl">Mail</text>
+          <text x="92"  y="34" class="t-ink2 lbl">Chat</text>
+          <text x="184" y="34" class="t-ink2 lbl">Bank</text>
+          <text x="276" y="34" class="t-ink2 lbl">Work</text>
+        </g>
+        <g class="card-2">
+          <rect x="0"   y="44" width="78" height="14" rx="2"/><rect x="0"   y="62" width="78" height="14" rx="2"/>
+          <rect x="0"   y="80" width="78" height="14" rx="2"/><rect x="0"   y="98" width="78" height="14" rx="2"/>
+          <rect x="0"   y="116" width="78" height="14" rx="2"/><rect x="0"  y="134" width="78" height="14" rx="2"/>
+          <rect x="0"   y="152" width="78" height="14" rx="2"/><rect x="0"  y="170" width="78" height="14" rx="2"/>
+          <rect x="0"   y="188" width="78" height="14" rx="2"/><rect x="0"  y="206" width="78" height="14" rx="2"/>
+          <rect x="0"   y="224" width="78" height="14" rx="2"/><rect x="0"  y="242" width="78" height="14" rx="2"/>
+          <rect x="92"  y="44" width="78" height="14" rx="2"/><rect x="92"  y="62" width="78" height="14" rx="2"/>
+          <rect x="92"  y="80" width="78" height="14" rx="2"/><rect x="92"  y="98" width="78" height="14" rx="2"/>
+          <rect x="92"  y="116" width="78" height="14" rx="2"/><rect x="92" y="134" width="78" height="14" rx="2"/>
+          <rect x="92"  y="152" width="78" height="14" rx="2"/><rect x="92" y="170" width="78" height="14" rx="2"/>
+          <rect x="92"  y="188" width="78" height="14" rx="2"/><rect x="92" y="206" width="78" height="14" rx="2"/>
+          <rect x="92"  y="224" width="78" height="14" rx="2"/><rect x="92" y="242" width="78" height="14" rx="2"/>
+          <rect x="184" y="44" width="78" height="14" rx="2"/><rect x="184" y="62" width="78" height="14" rx="2"/>
+          <rect x="184" y="80" width="78" height="14" rx="2"/>
+          <rect x="184" y="116" width="78" height="14" rx="2"/><rect x="184" y="134" width="78" height="14" rx="2"/>
+          <rect x="184" y="152" width="78" height="14" rx="2"/><rect x="184" y="170" width="78" height="14" rx="2"/>
+          <rect x="184" y="188" width="78" height="14" rx="2"/><rect x="184" y="206" width="78" height="14" rx="2"/>
+          <rect x="184" y="224" width="78" height="14" rx="2"/><rect x="184" y="242" width="78" height="14" rx="2"/>
+          <rect x="276" y="44" width="78" height="14" rx="2"/><rect x="276" y="62" width="78" height="14" rx="2"/>
+          <rect x="276" y="80" width="78" height="14" rx="2"/><rect x="276" y="98" width="78" height="14" rx="2"/>
+          <rect x="276" y="116" width="78" height="14" rx="2"/><rect x="276" y="134" width="78" height="14" rx="2"/>
+          <rect x="276" y="152" width="78" height="14" rx="2"/><rect x="276" y="170" width="78" height="14" rx="2"/>
+          <rect x="276" y="188" width="78" height="14" rx="2"/><rect x="276" y="206" width="78" height="14" rx="2"/>
+          <rect x="276" y="224" width="78" height="14" rx="2"/><rect x="276" y="242" width="78" height="14" rx="2"/>
+        </g>
+        <!-- the buried item: same weight, same size, 4th row of Bank -->
+        <rect x="184" y="98" width="78" height="14" rx="2" class="card-2"/>
+        <circle cx="191" cy="105" r="2.5" class="f-crit"/>
+        <text x="184" y="270" class="t-mut lbl-s">↑ the one that mattered</text>
+
+        <!-- transform arrow -->
+        <g style="color: var(--ink-2)">
+          <line x1="394" y1="150" x2="490" y2="150" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+        </g>
+        <text x="442" y="140" class="t-ink2 lbl" text-anchor="middle">rank by state,</text>
+        <text x="442" y="172" class="t-ink2 lbl" text-anchor="middle">not recency</text>
+
+        <!-- the board -->
+        <g>
+          <rect x="520" y="44" width="360" height="86" rx="6" class="card"/>
+          <rect x="520" y="44" width="3" height="86" class="f-crit"/>
+          <text x="538" y="66" class="t-mut lbl-k t-mono">Card declined · Bank</text>
+          <text x="538" y="98" class="t-ink val-l">$1,240</text>
+          <text x="538" y="118" class="t-ink2 lbl">rebooking charge · 2 attempts · 14 min ago</text>
+          <rect x="786" y="88" width="76" height="24" rx="4" class="f-s1"/>
+          <text x="824" y="104" class="lbl" fill="#fff" text-anchor="middle">Resolve</text>
+
+          <rect x="520" y="140" width="176" height="62" rx="6" class="card"/>
+          <text x="534" y="160" class="t-mut lbl-s">Flight AA2291</text>
+          <text x="534" y="184" class="t-ink val">+95 min</text>
+          <rect x="704" y="140" width="176" height="62" rx="6" class="card"/>
+          <text x="718" y="160" class="t-mut lbl-s">Next meeting</text>
+          <text x="718" y="184" class="t-ink val">18 min</text>
+
+          <rect x="520" y="212" width="85" height="40" rx="5" class="card"/>
+          <rect x="612" y="212" width="85" height="40" rx="5" class="card"/>
+          <rect x="704" y="212" width="85" height="40" rx="5" class="card"/>
+          <rect x="795" y="212" width="85" height="40" rx="5" class="card"/>
+          <text x="530" y="236" class="t-ink2 lbl-s">Steps</text>
+          <text x="622" y="236" class="t-ink2 lbl-s">Weather</text>
+          <text x="714" y="236" class="t-ink2 lbl-s">Reviews</text>
+          <text x="805" y="236" class="t-ink2 lbl-s">Energy</text>
+
+          <rect x="520" y="262" width="360" height="20" rx="4" class="card-2"/>
+          <text x="534" y="276" class="t-mut lbl-s">7 widgets are quiet right now</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>Uniform weight is the failure, not volume.</b> On the left every row is the same height whatever it says, so triage falls to the reader. On the right the same facts are ranked by deviation from the user's own baseline and by how soon they stop being fixable — and nothing is deleted, it is <em>shelved</em>, visibly, with a count.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 02 ════════════════ -->
+<section id="f2">
+  <h2><span class="num">02</span> Board anatomy</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Five size tiers on a 12-column grid. Tier is assigned by salience band, and each tier carries a content <em>obligation</em> — a Hero that does not show a comparator and a primary action is not a Hero.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 02</div>
+      <svg viewBox="0 0 880 560" role="img" aria-label="Annotated board wireframe on a twelve column grid showing one hero, four primary, four standard, eight compact widgets, the calm shelf, and the time rail.">
+        <!-- column guide -->
+        <g class="st-grid">
+          <line x1="0" y1="26" x2="880" y2="26"/>
+        </g>
+        <g class="t-mut lbl-s t-mono">
+          <text x="0" y="18">1</text><text x="72" y="18">2</text><text x="144" y="18">3</text>
+          <text x="216" y="18">4</text><text x="288" y="18">5</text><text x="360" y="18">6</text>
+          <text x="432" y="18">7</text><text x="504" y="18">8</text><text x="576" y="18">9</text>
+          <text x="648" y="18">10</text><text x="720" y="18">11</text><text x="792" y="18">12</text>
+                  </g>
+
+        <!-- toolbar -->
+        <rect x="0" y="34" width="880" height="26" rx="4" class="card-2"/>
+        <text x="12" y="51" class="t-ink lbl" style="font-weight:600">Morning</text>
+        <text x="78" y="51" class="t-mut lbl">Work</text>
+        <text x="122" y="51" class="t-mut lbl">Money</text>
+        <rect x="690" y="39" width="78" height="16" rx="8" class="f-s2bg" stroke="var(--hair)"/>
+        <text x="729" y="51" class="t-ink2 lbl-s" text-anchor="middle">Lens: none</text>
+        <text x="866" y="51" class="t-mut lbl t-mono" text-anchor="end">⌘K</text>
+
+        <!-- Row A: Hero 6x2 + Primary 4x2 + 2 compact -->
+        <rect x="0" y="70" width="424" height="150" rx="6" class="card"/>
+        <rect x="0" y="70" width="3" height="150" class="f-s8"/>
+        <text x="16" y="92" class="t-mut lbl-k t-mono">Hero · 6 × 2 · S ≥ 0.82</text>
+        <text x="16" y="130" class="t-ink val-l">2.4×</text>
+        <text x="16" y="150" class="t-ink2 lbl">your usual Tuesday · Dining</text>
+        <!-- baseline band mini -->
+        <path d="M16,196 L52,190 L88,193 L124,186 L160,188 L196,180 L232,184 L268,176 L304,166 L340,140" class="st-s1"/>
+        <path d="M16,186 L52,183 L88,185 L124,181 L160,182 L196,177 L232,179 L268,174 L304,170 L340,168 L340,200 L304,198 L268,200 L232,203 L196,201 L160,205 L124,204 L88,207 L52,206 L16,208 Z" class="f-s1-wash"/>
+        <circle cx="340" cy="140" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <rect x="330" y="92" width="80" height="22" rx="4" class="f-s1"/>
+        <text x="370" y="107" class="lbl" fill="#fff" text-anchor="middle">Review</text>
+        <text x="16" y="212" class="t-mut lbl-s">baseline envelope · 61 days</text>
+
+        <rect x="432" y="70" width="280" height="150" rx="6" class="card"/>
+        <rect x="432" y="70" width="3" height="150" class="f-s4"/>
+        <text x="446" y="92" class="t-mut lbl-k t-mono">Primary · 4 × 2</text>
+        <text x="446" y="126" class="t-ink val">6h 20m</text>
+        <text x="446" y="144" class="t-ink2 lbl">booked · 2h above usual</text>
+        <!-- horizon strip mini -->
+        <line x1="446" y1="182" x2="698" y2="182" class="st-rule"/>
+        <rect x="446" y="170" width="46" height="12" rx="2" class="f-s1"/>
+        <rect x="512" y="170" width="70" height="12" rx="2" class="f-s1"/>
+        <rect x="600" y="170" width="34" height="12" rx="2" class="f-s1"/>
+        <line x1="502" y1="162" x2="502" y2="192" class="st-ink" stroke-width="1.5"/>
+        <text x="446" y="206" class="t-mut lbl-s">now</text>
+
+        <rect x="720" y="70" width="160" height="71" rx="6" class="card"/>
+        <text x="734" y="90" class="t-mut lbl-k t-mono">Compact · 2 × 1</text>
+        <text x="734" y="118" class="t-ink val">12.9K</text>
+        <text x="734" y="133" class="lbl-s" fill="var(--good-text)">+8% vs median</text>
+        <rect x="720" y="149" width="160" height="71" rx="6" class="card"/>
+        <text x="734" y="169" class="t-mut lbl-k t-mono">Compact · 2 × 1</text>
+        <text x="734" y="197" class="t-ink val">18°C</text>
+        <text x="734" y="212" class="t-ink2 lbl-s">4° below normal</text>
+
+        <!-- Row B: 3 primary -->
+        <rect x="0" y="230" width="288" height="104" rx="6" class="card"/>
+        <rect x="296" y="230" width="288" height="104" rx="6" class="card"/>
+        <rect x="592" y="230" width="288" height="104" rx="6" class="card"/>
+        <g class="t-mut lbl-k t-mono">
+          <text x="14" y="250">Primary · 4 × 2</text>
+          <text x="310" y="250">Primary · 4 × 2</text>
+          <text x="606" y="250">Primary · 4 × 2</text>
+        </g>
+        <!-- bullet specimens -->
+        <g>
+          <rect x="14" y="282" width="252" height="16" rx="2" class="f-s3bg"/>
+          <rect x="14" y="282" width="168" height="16" rx="2" class="f-s2bg"/>
+          <rect x="14" y="286" width="196" height="8" rx="2" class="f-s1"/>
+          <line x1="226" y1="278" x2="226" y2="302" class="st-ink" stroke-width="2"/>
+          <text x="14" y="318" class="t-mut lbl-s">pace to target</text>
+        </g>
+        <g>
+          <rect x="310" y="282" width="252" height="16" rx="2" class="f-s3bg"/>
+          <rect x="310" y="282" width="140" height="16" rx="2" class="f-s2bg"/>
+          <rect x="310" y="286" width="118" height="8" rx="2" class="f-s1"/>
+          <line x1="470" y1="278" x2="470" y2="302" class="st-ink" stroke-width="2"/>
+          <text x="310" y="318" class="t-mut lbl-s">pace to target</text>
+        </g>
+        <g>
+          <circle cx="648" cy="292" r="5" class="f-crit"/>
+          <text x="662" y="296" class="t-ink2 lbl">3 need you</text>
+          <circle cx="648" cy="272" r="5" class="f-warn"/>
+          <text x="662" y="276" class="t-ink2 lbl">1 due today</text>
+          <text x="606" y="318" class="t-mut lbl-s">status list · max 5 rows</text>
+        </g>
+
+        <!-- Row C: 4 standard -->
+        <g>
+          <rect x="0"   y="344" width="212" height="86" rx="6" class="card"/>
+          <rect x="222" y="344" width="212" height="86" rx="6" class="card"/>
+          <rect x="446" y="344" width="212" height="86" rx="6" class="card"/>
+          <rect x="668" y="344" width="212" height="86" rx="6" class="card"/>
+        </g>
+        <g class="t-mut lbl-k t-mono">
+          <text x="14" y="364">Standard · 3 × 2</text>
+          <text x="236" y="364">Standard · 3 × 2</text>
+          <text x="460" y="364">Standard · 3 × 2</text>
+          <text x="682" y="364">Standard · 3 × 2</text>
+        </g>
+        <path d="M14,414 L42,406 L70,410 L98,398 L126,402 L154,388 L182,380" class="st-s1"/>
+        <circle cx="182" cy="380" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <path d="M236,410 L264,414 L292,404 L320,408 L348,396 L376,400 L404,392" class="st-s1"/>
+        <circle cx="404" cy="392" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <g>
+          <rect x="460" y="388" width="18" height="18" rx="2" fill="var(--seq-1)"/>
+          <rect x="482" y="388" width="18" height="18" rx="2" fill="var(--seq-2)"/>
+          <rect x="504" y="388" width="18" height="18" rx="2" fill="var(--seq-4)"/>
+          <rect x="526" y="388" width="18" height="18" rx="2" fill="var(--seq-3)"/>
+          <rect x="548" y="388" width="18" height="18" rx="2" fill="var(--seq-1)"/>
+          <rect x="570" y="388" width="18" height="18" rx="2" fill="var(--seq-5)"/>
+          <rect x="592" y="388" width="18" height="18" rx="2" fill="var(--seq-2)"/>
+        </g>
+        <path d="M692,404 A28,28 0 0 1 748,404" class="st-rule" stroke-width="9" stroke-linecap="round"/>
+        <path d="M692,404 A28,28 0 0 1 730.3,378" fill="none" stroke="var(--s1)" stroke-width="9" stroke-linecap="round"/>
+        <text x="720" y="400" class="t-ink lbl" text-anchor="middle" style="font-weight:600">62%</text>
+
+        <!-- Row D: compact row -->
+        <g>
+          <rect x="0"   y="440" width="140" height="44" rx="5" class="card"/>
+          <rect x="148" y="440" width="140" height="44" rx="5" class="card"/>
+          <rect x="296" y="440" width="140" height="44" rx="5" class="card"/>
+          <rect x="444" y="440" width="140" height="44" rx="5" class="card"/>
+          <rect x="592" y="440" width="140" height="44" rx="5" class="card"/>
+          <rect x="740" y="440" width="140" height="44" rx="5" class="card"/>
+        </g>
+        <text x="14" y="467" class="t-mut lbl-s">Compact · 2 × 1</text>
+
+        <!-- calm shelf -->
+        <rect x="0" y="494" width="880" height="26" rx="4" class="card-2"/>
+        <text x="12" y="511" class="t-ink2 lbl">Calm shelf — 7 widgets are quiet right now</text>
+        <text x="866" y="511" class="t-mut lbl t-mono" text-anchor="end">▾</text>
+
+        <!-- time rail -->
+        <line x1="0" y1="536" x2="880" y2="536" class="st-rule" stroke-width="3"/>
+        <circle cx="704" cy="536" r="5" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="0" y="556" class="t-mut lbl-s">−90d</text>
+        <text x="704" y="556" class="t-acc lbl-s" text-anchor="middle">now</text>
+        <text x="880" y="556" class="t-mut lbl-s" text-anchor="end">+14d</text>
+      </svg>
+    </div>
+    <figcaption><b>Exactly one Hero, always.</b> A board whose top score is only 0.40 still promotes its leading widget — an empty hero slot is a defect, not a quiet day. Reading order in the DOM and the accessibility tree equals salience order regardless of visual position, so keyboard and screen-reader users traverse the true ranking.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 03 ════════════════ -->
+<section id="f3">
+  <h2><span class="num">03</span> One ordering, four packings</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">The solver runs per breakpoint from the <em>same</em> ordering. Packing differs; priority does not. This is why the board feels like one object across devices — the thing at the top is the same thing.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 03</div>
+      <svg viewBox="0 0 880 290" role="img" aria-label="The same ranked widget list packed into twelve, eight, four and two column layouts; widget one occupies the leading position in every case.">
+        <g class="t-mut lbl-k t-mono">
+          <text x="0" y="12">12-col · desktop</text>
+          <text x="248" y="12">8-col · tablet</text>
+          <text x="470" y="12">4-col · phone</text>
+          <text x="660" y="12">2-col · OS widget</text>
+        </g>
+
+        <!-- 12 col -->
+        <g>
+          <rect x="0" y="22" width="130" height="66" rx="4" class="card"/><text x="8" y="58" class="t-acc lbl t-mono" style="font-weight:700">1</text>
+          <rect x="136" y="22" width="86" height="31" rx="4" class="card"/><text x="144" y="42" class="t-ink2 lbl t-mono">2</text>
+          <rect x="136" y="57" width="86" height="31" rx="4" class="card"/><text x="144" y="77" class="t-ink2 lbl t-mono">3</text>
+          <rect x="0" y="94" width="70" height="31" rx="4" class="card"/><text x="8" y="114" class="t-ink2 lbl t-mono">4</text>
+          <rect x="76" y="94" width="70" height="31" rx="4" class="card"/><text x="84" y="114" class="t-ink2 lbl t-mono">5</text>
+          <rect x="152" y="94" width="70" height="31" rx="4" class="card"/><text x="160" y="114" class="t-ink2 lbl t-mono">6</text>
+          <rect x="0" y="131" width="222" height="18" rx="3" class="card-2"/>
+          <text x="6" y="144" class="t-mut lbl-s">shelf · 4</text>
+        </g>
+
+        <!-- 8 col -->
+        <g>
+          <rect x="248" y="22" width="178" height="52" rx="4" class="card"/><text x="256" y="52" class="t-acc lbl t-mono" style="font-weight:700">1</text>
+          <rect x="248" y="80" width="86" height="40" rx="4" class="card"/><text x="256" y="104" class="t-ink2 lbl t-mono">2</text>
+          <rect x="340" y="80" width="86" height="40" rx="4" class="card"/><text x="348" y="104" class="t-ink2 lbl t-mono">3</text>
+          <rect x="248" y="126" width="57" height="30" rx="4" class="card"/><text x="256" y="145" class="t-ink2 lbl t-mono">4</text>
+          <rect x="311" y="126" width="57" height="30" rx="4" class="card"/><text x="319" y="145" class="t-ink2 lbl t-mono">5</text>
+          <rect x="374" y="126" width="52" height="30" rx="4" class="card"/><text x="382" y="145" class="t-ink2 lbl t-mono">6</text>
+          <rect x="248" y="162" width="178" height="18" rx="3" class="card-2"/>
+          <text x="254" y="175" class="t-mut lbl-s">shelf · 4</text>
+        </g>
+
+        <!-- 4 col -->
+        <g>
+          <rect x="470" y="22" width="146" height="46" rx="4" class="card"/><text x="478" y="49" class="t-acc lbl t-mono" style="font-weight:700">1</text>
+          <rect x="470" y="74" width="146" height="34" rx="4" class="card"/><text x="478" y="95" class="t-ink2 lbl t-mono">2</text>
+          <rect x="470" y="114" width="146" height="34" rx="4" class="card"/><text x="478" y="135" class="t-ink2 lbl t-mono">3</text>
+          <rect x="470" y="154" width="70" height="30" rx="4" class="card"/><text x="478" y="173" class="t-ink2 lbl t-mono">4</text>
+          <rect x="546" y="154" width="70" height="30" rx="4" class="card"/><text x="554" y="173" class="t-ink2 lbl t-mono">5</text>
+          <rect x="470" y="190" width="146" height="18" rx="3" class="card-2"/>
+          <text x="476" y="203" class="t-mut lbl-s">shelf · 5</text>
+        </g>
+
+        <!-- 2 col -->
+        <g>
+          <rect x="660" y="22" width="108" height="56" rx="8" class="card"/>
+          <text x="668" y="52" class="t-acc lbl t-mono" style="font-weight:700">1</text>
+          <text x="668" y="68" class="t-mut lbl-s">stat tile</text>
+          <rect x="660" y="84" width="108" height="36" rx="8" class="card"/>
+          <text x="668" y="106" class="t-ink2 lbl t-mono">2</text>
+          <text x="660" y="140" class="t-mut lbl-s">rest not rendered —</text>
+          <text x="660" y="154" class="t-mut lbl-s">OS refresh budget</text>
+        </g>
+
+        <!-- ordering spine -->
+        <line x1="0" y1="210" x2="880" y2="210" class="st-hair"/>
+        <text x="0" y="234" class="t-mut lbl-k t-mono">Single salience ordering</text>
+        <g>
+          <rect x="0" y="244" width="880" height="20" rx="3" class="f-s2bg"/>
+          <text x="10" y="258" class="t-acc lbl t-mono" style="font-weight:700">1</text>
+          <text x="92" y="258" class="t-ink2 lbl t-mono">2</text>
+          <text x="174" y="258" class="t-ink2 lbl t-mono">3</text>
+          <text x="256" y="258" class="t-ink2 lbl t-mono">4</text>
+          <text x="338" y="258" class="t-ink2 lbl t-mono">5</text>
+          <text x="420" y="258" class="t-ink2 lbl t-mono">6</text>
+          <text x="502" y="258" class="t-mut lbl-s">7 · shelved</text>
+          <text x="596" y="258" class="t-mut lbl-s">8 · shelved</text>
+          <text x="690" y="258" class="t-mut lbl-s">9 · shelved</text>
+          <text x="784" y="258" class="t-mut lbl-s">10 · shelved</text>
+        </g>
+        <text x="0" y="282" class="t-mut lbl-s">Every breakpoint reads top-to-bottom from this list. The cut point moves; the order never does.</text>
+      </svg>
+    </div>
+    <figcaption><b>Priority is portable; layout is not.</b> Only the <em>cut point</em> changes between a 32-inch monitor and a Lock Screen widget. On the smallest surface the ladder in Fig.&nbsp;05 takes over and widget 1 degrades to a stat tile rather than rendering its full form illegibly.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 04 ════════════════ -->
+<section id="f4">
+  <h2><span class="num">04</span> The nine forms</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">A closed vocabulary. Widgets compose from these; they do not invent. A board is scannable only if the same visual form always means the same kind of thing — otherwise the reader re-learns the encoding at every widget and the board becomes a collage.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 04</div>
+      <svg viewBox="0 0 880 574" role="img" aria-label="Specimens of the nine permitted forms: stat tile, bullet, arc meter, sparkband, baseline band, horizon strip, flow, heat grid and status list.">
+        <!-- cell frames -->
+        <g class="st-hair">
+          <rect x="0"   y="26"  width="276" height="160" rx="4"/>
+          <rect x="302" y="26"  width="276" height="160" rx="4"/>
+          <rect x="604" y="26"  width="276" height="160" rx="4"/>
+          <rect x="0"   y="212" width="276" height="160" rx="4"/>
+          <rect x="302" y="212" width="276" height="160" rx="4"/>
+          <rect x="604" y="212" width="276" height="160" rx="4"/>
+          <rect x="0"   y="398" width="276" height="160" rx="4"/>
+          <rect x="302" y="398" width="276" height="160" rx="4"/>
+          <rect x="604" y="398" width="276" height="160" rx="4"/>
+        </g>
+
+        <!-- ── 1 stat tile ── -->
+        <text x="14" y="46" class="t-mut lbl-k t-mono">01 · Stat tile</text>
+        <text x="14" y="76" class="t-ink2 lbl">Steps today</text>
+        <text x="14" y="110" class="t-ink val-l">12,904</text>
+        <text x="14" y="130" class="lbl-s" fill="var(--good-text)">▲ 8% vs 14-day median</text>
+        <polyline points="150,118 160,114 170,116 180,109 190,111 200,104 210,107 220,99 230,102 240,92 250,86 262,74"
+                  fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="240,92 250,86 262,74" class="st-s1"/>
+        <circle cx="262" cy="74" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="14" y="172" class="t-mut lbl-s">“What is this now, and is it moving?”</text>
+
+        <!-- ── 2 bullet ── -->
+        <text x="316" y="46" class="t-mut lbl-k t-mono">02 · Bullet</text>
+        <text x="316" y="76" class="t-ink2 lbl">Savings goal · month</text>
+        <rect x="316" y="92" width="248" height="22" rx="2" class="f-s3bg"/>
+        <rect x="316" y="92" width="166" height="22" rx="2" class="f-s2bg"/>
+        <rect x="316" y="92" width="88"  height="22" rx="2" fill="var(--surface-3)"/>
+        <rect x="316" y="97" width="192" height="12" rx="2" class="f-s1"/>
+        <line x1="528" y1="86" x2="528" y2="120" class="st-ink" stroke-width="2"/>
+        <text x="316" y="134" class="t-ink2 lbl-s">$1,920 of $2,250 target</text>
+        <text x="528" y="134" class="t-mut lbl-s" text-anchor="middle">target</text>
+        <text x="316" y="172" class="t-mut lbl-s">“Am I on pace?” — the default form for any goal</text>
+
+        <!-- ── 3 arc meter ── -->
+        <text x="618" y="46" class="t-mut lbl-k t-mono">03 · Arc meter</text>
+        <path d="M709.5,144.5 A46,46 0 1 1 774.5,144.5" fill="none" stroke="var(--seq-1)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M709.5,144.5 A46,46 0 1 1 776.5,81.6" fill="none" stroke="var(--s1)" stroke-width="10" stroke-linecap="round"/>
+        <text x="742" y="112" class="t-ink val" text-anchor="middle">68%</text>
+        <text x="742" y="128" class="t-mut lbl-s" text-anchor="middle">of 2.5 L</text>
+        <text x="618" y="172" class="t-mut lbl-s">Bounded ranges only. Track is a lighter step of the same hue.</text>
+
+        <!-- ── 4 sparkband ── -->
+        <text x="14" y="232" class="t-mut lbl-k t-mono">04 · Sparkline / sparkband</text>
+        <text x="14" y="258" class="t-ink2 lbl">Resting HR · 30 days</text>
+        <path d="M14,296 L42,293 L70,297 L98,291 L126,294 L154,288 L182,292 L210,286 L238,289 L262,284
+                 L262,316 L238,319 L210,315 L182,321 L154,317 L126,323 L98,319 L70,325 L42,321 L14,326 Z"
+              class="f-s1-wash"/>
+        <polyline points="14,312 42,304 70,318 98,300 126,310 154,296 182,308 210,298 238,306 262,290" class="st-s1"/>
+        <circle cx="262" cy="290" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="14" y="358" class="t-mut lbl-s">“What is the shape of the recent past?” Band = baseline IQR.</text>
+
+        <!-- ── 5 baseline band ── -->
+        <text x="316" y="232" class="t-mut lbl-k t-mono">05 · Baseline band</text>
+        <text x="316" y="258" class="t-ink2 lbl">Dining spend · this week</text>
+        <path d="M316,300 L352,298 L388,301 L424,297 L460,300 L496,296 L532,299 L564,297
+                 L564,320 L532,322 L496,319 L460,323 L424,320 L388,324 L352,321 L316,323 Z"
+              class="f-s1-wash"/>
+        <polyline points="316,316 352,310 388,318 424,308 460,314 496,302 532,290 564,262" class="st-s1"/>
+        <circle cx="564" cy="262" r="4.5" class="f-crit" stroke="var(--surface)" stroke-width="2"/>
+        <text x="556" y="252" class="t-crit lbl-s" text-anchor="end">2.4σ</text>
+        <text x="316" y="344" class="t-mut lbl-s">usual range</text>
+        <text x="316" y="358" class="t-mut lbl-s">“Is today normal?” — the product’s visual signature.</text>
+
+        <!-- ── 6 horizon strip ── -->
+        <text x="618" y="232" class="t-mut lbl-k t-mono">06 · Horizon strip</text>
+        <text x="618" y="258" class="t-ink2 lbl">Next 8 hours</text>
+        <line x1="618" y1="300" x2="866" y2="300" class="st-rule"/>
+        <rect x="618" y="288" width="40" height="24" rx="2" class="f-s1"/>
+        <rect x="684" y="288" width="58" height="24" rx="2" class="f-s1"/>
+        <rect x="760" y="288" width="30" height="24" rx="2" class="f-s1"/>
+        <rect x="814" y="288" width="52" height="24" rx="2" class="f-s4"/>
+        <line x1="672" y1="278" x2="672" y2="322" class="st-ink" stroke-width="2"/>
+        <text x="672" y="338" class="t-ink lbl-s" text-anchor="middle">now</text>
+        <text x="840" y="282" class="t-mut lbl-s" text-anchor="middle">flight</text>
+        <text x="618" y="358" class="t-mut lbl-s">“What is coming, and when?” Shading carries horizon pressure.</text>
+
+        <!-- ── 7 flow ── -->
+        <text x="14" y="418" class="t-mut lbl-k t-mono">07 · Flow / stream</text>
+        <text x="14" y="444" class="t-ink2 lbl">Where it went · $4,210</text>
+        <rect x="14" y="458" width="14" height="86" rx="2" class="f-mut"/>
+        <path d="M30,458 L150,458 L150,484 L30,486 Z" class="f-s1"/>
+        <path d="M30,488 L150,486 L150,506 L30,510 Z" class="f-s2"/>
+        <path d="M30,512 L150,508 L150,524 L30,528 Z" class="f-s3"/>
+        <path d="M30,530 L150,526 L150,544 L30,544 Z" class="f-s4"/>
+        <text x="158" y="475" class="t-ink2 lbl-s">Housing 46%</text>
+        <text x="158" y="500" class="t-ink2 lbl-s">Food 21%</text>
+        <text x="158" y="519" class="t-ink2 lbl-s">Transport 14%</text>
+        <text x="158" y="540" class="t-ink2 lbl-s">Other 19%</text>
+
+        <!-- ── 8 heat grid ── -->
+        <text x="316" y="418" class="t-mut lbl-k t-mono">08 · Heat grid</text>
+        <text x="316" y="444" class="t-ink2 lbl">Focus time · week × hour</text>
+        <g>
+          <rect x="316" y="456" width="20" height="20" fill="var(--seq-1)"/><rect x="338" y="456" width="20" height="20" fill="var(--seq-2)"/><rect x="360" y="456" width="20" height="20" fill="var(--seq-4)"/><rect x="382" y="456" width="20" height="20" fill="var(--seq-5)"/><rect x="404" y="456" width="20" height="20" fill="var(--seq-3)"/><rect x="426" y="456" width="20" height="20" fill="var(--seq-1)"/><rect x="448" y="456" width="20" height="20" fill="var(--seq-1)"/>
+          <rect x="316" y="478" width="20" height="20" fill="var(--seq-2)"/><rect x="338" y="478" width="20" height="20" fill="var(--seq-4)"/><rect x="360" y="478" width="20" height="20" fill="var(--seq-5)"/><rect x="382" y="478" width="20" height="20" fill="var(--seq-5)"/><rect x="404" y="478" width="20" height="20" fill="var(--seq-4)"/><rect x="426" y="478" width="20" height="20" fill="var(--seq-2)"/><rect x="448" y="478" width="20" height="20" fill="var(--seq-1)"/>
+          <rect x="316" y="500" width="20" height="20" fill="var(--seq-1)"/><rect x="338" y="500" width="20" height="20" fill="var(--seq-3)"/><rect x="360" y="500" width="20" height="20" fill="var(--seq-4)"/><rect x="382" y="500" width="20" height="20" fill="var(--seq-3)"/><rect x="404" y="500" width="20" height="20" fill="var(--seq-2)"/><rect x="426" y="500" width="20" height="20" fill="var(--seq-1)"/><rect x="448" y="500" width="20" height="20" fill="var(--seq-1)"/>
+          <rect x="316" y="522" width="20" height="20" fill="var(--seq-1)"/><rect x="338" y="522" width="20" height="20" fill="var(--seq-1)"/><rect x="360" y="522" width="20" height="20" fill="var(--seq-2)"/><rect x="382" y="522" width="20" height="20" fill="var(--seq-2)"/><rect x="404" y="522" width="20" height="20" fill="var(--seq-1)"/><rect x="426" y="522" width="20" height="20" fill="var(--seq-1)"/><rect x="448" y="522" width="20" height="20" fill="var(--seq-1)"/>
+        </g>
+        <g class="t-mut lbl-s t-mono">
+          <text x="476" y="470">9a</text><text x="476" y="492">12p</text><text x="476" y="514">3p</text><text x="476" y="536">6p</text>
+        </g>
+        <text x="316" y="554" class="t-mut lbl-s">One hue, light→dark. Never a rainbow.</text>
+
+        <!-- ── 9 status list ── -->
+        <text x="618" y="418" class="t-mut lbl-k t-mono">09 · Status list</text>
+        <text x="618" y="444" class="t-ink2 lbl">Needs you</text>
+        <g>
+          <circle cx="624" cy="466" r="5" class="f-crit"/>
+          <path d="M621,463 L627,469 M627,463 L621,469" stroke="#fff" stroke-width="1.2"/>
+          <text x="638" y="470" class="t-ink lbl">Card declined</text>
+          <text x="866" y="470" class="t-ink2 lbl-s t-mono" text-anchor="end">14m</text>
+          <circle cx="624" cy="492" r="5" class="f-warn"/>
+          <text x="638" y="496" class="t-ink lbl">Rent due</text>
+          <text x="866" y="496" class="t-ink2 lbl-s t-mono" text-anchor="end">4d</text>
+          <circle cx="624" cy="518" r="5" class="f-good"/>
+          <text x="638" y="522" class="t-ink lbl">Payroll cleared</text>
+          <text x="866" y="522" class="t-ink2 lbl-s t-mono" text-anchor="end">2h</text>
+        </g>
+        <rect x="618" y="534" width="248" height="1" class="f-mut" opacity=".4"/>
+        <text x="618" y="554" class="t-mut lbl-s">Max 5 rows. Status = colour <tspan class="t-ink2">and</tspan> icon <tspan class="t-ink2">and</tspan> label — never colour alone.</text>
+      </svg>
+    </div>
+    <figcaption><b>There are no pie charts, no donuts, and no dual-axis charts.</b> A single current value is a stat tile, not a one-bar bar chart. A single ratio against a limit is a meter or a bullet, not a two-slice pie. Two measures of different scale become two forms or one indexed axis — a dual scale invents a correlation that is not in the data, which is why it is absent from the form union rather than merely discouraged.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 05 ════════════════ -->
+<section id="f5">
+  <h2><span class="num">05</span> Degradation ladder</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Because the solver resizes widgets, every form declares how it degrades. A form never renders below its legible minimum — it steps down. The terminal state is always the stat tile, which must stay legible at roughly 148 × 72&nbsp;px and inside an OS widget's smallest size class.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 05</div>
+      <svg viewBox="0 0 880 250" role="img" aria-label="One widget shown at five size tiers, degrading from a full baseline band through sparkband and sparkline to a stat tile and finally a shelf row.">
+        <g class="t-mut lbl-k t-mono">
+          <text x="0" y="12">Hero 6×2</text>
+          <text x="264" y="12">Primary 4×2</text>
+          <text x="462" y="12">Standard 3×2</text>
+          <text x="628" y="12">Compact 2×1</text>
+          <text x="768" y="12">Shelved</text>
+        </g>
+
+        <!-- Hero: full baseline band -->
+        <rect x="0" y="22" width="250" height="140" rx="6" class="card"/>
+        <text x="14" y="42" class="t-ink2 lbl">Dining spend</text>
+        <text x="14" y="72" class="t-ink val-l">$412</text>
+        <text x="14" y="90" class="t-crit lbl-s">2.4× your usual Tuesday</text>
+        <path d="M14,128 L48,126 L82,129 L116,125 L150,128 L184,124 L218,127 L236,126 L236,142 L218,144 L184,141 L150,145 L116,142 L82,146 L48,143 L14,145 Z" class="f-s1-wash"/>
+        <polyline points="14,140 48,136 82,142 116,133 150,137 184,128 218,118 236,104" class="st-s1"/>
+        <circle cx="236" cy="104" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="14" y="156" class="t-mut lbl-s">baseline band · 61 days</text>
+
+        <!-- Primary: sparkband -->
+        <rect x="264" y="22" width="184" height="140" rx="6" class="card"/>
+        <text x="276" y="42" class="t-ink2 lbl">Dining spend</text>
+        <text x="276" y="70" class="t-ink val">$412</text>
+        <text x="276" y="86" class="t-crit lbl-s">2.4× usual</text>
+        <path d="M276,126 L300,124 L324,127 L348,123 L372,126 L396,122 L420,125 L436,124 L436,138 L420,140 L396,137 L372,141 L348,138 L324,142 L300,139 L276,141 Z" class="f-s1-wash"/>
+        <polyline points="276,136 300,133 324,139 348,131 372,134 396,126 420,117 436,106" class="st-s1"/>
+        <circle cx="436" cy="106" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="276" y="156" class="t-mut lbl-s">sparkband</text>
+
+        <!-- Standard: sparkline -->
+        <rect x="462" y="22" width="152" height="140" rx="6" class="card"/>
+        <text x="474" y="42" class="t-ink2 lbl">Dining</text>
+        <text x="474" y="70" class="t-ink val">$412</text>
+        <text x="474" y="86" class="t-crit lbl-s">2.4× usual</text>
+        <polyline points="474,134 494,131 514,137 534,129 554,132 574,124 594,114 602,106" class="st-s1"/>
+        <circle cx="602" cy="106" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="474" y="156" class="t-mut lbl-s">sparkline</text>
+
+        <!-- Compact: stat tile -->
+        <rect x="628" y="22" width="126" height="66" rx="6" class="card"/>
+        <text x="638" y="42" class="t-ink2 lbl-s">Dining</text>
+        <text x="638" y="68" class="t-ink val">$412</text>
+        <text x="638" y="82" class="t-crit lbl-s">2.4×</text>
+        <text x="628" y="106" class="t-mut lbl-s">stat tile — terminal</text>
+
+        <!-- Shelved -->
+        <rect x="768" y="22" width="112" height="26" rx="4" class="card-2"/>
+        <text x="776" y="39" class="t-ink2 lbl-s">Dining · $412</text>
+        <text x="768" y="64" class="t-mut lbl-s">label + value</text>
+
+        <!-- ladder legend -->
+        <line x1="0" y1="186" x2="880" y2="186" class="st-hair"/>
+        <text x="0" y="208" class="t-mut lbl-k t-mono">Declared ladders</text>
+        <g class="t-ink2 lbl-s">
+          <text x="0" y="228">Flow → Stacked bar → Top-3 status list → Stat tile</text>
+          <text x="0" y="244">Baseline band → Sparkband → Sparkline → Stat tile</text>
+          <text x="330" y="228">Heat grid → Row of 7 cells → Stat tile</text>
+          <text x="330" y="244">Horizon strip → Next-event countdown → Stat tile</text>
+          <text x="640" y="228">Arc meter → Bullet → Stat tile</text>
+          <text x="640" y="244">Status list → Count + severity dot</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>The comparator survives every step down.</b> Notice that “2.4× your usual Tuesday” is present at all five tiers, compressing to “2.4×” but never disappearing — a value may lose its chart, but it never loses its answer to “compared to what?”</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 06 ════════════════ -->
+<section id="f6">
+  <h2><span class="num">06</span> Score decomposition</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Salience is a weighted sum of seven bounded terms — six positive, one negative. This is what the Why overlay renders, generated from the real decomposition rather than from the language model. If the explanation and the engine could disagree, the explanation would be worthless.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 06</div>
+      <svg viewBox="0 0 880 400" role="img" aria-label="Horizontal stacked bars decomposing the salience score of six widgets into deviation, horizon, actionability, volatility, affinity and novelty contributions, with a quietude penalty subtracted and the resulting tier labelled.">
+        <!-- axis -->
+        <g class="st-grid">
+          <line x1="170" y1="46" x2="170" y2="300"/>
+          <line x1="276" y1="46" x2="276" y2="300"/>
+          <line x1="382" y1="46" x2="382" y2="300"/>
+          <line x1="488" y1="46" x2="488" y2="300"/>
+          <line x1="594" y1="46" x2="594" y2="300"/>
+          <line x1="700" y1="46" x2="700" y2="300"/>
+        </g>
+        <g class="t-mut lbl-s t-mono">
+          <text x="170" y="38" text-anchor="middle">0</text>
+          <text x="276" y="38" text-anchor="middle">0.2</text>
+          <text x="382" y="38" text-anchor="middle">0.4</text>
+          <text x="488" y="38" text-anchor="middle">0.6</text>
+          <text x="594" y="38" text-anchor="middle">0.8</text>
+          <text x="700" y="38" text-anchor="middle">1.0</text>
+        </g>
+        <text x="0" y="20" class="t-mut lbl-k t-mono">Widget</text>
+        <text x="760" y="20" class="t-mut lbl-k t-mono">Net · tier</text>
+
+        <!-- row 1: .28 .22 .14 .06 .05 .07  sum .82  Q .00 -->
+        <text x="0" y="66" class="t-ink lbl">Card declined</text>
+        <rect x="170" y="52" width="146.4" height="20" class="f-s1"/>
+        <rect x="318.4" y="52" width="114.6" height="20" class="f-s2"/>
+        <rect x="435" y="52" width="72.2" height="20" class="f-s3"/>
+        <rect x="509.2" y="52" width="29.8" height="20" class="f-s4"/>
+        <rect x="541" y="52" width="24.5" height="20" class="f-s5"/>
+        <rect x="567.5" y="52" width="35.1" height="20" class="f-s7"/>
+        <text x="760" y="66" class="t-ink lbl t-mono" style="font-weight:620">0.82</text>
+        <text x="806" y="66" class="t-ink2 lbl">Hero</text>
+
+        <!-- row 2: .13 .25 .12 .08 .06 .06 sum .70  Q .02 -->
+        <text x="0" y="108" class="t-ink lbl">Flight AA2291</text>
+        <rect x="170" y="94" width="66.9" height="20" class="f-s1"/>
+        <rect x="238.9" y="94" width="130.5" height="20" class="f-s2"/>
+        <rect x="371.4" y="94" width="61.6" height="20" class="f-s3"/>
+        <rect x="435" y="94" width="40.4" height="20" class="f-s4"/>
+        <rect x="477.4" y="94" width="29.8" height="20" class="f-s5"/>
+        <rect x="509.2" y="94" width="29.8" height="20" class="f-s7"/>
+        <rect x="541" y="94" width="10.6" height="20" class="f-mut" opacity=".45"/>
+        <text x="760" y="108" class="t-ink lbl t-mono" style="font-weight:620">0.68</text>
+        <text x="806" y="108" class="t-ink2 lbl">Primary</text>
+
+        <!-- row 3: .04 .26 .14 .02 .13 .04 sum .63  Q .02 -->
+        <text x="0" y="150" class="t-ink lbl">Next meeting</text>
+        <rect x="170" y="136" width="20.6" height="20" class="f-s1"/>
+        <rect x="192.6" y="136" width="135.8" height="20" class="f-s2"/>
+        <rect x="330.4" y="136" width="72.2" height="20" class="f-s3"/>
+        <rect x="404.6" y="136" width="8.5" height="20" class="f-s4"/>
+        <rect x="415.1" y="136" width="66.9" height="20" class="f-s5"/>
+        <rect x="484" y="136" width="20.6" height="20" class="f-s7"/>
+        <rect x="506.6" y="136" width="10.6" height="20" class="f-mut" opacity=".45"/>
+        <text x="760" y="150" class="t-ink lbl t-mono" style="font-weight:620">0.61</text>
+        <text x="806" y="150" class="t-ink2 lbl">Primary</text>
+
+        <!-- row 4: .26 .10 .06 .09 .08 .03 sum .62  Q .03 -->
+        <text x="0" y="192" class="t-ink lbl">Dining spend</text>
+        <rect x="170" y="178" width="135.8" height="20" class="f-s1"/>
+        <rect x="307.8" y="178" width="50.9" height="20" class="f-s2"/>
+        <rect x="360.7" y="178" width="29.8" height="20" class="f-s3"/>
+        <rect x="392.5" y="178" width="45.6" height="20" class="f-s4"/>
+        <rect x="440.1" y="178" width="40.4" height="20" class="f-s5"/>
+        <rect x="482.5" y="178" width="13.8" height="20" class="f-s7"/>
+        <rect x="498.3" y="178" width="15.9" height="20" class="f-mut" opacity=".45"/>
+        <text x="760" y="192" class="t-ink lbl t-mono" style="font-weight:620">0.59</text>
+        <text x="806" y="192" class="t-ink2 lbl">Primary</text>
+
+        <!-- row 5: .14 .06 .04 .07 .14 .02 sum .47 Q .06 -->
+        <text x="0" y="234" class="t-ink lbl">Steps today</text>
+        <rect x="170" y="220" width="72.2" height="20" class="f-s1"/>
+        <rect x="244.2" y="220" width="29.8" height="20" class="f-s2"/>
+        <rect x="276" y="220" width="18.5" height="20" class="f-s3"/>
+        <rect x="296.5" y="220" width="35.1" height="20" class="f-s4"/>
+        <rect x="333.6" y="220" width="72.2" height="20" class="f-s5"/>
+        <rect x="407.8" y="220" width="8.5" height="20" class="f-s7"/>
+        <rect x="418.3" y="220" width="31.8" height="20" class="f-mut" opacity=".45"/>
+        <text x="760" y="234" class="t-ink lbl t-mono" style="font-weight:620">0.41</text>
+        <text x="806" y="234" class="t-ink2 lbl">Standard</text>
+
+        <!-- row 6: .05 .03 .04 .05 .09 .01 sum .27 Q .05 -->
+        <text x="0" y="276" class="t-ink lbl">Energy use</text>
+        <rect x="170" y="262" width="24.5" height="20" class="f-s1"/>
+        <rect x="196.5" y="262" width="13.8" height="20" class="f-s2"/>
+        <rect x="212.3" y="262" width="18.5" height="20" class="f-s3"/>
+        <rect x="232.8" y="262" width="24.5" height="20" class="f-s4"/>
+        <rect x="259.3" y="262" width="45.6" height="20" class="f-s5"/>
+        <rect x="306.9" y="262" width="3.2" height="20" class="f-s7"/>
+        <rect x="312.1" y="262" width="26.5" height="20" class="f-mut" opacity=".45"/>
+        <text x="760" y="276" class="t-ink lbl t-mono" style="font-weight:620">0.22</text>
+        <text x="806" y="276" class="t-ink2 lbl">Compact</text>
+
+        <!-- tier thresholds -->
+        <line x1="604.6" y1="46" x2="604.6" y2="300" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="4 3"/>
+        <text x="610" y="296" class="t-ink2 lbl-s">Hero 0.82</text>
+
+        <!-- legend -->
+        <line x1="0" y1="316" x2="880" y2="316" class="st-hair"/>
+        <text x="0" y="338" class="t-mut lbl-k t-mono">Terms · fixed slot per term, never recoloured</text>
+        <g>
+          <rect x="0" y="350" width="11" height="11" class="f-s1"/><text x="18" y="360" class="t-ink2 lbl-s">Deviation · w 0.30</text>
+          <rect x="150" y="350" width="11" height="11" class="f-s2"/><text x="168" y="360" class="t-ink2 lbl-s">Horizon · 0.26</text>
+          <rect x="286" y="350" width="11" height="11" class="f-s3"/><text x="304" y="360" class="t-ink2 lbl-s">Actionability · 0.14</text>
+          <rect x="452" y="350" width="11" height="11" class="f-s4"/><text x="470" y="360" class="t-ink2 lbl-s">Volatility · 0.10</text>
+          <rect x="600" y="350" width="11" height="11" class="f-s5"/><text x="618" y="360" class="t-ink2 lbl-s">Affinity · 0.12</text>
+          <rect x="744" y="350" width="11" height="11" class="f-s7"/><text x="762" y="360" class="t-ink2 lbl-s">Novelty · 0.08</text>
+          <rect x="0" y="376" width="11" height="11" class="f-mut" opacity=".45"/><text x="18" y="386" class="t-ink2 lbl-s">Quietude penalty · −0.18 — the term that keeps boards from calcifying</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>Affinity is deliberately weighted below Deviation.</b> Personalisation must not create a filter bubble in which the unusual stays hidden because the user habitually ignores that widget — so when deviation exceeds 2.5σ or a T1 alert attaches, Affinity's negative contribution is floored at zero. A user who normally ignores their bank balance still needs to see it when it is wrong.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 07 ════════════════ -->
+<section id="f7">
+  <h2><span class="num">07</span> Engine pipeline</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Six stages. The first five are deterministic, pure, and run offline. The sixth is optional and failure-tolerant — which is what makes “explainable before clever” an architectural property rather than an intention.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 07</div>
+      <svg viewBox="0 0 880 250" role="img" aria-label="Six-stage pipeline from signals through derive, baseline, score, damp and solve to layout, with a boundary separating the five deterministic stages from the optional narration stage.">
+        <defs>
+          <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <text x="0" y="14" class="t-mut lbl-k t-mono">Deterministic · pure · offline · exhaustively testable</text>
+        <text x="880" y="14" class="t-mut lbl-k t-mono" text-anchor="end">Optional</text>
+
+        <!-- boundary -->
+        <line x1="668" y1="24" x2="668" y2="186" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="5 4"/>
+
+        <g style="color: var(--ink-2)">
+          <!-- stages -->
+          <rect x="0" y="40" width="96" height="56" rx="4" class="card"/>
+          <text x="48" y="64" class="t-ink lbl" text-anchor="middle" style="font-weight:600">Signals</text>
+          <text x="48" y="80" class="t-mut lbl-s" text-anchor="middle">append-only</text>
+
+          <rect x="128" y="40" width="96" height="56" rx="4" class="card"/>
+          <text x="176" y="64" class="t-ink lbl" text-anchor="middle" style="font-weight:600">1 Derive</text>
+          <text x="176" y="80" class="t-mut lbl-s" text-anchor="middle">→ metrics</text>
+
+          <rect x="256" y="40" width="96" height="56" rx="4" class="card"/>
+          <text x="304" y="64" class="t-ink lbl" text-anchor="middle" style="font-weight:600">2 Baseline</text>
+          <text x="304" y="80" class="t-mut lbl-s" text-anchor="middle">median, MAD</text>
+
+          <rect x="384" y="40" width="96" height="56" rx="4" class="card"/>
+          <rect x="384" y="40" width="3" height="56" class="f-s1"/>
+          <text x="432" y="64" class="t-ink lbl" text-anchor="middle" style="font-weight:600">3 Score</text>
+          <text x="432" y="80" class="t-mut lbl-s" text-anchor="middle">7 terms</text>
+
+          <rect x="512" y="40" width="96" height="56" rx="4" class="card"/>
+          <rect x="512" y="40" width="3" height="56" class="f-s1"/>
+          <text x="560" y="64" class="t-ink lbl" text-anchor="middle" style="font-weight:600">4 Damp</text>
+          <text x="560" y="80" class="t-mut lbl-s" text-anchor="middle">5 mechanisms</text>
+
+
+          <rect x="384" y="118" width="224" height="48" rx="4" class="card"/>
+          <text x="496" y="138" class="t-ink lbl" text-anchor="middle" style="font-weight:600">5 Solve → layout</text>
+          <text x="496" y="154" class="t-mut lbl-s" text-anchor="middle">per breakpoint, from one ordering</text>
+
+          <rect x="700" y="40" width="180" height="56" rx="4" class="card"/>
+          <text x="790" y="64" class="t-ink lbl" text-anchor="middle" style="font-weight:600">6 Narrate</text>
+          <text x="790" y="80" class="t-mut lbl-s" text-anchor="middle">brief · anomaly copy</text>
+
+          <!-- arrows -->
+          <line x1="98"  y1="68" x2="124" y2="68" stroke="currentColor" marker-end="url(#ar2)"/>
+          <line x1="226" y1="68" x2="252" y2="68" stroke="currentColor" marker-end="url(#ar2)"/>
+          <line x1="354" y1="68" x2="380" y2="68" stroke="currentColor" marker-end="url(#ar2)"/>
+          <line x1="482" y1="68" x2="508" y2="68" stroke="currentColor" marker-end="url(#ar2)"/>
+          <path d="M560,98 L560,110 L496,110 L496,114" fill="none" stroke="currentColor" marker-end="url(#ar2)"/>
+          <path d="M608,142 L700,142 L700,98" fill="none" stroke="currentColor" stroke-dasharray="4 3" marker-end="url(#ar2)"/>
+        </g>
+
+        <text x="618" y="160" class="t-mut lbl-s">facts only</text>
+
+        <!-- the cut -->
+        <g>
+          <line x1="668" y1="196" x2="880" y2="196" class="st-crit" stroke-width="1.5"/>
+          <text x="880" y="214" class="t-crit lbl-s" text-anchor="end">If this stage is unavailable,</text>
+          <text x="880" y="228" class="t-crit lbl-s" text-anchor="end">the product is fully functional.</text>
+        </g>
+        <text x="0" y="214" class="t-ink2 lbl-s">The engine never calls the model to decide placement. The model receives pre-computed, rounded,</text>
+        <text x="0" y="228" class="t-ink2 lbl-s">unit-labelled facts and returns schema-validated prose that may contain no numeral absent from its input.</text>
+      </svg>
+    </div>
+    <figcaption><b>AI narrates and proposes; it never arranges and never gates.</b> Turn the model off and the board still ranks, reflows, alerts, scrubs, and explains itself — only the written brief disappears, and its absence is stated rather than hidden behind a spinner.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 08 ════════════════ -->
+<section id="f8">
+  <h2><span class="num">08</span> Damping — why it feels calm</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Raw salience is far too jittery to drive a layout directly. This plate is the difference between “self-organising” and “nauseating,” and it is the single most important mechanism in the product.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 08</div>
+      <svg viewBox="0 0 880 370" role="img" aria-label="Raw salience oscillates across the hero threshold five times in an hour; the damped signal crosses once. Below, two tier tracks show five promotions versus one.">
+        <!-- grid -->
+        <g class="st-grid">
+          <line x1="60" y1="40"  x2="820" y2="40"/>
+          <line x1="60" y1="66.7" x2="820" y2="66.7"/>
+          <line x1="60" y1="93.3" x2="820" y2="93.3"/>
+          <line x1="60" y1="120"  x2="820" y2="120"/>
+          <line x1="60" y1="146.7" x2="820" y2="146.7"/>
+          <line x1="60" y1="173.3" x2="820" y2="173.3"/>
+        </g>
+        <line x1="60" y1="200" x2="820" y2="200" class="st-rule"/>
+        <g class="t-mut lbl-s t-mono">
+          <text x="52" y="44" text-anchor="end">1.0</text>
+          <text x="52" y="70" text-anchor="end">0.9</text>
+          <text x="52" y="97" text-anchor="end">0.8</text>
+          <text x="52" y="124" text-anchor="end">0.7</text>
+          <text x="52" y="150" text-anchor="end">0.6</text>
+          <text x="52" y="177" text-anchor="end">0.5</text>
+          <text x="52" y="204" text-anchor="end">0.4</text>
+        </g>
+        <text x="0" y="20" class="t-mut lbl-k t-mono">Salience</text>
+
+        <!-- hysteresis band 0.76 – 0.88 -->
+        <rect x="60" y="72" width="760" height="32" class="f-s1" opacity=".09"/>
+        <line x1="60" y1="88" x2="820" y2="88" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="4 3"/>
+        <text x="824" y="80" class="t-ink2 lbl-s">+δ 0.88</text>
+        <text x="824" y="92" class="t-ink lbl-s" style="font-weight:600">0.82</text>
+        <text x="824" y="108" class="t-ink2 lbl-s">−δ 0.76</text>
+
+        <!-- raw -->
+        <polyline points="60,120 98,98.7 136,80 174,101.3 212,77.3 250,96 288,82.7 326,98.7 364,74.7 402,93.3 440,72 478,77.3 516,66.7 554,74.7 592,61.3 630,69.3 668,58.7 706,66.7 744,56 782,64 820,58.7"
+                  class="st-s2"/>
+        <!-- damped -->
+        <polyline points="60,120 98,112 136,101.3 174,101.3 212,93.3 250,93.3 288,90.7 326,93.3 364,88 402,88 440,82.7 478,80 516,74.7 554,72 592,66.7 630,66.7 668,64 706,64 744,61.3 782,61.3 820,58.7"
+                  class="st-s1"/>
+        <circle cx="820" cy="58.7" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+
+        <text x="140" y="70" class="lbl-s" fill="var(--s2)">raw</text>
+        <text x="240" y="108" class="t-acc lbl-s">damped</text>
+
+        <!-- x axis -->
+        <g class="t-mut lbl-s t-mono">
+          <text x="60" y="218">0</text>
+          <text x="250" y="218" text-anchor="middle">15</text>
+          <text x="440" y="218" text-anchor="middle">30</text>
+          <text x="630" y="218" text-anchor="middle">45</text>
+          <text x="820" y="218" text-anchor="end">60 min</text>
+        </g>
+
+        <!-- tier tracks -->
+        <line x1="0" y1="238" x2="880" y2="238" class="st-hair"/>
+
+        <text x="0" y="264" class="t-ink2 lbl">Raw</text>
+        <rect x="60" y="250" width="760" height="20" rx="2" class="f-s2bg"/>
+        <g class="f-s2">
+          <rect x="117" y="250" width="38" height="20"/>
+          <rect x="193" y="250" width="38" height="20"/>
+          <rect x="269" y="250" width="38" height="20"/>
+          <rect x="345" y="250" width="38" height="20"/>
+          <rect x="421" y="250" width="399" height="20"/>
+        </g>
+        <text x="812" y="264" class="lbl-s" fill="#fff" text-anchor="end">5 promotions</text>
+
+        <text x="0" y="302" class="t-ink2 lbl">Damped</text>
+        <rect x="60" y="288" width="760" height="20" rx="2" class="f-s2bg"/>
+        <rect x="541" y="288" width="279" height="20" class="f-s1"/>
+        <text x="812" y="302" class="lbl-s" fill="#fff" text-anchor="end">1 promotion</text>
+        <line x1="541" y1="282" x2="541" y2="314" class="st-ink" stroke-width="1.5"/>
+        <text x="547" y="326" class="t-ink2 lbl-s">promoted here — after the band is cleared and held for 2 ticks</text>
+
+        <!-- mechanisms -->
+        <line x1="0" y1="340" x2="880" y2="340" class="st-hair"/>
+        <g class="t-ink2 lbl-s">
+          <text x="0" y="360">1 Focus lock · 2 Hysteresis band δ 0.06 · 3 Two-tick dwell · 4 Move budget ≤ 3/board/hour · 5 “Keep my layout still”</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>Furniture does not move while someone is sitting on it.</b> Beyond hysteresis and dwell, no reflow commits while the pointer is inside the board, focus is within it, a scroll happened in the last 400&nbsp;ms, or the app foregrounded under 1.5&nbsp;s ago — pending moves queue and apply on the next idle window. The one exception: a widget carrying a T0 alert promotes immediately and is not charged against the move budget. Safety overrides calm.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 09 ════════════════ -->
+<section id="f9">
+  <h2><span class="num">09</span> The Why overlay</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Hold <code>?</code> and the board dims to 40%. Every widget gains its rank, its score, its dominant term, and a five-segment decomposition bar. Release to restore; press <code>W</code> to latch it for inspection with full keyboard traversal.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 09</div>
+      <svg viewBox="0 0 880 400" role="img" aria-label="A dimmed board with a rank badge, score and decomposition micro-bar on every widget, and an expanded panel explaining the hero placement in plain language.">
+        <text x="0" y="14" class="t-mut lbl-k t-mono">Hold ? — board at 40%, badges at full contrast</text>
+
+        <!-- dimmed board -->
+        <g class="dim">
+          <rect x="0" y="26" width="424" height="112" rx="6" class="card"/>
+          <text x="16" y="52" class="t-ink2 lbl">Dining spend</text>
+          <text x="16" y="86" class="t-ink val-l">$412</text>
+          <polyline points="16,124 70,120 124,126 178,116 232,120 286,106 340,88" class="st-s1"/>
+          <rect x="432" y="26" width="206" height="112" rx="6" class="card"/>
+          <text x="446" y="52" class="t-ink2 lbl">Next meeting</text>
+          <text x="446" y="86" class="t-ink val">18 min</text>
+          <rect x="646" y="26" width="234" height="112" rx="6" class="card"/>
+          <text x="660" y="52" class="t-ink2 lbl">Flight AA2291</text>
+          <text x="660" y="86" class="t-ink val">+95 min</text>
+          <rect x="0" y="148" width="206" height="76" rx="6" class="card"/>
+          <text x="14" y="172" class="t-ink2 lbl">Steps</text>
+          <rect x="214" y="148" width="206" height="76" rx="6" class="card"/>
+          <text x="228" y="172" class="t-ink2 lbl">Energy</text>
+          <rect x="428" y="148" width="206" height="76" rx="6" class="card"/>
+          <text x="442" y="172" class="t-ink2 lbl">Reviews</text>
+          <rect x="642" y="148" width="238" height="76" rx="6" class="card"/>
+          <text x="656" y="172" class="t-ink2 lbl">Weather</text>
+        </g>
+
+        <!-- badges, full contrast -->
+        <g>
+          <!-- hero badge -->
+          <rect x="330" y="34" width="86" height="46" rx="4" fill="var(--ink)"/>
+          <text x="340" y="52" class="t-mono" font-size="13" font-weight="700" fill="var(--surface)">#1</text>
+          <text x="406" y="52" class="t-mono" font-size="11" fill="var(--surface)" text-anchor="end">0.82</text>
+          <text x="340" y="66" font-size="9" fill="var(--surface)" opacity=".8">↕ unusual</text>
+          <g>
+            <rect x="340" y="70" width="25" height="4" class="f-s1"/>
+            <rect x="367" y="70" width="19" height="4" class="f-s2"/>
+            <rect x="388" y="70" width="12" height="4" class="f-s3"/>
+            <rect x="402" y="70" width="5" height="4" class="f-s4"/>
+          </g>
+
+          <rect x="544" y="34" width="86" height="46" rx="4" fill="var(--ink)"/>
+          <text x="554" y="52" class="t-mono" font-size="13" font-weight="700" fill="var(--surface)">#3</text>
+          <text x="620" y="52" class="t-mono" font-size="11" fill="var(--surface)" text-anchor="end">0.61</text>
+          <text x="554" y="66" font-size="9" fill="var(--surface)" opacity=".8">⏱ due soon</text>
+          <g>
+            <rect x="554" y="70" width="4" height="4" class="f-s1"/>
+            <rect x="560" y="70" width="28" height="4" class="f-s2"/>
+            <rect x="590" y="70" width="15" height="4" class="f-s3"/>
+            <rect x="607" y="70" width="13" height="4" class="f-s5"/>
+          </g>
+
+          <rect x="786" y="34" width="86" height="46" rx="4" fill="var(--ink)"/>
+          <text x="796" y="52" class="t-mono" font-size="13" font-weight="700" fill="var(--surface)">#2</text>
+          <text x="862" y="52" class="t-mono" font-size="11" fill="var(--surface)" text-anchor="end">0.68</text>
+          <text x="796" y="66" font-size="9" fill="var(--surface)" opacity=".8">⏱ due soon</text>
+          <g>
+            <rect x="796" y="70" width="12" height="4" class="f-s1"/>
+            <rect x="810" y="70" width="26" height="4" class="f-s2"/>
+            <rect x="838" y="70" width="12" height="4" class="f-s3"/>
+            <rect x="852" y="70" width="8" height="4" class="f-s4"/>
+          </g>
+
+          <rect x="128" y="156" width="70" height="30" rx="4" fill="var(--ink)"/>
+          <text x="136" y="176" class="t-mono" font-size="11" font-weight="700" fill="var(--surface)">#5</text>
+          <text x="190" y="176" class="t-mono" font-size="10" fill="var(--surface)" text-anchor="end">0.41</text>
+          <rect x="342" y="156" width="70" height="30" rx="4" fill="var(--ink)"/>
+          <text x="350" y="176" class="t-mono" font-size="11" font-weight="700" fill="var(--surface)">#6</text>
+          <text x="404" y="176" class="t-mono" font-size="10" fill="var(--surface)" text-anchor="end">0.22</text>
+          <rect x="556" y="156" width="70" height="30" rx="4" fill="var(--ink)"/>
+          <text x="564" y="176" class="t-mono" font-size="11" font-weight="700" fill="var(--surface)">#4</text>
+          <text x="618" y="176" class="t-mono" font-size="10" fill="var(--surface)" text-anchor="end">0.59</text>
+          <rect x="802" y="156" width="70" height="30" rx="4" fill="var(--ink)"/>
+          <text x="810" y="176" class="t-mono" font-size="11" font-weight="700" fill="var(--surface)">#7</text>
+          <text x="864" y="176" class="t-mono" font-size="10" fill="var(--surface)" text-anchor="end">0.19</text>
+        </g>
+
+        <!-- expanded panel -->
+        <rect x="0" y="246" width="520" height="140" rx="6" class="card"/>
+        <rect x="0" y="246" width="3" height="140" class="f-s1"/>
+        <text x="18" y="270" class="t-ink lbl" style="font-weight:620">Why is this at the top?</text>
+        <g class="t-ink2 lbl">
+          <text x="18" y="296">· Your spending in Dining is <tspan class="t-ink" font-weight="620">2.4× your usual Tuesday</tspan></text>
+          <text x="30" y="312" class="t-mut lbl-s">biggest factor</text>
+          <text x="18" y="334">· The month’s budget window closes in <tspan class="t-ink" font-weight="620">4 days</tspan></text>
+          <text x="18" y="356">· You opened this widget 6 times in the last 2 weeks</text>
+        </g>
+        <text x="18" y="378" class="t-mut lbl-s">Based on 61 days of your own data.</text>
+        <g>
+          <rect x="330" y="364" width="52" height="18" rx="4" class="card-2"/><text x="356" y="377" class="t-ink2 lbl-s" text-anchor="middle">Adjust</text>
+          <rect x="388" y="364" width="52" height="18" rx="4" class="card-2"/><text x="414" y="377" class="t-ink2 lbl-s" text-anchor="middle">Mute</text>
+          <rect x="446" y="364" width="52" height="18" rx="4" class="card-2"/><text x="472" y="377" class="t-ink2 lbl-s" text-anchor="middle">Pin</text>
+        </g>
+
+        <!-- source note -->
+        <g>
+          <text x="560" y="270" class="t-mut lbl-k t-mono">Generated from</text>
+          <rect x="560" y="282" width="320" height="34" rx="4" class="card"/>
+          <text x="574" y="303" class="t-ink lbl">the real score decomposition</text>
+          <rect x="560" y="330" width="320" height="34" rx="4" class="ghost"/>
+          <text x="574" y="351" class="t-mut lbl">not the language model</text>
+          <text x="560" y="382" class="t-ink2 lbl-s">If these two could disagree, the explanation would be worthless.</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>A debug view promoted to a first-class feature, because the user genuinely needs it.</b> It is also the fastest path to teaching someone how to tune their board: they see which term dominates, then adjust that term. The overlay is a release gate — a board that cannot explain itself is one the user abandons the first time it is wrong, and it <em>will</em> be wrong.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 10 ════════════════ -->
+<section id="f10">
+  <h2><span class="num">10</span> Chronoscope</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Every other dashboard shows <em>now</em>. WidgetHub shows any time, because every widget is a projection of an append-only signal log and the engine is a pure function of that log. Scrubbing issues no network requests — a scrub that spins a loader is a failed scrub.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 10</div>
+      <svg viewBox="0 0 880 380" role="img" aria-label="A time rail from ninety days ago to fourteen days ahead, divided into recorded, forecast and unforecastable zones, with two comparison pins and the resulting widget states at each pin.">
+        <defs>
+          <pattern id="hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" stroke-width="1.6"/>
+          </pattern>
+        </defs>
+
+        <text x="0" y="14" class="t-mut lbl-k t-mono">The rail — collapsed to 3px until reached for</text>
+
+        <!-- zones -->
+        <rect x="0"   y="34" width="560" height="22" rx="2" class="f-s1" opacity=".16"/>
+        <rect x="560" y="34" width="180" height="22" rx="2" fill="url(#hatch)" opacity=".5"/>
+        <rect x="740" y="34" width="140" height="22" rx="2" class="f-s2bg"/>
+        <line x1="560" y1="26" x2="560" y2="66" class="st-ink" stroke-width="2"/>
+        <circle cx="560" cy="45" r="5" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+
+        <g class="t-mut lbl-s">
+          <text x="0" y="78">−90 d</text>
+          <text x="560" y="78" text-anchor="middle" class="t-ink" style="font-weight:600">now</text>
+          <text x="880" y="78" text-anchor="end">+14 d</text>
+          <text x="270" y="50" text-anchor="middle" class="t-ink2">recorded</text>
+          <text x="650" y="50" text-anchor="middle" class="t-ink2">forecast · provider-supplied</text>
+          <text x="810" y="50" text-anchor="middle" class="t-ink2">no forecast</text>
+        </g>
+
+        <!-- compare pins -->
+        <g>
+          <line x1="168" y1="24" x2="168" y2="96" class="st-ink2" stroke-dasharray="3 3"/>
+          <rect x="156" y="90" width="24" height="18" rx="3" fill="var(--ink)"/>
+          <text x="168" y="103" class="t-mono" font-size="11" font-weight="700" fill="var(--surface)" text-anchor="middle">A</text>
+          <line x1="448" y1="24" x2="448" y2="96" class="st-ink2" stroke-dasharray="3 3"/>
+          <rect x="436" y="90" width="24" height="18" rx="3" fill="var(--ink)"/>
+          <text x="448" y="103" class="t-mono" font-size="11" font-weight="700" fill="var(--surface)" text-anchor="middle">B</text>
+          <line x1="180" y1="99" x2="436" y2="99" class="st-ink2"/>
+          <text x="308" y="94" class="t-ink2 lbl-s" text-anchor="middle">⇧-click pins a second point → A↔B compare</text>
+        </g>
+
+        <!-- states at A and B -->
+        <line x1="0" y1="126" x2="880" y2="126" class="st-hair"/>
+        <text x="0" y="148" class="t-mut lbl-k t-mono">Board state at each pin</text>
+
+        <g>
+          <text x="0" y="176" class="t-ink lbl" style="font-weight:620">A · 8 Oct</text>
+          <rect x="0" y="186" width="180" height="76" rx="5" class="card"/>
+          <text x="12" y="206" class="t-ink2 lbl-s">Dining spend</text>
+          <text x="12" y="234" class="t-ink val">$171</text>
+          <text x="12" y="250" class="t-mut lbl-s">within usual range</text>
+
+          <rect x="0" y="272" width="180" height="76" rx="5" class="card"/>
+          <text x="12" y="292" class="t-ink2 lbl-s">Resting HR</text>
+          <text x="12" y="320" class="t-ink val">58 bpm</text>
+          <text x="12" y="336" class="t-mut lbl-s">baseline 57</text>
+        </g>
+
+        <g>
+          <text x="212" y="176" class="t-ink lbl" style="font-weight:620">B · 6 Dec</text>
+          <rect x="212" y="186" width="180" height="76" rx="5" class="card"/>
+          <text x="224" y="206" class="t-ink2 lbl-s">Dining spend</text>
+          <text x="224" y="234" class="t-ink val">$412</text>
+          <text x="224" y="250" class="t-crit lbl-s">2.4× usual</text>
+
+          <rect x="212" y="272" width="180" height="76" rx="5" class="card"/>
+          <text x="224" y="292" class="t-ink2 lbl-s">Resting HR</text>
+          <text x="224" y="320" class="t-ink val">61 bpm</text>
+          <text x="224" y="336" class="t-mut lbl-s">baseline 57</text>
+        </g>
+
+        <!-- deltas, diverging -->
+        <g>
+          <text x="424" y="176" class="t-mut lbl-k t-mono">Δ · diverging, grey midpoint</text>
+          <rect x="424" y="186" width="200" height="76" rx="5" class="card-2"/>
+          <line x1="524" y1="196" x2="524" y2="252" class="st-rule"/>
+          <rect x="524" y="210" width="86" height="14" rx="2" class="f-s8"/>
+          <text x="438" y="222" class="t-ink2 lbl-s">+141%</text>
+          <text x="438" y="248" class="t-mut lbl-s">vs A</text>
+
+          <rect x="424" y="272" width="200" height="76" rx="5" class="card-2"/>
+          <line x1="524" y1="282" x2="524" y2="338" class="st-rule"/>
+          <rect x="524" y="296" width="22" height="14" rx="2" class="f-s8"/>
+          <text x="438" y="308" class="t-ink2 lbl-s">+3 bpm</text>
+          <text x="438" y="334" class="t-mut lbl-s">vs A</text>
+        </g>
+
+        <!-- ghost states -->
+        <g>
+          <text x="656" y="176" class="t-mut lbl-k t-mono">Scrubbed past +14 d</text>
+          <rect x="656" y="186" width="224" height="76" rx="5" class="ghost"/>
+          <text x="668" y="206" class="t-mut lbl-s">Dining spend</text>
+          <text x="668" y="232" class="t-mut val">—</text>
+          <text x="668" y="250" class="t-mut lbl-s">no forecast</text>
+
+          <rect x="656" y="272" width="224" height="76" rx="5" class="ghost"/>
+          <text x="668" y="292" class="t-mut lbl-s">Resting HR · 12 Mar</text>
+          <text x="668" y="318" class="t-mut val">—</text>
+          <text x="668" y="336" class="t-mut lbl-s">not recorded · connector added later</text>
+        </g>
+
+        <text x="0" y="372" class="t-ink2 lbl-s">A widget never extrapolates to fill a gap. Honest absence beats interpolated fiction — in either direction.</text>
+      </svg>
+    </div>
+    <figcaption><b>Press <code>Space</code> and the board replays at 60×, reorganising as it goes</b> — salience is recomputed per replay frame, so the user watches their day rank itself. It is a genuinely useful retrospective tool and, not incidentally, the single best thing to put in a demo. A feed-based competitor cannot copy it: feeds do not retain the state needed to reconstruct a past arrangement.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 11 ════════════════ -->
+<section id="f11">
+  <h2><span class="num">11</span> Lens</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Click any entity rendered anywhere — a category, a project, a trip, a merchant, a device — and the whole board re-scopes to it. Three taps of work in any other tool; one click here.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 11</div>
+      <svg viewBox="0 0 880 300" role="img" aria-label="Before: a mixed board of eight widgets. After clicking the Dining category: four widgets re-express themselves in terms of dining and four are shelved with a visible count.">
+        <defs>
+          <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <text x="0" y="14" class="t-mut lbl-k t-mono">Before</text>
+        <text x="500" y="14" class="t-mut lbl-k t-mono">Lens: Dining</text>
+
+        <!-- before -->
+        <g>
+          <rect x="0" y="24" width="186" height="60" rx="5" class="card"/>
+          <text x="12" y="44" class="t-ink2 lbl-s">Where it went</text>
+          <rect x="12" y="54" width="60" height="12" rx="2" class="f-s1"/>
+          <rect x="76" y="54" width="34" height="12" rx="2" class="f-s2"/>
+          <rect x="114" y="54" width="24" height="12" rx="2" class="f-s3"/>
+          <rect x="142" y="54" width="32" height="12" rx="2" class="f-s4"/>
+          <rect x="74" y="50" width="38" height="20" rx="2" class="f-none" stroke="var(--ink)" stroke-width="1.5"/>
+          <text x="93" y="80" class="t-ink lbl-s" text-anchor="middle">Dining ↖</text>
+
+          <rect x="196" y="24" width="186" height="60" rx="5" class="card"/>
+          <text x="208" y="44" class="t-ink2 lbl-s">Next meeting</text>
+          <text x="208" y="70" class="t-ink lbl" style="font-weight:600">18 min</text>
+          <rect x="0" y="92" width="186" height="52" rx="5" class="card"/>
+          <text x="12" y="112" class="t-ink2 lbl-s">Steps</text>
+          <rect x="196" y="92" width="186" height="52" rx="5" class="card"/>
+          <text x="208" y="112" class="t-ink2 lbl-s">Resting HR</text>
+          <rect x="0" y="152" width="186" height="52" rx="5" class="card"/>
+          <text x="12" y="172" class="t-ink2 lbl-s">Energy use</text>
+          <rect x="196" y="152" width="186" height="52" rx="5" class="card"/>
+          <text x="208" y="172" class="t-ink2 lbl-s">Review queue</text>
+          <rect x="0" y="212" width="186" height="52" rx="5" class="card"/>
+          <text x="12" y="232" class="t-ink2 lbl-s">Weather</text>
+          <rect x="196" y="212" width="186" height="52" rx="5" class="card"/>
+          <text x="208" y="232" class="t-ink2 lbl-s">Deliveries</text>
+        </g>
+
+        <!-- arrow -->
+        <g style="color: var(--ink-2)">
+          <line x1="402" y1="140" x2="486" y2="140" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar3)"/>
+        </g>
+        <text x="444" y="130" class="t-ink2 lbl-s" text-anchor="middle">click entity</text>
+        <text x="444" y="160" class="t-ink2 lbl-s" text-anchor="middle">→ re-scope</text>
+
+        <!-- after -->
+        <g>
+          <rect x="500" y="24" width="380" height="80" rx="5" class="card"/>
+          <rect x="500" y="24" width="3" height="80" class="f-s8"/>
+          <text x="514" y="44" class="t-ink2 lbl-s">Dining spend vs baseline</text>
+          <text x="514" y="74" class="t-ink val">$412</text>
+          <text x="514" y="92" class="t-crit lbl-s">2.4× your usual Tuesday</text>
+          <polyline points="700,92 724,88 748,94 772,84 796,88 820,74 862,56" class="st-s1"/>
+          <circle cx="862" cy="56" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+
+          <rect x="500" y="112" width="185" height="56" rx="5" class="card"/>
+          <text x="512" y="132" class="t-ink2 lbl-s">Merchant frequency</text>
+          <g>
+            <rect x="512" y="142" width="14" height="14" fill="var(--seq-2)"/><rect x="528" y="142" width="14" height="14" fill="var(--seq-4)"/>
+            <rect x="544" y="142" width="14" height="14" fill="var(--seq-5)"/><rect x="560" y="142" width="14" height="14" fill="var(--seq-3)"/>
+            <rect x="576" y="142" width="14" height="14" fill="var(--seq-1)"/><rect x="592" y="142" width="14" height="14" fill="var(--seq-2)"/>
+          </g>
+          <rect x="695" y="112" width="185" height="56" rx="5" class="card"/>
+          <text x="707" y="132" class="t-ink2 lbl-s">Restaurant events ahead</text>
+          <line x1="707" y1="152" x2="866" y2="152" class="st-rule"/>
+          <rect x="730" y="146" width="26" height="12" rx="2" class="f-s1"/>
+          <rect x="800" y="146" width="20" height="12" rx="2" class="f-s1"/>
+
+          <rect x="500" y="176" width="380" height="56" rx="5" class="card"/>
+          <text x="512" y="196" class="t-ink2 lbl-s">Grocery : dining ratio</text>
+          <rect x="512" y="206" width="250" height="14" rx="2" class="f-s2bg"/>
+          <rect x="512" y="209" width="96" height="8" rx="2" class="f-s1"/>
+          <line x1="640" y1="202" x2="640" y2="224" class="st-ink" stroke-width="2"/>
+
+          <rect x="500" y="240" width="380" height="24" rx="4" class="card-2"/>
+          <text x="514" y="256" class="t-ink2 lbl-s">4 widgets don’t apply to this lens</text>
+          <text x="866" y="256" class="t-mut lbl-s t-mono" text-anchor="end">Esc</text>
+        </g>
+
+        <text x="0" y="288" class="t-ink2 lbl-s">A widget joins a lens only if its metrics carry a matching dimension or a declared derivation path to one. Participation is data-driven and inspectable — a lens never fabricates a relationship.</text>
+      </svg>
+    </div>
+    <figcaption><b>Any cross-domain juxtaposition that <em>suggests</em> causality carries an explicit correlational disclaimer</b> and may never be stated causally by the narration layer. Putting late dining beside the following night's resting heart rate is useful; implying one caused the other is where a consumer product does real harm. The guard is a release gate.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 12 ════════════════ -->
+<section id="f12">
+  <h2><span class="num">12</span> Runtime topology</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Your numbers stay on your device; your layout syncs, encrypted so we cannot read it. That is an architectural fact, not a promise of restraint — and the mechanism is drawn below.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 12</div>
+      <svg viewBox="0 0 880 330" role="img" aria-label="Device side holds the engine worker and SQLite store; cloud side holds a credential broker with a 72-hour delivery buffer, a zero-knowledge sync relay and a stateless AI service. Signals never leave the device by default.">
+        <defs>
+          <marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- device -->
+        <rect x="0" y="24" width="420" height="258" rx="6" class="card"/>
+        <text x="14" y="44" class="t-ink lbl-k t-mono" style="font-weight:700">Device</text>
+        <text x="406" y="44" class="t-mut lbl-s" text-anchor="end">source of truth</text>
+
+        <rect x="14" y="56" width="188" height="56" rx="4" class="card-2"/>
+        <text x="108" y="79" class="t-ink lbl" text-anchor="middle">UI thread</text>
+        <text x="108" y="95" class="t-mut lbl-s" text-anchor="middle">React / RN · forms</text>
+
+        <rect x="218" y="56" width="188" height="56" rx="4" class="card-2"/>
+        <rect x="218" y="56" width="3" height="56" class="f-s1"/>
+        <text x="312" y="79" class="t-ink lbl" text-anchor="middle">Engine worker</text>
+        <text x="312" y="95" class="t-mut lbl-s" text-anchor="middle">derive → score → damp → solve</text>
+
+        <rect x="14" y="128" width="392" height="50" rx="4" class="card-2"/>
+        <text x="210" y="150" class="t-ink lbl" text-anchor="middle">SQLite · signals, metrics, baselines, layout</text>
+        <text x="210" y="166" class="t-mut lbl-s" text-anchor="middle">SQLCipher at rest · fully functional offline</text>
+
+        <rect x="14" y="194" width="188" height="48" rx="4" class="card-2"/>
+        <text x="108" y="214" class="t-ink lbl" text-anchor="middle">Device fetcher</text>
+        <text x="108" y="230" class="t-mut lbl-s" text-anchor="middle">11 of 18 connectors</text>
+
+        <rect x="218" y="194" width="188" height="48" rx="4" class="card-2"/>
+        <text x="312" y="214" class="t-ink lbl" text-anchor="middle">Sync client</text>
+        <text x="312" y="230" class="t-mut lbl-s" text-anchor="middle">Yjs · keys never leave</text>
+
+        <text x="14" y="266" class="t-ink2 lbl-s">Apple Health / Health Connect: device-only. Architecturally cannot reach the relay.</text>
+
+        <!-- cloud -->
+        <rect x="460" y="24" width="420" height="258" rx="6" class="card"/>
+        <text x="474" y="44" class="t-ink lbl-k t-mono" style="font-weight:700">Cloud · optional</text>
+        <text x="866" y="44" class="t-mut lbl-s" text-anchor="end">broker, not warehouse</text>
+
+        <rect x="474" y="56" width="392" height="68" rx="4" class="card-2"/>
+        <text x="488" y="76" class="t-ink lbl" style="font-weight:600">Relay</text>
+        <text x="488" y="94" class="t-mut lbl-s">OAuth custody, KMS-wrapped · egress allowlist · SSRF guard · rate shaping</text>
+        <rect x="488" y="102" width="220" height="16" rx="3" class="f-crit" opacity=".16"/>
+        <text x="496" y="114" class="t-crit lbl-s">delivery buffer · deleted on delivery · 72 h hard</text>
+
+        <rect x="474" y="138" width="392" height="58" rx="4" class="card-2"/>
+        <text x="488" y="158" class="t-ink lbl" style="font-weight:600">Sync relay · zero-knowledge</text>
+        <text x="488" y="174" class="t-mut lbl-s">stores opaque XChaCha20-Poly1305 blobs. No key material.</text>
+        <text x="488" y="188" class="t-mut lbl-s">Sees update sizes and timing — stated, not glossed.</text>
+
+        <rect x="474" y="210" width="392" height="48" rx="4" class="card-2"/>
+        <text x="488" y="230" class="t-ink lbl" style="font-weight:600">AI service · stateless</text>
+        <text x="488" y="246" class="t-mut lbl-s">receives pre-computed facts · stores nothing · zero-retention contract</text>
+
+        <!-- links -->
+        <g style="color: var(--ink-2)">
+          <line x1="406" y1="90"  x2="470" y2="90"  stroke="currentColor" marker-end="url(#ar4)"/>
+          <line x1="406" y1="166" x2="470" y2="166" stroke="currentColor" marker-start="url(#ar4)" marker-end="url(#ar4)"/>
+          <line x1="406" y1="218" x2="470" y2="218" stroke="currentColor" marker-start="url(#ar4)" marker-end="url(#ar4)"/>
+        </g>
+        <text x="438" y="84" class="t-mut lbl-s" text-anchor="middle">facts</text>
+        <text x="438" y="160" class="t-mut lbl-s" text-anchor="middle">blobs</text>
+        <text x="438" y="212" class="t-mut lbl-s" text-anchor="middle">tokens</text>
+
+        <!-- external -->
+        <text x="0" y="306" class="t-ink2 lbl-s"><tspan font-weight="620" class="t-ink">No product feature may depend on the relay retaining signals longer than 72 hours.</tspan> That constraint is what keeps the privacy claim true over time, rather than true only today.</text>
+        <text x="0" y="322" class="t-mut lbl-s">ADR-0008 · the kind of commitment that erodes feature by feature unless written down as a boundary.</text>
+      </svg>
+    </div>
+    <figcaption><b>Losing the passphrase without a recovery code means the synced data is unrecoverable.</b> We say so at setup, require the code to be saved before sync activates, and offer no backdoor. An end-to-end-encrypted product with a password-reset link is not an end-to-end-encrypted product.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 13 ════════════════ -->
+<section id="f13">
+  <h2><span class="num">13</span> Alert tiers &amp; budget</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">A notification is a binary interrupt applied to a continuous importance distribution. Because senders optimise for engagement, the threshold drifts toward zero and the rational user response is global muting — a precision collapse that becomes a recall collapse. The budget below is enforced in code, not policy.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 13</div>
+      <svg viewBox="0 0 880 320" role="img" aria-label="A funnel from roughly 2400 daily signals down to two critical interrupts per month, with token buckets per tier and a demotion path when the critical bucket is empty.">
+        <defs>
+          <marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <text x="0" y="14" class="t-mut lbl-k t-mono">Typical day</text>
+
+        <!-- funnel bars -->
+        <g>
+          <rect x="0" y="28" width="760" height="34" rx="3" class="f-s2bg"/>
+          <text x="12" y="50" class="t-ink lbl" style="font-weight:600">Signals ingested</text>
+          <text x="748" y="50" class="t-ink lbl t-mono" text-anchor="end">~2,400</text>
+
+          <rect x="0" y="74" width="470" height="34" rx="3" fill="var(--seq-1)"/>
+          <text x="12" y="96" class="t-ink lbl"><tspan class="t-mono" font-weight="700">T3</tspan>  Ambient — logged for trend only</text>
+          <text x="458" y="96" class="t-ink lbl t-mono" text-anchor="end">~2,400</text>
+          <text x="768" y="96" class="t-mut lbl-s">board + history · no push</text>
+
+          <rect x="0" y="120" width="286" height="34" rx="3" fill="var(--seq-2)"/>
+          <text x="12" y="142" class="t-ink lbl"><tspan class="t-mono" font-weight="700">T2</tspan>  Noteworthy — worth knowing</text>
+          <text x="274" y="142" class="t-ink lbl t-mono" text-anchor="end">~40</text>
+          <text x="768" y="142" class="t-mut lbl-s">diff ribbon · no push</text>
+
+          <rect x="0" y="166" width="150" height="34" rx="3" class="f-warn"/>
+          <text x="12" y="188" class="t-ink lbl"><tspan class="t-mono" font-weight="700">T1</tspan>  Needs you today</text>
+          <text x="768" y="188" class="t-mut lbl-s">bundled push</text>
+          <text x="186" y="188" class="t-ink lbl t-mono">3 / day · ≤ 12 / week</text>
+
+          <rect x="0" y="212" width="42" height="34" rx="3" class="f-crit"/>
+          <text x="12" y="234" class="lbl" fill="#fff"><tspan class="t-mono" font-weight="700">T0</tspan></text>
+          <text x="54" y="234" class="t-ink lbl" style="font-weight:600">Critical — irreversible harm is imminent and still preventable</text>
+          <text x="768" y="234" class="t-crit lbl-s">breaks through Focus</text>
+        </g>
+
+        <!-- buckets -->
+        <line x1="0" y1="262" x2="880" y2="262" class="st-hair"/>
+        <text x="0" y="284" class="t-mut lbl-k t-mono">Token bucket · T0</text>
+        <g>
+          <rect x="150" y="272" width="18" height="18" rx="3" class="f-crit"/>
+          <rect x="174" y="272" width="18" height="18" rx="3" class="f-crit"/>
+          <rect x="198" y="272" width="18" height="18" rx="3" class="ghost"/>
+          <text x="226" y="286" class="t-ink2 lbl-s">2 per user per month. Exceeding it is a Sev-2 incident.</text>
+        </g>
+        <g style="color: var(--crit)">
+          <path d="M21,246 L21,256 L560,256 L560,204" fill="none" stroke="currentColor" stroke-dasharray="4 3" marker-end="url(#ar5)"/>
+        </g>
+        <text x="566" y="214" class="t-crit lbl-s">bucket empty → demoted to T1,</text>
+        <text x="566" y="226" class="t-crit lbl-s">and the demotion is logged</text>
+
+        <text x="0" y="304" class="t-ink2 lbl-s"><tspan class="t-ink" font-weight="620">The qualifying T0 set is frozen</tspan> — suspected card fraud · cancellation inside a travel window · severe weather for the</text>
+        <text x="0" y="318" class="t-ink2 lbl-s">current location · a critical home sensor · an opted-in medication window · an account security event. Adding to it requires a named owner.</text>
+      </svg>
+    </div>
+    <figcaption><b>A would-be T0 that exceeds the budget is demoted and logged — never silently dropped, and never delivered anyway.</b> Bucket exhaustion raises a product-health alarm for the team, because a user hitting the ceiling means our classification is broken, not that their life is. Every delivered alert carries “Was this worth it?”, and alert precision below 0.80 blocks a release.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 14 ════════════════ -->
+<section id="f14">
+  <h2><span class="num">14</span> Widget lifecycle</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Two of these states are routinely treated as edge cases and should not be. <code>warming</code> is the first fortnight of a widget's life, before any baseline exists. <code>stalled</code> is a source that has failed.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 14</div>
+      <svg viewBox="0 0 880 290" role="img" aria-label="State machine: created goes to warming, then active; active can shelve and return, or stall on a source error; stalled can recover; removal archives with a thirty day recovery window.">
+        <defs>
+          <marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <g style="color: var(--ink-2)">
+          <rect x="0" y="86" width="104" height="44" rx="4" class="card"/>
+          <text x="52" y="113" class="t-ink lbl" text-anchor="middle">created</text>
+
+          <rect x="164" y="86" width="124" height="44" rx="4" class="card"/>
+          <rect x="164" y="86" width="3" height="44" class="f-s4"/>
+          <text x="226" y="107" class="t-ink lbl" text-anchor="middle" style="font-weight:600">warming</text>
+          <text x="226" y="122" class="t-mut lbl-s" text-anchor="middle">days 0–13</text>
+
+          <rect x="364" y="86" width="124" height="44" rx="4" class="card"/>
+          <rect x="364" y="86" width="3" height="44" class="f-good"/>
+          <text x="426" y="113" class="t-ink lbl" text-anchor="middle" style="font-weight:600">active</text>
+
+          <rect x="364" y="14" width="124" height="44" rx="4" class="card"/>
+          <text x="426" y="41" class="t-ink lbl" text-anchor="middle">shelved</text>
+
+          <rect x="364" y="166" width="124" height="44" rx="4" class="card"/>
+          <rect x="364" y="166" width="3" height="44" class="f-serious"/>
+          <text x="426" y="187" class="t-ink lbl" text-anchor="middle" style="font-weight:600">stalled</text>
+          <text x="426" y="202" class="t-mut lbl-s" text-anchor="middle">last value, dated</text>
+
+          <rect x="364" y="238" width="124" height="44" rx="4" class="card-2"/>
+          <text x="426" y="259" class="t-ink2 lbl" text-anchor="middle">archived</text>
+          <text x="426" y="274" class="t-mut lbl-s" text-anchor="middle">soft · 30 days</text>
+
+          <line x1="106" y1="108" x2="160" y2="108" stroke="currentColor" marker-end="url(#ar6)"/>
+          <line x1="290" y1="108" x2="360" y2="108" stroke="currentColor" marker-end="url(#ar6)"/>
+          <path d="M452,84 L452,62" fill="none" stroke="currentColor" marker-end="url(#ar6)"/>
+          <path d="M400,62 L400,84" fill="none" stroke="currentColor" marker-end="url(#ar6)"/>
+          <path d="M452,132 L452,162" fill="none" stroke="currentColor" marker-end="url(#ar6)"/>
+          <path d="M400,162 L400,132" fill="none" stroke="currentColor" marker-end="url(#ar6)"/>
+          <path d="M426,212 L426,234" fill="none" stroke="currentColor" marker-end="url(#ar6)"/>
+          <path d="M226,132 L226,188 L360,188" fill="none" stroke="currentColor" stroke-dasharray="4 3" marker-end="url(#ar6)"/>
+        </g>
+
+        <g class="t-mut lbl-s">
+          <text x="133" y="100" text-anchor="middle">init</text>
+          <text x="325" y="100" text-anchor="middle">baseline ready</text>
+          <text x="460" y="74">S &lt; 0.16</text>
+          <text x="394" y="74" text-anchor="end">recovers</text>
+          <text x="460" y="152">source error</text>
+          <text x="394" y="152" text-anchor="end">restored</text>
+          <text x="434" y="228">user removes</text>
+          <text x="236" y="182">no data 72 h</text>
+        </g>
+
+        <!-- notes -->
+        <g>
+          <rect x="520" y="14" width="360" height="118" rx="4" class="card"/>
+          <rect x="520" y="14" width="3" height="118" class="f-s4"/>
+          <text x="536" y="36" class="t-ink lbl" style="font-weight:620">warming is a designed state</text>
+          <text x="536" y="58" class="t-ink2 lbl-s">Deviation scoring is unavailable for 7–14 days. The widget</text>
+          <text x="536" y="74" class="t-ink2 lbl-s">shows its value with a “learning your pattern” chip and is</text>
+          <text x="536" y="90" class="t-ink2 lbl-s">scored on horizon and actionability only.</text>
+          <text x="536" y="114" class="t-mut lbl-s">Shipping without it is the most common way an “intelligent”</text>
+          <text x="536" y="126" class="t-mut lbl-s">dashboard feels broken on day one.</text>
+
+          <rect x="520" y="146" width="360" height="136" rx="4" class="card"/>
+          <rect x="520" y="146" width="3" height="136" class="f-serious"/>
+          <text x="536" y="168" class="t-ink lbl" style="font-weight:620">stalled must be loud but not alarming</text>
+          <text x="536" y="190" class="t-ink2 lbl-s">Last known value, dimmed, with its age and a one-tap</text>
+          <text x="536" y="206" class="t-ink2 lbl-s">reconnect. Never silently removed.</text>
+          <text x="536" y="234" class="t-crit lbl-s" style="font-weight:620">Never shows a stale number as if it were current.</text>
+          <text x="536" y="254" class="t-mut lbl-s">Silent staleness is the most dangerous failure mode in the</text>
+          <text x="536" y="266" class="t-mut lbl-s">product: it causes confident wrong decisions. Tracked as a</text>
+          <text x="536" y="278" class="t-mut lbl-s">metric with a target of exactly zero.</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>Nothing the engine does is destructive.</b> A quiet widget is shelved, visibly, with a count; a failed source keeps its last value with an age stamp; a removed widget is recoverable for 30 days. The user can always see what the system decided not to show them.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 15 ════════════════ -->
+<section id="f15">
+  <h2><span class="num">15</span> Mobile &amp; OS widget surfaces</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">React Native cannot render inside an iOS widget extension or an Android Glance provider — separate processes, roughly 30&nbsp;MB ceilings, no JS runtime. The declarative renderer is what makes the native path tractable at all.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 15</div>
+      <svg viewBox="0 0 880 400" role="img" aria-label="Phone board, three home-screen widget size classes, and a Lock Screen widget, with the shared App Group write path that feeds the native extension.">
+        <!-- phone -->
+        <rect x="0" y="24" width="168" height="320" rx="16" class="card"/>
+        <rect x="56" y="32" width="56" height="7" rx="3.5" class="f-s3bg"/>
+        <text x="14" y="62" class="t-ink lbl" style="font-weight:620">Morning</text>
+        <rect x="14" y="72" width="140" height="80" rx="6" class="card-2"/>
+        <rect x="14" y="72" width="3" height="80" class="f-s8"/>
+        <text x="26" y="90" class="t-mut lbl-s">Card declined</text>
+        <text x="26" y="116" class="t-ink val">$1,240</text>
+        <text x="26" y="132" class="t-ink2 lbl-s">2 attempts</text>
+        <rect x="14" y="160" width="140" height="52" rx="6" class="card-2"/>
+        <text x="26" y="180" class="t-mut lbl-s">Flight</text>
+        <text x="26" y="200" class="t-ink lbl" style="font-weight:620">+95 min</text>
+        <rect x="14" y="220" width="66" height="44" rx="6" class="card-2"/>
+        <rect x="88" y="220" width="66" height="44" rx="6" class="card-2"/>
+        <rect x="14" y="272" width="140" height="20" rx="4" class="card-2"/>
+        <text x="24" y="286" class="t-mut lbl-s">6 quiet</text>
+        <line x1="14" y1="312" x2="154" y2="312" class="st-rule" stroke-width="2"/>
+        <circle cx="118" cy="312" r="4" class="f-s1"/>
+        <text x="0" y="364" class="t-mut lbl-k t-mono">In-app board · 4-col</text>
+
+        <!-- widget size classes -->
+        <text x="208" y="16" class="t-mut lbl-k t-mono">Home-screen size classes · native WidgetKit / Glance</text>
+
+        <rect x="208" y="24" width="96" height="96" rx="14" class="card"/>
+        <text x="220" y="46" class="t-mut lbl-s">Dining</text>
+        <text x="220" y="76" class="t-ink val">$412</text>
+        <text x="220" y="92" class="t-crit lbl-s">2.4×</text>
+        <text x="220" y="110" class="t-mut lbl-s t-mono">09:41</text>
+        <text x="208" y="136" class="t-mut lbl-s">small · 1 stat tile</text>
+
+        <rect x="324" y="24" width="204" height="96" rx="14" class="card"/>
+        <text x="338" y="46" class="t-mut lbl-s">Dining spend</text>
+        <text x="338" y="76" class="t-ink val">$412</text>
+        <text x="338" y="92" class="t-crit lbl-s">2.4× usual</text>
+        <polyline points="420,96 440,92 460,98 480,86 500,90 516,70" class="st-s1"/>
+        <circle cx="516" cy="70" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        <text x="338" y="112" class="t-mut lbl-s t-mono">as of 09:41</text>
+        <text x="324" y="136" class="t-mut lbl-s">medium · tile + sparkline</text>
+
+        <rect x="548" y="24" width="204" height="204" rx="14" class="card"/>
+        <text x="562" y="46" class="t-mut lbl-s">Needs you</text>
+        <circle cx="568" cy="68" r="5" class="f-crit"/><text x="582" y="72" class="t-ink lbl-s">Card declined</text>
+        <circle cx="568" cy="94" r="5" class="f-warn"/><text x="582" y="98" class="t-ink lbl-s">Rent due · 4d</text>
+        <circle cx="568" cy="120" r="5" class="f-good"/><text x="582" y="124" class="t-ink lbl-s">Payroll cleared</text>
+        <line x1="562" y1="140" x2="738" y2="140" class="st-hair"/>
+        <text x="562" y="162" class="t-mut lbl-s">Next 8 h</text>
+        <line x1="562" y1="186" x2="738" y2="186" class="st-rule"/>
+        <rect x="562" y="180" width="28" height="12" rx="2" class="f-s1"/>
+        <rect x="614" y="180" width="40" height="12" rx="2" class="f-s1"/>
+        <rect x="690" y="180" width="24" height="12" rx="2" class="f-s4"/>
+        <text x="562" y="218" class="t-mut lbl-s t-mono">as of 09:41</text>
+        <text x="548" y="244" class="t-mut lbl-s">large · status list + horizon</text>
+
+        <!-- lock screen -->
+        <rect x="772" y="24" width="108" height="96" rx="12" fill="var(--ink)"/>
+        <text x="784" y="46" font-size="9" fill="var(--surface)" opacity=".7">DINING</text>
+        <text x="784" y="74" font-size="20" font-weight="640" fill="var(--surface)">$412</text>
+        <text x="784" y="90" font-size="9" fill="var(--surface)" opacity=".7">2.4× usual</text>
+        <text x="784" y="108" font-size="9" fill="var(--surface)" opacity=".5">09:41</text>
+        <text x="772" y="136" class="t-mut lbl-s">Lock Screen ·</text>
+        <text x="772" y="148" class="t-mut lbl-s">1-bit legible</text>
+
+        <!-- the write path -->
+        <line x1="208" y1="268" x2="880" y2="268" class="st-hair"/>
+        <text x="208" y="290" class="t-mut lbl-k t-mono">How the extension gets data</text>
+        <g style="color: var(--ink-2)">
+          <rect x="208" y="302" width="150" height="42" rx="4" class="card"/>
+          <text x="283" y="320" class="t-ink lbl-s" text-anchor="middle">Main app</text>
+          <text x="283" y="336" class="t-mut lbl-s" text-anchor="middle">engine runs here</text>
+          <line x1="360" y1="323" x2="396" y2="323" stroke="currentColor" marker-end="url(#ar4)"/>
+          <rect x="400" y="302" width="180" height="42" rx="4" class="card"/>
+          <text x="490" y="320" class="t-ink lbl-s" text-anchor="middle">App Group / DataStore</text>
+          <text x="490" y="336" class="t-mut lbl-s" text-anchor="middle">pre-rendered form tree + values</text>
+          <line x1="582" y1="323" x2="618" y2="323" stroke="currentColor" marker-end="url(#ar4)"/>
+          <rect x="622" y="302" width="180" height="42" rx="4" class="card"/>
+          <text x="712" y="320" class="t-ink lbl-s" text-anchor="middle">Native extension</text>
+          <text x="712" y="336" class="t-mut lbl-s" text-anchor="middle">SwiftUI / Glance, 1:1 from the nine forms</text>
+        </g>
+        <text x="208" y="368" class="t-crit lbl-s" style="font-weight:620">Refresh is budgeted by the OS — on the order of 40–70 per day.</text>
+        <text x="208" y="382" class="t-ink2 lbl-s">Timelines use predicted entries — a countdown knows its own future. Budget is spent on state changes, never clock ticks.</text>
+        <text x="208" y="396" class="t-ink2 lbl-s">A widget that cannot stay correct within budget shows its as-of time rather than appearing live.</text>
+      </svg>
+    </div>
+    <figcaption><b>Every OS widget in this plate carries a timestamp.</b> That is not decoration — on a surface the OS refreshes at its own discretion, an undated number is the product's worst possible output, because it invites a confident decision from stale data.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 16 ════════════════ -->
+<section id="f16">
+  <h2><span class="num">16</span> Onboarding — 120 seconds</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">No demographic target means the first two minutes must work for a fourteen-year-old and a seventy-nine-year-old with the same flow. Starting from life areas rather than connectors lets the user describe their life instead of our integrations.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 16</div>
+      <svg viewBox="0 0 880 276" role="img" aria-label="Five onboarding steps across 120 seconds: pick life areas, the board builds itself, connect one source, set the alert contract, then the board with a coach mark.">
+        <!-- timeline -->
+        <line x1="0" y1="42" x2="880" y2="42" class="st-rule"/>
+        <g>
+          <circle cx="0" cy="42" r="4" class="f-s1"/>
+          <circle cx="147" cy="42" r="4" class="f-s1"/>
+          <circle cx="220" cy="42" r="4" class="f-s1"/>
+          <circle cx="513" cy="42" r="4" class="f-s1"/>
+          <circle cx="660" cy="42" r="4" class="f-s1"/>
+          <circle cx="733" cy="42" r="4" class="f-s1" stroke="var(--surface)" stroke-width="2"/>
+        </g>
+        <g class="t-mut lbl-s t-mono">
+          <text x="0" y="28">0s</text>
+          <text x="147" y="28" text-anchor="middle">20s</text>
+          <text x="220" y="28" text-anchor="middle">30s</text>
+          <text x="513" y="28" text-anchor="middle">70s</text>
+          <text x="660" y="28" text-anchor="middle">90s</text>
+          <text x="733" y="28" text-anchor="middle">100s</text>
+        </g>
+
+        <!-- steps -->
+        <g>
+          <rect x="0" y="58" width="140" height="92" rx="5" class="card"/>
+          <text x="12" y="78" class="t-acc lbl-k t-mono">Step 1</text>
+          <text x="12" y="98" class="t-ink lbl" style="font-weight:620">What matters</text>
+          <text x="12" y="112" class="t-ink lbl" style="font-weight:620">to you?</text>
+          <g>
+            <rect x="12" y="122" width="26" height="18" rx="3" class="f-s1" opacity=".22"/>
+            <rect x="42" y="122" width="26" height="18" rx="3" class="f-s1" opacity=".22"/>
+            <rect x="72" y="122" width="26" height="18" rx="3" class="f-s1" opacity=".22"/>
+            <rect x="102" y="122" width="26" height="18" rx="3" class="card-2"/>
+          </g>
+
+          <rect x="150" y="58" width="140" height="92" rx="5" class="card"/>
+          <text x="162" y="78" class="t-acc lbl-k t-mono">Step 2</text>
+          <text x="162" y="98" class="t-ink lbl" style="font-weight:620">Board builds</text>
+          <text x="162" y="112" class="t-ink lbl" style="font-weight:620">itself</text>
+          <rect x="162" y="120" width="76" height="22" rx="3" class="card-2"/>
+          <rect x="242" y="120" width="36" height="22" rx="3" class="card-2"/>
+
+          <rect x="300" y="58" width="140" height="92" rx="5" class="card"/>
+          <text x="312" y="78" class="t-acc lbl-k t-mono">Step 3</text>
+          <text x="312" y="98" class="t-ink lbl" style="font-weight:620">Connect</text>
+          <text x="312" y="112" class="t-ink lbl" style="font-weight:620">one thing</text>
+          <text x="312" y="134" class="t-mut lbl-s">skippable, no penalty</text>
+
+          <rect x="450" y="58" width="140" height="92" rx="5" class="card"/>
+          <text x="462" y="78" class="t-acc lbl-k t-mono">Step 4</text>
+          <text x="462" y="98" class="t-ink lbl" style="font-weight:620">When should</text>
+          <text x="462" y="112" class="t-ink lbl" style="font-weight:620">I speak up?</text>
+          <text x="462" y="132" class="t-mut lbl-s">3 plain presets</text>
+
+          <rect x="600" y="58" width="280" height="92" rx="5" class="card"/>
+          <rect x="600" y="58" width="3" height="92" class="f-good"/>
+          <text x="614" y="78" class="t-acc lbl-k t-mono">Step 5 · done</text>
+          <text x="614" y="100" class="t-ink lbl" style="font-weight:620">“This is what I think matters most right now.</text>
+          <text x="614" y="116" class="t-ink lbl" style="font-weight:620">Tap 👍 or 👎 to teach me.”</text>
+          <text x="614" y="138" class="t-mut lbl-s">The feedback loop starts at second 100.</text>
+        </g>
+
+        <!-- key claims -->
+        <line x1="0" y1="174" x2="880" y2="174" class="st-hair"/>
+        <g>
+          <text x="0" y="196" class="t-ink lbl" style="font-weight:620">First value before first login.</text>
+          <text x="0" y="214" class="t-ink2 lbl-s">Populated from keyless public data and the</text>
+          <text x="0" y="228" class="t-ink2 lbl-s">device calendar before anything is asked for.</text>
+
+          <text x="330" y="196" class="t-ink lbl" style="font-weight:620">One connector, not six.</text>
+          <text x="330" y="214" class="t-ink2 lbl-s">A connector wall at step 3 is where dashboards</text>
+          <text x="330" y="228" class="t-ink2 lbl-s">lose half their signups. One suggestion only.</text>
+
+          <text x="636" y="196" class="t-ink lbl" style="font-weight:620">Contract before first alert.</text>
+          <text x="636" y="214" class="t-ink2 lbl-s">Only emergencies / Important things /</text>
+          <text x="636" y="228" class="t-ink2 lbl-s">Keep me posted → T0 / T0–T1 / T0–T2.</text>
+        </g>
+        <text x="0" y="248" class="t-mut lbl-s">No tutorial carousel, no tour, no modal video. Coach marks fire on first occurrence only — max one per session, five lifetime.</text>
+          <text x="0" y="262" class="t-ink2 lbl-s">The first reflow is narrated in place, because that moment is when the user either understands the product or distrusts it.</text>
+      </svg>
+    </div>
+    <figcaption><b>There is never a blank board.</b> An empty state is a product failure, not a screen to design — so day zero is populated from weather, daylight, date, and anything the OS offers instantly, and the user sees something real and good-looking before being asked for anything at all.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ 17 ════════════════ -->
+<section id="f17">
+  <h2><span class="num">17</span> Roadmap</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">Six milestones to GA and the ecosystem. The long-lead items below the bars cost calendar time rather than engineering time, which is why each starts in M1 regardless of when it is needed.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 17</div>
+      <svg viewBox="0 0 880 320" role="img" aria-label="Gantt chart of milestones M0 through M5 from January 2027 to mid 2028, with the version one general availability gate in December 2027 and seven long-lead items running in parallel from M1.">
+        <!-- axis -->
+        <g class="st-grid">
+          <line x1="270" y1="26" x2="270" y2="200"/>
+          <line x1="390" y1="26" x2="390" y2="200"/>
+          <line x1="510" y1="26" x2="510" y2="200"/>
+          <line x1="630" y1="26" x2="630" y2="200"/>
+          <line x1="750" y1="26" x2="750" y2="200"/>
+        </g>
+        <g class="t-mut lbl-s t-mono">
+          <text x="210" y="18" text-anchor="middle">2027 Q1</text>
+          <text x="330" y="18" text-anchor="middle">Q2</text>
+          <text x="450" y="18" text-anchor="middle">Q3</text>
+          <text x="570" y="18" text-anchor="middle">Q4</text>
+          <text x="690" y="18" text-anchor="middle">2028 Q1</text>
+          <text x="810" y="18" text-anchor="middle">Q2</text>
+        </g>
+
+        <!-- bars -->
+        <g>
+          <text x="0" y="46" class="t-ink lbl t-mono">M0</text>
+          <text x="30" y="46" class="t-ink2 lbl">Foundations</text>
+          <rect x="150" y="34" width="80" height="16" rx="3" fill="var(--seq-2)"/>
+
+          <text x="0" y="74" class="t-ink lbl t-mono">M1</text>
+          <text x="30" y="74" class="t-ink2 lbl">Web Alpha</text>
+          <rect x="230" y="62" width="120" height="16" rx="3" fill="var(--seq-3)"/>
+
+          <text x="0" y="102" class="t-ink lbl t-mono">M2</text>
+          <text x="30" y="102" class="t-ink2 lbl">Desktop Beta · first OSS release</text>
+          <rect x="350" y="90" width="120" height="16" rx="3" fill="var(--seq-4)"/>
+
+          <text x="0" y="130" class="t-ink lbl t-mono">M3</text>
+          <text x="30" y="130" class="t-ink2 lbl">Mobile &amp; Public Launch</text>
+          <rect x="470" y="118" width="160" height="16" rx="3" class="f-s1"/>
+
+          <text x="0" y="158" class="t-ink lbl t-mono">M4</text>
+          <text x="30" y="158" class="t-ink2 lbl">Ecosystem · SDK + marketplace</text>
+          <rect x="630" y="146" width="120" height="16" rx="3" fill="var(--seq-3)"/>
+
+          <text x="0" y="186" class="t-ink lbl t-mono">M5</text>
+          <text x="30" y="186" class="t-ink2 lbl">Deepening</text>
+          <rect x="750" y="174" width="120" height="16" rx="3" fill="var(--seq-2)"/>
+        </g>
+
+        <!-- GA gate -->
+        <line x1="630" y1="26" x2="630" y2="206" class="st-crit" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <rect x="572" y="206" width="116" height="18" rx="3" class="f-crit"/>
+        <text x="630" y="219" class="lbl-s" fill="#fff" text-anchor="middle" style="font-weight:600">v1.0 GA · Dec 2027</text>
+
+        <!-- gates -->
+        <text x="0" y="238" class="t-ink2 lbl-s">GA gate — hero precision ≥ 0.70 · alert precision ≥ 0.80 · WCAG 2.2 AA audited by an external party</text>
+
+        <!-- long lead -->
+        <line x1="0" y1="246" x2="880" y2="246" class="st-hair"/>
+        <text x="0" y="266" class="t-mut lbl-k t-mono">Long-lead · calendar time, started in M1</text>
+        <g>
+          <rect x="230" y="276" width="400" height="10" rx="3" class="f-s2" opacity=".5"/>
+          <text x="0" y="300" class="t-ink2 lbl-s">Gmail CASA assessment · Plaid production approval · Strava approval · accessibility audit · replay-corpus consent collection ·</text>
+          <text x="0" y="314" class="t-ink2 lbl-s">store review (budget two rejection cycles) · Apple Critical Alerts entitlement, which may be refused — T0 is designed to work without it.</text>
+        </g>
+        <rect x="230" y="276" width="400" height="10" rx="3" class="f-none" stroke="var(--s2)" stroke-width="1"/>
+        <text x="640" y="284" class="t-mut lbl-s">…through to the GA gate</text>
+      </svg>
+    </div>
+    <figcaption><b>The replay corpus is an M1 deliverable, not an M4 one.</b> Collecting consented multi-month signal histories takes months of calendar time and cannot be compressed later — and without it, every subsequent change to the salience weights is guesswork validated by vibes while every unit test stays green.</figcaption>
+  </figure>
+</section>
+
+<!-- ════════════════ closing ════════════════ -->
+<section id="close">
+  <h2><span class="num">※</span> What these plates commit us to</h2>
+  <div class="sectionrule"></div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Plate</th><th>The commitment it illustrates</th><th>Where it is enforced</th></tr></thead>
+      <tbody>
+        <tr><td class="n">02</td><td>Exactly one Hero, always; DOM order equals salience order</td><td>Solver constraints C1, C2 · release gate</td></tr>
+        <tr><td class="n">04</td><td>Nine forms; no pie, donut, or dual-axis chart exists</td><td>Absent from the form union · ADR-0009</td></tr>
+        <tr><td class="n">05</td><td>The comparator survives every degradation step</td><td>Manifest schema · SDK linter</td></tr>
+        <tr><td class="n">06</td><td>Affinity cannot suppress a &gt; 2.5σ anomaly</td><td>Required engine test case</td></tr>
+        <tr><td class="n">07</td><td>The product is fully functional with AI disabled</td><td>AI-off end-to-end suite</td></tr>
+        <tr><td class="n">08</td><td>No reflow commits while attention is on the board</td><td>Focus-lock test · release gate</td></tr>
+        <tr><td class="n">09</td><td>Explanations come from the engine, never the model</td><td>Release gate · overlay sourced from decomposition</td></tr>
+        <tr><td class="n">10</td><td>Interpolation never bridges a gap; no extrapolation without a provider forecast</td><td>Gap-integrity test</td></tr>
+        <tr><td class="n">12</td><td>Relay delivery buffer hard-expires at 72 hours</td><td>ADR-0008 · GC test · no feature may depend on longer</td></tr>
+        <tr><td class="n">13</td><td>A budget-exceeding T0 is demoted and logged, never dropped</td><td>Token bucket in code · Sev-2 on breach</td></tr>
+        <tr><td class="n">14</td><td>A stale number is never rendered as current</td><td>Stale-exposure metric, target exactly zero</td></tr>
+        <tr><td class="n">15</td><td>OS widgets outside refresh budget show their as-of time</td><td>Device test on reference hardware</td></tr>
+        <tr><td class="n">16</td><td>There is never a blank board</td><td>Day-zero template path</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note"><b>A note on this page.</b> It is drawn with the system it documents — the same eight categorical slots in their fixed order, the same single sans with no display face, 2&nbsp;px marks, 4&nbsp;px rounded data-ends, solid hairline grids, and light and dark steps each selected against their own surface rather than inverted from the other. Where a plate shows a number the number is illustrative; where it shows a mechanism, the mechanism is normative.</div>
+
+  <footer>
+    WidgetHub Visual Specification · companion to <strong>ACUM-PRD-WH-001 v1.0</strong> · Acumenus Data Sciences / Wellstack.ai · 2026-12-14<br>
+    Seventeen plates. Normative sources: PRD §§7–13 · <code>docs/ENGINE.md</code> · <code>docs/DESIGN_SYSTEM.md</code> · <code>docs/ARCHITECTURE.md</code>
+  </footer>
+</section>
+
+</div>
+</main>
+</div>
