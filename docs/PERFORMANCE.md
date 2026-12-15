@@ -39,6 +39,14 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 
+**Enforcement status.** `perf-budgets.json` carries every row above with an explicit
+`enforcement` field. Hardware-independent budgets - the bundle ceilings - are enforced as hard
+gates from Phase 1 by `scripts/check-perf-budgets.mjs`. Timing, CPU, memory and battery budgets are
+marked `deferred` with the phase and reference hardware that activates them, because a
+GitHub-hosted runner is neither R1 nor R4 and a timing assertion there would be flake, not a gate.
+`scripts/check-perf-budgets.mjs` fails the build if any row lacks either enforcement or an
+activating phase, so **a budget can be deferred but never silently dropped.**
+
 ---
 
 ## Measured results
