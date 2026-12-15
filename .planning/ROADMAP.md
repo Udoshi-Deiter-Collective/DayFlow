@@ -43,7 +43,7 @@ Plans:
 - [x] 01-03-PLAN.md — Lumen tokens: four theme surfaces, typed source of truth, CSS custom-property codegen with a drift check (wave 2)
 - [x] 01-04-PLAN.md — Palette validator build gate: eleven rules, four surfaces validated independently, exemptions plus ratchet (wave 3, has checkpoint)
 - [x] 01-05-PLAN.md — Sentinel web app plus visual-regression, a11y and hard bundle-ceiling harness (wave 3)
-- [ ] 01-06-PLAN.md — CI workflow: ten named required jobs plus supply-chain and secret hardening (wave 4)
+- [x] 01-06-PLAN.md — CI workflow: ten named required jobs plus supply-chain and secret hardening (wave 4)
 
 **Parallelizable**: Wave 2 runs 01-02 and 01-03 concurrently (boundary harness alongside Lumen tokens, as this roadmap anticipated); wave 3 runs 01-04 and 01-05 concurrently. Plan 01-01 deliberately installs the entire Phase-1 dependency set and declares the complete `package.json` script surface up front, so no later plan touches `pnpm-lock.yaml`, `package.json`, `vitest.config.ts` or `.gitignore`. That single-writer rule is what makes the parallel waves conflict-free.
 
