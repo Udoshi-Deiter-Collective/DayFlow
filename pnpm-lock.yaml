@@ -62,6 +62,8 @@ importers:
 
   packages/core: {}
 
+  packages/tokens: {}
+
 packages:
 
   '@axe-core/playwright@4.14.1':
