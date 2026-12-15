@@ -59,7 +59,16 @@ Plans:
   3. Re-fetching the same provider window twice adds zero new signal rows (idempotent on `upstream_id` or content hash)
   4. A transaction ingested 48 hours late lands on its true observed date, is picked up by baselines there, and does not register as a new anomaly
   5. Each connector passes the certification checklist including the full failure matrix (401/403/429/5xx/malformed/empty/clock-skew), and a forced migration failure rolls back cleanly from the pre-migration backup
-**Plans**: TBD (est. 5)
+**Plans**: 5 plans in 4 waves
+
+Plans:
+- [ ] 02-01-PLAN.md — Foundation single-writer: zero-dep core (envelope, guards, hash, ULID, cycle segments, ephemeris, metrics, baseline math D-01/D-02), store+connectors package scaffolds, deps+tsconfig refs, CI integration job, ADR-0012 (wave 1)
+- [ ] 02-02-PLAN.md — Signal store: schema v1 (PRD §14.1), migrations with backup+rollback, idempotent ingest, byte-identical rebuild, retention+rollup+GC, JSON export (wave 2)
+- [ ] 02-03-PLAN.md — Four keyless connectors (Open-Meteo, RSS/Atom, ICS, solar/lunar) + nager.date holiday default, six-fixture matrix + certification (wave 2)
+- [ ] 02-04-PLAN.md — Host transport: opfs-sahpool DB worker, conditional-request fetch + backoff breaker + https URL guard, cadence scheduler, source registry, curated day-0 defaults (wave 3)
+- [ ] 02-05-PLAN.md — Signals inspector + source management UI, hash-match verdict, GC trigger, JSON export, Playwright opfs/axe spec, human UAT checkpoint (wave 4)
+
+**Parallelizable**: Wave 2 runs 02-02 (store) and 02-03 (connectors) concurrently — zero shared-file overlap because 02-01 owns every shared-file write (deps, root tsconfig references, pnpm-workspace, ci.yml integration job). Waves 3 and 4 are single-plan (the host wires store+connectors; the inspector wires the host).
 
 ### Phase 3: The Nine Forms
 **Goal**: Every quantitative claim the product makes renders through a closed visual grammar that cannot be bypassed, cannot show a pie chart, cannot hide staleness, and always has a table twin
