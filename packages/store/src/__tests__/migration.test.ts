@@ -1,0 +1,150 @@
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { type Db, openNodeDb } from '../db.js';
+import { MIGRATIONS, type Migration } from '../migrations/list.js';
+import { MigrationError, migrate } from '../migrations/run.js';
+
+const tempPath = (): string => join(tmpdir(), `wh-mig-${randomBytes(8).toString('hex')}.db`);
+
+/**
+ * Compare two SQLite images for logical byte-identity, masking the three volatile header counters
+ * SQLite bumps on any write/reopen regardless of logical content:
+ *   - file change counter   (header bytes 24..27)
+ *   - schema cookie          (header bytes 40..43) — increments on every schema change, incl. a
+ *     CREATE-then-ROLLBACK, so it differs after a failed migration even though the schema matched
+ *   - version-valid-for      (header bytes 92..95)
+ * Every data page and every other header field must match exactly — this is the SIG-04 proof that
+ * the rollback reloaded the real pre-migration image, not a soft snapshot.
+ */
+const sameImage = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a.length !== b.length) {
+    return false;
+  }
+  const volatile = new Set<number>();
+  for (const [start, end] of [
+    [24, 28],
+    [40, 44],
+    [92, 96],
+  ] as const) {
+    for (let i = start; i < end; i++) {
+      volatile.add(i);
+    }
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (volatile.has(i)) {
+      continue;
+    }
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const tableNames = (db: Db): string[] =>
+  db
+    .prepare(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`)
+    .all()
+    .map((r) => String(r['name']));
+
+const indexNames = (db: Db): string[] =>
+  db
+    .prepare(`SELECT name FROM sqlite_master WHERE type='index' ORDER BY name`)
+    .all()
+    .map((r) => String(r['name']));
+
+describe('migration round-trip', () => {
+  it('migrates a fresh DB from user_version 0 to v1 with all tables and indexes present', () => {
+    const db = openNodeDb();
+    expect(db.pragma('user_version')).toBe(0);
+
+    const applied = migrate(db, MIGRATIONS);
+    expect(applied).toBe(1);
+    expect(db.pragma('user_version')).toBe(1);
+
+    const tables = tableNames(db);
+    expect(tables).toContain('signal');
+    expect(tables).toContain('source');
+    expect(tables).toContain('metric_sample');
+    expect(tables).toContain('baseline');
+
+    const indexes = indexNames(db);
+    expect(indexes).toContain('signal_upstream_uq');
+    expect(indexes).toContain('signal_window_ix');
+    expect(indexes).toContain('signal_arrival_ix');
+    expect(indexes).toContain('signal_expiry_ix');
+    db.close();
+  });
+
+  it('is a no-op when already at the target version', () => {
+    const db = openNodeDb();
+    migrate(db, MIGRATIONS);
+    expect(migrate(db, MIGRATIONS)).toBe(1);
+    expect(db.pragma('user_version')).toBe(1);
+    db.close();
+  });
+});
+
+describe('migration rollback (SIG-04)', () => {
+  it('rolls a forced-failure migration back to the pre-migration image byte-for-byte', () => {
+    // Open in a file so importDb can reload the backup image.
+    const path = tempPath();
+    const db = openNodeDb(path);
+    // Apply v1 first so there is real pre-migration state (the source table + a row).
+    migrate(db, MIGRATIONS);
+    db.prepare(`INSERT INTO source (id, connector, created_at) VALUES ('s1', 'test', 0)`).run();
+    const preImage = db.exportFile();
+    const preVersion = db.pragma('user_version');
+    expect(preVersion).toBe(1);
+
+    // A v2 migration that creates a table then throws mid-way — must leave NO partial schema.
+    const failing: Migration[] = [
+      {
+        version: 2,
+        up: (d) => {
+          d.exec('CREATE TABLE partial_table (x INTEGER)');
+          throw new Error('boom');
+        },
+      },
+    ];
+
+    expect(() => migrate(db, [...MIGRATIONS, ...failing])).toThrowError(MigrationError);
+
+    // Post-rollback: user_version unchanged, the partial table is gone, the pre-migration row is
+    // intact, and the image matches the backup bytes exactly (proven against the real image).
+    expect(db.pragma('user_version')).toBe(1);
+    expect(tableNames(db)).not.toContain('partial_table');
+    const row = db.prepare(`SELECT id FROM source WHERE id = 's1'`).get();
+    expect(row?.['id']).toBe('s1');
+
+    const postImage = db.exportFile();
+    expect(sameImage(postImage, preImage)).toBe(true);
+    db.close();
+  });
+
+  it('MigrationError names the version rolled back to and the failed version', () => {
+    const path = tempPath();
+    const db = openNodeDb(path);
+    migrate(db, MIGRATIONS);
+    const failing: Migration[] = [
+      {
+        version: 2,
+        up: () => {
+          throw new Error('boom');
+        },
+      },
+    ];
+    try {
+      migrate(db, [...MIGRATIONS, ...failing]);
+      expect.unreachable('migrate should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(MigrationError);
+      const me = err as MigrationError;
+      expect(me.rolledBackTo).toBe(1);
+      expect(me.failedVersion).toBe(2);
+    }
+    db.close();
+  });
+});
