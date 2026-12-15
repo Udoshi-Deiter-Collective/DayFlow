@@ -62,6 +62,14 @@ widgethub/
 └── deploy/            # docker/, helm/, pinokio/
 ```
 
+### Workspace status
+
+The tree above is the target shape. What exists on disk today, after Phase 1:
+
+- **Source today:** `packages/core` (clock + entropy ports; signals/metrics/baseline/salience/layout/rules land in Phases 2 and 4), `packages/tokens` (Lumen tokens + palette validator, Phase 1), and `apps/web` (Phase 5).
+- **README-only placeholders:** `packages/forms`, `packages/ui`, `packages/sdk`, `packages/connectors`, `packages/store`, `packages/sync`, `packages/testkit`. Each carries its charter and boundary rule but no `package.json` or `tsconfig.json` yet — pnpm ignores a directory without a `package.json`, and an input-less `tsconfig.json` would break `tsc -b`. Each gains source in the phase named in its README.
+- **Intentionally absent until M2:** `apps/desktop`, `apps/mobile`, `services/`, and `deploy/`. The dependency-cruiser boundary rules created in plan 02 already name these paths so the constraint is enforced the moment the directories appear, but the directories themselves are not scaffolded in this milestone.
+
 **Boundary rules** (enforced by `dependency-cruiser`; violations fail CI):
 
 - `core` imports nothing from the repo and has **zero runtime dependencies**. Violating this breaks mobile and the worker sandbox simultaneously.

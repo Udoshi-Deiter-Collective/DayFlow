@@ -13,6 +13,7 @@ out/
 .next/
 .vite/
 *.tsbuildinfo
+.tsbuild/
 apps/desktop/src-tauri/target/
 apps/mobile/ios/build/
 apps/mobile/android/build/
@@ -52,6 +53,11 @@ playwright-report/
 test-results/
 __snapshots__/*.actual.png
 maestro-output/
+# CI artifact (uploaded by the palette job); palette-baseline.json IS committed
+packages/tokens/palette-report.json
+# Playwright diff output; the baseline PNGs themselves are tracked
+apps/web/e2e/__screenshots__/**/*-actual.png
+apps/web/e2e/__screenshots__/**/*-diff.png
 
 # Tooling
 .turbo/
