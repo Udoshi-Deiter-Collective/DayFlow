@@ -1,0 +1,349 @@
+name: CI
+
+# Every PR to main runs the ten Phase-1 gate suites. FOUND-03's success criterion is that a breach
+# FAILS the build, not warns — so no job here may downgrade a failing step to a warning.
+# scripts/check-workflow-hygiene.mjs enforces that mechanically (see .github/workflows/README.md for
+# the full rationale). The job `name:` values are a contract: they are transcribed into
+# .github/BRANCH_PROTECTION.md character for character, and a mismatch there silently guards nothing.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # FOUND-01/02/03 suite 1 — Biome across the tree, including the GritQL ambient-clock plugin on
+  # packages/core.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+
+  # FOUND-03 suite 2 — tsc -b across all project references, including the core and tokens purity
+  # projects.
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  # FOUND-01 — the architecture boundary gate (docs/ARCHITECTURE.md). Three separate run steps so
+  # the log names which mechanism failed: the dependency-cruiser rules, the manifest-level core
+  # purity assertion, and the vitest meta-test that proves each rule still fires against the broken
+  # fixture tree.
+  boundaries:
+    name: boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Dependency-cruiser boundary rules
+        run: pnpm boundaries
+      - name: Core zero-runtime-deps manifest assertion
+        run: pnpm boundaries:core-purity
+      - name: Boundary-rule firing meta-test
+        run: pnpm exec vitest run --project boundaries
+
+  # FOUND-02 — the palette validator (docs/TESTING.md). typecheck first because the validator imports
+  # packages/tokens/dist, which tsc -b produces. Then the token-emit parity check and the four-surface
+  # independent palette verdict (raw-colour scan + token-reference integrity included).
+  palette:
+    name: palette
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build project references (validator reads packages/tokens/dist)
+        run: pnpm typecheck
+      - run: pnpm tokens:check
+      - run: pnpm validate:palette
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: palette-report
+          path: packages/tokens/palette-report.json
+          if-no-files-found: ignore
+
+  # FOUND-03 suite 4 — Vitest across the core, tokens and boundaries projects, with coverage uploaded
+  # as an artifact.
+  #
+  # NO coverage threshold is set here deliberately. docs/TESTING.md sets 95% branch coverage on
+  # `salience`, `layout`, `baseline` and `rules` — none of which exist until Phase 4 (QUAL-03). A
+  # threshold on the Phase-1 files would be a number invented to be met. PHASE 4 OWNS THE COVERAGE
+  # GATE; this job uploads the report so Phase 4 has a baseline to ratchet from.
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Coverage (uploaded, not thresholded — Phase 4 owns the coverage gate)
+        run: pnpm exec vitest run --coverage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: ignore
+
+  # FOUND-03 suite 3 — the production bundle build (Turbo; apps/web produces a real Vite production
+  # bundle). The build artifact is asserted to exist, then uploaded for the perf and visual jobs'
+  # readers to inspect.
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Assert the web production bundle exists
+        run: test -f apps/web/dist/index.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+
+  # FOUND-03 suite 5 — visual regression. Runs INSIDE the pinned Playwright container so font
+  # rendering matches the baselines byte for byte. The image tag MUST equal the one recorded in
+  # 01-05-SUMMARY.md (mcr.microsoft.com/playwright:v1.66.0-noble) — it is also the version of
+  # @playwright/test pinned in the lockfile (1.66.0). If they differ, every baseline mismatches and
+  # the job fails for the wrong reason.
+  #
+  # ONE-TIME BASELINE BAKE: the 8 PNG baselines (4 surfaces x 2 motion) were generated from THIS
+  # container image (see 01-06-SUMMARY.md). If a future change legitimately alters the rendered
+  # sheet, rebake inside the identical container:
+  #   docker run --rm --ipc=host -v "$PWD":/w -w /w mcr.microsoft.com/playwright:v1.66.0-noble \
+  #     sh -c 'corepack enable && pnpm install --frozen-lockfile && pnpm build \
+  #            && pnpm exec playwright test --project=visual --update-snapshots'
+  # then commit the regenerated PNGs and justify them in the PR's gate-configuration section.
+  visual:
+    name: visual
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:forms
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+
+  # A11Y-* / FOUND-03 suite 6 — axe at WCAG 2.2 AA on all four surfaces, zero serious or critical.
+  # This job does NOT need the pinned container: axe asserts on the accessibility tree, not pixels,
+  # so font rendering is irrelevant. It installs only the Chromium it drives.
+  a11y:
+    name: a11y
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:a11y
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: a11y-report
+          path: playwright-report/
+          if-no-files-found: ignore
+
+  # FOUND-03 suite 7 — performance. Hard 180 KB gzip ceiling, the budget-manifest invariant
+  # (no budget may be silently dropped), and the charting-library bundle scan. The measured bundle
+  # size is written to the job summary so the number appears on the PR without opening a log —
+  # docs/PERFORMANCE.md's principle that a regression shows up in the diff.
+  perf:
+    name: perf
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:perf
+      - run: pnpm test:bundle
+      - name: Record bundle size on the PR
+        if: always()
+        run: |
+          node scripts/check-perf-budgets.mjs --json > perf-report.json || true
+          node -e '
+            const fs = require("node:fs");
+            let bundle = null;
+            try {
+              bundle = JSON.parse(fs.readFileSync("perf-report.json", "utf8")).bundle ?? null;
+            } catch {}
+            const out = process.env.GITHUB_STEP_SUMMARY;
+            const line = (!bundle || bundle.gzip_bytes == null)
+              ? "### Bundle size\n\nMeasurement unavailable in this run (see the perf step log)."
+              : `### Bundle size\n\nWeb main bundle (\`${bundle.file}\`): **${bundle.gzip_bytes} B gzip** ` +
+                `(${bundle.percent_of_ceiling}% of the ${bundle.ceiling_bytes} B / 180 KB ceiling).`;
+            if (out) fs.appendFileSync(out, line + "\n");
+            console.log(line);
+          '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: perf-report
+          path: perf-report.json
+          if-no-files-found: ignore
+
+  # FOUND-03 suite (docs/TESTING.md) — security. Four gates: secret scan (gitleaks, pinned +
+  # checksum-verified), dependency audit, install-lifecycle-script ban, and workflow-pinning
+  # hygiene. Steps are added in Task 2 of plan 01-06; this is the job shell with least-privilege
+  # permissions and a timeout.
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      # --- security steps added in Task 2 ---
+
+  # The aggregator. Branch protection requires THIS one stable check alongside the ten suites, so a
+  # job added to the workflow later cannot be forgotten in the protection config — if `ci-ok` is not
+  # updated to `needs:` it, nothing changes, but if it IS (the normal case) the new job is enforced
+  # the moment it exists. `skipped` is treated as a FAILURE deliberately: a skipped required suite is
+  # indistinguishable from an unrun one, and a silently skipped gate is exactly the failure mode this
+  # phase exists to prevent.
+  ci-ok:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ always() }}
+    needs: [lint, typecheck, boundaries, palette, unit, build, visual, a11y, perf, security]
+    steps:
+      - name: Fail if any required suite did not succeed
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] \
+            || [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ] \
+            || [ "${{ contains(needs.*.result, 'skipped') }}" = "true" ]; then
+            echo "One or more required suites did not succeed."
+            exit 1
+          fi
+          echo "All ten required suites succeeded."
+
+# ---------------------------------------------------------------------------------------------------
+# DEFERRED: replay-corpus suite. docs/TESTING.md requires the replay corpus on every PR that touches
+# packages/core/salience or packages/core/layout. Phase 6 owns it (QUAL-02): the corpus runner and
+# the consented histories do not exist until then, and a required check with no subject would be a
+# green light that proves nothing. The paths filter it will need is written out here so activation is
+# a mechanical un-comment, not a redesign:
+#
+#   replay:
+#     name: replay
+#     runs-on: ubuntu-latest
+#     timeout-minutes: 15
+#     # Activate in Phase 6 (QUAL-02). Gate on the engine paths only:
+#     #   if: contains(github.event.pull_request.changed_files, 'packages/core/salience')
+#     #    || contains(github.event.pull_request.changed_files, 'packages/core/layout')
+#     # (changed-file detection via a paths filter action, pinned by SHA, added in Phase 6)
+#     steps:
+#       - checkout (actions/checkout, SHA-pinned in Phase 6) with persist-credentials: false
+#       - run: pnpm install --frozen-lockfile
+#       - run: pnpm test:replay   # reports the hero-precision metric diff; fails on > 3-point regression
+# ---------------------------------------------------------------------------------------------------
