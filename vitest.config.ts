@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
+// biome-ignore lint/style/noDefaultExport: vitest's config loader resolves only a default export
 export default defineConfig({
   test: {
     // Glob, not a literal path: a wildcard that matches nothing is tolerated, so plans 02 and 03

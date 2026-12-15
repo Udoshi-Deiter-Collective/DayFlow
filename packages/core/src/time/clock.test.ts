@@ -35,6 +35,6 @@ describe('Rng port', () => {
 
 describe('runtime purity', () => {
   it('the DOM is absent from the core runtime environment', () => {
-    expect(typeof (globalThis as Record<string, unknown>)['document']).toBe('undefined');
+    expect(Reflect.has(globalThis, 'document')).toBe(false);
   });
 });

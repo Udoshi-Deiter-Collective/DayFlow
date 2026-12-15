@@ -7,7 +7,7 @@ harness. A widget `render` returns a form tree composed from the nine forms — 
 ## Boundary rule
 
 `sdk` depends only on `core` types and `forms`; it imports no app and holds no transport. SDK
-*interfaces* are designed from day one so widgets are manifest-shaped, even though publishing lands
+_interfaces_ are designed from day one so widgets are manifest-shaped, even though publishing lands
 later. Enforced by `dependency-cruiser` (plan 02).
 
 ## Filled in

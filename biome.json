@@ -1,0 +1,49 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "packages/**",
+      "apps/**",
+      "services/**",
+      "scripts/**",
+      "tools/**",
+      "*.json",
+      "*.ts",
+      "*.mjs",
+      "!**/dist",
+      "!**/.tsbuild",
+      "!**/coverage",
+      "!**/.turbo",
+      "!**/tools/boundary-fixtures",
+      "!**/*.grit"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "semicolons": "always", "trailingCommas": "all" }
+  },
+  "json": { "formatter": { "enabled": true } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noExplicitAny": "error" },
+      "style": {
+        "noDefaultExport": "error",
+        "useImportType": "error",
+        "useExportType": "error",
+        "useConst": "error"
+      },
+      "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" }
+    }
+  },
+  "plugins": [{ "path": "./tools/grit/no-ambient-clock.grit", "includes": ["packages/core/**"] }],
+  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+}

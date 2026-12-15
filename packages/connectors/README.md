@@ -13,5 +13,5 @@ Enforced by `dependency-cruiser` (plan 02); importing an HTTP client fails CI wi
 
 ## Filled in
 
-Phase 2 — the three keyless connectors (Open-Meteo, ICS, RSS), each shipping its six-fixture golden
-+ failure matrix.
+Phase 2 — the three keyless connectors (Open-Meteo, ICS, RSS), each shipping its six-fixture
+golden-and-failure matrix.

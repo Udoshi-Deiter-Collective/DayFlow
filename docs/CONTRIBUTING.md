@@ -100,6 +100,11 @@ Start from `npx create-widgethub-widget`. The manifest fields that are release g
 - **Branches:** `feature/`, `fix:`, `chore/` + short description
 - **DCO sign-off required** on every commit (`git commit -s`)
 - TypeScript strict; **no `any`** — use `unknown` and narrow; named exports only
+- **Lint and format are one tool: Biome** (`pnpm lint` / `pnpm format`). There is no ESLint and no
+  Prettier in this repo, and adding one requires an ADR (D-01).
+- **Bespoke gates are Biome GritQL plugins** in `tools/grit/`, registered in `biome.json` under
+  `plugins`. A gate that cannot be expressed in GritQL is an escalation requiring a new decision,
+  not a second lint framework (D-04).
 - Immutability — return new objects, never mutate inputs
 - Files 200–400 lines typical, 800 maximum
 - Comments explain *why*; the code explains *what*
