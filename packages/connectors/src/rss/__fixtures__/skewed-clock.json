@@ -1,0 +1,4 @@
+{
+  "contentType": "application/feed+json",
+  "body": "{\"version\":\"https://jsonfeed.org/version/1.1\",\"title\":\"Example JSON Feed\",\"items\":[{\"id\":\"future-1\",\"title\":\"Dispatch From The Year 2031\",\"url\":\"https://example.test/future\",\"date_published\":\"2031-06-01T12:00:00Z\"}]}"
+}

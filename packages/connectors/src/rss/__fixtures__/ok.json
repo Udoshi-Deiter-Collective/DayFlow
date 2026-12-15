@@ -1,0 +1,4 @@
+{
+  "contentType": "application/rss+xml",
+  "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>NASA</title><link>https://www.nasa.gov/</link><description>Latest from NASA</description><item><title>NASA Shares Progress Toward Lunar Landing</title><link>https://www.nasa.gov/news/artemis-progress</link><guid isPermaLink=\"false\">nasa-artemis-20261214</guid><pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Webb Telescope Images a Forming Planetary System</title><link>https://www.nasa.gov/news/webb-planetary-system</link><guid isPermaLink=\"false\">nasa-webb-20261212</guid><pubDate>Sat, 12 Dec 2026 14:30:00 GMT</pubDate></item><item><title>Item Without A Guid To Exercise The Content-Hash Fallback</title><link>https://www.nasa.gov/news/no-guid</link><pubDate>Fri, 11 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>"
+}

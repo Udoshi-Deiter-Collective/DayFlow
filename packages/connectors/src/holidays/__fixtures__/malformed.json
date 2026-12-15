@@ -1,0 +1,6 @@
+[
+  { "date": 20261225, "name": null, "countryCode": ["US"] },
+  { "localName": "Holiday with no date field at all", "countryCode": "US" },
+  "this entry is a string, not an object",
+  { "date": "not-a-date", "name": "Unparseable date", "countryCode": "US" }
+]

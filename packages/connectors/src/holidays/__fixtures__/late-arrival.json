@@ -1,0 +1,11 @@
+[
+  {
+    "date": "2024-12-25",
+    "localName": "Christmas Day",
+    "name": "Christmas Day",
+    "countryCode": "US",
+    "fixed": true,
+    "global": true,
+    "types": ["Public"]
+  }
+]

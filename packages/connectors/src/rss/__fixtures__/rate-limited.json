@@ -1,0 +1,5 @@
+{
+  "error": true,
+  "status": 429,
+  "reason": "Too Many Requests — Retry-After: 120"
+}

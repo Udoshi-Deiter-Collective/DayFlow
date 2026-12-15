@@ -19,8 +19,12 @@ export {
   certifyConnector,
   MANIFEST_CHECKABLE_ITEMS,
 } from './certification.js';
+// nager.date public holidays — the day-0 holiday default (D-13).
+export { HOLIDAYS_MANIFEST, normalizeHolidays } from './holidays/index.js';
 // Open-Meteo — weather + air quality (geocoding feeds the host's city search).
 export { normalizeOpenMeteo, OPEN_METEO_MANIFEST } from './open-meteo/index.js';
+// RSS / Atom / JSON-Feed — fast-xml-parser, entity expansion disabled (DoS mitigation).
+export { normalizeRss, RSS_MANIFEST } from './rss/index.js';
 export type { SolarLunarInput } from './solar-lunar/index.js';
 // Solar/lunar — local ephemeris, zero network, the always-available day-0 source.
 export { normalizeSolarLunar, SOLAR_LUNAR_MANIFEST } from './solar-lunar/index.js';

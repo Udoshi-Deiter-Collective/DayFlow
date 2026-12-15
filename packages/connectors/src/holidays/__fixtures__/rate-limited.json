@@ -1,0 +1,5 @@
+{
+  "error": true,
+  "status": 429,
+  "reason": "nager.date rate limit — the host passes the error body through"
+}

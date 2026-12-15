@@ -1,0 +1,11 @@
+[
+  {
+    "date": "2031-07-04",
+    "localName": "Independence Day",
+    "name": "Independence Day",
+    "countryCode": "US",
+    "fixed": true,
+    "global": true,
+    "types": ["Public"]
+  }
+]
