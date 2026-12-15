@@ -46,13 +46,17 @@ visible in the diff and the textual assertion above stays clean.
 ## Reproduce the gate locally
 
 ```bash
-pnpm ci            # runs the same ten suites, in order, stopping at the first failure
-RUN_BROWSER=1 pnpm ci   # also runs the visual and a11y suites (needs a local Playwright browser)
+pnpm run ci            # runs the same ten suites, in order, stopping at the first failure
+RUN_BROWSER=1 pnpm run ci   # also runs the visual and a11y suites (needs a local Playwright browser)
 ```
 
-`pnpm ci` (`scripts/ci-local.mjs`) runs the identical `pnpm` scripts the workflow calls, so the local
-run and the PR gate cannot drift. The job-name array in that script is the one `check-workflow-hygiene`
-cross-checks against `ci.yml`.
+Use `pnpm run ci`, not `pnpm ci`: pnpm reserves the bare `ci` verb for its own lockfile-install
+command, which would NOT invoke our `scripts/ci-local.mjs`. The explicit `run` is required.
+
+`pnpm run ci` (`scripts/ci-local.mjs`) runs the identical `pnpm` scripts the workflow calls, so the
+local run and the PR gate cannot drift. The job-name array in that script is the one
+`check-workflow-hygiene` cross-checks against `ci.yml`. The `visual` and `a11y` suites skip locally
+unless `RUN_BROWSER=1` is set (they need a Playwright browser); CI always runs them in the container.
 
 ## Pins and maintenance
 

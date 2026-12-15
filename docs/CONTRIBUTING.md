@@ -41,8 +41,11 @@ pnpm dev:desktop    # Tauri shell
 pnpm dev:mobile     # Expo dev client
 pnpm test           # full suite
 pnpm check          # lint + typecheck + production bundle build
-pnpm ci             # the same sequence the PR gate runs, stopping at the first failure
+pnpm run ci         # the same sequence the PR gate runs, stopping at the first failure
 ```
+
+Use `pnpm run ci` (with `run`): pnpm reserves the bare `ci` verb for its own install command, so
+`pnpm ci` would not invoke our gate runner.
 
 `pnpm dev` works with **no credentials**. The keyless connectors (weather, solar, ICS, RSS) populate a real board, which is deliberate: a contributor should be productive before touching a provider key.
 
