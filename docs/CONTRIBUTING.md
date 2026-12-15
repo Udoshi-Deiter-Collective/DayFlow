@@ -41,6 +41,7 @@ pnpm dev:desktop    # Tauri shell
 pnpm dev:mobile     # Expo dev client
 pnpm test           # full suite
 pnpm check          # lint + typecheck + production bundle build
+pnpm ci             # the same sequence the PR gate runs, stopping at the first failure
 ```
 
 `pnpm dev` works with **no credentials**. The keyless connectors (weather, solar, ICS, RSS) populate a real board, which is deliberate: a contributor should be productive before touching a provider key.
@@ -70,6 +71,12 @@ tree that proves each one still fires. **Adding a rule without adding its fixtur
 ---
 
 ## 4. Definition of Done
+
+Items 1 through 8 below are now **mechanically checked on every PR** by the jobs in
+[`.github/workflows/ci.yml`](../.github/workflows/README.md); a breach fails the merge rather than
+warning. The required-check names a maintainer configures once a remote exists are in
+[`.github/BRANCH_PROTECTION.md`](../.github/BRANCH_PROTECTION.md). Run `pnpm ci` to reproduce the gate
+locally.
 
 A change is done when all of the following hold. CI checks most of them; the last one is yours.
 

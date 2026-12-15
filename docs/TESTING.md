@@ -97,6 +97,30 @@ Every connector ships all six. `pnpm test:connectors --connector=<name>` runs it
 
 ## CI
 
-Required on every PR: lint · typecheck · **production bundle build** · unit · integration · E2E · a11y · performance · palette validator · security. Plus the replay corpus when `packages/core/salience` or `packages/core/layout` changed.
+Every PR runs the jobs in [`.github/workflows/ci.yml`](../.github/workflows/README.md). Each is
+required and non-bypassable: a breach fails the merge, it does not warn. The `Activates` column reads
+`now` for the ten live suites so a reader can see at a glance which are real today; `integration` and
+`E2E` are carried as **deferred** rows — a suite may be deferred but it may never silently disappear,
+the same rule `perf-budgets.json` enforces for the hardware-dependent budgets.
+
+| Suite | Job | Activates | Command(s) / what it asserts |
+|---|---|---|---|
+| lint | `lint` | now | `pnpm lint` — Biome, incl. the ambient-clock plugin on `core` |
+| typecheck | `typecheck` | now | `pnpm typecheck` — `tsc -b` across all references |
+| production bundle build | `build` | now | `pnpm build` — a real Vite production bundle for `apps/web` |
+| unit | `unit` | now | `pnpm test` + coverage (uploaded, not thresholded — Phase 4/QUAL-03 owns the coverage gate) |
+| visual regression | `visual` | now | `pnpm test:forms` in `mcr.microsoft.com/playwright:v1.66.0-noble` — 4 surfaces × 2 motion |
+| a11y | `a11y` | now | `pnpm test:a11y` — axe WCAG 2.2 AA, zero serious/critical |
+| performance | `perf` | now | `pnpm test:perf` + `pnpm test:bundle` — hard 180 KB gzip ceiling, undroppable budget manifest |
+| palette validator | `palette` | now | `pnpm tokens:check` + `pnpm validate:palette` — four surfaces independently |
+| boundaries | `boundaries` | now | `pnpm boundaries` + core-purity + the rule-firing meta-test |
+| security | `security` | now | gitleaks (pinned + checksum-verified) · `pnpm audit high --prod` · install-script ban · workflow hygiene |
+| integration | — | Phase 2 | Needs `packages/store` and `packages/connectors` — the SQLite store, migrations, and the first keyless connectors (SIG-01..05, CONN-01/02) |
+| E2E | — | Phase 5 | Needs a board a user can drive; the gate is "Top 20 journeys green", which presupposes the board UI and control surface (BOARD-01..09) |
+
+The replay-corpus conditional (`pnpm test:replay` when `packages/core/salience` or
+`packages/core/layout` changed) is stubbed as a commented job at the end of `ci.yml` and owned by
+Phase 6 (**QUAL-02**): the corpus runner and the consented histories do not exist until then, and a
+required check with no subject would be a green light that proves nothing.
 
 Release trains: **web weekly, desktop biweekly, mobile every 3 weeks** (store review latency). Feature flags for anything user-visible; staged rollout 5% → 25% → 100% with automatic rollback on crash-rate or error-rate regression.
