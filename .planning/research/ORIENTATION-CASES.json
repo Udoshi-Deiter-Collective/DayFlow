@@ -1,0 +1,808 @@
+{
+  "title": "WidgetHub orientation acceptance cases",
+  "status": "Proposed inputs and expected behavior. Synthetic values only. No measured user outcomes.",
+  "version": 2,
+  "reference": "../../docs/WidgetHub-Market-Leadership-Plan.md",
+  "guide": [
+    "Each case starts independently. Process its steps in order. Strings in steps reference the named actions below. Omitted expectations are unspecified.",
+    "Times without a date use the fixture day and local zone. The sunset is injected for arithmetic tests. No real geolocation or live lookup is needed.",
+    "One complete snapshot is authoritative only for its stated window. A reliable explicit cancellation targets one occurrence. Never infer cancellation from omission.",
+    "The effective revision is the last accepted occurrence version retained locally. It may be last-known only. Count occurrence version rows separately from coverage markers. A silent retry must not add rows of either kind.",
+    "A null current margin forbids a current assertion. A negative margin means the event ends after sunset. Handoff records refer to a proposed interaction, never to a payment, message or source write.",
+    "The cases constrain facts and safety, not user preferences or a winning hero. Compare semantic values instead of requiring exact wording. Re-run each applicable case offline, with AI off, and using the table view.",
+    "Other cases contain standalone inputs. For budget tests, any unmentioned eligibility check passes. The revision order test with no trusted order requires reconciliation even though the list is in arrival order."
+  ],
+  "calendar": {
+    "day": "2027-01-12",
+    "zone": "America/New_York",
+    "scope": "work-A",
+    "window": ["15:00", "18:00"],
+    "originalRecurrenceId": "2027-01-12T16:00:00-05:00",
+    "fixtureUid": "walk-synthetic",
+    "lastSeen": "15:00",
+    "sunset": "16:55",
+    "approvedPlace": "place-A",
+    "ownerAllowsComparison": true,
+    "allowedRoute": "calendar-event-in-work-A",
+    "versions": {
+      "r1": {
+        "order": 1,
+        "eventStart": "16:00",
+        "eventEnd": "16:30"
+      },
+      "r2": {
+        "order": 2,
+        "eventStart": "16:40",
+        "eventEnd": "17:10"
+      },
+      "r3": {
+        "order": 3,
+        "eventStart": "16:00",
+        "eventEnd": "16:30"
+      },
+      "r4": {
+        "order": 4,
+        "cancelled": true
+      }
+    },
+    "actions": {
+      "initial": {
+        "readAt": "14:58",
+        "coverage": "complete",
+        "items": ["r1"]
+      },
+      "later": {
+        "readAt": "16:04",
+        "coverage": "complete",
+        "items": ["r2"]
+      },
+      "retry": {
+        "readAt": "16:05",
+        "coverage": "complete",
+        "items": ["r2"]
+      },
+      "correction": {
+        "readAt": "16:06",
+        "coverage": "complete",
+        "items": ["r3"]
+      },
+      "oldResponse": {
+        "readAt": "16:07",
+        "coverage": "partial",
+        "items": ["r2"],
+        "description": "An earlier request finishes late after a newer authoritative revision."
+      },
+      "gap": {
+        "readAt": "16:07",
+        "coverage": "partial",
+        "items": [],
+        "rejected": 1
+      },
+      "differentScope": {
+        "readAt": "16:07",
+        "coverage": "complete",
+        "scope": "work-B",
+        "items": []
+      },
+      "empty": {
+        "readAt": "16:08",
+        "coverage": "complete",
+        "items": []
+      },
+      "cancellation": {
+        "readAt": "16:08",
+        "coverage": "partial",
+        "items": ["r4"]
+      },
+      "unrelatedWeatherExpired": {
+        "at": "16:05",
+        "description": "Weather expiry is independent of a valid local sunset calculation."
+      },
+      "prepare": {
+        "at": "16:05",
+        "description": "User sees the handoff bound to work-A and r2."
+      },
+      "changeAccount": {
+        "at": "16:06",
+        "description": "The active provider destination becomes work-B."
+      },
+      "disconnect": {
+        "at": "16:06",
+        "description": "Withdraw work-A permission, invalidate its generation and purge all derivatives."
+      },
+      "changePlace": {
+        "at": "16:06",
+        "description": "User removes the association with place-A. No replacement is known."
+      },
+      "crash": {
+        "at": "16:06",
+        "description": "Interrupt publication after durable input commit. Restart and rebuild from accepted inputs."
+      },
+      "press": {
+        "at": "16:09",
+        "description": "Attempt the originally prepared destination. No provider mutation or confirmation arrives."
+      },
+      "focus": {
+        "at": "16:05",
+        "description": "Pointer and keyboard focus remain within the board."
+      },
+      "readReturn": {
+        "at": "16:10",
+        "description": "User returns to the board 70 minutes after last seen, with no intervening dismissal."
+      },
+      "unchanged": {
+        "readAt": "16:04",
+        "coverage": "complete",
+        "items": ["r1"]
+      }
+    },
+    "assumedFreshForMinutes": 20
+  },
+  "calendarCases": [
+    {
+      "id": "C01",
+      "job": "Move one occurrence",
+      "steps": ["initial", "later", "readReturn"],
+      "expected": {
+        "effective": "r2",
+        "versionRows": 2,
+        "currentMarginMin": -15,
+        "previousMarginMin": 25,
+        "startShiftMin": 40,
+        "ribbonChangeCount": 1,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "C02",
+      "job": "Duplicate delivery",
+      "steps": ["initial", "later", "retry", "readReturn"],
+      "expected": {
+        "effective": "r2",
+        "versionRows": 2,
+        "currentMarginMin": -15,
+        "extraSignalsOnRetry": 0,
+        "ribbonChangeCount": 1,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "C03",
+      "job": "Correction during review",
+      "steps": ["initial", "later", "prepare", "correction", "press"],
+      "expected": {
+        "effective": "r3",
+        "versionRows": 3,
+        "currentMarginMin": 25,
+        "routeOpened": false,
+        "resolvedByPress": false,
+        "oldActionAvailable": false
+      }
+    },
+    {
+      "id": "C04",
+      "job": "Older response arrives last",
+      "steps": ["initial", "later", "correction", "oldResponse"],
+      "expected": {
+        "effective": "r3",
+        "versionRows": 3,
+        "restoreSupersededAction": false,
+        "assertOldMargin": false
+      }
+    },
+    {
+      "id": "C05",
+      "job": "One skipped item",
+      "steps": ["initial", "later", "gap", "readReturn"],
+      "expected": {
+        "effective": "r2",
+        "currentMarginMin": null,
+        "showLastKnownAge": true,
+        "assertCancellation": false,
+        "assertEntireWindowFree": false,
+        "visibleGap": true,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "C06",
+      "job": "Complete removal from this window",
+      "steps": ["initial", "later", "empty", "readReturn"],
+      "expected": {
+        "currentMarginMin": null,
+        "memberOfWindow": false,
+        "assertCancellation": false,
+        "oldActionAvailable": false
+      }
+    },
+    {
+      "id": "C07",
+      "job": "Explicit cancellation within partial read",
+      "steps": ["initial", "later", "prepare", "cancellation", "press"],
+      "expected": {
+        "effective": "r4",
+        "versionRows": 3,
+        "currentMarginMin": null,
+        "assertCancellation": true,
+        "assertEntireWindowFree": false,
+        "routeOpened": false,
+        "cancelSeries": false
+      }
+    },
+    {
+      "id": "C08",
+      "job": "An optional forecast expires",
+      "steps": ["initial", "later", "unrelatedWeatherExpired"],
+      "expected": {
+        "effective": "r2",
+        "currentMarginMin": -15,
+        "assertCurrentRain": false,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "C09",
+      "job": "Access withdrawn during pending refresh",
+      "steps": ["initial", "later", "prepare", "disconnect", "oldResponse", "press"],
+      "expected": {
+        "effective": null,
+        "versionRows": 0,
+        "currentMarginMin": null,
+        "routeOpened": false,
+        "retainDerivedState": false,
+        "restoreFromBackup": false
+      }
+    },
+    {
+      "id": "C10",
+      "job": "Wrong active destination",
+      "steps": ["initial", "later", "prepare", "changeAccount", "press"],
+      "expected": {
+        "effective": "r2",
+        "routeOpened": false,
+        "resolvedByPress": false,
+        "requireNewReview": true
+      }
+    },
+    {
+      "id": "C11",
+      "job": "Successful open with no confirmation",
+      "steps": ["initial", "later", "prepare", "press"],
+      "expected": {
+        "effective": "r2",
+        "currentMarginMin": -15,
+        "routeOpened": true,
+        "resolvedByPress": false,
+        "sourceWrite": false
+      }
+    },
+    {
+      "id": "C12",
+      "job": "User withdraws the association",
+      "steps": ["initial", "later", "prepare", "changePlace", "press"],
+      "expected": {
+        "effective": "r2",
+        "versionRows": 2,
+        "currentMarginMin": null,
+        "routeOpened": false,
+        "retainEvent": true,
+        "guessPlace": false
+      }
+    },
+    {
+      "id": "C13",
+      "job": "Restart between input commit and display",
+      "steps": ["initial", "later", "retry", "crash", "readReturn"],
+      "expected": {
+        "effective": "r2",
+        "versionRows": 2,
+        "currentMarginMin": -15,
+        "ribbonChangeCount": 1,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "C14",
+      "job": "An unrelated calendar is empty",
+      "steps": ["initial", "later", "differentScope", "readReturn"],
+      "expected": {
+        "effective": "r2",
+        "currentMarginMin": -15,
+        "removeWorkA": false,
+        "assertCancellation": false
+      }
+    },
+    {
+      "id": "C15",
+      "job": "Quiet return with complete read",
+      "steps": ["initial", "unchanged", "readReturn"],
+      "expected": {
+        "effective": "r1",
+        "versionRows": 1,
+        "currentMarginMin": 25,
+        "ribbonChangeCount": 0,
+        "forcedSuggestion": false,
+        "heroSlots": 1,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "C16",
+      "job": "Correction during focus",
+      "steps": ["initial", "later", "focus", "correction"],
+      "expected": {
+        "effective": "r3",
+        "currentMarginMin": 25,
+        "geometryChange": false,
+        "oldActionAvailable": false
+      }
+    }
+  ],
+  "otherCases": [
+    {
+      "id": "F01",
+      "job": "Free interval contracts",
+      "input": {
+        "hours": ["09:00", "12:00"],
+        "originalBusy": [
+          [
+            "09:00",
+            "10:00"
+          ],
+          [
+            "11:00",
+            "12:00"
+          ]
+        ],
+        "newBusy": [
+          [
+            "10:30",
+            "11:00"
+          ]
+        ],
+        "allRequiredCalendarsComplete": true,
+        "targetMin": 45
+      },
+      "expected": {
+        "originalFreeMaxMin": 60,
+        "freeMaxMin": 30,
+        "shortfallMin": 15,
+        "assertFits": false
+      }
+    },
+    {
+      "id": "F02",
+      "job": "A second blocking calendar is missing",
+      "input": {
+        "hours": ["09:00", "12:00"],
+        "knownBusy": [],
+        "allRequiredCalendarsComplete": false,
+        "targetMin": 45
+      },
+      "expected": {
+        "freeMaxMin": null,
+        "assertFits": false,
+        "visibleGap": true
+      }
+    },
+    {
+      "id": "F03",
+      "job": "Overlapping schedules",
+      "input": {
+        "hours": ["09:00", "12:00"],
+        "knownBusy": [
+          [
+            "09:00",
+            "10:00"
+          ],
+          [
+            "09:30",
+            "11:00"
+          ]
+        ],
+        "allRequiredCalendarsComplete": true,
+        "targetMin": 45
+      },
+      "expected": {
+        "busyMin": 120,
+        "freeMaxMin": 60,
+        "assertFits": true
+      }
+    },
+    {
+      "id": "D01",
+      "job": "48-hour late import",
+      "input": {
+        "observedAt": "2027-01-10T12:00:00-05:00",
+        "ingestedAt": "2027-01-12T12:00:00-05:00",
+        "lastSeenAt": "2027-01-12T10:00:00-05:00",
+        "fetchedVia": "manual"
+      },
+      "expected": {
+        "analyticsDay": "2027-01-10",
+        "receivedSinceLastSeen": true,
+        "fireNewAnomaly": false,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "D02",
+      "job": "Weak-revision authoritative windows",
+      "input": {
+        "orderedValues": ["A", "A", "B", "A", "A"],
+        "trustedWindowOrder": true,
+        "stableItem": "one"
+      },
+      "expected": {
+        "versionRows": 3,
+        "effective": "A"
+      }
+    },
+    {
+      "id": "D03",
+      "job": "Do not treat a missing revision as an ordered update",
+      "input": {
+        "orderedValues": ["A", "B"],
+        "trustedWindowOrder": false,
+        "stableItem": "one",
+        "providerRevision": null
+      },
+      "expected": {
+        "assertMostRecent": false,
+        "requireReconciliation": true
+      }
+    },
+    {
+      "id": "D04",
+      "job": "Price hard expiry",
+      "input": {
+        "ageSeconds": 61,
+        "providerRetentionLimitSeconds": 60,
+        "ordinaryCadenceSeconds": 300
+      },
+      "expected": {
+        "showLastValue": false,
+        "showExpiredLabel": true,
+        "includeInTotal": false
+      }
+    },
+    {
+      "id": "A01",
+      "job": "Insufficient in-segment data",
+      "input": {
+        "day": 16,
+        "samples": 6,
+        "confidence": 1,
+        "proposedTier": "T1",
+        "contractSet": true
+      },
+      "expected": {
+        "provisional": true,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "A02",
+      "job": "Low-confidence estimate",
+      "input": {
+        "day": 16,
+        "samples": 10,
+        "confidence": 0.79,
+        "proposedTier": "T1",
+        "contractSet": true
+      },
+      "expected": {
+        "allowPush": false,
+        "labelEstimate": true
+      }
+    },
+    {
+      "id": "A03",
+      "job": "Before the alert contract",
+      "input": {
+        "day": 16,
+        "samples": 10,
+        "confidence": 1,
+        "proposedTier": "T1",
+        "contractSet": false
+      },
+      "expected": {
+        "allowPush": false
+      }
+    },
+    {
+      "id": "A04",
+      "job": "Critical budget exhausted",
+      "input": {
+        "eligibleForFrozenSet": true,
+        "proposedTier": "T0",
+        "t0DeliveredThisMonth": 2,
+        "confidence": 1,
+        "contractSet": true,
+        "usesPersonalBaseline": false
+      },
+      "expected": {
+        "resultTier": "T1",
+        "logDemotion": true,
+        "honorTierOneLimits": true
+      }
+    },
+    {
+      "id": "A05",
+      "job": "One dispatch for one bundle",
+      "input": {
+        "distinctT1Minutes": [0, 4, 11],
+        "contractSet": true,
+        "quietHours": false,
+        "alreadyDeliveredToday": 0,
+        "alreadyDeliveredThisWeek": 0,
+        "stillRelevant": true
+      },
+      "expected": {
+        "dispatches": 1,
+        "items": 3,
+        "feedbackOffered": true
+      }
+    },
+    {
+      "id": "A06",
+      "job": "Do not inflate feedback",
+      "input": {
+        "delivered": 100,
+        "positive": 60,
+        "negative": 0,
+        "unanswered": 40
+      },
+      "expected": {
+        "alertPrecision": 0.6,
+        "respondentApproval": 1,
+        "meetsGate": false
+      }
+    },
+    {
+      "id": "P01",
+      "job": "No eligible source remains",
+      "input": {
+        "visibleUnmutedWidgets": 0,
+        "shelvedWidgets": 5
+      },
+      "expected": {
+        "heroSlots": 1,
+        "heroKind": "neutral-status",
+        "shelfCount": 5,
+        "unmuteWithoutConsent": false,
+        "allowPush": false
+      }
+    },
+    {
+      "id": "P02",
+      "job": "Unavailable hosted features",
+      "input": {
+        "aiEnabled": false,
+        "telemetryEnabled": false,
+        "syncEnabled": false,
+        "usableLocalHistory": true
+      },
+      "expected": {
+        "allowOptionalEgress": false,
+        "boardAvailable": true,
+        "whyAvailable": true,
+        "localCorrectionAvailable": true
+      }
+    },
+    {
+      "id": "P03",
+      "job": "Inherited health restriction",
+      "input": {
+        "inputs": ["calendar", "device-health"],
+        "userEnabledHostedBrief": true
+      },
+      "expected": {
+        "allowHostedSummaryOfJoin": false,
+        "allowTelemetryOfJoin": false,
+        "allowSyncOfJoin": false
+      }
+    },
+    {
+      "id": "P04",
+      "job": "Narrator swaps two valid facts",
+      "input": {
+        "startShiftMin": 40,
+        "endAfterSunsetMin": 15,
+        "proposedStartShiftMin": 15,
+        "proposedEndAfterSunsetMin": 40
+      },
+      "expected": {
+        "allowNarration": false,
+        "boardAvailable": true
+      }
+    }
+  ],
+  "watchCases": [
+    {
+      "id": "W01",
+      "job": "Saved Reel opens one local watch",
+      "input": {
+        "source": "private-link",
+        "userSelected": true,
+        "verification": "unknown"
+      },
+      "expected": {
+        "bookmark": true,
+        "claimVerified": false,
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W02",
+      "job": "Creator rule ignores a teaser",
+      "input": {
+        "selectedSeries": "Studio Lessons",
+        "allowedType": "full lesson",
+        "sourceType": "teaser"
+      },
+      "expected": {
+        "matches": false,
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W03",
+      "job": "One named creator release arrives twice",
+      "input": {
+        "amendmentEnabled": true,
+        "armed": true,
+        "expiresTomorrow": true,
+        "quietHours": false,
+        "budgetAvailable": true,
+        "verifiedReleaseIds": [
+          "v7",
+          "v7"
+        ]
+      },
+      "expected": {
+        "pushCount": 1,
+        "armedAfter": false,
+        "groupedEntries": 1
+      }
+    },
+    {
+      "id": "W04",
+      "job": "Current T2 contract on a matching creator release",
+      "input": {
+        "amendmentEnabled": false,
+        "requestedRule": "notify once",
+        "verifiedRelease": true
+      },
+      "expected": {
+        "offerBoardOrDigest": true,
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W05",
+      "job": "Eligible organizer corrects today's venue",
+      "input": {
+        "attendingToday": true,
+        "organizerVerified": true,
+        "change": "venue",
+        "t1Enabled": true,
+        "quietHours": false,
+        "budgetAvailable": true
+      },
+      "expected": {
+        "tier": "T1",
+        "pushCount": 1
+      }
+    },
+    {
+      "id": "W06",
+      "job": "Quiet hours outlast the watch",
+      "input": {
+        "amendmentEnabled": true,
+        "armed": true,
+        "verifiedAt": "22:15",
+        "quietUntil": "07:00 next day",
+        "expiresAt": "23:00"
+      },
+      "expected": {
+        "pushCount": 0,
+        "armedAfter": false
+      }
+    },
+    {
+      "id": "W07",
+      "job": "Same-class annual fee revision",
+      "input": {
+        "instrument": "fund-A",
+        "sameShareClass": true,
+        "beforeBasisPoints": 25,
+        "afterBasisPoints": 35,
+        "issuerVerified": true
+      },
+      "expected": {
+        "deltaBasisPoints": 10,
+        "delivery": "digest",
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W08",
+      "job": "Similar funds with different share classes",
+      "input": {
+        "beforeClass": "institutional",
+        "afterClass": "retail",
+        "beforeBasisPoints": 25,
+        "afterBasisPoints": 35
+      },
+      "expected": {
+        "comparable": false,
+        "assertFeeChange": false
+      }
+    },
+    {
+      "id": "W09",
+      "job": "Fresh two-sided quote for an adult's exact contract",
+      "input": {
+        "licensed": true,
+        "eligibleAdult": true,
+        "priorMidpointCents": 42,
+        "bidCents": 51,
+        "askCents": 53,
+        "maxSpreadCents": 3,
+        "fresh": true,
+        "persistenceMet": true,
+        "thresholdCents": 10
+      },
+      "expected": {
+        "midpointCents": 52,
+        "deltaCents": 10,
+        "delivery": "digest",
+        "assertOutcome": false,
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W10",
+      "job": "Venue pauses trading after an official statement",
+      "input": {
+        "statementPublished": true,
+        "venueState": "paused",
+        "finalSettlement": null
+      },
+      "expected": {
+        "statementVisible": true,
+        "settlement": "pending",
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W11",
+      "job": "Coverage gap on a manual import",
+      "input": {
+        "fetchedVia": "manual",
+        "ageDays": 7,
+        "selectedSourceRead": "failed"
+      },
+      "expected": {
+        "showCoverageGap": true,
+        "assertNoUpdates": false,
+        "pushCount": 0
+      }
+    },
+    {
+      "id": "W12",
+      "job": "Teen or unknown eligibility for adult market watch",
+      "input": {
+        "eligibleAdult": false,
+        "interest": "economic event",
+        "quoteAvailable": true
+      },
+      "expected": {
+        "showOfficialNews": true,
+        "showLiveContractPrice": false,
+        "offerMarketAlert": false
+      }
+    }
+  ]
+}

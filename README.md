@@ -84,6 +84,8 @@ Full policy: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) §1. If you found Wi
 | | |
 |---|---|
 | [PRD](docs/WidgetHub-PRD.md) | The complete specification |
+| [Market leadership plan](docs/WidgetHub-Market-Leadership-Plan.md) | Young adult launch strategy, broader platform roadmap, [Sentient OS research](.planning/research/SENTIENT-OS.md) and [acceptance cases](.planning/research/ORIENTATION-CASES.json) |
+| [Young adult interest alerts](docs/Young-Adult-Interest-Alerts.md) | Pilot design for U.S. adults ages 18–24, with customizable creator, fintech and prediction-market watches |
 | [Visual spec](docs/WidgetHub-Visual-Spec.html) | Wireframes, form specimens, diagrams |
 | [Architecture](docs/ARCHITECTURE.md) | Packages, topology, data flow |
 | [Engine](docs/ENGINE.md) | The salience model, in reference form |

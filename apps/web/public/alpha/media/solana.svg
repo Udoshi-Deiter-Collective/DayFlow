@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160">
+<title>Solana</title>
+<defs><linearGradient id="s" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#8ff5d6"/><stop offset=".5" stop-color="#6eb7d7"/><stop offset="1" stop-color="#a888e8"/></linearGradient><pattern id="p" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r=".9" fill="#aed9d2" opacity=".28"/></pattern></defs>
+<path fill="#101b21" d="M0 0H240V160H0z"/><path fill="url(#p)" d="M0 0H240V160H0z"/>
+<path fill="url(#s)" d="M82 34H180L158 56H60ZM60 69H158L180 91H82ZM82 104H180L158 126H60Z"/>
+</svg>

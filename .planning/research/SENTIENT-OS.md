@@ -9,6 +9,12 @@ Sentient reduces the time it takes to **explain a task to an assistant**. Widget
 
 The most valuable pattern in Sentient is the separation between **finding a possibility, checking it, preparing a response and letting a person proceed**. The largest risk in translating that pattern is treating a plausible story as current state. The highest-return change to WidgetHub is to preserve revisions, gaps and the scope of each read *before* implementing the ranking engine. The cost of adding those fields rises sharply once the first history has been collected.
 
+### What changes for young adult interest watches
+
+Sentient’s discovery, verification and reviewed handoff map to three different steps here. A user saves a creator’s claim, chooses a publisher able to verify it and sets the delivery rule. The permission to read one selected link grants access to that item. Grouping duplicate reports uses only sources the person selected and WidgetHub successfully checked. When a source stops responding, keep the dated evidence and expose the gap.
+
+For a 21-year-old following a rate decision, an official statement, a creator explanation and a contract settlement can relate to the same meeting while answering different questions. A price tick or a repost cannot establish the official result. Compare WidgetHub against the participant’s actual saved links, creator notifications, issuer subscriptions and venue watchlist. Count missing answers alongside unnecessary interruptions. [Young adult research and pilot](../../docs/Young-Adult-Interest-Alerts.md)
+
 ### What the evidence supports
 
 | Evidence | What I checked | Limit |
@@ -138,7 +144,9 @@ WidgetHub’s [original competitive landscape](../../docs/WidgetHub-PRD.md#54-co
 
 ### What the research can and cannot justify
 
-- **Attention.** [Fitz and colleagues](https://www.sciencedirect.com/science/article/pii/S0747563219302596) tested different delivery schedules in a randomized field study of 237 people. The results motivate testing predictable delivery and interruption costs. They do not validate WidgetHub’s exact 20-minute bundle window or tier limits.
+- **Attention.** [Fitz and colleagues](https://static1.squarespace.com/static/57a40c19414fb54f51f8095f/t/685daca461a93c25f5b3dabe/1750969509917/2019%2BFitz%2BBatching.pdf) tested different delivery schedules in a randomized field study of 237 people. The results motivate testing predictable delivery and interruption costs. They do not validate WidgetHub’s exact 20-minute bundle window or tier limits.
+- **Spatial memory.** [Findlater and McGrenere](https://www.cs.ubc.ca/labs/edapt/papers/findlater2004.pdf) found faster performance with a static menu than with an automatically adapting one in a 27-person study. A split menu is a different task from a dashboard, but the result makes a fixed, well-practiced control essential. Test repeated lookup separately from discovery of a new change.
+- **Resuming after gaps.** [Epstein and colleagues](https://courses.cs.washington.edu/courses/cse440/20wi/assets/readings/PersonalInformatics-Epstein2015.pdf) studied personal tracking across three domains, including lapses and returns. Test an interrupted month, a changed routine and a new device. Offer a way to restart comparisons without losing an earlier period or mistaking missing entries for poor performance.
 - **Explanations.** [Bansal and colleagues](https://www.microsoft.com/en-us/research/publication/does-the-whole-exceed-its-parts-the-effect-of-ai-explanations-on-complementary-team-performance/) found that adding explanations did not improve complementary performance in their study settings. Test the ability to spot a wrong or outdated answer, even when its explanation is persuasive.
 - **Platform reach.** Apple describes [WidgetKit refresh budgeting](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). Android documents [limits on periodic widget updates](https://developer.android.com/develop/ui/views/appwidgets/advanced). Specify the age and visible fallback of an answer on each surface. Measure end-to-end time with the host OS in charge.
 - **Distribution.** Native defaults have an access advantage. Assistants can complete tasks. Specialists can optimize a single domain deeply. None of this research demonstrates that users will switch or pay for WidgetHub. The primary uncertainty is whether a more accurate default saves enough checking to become a habit.
@@ -155,6 +163,12 @@ I used an isolated archive of WidgetHub commit `fa69d7825478603ee79caacec812226a
 | `pnpm test`, `pnpm boundaries:core-purity`, `pnpm tokens:check` | 61 tests across six files passed. The two named checks passed after compilation output existed. | This tests foundations, not user outcomes or a ranking engine. |
 | `pnpm --filter @widgethub/web build` and `pnpm test:perf` | The sentinel built. The budget script reported 85,860 gzip bytes against 184,320 for the main bundle. Other ceilings were deferred. | A bundle result cannot establish real-board performance. See [budget status](../../docs/PERFORMANCE.md). |
 | `pnpm typecheck`, `pnpm boundaries`, `pnpm validate:palette` | At this intermediate merge the runs flagged five color type mismatches, three unresolved web imports and a scan with seven raw-color hits plus two token-reference hits. | Recheck the current integrated branch before P2. The plan does not mark a phase complete, change these files or infer failures on later commits. |
+
+**Integration recheck.** An isolated archive of `2baa5553e27916b170f5b94668061e69e03411c1` with the workspace dependencies subsequently passed build, lint, typecheck, boundaries, core purity, token drift, palette validation, 61 unit tests, the active performance check (85,891 bytes gzip) and bundle composition. The integrated [resolver configuration](../../.dependency-cruiser.cjs) now reads package export maps. A separate temporary configuration with just export maps plus import and default conditions also cleared the three unresolved imports while preserving the same seven deliberate fixture violations.
+
+Using the project Playwright tests on an isolated preview port, I saw all eight accessibility checks pass and all four computed color checks pass. The eight screenshot assertions had **no reference PNGs in that archive**, so a run with snapshot updates disabled could not establish visual parity. This is a missing baseline at the stated revision. It does not show a pixel mismatch. I did not overwrite baselines, run the not-yet-complete composite CI gate or infer certification for a future board from the reference screen.
+
+The [45 synthetic cases](ORIENTATION-CASES.json) turn proposed behavior into reviewable expectations. The first 16 use a shared calendar fixture. Seventeen isolate coverage, chronological ordering, attention and privacy rules. Twelve more exercise interest selection, source authority, duplicates, fee comparisons, market state and one-time delivery. They are design inputs for future testkit work, not results from WidgetHub.
 
 ### Counts worth reconciling before estimating
 
@@ -203,21 +217,26 @@ On 15 December I used a clean, headless Chrome 159.0.8154.58 page served from lo
 
 The first five were the initial sample. I deliberately sought additional positive controls. Two further URLs returned 404 and one calendar response lacked a matching marker in the first 2 KB of the HTTP check. Those three are excluded. **Four of eleven readable-format endpoints passed in the page. This is a feasibility demonstration, not an estimated success rate.** A readable GET alone does not prove conditional requests, credentials, redirects, terms or privacy suitability. The [browser’s CORS rules](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) apply even when a person can download the file directly.
 
+**Second experiment with conditional reads.** I repeated the four successful public URLs in a fresh Chrome context. After an ordinary GET, I requested each with `cache: 'no-cache'` and no script-supplied validators. Chrome’s network trace showed `If-None-Match` and HTTP **304** on all four repeat reads. NASA also carried `If-Modified-Since`. Page code received HTTP **200** with the cached body on all four. On NASA only, a separate attempt setting `If-Modified-Since` from JavaScript failed the CORS preflight despite the earlier readable Last-Modified value.
+
+For public feeds, test [browser-managed revalidation](https://developer.mozilla.org/en-US/docs/Web/API/Request/cache), [network status](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Conditional_requests) and deduplication separately. A 304 cannot prove that all calendar entries parsed. Verify isolation, retention and deletion before caching private responses. Repeat on each target browser and origin.
+
 Reproduce against each intended deployment origin in the browser console on a page you control, using only a public test URL. Inspect the response headers and the browser error alongside an ordinary HTTP check. Avoid logging content or private subscription URLs.
 
 ```js
-const res = await fetch('https://www.w3.org/blog/feed/', {
-  credentials: 'omit',
-  referrerPolicy: 'no-referrer',
-  signal: AbortSignal.timeout(15000)
-})
-const body = await res.text()
-console.table({
-  status: res.status,
-  readableFeed: /BEGIN:VCALENDAR|<(rss|feed)(\s|>)/i.test(body),
-  etagVisible: res.headers.has('ETag'),
-  modifiedVisible: res.headers.has('Last-Modified')
-})
+for (const cache of ['default', 'no-cache']) {
+  const res = await fetch('https://www.w3.org/blog/feed/', {
+    cache, credentials: 'omit', referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(15000)
+  })
+  const body = await res.text()
+  console.table({
+    cache, status: res.status,
+    readableFeed: /BEGIN:VCALENDAR|<(rss|feed)(\s|>)/i.test(body),
+    etagVisible: res.headers.has('ETag'),
+    modifiedVisible: res.headers.has('Last-Modified')
+  })
+}
 ```
 
 **Implications for the first shipped board**
@@ -228,6 +247,10 @@ console.table({
 4. Separate **access** from **commercial permission**. [Open-Meteo’s pricing](https://open-meteo.com/en/pricing) distinguishes noncommercial free access from commercial service. Decide the approved route before external use. Confirm terms for self-operation or another licensed source, or obtain an approved client pattern. Do not embed a shared key to hit a milestone. Solar calculations can still provide first value without network access.
 5. Test pressure on [browser storage](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria). Ask for persistence where supported, explain the result, export and restore, and stop the cursor advancing on failed writes. An evicted origin cannot vouch for yesterday’s state.
 6. Preserve the metadata-only mail boundary. [Google’s scope table](https://developers.google.com/workspace/gmail/api/auth/scopes) distinguishes headers and labels from message bodies and describes restricted-scope assessment conditions. A count of unread messages is not proof of a promise or a reply owed. Review the precise proposed data flow before committing to scope, schedule or assessment cost.
+
+### Source access for the initial audience
+
+In a separate credential-free Chrome test from loopback, NASA RSS and the official go-ethereum release endpoint returned readable data. Browser access failed on the sampled YouTube channel feed, Kalshi series, SEC press feed and Fed monetary-policy feed. This is a transport result from one origin and date. Rights, quota and freshness require per-source review. Launch a manual watch when live verification is unavailable and label its coverage. Preserve exports as historical context. [Source-by-source pilot findings](../../docs/Young-Adult-Interest-Alerts.md#which-sources-can-support-the-promise)
 
 ### Refresh rules
 

@@ -1,0 +1,463 @@
+@media (max-width: 790px) {
+  body:not(.mobile) nav {
+    gap: 3px;
+  }
+  body:not(.mobile) nav button {
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  body:not(.mobile) nav svg {
+    display: none;
+  }
+}
+body.mobile {
+  --edge: min(5vw, 22px);
+  width: min(100%, 460px);
+  margin: auto;
+  min-height: 100svh;
+  background: #10110f;
+  box-shadow:
+    0 0 0 1px #ffffff0e,
+    0 0 120px #0008;
+  display: flex;
+  flex-direction: column;
+}
+.mobile .wrap {
+  width: 100%;
+  margin: 0;
+}
+.mobile header {
+  background: #161713;
+  padding: env(safe-area-inset-top) var(--edge) 0;
+}
+.mobile .bar {
+  height: 56px;
+}
+.mobile .brand {
+  font-size: 23px;
+  gap: 9px;
+}
+.mobile .tools {
+  gap: 6px;
+}
+.mobile .avatar {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mobile .avatar span {
+  width: 31px;
+  height: 31px;
+}
+.mobile .tools .icon {
+  width: 32px;
+  height: 38px;
+}
+.mobile .tools svg {
+  width: 19px;
+  height: 19px;
+}
+.mobile .demo {
+  font-size: 9px;
+  margin: 0;
+}
+.mobile main {
+  flex: auto;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 76% 39% at 50% 43%, #43351c77, transparent),
+    linear-gradient(150deg, #1d1e19, #10110f 63%);
+}
+.orbit-title {
+  padding: 18px var(--edge) 10px;
+}
+.orbit-title h1 {
+  font-size: 34px;
+  padding-top: 5px;
+}
+.orbit-title button {
+  font-size: 12px;
+  padding: 8px 10px;
+  gap: 5px;
+}
+.orbit-stats {
+  display: flex;
+  margin: 0 var(--edge);
+  justify-content: space-between;
+  align-items: center;
+}
+.orbit-stats button {
+  font-size: 11px;
+  color: #c3c1b5;
+  gap: 4px;
+  padding: 5px 0;
+}
+.orbit-stats b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--paper);
+}
+.orbit-stats button:nth-child(3) b {
+  color: var(--accent);
+}
+.stage-box {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+}
+#sphere {
+  position: relative;
+  aspect-ratio: 1;
+  width: min(100%, max(308px, calc(100svh - 413px)));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+#sphere:before,
+#sphere:after {
+  content: "";
+  inset: 4%;
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid #ffdc841e;
+  pointer-events: none;
+}
+#sphere:after {
+  inset: 16%;
+  border-style: dashed;
+}
+#sphere:active {
+  cursor: grabbing;
+}
+.world {
+  width: 400px;
+  height: 400px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: scale(var(--unit, 1));
+  transform-origin: 0 0;
+}
+.world canvas {
+  position: absolute;
+  inset: 0;
+  width: 400px;
+  height: 400px;
+  pointer-events: none;
+}
+.orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: block;
+  box-shadow:
+    0 6px 18px #000c,
+    0 0 0 1px #ffffff56;
+  -webkit-tap-highlight-color: transparent;
+}
+.orb-face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 38% 0%, #58594b, #282923 65%, #181912);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.orb-face:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 2px 2px #ffffff68,
+    inset 0 -3px 4px #0009;
+}
+.orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.8);
+}
+.orb.topic .orb-face:before {
+  content: "";
+  z-index: 1;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 38%, #090906d9 82%);
+}
+.orb-face > span {
+  position: absolute;
+  z-index: 2;
+  bottom: 14%;
+  left: 9%;
+  right: 9%;
+  font:
+    620 13px / 1.1 Franklin,
+    sans-serif;
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px 4px #000;
+  color: white;
+  overflow: hidden;
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-height: 2.2em;
+}
+.shortcut svg {
+  height: 44px;
+  width: 44px;
+  stroke-width: 1.65;
+  color: #f9df9d;
+}
+.shortcut:not(.front) .orb-face span {
+  display: none;
+}
+.shortcut.front svg {
+  margin-bottom: 18px;
+}
+.orb b {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  background: #f3eee2;
+  min-width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #171713;
+  z-index: 3;
+  font-size: 15px;
+  border: 2px solid #191a16;
+}
+.orb.ringing b {
+  background: var(--accent);
+}
+.orb.front {
+  box-shadow:
+    0 0 0 3px #171811,
+    0 0 0 5px var(--accent),
+    0 0 35px #ffc1324a,
+    0 8px 15px #0008;
+}
+.orb:focus-visible {
+  outline-offset: 7px;
+  outline-color: white;
+}
+.rotate-tip {
+  font-size: 11px;
+  color: var(--sub);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 2px 0 10px;
+}
+.rotate-tip .icon {
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  color: var(--paper);
+}
+#glance {
+  margin: 0 var(--edge) 16px;
+  padding: 10px 16px;
+  background: linear-gradient(115deg, #2b2b23, #1d1e19);
+  border: 1px solid #fff2;
+  border-radius: 13px;
+  box-shadow: 0 6px 18px #0003;
+}
+#glance .between:first-child {
+  min-height: 28px;
+}
+.topic-name {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.story-link {
+  width: 100%;
+  justify-content: space-between;
+  font:
+    550 22px / 1.1 Newsreader,
+    serif;
+  letter-spacing: -0.025em;
+  padding: 8px 0 6px;
+  overflow-wrap: anywhere;
+}
+.story-link svg {
+  color: var(--sub);
+}
+.mobile .dock {
+  position: static;
+  display: flex;
+  justify-content: space-evenly;
+  gap: 0;
+  height: auto;
+  padding: 6px 0 max(env(safe-area-inset-bottom), 6px);
+  border-top: 1px solid var(--rule);
+  background: #191a16;
+}
+.mobile .dock button {
+  flex: 1;
+  height: 49px;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 10px;
+  color: #d1d1c7;
+}
+.mobile .dock svg {
+  width: 20px;
+  height: 20px;
+}
+.mobile dialog {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: min(100%, 460px);
+  max-width: 100%;
+  max-height: 89dvh;
+  border-radius: 20px 20px 0 0;
+  padding: 20px var(--edge) max(24px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.mobile dialog:before {
+  content: "";
+  display: block;
+  margin: -10px auto 15px;
+  width: 35px;
+  height: 4px;
+  background: #ffffff35;
+  border-radius: 5px;
+}
+.mobile dialog .between:first-child {
+  margin-bottom: 12px;
+}
+.mobile dialog .icon {
+  height: 34px;
+  width: 34px;
+}
+.mobile dialog h2 {
+  font-size: 25px;
+}
+.mobile dialog input,
+.mobile dialog select {
+  font-size: 16px;
+}
+.mobile dialog .item {
+  gap: 4px;
+}
+.mobile dialog .source {
+  gap: 4px;
+}
+.mobile dialog .category {
+  display: none;
+}
+.mobile dialog .item h3 {
+  font-size: 14px;
+}
+.mobile dialog .item .thumb {
+  width: 60px;
+  height: 60px;
+}
+.mobile .watch-summary {
+  padding-bottom: 9px;
+}
+.mobile:has(dialog[open]) {
+  overflow: hidden;
+}
+@media (max-height: 755px) {
+  .mobile .bar {
+    height: 48px;
+  }
+  .orbit-title {
+    padding-top: 11px;
+    padding-bottom: 3px;
+  }
+  .rotate-tip {
+    margin: 0 0 6px;
+  }
+  #glance {
+    margin-bottom: 9px;
+    padding: 6px 13px;
+  }
+  .story-link {
+    padding: 4px 0;
+    font-size: 20px;
+  }
+}
+@media (max-width: 365px) {
+  .mobile .brand {
+    font-size: 19px;
+  }
+  .mobile .tools {
+    gap: 1px;
+  }
+  .mobile .demo {
+    font-size: 8px;
+  }
+  .orbit-title h1 {
+    font-size: 28px;
+  }
+  .orbit-title button {
+    padding: 7px;
+    font-size: 11px;
+  }
+  .orbit-stats button {
+    font-size: 10px;
+  }
+  .orbit-stats b {
+    font-size: 12px;
+  }
+}
+.assist {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  .mobile .bar {
+    height: 44px;
+  }
+  .orbit-title {
+    padding-top: 6px;
+  }
+  .orbit-title h1 {
+    font-size: 25px;
+  }
+  .rotate-tip {
+    margin: 0;
+  }
+  #sphere {
+    width: min(100%, max(244px, calc(100svh - 330px)));
+  }
+  .mobile .dock button {
+    height: 40px;
+  }
+  #glance {
+    padding: 3px 11px;
+    margin-bottom: 6px;
+  }
+  .story-link {
+    font-size: 18px;
+  }
+}

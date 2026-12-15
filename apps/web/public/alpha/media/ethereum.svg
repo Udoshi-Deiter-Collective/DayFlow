@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160">
+<title>Ethereum</title>
+<defs><radialGradient id="b"><stop stop-color="#709afa"/><stop offset=".52" stop-color="#3142ae"/><stop offset="1" stop-color="#10193c"/></radialGradient><pattern id="p" width="23" height="23" patternUnits="userSpaceOnUse" patternTransform="skewX(-20)"><path stroke="#bdecff" opacity=".16" fill="none" d="M0 23V0H23"/></pattern></defs>
+<path fill="url(#b)" d="M0 0H240V160H0z"/><path fill="url(#p)" d="M0 0H240V160H0z"/>
+<g stroke="#97cfff" fill="none" transform="rotate(-26 120 80)"><ellipse cx="120" cy="80" rx="123" ry="27"/><ellipse cx="120" cy="80" rx="100" ry="40" opacity=".45"/></g>
+<path fill="#edfaff" d="M120 18L82 82l38 21 38-21zM82 89l38 53 38-53-38 21z"/><path fill="#839bff" d="M120 18v85l38-21zM120 110v32l38-53z"/><path fill="#394cc2" d="M120 65L82 82l38 21 38-21z"/><path fill="#adc4ff" d="M120 65L82 82l38 21z"/></svg>
