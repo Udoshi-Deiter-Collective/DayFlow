@@ -65,6 +65,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@sqlite.org/sqlite-wasm':
+        specifier: 3.55.0-build1
+        version: 3.55.0-build1
+      '@widgethub/connectors':
+        specifier: workspace:*
+        version: link:../../packages/connectors
+      '@widgethub/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@widgethub/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       '@widgethub/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
