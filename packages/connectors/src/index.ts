@@ -4,12 +4,30 @@
  * A connector is a pure function `provider payload → Signal[]` and nothing else. Transport (fetch,
  * ETag/If-Modified-Since, backoff, circuit breaker) lives in the host, which is what lets the same
  * connector run device-side or relay-side unchanged (CONTRIBUTING §3). The `connectors-no-transport`
- * dependency-cruiser rule fires the moment this package exists.
+ * dependency-cruiser rule catches node HTTP builtins; the `fetch` global is kept out structurally by
+ * the `Normalizer<P>` signature (`payload → Signal[]`), not by a depcruise rule (02-RESEARCH).
  *
- * This is the package entry point. The Open-Meteo, ICS (ical.js), RSS/Atom (fast-xml-parser), and
- * solar/lunar normalizers plus their fixture matrices land in subsequent Phase-2 plans. Re-exporting
- * the core envelope type here establishes the boundary dependency on core and gives the exports map
- * a buildable target.
+ * This is the package entry point. It re-exports the connector contract, the certification harness,
+ * and every Phase-2 keyless connector's manifest + normalizer.
  */
 
 export type { Signal, SignalValue } from '@widgethub/core';
+export type { CertificationResult } from './certification.js';
+// The contract every connector implements, and the certification checklist encoded as an artifact.
+export {
+  CERTIFICATION_ITEMS,
+  certifyConnector,
+  MANIFEST_CHECKABLE_ITEMS,
+} from './certification.js';
+// Open-Meteo — weather + air quality (geocoding feeds the host's city search).
+export { normalizeOpenMeteo, OPEN_METEO_MANIFEST } from './open-meteo/index.js';
+export type { SolarLunarInput } from './solar-lunar/index.js';
+// Solar/lunar — local ephemeris, zero network, the always-available day-0 source.
+export { normalizeSolarLunar, SOLAR_LUNAR_MANIFEST } from './solar-lunar/index.js';
+export type {
+  ConnectorManifest,
+  NormalizeCtx,
+  Normalizer,
+  RateBudget,
+  UpstreamIdStrategy,
+} from './types.js';

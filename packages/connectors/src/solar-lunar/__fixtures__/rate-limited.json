@@ -1,0 +1,4 @@
+{
+  "error": true,
+  "reason": "upstream unavailable (a local source never actually rate-limits; parity fixture)"
+}
