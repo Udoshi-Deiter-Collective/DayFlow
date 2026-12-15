@@ -19,7 +19,10 @@ export type { Db, Row, SqlParam, Stmt } from './db.js';
 export type { Migration } from './migrations/list.js';
 export { MIGRATIONS } from './migrations/list.js';
 export { MigrationError, migrate } from './migrations/run.js';
+export { exportSignalHistory, type SignalHistoryExport } from './repo/export.js';
 export { insertSignals } from './repo/insert.js';
+export { signalsByObservedWindow, signalsSinceIngested } from './repo/query.js';
+export { rebuildDerived, rebuildDigest } from './repo/rebuild.js';
 export { DERIVED_SQL, V1_SQL } from './schema/v1.js';
 export {
   rowToParams,
