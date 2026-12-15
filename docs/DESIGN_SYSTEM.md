@@ -146,3 +146,21 @@ Terminal state is always the stat tile, which must be legible at 2×1 (≈ 148 �
 ## Theming
 
 A theme sets the surface pair, ink ramp, accent (becoming categorical slot 1), radius scale, and density default. A theme **cannot** change status colors, mark specs, the form grammar, or contrast floors. Six first-party themes at GA. **No theme may drop any text/background pair below WCAG 2.2 AA, and the publishing pipeline enforces it mechanically.**
+
+---
+
+## Token implementation
+
+The tokens are **TS-first**: the source of truth is strict TypeScript in `packages/tokens/src/themes/` — one `Theme` const per surface — so the validator and `apps/web` import the same objects, with no parse step. Four theme surfaces ship in Phase 1:
+
+| Theme id | Mode | Surface pair (chart / page) |
+|---|---|---|
+| `lumen-light` | light | `#fcfcfb` / `#f9f9f7` |
+| `lumen-dark` | dark | `#1a1a19` / `#0d0d0d` |
+| `paper-light` | light | `#faf7f0` / `#f4f0e6` |
+| `carbon-dark` | dark | `#17181a` / `#0a0b0c` |
+
+`scripts/emit-tokens.mjs` generates CSS custom properties under the `--wh-*` scheme (`--wh-surface-*`, `--wh-ink-*`, `--wh-chrome-*`, `--wh-accent`, `--wh-cat-1..8`, `--wh-diverging-mid`, `--wh-seq-blue-100..700`, `--wh-status-*`, `--wh-radius-card`) plus an exhaustive token-name manifest. Generated output is **committed**, not gitignored, so a palette change appears as a readable CSS diff in the PR.
+
+- `pnpm tokens:emit` — regenerate `packages/tokens/generated/*` after changing a theme
+- `pnpm tokens:check` — fails the build if generated output drifts from the typed source (a hand-edit is a build failure)
