@@ -110,3 +110,21 @@ Every connector passes this before shipping. Full rationale in PRD §15.4.
 ## Rate limits as courtesy
 
 We honor rate limits beyond what enforcement requires. Conditional requests, caching, and backoff are certification requirements because **a popular client that hammers a free public API gets that API shut down for everyone** — including for the projects that depend on it more than we do.
+
+---
+
+## Phase 2 connector certification
+
+The five keyless connectors shipped in Phase 2 (`packages/connectors/src/`) each carry a `ConnectorManifest` asserted against the checklist above by `certifyConnector` (encoded in `packages/connectors/src/certification.ts`). This subsection records the "Licensing, attribution, and ToS reviewed and recorded **in this file**" checklist item for each. Device-side items (purity, observedAt honesty, failure matrix, golden fixtures) are proven by each connector's six-fixture test. Endpoint CORS postures were verified 2026-12-15 and are **perishable** — re-verify before each release.
+
+| Connector | License | Attribution | Rate budget (real ceiling) | Retention class | Conditional requests | Upstream-id strategy | Notes |
+|---|---|---|---|---|---|---|---|
+| **open-meteo** | CC-BY 4.0 | *Weather data by Open-Meteo.org* (rendered in the widget detail view) | 10 000 calls/day; cadence 1800 s | high-cadence | **No** — no ETag/Last-Modified (pitfall 5); cadence is budget-driven, dedup via content hash | content-hash | Current conditions `confidence 1`; future forecast rows `confidence < 1` with a future `observedAt` (pitfall 4). |
+| **solar-lunar** | Local ephemeris calculation | none | **No network** — computed locally | low-cadence | No (nothing to validate) | content-hash | The always-available day-0 source; zero endpoints. NOAA/Meeus math lives in `@widgethub/core`. |
+| **rss** | Per-publisher | per-publisher (surfaced per feed) | Polite hourly polling; cadence 3600 s | text | **Yes** — ETag / Last-Modified honored | stable guid/id, content-hash fallback | Default feed NASA `www.nasa.gov/feed/` (ACAO:*). XML entity expansion disabled (`processEntities: false`) + item cap — billion-laughs DoS mitigation (T-02-12). |
+| **ics** | Per-publisher | none | Polite hourly polling; cadence 3600 s | low-cadence | **Yes** — ETag honored | stable (UID + recurrence-id) | **D-13: user-supplied calendar URLs only — no CORS-clean public ICS default exists.** RRULE expansion bounded to a 90-day forward window + hard occurrence cap — malformed-ICS DoS mitigation (T-02-13). |
+| **holidays** (nager.date) | nager.date (public) | *Holiday data by nager.date* | 304 on `If-Modified-Since`; cadence 86 400 s | low-cadence | **Yes** — `If-Modified-Since` → 304 | content-hash | **D-13: the day-0 holiday default**, substituting for the CORS-blocked public-holiday ICS. Default endpoint `date.nager.at/api/v3/PublicHolidays`. |
+
+### nager.date — new Tier A source (D-13)
+
+nager.date was adopted in Phase 2 as the day-0 public-holidays default because no browser-CORS-readable public-holiday ICS endpoint exists (verified 2026-12-15, perishable). It is keyless, device-direct, `ACAO:*`, and supports conditional requests (`If-Modified-Since` → 304). License: nager.date is a free, public, open API; attribution rendered as *Holiday data by nager.date*. No key, no cost, no regulatory surface.

@@ -21,6 +21,8 @@ export {
 } from './certification.js';
 // nager.date public holidays — the day-0 holiday default (D-13).
 export { HOLIDAYS_MANIFEST, normalizeHolidays } from './holidays/index.js';
+// ICS / iCalendar — ical.js, bounded 90-day RRULE expansion; user-supplied URLs only (D-13).
+export { ICS_MANIFEST, normalizeIcs } from './ics/index.js';
 // Open-Meteo — weather + air quality (geocoding feeds the host's city search).
 export { normalizeOpenMeteo, OPEN_METEO_MANIFEST } from './open-meteo/index.js';
 // RSS / Atom / JSON-Feed — fast-xml-parser, entity expansion disabled (DoS mitigation).

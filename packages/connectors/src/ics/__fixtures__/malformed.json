@@ -1,0 +1,4 @@
+{
+  "contentType": "text/calendar",
+  "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:truncated@widgethub.test\r\nDTSTART:20261216T0900"
+}
