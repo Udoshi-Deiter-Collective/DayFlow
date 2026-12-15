@@ -1,0 +1,110 @@
+# WidgetHub
+
+## What This Is
+
+A self-organizing, cross-platform dashboard (web PWA → Tauri desktop → React Native mobile) that replaces recency-ordered feeds with state-ordered surfaces: a living board of widgets that each answer *where does this stand, what changed, and does it need me?* The board reorganizes itself by deviation from the user's own learned baselines. No target demographic — built for universal usability, from a 14-year-old to a 79-year-old, under one control surface with progressive disclosure.
+
+**The authoritative specification is `docs/WidgetHub-PRD.md` (ACUM-PRD-WH-001, v1.0)** — 28 sections, 96 requirements (WH-###), 38 release gates. This file summarizes; the PRD governs. The 16-document suite in `docs/` (ENGINE, DESIGN_SYSTEM, ARCHITECTURE, DATA_SOURCES, TESTING, …) carries the normative detail per subsystem, and `docs/WidgetHub-Visual-Spec.html` holds the 17 wireframe/diagram plates.
+
+## Core Value
+
+**A user opens WidgetHub, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything.** Operationalized: hero-widget precision ≥ 0.70 (the top of the board is the right thing ≥ 7 times out of 10). Everything else is downstream of this number.
+
+## Current Milestone: v1 = PRD M0 + M1 (Web Alpha)
+
+Scope decided 2026-12-14: foundations + the salience engine on web. Exits when 150 alpha users are on an instrumented board — the first point where the thesis (deviation-ranked boards beat feeds) can be validated or killed (kill criterion: hero precision < 0.55 after remediation, PRD §2.4).
+
+**In this milestone (PRD M0 + M1):**
+- Monorepo + CI + enforced package boundaries (`core` has zero runtime deps)
+- Lumen tokens + palette validator as a build gate
+- Signal envelope, SQLite store (wa-sqlite/OPFS on web), migrations, retention/GC
+- The nine forms with full visual-regression matrix (tiers × themes × CVD × reduced-motion)
+- Three keyless connectors (Open-Meteo, ICS, RSS) → then the device-direct set
+- Salience engine: scoring (7 terms), damping (5 mechanisms), layout solver, warming/cold-start
+- Why overlay, pin/mute/snooze, universal undo
+- Alert pipeline T0–T3 with token-bucket budgets enforced in code
+- 120-second onboarding (life areas → self-building board → one connector → alert contract)
+- First 20 widgets; hero-verdict feedback loop
+- Replay-corpus collection program (starts now — months of calendar time, cannot compress)
+
+**Deferred to later GSD milestones:** M2 (Tauri desktop, relay, E2EE sync, Chronoscope, Lens, self-host), M3 (mobile + OS widgets, Plaid/Google, AI layer, GA), M4 (SDK + marketplace), M5 (adaptive weights, watch/e-ink).
+
+## Requirements
+
+### Validated
+
+(None yet — ship to validate)
+
+### Active
+
+High-level; the full normative register is PRD Appendix A, and `.planning/REQUIREMENTS.md` maps the M0+M1 subset to GSD REQ-IDs.
+
+- [ ] Signals are append-only, immutable, sole source of truth; all derived tables rebuildable byte-identically (WH-001)
+- [ ] Deterministic salience engine — 7 scored terms, damping, solver; identical layout across platforms for identical input (WH-002..016)
+- [ ] The nine-form grammar with comparator gate, degradation ladder, palette validator in CI (WH-020..032)
+- [ ] Why overlay: every placement explains itself from the real decomposition (WH-009, WH-042)
+- [ ] Alert tiers with budgets enforced in code; demotion logged, never silent (WH-100..105)
+- [ ] 120-second onboarding; never a blank board (§12)
+- [ ] First 20 widgets across life areas, each with comparator + a11y table twin
+- [ ] Hero-verdict feedback loop + replay-corpus program instrumented (WH-131)
+- [ ] WCAG 2.2 AA from the start — salience-ordered traversal, table twins, reduced motion (WH-120..124)
+- [ ] Performance budgets in CI on reference hardware (WH-132)
+- [ ] **NEW 2026-12-14 — youth-media & fintech attention research:** determine which Gen Z/Millennial/Gen Alpha attention platforms (Instagram, TikTok, YouTube, Facebook, Snapchat) and investing/crypto platforms are feasible, ToS-clean connector/widget areas; fold findings into requirements and amend PRD §15.3 accordingly
+
+### Out of Scope (this milestone)
+
+- Desktop/mobile clients, relay, sync, Chronoscope, Lens — M2/M3 by roadmap; web must prove the thesis first
+- AI narration layer — M3; engine is fully functional without it by design (PRD §7.1)
+- Marketplace/SDK publishing — M4; SDK *interfaces* are designed now so widgets are manifest-shaped from day one
+- Payment initiation, anywhere, ever — WH-144, regulatory boundary
+- Clinical/FHIR integration — separate product, separate regulatory program (PRD §18.4)
+- Engagement mechanics (streaks, re-engagement notifications, infinite scroll) — PRD §21.4, load-bearing refusals
+
+## Context
+
+- Docs-first repo: 3 commits, no code yet. PRD + 16-doc suite + visual spec are complete and internally consistent.
+- Monorepo layout, stack choices, and 10 ADRs are already decided (PRD §13, `docs/adr/`). Planning should *consume* these, not re-derive them. Deviating from an ADR requires a new ADR.
+- House standards apply (user CLAUDE.md): TypeScript strict, no `any`, named exports, immutability, conventional commits.
+- Two instrumentation threads start at M1 regardless of phase order: the replay corpus (consented signal histories) and hero-precision telemetry. Both are calendar-gated, not effort-gated.
+- **Youth-media/fintech mandate (2026-12-14):** product owner directed that Millennial/Gen Z/Gen Alpha media attention (Instagram, TikTok, YouTube, Facebook, Snapchat) and investing/crypto platforms be researched as first-class widget areas. This supersedes the PRD's Tier C "do not revisit" posture for those platforms pending research outcome. Research must answer: official-API feasibility per platform (post-2024 Instagram Basic Display shutdown, TikTok Display API approval process, YouTube Data API, Snap Kit limits), what attention/consumption data is actually accessible to a personal dashboard ToS-cleanly, and which investing/crypto surfaces (Plaid Investments, exchange APIs, keyless price feeds) fit the connector fabric. Boundary that still holds: no credential scraping, no engagement mechanics in our own product (CONTRIBUTING §1 is unchanged).
+
+## Constraints
+
+- **Tech stack**: Pure-TS `core` with zero runtime deps; React 19 + Vite PWA; custom form renderer (no charting lib); SQLite everywhere — ADRs 0001/0006, consumed not re-decided
+- **Visual grammar**: Nine forms only; no pie/donut/dual-axis — ADR-0009; palette validator is a build gate
+- **Privacy**: Local-first; signals never leave the device in this milestone (no relay exists yet); telemetry opt-in + DP
+- **Quality gates**: ≥ 95% branch coverage on `salience`/`layout`/`baseline`/`rules`; axe zero serious/critical; perf budgets fail the build; replay corpus gates engine changes once seeded
+- **Determinism**: engine is a pure function; no `Date.now()`/`Math.random()` inside — clock and entropy injected
+- **Calendar**: replay-corpus consent collection and Gmail CASA start now even though their consumers land later
+
+## Key Decisions
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| Hybrid local-first + connector relay | Capability without warehousing; relay deferred to M2 | — Pending |
+| Rules-floor salience + LLM narration on top | Explainable placement; AI never gates | — Pending |
+| Open-core Apache 2.0 + paid operation | Matches org posture; self-host parity (ADR-0010) | — Pending |
+| Shared TS core → web → Tauri → RN | One engine, three clients; web proves thesis first | — Pending |
+| GSD milestone 1 = PRD M0+M1 | Smallest scope that can validate/kill the thesis | — Pending |
+| Youth-media + fintech research mandate (2026-12-14) | Product owner: Gen Z/Alpha attention areas and investing/crypto are candidate widget domains; PRD Tier C posture reopened for research | — Pending |
+| Quality model profile for planning agents | Engine phases have subtle correctness (robust stats, damping, determinism) | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
+---
+*Last updated: 2026-12-14 after initialization*
