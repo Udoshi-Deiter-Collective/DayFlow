@@ -291,6 +291,7 @@
     <li><a href="#f15"><span>15</span><span>Mobile surfaces</span></a></li>
     <li><a href="#f16"><span>16</span><span>Onboarding, 120 s</span></a></li>
     <li><a href="#f17"><span>17</span><span>Roadmap</span></a></li>
+    <li><a href="#f18"><span>18</span><span>Research: attention &amp; money</span></a></li>
   </ol>
 </nav>
 
@@ -300,12 +301,12 @@
 <header class="masthead">
   <div class="eyebrow">Acumenus Data Sciences · ACUM-PRD-WH-001 · Plate book</div>
   <h1>WidgetHub Visual Specification</h1>
-  <p class="standfirst">Seventeen plates illustrating the mechanisms in the product requirements document — the board, the nine forms, the salience engine, and the interactions that make a self-arranging dashboard legible rather than unsettling.</p>
+  <p class="standfirst">Eighteen plates illustrating the mechanisms in the product requirements document — the board, the nine forms, the salience engine, and the interactions that make a self-arranging dashboard legible rather than unsettling.</p>
   <dl class="meta">
     <div><dt>Companion to</dt><dd>WidgetHub PRD v1.0</dd></div>
     <div><dt>Date</dt><dd class="mono">2026-12-14</dd></div>
     <div><dt>Palette</dt><dd>Lumen, validated</dd></div>
-    <div><dt>Status</dt><dd>Draft for review</dd></div>
+    <div><dt>Status</dt><dd>Draft · Amendment A1</dd></div>
   </dl>
 </header>
 
@@ -1991,6 +1992,144 @@
   </figure>
 </section>
 
+
+<!-- ════════════════ 18 ════════════════ -->
+<section id="f18">
+  <h2><span class="num">18</span> Research: attention &amp; money (Amendment A1)</h2>
+  <div class="sectionrule"></div>
+  <p class="measure">The product owner's youth-media and fintech mandate, resolved by evidence (2026-12). Two findings drive everything: the platforms' live APIs expose only the numbers this product refuses, and the browser's CORS boundary — not ToS — decides which money connectors ship before the desktop client exists.</p>
+
+  <figure>
+    <div class="plate">
+      <div class="fignum">Fig. 18</div>
+      <svg viewBox="0 0 880 660" role="img" aria-label="Top: per-platform feasibility verdicts for YouTube, TikTok, Instagram, Facebook and Snapchat, with live API data routed to a refused bin and attention data reachable only via exports or Android usage stats. Bottom: the browser CORS wall passing chain APIs, spot prices and Gemini now, blocking Coinbase, Kraken and Binance.US until the desktop client, with SnapTrade and Plaid behind the M2 relay.">
+        <defs>
+          <marker id="ar8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <text x="0" y="14" class="t-mut lbl-k t-mono">A · Youth media — what a personal dashboard can actually read</text>
+
+        <!-- verdict table -->
+        <g class="t-ink lbl">
+          <text x="0" y="44">YouTube</text>
+          <text x="0" y="72">TikTok</text>
+          <text x="0" y="100">Instagram</text>
+          <text x="0" y="128">Facebook</text>
+          <text x="0" y="156">Snapchat</text>
+        </g>
+        <g class="t-ink2 lbl-s">
+          <text x="92" y="44">liked videos ≤5,000 · subscriptions · new-content flag — watch history closed since 2016</text>
+          <text x="92" y="72">two counts for a non-poster — no scope for watch history, likes given, or time spent</text>
+          <text x="92" y="100">no personal-account read API exists (Basic Display shut down 2024-12)</text>
+          <text x="92" y="128">allowed-usage narrowed to photo-book apps and parental monitoring — a dashboard is neither</text>
+          <text x="92" y="156">Login Kit: display name, external ID, Bitmoji — nothing to connect</text>
+        </g>
+        <g>
+          <rect x="722" y="31" width="80" height="18" rx="9" fill="var(--seq-3)"/><text x="762" y="44" class="lbl-s" fill="#fff" text-anchor="middle">Tier B · thin</text>
+          <rect x="722" y="59" width="80" height="18" rx="9" fill="var(--seq-3)"/><text x="762" y="72" class="lbl-s" fill="#fff" text-anchor="middle">Tier B · thin</text>
+          <rect x="722" y="87" width="80" height="18" rx="9" class="f-crit"/><text x="762" y="100" class="lbl-s" fill="#fff" text-anchor="middle">no API</text>
+          <rect x="722" y="115" width="80" height="18" rx="9" class="f-crit"/><text x="762" y="128" class="lbl-s" fill="#fff" text-anchor="middle">closed</text>
+          <rect x="722" y="143" width="80" height="18" rx="9" class="f-crit"/><text x="762" y="156" class="lbl-s" fill="#fff" text-anchor="middle">nothing</text>
+        </g>
+        <g class="t-mut lbl-s">
+          <text x="812" y="44">export ✓</text>
+          <text x="812" y="72">export ✓✓</text>
+          <text x="812" y="100">export ✓</text>
+          <text x="812" y="128">export ✓</text>
+          <text x="812" y="156">—</text>
+        </g>
+
+        <!-- the routing insight -->
+        <g style="color: var(--ink-2)">
+          <rect x="0" y="182" width="264" height="56" rx="4" class="card"/>
+          <text x="14" y="202" class="t-ink lbl-s" style="font-weight:620">What live APIs still expose</text>
+          <text x="14" y="218" class="t-mut lbl-s">follower · subscriber · like counts</text>
+          <line x1="266" y1="210" x2="322" y2="210" stroke="currentColor" marker-end="url(#ar8)"/>
+          <rect x="326" y="182" width="180" height="56" rx="4" class="ghost"/>
+          <text x="340" y="206" class="t-crit lbl-s" style="font-weight:620">refused — §21.4</text>
+          <text x="340" y="222" class="t-mut lbl-s">social-validation metrics</text>
+
+          <rect x="546" y="182" width="334" height="56" rx="4" class="card"/>
+          <rect x="546" y="182" width="3" height="56" class="f-s1"/>
+          <text x="560" y="200" class="t-ink lbl-s" style="font-weight:620">What the product actually wants</text>
+          <text x="560" y="215" class="t-ink2 lbl-s">time spent · watch volume vs your own baseline</text>
+          <text x="560" y="231" class="t-mut lbl-s">→ export import (Tier A, now) · Android UsageStats (M3)</text>
+        </g>
+        <text x="0" y="262" class="t-ink2 lbl-s">The area is chartered as <tspan class="t-ink" font-weight="620">consumption-awareness</tspan>, not platform mirroring — a product boundary, not an API limitation.</text>
+
+        <line x1="0" y1="286" x2="880" y2="286" class="st-hair"/>
+        <text x="0" y="310" class="t-mut lbl-k t-mono">B · Fintech — the CORS wall decides the schedule</text>
+
+        <!-- web client -->
+        <rect x="0" y="330" width="190" height="88" rx="6" class="card"/>
+        <rect x="0" y="330" width="3" height="88" class="f-s1"/>
+        <text x="14" y="352" class="t-ink lbl" style="font-weight:620">Web client</text>
+        <text x="14" y="368" class="t-mut lbl-s">M0+M1 · this milestone</text>
+        <text x="14" y="396" class="t-ink2 lbl-s">device-direct · BYO keys only</text>
+
+        <!-- CORS wall -->
+        <line x1="360" y1="322" x2="360" y2="540" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="368" y="334" class="t-ink2 lbl-s" style="font-weight:620">browser CORS boundary</text>
+
+        <!-- passing arrows -->
+        <g style="color: var(--ink-2)">
+          <line x1="192" y1="348" x2="436" y2="348" stroke="currentColor" marker-end="url(#ar8)"/>
+          <line x1="192" y1="378" x2="436" y2="378" stroke="currentColor" marker-end="url(#ar8)"/>
+          <line x1="192" y1="408" x2="436" y2="408" stroke="currentColor" marker-end="url(#ar8)"/>
+        </g>
+        <g>
+          <rect x="440" y="336" width="440" height="24" rx="4" class="card"/>
+          <text x="452" y="352" class="t-ink lbl-s">Chain APIs — mempool.space · Esplora · Etherscan · Blockscout · Solana RPC</text>
+          <rect x="440" y="366" width="440" height="24" rx="4" class="card"/>
+          <text x="452" y="382" class="t-ink lbl-s">Crypto spot prices — keyless public tickers</text>
+          <rect x="440" y="396" width="440" height="24" rx="4" class="card"/>
+          <text x="452" y="412" class="t-ink lbl-s">Gemini private balances — BYO read-only key (Auditor role)</text>
+        </g>
+        <g class="t-mut lbl-s">
+          <text x="206" y="342">🟢 keyless</text>
+          <text x="206" y="372">🟢 keyless</text>
+          <text x="206" y="402">🟡 BYO key</text>
+        </g>
+
+        <!-- blocked -->
+        <g style="color: var(--crit)">
+          <line x1="192" y1="452" x2="352" y2="452" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M346,444 L360,460 M360,444 L346,460" stroke="currentColor" stroke-width="2" fill="none"/>
+        </g>
+        <text x="206" y="442" class="t-crit lbl-s">blocked — cross-origin refused</text>
+        <rect x="440" y="440" width="440" height="24" rx="4" class="ghost"/>
+        <text x="452" y="456" class="t-mut lbl-s">Coinbase · Kraken · Binance.US — wait for a non-browser client</text>
+
+        <!-- desktop path -->
+        <rect x="0" y="480" width="190" height="60" rx="6" class="card-2"/>
+        <text x="14" y="502" class="t-ink lbl-s" style="font-weight:620">Tauri desktop · M2</text>
+        <text x="14" y="518" class="t-mut lbl-s">no CORS — BYO keys direct</text>
+        <g style="color: var(--ink-2)">
+          <path d="M192,510 L420,510 L420,468 L436,468" fill="none" stroke="currentColor" marker-end="url(#ar8)"/>
+        </g>
+
+        <!-- relay group -->
+        <rect x="546" y="480" width="334" height="60" rx="6" class="card-2"/>
+        <text x="560" y="500" class="t-ink lbl-s" style="font-weight:620">Relay · M2 — SnapTrade (read-only) · Plaid banking</text>
+        <text x="560" y="516" class="t-mut lbl-s">brokerage aggregation needs a confidential client;</text>
+        <text x="560" y="530" class="t-mut lbl-s">pulls the GLBA Safeguards program forward</text>
+
+        <!-- the refusal -->
+        <rect x="0" y="566" width="880" height="38" rx="4" class="card"/>
+        <rect x="0" y="566" width="3" height="38" class="f-crit"/>
+        <text x="16" y="582" class="t-ink lbl-s" style="font-weight:620">Never: proxying exchange keys through a relay to dodge CORS.</text>
+        <text x="16" y="597" class="t-mut lbl-s">The keys are the user's. A relay that holds them becomes a custodian — the research names this the deadline-pressure failure mode, and the roadmap's Phase 7 carries it as a scope guard.</text>
+
+        <text x="0" y="632" class="t-ink2 lbl-s">Measurements (CORS passes, endpoints, limits) taken 2026-12-14 and perishable — the certification checklist requires re-verification at implementation.</text>
+        <text x="0" y="650" class="t-mut lbl-s">Sources: .planning/research/YOUTH-MEDIA.md · FINTECH.md · SUMMARY.md — verdict tables with citations and confidence levels.</text>
+      </svg>
+    </div>
+    <figcaption><b>One research pass, two product boundaries confirmed.</b> Youth media is served honestly only by consumption-awareness (exports + OS usage stats) — every live-API number is a count the product refuses on principle. And fintech ships real value <em>this milestone</em> — wallet watching, spot prices, Gemini — precisely because those paths need no custodian, no aggregator, and no one else's key.</figcaption>
+  </figure>
+</section>
+
 <!-- ════════════════ closing ════════════════ -->
 <section id="close">
   <h2><span class="num">※</span> What these plates commit us to</h2>
@@ -2013,6 +2152,8 @@
         <tr><td class="n">14</td><td>A stale number is never rendered as current</td><td>Stale-exposure metric, target exactly zero</td></tr>
         <tr><td class="n">15</td><td>OS widgets outside refresh budget show their as-of time</td><td>Device test on reference hardware</td></tr>
         <tr><td class="n">16</td><td>There is never a blank board</td><td>Day-zero template path</td></tr>
+        <tr><td class="n">18</td><td>No follower/subscriber/like counts as a primary metric</td><td>Manifest review · PRD §21.4 (A1)</td></tr>
+        <tr><td class="n">18</td><td>Keyed + device-direct ⇒ BYO key only; no relay proxy for exchange keys</td><td>Certification checklist (A1)</td></tr>
       </tbody>
     </table>
   </div>
@@ -2021,7 +2162,7 @@
 
   <footer>
     WidgetHub Visual Specification · companion to <strong>ACUM-PRD-WH-001 v1.0</strong> · Acumenus Data Sciences / Wellstack.ai · 2026-12-14<br>
-    Seventeen plates. Normative sources: PRD §§7–13 · <code>docs/ENGINE.md</code> · <code>docs/DESIGN_SYSTEM.md</code> · <code>docs/ARCHITECTURE.md</code>
+    Eighteen plates. Normative sources: PRD §§7–13, §15.3 (as amended A1) · <code>docs/ENGINE.md</code> · <code>docs/DESIGN_SYSTEM.md</code> · <code>docs/ARCHITECTURE.md</code> · <code>.planning/research/</code>
   </footer>
 </section>
 

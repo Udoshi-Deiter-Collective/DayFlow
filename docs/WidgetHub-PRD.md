@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | ACUM-PRD-WH-001 |
-| Version | 1.0 (Draft for review) |
+| Version | 1.1 (Draft for review — Amendment A1 applied) |
 | Status | Proposed — pending stakeholder sign-off |
 | Date | 2026-12-14 |
 | Author | Dr. Sanjay M. Udoshi, MD — Founder & CMIO, Acumenus Data Sciences |
@@ -20,6 +20,7 @@
 |---|---|---|---|
 | 0.1 | 2026-12-14 | S. Udoshi | Initial vision capture |
 | 1.0 | 2026-12-14 | S. Udoshi | Full PRD: architecture, engine spec, design system, roadmap |
+| 1.1 | 2026-12-14 | S. Udoshi | **Amendment A1** — youth-media & fintech research incorporated (`.planning/research/`): §15.3 catalog rewritten on verified grounds (Instagram/Facebook/Snapchat: no personal-account API; TikTok/YouTube → Tier B with caveats), self-custody/crypto/Gemini/manual-import connectors added, SnapTrade added, two certification rules added (§15.4), social-validation metrics refusal added (§21.4), Money catalog extended (§10.2) |
 
 ### Contents
 
@@ -977,6 +978,12 @@ export interface WidgetManifest {
 | Net worth trend | Sparkband | vs. 12-month trajectory | Plaid / manual |
 | Unusual charge | Status list | Deviation from merchant/amount baseline | Plaid |
 | Savings goal | Bullet | Actual vs. pace-to-target | Plaid / manual |
+| Wallet watch *(A1)* | Sparkband | Self-custody balance vs. 90-day | Public chain APIs (keyless) |
+| Holdings allocation *(A1)* | Flow | Allocation vs. self-set target mix | Gemini (BYO key) / SnapTrade |
+| Unusual volatility *(A1)* | Baseline band | Your holdings' movement vs. their own 60-day band | Exchange / chain APIs |
+| Portfolio vs. cost basis *(A1)* | Bullet | Market value vs. cost basis | Gemini / SnapTrade |
+
+> **A1 finance guardrail restated:** the four A1 rows are descriptive only — no buy/sell signals, no recommendations, no portfolio-vs-index comparison (which crosses the §18.4 descriptive/advisory line). Broker- and exchange-sourced prices carry `ttlSeconds` honoring provider storage terms and expire into the §8.7 staleness treatment.
 
 **❤️ Health**
 
@@ -1493,7 +1500,7 @@ The relay holds the most sensitive asset in the system — live OAuth tokens for
 
 Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered or paid
 
-**Tier A — v1.0 GA (18 connectors)**
+**Tier A — v1.0 GA (22 connectors; 4 added by Amendment A1)**
 
 | Connector | Cost | Path | Auth | Rate reality | Licensing / terms note |
 |---|---|---|---|---|---|
@@ -1514,17 +1521,26 @@ Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered 
 | **GitHub** | 🟡 | Device or relay | OAuth / fine-grained PAT | 5k/hr authenticated | Permissive |
 | **Strava** | 🟡 | Relay | OAuth 2.0 | 200/15min, 2k/day **per app** — the binding constraint; requires per-user scheduling discipline | Attribution and branding rules are strictly enforced |
 | **Todoist** | 🟡 | Relay | OAuth 2.0 | 450/15min | Permissive |
-| **Plaid** (finance, US/CA/EU) | 🔴 | Relay + webhook | OAuth / Link | Per-item | **~$0.30–1.80 per connected item per month depending on product mix — the dominant COGS line (§24.3) and the main reason finance is a paid feature.** |
+| **Plaid** (banking, US/CA/EU) | 🔴 | Relay + webhook | OAuth / Link | Per-item | **~$0.30–1.80 per connected item per month depending on product mix — the dominant COGS line (§24.3) and the main reason finance is a paid feature.** Banking only post-A1; investments move to SnapTrade (Tier B). Holdings and Transactions are separate per-Item subscriptions that bill while the token lives. |
+| **Self-custody wallet watch** (BTC/ETH/SOL) *(A1)* | 🟢 | Device | None / BYO key | Public endpoints (mempool.space, Esplora, Etherscan V2 BYO, Blockscout, Solana RPC); all CORS-clean (`ACAO: *`, verified 2026-12-14) | Zero cost, zero regulatory surface; read-only by construction — an address cannot move funds |
+| **Crypto spot prices** *(A1)* | 🟢 | Device | None | Coinbase/Kraken/Binance.US public tickers + CoinPaprika, keyless, CORS-clean (verified 2026-12-14) | For held positions, prefer the broker's own prices delivered with holdings — don't buy market data twice |
+| **Gemini** (exchange) *(A1)* | 🟡 | Device | **BYO read-only API key** (Auditor role) | Private `/v1/balances` is the one exchange endpoint callable from a browser (CORS verified 2026-12-14) | Read-only enforced at the provider's role level; key stored locally encrypted, never transmitted elsewhere (WH-144 holds) |
+| **Manual data-export import** *(A1)* | 🟢 | Device | None (user-supplied file) | n/a — file parse | One connector, per-platform normalizers (TikTok export is richest — full `Video Browsing History` with timestamps; Google Takeout schedulable every 2 months to Drive). `fetchedVia: 'manual'`, honest `observedAt` from the export's own timestamps. **This is the only route to actual attention data** (see Tier C grounds). |
 
 **Tier B — post-GA, priority-ordered**
 
 | Connector | Cost | Note |
 |---|---|---|
 | Microsoft Graph (Outlook, Teams presence) | 🟡 | Second-largest calendar/mail ecosystem; Graph is well-documented |
+| **SnapTrade** (brokerage aggregation) *(A1)* | 🔴 | **Displaces Plaid for investments**: $100/mo + $1/connected-user/mo (Daily tier, structurally read-only `read` scope, never `trade`); covers Public/Webull/eToro/moomoo. Plaid retains banking + Vanguard/Acorns/Stash/Cash App. Requires the M2 relay and pulls a GLBA Safeguards program forward. Open: device-grant public-client eligibility (vendor confirmation pending). |
+| **Coinbase / Kraken / Binance.US** (exchanges) *(A1)* | 🟡 | **Desktop/mobile clients only — all three refuse cross-origin private calls (CORS verified 2026-12-14).** Do not solve with a relay proxy; the keys are the user's. BYO read-only keys, device-direct, once a non-browser client exists (M2/M3). Coinbase OAuth is approved-partners-only; Binance.com is HTTP 451 from the US. |
+| **YouTube** (own-account) *(A1)* | 🟡 | Promoted from Tier C, thin: liked videos (`LL`, ≤5,000, timestamped), subscriptions, new-content flag. Watch history closed since Sept 2016 (`watchHistoryNotAccessible`). **Two gates before build:** Developer Policies §III.E caps Authorized Data storage at 30 days — collides with WH-001 and 4-week baselines; derived-metrics reading needs counsel. Quota is per-project (10k units/day + 100 searches/day as of 2026-06-01) — a Strava-shaped scheduling problem. |
+| **TikTok** (own-account) *(A1)* | 🟡 | Promoted from Tier C, thinner: Display API, 600 req/min (docs 2026-11-30), review days–2 weeks with demo video. **No scope exists** for watch history, likes given, or time spent — for a non-posting consumer the live surface is two counts. The data export (manual-import connector, Tier A) is the real path. |
+| **Android screen time** (`UsageStatsManager`) *(A1)* | 🟢 | **The honest "time spent on TikTok" path** — real per-app durations, OS-level, user-consented. Android-only, requires the M3 mobile client. (iOS equivalent is infeasible — see Tier C.) |
 | Slack | 🟡 | Metadata and presence only; never message content |
 | Linear / Jira | 🟡 | A3 Operator archetype's top request |
 | Spotify / Last.fm | 🟡 | A4 Curator delight; low utility, high charm |
-| Market data (equities, FX, crypto) | 🔴 | Redistribution licensing is the hard part, not the API |
+| Market data (equities watchlist) | 🔴 | Narrowed by A1: held-position prices come free with holdings; crypto spot is keyless (Tier A). **The only genuinely expensive item is equity quotes for non-held watchlists** — every free tier surveyed is non-commercial; licensing, not API, is the obstacle. |
 | Carrier tracking (UPS/FedEx/USPS/DHL) | 🟡 | Fragmented; email-parse fallback |
 | Utility providers (Green Button) | 🟡 | US-centric standard |
 | Garmin / Oura / Whoop / Fitbit | 🟡🔴 | Each a separate partner agreement; Whoop and Oura have approval processes |
@@ -1533,7 +1549,22 @@ Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered 
 | Google Fit → Health Connect migration | 🟢 | Fit APIs are deprecated; target Health Connect only |
 | Matrix / Signal (metadata) | 🟢 | Privacy-aligned audience overlap |
 
-**Tier C — explicitly out of scope** (recorded so it is not revisited): WhatsApp (no personal-use API), iMessage (no API; scraping the local database is a support and security liability), Instagram/TikTok/X (hostile and unstable terms, and feed-shaped data we do not want), anything requiring credential-based screen-scraping of a bank.
+**Tier C — explicitly out of scope** (recorded so it is not revisited; grounds corrected by Amendment A1 against 2025–2026 primary sources — see `.planning/research/YOUTH-MEDIA.md` and `FINTECH.md`):
+
+| Excluded | Verified grounds (A1) |
+|---|---|
+| **Instagram** | **No personal-account read API exists.** Basic Display shut down 2024-12-04; all replacements are professional-accounts-only per Meta's own docs. Converting to Creator yields own-content performance only, zero consumption data. *(Supersedes the v1.0 "hostile terms" reasoning — the problem is absence, not hostility.)* |
+| **Facebook** | `user_posts` survives in Graph v27.0, but v14.0 narrowed its allowed usage to photo-book apps and under-18 parental monitoring — a personal dashboard is neither, so review rejects on allowed-usage grounds. Business Verification mandatory regardless. |
+| **Snapchat** | Login Kit exposes display name, external ID, and Bitmoji avatar; Snap states it "does not provide access to personal user data." Nothing to connect. |
+| **iOS Screen Time as a signal source** | `DeviceActivityReport` extensions cannot make network requests or write outside their sandbox (App Group writes throw) — durations are architecturally unexportable. Only `DeviceActivityMonitor` threshold events (booleans) are ingestible. |
+| WhatsApp | No personal-use API |
+| iMessage | No API; reading the local database is a support and security liability |
+| X | Hostile and unstable terms; feed-shaped data we do not want |
+| Yahoo Finance endpoints, stooq, free equity tiers as first-party connectors | Non-commercial / prohibited terms (verified 2026-12) |
+| Robinhood equities | No official personal API |
+| Any bank or platform via credential screen-scraping | CONTRIBUTING §1 |
+
+> **The A1 decision in one sentence:** every youth-media metric reachable by live API is a social-validation count that §21.4 refuses, and every metric this product actually wants — time spent, watch volume against the user's own baseline — is reachable only through data exports (Tier A manual-import) or Android's OS-level usage stats (Tier B, M3). The area is therefore chartered as **consumption-awareness**, not platform mirroring.
 
 ### 15.4 Connector certification checklist
 
@@ -1552,6 +1583,8 @@ Every connector — first-party or community — must pass before shipping:
 - [ ] Golden-payload fixtures committed; normalizer unit-tested against them
 - [ ] Failure modes tested: 401, 403, 429, 5xx, malformed body, empty window, clock skew
 - [ ] Cost per user per month estimated and recorded
+- [ ] *(A1)* **Keyed + device-direct ⇒ BYO key only.** A device-direct connector to a keyed source accepts user-supplied credentials exclusively; first-party keys never ship in a client
+- [ ] *(A1)* **Provider storage terms encoded as `ttlSeconds`.** Price/quote data whose provider forbids storage (e.g., SnapTrade-delivered broker prices) carries a TTL honoring those terms and expires into the §8.7 staleness treatment — compliance by schema, not by policy
 
 ---
 
@@ -1910,6 +1943,7 @@ This is not decoration; for the A4/Curator archetype it *is* the product, and Cu
 | **Badge inflation** | The app icon badge reflects T0/T1 count only — never unread, never "new". |
 | **Infinite scroll** | A board is bounded by definition. The calm shelf is a collapsed list, not a feed. |
 | **Social comparison / leaderboards** | Comparing a user's sleep to strangers' is both useless and harmful. Comparison is always to the user's own baseline. |
+| **Follower / subscriber / like counts as a primary metric** *(A1)* | Social-validation counts are the only youth-media data the platforms' live APIs still expose — and they are precisely the numbers that manufacture status anxiety. Manifest review rejects them regardless of API feasibility; the chartered area is *consumption-awareness* (time, volume, pattern vs. your own baseline), not platform mirroring. |
 | **Artificial urgency in pricing** | No countdown timers, no fake scarcity, no "price goes up tomorrow". |
 | **Cancellation friction** | Cancelling is the same number of clicks as subscribing, in the same place, with no retention interstitial beyond a single optional feedback question. |
 | **Time-in-app as a success metric** | It is a *guardrail with a ceiling* (§23.2). A rising session length triggers an investigation, not a celebration. |

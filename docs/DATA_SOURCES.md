@@ -9,6 +9,8 @@ Every provider WidgetHub can read from, with its cost, auth model, real rate cei
 
 ---
 
+> **Amendment A1 (2026-12-14).** Youth-media and fintech research (`.planning/research/YOUTH-MEDIA.md`, `FINTECH.md`) added four Tier A connectors, five Tier B rows, and corrected Tier C's grounds against primary sources. CORS measurements cited below were taken 2026-12-14 and are perishable — re-verify before implementation.
+
 ## Tier A — v1.0 GA
 
 | Connector | Cost | Path | Auth | Rate ceiling (the real one) | License / attribution |
@@ -30,9 +32,13 @@ Every provider WidgetHub can read from, with its cost, auth model, real rate cei
 | **GitHub** | 🟡 | device or relay | OAuth / fine-grained PAT | 5 k/hr authenticated | Permissive |
 | **Strava** | 🟡 | relay | OAuth 2.0 | **200/15 min and 2 k/day _per application_** — the binding constraint; requires per-user fetch scheduling | Attribution and branding rules strictly enforced |
 | **Todoist** | 🟡 | relay | OAuth 2.0 | 450/15 min | Permissive |
-| **Plaid** — finance (US/CA/EU) | 🔴 | relay + webhook | OAuth / Link | per-item | **~$0.30–1.80 per connected item per month depending on product mix — the dominant COGS line, and the reason finance is a paid feature** |
+| **Plaid** — banking (US/CA/EU) | 🔴 | relay + webhook | OAuth / Link | per-item | **~$0.30–1.80 per connected item per month depending on product mix — the dominant COGS line, and the reason finance is a paid feature.** Banking only post-A1 (investments → SnapTrade, Tier B). Holdings and Transactions are separate per-Item monthly subscriptions that bill while the token lives. |
+| **Self-custody wallet watch** — BTC/ETH/SOL *(A1)* | 🟢 | device | none / BYO key | mempool.space, Blockstream Esplora, Etherscan V2 (BYO), Blockscout, Solana public RPC — all `ACAO: *` (verified 2026-12-14) | Zero cost, zero regulatory surface; an address cannot move funds |
+| **Crypto spot prices** *(A1)* | 🟢 | device | none | Coinbase/Kraken/Binance.US public tickers + CoinPaprika, keyless, CORS-clean (verified 2026-12-14) | For held positions prefer broker-delivered prices — don't buy market data twice |
+| **Gemini** — exchange *(A1)* | 🟡 | device | **BYO read-only key (Auditor role)** | the one exchange whose private endpoints pass browser CORS (verified 2026-12-14) | Read-only enforced at the provider's role level; key stored locally encrypted |
+| **Manual data-export import** *(A1)* | 🟢 | device | user-supplied file | n/a | One connector, per-platform normalizers (TikTok export richest; Google Takeout schedulable). `fetchedVia: 'manual'`; `observedAt` from the export's own timestamps. **The only route to actual attention data.** |
 
-**Eleven of eighteen require no key.** The floor is low on purpose: a user who connects nothing still gets a populated, genuinely useful board on day zero.
+**Fifteen of twenty-two require no key.** The floor is low on purpose: a user who connects nothing still gets a populated, genuinely useful board on day zero.
 
 ---
 
@@ -41,10 +47,15 @@ Every provider WidgetHub can read from, with its cost, auth model, real rate cei
 | Connector | Cost | Note |
 |---|:-:|---|
 | Microsoft Graph — Outlook, Teams presence | 🟡 | Second-largest calendar/mail ecosystem |
+| **SnapTrade** — brokerage aggregation *(A1)* | 🔴 | Displaces Plaid for investments: $100/mo + $1/connected-user/mo (Daily tier, structurally read-only); covers Public/Webull/eToro/moomoo. Needs the M2 relay; pulls a GLBA Safeguards program forward. Open: device-grant public-client eligibility. |
+| **Coinbase / Kraken / Binance.US** — exchanges *(A1)* | 🟡 | **Desktop/mobile only — all three refuse cross-origin private calls (verified 2026-12-14). Never solve with a relay proxy.** BYO read-only keys once a non-browser client exists. Coinbase OAuth is approved-partners-only; Binance.com is HTTP 451 from the US. |
+| **YouTube** — own account *(A1)* | 🟡 | Thin: liked videos (≤5,000), subscriptions, new-content flag; watch history closed since 2016. **Gated on counsel**: Developer Policies §III.E 30-day storage cap vs. our baselines. Quota per-project (10k units + 100 searches/day since 2026-06-01). |
+| **TikTok** — own account *(A1)* | 🟡 | Thinner: Display API, 600 req/min, review days–2 weeks. No scope for watch history, likes given, or time spent — the data export (Tier A manual import) is the real path. |
+| **Android screen time** — `UsageStatsManager` *(A1)* | 🟢 | The honest "time on TikTok" path: real per-app durations, OS-level, consented. Android-only; needs the M3 client. iOS equivalent is architecturally infeasible (Tier C). |
 | Slack | 🟡 | **Presence and counts only; never message content** |
 | Linear / Jira | 🟡 | Top request from the Operator archetype |
 | Spotify / Last.fm | 🟡 | Low utility, high charm |
-| Market data — equities, FX, crypto | 🔴 | Redistribution licensing is the hard part, not the API |
+| Market data — equities watchlist | 🔴 | Narrowed by A1: held-position prices arrive with holdings; crypto spot is keyless Tier A. The only expensive item is equity quotes for non-held watchlists — every surveyed free tier is non-commercial; licensing is the obstacle, not the API. |
 | Carrier tracking — UPS/FedEx/USPS/DHL | 🟡 | Fragmented; email-parse fallback |
 | Utilities — Green Button | 🟡 | US-centric standard |
 | Garmin / Oura / Whoop / Fitbit | 🟡🔴 | Each a separate partner agreement; Whoop and Oura gate on approval |
@@ -58,14 +69,20 @@ Every provider WidgetHub can read from, with its cost, auth model, real rate cei
 
 ## Tier C — explicitly out of scope
 
-Recorded so it is not revisited.
+Recorded so it is not revisited. Grounds corrected by Amendment A1 against 2025–2026 primary sources.
 
-| Not integrating | Why |
+| Not integrating | Verified grounds |
 |---|---|
+| **Instagram** | **No personal-account read API exists** — Basic Display shut down 2024-12-04; replacements are professional-accounts-only. *(Supersedes the v1.0 "hostile terms" reasoning.)* |
+| **Facebook** | `user_posts` allowed-usage narrowed (Graph v14.0+) to photo-book apps and under-18 parental monitoring — a dashboard is neither; Business Verification mandatory regardless |
+| **Snapchat** | Login Kit exposes display name, external ID, Bitmoji only; nothing to connect |
+| **iOS Screen Time as a signal source** | `DeviceActivityReport` cannot export data from its sandbox; only threshold booleans are reachable |
 | WhatsApp | No personal-use API |
 | iMessage | No API; reading the local database is a support and security liability |
-| Instagram / TikTok / X | Hostile and unstable terms, and feed-shaped data we do not want |
-| Any bank via credential screen-scraping | Violates [`CONTRIBUTING.md`](CONTRIBUTING.md) §1.4 |
+| X | Hostile and unstable terms, and feed-shaped data we do not want |
+| Yahoo Finance endpoints, stooq, free equity tiers as first-party connectors | Non-commercial / prohibited terms (verified 2026-12) |
+| Robinhood equities | No official personal API |
+| Any bank or platform via credential screen-scraping | Violates [`CONTRIBUTING.md`](CONTRIBUTING.md) §1.4 |
 
 ---
 
@@ -87,6 +104,8 @@ Every connector passes this before shipping. Full rationale in PRD §15.4.
 - [ ] Failure matrix tested: 401, 403, 429, 5xx, malformed, empty window, clock skew
 - [ ] Cost per user per month estimated and recorded
 - [ ] **Written justification for why it is not device-direct** (if relay-brokered)
+- [ ] *(A1)* **Keyed + device-direct ⇒ BYO key only** — first-party keys never ship in a client
+- [ ] *(A1)* **Provider storage terms encoded as `ttlSeconds`** — no-storage price data expires into the staleness treatment; compliance by schema, not policy
 
 ## Rate limits as courtesy
 
