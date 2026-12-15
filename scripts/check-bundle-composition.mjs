@@ -69,14 +69,18 @@ for (const asset of assets) {
     }
   }
 
-  if (source.includes('localhost')) {
+  // T-05-02: a DEV-SERVER URL must not ship. A dev-server URL is a NETWORK origin pointing at the
+  // loopback host — `http(s)://localhost[:port]`, `ws(s)://localhost`, `//localhost:port`, and the
+  // same for 127.0.0.1. A bare `localhost` substring is NOT sufficient: upstream wasm libraries build
+  // benign `file://localhost/` bases for path resolution (e.g. @sqlite.org/sqlite-wasm resolves OPFS
+  // paths against `new URL(p, 'file://localhost/')`), which is a file: scheme, not a network leak.
+  // Matching the network-scheme/authority form keeps the threat posture while avoiding that false
+  // positive. (Surfaced in 02-05 when the opfs-sahpool worker first entered the scanned bundle.)
+  const DEV_SERVER_URL_RE =
+    /(?:https?|wss?):\/\/(?:localhost|127\.0\.0\.1)\b|(?:^|[^a-zA-Z])\/\/(?:localhost|127\.0\.0\.1):\d/;
+  if (DEV_SERVER_URL_RE.test(source)) {
     errors.push(
-      `production artifact ${asset} contains "localhost" — a dev-server URL leaked into the bundle.`,
-    );
-  }
-  if (source.includes('127.0.0.1')) {
-    errors.push(
-      `production artifact ${asset} contains "127.0.0.1" — a dev-server URL leaked into the bundle.`,
+      `production artifact ${asset} contains a dev-server URL (localhost / 127.0.0.1 origin) — it leaked into the bundle.`,
     );
   }
 

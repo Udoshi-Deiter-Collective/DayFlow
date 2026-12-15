@@ -26,10 +26,6 @@
   margin: 0 0 24px;
 }
 
-.inspector-nav {
-  margin: 0 0 16px;
-}
-
 .inspector-section {
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
@@ -289,4 +285,19 @@
   color: var(--wh-ink-secondary);
   font-size: 12px;
   margin: 8px 0 0;
+}
+
+.inspector-rule {
+  border: 0;
+  border-block-start: 2px solid var(--wh-chrome-gridline);
+  margin: 16px 0;
+}
+
+.inspector-nav {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
+.inspector-nav a {
+  color: var(--wh-ink-secondary);
 }
