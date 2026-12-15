@@ -35,8 +35,19 @@ Decimal phases appear between their surrounding integers in numeric order.
   1. A PR that adds a runtime dependency to `core`, or references DOM/network/filesystem from it, fails CI with a named boundary violation
   2. A PR introducing a raw color value, a non-token reference, or a contrast-failing pair fails the build via the palette validator — on all four theme surfaces independently
   3. Every PR runs lint, typecheck, production bundle build, unit, visual-regression, a11y, and performance suites, and a performance-budget breach on reference hardware fails the build rather than warning
-**Plans**: TBD (est. 3)
-**Parallelizable**: Lumen token definitions and the package-boundary/CI harness are independent and can be planned as concurrent plans
+**Plans**: 6 plans in 4 waves
+
+Plans:
+- [ ] 01-01-PLAN.md — Workspace root, pinned toolchain, package skeleton, `core` purity tsconfig, Biome + GritQL plugin (wave 1)
+- [ ] 01-02-PLAN.md — Nine named `dependency-cruiser` boundary rules plus a deliberately broken fixture tree proving each one fires (wave 2)
+- [ ] 01-03-PLAN.md — Lumen tokens: four theme surfaces, typed source of truth, CSS custom-property codegen with a drift check (wave 2)
+- [ ] 01-04-PLAN.md — Palette validator build gate: eleven rules, four surfaces validated independently, exemptions plus ratchet (wave 3, has checkpoint)
+- [ ] 01-05-PLAN.md — Sentinel web app plus visual-regression, a11y and hard bundle-ceiling harness (wave 3)
+- [ ] 01-06-PLAN.md — CI workflow: ten named required jobs plus supply-chain and secret hardening (wave 4)
+
+**Parallelizable**: Wave 2 runs 01-02 and 01-03 concurrently (boundary harness alongside Lumen tokens, as this roadmap anticipated); wave 3 runs 01-04 and 01-05 concurrently. Plan 01-01 deliberately installs the entire Phase-1 dependency set and declares the complete `package.json` script surface up front, so no later plan touches `pnpm-lock.yaml`, `package.json`, `vitest.config.ts` or `.gitignore`. That single-writer rule is what makes the parallel waves conflict-free.
+
+**Planning note:** 01-04 carries a blocking `checkpoint:decision`. The planner measured the shipped Lumen palette and found that `docs/DESIGN_SYSTEM.md`'s normative adjacent-pair CVD rule (ΔE ≥ 8, OKLab ×100) is violated by that document's own normative slot table at slots 4–5 under tritanopia — 7.5 light, 6.1 dark. Protanopia and deuteranopia pass on every pair in all four themes (minimum 8.9). The user must rule on accepting a named, dated exemption versus revising the slot values.
 
 ### Phase 2: Signals, Store & Keyless Data
 **Goal**: Signals become the sole source of truth — append-only, idempotent, time-honest, durable — and four keyless providers are already filling it with real data
@@ -166,7 +177,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation & Build Gates | 0/3 | Not started | - |
+| 1. Foundation & Build Gates | 0/6 | Not started | - |
 | 2. Signals, Store & Keyless Data | 0/5 | Not started | - |
 | 3. The Nine Forms | 0/5 | Not started | - |
 | 4. Salience Engine | 0/5 | Not started | - |
