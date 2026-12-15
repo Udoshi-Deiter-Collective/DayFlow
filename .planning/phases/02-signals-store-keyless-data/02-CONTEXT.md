@@ -41,6 +41,10 @@ Not in this phase: the nine forms, salience scoring, board UI, alerts, money/imp
 - **D-10: Cadence scheduler as the host transport layer.** Each connector declares its polling cadence and rate budget (already a certification item); the host scheduler polls while the app is open with conditional requests (ETag/If-Modified-Since), backoff + jitter from injected entropy, and a circuit breaker. Refresh-on-open catches up after absence via `observedAt` backfill. No web background sync this milestone.
 - **D-11: Signal-history export ships now.** JSON export with full envelope fidelity from the inspector/store layer, documented as the replay-corpus capture format Phase 6's runner will consume. Starts the calendar-gated corpus clock with a real artifact. Consent flow and compensated collection remain Phase 6.
 
+### Post-research rulings (2026-12-15, user-confirmed)
+- **D-12: Official `@sqlite.org/sqlite-wasm` + `opfs-sahpool` VFS, not wa-sqlite.** Deviation from PRD §14.1's naming, ruled after research: no COOP/COEP headers, no SharedArrayBuffer, dedicated-worker model, and built-in `exportFile()`/`importDb()` serving SIG-04's pre-migration backup/rollback. **Plans must include writing ADR-0012 recording this deviation.**
+- **D-13: nager.date JSON is the day-0 holiday default** (keyless, CORS-clean, honors If-Modified-Since). No public-holiday ICS endpoint is browser-CORS-readable (verified 2026-12-15, perishable). The ICS connector still ships per CONN-01, exercised by tests and user-supplied URLs; D-06's default set is amended accordingly.
+
 ### Claude's Discretion
 - Store/fetch-host runtime placement (OPFS sync access handles effectively require a dedicated worker — planner decides exact topology and any COOP/COEP header needs)
 - Envelope validation placement given `core`'s zero-runtime-dep rule (hand-rolled guards in `core/signals` vs Zod at the store/connector boundary packages)
