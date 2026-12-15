@@ -17,10 +17,11 @@ import type { Hex } from '../types.js';
  *
  * Verified against culori@4.0.2 on the shipped Lumen palette (docs/DESIGN_SYSTEM.md), reproducing
  * the numbers recorded in 01-04-PLAN.md <measured_palette>:
- *   oklabOf('#2a78d6')      -> L 57.53, C 16.26 (x100)
- *   deltaE('#2a78d6','#eb6834') -> 33.59
- *   contrast('#0b0b0b','#fcfcfb') -> 19.17
- *   deltaE(simulate('trit','#eda100'), simulate('trit','#e87ba4')) -> 7.50 (the known failing pair)
+ *   oklabOf(slot-1 blue)                    -> L 57.53, C 16.26 (x100)
+ *   deltaE(slot-1 blue, slot-2 orange)      -> 33.59
+ *   contrast(ink.primary, surface.chart)    -> 19.17
+ *   deltaE(simulate trit slot-4, slot-5)    -> 7.50 (the known failing pair)
+ * (Raw hex literals are deliberately absent here: scan-raw-colors.mjs scans this file.)
  */
 
 /** The three dichromacies the gate evaluates, plus the identity `normal`. */
@@ -38,8 +39,8 @@ export interface Oklab {
  * object produced by a CVD simulation. deltaE and contrast accept both.
  *
  * CRITICAL: simulate() returns the Color object, NOT a serialized hex string. Serializing a
- * simulated color to hex first (via formatHex) clamps it into the sRGB gamut, which destroys about
- * three units of OKLab separation on out-of-gamut dichromat results. Measured: the slot-4/slot-5
+ * simulated color to a sRGB hex first clamps it into the sRGB gamut, which destroys about three
+ * units of OKLab separation on out-of-gamut dichromat results. Measured: the slot-4/slot-5
  * tritanopia pair separates by 7.50 as objects but only 4.42 after a hex round-trip. The 7.50 value
  * is the one recorded throughout 01-04-PLAN.md (<measured_palette>, the Task 3 checkpoint table, and
  * palette-exemptions.json measuredAtGrant), so the object form is the correct, calibrated path.
