@@ -1,0 +1,3 @@
+# Placeholder so `depcruise packages apps services` (package.json script, owned by plan 01) can read this directory.
+# apps/web lands in plan 01-05; the dependency-cruiser boundary rules already name apps/ paths.
+# Remove once a real workspace member exists here.

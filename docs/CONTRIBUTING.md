@@ -61,6 +61,12 @@ Enforced by `dependency-cruiser` in CI. Violations fail the build.
 
 The connector rule is the one people trip on: a connector transforms a provider payload into `Signal[]` and nothing else. Transport lives in the host, which is what lets the same connector run device-side or relay-side unchanged.
 
+Run `pnpm boundaries` locally before pushing. Each rule has a name, and the name is the error you
+will see — for example `error core-no-runtime-deps: packages/core/src/x.ts -> node_modules/zod`.
+The rules live in `tools/boundary-rules.cjs`; `tools/boundary-fixtures/` is a deliberately broken
+tree that proves each one still fires. **Adding a rule without adding its fixture fails
+`tools/boundaries/boundary-gate.test.mjs`.**
+
 ---
 
 ## 4. Definition of Done
