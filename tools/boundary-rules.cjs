@@ -76,8 +76,7 @@ const boundaryRules = (root = '') => [
       'widget renderer impossible.',
     from: { path: `^${root}(packages|apps)/` },
     to: {
-      path:
-        'node_modules/(recharts|d3|d3-[a-z-]+|vega|vega-lite|echarts|chart\\.js|victory|victory-[a-z-]+|@nivo/[a-z-]+|plotly\\.js|highcharts|apexcharts)/',
+      path: 'node_modules/(recharts|d3|d3-[a-z-]+|vega|vega-lite|echarts|chart\\.js|victory|victory-[a-z-]+|@nivo/[a-z-]+|plotly\\.js|highcharts|apexcharts)/',
     },
   },
   {
