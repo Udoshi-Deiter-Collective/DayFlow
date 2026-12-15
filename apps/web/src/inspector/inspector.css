@@ -1,0 +1,292 @@
+/*
+ * Inspector styling — the dev-grade visibility surface (D-03..D-05, D-11).
+ *
+ * Colour discipline (CLAUDE.md, CONTEXT D-03): EVERY colour is a --wh-* custom property emitted by
+ * packages/tokens/generated/themes.css. No raw hex/rgb/hsl, no CSS named colour — scripts/
+ * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all four surfaces.
+ * The status verdict badges reuse the fixed status tokens (good/warning/serious/critical), the same
+ * roles the sentinel status rows use. Spatial values are the DESIGN_SYSTEM.md literals.
+ */
+
+.inspector {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: var(--wh-ink-primary);
+}
+
+.inspector > h1 {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.inspector__lede {
+  color: var(--wh-ink-secondary);
+  margin: 0 0 24px;
+}
+
+.inspector-nav {
+  margin: 0 0 16px;
+}
+
+.inspector-section {
+  background: var(--wh-surface-chart);
+  border-radius: var(--wh-radius-card);
+  /* Hairline ring from the gridline chrome token (a real --wh-* token), not an ink-at-10% rgba, so
+     the surface is strictly token-only — no raw colour literal anywhere in this file. */
+  border: 1px solid var(--wh-chrome-gridline);
+  padding: 16px;
+  margin: 0 0 16px;
+}
+
+.inspector-section > h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.inspector-empty {
+  color: var(--wh-ink-secondary);
+  font-style: italic;
+  margin: 8px 0;
+}
+
+/* ---- streams table (D-03) ---- */
+
+.inspector-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.inspector-table__caption {
+  text-align: left;
+  color: var(--wh-ink-secondary);
+  font-size: 12px;
+  margin-block-end: 8px;
+}
+
+.inspector-table th,
+.inspector-table td {
+  text-align: left;
+  padding: 6px 10px;
+  border-block-end: 2px solid var(--wh-chrome-gridline);
+  vertical-align: top;
+}
+
+.inspector-table th {
+  color: var(--wh-ink-secondary);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.inspector-table__key {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color: var(--wh-ink-primary);
+}
+
+.inspector-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-table__age {
+  color: var(--wh-ink-secondary);
+  white-space: nowrap;
+}
+
+/* ---- source manager (D-05) ---- */
+
+.inspector-addform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.inspector-addform__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inspector-addform__field > span {
+  font-size: 12px;
+  color: var(--wh-ink-secondary);
+}
+
+.inspector-addform__field--grow {
+  flex: 1 1 320px;
+}
+
+.inspector-addform input,
+.inspector-addform select {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--wh-ink-primary);
+  background: var(--wh-surface-page);
+  border: 2px solid var(--wh-chrome-gridline);
+  border-radius: 4px;
+}
+
+.inspector-addform input[aria-invalid="true"] {
+  border-color: var(--wh-status-critical);
+}
+
+.inspector-addform__error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--wh-status-critical);
+  font-size: 12px;
+}
+
+.inspector-source-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inspector-source {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--wh-surface-page);
+  border-radius: 4px;
+}
+
+.inspector-source__dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--wh-ink-muted);
+}
+
+.inspector-source--good .inspector-source__dot {
+  background: var(--wh-status-good);
+}
+
+.inspector-source--warning .inspector-source__dot {
+  background: var(--wh-status-warning);
+}
+
+.inspector-source--serious .inspector-source__dot {
+  background: var(--wh-status-serious);
+}
+
+.inspector-source--critical .inspector-source__dot {
+  background: var(--wh-status-critical);
+}
+
+.inspector-source__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inspector-source__name {
+  font-size: 13px;
+  color: var(--wh-ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.inspector-source__status {
+  font-size: 12px;
+  color: var(--wh-ink-secondary);
+}
+
+.inspector-source__controls {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+/* ---- shared buttons ---- */
+
+.inspector-btn {
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wh-ink-primary);
+  background: var(--wh-surface-page);
+  border: 2px solid var(--wh-chrome-gridline);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.inspector-btn--small {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.inspector-btn--danger {
+  border-color: var(--wh-status-critical);
+  color: var(--wh-status-critical);
+}
+
+.inspector-btn:disabled {
+  color: var(--wh-ink-muted);
+  cursor: default;
+}
+
+/* ---- verdict badges (SIG-01, SIG-04) ---- */
+
+.inspector-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+
+.inspector-verdict__dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.inspector-verdict--good {
+  color: var(--wh-status-good);
+}
+
+.inspector-verdict--good .inspector-verdict__dot {
+  background: var(--wh-status-good);
+}
+
+.inspector-verdict--critical {
+  color: var(--wh-status-critical);
+}
+
+.inspector-verdict--critical .inspector-verdict__dot {
+  background: var(--wh-status-critical);
+}
+
+.inspector-digests {
+  display: block;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  color: var(--wh-ink-secondary);
+  background: var(--wh-surface-page);
+  padding: 8px 10px;
+  border-radius: 4px;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.inspector-note {
+  color: var(--wh-ink-secondary);
+  font-size: 12px;
+  margin: 8px 0 0;
+}

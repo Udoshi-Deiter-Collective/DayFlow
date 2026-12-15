@@ -75,6 +75,7 @@ const toSourceRow = (row: Record<string, string | number | null>): SourceRow => 
   const userSupplied = config['userSupplied'] === true;
   const lastPolledAtMs =
     typeof config['lastPolledAtMs'] === 'number' ? config['lastPolledAtMs'] : null;
+  const stalledReason = typeof config['stalledReason'] === 'string' ? config['stalledReason'] : undefined;
   return {
     id: String(row['id']),
     connector: String(row['connector']),
@@ -89,6 +90,8 @@ const toSourceRow = (row: Record<string, string | number | null>): SourceRow => 
         : String(row['last_modified']),
     lastPolledAtMs,
     userSupplied,
+    // Only present when stalled with a reason; exactOptionalPropertyTypes → omit when absent.
+    ...(stalledReason !== undefined ? { stalledReason } : {}),
   };
 };
 

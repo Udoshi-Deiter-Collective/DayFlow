@@ -40,6 +40,8 @@ export interface SourceRow {
   readonly lastPolledAtMs: number | null;
   /** True for user-pasted feed/ICS URLs — these go through validateSourceUrl (T-02-18). */
   readonly userSupplied: boolean;
+  /** Plain-language reason a source is `stalled` (D-08), surfaced by the inspector (02-05). */
+  readonly stalledReason?: string;
 }
 
 /**
