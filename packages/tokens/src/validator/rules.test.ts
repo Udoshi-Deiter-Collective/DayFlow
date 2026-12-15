@@ -45,7 +45,7 @@ describe('PALETTE_RULES metadata', () => {
 describe('validateTheme on the shipped lumen-light surface', () => {
   const result = validateTheme(lumenLight);
 
-  it("blocks exactly the two tritanopia slot-4/slot-5 entries and nothing else", () => {
+  it('blocks exactly the two tritanopia slot-4/slot-5 entries and nothing else', () => {
     expect(result.blocking.map((f) => `${f.ruleId}:${f.subject}`)).toEqual([
       'cvd-adjacent-separation:cat-4|cat-5|trit',
     ]);
@@ -60,7 +60,11 @@ describe('validateTheme on the shipped lumen-light surface', () => {
   it('reports the three non-blocking rule families without blocking them', () => {
     const reportedRules = new Set(result.reported.map((f) => f.ruleId));
     expect(reportedRules).toEqual(
-      new Set(['categorical-surface-contrast', 'status-surface-contrast', 'cvd-all-pairs-separation']),
+      new Set([
+        'categorical-surface-contrast',
+        'status-surface-contrast',
+        'cvd-all-pairs-separation',
+      ]),
     );
   });
 

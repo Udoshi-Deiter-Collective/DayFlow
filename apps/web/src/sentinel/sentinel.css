@@ -1,17 +1,17 @@
 /*
  * Sentinel layout. The Phase-1 visual-regression and a11y subject.
  *
- * Colour discipline: every colour here is a var(--wh-*) custom property emitted by
+ * Colour discipline: every colour here is a --wh-* custom property emitted by
  * packages/tokens/generated/themes.css. plan 04's Scan A fails the build on any raw literal in
  * this file, and Scan B fails on any custom-property name not present in TOKEN_NAMES. The single
  * exception is the hairline ring below, which is a decorative ink-at-10%-opacity treatment with
- * no token (DESIGN_SYSTEM.md "Type, space, motion": "one hairline ring (rgba(ink, 0.10))").
+ * no token (DESIGN_SYSTEM.md "Type, space, motion": one hairline ring of ink at 10% opacity).
  *
  * Spatial values are the DESIGN_SYSTEM.md literals: 4px base unit, 12px gutter, 16px widget
  * padding at this tier, var(--wh-radius-card) plate radius.
  */
 
-@import '../../../../packages/tokens/generated/themes.css';
+@import "../../../../packages/tokens/generated/themes.css";
 
 :root {
   color-scheme: light dark;
@@ -23,12 +23,7 @@
 
 body {
   margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.45;
   background: var(--wh-surface-page);
@@ -67,9 +62,9 @@ body {
 .section {
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
-  /* palette-allow: decorative hairline ring, ink-at-10% per DESIGN_SYSTEM.md; no token exists for
-     a translucent ink wash, and the ring is decorative chrome exempt from contrast floors. */
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1);
+  /* No token exists for a translucent ink wash; the hairline ring is decorative chrome exempt
+     from contrast floors (DESIGN_SYSTEM.md "Type, space, motion"). */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1); /* palette-allow: ink-at-10% hairline ring */
   padding: 16px;
   margin: 0 0 16px;
 }
@@ -132,8 +127,22 @@ body {
   color: var(--wh-ink-secondary);
 }
 
+/*
+ * Muted ink is "axis and caption chrome only, never body text" (role floor 3:1), so the sheet
+ * must not set body text in it: the colour is demonstrated by the chip (a non-text graphic, where
+ * the 3:1 floor is the correct WCAG 1.4.11 target) and the describing text stays in secondary ink.
+ */
 .ink-sample--muted {
-  color: var(--wh-ink-muted);
+  color: var(--wh-ink-secondary);
+}
+
+.ink-sample__chip {
+  display: inline-block;
+  inline-size: 28px;
+  block-size: 12px;
+  border-radius: 2px;
+  margin-inline-end: 6px;
+  background: var(--wh-ink-muted);
 }
 
 .ink-sample__floor {
@@ -200,36 +209,44 @@ body {
   margin: 8px 0;
 }
 
+/*
+ * The step number sits BELOW the colored cell, on the chart surface, in ink-primary: text painted
+ * on the ramp colors themselves cannot meet the 4.5:1 floor across all four themes (no inverse
+ * ink token exists), and the ink-on-surface pair is already guaranteed by the palette ink floors.
+ */
 .ramp__step {
   flex: 1 1 auto;
-  block-size: 40px;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-block-end: 4px;
+  flex-direction: column;
+  gap: 2px;
   font-size: 11px;
+  text-align: center;
   color: var(--wh-ink-primary);
 }
 
-.ramp__step--s100 {
+.ramp__cell {
+  block-size: 40px;
+}
+
+.ramp__cell--s100 {
   background: var(--wh-seq-blue-100);
 }
-.ramp__step--s200 {
+.ramp__cell--s200 {
   background: var(--wh-seq-blue-200);
 }
-.ramp__step--s300 {
+.ramp__cell--s300 {
   background: var(--wh-seq-blue-300);
 }
-.ramp__step--s400 {
+.ramp__cell--s400 {
   background: var(--wh-seq-blue-400);
 }
-.ramp__step--s500 {
+.ramp__cell--s500 {
   background: var(--wh-seq-blue-500);
 }
-.ramp__step--s600 {
+.ramp__cell--s600 {
   background: var(--wh-seq-blue-600);
 }
-.ramp__step--s700 {
+.ramp__cell--s700 {
   background: var(--wh-seq-blue-700);
 }
 
@@ -262,8 +279,7 @@ body {
   padding: 8px 12px;
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
-  /* palette-allow: decorative hairline ring, ink-at-10% per DESIGN_SYSTEM.md. */
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1); /* palette-allow: ink-at-10% hairline ring */
   display: flex;
   flex-direction: column;
   justify-content: space-between;

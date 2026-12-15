@@ -30,10 +30,7 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.turbo'
  * values are allowed to live (they are the source of truth the rest of the gate validates). Stored
  * as repo-relative POSIX prefixes.
  */
-const RAW_COLOR_EXEMPT_PREFIXES = [
-  'packages/tokens/src/palette/',
-  'packages/tokens/src/themes/',
-];
+const RAW_COLOR_EXEMPT_PREFIXES = ['packages/tokens/src/palette/', 'packages/tokens/src/themes/'];
 
 /**
  * Test files are exempt from Scan A. A `*.test.ts(x)` file is a fixture, not a shipped rendering
@@ -44,35 +41,169 @@ const RAW_COLOR_EXEMPT_PREFIXES = [
 const isTestFile = (relPosix) => /\.test\.(ts|tsx)$/.test(relPosix);
 
 /** The CSS keywords that are NOT colors and must never be flagged. */
-const COLOR_KEYWORD_ALLOWLIST = new Set(['transparent', 'currentcolor', 'inherit', 'none', 'unset', 'initial', 'revert']);
+const COLOR_KEYWORD_ALLOWLIST = new Set([
+  'transparent',
+  'currentcolor',
+  'inherit',
+  'none',
+  'unset',
+  'initial',
+  'revert',
+]);
 
 /**
  * The CSS named colors. A deliberately exhaustive list: a named color is a raw color value exactly
  * as much as a hex literal is, and the gate exists to keep both out of non-token source.
  */
 const CSS_NAMED_COLORS = new Set([
-  'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black',
-  'blanchedalmond', 'blue', 'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse',
-  'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan', 'darkblue', 'darkcyan',
-  'darkgoldenrod', 'darkgray', 'darkgreen', 'darkgrey', 'darkkhaki', 'darkmagenta',
-  'darkolivegreen', 'darkorange', 'darkorchid', 'darkred', 'darksalmon', 'darkseagreen',
-  'darkslateblue', 'darkslategray', 'darkslategrey', 'darkturquoise', 'darkviolet', 'deeppink',
-  'deepskyblue', 'dimgray', 'dimgrey', 'dodgerblue', 'firebrick', 'floralwhite', 'forestgreen',
-  'fuchsia', 'gainsboro', 'ghostwhite', 'gold', 'goldenrod', 'gray', 'green', 'greenyellow',
-  'grey', 'honeydew', 'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender',
-  'lavenderblush', 'lawngreen', 'lemonchiffon', 'lightblue', 'lightcoral', 'lightcyan',
-  'lightgoldenrodyellow', 'lightgray', 'lightgreen', 'lightgrey', 'lightpink', 'lightsalmon',
-  'lightseagreen', 'lightskyblue', 'lightslategray', 'lightslategrey', 'lightsteelblue',
-  'lightyellow', 'lime', 'limegreen', 'linen', 'magenta', 'maroon', 'mediumaquamarine',
-  'mediumblue', 'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue',
-  'mediumspringgreen', 'mediumturquoise', 'mediumvioletred', 'midnightblue', 'mintcream',
-  'mistyrose', 'moccasin', 'navajowhite', 'navy', 'oldlace', 'olive', 'olivedrab', 'orange',
-  'orangered', 'orchid', 'palegoldenrod', 'palegreen', 'paleturquoise', 'palevioletred',
-  'papayawhip', 'peachpuff', 'peru', 'pink', 'plum', 'powderblue', 'purple', 'rebeccapurple',
-  'red', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown', 'seagreen', 'seashell',
-  'sienna', 'silver', 'skyblue', 'slateblue', 'slategray', 'slategrey', 'snow', 'springgreen',
-  'steelblue', 'tan', 'teal', 'thistle', 'tomato', 'turquoise', 'violet', 'wheat', 'white',
-  'whitesmoke', 'yellow', 'yellowgreen',
+  'aliceblue',
+  'antiquewhite',
+  'aqua',
+  'aquamarine',
+  'azure',
+  'beige',
+  'bisque',
+  'black',
+  'blanchedalmond',
+  'blue',
+  'blueviolet',
+  'brown',
+  'burlywood',
+  'cadetblue',
+  'chartreuse',
+  'chocolate',
+  'coral',
+  'cornflowerblue',
+  'cornsilk',
+  'crimson',
+  'cyan',
+  'darkblue',
+  'darkcyan',
+  'darkgoldenrod',
+  'darkgray',
+  'darkgreen',
+  'darkgrey',
+  'darkkhaki',
+  'darkmagenta',
+  'darkolivegreen',
+  'darkorange',
+  'darkorchid',
+  'darkred',
+  'darksalmon',
+  'darkseagreen',
+  'darkslateblue',
+  'darkslategray',
+  'darkslategrey',
+  'darkturquoise',
+  'darkviolet',
+  'deeppink',
+  'deepskyblue',
+  'dimgray',
+  'dimgrey',
+  'dodgerblue',
+  'firebrick',
+  'floralwhite',
+  'forestgreen',
+  'fuchsia',
+  'gainsboro',
+  'ghostwhite',
+  'gold',
+  'goldenrod',
+  'gray',
+  'green',
+  'greenyellow',
+  'grey',
+  'honeydew',
+  'hotpink',
+  'indianred',
+  'indigo',
+  'ivory',
+  'khaki',
+  'lavender',
+  'lavenderblush',
+  'lawngreen',
+  'lemonchiffon',
+  'lightblue',
+  'lightcoral',
+  'lightcyan',
+  'lightgoldenrodyellow',
+  'lightgray',
+  'lightgreen',
+  'lightgrey',
+  'lightpink',
+  'lightsalmon',
+  'lightseagreen',
+  'lightskyblue',
+  'lightslategray',
+  'lightslategrey',
+  'lightsteelblue',
+  'lightyellow',
+  'lime',
+  'limegreen',
+  'linen',
+  'magenta',
+  'maroon',
+  'mediumaquamarine',
+  'mediumblue',
+  'mediumorchid',
+  'mediumpurple',
+  'mediumseagreen',
+  'mediumslateblue',
+  'mediumspringgreen',
+  'mediumturquoise',
+  'mediumvioletred',
+  'midnightblue',
+  'mintcream',
+  'mistyrose',
+  'moccasin',
+  'navajowhite',
+  'navy',
+  'oldlace',
+  'olive',
+  'olivedrab',
+  'orange',
+  'orangered',
+  'orchid',
+  'palegoldenrod',
+  'palegreen',
+  'paleturquoise',
+  'palevioletred',
+  'papayawhip',
+  'peachpuff',
+  'peru',
+  'pink',
+  'plum',
+  'powderblue',
+  'purple',
+  'rebeccapurple',
+  'red',
+  'rosybrown',
+  'royalblue',
+  'saddlebrown',
+  'salmon',
+  'sandybrown',
+  'seagreen',
+  'seashell',
+  'sienna',
+  'silver',
+  'skyblue',
+  'slateblue',
+  'slategray',
+  'slategrey',
+  'snow',
+  'springgreen',
+  'steelblue',
+  'tan',
+  'teal',
+  'thistle',
+  'tomato',
+  'turquoise',
+  'violet',
+  'wheat',
+  'white',
+  'whitesmoke',
+  'yellow',
+  'yellowgreen',
 ]);
 
 const toPosix = (p) => p.split('\\').join('/');
@@ -114,7 +245,8 @@ const isGeneratedFile = (content) => {
 };
 
 /** True if a repo-relative POSIX path is a palette/theme source file (exempt from Scan A). */
-const isRoleExempt = (relPosix) => RAW_COLOR_EXEMPT_PREFIXES.some((pre) => relPosix.startsWith(pre));
+const isRoleExempt = (relPosix) =>
+  RAW_COLOR_EXEMPT_PREFIXES.some((pre) => relPosix.startsWith(pre));
 
 /**
  * A line carrying a trailing `/* palette-allow: <reason> *\/` opts that line out of Scan A, provided
@@ -166,9 +298,7 @@ export const scanRawColors = (files) => {
         continue;
       }
       for (const { re } of RAW_COLOR_PATTERNS) {
-        re.lastIndex = 0;
-        let m;
-        while ((m = re.exec(line)) !== null) {
+        for (const m of line.matchAll(re)) {
           hits.push({ path: relPosix, line: i + 1, col: m.index + 1, literal: m[0] });
         }
       }
@@ -181,9 +311,7 @@ export const scanRawColors = (files) => {
       if (!isCss) {
         continue;
       }
-      NAMED_COLOR_VALUE_RE.lastIndex = 0;
-      let w;
-      while ((w = NAMED_COLOR_VALUE_RE.exec(line)) !== null) {
+      for (const w of line.matchAll(NAMED_COLOR_VALUE_RE)) {
         const word = w[1].toLowerCase();
         if (COLOR_KEYWORD_ALLOWLIST.has(word) || !CSS_NAMED_COLORS.has(word)) {
           continue;
@@ -238,9 +366,7 @@ export const scanTokenReferences = (files, tokenNames) => {
     const lines = content.split('\n');
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
-      VAR_REF_RE.lastIndex = 0;
-      let m;
-      while ((m = VAR_REF_RE.exec(line)) !== null) {
+      for (const m of line.matchAll(VAR_REF_RE)) {
         const name = m[1];
         if (known.has(name)) {
           continue;
@@ -278,12 +404,7 @@ export const readTokenNames = () => {
     join(REPO_ROOT, 'packages/tokens/generated/token-names.ts'),
     'utf8',
   );
-  const names = [];
-  const re = /'(--wh-[a-zA-Z0-9-]+)'/g;
-  let m;
-  while ((m = re.exec(manifest)) !== null) {
-    names.push(m[1]);
-  }
+  const names = [...manifest.matchAll(/'(--wh-[a-zA-Z0-9-]+)'/g)].map((m) => m[1]);
   if (names.length === 0) {
     throw new Error('readTokenNames: no --wh-* names found in generated/token-names.ts');
   }
@@ -305,7 +426,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (refHits.length > 0) {
     console.error('token-reference-scan: a var(--wh-*) reference resolves to no defined token.');
     for (const h of refHits) {
-      console.error(`  ${h.path}:${h.line}:${h.col}  ${h.name}  (did you mean: ${h.suggestions.join(', ')})`);
+      console.error(
+        `  ${h.path}:${h.line}:${h.col}  ${h.name}  (did you mean: ${h.suggestions.join(', ')})`,
+      );
     }
   }
   process.exit(rawHits.length + refHits.length > 0 ? 1 : 0);

@@ -20,7 +20,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { collectScanFiles, readTokenNames, scanRawColors, scanTokenReferences } from './scan-raw-colors.mjs';
+import {
+  collectScanFiles,
+  readTokenNames,
+  scanRawColors,
+  scanTokenReferences,
+} from './scan-raw-colors.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -57,12 +62,16 @@ const readJson = (path, label) => {
   try {
     raw = readFileSync(path, 'utf8');
   } catch (err) {
-    fail(`validate-palette: cannot read ${label} at ${path}: ${err instanceof Error ? err.message : String(err)}`);
+    fail(
+      `validate-palette: cannot read ${label} at ${path}: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
   try {
     return JSON.parse(raw);
   } catch (err) {
-    fail(`validate-palette: ${label} at ${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+    fail(
+      `validate-palette: ${label} at ${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
   return undefined;
 };
@@ -86,7 +95,11 @@ const matchExemption = (finding, themeMode) => {
     // current measurement is worse (lower separation / lower contrast) than the grant by > epsilon.
     const grant = ex.measuredAtGrant;
     const grantValue =
-      grant && typeof grant === 'object' ? grant[themeMode] : typeof grant === 'number' ? grant : undefined;
+      grant && typeof grant === 'object'
+        ? grant[themeMode]
+        : typeof grant === 'number'
+          ? grant
+          : undefined;
     if (typeof grantValue === 'number' && finding.measured < grantValue - RATCHET_EPSILON) {
       return { exemption: ex, status: 'stale', grantValue };
     }
@@ -97,8 +110,11 @@ const matchExemption = (finding, themeMode) => {
 };
 
 /** The ratchet state for the reported (non-blocking) rules. */
-const baselineFile = existsSync(BASELINE_PATH) ? readJson(BASELINE_PATH, 'palette-baseline.json') : { entries: {} };
-const baseline = baselineFile.entries && typeof baselineFile.entries === 'object' ? baselineFile.entries : {};
+const baselineFile = existsSync(BASELINE_PATH)
+  ? readJson(BASELINE_PATH, 'palette-baseline.json')
+  : { entries: {} };
+const baseline =
+  baselineFile.entries && typeof baselineFile.entries === 'object' ? baselineFile.entries : {};
 
 // --- Evaluate every surface independently --------------------------------------------------------
 
@@ -182,14 +198,17 @@ if (UPDATE_BASELINE) {
   };
   writeFileSync(BASELINE_PATH, `${JSON.stringify(out, null, 2)}\n`);
   if (!JSON_ONLY) {
-    console.log(`validate-palette: wrote ${sortedKeys.length} ratchet entries to palette-baseline.json`);
+    console.log(
+      `validate-palette: wrote ${sortedKeys.length} ratchet entries to palette-baseline.json`,
+    );
   }
   process.exit(0);
 }
 
 // --- Report --------------------------------------------------------------------------------------
 
-const totalFailures = blockingFailures + staleExemptions + ratchetRegressions + rawHits.length + refHits.length;
+const totalFailures =
+  blockingFailures + staleExemptions + ratchetRegressions + rawHits.length + refHits.length;
 
 const report = {
   generatedBy: 'scripts/validate-palette.mjs',
@@ -240,7 +259,10 @@ for (const s of surfaces) {
   const exText =
     s.activeExemptions.length > 0
       ? `   (${s.activeExemptions.length} exemption${s.activeExemptions.length > 1 ? 's' : ''} active: ${s.activeExemptions
-          .map((e) => `${e.finding.ruleId} ${e.finding.subject}${e.status === 'pending' ? ' [PENDING DECISION]' : ''}`)
+          .map(
+            (e) =>
+              `${e.finding.ruleId} ${e.finding.subject}${e.status === 'pending' ? ' [PENDING DECISION]' : ''}`,
+          )
           .join('; ')})`
       : '';
   console.log(
@@ -248,19 +270,27 @@ for (const s of surfaces) {
   );
   for (const f of s.unexempted) {
     const prefix = f.stale ? '  EXEMPTION STALE' : '  BLOCKING';
-    console.error(`${prefix}: ${f.ruleId} ${f.subject} measured ${f.measured} vs threshold ${f.threshold} — ${f.message}`);
+    console.error(
+      `${prefix}: ${f.ruleId} ${f.subject} measured ${f.measured} vs threshold ${f.threshold} — ${f.message}`,
+    );
   }
   for (const r of s.regressions) {
-    console.error(`  RATCHET REGRESSION: ${r.finding.ruleId} ${r.finding.subject} measured ${r.finding.measured} worse than baseline ${r.floor}`);
+    console.error(
+      `  RATCHET REGRESSION: ${r.finding.ruleId} ${r.finding.subject} measured ${r.finding.measured} worse than baseline ${r.floor}`,
+    );
   }
   for (const imp of s.improvements) {
-    console.log(`  improved: ${imp.finding.ruleId} ${imp.finding.subject} ${imp.floor} -> ${imp.finding.measured}  (run \`pnpm validate:palette:update-baseline\` to record)`);
+    console.log(
+      `  improved: ${imp.finding.ruleId} ${imp.finding.subject} ${imp.floor} -> ${imp.finding.measured}  (run \`pnpm validate:palette:update-baseline\` to record)`,
+    );
   }
 }
 
 if (pendingDecisions > 0) {
   console.log('');
-  console.log(`PENDING DECISION: ${pendingDecisions} exemption(s) carry a PENDING-CHECKPOINT placeholder and must be ratified or revised (phase-01 plan-04 Task 3).`);
+  console.log(
+    `PENDING DECISION: ${pendingDecisions} exemption(s) carry a PENDING-CHECKPOINT placeholder and must be ratified or revised (phase-01 plan-04 Task 3).`,
+  );
 }
 
 if (rawHits.length > 0) {
@@ -272,7 +302,9 @@ if (rawHits.length > 0) {
 if (refHits.length > 0) {
   console.error('\ntoken-reference-scan: a var(--wh-*) reference resolves to no defined token.');
   for (const h of refHits) {
-    console.error(`  ${h.path}:${h.line}:${h.col}  ${h.name}  (did you mean: ${h.suggestions.join(', ')})`);
+    console.error(
+      `  ${h.path}:${h.line}:${h.col}  ${h.name}  (did you mean: ${h.suggestions.join(', ')})`,
+    );
   }
 }
 

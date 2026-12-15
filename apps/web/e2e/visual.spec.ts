@@ -10,10 +10,10 @@ const MOTION_SETTINGS = ['no-preference', 'reduce'] as const;
 // Expected --wh-surface-chart per theme, from packages/tokens/generated/themes.css. A pixel diff
 // can be defeated by a 1-pixel threshold; a computed-value assertion cannot.
 const EXPECTED_SURFACE_CHART: Record<(typeof THEME_IDS)[number], string> = {
-  'lumen-light': '#fcfcfb',
-  'lumen-dark': '#1a1a19',
-  'paper-light': '#faf7f0',
-  'carbon-dark': '#17181a',
+  'lumen-light': '#fcfcfb' /* palette-allow: expected rendered --wh-surface-chart value */,
+  'lumen-dark': '#1a1a19' /* palette-allow: expected rendered --wh-surface-chart value */,
+  'paper-light': '#faf7f0' /* palette-allow: expected rendered --wh-surface-chart value */,
+  'carbon-dark': '#17181a' /* palette-allow: expected rendered --wh-surface-chart value */,
 };
 
 for (const theme of THEME_IDS) {
@@ -32,11 +32,8 @@ for (const theme of THEME_IDS) {
   test(`--wh-surface-chart computed value: ${theme}`, async ({ page }) => {
     await page.goto(`/?theme=${theme}`);
     await expect(page.locator('h1')).toBeVisible();
-    const actual = await page.evaluate(
-      () =>
-        getComputedStyle(document.documentElement)
-          .getPropertyValue('--wh-surface-chart')
-          .trim(),
+    const actual = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--wh-surface-chart').trim(),
     );
     expect(actual).toBe(EXPECTED_SURFACE_CHART[theme]);
   });

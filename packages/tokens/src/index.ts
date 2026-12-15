@@ -8,20 +8,6 @@ export {
 export { SEQUENTIAL_BLUE } from './palette/sequential.js';
 export { STATUS, type StatusToken } from './palette/status.js';
 export { THEME_IDS, THEMES } from './themes/index.js';
-export {
-  CONTRAST_EXEMPT_BY_ROLE,
-  contrast,
-  type Cvd,
-  deltaE,
-  type Oklab,
-  oklabOf,
-  PALETTE_RULES,
-  type PaletteRule,
-  type RuleFinding,
-  simulate,
-  type ThemeValidation,
-  validateTheme,
-} from './validator/index.js';
 export type {
   CategoricalRamp,
   ChromeRamp,
@@ -32,3 +18,17 @@ export type {
   ThemeId,
   ThemeMode,
 } from './types.js';
+export {
+  CONTRAST_EXEMPT_BY_ROLE,
+  type Cvd,
+  contrast,
+  deltaE,
+  type Oklab,
+  oklabOf,
+  PALETTE_RULES,
+  type PaletteRule,
+  type RuleFinding,
+  simulate,
+  type ThemeValidation,
+  validateTheme,
+} from './validator/index.js';

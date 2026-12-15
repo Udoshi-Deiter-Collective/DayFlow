@@ -4,7 +4,7 @@
  * It renders, for the currently selected theme, every Lumen token group as a labelled, accessible
  * region. It is the only thing Phase 1 produces that has pixels, an accessibility tree, and a
  * bundle, so the visual, a11y, and perf suites assert against it until @widgethub/forms exists
- * (Phase 3). Every colour is consumed through a var(--wh-*) custom property emitted by
+ * (Phase 3). Every colour is consumed through a --wh-* custom property emitted by
  * packages/tokens/generated/themes.css — plan 04's raw-colour and reference-integrity scans are
  * meaningful only because this sheet introduces no raw literals and no dangling token names.
  *
@@ -60,10 +60,7 @@ export function TokenSheet(): JSX.Element {
         <h2 id="surfaces-heading">Surfaces</h2>
         <ul className="swatch-list">
           <li className="swatch">
-            <span
-              className="swatch__mark"
-              style={{ background: 'var(--wh-surface-chart)' }}
-            />
+            <span className="swatch__mark" style={{ background: 'var(--wh-surface-chart)' }} />
             <span className="swatch__label">
               Chart plate
               <small>--wh-surface-chart</small>
@@ -84,10 +81,7 @@ export function TokenSheet(): JSX.Element {
         <ul className="swatch-list">
           {CATEGORICAL_SLOTS.map((entry) => (
             <li className="swatch" key={entry.token}>
-              <span
-                className="swatch__mark"
-                style={{ background: `var(${entry.token})` }}
-              />
+              <span className="swatch__mark" style={{ background: `var(${entry.token})` }} />
               <span className="swatch__label">
                 {`Slot ${entry.slot} · ${entry.hue}`}
                 <small>{entry.token}</small>
@@ -108,6 +102,7 @@ export function TokenSheet(): JSX.Element {
           <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-secondary</span>
         </p>
         <p className="ink-sample--muted">
+          <span className="ink-sample__chip" aria-hidden="true" />
           Muted ink — axis and caption chrome only, never body text.{' '}
           <span className="ink-sample__floor">role floor 3:1 · --wh-ink-muted</span>
         </p>
@@ -146,7 +141,8 @@ export function TokenSheet(): JSX.Element {
         <h2 id="sequential-heading">Sequential blue 100–700</h2>
         <div className="ramp">
           {SEQUENTIAL_STEPS.map((step) => (
-            <span className={`ramp__step ramp__step--s${step}`} key={step}>
+            <span className="ramp__step" key={step}>
+              <span className={`ramp__cell ramp__cell--s${step}`} />
               {step}
             </span>
           ))}
@@ -154,7 +150,7 @@ export function TokenSheet(): JSX.Element {
         <p className="ink-sample__floor">One hue, light to dark — e.g. --wh-seq-blue-500.</p>
 
         <h3 id="diverging-heading">Diverging poles with neutral midpoint</h3>
-        <div className="diverging" aria-labelledby="diverging-heading">
+        <div className="diverging" role="img" aria-labelledby="diverging-heading">
           <span className="diverging__cell diverging__pole--blue" />
           <span className="diverging__cell diverging__mid" />
           <span className="diverging__cell diverging__pole--red" />
@@ -171,7 +167,10 @@ export function TokenSheet(): JSX.Element {
             <span className="stat-tile__label">Spent this month</span>
             <span className="stat-tile__value">$4.2K</span>
             <span className="stat-tile__delta">
-              <span className="up">▲ 12%</span> vs last month
+              <span className="up" aria-hidden="true">
+                ▲
+              </span>{' '}
+              up 12% vs last month
             </span>
           </div>
           <div className="stat-tile">

@@ -87,7 +87,11 @@ importers:
 
   packages/core: {}
 
-  packages/tokens: {}
+  packages/tokens:
+    devDependencies:
+      culori:
+        specifier: 4.0.2
+        version: 4.0.2
 
 packages:
 

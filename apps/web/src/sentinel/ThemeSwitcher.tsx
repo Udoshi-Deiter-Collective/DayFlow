@@ -8,10 +8,10 @@
  * document.documentElement, which is the attribute packages/tokens/generated/themes.css keys on.
  */
 
-import { useState } from 'react';
-import type { JSX } from 'react';
-import { THEME_IDS } from '@widgethub/tokens';
 import type { ThemeId } from '@widgethub/tokens';
+import { THEME_IDS } from '@widgethub/tokens';
+import type { JSX } from 'react';
+import { useState } from 'react';
 
 const THEME_LABELS: Record<ThemeId, string> = {
   'lumen-light': 'Lumen Light',

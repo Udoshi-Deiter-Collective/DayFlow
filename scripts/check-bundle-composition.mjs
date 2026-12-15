@@ -16,9 +16,9 @@
  * production artifact, and no `sourceMappingURL` pointing outside `assets/`.
  */
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_ASSETS = join(REPO_ROOT, 'apps', 'web', 'dist', 'assets');
@@ -60,16 +60,24 @@ for (const asset of assets) {
 
   for (const lib of CHARTING_LIBRARIES) {
     // Match a module-path-shaped occurrence or a bare marker. `.` and `/` are literal here.
-    if (source.includes(`node_modules/${lib}`) || source.includes(`/${lib}/`) || source.includes(`"${lib}"`)) {
+    if (
+      source.includes(`node_modules/${lib}`) ||
+      source.includes(`/${lib}/`) ||
+      source.includes(`"${lib}"`)
+    ) {
       errors.push(`banned charting library "${lib}" appears in ${asset} (ADR-0006 / ADR-0009).`);
     }
   }
 
   if (source.includes('localhost')) {
-    errors.push(`production artifact ${asset} contains "localhost" — a dev-server URL leaked into the bundle.`);
+    errors.push(
+      `production artifact ${asset} contains "localhost" — a dev-server URL leaked into the bundle.`,
+    );
   }
   if (source.includes('127.0.0.1')) {
-    errors.push(`production artifact ${asset} contains "127.0.0.1" — a dev-server URL leaked into the bundle.`);
+    errors.push(
+      `production artifact ${asset} contains "127.0.0.1" — a dev-server URL leaked into the bundle.`,
+    );
   }
 
   // sourceMappingURL must point inside assets/ (a relative .map next to the chunk), never out of tree.
@@ -95,4 +103,6 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Bundle composition clean: ${assets.length} asset(s) scanned, no banned library, no leaked URL, no out-of-tree sourcemap.`);
+console.log(
+  `Bundle composition clean: ${assets.length} asset(s) scanned, no banned library, no leaked URL, no out-of-tree sourcemap.`,
+);

@@ -1,7 +1,7 @@
 import { SEQUENTIAL_BLUE } from '../palette/sequential.js';
 import { STATUS, type StatusToken } from '../palette/status.js';
 import type { Theme, ThemeId } from '../types.js';
-import { contrast, type Cvd, deltaE, oklabOf, simulate } from './color.js';
+import { type Cvd, contrast, deltaE, oklabOf, simulate } from './color.js';
 
 /**
  * The eleven named palette rules, as pure functions over a Theme.
@@ -54,8 +54,12 @@ const CVDS: readonly Exclude<Cvd, 'normal'>[] = ['prot', 'deuter', 'trit'];
 /** Round to two decimals for stable, readable finding output. */
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** The eight valid categorical slot indices — a literal union so tuple access yields Hex, never undefined. */
+const SLOT_INDICES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+type SlotIndex = (typeof SLOT_INDICES)[number];
+
 /** The 7 adjacent categorical slot index pairs: (0,1) through (6,7). */
-const ADJACENT_PAIRS: readonly (readonly [number, number])[] = [
+const ADJACENT_PAIRS: readonly (readonly [SlotIndex, SlotIndex])[] = [
   [0, 1],
   [1, 2],
   [2, 3],
@@ -66,15 +70,9 @@ const ADJACENT_PAIRS: readonly (readonly [number, number])[] = [
 ];
 
 /** All 28 unordered categorical slot pairs, in deterministic (i<j) order. */
-const ALL_PAIRS: readonly (readonly [number, number])[] = (() => {
-  const pairs: [number, number][] = [];
-  for (let i = 0; i < 8; i += 1) {
-    for (let j = i + 1; j < 8; j += 1) {
-      pairs.push([i, j]);
-    }
-  }
-  return pairs;
-})();
+const ALL_PAIRS: readonly (readonly [SlotIndex, SlotIndex])[] = SLOT_INDICES.flatMap((i) =>
+  SLOT_INDICES.filter((j) => j > i).map((j) => [i, j] as const),
+);
 
 const STATUS_TOKENS = Object.keys(STATUS) as StatusToken[];
 const SEQUENTIAL_STEPS = [100, 200, 300, 400, 500, 600, 700] as const;
@@ -136,7 +134,7 @@ const normalVisionSeparation: PaletteRule = {
   blocking: true,
   evaluate: (theme) =>
     ADJACENT_PAIRS.flatMap(([i, j]) => {
-      const d = deltaE(theme.categorical[i] as string, theme.categorical[j] as string);
+      const d = deltaE(theme.categorical[i], theme.categorical[j]);
       if (d >= 15) {
         return [];
       }
@@ -161,8 +159,8 @@ const cvdAdjacentSeparation: PaletteRule = {
   evaluate: (theme) =>
     ADJACENT_PAIRS.flatMap(([i, j]) =>
       CVDS.flatMap((cvd) => {
-        const a = simulate(cvd, theme.categorical[i] as string);
-        const b = simulate(cvd, theme.categorical[j] as string);
+        const a = simulate(cvd, theme.categorical[i]);
+        const b = simulate(cvd, theme.categorical[j]);
         const d = deltaE(a, b);
         if (d >= 8) {
           return [];
@@ -293,7 +291,7 @@ const sequentialMonotonicLightness: PaletteRule = {
 const categoricalSurfaceContrast: PaletteRule = {
   id: 'categorical-surface-contrast',
   rationale:
-    'Reported, not blocked: categorical fills are data marks separated by the mark spec\'s 2 px surface gap, its 2 px surface ring, and the adjacent-pair dE rules - not by surface contrast. Measured 2.11 to 8.33. Ratcheted so a slot can never silently get closer to its surface than it is today.',
+    "Reported, not blocked: categorical fills are data marks separated by the mark spec's 2 px surface gap, its 2 px surface ring, and the adjacent-pair dE rules - not by surface contrast. Measured 2.11 to 8.33. Ratcheted so a slot can never silently get closer to its surface than it is today.",
   blocking: false,
   evaluate: (theme) =>
     theme.categorical.map((hex, i) => {
@@ -338,8 +336,8 @@ const cvdAllPairsSeparation: PaletteRule = {
   evaluate: (theme) =>
     ALL_PAIRS.flatMap(([i, j]) =>
       CVDS.map((cvd) => {
-        const a = simulate(cvd, theme.categorical[i] as string);
-        const b = simulate(cvd, theme.categorical[j] as string);
+        const a = simulate(cvd, theme.categorical[i]);
+        const b = simulate(cvd, theme.categorical[j]);
         const d = deltaE(a, b);
         return {
           ruleId: 'cvd-all-pairs-separation',

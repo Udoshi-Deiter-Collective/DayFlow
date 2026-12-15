@@ -1,4 +1,4 @@
-export { contrast, type Cvd, deltaE, type Oklab, oklabOf, simulate } from './color.js';
+export { type Cvd, contrast, deltaE, type Oklab, oklabOf, simulate } from './color.js';
 export {
   CONTRAST_EXEMPT_BY_ROLE,
   PALETTE_RULES,

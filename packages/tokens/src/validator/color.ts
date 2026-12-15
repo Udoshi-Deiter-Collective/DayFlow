@@ -1,11 +1,11 @@
 import {
+  type Color,
   converter,
   differenceEuclidean,
   filterDeficiencyDeuter,
   filterDeficiencyProt,
   filterDeficiencyTrit,
   wcagContrast,
-  type Color,
 } from 'culori';
 
 import type { Hex } from '../types.js';

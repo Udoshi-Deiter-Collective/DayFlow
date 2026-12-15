@@ -16,9 +16,9 @@
  * `--json` prints a machine-readable report for plan 06 to upload as a CI artifact.
  */
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,11 +30,7 @@ const wantJson = process.argv.includes('--json');
 
 /** Normalize a metric name for comparison: strip markdown bold, collapse whitespace, lowercase. */
 function normalizeMetric(raw) {
-  return raw
-    .replaceAll('**', '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+  return raw.replaceAll('**', '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /** The errors that fail the build. Collected so the report lists every problem, not just the first. */
@@ -162,9 +158,7 @@ if (!bundleBudget) {
   try {
     mainFiles = readdirSync(DIST_ASSETS).filter((f) => /^main-.*\.js$/.test(f));
   } catch (cause) {
-    errors.push(
-      `cannot read ${DIST_ASSETS} — run \`pnpm build\` first (${cause.message}).`,
-    );
+    errors.push(`cannot read ${DIST_ASSETS} — run \`pnpm build\` first (${cause.message}).`);
   }
 
   if (mainFiles.length === 0) {
@@ -178,7 +172,12 @@ if (!bundleBudget) {
     const gzipped = gzipSync(readFileSync(file)).length;
     const ceiling = bundleBudget.ceiling_bytes;
     const pct = ((gzipped / ceiling) * 100).toFixed(1);
-    bundleMeasurement = { file: mainFiles[0], gzip_bytes: gzipped, ceiling_bytes: ceiling, percent_of_ceiling: Number(pct) };
+    bundleMeasurement = {
+      file: mainFiles[0],
+      gzip_bytes: gzipped,
+      ceiling_bytes: ceiling,
+      percent_of_ceiling: Number(pct),
+    };
     if (gzipped > ceiling) {
       errors.push(
         `web-main-bundle-gzip BREACH: ${gzipped} B gzip exceeds the ${ceiling} B ceiling (${pct}% of ceiling) in ${mainFiles[0]}.`,
