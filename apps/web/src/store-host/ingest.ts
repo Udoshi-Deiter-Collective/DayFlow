@@ -69,10 +69,40 @@ export const ingestPayload = async (
     contentHash,
   };
 
-  const signals: Signal[] = normalizer(parsePayload(source.connector, payload), ctx);
+  // solar-lunar is LOCAL (no network): its input is computed from the source's config (lat/lon) and
+  // the current date, NOT a fetched body. The scheduler hands this connector a null body (D-06).
+  const input =
+    source.connector === 'solar-lunar'
+      ? buildSolarLunarInput(source, nowMs)
+      : parsePayload(source.connector, payload);
+
+  const signals: Signal[] = normalizer(input, ctx);
   if (signals.length === 0) return { inserted: 0 };
   const { inserted } = await dbClient.insert(signals);
   return { inserted };
+};
+
+/**
+ * Build the solar-lunar normalizer input from the source config (D-06). solar-lunar is LOCAL: its
+ * input is `{ dateMs, lat, lon }` computed on-device — the lat/lon come from the source's config_json
+ * (the chosen city, London by default), the date is the current clock. No network, no fetched body.
+ * A source config missing coords falls back to London so the day-0 source always produces data.
+ */
+const DEFAULT_LAT = 51.5074;
+const DEFAULT_LON = -0.1278;
+/** UTC midnight of the day containing `ms`. */
+const startOfUtcDay = (ms: number): number => Math.floor(ms / 86_400_000) * 86_400_000;
+const buildSolarLunarInput = (
+  source: SourceRow,
+  nowMs: number,
+): { dateMs: number; lat: number; lon: number } => {
+  const config = source.config ?? {};
+  const lat = typeof config['latitude'] === 'number' ? config['latitude'] : DEFAULT_LAT;
+  const lon = typeof config['longitude'] === 'number' ? config['longitude'] : DEFAULT_LON;
+  // `dateMs` is UTC midnight of TODAY, not the current millisecond, so the connector's upstreamId
+  // (which hashes dateMs) is stable across re-polls within a day — re-fetching solar/lunar the same
+  // day inserts ZERO new rows (SIG-02 idempotency). A new day yields a new, honest signal.
+  return { dateMs: startOfUtcDay(nowMs), lat, lon };
 };
 
 /**

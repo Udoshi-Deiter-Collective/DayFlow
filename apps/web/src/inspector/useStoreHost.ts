@@ -207,7 +207,8 @@ export const useStoreHost = (): StoreHostHook => {
     async (sourceId: string): Promise<{ inserted: number; stalledReason?: string }> => {
       const host = hostRef.current;
       if (host === null) return { inserted: 0 };
-      const outcome = await host.scheduler.pollSource(sourceId);
+      // A user-initiated fetch forces the poll past the cadence gate (the breaker still applies).
+      const outcome = await host.scheduler.pollSource(sourceId, { force: true });
       await refresh();
       if (outcome.result === 'ingested') return { inserted: outcome.inserted };
       if (outcome.result === 'stalled') return { inserted: 0, stalledReason: outcome.reason };

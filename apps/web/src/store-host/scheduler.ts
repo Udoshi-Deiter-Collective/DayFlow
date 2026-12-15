@@ -42,7 +42,16 @@ export interface SourceRow {
   readonly userSupplied: boolean;
   /** Plain-language reason a source is `stalled` (D-08), surfaced by the inspector (02-05). */
   readonly stalledReason?: string;
+  /**
+   * Per-source config from config_json (e.g. a local source's lat/lon). A LOCAL source (empty
+   * endpoint, computed on-device — solar/lunar is the day-0 example) needs its parameters here so
+   * the ingest glue can build the normalizer input without a network fetch (D-06).
+   */
+  readonly config?: Record<string, unknown>;
 }
+
+/** A source with no endpoint is computed locally (no network) — solar/lunar is the day-0 example. */
+export const isLocalSource = (source: SourceRow): boolean => source.endpoint === '';
 
 /**
  * The ingest-callback contract Task 3 implements. Defined and exported HERE so the scheduler depends
@@ -84,8 +93,12 @@ export interface SchedulerDeps {
 
 /** The scheduler surface the host drives. */
 export interface Scheduler {
-  /** Poll a single source now (if the breaker allows and it is due). Returns what happened. */
-  pollSource(sourceId: string): Promise<PollOutcome>;
+  /**
+   * Poll a single source now. By default it respects cadence (polls only if due); pass
+   * `{ force: true }` for a user-initiated "Fetch now" from the inspector, which polls regardless of
+   * cadence (the breaker still gates it — a user cannot hammer a flapping source past its backoff).
+   */
+  pollSource(sourceId: string, opts?: { force?: boolean }): Promise<PollOutcome>;
   /** Poll every source that is due at `clock.now()`. */
   pollAllDue(): Promise<PollOutcome[]>;
   /** Catch-up on app open: poll all due sources once immediately (D-10 backfill). */
@@ -116,6 +129,17 @@ export const createScheduler = (deps: SchedulerDeps): Scheduler => {
     if (source.status === 'paused') return { sourceId: source.id, result: 'skipped-paused' };
     if (!breaker.shouldAttempt(source.id, nowMs)) {
       return { sourceId: source.id, result: 'skipped-backoff' };
+    }
+
+    // LOCAL source (solar/lunar, D-06): computed on-device, NO network. Skip the transport entirely
+    // and hand the ingest glue a null body — ingestPayload builds the normalizer input from the
+    // source config (lat/lon + the current date). This is the always-available day-0 source that
+    // populates the board even fully offline; it can never `stall` on a network failure.
+    if (isLocalSource(source)) {
+      const { inserted } = await ingest(source, null, {});
+      breaker.recordSuccess(source.id);
+      await registry.recordPoll(source.id, nowMs, source.etag, source.lastModified);
+      return { sourceId: source.id, result: 'ingested', inserted };
     }
 
     // SSRF scheme guard for user-supplied URLs (T-02-18). A bad URL is an honest stall, not a crash.
@@ -193,12 +217,13 @@ export const createScheduler = (deps: SchedulerDeps): Scheduler => {
   };
 
   return {
-    async pollSource(sourceId: string): Promise<PollOutcome> {
+    async pollSource(sourceId: string, opts?: { force?: boolean }): Promise<PollOutcome> {
       const nowMs = clock.now();
       const sources = await registry.listSources();
       const source = sources.find((s) => s.id === sourceId);
       if (source === undefined) return { sourceId, result: 'not-due' };
-      if (!isDue(source, nowMs)) return { sourceId, result: 'not-due' };
+      // A user-initiated "Fetch now" forces a poll past the cadence gate (the breaker still applies).
+      if (opts?.force !== true && !isDue(source, nowMs)) return { sourceId, result: 'not-due' };
       return pollOne(source, nowMs);
     },
     pollAllDue: pollDueSet,

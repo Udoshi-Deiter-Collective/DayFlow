@@ -111,6 +111,32 @@ describe('ingest ingestPayload (connectors → store, SIG-02)', () => {
     expect(rss.inserted).toBeGreaterThan(0);
   });
 
+  it('solar-lunar ingests LOCALLY from source config (no network body) and is day-idempotent (D-06/SIG-02)', async () => {
+    const db = makeDb();
+    // A null body — exactly what the scheduler hands a local source; the input is built from config.
+    const solarSource = makeSource({
+      id: 'src-solar',
+      connector: 'solar-lunar',
+      endpoint: '',
+      config: { local: true, latitude: 51.5074, longitude: -0.1278 },
+    });
+    const deps = { clock: fixedClock(1_765_800_000_000), rng: seededRng(7) };
+    const first = await ingestPayload(db, solarSource, null, deps);
+    // Local ephemeris produces sky.daylight / sky.daylightSeconds / sky.moonPhase with NO fetch.
+    expect(first.inserted).toBeGreaterThan(0);
+    expect(db.inserted[0]?.every((s) => s.provenance.connector === 'solar-lunar')).toBe(true);
+    const streams = new Set(db.inserted[0]?.map((s) => s.streamKey));
+    expect(streams.has('sky.daylight')).toBe(true);
+    expect(streams.has('sky.moonPhase')).toBe(true);
+    // Re-ingesting the SAME day (clock advanced within the day) inserts zero new rows: the connector's
+    // upstreamId hashes the UTC-midnight dateMs, which the host keeps stable across intraday re-polls.
+    const second = await ingestPayload(db, solarSource, null, {
+      clock: fixedClock(1_765_800_000_000 + 3 * 3_600_000),
+      rng: seededRng(7),
+    });
+    expect(second.inserted).toBe(0);
+  });
+
   it('geocodeCity parses a mocked Open-Meteo geocoding response into candidates (D-07)', async () => {
     const fetchFn = vi.fn(
       async () =>

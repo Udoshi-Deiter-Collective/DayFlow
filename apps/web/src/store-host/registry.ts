@@ -93,6 +93,9 @@ const toSourceRow = (row: Record<string, string | number | null>): SourceRow => 
     userSupplied,
     // Only present when stalled with a reason; exactOptionalPropertyTypes → omit when absent.
     ...(stalledReason !== undefined ? { stalledReason } : {}),
+    // The full config (lat/lon for a local source, etc.) so the ingest glue can build a local
+    // normalizer input without a network fetch (D-06 solar/lunar).
+    config,
   };
 };
 

@@ -134,8 +134,14 @@
 .inspector-addform__error {
   flex-basis: 100%;
   margin: 0;
-  color: var(--wh-status-critical);
+  /* ink-primary text (4.5:1 floor); the error is signalled by role="alert", the invalid input border
+     (status-critical, a graphic), and the leading mark — not by colouring the text a status hue. */
+  color: var(--wh-ink-primary);
   font-size: 12px;
+}
+
+.inspector-addform__error::before {
+  content: "⚠ ";
 }
 
 .inspector-source-list {
@@ -224,8 +230,9 @@
 }
 
 .inspector-btn--danger {
+  /* The status token tints the BORDER (a graphic — 3:1 floor), never the label text: status colours
+     do not clear the 4.5:1 text floor across all four themes, so the label stays ink-primary. */
   border-color: var(--wh-status-critical);
-  color: var(--wh-status-critical);
 }
 
 .inspector-btn:disabled {
@@ -243,6 +250,11 @@
   border-radius: 4px;
   font-weight: 600;
   margin: 8px 0;
+  /* The verdict TEXT is always ink-primary (clears the 4.5:1 WCAG 1.4.3 text floor on every theme).
+     MATCH/MISMATCH is conveyed by the word + the coloured dot (a graphic — 3:1 floor), never by the
+     text colour. This is the same discipline the sentinel status rows use (status token on the dot,
+     ink on the text) and is what makes the badge pass axe with zero serious/critical. */
+  color: var(--wh-ink-primary);
 }
 
 .inspector-verdict__dot {
@@ -252,16 +264,8 @@
   flex: 0 0 auto;
 }
 
-.inspector-verdict--good {
-  color: var(--wh-status-good);
-}
-
 .inspector-verdict--good .inspector-verdict__dot {
   background: var(--wh-status-good);
-}
-
-.inspector-verdict--critical {
-  color: var(--wh-status-critical);
 }
 
 .inspector-verdict--critical .inspector-verdict__dot {
