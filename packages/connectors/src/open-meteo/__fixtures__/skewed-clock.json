@@ -1,0 +1,15 @@
+{
+  "latitude": 40.71,
+  "longitude": -74.01,
+  "current_units": { "time": "iso8601", "temperature_2m": "°C", "weather_code": "wmo code" },
+  "current": {
+    "time": "2031-06-01T12:00",
+    "temperature_2m": 27.6,
+    "weather_code": 0
+  },
+  "hourly_units": { "time": "iso8601", "temperature_2m": "°C" },
+  "hourly": {
+    "time": ["2031-06-01T12:00", "2031-06-01T13:00"],
+    "temperature_2m": [27.6, 28.9]
+  }
+}

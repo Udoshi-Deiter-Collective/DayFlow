@@ -1,0 +1,25 @@
+{
+  "latitude": 40.71,
+  "longitude": -74.01,
+  "generationtime_ms": 0.21,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current_units": { "time": "iso8601", "temperature_2m": "°C", "weather_code": "wmo code" },
+  "current": {
+    "time": "2026-12-15T11:00",
+    "temperature_2m": 4.3,
+    "weather_code": 3
+  },
+  "hourly_units": { "time": "iso8601", "temperature_2m": "°C" },
+  "hourly": {
+    "time": [
+      "2026-12-15T10:00",
+      "2026-12-15T11:00",
+      "2026-12-15T12:00",
+      "2026-12-15T13:00",
+      "2026-12-15T14:00",
+      "2026-12-16T00:00"
+    ],
+    "temperature_2m": [3.9, 4.3, 4.8, 5.1, 5.0, 2.2]
+  }
+}

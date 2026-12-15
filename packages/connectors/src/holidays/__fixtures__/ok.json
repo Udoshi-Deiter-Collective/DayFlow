@@ -1,0 +1,35 @@
+[
+  {
+    "date": "2026-12-25",
+    "localName": "Christmas Day",
+    "name": "Christmas Day",
+    "countryCode": "US",
+    "fixed": true,
+    "global": true,
+    "counties": null,
+    "launchYear": null,
+    "types": ["Public"]
+  },
+  {
+    "date": "2027-01-01",
+    "localName": "New Year's Day",
+    "name": "New Year's Day",
+    "countryCode": "US",
+    "fixed": true,
+    "global": true,
+    "counties": null,
+    "launchYear": null,
+    "types": ["Public"]
+  },
+  {
+    "date": "2027-07-04",
+    "localName": "Independence Day",
+    "name": "Independence Day",
+    "countryCode": "US",
+    "fixed": true,
+    "global": true,
+    "counties": null,
+    "launchYear": 1776,
+    "types": ["Public"]
+  }
+]

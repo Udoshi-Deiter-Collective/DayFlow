@@ -6,6 +6,6 @@
     "rootDir": "src",
     "outDir": "../../.tsbuild/connectors-test"
   },
-  "include": ["src/**/*.test.ts"],
+  "include": ["src/**/*.test.ts", "src/**/*.test-util.ts"],
   "references": [{ "path": "./tsconfig.json" }, { "path": "../core/tsconfig.json" }]
 }

@@ -1,0 +1,4 @@
+{
+  "contentType": "application/atom+xml",
+  "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>USGS Earthquakes</title><entry><title>M 4.2 - Backfilled Event From 2024</title><link href=\"https://earthquake.usgs.gov/ev/abc\"/><id>urn:usgs:quake:abc</id><updated>2024-03-02T08:15:00Z</updated><published>2024-03-02T08:15:00Z</published></entry><entry><title>M 3.1 - Another Old Event</title><link href=\"https://earthquake.usgs.gov/ev/def\"/><id>urn:usgs:quake:def</id><updated>2024-03-01T22:40:00Z</updated></entry></feed>"
+}

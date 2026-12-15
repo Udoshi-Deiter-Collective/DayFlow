@@ -1,0 +1,8 @@
+{
+  "latitude": "not-a-number",
+  "current": "this should be an object",
+  "hourly": {
+    "time": "2026-12-15T10:00",
+    "temperature_2m": { "0": 3.9 }
+  }
+}

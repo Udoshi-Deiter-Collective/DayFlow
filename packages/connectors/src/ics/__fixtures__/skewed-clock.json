@@ -1,0 +1,4 @@
+{
+  "contentType": "text/calendar",
+  "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//WidgetHub Test//EN\r\nBEGIN:VEVENT\r\nUID:unbounded-daily@widgethub.test\r\nDTSTAMP:20261214T120000Z\r\nDTSTART:20261216T080000Z\r\nDTEND:20261216T083000Z\r\nSUMMARY:Hostile Unbounded Daily Recurrence\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR"
+}
