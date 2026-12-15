@@ -17,5 +17,11 @@ export default defineConfig({
     },
   },
   server: { port: 5173, strictPort: true },
-  preview: { port: 4173, strictPort: true },
+  // Bind preview to IPv4 127.0.0.1 explicitly. Vite's default `localhost` resolves to IPv6 ::1 only
+  // inside the pinned Playwright container (mcr.microsoft.com/playwright:v1.66.0-noble), while the
+  // playwright.config webServer health check and every surface baseURL use http://127.0.0.1:4173 —
+  // the mismatch makes the visual and a11y jobs time out waiting for a server that is up but on the
+  // wrong stack. Binding to 127.0.0.1 makes the host the config already targets the host the server
+  // actually serves.
+  preview: { host: '127.0.0.1', port: 4173, strictPort: true },
 });
