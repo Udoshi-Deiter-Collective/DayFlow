@@ -1,0 +1,28 @@
+# WidgetHub secret scan. PRD 17.2: "gitleaks in pre-commit and CI".
+#
+# We extend gitleaks' default ruleset rather than replacing it, so every rule the project maintains
+# upstream is in force. The allowlist below names ONLY paths that legitimately carry high-entropy
+# strings which are not secrets, and each entry states why. Narrow allowlisting is deliberate: the
+# value of this gate is in what it does NOT exempt — see the note on .env.example at the bottom.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Paths that legitimately contain high-entropy strings that are not secrets."
+paths = [
+  # Integrity hashes (sha512 subresource digests), not credentials.
+  "pnpm-lock\\.yaml",
+  # 40-character action commit SHAs, required by PRD 17.1 T-3 provenance pinning.
+  "\\.github/workflows/.*\\.ya?ml",
+  # Binary PNG visual-regression baselines — opaque pixel data triggers entropy heuristics.
+  "apps/web/e2e/__screenshots__/.*",
+  # Generated colour values (hex/OKLab) emitted from the token source.
+  "packages/tokens/generated/.*",
+]
+
+# DELIBERATELY NOT ALLOWLISTED: the example environment file.
+# That file must contain only placeholder values (empty assignments, "sandbox", localhost). gitleaks
+# scanning it is precisely the check that keeps that true — allowlisting it would let a real
+# credential be committed there unnoticed. If gitleaks ever flags it, the fix is to blank the value
+# in the file, never to add the path here.

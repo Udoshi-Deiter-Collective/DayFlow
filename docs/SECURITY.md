@@ -84,6 +84,31 @@ Full deployment guidance: [`SELF_HOSTING.md`](SELF_HOSTING.md).
 - **Session replay is disabled in error tracking.** Session replay over a board of financial and health data is unacceptable exposure regardless of masking configuration.
 - Third-party penetration test before public beta and annually thereafter
 
+## Build-time security gates
+
+Four gates run as the `security` job in `.github/workflows/ci.yml` (and, except the secret scan,
+locally via `pnpm check`). Each is a named failing gate — a finding fails the PR, it does not warn.
+
+| Gate | Command | Threshold | PRD threat |
+|---|---|---|---|
+| Secret scan | `gitleaks detect --config .gitleaks.toml --redact --exit-code 1` | Any committed secret fails | §17.2 secret hygiene |
+| No install scripts in runtime deps | `pnpm security:deps` (`scripts/check-no-postinstall.mjs`) | Any un-allowlisted `pre/install/postinstall/prepare` in the runtime closure, or a stale allowlist entry, fails | T-3 |
+| Production dependency audit | `pnpm audit --audit-level high --prod` | Zero high/critical in shipped deps | T-3 |
+| Workflow hygiene | `pnpm security:workflows` (`scripts/check-workflow-hygiene.mjs`) | A tag pin, a missing version comment, a missing timeout, `continue-on-error`, broad permissions, a bare `pnpm install`, or ci.yml↔ci-local drift all fail | self-protecting (guards the gates above) |
+
+**gitleaks is installed from a checksum-verified pinned release**, not via `gitleaks/gitleaks-action`.
+From v2 onward that action requires a `GITLEAKS_LICENSE` secret for organization-owned repositories,
+and `acumenus/widgethub` is org-owned. Using the CLI avoids that licence requirement and removes one
+third-party action from the trusted set. The CI job downloads `gitleaks_8.30.1_linux_x64.tar.gz` and
+`gitleaks_8.30.1_checksums.txt` from the `v8.30.1` release and verifies with
+`sha256sum --check` **before** running — fetching a binary unverified inside the supply-chain-hygiene
+job would be self-defeating. `--redact` is mandatory so a finding is never echoed into a readable log.
+
+The dev-dependency advisory (`pnpm audit --audit-level high` across all deps) is the single
+intentionally **non-blocking** step: it is posted to the job summary via an explicit shell `|| true`,
+never `continue-on-error`, so the workflow-hygiene gate's textual assertion stays clean and the
+exception is visible in the diff.
+
 ## Scope
 
 In scope: the clients, the relay, the sync service, the AI service, the SDK sandbox, published container images, and the marketplace pipeline. Out of scope: third-party provider APIs, user-misconfigured self-hosted deployments, and social engineering of Acumenus staff.
