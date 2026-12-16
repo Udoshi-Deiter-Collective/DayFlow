@@ -16,8 +16,8 @@ This milestone (GSD v1 = PRD **M0 + M1**, web alpha) builds the substrate, then 
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Foundation & Build Gates** - The monorepo enforces its own invariants before any feature code exists
-- [ ] **Phase 2: Signals, Store & Keyless Data** - Real provider data lands as immutable signals that everything derived rebuilds from
+- [x] **Phase 1: Foundation & Build Gates** - The monorepo enforces its own invariants before any feature code exists (completed 2026-12-15)
+- [x] **Phase 2: Signals, Store & Keyless Data** - Real provider data lands as immutable signals that everything derived rebuilds from (completed 2026-12-16)
 - [ ] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly
 - [ ] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines
 - [ ] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board
@@ -186,8 +186,8 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation & Build Gates | 0/6 | Not started | - |
-| 2. Signals, Store & Keyless Data | 0/5 | Not started | - |
+| 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
+| 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
 | 3. The Nine Forms | 0/5 | Not started | - |
 | 4. Salience Engine | 0/5 | Not started | - |
 | 5. Board UI & Control Surface | 0/5 | Not started | - |

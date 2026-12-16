@@ -34,12 +34,13 @@ Scope decided 2026-12-14: foundations + the salience engine on web. Exits when 1
 ### Validated
 
 - Foundation & build gates (FOUND-01..03) — Validated in Phase 1: boundaries (9 named dependency-cruiser rules + core purity), palette validator (11 rules × 4 surfaces, exemptions + ratchet), and the full 12-gate check suite wired as named, SHA-pinned, non-bypassable CI jobs with visual/a11y/perf as hard gates. Residual: branch protection awaits a GitHub remote (01-HUMAN-UAT.md); 6 advisory review warnings in 01-REVIEW.md (headline: culori in prod bundle).
+- Signals, store & keyless data (SIG-01..05, CONN-01..02) — Validated in Phase 2: append-only SQLite signal store (opfs-sahpool in browser, node:sqlite in tests) with idempotent ingest, byte-identical derived rebuild, forward-only migrations with backup/rollback, per-class retention + 35d→hourly rollup; five keyless connectors (Open-Meteo, RSS/Atom, ICS, nager.date holidays, solar/lunar) as pure normalizers with six-fixture matrices + self-certification; store-host transport (https-only, conditional requests, circuit breaker, 2 MB cap, no relay); signals inspector UI, human-UAT-approved. Post-review hardening: 12/12 Critical+Warning findings fixed (02-REVIEW-FIX.md); re-verification passed 5/5. Residual: 11 Info findings unfixed by design; SECURITY.md gate still pending (/gsd-secure-phase 2).
 
 ### Active
 
 High-level; the full normative register is PRD Appendix A, and `.planning/REQUIREMENTS.md` maps the M0+M1 subset to GSD REQ-IDs.
 
-- [ ] Signals are append-only, immutable, sole source of truth; all derived tables rebuildable byte-identically (WH-001)
+- [x] Signals are append-only, immutable, sole source of truth; all derived tables rebuildable byte-identically (WH-001) — Validated in Phase 2
 - [ ] Deterministic salience engine — 7 scored terms, damping, solver; identical layout across platforms for identical input (WH-002..016)
 - [ ] The nine-form grammar with comparator gate, degradation ladder, palette validator in CI (WH-020..032)
 - [ ] Why overlay: every placement explains itself from the real decomposition (WH-009, WH-042)
@@ -63,6 +64,7 @@ High-level; the full normative register is PRD Appendix A, and `.planning/REQUIR
 ## Context
 
 - Phase 1 complete (2026-12-15): pnpm/turbo monorepo, Lumen tokens + palette gate, boundary gate, sentinel app with visual/a11y/perf gates, 10-job CI. PRD + 16-doc suite + visual spec remain the normative source.
+- Phase 2 complete (2026-12-16): signal store + five keyless connectors + store-host transport + inspector, 336 tests, verification passed 5/5 after a 12-finding review-fix pass. Real provider data flows device-direct into the append-only store; Phase 3 (nine forms) renders from it.
 - Monorepo layout, stack choices, and 10 ADRs are already decided (PRD §13, `docs/adr/`). Planning should *consume* these, not re-derive them. Deviating from an ADR requires a new ADR.
 - House standards apply (user CLAUDE.md): TypeScript strict, no `any`, named exports, immutability, conventional commits.
 - Two instrumentation threads start at M1 regardless of phase order: the replay corpus (consented signal histories) and hero-precision telemetry. Both are calendar-gated, not effort-gated.
@@ -107,4 +109,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after Phase 1 completion*
+*Last updated: 2026-12-16 after Phase 2 completion*
