@@ -42,6 +42,7 @@ import {
   signalsByObservedWindow,
   signalsSinceIngested,
 } from '@widgethub/store';
+import { assertSourceSql } from './source-sql-guard.js';
 
 const DB_FILENAME = '/widgethub.db';
 const VFS_NAME = 'widgethub-opfs';
@@ -144,13 +145,6 @@ interface WorkerRequest {
     | 'source-query';
   readonly payload?: unknown;
 }
-
-/** Guard the raw-SQL registry path to the `source` table only — no arbitrary DDL/DML elsewhere. */
-const assertSourceSql = (sql: string): void => {
-  if (!/\bsource\b/i.test(sql)) {
-    throw new Error('registry SQL must target the source table');
-  }
-};
 
 const handle = async (req: WorkerRequest): Promise<unknown> => {
   const db = await getDb();
