@@ -1,0 +1,110 @@
+/**
+ * The serializable form-tree schema (D-04 / D-05, ADR-0003).
+ *
+ * A `FormTree` is a declarative, platform-agnostic description of a rendered form made of SVG
+ * primitives. The thin React renderer (Plan 03) walks it; this package never touches React or the
+ * DOM. The tree is pure DATA:
+ *   - every geometric attribute is a plain `number` (no units baked in — the renderer maps to px),
+ *   - every color is a TOKEN NAME string (e.g. `--wh-cat-1`, `--wh-ink-primary`, `--wh-status-good`),
+ *     NEVER a raw hex — the renderer resolves it to `var(--wh-*)` so a raw color cannot enter the
+ *     SVG via the tree (T-03-01),
+ *   - there are no function-valued fields, class instances, or Date objects, so a round-trip through
+ *     `JSON.parse(JSON.stringify(tree))` deep-equals the original.
+ */
+
+import type { FormId } from './form-ids.js';
+
+/** A `--wh-*` design-token name. The renderer resolves it to `var(--wh-*)`. Never a raw hex. */
+export type TokenColor = string;
+
+/** The role a text node plays, so the renderer can pick the ink token and type scale. */
+export type TextVariant = 'value' | 'label' | 'axis' | 'legend' | 'chip';
+
+/** A group of child nodes with an optional SVG transform (e.g. `translate(4 8)`). */
+export interface GroupNode {
+  readonly kind: 'group';
+  readonly children: readonly FormNode[];
+  readonly transform?: string;
+}
+
+/** A rounded-or-square rectangle mark (bar/column bodies, bands, cells). */
+export interface RectNode {
+  readonly kind: 'rect';
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly fill: TokenColor;
+  readonly radius?: number;
+  readonly opacity?: number;
+}
+
+/** A straight line (baselines, target ticks, axis rules, data lines). */
+export interface LineNode {
+  readonly kind: 'line';
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly stroke: TokenColor;
+  readonly strokeWidth: number;
+  /** Dash pattern is permitted ONLY on forecast DATA lines (never on gridlines). */
+  readonly dashed?: boolean;
+  readonly opacity?: number;
+}
+
+/** A path (sparklines, flow ribbons, area washes). The `d` attribute is a plain string of numbers. */
+export interface PathNode {
+  readonly kind: 'path';
+  readonly d: string;
+  readonly stroke?: TokenColor;
+  readonly strokeWidth?: number;
+  readonly fill?: TokenColor;
+  readonly dashed?: boolean;
+  readonly opacity?: number;
+}
+
+/** A circle (end-dots / markers). Separation is a surface ring applied by the renderer. */
+export interface CircleNode {
+  readonly kind: 'circle';
+  readonly cx: number;
+  readonly cy: number;
+  readonly r: number;
+  readonly fill: TokenColor;
+  readonly opacity?: number;
+}
+
+/** A text node. `content` is already-escaped-by-React plain text; identity rides on a mark beside it. */
+export interface TextNode {
+  readonly kind: 'text';
+  readonly content: string;
+  readonly x: number;
+  readonly y: number;
+  readonly variant: TextVariant;
+  readonly fill?: TokenColor;
+}
+
+/** An arc segment for the arc meter. Angles in degrees; the renderer builds the arc `d`. */
+export interface ArcNode {
+  readonly kind: 'arc';
+  readonly cx: number;
+  readonly cy: number;
+  readonly radius: number;
+  readonly startAngle: number;
+  readonly endAngle: number;
+  readonly thickness: number;
+  readonly stroke: TokenColor;
+  readonly opacity?: number;
+}
+
+/** The discriminated union of SVG-primitive node kinds the renderer walks. */
+export type FormNode = GroupNode | RectNode | LineNode | PathNode | CircleNode | TextNode | ArcNode;
+
+/** A complete, serializable render description for one form at one size. */
+export interface FormTree {
+  readonly formId: FormId;
+  readonly width: number;
+  readonly height: number;
+  readonly root: FormNode;
+  readonly ariaLabel: string;
+}
