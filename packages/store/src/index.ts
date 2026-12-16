@@ -32,6 +32,17 @@ export {
   rollupHighCadence,
   runRetention,
 } from './repo/retention.js';
+// repo/tuning — the v3 user-tuning read/write surface (TUNE-01): profile upsert/read, append-only
+// ledger, and expires_at-honoring muted topics. All parameterized statements (SQL-injection guard).
+export {
+  appendLedgerEntry,
+  type MutedTopic,
+  readActiveMutedTopics,
+  readLedger,
+  readTuningProfile,
+  upsertMutedTopic,
+  upsertTuningProfile,
+} from './repo/tuning.js';
 export { DERIVED_SQL, V1_SQL } from './schema/v1.js';
 export {
   rowToParams,
