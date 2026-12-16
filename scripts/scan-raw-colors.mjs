@@ -33,6 +33,20 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.turbo'
 const RAW_COLOR_EXEMPT_PREFIXES = ['packages/tokens/src/palette/', 'packages/tokens/src/themes/'];
 
 /**
+ * Paths excluded from the scan ENTIRELY (both Scan A raw-colors and Scan B var(--wh-*) references).
+ * Stored as repo-relative POSIX prefixes, honored by collectFiles/collectScanFiles.
+ *
+ * The alpha orbit demo (apps/web/public/alpha/**) is a SEPARATE surface governed by DESIGN.md's own
+ * flat dark palette (ink / oat / slate / grid / line / crimson-orange accent), NOT the Lumen --wh-*
+ * token system (user ruling 2026-12-16). It is intentionally excluded from the Lumen palette gate:
+ * its colors are the demo's own governed palette, documented in docs/alpha-demo-design.md, and must
+ * never be expressed as --wh-* tokens (that would be a bypass of the ruling). The nine forms and
+ * EVERY src surface (apps/web/src/**, packages/**) remain fully gated — this exclusion is narrow by
+ * design and must never be widened to cover a Lumen surface.
+ */
+const SCAN_EXCLUDED_PREFIXES = ['apps/web/public/alpha/'];
+
+/**
  * Test files are exempt from Scan A. A `*.test.ts(x)` file is a fixture, not a shipped rendering
  * surface - the palette validator's own negative fixtures necessarily carry raw hex inputs
  * (`#cccccc`, `#fcfcfb`, ...). The gate exists to keep raw colors out of code that renders, not out
@@ -249,6 +263,14 @@ const isRoleExempt = (relPosix) =>
   RAW_COLOR_EXEMPT_PREFIXES.some((pre) => relPosix.startsWith(pre));
 
 /**
+ * True if a repo-relative POSIX path sits under a surface excluded from BOTH scans entirely (the
+ * alpha demo — a separate DESIGN.md-governed surface, not Lumen). Narrow by design; see
+ * SCAN_EXCLUDED_PREFIXES and docs/alpha-demo-design.md.
+ */
+const isScanExcluded = (relPosix) =>
+  SCAN_EXCLUDED_PREFIXES.some((pre) => relPosix.startsWith(pre));
+
+/**
  * A line carrying a trailing `/* palette-allow: <reason> *\/` opts that line out of Scan A, provided
  * the reason is at least 10 characters. Returns true when the line is exempt.
  */
@@ -384,14 +406,16 @@ export const scanTokenReferences = (files, tokenNames) => {
   return hits;
 };
 
-/** Collect every scannable file under the configured roots. */
+/** Collect every scannable file under the configured roots, minus the scan-excluded surfaces. */
 export const collectScanFiles = () => {
   const files = [];
   for (const root of SCAN_ROOTS) {
     collectFiles(join(REPO_ROOT, root), files);
   }
-  files.sort();
-  return files;
+  // Drop files under a SCAN_EXCLUDED_PREFIXES surface (the alpha demo — see the constant's comment).
+  const scannable = files.filter((full) => !isScanExcluded(toPosix(relative(REPO_ROOT, full))));
+  scannable.sort();
+  return scannable;
 };
 
 /**
