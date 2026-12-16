@@ -92,6 +92,7 @@ export const bullet: FormBuilder<BulletInput> = (input, _tier, _theme, display) 
     y: 20,
     variant: 'value',
     fill: INK.primary,
+    anchor: 'end',
   };
   children.push(label, valueText);
 

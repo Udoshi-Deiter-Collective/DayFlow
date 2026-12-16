@@ -125,6 +125,7 @@ function renderNode(node: FormNode, key: number): JSX.Element {
           x={node.x}
           y={node.y}
           className={textClass(node.variant)}
+          textAnchor={node.anchor}
           fill={node.fill !== undefined ? colorVar(node.fill) : undefined}
         >
           {/* React auto-escapes children — the one safe sink for tree-supplied strings (T-03-09). */}

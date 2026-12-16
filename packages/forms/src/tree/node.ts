@@ -85,6 +85,12 @@ export interface TextNode {
   readonly variant: TextVariant;
   readonly fill?: TokenColor;
   /**
+   * Horizontal text alignment. SVG's default is 'start' (text drawn rightward from x). Right-edge
+   * values/actions MUST set 'end' so they are not clipped by the viewBox (CR-01). When absent the
+   * renderer emits no text-anchor and SVG's 'start' default applies.
+   */
+  readonly anchor?: 'start' | 'middle' | 'end';
+  /**
    * An explicit font-size override in px, used ONLY by the hero figure (the two-size scale is 48 or
    * 64 px, DESIGN_SYSTEM §Type). When absent the renderer derives size from `variant` + the type
    * scale. Keeping it on the node (not a transform string) makes the hero's ≥48 px scale first-class,

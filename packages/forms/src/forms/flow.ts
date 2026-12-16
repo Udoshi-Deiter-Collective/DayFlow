@@ -15,7 +15,7 @@ import { applyDisplayState } from './display.js';
 import { CAT, INK } from './tokens.js';
 import type { FlowInput } from './types.js';
 
-const BOX = { width: 280, height: 96 } as const;
+const BOX_WIDTH = 280;
 const BAR = { x: 12, y: 20, width: 256, height: 28 } as const;
 
 /** Max meaningful classes before the tail collapses into one "Other" bucket. */
@@ -84,13 +84,19 @@ export const flow: FormBuilder<FlowInput> = (input, _tier, _theme, display) => {
   };
   children.push(title);
 
+  // Derive height from the legend stack so no label falls outside the viewBox (CR-01). The last
+  // legend baseline sits at BAR.y + BAR.height + 16 + (segments.length - 1) * 10; leave 16px below
+  // it for the age/chip row the display-state treatment stacks from the bottom.
+  const legendBottom = BAR.y + BAR.height + 16 + (segments.length - 1) * 10;
+  const boxHeight = legendBottom + 16;
+
   const root: FormNode = { kind: 'group', children };
-  const treeRoot = applyDisplayState(root, display, { chipX: BAR.x, chipBaseY: BOX.height - 4 });
+  const treeRoot = applyDisplayState(root, display, { chipX: BAR.x, chipBaseY: boxHeight - 4 });
 
   return {
     formId: 'flow',
-    width: BOX.width,
-    height: BOX.height,
+    width: BOX_WIDTH,
+    height: boxHeight,
     root: treeRoot,
     ariaLabel: `${input.label}: ${segments.length} classes`,
   };

@@ -253,6 +253,46 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
     expect(nodesOfKind(a.root, 'rect').length).toBe(2); // one proportional block per event
   });
 
+  // CR-01: right-edge text must be end-anchored so it is not clipped by the viewBox, and the flow
+  // box height must grow with the legend stack so no legend row falls outside the box.
+  it('bullet end-anchors its value text so right-edge digits are not clipped (CR-01)', () => {
+    const tree = bullet(
+      { comparator, label: 'Steps', actual: 420, max: 500, bands: [{ upTo: 500, tone: 'good' }] },
+      'standard',
+      'lumen-light',
+      CURRENT,
+    );
+    const value = nodesOfKind(tree.root, 'text').find((t) => t.variant === 'value');
+    expect(value?.content).toBe('420');
+    expect(value?.anchor).toBe('end');
+  });
+
+  it('status list end-anchors its value and action text (CR-01)', () => {
+    const tree = statusList(
+      { rows: [{ status: 'critical', label: 'Rent due', value: '$1,200', action: 'Renew' }] },
+      'standard',
+      'lumen-light',
+      CURRENT,
+    );
+    const texts = nodesOfKind(tree.root, 'text');
+    const value = texts.find((t) => t.variant === 'value');
+    const action = texts.find((t) => t.variant === 'chip' && t.content === 'Renew');
+    expect(value?.anchor).toBe('end');
+    expect(action?.anchor).toBe('end');
+  });
+
+  it('flow height grows with segment count so the 5th legend row stays inside the box (CR-01)', () => {
+    const classes = Array.from({ length: 5 }, (_v, i) => ({
+      name: `C${i}`,
+      amount: 20,
+      slot: i,
+    }));
+    const tree = flow(flowInput(classes), 'hero', 'lumen-light', CURRENT);
+    // The 5th legend baseline sits at y = BAR.y + BAR.height + 16 + 4*10 = 20 + 28 + 16 + 40 = 104.
+    // The returned height must strictly exceed that so the row is inside the viewBox.
+    expect(tree.height).toBeGreaterThan(104);
+  });
+
   it('all Task-2 trees carry only --wh-* token colors, never raw hex', () => {
     const trees: FormTree[] = [
       flow(flowInput([{ name: 'A', amount: 1, slot: 0 }]), 'hero', 'lumen-light', CURRENT),

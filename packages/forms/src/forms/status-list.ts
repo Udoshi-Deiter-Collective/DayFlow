@@ -49,6 +49,7 @@ const statusRow = (row: StatusListInput['rows'][number], y: number): readonly Fo
       y: y + 4,
       variant: 'value',
       fill: INK.secondary,
+      anchor: 'end',
     });
   }
   if (row.action !== undefined) {
@@ -59,6 +60,7 @@ const statusRow = (row: StatusListInput['rows'][number], y: number): readonly Fo
       y: y + 4,
       variant: 'chip',
       fill: INK.secondary,
+      anchor: 'end',
     });
   }
   return nodes;
