@@ -45,7 +45,10 @@
       "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" }
     }
   },
-  "plugins": [{ "path": "./tools/grit/no-ambient-clock.grit", "includes": ["packages/core/**"] }],
+  "plugins": [
+    { "path": "./tools/grit/no-ambient-clock.grit", "includes": ["packages/core/**"] },
+    { "path": "./tools/grit/comparator-required.grit", "includes": ["packages/forms/**"] }
+  ],
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "overrides": [
     {

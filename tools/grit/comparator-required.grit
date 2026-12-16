@@ -1,0 +1,33 @@
+language js
+
+// FORM-02 / D-12 backstop. The type checker already makes `comparator` required on every
+// QuantitativeInput (omission fails `tsc`), but casts and `undefined` literals can smuggle a missing
+// comparator past it. This plugin, scoped to packages/forms/** in biome.json, catches those escape
+// hatches so the gate cannot be defeated from inside the forms package.
+or {
+  // `comparator: undefined` — an explicit undefined defeats the required field.
+  `comparator: $v` as $member where {
+    $v <: `undefined`,
+    register_diagnostic(
+      span = $member,
+      message = "comparator must be a real ComparatorSpec; `undefined` defeats FORM-02 (every quantitative form carries a comparator — DESIGN_SYSTEM.md form-selection rules).",
+      severity = "error"
+    )
+  },
+  // `… as any` — an any-cast erases the comparator requirement; construct the typed input instead.
+  `$expr as any` as $cast where {
+    register_diagnostic(
+      span = $cast,
+      message = "`as any` in packages/forms erases the FORM-02 comparator requirement. Construct the typed *Input (with its comparator) instead of casting.",
+      severity = "error"
+    )
+  },
+  // `… as unknown as …` — a double-cast is the same escape hatch through `unknown`.
+  `$expr as unknown as $t` as $cast where {
+    register_diagnostic(
+      span = $cast,
+      message = "`as unknown as` in packages/forms erases the FORM-02 comparator requirement. Construct the typed *Input (with its comparator) instead of casting.",
+      severity = "error"
+    )
+  }
+}
