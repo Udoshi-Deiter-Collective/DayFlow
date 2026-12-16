@@ -4,6 +4,26 @@
 // zero runtime deps; Phase 5's Tuning Drawer/Studio drives these and 04-04/04-05 consume them.
 
 export {
+  AFFINITY_HALF_LIFE_DAYS,
+  type InteractionEvent,
+  type InteractionKind,
+  isPositive,
+  updateAffinity,
+} from './affinity.js';
+export {
+  CALIBRATION_STEP,
+  type CalibrationInput,
+  type CalibrationProposal,
+  heroPrecisionOnReplay,
+  MAX_STEP_NUDGE,
+  MIN_DAYS,
+  MIN_HERO_VERDICTS,
+  MIN_PRECISION_GAIN,
+  proposeCalibration,
+  type ReplayMetrics,
+} from './calibrator.js';
+export { detectChronotype, type PresetSwitch } from './chronotype.js';
+export {
   type DecodeResult,
   decodeTuningCode,
   encodeTuningCode,
