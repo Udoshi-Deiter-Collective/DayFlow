@@ -88,7 +88,7 @@ Plans:
 - [x] 03-03-PLAN.md — /gallery route: thin React->SVG renderer, full-enumeration specimen sheet, keyboard flip-to-twin toggle, app-level four-theme switcher, additive live-preview section (wave 2)
 - [x] 03-04-PLAN.md — Structured visual-regression matrix + CVD capture filter + matrix-policy doc + axe gallery gate + keyboard flip reachability, container-generated baselines (wave 3)
 - [x] 03-05-PLAN.md — Alpha orbit demo restyle to DESIGN.md (four-color flat palette, Barlow/Source Sans), raw-color-gate reconciliation; scoped to apps/web/public/alpha/**, no REQ-IDs (wave 1, has checkpoint)
-- [ ] 03-06-PLAN.md — GAP: text-anchor cluster (CR-01) + compact float corruption (WR-01) + arc-meter track/fill collision (WR-04) in packages/forms (wave 1, FORM-01)
+- [x] 03-06-PLAN.md — GAP: text-anchor cluster (CR-01) + compact float corruption (WR-01) + arc-meter track/fill collision (WR-04) in packages/forms (wave 1, FORM-01)
 - [ ] 03-07-PLAN.md — GAP: wire gallery/LivePreview to the lossless tableTwin via TWIN_PROJECTORS + delete lossy twin-fallback.ts (WR-03) + thread real forecast confidence (WR-02) (wave 1, FORM-06)
 - [ ] 03-08-PLAN.md — GAP: regenerate the 229 visual baselines in the pinned container after 06+07, re-verify all SC-1 gates + human-verify corrected renders (wave 2, FORM-01/FORM-06, has checkpoint)
 

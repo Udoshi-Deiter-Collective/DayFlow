@@ -20,7 +20,7 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 
 ### FORM — Visual grammar
 
-- [ ] **FORM-01**: All nine forms render per the mark specs, in both themes, at every size tier; no widget can emit arbitrary markup (WH-020, WH-026)
+- [x] **FORM-01**: All nine forms render per the mark specs, in both themes, at every size tier; no widget can emit arbitrary markup (WH-020, WH-026)
 - [ ] **FORM-02**: Every quantitative widget declares a comparator; the linter and review reject omissions (WH-021)
 - [ ] **FORM-03**: Pie, donut, and dual-axis charts are not implementable — absent from the form union (WH-022)
 - [ ] **FORM-04**: Every form degrades down its declared ladder instead of rendering illegibly; terminal state is the stat tile at 2×1 (WH-027)
@@ -154,7 +154,7 @@ Phase structure: `.planning/ROADMAP.md`.
 | SIG-05 | Phase 2 — Signals, Store & Keyless Data | Pending |
 | CONN-01 | Phase 2 — Signals, Store & Keyless Data | Pending |
 | CONN-02 | Phase 2 — Signals, Store & Keyless Data | Pending |
-| FORM-01 | Phase 3 — The Nine Forms | Pending |
+| FORM-01 | Phase 3 — The Nine Forms | Complete |
 | FORM-02 | Phase 3 — The Nine Forms | Pending |
 | FORM-03 | Phase 3 — The Nine Forms | Pending |
 | FORM-04 | Phase 3 — The Nine Forms | Pending |

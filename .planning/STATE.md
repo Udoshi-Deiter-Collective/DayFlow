@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 3 context gathered
-last_updated: "2026-12-16T07:27:55.529Z"
-last_activity: 2026-12-16 -- Phase 03 execution started
+stopped_at: Completed 03-06-PLAN.md
+last_updated: "2026-12-16T11:53:15.488Z"
+last_activity: 2026-12-16
 progress:
   total_phases: 8
   completed_phases: 2
-  total_plans: 16
-  completed_plans: 11
-  percent: 69
+  total_plans: 19
+  completed_plans: 17
+  percent: 89
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 03 (the-nine-forms) — EXECUTING
-Plan: 1 of 5
-Status: Executing Phase 03
-Last activity: 2026-12-16 -- Phase 03 execution started
+Plan: 6 of 8 complete (next: 03-07)
+Status: Executing Phase 03 — gap-closure plans
+Last activity: 2026-12-16 -- Completed 03-06-PLAN.md (CR-01/WR-01/WR-04 render fixes)
 
-Progress: [██▌░░░░░░░] 25%
+Progress: [█████████░] 89%
 
 ## Performance Metrics
 
@@ -53,6 +53,7 @@ Progress: [██▌░░░░░░░] 25%
 - Trend: —
 
 *Updated after each plan completion*
+| Phase 03 P06 | 11 | 2 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -67,6 +68,8 @@ Recent decisions affecting current work:
 - [Roadmap]: Accessibility distributed across phases (A11Y-01→P3, 02→P5, 03→P6, 04→P8) rather than a terminal a11y phase — WCAG 2.2 AA is a from-the-start constraint
 - [Roadmap]: Instrumentation placed at Phase 6 of 8, not last, because the replay corpus is calendar-gated
 - [Tuning 2026-12-16]: Folded `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` into v1 (`TUNE-01..06` across Phases 4/5/6/8; Loop 2 AI tuner + OS triggers/synth deferred to M2/M3). Behavior & engine tuning only — all antigravity colors/fonts/glows/blurs discarded; `DESIGN.md` and Lumen ethos retained. Pre-seeded `.planning/phases/04-salience-engine/04-CONTEXT.md`.
+- [Phase 03]: [03-06] Fix arc-meter track/fill collision on the FILL (new seqFillForArc, floored at ramp index 1), not on seqStep — seqStep is shared with heat grid and bullet bands and stays untouched
+- [Phase 03]: [03-06] Right-edge SVG text (bullet value, status-list value/action) uses anchor:'end' at the box edge via a new TextNode.anchor field; flow box height derives from the legend-segment stack instead of a fixed 96 (CR-01)
 
 ### Pending Todos
 
@@ -84,6 +87,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-16T06:21:49.405Z
-Stopped at: Phase 3 context gathered
-Resume file: .planning/phases/03-the-nine-forms/03-CONTEXT.md
+Last session: 2026-12-16T11:53:07.957Z
+Stopped at: Completed 03-06-PLAN.md
+Resume file: None
