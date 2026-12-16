@@ -41,8 +41,12 @@
   font-size: 13px;
 }
 
+/* Link text uses the ink-secondary role, not a sequential-ramp mark color. The seq-blue ramp is
+   tuned for data marks and fails the AA text-contrast floor on the page surface (measured 4.46:1 on
+   carbon-dark). ink-secondary clears 4.5:1 on all four themes (7.1–10.9), matching the inspector's
+   proven, axe-clean nav-link pattern (inspector.css .inspector-nav a). T-03-13 / A11Y-01. */
 .gallery-nav a {
-  color: var(--wh-seq-blue-500);
+  color: var(--wh-ink-secondary);
 }
 
 .gallery-header {
@@ -138,15 +142,21 @@
   outline-offset: 2px;
 }
 
+/* The keyboard-shortcut hint carries real information, so it must clear the AA text floor. The
+   ink-muted role sits below 4.5:1 on both light surfaces (3.24:1 paper-light, 4.42:1 lumen-light at
+   normal weight) — ink-secondary clears it on all four themes (7.1+). T-03-13 / A11Y-01. */
 .gallery-card__shortcut {
-  color: var(--wh-ink-muted);
+  color: var(--wh-ink-secondary);
   font-size: 11px;
 }
 
 /* ---- placeholder specimen (same-wave builder not yet importable) ---- */
 
+/* ink-secondary (not ink-muted) so the pending-builder text clears the AA floor on the light
+   surfaces, matching the shortcut hint above. (All ten builders are wired post-merge, so this path
+   does not render today, but the role is correct if a form is ever unwired.) */
 .gallery-card--placeholder .gallery-card__stage {
-  color: var(--wh-ink-muted);
+  color: var(--wh-ink-secondary);
   font-style: italic;
   font-size: 12px;
   text-align: center;
