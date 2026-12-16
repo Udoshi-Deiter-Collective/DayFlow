@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens WidgetHub, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 03 — the-nine-forms
+**Current focus:** Phase 04 — salience-engine (Phase 03 deferred incomplete — see Blockers)
 
 ## Current Position
 
@@ -86,6 +86,7 @@ None yet.
 
 ### Blockers/Concerns
 
+- **Phase 3 DEFERRED INCOMPLETE ([SU] 2026-12-16):** 03-09 halted — hero fontSize fix `0f60210` inert (CSS cascade beats SVG presentation attribute); round-3 gap plan (`/gsd-plan-phase 3 --gaps`) still needed: inline-style fix + rendered-size regression test + re-run 03-09 container regen/gates/A11Y-01 checkpoint. **Must close before Phase 5** (Phase 5 depends on Phase 3). Full detail: 03-VERIFICATION.md Execution Addendum.
 - **Requirement count drift:** REQUIREMENTS.md now carries 68 v1 requirements (original 62 + `TUNE-01..06` added 2026-12-16). Roadmap maps all 68 with zero orphans.
 - **Calendar-gated, starts now regardless of phase order:** replay-corpus consent collection (Phase 2 is the earliest point histories can be captured; Phase 6 owns the runner) and the Gmail restricted-scope CASA assessment. Neither compresses with engineering effort.
 - **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
