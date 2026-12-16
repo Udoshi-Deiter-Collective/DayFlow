@@ -116,12 +116,15 @@ export const tick = (
   }
 
   // [gate] focus-lock: while attention is on the board, NOTHING moves. Discard this tick's committed
-  // tier changes, mark a reflow owed, and return the PRIOR layout rebuilt from the committed tiers.
+  // tier changes, mark a reflow owed, and return the genuinely PRIOR layout (state.lastLayout) so the
+  // board cannot reorder under the user's pointer (CR-02). On the very first (cold) locked tick there
+  // is no prior layout yet, so fall back to a committed-tier solve.
   if (inputs.focusLocked) {
-    const priorScored = withCommittedTiers(inputs.scored, state.tierByWidget);
+    const frozen =
+      state.lastLayout ?? solveLayout(withCommittedTiers(inputs.scored, state.tierByWidget));
     return {
       state: { ...state, pendingReflow: true },
-      layout: solveLayout(priorScored),
+      layout: frozen,
       decompositions: inputs.scored,
     };
   }
@@ -132,7 +135,7 @@ export const tick = (
   const layout: Layout = solveLayout(committedScored);
 
   return {
-    state: { ...working, pendingReflow: deferred },
+    state: { ...working, pendingReflow: deferred, lastLayout: layout },
     layout,
     decompositions: inputs.scored,
   };

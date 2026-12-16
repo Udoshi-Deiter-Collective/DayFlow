@@ -26,6 +26,9 @@ export interface EngineState {
   readonly moveTimestamps: readonly number[];
   readonly lastHeroChangeAt: number;
   readonly pendingReflow: boolean;
+  // lastLayout is the most recent UNLOCKED solved layout, returned verbatim under focus lock so the
+  // board never reorders under the user's pointer (ENG-04 / CR-02); null until the first unlocked tick.
+  readonly lastLayout: Layout | null;
 }
 
 /** The cold-start state: no tiers assigned, no dwell, empty move window, no reflow owed. */
@@ -35,6 +38,7 @@ export const EMPTY_ENGINE_STATE: EngineState = {
   moveTimestamps: [],
   lastHeroChangeAt: 0,
   pendingReflow: false,
+  lastLayout: null,
 };
 
 /**
