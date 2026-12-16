@@ -126,3 +126,36 @@ for (const { formId, kind } of KEYBOARD_SPECIMENS) {
     await expect(twinTable).toBeVisible();
   });
 }
+
+/**
+ * D-08 / FORM-06 — the status-list Action column must be reachable through the DOM table twin, NOT
+ * only inside the role="img" SVG. The KEYBOARD_SPECIMENS set above covers stat-tile (quantitative)
+ * and horizon-strip (event-based) but NOT status-list, so nothing proved at the browser level that
+ * the committed `table-twin.ts` Action column (['Status','Item','Value','Action'], r.action) is in
+ * the assistive-tech tree. The vitest `table-twin.test.ts` proves it at the DATA level; this closes
+ * the hole at the RENDERED/DOM level: flip to the twin, assert the Action <th> is visible AND at
+ * least one row carries the fixture's real action label ("Renew"/"Pay").
+ */
+test('status-list twin exposes the Action column through the DOM (D-08 / FORM-06)', async ({
+  page,
+}) => {
+  await openGallery(page, THEME_IDS[0]);
+
+  const card = page.getByTestId('specimen-status-list-standard-normal');
+  await expect(card).toBeVisible();
+
+  const toggle = page.getByTestId('flip-status-list-standard-normal');
+  await toggle.focus();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  const twin = card.locator('table.gallery-twin');
+  await expect(twin).toBeVisible();
+
+  // The Action column header is reachable through the DOM twin, not only the role="img" SVG chip.
+  await expect(twin.locator('th', { hasText: 'Action' })).toBeVisible();
+
+  // ...and at least one row's action cell carries text (the fixture's "Renew"/"Pay"), proving it is
+  // not an empty header — the action value is genuinely in the assistive-tech tree.
+  await expect(twin).toContainText(/Renew|Pay/);
+});

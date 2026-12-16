@@ -1,170 +1,226 @@
 /*
- * Gallery styling — the forms specimen sheet (D-01/D-03), the visual-regression + axe subject.
+ * Gallery styling — the Emberline + Lumen nine-forms specimen showcase.
  *
- * Colour discipline (CLAUDE.md, CONTEXT D-03): EVERY colour is a Lumen wh custom property emitted by
- * packages/tokens/generated/themes.css. No raw hex/rgb/hsl, no CSS named colour — scripts/
- * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all six surfaces,
- * and Scan B fails on any token reference whose name is not a real token. Only the token names
- * present in generated/themes.css (ink-primary, cat-1..8, status-*, surface-*, chrome-*, …) are
- * referenced below.
- *
- * Spatial values are the DESIGN.md literals: 4px base unit, 12px gutter, card radius via
- * the radius-card token. Motion: one easing curve cubic-bezier(0.2, 0, 0, 1), 150ms state tier,
- * never looping — the flip toggle is an instantaneous state swap, not an animation.
- *
- * tabular-nums lives ONLY on the table-twin numeric cells (vertical alignment matters there). The
- * SVG value faces use proportional figures (DESIGN.md: proportional figures on hero/stat-tile
- * values) — there is deliberately NO font-variant-numeric on .wh-form-svg or its text.
+ * Colour discipline: EVERY colour is a --wh-* custom property from generated/themes.css.
+ * Proportional figures stay on SVG value faces; tabular-nums applies only in table twins and
+ * status-list aligned numeric readouts.
  */
 
 .gallery {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px 16px 48px;
   color: var(--wh-ink-primary);
 }
 
-.gallery > h1 {
-  font-size: 28px;
-  font-weight: 600;
-  margin: 0 0 4px;
-}
+/* ── Compact filter bar ──────────────────────────────────────────────────── */
 
-.gallery__lede {
-  color: var(--wh-ink-secondary);
-  margin: 0 0 24px;
-  max-width: 68ch;
-}
-
-.gallery-nav {
-  margin: 0 0 16px;
-  font-size: 13px;
-}
-
-/* Link text uses the ink-secondary role, not a sequential-ramp mark color. The seq-blue ramp is
-   tuned for data marks and fails the AA text-contrast floor on the page surface (measured 4.46:1 on
-   carbon-dark). ink-secondary clears 4.5:1 on all six themes (7.1–10.9), matching the inspector's
-   proven, axe-clean nav-link pattern (inspector.css .inspector-nav a). T-03-13 / A11Y-01. */
-.gallery-nav a {
-  color: var(--wh-ink-secondary);
-}
-
-.gallery-header {
+.gallery-filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-  margin: 0 0 24px;
+  gap: 12px 20px;
+  align-items: center;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  background: var(--wh-surface-chart);
+  border: 1px solid var(--wh-ui-outline-variant);
+  border-radius: var(--wh-radius-card);
 }
 
-/* ---- per-form section ---- */
+.gallery-filters__group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.gallery-filters__legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.gallery-filters__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wh-ink-secondary);
+  margin-right: 4px;
+}
+
+.gallery-filter-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--wh-shape-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--wh-ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.gallery-filter-btn:hover {
+  background: var(--wh-ui-surface-container);
+  color: var(--wh-ink-primary);
+}
+
+.gallery-filter-btn.is-active {
+  background: var(--wh-ui-primary-container);
+  color: var(--wh-ui-on-primary-container);
+  border-color: var(--wh-ui-primary-strong);
+}
+
+/* ── Per-form sections ───────────────────────────────────────────────────── */
 
 .gallery-section {
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
-  border: 1px solid var(--wh-chrome-gridline);
-  padding: 16px;
-  margin: 0 0 16px;
+  border: 1px solid var(--wh-ui-outline-variant);
+  padding: 20px 24px;
+  margin: 0 0 20px;
 }
 
-.gallery-section > h2 {
+.gallery-section__head {
+  margin-bottom: 16px;
+}
+
+.gallery-section__head > h2 {
   font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
+  letter-spacing: -0.005em;
   margin: 0 0 4px;
 }
 
 .gallery-section__note {
   color: var(--wh-ink-secondary);
   font-size: 13px;
-  margin: 0 0 12px;
+  margin: 0;
 }
 
-/* ---- specimen grid (D-03: form x tier x data state) ---- */
+/* ── Specimen grid & cards ───────────────────────────────────────────────── */
 
 .gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
 }
 
 .gallery-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--wh-chrome-gridline);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--wh-ui-outline-variant);
   border-radius: var(--wh-radius-card);
   background: var(--wh-surface-page);
+  transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.gallery-card__caption {
-  color: var(--wh-ink-secondary);
+.gallery-card:hover {
+  border-color: var(--wh-ui-outline);
+}
+
+.gallery-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gallery-card__tier {
   font-size: 12px;
-  line-height: 1.3;
-}
-
-.gallery-card__caption strong {
-  color: var(--wh-ink-primary);
   font-weight: 600;
+  color: var(--wh-ink-secondary);
+  letter-spacing: 0.01em;
 }
 
-/*
- * Same footprint whether the face shows the SVG or the table twin (D-07): a fixed-height stage both
- * the FormRenderer <svg> and the TableTwinView render into, so flipping never reflows the grid.
- */
+/* Fixed minimum stage footprint so flipping chart ↔ table never jolts the grid. */
 .gallery-card__stage {
-  min-height: 120px;
+  min-height: 132px;
+  padding: 8px 4px;
+  border-radius: var(--wh-shape-md);
+  background: var(--wh-surface-chart);
+  border: 1px solid var(--wh-ui-outline-variant);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: auto;
 }
 
+.gallery-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
 .gallery-card__toggle {
-  align-self: flex-start;
   font: inherit;
   font-size: 12px;
-  padding: 4px 10px;
-  color: var(--wh-ink-primary);
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 12px;
+  color: var(--wh-ui-on-surface);
   background: var(--wh-surface-chart);
-  border: 1px solid var(--wh-chrome-gridline);
-  border-radius: var(--wh-radius-card);
+  border: 1px solid var(--wh-ui-outline-variant);
+  border-radius: var(--wh-shape-md);
   cursor: pointer;
-  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+  transition:
+    background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .gallery-card__toggle:hover {
-  background: var(--wh-surface-page);
+  background: var(--wh-ui-surface-container);
+  border-color: var(--wh-ui-outline);
+}
+
+.gallery-card__toggle[aria-pressed="true"] {
+  background: var(--wh-ui-primary-container);
+  color: var(--wh-ui-on-primary-container);
+  border-color: var(--wh-ui-primary-strong);
 }
 
 .gallery-card__toggle:focus-visible {
-  outline: 2px solid var(--wh-seq-blue-500);
-  outline-offset: 2px;
+  outline: var(--wh-layout-focus-width) solid var(--wh-ui-primary-strong);
+  outline-offset: var(--wh-layout-focus-offset);
 }
 
-/* The keyboard-shortcut hint carries real information, so it must clear the AA text floor. The
-   ink-muted role sits below 4.5:1 on both light surfaces (3.24:1 paper-light, 4.42:1 lumen-light at
-   normal weight) — ink-secondary clears it on all six themes (7.1+). T-03-13 / A11Y-01. */
 .gallery-card__shortcut {
   color: var(--wh-ink-secondary);
   font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-/* ---- placeholder specimen (same-wave builder not yet importable) ---- */
+.gallery-card__shortcut kbd {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: var(--wh-shape-sm);
+  border: 1px solid var(--wh-ui-outline-variant);
+  background: var(--wh-surface-chart);
+  color: var(--wh-ink-primary);
+}
 
-/* ink-secondary (not ink-muted) so the pending-builder text clears the AA floor on the light
-   surfaces, matching the shortcut hint above. (All ten builders are wired post-merge, so this path
-   does not render today, but the role is correct if a form is ever unwired.) */
 .gallery-card--placeholder .gallery-card__stage {
   color: var(--wh-ink-secondary);
   font-style: italic;
   font-size: 12px;
   text-align: center;
   border: 1px dashed var(--wh-chrome-gridline);
-  border-radius: var(--wh-radius-card);
 }
 
-/* ---- SVG form face (NO tabular-nums here — proportional figures by design) ---- */
+/* ── SVG form typography (honor explicit Hero font-size attribute!) ───────── */
 
 .wh-form-svg {
   display: block;
@@ -174,28 +230,54 @@
 
 .wh-form-text {
   fill: var(--wh-ink-primary);
+  font-family: "Source Sans 3", system-ui, sans-serif;
 }
 
 .wh-form-text--value {
-  font-size: 18px;
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
-.wh-form-text--label,
+/* Never clobber explicit SVG font-size overrides (Hero 48px / 64px scale). */
+.wh-form-text--value:not([font-size]) {
+  font-size: 20px;
+}
+
+.wh-form-svg[data-form-svg="status-list"] .wh-form-text--value:not([font-size]) {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-form-svg[data-form-svg="bullet"] .wh-form-text--value:not([font-size]),
+.wh-form-svg[data-form-svg="flow"] .wh-form-text--value:not([font-size]),
+.wh-form-svg[data-form-svg="sparkline"] .wh-form-text--value:not([font-size]),
+.wh-form-svg[data-form-svg="baseline-band"] .wh-form-text--value:not([font-size]) {
+  font-size: 15px;
+}
+
+.wh-form-text--label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--wh-ink-secondary);
+}
+
+.wh-form-text--legend {
+  font-size: 11.5px;
+  fill: var(--wh-ink-primary);
+}
+
 .wh-form-text--axis,
-.wh-form-text--legend,
 .wh-form-text--chip {
   font-size: 11px;
   fill: var(--wh-ink-secondary);
 }
 
-/* ---- table twin (FORM-06): the one place tabular-nums belongs ---- */
+/* ── Lossless table twin (tabular figures) ───────────────────────────────── */
 
 .gallery-twin {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
-  /* Numbers align vertically only in the twin — proportional figures stay on the SVG value face. */
   font-variant-numeric: tabular-nums;
 }
 
@@ -209,8 +291,8 @@
 .gallery-twin th,
 .gallery-twin td {
   text-align: left;
-  padding: 4px 8px;
-  border-block-end: 1px solid var(--wh-chrome-gridline);
+  padding: 5px 8px;
+  border-block-end: 1px solid var(--wh-ui-outline-variant);
   vertical-align: top;
 }
 
@@ -228,36 +310,44 @@
   font-style: italic;
 }
 
-/* ---- live preview (D-02): visibly additive, not matrix-load-bearing ---- */
+/* ── Live preview band ───────────────────────────────────────────────────── */
 
 .gallery-live {
-  border: 1px solid var(--wh-chrome-gridline);
+  border: 1px solid var(--wh-ui-outline-variant);
   border-radius: var(--wh-radius-card);
   background: var(--wh-surface-chart);
-  padding: 16px;
-  margin: 0 0 16px;
+  padding: 20px 24px;
+  margin: 0 0 20px;
+}
+
+.gallery-live > h2 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  margin: 0 0 6px;
 }
 
 .gallery-live__badge {
-  display: inline-block;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--wh-ink-secondary);
-  background: var(--wh-surface-page);
-  border: 1px solid var(--wh-chrome-gridline);
-  border-radius: var(--wh-radius-card);
-  padding: 2px 8px;
-  margin-block-start: 4px;
+  color: var(--wh-ui-on-tertiary-container);
+  background: var(--wh-ui-tertiary-container);
+  border-radius: var(--wh-shape-full);
+  padding: 2px 10px;
+  margin: 4px 0 12px;
 }
 
 .gallery-live__empty {
   color: var(--wh-ink-secondary);
-  font-style: italic;
-  margin: 12px 0 0;
+  margin: 8px 0 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gallery-card__toggle {
+  .gallery-card,
+  .gallery-card__toggle,
+  .gallery-filter-btn {
     transition: none;
   }
 }
