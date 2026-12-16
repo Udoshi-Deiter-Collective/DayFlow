@@ -1,10 +1,34 @@
 // Public surface of @widgethub/core. Exports are grouped by module and kept in the order Biome's
 // export sorter enforces (by module path), so this file stays lint-stable as modules are added.
 
+// __fixtures__/ — deterministic, seed-driven test support (60-widget board + churn-storm sequence)
+// shared by the Phase-4 engine plans. Exported from the surface so 04-06's node benchmark (outside
+// vitest) can import them. Seed-only entropy; byte-stable for a fixed seed.
+export {
+  BOARD_60_SEED,
+  BOARD_60_SIZE,
+  buildBoard60,
+  buildChurnStorm,
+  CHURN_STORM_SEED,
+} from './__fixtures__/index.js';
 // baseline/ — robust-statistics primitives and the per-(metric, cycle segment) baseline computation
 // (D-01 / ENG-02): median + MAD, robust-z, quantiles, and the provisional-<7 cold-start rule.
 export type { Baseline } from './baseline/index.js';
 export { computeBaselines, mad, median, quantile, robustZ } from './baseline/index.js';
+// engine/ — the pure tick-reducer contract (ENG-01): EngineState carry + injected now/Rng inputs +
+// solved-layout result. Type-only; the reducer implementation lands in Wave 2.
+export type { EngineState, TickInputs, TickResult } from './engine/index.js';
+export { EMPTY_ENGINE_STATE } from './engine/index.js';
+// layout/ — the Stage-5 layout contract: tier specs + responsive breakpoints + placement/Layout
+// shapes. Type-only; the solver lands in Wave 3. Salience order is the DOM/a11y order (C2).
+export type {
+  Breakpoint,
+  BreakpointLayout,
+  Layout,
+  PlacedWidget,
+  TierSpec,
+} from './layout/index.js';
+export { BREAKPOINTS, TIER_SPECS } from './layout/index.js';
 // metrics/ — signal → metric_sample derivation (windowing on observedAt, SIG-03) and the broad
 // default metric set spanning all five connector-emittable SignalValue kinds (D-02).
 export type { MetricDef, MetricSample } from './metrics/index.js';
@@ -13,6 +37,19 @@ export {
   deriveMetricSamples,
   HIGH_CADENCE_STREAM_KEYS,
 } from './metrics/index.js';
+// salience/ — the ENG-01 scoring contract: seven terms in fixed summation order (D,H,A,V,F,N,-Q),
+// the v1 weight profile (D-02), per-widget scoring inputs, size tiers, and override constants.
+// Type-only; the scorer lands in Wave 2.
+export type {
+  OverrideConstants,
+  SalienceProfile,
+  ScoreDecomposition,
+  ScoreTerm,
+  SizeTier,
+  WidgetScore,
+  WidgetScoringInput,
+} from './salience/index.js';
+export { OVERRIDES, SALIENCE_TERM_ORDER, V1_GLOBAL_WEIGHTS } from './salience/index.js';
 // signals/ — the Signal envelope contract (PRD §6.3), hand-rolled validation guards, and the
 // deterministic canonical-JSON + content-hash used for idempotency and byte-identical rebuild.
 export type {
