@@ -23,7 +23,7 @@
 
 import type { SizeTier, WidgetScore } from '../salience/types.js';
 import { scaleSpan } from './breakpoints.js';
-import { classifyTier, specForTier } from './tiers.js';
+import { specForTier } from './tiers.js';
 import type { Breakpoint, BreakpointLayout, Layout, PlacedWidget, TierSpec } from './types.js';
 import { BREAKPOINTS, TIER_SPECS } from './types.js';
 
@@ -125,8 +125,10 @@ const assignTiers = (scored: readonly WidgetScore[]): readonly SizeTier[] => {
       counts.set('hero', 1);
       return 'hero';
     }
-    // Classify by band but never land another widget in hero (cap 1, reserved for index 0).
-    let tier = classifyTier(w.score, TIER_SPECS);
+    // Seed from the committed/band tier the caller installed (withCommittedTiers), never re-classify
+    // from score — that is what reconnects Stage-4 damping to the layout (CR-01). Never land another
+    // widget in hero (cap 1, reserved for index 0).
+    let tier = w.tier;
     if (tier === 'hero') {
       tier = 'primary';
     }

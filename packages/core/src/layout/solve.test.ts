@@ -189,11 +189,7 @@ describe('solveLayout — CR-01 assignTiers honors the committed tier (ENG-03 re
     // score of 0.34 that classifyTier would place in 'standard' — one band below. Before the CR-01
     // fix the solver re-classified from score and returned 'standard', silently discarding Stage-4
     // damping. assignTiers must now SEED from w.tier, so 'dead' stays primary at every breakpoint.
-    const scored = [
-      ws('top', 0.9, 'hero'),
-      ws('dead', 0.34, 'primary'),
-      ws('low', 0.2, 'compact'),
-    ];
+    const scored = [ws('top', 0.9, 'hero'), ws('dead', 0.34, 'primary'), ws('low', 0.2, 'compact')];
     const layout = solveLayout(scored);
     for (const bp of layout.byBreakpoint) {
       expect(bp.placements.find((p) => p.widgetId === 'dead')?.tier).toBe('primary');
