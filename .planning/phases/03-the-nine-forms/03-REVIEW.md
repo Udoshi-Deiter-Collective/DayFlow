@@ -1,323 +1,253 @@
 ---
 phase: 03-the-nine-forms
-reviewed: 2026-12-16T08:38:50Z
+reviewed: 2026-12-16T12:32:40Z
 depth: standard
-files_reviewed: 57
+files_reviewed: 18
 files_reviewed_list:
-  - apps/web/e2e/gallery-a11y.spec.ts
-  - apps/web/e2e/gallery-visual.spec.ts
-  - apps/web/package.json
-  - apps/web/src/App.tsx
-  - apps/web/src/gallery/builders.ts
-  - apps/web/src/gallery/cvd-filter.test.ts
-  - apps/web/src/gallery/cvd-filter.ts
-  - apps/web/src/gallery/fixtures.ts
   - apps/web/src/gallery/FormCard.tsx
   - apps/web/src/gallery/FormRenderer.tsx
-  - apps/web/src/gallery/gallery.css
-  - apps/web/src/gallery/Gallery.tsx
   - apps/web/src/gallery/LivePreview.tsx
-  - apps/web/src/gallery/TableTwinView.tsx
-  - apps/web/src/gallery/twin-fallback.ts
-  - apps/web/src/sentinel/ThemeSwitcher.tsx
-  - apps/web/src/theme/ThemeProvider.tsx
-  - apps/web/src/theme/useTheme.ts
-  - apps/web/tsconfig.json
-  - biome.json
-  - docs/forms-matrix-policy.md
-  - packages/forms/package.json
-  - packages/forms/src/degrade/ladder.ts
-  - packages/forms/src/format/age.ts
+  - packages/forms/src/format/compact.test.ts
   - packages/forms/src/format/compact.ts
-  - packages/forms/src/format/value.ts
   - packages/forms/src/forms/arc-meter.test.ts
   - packages/forms/src/forms/arc-meter.ts
   - packages/forms/src/forms/baseline-band.test.ts
-  - packages/forms/src/forms/baseline-band.ts
-  - packages/forms/src/forms/builder.ts
   - packages/forms/src/forms/bullet.ts
-  - packages/forms/src/forms/display.ts
   - packages/forms/src/forms/flow.ts
   - packages/forms/src/forms/forms.test.ts
-  - packages/forms/src/forms/heat-grid.ts
-  - packages/forms/src/forms/hero.ts
-  - packages/forms/src/forms/horizon-strip.ts
-  - packages/forms/src/forms/sparkline.ts
   - packages/forms/src/forms/stat-tile.test.ts
-  - packages/forms/src/forms/stat-tile.ts
   - packages/forms/src/forms/status-list.ts
   - packages/forms/src/forms/tokens.ts
-  - packages/forms/src/forms/tree-walk.ts
-  - packages/forms/src/forms/types.ts
-  - packages/forms/src/index.ts
   - packages/forms/src/staleness/display-state.ts
-  - packages/forms/src/tree/form-ids.ts
   - packages/forms/src/tree/node.ts
   - packages/forms/src/twin/table-twin.test.ts
   - packages/forms/src/twin/table-twin.ts
-  - packages/forms/tsconfig.json
-  - packages/forms/tsconfig.test.json
-  - packages/forms/vitest.config.ts
-  - tools/grit/comparator-required.grit
-  - tools/grit/fixtures/comparator-required.fixture.ts
-  - tsconfig.json
 findings:
-  critical: 1
-  warning: 5
-  info: 6
-  total: 12
+  critical: 0
+  warning: 4
+  info: 5
+  total: 9
 status: issues_found
 ---
 
-# Phase 3: Code Review Report
+# Phase 3: Code Review Report (Gap-Closure Re-Review)
 
-**Reviewed:** 2026-12-16T08:38:50Z
+**Reviewed:** 2026-12-16T12:32:40Z
 **Depth:** standard
-**Files Reviewed:** 57
+**Files Reviewed:** 18
 **Status:** issues_found
 
 ## Summary
 
-Reviewed the nine-forms package (`packages/forms`), the gallery surface (`apps/web/src/gallery`,
-theme provider, e2e specs), the matrix policy doc, and the Biome/GritQL gate wiring. The alpha demo
-surface (`apps/web/public/alpha/**`) was excluded per scope.
+Re-reviewed the 18 files changed by the Phase-3 gap-closure plans (03-06 render fixes, 03-07 twin
+rewiring + real confidence, 03-08 baseline regen), as they exist on disk after the concurrent
+Emberline commit (`cd49fc5`). The five targeted prior findings — CR-01, WR-01, WR-02, WR-03,
+WR-04 — are all **genuinely fixed**, with regression tests pinning each fix (end-anchor assertions,
+fraction-safe `compact()` cases, the `value: 5` arc-meter collision case, the real-confidence twin
+test asserting "never 99%"). The twin-fallback module is deleted and `FormCard`/`LivePreview` now
+render the unit-tested package `tableTwin` through `TWIN_PROJECTORS` — the single-twin requirement
+(D-08) is structurally restored. The Emberline commit's touches to these files are cosmetic
+(DESIGN_SYSTEM → DESIGN.md comment references) plus the theme-matrix baseline expansion; no
+regression was introduced to the reviewed logic. No security issues: the renderer still has no
+raw-HTML sink, text flows only through React children, and the only computed attribute (`d`) is
+built from numeric fields.
 
-The architectural discipline is genuinely strong and verified, not just asserted: all ten builders
-are pure functions of `(input, tier, theme, display)` with no ambient clock or entropy anywhere in
-the package; every tree color is a `--wh-*` token NAME; the comparator requirement is structural
-(`QuantitativeInput`) with a GritQL backstop against `undefined`/`as any`/`as unknown as` escape
-hatches (and the meta-test `comparator-gate.test.ts` exists as the fixture doc claims); the visual
-spec implements exactly the 229-baseline matrix the policy doc sanctions; the CVD matrix is
-recovered from culori rather than hand-typed and is cross-checked against culori's own output; no
-`any`, no default exports, no raw-HTML sinks in the renderer.
+Four fresh warnings, all in the same render-fidelity/losslessness families as the prior findings:
+the hero figure's 48/64 px `fontSize` is silently dropped by the renderer (an explicit contract
+conflict between three files' doc comments); the now-rendered package twin drops the status-list
+`action` field, which is otherwise reachable only inside a `role="img"` SVG; the arc-meter's
+center-positioned value/label never got the CR-01 anchor treatment and render start-anchored from
+the box center; and prior WR-05 (bullet overflow tone) remains unfixed.
 
-However, inspecting the committed visual baselines against the builder geometry exposed a critical
-rendering defect the pixel gate has now *codified*: right-edge-positioned text is clipped by the SVG
-viewBox because the tree/renderer has no text-anchor support, so the bullet's value reads "42"
-instead of "420" and status-list actions read "Re"/"Pa" — and the flow form's fifth legend row falls
-entirely outside its fixed-height box. Additional warnings: `compact()` corrupts fractional inputs
-("12,.27") on the live-preview path, the package `tableTwin` fabricates a hardcoded 99% confidence,
-the gallery renders divergent fallback twins while the tested `TWIN_PROJECTORS` registry is dead
-code (and two fallback twins are not lossless), the arc-meter track/fill collide at low fill
-fractions, and the bullet's overflow tone defaults wrong for higher-is-better scales.
+## Prior Findings Resolution
 
-## Critical Issues
-
-### CR-01: Form faces clip data text — the wrong number is displayed, and the visual baselines have pinned the defect
-
-**File:** `packages/forms/src/forms/bullet.ts:88-95`, `packages/forms/src/forms/status-list.ts:44-63`, `packages/forms/src/forms/flow.ts:18,65-75`, `packages/forms/src/tree/node.ts:80-94`, `apps/web/src/gallery/FormRenderer.tsx:121-133`
-**Issue:** Three confirmed manifestations, verified against the committed baselines in
-`apps/web/e2e/__screenshots__/visual/`:
-
-1. **Bullet value misreads 10× low.** `bullet.ts` places the value text at
-   `x: BOX.width - 16` (224 of a 240-wide viewBox), clearly intending right alignment — but
-   `TextNode` has no anchor field and `FormRenderer` never sets `text-anchor`, so SVG's default
-   `start` anchor draws the 18px value rightward off the edge.
-   `gallery-bullet-standard-lumen-light.png` shows the fixture value **420 rendered as "42"** with
-   the trailing digit clipped. For a product whose core loop is "glance at a number," this is a
-   displayed-data corruption, not a cosmetic nit.
-2. **Status-list actions clipped to fragments.** `status-list.ts` places `value` at
-   `BOX_WIDTH - PAD - 60` and `action` at `BOX_WIDTH - PAD` (x=248 of a 260-wide box).
-   `gallery-status-list-standard-lumen-light.png` shows **"Renew" rendered as "Re" and "Pay" as
-   "Pa"**.
-3. **Flow drops its fifth legend row entirely.** `flow.ts` has a fixed `BOX.height` of 96 but
-   stacks legend labels at `y = 64 + i*10`; the fifth label lands at y=104, outside the viewBox.
-   `gallery-flow-hero-lumen-light.png` shows only Rent/Groceries/Transport/Dining — **"Other 160"
-   is invisible**, violating the mandatory-direct-labels rule the file's own comment cites. With
-   the 7+Other maximum, four of eight labels would be lost.
-
-Because `--update-snapshots` captured these as the baselines, the FORM-01 "every form renders per
-spec" gate now actively *protects* the defect: a fix will fail CI until baselines are regenerated,
-and nothing will flag the clipping if it is never fixed.
-
-**Fix:** Add an optional `anchor?: 'start' | 'middle' | 'end'` to `TextNode`, honor it in the
-renderer, and use it for right-edge values/actions:
-
-```ts
-// tree/node.ts (TextNode)
-readonly anchor?: 'start' | 'middle' | 'end';
-
-// FormRenderer.tsx (text case)
-<text ... textAnchor={node.anchor}>{node.content}</text>
-
-// bullet.ts
-const valueText: TextNode = { ..., x: BOX.width - 16, anchor: 'end', ... };
-```
-
-For flow, derive the box height from the segment count
-(`height = BAR.y + BAR.height + 16 + segments.length * 10 + chipRoom`) instead of the fixed 96.
-Then regenerate the affected baselines inside the pinned Playwright container and re-verify the
-229 count against the policy doc.
+| Prior ID | Finding | Status | Evidence |
+|----------|---------|--------|----------|
+| CR-01 | Right-edge text clipped / flow legend outside viewBox | **RESOLVED** | `TextNode.anchor` added (`node.ts:92`); renderer emits `textAnchor` (`FormRenderer.tsx:128`); `anchor: 'end'` on bullet value (`bullet.ts:95`) and status-list value/action (`status-list.ts:52,63`); flow height derived from segment count (`flow.ts:90-91`); regression tests in `forms.test.ts:259-295`; baselines regenerated in pinned container (`f01355e`, re-expanded by `cd49fc5`). Caveat: the anchor sweep missed the arc-meter's centered text — see WR-03 below. |
+| WR-01 | `compact()` corrupts fractional values ("12,.27") | **RESOLVED** | `groupThousands` splits integer/fraction before grouping (`compact.ts:32-45`); tests for `12.27`, `1284.5`, `-12.27`, `0.5` (`compact.test.ts:45-50`). |
+| WR-02 | `tableTwin` fabricates hardcoded 99% confidence | **RESOLVED** | `DisplayState.confidence` carried (`display-state.ts:24,50`); twin renders `formatConfidence(display.confidence)` (`table-twin.ts:115-116`); test asserts the real 0.6 value and "never 99%" (`table-twin.test.ts:200-217`). |
+| WR-03 | `TWIN_PROJECTORS` dead code; divergent non-lossless fallback twins | **RESOLVED** | `FormCard.resolveTwin` dispatches through `TWIN_PROJECTORS` (`FormCard.tsx:38-59`); `LivePreview` uses `TWIN_PROJECTORS.arcMeter` (`LivePreview.tsx:88`); `twin-fallback.ts` deleted (`5930d93`). The rendered twin is now the unit-tested one. Caveat: the package twin has its own losslessness gap for status-list actions — see WR-02 below. |
+| WR-04 | Arc-meter track/fill token collision at low fractions | **RESOLVED** | `seqFillForArc` floors the fill at ramp index 1 (`tokens.ts:117-122`); arc-meter uses it (`arc-meter.ts:34`); collision test at value 5/100 (`arc-meter.test.ts:62-68`). |
+| WR-05 | Bullet overflow tone defaults to 'serious' | **OPEN** | `bullet.ts:52` still reads `?? 'serious'`. Re-raised below as WR-04. |
+| IN-01 | `TokenColor = string`; index casts; no-op `as StatusTone` | **OPEN** | `node.ts:18` still bare `string`; `flow.ts:29` `CAT[index] as string`; `status-list.ts:23` no-op cast. Re-raised below as IN-01. |
+| IN-02 | Stale+error duplicate chips; face/twin wording divergence | **OPEN** | `display.ts:63-71` still emits both chips; `table-twin.ts:76-86` still gives error precedence. Re-raised below as IN-02 with a new flow-specific consequence. |
+| IN-03 | Fallback twin delta formatting divergence | **RESOLVED** | Moot — `twin-fallback.ts` deleted with the WR-03 fix. |
+| IN-04 | `formatValue` double ellipsis on pre-truncated text | **OPEN** | `value.ts:57` unchanged (file not in this review's scope; carry forward). |
+| IN-05 | `culori` phantom dependency of apps/web | **OPEN** | `cvd-filter.ts:32-33` still imports `culori`; `apps/web/package.json` still does not declare it (file not in this review's scope; carry forward). |
+| IN-06 | Comment/code mismatches (horizon-strip slot, bullet tick) | **OPEN** | `horizon-strip.ts:7,43` still index-colored under a "by slot" comment; `bullet.ts:65-75` tick still `INK.primary` under a "chrome hairline" comment. Bullet half re-raised below as IN-05. |
 
 ## Warnings
 
-### WR-01: `compact()` corrupts fractional values — the live arc-meter renders "12,.27"
+### WR-01: Hero figure renders at 18 px — the renderer silently drops `TextNode.fontSize`
 
-**File:** `packages/forms/src/format/compact.ts:32-40`, `apps/web/src/gallery/LivePreview.tsx:34-42,66-73`
-**Issue:** `groupThousands` assumes an integer: it slices `String(intValue)` into 3-char groups from
-the right, so a decimal point is grouped as if it were a digit. Empirically confirmed with the exact
-source logic: `compact(12.27)` → `"12,.27"`, `compact(1284.5)` → `"128,4.5"`. This is live-reachable
-today: `LivePreview.daylightHours()` rounds to 2 decimal places (e.g. `12.27`) and feeds
-`ArcMeterInput.value`, which `arcMeter` passes straight to `compact()` — the live arc-meter face,
-its `ariaLabel`, and the fallback twin all render the corrupted string. Nothing in the deterministic
-fixture matrix catches it because every fixture value is an integer.
-**Fix:** Split the integer and fraction before grouping:
+**File:** `apps/web/src/gallery/FormRenderer.tsx:121-134`, `packages/forms/src/tree/node.ts:93-99`, `packages/forms/src/forms/hero.ts:47-57`
+**Issue:** Three files make mutually contradictory claims, and the renderer's side wins at runtime:
+- `node.ts:93-99` documents `fontSize` as "used ONLY by the hero figure … Keeping it on the node …
+  makes the hero's ≥48 px scale first-class, serializable, testable data."
+- `hero.ts:48-49` sets `fontSize: figureSize` (48/64) and says "the renderer honors fontSize
+  directly rather than deriving it from the type scale."
+- `FormRenderer.tsx:52-54` says "the renderer never sets a font size inline" — and the `text` case
+  emits `x`, `y`, `className`, `textAnchor`, `fill` but **no `fontSize`**.
 
-```ts
-const groupThousands = (value: number): string => {
-  const [int, frac] = String(value).split('.');
-  const digits = int ?? '0';
-  const parts: string[] = [];
-  for (let i = digits.length; i > 0; i -= 3) {
-    parts.unshift(digits.slice(Math.max(0, i - 3), i));
-  }
-  return frac !== undefined ? `${parts.join(',')}.${frac}` : parts.join(',');
-};
+The result: the hero figure renders at `.wh-form-text--value`'s CSS size (**18 px**, gallery.css),
+not the DESIGN.md §Type 48/64 px scale, and the hero tier (64) is indistinguishable from the other
+tiers (48). The `forms.test.ts:53-62` invariant ("hero renders a figure ≥ 48 px at every tier")
+passes only at the tree level, giving false confidence — the rendered SVG never honors it. The
+hero's own geometry (`y: 28 + figureSize`, comparator at `y: 28 + figureSize + 24`) assumes the
+tall figure, so the render also carries a large empty gap where the figure's ascent should be. The
+03-08 regenerated baselines have pinned the 18 px hero, so — exactly as with the original CR-01 —
+the visual gate now protects the defect. (This is pre-existing, not an Emberline regression:
+`git log` shows the renderer never emitted fontSize; but the CR-01 fix added the per-node attribute
+plumbing pattern this needs, and the baseline regen was the moment to catch it.)
+**Fix:** Emit the override in the renderer's text case, mirroring the `anchor` treatment:
+
+```tsx
+<text
+  ...
+  textAnchor={node.anchor}
+  fontSize={node.fontSize}
+  fill={node.fill !== undefined ? colorVar(node.fill) : undefined}
+>
 ```
 
-Add unit tests for `compact(12.27)`, `compact(1284.5)`, and a negative fractional value.
+Update the `FormRenderer.tsx:52-54` comment ("never sets a font size inline **except the hero
+figure's explicit node override**"), add a render-level assertion (or an e2e check) that the hero
+figure's rendered font-size is ≥ 48, and regenerate the hero baselines in the pinned container.
 
-### WR-02: `tableTwin` fabricates a hardcoded 99% confidence for every forecast
+### WR-02: Status-list table twin drops the `action` field — reachable only inside a `role="img"` SVG (D-08)
 
-**File:** `packages/forms/src/twin/table-twin.ts:115`
-**Issue:** `if (display.forecast) rows.push(['Confidence', `${formatConfidence(0.99)} (forecast)']);`
-— the literal `0.99` is invented. `DisplayState` carries only the boolean `forecast`, not the actual
-confidence, so every forecast twin reports "99%" regardless of the real value (the gallery's
-forecast fixture uses confidence 0.6, which should read 60%). The twin is the a11y path of record;
-printing a fabricated precision number is worse than printing none.
-**Fix:** Either carry `confidence: number` on `DisplayState` (set in `computeDisplayState`, where
-the real value is available) and render `formatConfidence(display.confidence)`, or drop the row and
-rely on the existing `stateInWords` "forecast" note. Do not ship a constant.
-
-### WR-03: `TWIN_PROJECTORS` is dead code — the gallery renders divergent fallback twins, two of which are not lossless
-
-**File:** `apps/web/src/gallery/builders.ts:135-149`, `apps/web/src/gallery/FormCard.tsx:46-58`, `apps/web/src/gallery/twin-fallback.ts:141-155,171-193`
-**Issue:** `builders.ts` wires `TWIN_PROJECTORS` to the package's tested `tableTwin`, but a
-repo-wide search confirms nothing consumes it — `FormCard.resolveTwin` and `LivePreview` import the
-`twin-fallback.ts` projectors directly. So the twin implementation that is unit-tested for
-losslessness (`table-twin.test.ts`) is not the one users and the e2e a11y proof actually see, and
-the two implementations have already diverged:
-- `heatGridTwin` (fallback) is self-described "lossless-but-summarised" — peak-per-row only — while
-  the package twin lists every cell. D-08 ("no value reachable only through a chart") is a hard
-  requirement, and the rendered path violates it for heat-grid.
-- `horizonStripTwin` (fallback) drops `endsAt` entirely: event duration is encoded in the SVG as
-  block width but is unreachable in the rendered twin. It also prints a negative "Starts in"
-  (e.g. "-30 min") for in-progress events.
-- Captions/content differ ("What needs me" vs "Needs attention"; flow share % present only in the
-  package twin), so a later switch-over will churn baselines and a11y snapshots.
-**Fix:** Point `FormCard.resolveTwin` at `TWIN_PROJECTORS` (keeping the fallback only as the
-explicit `undefined`-entry floor the registry was designed for), or delete `TWIN_PROJECTORS` and
-make the fallbacks lossless (full cell list for heat-grid; start/end/duration for horizon-strip).
-One twin implementation must be both the tested one and the rendered one.
-
-### WR-04: Arc-meter track and fill collide at low fill fractions — the named invariant breaks exactly at extreme values
-
-**File:** `packages/forms/src/forms/tokens.ts:104-108`, `packages/forms/src/forms/arc-meter.ts:31-57`
-**Issue:** `seqTrackFor` computes `Math.max(0, fillIndex - 2)`. When `seqStep(fraction)` resolves to
-index 0 (`fraction < ~0.083`, e.g. battery at 5/100), the track is `--wh-seq-blue-100` and the fill
-is also `--wh-seq-blue-100` — identical tokens, so the filled portion is indistinguishable from the
-track and the meter reads as empty-with-no-fill. This violates the product's named invariant ("the
-track is a LIGHTER step of the same ramp" — it is the *same* step here), precisely at the low
-extreme where the reading matters most. The invariant test only exercises value 60, so it never
-sees the collision.
-**Fix:** Floor the *fill*, not just the track: e.g. `seqStep` for the arc fill should never return
-index 0 when a track exists (`const fillIndex = Math.max(1, …)` for the arc-meter path), or
-`seqTrackFor` should guarantee separation by construction and the builder should bump the fill one
-step when `fill === track`. Extend `arc-meter.test.ts` with a `value: 5` case asserting
-`track !== fill`.
-
-### WR-05: Bullet overflow tone defaults to 'serious' — wrong for higher-is-better scales, including the project's own fixture
-
-**File:** `packages/forms/src/forms/bullet.ts:51-52`
-**Issue:** `input.bands.find((b) => input.actual <= b.upTo)?.tone ?? 'serious'` assumes exceeding
-every band is bad. Band order is caller-defined; for the gallery's own "Monthly savings" fixture
-(serious ≤300, warning ≤500, good ≤600), an actual of 700 — *better than the best band* — would
-paint the bar `--wh-status-serious` (red). The default encodes a lower-is-better assumption the
-type contract doesn't express.
-**Fix:** Fall back to the tone of the *last* band (the band containing `max`) rather than a
-hardcoded `'serious'`:
+**File:** `packages/forms/src/twin/table-twin.ts:213-225`, `packages/forms/src/forms/status-list.ts:55-65`
+**Issue:** `StatusListInput.rows[].action?: string` (types.ts:116) is rendered on the SVG face as an
+end-anchored chip ("Renew"/"Pay", `status-list.ts:55-65`) — but the twin maps each row to only
+`[r.status, r.label, r.value ?? '']`. Because `FormRenderer` gives the `<svg>` `role="img"` +
+`aria-label`, its internal `<text>` nodes are not exposed to assistive technology — so the action is
+now a value "reachable only through a chart," which D-08/FORM-06 names as a hard requirement
+violation. This matters more after the 03-07 rewiring: the package twin is now the one rendered
+twin, so its gap is the product's gap. Neither `table-twin.test.ts` nor `forms.test.ts` exercises a
+row with `action` through the twin (the face-side test at `forms.test.ts:271-283` does, which is how
+the asymmetry slipped through).
+**Fix:** Add the action column:
 
 ```ts
-const actualTone =
+case 'status-list': {
+  const rows = input.rows.map((r): readonly string[] => [
+    r.status, r.label, r.value ?? '', r.action ?? '',
+  ]);
+  return {
+    caption: 'Needs attention',
+    columns: ['Status', 'Item', 'Value', 'Action'],
+    rows,
+    stateNote: stateInWords(display),
+  };
+}
+```
+
+Extend the status-list twin test with a row carrying `action: 'Renew'` and assert the blob contains
+it.
+
+### WR-03: Arc-meter value and label are start-anchored from the box center — the CR-01 anchor sweep missed them
+
+**File:** `packages/forms/src/forms/arc-meter.ts:61-76`
+**Issue:** The value text sits at `x: CENTER.cx` (80) and the label at the same x in a 160-wide
+viewBox, with no `anchor` — so SVG's `start` default draws both rightward **from the center**. The
+value ("72", or the live path's "12.27") renders visibly off-center under the arc, and a label of
+moderate length reaches the right edge: the gallery fixture label "Battery health" (~14 chars at the
+11 px label size) spans ≈80 px from x=80, touching/overrunning the 160 px viewBox edge, and the live
+preview's "Daylight today" does the same. This is the same defect family as CR-01 (positioning
+clearly intends centered text; the anchor is missing), and the 03-08 baselines have pinned the
+off-center render. The 03-06 fix added `anchor` support and applied it to bullet and status-list
+only.
+**Fix:** Add `anchor: 'middle'` to both center-positioned text nodes:
+
+```ts
+const value: TextNode = { ..., x: CENTER.cx, y: CENTER.cy, anchor: 'middle', ... };
+const label: TextNode = { ..., x: CENTER.cx, y: CENTER.cy + 18, anchor: 'middle', ... };
+```
+
+Add an arc-meter test asserting `anchor === 'middle'` on both nodes, and regenerate the arc-meter
+baselines.
+
+### WR-04: Bullet overflow tone still defaults to 'serious' — wrong for higher-is-better scales (carried from prior WR-05)
+
+**File:** `packages/forms/src/forms/bullet.ts:51-52`
+**Issue:** Unchanged from the prior review: `input.bands.find((b) => input.actual <= b.upTo)?.tone
+?? 'serious'` paints an actual that exceeds every band — e.g. savings better than the best band —
+with `--wh-status-serious` (red). The default encodes a lower-is-better assumption the
+`BulletInput` contract doesn't express, and this was explicitly out of the 03-06/03-07 fix scope, so
+it remains live.
+**Fix:** Fall back to the last band's tone:
+
+```ts
+const actualTone: 'good' | 'warning' | 'serious' =
   input.bands.find((b) => input.actual <= b.upTo)?.tone ??
   input.bands[input.bands.length - 1]?.tone ??
   'serious';
 ```
 
-Add a test with actual > max on a good-at-top band scale.
+Add a test with `actual > max` on a good-at-top band scale.
 
 ## Info
 
-### IN-01: `TokenColor = string` — the token-name rule is not structurally enforced, and index casts mask `noUncheckedIndexedAccess`
+### IN-01: `TokenColor = string` and index casts persist (carried from prior IN-01)
 
-**File:** `packages/forms/src/tree/node.ts:18`, `packages/forms/src/forms/flow.ts:29`, `packages/forms/src/forms/horizon-strip.ts:44`, `packages/forms/src/forms/status-list.ts:23`
-**Issue:** `TokenColor` is a bare `string`, so a raw hex typechecks fine and only runtime tests
-catch it. A template-literal type makes the project rule compile-time:
-`` export type TokenColor = `--wh-${string}`; ``. Relatedly, `CAT[index] as string` /
-`CAT[i % CAT.length] as string` casts discard the `undefined` that `noUncheckedIndexedAccess`
-surfaces instead of narrowing (the indices are provably in range, but `as TokenColor` after the
-template-literal change — or a small `at()`-with-fallback helper — keeps the guard honest). The
-`row.status as StatusTone` cast in status-list is a no-op (the types are already identical) and can
-be deleted.
-**Fix:** Adopt the template-literal `TokenColor`; remove the no-op cast.
+**File:** `packages/forms/src/tree/node.ts:18`, `packages/forms/src/forms/flow.ts:29`, `packages/forms/src/forms/status-list.ts:23`
+**Issue:** `TokenColor` is still a bare `string`, so a raw hex typechecks and only runtime tests
+catch it; `CAT[index] as string` (flow) discards the `noUncheckedIndexedAccess` guard instead of
+narrowing; `row.status as StatusTone` (status-list) is a no-op cast — `StatusListInput`'s status
+union is already exactly `StatusTone`.
+**Fix:** `export type TokenColor = `--wh-${string}`;` plus removal of the no-op cast; use a small
+in-range helper for the clamped `CAT` indexing.
 
-### IN-02: Stale + error produces duplicate age chips, and the SVG chip stack disagrees with the twin's wording
+### IN-02: Multi-chip display states overlap the flow legend — the derived height reserves room for exactly one chip
 
-**File:** `packages/forms/src/forms/display.ts:63-71`, `packages/forms/src/twin/table-twin.ts:76-86`
-**Issue:** When a source error coexists with staleness (the gallery's `error` fixture: observed 2
-days ago, 1h cadence → both true), `applyDisplayState` renders *both* "as of 2 days ago" and
-"last updated 2 days ago" chips. `stateInWords` in the twin gives error precedence (`else if`), so
-the rendered face and its twin describe the same state differently.
-**Fix:** Mirror the twin's precedence in `applyDisplayState`: emit the "last updated …" chip when
-`display.error`, else the "as of …" chip when stale.
+**File:** `packages/forms/src/forms/flow.ts:88-94`, `packages/forms/src/forms/display.ts:63-81`
+**Issue:** The CR-01 fix derives `boxHeight = legendBottom + 16`, which the comment says leaves
+"16px below it for the age/chip row" — singular. `applyDisplayState` stacks chips upward by 12 px
+per active state, so any TWO-state display (stale + error — which the gallery's `error` fixture
+produces, per the still-open prior IN-02 — or forecast + provisional) puts the second chip at
+`boxHeight - 16` = exactly the last legend row's baseline. The duplicate stale+error chips from
+prior IN-02 and this overlap compound each other.
+**Fix:** Resolve prior IN-02's precedence first (emit "last updated …" OR "as of …", mirroring
+`stateInWords`); if multi-chip states remain possible, size the reserved bottom band from the
+active-state count (`boxHeight = legendBottom + 4 + 12 * chipCount`).
 
-### IN-03: Fallback twin delta formatting diverges from the package (`−` vs `-`, `+0` vs `0`)
+### IN-03: `compact()` corrupts sub-1e-6 values via exponential `String()` notation
 
-**File:** `apps/web/src/gallery/twin-fallback.ts:68-71`, `packages/forms/src/forms/builder.ts:54`, `packages/forms/src/twin/table-twin.ts:65`
-**Issue:** `statTileTwin` renders negative deltas with Unicode minus U+2212 and renders zero as
-"+0"; the package's `signed`/`signedDelta` use ASCII "-" and render zero as "0". Harmless today,
-but it means twin text assertions and baselines will churn whenever WR-03 is resolved.
-**Fix:** Reuse the package's `signed()` (it is exported) instead of reimplementing the sign logic.
+**File:** `packages/forms/src/format/compact.ts:32-45`
+**Issue:** The WR-01 fix splits on `'.'`, but `String(1e-7)` is `"1e-7"` — no dot — so the grouping
+loop treats `e-7` as digit positions: `compact(0.0000001)` → `"1,e-7"`. Not reachable today (the
+live daylight path rounds to 2 decimals; fixtures are integers), but the function is the shared
+formatter for all stat/hero/twin values, and the failure mode is the same silent-corruption class
+WR-01 was.
+**Fix:** Guard the sub-threshold branch: if the stringified value contains `e`, fall back to a
+non-grouped fixed-notation rendering (e.g. `value.toFixed(…)` with trimmed zeros). Add a
+`compact(1e-7)` test.
 
-### IN-04: `formatValue` can emit a double ellipsis for pre-truncated long text
+### IN-04: Horizon-strip twin exposes raw epoch milliseconds as the a11y text
 
-**File:** `packages/forms/src/format/value.ts:57`
-**Issue:** `value.truncated ? `${truncate(value.v)}…` : truncate(value.v)` — `truncate()` already
-appends "…" when the content exceeds 80 chars, so a source-truncated string longer than 80 chars
-renders "……".
-**Fix:** `const base = truncate(value.v); return value.truncated && !base.endsWith('…') ? `${base}…` : base;`
-(and keep the inspector copy in sync, per the module's verbatim-port contract).
+**File:** `packages/forms/src/twin/table-twin.ts:226-238`
+**Issue:** Now that the package twin is the rendered twin (03-07), the horizon-strip's lossless path
+presents `Starts (epoch ms)` / `Ends (epoch ms)` columns with values like `1700003600000`. It is
+technically lossless (and fixed the fallback's dropped `endsAt`), but a screen-reader user hears a
+13-digit number — not a usable rendering of "when." The face shows proportional blocks; the twin is
+supposed to be the full-fidelity *human* path.
+**Fix:** Render relative offsets from `input.nowMs` ("in 1 h", "in 3 h", via a `formatAge`-style
+helper) alongside or instead of the raw epochs; keep determinism by deriving only from `nowMs` and
+the event fields.
 
-### IN-05: `culori` is a phantom dependency of apps/web, imported from under `src/`
+### IN-05: Bullet target-tick comment still says "chrome hairline" while the stroke is `INK.primary` (carried from prior IN-06)
 
-**File:** `apps/web/src/gallery/cvd-filter.ts:32-33`, `apps/web/package.json:22-28`
-**Issue:** `cvd-filter.ts` imports `culori`, which is declared only in the workspace root's
-devDependencies (and in `packages/tokens`) — not in `apps/web/package.json`. It resolves today via
-root-level hoisting, but that is pnpm-layout luck, not a contract. Additionally, the module's
-"nothing here ships in the product bundle" guarantee rests solely on tree-shaking: the file lives in
-`src/gallery/` next to product modules, and one accidental import from app code would silently pull
-a color-science library (and a runtime CVD transform, "a defect" by the file's own definition) into
-the bundle.
-**Fix:** Declare `culori` (and `@types/culori`) in `apps/web` devDependencies, or move
-`cvd-filter.ts` + its unit test under `apps/web/e2e/` where its only consumer lives — the latter
-also makes the zero-runtime-cost claim structural.
-
-### IN-06: Comment/code mismatches: horizon-strip "categorical by slot" is actually by array index; bullet "chrome hairline" tick is ink-primary
-
-**File:** `packages/forms/src/forms/horizon-strip.ts:7,44`, `packages/forms/src/forms/bullet.ts:65-75`
-**Issue:** (a) The horizon-strip header says "Event blocks are categorical by slot", but the fill is
-`CAT[i % CAT.length]` — list position, not a stable entity slot (events have no slot field, so
-removing an event repaints its successors — the exact repaint the flow builder's §Categorical rule
-forbids for entities). If index coloring is intentional for transient events, say so in the comment;
-otherwise add a slot to the event input. (b) The bullet target-tick comment says "a chrome
-hairline", but the stroke is `INK.primary` at 2px. Either use `CHROME.baseline` or fix the comment —
-whichever the DESIGN_SYSTEM actually specifies — since the visual matrix will pin whichever one
-ships.
-**Fix:** Align comment and code in both places; prefer deciding against DESIGN_SYSTEM.md before
-baselines accumulate.
+**File:** `packages/forms/src/forms/bullet.ts:65-75`
+**Issue:** Unchanged: the comment promises a chrome hairline; the node uses `stroke: INK.primary` at
+2 px. The theme-matrix baselines (now 6 themes after Emberline) pin whichever one ships, so deciding
+against the canonical design doc before more baselines accumulate keeps the eventual churn small.
+The horizon-strip half of prior IN-06 (index-colored blocks under a "by slot" comment) also remains,
+in a file outside this review's scope.
+**Fix:** Align comment and code per the canonical WidgetHub guide (post-Emberline), then regenerate
+the bullet baselines if the token changes.
 
 ---
 
-_Reviewed: 2026-12-16T08:38:50Z_
+_Reviewed: 2026-12-16T12:32:40Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
