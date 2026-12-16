@@ -74,6 +74,9 @@ importers:
       '@widgethub/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@widgethub/forms':
+        specifier: workspace:*
+        version: link:../../packages/forms
       '@widgethub/store':
         specifier: workspace:*
         version: link:../../packages/store
