@@ -30,3 +30,42 @@ export const affinityFloorApplies = (
   input.deviationSigma > OVERRIDES.ANOMALY_SIGMA ||
   input.alertTier === 'T0' ||
   input.alertTier === 'T1';
+
+/**
+ * ENG-07 user-intent override, applied AFTER scoring to a base `score` in [0,1]. The precedence is
+ * documented and property-tested (RESEARCH Pitfall 7) — it must not silently regress:
+ *
+ *   1. SNOOZE (highest): if `snoozedUntil` is set and `now < snoozedUntil`, the widget is 0. The user
+ *      said "not now" — this beats both the mute ceiling and the pin floor. `now` is passed in, never
+ *      read from a clock (WH-014 / ENG-06).
+ *   2. MUTE CEILING: a muted widget is capped at the shelf ceiling (0.16), EXCEPT when a T0 alert is
+ *      attached — a critical alert the user muted the *topic* of must still surface (plan §5.2). The
+ *      carve-out is T0 only; T1–T3 do not exempt a muted widget.
+ *   3. PIN FLOOR (lowest): a pinned widget is raised to at least `PIN_FLOOR[pinnedTier]` (defaulting
+ *      to the compact tier if no `pinnedTier` is set). Applied last so a floor can lift a score that
+ *      the mute ceiling did not touch, while snooze still wins over everything above.
+ *
+ * Pure: a function only of (score, input, now). The anti-filter-bubble floor is NOT applied here — it
+ * acts on Affinity's contribution DURING scoring (`scoreWidget`), so by the time `applyOverrides`
+ * runs the anomaly has already been protected inside the base `score`.
+ */
+export const applyOverrides = (score: number, input: WidgetScoringInput, now: number): number => {
+  // (1) Snooze wins outright — user deferred this widget.
+  if (input.snoozedUntil !== undefined && now < input.snoozedUntil) {
+    return 0;
+  }
+
+  let result = score;
+
+  // (2) Mute ceiling, with the T0 carve-out.
+  if (input.muted && input.alertTier !== 'T0') {
+    result = Math.min(result, OVERRIDES.SHELF_CEILING);
+  }
+
+  // (3) Pin floor, defaulting to the compact tier.
+  if (input.pinned) {
+    result = Math.max(result, OVERRIDES.PIN_FLOOR[input.pinnedTier ?? 'compact']);
+  }
+
+  return result;
+};
