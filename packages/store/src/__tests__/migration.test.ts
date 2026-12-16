@@ -61,8 +61,8 @@ describe('migration round-trip', () => {
     expect(db.pragma('user_version')).toBe(0);
 
     const applied = await migrate(db, MIGRATIONS);
-    expect(applied).toBe(2);
-    expect(db.pragma('user_version')).toBe(2);
+    expect(applied).toBe(3);
+    expect(db.pragma('user_version')).toBe(3);
 
     const tables = tableNames(db);
     expect(tables).toContain('signal');
@@ -82,14 +82,32 @@ describe('migration round-trip', () => {
       .all()
       .map((r) => String(r['name']));
     expect(signalColumns).toContain('ttl_seconds');
+
+    // v3 (TUNE-01): the six additive user-tuning tables are all present.
+    for (const t of [
+      'tuning_profile',
+      'tuning_ledger',
+      'tuning_proposal',
+      'muted_topic',
+      'action_recipe',
+      'attention_session',
+    ]) {
+      expect(tables).toContain(t);
+    }
+    // tuning_ledger carries the append-only revert back-reference column.
+    const ledgerColumns = db
+      .prepare(`SELECT name FROM pragma_table_info('tuning_ledger')`)
+      .all()
+      .map((r) => String(r['name']));
+    expect(ledgerColumns).toContain('reverted_by_entry_id');
     db.close();
   });
 
   it('is a no-op when already at the target version', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);
-    await expect(migrate(db, MIGRATIONS)).resolves.toBe(2);
-    expect(db.pragma('user_version')).toBe(2);
+    await expect(migrate(db, MIGRATIONS)).resolves.toBe(3);
+    expect(db.pragma('user_version')).toBe(3);
     db.close();
   });
 });
@@ -99,17 +117,18 @@ describe('migration rollback (SIG-04)', () => {
     // Open in a file so importDb can reload the backup image.
     const path = tempPath();
     const db = openNodeDb(path);
-    // Apply the shipped migrations first so there is real pre-migration state (a source row).
+    // Apply the shipped migrations first (through real v3) so there is genuine pre-migration state:
+    // a source row AND the six v3 tuning tables, all of which must survive the rolled-back failure.
     await migrate(db, MIGRATIONS);
     db.prepare(`INSERT INTO source (id, connector, created_at) VALUES ('s1', 'test', 0)`).run();
     const preImage = db.exportFile();
     const preVersion = db.pragma('user_version');
-    expect(preVersion).toBe(2);
+    expect(preVersion).toBe(3);
 
-    // A next-version migration that creates a table then throws — must leave NO partial schema.
+    // A next-version (v4) migration that creates a table then throws — must leave NO partial schema.
     const failing: Migration[] = [
       {
-        version: 3,
+        version: 4,
         up: (d) => {
           d.exec('CREATE TABLE partial_table (x INTEGER)');
           throw new Error('boom');
@@ -119,10 +138,11 @@ describe('migration rollback (SIG-04)', () => {
 
     await expect(migrate(db, [...MIGRATIONS, ...failing])).rejects.toThrowError(MigrationError);
 
-    // Post-rollback: user_version unchanged, the partial table is gone, the pre-migration row is
-    // intact, and the image matches the backup bytes exactly (proven against the real image).
-    expect(db.pragma('user_version')).toBe(2);
+    // Post-rollback: user_version unchanged at v3, the partial table is gone, the v3 tuning tables
+    // and the pre-migration row are intact, and the image matches the backup bytes exactly (SIG-04).
+    expect(db.pragma('user_version')).toBe(3);
     expect(tableNames(db)).not.toContain('partial_table');
+    expect(tableNames(db)).toContain('tuning_ledger');
     const row = db.prepare(`SELECT id FROM source WHERE id = 's1'`).get();
     expect(row?.['id']).toBe('s1');
 
@@ -137,7 +157,7 @@ describe('migration rollback (SIG-04)', () => {
     await migrate(db, MIGRATIONS);
     const failing: Migration[] = [
       {
-        version: 3,
+        version: 4,
         up: () => {
           throw new Error('boom');
         },
@@ -149,8 +169,8 @@ describe('migration rollback (SIG-04)', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(MigrationError);
       const me = err as MigrationError;
-      expect(me.rolledBackTo).toBe(2);
-      expect(me.failedVersion).toBe(3);
+      expect(me.rolledBackTo).toBe(3);
+      expect(me.failedVersion).toBe(4);
     }
     db.close();
   });

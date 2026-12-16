@@ -7,6 +7,7 @@
 import type { Db } from '../db.js';
 import { V1_SQL } from '../schema/v1.js';
 import { V2_SQL } from '../schema/v2.js';
+import { V3_SQL } from '../schema/v3.js';
 
 /** One forward-only migration. `up` runs inside a `BEGIN`/`COMMIT` the runner controls. */
 export interface Migration {
@@ -17,6 +18,8 @@ export interface Migration {
 /**
  * v1: the PRD §14.1 store (source, signal + its indexes, metric_sample, baseline).
  * v2: `signal.ttl_seconds` so the envelope round-trips with full fidelity (WR-10, D-11).
+ * v3: the six additive user-tuning tables (TUNE-01): tuning_profile, tuning_ledger (append-only),
+ *     tuning_proposal, muted_topic, action_recipe, attention_session.
  */
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -29,6 +32,12 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 2,
     up: (db: Db): void => {
       db.exec(V2_SQL);
+    },
+  },
+  {
+    version: 3,
+    up: (db: Db): void => {
+      db.exec(V3_SQL);
     },
   },
 ];

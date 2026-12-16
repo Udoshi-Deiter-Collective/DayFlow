@@ -17,3 +17,19 @@ Out-of-scope discoveries logged during execution. NOT fixed by the plan that fou
 - **Confirmed pre-existing:** `baseline/compute.ts` landed in 04-01; the 04-01 vitest config comment explicitly documents it ("baseline/compute.ts currently sits at 83% branch… must not be activated on baseline until its branch tests are completed — tracked for 04-06"). Not caused by 04-02.
 - **Scope decision:** OUT OF SCOPE for 04-02 (salience only). The per-directory `coverage.thresholds` in the per-package config are NOT root-wired yet (04-01 scoping), so the project test command `pnpm --filter @widgethub/core test` passes (131 tests, exit 0) — the threshold error surfaces only on a direct `--coverage` run.
 - **Suggested owner:** 04-06 (owns flipping on real branch-coverage enforcement by root-wiring the five per-directory thresholds, and completing `baseline/compute.ts` branch tests to 95%).
+
+## Pre-existing: 2 Biome `format` errors in `packages/connectors` test files
+
+- **Found during:** 04-03 Task 1 (`pnpm lint` run at base `15c5ed22`)
+- **Observation:** `pnpm lint` (biome check .) reports 2 `format` errors repo-wide: `packages/connectors/src/ics/normalize.test.ts:1` and `packages/connectors/src/open-meteo/normalize.test.ts:1`, plus 67 warnings. Both error files are UNMODIFIED by 04-03 (`git status` shows them clean).
+- **Scope decision:** OUT OF SCOPE for 04-03 (touches only `packages/core/src/tuning/` and `packages/store/src/` tuning additions). 04-03's own new files lint clean (biome exit 0 on `packages/core/src/tuning/`).
+- **04-03 contribution:** +1 non-blocking `lint/complexity/useMathMinMax` warning on `clampOffset`'s mandated two-sided ±0.08 ternary (`resolve.ts`). The explicit ternary is the plan's normative clamp form (AC3) and `biome check` exits 0 on warnings, so this does not fail the lint gate. Rewriting to `Math.min/Math.max` would violate the plan's exact-clamp acceptance grep.
+- **Suggested owner:** the connectors-owning phase or the same lint-hygiene pass above.
+
+## Pre-existing: `apps/web` gallery + alpha-news typecheck errors (root `tsc -b`)
+
+- **Found during:** 04-03 Task 3 (`pnpm typecheck` / `typecheck:clean` run)
+- **Observation:** The root project-reference build (`tsc -b`) fails with ~15 errors ALL inside `apps/web`: `src/gallery/*.ts(x)` and `src/twin`/`fixtures` cannot resolve `@widgethub/forms`, several `implicitly any` params (`FormRenderer.tsx`, `builders.ts`, `Gallery.tsx`), and `apps/web/alpha-news.ts` cannot find `fast-xml-parser`. Every erroring file is UNMODIFIED by 04-03.
+- **Root cause:** `@widgethub/forms` is not emitting `.d.ts` into the reference chain in this worktree's partial build state, and `alpha-news.ts` depends on an uninstalled `fast-xml-parser`. These are app-layer build-order/dependency concerns owned by Phase 3 (the gallery) and the alpha-news bundle, not the engine.
+- **Scope decision:** OUT OF SCOPE for 04-03. The plan's Task-3 verification is `pnpm --filter @widgethub/store test --run && pnpm --filter @widgethub/store exec tsc -b --force` — BOTH pass (exit 0). `@widgethub/core` and `@widgethub/store` each typecheck clean in isolation with their deps built. 04-03 added zero `apps/web` surface.
+- **Suggested owner:** the `apps/web`/forms-owning phase (3) or a workspace build-graph fix.

@@ -79,3 +79,50 @@ export type { SunTimes } from './time/ephemeris.js';
 export { moonPhase, sunTimes } from './time/ephemeris.js';
 // time/ulid — monotonic, sortable ULID generation from the injected ports.
 export { createUlidFactory } from './time/ulid.js';
+// tuning/ — the TUNE-01 user-tuning contract: bounded ±0.08 offsets + resolver (the sole clamp
+// authority), the three plain-language L1 sliders, the immutable append-only ledger with 1-click
+// rollback, and the PII-stripped WH-TUNE-v1 shareable codec. Pure; Phase 5 drives it, 04-04/05 read it.
+export type {
+  AiAutonomyMode,
+  AttentionTuning,
+  BandwidthDepth,
+  ChronotypeId,
+  ChronotypeWindow,
+  ContextDoorwayTrigger,
+  ContextTriggerKind,
+  CrossDomainRecipe,
+  DecodeResult,
+  DensityMode,
+  DisclosureLevel,
+  HorizonLens,
+  IntakeTuning,
+  InterruptPreset,
+  LedgerEntryOptions,
+  LockableKnobKey,
+  RecipeAction,
+  RecipeCondition,
+  ResolvedWeights,
+  SalienceWeightOffsets,
+  ScrollFrictionMode,
+  SensoryMode,
+  TuningActor,
+  TuningChangeDiff,
+  TuningLedgerEntry,
+  TuningPresetId,
+  TuningProfile,
+} from './tuning/index.js';
+export {
+  applyRollback,
+  BUILT_IN_PRESETS,
+  clampOffset,
+  compileBreakingEvergreen,
+  compileQuietComplete,
+  compileSurprisesDeadlines,
+  decodeTuningCode,
+  diffProfiles,
+  encodeTuningCode,
+  makeLedgerEntry,
+  resolveSalienceWeights,
+  WH_TUNE_V1_MAX_LEN,
+  WH_TUNE_V1_PREFIX,
+} from './tuning/index.js';
