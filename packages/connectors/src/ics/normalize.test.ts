@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { certifyConnector } from '../certification.js';
@@ -80,6 +81,25 @@ describe('ics — bounded RRULE expansion (T-02-13 DoS mitigation)', () => {
     expect(weekly.length).toBeGreaterThan(5);
     expect(weekly.length).toBeLessThanOrEqual(15);
   });
+
+  it(
+    'a decades-old DTSTART + FREQ=MINUTELY (iteration bomb) does bounded work (CR-01)',
+    () => {
+      // DTSTART:19700101T000000Z + RRULE:FREQ=MINUTELY — tens of millions of pre-window
+      // occurrences. Without the MAX_ITERATIONS step cap the iterator must visit every one before
+      // the window-end break or the occurrence cap can fire, hanging the main thread for minutes;
+      // this test would then fail by timeout. With the cap it completes in milliseconds.
+      const payload: unknown = JSON.parse(
+        readFileSync(`${FIXTURES}/iteration-bomb.json`, 'utf8'),
+      );
+      const signals = normalizeIcs(payload, makeCtx());
+      expect(Array.isArray(signals)).toBe(true);
+      // Every emission stays inside the hard occurrence cap; the step cap means the hostile
+      // pre-window span is abandoned long before the emission window is ever reached.
+      expect(signals.length).toBeLessThanOrEqual(500);
+    },
+    2000,
+  );
 });
 
 describe('ics — non-recurring past event + certification', () => {

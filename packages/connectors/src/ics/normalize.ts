@@ -8,8 +8,13 @@
  *
  * DoS mitigation (T-02-13, SECURITY.md malformed-ICS): recurring events are expanded ONLY within a
  * bounded 90-day forward window from `ctx.nowMs`, AND a hard per-event occurrence cap
- * (`MAX_OCCURRENCES`). A hostile unbounded recurrence (`RRULE:FREQ=MINUTELY` with no COUNT/UNTIL)
- * therefore cannot explode memory or CPU — the iterator is stopped at the first of the two caps.
+ * (`MAX_OCCURRENCES`), AND a hard per-event iterator-step cap (`MAX_ITERATIONS`) that counts EVERY
+ * `iterator.next()` call — including occurrences skipped because they fall before the window. The
+ * step cap is what bounds the iteration-bomb case: a hostile `DTSTART:19700101T000000Z` +
+ * `RRULE:FREQ=MINUTELY` would otherwise force millions of pre-window iterator steps before either
+ * of the other two caps could fire (the occurrence cap counts only EMITTED signals, and the
+ * window-end break never trips while occurrences are still before the window). The iterator is
+ * stopped at the first of the three caps, so CPU and memory stay bounded on the main thread.
  *
  * `upstreamId` = event UID (plus the occurrence recurrence-id for expanded instances) — stable and
  * idempotent. EXDATE exclusions are honored by ical.js's own iterator. Malformed ICS, an empty
@@ -29,6 +34,15 @@ const VERSION = ICS_MANIFEST.connectorVersion;
 const FORWARD_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 /** DoS cap #2: a hard per-event occurrence ceiling, whichever is hit first. */
 const MAX_OCCURRENCES = 500;
+/**
+ * DoS cap #3 (CR-01, T-02-13): a hard per-event iterator-step ceiling counting EVERY
+ * `iterator.next()` call, including pre-window occurrences that are skipped without being emitted.
+ * This is what bounds a past-dated iteration bomb (e.g. `DTSTART:19700101` + `FREQ=MINUTELY`):
+ * without it the iterator must step through every occurrence from DTSTART to the window start —
+ * millions of `ICAL.Time` allocations — before either of the other caps can trip. 5000 steps is
+ * ample for legitimate calendars (a daily rule reaches a 90-day window from >13 years back).
+ */
+const MAX_ITERATIONS = 5000;
 
 const isRecord = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -87,12 +101,15 @@ const collectEvent = (
     return;
   }
 
-  // Recurring: expand within [now, now+90d], hard-capped at MAX_OCCURRENCES.
+  // Recurring: expand within [now-90d, now+90d], hard-capped at MAX_OCCURRENCES emitted
+  // occurrences AND MAX_ITERATIONS total iterator steps (the step cap counts skipped pre-window
+  // occurrences too — the iteration-bomb bound, CR-01/T-02-13).
   const iterator = event.iterator();
   let occurrences = 0;
+  let steps = 0;
   // ical.js's next() returns an ICAL.Time or null when the series is exhausted.
   let next = iterator.next();
-  while (next && occurrences < MAX_OCCURRENCES) {
+  while (next && occurrences < MAX_OCCURRENCES && ++steps <= MAX_ITERATIONS) {
     const occStartMs = next.toJSDate().getTime();
     // Past occurrences before the window are skipped; once we pass the window end, stop — a
     // hostile unbounded RRULE can never run past this bound (T-02-13).
