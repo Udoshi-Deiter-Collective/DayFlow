@@ -25,6 +25,8 @@ export interface GroupNode {
   readonly kind: 'group';
   readonly children: readonly FormNode[];
   readonly transform?: string;
+  /** Group-level opacity — the FORM-05 stale/error treatment dims the whole form root to 0.6. */
+  readonly opacity?: number;
 }
 
 /** A rounded-or-square rectangle mark (bar/column bodies, bands, cells). */
@@ -82,6 +84,13 @@ export interface TextNode {
   readonly y: number;
   readonly variant: TextVariant;
   readonly fill?: TokenColor;
+  /**
+   * An explicit font-size override in px, used ONLY by the hero figure (the two-size scale is 48 or
+   * 64 px, DESIGN_SYSTEM §Type). When absent the renderer derives size from `variant` + the type
+   * scale. Keeping it on the node (not a transform string) makes the hero's ≥48 px scale first-class,
+   * serializable, testable data.
+   */
+  readonly fontSize?: number;
 }
 
 /** An arc segment for the arc meter. Angles in degrees; the renderer builds the arc `d`. */

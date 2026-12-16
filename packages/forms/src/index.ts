@@ -9,6 +9,29 @@ export { formatAge } from './format/age.js';
 export type { CompactOptions } from './format/compact.js';
 // format/compact — auto-compact number formatting (1,284 / 12.9K / $4.2M).
 export { compact } from './format/compact.js';
+// format/value — ported formatValue/formatConfidence (every SignalValue kind as text; FORM-06/D-08).
+export { formatConfidence, formatValue } from './format/value.js';
+// The ten renderables — nine Lumen forms + the hero figure (FORM-01). Pure builders → FormTree.
+// (Task 1: stat-tile, hero, bullet, sparkline, arc-meter. Task 2 adds the remaining five.)
+export { arcMeter } from './forms/arc-meter.js';
+// forms/builder — the shared pure builder signature + mark-spec geometry constants.
+export type { FormBuilder } from './forms/builder.js';
+export { HERO_SCALE, MARK, STAT_TILE_BOX } from './forms/builder.js';
+export { bullet } from './forms/bullet.js';
+// forms/display — the UNIFORM confidence/staleness treatment (FORM-05) every builder applies.
+export { applyDisplayState, isDimmed, STALE_OPACITY } from './forms/display.js';
+export { hero } from './forms/hero.js';
+export { sparkline } from './forms/sparkline.js';
+export { statTile } from './forms/stat-tile.js';
+// forms/tree-walk — pure tree utilities (find nodes by kind, collect text, read root opacity).
+export {
+  allColorTokens,
+  allText,
+  nodesOfKind,
+  rootOpacity,
+  textBlob,
+  walk,
+} from './forms/tree-walk.js';
 // forms/types — per-form input contracts; comparator REQUIRED on every quantitative form (FORM-02).
 export type {
   ArcMeterInput,
