@@ -1,24 +1,19 @@
 /**
- * The builder/twin integration SEAM (parallel-wave safety).
+ * The builder/twin integration SEAM (wired at the Wave-2 merge).
  *
- * Plan 02's ten form builders (`statTile`, `bullet`, `arcMeter`, `sparkline`, `baselineBand`,
- * `horizonStrip`, `flow`, `heatGrid`, `statusList`, `hero`) and the `tableTwin(input, display)` twin
- * projector land in the SAME wave as this gallery, in a SEPARATE worktree. They are NOT exported
- * from `@widgethub/forms` at this plan's implementation time, so a static `import { statTile }`
- * would break the vite build with an unresolved import. This module is therefore the single, thin,
- * obvious seam the orchestrator wires once both worktrees merge:
+ * Plan 02's ten form builders and `tableTwin` were written in a parallel worktree, so this module
+ * started as an empty typed registry (every form rendered a "builder pending" placeholder). After
+ * both worktrees merged, each entry was wired to the real `@widgethub/forms` export. Two shape
+ * adaptations happen here and ONLY here:
  *
- *   1. When the peer's builders are importable, replace the empty `FORM_BUILDERS` /
- *      `TWIN_PROJECTORS` maps below with the real imports (one line each) — the FormCard and
- *      TableTwinView already consume them through these maps.
- *   2. Until then, every form resolves to `undefined` here and the FormCard renders a typed
- *      placeholder specimen that still typechecks and participates in the grid (D-03 enumeration is
- *      preserved; Plan 04's matrix — which runs only after BOTH 02 and 03 complete — is the
- *      reconciliation point).
- *
- * The LOCAL `GalleryTwinModel` below is the gallery's lossless-table contract (caption + columns +
- * rows + state note). The peer's `TwinModel` is expected to be structurally compatible; the orchestrator
- * aligns the two types at merge (they describe the same lossless table twin, FORM-06/D-08).
+ *   1. The package builders are `(input, tier, theme, display) => FormTree`; the gallery registry is
+ *      `(input, tier, display) => FormTree`. Trees are token-colored data — themes resolve when the
+ *      renderer emits CSS `var()` and every builder currently ignores its theme argument — so the
+ *      registry binds the representative `BUILD_THEME`. If a builder ever consumes its theme, the
+ *      Plan-04 theme-matrix screenshots will catch the frozen binding immediately.
+ *   2. The package `TwinModel` carries plain-string rows and a nullable state note; the gallery's
+ *      `GalleryTwinModel` wants `{ text }` cells and a non-null note. `toGalleryTwin` converts
+ *      losslessly (no cell is marked `numeric` because `TwinModel` does not carry alignment).
  */
 
 import type {
@@ -36,6 +31,20 @@ import type {
   SparklineInput,
   StatTileInput,
   StatusListInput,
+  TwinModel,
+} from '@widgethub/forms';
+import {
+  arcMeter,
+  baselineBand,
+  bullet,
+  flow,
+  heatGrid,
+  hero,
+  horizonStrip,
+  sparkline,
+  statTile,
+  statusList,
+  tableTwin,
 } from '@widgethub/forms';
 
 /** A builder turns a typed form input + size tier + display state into a serializable FormTree. */
@@ -64,9 +73,8 @@ export interface GalleryTwinModel {
 export type TwinProjector<TInput> = (input: TInput, display: DisplayState) => GalleryTwinModel;
 
 /**
- * The per-form builder registry. Currently all `undefined` — Plan 02's builders are not yet
- * importable (see module doc). The orchestrator replaces each entry with the real builder import at
- * merge; the FormCard treats `undefined` as "render the typed placeholder specimen".
+ * The per-form builder registry. Entries stay optional so the FormCard keeps its typed
+ * "builder pending" fallback if a form is ever unwired again.
  */
 export interface FormBuilderRegistry {
   readonly statTile?: FormBuilder<StatTileInput>;
@@ -82,13 +90,26 @@ export interface FormBuilderRegistry {
 }
 
 /**
- * The live builder map. Empty object literal until the peer's exports land — a deliberate, typed
- * placeholder registry, NOT a stub that flows fake data to the UI (the FormCard renders an explicit
- * "builder pending" specimen for a missing builder, never an empty-looking real form).
+ * The theme bound into the registry adapters. Builders emit token-NAME colors (never resolved
+ * values), and all ten currently ignore this argument — see the module doc, point 1.
  */
-export const FORM_BUILDERS: FormBuilderRegistry = {};
+const BUILD_THEME = 'lumen-light';
 
-/** The live twin-projector map. Empty until `tableTwin` is importable (see module doc). */
+/** The live builder map — each entry adapts the gallery's 3-arg shape to the package's 4-arg builder. */
+export const FORM_BUILDERS: FormBuilderRegistry = {
+  statTile: (input, tier, display) => statTile(input, tier, BUILD_THEME, display),
+  bullet: (input, tier, display) => bullet(input, tier, BUILD_THEME, display),
+  arcMeter: (input, tier, display) => arcMeter(input, tier, BUILD_THEME, display),
+  sparkline: (input, tier, display) => sparkline(input, tier, BUILD_THEME, display),
+  baselineBand: (input, tier, display) => baselineBand(input, tier, BUILD_THEME, display),
+  horizonStrip: (input, tier, display) => horizonStrip(input, tier, BUILD_THEME, display),
+  flow: (input, tier, display) => flow(input, tier, BUILD_THEME, display),
+  heatGrid: (input, tier, display) => heatGrid(input, tier, BUILD_THEME, display),
+  statusList: (input, tier, display) => statusList(input, tier, BUILD_THEME, display),
+  hero: (input, tier, display) => hero(input, tier, BUILD_THEME, display),
+};
+
+/** The per-form twin-projector registry (optional entries, same rationale as the builder registry). */
 export interface TwinProjectorRegistry {
   readonly statTile?: TwinProjector<StatTileInput>;
   readonly bullet?: TwinProjector<BulletInput>;
@@ -102,7 +123,30 @@ export interface TwinProjectorRegistry {
   readonly hero?: TwinProjector<HeroInput>;
 }
 
-export const TWIN_PROJECTORS: TwinProjectorRegistry = {};
+/** Convert the package's plain-string `TwinModel` to the gallery's cell model (module doc, point 2). */
+const toGalleryTwin = (twin: TwinModel): GalleryTwinModel => ({
+  caption: twin.caption,
+  columns: twin.columns,
+  rows: twin.rows.map((row) => row.map((text) => ({ text }))),
+  stateNote: twin.stateNote ?? '',
+});
+
+/** The live twin-projector map — `tableTwin` takes the tagged union, so each entry adds its form tag. */
+export const TWIN_PROJECTORS: TwinProjectorRegistry = {
+  statTile: (input, display) => toGalleryTwin(tableTwin({ form: 'stat-tile', ...input }, display)),
+  bullet: (input, display) => toGalleryTwin(tableTwin({ form: 'bullet', ...input }, display)),
+  arcMeter: (input, display) => toGalleryTwin(tableTwin({ form: 'arc-meter', ...input }, display)),
+  sparkline: (input, display) => toGalleryTwin(tableTwin({ form: 'sparkline', ...input }, display)),
+  baselineBand: (input, display) =>
+    toGalleryTwin(tableTwin({ form: 'baseline-band', ...input }, display)),
+  horizonStrip: (input, display) =>
+    toGalleryTwin(tableTwin({ form: 'horizon-strip', ...input }, display)),
+  flow: (input, display) => toGalleryTwin(tableTwin({ form: 'flow', ...input }, display)),
+  heatGrid: (input, display) => toGalleryTwin(tableTwin({ form: 'heat-grid', ...input }, display)),
+  statusList: (input, display) =>
+    toGalleryTwin(tableTwin({ form: 'status-list', ...input }, display)),
+  hero: (input, display) => toGalleryTwin(tableTwin({ form: 'hero', ...input }, display)),
+};
 
 /** True once the peer's builder for `formId` is importable (drives placeholder vs. real specimen). */
 export function hasBuilder(formId: FormId): boolean {
