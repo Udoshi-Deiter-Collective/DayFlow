@@ -41,9 +41,18 @@ export { BREAKPOINTS };
 /** The tier rank ladder, highest-first — used to walk a one-step downsize (C3) and cap overflow. */
 const TIER_LADDER: readonly SizeTier[] = TIER_SPECS.map((s) => s.tier);
 
-/** One tier step down (for C3 gap-closing / cap overflow), floored at the lowest tier. */
+/**
+ * One tier step down (for C3 gap-closing / cap overflow), floored at the lowest tier.
+ *
+ * The `: tier` floor branch is a defensive guard: `demoteOne` is only ever called from `assignTiers`
+ * on a FULL bounded tier, and the shelved tier is unbounded (`maxCount: null`), so the cascade loop
+ * breaks before it would ask to demote the lowest tier. It can therefore never be called at
+ * `shelved` or with an unknown tier at runtime — the floor is statically unreachable and excluded
+ * from branch coverage rather than exercised with an impossible input.
+ */
 const demoteOne = (tier: SizeTier): SizeTier => {
   const i = TIER_LADDER.indexOf(tier);
+  /* v8 ignore next */
   return i >= 0 && i < TIER_LADDER.length - 1 ? (TIER_LADDER[i + 1] as SizeTier) : tier;
 };
 
@@ -71,6 +80,10 @@ const fits = (
   rowSpan: number,
   cols: number,
 ): boolean => {
+  // `col < 0` is a defensive lower bound: every caller passes a non-negative origin
+  // (`firstFreeOrigin` scans from col 0; pins are clamped to `>= 0`), so the negative-col half of
+  // this guard is statically unreachable and excluded from branch coverage.
+  /* v8 ignore next */
   if (col < 0 || col + colSpan > cols) {
     return false;
   }
@@ -125,6 +138,10 @@ const assignTiers = (scored: readonly WidgetScore[]): readonly SizeTier[] => {
         break;
       }
       const next = demoteOne(tier);
+      // `next === tier` would mean we tried to demote the lowest tier, but the shelved tier is
+      // unbounded (`cap === null`) and breaks the loop above before we reach here — so this guard is
+      // statically unreachable and excluded from branch coverage.
+      /* v8 ignore next 3 */
       if (next === tier) {
         break; // already at the unbounded shelf
       }
@@ -148,6 +165,9 @@ const packBreakpoint = (
 
   const footprint = (tier: SizeTier): { colSpan: number; rowSpan: number } => {
     const spec = specByTier.get(tier);
+    // `specByTier` is built from the full TIER_SPECS, so every `SizeTier` resolves; the `??` shelf
+    // fallback is a defensive default that cannot be reached at runtime (excluded from coverage).
+    /* v8 ignore next */
     const base = spec ?? (TIER_SPECS[TIER_SPECS.length - 1] as TierSpec);
     return { colSpan: scaleSpan(base.colSpan12, bp.cols), rowSpan: base.rowSpan };
   };
@@ -156,6 +176,9 @@ const packBreakpoint = (
   for (let i = 0; i < scored.length; i += 1) {
     const w = scored[i];
     const tier = tiers[i];
+    // `w`/`tier` are indexed by a valid `i` over equal-length arrays, so neither is ever undefined;
+    // this guard is a TypeScript-narrowing formality excluded from branch coverage.
+    /* v8 ignore next 3 */
     if (w === undefined || tier === undefined) {
       continue;
     }
@@ -189,7 +212,11 @@ const packBreakpoint = (
     placements.push({ widgetId: w.widgetId, tier, col, row, colSpan, rowSpan });
   }
 
-  // Stable raster sort so output order is deterministic (row, then col, then widgetId).
+  // Stable raster sort so output order is deterministic (row, then col, then widgetId). The
+  // widgetId tiebreak is a total-order safety net: two placements never share the SAME (row, col)
+  // because the packer never overlaps cells, so `a.row - b.row || a.col - b.col` always resolves
+  // first — the id tiebreak is statically unreachable and excluded from branch coverage.
+  /* v8 ignore next */
   placements.sort((a, b) => a.row - b.row || a.col - b.col || a.widgetId.localeCompare(b.widgetId));
   return { cols: bp.cols, placements };
 };

@@ -134,6 +134,96 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
     );
   });
 
+  it('rejects a non-object payload (array / primitive after the prefix)', () => {
+    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}[1,2,3]`).ok).toBe(false);
+    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}42`).ok).toBe(false);
+    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}"a string"`).ok).toBe(false);
+  });
+
+  it('rejects malformed JSON after the prefix without throwing', () => {
+    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}{not json`).ok).toBe(false);
+  });
+
+  it('defaults a non-object intake / attention sub-object rather than throwing (guard branches)', () => {
+    const payload = JSON.stringify({ activePreset: 'focus', intake: 7, attention: 'nope' });
+    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      // A non-object intake/attention is not staged (decode returns undefined → field absent).
+      expect('intake' in r.profile).toBe(false);
+      expect('attention' in r.profile).toBe(false);
+    }
+  });
+
+  it('applies intake field defaults when the sub-object is present but fields are missing/invalid', () => {
+    const payload = JSON.stringify({
+      intake: { dropCap: 'garbage', scrollFriction: 42, intentionalGate: 'not-an-object' },
+      attention: { density: 'bogus', refreshMultiplier: 99, attentionBudgetMin: 7 },
+    });
+    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      // Invalid dropCap/scrollFriction fall back to the documented defaults (5 / 'finite').
+      expect(r.profile.intake?.dropCap).toBe(5);
+      expect(r.profile.intake?.scrollFriction).toBe('finite');
+      expect(r.profile.intake?.halfLifeHours).toBe(72);
+      expect(r.profile.intake?.indieBias).toBe(50);
+      expect(r.profile.intake?.intentionalGate.releaseCondition).toBe('manual_release');
+      expect(r.profile.intake?.intentionalGate.enabled).toBe(false);
+      // Out-of-domain attention enums + numbers fall back to their defaults.
+      expect(r.profile.attention?.density).toBe('comfortable');
+      expect(r.profile.attention?.refreshMultiplier).toBe(1);
+      expect(r.profile.attention?.attentionBudgetMin).toBeNull();
+    }
+  });
+
+  it('keeps valid in-domain intake/attention values through decode', () => {
+    const payload = JSON.stringify({
+      intake: {
+        halfLifeHours: 24,
+        diversityFloorPct: 40,
+        indieBias: 70,
+        dropCap: 10,
+        calmHeadlines: true,
+        scrollFriction: 'mindful_gate',
+        intentionalGate: { enabled: true, releaseCondition: 'focus_block_end' },
+      },
+      attention: {
+        density: 'ambient',
+        bandwidth: 'deep_10m',
+        horizonLens: 'long_horizon',
+        sensory: 'texture_first',
+        interruptPreset: 'keep_me_posted',
+        refreshMultiplier: 2,
+        attentionBudgetMin: 60,
+        essentialOnlyActive: true,
+        rapidKeyboardTriage: true,
+      },
+    });
+    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.profile.intake?.dropCap).toBe(10);
+      expect(r.profile.intake?.scrollFriction).toBe('mindful_gate');
+      expect(r.profile.intake?.intentionalGate.enabled).toBe(true);
+      expect(r.profile.intake?.intentionalGate.releaseCondition).toBe('focus_block_end');
+      expect(r.profile.attention?.density).toBe('ambient');
+      expect(r.profile.attention?.refreshMultiplier).toBe(2);
+      expect(r.profile.attention?.attentionBudgetMin).toBe(60);
+      expect(r.profile.attention?.essentialOnlyActive).toBe(true);
+    }
+  });
+
+  it('ignores an out-of-domain activePreset / chronotype (not staged)', () => {
+    const payload = JSON.stringify({ activePreset: 'not-a-preset', chronotype: 'nope' });
+    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect('activePreset' in r.profile).toBe(false);
+      expect('chronotype' in r.profile).toBe(false);
+    }
+  });
+
   it('property (T-04-08): a fuzzed profile with populated gatedSourceIds + privacy curtain never leaks those strings', () => {
     const secretArb = fc.array(
       fc.string({ minLength: 4, maxLength: 40 }).filter((s) => s.length >= 4),

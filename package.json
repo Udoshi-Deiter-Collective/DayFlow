@@ -20,6 +20,7 @@
     "preview": "pnpm --filter @widgethub/web preview",
     "test": "vitest run",
     "test:core": "vitest run --project core",
+    "test:core:coverage": "vitest run --project core --coverage",
     "test:store": "vitest run --project store --passWithNoTests",
     "test:connectors": "vitest run --project connectors --passWithNoTests",
     "test:forms": "playwright test --project=visual",

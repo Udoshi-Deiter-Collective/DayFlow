@@ -110,13 +110,15 @@ jobs:
           path: packages/tokens/palette-report.json
           if-no-files-found: ignore
 
-  # FOUND-03 suite 4 — Vitest across the core, tokens and boundaries projects, with coverage uploaded
-  # as an artifact.
+  # FOUND-03 suite 4 — Vitest across the core, tokens and boundaries projects.
   #
-  # NO coverage threshold is set here deliberately. docs/TESTING.md sets 95% branch coverage on
-  # `salience`, `layout`, `baseline` and `rules` — none of which exist until Phase 4 (QUAL-03). A
-  # threshold on the Phase-1 files would be a number invented to be met. PHASE 4 OWNS THE COVERAGE
-  # GATE; this job uploads the report so Phase 4 has a baseline to ratchet from.
+  # QUAL-03 COVERAGE GATE — NOW LIVE (Phase 4, plan 04-06). `pnpm test:core:coverage` runs
+  # `vitest run --project core --coverage`, which reads the five per-directory 95% thresholds
+  # (salience/layout/baseline/rules/tuning) from the ROOT vitest.config.ts coverage block and EXITS
+  # NON-ZERO on any breach — a sub-threshold directory FAILS the build, it does not warn. (In the
+  # vitest 5.1.2 projects model, coverage thresholds are resolved from the root config when a project
+  # is selected with `--project`; the identical rows are mirrored in packages/core/vitest.config.ts
+  # as the co-located source of truth.) The report is still uploaded for inspection.
   unit:
     name: unit
     runs-on: ubuntu-latest
@@ -132,8 +134,8 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - name: Coverage (uploaded, not thresholded — Phase 4 owns the coverage gate)
-        run: pnpm exec vitest run --coverage
+      - name: Core branch-coverage gate (QUAL-03 — fails the build on a breach)
+        run: pnpm test:core:coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -258,6 +260,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test:perf
+      # ENG-09 — the engine-tick benchmark emits a reported p95 artifact (honest "not R1" note) AND
+      # runs the hardware-independent op-count proxy gate, which exits non-zero on a super-linear
+      # regression. This is a real gate, not a wall-time assertion on a hosted (non-R1) runner.
+      - name: Engine tick benchmark + op-count proxy gate (ENG-09)
+        run: node scripts/engine-bench.mjs
       - run: pnpm test:bundle
       - name: Record bundle size on the PR
         if: always()

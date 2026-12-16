@@ -171,6 +171,40 @@ describe('evaluateRecipes — bound (D-09): every boost is clamped to <= 0.15', 
     const fired = evaluateRecipes([overlay], emptyContext({ focusWindowActive: true }));
     expect(fired[0]?.boost).toBe(0);
   });
+
+  it('floors a NEGATIVE declared boost to 0 (clampBoost lower bound)', () => {
+    const negative = recipe({
+      id: 'r-negative',
+      condition: { kind: 'focus_window_active' },
+      action: { kind: 'promote_synthesis_card', targetStreamKeys: ['x'], priorityBoost: -0.5 },
+    });
+    const fired = evaluateRecipes([negative], emptyContext({ focusWindowActive: true }));
+    expect(fired[0]?.boost).toBe(0);
+  });
+});
+
+describe('evaluateRecipes — weather_calendar_overlap missing-window defaults', () => {
+  const weatherRecipe = (over: Partial<CrossDomainRecipe> = {}): CrossDomainRecipe => ({
+    id: 'r-weather',
+    name: 'Rain before your outdoor plan',
+    enabled: true,
+    condition: { kind: 'weather_calendar_overlap', precipProbMin: 0.5, windowHours: 6 },
+    action: { kind: 'shelve_source_group', sourceIds: [] },
+    requiresConfirmation: false,
+    ...over,
+  });
+
+  it('does not fire when the precip window key is absent (precip defaults to 0 — the ?? 0 branch)', () => {
+    // outdoorEvents present, precip map EMPTY → precip resolves via `?? 0` and fails the >= threshold.
+    const ctx = emptyContext({ outdoorEventsInWindow: new Map([['6', 1]]) });
+    expect(evaluateRecipes([weatherRecipe()], ctx)).toHaveLength(0);
+  });
+
+  it('does not fire when the outdoor-events window key is absent (events default to 0 — the ?? 0 branch)', () => {
+    // precip present and over threshold, outdoorEvents map EMPTY → events resolve via `?? 0`, no event.
+    const ctx = emptyContext({ precipProbByWindow: new Map([['6', 0.9]]) });
+    expect(evaluateRecipes([weatherRecipe()], ctx)).toHaveLength(0);
+  });
 });
 
 describe('evaluateRecipes — confirmation gate', () => {

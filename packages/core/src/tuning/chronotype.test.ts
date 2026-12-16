@@ -95,4 +95,27 @@ describe('detectChronotype — plan §6.1 #3 (>= 4 consistent switches in 7 days
   it('returns null for an empty switch history', () => {
     expect(detectChronotype([], 14)).toBeNull();
   });
+
+  it('orders same-preset groups by window (morning→midday→evening) when both qualify', () => {
+    // Same preset 'focus' recurs in TWO buckets; both reach the >=4 threshold inside a 7-day span.
+    // The deterministic scan prefers the earlier window (morning) — exercising the window-order
+    // comparator (byPreset === 0 → compare bucket order), chronotype.ts line 94.
+    const switches: PresetSwitch[] = [
+      // morning cluster
+      sw('focus', 9, 0),
+      sw('focus', 9, 1),
+      sw('focus', 9, 2),
+      sw('focus', 9, 3),
+      // evening cluster (same preset, different window)
+      sw('focus', 20, 0),
+      sw('focus', 20, 1),
+      sw('focus', 20, 2),
+      sw('focus', 20, 3),
+    ];
+    const result = detectChronotype(switches, 14);
+    expect(result?.presetId).toBe('focus');
+    // Morning wins the deterministic order (00:00–11:59).
+    expect(result?.startHourLocal).toBe(0);
+    expect(result?.endHourLocal).toBe(11);
+  });
 });

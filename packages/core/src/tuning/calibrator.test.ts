@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   buildVerdictCorpus,
+  type HeroVerdict,
   VERDICT_CORPUS_SEED,
   type VerdictCorpus,
 } from '../__fixtures__/verdicts.js';
@@ -76,7 +77,7 @@ const makeInput = (
  */
 const buildImprovableCorpus = (): VerdictCorpus => {
   const boardByDay: WidgetScoringInput[][] = [];
-  const verdicts: VerdictCorpus['verdicts'] = [];
+  const verdicts: HeroVerdict[] = [];
   const days = 16;
   for (let d = 0; d < days; d++) {
     const board: WidgetScoringInput[] = [];
@@ -153,6 +154,78 @@ describe('heroPrecisionOnReplay', () => {
     const raised: SalienceWeightOffsets = { ...ZERO_OFFSETS, wD: 0.08 };
     const nudged = heroPrecisionOnReplay(base, raised, corpus);
     expect(nudged.precision).toBeGreaterThan(baseline.precision);
+  });
+
+  it('returns precision 0 for an empty-verdict corpus (verdicts.length === 0 branch)', () => {
+    const corpus: VerdictCorpus = {
+      boardByDay: [
+        [
+          {
+            widgetId: 'w0',
+            components: { D: 0.5, H: 0.5, A: 0.5, V: 0.5, F: 0.5, N: 0.5, Q: 0.1 },
+            pinned: false,
+            muted: false,
+            deviationSigma: 1.0,
+          },
+        ],
+      ],
+      verdicts: [],
+      interactions: [],
+    };
+    const metrics = heroPrecisionOnReplay(V1_GLOBAL_WEIGHTS, ZERO_OFFSETS, corpus);
+    expect(metrics.precision).toBe(0);
+    // No protected widgets → recall defaults to 1.
+    expect(metrics.t0t1Recall).toBe(1);
+  });
+
+  it('ignores a day that carries no verdict (verdict === undefined branch)', () => {
+    // Two board days, a verdict only on day 0 → day 1 contributes nothing to precision.
+    const hiDev = {
+      widgetId: 'hi-dev',
+      components: { D: 1, H: 0.3, A: 0.3, V: 0.3, F: 0.3, N: 0.3, Q: 0.1 },
+      pinned: false,
+      muted: false,
+      deviationSigma: 1.5,
+    } as const;
+    const corpus: VerdictCorpus = {
+      boardByDay: [[hiDev], [hiDev]],
+      verdicts: [{ dayIndex: 0, heroWidgetId: 'hi-dev', thumb: 'up' }],
+      interactions: [],
+    };
+    const metrics = heroPrecisionOnReplay(V1_GLOBAL_WEIGHTS, ZERO_OFFSETS, corpus);
+    // precision = correct(1) / verdicts(1) = 1; day 1 (no verdict) did not change the denominator.
+    expect(metrics.precision).toBe(1);
+  });
+
+  it('counts a protected widget that is SHELVED as NOT visible (isVisible false branch)', () => {
+    // A >2.5σ protected widget whose other components are so low it lands on the shelf. It is counted
+    // in protectedTotal but NOT protectedVisible, so recall is below 1.
+    const corpus: VerdictCorpus = {
+      boardByDay: [
+        [
+          {
+            widgetId: 'hero',
+            components: { D: 0.9, H: 0.9, A: 0.9, V: 0.9, F: 0.9, N: 0.9, Q: 0 },
+            pinned: false,
+            muted: false,
+            deviationSigma: 1.0,
+          },
+          {
+            // Protected (>2.5σ) but muted with near-zero signal → shelved at the 0.16 ceiling.
+            widgetId: 'buried',
+            components: { D: 0, H: 0, A: 0, V: 0, F: 0, N: 0, Q: 1 },
+            pinned: false,
+            muted: true,
+            deviationSigma: 3.2,
+          },
+        ],
+      ],
+      verdicts: [{ dayIndex: 0, heroWidgetId: 'hero', thumb: 'up' }],
+      interactions: [],
+    };
+    const metrics = heroPrecisionOnReplay(V1_GLOBAL_WEIGHTS, ZERO_OFFSETS, corpus);
+    // The protected 'buried' widget is shelved → not visible → recall < 1.
+    expect(metrics.t0t1Recall).toBeLessThan(1);
   });
 });
 
@@ -235,7 +308,7 @@ describe('proposeCalibration — anti-filter-bubble immunity (ENG-08, property)'
    */
   const buildAnomalyCorpus = (): VerdictCorpus => {
     const boardByDay: WidgetScoringInput[][] = [];
-    const verdicts: VerdictCorpus['verdicts'] = [];
+    const verdicts: HeroVerdict[] = [];
     for (let d = 0; d < 16; d++) {
       const board: WidgetScoringInput[] = [
         {

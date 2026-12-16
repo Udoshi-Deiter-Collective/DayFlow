@@ -34,6 +34,15 @@ describe('mad (median absolute deviation)', () => {
   it('is 0 for a constant set', () => {
     expect(mad([7, 7, 7], 7)).toBe(0);
   });
+
+  it('is 0 for an empty set (median of no deviations)', () => {
+    expect(mad([], 0)).toBe(0);
+  });
+
+  it('handles a single element', () => {
+    // one point, deviation from its own median is 0
+    expect(mad([5], 5)).toBe(0);
+  });
 });
 
 describe('robustZ', () => {
@@ -73,5 +82,11 @@ describe('quantile (for p25 / p75)', () => {
     const xs = [4, 1, 9, 2];
     expect(quantile(xs, 0)).toBe(1);
     expect(quantile(xs, 1)).toBe(9);
+  });
+
+  it('a single-element set returns that element at every p (length-1 branch)', () => {
+    expect(quantile([42], 0)).toBe(42);
+    expect(quantile([42], 0.5)).toBe(42);
+    expect(quantile([42], 1)).toBe(42);
   });
 });

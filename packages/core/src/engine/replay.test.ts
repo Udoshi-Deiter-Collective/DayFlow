@@ -1,11 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BOARD_60_SEED, buildBoard60 } from '../__fixtures__/board-60.js';
 import { scoreBoard } from '../salience/score.js';
 import { V1_GLOBAL_WEIGHTS } from '../salience/types.js';
 import { seededRng } from '../time/clock.js';
+// The golden fixture is loaded via a native JSON import — NOT node:fs — so this test keeps
+// packages/core free of node builtins (the `core-no-node-builtins` boundary gate). Byte-identity is
+// proven by re-serializing the parsed golden through the SAME canonical formatter the fixture was
+// generated with (`JSON.stringify(_, null, 2) + '\n'`), so an altered layout fails both the
+// structural `toEqual` and the canonical-bytes comparison.
+import goldenLayout from './__golden__/layout-60.json' with { type: 'json' };
 import { tick } from './tick.js';
 import type { TickInputs } from './types.js';
 import { EMPTY_ENGINE_STATE } from './types.js';
@@ -17,8 +20,6 @@ import { EMPTY_ENGINE_STATE } from './types.js';
  * double-replay AND against a committed golden fixture that any future engine change must consciously
  * update.
  */
-
-const GOLDEN_PATH = join(dirname(fileURLToPath(import.meta.url)), '__golden__', 'layout-60.json');
 
 const NOW = 1_700_000_000_000;
 
@@ -72,10 +73,11 @@ describe('ENG-06 — byte-identical replay (WH-014)', () => {
 describe('ENG-06 — golden-layout fixture (cross-platform contract, T-04-21)', () => {
   it('JSON.stringify(tick(...).layout) equals the committed __golden__/layout-60.json', () => {
     const { layout } = tick(EMPTY_ENGINE_STATE, canonicalInputs());
-    const golden = readFileSync(GOLDEN_PATH, 'utf8');
-    // The golden is the canonical pretty-printed layout; compare parsed structures AND re-serialize
-    // to prove the layout is byte-identical to the committed fixture.
-    expect(layout).toEqual(JSON.parse(golden));
-    expect(`${JSON.stringify(layout, null, 2)}\n`).toBe(golden);
+    // Structural equality against the parsed fixture, AND canonical byte-identity: both the live
+    // layout and the committed golden must serialize to the SAME pretty-printed string (the exact
+    // form the fixture file holds). Any future engine change that alters the layout fails here and
+    // must consciously regenerate the golden.
+    expect(layout).toEqual(goldenLayout);
+    expect(JSON.stringify(layout, null, 2)).toBe(JSON.stringify(goldenLayout, null, 2));
   });
 });

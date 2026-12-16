@@ -80,6 +80,12 @@ export {
   deriveMetricSamples,
   HIGH_CADENCE_STREAM_KEYS,
 } from './metrics/index.js';
+// rules/ — the pure declarative cross-domain recipe evaluator (D-09 / PRD F2): IF/THEN projections
+// over a pre-computed RecipeContext, each fired recipe bounded (<=0.15 boost) and named for the Why
+// overlay. 04-06 is the single writer of this top-level re-export (04-05 left it to keep Wave 3
+// conflict-free). Zero runtime deps; never auto-applied, never an LLM.
+export type { FiredRecipe, RecipeContext } from './rules/index.js';
+export { evaluateRecipes, MAX_RECIPE_BOOST } from './rules/index.js';
 // salience/ — the ENG-01 scoring contract + its Wave-2 scorer: seven terms in fixed summation order
 // (D,H,A,V,F,N,-Q), the v1 weight profile (D-02), per-widget scoring inputs, size tiers, override
 // constants, the pure scorer (scoreBoard/scoreWidget), the component normalizers (clamp01/

@@ -4,8 +4,12 @@
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
     "rootDir": "src",
-    "outDir": "../../.tsbuild/core-test"
+    "outDir": "../../.tsbuild/core-test",
+    // The ENG-06 replay test imports the committed golden layout fixture as JSON (no node:fs — keeps
+    // packages/core free of node builtins, per the boundary gate). resolveJsonModule lets tsc type
+    // that import; the __golden__ glob lists the fixture so it is inside the test project.
+    "resolveJsonModule": true
   },
-  "include": ["src/**/*.test.ts"],
+  "include": ["src/**/*.test.ts", "src/**/__golden__/*.json"],
   "references": [{ "path": "./tsconfig.json" }]
 }

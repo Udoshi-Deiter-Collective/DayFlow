@@ -87,11 +87,15 @@ const conditionFires = (condition: RecipeCondition, ctx: RecipeContext): boolean
     }
     case 'focus_window_active':
       return ctx.focusWindowActive;
+    /* v8 ignore start -- exhaustiveness guard: TypeScript proves every RecipeCondition kind is
+       handled above, so this `never` branch is statically unreachable. It exists to turn adding an
+       unhandled kind into a COMPILE error; it can never execute at runtime, so it is excluded from
+       branch coverage rather than tested with an impossible input. */
     default: {
-      // Exhaustiveness guard: an unhandled RecipeCondition kind is a compile error.
       const _exhaustive: never = condition;
       return _exhaustive;
     }
+    /* v8 ignore stop */
   }
 };
 

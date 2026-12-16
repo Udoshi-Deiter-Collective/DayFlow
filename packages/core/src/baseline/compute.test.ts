@@ -74,4 +74,27 @@ describe('computeBaselines', () => {
     const b = computeBaselines([sample(20, 0, 0), sample(30, 1, 1)], [tempDef]);
     expect(a).toEqual(b);
   });
+
+  it('skips a sample whose metric has no matching def (compute.ts line-50 branch)', () => {
+    // A sample for 'unknown.metric' has no declared segmentation, so it must be dropped — the
+    // `strategy === undefined` guard. Only the weather.temp samples should produce baselines.
+    const samples: MetricSample[] = [
+      sample(20, 0, 0),
+      { metric: 'unknown.metric', observedAt: BASE, value: 99, signalId: 's-x' },
+    ];
+    const out = computeBaselines(samples, [tempDef]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.metric).toBe('weather.temp');
+  });
+
+  it('exactly 6 observations is provisional; exactly 7 is not (ENG-02 boundary)', () => {
+    const six = Array.from({ length: 6 }, (_, i) => sample(20 + i, i * 24, i));
+    const seven = Array.from({ length: 7 }, (_, i) => sample(20 + i, i * 24, i));
+    expect(computeBaselines(six, [tempDef])[0]?.provisional).toBe(true);
+    expect(computeBaselines(seven, [tempDef])[0]?.provisional).toBe(false);
+  });
+
+  it('returns no baselines for an empty sample set', () => {
+    expect(computeBaselines([], [tempDef])).toEqual([]);
+  });
 });

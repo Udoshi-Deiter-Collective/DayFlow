@@ -112,4 +112,24 @@ describe('updateAffinity — 21-day half-life EWMA', () => {
     // A neutral event leaves affinity at the starting midpoint (0.5) — it neither lifts nor lowers.
     expect(result.get('w1') ?? 0.5).toBeCloseTo(0.5, 9);
   });
+
+  it('carries a prior widget with NO event this round forward unchanged (no decay anchor)', () => {
+    // 'carried' is in prior but has no event; 'touched' has one. The carried widget has no Δt anchor,
+    // so it is returned unchanged — exercising the `last === undefined` carry-forward branch.
+    const prior = new Map<string, number>([['carried', 0.73]]);
+    const result = updateAffinity(prior, [ev({ kind: 'hero_up', widgetId: 'touched' })], T0);
+    expect(result.get('carried')).toBeCloseTo(0.73, 9);
+    expect(result.get('touched') ?? 0).toBeGreaterThan(0.5);
+  });
+
+  it('clamps a prior value above 1 down to 1 and below 0 up to 0 (both clamp01 arms)', () => {
+    // Out-of-range prior values are clamped into the scorer's [0,1] F domain on carry-forward.
+    const prior = new Map<string, number>([
+      ['hi', 1.9],
+      ['lo', -0.4],
+    ]);
+    const result = updateAffinity(prior, [], T0);
+    expect(result.get('hi')).toBe(1);
+    expect(result.get('lo')).toBe(0);
+  });
 });

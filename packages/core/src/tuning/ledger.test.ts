@@ -64,6 +64,27 @@ describe('diffProfiles', () => {
     });
   });
 
+  it('names a changed intake field path (intake-diff branch)', () => {
+    const after: TuningProfile = {
+      ...baseProfile,
+      intake: { ...baseProfile.intake, halfLifeHours: 48 },
+    };
+    const diffs = diffProfiles(baseProfile, after);
+    expect(diffs).toContainEqual({ path: 'intake.halfLifeHours', before: 72, after: 48 });
+  });
+
+  it('names a changed intake.intentionalGate sub-object (compared whole by value)', () => {
+    const after: TuningProfile = {
+      ...baseProfile,
+      intake: {
+        ...baseProfile.intake,
+        intentionalGate: { enabled: true, gatedSourceIds: [], releaseCondition: 'focus_block_end' },
+      },
+    };
+    const diffs = diffProfiles(baseProfile, after);
+    expect(diffs.some((d) => d.path === 'intake.intentionalGate')).toBe(true);
+  });
+
   it('emits diffs in a deterministic, stable path order', () => {
     const after: TuningProfile = {
       ...baseProfile,
@@ -131,6 +152,28 @@ describe('applyRollback (immutable, 1-click)', () => {
 
     const rolledBack = applyRollback(after, entry);
     expect(rolledBack).toEqual(baseProfile);
+  });
+
+  it('rolls back an intake field change (intake. setPath branch)', () => {
+    const after: TuningProfile = {
+      ...baseProfile,
+      intake: { ...baseProfile.intake, diversityFloorPct: 55 },
+    };
+    const diffs = diffProfiles(baseProfile, after);
+    const entry = makeLedgerEntry('user', 'raise diversity floor', diffs, () => 'ULID-1');
+    const rolledBack = applyRollback(after, entry);
+    expect(rolledBack.intake.diversityFloorPct).toBe(20);
+    expect(rolledBack).toEqual(baseProfile);
+  });
+
+  it('rolls back an attention field change (attention. setPath branch)', () => {
+    const after: TuningProfile = {
+      ...baseProfile,
+      attention: { ...baseProfile.attention, interruptPreset: 'emergencies_only' },
+    };
+    const diffs = diffProfiles(baseProfile, after);
+    const entry = makeLedgerEntry('user', 'quieter interrupts', diffs, () => 'ULID-1');
+    expect(applyRollback(after, entry)).toEqual(baseProfile);
   });
 
   it('is immutable — does not mutate the current profile', () => {
