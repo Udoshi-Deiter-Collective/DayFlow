@@ -18,6 +18,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0010](#adr-0010) | The self-host build is functionally complete | Accepted | PRD §13.5 |
 | [0011](#adr-0011) | Tritanopia exemption for categorical slots 4–5 | Accepted | Phase-01 plan-04 checkpoint |
 | [0012](#adr-0012) | Official @sqlite.org/sqlite-wasm + opfs-sahpool VFS for the web store, deviating from PRD §14.1's wa-sqlite | Accepted | Phase-02 research + D-12 |
+| [0013](#adr-0013) | Emberline foundations and shared design tokens for an independently packaged Orbit demo | Accepted | Product owner, 2026-12-16 |
 
 ---
 
@@ -128,3 +129,19 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 **Rejected.** *`wa-sqlite` + `OPFSCoopSyncVFS`* — it supports limited multi-tab concurrency and good large-DB performance (the PowerSync 2026 survey recommends it), but multi-tab concurrency is a non-requirement here: WidgetHub already mandates a single engine worker that owns derivation (ENG-09, Appendix C.2), so one writer is the design, not a limitation. Its SAB-based VFS reopens the COOP/COEP header question the official `opfs-sahpool` closes, and the project is single-maintainer. *Node-side `better-sqlite3` for store tests* — it has a native `install` script that the empty `onlyBuiltDependencies` supply-chain allowlist (Phase-1 T-3) blocks; store SQL round-trip tests use Node 22's built-in `node:sqlite` instead, adding zero build-script surface.
 
 **Consequence.** The `opfs-sahpool` single-connection constraint is acceptable — indeed a feature — given the single-engine-worker design. No cross-origin-isolation headers to deploy, a simpler PWA, and purpose-built synchronous backup/restore for the migration path. The CORS measurements that informed the default-feed set (02-RESEARCH) are perishable and must be re-verified before each release. Reversing this decision — returning to `wa-sqlite` or the SAB-based `opfs` VFS — reopens the header question and therefore requires a new ADR.
+
+<a id="adr-0013"></a>
+### ADR-0013 — Emberline foundations and a standalone Orbit demo
+
+**Accepted 2026-12-16** by the product owner. Implementation follows the [adoption plan](../emberline-adoption-plan.md).
+
+**Context.** The [original alpha ruling](../alpha-demo-design.md) protected standalone distribution by keeping two palettes and token graphs separate. Build-time generation lets the product and demo share design decisions while retaining independent delivery.
+
+**Decision.** The following four choices govern migration.
+
+1. **Scope.** Product and alpha share one typed design source at build time. Generate a self-contained CSS and JavaScript subset for the vanilla alpha. Keep both offline HTML exports and the prohibition on runtime imports of product packages.
+2. **Identity.** Emberline supplies Ember Orange, warm surfaces, control shapes and type roles. Use Source Sans 3 throughout. Preserve the colorful, rotatable 3D orbit and Lumen’s quantitative grammar. Keep the UI action color independent of the chart accent. Existing palette gates and [ADR-0009](#adr-0009) and [ADR-0011](#adr-0011) remain in force.
+3. **Appearance.** On first visit the demo pairs a dark orbit with a light reader. Offer explicit light and dark modes and remember the choice. The product shell follows the device preference when no valid override exists.
+4. **Editing.** Maintain token values in `packages/tokens`. Generate the token reference in [root DESIGN.md](../../DESIGN.md) and the runtime assets from that registry. Authors edit the guide’s design rules directly. The guide becomes the single design reference at publication.
+
+**Scope amendment.** Effective immediately, this decision supersedes the prohibition on shared palettes and build-time token generation. Alpha consumes generated local assets. Keep its existing scan boundary until replacement coverage checks alpha CSS, JavaScript canvas colors and markup. Preserve the product validator, publisher safeguards and standalone runtime boundary. This decision authorizes migration. The deployed defaults stay in place through prototype review and verification.

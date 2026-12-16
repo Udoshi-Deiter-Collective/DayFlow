@@ -1,11 +1,14 @@
 # Alpha Orbit Demo — Separate Surface Scope Ruling
 
-**Status:** normative scope record
+**Status** — Amended by [ADR-0013](adr/README.md#adr-0013) on 2026-12-16.
+
+> Shared palettes and build-time token generation are now approved. The original ruling below records the pre-migration implementation. ADR-0013 takes precedence wherever the two conflict. The standalone runtime, offline packaging, data safeguards and current validation coverage remain required throughout the [migration](emberline-adoption-plan.md).
+
 **User ruling:** 2026-12-16
 **Governs:** `apps/web/public/alpha/**` (the alpha orbit demo)
 **Normative spec for this surface:** `DESIGN.md` (repo root)
 
-## The ruling
+## Original ruling
 
 The surfaces are **separate**. There are two distinct visual systems in this repository, and
 they must never share a palette, a token graph, or an import graph:
