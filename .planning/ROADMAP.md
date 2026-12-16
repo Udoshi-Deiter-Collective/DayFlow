@@ -90,7 +90,7 @@ Plans:
 - [x] 03-05-PLAN.md — Alpha orbit demo restyle to DESIGN.md (four-color flat palette, Barlow/Source Sans), raw-color-gate reconciliation; scoped to apps/web/public/alpha/**, no REQ-IDs (wave 1, has checkpoint)
 - [x] 03-06-PLAN.md — GAP: text-anchor cluster (CR-01) + compact float corruption (WR-01) + arc-meter track/fill collision (WR-04) in packages/forms (wave 1, FORM-01)
 - [x] 03-07-PLAN.md — GAP: wire gallery/LivePreview to the lossless tableTwin via TWIN_PROJECTORS + delete lossy twin-fallback.ts (WR-03) + thread real forecast confidence (WR-02) (wave 1, FORM-06)
-- [ ] 03-08-PLAN.md — GAP: regenerate the 229 visual baselines in the pinned container after 06+07, re-verify all SC-1 gates + human-verify corrected renders (wave 2, FORM-01/FORM-06, has checkpoint)
+- [x] 03-08-PLAN.md — GAP: regenerate the 229 visual baselines in the pinned container after 06+07, re-verify all SC-1 gates + human-verify corrected renders (wave 2, FORM-01/FORM-06, has checkpoint)
 
 **Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
 

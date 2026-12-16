@@ -25,7 +25,7 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 - [ ] **FORM-03**: Pie, donut, and dual-axis charts are not implementable — absent from the form union (WH-022)
 - [ ] **FORM-04**: Every form degrades down its declared ladder instead of rendering illegibly; terminal state is the stat tile at 2×1 (WH-027)
 - [ ] **FORM-05**: Stale data is never rendered as current — age chip + reduced opacity beyond 2× expected cadence; forecasts visually distinct from measurements (WH-028, WH-029)
-- [ ] **FORM-06**: Every form has a keyboard-reachable table-view twin (WH-030)
+- [x] **FORM-06**: Every form has a keyboard-reachable table-view twin (WH-030)
 - [ ] **FORM-07**: User can switch between two light and two dark themes, each independently validated against its own surface (WH-024, WH-032 partial)
 
 ### ENG — Salience engine
@@ -159,7 +159,7 @@ Phase structure: `.planning/ROADMAP.md`.
 | FORM-03 | Phase 3 — The Nine Forms | Pending |
 | FORM-04 | Phase 3 — The Nine Forms | Pending |
 | FORM-05 | Phase 3 — The Nine Forms | Pending |
-| FORM-06 | Phase 3 — The Nine Forms | Pending |
+| FORM-06 | Phase 3 — The Nine Forms | Complete |
 | FORM-07 | Phase 3 — The Nine Forms | Pending |
 | A11Y-01 | Phase 3 — The Nine Forms | Pending |
 | ENG-01 | Phase 4 — Salience Engine | Pending |

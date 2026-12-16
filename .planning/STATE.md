@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 03-07-PLAN.md
-last_updated: "2026-12-16T12:00:14.583Z"
+stopped_at: Completed 03-08-PLAN.md
+last_updated: "2026-12-16T12:23:28.726Z"
 last_activity: 2026-12-16
 progress:
   total_phases: 8
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 19
-  completed_plans: 18
-  percent: 95
+  completed_plans: 19
+  percent: 100
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 ## Current Position
 
-Phase: 03 (the-nine-forms) — EXECUTING
-Plan: 7 of 8 complete (next: 03-07)
-Status: Ready to execute
+Phase: 03 (the-nine-forms) — COMPLETE
+Plan: 8 of 8 complete
+Status: Phase complete — ready for re-verification
 Last activity: 2026-12-16
 
-Progress: [█████████░] 89%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -55,6 +55,7 @@ Progress: [█████████░] 89%
 *Updated after each plan completion*
 | Phase 03 P06 | 11 | 2 tasks | 11 files |
 | Phase 03 P07 | 8m | 2 tasks | 10 files |
+| Phase 03 P08 | 15m | 2 tasks | 60 files |
 
 ## Accumulated Context
 
@@ -73,6 +74,8 @@ Recent decisions affecting current work:
 - [Phase 03]: [03-06] Right-edge SVG text (bullet value, status-list value/action) uses anchor:'end' at the box edge via a new TextNode.anchor field; flow box height derives from the legend-segment stack instead of a fixed 96 (CR-01)
 - [Phase 03]: [03-07] WR-03/D-08 closed by pointing FormCard/LivePreview at TWIN_PROJECTORS (the unit-tested lossless tableTwin) and DELETING twin-fallback.ts — divergence removed at the root
 - [Phase 03]: [03-07] DisplayState.confidence is a REQUIRED field (WR-02): the real injected 0..1 confidence is always carried so the a11y twin never fabricates 99%
+- [Phase 03]: [03-08] Regenerated 60 of 229 gallery baselines in the CI-pinned playwright:v1.66.0-noble container so they encode the Plan-06/07 corrected renders (bullet/status-list/flow x 5 tiers x 4 themes); the FORM-01 visual gate now protects honest renders, not the '420'->'42' corruption
+- [Phase 03]: [03-08] FORM-06 re-verified: test:a11y green on the new TWIN_PROJECTORS lossless-twin path (zero serious/critical axe); no a11y assertion edit needed since the spec checks keyboard/ARIA structure, not twin prose; human-verify checkpoint approved by user
 
 ### Pending Todos
 
@@ -90,6 +93,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-16T12:00:08.258Z
-Stopped at: Completed 03-07-PLAN.md
+Last session: 2026-12-16T12:23:20.542Z
+Stopped at: Completed 03-08-PLAN.md
 Resume file: None
