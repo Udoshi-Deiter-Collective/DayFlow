@@ -48,6 +48,7 @@ High-level; the full normative register is PRD Appendix A, and `.planning/REQUIR
 - [ ] 120-second onboarding; never a blank board (§12)
 - [ ] First 20 widgets across life areas, each with comparator + a11y table twin
 - [ ] Hero-verdict feedback loop + replay-corpus program instrumented (WH-131)
+- [ ] User tuning & bounded background adaptation (`TUNE-01..06`): progressive disclosure (`L0`–`L3`), plain-language sliders clamped `±0.08`, per-knob locks, Loop 1 local calibrator, cross-domain IF/THEN recipes, Privacy Curtain (`P`), immutable `TuningLedger`, PII-stripped `WH-TUNE-v1` codec — retaining `DESIGN.md` & Lumen ethos (`docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md`)
 - [ ] WCAG 2.2 AA from the start — salience-ordered traversal, table twins, reduced motion (WH-120..124)
 - [ ] Performance budgets in CI on reference hardware (WH-132)
 - [ ] **NEW 2026-12-14 — youth-media & fintech attention research:** determine which Gen Z/Millennial/Gen Alpha attention platforms (Instagram, TikTok, YouTube, Facebook, Snapchat) and investing/crypto platforms are feasible, ToS-clean connector/widget areas; fold findings into requirements and amend PRD §15.3 accordingly
@@ -90,6 +91,7 @@ High-level; the full normative register is PRD Appendix A, and `.planning/REQUIR
 | GSD milestone 1 = PRD M0+M1 | Smallest scope that can validate/kill the thesis | — Pending |
 | Youth-media + fintech research mandate (2026-12-14) | Product owner: Gen Z/Alpha attention areas and investing/crypto are candidate widget domains; PRD Tier C posture reopened for research | — Pending |
 | Quality model profile for planning agents | Engine phases have subtle correctness (robust stats, damping, determinism) | — Pending |
+| User tuning & dual-loop AI adaptation (2026-12-16) | Adopt behavioral tuning mechanics from `docs/antigravity/` onto PRD §12.2 `L0`–`L3` ladder + Loop 1 deterministic calibrator (Phases 4/6) + Loop 2 grounded AI tuner (M3); ignore all antigravity visual/color/font chrome and retain `DESIGN.md` & Lumen ethos | — Pending |
 
 ## Evolution
 

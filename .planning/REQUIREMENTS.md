@@ -96,8 +96,19 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 
 - [ ] **QUAL-01**: Hero-verdict feedback (👍/👎, ≤ 1/day) is live and hero precision is computed and reported (§7.7, §23.3)
 - [ ] **QUAL-02**: The replay-corpus program is operational: consent flow, compensated collection, and the replay runner gating engine changes at ≤ 3-point hero-precision regression (WH-131, §22.2)
-- [ ] **QUAL-03**: ≥ 95% branch coverage on `salience`, `layout`, `baseline`, `rules`; cross-platform golden-layout test green (WH-130, WH-014)
+- [ ] **QUAL-03**: ≥ 95% branch coverage on `salience`, `layout`, `baseline`, `rules`, `tuning`; cross-platform golden-layout test green (WH-130, WH-014)
 - [ ] **QUAL-04**: Telemetry is opt-in, off by default, aggregate-only, with the literal last payload inspectable in settings (WH-134)
+
+### TUNE — User tuning & background adaptation
+
+Normative design plan: `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` (behavior & engine tuning only — retains `DESIGN.md` and Lumen visual ethos; discards all antigravity color/font/glow suggestions).
+
+- [ ] **TUNE-01**: Pure-TS `packages/core/src/tuning/` defines `TuningProfile`, bounded `SalienceWeightOffsets` (strictly clamped `±0.08`, PRD §7.2), plain-language L1 slider compilation (*Surprises ↔ Deadlines*, *Breaking ↔ Evergreen* half-life 24–168 h, *Quiet ↔ Complete*), per-knob user locks (`lockedKnobs`), immutable `TuningLedger` with 1-click rollback, and PII-stripped `WH-TUNE-v1` shareable profile codec — persisted via SQLite migration v3
+- [ ] **TUNE-02**: Loop 1 deterministic local background calibrator & cross-domain rules run offline in `packages/core`: 21-day half-life `Affinity` EWMA, post-Day-14 local-replay-gated weight calibration (`≥ +0.03` hero precision gain, zero T0/T1 regression), chronotype open-hour window detection, declarative cross-domain IF/THEN recipes (solving PRD F2), and hard immunity for `lockedKnobs` plus `> 2.5σ` / `T1+` anomalies (WH-012)
+- [ ] **TUNE-03**: Progressive-disclosure tuning UI exposes `L0` Quick Modes (*Orient / Focus / Essential-Only*), Reading Depth (*30s / 2m / 10m*), Time-Horizon Lens, 24 h Topic Mute + 30 s undo, Per-Source Faucets, Drop Cap, and Rapid Keyboard Triage (`J/K/S/X`), plus `React.lazy()` code-split `L1` Tuning Drawer & `L2` Tuning Studio (plain sliders, Chronotype schedules, Sensory Governor *Standard / Still / Texture-First*, Saved Digest export, `WH-TUNE-v1` import/export, `TuningLedger`) in 100% Lumen `--wh-*` tokens with 100% `⌘K` parity and ~0 KB main-bundle impact
+- [ ] **TUNE-04**: Privacy Curtain (`P`) masks financial balances, private text, and flagged streams via structural text redaction (`••••`) and ARIA masking across both SVG forms and table twins — never CSS `filter: blur()` alone
+- [ ] **TUNE-05**: Honest attention telemetry & proposal gate: local Attention Budget meter (`15m / 30m / 60m`) rendered via Lumen Bullet/Arc Meter (gently shelving non-essential streams at cap), visible `N held` quiet-queue chip for suppressed/bundled alerts, real Hero Precision / Alert Worth-It / Calm-Shelf ratios (never synthetic SNR), plain factual Daily/Weekly Recap (zero flattery/streaks), and Tuning Proposal gate (`Off` / `Suggest` ≤ 1/day / `Auto-Tune Within Guardrails` L2 opt-in) writing every change to `TuningLedger`
+- [ ] **TUNE-06**: Progressive-disclosure & metadata hygiene enforced at first run: Day 0 starts strictly at `L0 Simple` (zero 25-knob wall, zero thresholds; `L1` unlocks Day 7 or first pin; `L2/L3` explicit opt-in; every L2 outcome reachable at L0); source-diversity / Indie-vs-Institutional / publisher-tier filters operate strictly on verified source metadata and never on follower/like/subscriber counts (WDG-03)
 
 ## v2 Requirements (deferred to later GSD milestones)
 
@@ -109,6 +120,8 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 - YouTube and TikTok live connectors — Tier B with caveats; YouTube 30-day-retention ToS question needs counsel first (research: YOUTH-MEDIA)
 - Android UsageStatsManager screen-time connector — mobile client required, M3 (research: YOUTH-MEDIA)
 - Mobile apps, OS widgets, AI narration layer, Plus tier — PRD M3
+- Loop 2 Grounded AI Background Tuner (`TuningObservationPacket` → schema-validated `TuningProposal` JSON with 6-rule post-validator, zero hallucinated numbers, `±0.08` clamp, user-lock immunity, prompt-injection defense), grounded Morning Audio Digest, and optional Calm Headlines rewrite — PRD M3 (`docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md`)
+- OS Context Doorway Triggers (Wi-Fi SSID / OS Focus Mode via Tauri), Yjs E2EE sync of `TuningProfile` + `TuningLedger`, optional lazy-loaded Web Audio Focus Synth plugin, and ephemeral deep-link Capture Tray (`N`) — PRD M2
 - Widget SDK publishing + marketplace — PRD M4
 
 ## Out of Scope
@@ -121,10 +134,12 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 - iOS Screen Time as a signal source — DeviceActivityReport sandbox cannot export data; only threshold booleans are reachable (research: YOUTH-MEDIA)
 - Scraping or credential-automation of any platform — CONTRIBUTING §1
 - Engagement mechanics: streaks, re-engagement notifications, infinite scroll — PRD §21.4
+- Multiplayer Study Room / social presence bars and built-in email reply composer / AI reply-tone drafting — PRD §4.3 (non-goals: no social network, no replacement mail client)
+- Synthetic/fabricated SNR arithmetic, random fake market tickers, and all `docs/antigravity/` visual styling (accent dots, OLED/slate swatches, neon glows, blur overlays, looping animations) — `WH-014`, `DESIGN.md` §7, `DESIGN_SYSTEM.md`
 
 ## Traceability
 
-All 62 v1 requirements map to exactly one phase. No orphans, no duplicates.
+All 68 v1 requirements map to exactly one phase. No orphans, no duplicates.
 Phase structure: `.planning/ROADMAP.md`.
 
 | Requirement | Phase | Status |
@@ -158,6 +173,8 @@ Phase structure: `.planning/ROADMAP.md`.
 | ENG-09 | Phase 4 — Salience Engine | Pending |
 | ENG-10 | Phase 4 — Salience Engine | Pending |
 | QUAL-03 | Phase 4 — Salience Engine | Pending |
+| TUNE-01 | Phase 4 — Salience Engine | Pending |
+| TUNE-02 | Phase 4 — Salience Engine | Pending |
 | BOARD-01 | Phase 5 — Board UI & Control Surface | Pending |
 | BOARD-02 | Phase 5 — Board UI & Control Surface | Pending |
 | BOARD-03 | Phase 5 — Board UI & Control Surface | Pending |
@@ -168,6 +185,8 @@ Phase structure: `.planning/ROADMAP.md`.
 | BOARD-08 | Phase 5 — Board UI & Control Surface | Pending |
 | BOARD-09 | Phase 5 — Board UI & Control Surface | Pending |
 | A11Y-02 | Phase 5 — Board UI & Control Surface | Pending |
+| TUNE-03 | Phase 5 — Board UI & Control Surface | Pending |
+| TUNE-04 | Phase 5 — Board UI & Control Surface | Pending |
 | ALERT-01 | Phase 6 — Interruption & Measurement | Pending |
 | ALERT-02 | Phase 6 — Interruption & Measurement | Pending |
 | ALERT-03 | Phase 6 — Interruption & Measurement | Pending |
@@ -177,6 +196,7 @@ Phase structure: `.planning/ROADMAP.md`.
 | QUAL-01 | Phase 6 — Interruption & Measurement | Pending |
 | QUAL-02 | Phase 6 — Interruption & Measurement | Pending |
 | QUAL-04 | Phase 6 — Interruption & Measurement | Pending |
+| TUNE-05 | Phase 6 — Interruption & Measurement | Pending |
 | CONN-03 | Phase 7 — Money & Import Connectors | Pending |
 | CONN-04 | Phase 7 — Money & Import Connectors | Pending |
 | CONN-05 | Phase 7 — Money & Import Connectors | Pending |
@@ -191,6 +211,7 @@ Phase structure: `.planning/ROADMAP.md`.
 | ONB-01 | Phase 8 — Widget Catalog & First Run | Pending |
 | ONB-02 | Phase 8 — Widget Catalog & First Run | Pending |
 | ONB-03 | Phase 8 — Widget Catalog & First Run | Pending |
+| TUNE-06 | Phase 8 — Widget Catalog & First Run | Pending |
 
 ### Coverage by phase
 
@@ -199,12 +220,12 @@ Phase structure: `.planning/ROADMAP.md`.
 | 1. Foundation & Build Gates | FOUND-01, FOUND-02, FOUND-03 | 3 |
 | 2. Signals, Store & Keyless Data | SIG-01, SIG-02, SIG-03, SIG-04, SIG-05, CONN-01, CONN-02 | 7 |
 | 3. The Nine Forms | FORM-01, FORM-02, FORM-03, FORM-04, FORM-05, FORM-06, FORM-07, A11Y-01 | 8 |
-| 4. Salience Engine | ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10, QUAL-03 | 11 |
-| 5. Board UI & Control Surface | BOARD-01, BOARD-02, BOARD-03, BOARD-04, BOARD-05, BOARD-06, BOARD-07, BOARD-08, BOARD-09, A11Y-02 | 10 |
-| 6. Interruption & Measurement | ALERT-01, ALERT-02, ALERT-03, ALERT-04, ALERT-05, A11Y-03, QUAL-01, QUAL-02, QUAL-04 | 9 |
+| 4. Salience Engine | ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10, QUAL-03, TUNE-01, TUNE-02 | 13 |
+| 5. Board UI & Control Surface | BOARD-01, BOARD-02, BOARD-03, BOARD-04, BOARD-05, BOARD-06, BOARD-07, BOARD-08, BOARD-09, A11Y-02, TUNE-03, TUNE-04 | 12 |
+| 6. Interruption & Measurement | ALERT-01, ALERT-02, ALERT-03, ALERT-04, ALERT-05, A11Y-03, QUAL-01, QUAL-02, QUAL-04, TUNE-05 | 10 |
 | 7. Money & Import Connectors | CONN-03, CONN-04, CONN-05, CONN-06, CONN-07, CONN-08 | 6 |
-| 8. Widget Catalog & First Run | WDG-01, WDG-02, WDG-03, WDG-04, A11Y-04, ONB-01, ONB-02, ONB-03 | 8 |
-| **Total** | | **62** |
+| 8. Widget Catalog & First Run | WDG-01, WDG-02, WDG-03, WDG-04, A11Y-04, ONB-01, ONB-02, ONB-03, TUNE-06 | 9 |
+| **Total** | | **68** |
 
 **Note on the accessibility split:** A11Y-01..04 are deliberately distributed (P3, P5, P6, P8) rather than collected into a terminal accessibility phase. WCAG 2.2 AA is a from-the-start constraint (WH-120..124), so each requirement is assigned to the earliest phase in which it is end-to-end verifiable.
 

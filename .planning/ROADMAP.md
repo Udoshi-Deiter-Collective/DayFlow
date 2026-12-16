@@ -86,7 +86,7 @@ Plans:
 - [x] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
 - [x] 03-02-PLAN.md — The ten renderables: nine form builders + hero, mark-spec invariants (arc track not gray, forecast distinct, stale 60% opacity), lossless table twins (wave 2)
 - [x] 03-03-PLAN.md — /gallery route: thin React->SVG renderer, full-enumeration specimen sheet, keyboard flip-to-twin toggle, app-level four-theme switcher, additive live-preview section (wave 2)
-- [ ] 03-04-PLAN.md — Structured visual-regression matrix + CVD capture filter + matrix-policy doc + axe gallery gate + keyboard flip reachability, container-generated baselines (wave 3)
+- [x] 03-04-PLAN.md — Structured visual-regression matrix + CVD capture filter + matrix-policy doc + axe gallery gate + keyboard flip reachability, container-generated baselines (wave 3)
 - [x] 03-05-PLAN.md — Alpha orbit demo restyle to DESIGN.md (four-color flat palette, Barlow/Source Sans), raw-color-gate reconciliation; scoped to apps/web/public/alpha/**, no REQ-IDs (wave 1, has checkpoint)
 
 **Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
@@ -95,40 +95,43 @@ Plans:
 **UI hint**: yes
 
 ### Phase 4: Salience Engine
-**Goal**: A pure, deterministic engine turns signal history into a stable, explainable, one-hero board ordered by deviation from the user's own baselines — and proves it by replay
+**Goal**: A pure, deterministic engine turns signal history and user tuning profiles into a stable, explainable, one-hero board ordered by deviation from the user's own baselines — and proves it by replay
 **Depends on**: Phase 2
-**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10, QUAL-03
+**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10, QUAL-03, TUNE-01, TUNE-02
 **Success Criteria** (what must be TRUE):
   1. Scoring any fixture board yields a seven-term decomposition that sums exactly to the score, with baselines computed as rolling median + MAD per cycle segment and comparators from fewer than 7 in-segment observations labeled provisional
   2. Replaying an identical signal history and profile twice produces a byte-identical layout, and the engine source contains no ambient `Date.now()` or `Math.random()` — clock and entropy are injected, enforced by lint
   3. Under a synthetic churn storm the damping holds: hysteresis δ=0.06, 2-tick dwell, ≤ 3 moves/board/hour, ≤ 1 hero change/15 min with T0 exempt — and no reflow commits while the pointer is within the board, focus is within, scroll is under 400 ms old, or the tab has been foregrounded under 1.5 s
   4. Every board state in the corpus has exactly one hero; pins, mutes, and snoozes override the engine unconditionally; and affinity never suppresses a > 2.5σ anomaly or a T1+ alert
-  5. A full tick (score + damp + solve + commit) completes in a worker under 16 ms p95 for 60 widgets on reference hardware, day-0 cold start renders a populated template board from keyless data, and branch coverage on `salience`/`layout`/`baseline`/`rules` is ≥ 95% with the cross-platform golden-layout test green
-**Plans**: TBD (est. 5)
+  5. A full tick (score + damp + solve + commit) completes in a worker under 16 ms p95 for 60 widgets on reference hardware, day-0 cold start renders a populated template board from keyless data, and branch coverage on `salience`/`layout`/`baseline`/`rules`/`tuning` is ≥ 95% with the cross-platform golden-layout test green
+  6. `packages/core/src/tuning/` compiles plain-language L1 sliders and presets into `±0.08`-clamped salience weight offsets, persists `TuningProfile`/`TuningLedger`/`muted_topic`/`action_recipe` via store migration v3, runs the Loop 1 deterministic local calibrator (respecting `lockedKnobs`, post-Day-14 replay non-regression, and `> 2.5σ`/`T1+` immunity), evaluates declarative cross-domain IF/THEN recipes, and round-trips PII-stripped `WH-TUNE-v1` profile codes
+**Plans**: TBD (est. 6)
+**Planning note:** Incorporates Track B (engine & store layer) from `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` (behavior/tuning only — retains `DESIGN.md` & Lumen ethos). Pre-seeded context lives in `.planning/phases/04-salience-engine/04-CONTEXT.md`.
 
 ### Phase 5: Board UI & Control Surface
-**Goal**: The deviation-ranked board becomes a surface a person can read in eleven seconds, interrogate, and overrule — with nothing ever moving behind their back or disappearing without a trace
+**Goal**: The deviation-ranked board becomes a surface a person can read in eleven seconds, interrogate, tune at their chosen disclosure level, and overrule — with nothing ever moving behind their back or disappearing without a trace
 **Depends on**: Phase 3, Phase 4
-**Requirements**: BOARD-01, BOARD-02, BOARD-03, BOARD-04, BOARD-05, BOARD-06, BOARD-07, BOARD-08, BOARD-09, A11Y-02
+**Requirements**: BOARD-01, BOARD-02, BOARD-03, BOARD-04, BOARD-05, BOARD-06, BOARD-07, BOARD-08, BOARD-09, A11Y-02, TUNE-03, TUNE-04
 **Success Criteria** (what must be TRUE):
   1. Widgets pack onto a responsive grid across five size tiers in salience order at every breakpoint, and DOM plus accessibility-tree order equals salience order regardless of visual position
-  2. Opening "Why is this here?" on any widget names its top contributing terms in plain language sourced from the real engine decomposition; holding `?` shows the board-wide overlay (rank, score, dominant term per widget) and `W` latches it
-  3. The user can pin, mute, snooze, and shelve any widget, and every such action plus every layout change is undoable via a 30-second toast and layout history
-  4. Quiet widgets collapse into a visible calm shelf with a count — nothing is ever silently removed — and every action in the product is reachable from the `⌘K` palette, with CI failing on any orphaned action
-  5. All motion respects `prefers-reduced-motion`, "Keep my layout still" extends dwell to 10 ticks, the first reflow a user ever sees is narrated in place with `[Why?]` and `[Keep it still]`, and the whole board is 100% keyboard operable at 200% text zoom with no loss of content or function
-**Plans**: TBD (est. 5)
+  2. Opening "Why is this here?" on any widget names its top contributing terms (plus active tuning offsets, muted topics, and triggered cross-domain recipes) in plain language sourced from the real engine decomposition; holding `?` shows the board-wide overlay (rank, score, dominant term per widget) and `W` latches it
+  3. The user can pin, mute (widget or 24 h topic), snooze, and shelve any widget, and every such action plus every layout or tuning change is undoable via a 30-second toast and layout/tuning ledger history
+  4. Quiet widgets collapse into a visible calm shelf with a count — nothing is ever silently removed — and every action in the product (including all tuning actions and Privacy Curtain `P`) is reachable from the `⌘K` palette, with CI failing on any orphaned action
+  5. All motion respects `prefers-reduced-motion`, "Keep my layout still" / Sensory Governor extends dwell to 10 ticks, the first reflow a user ever sees is narrated in place with `[Why?]` and `[Keep it still]`, and the whole board is 100% keyboard operable (`J/K/S/X` rapid triage + `P` Privacy Curtain structural redaction) at 200% text zoom with no loss of content or function
+  6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `WH-TUNE-v1` codec) render strictly in Lumen `--wh-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
+**Plans**: TBD (est. 6)
 **UI hint**: yes
 
 ### Phase 6: Interruption & Measurement
-**Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption and every hero placement reports back whether it was worth it
+**Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption, hero placement, and background tuning proposal reports back whether it was worth it
 **Depends on**: Phase 4, Phase 5
-**Requirements**: ALERT-01, ALERT-02, ALERT-03, ALERT-04, ALERT-05, A11Y-03, QUAL-01, QUAL-02, QUAL-04
+**Requirements**: ALERT-01, ALERT-02, ALERT-03, ALERT-04, ALERT-05, A11Y-03, QUAL-01, QUAL-02, QUAL-04, TUNE-05
 **Success Criteria** (what must be TRUE):
   1. Four tiers deliver under token-bucket budgets enforced in code with T0 capped at 2/month; budget overflow demotes to T1 and writes a log record — never a silent drop — and the T0 qualifying set is a frozen code constant whose extension requires a documented decision
-  2. T1 alerts arriving inside a 20-minute window bundle into a single delivery, quiet hours suppress everything below T0, and no alert above T2 can fire from a provisional baseline or a confidence below 0.8
-  3. Every delivered alert carries a worth-it control whose responses compute alert precision, and hero-verdict feedback (👍/👎, at most once per day) computes and reports hero precision against the 0.70 target
-  4. Screen-reader announcements are tiered and rate-limited — reflow is silent, only T0/T1 alerts and hero changes announce
-  5. The replay-corpus program is operational end to end — consent flow, compensated collection, and a replay runner that fails an engine change on a hero-precision regression greater than 3 points — and telemetry is opt-in, off by default, aggregate-only, with the literal last payload inspectable in settings
+  2. T1 alerts arriving inside a 20-minute window bundle into a single delivery, quiet hours suppress everything below T0 with a visible `N held` quiet-queue chip, and no alert above T2 can fire from a provisional baseline or a confidence below 0.8
+  3. Every delivered alert carries a worth-it control whose responses compute alert precision, hero-verdict feedback (👍/👎, at most once per day) computes and reports hero precision against the 0.70 target, and local Attention Budget (`15m/30m/60m`) plus plain factual Daily/Weekly Recap render honest local metrics (never synthetic SNR or flattery)
+  4. Screen-reader announcements are tiered and rate-limited — reflow and background calibration are silent, only T0/T1 alerts and hero changes announce
+  5. The replay-corpus program is operational end to end — consent flow, compensated collection, and a replay runner that fails an engine change on a hero-precision regression greater than 3 points — the Tuning Proposal gate (`Off` / `Suggest` ≤ 1/day / `Auto-Tune Within Guardrails` L2 opt-in) logs every change to `TuningLedger`, and telemetry is opt-in, off by default, aggregate-only, with the literal last payload inspectable in settings
 **Plans**: TBD (est. 5)
 
 ### Phase 7: Money & Import Connectors
@@ -148,19 +151,19 @@ Plans:
 ### Phase 8: Widget Catalog & First Run
 **Goal**: Twenty widgets exist across the life areas, none of them can advise or flatter, and a new user reaches a populated personal board built from them in under two minutes
 **Depends on**: Phase 3, Phase 5, Phase 6, Phase 7
-**Requirements**: WDG-01, WDG-02, WDG-03, WDG-04, A11Y-04, ONB-01, ONB-02, ONB-03
+**Requirements**: WDG-01, WDG-02, WDG-03, WDG-04, A11Y-04, ONB-01, ONB-02, ONB-03, TUNE-06
 **Success Criteria** (what must be TRUE):
   1. Twenty first-party widgets ship across at least five life areas, each passing its manifest gates — comparator, a11y summary, table columns, scopes, privacy
   2. Self-custody and crypto widgets (balance vs 90-day sparkband, holdings allocation flow, unusual-volatility baseline band) are descriptive with comparators, and the finance linter denylist rejects directive verbs, projections, and prescriptive band labels; health-area copy is descriptive, never interpretive
-  3. A widget declaring a follower, subscriber, or like count as a primary metric is rejected at manifest review by a denylist rule, not a style note
+  3. A widget declaring a follower, subscriber, or like count as a primary metric is rejected at manifest review by a denylist rule, not a style note; source-diversity / Indie-vs-Institutional / publisher-tier filters read verified source metadata only
   4. A new user reaches a populated, personalized board in ≤ 120 seconds from life-area selection with no account required, never seeing a blank board, and sets the alert contract from three plain-language presets before any alert can fire
-  5. Simple mode exposes no grid editing and no thresholds while every L2 outcome remains reachable at L0 by other means, default copy reads at a 9th-grade level (7th for alerts), and every number on the board states its unit, period, and comparator
+  5. Simple mode (`L0`) exposes no grid editing, no thresholds, and no 25-knob wall while every L2 outcome remains reachable at L0 by other means (`L1` unlocks Day 7 or first pin; `L2/L3` opt-in), default copy reads at a 9th-grade level (7th for alerts), and every number on the board states its unit, period, and comparator
 **Plans**: TBD (est. 5)
 **UI hint**: yes
 
 ## Requirement Coverage
 
-All 62 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
+All 68 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
 
 | Category | Count | Phase(s) |
 |----------|-------|----------|
@@ -175,7 +178,8 @@ All 62 v1 requirements are mapped to exactly one phase. No orphans, no duplicate
 | A11Y (4) | 1 each | Phase 3 (A11Y-01) · Phase 5 (A11Y-02) · Phase 6 (A11Y-03) · Phase 8 (A11Y-04) |
 | WDG (4) | 4 | Phase 8 |
 | ONB (3) | 3 | Phase 8 |
-| **Total** | **62** | **8 phases** |
+| TUNE (6) | 2 / 2 / 1 / 1 | Phase 4 (TUNE-01, 02) · Phase 5 (TUNE-03, 04) · Phase 6 (TUNE-05) · Phase 8 (TUNE-06) |
+| **Total** | **68** | **8 phases** |
 
 Accessibility is deliberately distributed rather than deferred to a terminal phase — WCAG 2.2 AA is a from-the-start constraint (PRD WH-120..124), so each a11y requirement is assigned to the earliest phase in which it is end-to-end verifiable.
 
@@ -199,9 +203,9 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
-| 3. The Nine Forms | 0/5 | Planned | - |
-| 4. Salience Engine | 0/5 | Not started | - |
-| 5. Board UI & Control Surface | 0/5 | Not started | - |
+| 3. The Nine Forms | 5/5 | Gaps found (4/5 SC) | - |
+| 4. Salience Engine | 0/6 | Context ready | - |
+| 5. Board UI & Control Surface | 0/6 | Not started | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |
 | 8. Widget Catalog & First Run | 0/5 | Not started | - |

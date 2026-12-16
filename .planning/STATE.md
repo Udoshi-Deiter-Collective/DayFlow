@@ -66,6 +66,7 @@ Recent decisions affecting current work:
 - [Init]: Youth-media + fintech research mandate resolved — Instagram/Facebook/Snapchat out (no personal-account read API exists), YouTube/TikTok to Tier B for M2, self-custody + keyless crypto + Gemini BYO-key in for v1
 - [Roadmap]: Accessibility distributed across phases (A11Y-01→P3, 02→P5, 03→P6, 04→P8) rather than a terminal a11y phase — WCAG 2.2 AA is a from-the-start constraint
 - [Roadmap]: Instrumentation placed at Phase 6 of 8, not last, because the replay corpus is calendar-gated
+- [Tuning 2026-12-16]: Folded `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` into v1 (`TUNE-01..06` across Phases 4/5/6/8; Loop 2 AI tuner + OS triggers/synth deferred to M2/M3). Behavior & engine tuning only — all antigravity colors/fonts/glows/blurs discarded; `DESIGN.md` and Lumen ethos retained. Pre-seeded `.planning/phases/04-salience-engine/04-CONTEXT.md`.
 
 ### Pending Todos
 
@@ -75,7 +76,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Requirement count drift:** REQUIREMENTS.md carries 62 v1 requirements, not the 44 cited in the init prompt (research added CONN-03..08, WDG-02/03 and others after the count was taken). Roadmap maps all 62.
+- **Requirement count drift:** REQUIREMENTS.md now carries 68 v1 requirements (original 62 + `TUNE-01..06` added 2026-12-16). Roadmap maps all 68 with zero orphans.
 - **Calendar-gated, starts now regardless of phase order:** replay-corpus consent collection (Phase 2 is the earliest point histories can be captured; Phase 6 owns the runner) and the Gmail restricted-scope CASA assessment. Neither compresses with engineering effort.
 - **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
 - **Unresearched gap:** minor-user/age-gating across youth-media connectors (COPPA, platform teen-account rules). Do not fold into any connector phase without its own research pass.
