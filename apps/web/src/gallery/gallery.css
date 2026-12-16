@@ -1,0 +1,253 @@
+/*
+ * Gallery styling — the forms specimen sheet (D-01/D-03), the visual-regression + axe subject.
+ *
+ * Colour discipline (CLAUDE.md, CONTEXT D-03): EVERY colour is a Lumen wh custom property emitted by
+ * packages/tokens/generated/themes.css. No raw hex/rgb/hsl, no CSS named colour — scripts/
+ * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all four surfaces,
+ * and Scan B fails on any token reference whose name is not a real token. Only the token names
+ * present in generated/themes.css (ink-primary, cat-1..8, status-*, surface-*, chrome-*, …) are
+ * referenced below.
+ *
+ * Spatial values are the DESIGN_SYSTEM.md literals: 4px base unit, 12px gutter, card radius via
+ * the radius-card token. Motion: one easing curve cubic-bezier(0.2, 0, 0, 1), 150ms state tier,
+ * never looping — the flip toggle is an instantaneous state swap, not an animation.
+ *
+ * tabular-nums lives ONLY on the table-twin numeric cells (vertical alignment matters there). The
+ * SVG value faces use proportional figures (DESIGN_SYSTEM: proportional figures on hero/stat-tile
+ * values) — there is deliberately NO font-variant-numeric on .wh-form-svg or its text.
+ */
+
+.gallery {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: var(--wh-ink-primary);
+}
+
+.gallery > h1 {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.gallery__lede {
+  color: var(--wh-ink-secondary);
+  margin: 0 0 24px;
+  max-width: 68ch;
+}
+
+.gallery-nav {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
+.gallery-nav a {
+  color: var(--wh-seq-blue-500);
+}
+
+.gallery-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 0 0 24px;
+}
+
+/* ---- per-form section ---- */
+
+.gallery-section {
+  background: var(--wh-surface-chart);
+  border-radius: var(--wh-radius-card);
+  border: 1px solid var(--wh-chrome-gridline);
+  padding: 16px;
+  margin: 0 0 16px;
+}
+
+.gallery-section > h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.gallery-section__note {
+  color: var(--wh-ink-secondary);
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+
+/* ---- specimen grid (D-03: form x tier x data state) ---- */
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.gallery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--wh-chrome-gridline);
+  border-radius: var(--wh-radius-card);
+  background: var(--wh-surface-page);
+}
+
+.gallery-card__caption {
+  color: var(--wh-ink-secondary);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.gallery-card__caption strong {
+  color: var(--wh-ink-primary);
+  font-weight: 600;
+}
+
+/*
+ * Same footprint whether the face shows the SVG or the table twin (D-07): a fixed-height stage both
+ * the FormRenderer <svg> and the TableTwinView render into, so flipping never reflows the grid.
+ */
+.gallery-card__stage {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+
+.gallery-card__toggle {
+  align-self: flex-start;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  color: var(--wh-ink-primary);
+  background: var(--wh-surface-chart);
+  border: 1px solid var(--wh-chrome-gridline);
+  border-radius: var(--wh-radius-card);
+  cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.gallery-card__toggle:hover {
+  background: var(--wh-surface-page);
+}
+
+.gallery-card__toggle:focus-visible {
+  outline: 2px solid var(--wh-seq-blue-500);
+  outline-offset: 2px;
+}
+
+.gallery-card__shortcut {
+  color: var(--wh-ink-muted);
+  font-size: 11px;
+}
+
+/* ---- placeholder specimen (same-wave builder not yet importable) ---- */
+
+.gallery-card--placeholder .gallery-card__stage {
+  color: var(--wh-ink-muted);
+  font-style: italic;
+  font-size: 12px;
+  text-align: center;
+  border: 1px dashed var(--wh-chrome-gridline);
+  border-radius: var(--wh-radius-card);
+}
+
+/* ---- SVG form face (NO tabular-nums here — proportional figures by design) ---- */
+
+.wh-form-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.wh-form-text {
+  fill: var(--wh-ink-primary);
+}
+
+.wh-form-text--value {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wh-form-text--label,
+.wh-form-text--axis,
+.wh-form-text--legend,
+.wh-form-text--chip {
+  font-size: 11px;
+  fill: var(--wh-ink-secondary);
+}
+
+/* ---- table twin (FORM-06): the one place tabular-nums belongs ---- */
+
+.gallery-twin {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  /* Numbers align vertically only in the twin — proportional figures stay on the SVG value face. */
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-twin caption {
+  text-align: left;
+  color: var(--wh-ink-secondary);
+  font-size: 11px;
+  margin-block-end: 6px;
+}
+
+.gallery-twin th,
+.gallery-twin td {
+  text-align: left;
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--wh-chrome-gridline);
+  vertical-align: top;
+}
+
+.gallery-twin th {
+  color: var(--wh-ink-secondary);
+  font-weight: 600;
+}
+
+.gallery-twin td.gallery-twin__num {
+  text-align: right;
+}
+
+.gallery-twin__note {
+  color: var(--wh-ink-secondary);
+  font-style: italic;
+}
+
+/* ---- live preview (D-02): visibly additive, not matrix-load-bearing ---- */
+
+.gallery-live {
+  border: 1px solid var(--wh-chrome-gridline);
+  border-radius: var(--wh-radius-card);
+  background: var(--wh-surface-chart);
+  padding: 16px;
+  margin: 0 0 16px;
+}
+
+.gallery-live__badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wh-ink-secondary);
+  background: var(--wh-surface-page);
+  border: 1px solid var(--wh-chrome-gridline);
+  border-radius: var(--wh-radius-card);
+  padding: 2px 8px;
+  margin-block-start: 4px;
+}
+
+.gallery-live__empty {
+  color: var(--wh-ink-secondary);
+  font-style: italic;
+  margin: 12px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-card__toggle {
+    transition: none;
+  }
+}
