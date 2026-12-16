@@ -15,20 +15,54 @@ export {
 // (D-01 / ENG-02): median + MAD, robust-z, quantiles, and the provisional-<7 cold-start rule.
 export type { Baseline } from './baseline/index.js';
 export { computeBaselines, mad, median, quantile, robustZ } from './baseline/index.js';
+// damping/ — ENGINE.md Stage-4 damping (ENG-03/04): hysteresis (δ=0.06), 2/10-tick dwell, move
+// budget (≤3/hr + ≤1 hero/15min, T0-exempt), focus lock, and the immutable EngineState helpers.
+// All counters live in the threaded EngineState (ENG-06 determinism). Composed tick order:
+// hysteresis → dwell → budget → focus-lock gate.
+export type { FocusLockFlags } from './damping/index.js';
+export {
+  applyDwell,
+  applyMoveBudget,
+  FOREGROUND_LOCK_MS,
+  HERO_CHANGE_WINDOW_MS,
+  HYSTERESIS_DELTA,
+  isFocusLocked,
+  MOVE_BUDGET_PER_HOUR,
+  MOVE_WINDOW_MS,
+  pushMove,
+  requiredDwell,
+  resolveTierWithHysteresis,
+  SCROLL_LOCK_MS,
+  withDwell,
+  withHeroChange,
+  withTier,
+} from './damping/index.js';
 // engine/ — the pure tick-reducer contract (ENG-01): EngineState carry + injected now/Rng inputs +
 // solved-layout result. Type-only; the reducer implementation lands in Wave 2.
 export type { EngineState, TickInputs, TickResult } from './engine/index.js';
 export { EMPTY_ENGINE_STATE } from './engine/index.js';
-// layout/ — the Stage-5 layout contract: tier specs + responsive breakpoints + placement/Layout
-// shapes. Type-only; the solver lands in Wave 3. Salience order is the DOM/a11y order (C2).
+// layout/ — the Stage-5 layout contract + solver: tier specs + responsive breakpoints +
+// placement/Layout shapes, and the greedy bin-packer (solveLayout) enforcing C1–C6 across all five
+// breakpoints from one salience ordering. Salience order is the DOM/a11y order (C2); index 0 is
+// always the hero (C1).
 export type {
   Breakpoint,
   BreakpointLayout,
   Layout,
+  PinnedCoord,
   PlacedWidget,
   TierSpec,
 } from './layout/index.js';
-export { BREAKPOINTS, TIER_SPECS } from './layout/index.js';
+export {
+  BREAKPOINTS,
+  classifyTier,
+  colsForWidth,
+  scaleSpan,
+  solveLayout,
+  specForTier,
+  TIER_SPECS,
+  tierCap,
+} from './layout/index.js';
 // metrics/ — signal → metric_sample derivation (windowing on observedAt, SIG-03) and the broad
 // default metric set spanning all five connector-emittable SignalValue kinds (D-02).
 export type { MetricDef, MetricSample } from './metrics/index.js';
