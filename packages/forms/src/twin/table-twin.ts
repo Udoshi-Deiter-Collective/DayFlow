@@ -211,14 +211,17 @@ export const tableTwin = (input: AnyFormInput, display: DisplayState): TwinModel
       return quantTwin(input.label, rows, input.comparator, input.unit, display);
     }
     case 'status-list': {
+      // The action chip is face-rendered inside a role="img" SVG, so the twin MUST carry it as
+      // text too — otherwise it is a value reachable only through a chart (FORM-06 / D-08, WR-02).
       const rows: (readonly string[])[] = input.rows.map((r): readonly string[] => [
         r.status,
         r.label,
         r.value ?? '',
+        r.action ?? '',
       ]);
       return {
         caption: 'Needs attention',
-        columns: ['Status', 'Item', 'Value'],
+        columns: ['Status', 'Item', 'Value', 'Action'],
         rows,
         stateNote: stateInWords(display),
       };

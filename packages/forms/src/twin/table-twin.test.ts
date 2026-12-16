@@ -185,6 +185,20 @@ describe('tableTwin — per-form twins surface every encoded value as text', () 
     expect(blob).toContain('good');
   });
 
+  it('status-list: the row action is text in the twin — never reachable only via the SVG chip (WR-02)', () => {
+    const input: AnyFormInput = {
+      form: 'status-list',
+      rows: [
+        { status: 'critical', label: 'Insurance', value: '$96', action: 'Renew' },
+        { status: 'warning', label: 'Low battery' },
+      ],
+    };
+    const twin = tableTwin(input, CURRENT);
+    expect(twin.columns).toContain('Action');
+    const blob = twinText(twin);
+    expect(blob).toContain('Renew');
+  });
+
   it('a stale stat-tile twin carries the "as of" state note (never silently current)', () => {
     const input: AnyFormInput = {
       form: 'stat-tile',
