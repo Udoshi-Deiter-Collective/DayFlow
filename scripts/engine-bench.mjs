@@ -71,7 +71,7 @@ const OP_BOUND = WIDGETS * BREAKPOINTS * OP_COUNT_K; // 600
 
 /** Build the canonical, seeded tick inputs — identical to the golden/replay test inputs. */
 const canonicalInputs = () => ({
-  scored: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS),
+  scored: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS, NOW),
   focusLocked: false,
   now: NOW,
   rng: seededRng(BOARD_60_SEED),
