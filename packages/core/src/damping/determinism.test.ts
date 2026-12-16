@@ -48,7 +48,7 @@ const runDampingChain = (
     }
     // 60 s ticks on a realistic wall-clock base (never literally 0, the cold-start hero sentinel).
     const now = 1_700_000_000_000 + t * 60_000;
-    const scored = scoreBoard(snapshot, V1_GLOBAL_WEIGHTS);
+    const scored = scoreBoard(snapshot, V1_GLOBAL_WEIGHTS, now);
     for (const w of scored) {
       const current = state.tierByWidget.get(w.widgetId);
       // 1. hysteresis — resolve the sticky tier.
