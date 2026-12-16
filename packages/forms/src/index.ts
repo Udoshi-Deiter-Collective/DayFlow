@@ -71,3 +71,12 @@ export type {
   TextVariant,
   TokenColor,
 } from './tree/node.js';
+// twin/table-twin — the lossless text model every form flips to (FORM-06 / D-08). Pure serializable
+// data: no value a form encodes is reachable only through a chart, color, or tooltip (ACCESSIBILITY).
+export type { AnyFormInput, TwinModel } from './twin/table-twin.js';
+export {
+  comparatorInWords,
+  signalSeriesTwin,
+  stateInWords,
+  tableTwin,
+} from './twin/table-twin.js';
