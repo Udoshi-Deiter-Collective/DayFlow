@@ -2,7 +2,7 @@
 phase: 04
 slug: salience-engine
 status: draft
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-12-16
 ---
@@ -53,9 +53,9 @@ created: 2026-12-16
 | 05-1 | 04-05 | 3 | TUNE-02 | T-04-19 | bounded ≤0.15 boost; confirmation-gated recipes | unit | `pnpm --filter @widgethub/core test -- --run src/rules/recipes.test.ts` | ❌ W0 | ⬜ pending |
 | 05-2 | 04-05 | 3 | TUNE-02 | T-04-20 | 21-day EWMA; chronotype ≥4 switches; deterministic | unit | `pnpm --filter @widgethub/core test -- --run src/tuning/affinity.test.ts src/tuning/chronotype.test.ts` | ❌ W0 | ⬜ pending |
 | 05-3 | 04-05 | 3 | TUNE-02 | T-04-16, T-04-17, T-04-18 | lockedKnob + >2.5σ/T1+ immunity; replay-gated bounds | property | `pnpm --filter @widgethub/core test -- --run src/tuning/calibrator.test.ts` | ❌ W0 | ⬜ pending |
-| 06-1 | 04-06 | 4 | ENG-02, ENG-06, ENG-10 | T-04-21, T-04-23, T-04-25 | byte-identical replay + golden; populated cold start; late-arrival non-anomaly | golden+unit | `pnpm --filter @widgethub/core test -- --run src/engine/` | ❌ W0 | ⬜ pending |
-| 06-2 | 04-06 | 4 | ENG-09 | T-04-22 | reported bench artifact + enforced op-count proxy (no fake R1 gate) | benchmark+gate | `pnpm build && node scripts/engine-bench.mjs && node scripts/check-perf-budgets.mjs` | ❌ W0 | ⬜ pending |
-| 06-3 | 04-06 | 4 | QUAL-03 | T-04-24 | full five-dir ≥95% branch gate enforced in CI | coverage gate | `pnpm --filter @widgethub/core test -- --run --coverage && pnpm lint && pnpm typecheck` | ❌ W0 | ⬜ pending |
+| 06-1 | 04-06 | 4 | ENG-02, ENG-06, ENG-10 | T-04-21, T-04-23, T-04-25 | byte-identical replay + golden; populated cold start; late-arrival non-anomaly | golden+unit | `pnpm --filter @widgethub/core test -- --run src/engine/` | ✅ | ✅ green |
+| 06-2 | 04-06 | 4 | ENG-09 | T-04-22 | reported bench artifact + enforced op-count proxy (no fake R1 gate) | benchmark+gate | `pnpm build && node scripts/engine-bench.mjs && node scripts/check-perf-budgets.mjs` | ✅ | ✅ green |
+| 06-3 | 04-06 | 4 | QUAL-03 | T-04-24 | full five-dir ≥95% branch gate enforced in CI | coverage gate | `pnpm test:core:coverage` (CI unit job; gates on breach) + `pnpm typecheck` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
