@@ -51,6 +51,20 @@ describe('contentHash — deterministic FNV-1a', () => {
     expect(contentHash(['a', 'bc'])).not.toBe(contentHash(['ab', 'c']));
   });
 
+  it('keeps field boundaries significant even when parts contain spaces (WR-03)', () => {
+    // RSS hashes [title, link, date] and titles routinely contain spaces: a space separator would
+    // make ['a b','c'] and ['a','b c'] collide and silently dedupe two distinct feed items.
+    expect(contentHash(['a b', 'c'])).not.toBe(contentHash(['a', 'b c']));
+  });
+
+  it('distinguishes non-Latin-1 characters from their low-byte Latin-1 shadow (WR-03)', () => {
+    // 'š' is U+0161; folding onto the low byte would hash it as 'a' (0x61).
+    expect(contentHash(['š'])).not.toBe(contentHash(['a']));
+    // Two different code units sharing a low byte must hash differently (U+014D vs U+004D).
+    expect(contentHash(['ō'])).not.toBe(contentHash(['M']));
+    expect(contentHash(['日本'])).not.toBe(contentHash(['本日']));
+  });
+
   it('handles the empty input without throwing', () => {
     expect(contentHash([])).toMatch(/^[0-9a-f]{16}$/);
   });
