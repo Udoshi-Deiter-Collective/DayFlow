@@ -14,7 +14,8 @@
     { "path": "../../packages/tokens/tsconfig.json" },
     { "path": "../../packages/core/tsconfig.json" },
     { "path": "../../packages/store/tsconfig.json" },
-    { "path": "../../packages/connectors/tsconfig.json" }
+    { "path": "../../packages/connectors/tsconfig.json" },
+    { "path": "../../packages/forms/tsconfig.json" }
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }
