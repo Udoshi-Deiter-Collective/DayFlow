@@ -183,6 +183,64 @@ describe('solveLayout — C4 pinned widgets hold exact coordinates', () => {
   });
 });
 
+describe('solveLayout — CR-01 assignTiers honors the committed tier (ENG-03 reaches output)', () => {
+  it('a dead-band widget keeps its committed primary tier even though its score classifies as standard', () => {
+    // 'dead' carries the COMMITTED tier 'primary' (installed upstream by withCommittedTiers) but a
+    // score of 0.34 that classifyTier would place in 'standard' — one band below. Before the CR-01
+    // fix the solver re-classified from score and returned 'standard', silently discarding Stage-4
+    // damping. assignTiers must now SEED from w.tier, so 'dead' stays primary at every breakpoint.
+    const scored = [
+      ws('top', 0.9, 'hero'),
+      ws('dead', 0.34, 'primary'),
+      ws('low', 0.2, 'compact'),
+    ];
+    const layout = solveLayout(scored);
+    for (const bp of layout.byBreakpoint) {
+      expect(bp.placements.find((p) => p.widgetId === 'dead')?.tier).toBe('primary');
+    }
+  });
+
+  it('the index-0 widget is forced to hero even when its committed tier is shelved (C1 preserved)', () => {
+    // C1: index 0 is ALWAYS hero, regardless of its committed tier or score.
+    const scored = [ws('top', 0.1, 'shelved'), ws('b', 0.5, 'standard')];
+    const layout = solveLayout(scored);
+    expect(layout.heroId).toBe('top');
+    for (const bp of layout.byBreakpoint) {
+      expect(bp.placements.find((p) => p.widgetId === 'top')?.tier).toBe('hero');
+    }
+  });
+
+  it('a non-top widget committed to hero is demoted to primary — only index 0 may be hero', () => {
+    const scored = [ws('top', 0.9, 'hero'), ws('wanna', 0.9, 'hero'), ws('c', 0.5, 'standard')];
+    const layout = solveLayout(scored);
+    for (const bp of layout.byBreakpoint) {
+      expect(bp.placements.filter((p) => p.tier === 'hero')).toHaveLength(1);
+      expect(bp.placements.find((p) => p.widgetId === 'wanna')?.tier).toBe('primary');
+    }
+  });
+
+  it('the C3 cap-cascade still fires from the committed tier: a 5th committed-primary cascades to standard', () => {
+    // index 0 is hero; indices 1..5 are all committed 'primary' (cap 4). The 5th primary overflows
+    // the cap and must cascade down to 'standard' — proving the cap-cascade still runs, now seeded
+    // from the committed tier rather than the band tier.
+    const scored = [
+      ws('h', 0.9, 'hero'),
+      ws('p1', 0.6, 'primary'),
+      ws('p2', 0.6, 'primary'),
+      ws('p3', 0.6, 'primary'),
+      ws('p4', 0.6, 'primary'),
+      ws('p5', 0.6, 'primary'),
+    ];
+    const layout = solveLayout(scored);
+    for (const bp of layout.byBreakpoint) {
+      const primaries = bp.placements.filter((p) => p.tier === 'primary');
+      expect(primaries).toHaveLength(4);
+      // The 5th primary cascaded one tier down to standard.
+      expect(bp.placements.find((p) => p.widgetId === 'p5')?.tier).toBe('standard');
+    }
+  });
+});
+
 describe('solveLayout — determinism and single-ordering', () => {
   it('solving the same scored array twice is deep-equal across all breakpoints (no rng)', () => {
     const scored = Array.from({ length: 15 }, (_, i) =>
