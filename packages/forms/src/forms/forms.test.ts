@@ -268,6 +268,30 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
     expect(value?.anchor).toBe('end');
   });
 
+  // WR-04: an actual that exceeds EVERY band (e.g. savings better than the best band on a
+  // good-at-top scale) wears the LAST band's tone — the old 'serious' default painted the best
+  // possible outcome red, encoding a lower-is-better assumption BulletInput doesn't express.
+  it('bullet paints an above-all-bands actual with the LAST band tone, never serious-by-default (WR-04)', () => {
+    const tree = bullet(
+      {
+        comparator,
+        label: 'Savings',
+        actual: 120,
+        max: 100,
+        bands: [
+          { upTo: 50, tone: 'serious' },
+          { upTo: 100, tone: 'good' },
+        ],
+      },
+      'standard',
+      'lumen-light',
+      CURRENT,
+    );
+    // The actual bar is the one rect on a reserved STATUS token (band washes ride the seq ramp).
+    const bar = nodesOfKind(tree.root, 'rect').find((r) => r.fill.startsWith('--wh-status-'));
+    expect(bar?.fill).toBe('--wh-status-good');
+  });
+
   it('status list end-anchors its value and action text (CR-01)', () => {
     const tree = statusList(
       { rows: [{ status: 'critical', label: 'Rent due', value: '$1,200', action: 'Renew' }] },

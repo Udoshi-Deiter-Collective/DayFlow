@@ -48,8 +48,13 @@ export const bullet: FormBuilder<BulletInput> = (input, _tier, _theme, display) 
 
   // The actual bar: ≤ 24 px thick, 4 px rounded data-end, SQUARE at the baseline (left edge). The
   // status tone comes from the band the actual falls in (state pairs with the value text below).
+  // An actual ABOVE every band (e.g. savings better than the best band) wears the LAST band's tone —
+  // defaulting to 'serious' would encode a lower-is-better assumption the BulletInput contract
+  // doesn't express (WR-04). 'serious' remains only the degenerate no-bands fallback.
   const actualTone: 'good' | 'warning' | 'serious' =
-    input.bands.find((b) => input.actual <= b.upTo)?.tone ?? 'serious';
+    input.bands.find((b) => input.actual <= b.upTo)?.tone ??
+    input.bands[input.bands.length - 1]?.tone ??
+    'serious';
   const barHeight = Math.min(MARK.barMaxThickness, TRACK.height);
   const bar: RectNode = {
     kind: 'rect',
