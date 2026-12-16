@@ -2,16 +2,22 @@
  * ThemeSwitcher — a <fieldset> of four radios, one per THEME_IDS entry.
  *
  * Radios rather than a <select> so all four surfaces are simultaneously visible to the
- * visual-regression baseline and individually reachable by keyboard. The initial value is read
- * from the URL query parameter `?theme=` so the Playwright specs can navigate directly to a
- * surface; it falls back to `lumen-light`. Selecting a radio sets data-wh-theme on
- * document.documentElement, which is the attribute packages/tokens/generated/themes.css keys on.
+ * visual-regression baseline and individually reachable by keyboard. D-09 promotes the theme
+ * mechanism to the app level: the switcher now consumes the SHARED `useTheme()` state (owned by
+ * ThemeProvider) so the sentinel, inspector, and gallery all drive one mechanism with a single
+ * precedence (?theme= > localStorage > prefers-color-scheme).
+ *
+ * CRITICAL (T-03-12): the RENDERED DOM here is byte-identical to the Phase-1 sentinel baseline —
+ * same <fieldset class="theme-switcher">, same <legend>, same four labels in THEME_IDS order, same
+ * input names/values/checked logic. Only the STATE SOURCE changed (local useState → useTheme). The
+ * initial-theme read and the applyTheme side effect moved into ThemeProvider; the markup did not
+ * change, so the pinned screenshots and the a11y heading spec still pass.
  */
 
 import type { ThemeId } from '@widgethub/tokens';
 import { THEME_IDS } from '@widgethub/tokens';
 import type { JSX } from 'react';
-import { useState } from 'react';
+import { useTheme } from '../theme/useTheme.js';
 
 const THEME_LABELS: Record<ThemeId, string> = {
   'lumen-light': 'Lumen Light',
@@ -20,37 +26,8 @@ const THEME_LABELS: Record<ThemeId, string> = {
   'carbon-dark': 'Carbon Dark',
 };
 
-const DEFAULT_THEME: ThemeId = 'lumen-light';
-
-function isThemeId(value: string | null): value is ThemeId {
-  return value !== null && (THEME_IDS as readonly string[]).includes(value);
-}
-
-function readInitialTheme(): ThemeId {
-  if (typeof window === 'undefined') {
-    return DEFAULT_THEME;
-  }
-  const requested = new URLSearchParams(window.location.search).get('theme');
-  return isThemeId(requested) ? requested : DEFAULT_THEME;
-}
-
-function applyTheme(theme: ThemeId): void {
-  if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-wh-theme', theme);
-  }
-}
-
 export function ThemeSwitcher(): JSX.Element {
-  const [theme, setTheme] = useState<ThemeId>(() => {
-    const initial = readInitialTheme();
-    applyTheme(initial);
-    return initial;
-  });
-
-  const onSelect = (next: ThemeId): void => {
-    applyTheme(next);
-    setTheme(next);
-  };
+  const { theme, setTheme } = useTheme();
 
   return (
     <fieldset className="theme-switcher">
@@ -62,7 +39,7 @@ export function ThemeSwitcher(): JSX.Element {
             name="wh-theme"
             value={id}
             checked={theme === id}
-            onChange={() => onSelect(id)}
+            onChange={() => setTheme(id)}
           />
           {THEME_LABELS[id]}
         </label>

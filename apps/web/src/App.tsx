@@ -3,6 +3,7 @@ import { Gallery } from './gallery/Gallery';
 import { Inspector } from './inspector/Inspector';
 import { ThemeSwitcher } from './sentinel/ThemeSwitcher';
 import { TokenSheet } from './sentinel/TokenSheet';
+import { ThemeProvider } from './theme/ThemeProvider';
 
 /**
  * App shell. Three surfaces live side-by-side: the Phase-1 sentinel token sheet (the default view
@@ -11,6 +12,11 @@ import { TokenSheet } from './sentinel/TokenSheet';
  * the query param — the default render (no `view`, or `view=sentinel`) is byte-identical to the
  * Phase-1 sheet, so the pinned screenshots and the a11y heading/axe checks on `/?theme=…` are
  * unchanged.
+ *
+ * The whole app is wrapped in ONE <ThemeProvider> (D-09): it emits no DOM of its own (a context
+ * provider), so the sentinel's rendered markup stays byte-identical, while the sentinel's
+ * ThemeSwitcher, the inspector, and the gallery all consume the one shared theme mechanism
+ * (?theme= > localStorage > prefers-color-scheme).
  *
  * ROUTING NOTE (RESEARCH Pitfall 2): index.html runs `location.replace('/alpha/index.html')` when
  * `pathname === '/'` AND no `?theme=` is set, so the React app only mounts when `?theme=` is present.
@@ -25,7 +31,7 @@ function readView(): 'inspector' | 'sentinel' | 'gallery' {
   return 'sentinel';
 }
 
-export function App(): JSX.Element {
+function Surface(): JSX.Element {
   const view = readView();
   if (view === 'inspector') {
     return <Inspector />;
@@ -45,5 +51,13 @@ export function App(): JSX.Element {
       <ThemeSwitcher />
       <TokenSheet />
     </main>
+  );
+}
+
+export function App(): JSX.Element {
+  return (
+    <ThemeProvider>
+      <Surface />
+    </ThemeProvider>
   );
 }
