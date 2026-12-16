@@ -75,3 +75,35 @@ must pass the full palette validator (contrast, CVD separation, ratchet) as a fi
 is **not** a bypass and **not** an extension of this exclusion. The scan exclusion here exists
 solely because the alpha demo is a separate surface; it is not a license to put raw colors anywhere
 else.
+
+## DESIGN.md is the sole normative spec for this surface (ruling 2026-12-16)
+
+Plan `03-05-PLAN.md` was authored against an **older** draft of DESIGN.md and its Task 2 carried
+stale literal acceptance greps — a four-color flat palette (`#101012` / `#F3F0E9` / `#747479` /
+`#FF5036`), Barlow Semi Condensed headlines, and a flat pair of interrupted elliptical orbit paths.
+The repository `DESIGN.md` has since moved on. On **2026-12-16** the user ruled that **DESIGN.md
+governs**: those plan-Task-2 literals are **stale and void**, and the alpha surface must **not** be
+regressed to the old flat spec. The surface is verified and finished against the **current**
+DESIGN.md intent, whose authoritative choices for this surface are:
+
+- **Palette** — the two-surface model in DESIGN.md section 2: midnight `#101521` (scanning
+  background) with oat `#EDECE2` type, flipping to paper `#EDECE2` / ink `#101521` in the reading
+  view, plus the slate/steel/graphite/stone/pewter supporting marks and the **24-color categorical
+  set** (globe stipple `#17284A`/`#426CAA`, grids `#2B4269`/`#6388BD`, ice `#93BDF3`, night-blue
+  selected row `#1C2B43`, and the topic marks blue/orange/aqua/ochre/rose/violet/coral). The
+  crimson-orange `#FF5036` stays **reserved** for the main action and a single verified-change
+  underline.
+- **Typography** — **Source Sans 3 throughout** (regular + semibold, tabular figures on aligned
+  comparisons). There is **no Barlow**; only the Source Sans 3 400/600 woff2 are wired via
+  `@font-face`.
+- **Navigation surface** — a populated, **rotatable 3D sphere** with perspective-projected
+  latitude/longitude/equator and a stippled surface that turns with the mesh. DESIGN.md section 6
+  states explicitly that *"a flat pair of ellipses or a carousel that only advances on release
+  fails the interaction"* — so the stale plan's two-ellipse acceptance is deliberately **not** met.
+
+The plan's intent-level requirements still stand and are satisfied: the accent is reserved;
+`@font-face` is wired to the staged Source Sans 3 woff2; there are no forbidden effects
+(gradients/shadows/glass/glows/looping motion); reduced motion settles immediately; there is no
+`--wh-*` token or `@widgethub/forms`/`@widgethub/tokens` leak into the surface; and story/publisher
+strings are rendered through an HTML-escaping helper (`esc()`) with URLs protocol-gated
+(`httpsUrl()`), never raw `innerHTML` of untrusted source strings.
