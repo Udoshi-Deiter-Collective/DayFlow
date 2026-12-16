@@ -109,8 +109,20 @@ Plans:
   4. Every board state in the corpus has exactly one hero; pins, mutes, and snoozes override the engine unconditionally; and affinity never suppresses a > 2.5σ anomaly or a T1+ alert
   5. A full tick (score + damp + solve + commit) completes in a worker under 16 ms p95 for 60 widgets on reference hardware, day-0 cold start renders a populated template board from keyless data, and branch coverage on `salience`/`layout`/`baseline`/`rules`/`tuning` is ≥ 95% with the cross-platform golden-layout test green
   6. `packages/core/src/tuning/` compiles plain-language L1 sliders and presets into `±0.08`-clamped salience weight offsets, persists `TuningProfile`/`TuningLedger`/`muted_topic`/`action_recipe` via store migration v3, runs the Loop 1 deterministic local calibrator (respecting `lockedKnobs`, post-Day-14 replay non-regression, and `> 2.5σ`/`T1+` immunity), evaluates declarative cross-domain IF/THEN recipes, and round-trips PII-stripped `WH-TUNE-v1` profile codes
-**Plans**: TBD (est. 6)
+**Plans**: 6 plans in 4 waves
+
+Plans:
+- [ ] 04-01-PLAN.md — Contracts foundation: salience/layout/engine type contracts, seeded 60-widget + churn-storm fixtures, QUAL-03 branch-coverage gate wiring (wave 1, single-writer for vitest config + core barrel + fixtures)
+- [ ] 04-02-PLAN.md — Seven-term scorer (fixed-order f64 sum, 1e-9 decomposition) + pin/mute/snooze overrides + anti-filter-bubble floor (wave 2, ENG-01/07/08)
+- [ ] 04-03-PLAN.md — Tuning contracts, resolver (±0.08 clamp), L1 sliders, immutable ledger, WH-TUNE-v1 PII-strip codec + store migration v3 (wave 2, TUNE-01)
+- [ ] 04-04-PLAN.md — Damping reducer (hysteresis δ=0.06, 2/10-tick dwell, ≤3 moves/hr + ≤1 hero/15min, focus lock) + constraint solver C1–C6 one-hero (wave 3, ENG-03/04/05)
+- [ ] 04-05-PLAN.md — Loop 1 replay-gated calibrator + 21-day Affinity EWMA + chronotype detector + declarative cross-domain recipes (wave 3, TUNE-02)
+- [ ] 04-06-PLAN.md — Pure tick orchestrator + byte-identical replay/golden + day-0 cold start + ENG-09 bench artifact & op-count proxy gate + full five-dir QUAL-03 gate (wave 4, ENG-02/06/09/10, QUAL-03)
+
+**Parallelizable**: Wave 1 is single-plan 04-01, which owns every shared-file write (`packages/core/vitest.config.ts`, the core index barrel's initial contract/fixture lines, `__fixtures__/`), so no later plan touches shared config. Wave 2 runs 04-02 (salience, owns `salience/` impl) and 04-03 (tuning + store v3, owns `tuning/` + all of `packages/store`) concurrently — disjoint files. Wave 3 runs 04-04 (damping + layout) and 04-05 (calibrator + rules) concurrently — 04-05 deliberately does NOT touch the core barrel so Wave 3 is conflict-free; 04-06 publishes the top-level `rules/` export. Wave 4 is single-plan 04-06 (the convergence plan: it composes the tick, asserts the golden fixture, and flips on the coverage gate once all five directories exist).
+
 **Planning note:** Incorporates Track B (engine & store layer) from `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` (behavior/tuning only — retains `DESIGN.md` & Lumen ethos). Pre-seeded context lives in `.planning/phases/04-salience-engine/04-CONTEXT.md`.
+**Perf posture (resolved):** no self-hosted R1 runner exists this milestone — the <16ms p95 tick ships as a reported seeded benchmark artifact + an enforced hardware-independent op-count proxy gate; the deferred `engine-tick-60-widgets-r1` wall-time budget row is preserved and activates only when an R1 runner exists. Loop 1 calibrator ships against fixture verdict data; the live verdict feed + `pnpm test:replay` CI gate remain Phase 6.
 
 ### Phase 5: Board UI & Control Surface
 **Goal**: The deviation-ranked board becomes a surface a person can read in eleven seconds, interrogate, tune at their chosen disclosure level, and overrule — with nothing ever moving behind their back or disappearing without a trace
@@ -208,7 +220,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
 | 3. The Nine Forms | 8/9 | Round-2 gap closure (03-09) | - |
-| 4. Salience Engine | 0/6 | Context ready | - |
+| 4. Salience Engine | 0/6 | Planned (6 plans, 4 waves) | - |
 | 5. Board UI & Control Surface | 0/6 | Not started | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |

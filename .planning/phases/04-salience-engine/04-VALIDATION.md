@@ -36,11 +36,26 @@ created: 2026-12-16
 
 ## Per-Task Verification Map
 
-> To be filled by the planner: every plan task maps to a row. Populated from RESEARCH.md §Validation Architecture (requirement→test map).
+> Populated from RESEARCH.md §Validation Architecture (requirement→test map). Every plan task maps to a row.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| (planner fills) | | | ENG-01..10, QUAL-03, TUNE-01..02 | | | unit/property/bench | | ❌ W0 | ⬜ pending |
+| 01-1 | 04-01 | 1 | ENG-01, ENG-02 | T-04-01 | deterministic fixtures; term-order SSOT | typecheck | `pnpm --filter @widgethub/core exec tsc -b --force` | ❌ W0 | ⬜ pending |
+| 01-2 | 04-01 | 1 | ENG-01 | T-04-01 | injected-entropy fixtures (no Math.random/Date.now) | lint+typecheck | `pnpm --filter @widgethub/core exec tsc -b --force && pnpm lint` | ❌ W0 | ⬜ pending |
+| 01-3 | 04-01 | 1 | QUAL-03 | T-04-02 | coverage gate not silently dropped | coverage | `pnpm --filter @widgethub/core test -- --run --coverage` | ❌ W0 | ⬜ pending |
+| 02-1 | 04-02 | 2 | ENG-01 | T-04-04 | 1e-9 fixed-order f64 sum (no reduce) | unit+property | `pnpm --filter @widgethub/core test -- --run src/salience/components.test.ts src/salience/score.test.ts` | ❌ W0 | ⬜ pending |
+| 02-2 | 04-02 | 2 | ENG-07, ENG-08 | T-04-05, T-04-06 | anti-filter-bubble floor; override precedence | property | `pnpm --filter @widgethub/core test -- --run src/salience/overrides.test.ts` | ❌ W0 | ⬜ pending |
+| 03-1 | 04-03 | 2 | TUNE-01 | T-04-09 | ±0.08 clamp under extreme input | unit+property | `pnpm --filter @widgethub/core test -- --run src/tuning/types.test.ts src/tuning/resolve.test.ts src/tuning/sliders.test.ts` | ❌ W0 | ⬜ pending |
+| 03-2 | 04-03 | 2 | TUNE-01 | T-04-07, T-04-08 | WH-TUNE-v1 allowlist decode + PII strip (fuzz) | unit+property | `pnpm --filter @widgethub/core test -- --run src/tuning/ledger.test.ts src/tuning/codec.test.ts` | ❌ W0 | ⬜ pending |
+| 03-3 | 04-03 | 2 | TUNE-01 | T-04-10, T-04-11 | migration v3 byte-identical rollback; parameterized SQL | unit | `pnpm --filter @widgethub/store test -- --run` | ✅ extend | ⬜ pending |
+| 04-1 | 04-04 | 3 | ENG-03, ENG-04 | T-04-12, T-04-13, T-04-14 | state-threaded damping; focus-lock gate; move budget | unit | `pnpm --filter @widgethub/core test -- --run src/damping/` | ❌ W0 | ⬜ pending |
+| 04-2 | 04-04 | 3 | ENG-05 | T-04-15 | exactly-one-hero at every breakpoint | unit+property | `pnpm --filter @widgethub/core test -- --run src/layout/solve.test.ts` | ❌ W0 | ⬜ pending |
+| 05-1 | 04-05 | 3 | TUNE-02 | T-04-19 | bounded ≤0.15 boost; confirmation-gated recipes | unit | `pnpm --filter @widgethub/core test -- --run src/rules/recipes.test.ts` | ❌ W0 | ⬜ pending |
+| 05-2 | 04-05 | 3 | TUNE-02 | T-04-20 | 21-day EWMA; chronotype ≥4 switches; deterministic | unit | `pnpm --filter @widgethub/core test -- --run src/tuning/affinity.test.ts src/tuning/chronotype.test.ts` | ❌ W0 | ⬜ pending |
+| 05-3 | 04-05 | 3 | TUNE-02 | T-04-16, T-04-17, T-04-18 | lockedKnob + >2.5σ/T1+ immunity; replay-gated bounds | property | `pnpm --filter @widgethub/core test -- --run src/tuning/calibrator.test.ts` | ❌ W0 | ⬜ pending |
+| 06-1 | 04-06 | 4 | ENG-02, ENG-06, ENG-10 | T-04-21, T-04-23, T-04-25 | byte-identical replay + golden; populated cold start; late-arrival non-anomaly | golden+unit | `pnpm --filter @widgethub/core test -- --run src/engine/` | ❌ W0 | ⬜ pending |
+| 06-2 | 04-06 | 4 | ENG-09 | T-04-22 | reported bench artifact + enforced op-count proxy (no fake R1 gate) | benchmark+gate | `pnpm build && node scripts/engine-bench.mjs && node scripts/check-perf-budgets.mjs` | ❌ W0 | ⬜ pending |
+| 06-3 | 04-06 | 4 | QUAL-03 | T-04-24 | full five-dir ≥95% branch gate enforced in CI | coverage gate | `pnpm --filter @widgethub/core test -- --run --coverage && pnpm lint && pnpm typecheck` | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
