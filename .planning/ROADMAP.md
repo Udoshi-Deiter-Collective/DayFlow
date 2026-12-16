@@ -109,7 +109,7 @@ Plans:
   4. Every board state in the corpus has exactly one hero; pins, mutes, and snoozes override the engine unconditionally; and affinity never suppresses a > 2.5σ anomaly or a T1+ alert
   5. A full tick (score + damp + solve + commit) completes in a worker under 16 ms p95 for 60 widgets on reference hardware, day-0 cold start renders a populated template board from keyless data, and branch coverage on `salience`/`layout`/`baseline`/`rules`/`tuning` is ≥ 95% with the cross-platform golden-layout test green
   6. `packages/core/src/tuning/` compiles plain-language L1 sliders and presets into `±0.08`-clamped salience weight offsets, persists `TuningProfile`/`TuningLedger`/`muted_topic`/`action_recipe` via store migration v3, runs the Loop 1 deterministic local calibrator (respecting `lockedKnobs`, post-Day-14 replay non-regression, and `> 2.5σ`/`T1+` immunity), evaluates declarative cross-domain IF/THEN recipes, and round-trips PII-stripped `WH-TUNE-v1` profile codes
-**Plans**: 6 plans in 4 waves
+**Plans**: 8 plans in 5 waves (6 original + 2 gap-closure; 04-07/04-08 close the 3 round-1 composition-seam blockers CR-01/CR-02/WR-01 found at verification — ENG-03/04/07 were blocked)
 
 Plans:
 - [x] 04-01-PLAN.md — Contracts foundation: salience/layout/engine type contracts, seeded 60-widget + churn-storm fixtures, QUAL-03 branch-coverage gate wiring (wave 1, single-writer for vitest config + core barrel + fixtures)
@@ -118,6 +118,8 @@ Plans:
 - [x] 04-04-PLAN.md — Damping reducer (hysteresis δ=0.06, 2/10-tick dwell, ≤3 moves/hr + ≤1 hero/15min, focus lock) + constraint solver C1–C6 one-hero (wave 3, ENG-03/04/05)
 - [x] 04-05-PLAN.md — Loop 1 replay-gated calibrator + 21-day Affinity EWMA + chronotype detector + declarative cross-domain recipes (wave 3, TUNE-02)
 - [x] 04-06-PLAN.md — Pure tick orchestrator + byte-identical replay/golden + day-0 cold start + ENG-09 bench artifact & op-count proxy gate + full five-dir QUAL-03 gate (wave 4, ENG-02/06/09/10, QUAL-03)
+- [ ] 04-07-PLAN.md — GAP: CR-01 (solveLayout.assignTiers honors committed w.tier) + CR-02 (EngineState.lastLayout freezes the prior layout under focus lock) + dead-band & changed-board regression tests (wave 1, ENG-03/04)
+- [ ] 04-08-PLAN.md — GAP: WR-01 (wire applyOverrides into scoreBoard(now), thread now through cold-start/calibrator/bench, fix the dead snooze fixture + false tick comment) + regenerate the golden once + re-assert byte-identical replay (wave 2, ENG-07/06)
 
 **Parallelizable**: Wave 1 is single-plan 04-01, which owns every shared-file write (`packages/core/vitest.config.ts`, the core index barrel's initial contract/fixture lines, `__fixtures__/`), so no later plan touches shared config. Wave 2 runs 04-02 (salience, owns `salience/` impl) and 04-03 (tuning + store v3, owns `tuning/` + all of `packages/store`) concurrently — disjoint files. Wave 3 runs 04-04 (damping + layout) and 04-05 (calibrator + rules) concurrently — 04-05 deliberately does NOT touch the core barrel so Wave 3 is conflict-free; 04-06 publishes the top-level `rules/` export. Wave 4 is single-plan 04-06 (the convergence plan: it composes the tick, asserts the golden fixture, and flips on the coverage gate once all five directories exist).
 
@@ -220,7 +222,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
 | 3. The Nine Forms | 8/9 | Round-2 gap closure (03-09) | - |
-| 4. Salience Engine | 0/6 | Planned (6 plans, 4 waves) | - |
+| 4. Salience Engine | 6/8 | Round-1 gap closure (04-07, 04-08) | - |
 | 5. Board UI & Control Surface | 0/6 | Not started | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |
