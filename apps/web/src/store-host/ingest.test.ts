@@ -169,6 +169,17 @@ describe('ingest ingestPayload (connectors → store, SIG-02)', () => {
     }) as unknown as typeof fetch;
     expect(await geocodeCity('London', { fetchFn })).toEqual([]);
   });
+
+  it('geocodeCity returns [] on a 200 with a non-JSON body (captive portal, WR-08)', async () => {
+    const fetchFn = vi.fn(
+      async () =>
+        new Response('<html>You are not connected to the internet</html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        }),
+    ) as unknown as typeof fetch;
+    expect(await geocodeCity('London', { fetchFn })).toEqual([]);
+  });
 });
 
 describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {

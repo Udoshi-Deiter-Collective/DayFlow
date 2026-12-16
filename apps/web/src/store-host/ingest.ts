@@ -166,7 +166,14 @@ export const geocodeCity = async (
     return [];
   }
   if (!response.ok) return [];
-  const data: unknown = await response.json();
+  // A 200 with a non-JSON body (captive portal, proxy error page) honours the same "returns []"
+  // failure contract as a failed fetch — it must never escape as a rejection (WR-08).
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return [];
+  }
   if (typeof data !== 'object' || data === null) return [];
   const results = (data as { results?: unknown }).results;
   if (!Array.isArray(results)) return [];
