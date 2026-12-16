@@ -10,9 +10,9 @@ Phase 3 builds `@widgethub/forms`: a pure-TS form-tree builder `(data, tier, the
 
 The real work is **getting the specs exactly right and making the gates enforce them**: the comparator type-requirement + GritQL backstop (D-12), the degradation ladder as a pure deterministic function (D-06), the staleness treatment as the highest-severity defect class, the table-twin losslessness, four-theme switching promoted from the existing sentinel mechanism, and a structured visual-regression matrix (tiers × themes × CVD × reduced-motion) with named pruning rationales (D-10). The substrate from Phases 1–2 is strong and directly reusable: the four validated themes and `--wh-*` CSS custom properties, the `ThemeSwitcher`, the pinned Playwright container harness, the `core` `Clock`/`SignalValue` types, the GritQL plugin pattern, and `format.ts`.
 
-**One reconciliation point demands a planning decision before any code: DESIGN.md vs. Lumen.** The user-supplied `DESIGN.md` is a visual theme for the **alpha orbit demo** (`apps/web/public/alpha/`, a static surface the web app now *redirects to at `/`*), using a four-color flat palette (`#101012` / `#F3F0E9` / `#747479` / `#FF5036`) and two type faces (Barlow Semi Condensed + Source Sans 3) that are **incompatible with the canonical Lumen grammar** this phase must implement (eight validated categorical slots, status colors, one variable UI sans, no accent-as-decoration). These are two different surfaces with two different jobs; they must not be silently merged. See `## User Constraints` and `## Open Questions` Q1 — this is the single most important thing to resolve in discuss/plan.
+**One reconciliation point demanded a planning decision before any code: DESIGN.md vs. Lumen. [RESOLVED — see Open Questions Q1 below.]** The user-supplied `DESIGN.md` is a visual theme for the **alpha orbit demo** (`apps/web/public/alpha/`, a static surface the web app now *redirects to at `/`*), using a four-color flat palette (`#101012` / `#F3F0E9` / `#747479` / `#FF5036`) and two type faces (Barlow Semi Condensed + Source Sans 3) that are **incompatible with the canonical Lumen grammar** this phase must implement (eight validated categorical slots, status colors, one variable UI sans, no accent-as-decoration). These are two different surfaces with two different jobs; the 2026-12-16 user ruling confirmed they stay separate — DESIGN.md governs only the alpha demo, the nine forms stay pure Lumen, and ADR-0009 is intact. Plan 05 owns the alpha restyle; Plans 01-04 own the Lumen forms.
 
-**Primary recommendation:** Implement `packages/forms` as a pure-TS tree builder consuming `core` types + `tokens`, with a thin React/SVG renderer, driven entirely by `docs/DESIGN_SYSTEM.md` mark specs; scaffold the package exactly like `packages/tokens` (same tsconfig/exports/vitest shape); build `/gallery` by mirroring the `?view=inspector` route pattern; and expand the existing pinned-container Playwright `visual`/`a11y` jobs from the sentinel sheet to the gallery. Treat DESIGN.md as a restyle of the separate alpha demo surface, not as a competing design system for the nine forms — but confirm this with the user first.
+**Primary recommendation:** Implement `packages/forms` as a pure-TS tree builder consuming `core` types + `tokens`, with a thin React/SVG renderer, driven entirely by `docs/DESIGN_SYSTEM.md` mark specs; scaffold the package exactly like `packages/tokens` (same tsconfig/exports/vitest shape); build `/gallery` by mirroring the `?view=inspector` route pattern; and expand the existing pinned-container Playwright `visual`/`a11y` jobs from the sentinel sheet to the gallery. Treat DESIGN.md as a restyle of the separate alpha demo surface, not as a competing design system for the nine forms (confirmed by the 2026-12-16 user ruling).
 
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
@@ -22,7 +22,7 @@ The real work is **getting the specs exactly right and making the gates enforce 
 **Gallery surface**
 - **D-01: Permanent `/gallery` route** in `apps/web` beside the inspector — the permanent specimen sheet, the visual-regression and axe subject, the human-UAT surface, and later the widget-developer reference. Mirrors the Phase 2 inspector pattern.
 - **D-02: Fixtures + live preview.** Deterministic fixture specimens are the normative subject for the matrix and axe. A separate live section binds real `metric_sample` data from the Phase 2 store — proving forms-on-real-data early without making the matrix depend on network state.
-- **D-03: Full enumeration browsable** — every form × size tier × data state (normal, forecast, stale, error, provisional) is visible on the gallery. What CI screenshots is what a human can inspect.
+- **D-03: Full enumeration browsable** — every form × size tier × data state (normal, forecast, stale, error, provisional) is visible on the gallery. What CI screenshots is what a human inspects.
 
 **Renderer architecture**
 - **D-04: SVG-first for v1.** All nine forms render to SVG. Canvas remains a later optimization if Phase 4's 60-widget perf data demands it — record as a note within ADR-0006's frame, not a new ADR.
@@ -153,7 +153,7 @@ packages/forms/
         └── compact.ts    # auto-compact number formatting (1,284 / 12.9K / $4.2M)
 ```
 
-The **React/SVG renderer** lives in `apps/web` for Phase 3 (the gallery consumes it). Per ARCHITECTURE.md the eventual home is `packages/ui`, but `packages/ui` is a Phase-5 README placeholder; Phase 3's renderer can live under `apps/web/src/gallery/` (or a thin local module) to avoid scaffolding `ui` prematurely. **Confirm placement with the planner** — keeping the renderer out of `packages/forms` preserves D-05's "core is pure TS with zero React/DOM."
+The **React/SVG renderer** lives in `apps/web` for Phase 3 (the gallery consumes it). Per ARCHITECTURE.md the eventual home is `packages/ui`, but `packages/ui` is a Phase-5 README placeholder; Phase 3's renderer can live under `apps/web/src/gallery/` (or a thin local module) to avoid scaffolding `ui` prematurely. **Confirm placement with the planner** — keeping the renderer out of `packages/forms` preserves D-05's "core is pure TS with zero React/DOM." [RESOLVED — see Open Questions Q2 below: renderer lands in `apps/web/src/gallery/` in Plan 03; `packages/ui` promotion deferred to Phase 5.]
 
 ```
 apps/web/src/gallery/
@@ -263,7 +263,7 @@ Note: `apps/web/index.html` redirects `/` → `/alpha/index.html` **unless** `?t
 ### Pitfall 1: Merging DESIGN.md's palette into the Lumen grammar
 **What goes wrong:** Treating the user-supplied `DESIGN.md` (ink black / warm white / graphite / crimson-orange, Barlow + Source Sans) as the design system for the nine forms, overriding or polluting the validated eight-slot Lumen palette and the one-variable-UI-sans rule.
 **Why it happens:** DESIGN.md is in the repo root and reads like a design system, but it is a visual theme for the **alpha orbit demo** (a separate static surface), not for the forms grammar.
-**How to avoid:** Keep the two surfaces separate. The nine forms render only through `--wh-*` tokens; DESIGN.md restyles `apps/web/public/alpha/`. If the user wants DESIGN.md's aesthetic reflected in the forms, that is a *new theme* that must pass the palette validator — not a bypass. **Resolve in discuss (Q1) before planning.**
+**How to avoid:** Keep the two surfaces separate. The nine forms render only through `--wh-*` tokens; DESIGN.md restyles `apps/web/public/alpha/`. If the user wants DESIGN.md's aesthetic reflected in the forms, that is a *new theme* that must pass the palette validator — not a bypass. [RESOLVED in discuss (Q1): separate surfaces; Plan 05 owns the alpha restyle, Plans 01-04 own Lumen forms.]
 **Warning signs:** a raw-color scan failure; a `#FF5036`/`#101012`/Barlow reference anywhere in `packages/forms` or `apps/web/src/gallery`.
 
 ### Pitfall 2: The `/` → `/alpha/` redirect masks the gallery route
@@ -281,7 +281,7 @@ Note: `apps/web/index.html` redirects `/` → `/alpha/index.html` **unless** `?t
 ### Pitfall 4: 180 KB gzip main-bundle ceiling with forms + gallery
 **What goes wrong:** The gallery, fixtures, and nine form builders push the web main bundle past the hard 180 KB gzip ceiling and fail the `perf` job.
 **Why it happens:** Fixtures/gallery code imported into the main entry; or an accidental charting dep.
-**How to avoid:** Keep `packages/forms` lean and tree-shakeable (named exports, no side effects). Consider code-splitting the gallery/fixtures out of the main entry (the alpha surface and inspector are already separate). `check-bundle-composition.mjs` also fails on any charting-library string reaching dist.
+**How to avoid:** Keep `packages/forms` lean and tree-shakeable (named exports, no side effects). Consider code-splitting the gallery/fixtures out of the main entry (the alpha surface and inspector are already separate). `check-bundle-composition.mjs` also fails on any charting-library string reaching dist. Plan 03 Task 2 runs `pnpm test:bundle` as an early-warning verify so the ceiling is caught at build time, not in CI.
 **Warning signs:** `pnpm test:bundle` / `check-perf-budgets.mjs` reports the main chunk over ceiling.
 
 ### Pitfall 5: `exactOptionalPropertyTypes` + comparator "optional" confusion
@@ -357,28 +357,27 @@ const LADDERS: Record<FormId, readonly FormStep[]> = {
 
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
-| A1 | DESIGN.md is a restyle of the alpha orbit demo, NOT a design system for the nine forms | User Constraints / Pitfall 1 / Q1 | HIGH — if the user intends DESIGN.md to govern the forms' look, the entire Lumen token/palette approach for this phase changes. Must confirm before planning. |
-| A2 | The React/SVG renderer should live in `apps/web/src/gallery/` for Phase 3 (not scaffold `packages/ui` early) | Architecture | LOW — placement choice; both honor D-05's "core pure TS." Planner may prefer scaffolding `ui`. |
+| A1 | DESIGN.md is a restyle of the alpha orbit demo, NOT a design system for the nine forms | User Constraints / Pitfall 1 / Q1 | RESOLVED — confirmed by the 2026-12-16 user ruling (separate surfaces). Was HIGH; now closed. |
+| A2 | The React/SVG renderer should live in `apps/web/src/gallery/` for Phase 3 (not scaffold `packages/ui` early) | Architecture | RESOLVED — Plan 03 places the renderer in `apps/web/src/gallery/`; `packages/ui` deferred to Phase 5. Was LOW; now closed. |
 | A3 | Phase 3 forms are NOT under the 95% branch coverage gate (that gate targets Phase-4 `salience`/`layout`/`baseline`/`rules`) | Project Constraints | MEDIUM — if the planner assumes a 95% gate applies to forms, task sizing inflates. Verified against CI `unit` job comment (no threshold until Phase 4). |
-| A4 | The gallery is reached via `?view=gallery&theme=<id>` to bypass the `/`→`/alpha/` redirect | Pitfall 2 / Pattern 3 | LOW — verified from index.html redirect logic + App.tsx readView; the exact param name is a design choice. |
+| A4 | The gallery is reached via `?view=gallery&theme=<id>` to bypass the `/`→`/alpha/` redirect | Pitfall 2 / Pattern 3 | RESOLVED — Plan 03 implements the `?view=gallery&theme=` route; Plans 04 navigate it. Was LOW; now closed. |
 | A5 | `culori@4.0.2` exposes usable CVD simulation matrices for the capture-time filter | Pattern 5 / Don't Hand-Roll | LOW — culori is already the palette validator's CVD engine (`simulate`, `Cvd` exported from tokens validator); reuse is proven. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **DESIGN.md vs. Lumen — which surface does it govern? (BLOCKING for scope)**
-   - What we know: DESIGN.md is an untracked repo-root file describing a dark orbital demo aesthetic (ink black / warm white / graphite / crimson-orange accent, Barlow Semi Condensed + Source Sans 3). The alpha orbit demo (`apps/web/public/alpha/`) is a separate static surface the web app redirects to at `/`, with its own unrelated palette. The nine forms must render through the validated four-theme Lumen `--wh-*` tokens and one-variable-UI-sans rule.
-   - What's unclear: whether the user wants DESIGN.md's aesthetic (a) confined to the alpha demo restyle, (b) added as a *new validated Lumen theme* the forms can render in, or (c) to replace the forms' visual grammar (which would contradict ADR-0009/DESIGN_SYSTEM.md and need a new ADR).
-   - Recommendation: Treat as (a) for this phase — DESIGN.md restyles the alpha demo; the nine forms stay pure Lumen. If the user wants (b), scope a separate "DESIGN.md as a fifth theme" task that must pass the palette validator. Reject (c) unless the user explicitly opens a new ADR. **Confirm in discuss-phase.**
+> All three open questions were resolved by the 2026-12-16 user ruling and the Phase 3 plan set (Plans 01-05). They are retained here with their resolutions for traceability; none remain blocking.
 
-2. **Renderer home: `apps/web/src/gallery/` vs. scaffold `packages/ui` now?**
-   - What we know: ARCHITECTURE.md says the React renderer eventually lives in `packages/ui` (Phase-5 placeholder); `forms` → `ui` is a forbidden edge, but the renderer *consuming* `forms` is the allowed direction.
-   - What's unclear: whether to scaffold `packages/ui` in Phase 3 or keep the renderer local to `apps/web` until Phase 5.
-   - Recommendation: Keep the renderer in `apps/web/src/gallery/` for Phase 3 to avoid premature `ui` scaffolding; let Phase 5 promote it. Planner's call.
+1. **DESIGN.md vs. Lumen — which surface does it govern? (BLOCKING for scope) — RESOLVED (2026-12-16 user ruling)**
+   - What we knew: DESIGN.md is an untracked repo-root file describing a dark orbital demo aesthetic (ink black / warm white / graphite / crimson-orange accent, Barlow Semi Condensed + Source Sans 3). The alpha orbit demo (`apps/web/public/alpha/`) is a separate static surface the web app redirects to at `/`, with its own unrelated palette. The nine forms must render through the validated four-theme Lumen `--wh-*` tokens and one-variable-UI-sans rule.
+   - **Resolution:** Option (a) — the surfaces are SEPARATE. DESIGN.md governs ONLY the alpha orbit demo (`apps/web/public/alpha/`); the nine forms stay pure Lumen `--wh-*`. ADR-0009 is intact and NOT reopened. Plan 05 owns the alpha restyle and the raw-color-gate reconciliation (a narrow, documented exclusion of `apps/web/public/alpha/**`); Plans 01-04 own the Lumen forms and must never reference `#FF5036`/`#101012`/Barlow or import the alpha surface. If DESIGN.md's aesthetic is ever wanted inside the forms, that is a NEW validated Lumen theme that must pass the palette validator — not a bypass.
 
-3. **Live-preview stream selection (D-02 discretion)**
-   - What we know: the live section binds real `metric_sample` via the store-host worker client (`useStoreHost.ts` + `db-client.ts`); the local solar/lunar source always lands rows offline (the a11y spec relies on this).
-   - What's unclear: which metric(s) map to which form in the live section, and the fallback when network sources stall in CI.
-   - Recommendation: bind `sky.daylight` (always-available, offline) to a baseline-band or arc-meter specimen as the deterministic live proof; mark the section additive (not matrix-load-bearing).
+2. **Renderer home: `apps/web/src/gallery/` vs. scaffold `packages/ui` now? — RESOLVED (Plan 03 placement)**
+   - What we knew: ARCHITECTURE.md says the React renderer eventually lives in `packages/ui` (Phase-5 placeholder); `forms` → `ui` is a forbidden edge, but the renderer *consuming* `forms` is the allowed direction.
+   - **Resolution:** Keep the renderer in `apps/web/src/gallery/` for Phase 3 (Plan 03 creates `FormRenderer.tsx`, `Gallery.tsx`, `FormCard.tsx`, `TableTwinView.tsx` there). This avoids premature `packages/ui` scaffolding and preserves D-05's "packages/forms is pure TS with zero React/DOM." `packages/ui` promotion is deferred to Phase 5.
+
+3. **Live-preview stream selection (D-02 discretion) — RESOLVED (Plan 03 Task 3)**
+   - What we knew: the live section binds real `metric_sample` via the store-host worker client (`useStoreHost.ts` + `db-client.ts`); the local solar/lunar source always lands rows offline (the a11y spec relies on this).
+   - **Resolution:** Plan 03 Task 3 binds `sky.daylight` (always-available, offline) into a `baselineBand`/`arcMeter` specimen as the deterministic live proof, with the section marked visibly additive ("not part of the regression matrix") and a graceful empty/loading state so the matrix/axe gate never depends on network state.
 
 ## Environment Availability
 
@@ -392,7 +391,7 @@ const LADDERS: Record<FormId, readonly FormStep[]> = {
 | Barlow Semi Condensed / Source Sans 3 (DESIGN.md) | alpha demo restyle ONLY | partial — alpha ships `media/sans.woff2`/`serif.woff2` + OFL | — | **Not needed by the nine forms** (one UI sans via tokens) |
 
 **Missing dependencies with no fallback:** None. The phase adds zero runtime dependencies.
-**Missing dependencies with fallback:** None blocking. DESIGN.md's named Google fonts are only relevant if the alpha restyle is in scope (Q1); the nine forms do not use them.
+**Missing dependencies with fallback:** None blocking. DESIGN.md's named Google fonts are only relevant to the alpha restyle (Plan 05, Q1 resolved); the nine forms do not use them.
 
 ## Validation Architecture
 
@@ -481,9 +480,7 @@ const LADDERS: Record<FormId, readonly FormStep[]> = {
 - Standard stack: HIGH — zero new deps; all versions tool-verified against npm; ADRs fix every choice
 - Architecture: HIGH — mirrors the existing `packages/tokens` + inspector-route precedents verbatim; locked by D-01..D-13
 - Pitfalls: HIGH — derived from reading the actual repo (redirect, GritQL scope, single-writer, bundle ceiling) and the spec's named defect classes
-- DESIGN.md reconciliation: MEDIUM — the *technical* tension is certain; the *user intent* (A1/Q1) needs confirmation
+- DESIGN.md reconciliation: RESOLVED — the technical tension is certain and the user intent (A1/Q1) is now confirmed by the 2026-12-16 ruling (separate surfaces)
 
 **Research date:** 2026-12-16
-**Valid until:** 2027-01-15 (stable — spec-driven, pinned toolchain; re-verify npm versions and the DESIGN.md/alpha coupling before execution)
-</content>
-</invoke>
+**Valid until:** 2027-01-15 (stable — spec-driven, pinned toolchain; re-verify npm versions before execution. The DESIGN.md/alpha coupling is RESOLVED and need not be re-litigated.)
