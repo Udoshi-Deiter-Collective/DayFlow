@@ -78,6 +78,24 @@ describe('idempotent upsert (SIG-02)', () => {
     db.close();
   });
 
+  it('round-trips the FULL envelope — every field, including ttlSeconds, survives (WR-10, D-11)', async () => {
+    const db = await openStore();
+    const original = makeSignal({
+      upstreamId: 'ttl-1',
+      ttlSeconds: 86_400, // an explicit provider storage term — nulled before v2, now persisted
+      unit: '°C',
+      dimensions: { city: 'london' },
+      confidence: 0.7,
+    });
+    insertSignals(db, [original]);
+    const row = db.prepare(`SELECT * FROM signal WHERE upstream_id = 'ttl-1'`).get();
+    expect(row).toBeDefined();
+    if (row === undefined) return;
+    // Object equality over the WHOLE Signal — this is the D-11 "full envelope fidelity" claim.
+    expect(rowToSignal(row)).toEqual(original);
+    db.close();
+  });
+
   it('rejects non-integer money minor units', () => {
     expect(() =>
       signalToRow(makeSignal({ value: { kind: 'money', minor: 12.5, currency: 'USD' } })),

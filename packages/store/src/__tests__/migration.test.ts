@@ -56,13 +56,13 @@ const indexNames = (db: Db): string[] =>
     .map((r) => String(r['name']));
 
 describe('migration round-trip', () => {
-  it('migrates a fresh DB from user_version 0 to v1 with all tables and indexes present', async () => {
+  it('migrates a fresh DB from user_version 0 to the latest version with all tables, indexes and columns present', async () => {
     const db = openNodeDb();
     expect(db.pragma('user_version')).toBe(0);
 
     const applied = await migrate(db, MIGRATIONS);
-    expect(applied).toBe(1);
-    expect(db.pragma('user_version')).toBe(1);
+    expect(applied).toBe(2);
+    expect(db.pragma('user_version')).toBe(2);
 
     const tables = tableNames(db);
     expect(tables).toContain('signal');
@@ -75,14 +75,21 @@ describe('migration round-trip', () => {
     expect(indexes).toContain('signal_window_ix');
     expect(indexes).toContain('signal_arrival_ix');
     expect(indexes).toContain('signal_expiry_ix');
+
+    // v2 (WR-10): the envelope's ttlSeconds is persisted, not collapsed into expires_at.
+    const signalColumns = db
+      .prepare(`SELECT name FROM pragma_table_info('signal')`)
+      .all()
+      .map((r) => String(r['name']));
+    expect(signalColumns).toContain('ttl_seconds');
     db.close();
   });
 
   it('is a no-op when already at the target version', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);
-    await expect(migrate(db, MIGRATIONS)).resolves.toBe(1);
-    expect(db.pragma('user_version')).toBe(1);
+    await expect(migrate(db, MIGRATIONS)).resolves.toBe(2);
+    expect(db.pragma('user_version')).toBe(2);
     db.close();
   });
 });
@@ -92,17 +99,17 @@ describe('migration rollback (SIG-04)', () => {
     // Open in a file so importDb can reload the backup image.
     const path = tempPath();
     const db = openNodeDb(path);
-    // Apply v1 first so there is real pre-migration state (the source table + a row).
+    // Apply the shipped migrations first so there is real pre-migration state (a source row).
     await migrate(db, MIGRATIONS);
     db.prepare(`INSERT INTO source (id, connector, created_at) VALUES ('s1', 'test', 0)`).run();
     const preImage = db.exportFile();
     const preVersion = db.pragma('user_version');
-    expect(preVersion).toBe(1);
+    expect(preVersion).toBe(2);
 
-    // A v2 migration that creates a table then throws mid-way — must leave NO partial schema.
+    // A next-version migration that creates a table then throws — must leave NO partial schema.
     const failing: Migration[] = [
       {
-        version: 2,
+        version: 3,
         up: (d) => {
           d.exec('CREATE TABLE partial_table (x INTEGER)');
           throw new Error('boom');
@@ -114,7 +121,7 @@ describe('migration rollback (SIG-04)', () => {
 
     // Post-rollback: user_version unchanged, the partial table is gone, the pre-migration row is
     // intact, and the image matches the backup bytes exactly (proven against the real image).
-    expect(db.pragma('user_version')).toBe(1);
+    expect(db.pragma('user_version')).toBe(2);
     expect(tableNames(db)).not.toContain('partial_table');
     const row = db.prepare(`SELECT id FROM source WHERE id = 's1'`).get();
     expect(row?.['id']).toBe('s1');
@@ -130,7 +137,7 @@ describe('migration rollback (SIG-04)', () => {
     await migrate(db, MIGRATIONS);
     const failing: Migration[] = [
       {
-        version: 2,
+        version: 3,
         up: () => {
           throw new Error('boom');
         },
@@ -142,8 +149,8 @@ describe('migration rollback (SIG-04)', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(MigrationError);
       const me = err as MigrationError;
-      expect(me.rolledBackTo).toBe(1);
-      expect(me.failedVersion).toBe(2);
+      expect(me.rolledBackTo).toBe(2);
+      expect(me.failedVersion).toBe(3);
     }
     db.close();
   });

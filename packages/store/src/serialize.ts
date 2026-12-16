@@ -12,6 +12,8 @@
  *   - bool.v                          -> value_json (canonicalJson; a 1-field object)
  *   - observedAt / ingestedAt (ISO)   -> observed_at / ingested_at (epoch-ms INTEGER, UTC)
  *   - provenance.upstreamId           -> upstream_id (the idempotency key; absent -> NULL)
+ *   - ttlSeconds                      -> ttl_seconds (v2, WR-10; expires_at stays the DERIVED GC
+ *                                        stamp — persisting the input keeps D-11 round-trip fidelity)
  */
 
 import { canonicalJson, type Signal, type SignalValue } from '@widgethub/core';
@@ -37,6 +39,7 @@ export interface SignalRow {
   readonly upstream_id: string | null;
   readonly expires_at: number | null;
   readonly schema_version: number;
+  readonly ttl_seconds: number | null;
 }
 
 /** Parse an ISO-8601 instant to epoch-ms, rejecting unparseable strings loudly. */
@@ -152,6 +155,7 @@ export const signalToRow = (s: Signal): SignalRow => {
     upstream_id: s.provenance.upstreamId ?? null,
     expires_at: null,
     schema_version: s.schemaVersion,
+    ttl_seconds: s.ttlSeconds,
   };
 };
 
@@ -160,6 +164,7 @@ export const rowToSignal = (row: Row): Signal => {
   const provenance = JSON.parse(String(row['provenance'])) as Signal['provenance'];
   const dimensions = JSON.parse(String(row['dimensions'])) as Record<string, string>;
   const unit = row['unit'];
+  const ttl = row['ttl_seconds'];
   return {
     id: String(row['id']),
     sourceId: String(row['source_id']),
@@ -171,7 +176,8 @@ export const rowToSignal = (row: Row): Signal => {
     dimensions,
     provenance,
     confidence: Number(row['confidence']),
-    ttlSeconds: null,
+    // Persisted since v2 (WR-10); pre-v2 rows read back NULL — no explicit provider TTL.
+    ttlSeconds: ttl === null || ttl === undefined ? null : Number(ttl),
     schemaVersion: Number(row['schema_version']),
   };
 };
@@ -196,6 +202,8 @@ export const SIGNAL_COLUMNS: readonly (keyof SignalRow)[] = [
   'upstream_id',
   'expires_at',
   'schema_version',
+  // Appended by the v2 ALTER TABLE, so it sits last in the physical column order (WR-10).
+  'ttl_seconds',
 ] as const;
 
 /** Flatten a SignalRow into positional params in `SIGNAL_COLUMNS` order for a bound INSERT. */
