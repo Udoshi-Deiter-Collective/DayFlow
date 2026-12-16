@@ -12,17 +12,21 @@ export { compact } from './format/compact.js';
 // format/value — ported formatValue/formatConfidence (every SignalValue kind as text; FORM-06/D-08).
 export { formatConfidence, formatValue } from './format/value.js';
 // The ten renderables — nine Lumen forms + the hero figure (FORM-01). Pure builders → FormTree.
-// (Task 1: stat-tile, hero, bullet, sparkline, arc-meter. Task 2 adds the remaining five.)
 export { arcMeter } from './forms/arc-meter.js';
+export { baselineBand } from './forms/baseline-band.js';
 // forms/builder — the shared pure builder signature + mark-spec geometry constants.
 export type { FormBuilder } from './forms/builder.js';
 export { HERO_SCALE, MARK, STAT_TILE_BOX } from './forms/builder.js';
 export { bullet } from './forms/bullet.js';
 // forms/display — the UNIFORM confidence/staleness treatment (FORM-05) every builder applies.
 export { applyDisplayState, isDimmed, STALE_OPACITY } from './forms/display.js';
+export { flow } from './forms/flow.js';
+export { heatGrid } from './forms/heat-grid.js';
 export { hero } from './forms/hero.js';
+export { horizonStrip } from './forms/horizon-strip.js';
 export { sparkline } from './forms/sparkline.js';
 export { statTile } from './forms/stat-tile.js';
+export { statusList } from './forms/status-list.js';
 // forms/tree-walk — pure tree utilities (find nodes by kind, collect text, read root opacity).
 export {
   allColorTokens,

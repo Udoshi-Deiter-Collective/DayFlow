@@ -10,10 +10,15 @@ import type { DisplayState } from '../staleness/display-state.js';
 import type { FormTree } from '../tree/node.js';
 import { arcMeter } from './arc-meter.js';
 import { bullet } from './bullet.js';
+import { flow } from './flow.js';
+import { heatGrid } from './heat-grid.js';
 import { hero } from './hero.js';
+import { horizonStrip } from './horizon-strip.js';
 import { sparkline } from './sparkline.js';
 import { statTile } from './stat-tile.js';
+import { statusList } from './status-list.js';
 import { allColorTokens, nodesOfKind } from './tree-walk.js';
+import type { FlowInput } from './types.js';
 
 const CURRENT: DisplayState = {
   staleness: 'current',
@@ -123,5 +128,153 @@ describe('shared mark-spec invariants (Task 1 forms)', () => {
         CURRENT,
       );
     expect(JSON.stringify(mk())).toBe(JSON.stringify(mk()));
+  });
+});
+
+describe('categorical / status / sequential invariants (Task 2 forms)', () => {
+  const flowInput = (classes: FlowInput['classes']): FlowInput => ({
+    comparator,
+    label: 'Spend',
+    classes,
+  });
+
+  it('flow caps at 7 meaningful classes, then collapses the tail into one "Other" bucket', () => {
+    const classes = Array.from({ length: 10 }, (_v, i) => ({
+      name: `C${i}`,
+      amount: 10,
+      slot: i,
+    }));
+    const tree = flow(flowInput(classes), 'hero', 'lumen-light', CURRENT);
+    const legends = nodesOfKind(tree.root, 'text').map((t) => t.content);
+    // 7 named classes + an "Other" bucket; never an 8th real class and never a 9th color.
+    expect(legends.some((l) => l.startsWith('Other'))).toBe(true);
+    const rects = nodesOfKind(tree.root, 'rect');
+    expect(rects.length).toBe(8); // 7 head + Other
+  });
+
+  // NAMED INVARIANT (§Color "Categorical"): removing a series must NOT repaint the survivors.
+  it("flow — removing a middle series keeps every survivor's slot→color assignment identical", () => {
+    const full: FlowInput['classes'] = [
+      { name: 'Rent', amount: 50, slot: 0 },
+      { name: 'Food', amount: 30, slot: 1 },
+      { name: 'Transit', amount: 20, slot: 2 },
+    ];
+    // Remove the MIDDLE entity (Food, slot 1); Rent (slot 0) and Transit (slot 2) must keep color.
+    const removed: FlowInput['classes'] = [
+      full[0] as FlowInput['classes'][number],
+      full[2] as FlowInput['classes'][number],
+    ];
+
+    // The rects are emitted in stable slot order; the legend texts share that order. Correlate each
+    // surviving entity's color across the two renders by matching the legend name to the rect index.
+    const colorByName = (tree: FormTree): Map<string, string> => {
+      const rects = nodesOfKind(tree.root, 'rect');
+      const legends = nodesOfKind(tree.root, 'text').filter((t) => t.variant === 'legend');
+      const map = new Map<string, string>();
+      legends.forEach((legend, i) => {
+        const name = legend.content.split(' ')[0] as string;
+        const rect = rects[i];
+        if (rect !== undefined) map.set(name, rect.fill);
+      });
+      return map;
+    };
+
+    const colorsFull = colorByName(flow(flowInput(full), 'hero', 'lumen-light', CURRENT));
+    const colorsRemoved = colorByName(flow(flowInput(removed), 'hero', 'lumen-light', CURRENT));
+
+    expect(colorsRemoved.get('Rent')).toBe(colorsFull.get('Rent'));
+    expect(colorsRemoved.get('Transit')).toBe(colorsFull.get('Transit'));
+  });
+
+  it('status list never rides on hue alone — every row pairs a status dot with an icon + label', () => {
+    const tree = statusList(
+      {
+        rows: [
+          { status: 'critical', label: 'Rent due', value: '$1,200', action: 'Pay' },
+          { status: 'warning', label: 'Low battery' },
+          { status: 'good', label: 'Backup complete' },
+        ],
+      },
+      'standard',
+      'lumen-light',
+      CURRENT,
+    );
+    // Each status dot is a circle on a status token; each row also has an icon glyph + a text label.
+    const dots = nodesOfKind(tree.root, 'circle');
+    expect(dots.every((d) => /^--wh-status-/.test(d.fill))).toBe(true);
+    const texts = nodesOfKind(tree.root, 'text').map((t) => t.content);
+    // the three mandatory glyphs (one per row) are present alongside the labels.
+    const glyphCount = texts.filter((c) => ['●', '▲', '◆', '✕'].includes(c)).length;
+    expect(glyphCount).toBe(3);
+    expect(texts).toContain('Rent due');
+    expect(texts).toContain('Low battery');
+    expect(texts).toContain('Backup complete');
+  });
+
+  it('status list caps at 5 rows, then a count-and-expand row', () => {
+    const rows = Array.from({ length: 8 }, (_v, i) => ({
+      status: 'good' as const,
+      label: `Item ${i}`,
+    }));
+    const tree = statusList({ rows }, 'standard', 'lumen-light', CURRENT);
+    const dots = nodesOfKind(tree.root, 'circle');
+    expect(dots.length).toBe(5); // never more than 5 rows
+    expect(nodesOfKind(tree.root, 'text').map((t) => t.content)).toContain('+3 more');
+  });
+
+  it('heat grid uses ONE sequential hue (no value-ramp on nominal categories)', () => {
+    const cells = [
+      { row: 0, col: 0, intensity: 1 },
+      { row: 0, col: 1, intensity: 5 },
+      { row: 1, col: 0, intensity: 9 },
+    ];
+    const tree = heatGrid(
+      { comparator, label: 'Activity', cells, rows: 2, cols: 2 },
+      'standard',
+      'lumen-light',
+      CURRENT,
+    );
+    const cellRects = nodesOfKind(tree.root, 'rect');
+    // Every cell fill is a step of the SAME sequential blue ramp — one hue, light→dark.
+    expect(cellRects.every((r) => /^--wh-seq-blue-\d00$/.test(r.fill))).toBe(true);
+    // Cells are ≥ 10 px with a surface gap (pitch > cell).
+    expect(cellRects.every((r) => r.width >= 10 && r.height >= 10)).toBe(true);
+  });
+
+  it('horizon strip reads nowMs from the input (no ambient clock) — deterministic', () => {
+    const now = 1_700_000_000_000;
+    const events = [
+      { startsAt: now + 3_600_000, endsAt: now + 7_200_000, label: 'Standup' },
+      { startsAt: now + 10_800_000, endsAt: now + 14_400_000, label: 'Review' },
+    ];
+    const a = horizonStrip({ events, nowMs: now }, 'standard', 'lumen-light', CURRENT);
+    const b = horizonStrip({ events, nowMs: now }, 'standard', 'lumen-light', CURRENT);
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    expect(nodesOfKind(a.root, 'rect').length).toBe(2); // one proportional block per event
+  });
+
+  it('all Task-2 trees carry only --wh-* token colors, never raw hex', () => {
+    const trees: FormTree[] = [
+      flow(flowInput([{ name: 'A', amount: 1, slot: 0 }]), 'hero', 'lumen-light', CURRENT),
+      heatGrid(
+        { comparator, label: 'H', cells: [{ row: 0, col: 0, intensity: 1 }], rows: 1, cols: 1 },
+        'standard',
+        'lumen-light',
+        CURRENT,
+      ),
+      statusList({ rows: [{ status: 'good', label: 'ok' }] }, 'standard', 'lumen-light', CURRENT),
+      horizonStrip(
+        { events: [{ startsAt: 1, endsAt: 2, label: 'E' }], nowMs: 0 },
+        'standard',
+        'lumen-light',
+        CURRENT,
+      ),
+    ];
+    for (const tree of trees) {
+      for (const token of allColorTokens(tree.root)) {
+        expect(token).toMatch(/^--wh-/);
+        expect(token).not.toMatch(/#[0-9a-f]/i);
+      }
+    }
   });
 });
