@@ -137,8 +137,18 @@ Plans:
   4. Quiet widgets collapse into a visible calm shelf with a count — nothing is ever silently removed — and every action in the product (including all tuning actions and Privacy Curtain `P`) is reachable from the `⌘K` palette, with CI failing on any orphaned action
   5. All motion respects `prefers-reduced-motion`, "Keep my layout still" / Sensory Governor extends dwell to 10 ticks, the first reflow a user ever sees is narrated in place with `[Why?]` and `[Keep it still]`, and the whole board is 100% keyboard operable (`J/K/S/X` rapid triage + `P` Privacy Curtain structural redaction) at 200% text zoom with no loss of content or function
   6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `WH-TUNE-v1` codec) render strictly in Lumen `--wh-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
-**Plans**: TBD (est. 6)
+**Plans**: 6 plans in 4 waves
 **UI hint**: yes
+
+Plans:
+- [ ] 05-01-PLAN.md — Foundation: scaffold @widgethub/ui, typed action registry (⌘K + orphaned-action SSOT), describePlacement Why-copy + describeTuningProfile (core), engine-worker host, ADR-0014 orbit-motion exemption (wave 1, single-writer for shared config)
+- [ ] 05-02-PLAN.md — Grid board (BOARD-01/02 DOM order = salience order, centered canvas) + one shared WidgetSpread (form + larger lossless twin + Why popover/section + action cluster) with FormView/TableTwinView ported to ui (wave 2)
+- [ ] 05-03-PLAN.md — Orbit primary surface: ranked nodes (hero docked center-front), freeze-aware ambient-rotation hook (six ADR-0014 switches), node focus opens the shared spread, validated satellite link rings (wave 2)
+- [ ] 05-04-PLAN.md — Control surface: pin/mute/snooze/shelve + reasoned 30s undo + calm shelf, in-house ⌘K palette + fuzzy match, J/K/S/X triage, ?/W board-wide Why overlay, Privacy Curtain P structural redaction (wave 3)
+- [ ] 05-05-PLAN.md — Tuning UI: L0 quick-controls popover (describeTuningProfile Simple cards) + React.lazy code-split L1 Drawer / L2 Studio with a bundle-composition gate proving ~0 KB main impact, unified reasoned History card (wave 3)
+- [ ] 05-06-PLAN.md — Integration: orbit at / from live signals through the engine worker (ENG-10 cold start = M0 exit), orbit↔grid toggle, focus-lock, first-reflow narration, 200%-zoom + axe + orphaned-action CI gates, human-verify checkpoint (wave 4, has checkpoint)
+
+**Parallelizable**: Wave 1 is single-plan 05-01 — it owns every shared-file write (root tsconfig references, root vitest projects glob already covers the new project, apps/web/package.json, packages/core barrels), so Waves 2-4 stay conflict-free. Wave 2 runs 05-02 (grid + shared spread, owns packages/ui/src/board+spread+render+why) and 05-03 (orbit, owns packages/ui/src/orbit+satellites) concurrently — both consume the 05-01 contracts, disjoint files. Wave 3 runs 05-04 (controls, owns packages/ui/src/controls+palette+privacy+why-overlay) and 05-05 (tuning, owns packages/ui/src/tune + the bundle-composition script) concurrently — disjoint files. Wave 4 is single-plan 05-06, the convergence plan that mounts every component against live data and turns on the CI gates.
 
 ### Phase 6: Interruption & Measurement
 **Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption, hero placement, and background tuning proposal reports back whether it was worth it
