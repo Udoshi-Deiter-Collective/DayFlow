@@ -1,0 +1,55 @@
+{
+  "name": "Dark Editorial Terminal",
+  "surfaces": {
+    "obsidian": {
+      "canvasBase": "#0B0C0E",
+      "tileSurface": "#13151A",
+      "activeFocus": "#1B1E26",
+      "hairlineBorder": "#22252E"
+    },
+    "oled": {
+      "canvasBase": "#000000",
+      "tileSurface": "#0B0C0F",
+      "activeFocus": "#14171E",
+      "hairlineBorder": "#1C2029"
+    },
+    "slate": {
+      "canvasBase": "#101318",
+      "tileSurface": "#171B22",
+      "activeFocus": "#202630",
+      "hairlineBorder": "#2A313E"
+    }
+  },
+  "accents": {
+    "electricLime": "#C8FF00",
+    "signalAmber": "#FF9F1C",
+    "mintGain": "#00E599",
+    "coralLoss": "#FF4D6D",
+    "cyberCyan": "#00E5FF",
+    "acidViolet": "#C299FF"
+  },
+  "typography": {
+    "editorialSerif": [
+      "Instrument Serif",
+      "Georgia",
+      "serif"
+    ],
+    "uiSans": [
+      "Inter",
+      "system-ui",
+      "sans-serif"
+    ],
+    "telemetryMono": [
+      "JetBrains Mono",
+      "ui-monospace",
+      "monospace"
+    ]
+  },
+  "grid": {
+    "maxWidthPx": 1440,
+    "columns": 12,
+    "gutterPx": 12,
+    "horizonBarHeightPx": 44,
+    "mobileBreakpointPx": 768
+  }
+}

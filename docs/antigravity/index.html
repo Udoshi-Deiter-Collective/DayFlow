@@ -1,0 +1,2595 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dark Editorial Terminal — 25-Knob Digital Waterfall &amp; Focus OS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: 'var(--canvas-bg)',
+            tile: 'var(--tile-bg)',
+            elevated: 'var(--elevated-bg)',
+            hairline: 'var(--hairline-color)',
+            limePulse: 'var(--accent-primary)',
+            signalAmber: '#FF9F1C',
+            mintGain: '#00E599',
+            coralLoss: '#FF4D6D',
+          },
+          fontFamily: {
+            serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas-bg: #0B0C0E;
+      --tile-bg: #13151A;
+      --elevated-bg: #1B1E26;
+      --hairline-color: #22252E;
+      --accent-primary: #C8FF00;
+      --accent-glow: rgba(200, 255, 0, 0.32);
+    }
+
+    body[data-surface="oled"] {
+      --canvas-bg: #000000;
+      --tile-bg: #0B0C0F;
+      --elevated-bg: #14171E;
+      --hairline-color: #1C2029;
+    }
+
+    body[data-surface="slate"] {
+      --canvas-bg: #101318;
+      --tile-bg: #171B22;
+      --elevated-bg: #202630;
+      --hairline-color: #2A313E;
+    }
+
+    body[data-accent="lime"] {
+      --accent-primary: #C8FF00;
+      --accent-glow: rgba(200, 255, 0, 0.32);
+    }
+    body[data-accent="amber"] {
+      --accent-primary: #FF9F1C;
+      --accent-glow: rgba(255, 159, 28, 0.34);
+    }
+    body[data-accent="cyan"] {
+      --accent-primary: #00E5FF;
+      --accent-glow: rgba(0, 229, 255, 0.32);
+    }
+    body[data-accent="violet"] {
+      --accent-primary: #C299FF;
+      --accent-glow: rgba(194, 153, 255, 0.34);
+    }
+
+    /* Sensory Governor: E-Ink Paper Mode & Calm Mode */
+    body[data-sensory="eink"] {
+      filter: grayscale(1) contrast(1.15);
+    }
+    body[data-sensory="eink"] *,
+    body[data-sensory="calm"] * {
+      animation: none !important;
+      transition-duration: 0ms !important;
+    }
+
+    body {
+      background-color: var(--canvas-bg);
+      color: #E6E8EE;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background-color 200ms ease;
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Privacy & Focus Curtain */
+    .privacy-active .privacy-blur {
+      filter: blur(7px);
+      user-select: none;
+      transition: filter 180ms ease;
+    }
+    .privacy-blur { transition: filter 180ms ease; }
+
+    /* Focus Zen / Lock-In Dimming */
+    body.focus-zen-active .zen-dim {
+      opacity: 0.34;
+      filter: saturate(0.4);
+      transition: opacity 240ms ease, filter 240ms ease;
+    }
+    body.focus-zen-active .zen-dim:hover {
+      opacity: 0.94;
+      filter: saturate(1);
+    }
+
+    /* Cross-Domain Glow States */
+    .link-highlight-amber {
+      border-color: rgba(255, 159, 28, 0.78) !important;
+      box-shadow: 0 0 0 1px rgba(255, 159, 28, 0.35), 0 0 22px -4px rgba(255, 159, 28, 0.34);
+    }
+    .link-highlight-lime {
+      border-color: var(--accent-primary) !important;
+      box-shadow: 0 0 0 1px var(--accent-glow), 0 0 24px -4px var(--accent-glow);
+    }
+
+    /* Rapid Triage Active Card Ring */
+    .vim-selected {
+      border-color: var(--accent-primary) !important;
+      box-shadow: 0 0 0 1px var(--accent-primary);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"].dial-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 999px;
+      background: #22252E;
+      outline: none;
+    }
+    input[type="range"].dial-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      border: 2px solid var(--canvas-bg);
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+    input[type="range"].dial-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      border: 2px solid var(--canvas-bg);
+      cursor: pointer;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--canvas-bg); }
+    ::-webkit-scrollbar-thumb { background: #22252E; border-radius: 999px; }
+
+    .density-compact .editorial-excerpt { display: none; }
+    .density-compact .story-meta-row { margin-top: 0.35rem; padding-top: 0.35rem; }
+    .density-ultra .editorial-excerpt,
+    .density-ultra .story-meta-row { display: none; }
+
+    @keyframes eqBounce {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .eq-bar { transform-origin: bottom; animation: eqBounce 0.9s ease-in-out infinite; }
+    .eq-bar:nth-child(2) { animation-delay: 0.18s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.36s; }
+    .eq-paused .eq-bar { animation: none; transform: scaleY(0.35); }
+  </style>
+</head>
+<body data-accent="lime" data-surface="obsidian" data-sensory="kinetic" class="min-h-screen bg-obsidian text-[#E6E8EE] selection:bg-limePulse selection:text-obsidian pb-20 md:pb-6">
+
+  <!-- AMBIENT HORIZON BAR (44px height) -->
+  <header class="sticky top-0 z-40 h-11 bg-obsidian/95 backdrop-blur-md border-b border-hairline">
+    <div class="max-w-[1440px] mx-auto h-full px-3 flex items-center justify-between gap-2 text-[12px] sm:text-[13px]">
+      <!-- Left Telemetry Strip -->
+      <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 overflow-x-auto">
+        <div class="hidden sm:flex items-center gap-1.5 pr-2 border-r border-hairline shrink-0">
+          <span class="w-2 h-2 rounded-full bg-limePulse"></span>
+          <span class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">TERM//07</span>
+          <span id="horizon-preset-badge" class="hidden xl:inline-flex px-1.5 py-0.2 rounded bg-elevated border border-hairline font-mono text-[9px] uppercase tracking-wider text-limePulse">
+            EDITORIAL
+          </span>
+        </div>
+
+        <!-- Weather + Sparkbar + Rain Alert -->
+        <button id="weather-link-btn" type="button"
+          class="flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-elevated transition-colors shrink-0 text-left"
+          title="Highlight rain overlap on Day Ribbon">
+          <span class="font-mono tabular-nums text-[#E6E8EE] font-medium">68°F</span>
+          <span class="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+            <span class="w-[2.5px] h-[3px] bg-[#5C6374] rounded-t-sm"></span>
+            <span class="w-[2.5px] h-[5px] bg-[#5C6374] rounded-t-sm"></span>
+            <span class="w-[2.5px] h-[7px] bg-[#7B8396] rounded-t-sm"></span>
+            <span class="w-[2.5px] h-[10px] bg-signalAmber rounded-t-sm"></span>
+            <span class="w-[2.5px] h-[12px] bg-signalAmber rounded-t-sm"></span>
+            <span class="w-[2.5px] h-[5px] bg-[#5C6374] rounded-t-sm"></span>
+          </span>
+          <span id="horizon-rain-label" class="font-mono text-[11px] text-signalAmber">(Rain 4pm)</span>
+        </button>
+
+        <span class="text-hairline hidden sm:inline">|</span>
+
+        <!-- Net Worth Telemetry -->
+        <div class="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
+          <span class="text-[#8E95A5] text-[11px] hidden sm:inline">NET</span>
+          <span id="horizon-net-pct" class="text-mintGain font-medium">+1.42%</span>
+          <span id="horizon-net-val" class="text-[#C8CDD8] privacy-blur">($48.2K)</span>
+        </div>
+
+        <span class="text-hairline hidden md:inline">|</span>
+
+        <!-- Next Calendar Deadline -->
+        <button id="next-event-btn" type="button"
+          class="hidden md:flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-elevated transition-colors shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-signalAmber animate-pulse"></span>
+          <span class="font-mono text-[11px] text-[#8E95A5]">NEXT:</span>
+          <span class="text-[#E6E8EE] font-medium">Design Sync</span>
+          <span class="font-mono tabular-nums text-signalAmber" id="countdown-text">in 18m</span>
+        </button>
+
+        <span class="text-hairline hidden xl:inline">|</span>
+
+        <!-- Attention Budget Pill (Knob #21) + Held Nudges (Knob #8) -->
+        <div class="hidden xl:flex items-center gap-2 shrink-0 font-mono text-[10px] tabular-nums">
+          <span id="budget-pill" class="px-1.5 py-0.5 rounded bg-tile border border-hairline text-[#9BA2B2]" title="Daily Waterfall Attention Budget">
+            BUDGET 12/30m
+          </span>
+          <button id="held-nudges-btn" type="button" class="hidden px-1.5 py-0.5 rounded bg-signalAmber/15 border border-signalAmber/40 text-signalAmber">
+            0 HELD
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="morning-drop-btn" type="button" title="Play 2-Minute Morning Drop Audio Digest"
+          class="hidden lg:inline-flex items-center gap-1 h-7 px-2 rounded border border-hairline bg-tile hover:bg-elevated text-[10px] font-mono text-[#C8CDD8] transition-colors">
+          <i data-lucide="headphones" class="w-3 h-3 text-limePulse"></i>
+          <span id="morning-drop-label">DROP</span>
+        </button>
+
+        <button id="lock-in-btn" type="button" aria-pressed="false" title="Toggle Lock-In Focus Mode"
+          class="hidden md:inline-flex items-center gap-1.5 h-7 px-2 rounded border border-hairline bg-tile hover:bg-elevated text-[10px] font-mono text-[#C8CDD8] transition-colors">
+          <span id="lock-in-dot" class="w-1.5 h-1.5 rounded-full bg-[#4B5263]"></span>
+          <span id="lock-in-label">LOCK IN</span>
+        </button>
+
+        <button id="cmd-palette-btn" type="button" title="Command Palette (⌘K / Ctrl+K)"
+          class="hidden sm:inline-flex items-center gap-1 h-7 px-2 rounded border border-hairline bg-tile hover:bg-elevated hover:border-[#343947] text-[11px] font-mono text-[#8E95A5] hover:text-[#E6E8EE] transition-colors">
+          <i data-lucide="command" class="w-3 h-3"></i>
+          <span>K</span>
+        </button>
+
+        <button id="bias-dials-btn" type="button" aria-expanded="false" aria-controls="bias-dials-panel"
+          class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded border border-hairline bg-tile hover:bg-elevated hover:border-[#343947] text-[11px] font-mono tracking-wide text-[#D5DAE4] transition-colors">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-limePulse"></i>
+          <span class="hidden sm:inline">BIAS DIALS</span>
+          <span id="snr-mini-badge" class="hidden xl:inline font-mono text-[9px] text-mintGain">91%</span>
+        </button>
+
+        <button id="privacy-toggle-btn" type="button" aria-pressed="false"
+          title="Privacy & Focus Curtain (Shortcut: P)"
+          class="inline-flex items-center justify-center gap-1.5 h-7 px-2 rounded border border-hairline bg-tile hover:bg-elevated hover:border-[#343947] text-[#D5DAE4] transition-colors">
+          <i id="privacy-icon" data-lucide="eye" class="w-3.5 h-3.5"></i>
+          <span id="privacy-label" class="hidden lg:inline font-mono text-[11px]">OPEN</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOCK-IN INTENT ANCHOR + MULTIPLAYER STUDY ROOM BAR (Knobs #6 & #10) -->
+  <div id="lock-in-banner" class="hidden border-b border-limePulse/35 bg-elevated/95">
+    <div class="max-w-[1440px] mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+      <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+        <span class="px-1.5 py-0.5 rounded bg-limePulse text-obsidian font-mono text-[10px] font-semibold">LOCKED IN</span>
+        <input id="intent-anchor-input" type="text" value="Ship Q4 deck sign-off &amp; polish terminal UI"
+          aria-label="Current sprint intention"
+          class="flex-1 bg-transparent border-b border-hairline focus:border-limePulse text-[12.5px] text-white focus:outline-none py-0.5" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[#9BA2B2]">
+        <div id="study-room-peers" class="hidden sm:flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-[#C8CDD8]">@maya: writing thesis</span>
+          <span class="px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-[#C8CDD8]">@kai: rust shader</span>
+        </div>
+        <button id="study-room-toggle-btn" type="button" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-mintGain/40 bg-mintGain/10 text-mintGain">
+          <span class="w-1.5 h-1.5 rounded-full bg-mintGain animate-pulse"></span>
+          <span id="study-room-label">42 in Study Room</span>
+        </button>
+        <span class="text-limePulse">STREAK 6D</span>
+        <button id="open-breather-btn" type="button" class="px-2 py-0.5 rounded border border-hairline bg-obsidian hover:border-limePulse/60 text-[#E6E8EE]">
+          60s Breather
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BURNOUT / LOW-BATTERY RECOVERY BANNER (Knob #25) -->
+  <div id="burnout-banner" class="hidden border-b border-mintGain/35 bg-tile">
+    <div class="max-w-[1440px] mx-auto px-3 py-2 flex items-center justify-between gap-2 text-[12px]">
+      <div class="flex items-center gap-2 font-mono text-[11px] text-mintGain">
+        <i data-lucide="battery-charging" class="w-4 h-4"></i>
+        <span>LOW-BATTERY RECOVERY MODE ACTIVE — Bare essentials only. Take it slow.</span>
+      </div>
+      <button id="exit-burnout-btn" type="button" class="px-2.5 py-0.5 rounded border border-mintGain/50 bg-mintGain/10 font-mono text-[10px] text-mintGain hover:bg-mintGain hover:text-obsidian">
+        Exit Recovery
+      </button>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE 25-KNOB BIAS DIALS & LIVE TUNING STUDIO -->
+  <section id="bias-dials-panel" class="hidden border-b border-hairline bg-tile/95 backdrop-blur-md sticky top-11 z-30 shadow-2xl">
+    <div class="max-w-[1440px] mx-auto px-3 py-3">
+      <!-- Row 1: Studio Header, Presets & Utility Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-hairline">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-mono text-[11px] uppercase tracking-widest text-limePulse">Tuning Studio // 25 Knobs</span>
+          <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Workspace presets">
+            <button type="button" data-preset="editorial" class="preset-btn px-2 py-0.5 rounded font-mono text-[10px] border border-limePulse/60 bg-elevated text-limePulse">Balanced Editorial</button>
+            <button type="button" data-preset="focus" class="preset-btn px-2 py-0.5 rounded font-mono text-[10px] border border-hairline bg-obsidian text-[#8E95A5] hover:text-[#E6E8EE]">Deep Focus Zen</button>
+            <button type="button" data-preset="markets" class="preset-btn px-2 py-0.5 rounded font-mono text-[10px] border border-hairline bg-obsidian text-[#8E95A5] hover:text-[#E6E8EE]">Market Open</button>
+            <button type="button" data-preset="culture" class="preset-btn px-2 py-0.5 rounded font-mono text-[10px] border border-hairline bg-obsidian text-[#8E95A5] hover:text-[#E6E8EE]">Culture Radar</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="copy-vibe-code-btn" type="button" class="font-mono text-[10px] text-[#D5DAE4] px-2 py-1 rounded border border-hairline bg-obsidian hover:bg-elevated">Copy Vibe Code</button>
+          <button id="save-profile-btn" type="button" class="font-mono text-[10px] text-limePulse px-2 py-1 rounded border border-limePulse/35 bg-limePulse/10 hover:bg-limePulse hover:text-obsidian">Save Tuning</button>
+          <button id="reset-dials-btn" type="button" class="font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] px-2 py-1 rounded border border-hairline hover:bg-elevated">Reset</button>
+          <button id="close-dials-btn" type="button" class="text-[#8E95A5] hover:text-[#E6E8EE] p-1 rounded hover:bg-elevated" aria-label="Close Bias Dials">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: 5 Category Tabs for the 25 Knobs -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Tuning categories">
+          <button type="button" data-studio-tab="waterfall" class="studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-elevated text-limePulse border border-limePulse/40">1. WATERFALL (1–5)</button>
+          <button type="button" data-studio-tab="focus" class="studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-obsidian text-[#8E95A5] border border-hairline hover:text-[#E6E8EE]">2. FOCUS &amp; FLOW (6–10)</button>
+          <button type="button" data-studio-tab="synthesis" class="studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-obsidian text-[#8E95A5] border border-hairline hover:text-[#E6E8EE]">3. SYNTHESIS (11–15)</button>
+          <button type="button" data-studio-tab="workflows" class="studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-obsidian text-[#8E95A5] border border-hairline hover:text-[#E6E8EE]">4. WORKFLOWS (16–20)</button>
+          <button type="button" data-studio-tab="telemetry" class="studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-obsidian text-[#8E95A5] border border-hairline hover:text-[#E6E8EE]">5. TELEMETRY (21–25)</button>
+        </div>
+        <div class="font-mono text-[10px] text-mintGain tabular-nums" id="snr-studio-readout">SIGNAL-TO-NOISE: 91%</div>
+      </div>
+
+      <!-- TAB 1: WATERFALL INTAKE & ANTI-BRAINROT (Knobs 1-5 + Mix/Cap/De-Hype) -->
+      <div data-studio-pane="waterfall" class="studio-pane grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-limePulse">YOUTH</span>
+            <span id="dial-mix-readout" class="text-[#E6E8EE] tabular-nums">60 / 40</span>
+            <span class="text-mintGain">MACRO</span>
+          </div>
+          <input id="dial-mix" type="range" min="0" max="100" value="40" class="w-full dial-slider mb-2" />
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+            <span class="text-[#8E95A5]">HALF-LIFE</span>
+            <span id="dial-halflife-readout" class="text-[#E6E8EE]">Balanced</span>
+          </div>
+          <input id="dial-halflife" type="range" min="0" max="100" value="45" class="w-full dial-slider" />
+          <div class="flex justify-between font-mono text-[9px] text-[#6E7585] mt-1"><span>Live Now</span><span>Evergreen</span></div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">ECHO-BREAKER</span>
+            <span id="dial-echo-readout" class="text-signalAmber tabular-nums">20% Counter</span>
+          </div>
+          <input id="dial-echo" type="range" min="0" max="50" value="20" class="w-full dial-slider mb-2" />
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+            <span class="text-[#8E95A5]">INDIE vs PRESS</span>
+            <span id="dial-indie-readout" class="text-[#E6E8EE] tabular-nums">70% Indie</span>
+          </div>
+          <input id="dial-indie" type="range" min="0" max="100" value="30" class="w-full dial-slider" />
+          <div class="flex justify-between font-mono text-[9px] text-[#6E7585] mt-1"><span>Solo Zines</span><span>Legacy Press</span></div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+              <span class="text-[#8E95A5]">TREND LIFECYCLE</span>
+              <span id="lifecycle-readout" class="text-limePulse">All Stages</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1 mb-2.5">
+              <button type="button" data-lifecycle="all" class="lifecycle-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">All</button>
+              <button type="button" data-lifecycle="underground" class="lifecycle-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">&lt;5K Indie</button>
+              <button type="button" data-lifecycle="mainstream" class="lifecycle-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Mainstream</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-1 pt-2 border-t border-hairline">
+            <span class="font-mono text-[9px] text-[#7F8799]">DROP CAP</span>
+            <div class="flex items-center gap-1">
+              <button type="button" data-cap="3" class="cap-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#8E95A5]">3</button>
+              <button type="button" data-cap="5" class="cap-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/50 bg-elevated text-limePulse">5</button>
+              <button type="button" data-cap="99" class="cap-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#8E95A5]">ALL</button>
+            </div>
+            <button id="dehype-toggle-btn" type="button" aria-pressed="false"
+              class="px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#C8CDD8]">DE-HYPE</button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+              <span class="text-signalAmber">DOPAMINE GATE</span>
+              <span id="earn-gate-status" class="text-[#8E95A5]">OFF</span>
+            </div>
+            <p class="text-[11px] text-[#7F8799] mb-2">Lock TikTok &amp; YouTube faucets until a Focus Sprint completes.</p>
+          </div>
+          <button id="earn-gate-btn" type="button" aria-pressed="false"
+            class="w-full py-1.5 rounded border border-hairline bg-tile hover:bg-elevated font-mono text-[10px] text-[#E6E8EE]">
+            Arm Earn-to-Unlock Gate
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: FOCUS, FLOW & ATTENTION PROTECTION (Knobs 6-10) -->
+      <div data-studio-pane="focus" class="studio-pane hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">CALM</span>
+            <span id="dial-velocity-readout" class="text-signalAmber tabular-nums">LIVE PULSE: 55%</span>
+            <span class="text-signalAmber">VELOCITY</span>
+          </div>
+          <input id="dial-velocity" type="range" min="0" max="100" value="55" class="w-full dial-slider mb-2.5" />
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+            <span class="text-[#8E95A5]">INTERRUPTIBILITY</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1">
+            <button type="button" data-interrupt="zero" class="interrupt-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Zero-Ping</button>
+            <button type="button" data-interrupt="vip" class="interrupt-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">VIP Only</button>
+            <button type="button" data-interrupt="live" class="interrupt-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Live</button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">SENSORY / MOTION</span>
+            <span id="sensory-readout" class="text-limePulse">Kinetic</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 mb-2">
+            <button type="button" data-sensory-pick="kinetic" class="sensory-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">Kinetic</button>
+            <button type="button" data-sensory-pick="calm" class="sensory-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Calm</button>
+            <button type="button" data-sensory-pick="eink" class="sensory-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">E-Ink Paper</button>
+          </div>
+          <p class="text-[11px] text-[#7F8799]">E-Ink strips motion &amp; color for zero-distraction ADHD reading.</p>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">CHRONOTYPE AUTO</span>
+            <span id="chrono-readout" class="text-mintGain">Midday</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 mb-2">
+            <button type="button" data-chrono="morning" class="chrono-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Morning</button>
+            <button type="button" data-chrono="midday" class="chrono-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">Midday</button>
+            <button type="button" data-chrono="night" class="chrono-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Night Owl</button>
+          </div>
+          <p class="text-[11px] text-[#7F8799]">Auto-tunes dials &amp; surface to match your energy window.</p>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">DOORWAY TRIGGERS</span>
+            <span class="text-signalAmber">SIMULATE</span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <button type="button" data-doorway="cafe" class="doorway-btn py-1 px-2 rounded border border-hairline bg-tile hover:bg-elevated font-mono text-[9px] text-left text-[#D5DAE4]">☕ Café Wi-Fi → Privacy Curtain ON</button>
+            <button type="button" data-doorway="tabs" class="doorway-btn py-1 px-2 rounded border border-hairline bg-tile hover:bg-elevated font-mono text-[9px] text-left text-[#D5DAE4]">🗂 8+ Tabs Open → Lock-In Mode</button>
+            <button type="button" data-doorway="night" class="doorway-btn py-1 px-2 rounded border border-hairline bg-tile hover:bg-elevated font-mono text-[9px] text-left text-[#D5DAE4]">🌙 10pm Wind-Down → OLED + Rain</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: SYNTHESIS, READING & CREATIVE OUTPUT (Knobs 11-15) -->
+      <div data-studio-pane="synthesis" class="studio-pane hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">BANDWIDTH DEPTH</span>
+            <span id="bandwidth-readout" class="text-limePulse">2m Brief</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 mb-2">
+            <button type="button" data-bandwidth="skim" class="bw-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">30s Skim</button>
+            <button type="button" data-bandwidth="brief" class="bw-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">2m Brief</button>
+            <button type="button" data-bandwidth="deep" class="bw-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">10m Deep</button>
+          </div>
+          <p class="text-[11px] text-[#7F8799]">Resizes waterfall card copy to match your mental energy.</p>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">TIME-HORIZON LENS</span>
+            <span id="horizon-lens-readout" class="text-mintGain">Intraday</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1 mb-2">
+            <button type="button" data-lens="intraday" class="lens-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">Intraday (1D)</button>
+            <button type="button" data-lens="thesis" class="lens-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">5-Year Thesis</button>
+          </div>
+          <p class="text-[11px] text-[#7F8799]">Flips markets &amp; rings from daily swings to long-term conviction.</p>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between gap-1.5">
+          <div class="font-mono text-[10px] text-[#8E95A5]">AUDIO &amp; ZINE OUTPUT</div>
+          <button id="studio-morning-drop-btn" type="button" class="w-full py-1.5 px-2 rounded border border-limePulse/40 bg-limePulse/10 hover:bg-limePulse hover:text-obsidian font-mono text-[10px] text-limePulse transition-colors">
+            ▶ Play 2-Min Morning Drop
+          </button>
+          <button id="compile-zine-btn" type="button" class="w-full py-1.5 px-2 rounded border border-hairline bg-tile hover:bg-elevated font-mono text-[10px] text-[#E6E8EE] transition-colors">
+            ✦ Compile Sunday Zine Vault
+          </button>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between gap-1.5">
+          <div class="font-mono text-[10px] text-[#8E95A5]">REMIX / IMPORT VIBE CODE</div>
+          <div class="flex items-center gap-1">
+            <input id="import-vibe-input" type="text" placeholder="TERM07::CULTURE::MIX-15..."
+              class="flex-1 min-w-0 px-2 py-1 rounded bg-tile border border-hairline font-mono text-[10px] text-[#E6E8EE] focus:outline-none focus:border-limePulse" />
+            <button id="import-vibe-btn" type="button" class="px-2 py-1 rounded bg-limePulse text-obsidian font-mono text-[10px] font-semibold">Apply</button>
+          </div>
+          <p class="text-[10px] text-[#7F8799]">Paste a friend's Vibe Code to remix dials &amp; colors instantly.</p>
+        </div>
+      </div>
+
+      <!-- TAB 4: COGNITIVE OFFLOAD & MICRO-WORKFLOWS (Knobs 16-20 + Density/Appearance/Modules) -->
+      <div data-studio-pane="workflows" class="studio-pane hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">IF/THEN ACTION RECIPES</span>
+            <span class="text-limePulse">LIVE</span>
+          </div>
+          <div class="flex flex-col gap-1.5 text-[10px] font-mono">
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-[#C8CDD8]">Rain + Run → Auto-Move</span>
+              <input id="recipe-rain" type="checkbox" class="accent-[#C8FF00]" />
+            </label>
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-[#C8CDD8]">Sprint Start → Brown Noise</span>
+              <input id="recipe-synth" type="checkbox" checked class="accent-[#C8FF00]" />
+            </label>
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-[#C8CDD8]">NVDA &gt;3% → Pin AI News</span>
+              <input id="recipe-nvda" type="checkbox" checked class="accent-[#C8FF00]" />
+            </label>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+              <span class="text-[#8E95A5]">SCROLL FRICTION</span>
+              <span id="friction-readout" class="text-[#E6E8EE]">Smooth</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 mb-2">
+              <button type="button" data-friction="smooth" class="friction-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">Smooth</button>
+              <button type="button" data-friction="mindful" class="friction-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">Mindful Gate</button>
+            </div>
+          </div>
+          <div id="muted-topics-bar" class="pt-1.5 border-t border-hairline font-mono text-[9px] text-[#7F8799]">
+            No topics muted (24h kill switch on cards)
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">DENSITY</span>
+            <span id="dial-density-readout" class="text-[#E6E8EE]">Editorial</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 mb-2.5">
+            <button type="button" data-density="editorial" class="density-btn py-1 text-[10px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">Editorial</button>
+            <button type="button" data-density="compact" class="density-btn py-1 text-[10px] font-mono rounded border border-hairline bg-tile text-[#8E95A5] hover:text-[#E6E8EE]">Compact</button>
+            <button type="button" data-density="ultra" class="density-btn py-1 text-[10px] font-mono rounded border border-hairline bg-tile text-[#8E95A5] hover:text-[#E6E8EE]">Headlines</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-hairline">
+            <div class="flex items-center gap-1.5" role="group" aria-label="Accent color">
+              <span class="font-mono text-[9px] text-[#7F8799]">ACCENT</span>
+              <button type="button" data-accent-pick="lime" title="Electric Lime" class="accent-dot w-4 h-4 rounded-full bg-[#C8FF00] ring-2 ring-white/80"></button>
+              <button type="button" data-accent-pick="amber" title="Signal Amber" class="accent-dot w-4 h-4 rounded-full bg-[#FF9F1C] opacity-75 hover:opacity-100"></button>
+              <button type="button" data-accent-pick="cyan" title="Cyber Cyan" class="accent-dot w-4 h-4 rounded-full bg-[#00E5FF] opacity-75 hover:opacity-100"></button>
+              <button type="button" data-accent-pick="violet" title="Acid Violet" class="accent-dot w-4 h-4 rounded-full bg-[#C299FF] opacity-75 hover:opacity-100"></button>
+            </div>
+            <div class="flex items-center gap-1" role="group" aria-label="Surface contrast">
+              <button type="button" data-surface-pick="obsidian" class="surface-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/50 bg-elevated text-[#E6E8EE]">OBS</button>
+              <button type="button" data-surface-pick="oled" class="surface-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#7F8799]">OLED</button>
+              <button type="button" data-surface-pick="slate" class="surface-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#7F8799]">SLATE</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+              <span class="text-[#8E95A5]">CROSS-DOMAIN &amp; MODULES</span>
+              <span id="dial-links-readout" class="text-signalAmber">3 Active</span>
+            </div>
+            <div class="flex items-center gap-1.5 mb-2">
+              <button id="toggle-links-only-btn" type="button" aria-pressed="false"
+                class="flex-1 py-1 px-2 text-[10px] font-mono rounded border border-hairline bg-tile text-[#C8CDD8] hover:bg-elevated text-left flex items-center justify-between">
+                <span>Highlight Overlaps</span>
+                <span id="links-only-dot" class="w-2 h-2 rounded-full bg-[#3A4050]"></span>
+              </button>
+              <button id="privacy-quick-btn" type="button"
+                class="py-1 px-2 text-[10px] font-mono rounded border border-hairline bg-tile text-[#C8CDD8] hover:bg-elevated">Curtain</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 pt-1.5 border-t border-hairline">
+            <button type="button" data-module-toggle="rings" class="mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Rings</button>
+            <button type="button" data-module-toggle="synth" class="mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Synth</button>
+            <button type="button" data-module-toggle="email" class="mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Email</button>
+            <button type="button" data-module-toggle="fintech" class="mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Heatmap</button>
+            <button type="button" data-module-toggle="cultural" class="mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Waterfall</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: PERSONAL TELEMETRY & SOVEREIGNTY (Knobs 21-25) -->
+      <div data-studio-pane="telemetry" class="studio-pane hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="p-2.5 rounded bg-obsidian border border-hairline">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+            <span class="text-[#8E95A5]">ATTENTION BUDGET</span>
+            <span id="budget-studio-readout" class="text-limePulse tabular-nums">12 / 30 min</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 mb-2">
+            <button type="button" data-budget="15" class="budget-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">15m</button>
+            <button type="button" data-budget="30" class="budget-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse">30m</button>
+            <button type="button" data-budget="60" class="budget-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]">60m</button>
+          </div>
+          <p class="text-[11px] text-[#7F8799]">Dims waterfall automatically when daily browsing budget fills.</p>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+              <span class="text-[#8E95A5]">RAPID VIM TRIAGE</span>
+              <span id="vim-status-text" class="text-mintGain">ACTIVE</span>
+            </div>
+            <p class="text-[11px] text-[#7F8799]">Press <code class="text-[#E6E8EE]">J/K</code> to navigate waterfall, <code class="text-[#E6E8EE]">S</code> to save, <code class="text-[#E6E8EE]">X</code> to dismiss, <code class="text-[#E6E8EE]">N</code> for brain-dump.</p>
+          </div>
+          <button id="toggle-vim-btn" type="button" class="mt-2 py-1 rounded border border-mintGain/40 bg-mintGain/10 font-mono text-[10px] text-mintGain">
+            Keyboard Triage: ON
+          </button>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-[10px] text-[#8E95A5] mb-1">FOCUS-TO-IMPACT RECEIPT</div>
+            <p class="text-[11px] text-[#7F8799] mb-2">Print a shareable thermal zine receipt of today's deep work &amp; signal diet.</p>
+          </div>
+          <button id="open-receipt-btn" type="button" class="w-full py-1.5 rounded border border-limePulse/40 bg-limePulse/10 hover:bg-limePulse hover:text-obsidian font-mono text-[10px] text-limePulse transition-colors">
+            🧾 Print Daily Receipt
+          </button>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian border border-hairline flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-[10px] text-mintGain mb-1">BURNOUT RECOVERY SWITCH</div>
+            <p class="text-[11px] text-[#7F8799] mb-2">Mentally fried? Strip UI to 1 event, Box Breather, Lo-Fi Drone &amp; 1 calm read.</p>
+          </div>
+          <button id="burnout-toggle-btn" type="button" aria-pressed="false"
+            class="w-full py-1.5 rounded border border-mintGain/45 bg-mintGain/10 hover:bg-mintGain hover:text-obsidian font-mono text-[10px] text-mintGain transition-colors">
+            Activate Low-Battery Mode
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN 12-COLUMN BENTO GRID -->
+  <main class="max-w-[1440px] mx-auto px-3 pt-3">
+    <div id="bento-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+
+      <!-- COLUMN 1-3: TEMPORAL RAIL -->
+      <section id="col-temporal" data-mobile-pane="now" class="lg:col-span-3 flex flex-col gap-3">
+        <!-- Unified Day Ribbon -->
+        <div class="bg-tile border border-hairline rounded-lg overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">Unified Day Ribbon</span>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[10px] tabular-nums text-[#6E7585]" id="ribbon-date">WED 16 DEC</span>
+              <button id="toggle-add-block-btn" type="button" title="Add quick time block"
+                class="px-1.5 py-0.5 rounded border border-hairline bg-obsidian hover:border-limePulse/50 font-mono text-[10px] text-limePulse transition-colors">
+                + Block
+              </button>
+            </div>
+          </div>
+
+          <form id="add-block-form" class="hidden p-2.5 border-b border-hairline bg-obsidian/90 flex flex-col gap-2">
+            <div class="flex items-center gap-1.5">
+              <input id="new-block-time" type="text" value="16:30" placeholder="16:30" maxlength="5"
+                class="w-16 px-2 py-1 rounded bg-tile border border-hairline font-mono text-[11px] text-[#E6E8EE] focus:outline-none focus:border-limePulse" />
+              <input id="new-block-title" type="text" placeholder="Block title (e.g. Ship v2 brief)"
+                class="flex-1 min-w-0 px-2 py-1 rounded bg-tile border border-hairline text-[12px] text-[#E6E8EE] focus:outline-none focus:border-limePulse" />
+            </div>
+            <div class="flex items-center justify-end gap-1.5">
+              <button id="cancel-add-block-btn" type="button" class="px-2 py-0.5 font-mono text-[10px] text-[#8E95A5] hover:text-white">Cancel</button>
+              <button type="submit" class="px-2.5 py-0.5 rounded bg-limePulse text-obsidian font-mono text-[10px] font-semibold">Add</button>
+            </div>
+          </form>
+
+          <div id="day-ribbon-list" class="p-2 flex flex-col gap-1.5"></div>
+        </div>
+
+        <!-- BRAIN-DUMP SCRATCHPAD TRAP (Knob #16, shortcut: N) -->
+        <div id="module-scratchpad" class="bg-tile border border-hairline rounded-lg p-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-mono text-[10px] uppercase tracking-widest text-[#8E95A5]">Brain-Dump Trap</span>
+            <span class="font-mono text-[9px] text-[#6E7585]">PRESS N</span>
+          </div>
+          <form id="scratchpad-form" class="flex items-center gap-1.5 mb-2">
+            <input id="scratchpad-input" type="text" placeholder="Trap intrusive thought..."
+              class="flex-1 min-w-0 px-2 py-1 rounded bg-obsidian border border-hairline text-[11.5px] text-[#E6E8EE] focus:outline-none focus:border-limePulse" />
+            <button type="submit" class="px-2 py-1 rounded bg-elevated border border-hairline hover:border-limePulse/60 font-mono text-[10px] text-limePulse">Trap</button>
+          </form>
+          <div id="scratchpad-list" class="flex flex-col gap-1"></div>
+        </div>
+
+        <!-- Daily Activity Rings + Live Focus Sprint -->
+        <div id="module-rings" class="bg-tile border border-hairline rounded-lg p-3.5">
+          <div class="flex items-center justify-between mb-3">
+            <span id="rings-title" class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">Daily Activity Rings</span>
+            <button id="focus-timer-btn" type="button"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-hairline bg-obsidian hover:border-mintGain/50 font-mono text-[10px] tabular-nums text-mintGain transition-colors">
+              <i id="focus-timer-icon" data-lucide="play" class="w-2.5 h-2.5"></i>
+              <span id="focus-timer-text">25:00 SPRINT</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-obsidian border border-hairline rounded-md p-3 flex flex-col items-center text-center">
+              <div class="relative w-20 h-20 mb-2">
+                <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                  <circle cx="40" cy="40" r="32" fill="none" stroke="#1E222B" stroke-width="6" />
+                  <circle id="ring-move-progress" cx="40" cy="40" r="32" fill="none" stroke="var(--accent-primary)" stroke-width="6"
+                    stroke-linecap="round" stroke-dasharray="201.06" stroke-dashoffset="36.19" class="transition-all duration-500" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="move-pct-text" class="font-mono text-[15px] font-semibold tabular-nums text-[#E6E8EE]">84%</span>
+                  <span id="move-ring-lbl" class="font-mono text-[9px] uppercase tracking-wider text-[#7F8799]">Move</span>
+                </div>
+              </div>
+              <div id="move-detail-text" class="font-mono text-[11px] tabular-nums text-[#B4BAC8] mb-2">4.2 / 5.0 mi</div>
+              <button id="log-run-btn" type="button"
+                class="w-full py-1 text-[11px] font-mono rounded border border-hairline bg-tile hover:bg-elevated hover:border-limePulse/50 text-[#D5DAE4] transition-colors">
+                +0.4 mi
+              </button>
+            </div>
+
+            <div class="bg-obsidian border border-hairline rounded-md p-3 flex flex-col items-center text-center">
+              <div class="relative w-20 h-20 mb-2">
+                <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                  <circle cx="40" cy="40" r="32" fill="none" stroke="#1E222B" stroke-width="6" />
+                  <circle id="ring-focus-progress" cx="40" cy="40" r="32" fill="none" stroke="#00E599" stroke-width="6"
+                    stroke-linecap="round" stroke-dasharray="201.06" stroke-dashoffset="50.26" class="transition-all duration-500" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="focus-hours-text" class="font-mono text-[15px] font-semibold tabular-nums text-[#E6E8EE]">4.5h</span>
+                  <span id="focus-ring-lbl" class="font-mono text-[9px] uppercase tracking-wider text-[#7F8799]">Focus</span>
+                </div>
+              </div>
+              <div id="focus-detail-text" class="font-mono text-[11px] tabular-nums text-[#B4BAC8] mb-2">4.5 / 6.0 hrs</div>
+              <button id="log-focus-btn" type="button"
+                class="w-full py-1 text-[11px] font-mono rounded border border-hairline bg-tile hover:bg-elevated hover:border-mintGain/50 text-[#D5DAE4] transition-colors">
+                +30m block
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- FOCUS SOUNDSCAPE SYNTH -->
+        <div id="module-synth" class="bg-tile border border-hairline rounded-lg p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">Focus Synth</span>
+              <span id="synth-eq" class="eq-paused inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+                <span class="eq-bar w-[2px] h-3 bg-limePulse rounded-full"></span>
+                <span class="eq-bar w-[2px] h-2 bg-limePulse rounded-full"></span>
+                <span class="eq-bar w-[2px] h-3 bg-limePulse rounded-full"></span>
+              </span>
+            </div>
+            <button id="synth-power-btn" type="button" aria-pressed="false"
+              class="px-2 py-0.5 rounded border border-hairline bg-obsidian hover:border-limePulse/50 font-mono text-[10px] text-[#C8CDD8]">
+              PLAY
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 mb-2.5">
+            <button type="button" data-sound="brown" class="sound-btn py-1 px-2 rounded border border-limePulse/50 bg-elevated font-mono text-[10px] text-limePulse text-left">Brown Noise</button>
+            <button type="button" data-sound="rain" class="sound-btn py-1 px-2 rounded border border-hairline bg-obsidian font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] text-left">4pm Rain</button>
+            <button type="button" data-sound="gamma" class="sound-btn py-1 px-2 rounded border border-hairline bg-obsidian font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] text-left">40Hz Gamma</button>
+            <button type="button" data-sound="drone" class="sound-btn py-1 px-2 rounded border border-hairline bg-obsidian font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] text-left">Lo-Fi Drone</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5 text-[#7F8799] shrink-0"></i>
+            <input id="synth-volume" type="range" min="0" max="100" value="35" aria-label="Focus synth volume" class="w-full dial-slider" />
+            <span id="synth-vol-text" class="font-mono text-[10px] tabular-nums text-[#7F8799] w-7 text-right">35%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMN 4-7: ACTION & FINTECH CORE -->
+      <section id="col-core" class="lg:col-span-4 flex flex-col gap-3">
+        <!-- Critical Email Triage (Max 3) + Batch Sweep Bar (Knob #18) -->
+        <div id="pane-email" data-mobile-pane="now" class="bg-tile border border-hairline rounded-lg overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-signalAmber"></span>
+              <span class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">Critical Email Triage</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="email-count-badge" class="font-mono text-[11px] tabular-nums text-signalAmber">3 / 3 MAX</span>
+              <button id="batch-snooze-btn" type="button" class="font-mono text-[9px] px-1.5 py-0.5 rounded border border-hairline bg-obsidian text-[#9BA2B2] hover:text-white">Snooze All</button>
+              <button id="restore-emails-btn" type="button" class="hidden font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] underline">Restore</button>
+            </div>
+          </div>
+
+          <div id="email-triage-list" class="divide-y divide-hairline"></div>
+        </div>
+
+        <!-- Portfolio Heatmap + Sparklines -->
+        <div id="pane-fintech" data-mobile-pane="markets" class="zen-dim bg-tile border border-hairline rounded-lg overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="portfolio-title-label" class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">Portfolio Heatmap</span>
+              <span id="portfolio-header-pct" class="font-mono text-[11px] tabular-nums text-mintGain">+1.42%</span>
+              <span id="live-tick-badge" class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-mintGain/10 font-mono text-[9px] text-mintGain">
+                <span class="w-1.5 h-1.5 rounded-full bg-mintGain animate-pulse"></span>
+                LIVE
+              </span>
+            </div>
+            <div class="inline-flex rounded border border-hairline bg-obsidian p-0.5 font-mono text-[10px]" role="group" aria-label="Timeframe">
+              <button type="button" data-tf="1D" class="tf-btn px-2 py-0.5 rounded bg-elevated text-[#E6E8EE]">1D</button>
+              <button type="button" data-tf="1W" class="tf-btn px-2 py-0.5 rounded text-[#7F8799] hover:text-[#E6E8EE]">1W</button>
+              <button type="button" data-tf="1M" class="tf-btn px-2 py-0.5 rounded text-[#7F8799] hover:text-[#E6E8EE]">1M</button>
+            </div>
+          </div>
+
+          <div class="p-3">
+            <div id="heatmap-grid" class="grid grid-cols-12 gap-2"></div>
+            <div id="ticker-detail-strip" class="mt-3 p-3 rounded-md bg-obsidian border border-hairline"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMN 8-12: CULTURAL WATERFALL STREAM -->
+      <section id="col-cultural" data-mobile-pane="pulse" class="zen-dim lg:col-span-5 flex flex-col gap-3">
+        <div class="bg-tile border border-hairline rounded-lg overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-hairline flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-limePulse"></span>
+              <span class="font-mono text-[11px] uppercase tracking-widest text-[#8E95A5]">Digital Waterfall Matrix</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" data-filter="all" class="stream-filter-btn px-2 py-0.5 rounded font-mono text-[10px] bg-elevated text-limePulse border border-limePulse/40">ALL</button>
+              <button type="button" data-filter="youth" class="stream-filter-btn px-2 py-0.5 rounded font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent">YOUTH</button>
+              <button type="button" data-filter="macro" class="stream-filter-btn px-2 py-0.5 rounded font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent">MACRO</button>
+              <button type="button" data-filter="saved" id="saved-filter-btn" class="stream-filter-btn px-2 py-0.5 rounded font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent">SAVED (0)</button>
+            </div>
+          </div>
+
+          <!-- Source Faucets Bar -->
+          <div class="px-3 py-2 border-b border-hairline bg-obsidian/60 flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Waterfall source faucets">
+              <span class="font-mono text-[9px] text-[#6E7585] mr-1">FAUCETS:</span>
+              <button type="button" data-faucet="tiktok" class="faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">TikTok</button>
+              <button type="button" data-faucet="zines" class="faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Zines/Discord</button>
+              <button type="button" data-faucet="youtube" class="faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">YouTube</button>
+              <button type="button" data-faucet="dev" class="faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Dev/AI</button>
+              <button type="button" data-faucet="markets" class="faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]">Markets</button>
+            </div>
+            <span id="waterfall-status-badge" class="font-mono text-[9px] text-[#7F8799] tabular-nums">CAP: 5</span>
+          </div>
+
+          <!-- Dopamine Earn-to-Unlock Banner (Knob #1) -->
+          <div id="dopamine-gate-banner" class="hidden px-3 py-2 bg-signalAmber/10 border-b border-signalAmber/35 flex items-center justify-between gap-2 text-[11px]">
+            <span class="font-mono text-[10px] text-signalAmber">🔒 TikTok &amp; YouTube gated until sprint completes</span>
+            <button id="unlock-gate-sprint-btn" type="button" class="px-2 py-0.5 rounded bg-signalAmber text-obsidian font-mono text-[9px] font-semibold">Complete Sprint to Unlock</button>
+          </div>
+
+          <div class="p-3 flex flex-col gap-3">
+            <!-- Top Bento Matrix -->
+            <div id="matrix-hero-row" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <article id="hero-story-card"
+                class="sm:col-span-7 group relative rounded-md overflow-hidden border border-hairline bg-obsidian min-h-[208px] flex flex-col justify-end cursor-pointer hover:border-[#353A48] transition-all">
+                <img src="./assets/hero-creator-studio.jpg"
+                  alt="Gen-Alpha Creator Economy studio desk"
+                  class="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:scale-[1.02] transition-transform duration-500" />
+                <div class="absolute inset-0 bg-gradient-to-t from-[#0B0C0E] via-[#0B0C0E]/65 to-transparent"></div>
+                <div class="relative p-3.5 z-10">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-limePulse text-obsidian font-mono text-[10px] font-semibold tracking-wide">HERO BRIEF</span>
+                    <span class="font-mono text-[10px] text-[#C8CDD8] tabular-nums" id="hero-match-score">90% MATCH</span>
+                  </div>
+                  <h2 class="font-serif text-[26px] leading-[1.08] text-white tracking-tight">Gen-Alpha Creator Economy</h2>
+                  <p class="editorial-excerpt text-[12px] text-[#C4C9D4] mt-1.5 line-clamp-2">
+                    Micro-studios ditch ad-revenue splits for direct zine drops, physical-digital merch loops, and closed Discord patronage.
+                  </p>
+                </div>
+              </article>
+
+              <article id="breaking-story-card"
+                class="sm:col-span-5 rounded-md border border-hairline bg-obsidian p-3.5 flex flex-col justify-between cursor-pointer hover:bg-elevated hover:border-[#353A48] transition-colors">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <span class="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-signalAmber">
+                      <span class="w-1.5 h-1.5 rounded-full bg-signalAmber animate-pulse"></span>Breaking
+                    </span>
+                    <span class="font-mono text-[10px] tabular-nums text-[#7F8799]">12m ago</span>
+                  </div>
+                  <h2 class="font-serif text-[24px] leading-[1.1] text-[#F2F4F8] tracking-tight">Fed Rate Decision Impact</h2>
+                  <p class="editorial-excerpt text-[12px] text-[#9BA2B2] mt-2 leading-relaxed">
+                    Rate hold signals patience into Q1; growth equities and long-duration tech catch an immediate bid as 10Y yields ease 4 bps.
+                  </p>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-hairline flex items-center justify-between font-mono text-[11px] tabular-nums">
+                  <span class="text-[#8E95A5]">US10Y <span class="text-mintGain">4.18%</span></span>
+                  <span class="text-[#D5DAE4] inline-flex items-center gap-1">Read <i data-lucide="arrow-up-right" class="w-3 h-3"></i></span>
+                </div>
+              </article>
+            </div>
+
+            <!-- Ranked Waterfall List -->
+            <div id="cultural-stream-list" class="flex flex-col gap-2"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- STICKY MOBILE BOTTOM PILL BAR (< 768px) -->
+  <nav aria-label="Mobile sections"
+    class="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 bg-tile/95 backdrop-blur-md border border-hairline rounded-full p-1 shadow-2xl flex items-center gap-1">
+    <button type="button" data-mobile-tab="now" class="mobile-tab-btn px-4 py-1.5 rounded-full font-mono text-[11px] tracking-wide bg-elevated text-limePulse border border-limePulse/35">NOW</button>
+    <button type="button" data-mobile-tab="markets" class="mobile-tab-btn px-4 py-1.5 rounded-full font-mono text-[11px] tracking-wide text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent">MARKETS</button>
+    <button type="button" data-mobile-tab="pulse" class="mobile-tab-btn px-4 py-1.5 rounded-full font-mono text-[11px] tracking-wide text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent">PULSE</button>
+  </nav>
+
+  <!-- 60S BOX BREATHER MODAL -->
+  <div id="breather-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Box Breathing Reset">
+    <div class="bg-tile border border-hairline rounded-lg max-w-sm w-full p-6 text-center shadow-2xl">
+      <div class="font-mono text-[10px] uppercase tracking-widest text-limePulse mb-2">Nervous System Reset // 4-4-4-4</div>
+      <div class="my-6 flex items-center justify-center">
+        <div id="breather-ring" class="w-32 h-32 rounded-full border-2 border-limePulse/70 bg-limePulse/10 flex flex-col items-center justify-center transition-transform duration-1000">
+          <span id="breather-phase" class="font-serif text-[26px] text-white">Inhale</span>
+          <span id="breather-sec" class="font-mono text-[12px] tabular-nums text-limePulse">4s</span>
+        </div>
+      </div>
+      <p class="text-[12px] text-[#8E95A5] mb-4">Clear cognitive residue before starting your next sprint.</p>
+      <button id="close-breather-btn" type="button" class="px-4 py-1.5 rounded bg-elevated border border-hairline hover:border-limePulse/60 font-mono text-[11px] text-[#E6E8EE]">Return to Terminal</button>
+    </div>
+  </div>
+
+  <!-- SUNDAY ZINE VAULT MODAL (Knob #13) -->
+  <div id="zine-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Sunday Zine Vault">
+    <div class="bg-tile border border-hairline rounded-lg max-w-xl w-full overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-hairline flex items-center justify-between">
+        <span class="font-mono text-[11px] uppercase tracking-widest text-limePulse">PERSONAL SUNDAY ZINE // ISSUE 07</span>
+        <button id="close-zine-btn" type="button" class="text-[#8E95A5] hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="zine-content" class="p-5 max-h-[65vh] overflow-y-auto"></div>
+      <div class="px-4 py-3 border-t border-hairline flex items-center justify-end gap-2">
+        <button id="copy-zine-btn" type="button" class="px-3 py-1.5 rounded border border-hairline bg-obsidian font-mono text-[11px] text-[#E6E8EE]">Copy Markdown</button>
+        <button id="done-zine-btn" type="button" class="px-3 py-1.5 rounded bg-limePulse text-obsidian font-mono text-[11px] font-semibold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAILY IMPACT RECEIPT MODAL (Knob #24) -->
+  <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Focus-to-Impact Receipt">
+    <div class="bg-[#F4F3EE] text-[#111318] rounded-md max-w-xs w-full p-5 font-mono text-[11px] shadow-2xl border-2 border-dashed border-[#111318]">
+      <div class="text-center border-b border-dashed border-[#111318] pb-3 mb-3">
+        <div class="text-[14px] font-bold tracking-widest">TERM//07 RECEIPT</div>
+        <div class="text-[10px] opacity-75">FOCUS-TO-IMPACT PROOF • WED 16 DEC</div>
+      </div>
+      <div id="receipt-rows" class="space-y-1.5 border-b border-dashed border-[#111318] pb-3 mb-3"></div>
+      <div class="flex items-center justify-between font-bold text-[12px] mb-4">
+        <span>ATTENTION SAVED</span>
+        <span id="receipt-saved-mins">+48 MIN</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="copy-receipt-btn" type="button" class="flex-1 py-1.5 rounded bg-[#111318] text-[#F4F3EE] text-[10px] font-semibold">COPY RECEIPT</button>
+        <button id="close-receipt-btn" type="button" class="px-3 py-1.5 rounded border border-[#111318] text-[10px]">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMMAND PALETTE MODAL -->
+  <div id="cmd-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-20 p-4" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="bg-tile border border-hairline rounded-lg max-w-md w-full overflow-hidden shadow-2xl">
+      <div class="px-3.5 py-2.5 border-b border-hairline flex items-center gap-2">
+        <i data-lucide="terminal" class="w-4 h-4 text-limePulse"></i>
+        <input id="cmd-search-input" type="text" placeholder="Type a command, preset, knob, or ticker..."
+          class="flex-1 bg-transparent text-[13px] text-[#E6E8EE] placeholder-[#6E7585] focus:outline-none font-mono" />
+        <button id="close-cmd-btn" type="button" class="text-[#7F8799] hover:text-white font-mono text-[10px] px-1.5 py-0.5 rounded border border-hairline">ESC</button>
+      </div>
+      <div id="cmd-list" class="max-h-72 overflow-y-auto divide-y divide-hairline/60"></div>
+    </div>
+  </div>
+
+  <!-- EDITORIAL BRIEF MODAL -->
+  <div id="brief-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="bg-tile border border-hairline rounded-lg max-w-lg w-full overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-hairline flex items-center justify-between">
+        <span id="modal-tag" class="font-mono text-[11px] uppercase tracking-widest text-limePulse">BRIEF</span>
+        <button id="close-modal-btn" type="button" class="text-[#8E95A5] hover:text-[#E6E8EE] p-1 rounded hover:bg-elevated" aria-label="Close modal">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5">
+        <h3 id="modal-title" class="font-serif text-[30px] leading-[1.1] text-white mb-3"></h3>
+        <p id="modal-body" class="text-[13.5px] leading-relaxed text-[#C4C9D4] mb-4"></p>
+        <div id="modal-meta" class="p-3 rounded bg-obsidian border border-hairline font-mono text-[11px] text-[#9BA2B2] mb-4"></div>
+        <div class="flex items-center justify-end gap-2">
+          <button id="modal-save-btn" type="button" class="px-3 py-1.5 rounded border border-hairline bg-obsidian hover:bg-elevated font-mono text-[11px] text-[#E6E8EE]">Save to Reading Queue</button>
+          <button id="modal-done-btn" type="button" class="px-3 py-1.5 rounded bg-limePulse text-obsidian font-mono text-[11px] font-semibold hover:opacity-90">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-container" class="fixed bottom-16 md:bottom-5 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // PRESETS & 25-KNOB STATE MODEL
+    // =========================================================================
+    const PRESETS = {
+      editorial: {
+        label: 'EDITORIAL', dialMix: 40, velocity: 55, density: 'editorial', accent: 'lime', surface: 'obsidian',
+        focusZen: false, dropCap: 5, deHype: false, sensory: 'kinetic', bandwidth: 'brief', horizonLens: 'intraday',
+        modules: { rings: true, synth: true, email: true, fintech: true, cultural: true },
+      },
+      focus: {
+        label: 'DEEP FOCUS', dialMix: 50, velocity: 15, density: 'compact', accent: 'amber', surface: 'oled',
+        focusZen: true, dropCap: 3, deHype: true, sensory: 'calm', bandwidth: 'skim', horizonLens: 'thesis',
+        modules: { rings: true, synth: true, email: true, fintech: true, cultural: true },
+      },
+      markets: {
+        label: 'MARKET OPEN', dialMix: 85, velocity: 92, density: 'compact', accent: 'cyan', surface: 'obsidian',
+        focusZen: false, dropCap: 5, deHype: true, sensory: 'kinetic', bandwidth: 'brief', horizonLens: 'intraday',
+        modules: { rings: true, synth: true, email: true, fintech: true, cultural: true },
+      },
+      culture: {
+        label: 'CULTURE RADAR', dialMix: 12, velocity: 45, density: 'editorial', accent: 'violet', surface: 'slate',
+        focusZen: false, dropCap: 99, deHype: false, sensory: 'kinetic', bandwidth: 'deep', horizonLens: 'intraday',
+        modules: { rings: true, synth: true, email: true, fintech: true, cultural: true },
+      },
+    };
+
+    const REPLY_TONES = {
+      crisp: 'Approved — looks ready for the 2pm send.',
+      warm: 'Looks awesome Sarah! Signed off on slides 4–8, good to send at 2pm.',
+      exec: 'Reviewed and approved. Proceed with 2pm board distribution.',
+    };
+
+    const state = {
+      preset: 'editorial',
+      studioTab: 'waterfall',
+      privacyMode: false,
+      biasDialsOpen: false,
+      // Category A: Waterfall (1-5)
+      dialMix: 40,
+      halfLife: 45, // 0=Live Now, 100=Evergreen
+      echoBreaker: 20, // 0-50% counter-takes
+      indieFader: 30, // 0=Indie, 100=Legacy Press
+      lifecycle: 'all', // 'all' | 'underground' | 'mainstream'
+      earnGate: false,
+      sprintUnlocked: false,
+      dropCap: 5,
+      deHype: false,
+      faucets: { tiktok: true, zines: true, youtube: true, dev: true, markets: true },
+      // Category B: Focus & Flow (6-10)
+      velocity: 55,
+      focusZen: false,
+      studyRoomJoined: true,
+      chronotype: 'midday',
+      interruptibility: 'vip', // 'zero' | 'vip' | 'live'
+      heldNudges: [],
+      sensory: 'kinetic', // 'kinetic' | 'calm' | 'eink'
+      // Category C: Synthesis (11-15)
+      morningDropPlaying: false,
+      bandwidth: 'brief', // 'skim' | 'brief' | 'deep'
+      horizonLens: 'intraday', // 'intraday' | 'thesis'
+      // Category D: Workflows (16-20)
+      scratchpad: ['Send Maya vinyl lounge address'],
+      mutedTopics: new Set(),
+      dismissedStories: new Set(),
+      scrollFriction: 'smooth', // 'smooth' | 'mindful'
+      mindfulVisible: 2,
+      recipes: { rainAuto: false, sprintSynth: true, nvdaPin: true },
+      density: 'editorial',
+      accent: 'lime',
+      surface: 'obsidian',
+      modules: { rings: true, synth: true, email: true, fintech: true, cultural: true },
+      // Category E: Telemetry (21-25)
+      budgetUsedMin: 12,
+      budgetMaxMin: 30,
+      vimMode: true,
+      vimIndex: 0,
+      burnoutMode: false,
+      sprintsCompleted: 2,
+
+      highlightOverlaps: false,
+      activeOverlap: null,
+      selectedEventId: 'evt-sync',
+      runMovedToEarly: false,
+      moveMiles: 4.2,
+      moveGoal: 5.0,
+      focusHours: 4.5,
+      focusGoal: 6.0,
+      sprintSeconds: 25 * 60,
+      sprintRunning: false,
+      synthPlaying: false,
+      synthMode: 'brown',
+      synthVolume: 0.35,
+      timeframe: '1D',
+      selectedTicker: 'NVDA',
+      streamFilter: 'all',
+      mobileTab: 'now',
+      savedStories: new Set(['st-zine']),
+      expandedEmailId: null,
+      replyTone: 'crisp',
+      netValue: 48200,
+      netPct: 1.42,
+
+      events: [
+        { id: 'evt-standup', time: '08:00', title: 'Standup', status: 'done', note: '15m engineering sync • Completed' },
+        { id: 'evt-deep', time: '10:00', title: 'Deep Work', status: 'done', note: 'Design system tokens & grid spec • 2h logged' },
+        { id: 'evt-sync', time: '12:30', title: 'Design Sync', status: 'now', note: 'Q4 terminal layout review w/ Product', links: ['Zoom', 'Doc Link'] },
+        { id: 'evt-run', time: '15:00', title: 'Run (4.2/5 mi)', status: 'upcoming', isRun: true, note: 'Schuylkill River Trail • Outdoor' },
+        { id: 'evt-dinner', time: '18:00', title: 'Dinner w/ Maya', status: 'upcoming', isDinner: true, note: 'Vernick Fish • Table for 2' },
+      ],
+
+      emails: [
+        { id: 'em-1', sender: 'Sarah K.', maskedSender: 'S•••• •.', subject: 'Sign Q4 deck', preview: 'Need final sign-off on slides 4–8 before the 2pm board distribution.', actionLabel: 'Reply', actionType: 'reply', urgency: '14m ago', resolved: false },
+        { id: 'em-2', sender: 'Bank', maskedSender: '••••••', subject: 'Wire verify', preview: 'Confirm outgoing vendor wire of $4,850.00 to Studio North LLC.', actionLabel: 'Approve', actionType: 'approve', urgency: '38m ago', resolved: false },
+        { id: 'em-3', sender: 'Alex', maskedSender: 'A•••', subject: 'Venue contract', preview: 'Updated deposit schedule attached for the March pop-up launch.', actionLabel: 'Review', actionType: 'review', urgency: '1h ago', resolved: false },
+      ],
+
+      holdings: [
+        { ticker: 'NVDA', name: 'NVIDIA Corp.', tier: 'primary', weightCol: 'col-span-5', valueNum: 19420, shares: '142 sh', priceNum: 136.76, alertTarget: 140.00, fiveYr: '+1,420%', thesis: 'AI inference backbone; 5Y core conviction.', changes: { '1D': 3.4, '1W': 6.8, '1M': 14.2 }, sparks: { '1D': [131.8, 132.4, 132.1, 133.9, 134.5, 135.2, 134.8, 136.76], '1W': [128.0, 129.5, 128.9, 131.4, 133.2, 135.1, 136.76], '1M': [119.8, 122.4, 121.0, 126.5, 130.2, 133.8, 136.76] }, crossLink: 'nvda-llm', catalyst: 'Linked to open-weights LLM inference surge in Waterfall.' },
+        { ticker: 'BTC', name: 'Bitcoin', tier: 'primary', weightCol: 'col-span-4', valueNum: 14180, shares: '0.148 BTC', priceNum: 95810, alertTarget: 98000, fiveYr: '+385%', thesis: 'Digital scarcity hedge; ignore 1D noise.', changes: { '1D': -1.1, '1W': 2.4, '1M': 9.6 }, sparks: { '1D': [96900, 96700, 96450, 96600, 96120, 95900, 95810], '1W': [93500, 94100, 95200, 96400, 96900, 96200, 95810], '1M': [87400, 89200, 91500, 94800, 97200, 96400, 95810] }, catalyst: 'Consolidating near support ahead of macro liquidity prints.' },
+        { ticker: 'VOO', name: 'Vanguard S&P 500', tier: 'primary', weightCol: 'col-span-3', valueNum: 14600, shares: '26.1 sh', priceNum: 559.38, alertTarget: 565.00, fiveYr: '+94%', thesis: 'Auto-DCA index floor; 20-year horizon.', changes: { '1D': 0.6, '1W': 1.2, '1M': 3.1 }, sparks: { '1D': [556.0, 556.4, 557.1, 557.0, 558.2, 558.9, 559.38], '1W': [552.7, 553.9, 555.0, 556.2, 557.8, 558.5, 559.38], '1M': [542.5, 546.0, 549.1, 551.8, 555.2, 557.4, 559.38] }, catalyst: 'Broad index bid following steady Treasury yields.' },
+        { ticker: 'AAPL', name: 'Apple Inc.', tier: 'secondary', weightCol: 'col-span-4', valueNum: 6420, shares: '27.4 sh', priceNum: 234.30, alertTarget: 240.00, fiveYr: '+188%', thesis: 'Ecosystem cash flow compounder.', changes: { '1D': 0.9, '1W': 2.1, '1M': 4.8 }, sparks: { '1D': [232.1, 232.8, 233.0, 233.6, 234.3], '1W': [229.5, 230.8, 231.9, 233.2, 234.3], '1M': [223.5, 226.0, 229.1, 231.8, 234.3] }, catalyst: 'On-device AI cycle commentary supporting steady services margin.' },
+        { ticker: 'SOL', name: 'Solana', tier: 'secondary', weightCol: 'col-span-4', valueNum: 3180, shares: '14.2 SOL', priceNum: 223.94, alertTarget: 245.00, fiveYr: '+940%', thesis: 'High-beta consumer crypto rail.', changes: { '1D': -2.3, '1W': 4.7, '1M': 18.4 }, sparks: { '1D': [229.2, 227.5, 226.4, 225.1, 223.94], '1W': [213.8, 218.2, 221.0, 227.5, 223.94], '1M': [189.1, 198.4, 212.0, 228.1, 223.94] }, catalyst: 'High-beta pullback alongside broader altcoin consolidation.' },
+        { ticker: 'SGOV', name: '0-3M Treasury ETF', tier: 'secondary', weightCol: 'col-span-4', valueNum: 5400, shares: '53.8 sh', priceNum: 100.38, alertTarget: 100.50, fiveYr: '+21%', thesis: 'Liquidity buffer & dry powder.', changes: { '1D': 0.0, '1W': 0.1, '1M': 0.4 }, sparks: { '1D': [100.37, 100.37, 100.38, 100.38, 100.38], '1W': [100.30, 100.32, 100.34, 100.36, 100.38], '1M': [100.01, 100.10, 100.20, 100.29, 100.38] }, catalyst: 'Dry powder cash sleeve yielding ~4.6% annualized.' },
+      ],
+
+      stories: [
+        { id: 'st-zine', tag: 'TREND', source: 'tiktok', icon: 'flame', category: 'youth', lifecycle: 'underground', evergreen: 40, indie: 95, youthWeight: 96, macroWeight: 18, title: 'Underground zine renaissance on TikTok', calmTitle: 'Small-batch risograph print runs see rising direct-to-reader sellouts', skim: '300-copy print zines sell out in minutes via TikTok studio clips.', excerpt: 'Risograph print runs under 300 copies are selling out in minutes via short-form studio tours and tactile packaging ASMR.', deep: 'Independent printers are bundling NFC-tagged risograph zines with private Discord keys, hitting 74% repeat buyer retention without paid ads.', meta: 'TIKTOK • <5K UNDERGROUND • +214%', accent: 'lime' },
+        { id: 'st-llm', tag: 'TECH', source: 'dev', icon: 'cpu', category: 'macro', lifecycle: 'mainstream', evergreen: 55, indie: 60, youthWeight: 42, macroWeight: 96, title: 'New open-weights LLM pushes local & cloud GPU demand', calmTitle: '70B sparse-attention open-weights model increases inference cluster orders', skim: '70B open-weights LLM tops coding evals; GPU demand spikes.', excerpt: 'A 70B sparse-attention release tops coding benchmarks, driving fresh enterprise inference cluster orders across data centers.', deep: 'Quantized 4-bit builds run at 48 tok/s on dual consumer GPUs while hyperscalers expand H200/Blackwell inference pools—directly lifting NVDA sentiment.', meta: 'DEV/AI • CROSS-LINKED TO NVDA (+3.4%)', accent: 'mint', crossLink: 'nvda-llm' },
+        { id: 'st-audio', tag: 'CULTURE', source: 'zines', icon: 'radio', category: 'youth', lifecycle: 'underground', evergreen: 85, indie: 90, youthWeight: 88, macroWeight: 28, title: 'Lo-fi listening bars replace loud club nights in 6 metros', calmTitle: 'Acoustic vinyl listening lounges expand across six US urban centers', skim: 'Phone-free vinyl lounges draw 22–30 cohorts back to third spaces.', excerpt: 'Custom horn speakers, vinyl-only sets, and phone-free tables are drawing 22–30 cohorts back to third spaces.', deep: 'Modeled on Tokyo jazz kissas, acoustic third spaces report 2.4x higher weeknight dwell time than traditional cocktail lounges.', meta: 'ZINES/DISCORD • CROSS-LINKED TO 18:00 DINNER', accent: 'lime', crossLink: 'dinner-vinyl' },
+        { id: 'st-counter', tag: 'COUNTER-TAKE', source: 'zines', icon: 'scale', category: 'macro', lifecycle: 'underground', evergreen: 92, indie: 80, isCounter: true, youthWeight: 60, macroWeight: 78, title: 'Steelman: Why AI capex could pause before software revenue catches up', calmTitle: 'Counter-thesis: Infrastructure spend may outpace near-term enterprise ROI', skim: 'Bear thesis: GPU depreciation cycles could compress hyperscaler margins.', excerpt: 'A sober look at depreciation schedules argues enterprise AI seats must triple in 18 months to justify current data-center buildouts.', deep: 'Echo-Breaker perspective: Keeping a 20% counter-take allocation prevents portfolio tunnel vision while NVDA rallies.', meta: 'ECHO-BREAKER • EVERGREEN ESSAY', accent: 'amber' },
+        { id: 'st-synths', tag: 'DESIGN', source: 'youtube', icon: 'sliders', category: 'youth', lifecycle: 'underground', evergreen: 80, indie: 92, youthWeight: 90, macroWeight: 32, title: 'Pocket samplers & tactile desk hardware surge among bedroom producers', calmTitle: 'Portable hardware samplers gain share over software plugin bundles', skim: 'Physical knobs & pocket samplers beat DAW plugins for Gen Z makers.', excerpt: 'Screen-minimal industrial design is outselling plugin bundles as creators crave physical knobs and portable jams.', deep: 'Video essays on battery-powered micro-samplers crossed 18M views this month, sparking a resurgence in constraint-driven beatmaking.', meta: 'YOUTUBE ESSAYS • +148% SEARCH', accent: 'lime' },
+        { id: 'st-fintech', tag: 'MARKETS', source: 'markets', icon: 'activity', category: 'macro', lifecycle: 'mainstream', evergreen: 15, indie: 15, youthWeight: 22, macroWeight: 92, title: 'Retail options flow rotates into semiconductor calls', calmTitle: 'Short-dated options volume shifts toward semiconductor equities', skim: '0DTE call flow tilts bullish on semis; utilities lag 110 bps.', excerpt: '0DTE volume tilts bullish on chipmakers while defensive utilities lag intraday by 110 bps.', deep: 'Dealer gamma positioning suggests elevated intraday range expansion into Friday close.', meta: 'MARKETS • LIVE FLOW • 28M AGO', accent: 'amber' },
+        { id: 'st-sovereign', tag: 'MACRO', source: 'markets', icon: 'globe', category: 'macro', lifecycle: 'mainstream', evergreen: 70, indie: 20, youthWeight: 18, macroWeight: 88, title: 'Sovereign AI compute clusters reshape Q1 capex forecasts', calmTitle: 'Regional data center power contracts lift Q1 infrastructure capex estimates', skim: 'Grid-tied sovereign data centers lock in multi-year power PPAs.', excerpt: 'Grid-tied regional data centers are locking in multi-year power purchase agreements ahead of next-gen silicon ramps.', deep: 'Long-term power availability is replacing silicon allocation as the primary bottleneck for 2027 compute roadmaps.', meta: 'MARKETS • CAPEX BRIEF • 45M AGO', accent: 'mint' },
+      ],
+    };
+
+    let sprintInterval = null;
+    let tickInterval = null;
+    let breatherInterval = null;
+    let audioCtx = null;
+    let masterGain = null;
+    let activeNodes = [];
+    let currentFilteredIds = [];
+
+    // =========================================================================
+    // WEB AUDIO FOCUS SYNTH
+    // =========================================================================
+    function stopSynth() {
+      activeNodes.forEach((n) => {
+        try { if (n.stop) n.stop(); } catch (_) {}
+        try { if (n.disconnect) n.disconnect(); } catch (_) {}
+      });
+      activeNodes = [];
+      state.synthPlaying = false;
+      updateSynthUI();
+    }
+
+    function startSynth() {
+      stopSynth();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!audioCtx) audioCtx = new AudioContextClass();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = state.synthVolume * 0.22;
+      masterGain.connect(audioCtx.destination);
+      activeNodes.push(masterGain);
+
+      if (state.synthMode === 'brown' || state.synthMode === 'rain') {
+        const bufferSize = audioCtx.sampleRate * 2;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let lastOut = 0.0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          if (state.synthMode === 'brown') {
+            data[i] = (lastOut + 0.02 * white) / 1.02;
+            lastOut = data[i];
+            data[i] *= 3.2;
+          } else {
+            data[i] = white * 0.45;
+          }
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = state.synthMode === 'rain' ? 'bandpass' : 'lowpass';
+        filter.frequency.value = state.synthMode === 'rain' ? 920 : 320;
+        filter.Q.value = state.synthMode === 'rain' ? 0.65 : 0.9;
+        noise.connect(filter);
+        filter.connect(masterGain);
+        noise.start();
+        activeNodes.push(noise, filter);
+      } else if (state.synthMode === 'gamma') {
+        [200, 240].forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          g.gain.value = 0.25;
+          osc.connect(g);
+          g.connect(masterGain);
+          osc.start();
+          activeNodes.push(osc, g);
+        });
+      } else {
+        [110, 164.81, 220].forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const g = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          filter.type = 'lowpass';
+          filter.frequency.value = 420;
+          g.gain.value = 0.16;
+          osc.connect(filter);
+          filter.connect(g);
+          g.connect(masterGain);
+          osc.start();
+          activeNodes.push(osc, filter, g);
+        });
+      }
+      state.synthPlaying = true;
+      updateSynthUI();
+    }
+
+    function updateSynthUI() {
+      const btn = document.getElementById('synth-power-btn');
+      const eq = document.getElementById('synth-eq');
+      if (btn) {
+        btn.textContent = state.synthPlaying ? 'STOP' : 'PLAY';
+        btn.setAttribute('aria-pressed', String(state.synthPlaying));
+        btn.className = state.synthPlaying
+          ? 'px-2 py-0.5 rounded border border-limePulse bg-limePulse text-obsidian font-mono text-[10px] font-semibold'
+          : 'px-2 py-0.5 rounded border border-hairline bg-obsidian hover:border-limePulse/50 font-mono text-[10px] text-[#C8CDD8]';
+      }
+      if (eq) eq.classList.toggle('eq-paused', !state.synthPlaying);
+      document.querySelectorAll('.sound-btn').forEach((b) => {
+        const active = b.dataset.sound === state.synthMode;
+        b.className = active
+          ? 'sound-btn py-1 px-2 rounded border border-limePulse/50 bg-elevated font-mono text-[10px] text-limePulse text-left'
+          : 'sound-btn py-1 px-2 rounded border border-hairline bg-obsidian font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] text-left';
+      });
+    }
+
+    // =========================================================================
+    // 2-MINUTE MORNING DROP AUDIO DIGEST (Knob #11)
+    // =========================================================================
+    function toggleMorningDrop() {
+      const lbl = document.getElementById('morning-drop-label');
+      const studioBtn = document.getElementById('studio-morning-drop-btn');
+      if (state.morningDropPlaying) {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        state.morningDropPlaying = false;
+        if (lbl) lbl.textContent = 'DROP';
+        if (studioBtn) studioBtn.textContent = '▶ Play 2-Min Morning Drop';
+        showToast('Morning Drop paused', 'amber', true);
+        return;
+      }
+      const script = `Good morning. It is 68 degrees with rain expected at 4 PM — consider moving your 3 PM run to 2 PM. Your portfolio is up ${state.netPct.toFixed(2)} percent led by NVIDIA at plus 3.4 percent. Your next block is Design Sync in 18 minutes. Top cultural signal: Gen-Alpha Creator Economy micro-studios and underground risograph zines.`;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(script);
+        utter.rate = 1.04;
+        utter.onend = () => {
+          state.morningDropPlaying = false;
+          if (lbl) lbl.textContent = 'DROP';
+          if (studioBtn) studioBtn.textContent = '▶ Play 2-Min Morning Drop';
+        };
+        window.speechSynthesis.speak(utter);
+      }
+      state.morningDropPlaying = true;
+      if (lbl) lbl.textContent = 'STOP';
+      if (studioBtn) studioBtn.textContent = '■ Stop Morning Drop';
+      showToast('Playing Morning Drop audio digest', 'lime', true);
+    }
+
+    // =========================================================================
+    // HELPERS, SNR CALCULATOR, CLIPBOARD & TOASTS (Interruptibility Knob #8)
+    // =========================================================================
+    function computeSNR() {
+      let score = 74;
+      if (state.dropCap <= 5) score += 8;
+      if (state.dropCap <= 3) score += 4;
+      if (state.deHype) score += 7;
+      if (state.earnGate) score += 4;
+      if (state.echoBreaker >= 15) score += 3;
+      if (state.scrollFriction === 'mindful') score += 3;
+      score += state.mutedTopics.size * 2;
+      return Math.min(99, score);
+    }
+
+    function showToast(message, accent = 'lime', isVip = false) {
+      if (state.interruptibility === 'zero' && !isVip) {
+        state.heldNudges.push(message);
+        updateHeldNudgesUI();
+        return;
+      }
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const dotColor = accent === 'amber' ? 'bg-signalAmber' : accent === 'mint' ? 'bg-mintGain' : 'bg-limePulse';
+      toast.className = 'pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-md bg-elevated border border-hairline text-[12px] text-[#E6E8EE] shadow-xl transition-all duration-200';
+      toast.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor} shrink-0"></span><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 220);
+      }, 2500);
+    }
+
+    function updateHeldNudgesUI() {
+      const btn = document.getElementById('held-nudges-btn');
+      if (!btn) return;
+      btn.classList.toggle('hidden', state.heldNudges.length === 0);
+      btn.textContent = `${state.heldNudges.length} HELD`;
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg, 'lime', true), () => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+      showToast(successMsg, 'lime', true);
+    }
+
+    function formatCurrency(num) {
+      return '$' + num.toLocaleString('en-US', { maximumFractionDigits: num >= 1000 ? 0 : 2 });
+    }
+
+    function buildSparklineSVG(points, isPositive, width = 84, height = 22) {
+      const min = Math.min(...points);
+      const max = Math.max(...points);
+      const range = max - min || 1;
+      const coords = points.map((p, i) => {
+        const x = (i / (points.length - 1)) * (width - 4) + 2;
+        const y = height - 3 - ((p - min) / range) * (height - 6);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const stroke = isPositive ? '#00E599' : '#FF4D6D';
+      return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-5 overflow-visible" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" /></svg>`;
+    }
+
+    function saveTuning() {
+      try {
+        localStorage.setItem('dark_editorial_tuning_v4', JSON.stringify({
+          preset: state.preset, dialMix: state.dialMix, halfLife: state.halfLife, echoBreaker: state.echoBreaker,
+          indieFader: state.indieFader, lifecycle: state.lifecycle, velocity: state.velocity, density: state.density,
+          accent: state.accent, surface: state.surface, sensory: state.sensory, bandwidth: state.bandwidth,
+          horizonLens: state.horizonLens, dropCap: state.dropCap, deHype: state.deHype, earnGate: state.earnGate,
+          budgetMaxMin: state.budgetMaxMin, faucets: state.faucets, modules: state.modules,
+        }));
+        showToast('25-knob tuning profile saved', 'lime', true);
+      } catch (_) {
+        showToast('Tuning applied for this session', 'lime', true);
+      }
+    }
+
+    function loadSavedTuning() {
+      try {
+        const raw = localStorage.getItem('dark_editorial_tuning_v4');
+        if (!raw) return;
+        Object.assign(state, JSON.parse(raw));
+      } catch (_) {}
+    }
+
+    function copyVibeCode() {
+      const capLabel = state.dropCap >= 99 ? 'ALL' : state.dropCap;
+      const code = `TERM07::${state.preset.toUpperCase()}::MIX-${state.dialMix}::VEL-${state.velocity}::ACC-${state.accent.toUpperCase()}::CAP-${capLabel}::BW-${state.bandwidth.toUpperCase()}${state.deHype ? '::DEHYPE' : ''}`;
+      copyText(code, `Copied Vibe Code: ${code}`);
+    }
+
+    function importVibeCode(raw) {
+      const str = raw.trim().toUpperCase();
+      if (!str.startsWith('TERM07')) {
+        showToast('Invalid code — expected TERM07::...', 'amber', true);
+        return;
+      }
+      const mixM = str.match(/MIX-(\d+)/);
+      const velM = str.match(/VEL-(\d+)/);
+      const accM = str.match(/ACC-(LIME|AMBER|CYAN|VIOLET)/);
+      const capM = str.match(/CAP-(\d+|ALL)/);
+      const bwM = str.match(/BW-(SKIM|BRIEF|DEEP)/);
+      if (mixM) state.dialMix = Math.min(100, Number(mixM[1]));
+      if (velM) state.velocity = Math.min(100, Number(velM[1]));
+      if (accM) state.accent = accM[1].toLowerCase();
+      if (capM) state.dropCap = capM[1] === 'ALL' ? 99 : Number(capM[1]);
+      if (bwM) state.bandwidth = bwM[1].toLowerCase();
+      state.deHype = str.includes('DEHYPE');
+      state.preset = 'custom';
+      applyTuningUI();
+      renderAll();
+      showToast('Remixed terminal from Vibe Code!', 'lime', true);
+    }
+
+    // =========================================================================
+    // LIVE MARKET VELOCITY TICKER
+    // =========================================================================
+    function syncLiveTicker() {
+      if (tickInterval) { clearInterval(tickInterval); tickInterval = null; }
+      const badge = document.getElementById('live-tick-badge');
+      const isLive = state.velocity >= 50 && state.sensory === 'kinetic' && !state.burnoutMode;
+      if (badge) badge.classList.toggle('hidden', !isLive);
+      if (!isLive) return;
+
+      const intervalMs = Math.max(1800, 4800 - state.velocity * 28);
+      tickInterval = setInterval(() => {
+        const idx = Math.floor(Math.random() * 3);
+        const h = state.holdings[idx];
+        const deltaPct = (Math.random() - 0.46) * 0.16;
+        h.changes['1D'] = +(h.changes['1D'] + deltaPct).toFixed(2);
+        h.priceNum = +(h.priceNum * (1 + deltaPct / 100)).toFixed(h.priceNum > 1000 ? 0 : 2);
+        const arr = h.sparks['1D'];
+        arr[arr.length - 1] = h.priceNum;
+        state.netPct = +(state.netPct + deltaPct * 0.25).toFixed(2);
+        state.netValue = Math.round(state.netValue * (1 + (deltaPct * 0.25) / 100));
+
+        const netPctEl = document.getElementById('horizon-net-pct');
+        const netValEl = document.getElementById('horizon-net-val');
+        const headerPctEl = document.getElementById('portfolio-header-pct');
+        if (netPctEl) {
+          netPctEl.textContent = `${state.netPct >= 0 ? '+' : ''}${state.netPct.toFixed(2)}%`;
+          netPctEl.className = state.netPct >= 0 ? 'text-mintGain font-medium' : 'text-coralLoss font-medium';
+        }
+        if (headerPctEl) {
+          headerPctEl.textContent = `${state.netPct >= 0 ? '+' : ''}${state.netPct.toFixed(2)}%`;
+          headerPctEl.className = `font-mono text-[11px] tabular-nums ${state.netPct >= 0 ? 'text-mintGain' : 'text-coralLoss'}`;
+        }
+        if (netValEl) netValEl.textContent = `($${(state.netValue / 1000).toFixed(1)}K)`;
+        renderPortfolio();
+      }, intervalMs);
+    }
+
+    // =========================================================================
+    // APPLY ALL 25 TUNING STATES TO UI
+    // =========================================================================
+    function applyTuningUI() {
+      document.body.dataset.accent = state.accent;
+      document.body.dataset.surface = state.surface;
+      document.body.dataset.sensory = state.sensory;
+      document.body.classList.toggle('density-compact', state.density === 'compact');
+      document.body.classList.toggle('density-ultra', state.density === 'ultra');
+      document.body.classList.toggle('focus-zen-active', state.focusZen);
+
+      // SNR Readouts (Knob #22)
+      const snr = computeSNR();
+      const snrMini = document.getElementById('snr-mini-badge');
+      const snrStudio = document.getElementById('snr-studio-readout');
+      if (snrMini) snrMini.textContent = `${snr}%`;
+      if (snrStudio) snrStudio.textContent = `SIGNAL-TO-NOISE: ${snr}%`;
+
+      // Attention Budget (Knob #21)
+      const budgetPill = document.getElementById('budget-pill');
+      const budgetStudio = document.getElementById('budget-studio-readout');
+      if (budgetPill) budgetPill.textContent = `BUDGET ${state.budgetUsedMin}/${state.budgetMaxMin}m`;
+      if (budgetStudio) budgetStudio.textContent = `${state.budgetUsedMin} / ${state.budgetMaxMin} min`;
+
+      // Lock-In & Study Room UI
+      document.getElementById('lock-in-banner').classList.toggle('hidden', !state.focusZen);
+      const lockBtn = document.getElementById('lock-in-btn');
+      lockBtn.setAttribute('aria-pressed', String(state.focusZen));
+      lockBtn.className = state.focusZen
+        ? 'hidden md:inline-flex items-center gap-1.5 h-7 px-2 rounded border border-limePulse/60 bg-limePulse/15 text-[10px] font-mono text-limePulse transition-colors'
+        : 'hidden md:inline-flex items-center gap-1.5 h-7 px-2 rounded border border-hairline bg-tile hover:bg-elevated text-[10px] font-mono text-[#C8CDD8] transition-colors';
+      document.getElementById('lock-in-dot').className = state.focusZen ? 'w-1.5 h-1.5 rounded-full bg-limePulse animate-pulse' : 'w-1.5 h-1.5 rounded-full bg-[#4B5263]';
+      document.getElementById('lock-in-label').textContent = state.focusZen ? 'LOCKED' : 'LOCK IN';
+      document.getElementById('study-room-peers').classList.toggle('hidden', !state.studyRoomJoined);
+      document.getElementById('study-room-label').textContent = state.studyRoomJoined ? '42 in Study Room' : 'Join Study Room';
+
+      // Burnout Banner (Knob #25)
+      document.getElementById('burnout-banner').classList.toggle('hidden', !state.burnoutMode);
+      const burnBtn = document.getElementById('burnout-toggle-btn');
+      if (burnBtn) {
+        burnBtn.setAttribute('aria-pressed', String(state.burnoutMode));
+        burnBtn.textContent = state.burnoutMode ? 'Low-Battery Mode: ACTIVE' : 'Activate Low-Battery Mode';
+      }
+
+      // Studio Tabs
+      document.querySelectorAll('.studio-tab-btn').forEach((btn) => {
+        const active = btn.dataset.studioTab === state.studioTab;
+        btn.className = active
+          ? 'studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-elevated text-limePulse border border-limePulse/40'
+          : 'studio-tab-btn px-2.5 py-1 rounded font-mono text-[10px] bg-obsidian text-[#8E95A5] border border-hairline hover:text-[#E6E8EE]';
+      });
+      document.querySelectorAll('.studio-pane').forEach((pane) => {
+        pane.classList.toggle('hidden', pane.dataset.studioPane !== state.studioTab);
+      });
+
+      // Readouts & Sliders
+      document.getElementById('horizon-preset-badge').textContent = PRESETS[state.preset] ? PRESETS[state.preset].label : 'CUSTOM';
+      document.getElementById('dial-mix').value = String(state.dialMix);
+      document.getElementById('dial-mix-readout').textContent = `${100 - state.dialMix} / ${state.dialMix}`;
+      document.getElementById('dial-halflife').value = String(state.halfLife);
+      document.getElementById('dial-halflife-readout').textContent = state.halfLife < 35 ? 'Live Now' : state.halfLife > 65 ? 'Evergreen' : 'Balanced';
+      document.getElementById('dial-echo').value = String(state.echoBreaker);
+      document.getElementById('dial-echo-readout').textContent = `${state.echoBreaker}% Counter`;
+      document.getElementById('dial-indie').value = String(state.indieFader);
+      document.getElementById('dial-indie-readout').textContent = `${100 - state.indieFader}% Indie`;
+      document.getElementById('dial-velocity').value = String(state.velocity);
+      document.getElementById('dial-velocity-readout').textContent = state.velocity >= 50 ? `LIVE PULSE: ${state.velocity}%` : `CALM MODE: ${state.velocity}%`;
+      document.getElementById('dial-density-readout').textContent = state.density === 'ultra' ? 'Headlines' : state.density === 'compact' ? 'Compact' : 'Editorial';
+      document.getElementById('sensory-readout').textContent = state.sensory === 'eink' ? 'E-Ink Paper' : state.sensory === 'calm' ? 'Calm' : 'Kinetic';
+      document.getElementById('bandwidth-readout').textContent = state.bandwidth === 'skim' ? '30s Skim' : state.bandwidth === 'deep' ? '10m Deep' : '2m Brief';
+      document.getElementById('horizon-lens-readout').textContent = state.horizonLens === 'thesis' ? '5-Year Thesis' : 'Intraday';
+      document.getElementById('friction-readout').textContent = state.scrollFriction === 'mindful' ? 'Mindful Gate' : 'Smooth';
+      document.getElementById('lifecycle-readout').textContent = state.lifecycle === 'underground' ? '<5K Indie' : state.lifecycle === 'mainstream' ? 'Mainstream' : 'All Stages';
+      document.getElementById('chrono-readout').textContent = state.chronotype === 'morning' ? 'Morning' : state.chronotype === 'night' ? 'Night Owl' : 'Midday';
+
+      // Dopamine Gate
+      const gateActive = state.earnGate && !state.sprintUnlocked;
+      document.getElementById('dopamine-gate-banner').classList.toggle('hidden', !gateActive);
+      document.getElementById('earn-gate-status').textContent = state.earnGate ? (state.sprintUnlocked ? 'UNLOCKED' : 'LOCKED') : 'OFF';
+      document.getElementById('earn-gate-btn').textContent = state.earnGate ? 'Disable Earn-to-Unlock Gate' : 'Arm Earn-to-Unlock Gate';
+
+      // Button Groups
+      const syncGroup = (selector, attr, currentVal, activeCls, idleCls) => {
+        document.querySelectorAll(selector).forEach((el) => {
+          el.className = el.dataset[attr] === String(currentVal) ? activeCls : idleCls;
+        });
+      };
+      syncGroup('.preset-btn', 'preset', state.preset,
+        'preset-btn px-2 py-0.5 rounded font-mono text-[10px] border border-limePulse/60 bg-elevated text-limePulse',
+        'preset-btn px-2 py-0.5 rounded font-mono text-[10px] border border-hairline bg-obsidian text-[#8E95A5] hover:text-[#E6E8EE]');
+      syncGroup('.lifecycle-btn', 'lifecycle', state.lifecycle,
+        'lifecycle-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'lifecycle-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.cap-btn', 'cap', state.dropCap,
+        'cap-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/50 bg-elevated text-limePulse',
+        'cap-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.interrupt-btn', 'interrupt', state.interruptibility,
+        'interrupt-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'interrupt-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.sensory-btn', 'sensoryPick', state.sensory,
+        'sensory-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'sensory-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.chrono-btn', 'chrono', state.chronotype,
+        'chrono-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'chrono-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.bw-btn', 'bandwidth', state.bandwidth,
+        'bw-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'bw-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.lens-btn', 'lens', state.horizonLens,
+        'lens-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'lens-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.friction-btn', 'friction', state.scrollFriction,
+        'friction-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'friction-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+      syncGroup('.density-btn', 'density', state.density,
+        'density-btn py-1 text-[10px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'density-btn py-1 text-[10px] font-mono rounded border border-hairline bg-tile text-[#8E95A5] hover:text-[#E6E8EE]');
+      syncGroup('.surface-btn', 'surfacePick', state.surface,
+        'surface-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/50 bg-elevated text-[#E6E8EE]',
+        'surface-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#7F8799]');
+      syncGroup('.budget-btn', 'budget', state.budgetMaxMin,
+        'budget-btn py-1 text-[9px] font-mono rounded border border-limePulse/60 bg-elevated text-limePulse',
+        'budget-btn py-1 text-[9px] font-mono rounded border border-hairline bg-tile text-[#8E95A5]');
+
+      // De-Hype & Status Badge
+      const dehypeBtn = document.getElementById('dehype-toggle-btn');
+      dehypeBtn.setAttribute('aria-pressed', String(state.deHype));
+      dehypeBtn.className = state.deHype
+        ? 'px-1.5 py-0.5 rounded font-mono text-[9px] border border-mintGain/60 bg-mintGain/15 text-mintGain'
+        : 'px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#C8CDD8]';
+      document.getElementById('waterfall-status-badge').textContent =
+        `${state.deHype ? 'DE-HYPE • ' : ''}${state.bandwidth.toUpperCase()} • CAP:${state.dropCap >= 99 ? 'ALL' : state.dropCap}`;
+
+      // Faucets
+      document.querySelectorAll('.faucet-btn').forEach((btn) => {
+        const key = btn.dataset.faucet;
+        const lockedByGate = gateActive && (key === 'tiktok' || key === 'youtube');
+        const on = state.faucets[key] && !lockedByGate;
+        btn.className = lockedByGate
+          ? 'faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-signalAmber/40 bg-signalAmber/10 text-signalAmber'
+          : on
+            ? 'faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]'
+            : 'faucet-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#596070] line-through';
+      });
+
+      // Accent dots
+      document.querySelectorAll('.accent-dot').forEach((dot) => {
+        const active = dot.dataset.accentPick === state.accent;
+        dot.classList.toggle('ring-2', active);
+        dot.classList.toggle('ring-white/80', active);
+        dot.classList.toggle('opacity-75', !active);
+      });
+
+      // Module visibility (Burnout mode overrides)
+      document.getElementById('module-rings').classList.toggle('hidden', !state.modules.rings || state.burnoutMode);
+      document.getElementById('module-synth').classList.toggle('hidden', !state.modules.synth);
+      document.getElementById('pane-email').classList.toggle('hidden', !state.modules.email || state.burnoutMode);
+      document.getElementById('pane-fintech').classList.toggle('hidden', !state.modules.fintech || state.burnoutMode);
+      document.getElementById('col-cultural').classList.toggle('hidden', !state.modules.cultural);
+
+      document.querySelectorAll('.mod-toggle-btn').forEach((btn) => {
+        const on = state.modules[btn.dataset.moduleToggle];
+        btn.className = on
+          ? 'mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-limePulse/40 bg-elevated text-[#E6E8EE]'
+          : 'mod-toggle-btn px-1.5 py-0.5 rounded font-mono text-[9px] border border-hairline bg-tile text-[#5F6675] line-through';
+      });
+
+      // Muted Topics Bar
+      const mutedBar = document.getElementById('muted-topics-bar');
+      if (state.mutedTopics.size === 0) {
+        mutedBar.innerHTML = 'No topics muted (use 24h mute button on cards)';
+      } else {
+        mutedBar.innerHTML = 'MUTED 24H: ' + Array.from(state.mutedTopics).map((t) =>
+          `<button type="button" data-unmute-topic="${t}" class="unmute-btn ml-1 px-1 py-0.2 rounded bg-elevated text-signalAmber hover:underline">${t} ×</button>`
+        ).join('');
+        mutedBar.querySelectorAll('.unmute-btn').forEach((b) => {
+          b.addEventListener('click', () => {
+            state.mutedTopics.delete(b.dataset.unmuteTopic);
+            applyTuningUI();
+            renderCulturalStream();
+          });
+        });
+      }
+
+      // Vim Triage Status
+      document.getElementById('vim-status-text').textContent = state.vimMode ? 'ACTIVE' : 'OFF';
+      document.getElementById('toggle-vim-btn').textContent = state.vimMode ? 'Keyboard Triage: ON' : 'Keyboard Triage: OFF';
+
+      document.getElementById('links-only-dot').className = state.highlightOverlaps
+        ? 'w-2 h-2 rounded-full bg-limePulse'
+        : 'w-2 h-2 rounded-full bg-[#3A4050]';
+
+      syncLiveTicker();
+    }
+
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      state.preset = key;
+      state.burnoutMode = false;
+      Object.assign(state, {
+        dialMix: p.dialMix, velocity: p.velocity, density: p.density, accent: p.accent, surface: p.surface,
+        focusZen: p.focusZen, dropCap: p.dropCap, deHype: p.deHype, sensory: p.sensory, bandwidth: p.bandwidth,
+        horizonLens: p.horizonLens, modules: { ...p.modules },
+      });
+      applyTuningUI();
+      renderAll();
+      showToast(`Switched to ${p.label} preset`, 'lime', true);
+    }
+
+    // =========================================================================
+    // RENDER: DAY RIBBON & SCRATCHPAD TRAP (Knob #16)
+    // =========================================================================
+    function renderScratchpad() {
+      const list = document.getElementById('scratchpad-list');
+      if (state.scratchpad.length === 0) {
+        list.innerHTML = '<div class="text-[11px] text-[#6E7585] font-mono">Clear mind. Trap stray thoughts here.</div>';
+        return;
+      }
+      list.innerHTML = state.scratchpad.map((note, idx) => `
+        <div class="flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-obsidian border border-hairline text-[11px]">
+          <span class="truncate text-[#C8CDD8]">${note}</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-promote-note="${idx}" title="Promote to Day Ribbon" class="promote-note-btn font-mono text-[9px] text-limePulse hover:underline">+Day</button>
+            <button type="button" data-del-note="${idx}" title="Clear" class="del-note-btn font-mono text-[10px] text-[#6E7585] hover:text-white">×</button>
+          </div>
+        </div>
+      `).join('');
+
+      list.querySelectorAll('.promote-note-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.promoteNote);
+          const text = state.scratchpad[i];
+          if (!text) return;
+          state.events.push({ id: 'evt-' + Date.now(), time: '16:30', title: text, status: 'upcoming', note: 'Promoted from Brain-Dump Trap' });
+          state.events.sort((a, b) => a.time.localeCompare(b.time));
+          state.scratchpad.splice(i, 1);
+          renderScratchpad();
+          renderDayRibbon();
+          showToast(`Promoted "${text}" to 16:30`, 'lime');
+        });
+      });
+
+      list.querySelectorAll('.del-note-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.scratchpad.splice(Number(btn.dataset.delNote), 1);
+          renderScratchpad();
+        });
+      });
+    }
+
+    function renderDayRibbon() {
+      const list = document.getElementById('day-ribbon-list');
+      const weatherHighlighted = state.highlightOverlaps || state.activeOverlap === 'weather-run';
+      const dinnerHighlighted = state.highlightOverlaps || state.activeOverlap === 'dinner-vinyl';
+      const visibleEvents = state.burnoutMode ? state.events.filter((e) => e.status === 'now') : state.events;
+
+      list.innerHTML = visibleEvents.map((evt) => {
+        const isNow = evt.status === 'now';
+        const isDone = evt.status === 'done';
+        const isSelected = state.selectedEventId === evt.id;
+        const isRun = Boolean(evt.isRun);
+        const isDinner = Boolean(evt.isDinner);
+        const displayTime = isRun && state.runMovedToEarly ? '14:00' : evt.time;
+        const displayTitle = isRun ? `Run (${state.moveMiles.toFixed(1)}/${state.moveGoal} mi)` : evt.title;
+        const baseSurface = isNow || isSelected ? 'bg-elevated border-[#2E3342]' : 'bg-obsidian/60 border-transparent hover:bg-elevated/70 hover:border-hairline';
+        const overlapGlow = (isRun && !state.runMovedToEarly && weatherHighlighted) ? 'link-highlight-amber' : (isDinner && dinnerHighlighted ? 'link-highlight-lime' : '');
+
+        return `
+          <div data-event-id="${evt.id}" class="ribbon-item rounded-md border p-2.5 cursor-pointer transition-all ${baseSurface} ${overlapGlow}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <button type="button" data-toggle-done="${evt.id}" title="Toggle done"
+                  class="done-toggle-btn font-mono text-[11px] tabular-nums ${isNow ? 'text-signalAmber font-semibold' : isDone ? 'text-[#596070]' : 'text-[#8E95A5]'} hover:text-limePulse">${displayTime}</button>
+                ${isNow ? '<span class="px-1.5 py-0.2 rounded bg-signalAmber/15 text-signalAmber font-mono text-[9px] font-semibold tracking-wider">NOW</span>' : ''}
+                <span class="text-[13px] truncate ${isDone ? 'text-[#6F7687] line-through decoration-[#393F4D]' : 'text-[#E6E8EE] font-medium'}">${displayTitle}</span>
+              </div>
+              ${isRun ? '<span class="w-2 h-2 rounded-full bg-limePulse mt-1.5 shrink-0"></span>' : ''}
+            </div>
+            ${(isNow || isSelected) ? `
+              <div class="mt-2 pl-[46px] flex flex-col gap-1.5">
+                <p class="text-[11.5px] text-[#8E95A5]">${evt.note}</p>
+                ${evt.links ? `<div class="flex items-center gap-1.5">${evt.links.map((lbl) => `
+                  <button type="button" data-quick-link="${lbl}" class="quick-link-btn inline-flex items-center gap-1 px-2 py-0.5 rounded bg-obsidian border border-hairline hover:border-limePulse/60 font-mono text-[10px] text-[#D5DAE4]">
+                    <i data-lucide="${lbl === 'Zoom' ? 'video' : 'file-text'}" class="w-3 h-3 text-limePulse"></i>${lbl}
+                  </button>`).join('')}</div>` : ''}
+                ${isDinner ? `<button type="button" id="dinner-link-btn" class="self-start inline-flex items-center gap-1 px-2 py-0.5 rounded bg-limePulse/10 border border-limePulse/35 font-mono text-[10px] text-limePulse hover:bg-limePulse hover:text-obsidian">↔ Pair w/ Vinyl Listening Bar Trend</button>` : ''}
+              </div>` : ''}
+            ${isRun ? `
+              <div class="mt-2 pl-[46px]">
+                ${!state.runMovedToEarly ? `
+                  <div class="rounded border border-signalAmber/40 bg-signalAmber/10 px-2 py-1.5 flex items-center justify-between gap-2">
+                    <div class="text-[11px] text-signalAmber leading-tight"><span class="font-mono text-[10px] uppercase block opacity-80">Cross-Link // Rain 4pm</span>Move run to 2:00 PM before rain</div>
+                    <button type="button" id="move-run-btn" class="shrink-0 px-2 py-1 rounded bg-signalAmber text-obsidian font-mono text-[10px] font-semibold">Move</button>
+                  </div>` : `
+                  <div class="rounded border border-mintGain/35 bg-mintGain/10 px-2 py-1 flex items-center justify-between gap-2">
+                    <span class="font-mono text-[10px] text-mintGain">Moved to 14:00 • Rain cleared</span>
+                    <button type="button" id="undo-run-btn" class="font-mono text-[10px] text-[#B4BAC8] hover:text-white underline">Undo</button>
+                  </div>`}
+              </div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.ribbon-item').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          state.selectedEventId = el.dataset.eventId;
+          renderDayRibbon();
+        });
+      });
+      list.querySelectorAll('.done-toggle-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const t = state.events.find((ev) => ev.id === btn.dataset.toggleDone);
+          if (t) { t.status = t.status === 'done' ? 'upcoming' : 'done'; renderDayRibbon(); }
+        });
+      });
+      list.querySelectorAll('.quick-link-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => { e.stopPropagation(); showToast(`Opened ${btn.dataset.quickLink} for Design Sync`, 'lime'); });
+      });
+      const dinnerBtn = document.getElementById('dinner-link-btn');
+      if (dinnerBtn) {
+        dinnerBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.activeOverlap = state.activeOverlap === 'dinner-vinyl' ? null : 'dinner-vinyl';
+          renderDayRibbon(); renderCulturalStream();
+          const el = document.getElementById('story-st-audio');
+          if (el && state.activeOverlap === 'dinner-vinyl') el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+      const moveBtn = document.getElementById('move-run-btn');
+      if (moveBtn) {
+        moveBtn.addEventListener('click', (e) => {
+          e.stopPropagation(); state.runMovedToEarly = true; state.activeOverlap = null;
+          renderAll(); showToast('Run rescheduled to 2:00 PM ahead of 4:00 PM rain', 'mint');
+        });
+      }
+      const undoBtn = document.getElementById('undo-run-btn');
+      if (undoBtn) {
+        undoBtn.addEventListener('click', (e) => {
+          e.stopPropagation(); state.runMovedToEarly = false;
+          renderAll(); showToast('Run restored to 3:00 PM', 'amber');
+        });
+      }
+      const horizonRain = document.getElementById('horizon-rain-label');
+      if (horizonRain) {
+        horizonRain.textContent = state.runMovedToEarly ? '(Rain 4pm • Clear)' : '(Rain 4pm)';
+        horizonRain.className = state.runMovedToEarly ? 'font-mono text-[11px] text-mintGain' : 'font-mono text-[11px] text-signalAmber';
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // RENDER: ACTIVITY RINGS (Time-Horizon Lens Knob #15 aware)
+    // =========================================================================
+    function renderActivityRings() {
+      const circumference = 2 * Math.PI * 32;
+      const isThesis = state.horizonLens === 'thesis';
+      const movePct = isThesis ? 91 : Math.min(100, Math.round((state.moveMiles / state.moveGoal) * 100));
+      const focusPct = isThesis ? 86 : Math.min(100, Math.round((state.focusHours / state.focusGoal) * 100));
+
+      document.getElementById('rings-title').textContent = isThesis ? '30-Day Consistency Rings' : 'Daily Activity Rings';
+      document.getElementById('ring-move-progress').style.strokeDashoffset = (circumference * (1 - movePct / 100)).toFixed(2);
+      document.getElementById('move-pct-text').textContent = `${movePct}%`;
+      document.getElementById('move-ring-lbl').textContent = isThesis ? '30d Run' : 'Move';
+      document.getElementById('move-detail-text').textContent = isThesis ? '27 / 30 days' : `${state.moveMiles.toFixed(1)} / ${state.moveGoal.toFixed(1)} mi`;
+
+      document.getElementById('ring-focus-progress').style.strokeDashoffset = (circumference * (1 - focusPct / 100)).toFixed(2);
+      document.getElementById('focus-hours-text').textContent = isThesis ? '128h' : `${state.focusHours.toFixed(1)}h`;
+      document.getElementById('focus-ring-lbl').textContent = isThesis ? '30d Deep' : 'Focus';
+      document.getElementById('focus-detail-text').textContent = isThesis ? '86% streak' : `${state.focusHours.toFixed(1)} / ${state.focusGoal.toFixed(1)} hrs`;
+
+      const mins = String(Math.floor(state.sprintSeconds / 60)).padStart(2, '0');
+      const secs = String(state.sprintSeconds % 60).padStart(2, '0');
+      document.getElementById('focus-timer-text').textContent = state.sprintRunning ? `${mins}:${secs} LIVE` : `${mins}:${secs} SPRINT`;
+      document.getElementById('focus-timer-icon').setAttribute('data-lucide', state.sprintRunning ? 'pause' : 'play');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // RENDER: EMAIL TRIAGE
+    // =========================================================================
+    function renderEmails() {
+      const container = document.getElementById('email-triage-list');
+      const activeEmails = state.emails.filter((e) => !e.resolved);
+      const badge = document.getElementById('email-count-badge');
+      badge.textContent = `${activeEmails.length} / 3 MAX`;
+      badge.className = activeEmails.length === 0 ? 'font-mono text-[11px] tabular-nums text-mintGain' : 'font-mono text-[11px] tabular-nums text-signalAmber';
+      document.getElementById('restore-emails-btn').classList.toggle('hidden', activeEmails.length === state.emails.length);
+      document.getElementById('batch-snooze-btn').classList.toggle('hidden', activeEmails.length === 0);
+
+      if (activeEmails.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center"><p class="font-mono text-[12px] text-mintGain">INBOX TRIAGE CLEAR</p><p class="text-[12px] text-[#7F8799] mt-1">All 3 critical threads handled.</p></div>`;
+        return;
+      }
+
+      container.innerHTML = activeEmails.map((em) => {
+        const isExpanded = state.expandedEmailId === em.id;
+        const senderText = state.privacyMode ? em.maskedSender : em.sender;
+        const previewText = state.privacyMode ? 'Content masked while Privacy & Focus Curtain is active.' : em.preview;
+
+        return `
+          <div class="p-3 transition-colors ${isExpanded ? 'bg-elevated' : 'hover:bg-elevated/50'}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0 flex items-center gap-2">
+                <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-[#C8CDD8] shrink-0">${senderText}</span>
+                <span class="text-[13px] font-medium text-[#E6E8EE] truncate">${em.subject}</span>
+              </div>
+              <button type="button" data-email-toggle="${em.id}" class="email-action-toggle shrink-0 px-2.5 py-1 rounded border border-signalAmber/45 bg-signalAmber/10 hover:bg-signalAmber hover:text-obsidian font-mono text-[11px] text-signalAmber">
+                ${isExpanded ? 'Close' : em.actionLabel}
+              </button>
+            </div>
+            <p class="text-[12px] text-[#8E95A5] mt-1.5 line-clamp-1">${previewText}</p>
+            ${isExpanded ? `
+              <div class="mt-2.5 pt-2.5 border-t border-hairline flex flex-col gap-2">
+                ${em.actionType === 'reply' ? `
+                  <div class="flex items-center gap-1">
+                    <span class="font-mono text-[9px] text-[#7F8799] mr-1">TONE:</span>
+                    ${['crisp', 'warm', 'exec'].map((t) => `<button type="button" data-tone-pick="${t}" class="tone-pick-btn px-1.5 py-0.5 rounded font-mono text-[9px] uppercase border ${state.replyTone === t ? 'border-limePulse/60 bg-limePulse/10 text-limePulse' : 'border-hairline bg-obsidian text-[#8E95A5]'}">${t}</button>`).join('')}
+                  </div>
+                  <input id="reply-input-${em.id}" type="text" value="${REPLY_TONES[state.replyTone]}" class="w-full px-2.5 py-1.5 rounded bg-obsidian border border-hairline text-[12px] text-[#E6E8EE] focus:outline-none focus:border-limePulse" />
+                ` : ''}
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-[10px] text-[#7F8799]">${em.urgency}</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-email-snooze="${em.id}" class="email-snooze-btn px-2 py-1 rounded border border-hairline bg-obsidian font-mono text-[10px] text-[#9BA2B2]">Snooze 2h</button>
+                    <button type="button" data-email-complete="${em.id}" class="email-complete-btn px-3 py-1 rounded bg-limePulse text-obsidian font-mono text-[11px] font-semibold">Confirm ${em.actionLabel}</button>
+                  </div>
+                </div>
+              </div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.email-action-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => { state.expandedEmailId = state.expandedEmailId === btn.dataset.emailToggle ? null : btn.dataset.emailToggle; renderEmails(); });
+      });
+      container.querySelectorAll('.tone-pick-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.replyTone = btn.dataset.tonePick; renderEmails(); });
+      });
+      container.querySelectorAll('.email-snooze-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = state.emails.find((e) => e.id === btn.dataset.emailSnooze);
+          if (t) { t.resolved = true; state.expandedEmailId = null; renderEmails(); showToast(`Snoozed "${t.subject}" for 2 hours`, 'amber'); }
+        });
+      });
+      container.querySelectorAll('.email-complete-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = state.emails.find((e) => e.id === btn.dataset.emailComplete);
+          if (t) { t.resolved = true; state.expandedEmailId = null; renderEmails(); showToast(`${t.actionLabel} completed for "${t.subject}"`, 'mint'); }
+        });
+      });
+    }
+
+    // =========================================================================
+    // RENDER: PORTFOLIO HEATMAP (Time-Horizon Lens Knob #15 aware)
+    // =========================================================================
+    function renderPortfolio() {
+      const grid = document.getElementById('heatmap-grid');
+      const detail = document.getElementById('ticker-detail-strip');
+      const isThesis = state.horizonLens === 'thesis';
+      document.getElementById('portfolio-title-label').textContent = isThesis ? '5-Year Conviction Map' : 'Portfolio Heatmap';
+      const nvdaHighlighted = state.highlightOverlaps || state.activeOverlap === 'nvda-llm';
+
+      grid.innerHTML = state.holdings.map((h) => {
+        const chg = h.changes[state.timeframe];
+        const isPos = isThesis ? true : chg >= 0;
+        const isSelected = state.selectedTicker === h.ticker;
+        const isLinked = h.crossLink === 'nvda-llm';
+        const isPrimary = h.tier === 'primary';
+        const tintBg = isPos ? 'bg-mintGain/[0.06]' : 'bg-coralLoss/[0.07]';
+        const borderClass = isSelected ? (isPos ? 'border-mintGain/70' : 'border-coralLoss/70') : 'border-hairline hover:border-[#343947]';
+        const glowClass = isLinked && nvdaHighlighted ? 'link-highlight-lime' : '';
+
+        return `
+          <button type="button" data-ticker="${h.ticker}"
+            class="ticker-tile ${h.weightCol} text-left rounded-md border ${isPrimary ? 'p-2.5 min-h-[106px]' : 'p-2 min-h-[68px]'} transition-all flex flex-col justify-between ${tintBg} ${borderClass} ${glowClass}">
+            <div class="flex items-start justify-between gap-1">
+              <div>
+                <div class="font-mono ${isPrimary ? 'text-[13px]' : 'text-[11px]'} font-semibold text-[#F2F4F8]">${h.ticker}</div>
+                <div class="font-mono ${isPrimary ? 'text-[11px]' : 'text-[10px]'} tabular-nums ${isPos ? 'text-mintGain' : 'text-coralLoss'}">
+                  ${isThesis ? `${h.fiveYr} 5Y` : `${isPos ? '+' : ''}${chg.toFixed(1)}%`}
+                </div>
+              </div>
+              ${isLinked ? '<span class="px-1 py-0.5 rounded bg-limePulse/15 border border-limePulse/40 font-mono text-[9px] text-limePulse">LINK</span>' : ''}
+            </div>
+            ${isPrimary ? `<div class="my-1">${buildSparklineSVG(h.sparks[state.timeframe], isPos)}</div>` : ''}
+            <div class="font-mono text-[10px] tabular-nums text-[#9BA2B2] privacy-blur">${formatCurrency(h.valueNum)}</div>
+          </button>
+        `;
+      }).join('');
+
+      const active = state.holdings.find((h) => h.ticker === state.selectedTicker) || state.holdings[0];
+      const activeChg = active.changes[state.timeframe];
+      const activePos = isThesis ? true : activeChg >= 0;
+
+      detail.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-[13px] font-semibold text-white">${active.ticker}</span>
+            <span class="text-[12px] text-[#8E95A5]">${active.name}</span>
+          </div>
+          <div class="font-mono text-[12px] tabular-nums flex items-center gap-2">
+            <span class="text-[#E6E8EE]">${formatCurrency(active.priceNum)}</span>
+            <span class="${activePos ? 'text-mintGain' : 'text-coralLoss'}">${isThesis ? active.fiveYr + ' (5Y)' : `${activePos ? '+' : ''}${activeChg.toFixed(1)}% (${state.timeframe})`}</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-[11.5px] text-[#9BA2B2] gap-2">
+          <span>${isThesis ? active.thesis : active.catalyst}</span>
+          <span class="font-mono text-[11px] tabular-nums text-[#C8CDD8] shrink-0 privacy-blur">${active.shares} • ${formatCurrency(active.valueNum)}</span>
+        </div>
+        <div class="mt-2 pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2">
+          <button type="button" id="set-price-alert-btn" class="font-mono text-[10px] text-[#9BA2B2] hover:text-signalAmber inline-flex items-center gap-1">
+            <i data-lucide="bell" class="w-3 h-3 text-signalAmber"></i>Alert @ ${formatCurrency(active.alertTarget)}
+          </button>
+          ${active.crossLink ? `<button type="button" id="pulse-nvda-link-btn" class="font-mono text-[10px] px-2 py-0.5 rounded border border-limePulse/40 bg-limePulse/10 text-limePulse hover:bg-limePulse hover:text-obsidian">Spotlight Linked Headline</button>` : '<span class="font-mono text-[10px] text-[#6E7585]">TARGET TRACKED</span>'}
+        </div>
+      `;
+
+      grid.querySelectorAll('.ticker-tile').forEach((tile) => {
+        tile.addEventListener('click', () => {
+          state.selectedTicker = tile.dataset.ticker;
+          state.activeOverlap = tile.dataset.ticker === 'NVDA' ? 'nvda-llm' : (state.activeOverlap === 'nvda-llm' ? null : state.activeOverlap);
+          renderPortfolio(); renderCulturalStream();
+        });
+      });
+      const alertBtn = document.getElementById('set-price-alert-btn');
+      if (alertBtn) alertBtn.addEventListener('click', () => showToast(`Price alert armed for ${active.ticker} at ${formatCurrency(active.alertTarget)}`, 'amber'));
+      const spotlightBtn = document.getElementById('pulse-nvda-link-btn');
+      if (spotlightBtn) {
+        spotlightBtn.addEventListener('click', () => {
+          state.activeOverlap = state.activeOverlap === 'nvda-llm' ? null : 'nvda-llm';
+          renderPortfolio(); renderCulturalStream();
+          const el = document.getElementById('story-st-llm');
+          if (el && state.activeOverlap === 'nvda-llm') el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // RENDER: CULTURAL WATERFALL (All Waterfall, Bandwidth, Mute & Vim Knobs)
+    // =========================================================================
+    function renderCulturalStream() {
+      const list = document.getElementById('cultural-stream-list');
+      const youthFactor = (100 - state.dialMix) / 100;
+      const macroFactor = state.dialMix / 100;
+      const evergreenFactor = state.halfLife / 100;
+      const indieFactor = (100 - state.indieFader) / 100;
+      const gateActive = state.earnGate && !state.sprintUnlocked;
+
+      document.getElementById('saved-filter-btn').textContent = `SAVED (${state.savedStories.size})`;
+      document.getElementById('hero-match-score').textContent = `${Math.round(72 + youthFactor * 26)}% MATCH`;
+      document.getElementById('matrix-hero-row').classList.toggle('hidden', state.streamFilter === 'saved' || state.burnoutMode);
+
+      let pool = state.stories
+        .filter((s) => {
+          if (state.dismissedStories.has(s.id)) return false;
+          if (state.streamFilter === 'saved') return state.savedStories.has(s.id);
+          if (state.burnoutMode) return s.evergreen >= 80;
+          if (state.mutedTopics.has(s.tag)) return false;
+          if (s.isCounter && state.echoBreaker === 0) return false;
+          if (gateActive && (s.source === 'tiktok' || s.source === 'youtube')) return false;
+          if (!state.faucets[s.source]) return false;
+          if (state.lifecycle !== 'all' && s.lifecycle !== state.lifecycle) return false;
+          return state.streamFilter === 'all' || s.category === state.streamFilter;
+        })
+        .map((s) => {
+          const base = s.youthWeight * youthFactor + s.macroWeight * macroFactor;
+          const freshBoost = s.evergreen * evergreenFactor + (100 - s.evergreen) * (1 - evergreenFactor);
+          const indieBoost = s.indie * indieFactor + (100 - s.indie) * (1 - indieFactor);
+          const counterBoost = s.isCounter ? state.echoBreaker * 0.9 : 0;
+          const nvdaPinBoost = (state.recipes.nvdaPin && s.crossLink === 'nvda-llm') ? 15 : 0;
+          return { ...s, score: Math.min(99, Math.round(base * 0.55 + freshBoost * 0.22 + indieBoost * 0.23 + counterBoost + nvdaPinBoost)) };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      const capLimit = state.burnoutMode ? 1 : (state.scrollFriction === 'mindful' ? Math.min(state.dropCap, state.mindfulVisible) : state.dropCap);
+      const filtered = state.streamFilter === 'saved' ? pool : pool.slice(0, capLimit);
+      const hiddenCount = Math.max(0, pool.length - filtered.length);
+      currentFilteredIds = filtered.map((s) => s.id);
+      if (state.vimIndex >= currentFilteredIds.length) state.vimIndex = Math.max(0, currentFilteredIds.length - 1);
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="p-6 rounded-md border border-hairline bg-obsidian text-center"><p class="font-mono text-[11px] text-[#8E95A5]">WATERFALL QUIET</p><p class="text-[12px] text-[#6E7585] mt-1">Adjust faucets, muted topics, or lifecycle filter to surface signals.</p></div>`;
+        return;
+      }
+
+      const nvdaHighlighted = state.highlightOverlaps || state.activeOverlap === 'nvda-llm';
+      const dinnerHighlighted = state.highlightOverlaps || state.activeOverlap === 'dinner-vinyl';
+
+      const cardsHtml = filtered.map((s, idx) => {
+        const isSaved = state.savedStories.has(s.id);
+        const displayTitle = state.deHype ? s.calmTitle : s.title;
+        const copyText = state.bandwidth === 'skim' ? s.skim : state.bandwidth === 'deep' ? `${s.excerpt} ${s.deep}` : s.excerpt;
+        const tagColor = s.accent === 'lime' ? 'text-limePulse border-limePulse/35 bg-limePulse/10' : s.accent === 'mint' ? 'text-mintGain border-mintGain/35 bg-mintGain/10' : 'text-signalAmber border-signalAmber/35 bg-signalAmber/10';
+        const glow = (s.crossLink === 'nvda-llm' && nvdaHighlighted) || (s.crossLink === 'dinner-vinyl' && dinnerHighlighted) ? 'link-highlight-lime' : '';
+        const vimRing = state.vimMode && idx === state.vimIndex ? 'vim-selected' : '';
+
+        return `
+          <article id="story-${s.id}" data-story-id="${s.id}"
+            class="story-card rounded-md border border-hairline bg-obsidian/80 hover:bg-elevated p-3 cursor-pointer transition-all ${glow} ${vimRing}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border font-mono text-[10px] ${tagColor}">
+                    <i data-lucide="${s.icon}" class="w-2.5 h-2.5"></i>${s.tag}
+                  </span>
+                  <span class="font-mono text-[10px] tabular-nums text-[#7F8799]">${s.score}% FIT</span>
+                  ${state.deHype ? '<span class="px-1 py-0.2 rounded bg-mintGain/10 text-mintGain font-mono text-[9px]">CALM</span>' : ''}
+                  ${s.crossLink === 'nvda-llm' ? '<span class="px-1.5 py-0.5 rounded bg-limePulse/15 text-limePulse font-mono text-[9px]">↔ NVDA</span>' : ''}
+                  ${s.crossLink === 'dinner-vinyl' ? '<span class="px-1.5 py-0.5 rounded bg-limePulse/15 text-limePulse font-mono text-[9px]">↔ 18:00 DINNER</span>' : ''}
+                </div>
+                <h3 class="font-serif text-[20px] leading-snug text-[#F2F4F8] tracking-tight">${displayTitle}</h3>
+                <p class="editorial-excerpt text-[12px] text-[#9BA2B2] mt-1 leading-relaxed">${copyText}</p>
+              </div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" data-save-story="${s.id}" title="Save to Sunday Zine (S)"
+                  class="save-story-btn p-1.5 rounded border border-hairline hover:border-limePulse/50 ${isSaved ? 'text-limePulse bg-limePulse/10' : 'text-[#7F8799] bg-tile'}">
+                  <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+                </button>
+                <button type="button" data-mute-tag="${s.tag}" title="Mute ${s.tag} for 24h"
+                  class="mute-tag-btn p-1.5 rounded border border-hairline bg-tile text-[#6E7585] hover:text-signalAmber">
+                  <i data-lucide="volume-x" class="w-3 h-3"></i>
+                </button>
+              </div>
+            </div>
+            <div class="story-meta-row mt-2 pt-2 border-t border-hairline/70 flex items-center justify-between font-mono text-[10px] text-[#7F8799]">
+              <span>${s.meta}</span>
+              <span class="text-[#B4BAC8]">Brief →</span>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const capFooter = state.streamFilter !== 'saved' ? `
+        <div class="rounded-md border border-dashed border-hairline bg-obsidian/50 px-3 py-2.5 flex items-center justify-between gap-2">
+          <div class="font-mono text-[10px] text-[#8E95A5]">
+            <span class="text-limePulse">${state.scrollFriction === 'mindful' ? 'MINDFUL SPEEDBUMP' : 'ANTI-DOOMSCROLL CAP'}</span> • ${hiddenCount > 0 ? `${hiddenCount} held back` : 'Caught up — go build.'}
+          </div>
+          ${hiddenCount > 0 ? `<button type="button" id="unlock-all-drop-btn" class="font-mono text-[10px] text-[#D5DAE4] hover:text-limePulse underline shrink-0">${state.scrollFriction === 'mindful' ? 'Load +2 Signals' : 'Show all'}</button>` : ''}
+        </div>
+      ` : '';
+
+      list.innerHTML = cardsHtml + capFooter;
+
+      list.querySelectorAll('.story-card').forEach((card, i) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          state.vimIndex = i;
+          const s = state.stories.find((x) => x.id === card.dataset.storyId);
+          if (s) openBriefModal(s.tag, state.deHype ? s.calmTitle : s.title, `${s.excerpt} ${s.deep}`, s.meta, s.id);
+        });
+      });
+      list.querySelectorAll('.save-story-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.saveStory;
+          if (state.savedStories.has(id)) { state.savedStories.delete(id); showToast('Removed from Sunday Zine vault', 'amber'); }
+          else { state.savedStories.add(id); showToast('Saved to Sunday Zine vault', 'lime'); }
+          renderCulturalStream();
+        });
+      });
+      list.querySelectorAll('.mute-tag-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.mutedTopics.add(btn.dataset.muteTag);
+          applyTuningUI(); renderCulturalStream();
+          showToast(`Muted ${btn.dataset.muteTag} for 24h`, 'amber');
+        });
+      });
+      const unlockBtn = document.getElementById('unlock-all-drop-btn');
+      if (unlockBtn) {
+        unlockBtn.addEventListener('click', () => {
+          if (state.scrollFriction === 'mindful') state.mindfulVisible += 2;
+          else state.dropCap = 99;
+          applyTuningUI(); renderCulturalStream();
+        });
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // MODALS: SUNDAY ZINE, DAILY RECEIPT, BREATHER, COMMAND PALETTE, BRIEF
+    // =========================================================================
+    function openSundayZine() {
+      const saved = state.stories.filter((s) => state.savedStories.has(s.id));
+      const box = document.getElementById('zine-content');
+      if (saved.length === 0) {
+        box.innerHTML = '<p class="text-[13px] text-[#8E95A5]">No stories saved yet. Press <code class="text-limePulse">S</code> or click any bookmark icon to curate your Sunday Zine.</p>';
+      } else {
+        box.innerHTML = saved.map((s) => `
+          <div class="pb-4 mb-4 border-b border-hairline last:border-0 last:mb-0">
+            <span class="font-mono text-[10px] text-limePulse">${s.tag} // ${s.meta}</span>
+            <h4 class="font-serif text-[24px] text-white mt-0.5">${s.title}</h4>
+            <p class="text-[13px] text-[#C4C9D4] mt-1 leading-relaxed">${s.excerpt} ${s.deep}</p>
+          </div>
+        `).join('');
+      }
+      document.getElementById('zine-modal').classList.remove('hidden');
+    }
+
+    function openDailyReceipt() {
+      const triaged = state.emails.filter((e) => e.resolved).length;
+      document.getElementById('receipt-rows').innerHTML = `
+        <div class="flex justify-between"><span>FOCUS SPRINTS</span><span>${state.sprintsCompleted} COMPLETED</span></div>
+        <div class="flex justify-between"><span>DEEP WORK LOGGED</span><span>${state.focusHours.toFixed(1)} HRS</span></div>
+        <div class="flex justify-between"><span>MOVEMENT</span><span>${state.moveMiles.toFixed(1)} MI</span></div>
+        <div class="flex justify-between"><span>CRITICAL TRIAGE</span><span>${triaged} / 3 CLEARED</span></div>
+        <div class="flex justify-between"><span>ZINE SIGNALS SAVED</span><span>${state.savedStories.size} ITEMS</span></div>
+        <div class="flex justify-between"><span>SIGNAL-TO-NOISE</span><span>${computeSNR()}%</span></div>
+      `;
+      document.getElementById('receipt-saved-mins').textContent = `+${Math.max(12, (state.budgetMaxMin - state.budgetUsedMin) + state.sprintsCompleted * 15)} MIN`;
+      document.getElementById('receipt-modal').classList.remove('hidden');
+    }
+
+    function openBreather() {
+      document.getElementById('breather-modal').classList.remove('hidden');
+      const phases = ['Inhale', 'Hold', 'Exhale', 'Hold'];
+      const scales = ['scale(1.16)', 'scale(1.16)', 'scale(0.88)', 'scale(0.88)'];
+      let step = 0, sec = 4;
+      const tick = () => {
+        document.getElementById('breather-phase').textContent = phases[step];
+        document.getElementById('breather-sec').textContent = `${sec}s`;
+        document.getElementById('breather-ring').style.transform = scales[step];
+        sec -= 1;
+        if (sec <= 0) { step = (step + 1) % 4; sec = 4; }
+      };
+      if (breatherInterval) clearInterval(breatherInterval);
+      tick();
+      breatherInterval = setInterval(tick, 1000);
+    }
+
+    function closeBreather() {
+      if (breatherInterval) clearInterval(breatherInterval);
+      document.getElementById('breather-modal').classList.add('hidden');
+    }
+
+    const COMMANDS = [
+      { id: 'cmd-lockin', label: 'Toggle Lock-In Mode (Intent Bar + Study Room)', tag: 'FOCUS', run: () => { state.focusZen = !state.focusZen; applyTuningUI(); } },
+      { id: 'cmd-drop', label: 'Play / Stop 2-Min Morning Drop Audio Digest', tag: 'AUDIO', run: toggleMorningDrop },
+      { id: 'cmd-synth', label: 'Play / Stop Focus Synth (Brown Noise)', tag: 'AUDIO', run: () => { if (state.synthPlaying) stopSynth(); else startSynth(); } },
+      { id: 'cmd-zine', label: 'Compile Sunday Zine Vault', tag: 'OUTPUT', run: openSundayZine },
+      { id: 'cmd-receipt', label: 'Print Focus-to-Impact Daily Receipt', tag: 'PROOF', run: openDailyReceipt },
+      { id: 'cmd-eink', label: 'Toggle E-Ink Paper Sensory Mode', tag: 'SENSORY', run: () => { state.sensory = state.sensory === 'eink' ? 'kinetic' : 'eink'; applyTuningUI(); } },
+      { id: 'cmd-burnout', label: 'Activate Low-Battery / Burnout Recovery', tag: 'CARE', run: () => { state.burnoutMode = !state.burnoutMode; if (state.burnoutMode) { state.synthMode = 'drone'; startSynth(); } applyTuningUI(); renderAll(); } },
+      { id: 'cmd-breather', label: 'Start 60s Box-Breathing Reset', tag: 'FOCUS', run: openBreather },
+      { id: 'cmd-dehype', label: 'Toggle De-Hype / Clickbait Shield', tag: 'WATERFALL', run: () => { state.deHype = !state.deHype; applyTuningUI(); renderCulturalStream(); } },
+      { id: 'cmd-privacy', label: 'Toggle Privacy & Focus Curtain (P)', tag: 'PRIVACY', run: () => { state.privacyMode = !state.privacyMode; applyPrivacyMode(); } },
+      { id: 'cmd-editorial', label: 'Preset: Balanced Editorial', tag: 'PRESET', run: () => applyPreset('editorial') },
+      { id: 'cmd-focus', label: 'Preset: Deep Focus Zen', tag: 'PRESET', run: () => applyPreset('focus') },
+      { id: 'cmd-markets', label: 'Preset: Market Open', tag: 'PRESET', run: () => applyPreset('markets') },
+      { id: 'cmd-culture', label: 'Preset: Culture Radar', tag: 'PRESET', run: () => applyPreset('culture') },
+    ];
+
+    function renderCommands(q = '') {
+      const matches = COMMANDS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()) || c.tag.toLowerCase().includes(q.toLowerCase()));
+      const container = document.getElementById('cmd-list');
+      container.innerHTML = matches.map((c) => `
+        <button type="button" data-cmd-id="${c.id}" class="cmd-item w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-elevated">
+          <span class="text-[12.5px] text-[#E6E8EE]">${c.label}</span>
+          <span class="font-mono text-[9px] px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-limePulse">${c.tag}</span>
+        </button>
+      `).join('') || '<div class="p-4 text-center font-mono text-[11px] text-[#7F8799]">No matching commands</div>';
+      container.querySelectorAll('.cmd-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cmd = COMMANDS.find((x) => x.id === btn.dataset.cmdId);
+          closeCmdModal();
+          if (cmd) cmd.run();
+        });
+      });
+    }
+
+    function openCmdModal() {
+      document.getElementById('cmd-modal').classList.remove('hidden');
+      const input = document.getElementById('cmd-search-input');
+      input.value = ''; renderCommands('');
+      setTimeout(() => input.focus(), 20);
+    }
+    function closeCmdModal() { document.getElementById('cmd-modal').classList.add('hidden'); }
+
+    let activeModalStoryId = null;
+    function openBriefModal(tag, title, body, meta, storyId = null) {
+      activeModalStoryId = storyId;
+      document.getElementById('modal-tag').textContent = tag;
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').textContent = body;
+      document.getElementById('modal-meta').textContent = meta;
+      document.getElementById('brief-modal').classList.remove('hidden');
+    }
+    function closeBriefModal() { document.getElementById('brief-modal').classList.add('hidden'); }
+
+    function applyMobileLayout() {
+      const isMobile = window.innerWidth < 768;
+      document.querySelectorAll('[data-mobile-pane]').forEach((el) => {
+        if (!isMobile) {
+          if (el.id === 'pane-email' && (!state.modules.email || state.burnoutMode)) return;
+          if (el.id === 'pane-fintech' && (!state.modules.fintech || state.burnoutMode)) return;
+          if (el.id === 'col-cultural' && !state.modules.cultural) return;
+          el.classList.remove('hidden');
+        } else {
+          el.classList.toggle('hidden', el.dataset.mobilePane !== state.mobileTab);
+        }
+      });
+      document.querySelectorAll('.mobile-tab-btn').forEach((btn) => {
+        const active = btn.dataset.mobileTab === state.mobileTab;
+        btn.className = active
+          ? 'mobile-tab-btn px-4 py-1.5 rounded-full font-mono text-[11px] tracking-wide bg-elevated text-limePulse border border-limePulse/35'
+          : 'mobile-tab-btn px-4 py-1.5 rounded-full font-mono text-[11px] tracking-wide text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent';
+      });
+    }
+
+    function applyPrivacyMode() {
+      document.body.classList.toggle('privacy-active', state.privacyMode);
+      const btn = document.getElementById('privacy-toggle-btn');
+      btn.setAttribute('aria-pressed', String(state.privacyMode));
+      btn.classList.toggle('border-signalAmber/60', state.privacyMode);
+      btn.classList.toggle('bg-signalAmber/15', state.privacyMode);
+      btn.classList.toggle('text-signalAmber', state.privacyMode);
+      document.getElementById('privacy-label').textContent = state.privacyMode ? 'MASKED' : 'OPEN';
+      document.getElementById('privacy-icon').setAttribute('data-lucide', state.privacyMode ? 'eye-off' : 'eye');
+      renderEmails();
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderAll() {
+      renderDayRibbon();
+      renderScratchpad();
+      renderActivityRings();
+      renderEmails();
+      renderPortfolio();
+      renderCulturalStream();
+      updateSynthUI();
+      applyMobileLayout();
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS FOR ALL 25 KNOBS
+    // =========================================================================
+    function initListeners() {
+      // Studio Category Tabs
+      document.querySelectorAll('.studio-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.studioTab = btn.dataset.studioTab; applyTuningUI(); });
+      });
+
+      // Category A: Waterfall Knobs
+      document.getElementById('dial-mix').addEventListener('input', (e) => { state.dialMix = Number(e.target.value); state.preset = 'custom'; applyTuningUI(); renderCulturalStream(); });
+      document.getElementById('dial-halflife').addEventListener('input', (e) => { state.halfLife = Number(e.target.value); applyTuningUI(); renderCulturalStream(); });
+      document.getElementById('dial-echo').addEventListener('input', (e) => { state.echoBreaker = Number(e.target.value); applyTuningUI(); renderCulturalStream(); });
+      document.getElementById('dial-indie').addEventListener('input', (e) => { state.indieFader = Number(e.target.value); applyTuningUI(); renderCulturalStream(); });
+      document.querySelectorAll('.lifecycle-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.lifecycle = btn.dataset.lifecycle; applyTuningUI(); renderCulturalStream(); });
+      });
+      document.getElementById('earn-gate-btn').addEventListener('click', () => {
+        state.earnGate = !state.earnGate;
+        if (state.earnGate) state.sprintUnlocked = false;
+        applyTuningUI(); renderCulturalStream();
+        showToast(state.earnGate ? 'Earn-to-Unlock Gate armed' : 'Earn-to-Unlock Gate disabled', 'amber', true);
+      });
+      document.getElementById('unlock-gate-sprint-btn').addEventListener('click', () => {
+        state.sprintUnlocked = true; state.sprintsCompleted += 1;
+        applyTuningUI(); renderCulturalStream();
+        showToast('Sprint complete! High-stim faucets unlocked', 'mint', true);
+      });
+      document.querySelectorAll('.cap-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.dropCap = Number(btn.dataset.cap); applyTuningUI(); renderCulturalStream(); });
+      });
+      document.getElementById('dehype-toggle-btn').addEventListener('click', () => {
+        state.deHype = !state.deHype; applyTuningUI(); renderCulturalStream();
+      });
+      document.querySelectorAll('.faucet-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.faucets[btn.dataset.faucet] = !state.faucets[btn.dataset.faucet]; applyTuningUI(); renderCulturalStream(); });
+      });
+
+      // Category B: Focus & Flow Knobs
+      document.getElementById('dial-velocity').addEventListener('input', (e) => { state.velocity = Number(e.target.value); applyTuningUI(); });
+      document.querySelectorAll('.interrupt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.interruptibility = btn.dataset.interrupt; applyTuningUI(); showToast(`Interruptibility: ${btn.textContent}`, 'lime', true); });
+      });
+      document.getElementById('held-nudges-btn').addEventListener('click', () => {
+        const count = state.heldNudges.length;
+        state.heldNudges = [];
+        updateHeldNudgesUI();
+        showToast(`Released ${count} held nudges`, 'amber', true);
+      });
+      document.querySelectorAll('.sensory-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.sensory = btn.dataset.sensoryPick; applyTuningUI(); });
+      });
+      document.querySelectorAll('.chrono-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.chronotype = btn.dataset.chrono;
+          if (state.chronotype === 'morning') applyPreset('focus');
+          else if (state.chronotype === 'midday') applyPreset('editorial');
+          else applyPreset('culture');
+        });
+      });
+      document.querySelectorAll('.doorway-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const d = btn.dataset.doorway;
+          if (d === 'cafe') { state.privacyMode = true; applyPrivacyMode(); showToast('Doorway Trigger: Café Wi-Fi → Privacy Curtain ON', 'amber', true); }
+          else if (d === 'tabs') { state.focusZen = true; applyTuningUI(); showToast('Doorway Trigger: 8+ Tabs → Lock-In Mode ON', 'lime', true); }
+          else { state.surface = 'oled'; state.synthMode = 'rain'; startSynth(); applyTuningUI(); showToast('Doorway Trigger: 10pm → True OLED + 4pm Rain', 'mint', true); }
+        });
+      });
+      document.getElementById('study-room-toggle-btn').addEventListener('click', () => {
+        state.studyRoomJoined = !state.studyRoomJoined; applyTuningUI();
+      });
+
+      // Category C: Synthesis Knobs
+      document.querySelectorAll('.bw-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.bandwidth = btn.dataset.bandwidth; applyTuningUI(); renderCulturalStream(); });
+      });
+      document.querySelectorAll('.lens-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.horizonLens = btn.dataset.lens; applyTuningUI(); renderPortfolio(); renderActivityRings(); });
+      });
+      document.getElementById('morning-drop-btn').addEventListener('click', toggleMorningDrop);
+      document.getElementById('studio-morning-drop-btn').addEventListener('click', toggleMorningDrop);
+      document.getElementById('compile-zine-btn').addEventListener('click', openSundayZine);
+      document.getElementById('close-zine-btn').addEventListener('click', () => document.getElementById('zine-modal').classList.add('hidden'));
+      document.getElementById('done-zine-btn').addEventListener('click', () => document.getElementById('zine-modal').classList.add('hidden'));
+      document.getElementById('copy-zine-btn').addEventListener('click', () => {
+        const md = state.stories.filter((s) => state.savedStories.has(s.id)).map((s) => `## ${s.title}\n${s.excerpt}`).join('\n\n') || '# Empty Zine';
+        copyText(md, 'Copied Sunday Zine Markdown');
+      });
+      document.getElementById('import-vibe-btn').addEventListener('click', () => importVibeCode(document.getElementById('import-vibe-input').value));
+
+      // Category D: Workflows Knobs
+      document.getElementById('scratchpad-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('scratchpad-input');
+        const val = inp.value.trim();
+        if (!val) return;
+        state.scratchpad.unshift(val);
+        inp.value = '';
+        renderScratchpad();
+        showToast('Thought trapped — stay locked in', 'lime');
+      });
+      document.getElementById('batch-snooze-btn').addEventListener('click', () => {
+        state.emails.forEach((e) => { e.resolved = true; });
+        renderEmails();
+        showToast('Batch-snoozed all 3 critical emails for 2h', 'amber', true);
+      });
+      document.querySelectorAll('.friction-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.scrollFriction = btn.dataset.friction; state.mindfulVisible = 2; applyTuningUI(); renderCulturalStream(); });
+      });
+      document.getElementById('recipe-rain').addEventListener('change', (e) => {
+        state.recipes.rainAuto = e.target.checked;
+        if (state.recipes.rainAuto && !state.runMovedToEarly) {
+          state.runMovedToEarly = true;
+          renderAll();
+          showToast('Recipe fired: Rain + Run → Auto-moved to 14:00', 'mint', true);
+        }
+      });
+      document.getElementById('recipe-synth').addEventListener('change', (e) => { state.recipes.sprintSynth = e.target.checked; });
+      document.getElementById('recipe-nvda').addEventListener('change', (e) => { state.recipes.nvdaPin = e.target.checked; renderCulturalStream(); });
+
+      // Category E: Telemetry Knobs
+      document.querySelectorAll('.budget-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.budgetMaxMin = Number(btn.dataset.budget); applyTuningUI(); });
+      });
+      document.getElementById('toggle-vim-btn').addEventListener('click', () => { state.vimMode = !state.vimMode; applyTuningUI(); renderCulturalStream(); });
+      document.getElementById('open-receipt-btn').addEventListener('click', openDailyReceipt);
+      document.getElementById('close-receipt-btn').addEventListener('click', () => document.getElementById('receipt-modal').classList.add('hidden'));
+      document.getElementById('copy-receipt-btn').addEventListener('click', () => {
+        copyText(`TERM//07 DAILY RECEIPT — Focus: ${state.focusHours.toFixed(1)}h | Move: ${state.moveMiles.toFixed(1)}mi | SNR: ${computeSNR()}%`, 'Copied Daily Receipt');
+      });
+      const toggleBurnout = (force) => {
+        state.burnoutMode = typeof force === 'boolean' ? force : !state.burnoutMode;
+        if (state.burnoutMode) { state.synthMode = 'drone'; startSynth(); }
+        applyTuningUI(); renderAll();
+        showToast(state.burnoutMode ? 'Low-Battery Recovery Mode active' : 'Full terminal restored', 'mint', true);
+      };
+      document.getElementById('burnout-toggle-btn').addEventListener('click', () => toggleBurnout());
+      document.getElementById('exit-burnout-btn').addEventListener('click', () => toggleBurnout(false));
+
+      // Core Existing Controls
+      document.getElementById('lock-in-btn').addEventListener('click', () => { state.focusZen = !state.focusZen; applyTuningUI(); });
+      document.getElementById('open-breather-btn').addEventListener('click', openBreather);
+      document.getElementById('close-breather-btn').addEventListener('click', closeBreather);
+      document.getElementById('synth-power-btn').addEventListener('click', () => { if (state.synthPlaying) stopSynth(); else startSynth(); });
+      document.querySelectorAll('.sound-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.synthMode = btn.dataset.sound; if (state.synthPlaying) startSynth(); else updateSynthUI(); });
+      });
+      document.getElementById('synth-volume').addEventListener('input', (e) => {
+        state.synthVolume = Number(e.target.value) / 100;
+        document.getElementById('synth-vol-text').textContent = `${e.target.value}%`;
+        if (masterGain) masterGain.gain.value = state.synthVolume * 0.22;
+      });
+      document.getElementById('copy-vibe-code-btn').addEventListener('click', copyVibeCode);
+      document.getElementById('cmd-palette-btn').addEventListener('click', openCmdModal);
+      document.getElementById('close-cmd-btn').addEventListener('click', closeCmdModal);
+      document.getElementById('cmd-modal').addEventListener('click', (e) => { if (e.target.id === 'cmd-modal') closeCmdModal(); });
+      document.getElementById('cmd-search-input').addEventListener('input', (e) => renderCommands(e.target.value));
+      document.getElementById('privacy-toggle-btn').addEventListener('click', () => { state.privacyMode = !state.privacyMode; applyPrivacyMode(); });
+      document.getElementById('privacy-quick-btn').addEventListener('click', () => { state.privacyMode = !state.privacyMode; applyPrivacyMode(); });
+
+      const toggleDials = (force) => {
+        state.biasDialsOpen = typeof force === 'boolean' ? force : !state.biasDialsOpen;
+        document.getElementById('bias-dials-panel').classList.toggle('hidden', !state.biasDialsOpen);
+        document.getElementById('bias-dials-btn').setAttribute('aria-expanded', String(state.biasDialsOpen));
+      };
+      document.getElementById('bias-dials-btn').addEventListener('click', () => toggleDials());
+      document.getElementById('close-dials-btn').addEventListener('click', () => toggleDials(false));
+      document.querySelectorAll('.preset-btn').forEach((btn) => btn.addEventListener('click', () => applyPreset(btn.dataset.preset)));
+      document.querySelectorAll('.density-btn').forEach((btn) => btn.addEventListener('click', () => { state.density = btn.dataset.density; applyTuningUI(); }));
+      document.querySelectorAll('.accent-dot').forEach((dot) => dot.addEventListener('click', () => { state.accent = dot.dataset.accentPick; applyTuningUI(); }));
+      document.querySelectorAll('.surface-btn').forEach((btn) => btn.addEventListener('click', () => { state.surface = btn.dataset.surfacePick; applyTuningUI(); }));
+      document.querySelectorAll('.mod-toggle-btn').forEach((btn) => btn.addEventListener('click', () => { state.modules[btn.dataset.moduleToggle] = !state.modules[btn.dataset.moduleToggle]; applyTuningUI(); applyMobileLayout(); }));
+      document.getElementById('toggle-links-only-btn').addEventListener('click', (e) => { state.highlightOverlaps = !state.highlightOverlaps; e.currentTarget.setAttribute('aria-pressed', String(state.highlightOverlaps)); applyTuningUI(); renderAll(); });
+      document.getElementById('save-profile-btn').addEventListener('click', saveTuning);
+      document.getElementById('reset-dials-btn').addEventListener('click', () => {
+        try { localStorage.removeItem('dark_editorial_tuning_v4'); } catch (_) {}
+        state.mutedTopics.clear(); state.dismissedStories.clear(); state.highlightOverlaps = false; state.earnGate = false;
+        state.faucets = { tiktok: true, zines: true, youtube: true, dev: true, markets: true };
+        applyPreset('editorial');
+      });
+
+      document.getElementById('toggle-add-block-btn').addEventListener('click', () => document.getElementById('add-block-form').classList.toggle('hidden'));
+      document.getElementById('cancel-add-block-btn').addEventListener('click', () => document.getElementById('add-block-form').classList.add('hidden'));
+      document.getElementById('add-block-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const timeVal = document.getElementById('new-block-time').value.trim() || '16:30';
+        const titleVal = document.getElementById('new-block-title').value.trim();
+        if (!titleVal) return;
+        const newId = 'evt-' + Date.now();
+        state.events.push({ id: newId, time: timeVal, title: titleVal, status: 'upcoming', note: 'Added via Unified Day Ribbon' });
+        state.events.sort((a, b) => a.time.localeCompare(b.time));
+        state.selectedEventId = newId;
+        document.getElementById('new-block-title').value = '';
+        document.getElementById('add-block-form').classList.add('hidden');
+        renderDayRibbon();
+      });
+
+      document.getElementById('focus-timer-btn').addEventListener('click', () => {
+        state.sprintRunning = !state.sprintRunning;
+        if (state.sprintRunning) {
+          if (state.recipes.sprintSynth && !state.synthPlaying) { state.synthMode = 'brown'; startSynth(); }
+          if (sprintInterval) clearInterval(sprintInterval);
+          sprintInterval = setInterval(() => {
+            if (state.sprintSeconds > 0) { state.sprintSeconds -= 1; renderActivityRings(); }
+            else {
+              clearInterval(sprintInterval); state.sprintRunning = false; state.sprintSeconds = 25 * 60;
+              state.sprintsCompleted += 1; state.sprintUnlocked = true;
+              state.focusHours = Math.min(8.0, +(state.focusHours + 0.5).toFixed(1));
+              applyTuningUI(); renderAll();
+              showToast('25m Sprint complete! +0.5h logged', 'mint', true);
+            }
+          }, 1000);
+          showToast('25m Deep Focus sprint started', 'mint', true);
+        } else {
+          if (sprintInterval) clearInterval(sprintInterval);
+        }
+        renderActivityRings();
+      });
+
+      document.getElementById('weather-link-btn').addEventListener('click', () => { state.activeOverlap = state.activeOverlap === 'weather-run' ? null : 'weather-run'; renderDayRibbon(); });
+      document.getElementById('next-event-btn').addEventListener('click', () => { state.selectedEventId = 'evt-sync'; renderDayRibbon(); });
+      document.getElementById('log-run-btn').addEventListener('click', () => { state.moveMiles = Math.min(6.0, +(state.moveMiles + 0.4).toFixed(1)); renderActivityRings(); renderDayRibbon(); });
+      document.getElementById('log-focus-btn').addEventListener('click', () => { state.focusHours = Math.min(8.0, +(state.focusHours + 0.5).toFixed(1)); renderActivityRings(); });
+      document.getElementById('restore-emails-btn').addEventListener('click', () => { state.emails.forEach((e) => { e.resolved = false; }); renderEmails(); });
+      document.querySelectorAll('.tf-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.timeframe = btn.dataset.tf;
+          document.querySelectorAll('.tf-btn').forEach((b) => { b.className = b.dataset.tf === state.timeframe ? 'tf-btn px-2 py-0.5 rounded bg-elevated text-[#E6E8EE]' : 'tf-btn px-2 py-0.5 rounded text-[#7F8799] hover:text-[#E6E8EE]'; });
+          renderPortfolio();
+        });
+      });
+      document.querySelectorAll('.stream-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.streamFilter = btn.dataset.filter;
+          document.querySelectorAll('.stream-filter-btn').forEach((b) => { b.className = b.dataset.filter === state.streamFilter ? 'stream-filter-btn px-2 py-0.5 rounded font-mono text-[10px] bg-elevated text-limePulse border border-limePulse/40' : 'stream-filter-btn px-2 py-0.5 rounded font-mono text-[10px] text-[#8E95A5] hover:text-[#E6E8EE] border border-transparent'; });
+          renderCulturalStream();
+        });
+      });
+      document.getElementById('hero-story-card').addEventListener('click', () => openBriefModal('HERO BRIEF // YOUTH PULSE', 'Gen-Alpha Creator Economy', 'Independent micro-studios are pivoting away from volatile platform ad-splits toward high-margin limited zine drops, direct Discord patronage, and tactile merch loops.', 'CULTURAL SURGE • EDITORIAL FEATURE'));
+      document.getElementById('breaking-story-card').addEventListener('click', () => openBriefModal('BREAKING // MACRO', 'Fed Rate Decision Impact', 'The committee held benchmark rates steady while signaling balanced inflation risks into Q1. Treasury yields slipped 4 bps on the 10-year note.', 'US10Y 4.18% (-4 BPS) • UPDATED 12M AGO'));
+      document.getElementById('close-modal-btn').addEventListener('click', closeBriefModal);
+      document.getElementById('modal-done-btn').addEventListener('click', closeBriefModal);
+      document.getElementById('brief-modal').addEventListener('click', (e) => { if (e.target.id === 'brief-modal') closeBriefModal(); });
+      document.getElementById('modal-save-btn').addEventListener('click', () => { if (activeModalStoryId) { state.savedStories.add(activeModalStoryId); renderCulturalStream(); } closeBriefModal(); });
+      document.querySelectorAll('.mobile-tab-btn').forEach((btn) => btn.addEventListener('click', () => { state.mobileTab = btn.dataset.mobileTab; applyMobileLayout(); }));
+
+      // Global Keyboard Shortcuts (⌘K, P, N, J/K/S/X, Esc)
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdModal(); return; }
+        if (e.key === 'Escape') { closeBriefModal(); closeCmdModal(); closeBreather(); document.getElementById('zine-modal').classList.add('hidden'); document.getElementById('receipt-modal').classList.add('hidden'); return; }
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const k = e.key.toLowerCase();
+        if (k === 'p') { state.privacyMode = !state.privacyMode; applyPrivacyMode(); }
+        else if (k === 'n') { e.preventDefault(); document.getElementById('scratchpad-input').focus(); }
+        else if (state.vimMode && currentFilteredIds.length > 0) {
+          if (k === 'j') { state.vimIndex = Math.min(currentFilteredIds.length - 1, state.vimIndex + 1); renderCulturalStream(); }
+          else if (k === 'k') { state.vimIndex = Math.max(0, state.vimIndex - 1); renderCulturalStream(); }
+          else if (k === 's') {
+            const id = currentFilteredIds[state.vimIndex];
+            if (state.savedStories.has(id)) state.savedStories.delete(id); else state.savedStories.add(id);
+            renderCulturalStream(); showToast('Toggled Sunday Zine bookmark (S)', 'lime');
+          } else if (k === 'x') {
+            state.dismissedStories.add(currentFilteredIds[state.vimIndex]);
+            renderCulturalStream(); showToast('Dismissed signal (X)', 'amber');
+          }
+        }
+      });
+
+      window.addEventListener('resize', applyMobileLayout);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedTuning();
+      initListeners();
+      applyTuningUI();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
