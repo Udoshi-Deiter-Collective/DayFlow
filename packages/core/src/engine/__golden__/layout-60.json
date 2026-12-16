@@ -1,0 +1,2492 @@
+{
+  "order": [
+    "w16",
+    "w52",
+    "w33",
+    "w03",
+    "w49",
+    "w05",
+    "w35",
+    "w37",
+    "w12",
+    "w42",
+    "w58",
+    "w57",
+    "w21",
+    "w08",
+    "w47",
+    "w46",
+    "w31",
+    "w02",
+    "w45",
+    "w17",
+    "w50",
+    "w13",
+    "w48",
+    "w39",
+    "w30",
+    "w51",
+    "w15",
+    "w09",
+    "w29",
+    "w36",
+    "w44",
+    "w43",
+    "w01",
+    "w26",
+    "w34",
+    "w11",
+    "w32",
+    "w25",
+    "w10",
+    "w53",
+    "w06",
+    "w38",
+    "w27",
+    "w22",
+    "w14",
+    "w40",
+    "w41",
+    "w00",
+    "w19",
+    "w04",
+    "w18",
+    "w07",
+    "w20",
+    "w54",
+    "w56",
+    "w59",
+    "w28",
+    "w24",
+    "w23",
+    "w55"
+  ],
+  "heroId": "w16",
+  "byBreakpoint": [
+    {
+      "cols": 12,
+      "placements": [
+        {
+          "widgetId": "w16",
+          "tier": "hero",
+          "col": 0,
+          "row": 0,
+          "colSpan": 6,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w52",
+          "tier": "primary",
+          "col": 6,
+          "row": 0,
+          "colSpan": 4,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w08",
+          "tier": "compact",
+          "col": 10,
+          "row": 0,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w47",
+          "tier": "compact",
+          "col": 10,
+          "row": 1,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w33",
+          "tier": "primary",
+          "col": 0,
+          "row": 2,
+          "colSpan": 4,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w03",
+          "tier": "primary",
+          "col": 4,
+          "row": 2,
+          "colSpan": 4,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w49",
+          "tier": "primary",
+          "col": 8,
+          "row": 2,
+          "colSpan": 4,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w05",
+          "tier": "standard",
+          "col": 0,
+          "row": 4,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w35",
+          "tier": "standard",
+          "col": 3,
+          "row": 4,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w37",
+          "tier": "standard",
+          "col": 6,
+          "row": 4,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w12",
+          "tier": "standard",
+          "col": 9,
+          "row": 4,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w42",
+          "tier": "standard",
+          "col": 0,
+          "row": 6,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w58",
+          "tier": "standard",
+          "col": 3,
+          "row": 6,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w57",
+          "tier": "standard",
+          "col": 6,
+          "row": 6,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w21",
+          "tier": "standard",
+          "col": 9,
+          "row": 6,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w46",
+          "tier": "compact",
+          "col": 0,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w31",
+          "tier": "compact",
+          "col": 2,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w02",
+          "tier": "compact",
+          "col": 4,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w45",
+          "tier": "compact",
+          "col": 6,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w17",
+          "tier": "compact",
+          "col": 8,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w50",
+          "tier": "compact",
+          "col": 10,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w13",
+          "tier": "compact",
+          "col": 0,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w48",
+          "tier": "compact",
+          "col": 2,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w39",
+          "tier": "compact",
+          "col": 4,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w30",
+          "tier": "compact",
+          "col": 6,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w51",
+          "tier": "shelved",
+          "col": 8,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w15",
+          "tier": "shelved",
+          "col": 10,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w09",
+          "tier": "shelved",
+          "col": 0,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w29",
+          "tier": "shelved",
+          "col": 2,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w36",
+          "tier": "shelved",
+          "col": 4,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w44",
+          "tier": "shelved",
+          "col": 6,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w43",
+          "tier": "shelved",
+          "col": 8,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w01",
+          "tier": "shelved",
+          "col": 10,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w26",
+          "tier": "shelved",
+          "col": 0,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w34",
+          "tier": "shelved",
+          "col": 2,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w11",
+          "tier": "shelved",
+          "col": 4,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w32",
+          "tier": "shelved",
+          "col": 6,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w25",
+          "tier": "shelved",
+          "col": 8,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w10",
+          "tier": "shelved",
+          "col": 10,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w53",
+          "tier": "shelved",
+          "col": 0,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w06",
+          "tier": "shelved",
+          "col": 2,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w38",
+          "tier": "shelved",
+          "col": 4,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w27",
+          "tier": "shelved",
+          "col": 6,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w22",
+          "tier": "shelved",
+          "col": 8,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w14",
+          "tier": "shelved",
+          "col": 10,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w40",
+          "tier": "shelved",
+          "col": 0,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w41",
+          "tier": "shelved",
+          "col": 2,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w00",
+          "tier": "shelved",
+          "col": 4,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w19",
+          "tier": "shelved",
+          "col": 6,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w04",
+          "tier": "shelved",
+          "col": 8,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w18",
+          "tier": "shelved",
+          "col": 10,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w07",
+          "tier": "shelved",
+          "col": 0,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w20",
+          "tier": "shelved",
+          "col": 2,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w54",
+          "tier": "shelved",
+          "col": 4,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w56",
+          "tier": "shelved",
+          "col": 6,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w59",
+          "tier": "shelved",
+          "col": 8,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w28",
+          "tier": "shelved",
+          "col": 10,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w24",
+          "tier": "shelved",
+          "col": 0,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w23",
+          "tier": "shelved",
+          "col": 2,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w55",
+          "tier": "shelved",
+          "col": 4,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        }
+      ]
+    },
+    {
+      "cols": 8,
+      "placements": [
+        {
+          "widgetId": "w16",
+          "tier": "hero",
+          "col": 0,
+          "row": 0,
+          "colSpan": 4,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w52",
+          "tier": "primary",
+          "col": 4,
+          "row": 0,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w33",
+          "tier": "primary",
+          "col": 0,
+          "row": 2,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w03",
+          "tier": "primary",
+          "col": 3,
+          "row": 2,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w05",
+          "tier": "standard",
+          "col": 6,
+          "row": 2,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w49",
+          "tier": "primary",
+          "col": 0,
+          "row": 4,
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w35",
+          "tier": "standard",
+          "col": 3,
+          "row": 4,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w37",
+          "tier": "standard",
+          "col": 5,
+          "row": 4,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w12",
+          "tier": "standard",
+          "col": 0,
+          "row": 6,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w42",
+          "tier": "standard",
+          "col": 2,
+          "row": 6,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w58",
+          "tier": "standard",
+          "col": 4,
+          "row": 6,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w57",
+          "tier": "standard",
+          "col": 6,
+          "row": 6,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w21",
+          "tier": "standard",
+          "col": 0,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w08",
+          "tier": "compact",
+          "col": 2,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w47",
+          "tier": "compact",
+          "col": 4,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w46",
+          "tier": "compact",
+          "col": 6,
+          "row": 8,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w31",
+          "tier": "compact",
+          "col": 2,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w02",
+          "tier": "compact",
+          "col": 4,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w45",
+          "tier": "compact",
+          "col": 6,
+          "row": 9,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w17",
+          "tier": "compact",
+          "col": 0,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w50",
+          "tier": "compact",
+          "col": 2,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w13",
+          "tier": "compact",
+          "col": 4,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w48",
+          "tier": "compact",
+          "col": 6,
+          "row": 10,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w39",
+          "tier": "compact",
+          "col": 0,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w30",
+          "tier": "compact",
+          "col": 2,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w51",
+          "tier": "shelved",
+          "col": 4,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w15",
+          "tier": "shelved",
+          "col": 6,
+          "row": 11,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w09",
+          "tier": "shelved",
+          "col": 0,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w29",
+          "tier": "shelved",
+          "col": 2,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w36",
+          "tier": "shelved",
+          "col": 4,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w44",
+          "tier": "shelved",
+          "col": 6,
+          "row": 12,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w43",
+          "tier": "shelved",
+          "col": 0,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w01",
+          "tier": "shelved",
+          "col": 2,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w26",
+          "tier": "shelved",
+          "col": 4,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w34",
+          "tier": "shelved",
+          "col": 6,
+          "row": 13,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w11",
+          "tier": "shelved",
+          "col": 0,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w32",
+          "tier": "shelved",
+          "col": 2,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w25",
+          "tier": "shelved",
+          "col": 4,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w10",
+          "tier": "shelved",
+          "col": 6,
+          "row": 14,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w53",
+          "tier": "shelved",
+          "col": 0,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w06",
+          "tier": "shelved",
+          "col": 2,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w38",
+          "tier": "shelved",
+          "col": 4,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w27",
+          "tier": "shelved",
+          "col": 6,
+          "row": 15,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w22",
+          "tier": "shelved",
+          "col": 0,
+          "row": 16,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w14",
+          "tier": "shelved",
+          "col": 2,
+          "row": 16,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w40",
+          "tier": "shelved",
+          "col": 4,
+          "row": 16,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w41",
+          "tier": "shelved",
+          "col": 6,
+          "row": 16,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w00",
+          "tier": "shelved",
+          "col": 0,
+          "row": 17,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w19",
+          "tier": "shelved",
+          "col": 2,
+          "row": 17,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w04",
+          "tier": "shelved",
+          "col": 4,
+          "row": 17,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w18",
+          "tier": "shelved",
+          "col": 6,
+          "row": 17,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w07",
+          "tier": "shelved",
+          "col": 0,
+          "row": 18,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w20",
+          "tier": "shelved",
+          "col": 2,
+          "row": 18,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w54",
+          "tier": "shelved",
+          "col": 4,
+          "row": 18,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w56",
+          "tier": "shelved",
+          "col": 6,
+          "row": 18,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w59",
+          "tier": "shelved",
+          "col": 0,
+          "row": 19,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w28",
+          "tier": "shelved",
+          "col": 2,
+          "row": 19,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w24",
+          "tier": "shelved",
+          "col": 4,
+          "row": 19,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w23",
+          "tier": "shelved",
+          "col": 6,
+          "row": 19,
+          "colSpan": 2,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w55",
+          "tier": "shelved",
+          "col": 0,
+          "row": 20,
+          "colSpan": 2,
+          "rowSpan": 1
+        }
+      ]
+    },
+    {
+      "cols": 4,
+      "placements": [
+        {
+          "widgetId": "w16",
+          "tier": "hero",
+          "col": 0,
+          "row": 0,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w52",
+          "tier": "primary",
+          "col": 2,
+          "row": 0,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w33",
+          "tier": "primary",
+          "col": 0,
+          "row": 2,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w03",
+          "tier": "primary",
+          "col": 2,
+          "row": 2,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w49",
+          "tier": "primary",
+          "col": 0,
+          "row": 4,
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w05",
+          "tier": "standard",
+          "col": 2,
+          "row": 4,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w35",
+          "tier": "standard",
+          "col": 3,
+          "row": 4,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w37",
+          "tier": "standard",
+          "col": 0,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w12",
+          "tier": "standard",
+          "col": 1,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w42",
+          "tier": "standard",
+          "col": 2,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w58",
+          "tier": "standard",
+          "col": 3,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w57",
+          "tier": "standard",
+          "col": 0,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w21",
+          "tier": "standard",
+          "col": 1,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w08",
+          "tier": "compact",
+          "col": 2,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w47",
+          "tier": "compact",
+          "col": 3,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w46",
+          "tier": "compact",
+          "col": 2,
+          "row": 9,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w31",
+          "tier": "compact",
+          "col": 3,
+          "row": 9,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w02",
+          "tier": "compact",
+          "col": 0,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w45",
+          "tier": "compact",
+          "col": 1,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w17",
+          "tier": "compact",
+          "col": 2,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w50",
+          "tier": "compact",
+          "col": 3,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w13",
+          "tier": "compact",
+          "col": 0,
+          "row": 11,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w48",
+          "tier": "compact",
+          "col": 1,
+          "row": 11,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w39",
+          "tier": "compact",
+          "col": 2,
+          "row": 11,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w30",
+          "tier": "compact",
+          "col": 3,
+          "row": 11,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w51",
+          "tier": "shelved",
+          "col": 0,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w15",
+          "tier": "shelved",
+          "col": 1,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w09",
+          "tier": "shelved",
+          "col": 2,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w29",
+          "tier": "shelved",
+          "col": 3,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w36",
+          "tier": "shelved",
+          "col": 0,
+          "row": 13,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w44",
+          "tier": "shelved",
+          "col": 1,
+          "row": 13,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w43",
+          "tier": "shelved",
+          "col": 2,
+          "row": 13,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w01",
+          "tier": "shelved",
+          "col": 3,
+          "row": 13,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w26",
+          "tier": "shelved",
+          "col": 0,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w34",
+          "tier": "shelved",
+          "col": 1,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w11",
+          "tier": "shelved",
+          "col": 2,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w32",
+          "tier": "shelved",
+          "col": 3,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w25",
+          "tier": "shelved",
+          "col": 0,
+          "row": 15,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w10",
+          "tier": "shelved",
+          "col": 1,
+          "row": 15,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w53",
+          "tier": "shelved",
+          "col": 2,
+          "row": 15,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w06",
+          "tier": "shelved",
+          "col": 3,
+          "row": 15,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w38",
+          "tier": "shelved",
+          "col": 0,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w27",
+          "tier": "shelved",
+          "col": 1,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w22",
+          "tier": "shelved",
+          "col": 2,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w14",
+          "tier": "shelved",
+          "col": 3,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w40",
+          "tier": "shelved",
+          "col": 0,
+          "row": 17,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w41",
+          "tier": "shelved",
+          "col": 1,
+          "row": 17,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w00",
+          "tier": "shelved",
+          "col": 2,
+          "row": 17,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w19",
+          "tier": "shelved",
+          "col": 3,
+          "row": 17,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w04",
+          "tier": "shelved",
+          "col": 0,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w18",
+          "tier": "shelved",
+          "col": 1,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w07",
+          "tier": "shelved",
+          "col": 2,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w20",
+          "tier": "shelved",
+          "col": 3,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w54",
+          "tier": "shelved",
+          "col": 0,
+          "row": 19,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w56",
+          "tier": "shelved",
+          "col": 1,
+          "row": 19,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w59",
+          "tier": "shelved",
+          "col": 2,
+          "row": 19,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w28",
+          "tier": "shelved",
+          "col": 3,
+          "row": 19,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w24",
+          "tier": "shelved",
+          "col": 0,
+          "row": 20,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w23",
+          "tier": "shelved",
+          "col": 1,
+          "row": 20,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w55",
+          "tier": "shelved",
+          "col": 2,
+          "row": 20,
+          "colSpan": 1,
+          "rowSpan": 1
+        }
+      ]
+    },
+    {
+      "cols": 2,
+      "placements": [
+        {
+          "widgetId": "w16",
+          "tier": "hero",
+          "col": 0,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w52",
+          "tier": "primary",
+          "col": 1,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w33",
+          "tier": "primary",
+          "col": 0,
+          "row": 2,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w03",
+          "tier": "primary",
+          "col": 1,
+          "row": 2,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w49",
+          "tier": "primary",
+          "col": 0,
+          "row": 4,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w05",
+          "tier": "standard",
+          "col": 1,
+          "row": 4,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w35",
+          "tier": "standard",
+          "col": 0,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w37",
+          "tier": "standard",
+          "col": 1,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w12",
+          "tier": "standard",
+          "col": 0,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w42",
+          "tier": "standard",
+          "col": 1,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w58",
+          "tier": "standard",
+          "col": 0,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w57",
+          "tier": "standard",
+          "col": 1,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w21",
+          "tier": "standard",
+          "col": 0,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w08",
+          "tier": "compact",
+          "col": 1,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w47",
+          "tier": "compact",
+          "col": 1,
+          "row": 13,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w46",
+          "tier": "compact",
+          "col": 0,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w31",
+          "tier": "compact",
+          "col": 1,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w02",
+          "tier": "compact",
+          "col": 0,
+          "row": 15,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w45",
+          "tier": "compact",
+          "col": 1,
+          "row": 15,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w17",
+          "tier": "compact",
+          "col": 0,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w50",
+          "tier": "compact",
+          "col": 1,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w13",
+          "tier": "compact",
+          "col": 0,
+          "row": 17,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w48",
+          "tier": "compact",
+          "col": 1,
+          "row": 17,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w39",
+          "tier": "compact",
+          "col": 0,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w30",
+          "tier": "compact",
+          "col": 1,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w51",
+          "tier": "shelved",
+          "col": 0,
+          "row": 19,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w15",
+          "tier": "shelved",
+          "col": 1,
+          "row": 19,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w09",
+          "tier": "shelved",
+          "col": 0,
+          "row": 20,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w29",
+          "tier": "shelved",
+          "col": 1,
+          "row": 20,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w36",
+          "tier": "shelved",
+          "col": 0,
+          "row": 21,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w44",
+          "tier": "shelved",
+          "col": 1,
+          "row": 21,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w43",
+          "tier": "shelved",
+          "col": 0,
+          "row": 22,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w01",
+          "tier": "shelved",
+          "col": 1,
+          "row": 22,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w26",
+          "tier": "shelved",
+          "col": 0,
+          "row": 23,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w34",
+          "tier": "shelved",
+          "col": 1,
+          "row": 23,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w11",
+          "tier": "shelved",
+          "col": 0,
+          "row": 24,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w32",
+          "tier": "shelved",
+          "col": 1,
+          "row": 24,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w25",
+          "tier": "shelved",
+          "col": 0,
+          "row": 25,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w10",
+          "tier": "shelved",
+          "col": 1,
+          "row": 25,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w53",
+          "tier": "shelved",
+          "col": 0,
+          "row": 26,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w06",
+          "tier": "shelved",
+          "col": 1,
+          "row": 26,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w38",
+          "tier": "shelved",
+          "col": 0,
+          "row": 27,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w27",
+          "tier": "shelved",
+          "col": 1,
+          "row": 27,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w22",
+          "tier": "shelved",
+          "col": 0,
+          "row": 28,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w14",
+          "tier": "shelved",
+          "col": 1,
+          "row": 28,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w40",
+          "tier": "shelved",
+          "col": 0,
+          "row": 29,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w41",
+          "tier": "shelved",
+          "col": 1,
+          "row": 29,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w00",
+          "tier": "shelved",
+          "col": 0,
+          "row": 30,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w19",
+          "tier": "shelved",
+          "col": 1,
+          "row": 30,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w04",
+          "tier": "shelved",
+          "col": 0,
+          "row": 31,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w18",
+          "tier": "shelved",
+          "col": 1,
+          "row": 31,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w07",
+          "tier": "shelved",
+          "col": 0,
+          "row": 32,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w20",
+          "tier": "shelved",
+          "col": 1,
+          "row": 32,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w54",
+          "tier": "shelved",
+          "col": 0,
+          "row": 33,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w56",
+          "tier": "shelved",
+          "col": 1,
+          "row": 33,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w59",
+          "tier": "shelved",
+          "col": 0,
+          "row": 34,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w28",
+          "tier": "shelved",
+          "col": 1,
+          "row": 34,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w24",
+          "tier": "shelved",
+          "col": 0,
+          "row": 35,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w23",
+          "tier": "shelved",
+          "col": 1,
+          "row": 35,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w55",
+          "tier": "shelved",
+          "col": 0,
+          "row": 36,
+          "colSpan": 1,
+          "rowSpan": 1
+        }
+      ]
+    },
+    {
+      "cols": 1,
+      "placements": [
+        {
+          "widgetId": "w16",
+          "tier": "hero",
+          "col": 0,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w52",
+          "tier": "primary",
+          "col": 0,
+          "row": 2,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w33",
+          "tier": "primary",
+          "col": 0,
+          "row": 4,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w03",
+          "tier": "primary",
+          "col": 0,
+          "row": 6,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w49",
+          "tier": "primary",
+          "col": 0,
+          "row": 8,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w05",
+          "tier": "standard",
+          "col": 0,
+          "row": 10,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w35",
+          "tier": "standard",
+          "col": 0,
+          "row": 12,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w37",
+          "tier": "standard",
+          "col": 0,
+          "row": 14,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w12",
+          "tier": "standard",
+          "col": 0,
+          "row": 16,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w42",
+          "tier": "standard",
+          "col": 0,
+          "row": 18,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w58",
+          "tier": "standard",
+          "col": 0,
+          "row": 20,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w57",
+          "tier": "standard",
+          "col": 0,
+          "row": 22,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w21",
+          "tier": "standard",
+          "col": 0,
+          "row": 24,
+          "colSpan": 1,
+          "rowSpan": 2
+        },
+        {
+          "widgetId": "w08",
+          "tier": "compact",
+          "col": 0,
+          "row": 26,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w47",
+          "tier": "compact",
+          "col": 0,
+          "row": 27,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w46",
+          "tier": "compact",
+          "col": 0,
+          "row": 28,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w31",
+          "tier": "compact",
+          "col": 0,
+          "row": 29,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w02",
+          "tier": "compact",
+          "col": 0,
+          "row": 30,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w45",
+          "tier": "compact",
+          "col": 0,
+          "row": 31,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w17",
+          "tier": "compact",
+          "col": 0,
+          "row": 32,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w50",
+          "tier": "compact",
+          "col": 0,
+          "row": 33,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w13",
+          "tier": "compact",
+          "col": 0,
+          "row": 34,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w48",
+          "tier": "compact",
+          "col": 0,
+          "row": 35,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w39",
+          "tier": "compact",
+          "col": 0,
+          "row": 36,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w30",
+          "tier": "compact",
+          "col": 0,
+          "row": 37,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w51",
+          "tier": "shelved",
+          "col": 0,
+          "row": 38,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w15",
+          "tier": "shelved",
+          "col": 0,
+          "row": 39,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w09",
+          "tier": "shelved",
+          "col": 0,
+          "row": 40,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w29",
+          "tier": "shelved",
+          "col": 0,
+          "row": 41,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w36",
+          "tier": "shelved",
+          "col": 0,
+          "row": 42,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w44",
+          "tier": "shelved",
+          "col": 0,
+          "row": 43,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w43",
+          "tier": "shelved",
+          "col": 0,
+          "row": 44,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w01",
+          "tier": "shelved",
+          "col": 0,
+          "row": 45,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w26",
+          "tier": "shelved",
+          "col": 0,
+          "row": 46,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w34",
+          "tier": "shelved",
+          "col": 0,
+          "row": 47,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w11",
+          "tier": "shelved",
+          "col": 0,
+          "row": 48,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w32",
+          "tier": "shelved",
+          "col": 0,
+          "row": 49,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w25",
+          "tier": "shelved",
+          "col": 0,
+          "row": 50,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w10",
+          "tier": "shelved",
+          "col": 0,
+          "row": 51,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w53",
+          "tier": "shelved",
+          "col": 0,
+          "row": 52,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w06",
+          "tier": "shelved",
+          "col": 0,
+          "row": 53,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w38",
+          "tier": "shelved",
+          "col": 0,
+          "row": 54,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w27",
+          "tier": "shelved",
+          "col": 0,
+          "row": 55,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w22",
+          "tier": "shelved",
+          "col": 0,
+          "row": 56,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w14",
+          "tier": "shelved",
+          "col": 0,
+          "row": 57,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w40",
+          "tier": "shelved",
+          "col": 0,
+          "row": 58,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w41",
+          "tier": "shelved",
+          "col": 0,
+          "row": 59,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w00",
+          "tier": "shelved",
+          "col": 0,
+          "row": 60,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w19",
+          "tier": "shelved",
+          "col": 0,
+          "row": 61,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w04",
+          "tier": "shelved",
+          "col": 0,
+          "row": 62,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w18",
+          "tier": "shelved",
+          "col": 0,
+          "row": 63,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w07",
+          "tier": "shelved",
+          "col": 0,
+          "row": 64,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w20",
+          "tier": "shelved",
+          "col": 0,
+          "row": 65,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w54",
+          "tier": "shelved",
+          "col": 0,
+          "row": 66,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w56",
+          "tier": "shelved",
+          "col": 0,
+          "row": 67,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w59",
+          "tier": "shelved",
+          "col": 0,
+          "row": 68,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w28",
+          "tier": "shelved",
+          "col": 0,
+          "row": 69,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w24",
+          "tier": "shelved",
+          "col": 0,
+          "row": 70,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w23",
+          "tier": "shelved",
+          "col": 0,
+          "row": 71,
+          "colSpan": 1,
+          "rowSpan": 1
+        },
+        {
+          "widgetId": "w55",
+          "tier": "shelved",
+          "col": 0,
+          "row": 72,
+          "colSpan": 1,
+          "rowSpan": 1
+        }
+      ]
+    }
+  ]
+}

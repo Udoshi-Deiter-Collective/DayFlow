@@ -37,10 +37,19 @@ export {
   withHeroChange,
   withTier,
 } from './damping/index.js';
-// engine/ — the pure tick-reducer contract (ENG-01): EngineState carry + injected now/Rng inputs +
-// solved-layout result. Type-only; the reducer implementation lands in Wave 2.
-export type { EngineState, TickInputs, TickResult } from './engine/index.js';
-export { EMPTY_ENGINE_STATE } from './engine/index.js';
+// engine/ — the pure tick-reducer contract (ENG-01) + its Wave-4 implementation: the EngineState
+// carry, injected now/Rng inputs, solved-layout result, the `tick` orchestrator (score → damp →
+// focus-lock gate → solve, ENG-06 determinism), and the ENG-10 cold-start schedule + board builder
+// (Day 0 never blank).
+export type { ColdStartDay, EngineState, TickInputs, TickResult } from './engine/index.js';
+export {
+  coldStartBoard,
+  coldStartWeights,
+  EMPTY_ENGINE_STATE,
+  MAX_WINDOW_MS,
+  selectRollingWindow,
+  tick,
+} from './engine/index.js';
 // layout/ — the Stage-5 layout contract + solver: tier specs + responsive breakpoints +
 // placement/Layout shapes, and the greedy bin-packer (solveLayout) enforcing C1–C6 across all five
 // breakpoints from one salience ordering. Salience order is the DOM/a11y order (C2); index 0 is
@@ -71,9 +80,11 @@ export {
   deriveMetricSamples,
   HIGH_CADENCE_STREAM_KEYS,
 } from './metrics/index.js';
-// salience/ — the ENG-01 scoring contract: seven terms in fixed summation order (D,H,A,V,F,N,-Q),
-// the v1 weight profile (D-02), per-widget scoring inputs, size tiers, and override constants.
-// Type-only; the scorer lands in Wave 2.
+// salience/ — the ENG-01 scoring contract + its Wave-2 scorer: seven terms in fixed summation order
+// (D,H,A,V,F,N,-Q), the v1 weight profile (D-02), per-widget scoring inputs, size tiers, override
+// constants, the pure scorer (scoreBoard/scoreWidget), the component normalizers (clamp01/
+// deviationFromZ), and the user-intent + anti-filter-bubble override layer (applyOverrides/
+// affinityFloorApplies).
 export type {
   OverrideConstants,
   SalienceProfile,
@@ -83,7 +94,17 @@ export type {
   WidgetScore,
   WidgetScoringInput,
 } from './salience/index.js';
-export { OVERRIDES, SALIENCE_TERM_ORDER, V1_GLOBAL_WEIGHTS } from './salience/index.js';
+export {
+  affinityFloorApplies,
+  applyOverrides,
+  clamp01,
+  deviationFromZ,
+  OVERRIDES,
+  SALIENCE_TERM_ORDER,
+  scoreBoard,
+  scoreWidget,
+  V1_GLOBAL_WEIGHTS,
+} from './salience/index.js';
 // signals/ — the Signal envelope contract (PRD §6.3), hand-rolled validation guards, and the
 // deterministic canonical-JSON + content-hash used for idempotency and byte-identical rebuild.
 export type {
