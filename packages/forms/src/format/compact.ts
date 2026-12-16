@@ -29,14 +29,19 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   JPY: '¥',
 };
 
-const groupThousands = (intValue: number): string => {
-  // Deterministic en-US grouping without Intl: insert a comma every three digits from the right.
-  const digits = String(intValue);
+const groupThousands = (value: number): string => {
+  // Deterministic en-US grouping without Intl: split integer and fraction FIRST so the decimal point
+  // is never grouped as a digit position (WR-01: 12.27 → '12.27', never '12,.27'), then insert a
+  // comma every three digits from the right of the integer part only. `value` may be a float because
+  // the live arc-meter path (daylight hours) feeds 2-decimal values below the compact threshold.
+  const [int, frac] = String(value).split('.');
+  const digits = int ?? '0';
   const parts: string[] = [];
   for (let i = digits.length; i > 0; i -= 3) {
     parts.unshift(digits.slice(Math.max(0, i - 3), i));
   }
-  return parts.join(',');
+  const grouped = parts.join(',');
+  return frac !== undefined ? `${grouped}.${frac}` : grouped;
 };
 
 // One decimal place, trailing ".0" trimmed: 12.9 → "12.9", 3.0 → "3", 4.2 → "4.2".

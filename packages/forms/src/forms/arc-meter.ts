@@ -12,7 +12,7 @@ import { compact } from '../format/compact.js';
 import type { ArcNode, FormNode, TextNode } from '../tree/node.js';
 import type { FormBuilder } from './builder.js';
 import { applyDisplayState } from './display.js';
-import { INK, seqStep, seqTrackFor } from './tokens.js';
+import { INK, seqFillForArc, seqTrackFor } from './tokens.js';
 import type { ArcMeterInput } from './types.js';
 
 const BOX = { width: 160, height: 120 } as const;
@@ -28,8 +28,10 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
   const totalSweep = SWEEP.end - SWEEP.start;
   const fillEnd = SWEEP.start + fraction * totalSweep;
 
-  // Severity → a step along the SAME sequential ramp; the track is a LIGHTER step of that ramp.
-  const fillToken = seqStep(fraction);
+  // Severity → a step along the SAME sequential ramp; the track is a LIGHTER step of that ramp. The
+  // fill is floored at ramp index 1 (seqFillForArc) so the track (fill-2, floored at 0) is always a
+  // strictly-lighter step, even at low fractions where raw seqStep would collide with the track (WR-04).
+  const fillToken = seqFillForArc(fraction);
   const trackToken = seqTrackFor(fillToken);
 
   // Unfilled track (drawn first, full sweep) — a lighter sequential step, NEVER a gray/chrome token.

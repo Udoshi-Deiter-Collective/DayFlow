@@ -106,3 +106,17 @@ export const seqTrackFor = (fillToken: TokenColor): TokenColor => {
   const trackIndex = fillIndex < 0 ? 0 : Math.max(0, fillIndex - 2);
   return SEQ_BLUE[trackIndex] as TokenColor;
 };
+
+/**
+ * The arc-meter FILL step for a 0..1 fraction, floored at ramp index 1 (WR-04). `seqStep` returns
+ * index 0 or 1 at low fractions; `seqTrackFor` floors the track at `fillIndex - 2` → 0, so a fill of
+ * index 0 or 1 would collide with the track (track === fill). Flooring the arc-meter fill at index 1
+ * guarantees `seqTrackFor` always has a strictly-lighter step below it (track = max(0, fill-2) < fill
+ * for fill ≥ 1). Only the arc meter uses this; the heat grid and bullet bands keep raw `seqStep`.
+ */
+export const seqFillForArc = (fraction: number): TokenColor => {
+  const base = seqStep(fraction);
+  const idx = SEQ_BLUE.indexOf(base as (typeof SEQ_BLUE)[number]);
+  const floored = Math.max(1, idx < 0 ? 1 : idx);
+  return SEQ_BLUE[floored] as TokenColor;
+};

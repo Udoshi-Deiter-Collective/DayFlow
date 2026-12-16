@@ -55,6 +55,17 @@ describe('arcMeter', () => {
     expect(stepOf(trackToken)).toBeLessThan(stepOf(fill?.stroke ?? '--wh-seq-blue-700'));
   });
 
+  // WR-04: at low fractions seqStep returns ramp index 0 or 1, and seqTrackFor floors the track at
+  // index 0 → track === fill (the collision). The arc-meter fill is floored at index 1 so the track
+  // (fill-2, floored at 0) is always a strictly-lighter step, even at value 5/100 (fraction 0.05).
+  it('track and fill never collide at low fractions (value 5/100) — WR-04', () => {
+    const tree = arcMeter(input({ value: 5 }), 'standard', 'lumen-light', CURRENT);
+    const [track, fill] = nodesOfKind(tree.root, 'arc');
+    const stepOf = (t: string): number => Number(t.replace('--wh-seq-blue-', ''));
+    expect(track?.stroke).not.toBe(fill?.stroke);
+    expect(stepOf(track?.stroke ?? '')).toBeLessThan(stepOf(fill?.stroke ?? '--wh-seq-blue-700'));
+  });
+
   it('is a 180–270° arc (240° sweep)', () => {
     const tree = arcMeter(input(), 'standard', 'lumen-light', CURRENT);
     const [track] = nodesOfKind(tree.root, 'arc');
