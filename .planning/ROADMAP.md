@@ -83,11 +83,11 @@ Plans:
 **Plans**: 5 plans in 3 waves
 
 Plans:
-- [ ] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
-- [ ] 03-02-PLAN.md — The ten renderables: nine form builders + hero, mark-spec invariants (arc track not gray, forecast distinct, stale 60% opacity), lossless table twins (wave 2)
-- [ ] 03-03-PLAN.md — /gallery route: thin React->SVG renderer, full-enumeration specimen sheet, keyboard flip-to-twin toggle, app-level four-theme switcher, additive live-preview section (wave 2)
+- [x] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
+- [x] 03-02-PLAN.md — The ten renderables: nine form builders + hero, mark-spec invariants (arc track not gray, forecast distinct, stale 60% opacity), lossless table twins (wave 2)
+- [x] 03-03-PLAN.md — /gallery route: thin React->SVG renderer, full-enumeration specimen sheet, keyboard flip-to-twin toggle, app-level four-theme switcher, additive live-preview section (wave 2)
 - [ ] 03-04-PLAN.md — Structured visual-regression matrix + CVD capture filter + matrix-policy doc + axe gallery gate + keyboard flip reachability, container-generated baselines (wave 3)
-- [ ] 03-05-PLAN.md — Alpha orbit demo restyle to DESIGN.md (four-color flat palette, Barlow/Source Sans), raw-color-gate reconciliation; scoped to apps/web/public/alpha/**, no REQ-IDs (wave 1, has checkpoint)
+- [x] 03-05-PLAN.md — Alpha orbit demo restyle to DESIGN.md (four-color flat palette, Barlow/Source Sans), raw-color-gate reconciliation; scoped to apps/web/public/alpha/**, no REQ-IDs (wave 1, has checkpoint)
 
 **Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
 
