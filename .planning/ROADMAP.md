@@ -80,7 +80,7 @@ Plans:
   3. Shrinking any form below its legibility floor steps it down its declared degradation ladder, terminating at the 2×1 stat tile, instead of rendering illegibly
   4. Data older than 2× its expected cadence renders with an age chip and reduced opacity, and forecast marks are visually distinct from measurements at a glance
   5. Every form exposes a keyboard-reachable table-view twin, the user can switch between two light and two dark themes, and axe reports zero serious/critical issues across the form gallery
-**Plans**: 8 plans in 4 waves (5 original + 3 gap-closure for the SC-1 failure)
+**Plans**: 9 plans in 4 waves (5 original + 4 gap-closure; 03-09 closes the container-side half of the 3 round-2 SC-1/SC-5 gaps)
 
 Plans:
 - [x] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
@@ -91,6 +91,7 @@ Plans:
 - [x] 03-06-PLAN.md — GAP: text-anchor cluster (CR-01) + compact float corruption (WR-01) + arc-meter track/fill collision (WR-04) in packages/forms (wave 1, FORM-01)
 - [x] 03-07-PLAN.md — GAP: wire gallery/LivePreview to the lossless tableTwin via TWIN_PROJECTORS + delete lossy twin-fallback.ts (WR-03) + thread real forecast confidence (WR-02) (wave 1, FORM-06)
 - [x] 03-08-PLAN.md — GAP: regenerate the 229 visual baselines in the pinned container after 06+07, re-verify all SC-1 gates + human-verify corrected renders (wave 2, FORM-01/FORM-06, has checkpoint)
+- [ ] 03-09-PLAN.md — GAP (round 2): regenerate stale hero+arc-meter baselines in the pinned container, re-run full 343-baseline suite at HEAD (post-Emberline), reconcile matrix policy + ROADMAP SC-1 wording, human-verify + A11Y-01 screen-reader pass (wave 1, FORM-01/FORM-06, has checkpoint)
 
 **Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
 
@@ -206,7 +207,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
-| 3. The Nine Forms | 5/5 | Gaps found (4/5 SC) | - |
+| 3. The Nine Forms | 8/9 | Round-2 gap closure (03-09) | - |
 | 4. Salience Engine | 0/6 | Context ready | - |
 | 5. Board UI & Control Surface | 0/6 | Not started | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
