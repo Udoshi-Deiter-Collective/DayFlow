@@ -35,13 +35,14 @@ Scope decided 2026-12-14: foundations + the salience engine on web. Exits when 1
 
 - Foundation & build gates (FOUND-01..03) — Validated in Phase 1: boundaries (9 named dependency-cruiser rules + core purity), palette validator (11 rules × 4 surfaces, exemptions + ratchet), and the full 12-gate check suite wired as named, SHA-pinned, non-bypassable CI jobs with visual/a11y/perf as hard gates. Residual: branch protection awaits a GitHub remote (01-HUMAN-UAT.md); 6 advisory review warnings in 01-REVIEW.md (headline: culori in prod bundle).
 - Signals, store & keyless data (SIG-01..05, CONN-01..02) — Validated in Phase 2: append-only SQLite signal store (opfs-sahpool in browser, node:sqlite in tests) with idempotent ingest, byte-identical derived rebuild, forward-only migrations with backup/rollback, per-class retention + 35d→hourly rollup; five keyless connectors (Open-Meteo, RSS/Atom, ICS, nager.date holidays, solar/lunar) as pure normalizers with six-fixture matrices + self-certification; store-host transport (https-only, conditional requests, circuit breaker, 2 MB cap, no relay); signals inspector UI, human-UAT-approved. Post-review hardening: 12/12 Critical+Warning findings fixed (02-REVIEW-FIX.md); re-verification passed 5/5. Residual: 11 Info findings unfixed by design; SECURITY.md gate still pending (/gsd-secure-phase 2).
+- Salience engine (ENG-01..10, QUAL-03, TUNE-01..02) — Validated in Phase 4: pure deterministic seven-term scorer with exact decomposition, pin/mute/snooze override layer (anomaly never hidden), five-mechanism damping (hysteresis δ=0.06, 2-tick dwell, move budgets, focus lock with frozen `lastLayout`), one-hero constraint solver across five tiers × five breakpoints, `tick()` orchestrator with byte-identical replay + golden fixture, Day-0 cold start (never-empty board), 60-widget p95 benchmark + op-count CI gate, tuning substrate (bounded ±0.08 offsets, L1 sliders, immutable ledger + rollback, WH-TUNE-v1 codec, SQLite v3 migration), Loop-1 local calibrator + chronotype detector + IF/THEN recipe evaluator; 95% branch coverage gate live on five core directories. Re-verified 6/6 after gap closure (CR-01/CR-02/WR-01). Residual: 3 advisory review warnings in 04-REVIEW.md (headline: hero move-budget bypassable by pure reorder — cheap fix via `lastLayout.heroId`).
 
 ### Active
 
 High-level; the full normative register is PRD Appendix A, and `.planning/REQUIREMENTS.md` maps the M0+M1 subset to GSD REQ-IDs.
 
 - [x] Signals are append-only, immutable, sole source of truth; all derived tables rebuildable byte-identically (WH-001) — Validated in Phase 2
-- [ ] Deterministic salience engine — 7 scored terms, damping, solver; identical layout across platforms for identical input (WH-002..016)
+- [x] Deterministic salience engine — 7 scored terms, damping, solver; identical layout across platforms for identical input (WH-002..016) — Validated in Phase 4 (engine core; board UI consumption lands in Phase 5)
 - [ ] The nine-form grammar with comparator gate, degradation ladder, palette validator in CI (WH-020..032)
 - [ ] Why overlay: every placement explains itself from the real decomposition (WH-009, WH-042)
 - [ ] Alert tiers with budgets enforced in code; demotion logged, never silent (WH-100..105)
@@ -66,6 +67,7 @@ High-level; the full normative register is PRD Appendix A, and `.planning/REQUIR
 
 - Phase 1 complete (2026-12-15): pnpm/turbo monorepo, Lumen tokens + palette gate, boundary gate, sentinel app with visual/a11y/perf gates, 10-job CI. PRD + 16-doc suite + visual spec remain the normative source.
 - Phase 2 complete (2026-12-16): signal store + five keyless connectors + store-host transport + inspector, 336 tests, verification passed 5/5 after a 12-finding review-fix pass. Real provider data flows device-direct into the append-only store; Phase 3 (nine forms) renders from it.
+- Phase 4 complete (2026-12-16): the full salience engine in `packages/core` — scorer, overrides, damping, solver, `tick()` orchestrator, cold start, tuning substrate, calibrator, recipes — 742 monorepo tests green, byte-identical replay proven against a golden fixture, QUAL-03 95% branch gate enforcing in CI. Verification 6/6 after one gap-closure round (8 plans total). Phase 5 (Board UI) can now render `tick()` output directly.
 - Monorepo layout, stack choices, and 10 ADRs are already decided (PRD §13, `docs/adr/`). Planning should *consume* these, not re-derive them. Deviating from an ADR requires a new ADR.
 - House standards apply (user CLAUDE.md): TypeScript strict, no `any`, named exports, immutability, conventional commits.
 - Two instrumentation threads start at M1 regardless of phase order: the replay corpus (consented signal histories) and hero-precision telemetry. Both are calendar-gated, not effort-gated.
@@ -111,4 +113,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 after Phase 2 completion*
+*Last updated: 2026-12-16 after Phase 4 completion*
