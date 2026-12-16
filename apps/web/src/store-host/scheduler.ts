@@ -113,6 +113,7 @@ export type PollOutcome =
   | { readonly sourceId: string; readonly result: 'not-modified' }
   | { readonly sourceId: string; readonly result: 'skipped-backoff' }
   | { readonly sourceId: string; readonly result: 'skipped-paused' }
+  | { readonly sourceId: string; readonly result: 'skipped-removed' }
   | { readonly sourceId: string; readonly result: 'not-due' }
   | { readonly sourceId: string; readonly result: 'stalled'; readonly reason: string };
 
@@ -127,6 +128,8 @@ export const createScheduler = (deps: SchedulerDeps): Scheduler => {
 
   const pollOne = async (source: SourceRow, nowMs: number): Promise<PollOutcome> => {
     if (source.status === 'paused') return { sourceId: source.id, result: 'skipped-paused' };
+    // A tombstoned default (WR-06): the row survives as a re-seed marker but is never polled.
+    if (source.status === 'removed') return { sourceId: source.id, result: 'skipped-removed' };
     if (!breaker.shouldAttempt(source.id, nowMs)) {
       return { sourceId: source.id, result: 'skipped-backoff' };
     }

@@ -172,14 +172,28 @@ describe('ingest ingestPayload (connectors → store, SIG-02)', () => {
 });
 
 describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
-  it('seeds the curated set once; a second call adds nothing', async () => {
-    const added: { connector: string; endpoint: string; id: string }[] = [];
+  interface SeededRow {
+    connector: string;
+    endpoint: string;
+    id: string;
+    config?: Record<string, unknown>;
+    status: string;
+  }
+
+  /** A fake registry that persists config (incl. defaultKey) and status like the real one (WR-06). */
+  const makeSeedRegistry = (added: SeededRow[]): Registry => {
     let idCounter = 0;
-    const registry: Registry = {
+    return {
       async addSource(spec) {
         idCounter += 1;
         const id = `seed-${idCounter}`;
-        added.push({ connector: spec.connector, endpoint: spec.endpoint, id });
+        added.push({
+          connector: spec.connector,
+          endpoint: spec.endpoint,
+          id,
+          status: 'active',
+          ...(spec.config !== undefined ? { config: spec.config } : {}),
+        });
         return { ok: true, id };
       },
       async removeSource() {},
@@ -187,19 +201,49 @@ describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
       async resumeSource() {},
       async listSources() {
         return added.map((a) =>
-          makeSource({ id: a.id, connector: a.connector, endpoint: a.endpoint }),
+          makeSource({
+            id: a.id,
+            connector: a.connector,
+            endpoint: a.endpoint,
+            status: a.status,
+            ...(a.config !== undefined ? { config: a.config } : {}),
+          }),
         );
       },
       async setSourceStatus() {},
       async recordPoll() {},
     };
+  };
+
+  it('seeds the curated set once; a second call adds nothing', async () => {
+    const added: SeededRow[] = [];
+    const registry = makeSeedRegistry(added);
 
     const firstSeed = await seedDefaultSources(registry);
     expect(firstSeed.length).toBeGreaterThan(0);
     const countAfterFirst = added.length;
+    // Every seeded row persists its stable defaultKey — the idempotency anchor (WR-06).
+    expect(added.every((a) => typeof a.config?.['defaultKey'] === 'string')).toBe(true);
 
     const secondSeed = await seedDefaultSources(registry);
     expect(secondSeed).toEqual([]);
     expect(added.length).toBe(countAfterFirst);
+  });
+
+  it('a tombstoned (removed) default never resurrects, even with a changed endpoint (WR-06)', async () => {
+    const added: SeededRow[] = [];
+    const registry = makeSeedRegistry(added);
+    await seedDefaultSources(registry);
+    const weather = added.find((a) => a.connector === 'open-meteo');
+    expect(weather).toBeDefined();
+    if (weather === undefined) return;
+    // The user removed the default; the registry tombstones it. The endpoint is ALSO changed to
+    // prove dedup is by defaultKey, not by the connector+endpoint signature.
+    weather.status = 'removed';
+    weather.endpoint = 'https://api.open-meteo.com/v1/forecast?latitude=48.85&longitude=2.35';
+
+    const reSeed = await seedDefaultSources(registry);
+    expect(reSeed).toEqual([]);
+    expect(added.filter((a) => a.connector === 'open-meteo')).toHaveLength(1);
   });
 });

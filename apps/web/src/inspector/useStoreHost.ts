@@ -115,7 +115,8 @@ export const useStoreHost = (): StoreHostHook => {
         host.registry.listSources(),
       ]);
       setStreams(summariseStreams(history.signals));
-      setSources(sourceRows);
+      // Tombstoned defaults (status 'removed', WR-06) persist only as re-seed markers — never shown.
+      setSources(sourceRows.filter((s) => s.status !== 'removed'));
       setNowMs(browserClock.now());
       setError(null);
     } catch (err) {

@@ -189,6 +189,27 @@ describe('scheduler createScheduler (cadence + breaker + refresh-on-open, D-10)'
     expect(outcomes[0]?.result).toBe('stalled');
   });
 
+  it('a tombstoned (removed) default is never polled (WR-06)', async () => {
+    const source = makeSource({ status: 'removed' });
+    const registry = makeRegistry([source]);
+    const transport = vi.fn(async () => okResult('x'));
+    const ingest = vi.fn<IngestFn>(async () => ({ inserted: 0 }));
+    const breaker = createCircuitBreaker({ rng: seededRng(1) });
+    const scheduler = createScheduler({
+      breaker,
+      transport,
+      clock: fixedClock(1_000_000),
+      registry,
+      ingest,
+    });
+
+    const outcomes = await scheduler.pollAllDue();
+
+    expect(transport).not.toHaveBeenCalled();
+    expect(ingest).not.toHaveBeenCalled();
+    expect(outcomes).toEqual([{ sourceId: 'src-1', result: 'skipped-removed' }]);
+  });
+
   it('refreshOnOpen polls all due sources once', async () => {
     const sources = [
       makeSource({ id: 'a', endpoint: 'https://a.example/feed' }),

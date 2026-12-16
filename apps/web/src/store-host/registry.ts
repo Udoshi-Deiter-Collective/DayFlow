@@ -154,7 +154,16 @@ export const createRegistry = (deps: RegistryDeps): Registry => {
     },
 
     async removeSource(id: string): Promise<void> {
-      // ON DELETE CASCADE removes the source's signals (schema FK).
+      // A curated default (its config carries a stable defaultKey) is TOMBSTONED, not deleted
+      // (WR-06): the row flips to status 'removed' so seedDefaultSources sees the key on the next
+      // app open and never resurrects the source. The scheduler skips 'removed' rows and the UI
+      // hides them; already-ingested signals age out through normal retention. User-added sources
+      // hard-delete — ON DELETE CASCADE removes their signals (schema FK).
+      const config = await readConfig(id);
+      if (typeof config['defaultKey'] === 'string') {
+        await db.sourceExec('UPDATE source SET status = ? WHERE id = ?', ['removed', id]);
+        return;
+      }
       await db.sourceExec('DELETE FROM source WHERE id = ?', [id]);
     },
 

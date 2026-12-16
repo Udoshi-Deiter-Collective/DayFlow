@@ -40,8 +40,9 @@ const holidaysUrl = (year: number, country: string): string =>
   `${HOLIDAYS_MANIFEST.defaultEndpoints[0]}/${year}/${country}`;
 
 /**
- * The curated day-0 set as add specs. Each carries a stable `key` so {@link seedDefaultSources} is
- * idempotent — re-seeding finds the existing key and inserts nothing.
+ * The curated day-0 set as add specs. Each carries a stable `key`, persisted as `defaultKey` in the
+ * source's config_json, so {@link seedDefaultSources} is idempotent — re-seeding finds the existing
+ * key (including on a tombstoned, user-removed row) and inserts nothing (WR-06).
  */
 export const DEFAULT_SOURCES: readonly (AddSourceSpec & { readonly key: string })[] = [
   {
@@ -84,28 +85,38 @@ export const DEFAULT_SOURCES: readonly (AddSourceSpec & { readonly key: string }
 ];
 
 /**
- * Seed the curated defaults into a profile, idempotently (D-06). A source is seeded only if no
- * existing source carries its stable `key` in config_json — so re-running on an already-seeded
- * profile adds nothing. Returns the ids actually inserted this call (empty on a re-seed).
+ * Seed the curated defaults into a profile, idempotently (D-06). Dedup is by the stable
+ * `defaultKey` each seeded source persists in config_json (WR-06) — NOT by connector+endpoint — so
+ * a default the user removed (tombstoned by the registry as `status: 'removed'`) or replaced never
+ * resurrects on the next app open. Rows without a `defaultKey` (user-added sources, or rows seeded
+ * before the key was always persisted) fall back to the connector+endpoint signature so legacy
+ * profiles do not accumulate duplicates. Returns the ids actually inserted this call (empty on a
+ * re-seed).
  */
 export const seedDefaultSources = async (registry: Registry): Promise<string[]> => {
   const existing = await registry.listSources();
-  const seen = new Set(existing.map((s) => s.connector + ':' + s.endpoint));
+  const seen = new Set<string>();
+  for (const s of existing) {
+    const key = s.config?.['defaultKey'];
+    if (typeof key === 'string') seen.add(key);
+    // Legacy/user rows carry no defaultKey; their signature still blocks an exact duplicate.
+    seen.add(s.connector + ':' + s.endpoint);
+  }
   const inserted: string[] = [];
   for (const spec of DEFAULT_SOURCES) {
-    const signature = spec.connector + ':' + spec.endpoint;
-    if (seen.has(signature)) continue;
+    if (seen.has(spec.key) || seen.has(spec.connector + ':' + spec.endpoint)) continue;
     const result = await registry.addSource({
       connector: spec.connector,
       endpoint: spec.endpoint,
       cadenceSeconds: spec.cadenceSeconds,
       conditionalRequests: spec.conditionalRequests,
       userSupplied: spec.userSupplied,
-      ...(spec.config !== undefined ? { config: { ...spec.config, defaultKey: spec.key } } : {}),
+      // ALWAYS persist the stable key — it is the idempotency/tombstone anchor (WR-06).
+      config: { ...(spec.config ?? {}), defaultKey: spec.key },
     });
     if (result.ok) {
       inserted.push(result.id);
-      seen.add(signature);
+      seen.add(spec.key);
     }
   }
   return inserted;
