@@ -8,12 +8,13 @@
  * so `conditionalRequests` is `true`.
  */
 
+import { STREAM_KEYS } from '@widgethub/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const ICS_MANIFEST: ConnectorManifest = {
   connector: 'ics',
   connectorVersion: '1',
-  streams: ['calendar.events'],
+  streams: [STREAM_KEYS.calendarEvents],
   cadenceSeconds: 3600,
   rateBudget: { perDay: 24 },
   conditionalRequests: true,

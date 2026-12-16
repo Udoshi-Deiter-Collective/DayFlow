@@ -8,7 +8,11 @@ export { computeBaselines, mad, median, quantile, robustZ } from './baseline/ind
 // metrics/ — signal → metric_sample derivation (windowing on observedAt, SIG-03) and the broad
 // default metric set spanning all five connector-emittable SignalValue kinds (D-02).
 export type { MetricDef, MetricSample } from './metrics/index.js';
-export { DEFAULT_METRIC_DEFS, deriveMetricSamples } from './metrics/index.js';
+export {
+  DEFAULT_METRIC_DEFS,
+  deriveMetricSamples,
+  HIGH_CADENCE_STREAM_KEYS,
+} from './metrics/index.js';
 // signals/ — the Signal envelope contract (PRD §6.3), hand-rolled validation guards, and the
 // deterministic canonical-JSON + content-hash used for idempotency and byte-identical rebuild.
 export type {
@@ -16,6 +20,7 @@ export type {
   Signal,
   SignalValue,
   SignalValueKind,
+  StreamKey,
   Unit,
 } from './signals/index.js';
 export {
@@ -24,6 +29,7 @@ export {
   isSignal,
   isSignalValue,
   SIGNAL_VALUE_KINDS,
+  STREAM_KEYS,
 } from './signals/index.js';
 // time/clock — the injected Clock/Rng ports (existing).
 export type { Clock, Rng } from './time/clock.js';

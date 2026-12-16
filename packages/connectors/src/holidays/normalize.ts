@@ -14,6 +14,7 @@
  */
 
 import type { Signal } from '@widgethub/core';
+import { STREAM_KEYS } from '@widgethub/core';
 import { buildSignal, parseIsoMs } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
 import { HOLIDAYS_MANIFEST } from './manifest.js';
@@ -58,12 +59,12 @@ export const normalizeHolidays: Normalizer = (payload: unknown, ctx: NormalizeCt
     out.push(
       buildSignal(
         {
-          streamKey: 'calendar.holiday',
+          streamKey: STREAM_KEYS.calendarHoliday,
           observedAtMs,
           value: { kind: 'bool', v: true },
           unit: null,
           dimensions: { country: countryCode, name, localName },
-          upstreamId: ctx.contentHash(['calendar.holiday', countryCode, dateStr, name]),
+          upstreamId: ctx.contentHash([STREAM_KEYS.calendarHoliday, countryCode, dateStr, name]),
           confidence: 1,
           ttlSeconds: HOLIDAYS_MANIFEST.ttlSeconds,
           connector: CONNECTOR,

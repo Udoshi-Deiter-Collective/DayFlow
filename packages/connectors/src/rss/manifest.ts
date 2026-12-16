@@ -7,12 +7,13 @@
  * GET mandatory"). Idempotency uses the item guid/id when present, content-hash fallback otherwise.
  */
 
+import { STREAM_KEYS } from '@widgethub/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const RSS_MANIFEST: ConnectorManifest = {
   connector: 'rss',
   connectorVersion: '1',
-  streams: ['feed.items'],
+  streams: [STREAM_KEYS.feedItems],
   cadenceSeconds: 3600,
   // Polite polling; the real ceiling is per-publisher, so declare a conservative hourly budget.
   rateBudget: { perDay: 24 },

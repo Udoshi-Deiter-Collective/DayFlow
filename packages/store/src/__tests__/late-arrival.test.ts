@@ -14,7 +14,7 @@ const BASE = Date.UTC(2026, 11, 15, 10, 0, 0);
 const baseStreamSignals = (n: number) =>
   Array.from({ length: n }, (_, i) =>
     makeSignal({
-      streamKey: 'weather.temp',
+      streamKey: 'weather.temperature',
       value: { kind: 'scalar', n: 20 + (i % 3) },
       observedAt: isoAt(BASE + i * DAY),
       ingestedAt: isoAt(BASE + i * DAY),
@@ -29,7 +29,7 @@ const LATE_OBSERVED = BASE + 2 * DAY; // an existing in-window true event time
 const LATE_INGESTED_NOW = BASE + 10 * DAY; // learned 8 days later
 const lateSignal = () =>
   makeSignal({
-    streamKey: 'weather.temp',
+    streamKey: 'weather.temperature',
     value: { kind: 'scalar', n: 21 },
     observedAt: isoAt(LATE_OBSERVED),
     ingestedAt: isoAt(LATE_INGESTED_NOW),
@@ -84,7 +84,7 @@ describe('late arrival (SIG-03)', () => {
     // A real measurement now and a forecast for 3 days ahead on the same stream.
     const db = openStore();
     const measurement = makeSignal({
-      streamKey: 'weather.temp',
+      streamKey: 'weather.temperature',
       value: { kind: 'scalar', n: 20 },
       observedAt: isoAt(BASE),
       ingestedAt: isoAt(BASE),
@@ -92,7 +92,7 @@ describe('late arrival (SIG-03)', () => {
       upstreamId: 'meas-0',
     });
     const forecast = makeSignal({
-      streamKey: 'weather.temp',
+      streamKey: 'weather.temperature',
       value: { kind: 'scalar', n: 99 }, // a wild value that would scream "anomaly" if mis-segmented
       observedAt: isoAt(BASE + 3 * DAY + 3 * HOUR), // a DIFFERENT hour-of-day segment
       ingestedAt: isoAt(BASE),

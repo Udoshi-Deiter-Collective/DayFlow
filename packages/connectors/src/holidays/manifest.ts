@@ -7,12 +7,13 @@
  * `If-Modified-Since` → 304, so `conditionalRequests` is `true`.
  */
 
+import { STREAM_KEYS } from '@widgethub/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const HOLIDAYS_MANIFEST: ConnectorManifest = {
   connector: 'holidays',
   connectorVersion: '1',
-  streams: ['calendar.holiday'],
+  streams: [STREAM_KEYS.calendarHoliday],
   // Holidays change once a year; a daily poll is already generous.
   cadenceSeconds: 86_400,
   rateBudget: { perDay: 2 },

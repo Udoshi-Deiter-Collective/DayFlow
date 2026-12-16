@@ -19,7 +19,8 @@ describe('classFor + RETENTION_DAYS', () => {
       'text',
     );
     expect(classFor(makeSignal({ value: { kind: 'ref', uri: 'u', title: 't' } }))).toBe('text');
-    expect(classFor(makeSignal({ streamKey: 'weather.temp' }))).toBe('high-cadence');
+    // The high-cadence set is single-sourced from core's metric defs — the REAL connector key.
+    expect(classFor(makeSignal({ streamKey: 'weather.temperature' }))).toBe('high-cadence');
     expect(
       classFor(makeSignal({ streamKey: 'calendar.events', value: { kind: 'bool', v: true } })),
     ).toBe('low-cadence');
@@ -109,7 +110,7 @@ describe('high-cadence rollup (SIG-05)', () => {
       // bucket A (hour h0): values 18,20,22 -> median 20
       ...[18, 20, 22].map((v, i) =>
         makeSignal({
-          streamKey: 'weather.temp',
+          streamKey: 'weather.temperature',
           value: { kind: 'scalar', n: v },
           observedAt: isoAt(cutoffBase + i * 5 * 60_000), // same hour, 5-min apart
           upstreamId: `a-${i}`,
@@ -118,7 +119,7 @@ describe('high-cadence rollup (SIG-05)', () => {
       // bucket B (hour h1): values 10,12,14 -> median 12
       ...[10, 12, 14].map((v, i) =>
         makeSignal({
-          streamKey: 'weather.temp',
+          streamKey: 'weather.temperature',
           value: { kind: 'scalar', n: v },
           observedAt: isoAt(cutoffBase + HOUR + i * 5 * 60_000),
           upstreamId: `b-${i}`,
@@ -126,26 +127,26 @@ describe('high-cadence rollup (SIG-05)', () => {
       ),
     ];
     insertSignals(db, signals);
-    expect(rowCount(db, `WHERE stream_key = 'weather.temp'`)).toBe(6);
+    expect(rowCount(db, `WHERE stream_key = 'weather.temperature'`)).toBe(6);
 
     // Baseline of the raw high-cadence data (hour segment), BEFORE rollup.
     const tempDef: MetricDef = {
       metric: 'weather.temp',
-      streamKey: 'weather.temp',
+      streamKey: 'weather.temperature',
       valueKind: 'scalar',
       extract: (val) => (val.kind === 'scalar' ? val.n : null),
       segment: 'hour',
       dataClass: 'high-cadence',
     };
-    const rawSignals = signalsByObservedWindow(db, 'weather.temp', 0, NOW);
+    const rawSignals = signalsByObservedWindow(db, 'weather.temperature', 0, NOW);
     const rawBaselines = computeBaselines(deriveMetricSamples(rawSignals, [tempDef]), [tempDef]);
 
     const { rolledUp } = rollupHighCadence(db, NOW);
     expect(rolledUp).toBe(6);
     // Six raw rows -> two hourly aggregates.
-    expect(rowCount(db, `WHERE stream_key = 'weather.temp'`)).toBe(2);
+    expect(rowCount(db, `WHERE stream_key = 'weather.temperature'`)).toBe(2);
 
-    const rolledSignals = signalsByObservedWindow(db, 'weather.temp', 0, NOW);
+    const rolledSignals = signalsByObservedWindow(db, 'weather.temperature', 0, NOW);
     const rolledBaselines = computeBaselines(deriveMetricSamples(rolledSignals, [tempDef]), [
       tempDef,
     ]);
@@ -161,13 +162,13 @@ describe('high-cadence rollup (SIG-05)', () => {
     const db = openStore();
     insertSignals(db, [
       makeSignal({
-        streamKey: 'weather.temp',
+        streamKey: 'weather.temperature',
         value: { kind: 'scalar', n: 20 },
         observedAt: isoAt(NOW - 10 * DAY),
         upstreamId: 'recent-0',
       }),
       makeSignal({
-        streamKey: 'weather.temp',
+        streamKey: 'weather.temperature',
         value: { kind: 'scalar', n: 21 },
         observedAt: isoAt(NOW - 10 * DAY + 60_000),
         upstreamId: 'recent-1',
@@ -175,7 +176,7 @@ describe('high-cadence rollup (SIG-05)', () => {
     ]);
     const { rolledUp } = rollupHighCadence(db, NOW);
     expect(rolledUp).toBe(0);
-    expect(rowCount(db, `WHERE stream_key = 'weather.temp'`)).toBe(2);
+    expect(rowCount(db, `WHERE stream_key = 'weather.temperature'`)).toBe(2);
     db.close();
   });
 

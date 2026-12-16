@@ -14,6 +14,7 @@
  */
 
 import type { DataClass, Signal } from '@widgethub/core';
+import { HIGH_CADENCE_STREAM_KEYS } from '@widgethub/core';
 import type { Db } from '../db.js';
 
 const DAY_MS = 86_400_000;
@@ -27,8 +28,12 @@ export const RETENTION_DAYS: Record<DataClass, number | null> = {
   derived: null,
 };
 
-/** Stream keys the project treats as high-cadence (sensor-like, dense sampling). */
-const HIGH_CADENCE_STREAMS = new Set<string>(['weather.temp']);
+/**
+ * Stream keys the project treats as high-cadence (sensor-like, dense sampling). Single-sourced from
+ * core's metric declarations (WR-01) so this set can never drift from the keys the connectors
+ * actually emit — currently `weather.temperature` from the Open-Meteo connector.
+ */
+const HIGH_CADENCE_STREAMS = new Set<string>(HIGH_CADENCE_STREAM_KEYS);
 
 /**
  * Map a signal to its retention `DataClass`. Text/ref value kinds and text-ish streams are the

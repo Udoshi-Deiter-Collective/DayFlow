@@ -22,6 +22,7 @@
  */
 
 import type { Signal } from '@widgethub/core';
+import { STREAM_KEYS } from '@widgethub/core';
 import ICAL from 'ical.js';
 import { buildSignal } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
@@ -139,7 +140,7 @@ const buildEventSignal = (
   const upstreamId = recurrenceId ? `${uid}#${recurrenceId}` : uid;
   return buildSignal(
     {
-      streamKey: 'calendar.events',
+      streamKey: STREAM_KEYS.calendarEvents,
       observedAtMs: startMs,
       value: {
         kind: 'interval',

@@ -7,12 +7,18 @@
  * BUDGET-driven, not 304-driven (pitfall 5). Idempotency comes from the content-hash upstream id.
  */
 
+import { STREAM_KEYS } from '@widgethub/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const OPEN_METEO_MANIFEST: ConnectorManifest = {
   connector: 'open-meteo',
   connectorVersion: '1',
-  streams: ['weather.temperature', 'weather.code', 'air.pm2_5', 'air.pm10'],
+  streams: [
+    STREAM_KEYS.weatherTemperature,
+    STREAM_KEYS.weatherCode,
+    STREAM_KEYS.airPm25,
+    STREAM_KEYS.airPm10,
+  ],
   // Budget-driven: poll every 30 min. Well inside the 10k/day ceiling for a handful of locations.
   cadenceSeconds: 1800,
   rateBudget: { perDay: 10_000 },

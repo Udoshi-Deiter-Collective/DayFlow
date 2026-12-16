@@ -16,6 +16,7 @@
  */
 
 import type { Signal } from '@widgethub/core';
+import { STREAM_KEYS } from '@widgethub/core';
 import { buildSignal, isFiniteNumber } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
 import { OPEN_METEO_MANIFEST } from './manifest.js';
@@ -135,12 +136,16 @@ const pushCurrent = (
     out.push(
       buildSignal(
         {
-          streamKey: 'weather.temperature',
+          streamKey: STREAM_KEYS.weatherTemperature,
           observedAtMs,
           value: { kind: 'scalar', n: current['temperature_2m'] },
           unit: 'celsius',
           dimensions: { ...geoDims, kind: 'current' },
-          upstreamId: ctx.contentHash(['weather.temperature', 'current', String(observedAtMs)]),
+          upstreamId: ctx.contentHash([
+            STREAM_KEYS.weatherTemperature,
+            'current',
+            String(observedAtMs),
+          ]),
           confidence: 1,
           ttlSeconds: OPEN_METEO_MANIFEST.ttlSeconds,
           connector: CONNECTOR,
@@ -156,12 +161,12 @@ const pushCurrent = (
     out.push(
       buildSignal(
         {
-          streamKey: 'weather.code',
+          streamKey: STREAM_KEYS.weatherCode,
           observedAtMs,
           value: { kind: 'enum', v: label, domain: [...WEATHER_CODE_DOMAIN] },
           unit: null,
           dimensions: { ...geoDims, kind: 'current' },
-          upstreamId: ctx.contentHash(['weather.code', 'current', String(observedAtMs)]),
+          upstreamId: ctx.contentHash([STREAM_KEYS.weatherCode, 'current', String(observedAtMs)]),
           confidence: 1,
           ttlSeconds: OPEN_METEO_MANIFEST.ttlSeconds,
           connector: CONNECTOR,
@@ -173,8 +178,8 @@ const pushCurrent = (
   }
 
   for (const [field, stream, unit] of [
-    ['pm2_5', 'air.pm2_5', 'µg/m³'],
-    ['pm10', 'air.pm10', 'µg/m³'],
+    ['pm2_5', STREAM_KEYS.airPm25, 'µg/m³'],
+    ['pm10', STREAM_KEYS.airPm10, 'µg/m³'],
   ] as const) {
     if (isFiniteNumber(current[field])) {
       out.push(
@@ -230,12 +235,16 @@ const pushHourly = (
     out.push(
       buildSignal(
         {
-          streamKey: 'weather.temperature',
+          streamKey: STREAM_KEYS.weatherTemperature,
           observedAtMs,
           value: { kind: 'scalar', n: temp },
           unit: 'celsius',
           dimensions: { ...geoDims, kind: isForecast ? 'forecast' : 'observation' },
-          upstreamId: ctx.contentHash(['weather.temperature', 'hourly', String(observedAtMs)]),
+          upstreamId: ctx.contentHash([
+            STREAM_KEYS.weatherTemperature,
+            'hourly',
+            String(observedAtMs),
+          ]),
           confidence: isForecast ? FORECAST_CONFIDENCE : 1,
           ttlSeconds: OPEN_METEO_MANIFEST.ttlSeconds,
           connector: CONNECTOR,

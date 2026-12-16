@@ -12,7 +12,7 @@ const BASE = Date.UTC(2026, 11, 15, 10, 0, 0);
 const seedTempStream = (db: ReturnType<typeof openStore>): void => {
   const signals = Array.from({ length: 10 }, (_, i) =>
     makeSignal({
-      streamKey: 'weather.temp',
+      streamKey: 'weather.temperature',
       value: { kind: 'scalar', n: 18 + (i % 4) },
       observedAt: isoAt(BASE + i * DAY),
       upstreamId: `temp-${i}`,
@@ -72,7 +72,7 @@ describe('rebuild equivalence (SIG-01)', () => {
     const dbB = openStore();
     const signals = Array.from({ length: 8 }, (_, i) =>
       makeSignal({
-        streamKey: 'weather.temp',
+        streamKey: 'weather.temperature',
         value: { kind: 'scalar', n: 15 + i },
         observedAt: isoAt(BASE + i * DAY),
         upstreamId: `o-${i}`,

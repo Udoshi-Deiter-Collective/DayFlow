@@ -12,7 +12,7 @@ const seed = (db: ReturnType<typeof openStore>): void => {
     db,
     Array.from({ length: 8 }, (_, i) =>
       makeSignal({
-        streamKey: 'weather.temp',
+        streamKey: 'weather.temperature',
         value: { kind: 'scalar', n: 17 + (i % 5) },
         observedAt: isoAt(BASE + i * DAY),
         upstreamId: `c-${i}`,

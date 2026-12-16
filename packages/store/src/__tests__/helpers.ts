@@ -70,7 +70,7 @@ export const makeSignal = (overrides: SignalOverrides = {}): Signal => {
   return {
     id: ulid(),
     sourceId: overrides.sourceId ?? FIXTURE_SOURCE_ID,
-    streamKey: overrides.streamKey ?? 'weather.temp',
+    streamKey: overrides.streamKey ?? 'weather.temperature',
     observedAt: overrides.observedAt ?? isoAt(base),
     ingestedAt: overrides.ingestedAt ?? isoAt(base),
     value: overrides.value ?? { kind: 'scalar', n: 20 },

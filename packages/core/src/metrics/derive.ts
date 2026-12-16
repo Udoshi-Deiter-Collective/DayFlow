@@ -9,6 +9,7 @@
  */
 
 import type { DataClass, Signal, SignalValue } from '../signals/envelope.js';
+import { STREAM_KEYS } from '../signals/stream-keys.js';
 import type { SegmentStrategy } from '../time/cycle-segments.js';
 
 /** Declares how one metric is derived from a stream of signals. */
@@ -99,7 +100,7 @@ export const DEFAULT_METRIC_DEFS: readonly MetricDef[] = [
   {
     // scalar: current temperature, compared against the same hour-of-day.
     metric: 'weather.temp',
-    streamKey: 'weather.temp',
+    streamKey: STREAM_KEYS.weatherTemperature,
     valueKind: 'scalar',
     extract: (v) => (v.kind === 'scalar' ? v.n : null),
     segment: 'hour',
@@ -108,7 +109,7 @@ export const DEFAULT_METRIC_DEFS: readonly MetricDef[] = [
   {
     // enum: weather condition code, index within its own domain, compared by hour-of-day.
     metric: 'weather.code',
-    streamKey: 'weather.code',
+    streamKey: STREAM_KEYS.weatherCode,
     valueKind: 'enum',
     extract: (v) => (v.kind === 'enum' ? v.domain.indexOf(v.v) : null),
     segment: 'hour',
@@ -117,7 +118,7 @@ export const DEFAULT_METRIC_DEFS: readonly MetricDef[] = [
   {
     // duration: daylight length (ms) from the solar connector, compared by day-of-week.
     metric: 'solar.daylight',
-    streamKey: 'solar.daylight',
+    streamKey: STREAM_KEYS.skyDaylightSeconds,
     valueKind: 'duration',
     extract: (v) => (v.kind === 'duration' ? v.ms : null),
     segment: 'dow',
@@ -126,7 +127,7 @@ export const DEFAULT_METRIC_DEFS: readonly MetricDef[] = [
   {
     // enum: lunar phase name, index within its domain, compared by day-of-week.
     metric: 'lunar.phase',
-    streamKey: 'lunar.phase',
+    streamKey: STREAM_KEYS.skyMoonPhase,
     valueKind: 'enum',
     extract: (v) => (v.kind === 'enum' ? v.domain.indexOf(v.v) : null),
     segment: 'dow',
@@ -135,7 +136,7 @@ export const DEFAULT_METRIC_DEFS: readonly MetricDef[] = [
   {
     // text: feed item title length — the text kind represented as a numeric metric, by day-of-week.
     metric: 'feed.title-length',
-    streamKey: 'feed.items',
+    streamKey: STREAM_KEYS.feedItems,
     valueKind: 'text',
     extract: (v) => (v.kind === 'text' ? v.v.length : null),
     segment: 'dow',
@@ -144,10 +145,20 @@ export const DEFAULT_METRIC_DEFS: readonly MetricDef[] = [
   {
     // bool: holiday-today as 1/0, compared by day-of-week.
     metric: 'holiday.today',
-    streamKey: 'holiday.today',
+    streamKey: STREAM_KEYS.calendarHoliday,
     valueKind: 'bool',
     extract: (v) => (v.kind === 'bool' ? (v.v ? 1 : 0) : null),
     segment: 'dow',
     dataClass: 'low-cadence',
   },
 ];
+
+/**
+ * Stream keys whose signals are stored as `high-cadence` (35-day raw window + hourly rollup,
+ * SIG-05). Derived from `DEFAULT_METRIC_DEFS` so the retention classing can never drift from the
+ * metric declarations again (WR-01): a def marked `high-cadence` IS the declaration that its stream
+ * gets the rollup treatment. The store's `classFor` consumes this.
+ */
+export const HIGH_CADENCE_STREAM_KEYS: readonly string[] = DEFAULT_METRIC_DEFS.filter(
+  (d) => d.dataClass === 'high-cadence',
+).map((d) => d.streamKey);

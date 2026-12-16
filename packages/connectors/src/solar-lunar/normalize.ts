@@ -15,7 +15,7 @@
  */
 
 import type { Signal } from '@widgethub/core';
-import { moonPhase, sunTimes } from '@widgethub/core';
+import { moonPhase, STREAM_KEYS, sunTimes } from '@widgethub/core';
 import { buildSignal, isFiniteNumber } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
 import { SOLAR_LUNAR_MANIFEST } from './manifest.js';
@@ -69,7 +69,7 @@ export const normalizeSolarLunar: Normalizer = (payload: unknown, ctx: Normalize
   return [
     buildSignal(
       {
-        streamKey: 'sky.daylight',
+        streamKey: STREAM_KEYS.skyDaylight,
         observedAtMs: dateMs,
         value: {
           kind: 'interval',
@@ -78,7 +78,7 @@ export const normalizeSolarLunar: Normalizer = (payload: unknown, ctx: Normalize
         },
         unit: null,
         dimensions: dims,
-        upstreamId: ctx.contentHash(['sky.daylight', String(dateMs), latStr, lonStr]),
+        upstreamId: ctx.contentHash([STREAM_KEYS.skyDaylight, String(dateMs), latStr, lonStr]),
         confidence: 1,
         ttlSeconds: SOLAR_LUNAR_MANIFEST.ttlSeconds,
         connector: CONNECTOR,
@@ -88,12 +88,17 @@ export const normalizeSolarLunar: Normalizer = (payload: unknown, ctx: Normalize
     ),
     buildSignal(
       {
-        streamKey: 'sky.daylightSeconds',
+        streamKey: STREAM_KEYS.skyDaylightSeconds,
         observedAtMs: dateMs,
         value: { kind: 'duration', ms: daylightMs },
         unit: 'ms',
         dimensions: dims,
-        upstreamId: ctx.contentHash(['sky.daylightSeconds', String(dateMs), latStr, lonStr]),
+        upstreamId: ctx.contentHash([
+          STREAM_KEYS.skyDaylightSeconds,
+          String(dateMs),
+          latStr,
+          lonStr,
+        ]),
         confidence: 1,
         ttlSeconds: SOLAR_LUNAR_MANIFEST.ttlSeconds,
         connector: CONNECTOR,
@@ -103,12 +108,12 @@ export const normalizeSolarLunar: Normalizer = (payload: unknown, ctx: Normalize
     ),
     buildSignal(
       {
-        streamKey: 'sky.moonPhase',
+        streamKey: STREAM_KEYS.skyMoonPhase,
         observedAtMs: dateMs,
         value: { kind: 'enum', v: moonPhaseLabel(phaseFraction), domain: [...MOON_PHASE_DOMAIN] },
         unit: null,
         dimensions: { ...dims, fraction: phaseFraction.toFixed(4) },
-        upstreamId: ctx.contentHash(['sky.moonPhase', String(dateMs)]),
+        upstreamId: ctx.contentHash([STREAM_KEYS.skyMoonPhase, String(dateMs)]),
         confidence: 1,
         ttlSeconds: SOLAR_LUNAR_MANIFEST.ttlSeconds,
         connector: CONNECTOR,

@@ -14,6 +14,7 @@
  */
 
 import type { Signal } from '@widgethub/core';
+import { STREAM_KEYS } from '@widgethub/core';
 import { XMLParser } from 'fast-xml-parser';
 import { buildSignal, parseIsoMs } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
@@ -110,7 +111,7 @@ export const normalizeRss: Normalizer = (payload: unknown, ctx: NormalizeCtx): S
     out.push(
       buildSignal(
         {
-          streamKey: 'feed.items',
+          streamKey: STREAM_KEYS.feedItems,
           observedAtMs,
           value: { kind: 'text', v: title, truncated },
           unit: null,

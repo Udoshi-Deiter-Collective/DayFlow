@@ -7,12 +7,13 @@
  * "No network — computed locally").
  */
 
+import { STREAM_KEYS } from '@widgethub/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const SOLAR_LUNAR_MANIFEST: ConnectorManifest = {
   connector: 'solar-lunar',
   connectorVersion: '1',
-  streams: ['sky.daylight', 'sky.daylightSeconds', 'sky.moonPhase'],
+  streams: [STREAM_KEYS.skyDaylight, STREAM_KEYS.skyDaylightSeconds, STREAM_KEYS.skyMoonPhase],
   // One computation per day is ample; the host schedules it, there is nothing to poll.
   cadenceSeconds: 86_400,
   rateBudget: {},
