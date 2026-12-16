@@ -75,6 +75,18 @@ describe('arcMeter', () => {
     expect(sweep).toBeLessThanOrEqual(270);
   });
 
+  // WR-03 (CR-01 family): the value and label sit AT the box center (x = cx in a 160-wide viewBox),
+  // so both must be middle-anchored — SVG's 'start' default draws them rightward from the center,
+  // off-center and overrunning the right viewBox edge for moderate-length labels.
+  it('middle-anchors the center-positioned value and label text (WR-03)', () => {
+    const tree = arcMeter(input({ label: 'Battery health' }), 'standard', 'lumen-light', CURRENT);
+    const texts = nodesOfKind(tree.root, 'text');
+    const value = texts.find((t) => t.variant === 'value');
+    const label = texts.find((t) => t.variant === 'label');
+    expect(value?.anchor).toBe('middle');
+    expect(label?.anchor).toBe('middle');
+  });
+
   it('reads no ambient clock (deterministic across calls)', () => {
     const a = arcMeter(input(), 'standard', 'lumen-light', CURRENT);
     const b = arcMeter(input(), 'standard', 'lumen-light', CURRENT);

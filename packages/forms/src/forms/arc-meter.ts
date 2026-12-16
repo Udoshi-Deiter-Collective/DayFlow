@@ -58,6 +58,8 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
     ...(display.forecast ? { opacity: 0.85 } : {}),
   };
 
+  // Value + label sit AT the box center, so both must be middle-anchored — SVG's 'start' default
+  // would draw them rightward from cx, off-center and reaching the viewBox edge (WR-03, CR-01 family).
   const value: TextNode = {
     kind: 'text',
     content: compact(input.value),
@@ -65,6 +67,7 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
     y: CENTER.cy,
     variant: 'value',
     fill: INK.primary,
+    anchor: 'middle',
   };
   const label: TextNode = {
     kind: 'text',
@@ -73,6 +76,7 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
     y: CENTER.cy + 18,
     variant: 'label',
     fill: INK.secondary,
+    anchor: 'middle',
   };
 
   const children: FormNode[] = [track, fill, value, label];
