@@ -17,10 +17,9 @@ import type { ArcMeterInput } from '@widgethub/forms';
 import { computeDisplayState } from '@widgethub/forms';
 import type { JSX } from 'react';
 import { useStoreHost } from '../inspector/useStoreHost.js';
-import { FORM_BUILDERS } from './builders.js';
+import { FORM_BUILDERS, TWIN_PROJECTORS } from './builders.js';
 import { FormRenderer } from './FormRenderer.js';
 import { TableTwinView } from './TableTwinView.js';
-import { arcMeterTwin } from './twin-fallback.js';
 
 /** The offline-always stream this additive section binds (D-02). */
 const LIVE_STREAM_KEY = 'sky.daylight';
@@ -83,13 +82,20 @@ export function LivePreview(): JSX.Element {
       FORM_BUILDERS.arcMeter !== undefined
         ? FORM_BUILDERS.arcMeter(input, 'primary', display)
         : null;
+    // Builder pending (same wave): the unit-tested lossless twin carries the real value so the
+    // section is never an empty-looking form. The registry entry is optional per its type, so guard
+    // for undefined and fall back to the empty line rather than crash.
+    const liveTwin = TWIN_PROJECTORS.arcMeter?.(input, display);
     body =
       tree !== null ? (
         <FormRenderer tree={tree} />
+      ) : liveTwin !== undefined ? (
+        <TableTwinView model={liveTwin} />
       ) : (
-        // Builder pending (same wave): the lossless twin carries the real value so the section is
-        // never an empty-looking form.
-        <TableTwinView model={arcMeterTwin(input, display)} />
+        <p className="gallery-live__empty" data-testid="live-empty">
+          No <code>sky.daylight</code> signal yet — this additive section fills in once the offline
+          solar ephemeris lands. The regression matrix does not depend on it.
+        </p>
       );
   }
 

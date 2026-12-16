@@ -8,30 +8,19 @@
  * (D-07). The visible button is the primary affordance; the "f" key is a documented shortcut shown
  * on focus.
  *
- * The twin is ALWAYS available (twin-fallback.ts projects it directly from the typed input), so the
- * a11y backbone works even before the peer's builders land (D-08 is a hard requirement).
+ * The twin is ALWAYS available: `TWIN_PROJECTORS` projects the unit-tested lossless `tableTwin`
+ * directly from the typed input, so the a11y backbone works even before the peer's builders land
+ * (D-08 is a hard requirement). This is the single rendered-and-tested twin — no divergent fallback.
  */
 
 import type { DisplayState, FormTree, SizeTier } from '@widgethub/forms';
 import { computeDisplayState } from '@widgethub/forms';
 import { type JSX, useCallback, useMemo, useState } from 'react';
-import { FORM_BUILDERS, type GalleryTwinModel, hasBuilder } from './builders.js';
+import { FORM_BUILDERS, type GalleryTwinModel, hasBuilder, TWIN_PROJECTORS } from './builders.js';
 import { FormRenderer } from './FormRenderer.js';
 import type { DataStateName, FormFixtures } from './fixtures.js';
 import { displayArgsFor } from './fixtures.js';
 import { TableTwinView } from './TableTwinView.js';
-import {
-  arcMeterTwin,
-  baselineBandTwin,
-  bulletTwin,
-  flowTwin,
-  heatGridTwin,
-  heroTwin,
-  horizonStripTwin,
-  sparklineTwin,
-  statTileTwin,
-  statusListTwin,
-} from './twin-fallback.js';
 
 export interface FormCardProps {
   readonly fixtures: FormFixtures;
@@ -41,19 +30,31 @@ export interface FormCardProps {
 
 /**
  * Resolve the always-available lossless twin for this fixture + display state. Switches on which
- * typed input the fixture carries (exactly one per form), delegating to twin-fallback.ts.
+ * typed input the fixture carries (exactly one per form) and dispatches through `TWIN_PROJECTORS` —
+ * the unit-tested `tableTwin` (heat-grid lists every cell, horizon-strip includes end times, the
+ * forecast row carries the real confidence). Registry entries are optional per their type (all ten
+ * are populated today), hence the `!== undefined` guard.
  */
 function resolveTwin(fixtures: FormFixtures, display: DisplayState): GalleryTwinModel | null {
-  if (fixtures.statTile !== undefined) return statTileTwin(fixtures.statTile, display);
-  if (fixtures.bullet !== undefined) return bulletTwin(fixtures.bullet, display);
-  if (fixtures.arcMeter !== undefined) return arcMeterTwin(fixtures.arcMeter, display);
-  if (fixtures.sparkline !== undefined) return sparklineTwin(fixtures.sparkline, display);
-  if (fixtures.baselineBand !== undefined) return baselineBandTwin(fixtures.baselineBand, display);
-  if (fixtures.horizonStrip !== undefined) return horizonStripTwin(fixtures.horizonStrip, display);
-  if (fixtures.flow !== undefined) return flowTwin(fixtures.flow, display);
-  if (fixtures.heatGrid !== undefined) return heatGridTwin(fixtures.heatGrid, display);
-  if (fixtures.statusList !== undefined) return statusListTwin(fixtures.statusList, display);
-  if (fixtures.hero !== undefined) return heroTwin(fixtures.hero, display);
+  const p = TWIN_PROJECTORS;
+  if (fixtures.statTile !== undefined && p.statTile !== undefined)
+    return p.statTile(fixtures.statTile, display);
+  if (fixtures.bullet !== undefined && p.bullet !== undefined)
+    return p.bullet(fixtures.bullet, display);
+  if (fixtures.arcMeter !== undefined && p.arcMeter !== undefined)
+    return p.arcMeter(fixtures.arcMeter, display);
+  if (fixtures.sparkline !== undefined && p.sparkline !== undefined)
+    return p.sparkline(fixtures.sparkline, display);
+  if (fixtures.baselineBand !== undefined && p.baselineBand !== undefined)
+    return p.baselineBand(fixtures.baselineBand, display);
+  if (fixtures.horizonStrip !== undefined && p.horizonStrip !== undefined)
+    return p.horizonStrip(fixtures.horizonStrip, display);
+  if (fixtures.flow !== undefined && p.flow !== undefined) return p.flow(fixtures.flow, display);
+  if (fixtures.heatGrid !== undefined && p.heatGrid !== undefined)
+    return p.heatGrid(fixtures.heatGrid, display);
+  if (fixtures.statusList !== undefined && p.statusList !== undefined)
+    return p.statusList(fixtures.statusList, display);
+  if (fixtures.hero !== undefined && p.hero !== undefined) return p.hero(fixtures.hero, display);
   return null;
 }
 
