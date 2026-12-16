@@ -55,6 +55,12 @@ pnpm install && pnpm dev
 
 Plus signed installers and app stores, the hosted web app, and a one-click Pinokio launcher for non-technical self-hosters. **The Apache-2.0 self-host build is functionally complete** — every connector, webhook, and sync capability works against it. The commercial tier sells operation, not capability.
 
+## Web demo
+
+Run `pnpm dev` and open [the Orbit demo](http://localhost:5173/alpha/). The city picker offers New York City, Chicago, and San Francisco. The demo combines publisher RSS and Atom feeds with Open-Meteo forecasts, public Bluesky posts, Hacker News discussions, and Coinbase Exchange prices and 24-hour changes. Live sources refresh every ten minutes while the page is visible. Synthetic updates carry a **Sample** label.
+
+Run `node scripts/package-web-alpha.mjs` for standalone desktop and mobile HTML files in `out/`. These start with sample data. **Load live** enables browser-accessible feeds. Run `pnpm --filter @widgethub/web build` followed by `pnpm preview` to try the full publisher catalog through the included feed endpoint.
+
 ## Connector cost model
 
 18 connectors at v1.0. 🟢 no key required · 🟡 free tier, signup · 🔴 metered.

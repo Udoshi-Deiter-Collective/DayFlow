@@ -1,3 +1,23 @@
+const {
+  cities,
+  briefing,
+  addDeskKinds,
+  deskWatches,
+  deskStories,
+  httpsUrl,
+  storyLabel,
+  storyTime,
+  refreshBriefing,
+  changeCity,
+  setBriefingCity,
+  liveBadge,
+  forecast,
+  marketQuotes,
+  rankedDeskItems,
+  deskIcon,
+  deskItem,
+  refreshControl,
+} = window.alphaBriefing;
 const $ = (s) => document.querySelector(s),
   sheet = $('#sheet'),
   I = (k) => window.icons[k] || window.icons.radio;
@@ -75,6 +95,7 @@ kinds.Funds = [
   'Sample issuer documents show 0.25% effective January 1 and 0.35% effective July 1 for the same USD share class. This compares annual fees only.',
   11,
 ];
+addDeskKinds();
 const names = [
   'Live music',
   'Ethereum',
@@ -153,7 +174,7 @@ const solanaWatch = {
 };
 function updates() {
   return [
-    ...state.w,
+    ...state.w.flatMap((watch) => (watch.desk ? deskStories(watch) : [watch])),
     ...extraStories.flatMap((story) => {
       const parent = watch(story.parent);
       return parent?.original ? [{ ...parent, ...story }] : [];
@@ -161,11 +182,21 @@ function updates() {
   ];
 }
 const forWatch = (w) => updates().filter((x) => (x.parent ?? x.id) === w.id);
-const filteredCount = (w) => kinds[w.kind][8] - forWatch(w).filter(active).length;
+const checkedCount = (w) => (w.desk ? forWatch(w).length : Math.max(1, kinds[w.kind][8]));
+const filteredCount = (w) => checkedCount(w) - forWatch(w).filter(active).length;
+function bookmarks() {
+  const current = new Map(updates().map((story) => [story.id, story]));
+  return state.saved.flatMap((id) => {
+    const story = current.get(id) ?? state.savedStories[id];
+    return story ? [story] : [];
+  });
+}
 
 function initial() {
   return {
     hasSolanaSeed: true,
+    hasDeskSeed: true,
+    city: 'nyc',
     w: Object.keys(kinds)
       .slice(0, names.length)
       .map((kind, i) => ({
@@ -177,8 +208,9 @@ function initial() {
         skip: '',
         original: true,
       }))
-      .concat({ ...solanaWatch }),
+      .concat({ ...solanaWatch }, deskWatches()),
     saved: [],
+    savedStories: {},
     limit: 3,
     start: '22:00',
     end: '07:00',
@@ -207,6 +239,13 @@ if (!state.hasSolanaSeed) {
   state.hasSolanaSeed = true;
   persist();
 }
+state.savedStories ??= {};
+if (!state.hasDeskSeed) {
+  state.w.push(...deskWatches());
+  state.hasDeskSeed = true;
+  persist();
+}
+briefing.city = Object.hasOwn(cities, state.city) ? state.city : 'nyc';
 const watch = (id) => state.w.find((w) => w.id === id),
   used = () => state.history.filter((h) => h.day === day()).length;
 const misses = {
@@ -232,14 +271,14 @@ const title = (w) =>
     ? 'Solana client adds faster node recovery'
     : w.original
       ? kinds[w.kind][5]
-      : w.name + ' · ' + examples[w.kind][0]);
+      : w.name + ' · ' + (examples[w.kind]?.[0] ?? kinds[w.kind][5]));
 const summary = (w) =>
   w.dek ??
   (solana(w)
     ? 'A new validator build resumes interrupted snapshot downloads.'
     : w.original
       ? kinds[w.kind][6]
-      : examples[w.kind][1]);
+      : (examples[w.kind]?.[1] ?? kinds[w.kind][6]));
 const excluded = (w) =>
   w.skip
     .toLowerCase()
@@ -272,21 +311,12 @@ function modal(heading, body) {
   sheet.innerHTML = `<div class="between"><h2 id="dialog-title">${esc(heading)}</h2>${icon('close', 'x', 'Close')}</div>${body}`;
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
-  if (document.body.classList.contains('mobile')) window.phoneUI.back();
+  if (document.body.matches('.mobile, .orbit-desktop')) window.phoneUI.back();
 }
-const pic = (w) => {
-  const file = solana(w) ? 'solana.svg' : kinds[w.kind][2];
-  return window.alphaAssets?.[file] ?? 'media/' + file;
-};
 const saved = (w) => state.saved.includes(w.id);
 function card(w) {
-  const logo = {
-    Instagram:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ff87bd" stroke-width="2.3"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".5"/></svg>',
-    YouTube:
-      '<svg viewBox="0 0 24 24"><rect fill="#ff4e67" x="1" y="4" width="22" height="16" rx="5"/><path fill="white" d="M10 8v8l7-4Z"/></svg>',
-  };
-  return `<article class="item">${button('read:' + w.id, `<img alt="" class="thumb" src="${pic(w)}"><div class="content"><div class="source"><span>${logo[w.source] || I(w.source === 'GitHub' ? 'layers' : kinds[w.kind][0])}</span>${esc(w.source)} <span class="category">${w.kind}</span><time>${w.age ?? (solana(w) ? '3h ago' : w.original ? kinds[w.kind][1] : 'Sample')}</time>${delivered(w) ? '<span class="tag hot">Alerted</span>' : ''}</div><h3>${esc(title(w))}</h3><p>${summary(w)}</p></div>`, 'more')}${icon('save:' + w.id, 'bookmark', saved(w) ? 'Unsave' : 'Save', saved(w) ? 'saved' : '')}</article>`;
+  if (w.desk) return deskItem(w);
+  return `<article class="item">${button('read:' + w.id, `<div class="content"><div class="source"><span>${I(w.source === 'GitHub' ? 'layers' : kinds[w.kind][0])}</span>${esc(w.source)} <span class="category">${w.kind}</span>${liveBadge('Sample')}<time>${esc(w.age ?? (solana(w) ? '3h ago' : kinds[w.kind][1]))}</time>${delivered(w) ? '<span class="tag hot">Alerted</span>' : ''}</div><h3>${esc(title(w))}</h3><p>${esc(summary(w))}</p></div>`, 'more')}${icon('save:' + w.id, 'bookmark', saved(w) ? 'Unsave' : 'Save', saved(w) ? 'saved' : '')}</article>`;
 }
 function watches() {
   return (
@@ -295,7 +325,7 @@ function watches() {
         const [i, , , , ev] = kinds[w.kind];
         return button(
           'edit:' + w.id,
-          `<span class="icon row">${I(i)}</span><span><strong>${esc(w.name)}</strong><small>${w.paused ? 'Paused' : ev}</small></span>${I(w.paused ? 'pause' : w.mode === 'Alert me' ? 'bell' : w.mode === 'Board only' ? 'layout-grid' : 'newspaper')}`,
+          `<span class="icon row">${deskIcon(i)}</span><span><strong>${esc(w.name)}</strong><small>${w.paused ? 'Paused' : ev}</small></span>${I(w.paused ? 'pause' : w.mode === 'Alert me' ? 'bell' : w.mode === 'Board only' ? 'layout-grid' : 'newspaper')}`,
           'watch',
         );
       })
@@ -351,20 +381,24 @@ function markets() {
 }
 function render() {
   window.phoneUI.dispose();
+  const orbit = location.hash !== '#board';
   const mobile =
-    location.hash === '#mobile' ||
-    (location.hash !== '#board' && document.documentElement.hasAttribute('data-mobile'));
+    orbit &&
+    (location.hash === '#mobile' ||
+      document.documentElement.hasAttribute('data-mobile') ||
+      orbitCompact.matches);
   document.body.classList.toggle('mobile', mobile);
-  document.title = mobile ? 'WidgetHub · Ashok’s orbit' : 'WidgetHub · Your board';
+  document.body.classList.toggle('orbit-desktop', orbit && !mobile);
+  document.title = orbit ? 'WidgetHub · Ashok’s orbit' : 'WidgetHub · Your board';
   const now = new Date(),
     all = updates().filter(active),
     running = state.w.filter((w) => !w.paused),
     count = all.filter((w) => w.mode !== 'Board only').length,
-    checked = running.reduce((a, w) => a + kinds[w.kind][8], 0);
-  if (mobile) return window.phoneUI.render(all, count, checked);
+    checked = running.reduce((a, w) => a + checkedCount(w), 0);
+  if (orbit) return window.phoneUI.render(all, !mobile);
   $('#top').innerHTML =
     button('Board', '<span class="mark"><i></i><i></i><i></i></span>WidgetHub', 'brand') +
-    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools"><span class="demo">Demo data</span>${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', '<span></span>Ashok', 'avatar', 'Ashok · Demo profile')}</div>`;
+    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', 'Ashok', 'avatar', 'Ashok · Demo profile')}</div>`;
   const budget = `<section class="panel budget"><div class="between cap"><h2>Alert budget</h2>${icon('settings', 'settings-2', 'Alert settings')}</div><div class="usage"><b>${used()}</b> of ${state.limit} used today</div><div class="segments">${Array.from({ length: state.limit }, (_, i) => '<i class="' + (i < used() ? 'used' : '') + '"></i>').join('')}</div>${button('quiet', I('moon') + `<span>Quiet hours<small>${time(state.start)} – ${time(state.end)}</small></span><i class="toggle ${state.quiet ? 'on' : ''}"></i>`, 'quiet')}</section>`;
   const list = `<section class="panel"><div class="between cap"><h2>My watches</h2>${page === 'Watches' ? '' : button('Watches', 'Manage', 'text')}</div>${watches()}</section>`;
   const live = `<section class="panel live"><div class="between cap"><h2>Go Ethereum</h2><small>GITHUB</small></div>${button('fetch', I('refresh-cw') + ' Check live release', 'text')}</section>`;
@@ -381,14 +415,14 @@ function render() {
       })
       .join('') || '<p>No active watches</p>'
   }</section>`;
-  const items = (page === 'Saved' ? updates().filter(saved) : all).filter(
+  const items = (page === 'Saved' ? bookmarks() : all).filter(
     (w) =>
       (chip === 'All' || chip === w.kind) &&
       (filter === 'Everything' || (filter === 'Alerts only' ? delivered(w) : w.mode === filter)),
   );
   const feed = `<section class="panel feed"><div class="between cap"><h2>${page === 'Saved' ? 'Bookmarks' : 'Your updates'} <small>${items.length}</small></h2>${button('filter', I('sliders-horizontal') + (filter === 'Everything' ? 'Filter' : filter), 'filter')}</div><div class="chipset">${['All', ...new Set(state.w.map((w) => w.kind))].map((k) => button('chip:' + k, k, k === chip ? 'active' : '')).join('')}</div>${items.map(card).join('') || `<div class="empty"><h3>${page === 'Saved' ? 'No bookmarks here' : 'Nothing matches yet'}</h3><p>${page === 'Saved' ? 'Use the bookmark icon to keep an update.' : 'Try another category or edit your watches.'}</p>${button(page === 'Saved' ? 'Board' : 'resetFilters', page === 'Saved' ? 'Go to board' : 'Clear filters', 'soft')}</div>`}</section>`;
   $('#board').innerHTML =
-    `<div class="intro between"><div><div class="date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div><h1>${page === 'Board' ? 'Ashok’s board' : page}</h1></div><div class="stats"><span><b>${checked}</b> checked</span>${button('filtered', '<b>' + (checked - all.length) + '</b> filtered out', 'audit') + button('digest', '<b>' + count + '</b> in brief', 'audit')}</div><div class="row">${button('digest', I('newspaper') + 'Daily brief', 'soft') + button('new', I('plus') + 'New watch', 'primary', 'New watch')}</div></div><div class="grid"><div class="stack middle">${page === 'Watches' ? list : feed}</div><aside aria-label="Watch and alert controls" class="stack left">${page === 'Watches' ? '' : list}${budget}</aside><aside aria-label="Markets and source activity" class="stack right">${markets()}${audit}${live}</aside></div>`;
+    `<div class="intro between"><div><div class="date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div><h1>${page === 'Board' ? 'Ashok’s board' : page}</h1></div><div class="stats"><span><b>${checked}</b> checked</span>${button('filtered', '<b>' + (checked - all.length) + '</b> filtered out', 'audit') + button('digest', '<b>' + count + '</b> in brief', 'audit')}</div><div class="row">${button('digest', I('newspaper') + 'Daily brief', 'soft') + button('new', I('plus') + 'New watch', 'primary', 'New watch')}</div></div><div class="grid"><div class="stack middle">${page === 'Watches' ? list : feed}</div><aside aria-label="Watch and alert controls" class="stack left">${page === 'Watches' ? '' : list}${budget}</aside><aside aria-label="Markets and source activity" class="stack right">${marketQuotes()}${markets()}${audit}${live}</aside></div>`;
   $('.quiet').setAttribute('aria-pressed', String(state.quiet));
 }
 const select = (key, label, values, current) =>
@@ -396,11 +430,15 @@ const select = (key, label, values, current) =>
 function editor(w) {
   modal(
     w ? 'Edit watch' : 'New watch',
-    `<form id="editor"><label for="name">Interest or creator</label><input id="name" name="name" placeholder="e.g. Brooklyn shows" required maxlength="55" value="${esc(w?.name || '')}"><label for="link">Original post · optional, stored locally</label><input id="link" name="link" type="url" pattern="https://.+" placeholder="https://…" value="${esc(w?.link || '')}"><div class="row"><div>${select('kind', 'Topic', Object.keys(kinds), w?.kind)}</div><div>${select('source', 'Sample source', ['Organizer', ...Object.values(kinds).map((k) => k[3]), 'TikTok'], w?.source)}</div></div>${select('mode', 'Delivery', channels, w?.mode)}<label for="skip">Exclude words or phrases</label><input name="skip" id="skip" maxlength="150" placeholder="giveaway, sponsored, recap" value="${esc(w?.skip || '')}"><div id="preview" class="preview" aria-live="polite"></div><div class="actions">${w ? button('pause:' + w.id, w.paused ? 'Resume' : 'Pause', 'soft') + button('delete:' + w.id, 'Delete', 'soft danger') : ''}<button class="primary">${w ? 'Save changes' : 'Create watch'}</button></div></form>`,
+    `<form id="editor"><label for="name">Interest or creator</label><input id="name" name="name" placeholder="e.g. Brooklyn shows" required maxlength="55" value="${esc(w?.name || '')}"><label for="link">Original post · optional, stored locally</label><input id="link" name="link" type="url" pattern="https://.+" placeholder="https://…" value="${esc(w?.link || '')}"><div class="row"><div>${select('kind', 'Topic', Object.keys(kinds), w?.kind)}</div><div>${select('source', 'Sample source', ['Organizer', ...new Set(Object.values(kinds).map((k) => k[3])), 'TikTok'], w?.source)}</div></div>${select('mode', 'Delivery', channels, w?.mode)}<label for="skip">Exclude words or phrases</label><input name="skip" id="skip" maxlength="150" placeholder="giveaway, sponsored, recap" value="${esc(w?.skip || '')}"><div id="preview" class="preview" aria-live="polite"></div><div class="actions">${w ? button('pause:' + w.id, w.paused ? 'Resume' : 'Pause', 'soft') + button('delete:' + w.id, 'Delete', 'soft danger') : ''}<button class="primary">${w ? 'Save changes' : 'Create watch'}</button></div></form>`,
   );
   const form = $('#editor');
+  if (w?.desk) {
+    for (const field of ['name', 'kind', 'link', 'source']) form.elements[field].disabled = true;
+  }
   const read = () => {
     const data = Object.fromEntries(new FormData(form));
+    if (w?.desk) return { ...w, ...data };
     data.name = data.name.trim();
     return {
       ...w,
@@ -411,8 +449,13 @@ function editor(w) {
   };
   function preview() {
     const v = read();
+    if (v.desk) {
+      $('#preview').textContent =
+        'Publisher headlines and public updates follow this delivery setting.';
+      return;
+    }
     $('#preview').innerHTML =
-      `<b>Sample match · ${kinds[v.kind][4]}</b><p>${esc(title({ ...v, name: v.name || 'Your interest' }))}</p>${route(v)} <small><br>Filtered · ${misses[v.kind]}</small>`;
+      `<b>Sample match · ${kinds[v.kind][4]}</b><p>${esc(title({ ...v, name: v.name || 'Your interest' }))}</p>${route(v)} <small><br>Filtered · ${misses[v.kind] ?? 'Updates that match an excluded word.'}</small>`;
   }
   form.oninput = () => {
     $('#name').setCustomValidity('');
@@ -505,9 +548,18 @@ async function live() {
   }
 }
 function detail(w) {
+  if (!w) return;
+  if (w.desk) {
+    const link = httpsUrl(w.link);
+    modal(
+      w.name,
+      `<div class="desk-detail"><div class="desk-byline">${liveBadge(storyLabel(w))}<span>${esc(w.source)}</span><time>${esc(storyTime(w))}</time></div><h3>${esc(title(w))}</h3><p>${esc(w.detail || summary(w))}</p>${w.desk === 'weather' && w.origin === 'Live' ? forecast() : ''}${link ? `<a href="${esc(link)}" target="_blank" rel="noreferrer">Open at ${esc(w.source)} ↗</a>` : ''}<div class="actions">${button('bookmark:' + w.id, I('bookmark') + (saved(w) ? 'Remove bookmark' : 'Save update'), 'soft') + button('close', 'Done', 'primary')}</div></div>`,
+    );
+    return;
+  }
   modal(
     w.name,
-    `<img alt="" class="heroimg" src="${pic(w)}"><span class="tag dim">Sample · ${esc(w.source)}</span><h3>${esc(title(w))}</h3><p>${w.detail ?? (solana(w) ? 'The sample client keeps completed snapshot chunks when a connection drops. This is a software release. It does not indicate a network upgrade or a change in SOL price.' : w.original || w.kind === 'Funds' ? kinds[w.kind][7] : summary(w))}</p>${w.link?.startsWith('https://') ? '<a target="_blank" rel="noreferrer" href="' + esc(w.link) + '">Open original post ↗</a>' : ''}<div class="preview"><b>Why this appeared</b><p>${kinds[w.kind][4]} match your ${esc(w.name)} watch. ${delivered(w) ? 'Alert recorded today. ' : ''}Current rule · ${route(w)}.</p>${button('edit:' + w.id, 'Edit watch ' + I('chevron-right'), 'text')}</div><div class="actions">${button('bookmark:' + w.id, I('bookmark') + (saved(w) ? 'Remove bookmark' : 'Save update'), 'soft') + button('close', 'Done', 'primary')}</div>`,
+    `<span class="tag dim">Sample · ${esc(w.source)}</span><h3>${esc(title(w))}</h3><p>${esc(w.detail ?? (solana(w) ? 'The sample client keeps completed snapshot chunks when a connection drops. This is a software release. It does not indicate a network upgrade or a change in SOL price.' : w.original || w.kind === 'Funds' ? kinds[w.kind][7] : summary(w)))}</p>${w.link?.startsWith('https://') ? '<a target="_blank" rel="noreferrer" href="' + esc(w.link) + '">Open original post ↗</a>' : ''}<div class="preview"><b>Why this appeared</b><p>${kinds[w.kind][4]} match your ${esc(w.name)} watch. ${delivered(w) ? 'Alert recorded today. ' : ''}Current rule · ${route(w)}.</p>${button('edit:' + (w.parent ?? w.id), 'Edit watch ' + I('chevron-right'), 'text')}</div><div class="actions">${button('bookmark:' + w.id, I('bookmark') + (saved(w) ? 'Remove bookmark' : 'Save update'), 'soft') + button('close', 'Done', 'primary')}</div>`,
   );
 }
 
@@ -517,9 +569,23 @@ document.addEventListener('click', (e) => {
 });
 function runAction(action, el) {
   const [act, id] = action.split(':'),
-    w = watch(id) ?? updates().find((x) => x.id === id);
-  if (window.phoneUI.handle(act, id)) return;
+    w = ['read', 'save', 'bookmark'].includes(act)
+      ? (window.phoneUI.findStory(id) ??
+        updates().find((x) => x.id === id) ??
+        state.savedStories[id])
+      : watch(id);
+  if (window.phoneUI.handle(act, id, el)) return;
   switch (act) {
+    case 'refreshDesk':
+      return refreshBriefing();
+    case 'cityPicker':
+      return changeCity();
+    case 'city':
+      return setBriefingCity(id);
+    case 'center-desk':
+      window.phoneUI.focus(id);
+      location.hash = 'orbit';
+      return;
     case 'quote': {
       const [ticker, name, value, change, series, note] = quotes[id];
       return modal(
@@ -565,29 +631,41 @@ function runAction(action, el) {
         'Delete watch?',
         `<p>This removes ${esc(w.name)} and its bookmarks. Past alerts stay in your history.</p>${button('remove:' + id, 'Delete watch', 'soft danger')}`,
       );
-    case 'remove':
+    case 'remove': {
+      const removed = new Set([id, ...forWatch(w).map((story) => story.id)]);
+      for (const [savedId, story] of Object.entries(state.savedStories)) {
+        if (story.parent === id) removed.add(savedId);
+      }
       state.w = state.w.filter((x) => x !== w);
-      state.saved = state.saved.filter(
-        (x) => x !== id && !extraStories.some((story) => story.parent === id && story.id === x),
-      );
+      state.saved = state.saved.filter((savedId) => !removed.has(savedId));
+      for (const savedId of removed) delete state.savedStories[savedId];
       chip = 'All';
       return finish('Watch deleted');
+    }
     case 'bookmark':
     case 'save':
+      if (!w) return;
       state.saved = saved(w) ? state.saved.filter((x) => x !== id) : [...state.saved, id];
+      if (!saved(w)) delete state.savedStories[id];
+      else if (w.desk) state.savedStories[id] = w;
       persist();
-      render();
+      if (!sheet.open && el) {
+        el.classList.toggle('saved', saved(w));
+        el.setAttribute('aria-label', saved(w) ? 'Unsave' : 'Save');
+      }
+      window.phoneUI.refresh();
       if (act === 'bookmark') return detail(w);
       if (sheet.open) {
         el.classList.toggle('saved', saved(w));
         el.setAttribute('aria-label', saved(w) ? 'Unsave' : 'Save');
         return;
       }
+      if (!document.body.matches('.mobile, .orbit-desktop')) render();
       return toast(saved(w) ? 'Saved to bookmarks' : 'Bookmark removed');
     case 'profile':
       return modal(
         'Ashok · Web alpha',
-        `<p>This is a simulated day. Watches, bookmarks and settings stay in this browser. No accounts are connected. Only “Check release” makes a live request.</p><div class="actions">${button('settings', 'Alert settings', 'soft') + button('reset', 'Reset demo', 'soft danger')}</div>`,
+        `<p>Live weather, public posts, publisher headlines, and market reference rates appear alongside labeled sample updates. Watches, city choice, bookmarks, and settings stay in this browser.</p><div class="actions">${button('settings', 'Alert settings', 'soft') + button('reset', 'Reset demo', 'soft danger')}</div>`,
       );
     case 'reset':
       return modal(
@@ -597,10 +675,14 @@ function runAction(action, el) {
       );
     case 'restore':
       state = initial();
-      window.phoneUI.focus('0');
+      window.phoneUI.focus('weather');
       page = 'Board';
       chip = 'All';
       filter = 'Everything';
+      if (briefing.city !== state.city) {
+        finish();
+        return setBriefingCity(state.city);
+      }
       break;
     case 'alerts':
       state.seen = true;
@@ -632,7 +714,7 @@ function runAction(action, el) {
             .filter((x) => !x.paused)
             .map(
               (x) =>
-                `<div class="preview"><b>${esc(x.name)} · ${filteredCount(x)} filtered</b><p>${misses[x.kind]}</p>${forWatch(
+                `<div class="preview"><b>${esc(x.name)} · ${filteredCount(x)} filtered</b><p>${misses[x.kind] ?? 'Publisher updates are filtered by your excluded words.'}</p>${forWatch(
                   x,
                 )
                   .filter(excluded)
@@ -643,16 +725,29 @@ function runAction(action, el) {
       );
     case 'digest': {
       const a = updates().filter((w) => active(w) && w.mode !== 'Board only');
+      const orderedWatches = [
+        ...state.w.filter((watch) => watch.desk),
+        ...state.w.filter((watch) => !watch.desk),
+      ];
+      const groups = orderedWatches.map((watch) =>
+        a.filter((story) => (story.parent ?? story.id) === watch.id),
+      );
       return modal(
         'Daily brief',
         '<p>Updates from active watches. Board-only items stay outside your brief.</p>' +
-          (a.map(card).join('') || '<p>No updates for this brief.</p>'),
+          (groups
+            .filter((items) => items.length)
+            .map(
+              (items) =>
+                `<section class="brief-group"><h3>${esc(items[0].name)}</h3>${(items[0].desk ? rankedDeskItems(items, 3) : items).map(card).join('')}</section>`,
+            )
+            .join('') || '<p>No updates for this brief.</p>'),
       );
     }
     case 'search': {
       modal(
         'Search watches & updates',
-        '<input aria-label="Search watches and updates" placeholder="Try Ethereum or a creator…" id="query"><div id="results"></div>',
+        '<input aria-label="Search watches and updates" placeholder="Try housing, payments, or a creator…" id="query"><div id="results"></div>',
       );
       const input = $('#query');
       input.focus();
@@ -673,6 +768,10 @@ function runAction(action, el) {
   }
   finish();
 }
+const orbitCompact = matchMedia('(max-width: 900px)');
+orbitCompact.addEventListener('change', () => {
+  if (location.hash !== '#board' && location.hash !== '#mobile') render();
+});
 window.addEventListener('hashchange', () => {
   sheet.close();
   page = 'Board';
@@ -683,8 +782,21 @@ window.addEventListener('hashchange', () => {
 });
 window.addEventListener('storage', (event) => {
   if (event.key === key && event.newValue) {
-    state = JSON.parse(event.newValue);
-    render();
+    try {
+      state = JSON.parse(event.newValue);
+      state.savedStories ??= {};
+      if (Object.hasOwn(cities, state.city) && state.city !== briefing.city) {
+        setBriefingCity(state.city);
+      }
+      render();
+    } catch {}
   }
 });
 render();
+
+if (location.protocol !== 'file:') {
+  refreshBriefing();
+  setInterval(() => {
+    if (document.visibilityState === 'visible') refreshBriefing();
+  }, 10 * 60_000);
+}

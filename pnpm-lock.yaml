@@ -96,6 +96,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.3.1
         version: 6.3.1(vite@8.4.3(@types/node@26.6.12))
+      fast-xml-parser:
+        specifier: 5.12.1
+        version: 5.12.1
       vite:
         specifier: 8.4.3
         version: 8.4.3(@types/node@26.6.12)

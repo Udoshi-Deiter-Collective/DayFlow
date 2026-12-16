@@ -15,46 +15,76 @@ try {
   await page.goto(new URL('../out/WidgetHub-Mobile-Alpha.html', import.meta.url).href);
   const tap = (action) => page.locator(`[data-action="${action}"]`).last().tap();
   await page.waitForSelector('#sphere');
-  assert.equal(await page.locator('.orb.topic').count(), 6);
-  await tap('focus:5');
-  await page.waitForSelector('.orb.front[data-action="focus:5"]');
-  await tap('focus:5');
-  await tap('save:solana');
-  await tap('close');
+  assert.equal(await page.locator('#sphere .orb').count(), 13);
+  assert.equal(await page.locator('.headline-row').count(), 13);
+  assert.equal(await page.locator('#sphere .front').count(), 1);
+  assert.ok((await page.locator('#sphere .rear').count()) > 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await tap('choose');
+  await page.locator('#find-interest').fill('world');
+  await page.getByRole('checkbox', { name: 'World news' }).uncheck();
+  await page.getByRole('button', { name: 'Apply interests' }).tap();
+  await tap('index');
+  assert.equal(await page.locator('dialog .index-row').count(), 12);
+  await tap('jump:solana');
+  await page.locator('.explore').tap();
+  await page.locator('.spread [data-action="save:solana"]').tap();
+  await tap('return');
+  assert.equal(await page.locator('.selected-topic').innerText(), 'Solana');
+  await tap('menu');
   await tap('digest');
-  assert.equal(await page.locator('dialog article').count(), 12);
+  assert.ok((await page.locator('dialog article').count()) > 20);
+  assert.ok((await page.locator('dialog [data-origin="Sample"]').count()) > 20);
   await tap('close');
 
   // Send a real touch sequence through Chromium to catch accidental taps after a drag.
   const session = await page.context().newCDPSession(page);
+  await page.locator('#sphere').scrollIntoViewIfNeeded();
   const rect = await page.locator('#sphere').boundingBox();
   const x = rect.x + rect.width / 2,
     y = rect.y + rect.height / 2;
   const send = (type, touchPoints) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const projection = () =>
+    page
+      .locator('#sphere .orb')
+      .evaluateAll((nodes) => nodes.map((node) => [node.style.transform, node.style.zIndex]));
+  const start = await projection();
   await send('touchStart', [{ x, y }]);
   for (let i = 1; i <= 9; i++) {
     await send('touchMove', [{ x: x - 11 * i, y: y + 3 * i }]);
   }
+  const dragged = await projection();
+  assert.notDeepEqual(
+    dragged.map((node) => node[0]),
+    start.map((node) => node[0]),
+  );
+  assert.notDeepEqual(
+    dragged.map((node) => node[1]),
+    start.map((node) => node[1]),
+  );
   await send('touchEnd', []);
-  await page.waitForSelector('.front:not([data-action="focus:5"])');
+  await page.waitForFunction(
+    () => document.querySelector('.selected-topic').textContent !== 'Solana',
+  );
   assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.locator('.spread').count(), 0);
+  await page.keyboard.press('ArrowRight');
+  await tap('menu');
   await tap('desktop');
   await page.waitForSelector('.feed');
   assert.equal(await page.locator('.feed .saved').count(), 1);
   await tap('orbit');
   await page.waitForSelector('#sphere');
+  await tap('menu');
   await tap('new');
   await page.fill('#name', 'Jazz Club');
   await page.locator('#editor .primary').tap();
-  await page
-    .locator('#glance')
-    .getByText(/Jazz Club/)
-    .first()
-    .waitFor();
+  assert.equal(await page.locator('.selected-topic').innerText(), 'Jazz Club');
   await page.reload();
-  await page.waitForSelector('#sphere');
-  assert.equal(await page.locator('.orb.topic').count(), 7);
+  await tap('index');
+  assert.equal(await page.locator('dialog .index-row').count(), 13);
+  assert.equal(await page.locator('dialog [data-action="jump:world"]').count(), 0);
   assert.deepEqual(errors, []);
   console.log('Mobile alpha passed');
 } finally {

@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { alphaNews } from './alpha-news.ts';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), alphaNews()],
   // The DB worker (src/store-host/db-worker.ts) is spawned as `new Worker(new URL('./db-worker.ts',
   // import.meta.url), { type: 'module' })`. Vite handles that form natively and bundles the worker
   // as its own ES-module chunk; `worker.format: 'es'` is set explicitly so the worker chunk is an ES

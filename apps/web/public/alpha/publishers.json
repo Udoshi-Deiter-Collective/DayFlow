@@ -1,0 +1,95 @@
+[
+  ["local", "Gothamist", "Transit & city life", "https://gothamist.com/feed", "nyc"],
+  ["local", "THE CITY", "Housing & city hall", "https://www.thecity.nyc/feed/", "nyc"],
+  ["local", "Streetsblog NYC", "Transit & streets", "https://nyc.streetsblog.org/feed", "nyc"],
+  [
+    "local",
+    "Block Club Chicago",
+    "Neighborhoods & city life",
+    "https://blockclubchicago.org/feed/",
+    "chicago"
+  ],
+  [
+    "local",
+    "Chicago Sun-Times",
+    "Illinois & city news",
+    "https://chicago.suntimes.com/rss/index.xml",
+    "chicago"
+  ],
+  ["local", "Mission Local", "Neighborhoods & city hall", "https://missionlocal.org/feed/", "sf"],
+  ["local", "SFist", "Bay Area & city life", "https://sfist.com/rss/", "sf"],
+  ["world", "BBC News", "International news", "https://feeds.bbci.co.uk/news/world/rss.xml"],
+  ["world", "The Guardian", "International news", "https://www.theguardian.com/world/rss"],
+  ["world", "Al Jazeera", "International news", "https://www.aljazeera.com/xml/rss/all.xml"],
+  ["world", "Rest of World", "Global technology", "https://restofworld.org/feed/", null, true],
+  ["world", "Vox", "Policy & explainers", "https://www.vox.com/rss/index.xml"],
+  ["culture", "Teen Vogue", "Culture & identity", "https://www.teenvogue.com/feed/rss", null, true],
+  ["culture", "Dazed", "Style & youth culture", "https://www.dazeddigital.com/rss"],
+  ["culture", "Refinery29", "Style & work life", "https://www.refinery29.com/en-us/rss.xml"],
+  ["culture", "Bustle", "Life & entertainment", "https://www.bustle.com/rss"],
+  ["culture", "Nylon", "Style & nightlife", "https://www.nylon.com/rss"],
+  ["culture", "Hypebeast", "Design & streetwear", "https://hypebeast.com/feed"],
+  ["culture", "Pitchfork", "Music", "https://pitchfork.com/feed/feed-news/rss", null, true],
+  ["culture", "Polygon", "Gaming & pop culture", "https://www.polygon.com/rss/index.xml"],
+  ["culture", "Eurogamer", "Games", "https://www.eurogamer.net/feed"],
+  ["culture", "The A.V. Club", "Film & television", "https://www.avclub.com/rss"],
+  ["fintech", "Finextra", "Digital banking", "https://www.finextra.com/rss/headlines.aspx"],
+  [
+    "fintech",
+    "TechCrunch Fintech",
+    "Startups & funding",
+    "https://techcrunch.com/category/fintech/feed/"
+  ],
+  ["fintech", "PYMNTS", "Commerce & payments", "https://www.pymnts.com/feed/", null, true],
+  [
+    "fintech",
+    "Payments Dive",
+    "Payments & infrastructure",
+    "https://www.paymentsdive.com/feeds/news/",
+    null,
+    true
+  ],
+  [
+    "fintech",
+    "Banking Dive",
+    "Banks & regulation",
+    "https://www.bankingdive.com/feeds/news/",
+    null,
+    true
+  ],
+  ["fintech", "Sifted", "European startups", "https://www.sifted.eu/feed"],
+  ["fintech", "CoinDesk", "Digital assets", "https://www.coindesk.com/arc/outboundfeeds/rss/"],
+  ["fintech", "CFPB", "Consumer finance", "https://consumerfinance.gov/about-us/newsroom/feed/"],
+  ["fintech", "Modern Retail", "Retail technology", "https://www.modernretail.co/feed/"],
+  ["tech", "The Verge", "Consumer technology", "https://www.theverge.com/rss/index.xml"],
+  ["tech", "WIRED", "Technology & society", "https://www.wired.com/feed/rss", null, true],
+  ["tech", "404 Media", "Internet & accountability", "https://www.404media.co/rss/"],
+  ["tech", "TechCrunch", "Startups & products", "https://techcrunch.com/feed/"],
+  ["culture", "them", "Queer culture & identity", "https://www.them.us/feed/rss", null, true],
+  ["tech", "Fast Company", "Work life & innovation", "https://www.fastcompany.com/rss"],
+  ["tech", "Engadget", "Gear & consumer tech", "https://www.engadget.com/rss.xml"],
+  [
+    "fintech",
+    "FinTech Futures",
+    "Banking technology",
+    "https://news.google.com/rss/search?q=site%3Afintechfutures.com&hl=en-US&gl=US&ceid=US%3Aen"
+  ],
+  [
+    "social",
+    "MKBHD · YouTube",
+    "Creator video · consumer tech",
+    "https://www.youtube.com/feeds/videos.xml?channel_id=UCBJycsmduvYEL83R_U4JriQ"
+  ],
+  [
+    "social",
+    "Vox · YouTube",
+    "Creator video · explainers",
+    "https://www.youtube.com/feeds/videos.xml?channel_id=UCLXo7UDZvByw2ixzpQCufnA"
+  ],
+  [
+    "social",
+    "The Verge · YouTube",
+    "Creator video · gear & tech",
+    "https://www.youtube.com/feeds/videos.xml?channel_id=UCddiUEpeqJcYeBxX1IVBKvQ"
+  ]
+]

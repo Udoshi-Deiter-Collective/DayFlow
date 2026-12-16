@@ -5,7 +5,8 @@
     "types": ["node"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "outDir": "../../.tsbuild/web-node"
+    "outDir": "../../.tsbuild/web-node",
+    "rewriteRelativeImportExtensions": true
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "alpha-news.ts", "public/alpha/publishers.json"]
 }
