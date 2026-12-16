@@ -85,6 +85,42 @@ describe('deriveMetricSamples', () => {
     const s = sig({ value: { kind: 'scalar', n: 5 } });
     expect(deriveMetricSamples([s], [tempDef])).toEqual(deriveMetricSamples([s], [tempDef]));
   });
+
+  it('prefers the max-confidence signal per (sourceId, streamKey, observedAt) — observation supersedes forecast (WR-02)', () => {
+    const forecast = sig({
+      id: '01HZ00000000000000000000F0',
+      value: { kind: 'scalar', n: 99 }, // the stale 7-day-ahead guess
+      confidence: 0.7,
+    });
+    const observation = sig({
+      id: '01HZ0000000000000000000OB0',
+      value: { kind: 'scalar', n: 21 }, // the eventual measurement for the same hour
+      confidence: 1,
+    });
+    const samples = deriveMetricSamples([forecast, observation], [tempDef]);
+    expect(samples).toHaveLength(1);
+    expect(samples[0]?.value).toBe(21);
+    expect(samples[0]?.signalId).toBe(observation.id);
+    // Order-independence: the survivor is the same regardless of input order (SIG-01).
+    expect(deriveMetricSamples([observation, forecast], [tempDef])).toEqual(samples);
+  });
+
+  it('keeps ALL equal-confidence signals at the same slot (they are distinct facts, not supersedes)', () => {
+    const a = sig({ id: 'A', value: { kind: 'scalar', n: 1 }, confidence: 1 });
+    const b = sig({ id: 'B', value: { kind: 'scalar', n: 2 }, confidence: 1 });
+    expect(deriveMetricSamples([a, b], [tempDef])).toHaveLength(2);
+  });
+
+  it('does not supersede across different observedAt slots even when confidence differs', () => {
+    const lowLater = sig({
+      id: 'L',
+      observedAt: new Date(NOW + HOUR).toISOString(),
+      value: { kind: 'scalar', n: 7 },
+      confidence: 0.4,
+    });
+    const highNow = sig({ id: 'H', value: { kind: 'scalar', n: 8 }, confidence: 1 });
+    expect(deriveMetricSamples([lowLater, highNow], [tempDef])).toHaveLength(2);
+  });
 });
 
 describe('DEFAULT_METRIC_DEFS — D-02 five-kind mandate', () => {

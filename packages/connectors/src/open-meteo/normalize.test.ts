@@ -1,5 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import type { Signal } from '@widgethub/core';
+import {
+  createUlidFactory,
+  DEFAULT_METRIC_DEFS,
+  deriveMetricSamples,
+  fixedClock,
+  seededRng,
+} from '@widgethub/core';
 import { describe, expect, it } from 'vitest';
 import { certifyConnector } from '../certification.js';
 import { FIXTURE_NAMES, loadFixtureJson, makeCtx, TEST_NOW_MS } from '../harness.test-util.js';
@@ -82,6 +89,50 @@ describe('open-meteo — idempotency + certification', () => {
     const a = normalizeOpenMeteo(payload, makeCtx());
     const b = normalizeOpenMeteo(payload, makeCtx());
     expect(a.map((s) => s.provenance.upstreamId)).toEqual(b.map((s) => s.provenance.upstreamId));
+  });
+
+  it('the same hour keyed as forecast vs observation gets DIFFERENT upstream ids (WR-02)', () => {
+    // The same hourly row normalized before its validity hour (forecast) and after it
+    // (observation) must NOT collide on upstream_id: with hour-only keying the store's
+    // first-write-wins conflict rule made the earliest forecast the permanent record and the
+    // eventual observation was silently dropped.
+    const payload = loadFixtureJson(FIXTURES, 'ok');
+    const hourMs = Date.UTC(2026, 11, 15, 13, 0, 0); // an hourly row in the ok fixture
+    const asForecast = normalizeOpenMeteo(payload, makeCtx({ nowMs: hourMs - 3_600_000 }));
+    const asObservation = normalizeOpenMeteo(payload, makeCtx({ nowMs: hourMs + 3_600_000 }));
+    const idOf = (signals: typeof asForecast, kind: string): string | undefined =>
+      signals.find(
+        (s) => Date.parse(s.observedAt) === hourMs && s.dimensions['kind'] === kind,
+      )?.provenance.upstreamId;
+    const forecastId = idOf(asForecast, 'forecast');
+    const observationId = idOf(asObservation, 'observation');
+    expect(forecastId).toBeTruthy();
+    expect(observationId).toBeTruthy();
+    expect(forecastId).not.toBe(observationId);
+  });
+
+  it('the observation supersedes the stored forecast in derivation (max confidence wins)', () => {
+    const payload = loadFixtureJson(FIXTURES, 'ok');
+    const hourMs = Date.UTC(2026, 11, 15, 13, 0, 0);
+    const forecastRun = normalizeOpenMeteo(payload, makeCtx({ nowMs: hourMs - 3_600_000 }));
+    // A later poll mints fresh signal ids (real ingestion never reuses a ULID stream), so the
+    // observation twin gets a distinct id from the stored forecast row.
+    const observationRun = normalizeOpenMeteo(
+      payload,
+      makeCtx({
+        nowMs: hourMs + 3_600_000,
+        ulid: createUlidFactory(fixedClock(TEST_NOW_MS + 60_000), seededRng(99)),
+      }),
+    );
+    const atHour = [...forecastRun, ...observationRun].filter(
+      (s) => Date.parse(s.observedAt) === hourMs && s.streamKey === 'weather.temperature',
+    );
+    expect(atHour.length).toBe(2); // the forecast row + its later observation twin
+    const samples = deriveMetricSamples(atHour, DEFAULT_METRIC_DEFS);
+    const temp = samples.filter((s) => s.metric === 'weather.temp');
+    expect(temp).toHaveLength(1); // the confidence-1 observation, never the 0.7 forecast
+    const winner = atHour.find((s) => s.id === temp[0]?.signalId);
+    expect(winner?.dimensions['kind']).toBe('observation');
   });
 
   it("assigns a fresh ULID id even when the upstream_id is stable (id != upstream_id's role)", () => {

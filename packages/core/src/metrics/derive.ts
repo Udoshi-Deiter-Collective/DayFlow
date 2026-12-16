@@ -41,9 +41,35 @@ export interface MetricSample {
 const observedAtMs = (iso: string): number => new Date(iso).getTime();
 
 /**
- * Derive metric samples from signals using the given defs. Each signal is matched to every def
- * whose `streamKey` equals the signal's; `extract` projects the value to a number (null → skip).
- * Output is sorted by (metric, observedAt, signalId) for deterministic, byte-identical rebuild.
+ * Forecast-supersede rule (WR-02): when several signals share the same (sourceId, streamKey,
+ * observedAt) — e.g. a stored 7-day-ahead forecast (confidence 0.7) and the eventual observation
+ * (confidence 1) for the same hour — only the max-confidence signal(s) for that slot contribute to
+ * derivation. Equal-confidence signals at the same slot are ALL kept (they are distinct facts, e.g.
+ * two feed items published the same second), so this only drops strictly-lower-confidence
+ * duplicates of the same observation slot. Pure and deterministic: the survivor set depends only on
+ * the input signal set, never on insertion order (SIG-01).
+ */
+// NUL-separated so field boundaries stay unambiguous regardless of field content.
+const slotKey = (s: Signal): string => `${s.sourceId}\u0000${s.streamKey}\u0000${s.observedAt}`;
+
+const maxConfidencePerSlot = (signals: readonly Signal[]): Signal[] => {
+  const maxBySlot = new Map<string, number>();
+  for (const s of signals) {
+    const key = slotKey(s);
+    const prev = maxBySlot.get(key);
+    if (prev === undefined || s.confidence > prev) {
+      maxBySlot.set(key, s.confidence);
+    }
+  }
+  return signals.filter((s) => s.confidence === maxBySlot.get(slotKey(s)));
+};
+
+/**
+ * Derive metric samples from signals using the given defs. Lower-confidence signals superseded at
+ * their (sourceId, streamKey, observedAt) slot are dropped first (forecast vs observation, WR-02).
+ * Each surviving signal is matched to every def whose `streamKey` equals the signal's; `extract`
+ * projects the value to a number (null → skip). Output is sorted by (metric, observedAt, signalId)
+ * for deterministic, byte-identical rebuild.
  */
 export const deriveMetricSamples = (
   signals: readonly Signal[],
@@ -57,7 +83,7 @@ export const deriveMetricSamples = (
   }
 
   const out: MetricSample[] = [];
-  for (const signal of signals) {
+  for (const signal of maxConfidencePerSlot(signals)) {
     const matching = byStream.get(signal.streamKey);
     if (!matching) {
       continue;

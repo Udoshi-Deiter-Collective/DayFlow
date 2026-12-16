@@ -232,6 +232,7 @@ const pushHourly = (
     }
     const observedAtMs = parseOpenMeteoMs(times[i], utcOffsetSeconds) ?? ctx.fallbackObservedAtMs;
     const isForecast = observedAtMs >= ctx.nowMs;
+    const phase = isForecast ? 'forecast' : 'observation';
     out.push(
       buildSignal(
         {
@@ -239,11 +240,22 @@ const pushHourly = (
           observedAtMs,
           value: { kind: 'scalar', n: temp },
           unit: 'celsius',
-          dimensions: { ...geoDims, kind: isForecast ? 'forecast' : 'observation' },
+          dimensions: { ...geoDims, kind: phase },
+          // The upstream id encodes the PHASE and the location, not just the validity hour (WR-02):
+          // with hour-only keying, the store's first-write-wins ON CONFLICT made the EARLIEST
+          // forecast the permanent record for every hour — the eventual observation (and every
+          // improved near-term forecast) was silently dropped, so baselines were built from the
+          // least-accurate forecast ever fetched. Keying by phase lets the observation land beside
+          // the forecast; derivation then prefers the max-confidence signal per (source, stream,
+          // observedAt) (`deriveMetricSamples`), so the observation supersedes the forecast.
+          // lat/lon in the key also keeps two locations polled under one source from colliding.
           upstreamId: ctx.contentHash([
             STREAM_KEYS.weatherTemperature,
             'hourly',
+            phase,
             String(observedAtMs),
+            geoDims['lat'] ?? '',
+            geoDims['lon'] ?? '',
           ]),
           confidence: isForecast ? FORECAST_CONFIDENCE : 1,
           ttlSeconds: OPEN_METEO_MANIFEST.ttlSeconds,
