@@ -1,163 +1,188 @@
 ---
 phase: 04-salience-engine
-verified: 2026-12-16T21:00:00Z
-status: gaps_found
-score: 3/6
+verified: 2026-12-16T16:00:00Z
+status: passed
+score: 6/6
 overrides_applied: 0
-gaps:
-  - truth: "Under a synthetic churn storm, damping holds: hysteresis δ=0.06, 2-tick dwell, ≤3 moves/hr, ≤1 hero/15min, T0 exempt — and no reflow commits while pointer/focus/scroll<400ms/foreground<1.5s"
-    status: failed
-    reason: "CR-01+CR-02 (confirmed in code): solveLayout's assignTiers ignores w.tier and re-classifies every widget from w.score (solve.ts:129). tick.ts correctly builds committedScored via withCommittedTiers — but solveLayout discards the .tier field. Result: Stage-4 damping (hysteresis, dwell, budget) maintains state but produces zero effect on the rendered layout. A widget oscillating ±0.05 across a tier boundary flaps tiers every tick in the solved layout — exactly what ENG-03 forbids. CR-02: the focus-locked path (tick.ts:120-127) calls solveLayout(priorScored) where priorScored tiers are set via withCommittedTiers — but since solveLayout ignores .tier, the layout is determined purely by current-tick scores. EngineState has no lastLayout field, so there is no mechanism to freeze the prior layout. The board CAN reorder under the user's pointer."
-    artifacts:
-      - path: "packages/core/src/layout/solve.ts"
-        issue: "assignTiers (line 129) calls classifyTier(w.score, TIER_SPECS) and never reads w.tier — committed tiers set by withCommittedTiers are silently discarded"
-      - path: "packages/core/src/engine/tick.ts"
-        issue: "Focus-locked path (lines 120-127) returns solveLayout(priorScored) where priorScored tiers are overridden but ignored by the solver; EngineState lacks a lastLayout field to return the genuinely prior layout"
-    missing:
-      - "assignTiers must seed from w.tier (the committed/damped tier) rather than re-classifying from w.score; preserve C1 hero-force for index 0 and C3 cap-cascade"
-      - "EngineState must carry readonly lastLayout: Layout | null; the focus-locked path must return state.lastLayout ?? solveLayout(withCommittedTiers(inputs.scored, state.tierByWidget)); the unlocked path must set lastLayout on the returned state"
-      - "Regression test: a widget's score crosses a boundary inside the hysteresis dead-band (±0.05) — assert the solved layout keeps the committed tier; regenerate __golden__/layout-60.json after the fix"
-      - "Regression test: change the scored board between the priming tick and the locked tick — assert the locked layout is byte-identical to the prior one"
-
-  - truth: "Pins, mutes, and snoozes always override the engine unconditionally"
-    status: failed
-    reason: "WR-01 (confirmed): applyOverrides has zero callers outside its own test file. scoreBoard (score.ts:104-111) does not accept a now parameter and never calls applyOverrides. tick.ts header comment claims 'the caller runs scoreBoard, which already applies ENG-07 overrides' — this is false. coldStartBoard and engine-bench.mjs also call scoreBoard without overrides. A snoozed widget can be the hero; a muted widget is not capped at the shelf ceiling; a pinned widget gets no floor. The committed golden fixture layout-60.json bakes this in."
-    artifacts:
-      - path: "packages/core/src/salience/score.ts"
-        issue: "scoreBoard does not accept now and never calls applyOverrides — ENG-07 overrides are never applied in the composed scoring pipeline"
-      - path: "packages/core/src/engine/tick.ts"
-        issue: "tick.ts header incorrectly documents that scoreBoard applies ENG-07 overrides; applyOverrides is exported but has no composed caller"
-      - path: "packages/core/src/engine/cold-start.ts"
-        issue: "coldStartBoard calls scoreBoard without overrides"
-      - path: "scripts/engine-bench.mjs"
-        issue: "Benchmark calls scoreBoard without overrides"
-    missing:
-      - "scoreBoard must accept now: number and apply applyOverrides to each widget's score (re-classifying the tier from the overridden score)"
-      - "OR tick.ts must apply applyOverrides after receiving the pre-scored board — a composed helper that takes now and applies overrides in the pipeline"
-      - "coldStartBoard must pass through override application"
-      - "The golden fixture must be regenerated after the fix"
-      - "board-60 fixture snoozedUntil must be anchored to a realistic test epoch (not seed+3_600_000 which expired in 1970)"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 3/6
+  gaps_closed:
+    - "SC-3: Damping holds under churn storm — CR-01 (assignTiers seeds from committed w.tier) and CR-02 (EngineState.lastLayout freezes the prior layout under focus lock) both closed in 04-07"
+    - "SC-4 (ENG-07 partial): Pins/mutes/snoozes override unconditionally — WR-01 closed in 04-08 (applyOverrides wired into scoreBoard(inputs, profile, now); fixture snooze epoch fixed; false tick comment corrected)"
+  gaps_remaining: []
+  regressions: []
 ---
 
-# Phase 4: Salience Engine — Verification Report
+# Phase 4: Salience Engine — Verification Report (Re-verification)
 
 **Phase Goal:** A pure, deterministic engine turns signal history and user tuning profiles into a stable, explainable, one-hero board ordered by deviation from the user's own baselines — and proves it by replay
-**Verified:** 2026-12-16T21:00:00Z
-**Status:** gaps_found
-**Re-verification:** No — initial verification
+**Verified:** 2026-12-16T16:00:00Z
+**Status:** PASSED
+**Re-verification:** Yes — after gap closure via plans 04-07 (CR-01/CR-02) and 04-08 (WR-01)
+
+## Context
+
+The initial verification (2026-12-16T21:00:00Z) found 3/6 must-haves failed: three composition-seam blockers (CR-01, CR-02, WR-01) were identified and confirmed in code. Gap-closure plans 04-07 and 04-08 landed on main (commits 229b03b through ad481ed). This re-verification focuses full 3-level + Level 4 verification on the three previously failed items and regression checks on the three passing items.
 
 ## Goal Achievement
 
-### Observable Truths (derived from ROADMAP.md Success Criteria)
+### Observable Truths (ROADMAP.md Success Criteria)
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| SC-1 | Scoring any fixture board yields a seven-term decomposition that sums to the score within 1e-9; baselines as rolling median+MAD, provisional labeled | VERIFIED | scoreWidget produces fixed-order literal f64 sum; affinityFloorApplies + decomposition property tests confirm 1e-9 tolerance; baseline compute.test.ts covers provisional boundary at n<7/n>=7 |
-| SC-2 | Identical signal history + profile → byte-identical layout; no ambient Date.now/Math.random | VERIFIED | replay.test.ts asserts double-replay byte-identity; golden fixture committed; pnpm lint (GritQL no-ambient-clock) enforces zero ambient globals |
-| SC-3 | Damping holds under churn storm (δ=0.06, 2-tick dwell, ≤3/hr, ≤1 hero/15min, T0 exempt); no reflow while pointer/focus/scroll<400ms/foreground<1.5s | FAILED | CR-01+CR-02 (verified in code): solveLayout.assignTiers re-classifies tiers from w.score, ignoring w.tier — committed tiers from hysteresis/dwell/budget never reach the layout. Focus-lock path solves from current scores, not frozen prior state. Stage-4 damping is stateful but structurally disconnected from layout output. |
-| SC-4 | Exactly one hero always; pins/mutes/snoozes override unconditionally; affinity never suppresses >2.5σ or T1+ | FAILED (partial) | C1 one-hero VERIFIED (solveLayout forces index-0 to hero; property-tested). ENG-08 anti-filter-bubble VERIFIED (affinityFloorApplies in scoreWidget, property-tested). ENG-07 pin/mute/snooze FAILED: applyOverrides has zero callers outside its own tests; scoreBoard does not accept now; no composed pipeline applies overrides. |
-| SC-5 | Full tick <16ms p95 on R1; day-0 cold start → populated board; ≥95% branch coverage; golden-layout test green | VERIFIED | ENG-09: reported p95 benchmark + enforced op-count proxy gate (OP_BOUND=600, measured=300) — honest deferred R1 wall-time gate preserved. ENG-10: coldStartBoard property-tested (≥1 widget, exactly one hero at day 0). QUAL-03: five-directory 95% thresholds root-wired + CI-enforced (salience 100%, layout 100%, baseline 100%, rules 100%, tuning 98.13%). Golden fixture committed and replay-asserted. |
-| SC-6 | Tuning module: ±0.08 clamped offsets, L1 sliders, TuningLedger rollback, WH-TUNE-v1 PII-strip, store migration v3, Loop 1 calibrator, recipes | VERIFIED | resolveSalienceWeights ±0.08 property-tested; three L1 sliders match D-06 formulas; codec round-trip + PII-strip fuzz-tested; migration v3 adds 6 tables with SIG-04 rollback; proposeCalibration gated at ≥14 days/≥10 verdicts, bounded ±0.08, lockedKnobs + ENG-08 immunity property-tested; evaluateRecipes ≤0.15 boost + confirmation gate |
+| SC-1 | Scoring any fixture board yields a seven-term decomposition that sums to the score within 1e-9; baselines as rolling median+MAD, provisional labeled | VERIFIED (unchanged) | scoreWidget produces fixed-order literal f64 sum; affinityFloorApplies + decomposition property tests confirm 1e-9 tolerance; baseline compute.test.ts covers provisional boundary at n<7/n>=7 |
+| SC-2 | Identical signal history + profile → byte-identical layout; no ambient Date.now/Math.random | VERIFIED (re-confirmed) | replay.test.ts asserts double-replay byte-identity against the REGENERATED golden (fd956f8); grep confirms zero Date.now/Math.random in core/src outside comments; pnpm lint GritQL no-ambient-clock clean |
+| SC-3 | Damping holds under churn storm (δ=0.06, 2-tick dwell, ≤3/hr, ≤1 hero/15min, T0 exempt); no reflow while pointer/focus/scroll<400ms/foreground<1.5s | VERIFIED (CR-01+CR-02 closed) | assignTiers now seeds from w.tier (commit f2bf6c6); EngineState.lastLayout freezes the prior layout under focus lock (commit f40cdeb); 4 dead-band regression tests in solve.test.ts + 3 changed-board-under-lock tests in tick.test.ts all green; solve.ts line 131: `let tier = w.tier;` confirmed |
+| SC-4 | Exactly one hero always; pins/mutes/snoozes override unconditionally; affinity never suppresses >2.5σ or T1+ | VERIFIED (WR-01 closed) | C1 one-hero VERIFIED (unchanged). ENG-08 anti-filter-bubble VERIFIED (unchanged). ENG-07: applyOverrides now called in scoreBoard composed path (commit 03eee58); snooze/mute/pin proven in golden: w10 at order index 59/59 (shelved), w05/w25/w45 at 53/54/55 (shelved), w00 hero; 7 composed-path override tests green |
+| SC-5 | Full tick <16ms p95 on R1; day-0 cold start → populated board; ≥95% branch coverage; golden-layout test green | VERIFIED (re-confirmed) | Benchmark: p95=1.2229ms + op-count proxy 300≤600 green. coldStartBoard property-tested. Coverage gate: pnpm test:core:coverage exits 0, all 5 dirs ≥95% branch. Golden: regenerated (fd956f8), replay.test.ts 365/365 green. |
+| SC-6 | Tuning module: ±0.08 clamped offsets, L1 sliders, TuningLedger rollback, WH-TUNE-v1 PII-strip, store migration v3, Loop 1 calibrator, recipes | VERIFIED (unchanged) | resolveSalienceWeights ±0.08 property-tested; three L1 sliders match D-06 formulas; codec round-trip + PII-strip fuzz-tested; migration v3 adds 6 tables; proposeCalibration gated/bounded/immune; evaluateRecipes bounded/confirmed |
 
-**Score:** 3/6 truths verified (SC-3 and SC-4 partially failed)
+**Score:** 6/6 truths verified
 
-### Code Review Finding Verification
+## Previously Failed Items — Full 3-Level + Level 4 Verification
 
-| Finding | Claimed | Verified | Conclusion |
-|---------|---------|----------|------------|
-| CR-01: assignTiers ignores committed tiers | solve.ts:129 re-classifies from w.score | CONFIRMED — line 129: `let tier = classifyTier(w.score, TIER_SPECS);` — w.tier never read | Real blocker: Stage-4 damping has zero effect on rendered output |
-| CR-02: focus-lock rebuilds from current scores | tick.ts:120-127 returns solveLayout(priorScored) where priorScored uses current inputs | CONFIRMED — priorScored overrides .tier but assignTiers ignores it; EngineState has no lastLayout field | Real blocker: board can reorder under user's pointer |
-| WR-01: applyOverrides has zero callers | applyOverrides exported but never called in composed path | CONFIRMED — grep shows only test file + barrel exports call it; scoreBoard signature lacks now parameter | Treat as release-gating: ENG-07 (pins/mutes/snoozes) never applies in composed engine |
+### CR-01: assignTiers honors committed w.tier (ENG-03)
 
-### Required Artifacts
+**Level 1 (Exists):** `packages/core/src/layout/solve.ts` — present  
+**Level 2 (Substantive):** `grep -n "w.tier" solve.ts` → line 131: `let tier = w.tier;` inside `assignTiers`. classifyTier import removed (Biome noUnusedImports compliance). C1 hero force (index-0 must be hero) preserved. C3 cap-cascade preserved (`demoteOne` present). One-hero guard (`if (tier === 'hero') tier = 'primary';`) preserved.  
+**Level 3 (Wired):** tick.ts → `withCommittedTiers` → `solveLayout` → `assignTiers` reads `w.tier`. The committed tier from hysteresis/dwell/move-budget now flows all the way to the rendered layout.  
+**Level 4 (Data flows):** 4 regression tests in `solve.test.ts` (describe block "CR-01 assignTiers honors the committed tier"):
+- dead-band widget with `tier:'primary'` and `score:0.34` → solves as `primary` (not `standard`)
+- index-0 hero force under a shelved committed tier still produces hero
+- non-top committed hero demoted to primary
+- C3 cap-cascade fires from the committed tier (5th primary → standard)
+
+**Status: VERIFIED**
+
+### CR-02: EngineState.lastLayout freezes the prior layout under focus lock (ENG-04)
+
+**Level 1 (Exists):** `packages/core/src/engine/types.ts` — `lastLayout: Layout | null` field present (line 31). `EMPTY_ENGINE_STATE.lastLayout: null` initialized (line 41).  
+**Level 2 (Substantive):** `tick.ts` focus-lock branch: `const frozen = state.lastLayout ?? solveLayout(withCommittedTiers(inputs.scored, state.tierByWidget));` (line 127). Unlocked return: `state: { ...working, pendingReflow: deferred, lastLayout: layout }` (line 141). Cold-lock fallback never throws.  
+**Level 3 (Wired):** EngineState.lastLayout written on every unlocked tick. Focus-locked tick reads and returns it byte-identically.  
+**Level 4 (Data flows):** 3 regression tests in `tick.test.ts` (CR-02 describe):
+- Reversed scored board under lock returns byte-identical prior layout (not B's layout)
+- Unlocked path records `state.lastLayout` deep-equal to returned layout
+- Cold lock (null lastLayout) falls back without throwing; pendingReflow=true; commits nothing
+
+**Status: VERIFIED**
+
+### WR-01: applyOverrides wired into the composed scoreBoard path (ENG-07)
+
+**Level 1 (Exists):** `packages/core/src/salience/score.ts` — `applyOverrides` imported from `./overrides.js` (line 27). scoreBoard signature now 3-arg: `(inputs, profile, now: number)` (line 118).  
+**Level 2 (Substantive):** Override application inside the `.map()` body:
+```
+const overridden = applyOverrides(base.score, input, now);
+return overridden === base.score ? base : { ...base, score: overridden, tier: tierForScore(overridden) };
+```
+Tier re-classified from overridden score via module-private `tierForScore`. board-60 fixture: `TEST_EPOCH = 1_700_000_000_000` anchors the snooze (`snoozedUntil = TEST_EPOCH + 3_600_000`). False tick.ts header comment corrected (the "already applies the ENG-07 overrides" claim is gone).  
+**Level 3 (Wired):** Every composed caller threads now: cold-start.ts (now parameter added), calibrator.ts (REPLAY_NOW constant), engine-bench.mjs (NOW constant), replay.test.ts, tick.test.ts, determinism.test.ts (ad481ed fix). The 3-arg signature means forgetting now is a tsc error — ENG-07 cannot silently un-wire.  
+**Level 4 (Data flows):** Golden fixture `layout-60.json` regenerated (fd956f8) over the corrected pipeline:
+- w10 (snoozed): order index 59/59, tier `shelved` ✓
+- w05/w25/w45 (muted): order indices 53/54/55, tier `shelved` ✓
+- w00 (pinned): order index 0, tier `hero` ✓
+7 composed-path override tests in `score.test.ts` (describe "scoreBoard — ENG-07 overrides composed") all green.
+
+**Status: VERIFIED**
+
+## Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `packages/core/src/salience/types.ts` | ScoreTerm, SALIENCE_TERM_ORDER, V1_GLOBAL_WEIGHTS, SizeTier, WidgetScoringInput, OVERRIDES | VERIFIED | All normative constants present verbatim |
-| `packages/core/src/salience/score.ts` | scoreWidget + scoreBoard, 7-term f64 sum | VERIFIED | Fixed literal sum, affinityFloorApplies wired, localeCompare tiebreak |
-| `packages/core/src/salience/overrides.ts` | applyOverrides: pin/mute/snooze + ENG-08 | VERIFIED (unit) | Function correct and unit-tested; gap is wiring, not implementation |
-| `packages/core/src/damping/budget.ts` | applyMoveBudget with T0 exemption | VERIFIED | MOVE_BUDGET_PER_HOUR=3, HERO_CHANGE_WINDOW_MS=900_000, T0 exempt |
-| `packages/core/src/damping/focus-lock.ts` | isFocusLocked, exact thresholds | VERIFIED | 400ms scroll, 1500ms foreground thresholds present and unit-tested |
-| `packages/core/src/layout/solve.ts` | solveLayout C1-C6 | PARTIAL — C1 VERIFIED, C3-C4 VERIFIED; damping disconnected via CR-01 | assignTiers ignores input .tier, defeating Stage-4 integration |
-| `packages/core/src/engine/tick.ts` | Pure tick orchestrator composing all stages | PARTIAL — pipeline structure correct; two composition seam defects (CR-01, CR-02) | Damping runs but output ignored; focus-lock does not freeze prior layout |
-| `packages/core/src/engine/__golden__/layout-60.json` | Committed golden fixture | VERIFIED | File exists; replay.test.ts asserts against it |
-| `packages/core/src/engine/cold-start.ts` | coldStartWeights day-schedule + coldStartBoard | VERIFIED | Day-0/1-6/7-13/14+ schedule; never empty board; property-tested |
-| `packages/core/src/tuning/calibrator.ts` | proposeCalibration: gated, bounded, immune | VERIFIED | MIN_DAYS=14, MIN_HERO_VERDICTS=10, clampOffset, lockedKnobs guard, affinityFloorApplies |
-| `packages/core/src/tuning/affinity.ts` | 21-day EWMA, 1.2s threshold | VERIFIED | AFFINITY_HALF_LIFE_DAYS=21, Math.LN2 decay, dwell 1200ms |
-| `packages/core/src/rules/recipes.ts` | evaluateRecipes, MAX_RECIPE_BOOST=0.15 | VERIFIED | Boost clamped, requiresConfirmation, exhaustive switch, no IO |
-| `packages/store/src/schema/v3.ts` | 6 tuning tables | VERIFIED | All six tables present, append-only ledger, SIG-04 rollback tested |
-| `packages/core/vitest.config.ts` | 95% branch thresholds | VERIFIED (declared) | Five directories declared; root-wired enforcement confirmed in vitest.config.ts and CI |
-| `scripts/engine-bench.mjs` | p95 benchmark + op-count gate | VERIFIED | 2000-iteration bench, honest "not R1" note, OP_BOUND=600 proxy gates |
-| `perf-budgets.json` | R1 row kept + enforced proxy row | VERIFIED | engine-tick-60-widgets-r1 (deferred) + engine-tick-op-count-60 (enforced, ceiling_ops=600) |
+| `packages/core/src/salience/types.ts` | ScoreTerm, SALIENCE_TERM_ORDER, V1_GLOBAL_WEIGHTS, SizeTier, WidgetScoringInput, OVERRIDES | VERIFIED | All normative constants present verbatim (unchanged from round 1) |
+| `packages/core/src/salience/score.ts` | scoreBoard(inputs, profile, now) + applyOverrides composed | VERIFIED | 3-arg signature; applyOverrides called per widget; tier re-classified from overridden score |
+| `packages/core/src/salience/overrides.ts` | applyOverrides: pin/mute/snooze + ENG-08 | VERIFIED | Function correct + now has composed caller in scoreBoard |
+| `packages/core/src/layout/solve.ts` | assignTiers seeds from w.tier; C1-C6 all intact | VERIFIED | Line 131: `let tier = w.tier;`; classifyTier import removed; C1/C3 preserved |
+| `packages/core/src/engine/types.ts` | EngineState + lastLayout field + EMPTY_ENGINE_STATE | VERIFIED | lastLayout: Layout|null at line 31; initialized null at line 41 |
+| `packages/core/src/engine/tick.ts` | focus-lock returns state.lastLayout; unlocked writes lastLayout | VERIFIED | Lines 127 (frozen = state.lastLayout ?? fallback) and 141 (lastLayout: layout) confirmed |
+| `packages/core/src/engine/__golden__/layout-60.json` | Regenerated golden reflecting all three blocker fixes | VERIFIED | Regenerated in fd956f8; w10 at index 59, muted widgets shelved, w00 hero |
+| `packages/core/src/engine/cold-start.ts` | coldStartBoard threads now through scoreBoard | VERIFIED | coldStartBoard(day, scoringInputs, base, now); line 95: `scoreBoard(scoringInputs, weights, now)` |
+| `packages/core/src/__fixtures__/board-60.ts` | TEST_EPOCH anchors snooze to canonical test epoch | VERIFIED | TEST_EPOCH = 1_700_000_000_000; snoozedUntil = TEST_EPOCH + 3_600_000 |
+| `packages/core/src/tuning/calibrator.ts` | REPLAY_NOW threads through scoreBoard | VERIFIED | REPLAY_NOW = 1_700_000_000_000 constant; scoreBoard(board, profile, REPLAY_NOW) |
+| `scripts/engine-bench.mjs` | NOW threaded to scoreBoard; op-count ≤600 | VERIFIED | Line 74: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS, NOW); proxy: 300≤600 OK |
+| `packages/core/vitest.config.ts` | 95% branch thresholds on 5 dirs | VERIFIED | Five directories declared; pnpm test:core:coverage exits 0 |
+| All other previously-verified artifacts | (unchanged) | VERIFIED | No regressions detected |
 
-### Key Link Verification
+## Key Link Verification
 
 | From | To | Via | Status | Details |
 |------|----|-----|--------|---------|
-| tick.ts | scoreBoard/overrides | "caller applies ENG-07" | BROKEN | scoreBoard lacks now param; applyOverrides never called in pipeline (WR-01) |
-| tick.ts | withCommittedTiers → solveLayout | committed tiers reach layout | BROKEN | withCommittedTiers correctly sets w.tier; solveLayout.assignTiers ignores it (CR-01) |
-| tick.ts focus-lock | prior layout frozen | state.lastLayout or committed tiers | BROKEN | EngineState has no lastLayout; priorScored .tier ignored by solver (CR-02) |
-| solveLayout | assignTiers | reads w.tier (committed) | NOT WIRED | assignTiers reads w.score, never w.tier (solve.ts:129) |
-| packages/core barrel | applyOverrides | exported for Phase-5 callers | PARTIAL | Exported from barrel but no composed helper pairs it with now for callers |
-| vitest.config.ts (root) | five-dir coverage thresholds | pnpm test:core:coverage | VERIFIED | Root-wired; CI unit job enforces |
-| .github/workflows/ci.yml | engine-bench.mjs op-count | perf job | VERIFIED | CI runs node scripts/engine-bench.mjs |
+| tick.ts | scoreBoard/applyOverrides | 3-arg scoreBoard wires ENG-07 | VERIFIED | scoreBoard(inputs, profile, now) applies applyOverrides per widget |
+| tick.ts → withCommittedTiers | solveLayout.assignTiers | committed tiers reach layout | VERIFIED | assignTiers seeds from w.tier (line 131); committed/damped tier survives to output |
+| tick.ts focus-lock | state.lastLayout | returns frozen prior layout | VERIFIED | `const frozen = state.lastLayout ?? ...` returns byte-identical prior layout |
+| solveLayout | assignTiers | reads w.tier | VERIFIED | Line 131 seeds from w.tier, not classifyTier(w.score) |
+| scoreBoard → applyOverrides | pin/mute/snooze overrides | override applied with tier re-classification | VERIFIED | applyOverrides called in map body; tier = tierForScore(overridden) |
+| replay.test.ts | layout-60.json | byte-identical double-replay | VERIFIED | 365/365 green including golden assertion |
+| vitest.config.ts | 5-dir thresholds | pnpm test:core:coverage | VERIFIED | Exit 0; 95% branch per directory |
 
-### Data-Flow Trace (Level 4)
+## Data-Flow Trace (Level 4)
 
 | Artifact | Data Variable | Source | Produces Real Data | Status |
 |----------|---------------|--------|--------------------|--------|
-| tick.ts → solveLayout | committedScored tiers | withCommittedTiers → w.tier | No — assignTiers ignores w.tier | HOLLOW — tiers set but discarded |
-| tick.ts (focus-lock) | priorScored tiers | withCommittedTiers(state.tierByWidget) | No — assignTiers ignores w.tier | HOLLOW — prior tiers set but discarded |
-| scoreBoard | final scores | scoreWidget (ENG-08 wired) | Yes for ENG-08; No for ENG-07 | PARTIAL — ENG-08 flows; ENG-07 (overrides) does not |
+| tick.ts → solveLayout | committedScored tiers | withCommittedTiers → w.tier → assignTiers reads w.tier | Yes — damping commits reach layout | FLOWING |
+| tick.ts (focus-lock) | frozen layout | state.lastLayout | Yes — genuinely prior layout returned | FLOWING |
+| scoreBoard | overridden scores | applyOverrides(base.score, input, now) → tierForScore(overridden) | Yes — snooze/mute/pin apply | FLOWING |
+| layout-60.json golden | w10/w05/w25/w45 positions | scoreBoard override pipeline | Yes — snoozed/muted shelved, pinned floored | FLOWING |
 
-### Behavioral Spot-Checks
+## Behavioral Spot-Checks
 
-Step 7b: SKIPPED for the Phase-5 worker integration (no server to run). The key composition seam defects (CR-01, CR-02, WR-01) are verified by static code reading — `assignTiers` literally does not read `w.tier`, and `applyOverrides` grep shows no composed callers.
+| Behavior | Command | Result | Status |
+|----------|---------|--------|--------|
+| Full core test suite (365 tests) | `pnpm --filter @widgethub/core test -- --run` | 34 files, 365 tests passed | PASS |
+| Replay golden byte-identity | `pnpm --filter @widgethub/core test -- --run src/engine/replay.test.ts` | All 365 green (whole suite) | PASS |
+| Op-count proxy gate (ENG-09) | `node scripts/engine-bench.mjs` | placements emitted: 300 <= OP_BOUND 600 → OK | PASS |
+| Coverage gate QUAL-03 | `pnpm test:core:coverage` | Exit 0; global 92.02% branch; all 5 per-dir thresholds pass | PASS |
+| Golden w10 shelved (ENG-07) | `node -e "... g.order.indexOf('w10')"` | index 59/60 | PASS |
+| tsc type-check | `pnpm --filter @widgethub/core exec tsc -b` | Exit 0 | PASS |
 
-### Requirements Coverage
+## Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |-------------|-------------|-------------|--------|----------|
 | ENG-01 | 04-01, 04-02 | 7-term scorer, decomposition sums to score | SATISFIED | scoreWidget property-tested at 1e-9 tolerance |
 | ENG-02 | 04-06 | Rolling median+MAD baselines, provisional <7 | SATISFIED | selectRollingWindow + baseline edge-path tests |
-| ENG-03 | 04-04 | Damping: δ=0.06, 2-tick dwell, ≤3/hr, ≤1/15min | BLOCKED | Damping logic implemented and unit-tested; CR-01 prevents committed tiers from reaching solved layout — damping has zero effect on output |
-| ENG-04 | 04-04 | No reflow while user attention on board | BLOCKED | isFocusLocked implemented; CR-01+CR-02 mean the focus-locked path still re-classifies layout from current scores |
-| ENG-05 | 04-04 | Exactly one hero always | SATISFIED | C1 forced at index 0 in assignTiers; property-tested over all-low-score arrays |
-| ENG-06 | 04-06 | Byte-identical replay | SATISFIED* | Double-replay + golden fixture asserted; *note: the golden bakes the broken behavior — will need regeneration after CR-01/WR-01 fixes |
-| ENG-07 | 04-02 | Pin/mute/snooze override unconditionally | BLOCKED | applyOverrides unit-correct but zero composed callers; ENG-07 never fires in the engine pipeline |
-| ENG-08 | 04-02 | Affinity cannot suppress >2.5σ or T1+ | SATISFIED | affinityFloorApplies wired into scoreWidget; property-tested |
-| ENG-09 | 04-06 | <16ms p95 on R1 (deferred), op-count proxy | SATISFIED | Deferred R1 row preserved; op-count proxy enforced; honest posture |
+| ENG-03 | 04-04, 04-07 | Damping: δ=0.06, 2-tick dwell, ≤3/hr, ≤1/15min | SATISFIED | CR-01 closed: assignTiers seeds from w.tier; 4 dead-band regression tests green |
+| ENG-04 | 04-04, 04-07 | No reflow while user attention on board | SATISFIED | CR-02 closed: EngineState.lastLayout; 3 changed-board-under-lock tests green |
+| ENG-05 | 04-04 | Exactly one hero always | SATISFIED | C1 forced at index 0 in assignTiers; property-tested; unchanged |
+| ENG-06 | 04-06, 04-08 | Byte-identical replay | SATISFIED | Golden regenerated over corrected pipeline (fd956f8); double-replay byte-identity green |
+| ENG-07 | 04-02, 04-08 | Pin/mute/snooze override unconditionally | SATISFIED | WR-01 closed: applyOverrides in scoreBoard composed path; golden confirms snooze/mute/pin in output |
+| ENG-08 | 04-02 | Affinity cannot suppress >2.5σ or T1+ | SATISFIED | affinityFloorApplies wired into scoreWidget; property-tested; unchanged |
+| ENG-09 | 04-06 | <16ms p95 on R1 (deferred), op-count proxy | SATISFIED | Deferred R1 wall-time row preserved; op-count proxy 300≤600 green |
 | ENG-10 | 04-06 | Day-0 cold start never empty | SATISFIED | coldStartBoard property-tested ≥1 widget + one hero at day 0 |
-| QUAL-03 | 04-01, 04-06 | ≥95% branch coverage on five dirs | SATISFIED | Root-wired thresholds; CI enforced; all five dirs ≥95% |
-| TUNE-01 | 04-03 | TuningProfile, ±0.08 clamp, L1 sliders, ledger, codec, v3 migration | SATISFIED | All components verified |
-| TUNE-02 | 04-05 | Loop 1 calibrator, 21-day EWMA, chronotype, recipes | SATISFIED | proposeCalibration gated/bounded/immune; evaluateRecipes bounded/confirmed |
+| QUAL-03 | 04-01, 04-06 | ≥95% branch coverage on five dirs | SATISFIED | pnpm test:core:coverage exits 0; 5-dir per-directory thresholds hold |
+| TUNE-01 | 04-03 | TuningProfile, ±0.08 clamp, L1 sliders, ledger, codec, v3 migration | SATISFIED | All components verified; unchanged |
+| TUNE-02 | 04-05 | Loop 1 calibrator, 21-day EWMA, chronotype, recipes | SATISFIED | proposeCalibration gated/bounded/immune; evaluateRecipes bounded/confirmed; REPLAY_NOW threaded |
 
-### Anti-Patterns Found
+### Requirement coverage: 13/13 SATISFIED. No orphaned requirements.
 
-| File | Line | Pattern | Severity | Impact |
-|------|------|---------|----------|--------|
-| packages/core/src/layout/solve.ts | 129 | Silently ignores w.tier — classifies from w.score despite caller having installed committed tiers | BLOCKER | Defeats ENG-03 and ENG-04; Stage-4 damping has zero effect on rendered layout |
-| packages/core/src/engine/tick.ts | 1-13 (comment) | Comment falsely claims "caller runs scoreBoard which already applies ENG-07 overrides" | BLOCKER | Misstates the composition contract; ENG-07 is never applied |
-| packages/core/src/salience/score.ts | 104-111 | scoreBoard lacks now parameter — structurally cannot apply applyOverrides | BLOCKER | ENG-07 (pin/mute/snooze) is impossible to wire without changing scoreBoard's signature or the tick seam |
-| packages/core/src/__fixtures__/board-60.ts | ~63 | snoozedUntil anchored to seed+3_600_000 (epoch ~1970) — snooze always expired in tests | WARNING | Will mask ENG-07 fix verification; snooze fixture is permanently inactive |
+## Anti-Patterns Found
 
-### Human Verification Required
+No new anti-patterns. The four blockers identified in the initial verification have all been resolved:
 
-None — all gaps are verified programmatically by static code inspection.
+| File | Previous Pattern | Current State |
+|------|-----------------|---------------|
+| `packages/core/src/layout/solve.ts:129` | BLOCKER: re-classified from w.score, ignoring committed tier | FIXED: `let tier = w.tier;` (line 131) |
+| `packages/core/src/engine/tick.ts:7-9` | BLOCKER: false comment claiming scoreBoard applies ENG-07 | FIXED: comment now truthfully states overrides apply in scoreBoard AFTER scoring |
+| `packages/core/src/salience/score.ts:104` | BLOCKER: scoreBoard lacked now param — structurally unable to apply overrides | FIXED: 3-arg `scoreBoard(inputs, profile, now: number)` |
+| `packages/core/src/__fixtures__/board-60.ts:63` | WARNING: snoozedUntil anchored to seed+3_600_000 (Jan 1970, permanently expired) | FIXED: TEST_EPOCH = 1_700_000_000_000; snooze is now ACTIVE |
+
+No ambient `Date.now()` or `Math.random()` calls in production source code (only in comments explaining why they are forbidden).
+
+## Human Verification Required
+
+None — all gaps were verifiable programmatically. The code-level fixes were confirmed by static inspection and by running the full test suite (365/365 green), the coverage gate, the benchmark, and the golden fixture position check.
 
 ## Gaps Summary
 
-Three composition-seam defects prevent goal achievement despite individually correct unit modules:
+No gaps remain. All three composition-seam blockers identified in round 1 are now closed:
 
-**CR-01 (Blocker — ENG-03/ENG-04):** `solveLayout`'s `assignTiers` ignores `w.tier` and re-classifies every widget from `w.score` (solve.ts:129). `tick.ts` correctly threads committed tiers through `withCommittedTiers` before calling `solveLayout`, but the solver discards them. Stage-4 damping (hysteresis δ=0.06, 2-tick dwell, move budget ≤3/hr + ≤1 hero/15min) maintains state correctly but produces zero effect on the rendered layout. The fix is surgical: seed `assignTiers` from `w.tier` for non-index-0 widgets.
+- **CR-01 (ENG-03):** CLOSED in 04-07. `assignTiers` seeds from `w.tier`; Stage-4 damping (hysteresis/dwell/move-budget) now produces observable effects in the rendered layout.
+- **CR-02 (ENG-04):** CLOSED in 04-07. `EngineState.lastLayout` stores the most recent unlocked solved layout; the focus-locked path returns it verbatim so the board cannot reorder under the user's pointer.
+- **WR-01 (ENG-07):** CLOSED in 04-08. `applyOverrides` runs in the composed `scoreBoard` path for the first time; `now` is a required parameter (un-wiring is a compile error); snooze/mute/pin fire through the pipeline and are proven by the regenerated golden and 7 composed-path tests.
 
-**CR-02 (Blocker — ENG-04):** The focus-locked path in `tick.ts:120-127` calls `solveLayout(priorScored)` where `priorScored` overrides `.tier` via `withCommittedTiers` — but per CR-01, `assignTiers` ignores those tiers. `EngineState` has no `lastLayout` field, so there is no mechanism to return the genuinely prior layout. The board can reorder under the user's pointer while `focusLocked` is true.
-
-**WR-01 (Blocker — ENG-07):** `applyOverrides` (pin/mute/snooze) has zero callers in any composed path. `scoreBoard` does not accept `now` and cannot call `applyOverrides`. `tick.ts`'s header comment falsely claims overrides are applied upstream. A snoozed widget can be the hero; a muted widget is not capped. The golden fixture `layout-60.json` bakes this broken behavior and must be regenerated after any fix.
-
-The three blockers are root-caused in two files (`solve.ts:129` for CR-01, `tick.ts` + `score.ts` for CR-02 + WR-01). All other phase deliverables — the scorer, damping unit logic, calibrator, tuning system, cold start, coverage gate, benchmark — are individually correct and verified.
+All 13 phase requirements (ENG-01 through ENG-10, QUAL-03, TUNE-01, TUNE-02) are SATISFIED. Full core suite: 365/365 green. QUAL-03 coverage gate: passing. tsc: clean. ENG-06 replay byte-identity: re-asserted against corrected golden.
 
 ---
 
-_Verified: 2026-12-16T21:00:00Z_
+_Verified: 2026-12-16T16:00:00Z_
 _Verifier: Claude (gsd-verifier)_
