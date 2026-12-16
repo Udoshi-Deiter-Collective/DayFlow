@@ -16,6 +16,7 @@
 import type { Clock, Rng } from '@widgethub/core';
 import { createCircuitBreaker } from './circuit-breaker.js';
 import { createDbClient, type DbClient } from './db-client.js';
+import { resolveSourceEndpoint } from './default-sources.js';
 import { makeIngestFn } from './ingest.js';
 import { createRegistry, type Registry } from './registry.js';
 import { createScheduler, type Scheduler } from './scheduler.js';
@@ -24,7 +25,11 @@ import { fetchConditional } from './transport.js';
 // Re-export the host surface for the inspector (02-05) and the app.
 export { type CircuitBreaker, createCircuitBreaker } from './circuit-breaker.js';
 export { createDbClient, type DbClient } from './db-client.js';
-export { DEFAULT_SOURCES, seedDefaultSources } from './default-sources.js';
+export {
+  defaultSourceSpecs,
+  resolveSourceEndpoint,
+  seedDefaultSources,
+} from './default-sources.js';
 export {
   buildWeatherSource,
   type GeoCandidate,
@@ -76,6 +81,8 @@ export const createStoreHost = (deps: {
     clock: deps.clock,
     registry,
     ingest: makeIngestFn(dbClient, { clock: deps.clock, rng: deps.rng }),
+    // Year-scoped endpoints (holidays) resolve against the injected clock at poll time (WR-11).
+    resolveEndpoint: resolveSourceEndpoint,
   });
   return { dbClient, registry, scheduler };
 };

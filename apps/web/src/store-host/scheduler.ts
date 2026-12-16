@@ -89,6 +89,12 @@ export interface SchedulerDeps {
   readonly clock: Clock;
   readonly registry: SchedulerRegistry;
   readonly ingest: IngestFn;
+  /**
+   * Resolve a time-derived endpoint at POLL time (WR-11) — e.g. the holidays URL embeds a year
+   * that must come from the injected clock, not from the URL persisted at registration. Absent →
+   * the persisted `source.endpoint` is fetched as-is.
+   */
+  readonly resolveEndpoint?: (source: SourceRow, nowMs: number) => string;
 }
 
 /** The scheduler surface the host drives. */
@@ -124,7 +130,7 @@ const isDue = (source: SourceRow, nowMs: number): boolean => {
 };
 
 export const createScheduler = (deps: SchedulerDeps): Scheduler => {
-  const { breaker, transport, clock, registry, ingest } = deps;
+  const { breaker, transport, clock, registry, ingest, resolveEndpoint } = deps;
 
   const pollOne = async (source: SourceRow, nowMs: number): Promise<PollOutcome> => {
     if (source.status === 'paused') return { sourceId: source.id, result: 'skipped-paused' };
@@ -145,9 +151,14 @@ export const createScheduler = (deps: SchedulerDeps): Scheduler => {
       return { sourceId: source.id, result: 'ingested', inserted };
     }
 
+    // Time-derived endpoints (the holidays URL embeds a year) resolve at POLL time from the
+    // injected clock, so a registration-time URL never goes stale across a year boundary (WR-11).
+    const endpoint =
+      resolveEndpoint === undefined ? source.endpoint : resolveEndpoint(source, nowMs);
+
     // SSRF scheme guard for user-supplied URLs (T-02-18). A bad URL is an honest stall, not a crash.
     if (source.userSupplied) {
-      const guard = validateSourceUrl(source.endpoint);
+      const guard = validateSourceUrl(endpoint);
       if (!guard.ok) {
         await registry.setSourceStatus(source.id, 'stalled', guard.reason);
         breaker.recordFailure(source.id, nowMs);
@@ -161,7 +172,7 @@ export const createScheduler = (deps: SchedulerDeps): Scheduler => {
         ? { lastModified: source.lastModified }
         : {}),
     };
-    const result = await transport(source.endpoint, fetchOpts);
+    const result = await transport(endpoint, fetchOpts);
 
     switch (result.status) {
       case 'ok': {

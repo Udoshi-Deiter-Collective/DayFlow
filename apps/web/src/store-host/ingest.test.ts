@@ -183,6 +183,9 @@ describe('ingest ingestPayload (connectors → store, SIG-02)', () => {
 });
 
 describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
+  /** A fixed seed-time instant — seeding derives the holidays year from it, not ambient time (WR-11). */
+  const SEED_NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
+
   interface SeededRow {
     connector: string;
     endpoint: string;
@@ -230,13 +233,13 @@ describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
     const added: SeededRow[] = [];
     const registry = makeSeedRegistry(added);
 
-    const firstSeed = await seedDefaultSources(registry);
+    const firstSeed = await seedDefaultSources(registry, SEED_NOW);
     expect(firstSeed.length).toBeGreaterThan(0);
     const countAfterFirst = added.length;
     // Every seeded row persists its stable defaultKey — the idempotency anchor (WR-06).
     expect(added.every((a) => typeof a.config?.['defaultKey'] === 'string')).toBe(true);
 
-    const secondSeed = await seedDefaultSources(registry);
+    const secondSeed = await seedDefaultSources(registry, SEED_NOW);
     expect(secondSeed).toEqual([]);
     expect(added.length).toBe(countAfterFirst);
   });
@@ -244,7 +247,7 @@ describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
   it('a tombstoned (removed) default never resurrects, even with a changed endpoint (WR-06)', async () => {
     const added: SeededRow[] = [];
     const registry = makeSeedRegistry(added);
-    await seedDefaultSources(registry);
+    await seedDefaultSources(registry, SEED_NOW);
     const weather = added.find((a) => a.connector === 'open-meteo');
     expect(weather).toBeDefined();
     if (weather === undefined) return;
@@ -253,7 +256,7 @@ describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
     weather.status = 'removed';
     weather.endpoint = 'https://api.open-meteo.com/v1/forecast?latitude=48.85&longitude=2.35';
 
-    const reSeed = await seedDefaultSources(registry);
+    const reSeed = await seedDefaultSources(registry, SEED_NOW);
     expect(reSeed).toEqual([]);
     expect(added.filter((a) => a.connector === 'open-meteo')).toHaveLength(1);
   });

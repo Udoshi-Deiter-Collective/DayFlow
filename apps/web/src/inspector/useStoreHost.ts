@@ -139,7 +139,7 @@ export const useStoreHost = (): StoreHostHook => {
 
     const init = async (): Promise<void> => {
       try {
-        await seedDefaultSources(host.registry);
+        await seedDefaultSources(host.registry, browserClock.now());
         await host.scheduler.refreshOnOpen();
       } catch (err) {
         // A network-blocked default is an honest stall inside the scheduler, not a throw; a throw

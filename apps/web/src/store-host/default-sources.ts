@@ -21,11 +21,14 @@ import {
   SOLAR_LUNAR_MANIFEST,
 } from '@widgethub/connectors';
 import type { AddSourceSpec, Registry } from './registry.js';
+import type { SourceRow } from './scheduler.js';
 
 /** A default-city coordinate so the Open-Meteo forecast source has a concrete endpoint on day 0. */
 const DEFAULT_CITY = { name: 'London', latitude: 51.5074, longitude: -0.1278, country: 'GB' };
 const DEFAULT_COUNTRY = 'GB';
-const DEFAULT_YEAR = new Date().getUTCFullYear();
+
+/** UTC year of an epoch-ms instant — the holidays endpoint is year-scoped (WR-11). */
+const utcYearOf = (nowMs: number): number => new Date(nowMs).getUTCFullYear();
 
 /** Compose the Open-Meteo forecast URL for a lat/lon (the connector then normalizes the payload). */
 const openMeteoForecastUrl = (lat: number, lon: number): string =>
@@ -40,11 +43,16 @@ const holidaysUrl = (year: number, country: string): string =>
   `${HOLIDAYS_MANIFEST.defaultEndpoints[0]}/${year}/${country}`;
 
 /**
- * The curated day-0 set as add specs. Each carries a stable `key`, persisted as `defaultKey` in the
- * source's config_json, so {@link seedDefaultSources} is idempotent — re-seeding finds the existing
- * key (including on a tombstoned, user-removed row) and inserts nothing (WR-06).
+ * The curated day-0 set as add specs, derived from the CALLER's clock instant (`nowMs`) — never
+ * from an ambient module-scope `new Date()` (WR-11): everything else in the host injects its Clock,
+ * and the holidays endpoint embeds a year. Each spec carries a stable `key`, persisted as
+ * `defaultKey` in the source's config_json, so {@link seedDefaultSources} is idempotent —
+ * re-seeding finds the existing key (including on a tombstoned, user-removed row) and inserts
+ * nothing (WR-06).
  */
-export const DEFAULT_SOURCES: readonly (AddSourceSpec & { readonly key: string })[] = [
+export const defaultSourceSpecs = (
+  nowMs: number,
+): readonly (AddSourceSpec & { readonly key: string })[] => [
   {
     key: 'default:open-meteo:London',
     connector: OPEN_METEO_MANIFEST.connector,
@@ -57,11 +65,14 @@ export const DEFAULT_SOURCES: readonly (AddSourceSpec & { readonly key: string }
   {
     key: 'default:holidays:GB',
     connector: HOLIDAYS_MANIFEST.connector,
-    endpoint: holidaysUrl(DEFAULT_YEAR, DEFAULT_COUNTRY),
+    // Seed-time URL only — the scheduler re-resolves the year at every poll via
+    // {@link resolveSourceEndpoint}, so this endpoint never goes stale across a year boundary
+    // (WR-11). The country in config is the durable parameter; the year is always clock-derived.
+    endpoint: holidaysUrl(utcYearOf(nowMs), DEFAULT_COUNTRY),
     cadenceSeconds: HOLIDAYS_MANIFEST.cadenceSeconds,
     conditionalRequests: HOLIDAYS_MANIFEST.conditionalRequests,
     userSupplied: false,
-    config: { country: DEFAULT_COUNTRY, year: DEFAULT_YEAR },
+    config: { country: DEFAULT_COUNTRY },
   },
   {
     key: 'default:rss:nasa',
@@ -91,9 +102,10 @@ export const DEFAULT_SOURCES: readonly (AddSourceSpec & { readonly key: string }
  * resurrects on the next app open. Rows without a `defaultKey` (user-added sources, or rows seeded
  * before the key was always persisted) fall back to the connector+endpoint signature so legacy
  * profiles do not accumulate duplicates. Returns the ids actually inserted this call (empty on a
- * re-seed).
+ * re-seed). `nowMs` comes from the caller's injected Clock (WR-11) — it derives the year-scoped
+ * holidays endpoint for a fresh seed.
  */
-export const seedDefaultSources = async (registry: Registry): Promise<string[]> => {
+export const seedDefaultSources = async (registry: Registry, nowMs: number): Promise<string[]> => {
   const existing = await registry.listSources();
   const seen = new Set<string>();
   for (const s of existing) {
@@ -103,7 +115,7 @@ export const seedDefaultSources = async (registry: Registry): Promise<string[]> 
     seen.add(s.connector + ':' + s.endpoint);
   }
   const inserted: string[] = [];
-  for (const spec of DEFAULT_SOURCES) {
+  for (const spec of defaultSourceSpecs(nowMs)) {
     if (seen.has(spec.key) || seen.has(spec.connector + ':' + spec.endpoint)) continue;
     const result = await registry.addSource({
       connector: spec.connector,
@@ -120,4 +132,22 @@ export const seedDefaultSources = async (registry: Registry): Promise<string[]> 
     }
   }
   return inserted;
+};
+
+/**
+ * Resolve a source's endpoint AT POLL TIME (WR-11). The nager.date holidays URL embeds a year; a
+ * registration-time URL would keep polling the PREVIOUS year's `PublicHolidays/<year>/<country>`
+ * forever after December 31 — holiday signals silently stop covering upcoming dates, with no stall
+ * and no error. The scheduler calls this with its injected clock's now; the year is derived fresh
+ * from the persisted `country` config. Every other connector's persisted endpoint is returned
+ * unchanged.
+ */
+export const resolveSourceEndpoint = (source: SourceRow, nowMs: number): string => {
+  if (source.connector === HOLIDAYS_MANIFEST.connector) {
+    const country = source.config?.['country'];
+    if (typeof country === 'string' && country.length > 0) {
+      return holidaysUrl(utcYearOf(nowMs), country);
+    }
+  }
+  return source.endpoint;
 };

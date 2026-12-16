@@ -189,6 +189,34 @@ describe('scheduler createScheduler (cadence + breaker + refresh-on-open, D-10)'
     expect(outcomes[0]?.result).toBe('stalled');
   });
 
+  it('fetches the RESOLVED endpoint when a resolveEndpoint hook is supplied (WR-11)', async () => {
+    const source = makeSource({
+      connector: 'holidays',
+      endpoint: 'https://date.nager.at/api/v3/PublicHolidays/2026/GB',
+      conditionalRequests: false,
+    });
+    const registry = makeRegistry([source]);
+    const transport = vi.fn(async () => okResult('[]'));
+    const ingest = vi.fn<IngestFn>(async () => ({ inserted: 0 }));
+    const breaker = createCircuitBreaker({ rng: seededRng(1) });
+    const scheduler = createScheduler({
+      breaker,
+      transport,
+      clock: fixedClock(1_000_000),
+      registry,
+      ingest,
+      // The hook re-derives the year from the poll clock; the persisted 2026 URL must NOT be hit.
+      resolveEndpoint: () => 'https://date.nager.at/api/v3/PublicHolidays/2027/GB',
+    });
+
+    await scheduler.pollAllDue();
+
+    expect(transport).toHaveBeenCalledWith(
+      'https://date.nager.at/api/v3/PublicHolidays/2027/GB',
+      {},
+    );
+  });
+
   it('a tombstoned (removed) default is never polled (WR-06)', async () => {
     const source = makeSource({ status: 'removed' });
     const registry = makeRegistry([source]);
