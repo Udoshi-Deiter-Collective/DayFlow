@@ -80,7 +80,18 @@ Plans:
   3. Shrinking any form below its legibility floor steps it down its declared degradation ladder, terminating at the 2×1 stat tile, instead of rendering illegibly
   4. Data older than 2× its expected cadence renders with an age chip and reduced opacity, and forecast marks are visually distinct from measurements at a glance
   5. Every form exposes a keyboard-reachable table-view twin, the user can switch between two light and two dark themes, and axe reports zero serious/critical issues across the form gallery
-**Plans**: TBD (est. 5)
+**Plans**: 5 plans in 3 waves
+
+Plans:
+- [ ] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
+- [ ] 03-02-PLAN.md — The ten renderables: nine form builders + hero, mark-spec invariants (arc track not gray, forecast distinct, stale 60% opacity), lossless table twins (wave 2)
+- [ ] 03-03-PLAN.md — /gallery route: thin React->SVG renderer, full-enumeration specimen sheet, keyboard flip-to-twin toggle, app-level four-theme switcher, additive live-preview section (wave 2)
+- [ ] 03-04-PLAN.md — Structured visual-regression matrix + CVD capture filter + matrix-policy doc + axe gallery gate + keyboard flip reachability, container-generated baselines (wave 3)
+- [ ] 03-05-PLAN.md — Alpha orbit demo restyle to DESIGN.md (four-color flat palette, Barlow/Source Sans), raw-color-gate reconciliation; scoped to apps/web/public/alpha/**, no REQ-IDs (wave 1, has checkpoint)
+
+**Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
+
+**Planning note:** Per the user ruling (2026-12-16), surfaces are SEPARATE. The nine forms (03-01..04) implement the canonical Lumen grammar from docs/DESIGN_SYSTEM.md (ADR-0009 stands, no new ADR); DESIGN.md governs ONLY the alpha orbit demo, restyled in 03-05 scoped to apps/web/public/alpha/** with no forms/token coupling. A verified blocker surfaced during planning: apps/web/public/alpha/orbit.css carries 84 raw-color literals that make `pnpm validate:palette` exit 1 today (the scanner descends into public/alpha); 03-05 reconciles this with a narrow, documented scan exclusion since the demo's four-color palette is intentionally non-Lumen.
 **UI hint**: yes
 
 ### Phase 4: Salience Engine
@@ -188,7 +199,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
-| 3. The Nine Forms | 0/5 | Not started | - |
+| 3. The Nine Forms | 0/5 | Planned | - |
 | 4. Salience Engine | 0/5 | Not started | - |
 | 5. Board UI & Control Surface | 0/5 | Not started | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
