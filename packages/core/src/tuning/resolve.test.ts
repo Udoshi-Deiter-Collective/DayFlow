@@ -170,7 +170,7 @@ describe('resolveSalienceWeights (TUNE-01)', () => {
     expect(resolved.moveBudgetPerHour).toBe(1);
   });
 
-  it("essentialOnlyActive override forces dwell 10 ticks (§5.2)", () => {
+  it('essentialOnlyActive override forces dwell 10 ticks (§5.2)', () => {
     const zero: SalienceWeightOffsets = { wD: 0, wH: 0, wA: 0, wV: 0, wF: 0, wN: 0, wQ: 0 };
     const essentialProfile = profileWith(zero, {
       attention: {

@@ -89,12 +89,7 @@ describe('compileQuietComplete (D-06: ΔwQ = -0.06·q, floor = 0.16 - 0.04·q)',
     fc.assert(
       fc.property(fc.float({ min: -10, max: 10, noNaN: true }), (q) => {
         const r = compileQuietComplete(q);
-        return (
-          r.wQ >= -0.08 &&
-          r.wQ <= 0.08 &&
-          r.displayFloor >= 0.12 &&
-          r.displayFloor <= 0.22
-        );
+        return r.wQ >= -0.08 && r.wQ <= 0.08 && r.displayFloor >= 0.12 && r.displayFloor <= 0.22;
       }),
     );
   });
