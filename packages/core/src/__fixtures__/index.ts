@@ -5,3 +5,9 @@
 
 export { BOARD_60_SEED, BOARD_60_SIZE, buildBoard60 } from './board-60.js';
 export { buildChurnStorm, CHURN_STORM_SEED } from './churn-storm.js';
+export {
+  buildVerdictCorpus,
+  type HeroVerdict,
+  VERDICT_CORPUS_SEED,
+  type VerdictCorpus,
+} from './verdicts.js';
