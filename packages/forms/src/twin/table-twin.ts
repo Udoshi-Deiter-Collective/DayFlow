@@ -112,7 +112,7 @@ const quantTwin = (
   if (delta !== undefined) {
     rows.push(['Change', `${signedDelta(delta)} vs comparator`]);
   }
-  if (display.forecast) rows.push(['Confidence', `${formatConfidence(0.99)} (forecast)`]);
+  if (display.forecast) rows.push(['Confidence', `${formatConfidence(display.confidence)} (forecast)`]);
   return { caption, columns: ['Field', 'Value'], rows, stateNote: stateInWords(display) };
 };
 

@@ -23,11 +23,12 @@ import type { FlowInput } from './types.js';
 const CURRENT: DisplayState = {
   staleness: 'current',
   forecast: false,
+  confidence: 1,
   provisional: false,
   error: false,
   ageLabel: null,
 };
-const FORECAST: DisplayState = { ...CURRENT, forecast: true };
+const FORECAST: DisplayState = { ...CURRENT, forecast: true, confidence: 0.6 };
 
 const comparator = { kind: 'target', value: 100, label: 'target' } as const;
 

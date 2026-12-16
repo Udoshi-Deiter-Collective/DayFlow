@@ -7,7 +7,7 @@
 
 import type { SignalValue } from '@widgethub/core';
 import { describe, expect, it } from 'vitest';
-import { formatValue } from '../format/value.js';
+import { formatConfidence, formatValue } from '../format/value.js';
 import type { DisplayState } from '../staleness/display-state.js';
 import {
   type AnyFormInput,
@@ -21,6 +21,7 @@ import {
 const CURRENT: DisplayState = {
   staleness: 'current',
   forecast: false,
+  confidence: 1,
   provisional: false,
   error: false,
   ageLabel: null,
@@ -108,7 +109,7 @@ describe('tableTwin — the display state rendered in words (FORM-05)', () => {
     expect(stateInWords(err)).toContain('last known value');
   });
   it('forecast → "forecast"', () => {
-    expect(stateInWords({ ...CURRENT, forecast: true })).toContain('forecast');
+    expect(stateInWords({ ...CURRENT, forecast: true, confidence: 0.6 })).toContain('forecast');
   });
   it('provisional → "provisional"', () => {
     expect(stateInWords({ ...CURRENT, provisional: true })).toContain('provisional');
@@ -194,6 +195,36 @@ describe('tableTwin — per-form twins surface every encoded value as text', () 
     const stale: DisplayState = { ...CURRENT, staleness: 'stale', ageLabel: '5 hours ago' };
     const twin = tableTwin(input, stale);
     expect(twin.stateNote).toContain('as of 5 hours ago');
+  });
+
+  it('a forecast twin reports the REAL confidence (0.6 → its formatConfidence string), never 99% (WR-02)', () => {
+    const input: AnyFormInput = {
+      form: 'stat-tile',
+      comparator: { kind: 'target', value: 100, label: 'Goal' },
+      label: 'Steps',
+      value: 1284,
+    };
+    // A real forecast DisplayState: confidence 0.6 < 1 → forecast true.
+    const forecast: DisplayState = { ...CURRENT, forecast: true, confidence: 0.6 };
+    const twin = tableTwin(input, forecast);
+    const confidenceRow = twin.rows.find((r) => r[0] === 'Confidence');
+    expect(confidenceRow).toBeDefined();
+    // The row shows the TRUE confidence, computed from formatConfidence — not a hardcoded literal.
+    expect(confidenceRow?.[1]).toContain(formatConfidence(0.6));
+    expect(confidenceRow?.[1]).toContain('(forecast)');
+    // And it NEVER fabricates the old 99%.
+    expect(twinText(twin)).not.toContain('99%');
+  });
+
+  it('a current (non-forecast) twin has no Confidence row (unchanged)', () => {
+    const input: AnyFormInput = {
+      form: 'stat-tile',
+      comparator: { kind: 'target', value: 100, label: 'Goal' },
+      label: 'Steps',
+      value: 1284,
+    };
+    const twin = tableTwin(input, CURRENT);
+    expect(twin.rows.find((r) => r[0] === 'Confidence')).toBeUndefined();
   });
 
   it('the twin is pure serializable data — JSON round-trip deep-equals', () => {

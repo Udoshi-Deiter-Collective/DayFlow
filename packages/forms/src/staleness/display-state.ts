@@ -21,6 +21,7 @@ export const PROVISIONAL_OBS_THRESHOLD = 7;
 export interface DisplayState {
   readonly staleness: 'current' | 'stale';
   readonly forecast: boolean; // confidence < 1
+  readonly confidence: number; // the real 0..1 confidence — carried for the twin (WR-02)
   readonly provisional: boolean; // inSegmentObs < 7
   readonly error: boolean;
   readonly ageLabel: string | null;
@@ -45,6 +46,7 @@ export const computeDisplayState = (args: DisplayStateArgs): DisplayState => {
   return {
     staleness: isStale ? 'stale' : 'current',
     forecast: confidence < 1,
+    confidence,
     provisional: inSegmentObs < PROVISIONAL_OBS_THRESHOLD,
     error: sourceError,
     // The age chip is shown when stale (and whenever a source error keeps a last-known value up).
