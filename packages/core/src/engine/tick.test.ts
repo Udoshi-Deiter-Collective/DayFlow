@@ -92,6 +92,37 @@ describe('tick — focus-lock gate (ENG-04 integration)', () => {
     const settled = tick(unlocked.state, inputs);
     expect(settled.state.tierByWidget.size).toBeGreaterThan(0);
   });
+
+  it('CR-02: a changed scored board under lock returns the byte-identical PRIOR layout, not B’s', () => {
+    const inputs = inputsFor();
+    // Prime two unlocked ticks so tiers commit AND state.lastLayout is populated.
+    const primed = tick(tick(EMPTY_ENGINE_STATE, inputs).state, inputs).state;
+    const priorLayout = tick(primed, inputs).layout;
+    // Build input B with a DIFFERENT scored board (reversed salience order) and lock focus.
+    const reversed = [...inputsFor().scored].reverse();
+    const locked = tick(primed, inputsFor({ scored: reversed, focusLocked: true }));
+    // The locked layout is the FROZEN prior layout — the board did not reorder under the pointer.
+    expect(JSON.stringify(locked.layout)).toBe(JSON.stringify(priorLayout));
+  });
+
+  it('CR-02: the unlocked path records state.lastLayout deep-equal to the returned layout', () => {
+    const result = tick(EMPTY_ENGINE_STATE, inputsFor());
+    expect(result.state.lastLayout).not.toBeNull();
+    expect(result.state.lastLayout).toEqual(result.layout);
+  });
+
+  it('CR-02: a cold lock (lastLayout null) falls back to a committed-tier solve without throwing', () => {
+    const inputs = inputsFor();
+    // EMPTY_ENGINE_STATE has lastLayout: null — the fallback branch must solve from committed tiers.
+    const locked = tick(EMPTY_ENGINE_STATE, { ...inputs, focusLocked: true });
+    expect(locked.layout.order).toHaveLength(60);
+    expect(locked.layout.byBreakpoint[0]?.placements.filter((p) => p.tier === 'hero')).toHaveLength(
+      1,
+    );
+    // Cold lock commits nothing and marks a reflow owed (existing behavior preserved).
+    expect(locked.state.tierByWidget.size).toBe(0);
+    expect(locked.state.pendingReflow).toBe(true);
+  });
 });
 
 describe('tick — calm mode lengthens dwell (ENG-03)', () => {
