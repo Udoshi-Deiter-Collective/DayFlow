@@ -3,9 +3,9 @@
  *
  * Colour discipline (CLAUDE.md, CONTEXT D-03): EVERY colour is a --wh-* custom property emitted by
  * packages/tokens/generated/themes.css. No raw hex/rgb/hsl, no CSS named colour — scripts/
- * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all four surfaces.
+ * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all six surfaces.
  * The status verdict badges reuse the fixed status tokens (good/warning/serious/critical), the same
- * roles the sentinel status rows use. Spatial values are the DESIGN_SYSTEM.md literals.
+ * roles the sentinel status rows use. Spatial values are the DESIGN.md literals.
  */
 
 .inspector {
@@ -231,7 +231,7 @@
 
 .inspector-btn--danger {
   /* The status token tints the BORDER (a graphic — 3:1 floor), never the label text: status colours
-     do not clear the 4.5:1 text floor across all four themes, so the label stays ink-primary. */
+     do not clear the 4.5:1 text floor across all six themes, so the label stays ink-primary. */
   border-color: var(--wh-status-critical);
 }
 

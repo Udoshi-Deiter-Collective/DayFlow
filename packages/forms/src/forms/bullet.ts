@@ -1,5 +1,5 @@
 /**
- * Bullet (DESIGN_SYSTEM.md §"The nine forms" row 2) — "Am I on pace against a target?"
+ * Bullet (DESIGN.md §"The nine forms" row 2) — "Am I on pace against a target?"
  *
  * The DEFAULT form for any goal; replaces speedometer gauges entirely. An actual bar + a target tick
  * + 2–3 qualitative bands. The bar is ≤ 24 px thick with a 4 px rounded data-end and is SQUARE at
@@ -62,7 +62,7 @@ export const bullet: FormBuilder<BulletInput> = (input, _tier, _theme, display) 
   };
   children.push(bar);
 
-  // The target tick: a chrome hairline, never a second bar (DESIGN_SYSTEM §Marks: one baseline).
+  // The target tick: a chrome hairline, never a second bar (DESIGN.md §Marks: one baseline).
   if (input.comparator.kind === 'target') {
     const tx = toX(input.comparator.value);
     const tick: LineNode = {

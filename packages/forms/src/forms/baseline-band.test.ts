@@ -1,5 +1,5 @@
 /**
- * Baseline-band invariants (DESIGN_SYSTEM.md §"The nine forms" row 5) — the product's visual
+ * Baseline-band invariants (DESIGN.md §"The nine forms" row 5) — the product's visual
  * signature. A data line vs. a shaded personal-baseline envelope (~10% wash); when the baseline is
  * provisional the envelope is DOTTED and a "provisional" label is present (FORM-05).
  */

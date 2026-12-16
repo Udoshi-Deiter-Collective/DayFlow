@@ -1,5 +1,5 @@
 /**
- * The token-name vocabulary the builders draw from (DESIGN_SYSTEM.md §Color, §Token implementation).
+ * The token-name vocabulary the builders draw from (DESIGN.md §Color, §Token implementation).
  *
  * Every color on a FormTree is a `--wh-*` token NAME string — never a raw hex (the renderer resolves
  * it to a CSS custom-property reference). These constants are the single place the builders name a
@@ -16,7 +16,7 @@
 
 import type { TokenColor } from '../tree/node.js';
 
-/** Ink tokens — the ONLY tokens text nodes may wear (DESIGN_SYSTEM §Color rule 2). */
+/** Ink tokens — the ONLY tokens text nodes may wear (DESIGN.md §Color rule 2). */
 export const INK = {
   primary: '--wh-ink-primary',
   secondary: '--wh-ink-secondary',
@@ -53,7 +53,7 @@ export const SEQ_BLUE = [
   '--wh-seq-blue-700',
 ] as const satisfies readonly TokenColor[];
 
-/** The eight categorical slots, in fixed colorblind-safe order (DESIGN_SYSTEM §Categorical slots). */
+/** The eight categorical slots, in fixed colorblind-safe order (DESIGN.md §Categorical slots). */
 export const CAT = [
   '--wh-cat-1',
   '--wh-cat-2',

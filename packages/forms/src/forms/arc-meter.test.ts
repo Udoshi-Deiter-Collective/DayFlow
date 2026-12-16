@@ -1,5 +1,5 @@
 /**
- * Arc-meter mark-spec invariants (DESIGN_SYSTEM.md §"The nine forms" row 3, CONTEXT.md §Specific
+ * Arc-meter mark-spec invariants (DESIGN.md §"The nine forms" row 3, CONTEXT.md §Specific
  * Ideas). The headline is the NAMED invariant: the unfilled TRACK is a lighter step of the SAME
  * sequential ramp and is NEVER a gray / chrome / ink / muted token.
  */

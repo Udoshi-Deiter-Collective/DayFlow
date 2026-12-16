@@ -1,5 +1,5 @@
 /**
- * Heat grid (DESIGN_SYSTEM.md §"The nine forms" row 8) — "What's the pattern across a cycle?"
+ * Heat grid (DESIGN.md §"The nine forms" row 8) — "What's the pattern across a cycle?"
  *
  * Day × hour cells, ONE hue light→dark (the SEQUENTIAL blue ramp — magnitude, never a value-ramp on
  * nominal categories, §Form-selection rules). Cells ≥ 10 px with a 2 px SURFACE GAP between them (a

@@ -1,5 +1,6 @@
 import { SEQUENTIAL_BLUE } from '../palette/sequential.js';
 import { STATUS } from '../palette/status.js';
+import { fonts, layout, rounded, spacing, ui } from '../themes/foundation.js';
 import { THEME_IDS } from '../themes/index.js';
 import type { Theme, ThemeId } from '../types.js';
 
@@ -41,6 +42,16 @@ const declarations = (theme: Theme): ReadonlyArray<readonly [string, string]> =>
     pairs.push([`--wh-status-${token}`, STATUS[token]]);
   }
   pairs.push(['--wh-radius-card', `${theme.radiusPx}px`]);
+  for (const [prefix, roles] of Object.entries({
+    ui: ui[theme.mode],
+    space: spacing,
+    shape: rounded,
+    font: fonts,
+    layout,
+  })) {
+    for (const [name, value] of Object.entries(roles))
+      pairs.push([`--wh-${prefix}-${name}`, String(value)]);
+  }
   return pairs;
 };
 
@@ -55,11 +66,11 @@ const HEADER =
   '/* Run `pnpm tokens:emit` after changing a theme; `pnpm tokens:check` fails on drift. */\n';
 
 /**
- * Emit the four theme surfaces as CSS custom properties.
+ * Emit the six theme surfaces as CSS custom properties.
  *
- * `:root` carries the default (`lumen-light`); each theme also gets a `[data-wh-theme='<id>']`
+ * `:root` carries the default (`emberline-light`); each theme also gets a `[data-wh-theme='<id>']`
  * block so a page switches surfaces with one attribute. A `@media (prefers-color-scheme: dark)`
- * block maps the unattributed default to `lumen-dark`.
+ * block maps the unattributed default to `emberline-dark`.
  *
  * Deterministic by construction: iterates the explicit `THEME_IDS` tuple, emits declarations in a
  * fixed order, and reads no clock - two successive calls return byte-identical strings.
@@ -67,23 +78,23 @@ const HEADER =
 export const emitCss = (themes: Record<ThemeId, Theme>): string => {
   const blocks: string[] = [];
 
-  // :root defaults to lumen-light, which also answers to its own attribute selector.
-  const lumenLight = themes['lumen-light'];
-  blocks.push(`:root,\n[data-wh-theme='lumen-light'] {\n${body(lumenLight)}}\n`);
+  // :root defaults to emberline-light, which also answers to its own attribute selector.
+  const emberLight = themes['emberline-light'];
+  blocks.push(`:root,\n[data-wh-theme='emberline-light'] {\n${body(emberLight)}}\n`);
 
-  // Every other theme gets its own attribute block, in THEME_IDS order (skip lumen-light, done).
+  // Every other theme gets its own attribute block, in THEME_IDS order (skip emberline-light, done).
   for (const id of THEME_IDS) {
-    if (id === 'lumen-light') {
+    if (id === 'emberline-light') {
       continue;
     }
     blocks.push(`[data-wh-theme='${id}'] {\n${body(themes[id])}}\n`);
   }
 
-  // An unattributed page in a dark OS defaults to lumen-dark.
-  const lumenDark = themes['lumen-dark'];
+  // An unattributed page in a dark OS defaults to emberline-dark.
+  const emberDark = themes['emberline-dark'];
   blocks.push(
     `@media (prefers-color-scheme: dark) {\n  :root:not([data-wh-theme]) {\n${declarations(
-      lumenDark,
+      emberDark,
     )
       .map(([name, value]) => `    ${name}: ${value};\n`)
       .join('')}  }\n}\n`,

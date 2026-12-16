@@ -1,6 +1,6 @@
 import type { CategoricalRamp, Hex } from '../types.js';
 
-/** DESIGN_SYSTEM.md Categorical slots, light column. Slot order is normative. */
+/** DESIGN.md Categorical slots, light column. Slot order is normative. */
 export const CATEGORICAL_LIGHT: CategoricalRamp = [
   '#2a78d6', // 1 blue
   '#eb6834', // 2 orange
@@ -12,7 +12,7 @@ export const CATEGORICAL_LIGHT: CategoricalRamp = [
   '#e34948', // 8 red
 ];
 
-/** DESIGN_SYSTEM.md Categorical slots, dark column. Selected, never computed (normative rule 1). */
+/** DESIGN.md Categorical slots, dark column. Selected, never computed (normative rule 1). */
 export const CATEGORICAL_DARK: CategoricalRamp = [
   '#3987e5', // 1 blue
   '#d95926', // 2 orange

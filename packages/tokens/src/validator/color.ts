@@ -15,7 +15,7 @@ import type { Hex } from '../types.js';
  * The validator is build-time only: culori is a devDependency of @widgethub/tokens and must never
  * become a runtime dependency (see packages/tokens/package.json).
  *
- * Verified against culori@4.0.2 on the shipped Lumen palette (docs/DESIGN_SYSTEM.md), reproducing
+ * Verified against culori@4.0.2 on the shipped Lumen palette (DESIGN.md), reproducing
  * the numbers recorded in 01-04-PLAN.md <measured_palette>:
  *   oklabOf(slot-1 blue)                    -> L 57.53, C 16.26 (x100)
  *   deltaE(slot-1 blue, slot-2 orange)      -> 33.59
@@ -28,7 +28,7 @@ import type { Hex } from '../types.js';
 export type Cvd = 'normal' | 'prot' | 'deuter' | 'trit';
 
 export interface Oklab {
-  /** Lightness on the 0-100 scale DESIGN_SYSTEM.md uses. */
+  /** Lightness on the 0-100 scale DESIGN.md uses. */
   readonly l: number;
   /** Chroma = sqrt(a^2 + b^2), on the same x100 scale. */
   readonly c: number;
@@ -76,7 +76,7 @@ const parseColor = (color: ColorInput): Color => {
   return c;
 };
 
-/** OKLab lightness and chroma of a color, both on the x100 scale DESIGN_SYSTEM.md uses. */
+/** OKLab lightness and chroma of a color, both on the x100 scale DESIGN.md uses. */
 export const oklabOf = (color: ColorInput): Oklab => {
   const o = toOklab(color);
   if (o === undefined) {
@@ -85,7 +85,7 @@ export const oklabOf = (color: ColorInput): Oklab => {
   return { l: o.l * 100, c: Math.sqrt(o.a * o.a + o.b * o.b) * 100 };
 };
 
-/** OKLab Euclidean distance between two colors, on the x100 scale (DESIGN_SYSTEM.md "OKLab x100"). */
+/** OKLab Euclidean distance between two colors, on the x100 scale (DESIGN.md "OKLab x100"). */
 export const deltaE = (a: ColorInput, b: ColorInput): number => euclideanOklab(a, b) * 100;
 
 /**

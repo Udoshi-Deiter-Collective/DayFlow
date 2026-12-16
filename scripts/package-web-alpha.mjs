@@ -4,15 +4,27 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const src = new URL('../apps/web/public/alpha/', import.meta.url);
 const out = new URL('../out/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, src), 'utf8');
-let html = read('index.html').replace(
-  '<link rel="stylesheet" href="orbit.css" />',
-  () => '<style>' + read('orbit.css') + '</style>',
-);
+let html = read('index.html')
+  .replace(
+    '<link rel="stylesheet" href="generated/theme.css" />',
+    () => '<style>' + read('generated/theme.css') + '</style>',
+  )
+  .replace(
+    '<link rel="stylesheet" href="orbit.css" />',
+    () => '<style>' + read('orbit.css') + '</style>',
+  );
 for (const name of ['source-sans-3-400.woff2', 'source-sans-3-600.woff2']) {
   const font = readFileSync(new URL('media/' + name, src)).toString('base64');
   html = html.replaceAll('media/' + name, 'data:font/woff2;base64,' + font);
 }
-for (const script of ['icons.js', 'orbit.js', 'briefing.js', 'board.js']) {
+for (const script of [
+  'generated/instrument.js',
+  'appearance.js',
+  'icons.js',
+  'orbit.js',
+  'briefing.js',
+  'board.js',
+]) {
   const js = read(script);
   html = html.replace(
     '<script src="' + script + '"></script>',

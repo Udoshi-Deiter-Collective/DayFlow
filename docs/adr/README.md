@@ -92,6 +92,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Consequence.** No product feature may be built that depends on the relay retaining signals longer. This constraint is what keeps the privacy claim true **over time** rather than true only today — it is the kind of commitment that erodes feature by feature unless written down as a boundary.
 
+<a id="adr-0009"></a>
 ### ADR-0009 — No pie, donut, or dual-axis charts
 
 **Decision.** These forms are absent from the form union. They are not implementable, not merely discouraged.
@@ -108,9 +109,10 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Consequence.** Feature gating lives in the hosted service's billing layer, never in the open-source code.
 
+<a id="adr-0011"></a>
 ### ADR-0011 — Tritanopia exemption for categorical slots 4–5
 
-**Context.** `docs/DESIGN_SYSTEM.md` normative rule 4 requires adjacent-pair CVD separation of ΔE ≥ 8 (OKLab ×100), and claims the normative slot ordering "was enumerated and only those clearing every adjacent-pair gate in both modes were kept." Measured with `culori@4.0.2` at full dichromat severity, that claim holds for protanopia (adjacent-pair min 8.9) and deuteranopia (min 10.2) in all four themes, but **not** for tritanopia: slot 4 yellow (`#eda100` light / `#c98500` dark) next to slot 5 magenta (`#e87ba4` / `#d55181`) separates at ΔE 7.5 (light) / 6.06 (dark). This is the only failure in the entire palette; every other adjacent pair, under every simulation, clears 8.
+**Context.** The original Lumen rule 4 requires adjacent-pair CVD separation of ΔE ≥ 8 (OKLab ×100), and claims the normative slot ordering "was enumerated and only those clearing every adjacent-pair gate in both modes were kept." Measured with `culori@4.0.2` at full dichromat severity, that claim holds for protanopia (adjacent-pair min 8.9) and deuteranopia (min 10.2) in all four themes, but **not** for tritanopia: slot 4 yellow (`#eda100` light / `#c98500` dark) next to slot 5 magenta (`#e87ba4` / `#d55181`) separates at ΔE 7.5 (light) / 6.06 (dark). This is the only failure in the entire palette; every other adjacent pair, under every simulation, clears 8.
 
 **Decision.** Accept a single named, dated, recorded exemption for exactly `cvd-adjacent-separation / themeId=* / subject=cat-4|cat-5|trit` in [`packages/tokens/palette-exemptions.json`](../../packages/tokens/palette-exemptions.json). The gate stays global and strict: protanopia and deuteranopia are enforced on all pairs, tritanopia is enforced on all pairs except this one, and the exemption re-fails the build if either measured value regresses past its grant-time value by more than 0.01.
 
@@ -118,7 +120,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Rationale.** Tritanopia and tritanomaly affect ≈ 1 in 10 000 people and are not sex-linked, versus ≈ 1 in 12 men for red-green deficiency. Normative rule 5 already supplies directional texture fill (45°/135°) as the backup identity channel, and the mark spec mandates direct labels from the 4th series onward — both cover slots 4 and 5 specifically, so identity for the affected pair never rides on hue alone. Rule 3 already concedes the full eight cannot clear all-pairs CVD separation.
 
-**Consequence.** `docs/DESIGN_SYSTEM.md` normative rule 4 is amended to state the gate's true scope (red-green-complete; tritanopia-exempt at slots 4–5) and to link the exemption. Reversing this exemption — restoring a strict tritanopia gate on slots 4–5 — requires revising the slot values, which is a change to a normative table and therefore a new ADR.
+**Consequence.** [DESIGN.md §2](../../DESIGN.md#2-color-palette--roles) carries the amendment to state the gate's true scope (red-green-complete; tritanopia-exempt at slots 4–5) and to link the exemption. Reversing this exemption — restoring a strict tritanopia gate on slots 4–5 — requires revising the slot values, which is a change to a normative table and therefore a new ADR.
 
 ### ADR-0012 — Official sqlite-wasm + opfs-sahpool for the web store
 
@@ -133,15 +135,15 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 <a id="adr-0013"></a>
 ### ADR-0013 — Emberline foundations and a standalone Orbit demo
 
-**Accepted 2026-12-16** by the product owner. Implementation follows the [adoption plan](../emberline-adoption-plan.md).
+**Accepted 2026-12-16** by the product owner. The [canonical design guide](../../DESIGN.md) implements this decision. The supplied source and migration plan are preserved in Git revision `8945157`.
 
-**Context.** The [original alpha ruling](../alpha-demo-design.md) protected standalone distribution by keeping two palettes and token graphs separate. Build-time generation lets the product and demo share design decisions while retaining independent delivery.
+**Context.** The original alpha ruling (revision `8945157`) protected standalone distribution by keeping two palettes and token graphs separate. Build-time generation lets the product and demo share design decisions while retaining independent delivery.
 
 **Decision.** The following four choices govern migration.
 
 1. **Scope.** Product and alpha share one typed design source at build time. Generate a self-contained CSS and JavaScript subset for the vanilla alpha. Keep both offline HTML exports and the prohibition on runtime imports of product packages.
 2. **Identity.** Emberline supplies Ember Orange, warm surfaces, control shapes and type roles. Use Source Sans 3 throughout. Preserve the colorful, rotatable 3D orbit and Lumen’s quantitative grammar. Keep the UI action color independent of the chart accent. Existing palette gates and [ADR-0009](#adr-0009) and [ADR-0011](#adr-0011) remain in force.
 3. **Appearance.** On first visit the demo pairs a dark orbit with a light reader. Offer explicit light and dark modes and remember the choice. The product shell follows the device preference when no valid override exists.
-4. **Editing.** Maintain token values in `packages/tokens`. Generate the token reference in [root DESIGN.md](../../DESIGN.md) and the runtime assets from that registry. Authors edit the guide’s design rules directly. The guide becomes the single design reference at publication.
+4. **Editing.** Maintain token values in `packages/tokens`. Generate the token reference in [root DESIGN.md](../../DESIGN.md) and the runtime assets from that registry. Authors edit the guide’s design rules directly. The guide is the single design reference.
 
-**Scope amendment.** Effective immediately, this decision supersedes the prohibition on shared palettes and build-time token generation. Alpha consumes generated local assets. Keep its existing scan boundary until replacement coverage checks alpha CSS, JavaScript canvas colors and markup. Preserve the product validator, publisher safeguards and standalone runtime boundary. This decision authorizes migration. The deployed defaults stay in place through prototype review and verification.
+**Scope amendment.** Effective immediately, this decision supersedes the prohibition on shared palettes and build-time token generation. Alpha consumes generated local assets. Validate alpha CSS, JavaScript canvas colors and markup alongside the product. Preserve the product validator, publisher safeguards and standalone runtime boundary.

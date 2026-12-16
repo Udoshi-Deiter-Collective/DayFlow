@@ -1,11 +1,11 @@
 /**
- * Flow / stream (DESIGN_SYSTEM.md §"The nine forms" row 7) — "Where did the quantity go?"
+ * Flow / stream (DESIGN.md §"The nine forms" row 7) — "Where did the quantity go?"
  *
  * A Sankey-lite / stacked-flow allocation. CATEGORICAL color: each class carries a fixed slot
  * (`--wh-cat-1..7`) assigned to the ENTITY, never cycled, never reassigned by rank. A filter that
  * removes a series must NOT repaint the survivors (§Color rule "Categorical") — so the slot comes
  * from the class's own `slot` field (a stable entity→slot map), not from its position in the current
- * list. Max 7 meaningful classes, then an "Other" bucket (DESIGN_SYSTEM: "Max 7 classes, then Other").
+ * list. Max 7 meaningful classes, then an "Other" bucket (DESIGN.md: "Max 7 classes, then Other").
  */
 
 import { compact } from '../format/compact.js';

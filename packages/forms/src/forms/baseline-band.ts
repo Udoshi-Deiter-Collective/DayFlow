@@ -1,5 +1,5 @@
 /**
- * Baseline band (DESIGN_SYSTEM.md §"The nine forms" row 5) — "Is today normal?"
+ * Baseline band (DESIGN.md §"The nine forms" row 5) — "Is today normal?"
  *
  * THE visual signature of the product: the only common form that answers "compared to what?"
  * STRUCTURALLY — a data line against a shaded personal-baseline envelope (a ~10%-opacity wash). When

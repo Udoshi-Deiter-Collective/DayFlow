@@ -1,57 +1,252 @@
 # 1. Visual Theme & Atmosphere
 
-WidgetHub helps people aged 17–27 decide what deserves their time across news, creators, culture, technology, weather and money. The first impression should feel central, focused and important. Think of a newsroom assignment desk arranged around a working planetarium globe. A visitor can scan the whole room and bring one subject close without losing their bearings.
+This is the canonical WidgetHub design guide. Emberline defines the interface, Lumen defines data visualization, and Orbit defines spatial navigation. The product serves a broad audience through progressive disclosure. The demo helps people aged 17–27 decide what deserves their time across news, creators, culture, technology, weather and money. The first impression should feel central, focused and important. Think of a newsroom assignment desk arranged around a working planetarium globe. A visitor can scan the whole room and bring one subject close without losing their bearings.
 
-Open on a populated, rotatable 3D sphere with a current topic in front. Keep the surrounding interests, their leading changes and the selected topic’s evidence visible together. A single oversized story with decorative rings, a wall of interchangeable cards and an infinite social feed all fail this brief.
+Open the demo on a populated, rotatable 3D sphere with a current topic in front. Keep the surrounding interests, their leading changes and the selected topic’s evidence visible together. A single oversized story with decorative rings, a wall of interchangeable cards and an infinite social feed all fail this brief.
 
-Use the original Lumen grammar in docs/DESIGN_SYSTEM.md to decide how to display information. The sphere handles navigation. Its depth indicates the visitor’s focus. Give urgency its own icon, explicit wording and time. A visitor should be able to bring music forward without losing sight of a transit disruption. Preserve spatial memory during updates.
+Use the Lumen grammar in section 4 to decide how to display information. The sphere handles navigation. Its depth indicates the visitor’s focus. Give urgency its own icon, explicit wording and time. A visitor should be able to bring music forward without losing sight of a transit disruption. Preserve spatial memory during updates.
 
 # 2. Color Palette & Roles
 
-Give each mode a recognizable surface. Scanning happens on midnight blue. Reading happens on warm paper, like an open newspaper beside the illuminated globe. Keep the page, controls and editorial typography quiet enough for real photographs and navigation marks to carry saturated color.
+Emberline supplies the warm surfaces and action colors. The initial demo pairs dark navigation with a warm light reader. Menu → Appearance also offers light and dark across the whole workspace. The product shell follows device preference until the user selects a theme. Preserve stored selections.
 
-| Color | Hex | Role |
+Use primary for one main action, selected controls and focused interaction. Put on-primary text on orange fills. Use primary-strong for links and focus outlines on light surfaces. Keep orange below roughly one tenth of the screen. Use the paired container roles for selection. A topic’s color and symbol travel together from index to globe to reading panel. Keep photography natural. Render rain probabilities with a single blue bar and a percentage.
+
+## Data color and accessibility
+
+Use independent light and dark palettes. The data accent remains categorical slot one. Ember Orange is a UI action color. Assign slots to entities in fixed order and retain assignments across filtering or sorting. Never use rank or magnitude to color nominal categories. Use one sequential hue for magnitude and warm and cool diverging poles around a neutral gray midpoint for polarity. For one series of interest, emphasize it and mute its peers. Values, axis labels and legends always use ink. Put an identity mark beside them.
+
+Adjacent series may use up to eight slots with direct labels from the fourth. Limit nonadjacent or small-multiple comparisons to three simultaneous series. Facet, combine tails into Other or use a table when more are needed. For print, forced colors and accessibility preferences provide 45° or 135° directional texture, direct labels and icons. Use system CanvasText and Highlight in forced colors.
+
+Give UI feedback an icon and descriptive text. Use success, error, warning and information according to the result of an action. Reserve good, warning, serious and critical for data status, always paired with an icon and explicit label. A signed price change alone establishes neither benefit nor harm. Never use brand orange for warnings.
+
+Every theme, including user themes, passes the palette validator. Require WCAG 2.2 AA, at least 4.5:1 for normal text and 3:1 for large text and essential non-text marks. Test on the actual adjacent background. Orange on warm paper needs a contrasting edge or another visible cue. The categorical gate enforces lightness, chroma and adjacent separation in OKLab × 100 of at least 15 for normal vision and 8 in each color vision simulation. The sole [ADR-0011](docs/adr/README.md#adr-0011) exception covers slots four and five under tritanopia at 7.50 light and 6.06 dark. Keep labels, alternate textures and the existing regression floors. Record a new decision before changing exemptions. Never lower a gate to publish a theme.
+
+## Generated token reference
+
+Read the light and dark columns as paired roles. Component states inherit their base recipe. An explicit dark override wins over the same role in dark mode. Use the base recipe when a state has no override. Place only controls that serve a real task.
+
+<!-- tokens:start -->
+
+_Generated by pnpm tokens:emit. Edit the typed registry in packages/tokens/src._
+
+| UI role | Light | Dark |
 | --- | --- | --- |
-| Midnight | `#101521` | Navigation background |
-| Oat | `#EDECE2` | Navigation text |
-| Slate | `#AAB9CF` | Supporting text on midnight |
-| Deep slate | `#303D53` | Navigation dividers |
-| Steel | `#798BA8` | Navigation focus outlines |
-| Paper | `#EDECE2` | Reading background |
-| Ink | `#101521` | Text on paper or saturated controls |
-| Graphite | `#475266` | Source and time on paper |
-| Stone | `#B6B8B4` | Reading dividers |
-| Pewter | `#53617A` | Reading focus outlines |
-| Crimson-orange | `#FF5036` | Action accent |
-| Ink blue | `#17284A` | Globe surface |
-| Denim | `#426CAA` | Globe stipple |
-| Dusk | `#2B4269` | Far grid |
-| Cornflower | `#6388BD` | Near grid |
-| Ice | `#93BDF3` | Reference lines |
-| Night blue | `#1C2B43` | Selected index row |
-| Blue | `#3987E5` | Local and science marks |
-| Orange | `#D95926` | Social and creator marks |
-| Aqua | `#199E70` | World and prediction market marks |
-| Ochre | `#C98500` | Weather marks |
-| Rose | `#D55181` | Culture and music marks |
-| Violet | `#9085E9` | Finance marks |
-| Coral | `#E66767` | Technology marks |
+| primary | #ff5c16 | #ff5c16 |
+| primary-hover | #ee5410 | #ff7a3d |
+| primary-active | #d94b0d | #ee5410 |
+| on-primary | #1a0800 | #1a0800 |
+| primary-strong | #b83f0a | #ff5c16 |
+| primary-container | #ffe8dc | #4a1c06 |
+| on-primary-container | #7a2a05 | #ffd7c2 |
+| inverse-primary | #ff8a50 | #b83f0a |
+| secondary | #26211e | #f3f1ee |
+| secondary-hover | #38322e | #d9d4cf |
+| on-secondary | #f7f5f3 | #1a1816 |
+| tertiary | #1d4ed8 | #8ab4ff |
+| on-tertiary | #ffffff | #14213d |
+| tertiary-container | #e0e8ff | #14213d |
+| on-tertiary-container | #1e3a8a | #8ab4ff |
+| neutral | #f7f5f3 | #121110 |
+| background | #f7f5f3 | #121110 |
+| on-background | #1a1714 | #f3f1ee |
+| surface | #ffffff | #1a1816 |
+| surface-container-low | #faf9f7 | #121110 |
+| surface-container | #f4f2ef | #221f1d |
+| surface-container-high | #ece9e5 | #2b2825 |
+| on-surface | #1a1714 | #f3f1ee |
+| on-surface-variant | #57514b | #b5ada6 |
+| on-surface-disabled | #6b645e | #9c958f |
+| outline | #857e77 | #8c857e |
+| outline-variant | #e3dfda | #3a3633 |
+| inverse-surface | #26211e | #f3f1ee |
+| inverse-on-surface | #f7f5f3 | #1a1714 |
+| scrim | rgba(20, 16, 12, 0.56) | rgba(0, 0, 0, 0.64) |
+| error | #b91c1c | #ff8a8a |
+| error-hover | #a61b1b | #ffa3a3 |
+| on-error | #ffffff | #3a1414 |
+| error-container | #fde8e8 | #3a1414 |
+| on-error-container | #8a1414 | #ff8a8a |
+| success | #157f3d | #4ade80 |
+| on-success | #ffffff | #0e2a18 |
+| success-container | #e3f5ea | #0e2a18 |
+| on-success-container | #0e5a2b | #4ade80 |
+| warning-container | #fef3c7 | #2e2104 |
+| on-warning-container | #7a3e00 | #fbbf24 |
 
-Reserve crimson-orange for the main action and a single underline beneath a verified change. Use Lumen’s dark categorical tokens for topic symbols, photo rims and the corresponding segments of the outer dial. Keep assignments stable through filtering, rotation and refresh. Pair each with a distinctive symbol or name. Status requires its own icon and explicit wording.
+**Orbit** — globe #17284a · dots #426caa · near #6388bd · far #2b4269 · equator #93bdf3 · local #3987e5 · weather #c98500 · world #199e70 · culture #d55181 · fintech #9085e9 · social #d95926 · tech #e66767
 
-Use a single blue `#3987E5` fill for forecast probability bars, each with its precise percentage. Keep values in ink. Include a sign, unit and named comparator for movement. Preserve natural source photo colors. Use only solid fills.
+| Data slot | Light | Dark |
+| --- | --- | --- |
+| 1 | #2a78d6 | #3987e5 |
+| 2 | #eb6834 | #d95926 |
+| 3 | #1baf7a | #199e70 |
+| 4 | #eda100 | #c98500 |
+| 5 | #e87ba4 | #d55181 |
+| 6 | #008300 | #008300 |
+| 7 | #4a3aa7 | #9085e9 |
+| 8 | #e34948 | #e66767 |
+
+**Status** — good #0ca30c · warning #fab219 · serious #ec835a · critical #d03b3b
+
+**Sequential blue** — 100 #d9eaff · 200 #b5d2f8 · 300 #88b4ed · 400 #5c94dd · 500 #2a78d6 · 600 #1a5fb0 · 700 #144784
+
+| Theme | Chart | Page | Ink | Secondary | Muted | Grid | Baseline | Midpoint | Card radius |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lumen-light | #fcfcfb | #f9f9f7 | #0b0b0b | #52514e | #898781 | #e1e0d9 | #c3c2b7 | #f0efec | 12px |
+| lumen-dark | #1a1a19 | #0d0d0d | #ffffff | #c3c2b7 | #898781 | #2c2c2a | #383835 | #383835 | 12px |
+| paper-light | #faf7f0 | #f4f0e6 | #121008 | #54503f | #8a8577 | #e6e0d0 | #c8c2ae | #f0efec | 10px |
+| carbon-dark | #17181a | #0a0b0c | #f7f8f8 | #b9bcc0 | #85888c | #2a2c2f | #3a3d41 | #383835 | 14px |
+| emberline-light | #ffffff | #f7f5f3 | #1a1714 | #57514b | #6b645e | #e3dfda | #ece9e5 | #f0efec | 8px |
+| emberline-dark | #1a1816 | #121110 | #f3f1ee | #b5ada6 | #9c958f | #3a3633 | #2b2825 | #383835 | 8px |
+
+**Spacing** — none 0px · 3xs 2px · 2xs 4px · xs 6px · sm 8px · md 12px · lg 16px · xl 24px · 2xl 32px · 3xl 48px · 4xl 64px · gutter 24px · margin-mobile 16px · margin-desktop 32px · columns 12 · container-max 1280px
+
+**Radii** — none 0px · xs 2px · sm 4px · md 6px · lg 8px · xl 12px · 2xl 16px · full 9999px
+
+**Layout and motion** — orbit-phone 760px · orbit-columns 1100px · shell-sm 640px · shell-md 768px · shell-lg 1024px · shell-xl 1280px · shell-2xl 1536px · target 44px · focus-width 2px · focus-offset 2px · press 120ms · popover 200ms · modal 240ms · state 150ms · layout 220ms · settle 320ms · ease cubic-bezier(0.2, 0, 0, 1) · overlay-shadow 0 16px 40px -8px rgba(26,23,20,0.16), 0 4px 12px -4px rgba(26,23,20,0.08)
+
+| Source Sans 3 role | Size / line | Weight | Tracking |
+| --- | --- | --- | --- |
+| display-lg | 48px / 56px | 600 | -0.02em |
+| headline-display | 40px / 48px | 600 | -0.02em |
+| headline-lg | 32px / 40px | 600 | -0.015em |
+| headline-md | 24px / 32px | 600 | -0.01em |
+| headline-sm | 20px / 28px | 600 | -0.005em |
+| title-md | 16px / 24px | 600 | normal |
+| body-lg | 18px / 28px | 400 | normal |
+| body-md | 16px / 24px | 400 | normal |
+| body-sm | 14px / 20px | 400 | normal |
+| label-lg | 16px / 24px | 600 | normal |
+| label-md | 14px / 20px | 600 | normal |
+| label-sm | 12px / 16px | 600 | 0.02em |
+| caption | 12px / 16px | 400 | normal |
+| data-md | 14px / 20px | 600 | normal |
+| data-display | 32px / 40px | 600 | -0.02em |
+| hero | 48px / 56px | 600 | -0.02em |
+| focus | 28px / 32px | 600 | normal |
+
+<details><summary>Component recipes and state overrides (98)</summary>
+
+| Component | Role bindings and dimensions |
+| --- | --- |
+| button-primary | backgroundColor colors.primary · textColor colors.on-primary · typography typography.label-md · rounded rounded.md · padding spacing.lg · height 40px |
+| button-primary-hover | backgroundColor colors.primary-hover · textColor colors.on-primary |
+| button-primary-active | backgroundColor colors.primary-active · textColor colors.on-primary |
+| button-primary-disabled | backgroundColor colors.surface-container-high · textColor colors.on-surface-disabled |
+| button-secondary | backgroundColor colors.secondary · textColor colors.on-secondary · typography typography.label-md · rounded rounded.md · padding spacing.lg · height 40px |
+| button-secondary-hover | backgroundColor colors.secondary-hover · textColor colors.on-secondary |
+| button-outline | backgroundColor colors.surface · textColor colors.on-surface · typography typography.label-md · rounded rounded.md · padding spacing.lg · height 40px |
+| button-outline-hover | backgroundColor colors.surface-container · textColor colors.on-surface |
+| button-ghost | backgroundColor transparent · textColor colors.primary-strong · typography typography.label-md · rounded rounded.md · padding spacing.md · height 40px |
+| button-ghost-hover | backgroundColor colors.primary-container · textColor colors.on-primary-container |
+| button-destructive | backgroundColor colors.error · textColor colors.on-error · typography typography.label-md · rounded rounded.md · padding spacing.lg · height 40px |
+| button-destructive-hover | backgroundColor colors.error-hover · textColor colors.on-error |
+| button-sm | typography typography.label-sm · padding spacing.md · height 32px |
+| button-lg | typography typography.label-lg · padding spacing.xl · height 48px |
+| icon-button | backgroundColor colors.surface · textColor colors.on-surface-variant · rounded rounded.md · size 40px |
+| button-primary-dark | backgroundColor colors.primary · textColor colors.on-primary |
+| button-primary-hover-dark | backgroundColor colors.primary-hover · textColor colors.on-primary |
+| button-primary-active-dark | backgroundColor colors.primary-active · textColor colors.on-primary |
+| button-primary-disabled-dark | backgroundColor colors.surface-container-high · textColor colors.on-surface-disabled |
+| button-secondary-dark | backgroundColor colors.secondary · textColor colors.on-secondary |
+| button-secondary-hover-dark | backgroundColor colors.secondary-hover · textColor colors.on-secondary |
+| button-outline-dark | backgroundColor colors.surface · textColor colors.on-surface |
+| button-ghost-hover-dark | backgroundColor colors.primary-container · textColor colors.on-primary-container |
+| button-destructive-dark | backgroundColor colors.error · textColor colors.on-error |
+| button-destructive-hover-dark | backgroundColor colors.error-hover · textColor colors.on-error |
+| input | backgroundColor colors.surface · textColor colors.on-surface · typography typography.body-md · rounded rounded.md · padding spacing.md · height 40px |
+| input-disabled | backgroundColor colors.surface-container · textColor colors.on-surface-disabled |
+| input-error | backgroundColor colors.surface · textColor colors.on-surface |
+| input-label | textColor colors.on-surface · typography typography.label-md |
+| input-helper | textColor colors.on-surface-variant · typography typography.caption |
+| input-error-message | backgroundColor colors.surface · textColor colors.error · typography typography.caption |
+| checkbox | backgroundColor colors.surface · rounded rounded.sm · size 18px |
+| checkbox-checked | backgroundColor colors.primary · textColor colors.on-primary · rounded rounded.sm · size 18px |
+| radio | backgroundColor colors.surface · rounded rounded.full · size 18px |
+| switch-track-on | backgroundColor colors.primary · rounded rounded.full · width 36px · height 20px |
+| switch-track-off | backgroundColor colors.outline · rounded rounded.full · width 36px · height 20px |
+| input-dark | backgroundColor colors.surface-container · textColor colors.on-surface |
+| input-disabled-dark | backgroundColor colors.surface-container-high · textColor colors.on-surface-disabled |
+| input-helper-dark | backgroundColor colors.surface-container · textColor colors.on-surface-variant |
+| input-error-message-dark | backgroundColor colors.surface · textColor colors.error |
+| card | backgroundColor colors.surface · textColor colors.on-surface · rounded rounded.lg · padding spacing.xl |
+| card-interactive-hover | backgroundColor colors.surface-container-low · textColor colors.on-surface |
+| card-dark | backgroundColor colors.surface · textColor colors.on-surface |
+| nav-topbar | backgroundColor colors.surface · textColor colors.on-surface · padding spacing.lg · height 64px |
+| nav-sidebar | backgroundColor colors.surface-container-low · textColor colors.on-surface-variant · padding spacing.md · width 256px |
+| nav-item | backgroundColor colors.surface-container-low · textColor colors.on-surface-variant · typography typography.label-md · rounded rounded.md · padding spacing.md · height 36px |
+| nav-item-hover | backgroundColor colors.surface-container · textColor colors.on-surface |
+| nav-item-active | backgroundColor colors.primary-container · textColor colors.on-primary-container |
+| tab | backgroundColor colors.surface · textColor colors.on-surface-variant · typography typography.label-md · padding spacing.md · height 40px |
+| tab-active | backgroundColor colors.surface · textColor colors.on-surface |
+| link | backgroundColor colors.surface · textColor colors.primary-strong |
+| nav-sidebar-dark | backgroundColor colors.background · textColor colors.on-surface-variant |
+| nav-item-active-dark | backgroundColor colors.primary-container · textColor colors.on-primary-container |
+| link-dark | backgroundColor colors.surface · textColor colors.primary |
+| stat-card | backgroundColor colors.surface · textColor colors.on-surface · rounded rounded.lg · padding spacing.xl |
+| stat-value | textColor colors.on-surface · typography typography.data-display |
+| stat-label | textColor colors.on-surface-variant · typography typography.label-md |
+| stat-delta-positive | backgroundColor colors.success-container · textColor colors.on-success-container · typography typography.label-sm · rounded rounded.full |
+| stat-delta-negative | backgroundColor colors.error-container · textColor colors.on-error-container · typography typography.label-sm · rounded rounded.full |
+| dashboard-canvas | backgroundColor colors.neutral · textColor colors.on-background · padding spacing.xl |
+| dashboard-canvas-dark | backgroundColor colors.background · textColor colors.on-surface |
+| table-header | backgroundColor colors.surface-container-low · textColor colors.on-surface-variant · typography typography.label-sm · padding spacing.md · height 40px |
+| table-row | backgroundColor colors.surface · textColor colors.on-surface · typography typography.body-sm · padding spacing.md · height 48px |
+| table-row-hover | backgroundColor colors.surface-container-low · textColor colors.on-surface |
+| table-row-selected | backgroundColor colors.primary-container · textColor colors.on-primary-container |
+| table-cell-numeric | textColor colors.on-surface · typography typography.data-md |
+| table-header-dark | backgroundColor colors.surface-container · textColor colors.on-surface-variant |
+| table-row-dark | backgroundColor colors.surface · textColor colors.on-surface |
+| table-row-hover-dark | backgroundColor colors.surface-container-high · textColor colors.on-surface |
+| modal | backgroundColor colors.surface · textColor colors.on-surface · rounded rounded.xl · padding spacing.xl · width 480px |
+| modal-title | textColor colors.on-surface · typography typography.headline-sm |
+| modal-scrim | backgroundColor colors.scrim |
+| modal-dark | backgroundColor colors.surface-container · textColor colors.on-surface |
+| modal-scrim-dark | backgroundColor colors.scrim |
+| tooltip | backgroundColor colors.inverse-surface · textColor colors.inverse-on-surface · typography typography.caption · rounded rounded.sm · padding spacing.xs |
+| tooltip-accent | backgroundColor colors.inverse-surface · textColor colors.inverse-primary |
+| tooltip-dark | backgroundColor colors.inverse-surface · textColor colors.inverse-on-surface |
+| tooltip-accent-dark | backgroundColor colors.inverse-surface · textColor colors.inverse-primary |
+| toast | backgroundColor colors.inverse-surface · textColor colors.inverse-on-surface · typography typography.body-sm · rounded rounded.lg · padding spacing.md |
+| toast-dark | backgroundColor colors.inverse-surface · textColor colors.inverse-on-surface |
+| badge-neutral | backgroundColor colors.surface-container-high · textColor colors.on-surface · typography typography.label-sm · rounded rounded.full · padding spacing.sm · height 24px |
+| badge-brand | backgroundColor colors.primary-container · textColor colors.on-primary-container · typography typography.label-sm · rounded rounded.full |
+| badge-success | backgroundColor colors.success-container · textColor colors.on-success-container · typography typography.label-sm · rounded rounded.full |
+| badge-warning | backgroundColor colors.warning-container · textColor colors.on-warning-container · typography typography.label-sm · rounded rounded.full |
+| badge-error | backgroundColor colors.error-container · textColor colors.on-error-container · typography typography.label-sm · rounded rounded.full |
+| badge-info | backgroundColor colors.tertiary-container · textColor colors.on-tertiary-container · typography typography.label-sm · rounded rounded.full |
+| alert-info | backgroundColor colors.tertiary-container · textColor colors.on-tertiary-container · typography typography.body-sm · rounded rounded.lg · padding spacing.lg |
+| status-dot-success | backgroundColor colors.success · textColor colors.on-success · rounded rounded.full · size 8px |
+| status-dot-info | backgroundColor colors.tertiary · textColor colors.on-tertiary · rounded rounded.full · size 8px |
+| status-dot-success-dark | backgroundColor colors.success · textColor colors.on-success |
+| status-dot-info-dark | backgroundColor colors.tertiary · textColor colors.on-tertiary |
+| badge-success-dark | backgroundColor colors.success-container · textColor colors.on-success-container |
+| badge-warning-dark | backgroundColor colors.warning-container · textColor colors.on-warning-container |
+| badge-error-dark | backgroundColor colors.error-container · textColor colors.on-error-container |
+| badge-info-dark | backgroundColor colors.tertiary-container · textColor colors.on-tertiary-container |
+| divider | backgroundColor colors.outline-variant · height 1px |
+| divider-dark | backgroundColor colors.outline-variant · height 1px |
+| input-border-dark | backgroundColor colors.outline · width 1px |
+
+</details>
+
+<!-- tokens:end -->
 
 # 3. Typography Rules
 
 Use Source Sans 3 throughout, including the wordmark and figures. Use regular for explanations and semibold for facts and controls. Keep sentence case and direct labels. Proportional figures suit individual readings. Use tabular figures in aligned comparisons.
 
-| Role | Desktop size / line height | Phone size / line height |
+Use the generated type scale from section 2. Each cell names a role followed by size and line height in pixels. Bundle both licensed faces locally. Map medium and bold emphasis to semibold. Keep prose between 60 and 80 characters per line where space permits. Set numeric columns and live aligned readings in tabular figures. Preserve proportional figures on standalone stat tiles and hero values.
+
+| Role | Desktop | Phone |
 | --- | --- | --- |
-| Focus headline | 28px / 31px | 28px / 31px |
-| Expanded headline | 48px / 52px | 32px / 35px |
-| Subheading | 20px / 24px | 20px / 24px |
-| Body and controls | 16px / 23px | 16px / 23px |
-| Source, age and context | 14px / 20px | 14px / 20px |
+| Focus headline | focus 28/32 | focus 28/32 |
+| Expanded headline | display-lg 48/56 | headline-lg 32/40 |
+| Subheading | headline-sm 20/28 | headline-sm 20/28 |
+| Body | body-md 16/24 | body-md 16/24 |
+| Controls | label-md 14/20 | label-md 14/20 |
+| Source and age | body-sm 14/20 | body-sm 14/20 |
 
 Let the index abbreviate a long headline after two lines. Always show the complete headline on focus. Never truncate a unit, sign, status or comparator. Give a numeric view one hero figure only when the figure and its comparator together answer the main question.
 
@@ -59,31 +254,57 @@ Let the index abbreviate a long headline after two lines. Always show the comple
 
 **3D orbit.** Place each followed interest at a stable point on a sphere. Project the points with perspective and draw latitude, longitude and an equator through the same rotation. Use a blue stippled surface and solid, subdued far-side lines. Rotate the stipple with the sphere. Thicken the selected segment of the outer dial and double the selected photo rim. Let front nodes resolve into a topic, fact and matching image or functional symbol. Let rear nodes recede to symbols. Rotate a chosen node forward. Selecting it again opens its reading view. Keep an equivalent text index and previous and next controls.
 
+## The nine forms
+
 **Lumen forms.** Choose the form from the question. Implement only those supported by the available data. These are the nine permitted quantitative and status forms.
 
 | Reader’s question | Form | Required context |
 | --- | --- | --- |
-| Where is it now? | Stat tile | Current value and a named comparison, such as a price versus the 24-hour open |
-| Am I on pace? | Bullet | Actual, target tick and meaningful bands |
-| How full is it? | Arc meter | A genuinely bounded range and its limit |
-| Which way is it moving? | Sparkline or sparkband | Named period, reference and marked endpoint |
+| Where is it now? | Stat tile | Compact current value, signed delta and named comparison such as the 24-hour open. Optional 12-point sparkline |
+| Am I on pace? | Bullet | Actual, target tick and two or three qualitative bands. Default for goals |
+| How full is it? | Arc meter | A bounded range and limit, 180–270° arc and a lighter track from the same ramp |
+| Which way is it moving? | Sparkline or sparkband | Named period, reference and marked endpoint. Sparkband adds an interquartile envelope at 10% opacity |
 | Is this unusual for me? | Baseline band | Observed series against a personal range, labeled provisional below seven observations |
-| What happens next? | Horizon strip | Ordered times, current reference and explicit forecast or event labels |
+| What happens next? | Horizon strip | Now marker, proportional event blocks, time pressure shading and explicit forecast or event labels |
 | Where did it go? | Flow or stream | Total and allocation, with small categories combined after seven |
-| When does it repeat? | Heat grid | Labeled cycle, consistent scale and comparison period |
+| When does it repeat? | Heat grid | Day by hour, one hue, 10px minimum cells, 2px gaps and a comparison period |
 | What needs attention? | Status list | Up to five rows with icon, state, value and action, then a count to expand |
+
+Every quantitative widget needs a named comparator, value, unit, scope and period. Provide a keyboard-accessible table of the same values, including confidence and age. A quantitative board has exactly one hero figure at least 48px high, with a comparator. It is a typographic treatment. Keep the SDK closed to new chart types and arbitrary widget markup.
+
+## Marks
+
+Use bars up to 24px thick with square baselines and 4px data ends. Draw 2px lines with round caps and joins. End markers are at least 8px wide. Separate touching marks by a 2px surface gap and overlapping markers by a 2px surface ring. Keep area fills at about 10% opacity. Use solid recessive gridlines and one baseline. Label endpoints, extremes and the series in focus. Move crowded labels outside the mark or into a keyboard-accessible detail. Include a legend for multiple series.
+
+## Confidence and staleness
+
+Mark a forecast with explicit wording and a textured area or dashed data line. Below seven observations a personal baseline has a dotted envelope and a provisional label. At twice expected cadence show a relative age chip and dim the stale mark to 60% while preserving readable labels. On error retain the last known value, last success time and retry action. Never present sample information as live. Keep observed and synthetic stories independently labeled.
 
 The interest index is navigation. A topic’s update count opens its contents and carries no measure of importance. A story uses its headline, source, age, short explanation and original link. When a visitor has enough personal history, prefer Lumen’s signature baseline band for questions about unusual activity. Never fabricate a delta, personal baseline or relationship to populate a form.
 
-**Main button.** Use a solid crimson-orange rectangle with square corners, dark semibold text, 18px horizontal padding and a minimum height of 48px for “Explore orbit”. Open the selected interest’s reading view. Keep “Choose interests” underlined and secondary.
+## Controls and feedback
+
+**Main button.** Use Ember Orange, a 6px radius, dark semibold text, 16px horizontal padding and a minimum height of 48px for “Explore orbit”. Open the selected interest’s reading view. Keep “Choose interests” underlined and secondary.
 
 **Interest form.** Pair a searchable checkbox list with a live 3D preview and selection count. Use square checkboxes and visible labels. “Apply interests” becomes the primary action. Save locally. Cancel restores the previous choices and returns keyboard focus to the opener.
+
+**Actions.** Use a secondary fill for an important alternative, outline for cancel, ghost for low emphasis and error colors for destructive actions. Label icon buttons accessibly. Default buttons are 40px tall and small buttons 32px with an expanded hit area. Provide hover, pressed, keyboard focus, disabled, pending and error behavior. Disable repeated submission during work. Use sentence case and underline links in prose.
+
+**Forms.** Use visible labels, 40px inputs with 12px horizontal padding and 6px corners, 18px checkboxes with a visible check and 4px corners, native radio groups and named switches. Give text areas at least 96px height. Distinguish required, disabled and read-only states. Validate on blur and submission, link each error to its field, mark it invalid and focus the first error. Keep unfinished values across resizing.
+
+**Navigation and tables.** Expose the current page and selected tab programmatically. Support arrows in composite controls. Use a 24px outline icon grid, 16px or 20px for compact controls. Tables use sticky 40px headers, 48px rows or 36px compact rows, end-aligned numeric columns and accessible sorting. Paginate beyond 50 rows. Scroll the table locally on small screens and retain the first column. Provide complete truncated values on keyboard focus.
+
+**Dialogs.** Use named native modal dialogs, a visible close control and a 12px radius. Default to 480px width, 640px for longer forms and at least 16px margins. Trap focus only while modal, lock background scrolling, and restore focus on close. Escape dismisses. Require explicit confirmation for destructive actions. Provide a stable reset when a dialog changes steps.
+
+**Feedback.** Use short labeled badges and inline status regions. Announce errors immediately, keep them until resolved and make retry reachable. Temporary success messages may dismiss after five seconds, paused on hover or focus. Provide tooltips on hover and focus after 300ms with Escape dismissal. Use static surface placeholders for pending data and a clear explanation and one action when empty.
 
 **Person behind the business.** When approved material exists, place a real documentary portrait beside a first-person account. Put the name and role beneath the portrait.
 
 **Testimonials.** Use a verified quotation in upright body text with attribution and one rule. Omit both human sections from the demo until approved material exists.
 
 # 5. Layout Principles
+
+Use the 12-column Emberline shell with a 1280px content cap, 24px page gutters and compact 12px internal gaps. Keep forms single column up to 560px. Use 8px, 16px and 24px internal widget padding by tier. Comfortable is the default. Compact reduces padding by a quarter and type by one step. Ambient emphasizes the hero and two supporting facts. Use a sidebar only for tasks that need a persistent navigation hierarchy.
 
 Each screen has one strong visual anchor and several readable supporting facts. Give adjacent sections different compositions. Use a 4px spacing unit, 12px gutters and 8–24px padding according to importance. Tighten whitespace before shrinking text.
 
@@ -95,6 +316,8 @@ Each screen has one strong visual anchor and several readable supporting facts. 
 Start with local context or the current forecast on a fresh profile. A user’s explicit selection takes precedence. Apply Lumen’s focus lock to background changes. Hold positions steady during dragging, keyboard focus, editing, reading and recent scrolling. Update facts in place. Queue any automatic reordering until idle.
 
 # 6. Depth & Elevation
+
+Keep the board and editorial rows flat. Use 6px corners on controls, 8px on contained reading panels, and 12px on dialogs. Separate dark layers with tonal steps and a hairline. Reserve a soft warm shadow for a light overlay. Use the strong primary focus outline at 2px with a 2px offset and retain borders in forced colors. Controls respond in 120ms, menus in 200ms and dialogs in 240ms. Reduced motion keeps direct manipulation and at most a brief fade.
 
 Depth is functional. Rotate the underlying 3D coordinates around both axes. Project position and size from depth, draw closer objects above distant ones and keep text upright. Suppress occluded labels and their hit targets. All topics remain in the index. A flat pair of ellipses or a carousel that only advances on release fails the interaction.
 
@@ -108,8 +331,8 @@ Keep reading surfaces flat, with hairlines and spacing for separation. For quant
 
 - Start with meaningful content. Omit small labels and numbers above headings.
 - Avoid huge all-caps headlines and big numbers used as decoration.
-- Avoid rows of identical cards, rounded panels and traditional dashboard grids.
-- Avoid white text on pure black, gradients, glassmorphism, neon, glows and drop shadows.
+- Avoid rows of identical cards, oversized pill-shaped panels and traditional dashboard grids.
+- Avoid white text on pure black, gradients, glassmorphism, neon, glows and decorative shadows.
 - Exclude generated photos of people, stock photography, decorative avatars and emoji.
 - Never replace the working sphere with a flat illustration or reduce the overview to a single feature story.
 - Never use donut charts, pie charts, dual axes or an orbit’s depth to encode a numerical value.
@@ -135,11 +358,29 @@ Keep reading surfaces flat, with hairlines and spacing for separation. For quant
 
 **Phone, 760px and narrower.** Keep a compact context line, horizontally browsable headlines, a two-axis draggable sphere and the focused story in that order. Keep the six-hour forecast near the sphere where available. Omit the repeated photograph above the focused headline on phones. Keep it in the expanded story. Allow vertical page scrolling outside the globe. Give every topic an equivalent 44px or larger target in the index. Preserve orientation and unfinished edits across resizing.
 
-Follow Lumen’s degradation ladder. Simplify a horizon to the next event, a baseline band to a sparkband and then a sparkline, or a status list to a count with an explicit state. Retain the comparison, age and route to full detail. Reduce visible neighbors before making labels illegible.
+The product shell uses 16px margins below 640px, 24px in between and 32px from 1024px. Orbit uses the thresholds above to retain the full instrument. Support 200% zoom, 320px reflow without page-level horizontal scrolling, 44px touch targets and a skip link. Honor motion, contrast and input preferences.
+
+## Degradation ladder
+
+Keep the comparator, age and route to full detail at every size. Use the next legible form before reducing labels. A terminal stat must fit about 148 × 72px.
+
+| Form | Progression as space shrinks |
+| --- | --- |
+| Flow | Stacked bar → top three statuses → stat |
+| Baseline band | Sparkband → sparkline → stat |
+| Heat grid | Seven cells → stat |
+| Horizon | Next event countdown → stat |
+| Arc | Bullet → stat |
+| Status list | Count with severity dot and state label |
+| Sparkline, bullet and hero | Stat with comparator |
 
 # 9. Agent Prompt Guide
 
-Build the working overview first. Use docs/DESIGN_SYSTEM.md for the nine forms, mark rules and confidence states, and docs/WidgetHub-PRD.md for focus lock and spatial memory. This demo uses Lumen’s visual grammar with a custom dark theme, square controls and a three-dimensional navigation surface. Preserve the original token library.
+Use this file as the single design guide. Product requirements and interactions live in [PRD §§8–9](docs/WidgetHub-PRD.md). [ADR-0013](docs/adr/README.md#adr-0013) records the scope decision. Edit values only in `packages/tokens/src`. Run `pnpm typecheck`, `pnpm tokens:emit`, `pnpm tokens:check` and `pnpm validate:palette`. Never hand-edit generated reference blocks, styles or manifests. Supply a paired mode and tests for each new role. Keep existing theme IDs and avoid inventing colors.
+
+Keep Orbit in standalone HTML, CSS and JavaScript. Generate its scoped CSS and canvas roles at build time. Keep runtime package imports out of alpha. Escape publisher strings with `esc()`, validate external links and images with `httpsUrl()`, and honor privacy controls. Package both exports with licensed fonts and their notices. Verify offline startup before loading live feeds.
+
+Exercise the gallery and token sheet in all six themes with `pnpm test:forms` and `pnpm test:a11y`. Check the [visual matrix](docs/forms-matrix-policy.md). Run `node scripts/package-web-alpha.mjs` and `node scripts/check-mobile-alpha.mjs`. Verify stored and invalid modes, forced colors, visual and keyboard focus and the light reader on the dark workspace.
 
 Preserve the meaning of the supplied copy, section order and every button destination. Keep onboarding, sign-up, downloads and waitlists outside the demo. Match real images to their source stories, update them together and fall back to a factual reading or symbol. Label synthetic information “Sample”. Show source and publication or observation time. At twice the expected refresh interval, expose age and stale state. On error retain the last known reading, label the last successful update and offer retry.
 

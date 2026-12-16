@@ -3,13 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#101521" />
+    <script src="generated/instrument.js"></script>
+    <script src="appearance.js"></script>
+    <link rel="stylesheet" href="generated/theme.css" />
     <title>WidgetHub · Your board</title>
     <link rel="stylesheet" href="orbit.css" />
   </head>
   <body>
+    <a class="skip" href="#board">Skip to content</a>
     <header><div class="wrap bar" id="top"></div></header>
-    <main class="wrap" id="board"></main>
+    <main class="wrap" id="board" tabindex="-1"></main>
     <dialog id="sheet" aria-labelledby="dialog-title"></dialog>
     <div id="toast" role="status"></div>
     <script src="icons.js"></script>

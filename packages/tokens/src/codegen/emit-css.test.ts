@@ -5,13 +5,13 @@ import { emitCss, emitTokenNames } from './emit-css.js';
 describe('emitCss', () => {
   const css = emitCss(THEMES);
 
-  it('contains exactly four theme selector blocks, one per theme id', () => {
+  it('contains exactly six theme selector blocks, one per theme id', () => {
     for (const id of THEME_IDS) {
       expect(css).toContain(`[data-wh-theme='${id}']`);
     }
-    // Four distinct `[data-wh-theme='…']` selectors (lumen-light appears once, next to :root).
+    // Six distinct `[data-wh-theme='…']` selectors (emberline-light appears once, next to :root).
     const selectorCount = (css.match(/\[data-wh-theme='[^']+']/g) ?? []).length;
-    expect(selectorCount).toBe(4);
+    expect(selectorCount).toBe(THEME_IDS.length);
   });
 
   it('every emitted custom property name starts with --wh-', () => {
@@ -32,7 +32,7 @@ describe('emitCss', () => {
   });
 
   it('the four status properties appear in every block with identical values', () => {
-    // Five blocks: four theme selectors plus the prefers-color-scheme default.
+    // Seven blocks: six theme selectors plus the prefers-color-scheme default.
     for (const [token, value] of Object.entries({
       good: '#0ca30c',
       warning: '#fab219',
@@ -40,7 +40,7 @@ describe('emitCss', () => {
       critical: '#d03b3b',
     })) {
       const occurrences = css.split(`--wh-status-${token}: ${value};`).length - 1;
-      expect(occurrences).toBe(5);
+      expect(occurrences).toBe(THEME_IDS.length + 1);
     }
   });
 

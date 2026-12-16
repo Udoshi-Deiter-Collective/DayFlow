@@ -2,7 +2,13 @@ export type Hex = `#${string}`;
 
 export type ThemeMode = 'light' | 'dark';
 
-export type ThemeId = 'lumen-light' | 'lumen-dark' | 'paper-light' | 'carbon-dark';
+export type ThemeId =
+  | 'lumen-light'
+  | 'lumen-dark'
+  | 'paper-light'
+  | 'carbon-dark'
+  | 'emberline-light'
+  | 'emberline-dark';
 
 /** The eight categorical identity slots, in fixed order. Order is the CVD-safety mechanism. */
 export type CategoricalRamp = readonly [Hex, Hex, Hex, Hex, Hex, Hex, Hex, Hex];
@@ -37,7 +43,7 @@ export interface Theme {
   readonly surface: SurfacePair;
   readonly ink: InkRamp;
   readonly chrome: ChromeRamp;
-  /** Becomes categorical slot 1 (DESIGN_SYSTEM.md, Theming). */
+  /** Becomes categorical slot 1 (DESIGN.md, Theming). */
   readonly accent: Hex;
   readonly categorical: CategoricalRamp;
   /** Neutral gray midpoint for the diverging ramp. Never a hue (normative rule: Diverging). */

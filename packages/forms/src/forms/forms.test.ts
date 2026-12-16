@@ -1,5 +1,5 @@
 /**
- * Cross-form mark-spec invariants shared by all ten builders (DESIGN_SYSTEM.md §Marks, §Color,
+ * Cross-form mark-spec invariants shared by all ten builders (DESIGN.md §Marks, §Color,
  * §Confidence & staleness). Per-form detail lives in the form's own *.test.ts; this file proves the
  * UNIFORM rules: forecast is visually distinct from a measurement, the hero figure is ≥ 48 px, every
  * tree is serializable pure data, no text wears a data color, and no builder reads the ambient clock.

@@ -1,20 +1,21 @@
 #!/usr/bin/env node
-// Codegen entrypoint for the Lumen design tokens.
+// Codegen entrypoint for the WidgetHub design system.
 //
-// Reads the compiled token registry from packages/tokens/dist (the `tsc -b` output) and writes two
+// Reads the compiled token registry from packages/tokens/dist (the `tsc -b` output) and writes
 // COMMITTED artifacts:
-//   packages/tokens/generated/themes.css        — CSS custom properties for all four surfaces
+//   packages/tokens/generated/themes.css        — CSS custom properties for all six surfaces
 //   packages/tokens/generated/token-names.ts     — the exhaustive --wh-* name manifest (plan 04/05)
+//   apps/web/public/alpha/generated and the marked token reference in DESIGN.md
 //
 // PREREQUISITE: `pnpm typecheck` (tsc -b) must run first — this script imports dist, not src.
 // `scripts/check.mjs` already orders typecheck before tokens:check for exactly this reason.
 //
 // Modes:
-//   (default)   write both generated files
+//   (default)   write all generated files
 //   --check     regenerate in memory, byte-compare against the on-disk files, exit 1 with a
 //               unified-diff-style report naming the first differing line if they disagree
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +37,14 @@ if (!existsSync(DIST_INDEX)) {
 const { THEMES } = await import('../packages/tokens/dist/themes/index.js');
 const { emitCss, emitTokenNames } = await import('../packages/tokens/dist/codegen/emit-css.js');
 
+const { alphaCss, alphaScript, reference } = await import('./design-output.mjs');
+const guide = resolve(REPO_ROOT, 'DESIGN.md');
+const alpha = resolve(REPO_ROOT, 'apps/web/public/alpha/generated');
+const outputs = [
+  [guide, reference(readFileSync(guide, 'utf8'))],
+  [resolve(alpha, 'theme.css'), alphaCss()],
+  [resolve(alpha, 'instrument.js'), alphaScript()],
+];
 const cssOutput = emitCss(THEMES);
 const names = emitTokenNames(THEMES);
 const namesOutput =
@@ -73,6 +82,7 @@ const isCheck = process.argv.includes('--check');
 
 if (isCheck) {
   const diffs = [
+    ...outputs.map(([path, content]) => firstDiff(path, path, content)),
     firstDiff('themes.css', CSS_PATH, cssOutput),
     firstDiff('token-names.ts', NAMES_PATH, namesOutput),
   ].filter((d) => d !== null);
@@ -89,9 +99,11 @@ if (isCheck) {
   process.exit(0);
 }
 
+mkdirSync(alpha, { recursive: true });
+for (const [path, content] of outputs) writeFileSync(path, content);
 writeFileSync(CSS_PATH, cssOutput);
 writeFileSync(NAMES_PATH, namesOutput);
 console.log(
-  `emit-tokens: wrote ${names.length} token names across 4 themes\n` +
+  `emit-tokens: wrote ${names.length} token names across ${Object.keys(THEMES).length} themes\n` +
     `  ${CSS_PATH}\n  ${NAMES_PATH}`,
 );

@@ -1,7 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-const THEME_IDS = ['lumen-light', 'lumen-dark', 'paper-light', 'carbon-dark'] as const;
+const THEME_IDS = [
+  'lumen-light',
+  'lumen-dark',
+  'paper-light',
+  'carbon-dark',
+  'emberline-light',
+  'emberline-dark',
+] as const;
 
 // IMPORTANT: no disableRules, no color-contrast exclusion. A genuine contrast finding on the
 // sentinel sheet is a real finding about the token roles and must be reconciled with plan 04's

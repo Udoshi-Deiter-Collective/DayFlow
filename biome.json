@@ -17,6 +17,7 @@
       "!**/.turbo",
       "!**/tools/boundary-fixtures",
       "!**/packages/tokens/generated",
+      "!apps/web/public/alpha/generated",
       "!**/*.grit"
     ]
   },

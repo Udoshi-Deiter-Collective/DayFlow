@@ -17,7 +17,7 @@ hide a distinct defect.
 |-----------|--------|-------|
 | Form | stat-tile, bullet, arc-meter, sparkline, baseline-band, horizon-strip, flow, heat-grid, status-list, hero | 10 |
 | Size tier | hero, primary, standard, compact, shelved | 5 |
-| Theme | lumen-light, lumen-dark, paper-light, carbon-dark | 4 |
+| Theme | lumen-light, lumen-dark, paper-light, carbon-dark, emberline-light, emberline-dark | 6 |
 | Data state | normal, forecast, stale, error, provisional | 5 |
 | CVD | protanopia, deuteranopia, tritanopia | 3 |
 | Reduced motion | reduce (only where motion exists) | 1 |
@@ -29,19 +29,19 @@ here.
 
 ## The core grid — fully crossed, no pruning
 
-**Form × tier × theme.** `10 × 5 × 4 = 200` baselines.
+**Form × tier × theme.** `10 × 5 × 6 = 300` baselines.
 
 These three dimensions INTERACT, so none can be collapsed:
 
 - Form shape changes by **tier** — this is the FORM-04 degradation ladder made pixel-visible (a
   `standard` arc-meter is a ring; a `shelved` one degrades to a stat-like glyph). A tier is a
   distinct geometry, not a scale of the same geometry.
-- Color changes by **theme** — each of the four themes has its own independently validated palette
+- Color changes by **theme** — each of the six themes has its own independently validated palette
   (FORM-07). The same form in `lumen-dark` and `carbon-dark` are different pixels on purpose.
 
 Because the shape (tier) and the color (theme) vary orthogonally and both are load-bearing, the full
 `form × tier × theme` cross is captured with no cut. This is the bulk of the matrix and the home of
-the FORM-01 "every form renders per spec at every size tier in all four themes" gate.
+the FORM-01 "every form renders per spec at every size tier in all six themes" gate.
 
 The Plan-02 named invariants live here as pixels: the **arc track is a lighter step of the same blue
 ramp, never gray** (arc-meter columns), and a **forecast is visually distinct from a measurement**
@@ -52,7 +52,7 @@ ramp, never gray** (arc-meter columns), and a **forecast is visually distinct fr
 ### Data states → reference tier only, per theme
 
 `normal, forecast, stale, error, provisional` captured on the `standard` tier, per theme.
-`5 states × 4 themes = 20` baselines (the `normal` reference specimen overlaps the core grid; the
+`5 states × 6 themes = 30` baselines (the `normal` reference specimen overlaps the core grid; the
 four non-normal states are the net addition — see the count reconciliation).
 
 **Rationale (tier-independent):** a data state changes a *treatment overlaid on* the mark — stale
@@ -68,7 +68,7 @@ chip/label ink and the dim interact with each theme's surface tokens.
 ### CVD → reference tier only, per theme
 
 `protanopia, deuteranopia, tritanopia` captured on the `standard` tier, per theme, via a capture-time
-`feColorMatrix` (D-11, `cvd-filter.ts`). `3 CVD × 4 themes = 12` baselines.
+`feColorMatrix` (D-11, `cvd-filter.ts`). `3 CVD × 6 themes = 18` baselines.
 
 **Rationale (tier-independent, theme-dependent):** CVD simulation is a pure color transform applied
 to the rendered pixels. It does not depend on form geometry, so it is tier-independent — one
@@ -105,14 +105,14 @@ single baseline makes the reduced-motion obligation visible rather than silently
 
 | Group | Formula | Baselines |
 |-------|---------|-----------|
-| Core grid (form × tier × theme) | 10 × 5 × 4 | 200 |
-| Data states, net of the `normal` reference overlap (4 non-normal × theme) | 4 × 4 | 16 |
-| CVD (3 × theme) | 3 × 4 | 12 |
+| Core grid (form × tier × theme) | 10 × 5 × 6 | 300 |
+| Data states, net of the `normal` reference overlap (4 non-normal × theme) | 4 × 6 | 24 |
+| CVD (3 × theme) | 3 × 6 | 18 |
 | Reduced motion (one reference specimen) | 1 | 1 |
-| **Total** | | **229** |
+| **Total** | | **343** |
 
 The `normal` state on the `standard` tier is part of the core grid, so the data-state group adds
-only the four non-normal states per theme (16), not twenty. A screenshot count other than **229**
+only the four non-normal states per theme (24). A screenshot count other than **343**
 after a spec change is a structural signal: either coverage was lost (a form/tier/theme/state/CVD
 dropped) or the combinatorial explosion this policy exists to prevent has crept back in. Reconcile
 the spec with this table before updating baselines.

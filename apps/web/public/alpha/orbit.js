@@ -103,24 +103,37 @@
             .join('') + button('choose', 'Choose interests', 'text'),
         );
         return true;
+      case 'appearance': {
+        window.orbitAppearance.select(id);
+        sheet.close();
+        return true;
+      }
       case 'menu': {
         const privacyOn = Boolean(window.alphaTuning?.get?.().privacy);
         modal(
           'WidgetHub',
-          [
-            ['tune', 'Tune board'],
-            ['privacy', privacyOn ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'],
-            ['digest', 'Daily brief'],
-            ['phone:markets', 'Markets'],
-            ['phone:Watches', 'Manage watches'],
-            ['new', 'New watch'],
-            ['desktop', 'Board'],
-            ['alerts', 'Alert history'],
-            ['phone:budget', 'Alert settings'],
-            ['profile', 'Demo profile'],
-          ]
-            .map(([action, label]) => button(action, label + I('arrow-right'), 'index-row'))
-            .join(''),
+          '<fieldset class="appearance"><legend>Appearance</legend>' +
+            Object.entries(window.orbitAppearance.modes)
+              .map(
+                ([mode, label]) =>
+                  `<button type="button" data-action="appearance:${mode}" aria-pressed="${document.documentElement.dataset.appearance === mode}">${label}</button>`,
+              )
+              .join('') +
+            '</fieldset>' +
+            [
+              ['tune', 'Tune board'],
+              ['privacy', privacyOn ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'],
+              ['digest', 'Daily brief'],
+              ['phone:markets', 'Markets'],
+              ['phone:Watches', 'Manage watches'],
+              ['new', 'New watch'],
+              ['desktop', 'Board'],
+              ['alerts', 'Alert history'],
+              ['phone:budget', 'Alert settings'],
+              ['profile', 'Demo profile'],
+            ]
+              .map(([action, label]) => button(action, label + I('arrow-right'), 'index-row'))
+              .join(''),
         );
         return true;
       }
@@ -281,23 +294,24 @@
   }
 
   // Lumen dark identity marks stay attached to topics across sorting and filtering.
+  const palette = window.orbitTokens;
   const colors = new Map(
     Object.entries({
-      local: '#3987e5',
-      weather: '#c98500',
-      world: '#199e70',
-      culture: '#d55181',
-      fintech: '#9085e9',
-      social: '#d95926',
-      tech: '#e66767',
-      Music: '#d55181',
-      Creators: '#d95926',
-      Space: '#3987e5',
-      Markets: '#199e70',
-      Fintech: '#9085e9',
+      local: palette.local,
+      weather: palette.weather,
+      world: palette.world,
+      culture: palette.culture,
+      fintech: palette.fintech,
+      social: palette.social,
+      tech: palette.tech,
+      Music: palette.culture,
+      Creators: palette.social,
+      Space: palette.local,
+      Markets: palette.world,
+      Fintech: palette.fintech,
     }),
   );
-  const identity = (w) => colors.get(w.desk || w.kind) || '#3987e5';
+  const identity = (w) => colors.get(w.desk || w.kind) || palette.local;
 
   let globe;
   // Reuse the unit vectors across refreshes, reading mode and changes of orientation.
@@ -379,11 +393,11 @@
     }
     function surface() {
       const [u, v, w] = axes;
-      ctx.fillStyle = '#17284a';
+      ctx.fillStyle = palette.globe;
       ctx.beginPath();
       ctx.arc(200, 200, 153.3, 0, tau);
       ctx.fill();
-      ctx.fillStyle = '#426caa';
+      ctx.fillStyle = palette.dots;
       ctx.beginPath();
       for (const [x, y, z] of dots) {
         const d = x * u[2] + y * v[2] + z * w[2];
@@ -413,7 +427,7 @@
     function paint() {
       ctx.clearRect(0, 0, 400, 400);
       surface();
-      ctx.strokeStyle = '#6388bd';
+      ctx.strokeStyle = palette.near;
       ctx.lineWidth = 0.65;
       ctx.beginPath();
       ctx.arc(200, 200, 153.3, 0, tau);
@@ -428,7 +442,7 @@
       }
       const [east, north, depth] = axes;
       for (const front of [false, true]) {
-        ctx.strokeStyle = front ? '#6388bd' : '#2b4269';
+        ctx.strokeStyle = front ? palette.near : palette.far;
         ctx.lineWidth = front ? 0.48 : 0.4;
         for (let j = 0; j < 6; j++) {
           const a = (j * tau) / 12;
@@ -437,7 +451,7 @@
         }
         for (const lat of [-0.8, -0.4, 0, 0.4, 0.8]) {
           const r = Math.sqrt(1 - lat * lat);
-          ctx.strokeStyle = front ? (lat ? '#6388bd' : '#93bdf3') : '#2b4269';
+          ctx.strokeStyle = front ? (lat ? palette.near : palette.equator) : palette.far;
           ctx.lineWidth = front && !lat ? 1.3 : 0.5;
           trace(
             (t) => east.map((v, k) => r * (v * cos(t) + depth[k] * sin(t)) + lat * north[k]),
@@ -491,7 +505,8 @@
         start = performance.now();
       let previous = 0;
       function move(now) {
-        const t = immediate || still() ? 1 : Math.max(0, Math.min(1, (now - start) / 320));
+        const t =
+          immediate || still() ? 1 : Math.max(0, Math.min(1, (now - start) / palette.settle));
         const eased = 1 - (1 - t) ** 3;
         rotate(axis, angle * (eased - previous));
         previous = eased;
@@ -609,7 +624,7 @@
     const href = httpsUrl(story.link);
     let headline = esc(title(story));
     if (!expanded && (delivered(story) || w.desk === 'weather')) {
-      headline = headline.replace(/\d+:\d+\s*[AP]M|−?\d+°F/, '<em>$&</em>');
+      headline = headline.replace(/\d+:\d+\s*[AP]M|−?\d+°F/, '<strong>$&</strong>');
     }
     const depth = window.alphaTuning?.get?.().depth || 'brief';
     const bodyText = expanded || depth === 'deep' ? story.detail || summary(story) : summary(story);

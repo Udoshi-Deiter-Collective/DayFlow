@@ -1,9 +1,16 @@
 import { expect, test } from '@playwright/test';
 
-// The Phase-1 matrix is 4 theme surfaces x 2 motion settings = 8 baselines. The theme ids are a
-// LITERAL array rather than an import from @widgethub/tokens, so adding a fifth theme fails this
+// The Phase-1 matrix is 6 theme surfaces x 2 motion settings = 12 baselines. The theme ids are a
+// LITERAL array rather than an import from @widgethub/tokens, so adding a seventh theme fails this
 // spec loudly (a missing baseline) instead of silently skipping it.
-const THEME_IDS = ['lumen-light', 'lumen-dark', 'paper-light', 'carbon-dark'] as const;
+const THEME_IDS = [
+  'lumen-light',
+  'lumen-dark',
+  'paper-light',
+  'carbon-dark',
+  'emberline-light',
+  'emberline-dark',
+] as const;
 
 const MOTION_SETTINGS = ['no-preference', 'reduce'] as const;
 
@@ -13,6 +20,8 @@ const EXPECTED_SURFACE_CHART: Record<(typeof THEME_IDS)[number], string> = {
   'lumen-light': '#fcfcfb' /* palette-allow: expected rendered --wh-surface-chart value */,
   'lumen-dark': '#1a1a19' /* palette-allow: expected rendered --wh-surface-chart value */,
   'paper-light': '#faf7f0' /* palette-allow: expected rendered --wh-surface-chart value */,
+  'emberline-light': '#ffffff' /* palette-allow: expected rendered --wh-surface-chart value */,
+  'emberline-dark': '#1a1816' /* palette-allow: expected rendered --wh-surface-chart value */,
   'carbon-dark': '#17181a' /* palette-allow: expected rendered --wh-surface-chart value */,
 };
 
@@ -35,6 +44,8 @@ for (const theme of THEME_IDS) {
     const actual = await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--wh-surface-chart').trim(),
     );
-    expect(actual).toBe(EXPECTED_SURFACE_CHART[theme]);
+    // Vite may compress six-digit hex to its equivalent shorthand.
+    const normalized = actual.replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, '#$1$1$2$2$3$3');
+    expect(normalized).toBe(EXPECTED_SURFACE_CHART[theme]);
   });
 }

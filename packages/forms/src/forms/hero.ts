@@ -1,5 +1,5 @@
 /**
- * Hero figure (DESIGN_SYSTEM.md §"The nine forms", D-13) — the largest number on a board.
+ * Hero figure (DESIGN.md §"The nine forms", D-13) — the largest number on a board.
  *
  * ≥ 48 px value (the two-size hero scale is 48 or 64 px), the SAME variable UI sans as everything
  * else (no display/serif face — that would read as off-brand decoration), exactly one per view, and
@@ -45,7 +45,7 @@ export const hero: FormBuilder<HeroInput> = (input, tier, _theme, display) => {
     fill: INK.secondary,
   };
   // The hero FIGURE — proportional figures, primary ink, explicit ≥48 px fontSize (the two-size
-  // hero scale, DESIGN_SYSTEM §Type). Same UI sans as everything (no display face); the renderer
+  // hero scale, DESIGN.md §Type). Same UI sans as everything (no display face); the renderer
   // honors fontSize directly rather than deriving it from the type scale.
   const figure: TextNode = {
     kind: 'text',

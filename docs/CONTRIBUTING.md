@@ -22,7 +22,7 @@ The following are **non-mergeable**. A PR implementing one is closed, not revise
 
 Two further rules follow from these:
 
-- **No new chart types.** WidgetHub ships nine fixed forms (`docs/DESIGN_SYSTEM.md`). A widget composes from them; it does not invent. Pie charts, donuts, and dual-axis charts are permanently out (ADR-0009).
+- **No new chart types.** WidgetHub ships nine fixed forms (`DESIGN.md`). A widget composes from them; it does not invent. Pie charts, donuts, and dual-axis charts are permanently out (ADR-0009).
 - **No naked numbers.** Every quantitative widget declares a comparator. The SDK linter enforces it and review rejects omissions.
 
 If you believe a boundary is wrong, open a discussion — not a PR. Changing one requires an ADR.

@@ -1,5 +1,5 @@
 /**
- * Sparkline / sparkband (DESIGN_SYSTEM.md §"The nine forms" row 4) — "What's the shape of the
+ * Sparkline / sparkband (DESIGN.md §"The nine forms" row 4) — "What's the shape of the
  * recent past?"
  *
  * A 2 px line with round caps and an end marker ≥ 8 px (r ≥ 4) carrying a 2 px SURFACE RING (a ring,

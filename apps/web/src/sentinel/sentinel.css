@@ -5,9 +5,9 @@
  * packages/tokens/generated/themes.css. plan 04's Scan A fails the build on any raw literal in
  * this file, and Scan B fails on any custom-property name not present in TOKEN_NAMES. The single
  * exception is the hairline ring below, which is a decorative ink-at-10%-opacity treatment with
- * no token (DESIGN_SYSTEM.md "Type, space, motion": one hairline ring of ink at 10% opacity).
+ * no token (DESIGN.md "Type, space, motion": one hairline ring of ink at 10% opacity).
  *
- * Spatial values are the DESIGN_SYSTEM.md literals: 4px base unit, 12px gutter, 16px widget
+ * Spatial values are the DESIGN.md literals: 4px base unit, 12px gutter, 16px widget
  * padding at this tier, var(--wh-radius-card) plate radius.
  */
 
@@ -23,12 +23,12 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Source Sans 3", system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
   background: var(--wh-surface-page);
   color: var(--wh-ink-primary);
-  /* 150ms state transition, one easing curve (DESIGN_SYSTEM.md). No layout/board motion on a
+  /* 150ms state transition, one easing curve (DESIGN.md). No layout/board motion on a
      static sheet; no @keyframes and no `infinite` anywhere — "No motion ever loops". */
   transition:
     background-color 150ms cubic-bezier(0.2, 0, 0, 1),
@@ -43,7 +43,7 @@ body {
 }
 
 .sheet {
-  max-width: 1120px;
+  max-width: var(--wh-space-container-max);
   margin: 0 auto;
   padding: 24px 16px 48px;
 }
@@ -63,7 +63,7 @@ body {
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
   /* No token exists for a translucent ink wash; the hairline ring is decorative chrome exempt
-     from contrast floors (DESIGN_SYSTEM.md "Type, space, motion"). */
+     from contrast floors (DESIGN.md "Type, space, motion"). */
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1); /* palette-allow: ink-at-10% hairline ring */
   padding: 16px;
   margin: 0 0 16px;
@@ -211,7 +211,7 @@ body {
 
 /*
  * The step number sits BELOW the colored cell, on the chart surface, in ink-primary: text painted
- * on the ramp colors themselves cannot meet the 4.5:1 floor across all four themes (no inverse
+ * on the ramp colors themselves cannot meet the 4.5:1 floor across all six themes (no inverse
  * ink token exists), and the ink-on-surface pair is already guaranteed by the palette ink floors.
  */
 .ramp__step {
@@ -324,4 +324,78 @@ body {
   gap: 6px;
   margin-inline-end: 16px;
   color: var(--wh-ink-primary);
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/alpha/media/source-sans-3-400.woff2");
+}
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 600;
+  font-display: swap;
+  src: url("/alpha/media/source-sans-3-600.woff2");
+}
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+.theme-switcher {
+  min-width: 0;
+}
+.theme-switcher label {
+  padding: var(--wh-space-xs) var(--wh-space-md);
+  min-height: var(--wh-layout-target);
+  border-radius: var(--wh-shape-md);
+  margin: 0 var(--wh-space-2xs) var(--wh-space-2xs) 0;
+  cursor: pointer;
+}
+.theme-switcher label:hover {
+  background: var(--wh-ui-surface-container);
+}
+.theme-switcher label:has(input:checked) {
+  color: var(--wh-ui-on-primary-container);
+  background: var(--wh-ui-primary-container);
+}
+.theme-switcher input {
+  accent-color: var(--wh-ui-primary-strong);
+}
+.inspector-btn,
+.inspector-addform select,
+.inspector-addform input {
+  border-radius: var(--wh-shape-md);
+  border: 1px solid var(--wh-ui-outline);
+  min-height: 40px;
+}
+.inspector-btn:not(:disabled):hover {
+  background: var(--wh-ui-surface-container);
+}
+.inspector-btn--danger {
+  color: var(--wh-ui-error);
+}
+.inspector-btn[type="submit"]:enabled {
+  background: var(--wh-ui-primary);
+  color: var(--wh-ui-on-primary);
+  border-color: var(--wh-ui-primary-strong);
+}
+.inspector-btn[type="submit"]:enabled:hover {
+  background: var(--wh-ui-primary-hover);
+}
+.inspector-btn[type="submit"]:enabled:active {
+  background: var(--wh-ui-primary-active);
+}
+:focus-visible {
+  outline: var(--wh-layout-focus-width) solid var(--wh-ui-primary-strong);
+  outline-offset: var(--wh-layout-focus-offset);
+}
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type="radio"], [type="checkbox"]) {
+    min-height: var(--wh-layout-target);
+  }
 }

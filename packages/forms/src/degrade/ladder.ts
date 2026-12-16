@@ -5,10 +5,10 @@
  * legible minimum. `ladder(formId, tier)` is a PURE, deterministic function — no ResizeObserver, no
  * DOM, no clock. Given a form and a size tier it returns the concrete step to render. The terminal
  * step (shelved tier) is always the LAST element of the form's ladder: the stat tile, which must be
- * legible at 2×1, EXCEPT `status-list`, whose terminal is `count-and-severity-dot` (DESIGN_SYSTEM.md
+ * legible at 2×1, EXCEPT `status-list`, whose terminal is `count-and-severity-dot` (DESIGN.md
  * §"The degradation ladder", line 121).
  *
- * The LADDERS table below is copied verbatim from DESIGN_SYSTEM.md §"The degradation ladder".
+ * The LADDERS table below is copied verbatim from DESIGN.md §"The degradation ladder".
  */
 
 import type { FormId } from '../tree/form-ids.js';

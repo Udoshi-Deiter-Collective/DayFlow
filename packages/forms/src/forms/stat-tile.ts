@@ -1,5 +1,5 @@
 /**
- * Stat tile (DESIGN_SYSTEM.md §"The nine forms" row 1) — "What is this now, and is it moving?"
+ * Stat tile (DESIGN.md §"The nine forms" row 1) — "What is this now, and is it moving?"
  *
  * The degradation-ladder TERMINAL: legible at 2×1 (≈ 148 × 72 px). Label (sentence case, secondary
  * ink) · value (PROPORTIONAL figures, primary ink, auto-compacted) · signed delta vs. a NAMED period

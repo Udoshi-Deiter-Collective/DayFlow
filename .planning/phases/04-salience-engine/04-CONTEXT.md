@@ -32,7 +32,7 @@ Not in this phase: Board UI / Tuning Drawer / Privacy Curtain UI (Phase 5), Aler
 - **D-04: Never skip damping on tick overrun.** If tick duration exceeds 16 ms budget, the scheduler increases the tick interval rather than bypassing hysteresis/dwell/move budgets.
 
 ### User tuning & Loop 1 background adaptation (from `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md`)
-- **D-05: Behavior & engine tuning only — zero antigravity visual leakage.** All visual chrome from `docs/antigravity/` (accent dots, OLED/slate surfaces, neon glows, blur overlays, looping motion, fake SNR, random ticker) is excluded. WidgetHub retains `DESIGN.md` (alpha) and Lumen `--wh-*` (`docs/DESIGN_SYSTEM.md`).
+- **D-05: Behavior & engine tuning only — zero antigravity visual leakage.** All visual chrome from `docs/antigravity/` (accent dots, OLED/slate surfaces, neon glows, blur overlays, looping motion, fake SNR, random ticker) is excluded. WidgetHub applies root `DESIGN.md` to all surfaces (ADR-0013).
 - **D-06: L1 plain-language sliders compile deterministically to bounded offsets.**
   - *Surprises ↔ Deadlines* (`s ∈ [-1, +1]`): `ΔwD = -0.06·s`, `ΔwH = +0.06·s` (clamped `±0.08`).
   - *Breaking ↔ Evergreen* (`halfLifeHours ∈ [24, 168]`, default `72`): sets Quietude denominator `Q = min(1, hoursSinceChange / halfLifeHours)` and nudges `ΔwN = clamp(+0.04·(72 - h)/48, -0.04, +0.04)`.

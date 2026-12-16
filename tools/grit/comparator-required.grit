@@ -10,7 +10,7 @@ or {
     $v <: `undefined`,
     register_diagnostic(
       span = $member,
-      message = "comparator must be a real ComparatorSpec; `undefined` defeats FORM-02 (every quantitative form carries a comparator — DESIGN_SYSTEM.md form-selection rules).",
+      message = "comparator must be a real ComparatorSpec; `undefined` defeats FORM-02 (every quantitative form carries a comparator — DESIGN.md form-selection rules).",
       severity = "error"
     )
   },

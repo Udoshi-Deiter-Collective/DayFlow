@@ -626,29 +626,7 @@ Color is assigned by the *job it does*, and the palette is **validated computati
 | **Diverging** (polarity) | Two hues that read as opposite (warm ↔ cool) with a **neutral gray** midpoint. Never a hue at the midpoint; never two cool poles. |
 | **Status** (state) | Reserved tokens — good / warning / serious / critical. Never reused as "series 4", and always shipped with an icon **and** a text label so state never rides on hue alone. |
 
-**v1 reference palette.** WidgetHub ships the validated default palette as its baseline and themes on top of it. Categorical slot order (light / dark):
-
-| Slot | Hue | Light | Dark |
-|---|---|---|---|
-| 1 | blue | `#2a78d6` | `#3987e5` |
-| 2 | orange | `#eb6834` | `#d95926` |
-| 3 | aqua | `#1baf7a` | `#199e70` |
-| 4 | yellow | `#eda100` | `#c98500` |
-| 5 | magenta | `#e87ba4` | `#d55181` |
-| 6 | green | `#008300` | `#008300` |
-| 7 | violet | `#4a3aa7` | `#9085e9` |
-| 8 | red | `#e34948` | `#e66767` |
-
-Sequential default: **blue**, steps 100 → 700. Diverging: **blue ↔ red**, gray midpoint (`#f0efec` light / `#383835` dark). Status: good `#0ca30c` · warning `#fab219` · serious `#ec835a` · critical `#d03b3b` — fixed, never themed, never recolored by a user theme.
-
-Chrome & ink (light / dark): surface `#fcfcfb` / `#1a1a19` · page plane `#f9f9f7` / `#0d0d0d` · primary ink `#0b0b0b` / `#ffffff` · secondary ink `#52514e` / `#c3c2b7` · muted `#898781` / `#898781` · gridline hairline `#e1e0d9` / `#2c2c2a` · baseline `#c3c2b7` / `#383835`.
-
-**Normative palette rules:**
-1. **Dark mode is selected, not computed.** Dark values are their own validated steps against the dark surface — never an algorithmic inversion of light.
-2. **Text never wears the data color.** Values, labels, legends, and axis text use ink tokens; identity comes from a colored mark *beside* the text. Light categorical hues are illegible as text.
-3. **Scatter/bubble/small-multiple forms cap at three series**, because the full eight cannot clear all-pairs colorblind separation; past three, fold to "Other" or facet. Adjacent forms (stacks, bars, lines) may use up to 8, with direct labels mandatory from the 4th.
-4. **Every categorical palette — including user themes and marketplace themes — MUST pass the automated validator in CI** (lightness band, chroma floor, adjacent-pair CVD ΔE ≥ 8 in OKLab×100, normal-vision ΔE ≥ 15, contrast). A failing theme cannot be published. This is a build gate, not a review suggestion.
-5. **Texture is the backup identity channel** — one directional fill at 45°/135° only, triggered by the accessibility setting, print, or `forced-colors`. Never decorative, never on by default.
+The [canonical design guide](../DESIGN.md#2-color-palette--roles) owns colors, mappings, contrast floors and the specific ADR-0011 exception. Validate each theme independently and keep the adjacent order stable.
 
 ### 8.5 Mark specs (fixed across every widget)
 
@@ -693,16 +671,12 @@ Because `confidence` and age are first-class (§6.3), they are first-class visua
 
 ### 8.8 Typography, spacing, motion
 
-- **Type:** one variable UI sans across the whole product, including the hero figure. No display or serif face anywhere — a display face on a hero number reads as off-brand decoration. Scale: 11 / 12 / 14 / 16 / 20 / 28 / 48 / 64 px with a 1.45 body line-height. Proportional figures on hero and stat-tile values; `tabular-nums` **only** where numbers align vertically (table rows, axis ticks).
-- **Spacing:** 4 px base unit; 8 px internal widget padding at Compact, 16 px at Standard, 24 px at Hero; 12 px grid gutter.
-- **Radii:** 12 px widget cards, 6 px chips, 4 px data-ends.
-- **Elevation:** one hairline ring (`rgba(ink, 0.10)`) and at most one soft shadow. Widgets are *plates*, not floating cards; the board is a surface, not a desk.
-- **Motion:** 150 ms for state, 220 ms for layout, 320 ms for board transitions. One easing curve. All motion respects `prefers-reduced-motion`. **No motion ever loops** — a looping animation on an always-on ambient surface is a vestibular and battery liability.
-- **Density modes:** Comfortable (default) · Compact (−25% padding, −1 type step) · Ambient (hero + 2, oversized type, for always-on-top and TV-distance viewing).
+Apply [DESIGN.md](../DESIGN.md) §§3–8 across the product. Use Source Sans 3, proportional hero and stat values, tabular aligned data, visible keyboard focus, responsive density and reduced motion. Loops are prohibited.
 
 ### 8.9 Theming
 
-A theme sets: surface pair, ink ramp, accent (which becomes categorical slot 1), radius scale, and density default. A theme **cannot** change: status colors, the mark specs, the form grammar, or the minimum contrast floors. Six first-party themes ship at GA (three light, three dark); marketplace themes are permitted and must pass the same CI validator. **No theme may reduce any text/background pair below WCAG 2.2 AA, and the publishing pipeline enforces it mechanically.**
+Ship three light and three dark themes. Emberline is the default pair. Respect valid explicit and persisted choices. Data slot one carries the chart accent independently of the UI action color. Preserve status colors, marks, form grammar and minimum contrast across first-party and marketplace themes. See [ADR-0013](adr/README.md#adr-0013).
+
 ---
 
 ## 9. Interaction model & advanced UX
@@ -2008,7 +1982,7 @@ Documentation is a shipped artifact, maintained in `docs/` and gated in the same
 | **`README.md`** | What it is, the five signature interactions, screenshots, all four install paths, quick start per platform, the connector cost table, responsible-use summary, license |
 | **`docs/ARCHITECTURE.md`** | §13 in implementation detail: package boundaries, runtime topology, data flow, the worker protocol |
 | **`docs/ENGINE.md`** | §7 as a reference: the scoring model, every component's formula, the damping mechanisms, the solver's constraints, tuning governance |
-| **`docs/DESIGN_SYSTEM.md`** | §8: the nine forms with specimens, mark specs, the palette with validator output, type scale, motion, theming rules |
+| [DESIGN.md](../DESIGN.md) | Visual foundations, nine forms, mark specifications, type scale, motion, theming and agent guidance |
 | **`docs/WIDGET_SDK.md`** | Authoring guide, manifest reference, the form API, the sandbox contract, the capability scopes, publishing |
 | **`docs/DATA_SOURCES.md`** | **Every connector: provider, auth, cost tier (🟢🟡🔴), rate limits, licensing, attribution, retention class, what leaves the device** |
 | **`docs/PERFORMANCE.md`** | Reference hardware, measured numbers per release, the methodology, known regressions |

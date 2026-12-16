@@ -2,7 +2,7 @@
 
 > **Document location:** `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md`
 > **Source studied:** `docs/antigravity/` (`HANDOFF.md`, `index.html` v4 25-Knob OS)
-> **Governing specs retained:** `DESIGN.md` (alpha orbit surface), `docs/DESIGN_SYSTEM.md` (Lumen nine-form grammar), `docs/WidgetHub-PRD.md` (ACUM-PRD-WH-001 v1.1), `docs/ENGINE.md`, `docs/adr/README.md` (ADRs 0001–0012)
+> **Governing specs retained:** [DESIGN.md](../../DESIGN.md) (all surfaces), `docs/WidgetHub-PRD.md` (ACUM-PRD-WH-001 v1.1), `docs/ENGINE.md`, `docs/adr/README.md` (ADRs 0001–0012)
 > **Visual exclusion rule:** All color palettes, accent dots, surface swatches, typography, glassmorphism, glows, shadows, and looping animations in `docs/antigravity/` are **explicitly ignored**. This plan extracts and adapts **only** user-tuning mechanics and pairs them with a bounded, explainable **AI Background Tuning** architecture aligned to WidgetHub's ethos.
 
 ---
@@ -26,7 +26,7 @@ This plan reconciles both worlds through a **Dual-Loop Tuning Architecture**:
 
 | Guardrail | What It Prohibits From `docs/antigravity/` | What WidgetHub Uses Instead |
 |---|---|---|
-| **Visual identity (`DESIGN.md` + `DESIGN_SYSTEM.md`)** | Obsidian/OLED/Slate surface toggles, Lime/Amber/Cyan/Violet accent dots, Instrument Serif / JetBrains Mono, `backdrop-blur`, neon `box-shadow` glows, looping EQ bars, CSS `filter: grayscale()` E-Ink hack | `DESIGN.md` Midnight `#101521` / Paper `#EDECE2` / reserved Crimson-Orange `#FF5036` / Source Sans 3 (alpha surface); four validated Lumen themes + Rule 5 directional 45°/135° texture channel (product board). Zero glows, zero gradients, zero looping motion. |
+| **Visual identity (`DESIGN.md`)** | Obsidian/OLED/Slate surface toggles, Lime/Amber/Cyan/Violet accent dots, Instrument Serif / JetBrains Mono, `backdrop-blur`, neon `box-shadow` glows, looping EQ bars, CSS `filter: grayscale()` E-Ink hack | `DESIGN.md` Midnight `#101521` / Paper `#EDECE2` / reserved Crimson-Orange `#FF5036` / Source Sans 3 (alpha surface); four validated Lumen themes + Rule 5 directional 45°/135° texture channel (product board). Zero glows, zero gradients, zero looping motion. |
 | **Voice & anti-gamification (PRD §3.4, §21.4)** | "Dopamine Gate" framing, streaks, synthetic "91% SNR", congratulatory receipt copy | Plain, unexcited, factual instrumentation copy; real computed precision/budget telemetry; "Intentional Source Gate" and factual recap. |
 | **Honesty & determinism (`WH-014`, `DESIGN.md` §7)** | Random `setInterval` market ticks, hardcoded fake SNR arithmetic, fabricated deltas | Injected `Clock` & `Rng`, real connector refresh cadence, real local store metrics, explicit `as of` age chips. |
 | **Product boundaries (PRD §4.3, `WDG-03`)** | Multiplayer Study Room social presence, built-in email reply composer, follower/like-based trend filters | Single-user local-first sovereignty; deep-link handoff to mail/task apps; source-tier / publisher-class filters never using vanity counts. |
@@ -54,7 +54,7 @@ Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited
 | **4** | Indie vs. Institutional Fader (`indieFader`) | **ADOPT** | L2 Studio | Phase 5 / 8 | Deterministic weighting over explicit `Source` metadata (`publisherClass: 'independent' \| 'institutional' \| 'community'`). No ML guessing required. |
 | **5** | Trend Lifecycle Filter (`lifecycle`: `<5K Indie` / `Mainstream`) | **ADAPT** | L2 Studio | Phase 8 | Allowed **only** on publisher-tier / editorial metadata — **never** on follower, subscriber, or like counts (`WDG-03` hard ban). |
 | **1A** | Source Faucets (`faucets` per-source toggle) | **ADOPT** | L0 Simple | Phase 5 | Instant pause/resume per connected `Source` or `Stream` (maps to Source Registry + Calm Shelf). |
-| **1B** | Anti-Doomscroll Drop Cap (`dropCap`: 3 / 5 / All) | **ADOPT** | L0 Simple | Phase 5 | Caps visible items per list/collection widget (default ≤ 5 per `DESIGN_SYSTEM.md`; ≤ 4 related items in `DESIGN.md`). Remainder shown as plain count. |
+| **1B** | Anti-Doomscroll Drop Cap (`dropCap`: 3 / 5 / All) | **ADOPT** | L0 Simple | Phase 5 | Caps visible items per list/collection widget (default ≤ 5 per `DESIGN.md`; ≤ 4 related items in `DESIGN.md`). Remainder shown as plain count. |
 | **1C** | De-Hype Shield (`deHype`) | **ADAPT** | L1 Tuned | Phase 5 (heuristic) / M3 (AI) | M1: deterministic cleanup (sentence-case normalization, strip clickbait punctuation, prefer factual deck/metadata). M3: optional grounded AI calm-rewrite obeying PRD §20.2 (no new numbers, "AI-written" tag, `Show original` toggle). |
 | **1D** | Domain Mix Dial (`dialMix`: Youth ↔ Macro) | **ADAPT** | L1 Tuned | Phase 4 / 5 | Generalized to **Life-Area Emphasis** & PRD §12.2 L1 plain-language sliders (*Surprises ↔ Deadlines*, *Calm ↔ Complete*), bounded inside `SalienceProfile`. |
 | **6** | Multiplayer Study Room Presence Bar | **REJECT** | — | v2+ only | Violates PRD §4.3 (v1 Non-Goal: no social features or network presence). |
@@ -75,7 +75,7 @@ Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited
 | **18** | Triage Batch Decision + AI Email Reply Tone | **ADAPT** | L0 Simple | Phase 5 / 6 | **Adopt** batch-snooze / batch-acknowledge on WidgetHub's own alert/status-list cards. **Reject** built-in email reply composer & tone picker (PRD §4.3: deep-link out to mail client instead). |
 | **19** | Intentional Scroll Friction (`Mindful Gate`) | **ADOPT** | L1 Tuned | Phase 5 (and Alpha) | Replaces infinite scroll in expanded topic collections with finite batches + deliberate `Load N more` control (`DESIGN.md` §7 & P1). |
 | **20** | Cross-Domain IF/THEN Action Recipes | **ADOPT** | L2 Studio | Phase 5 / 6 | Declarative deterministic rules in `packages/core/src/rules` solving PRD §2.1 **F2** (cross-domain synthesis): e.g., *Rain during outdoor event → promote combined alert*; *Asset > 2.5σ → surface linked news*. External write actions always require user confirmation. |
-| **4A** | Density Selector (`Editorial / Compact / Headlines`) | **ADOPT** | L0 Simple | Phase 5 | Maps directly to `DESIGN_SYSTEM.md` Density tiers: **Comfortable** (default) · **Compact** (−25% padding, −1 step) · **Ambient** (Hero + 2). |
+| **4A** | Density Selector (`Editorial / Compact / Headlines`) | **ADOPT** | L0 Simple | Phase 5 | Maps directly to `DESIGN.md` Density tiers: **Comfortable** (default) · **Compact** (−25% padding, −1 step) · **Ambient** (Hero + 2). |
 | **4B** | Module Visibility Toggles | **ADOPT** | L0 Simple | Phase 5 | Maps to per-board Life-Area scope filters and widget shelving. |
 | **4C** | Cross-Domain Overlap Highlighting | **ADOPT** | L1 / L2 | Phase 5 / M2 | Highlights cross-source causal/temporal overlaps (feeds PRD S3 Lens & Why overlay) using flat hairlines / double rims per `DESIGN.md` (zero neon glows). |
 | **21** | Attention Budget Meter (`15m / 30m / 60m`) | **ADOPT** | L0 / L1 | Phase 6 | Operationalizes **P1** (session ceiling guardrail). Tracks local on-device dwell time, renders via Lumen Bullet/Arc Meter with user's daily cap as comparator, and gently shelves non-essential streams when cap is reached. |
@@ -466,7 +466,7 @@ Mirroring PRD §20.2's Brief validator, every AI-generated `TuningProposal` pass
 All visual tokens, typography, and motion rules from `docs/antigravity/` are discarded. Every tuning control is styled natively for the surface it lives on:
 
 ### 7.1 On the Alpha Orbit Surface (`apps/web/public/alpha/**`, Governed by `DESIGN.md`)
-- **Palette:** Strictly Midnight `#101521` navigation plane, Oat `#EDECE2` text, Slate `#AAB9CF` supporting copy, Deep Slate `#303D53` 1px hairlines, Steel `#798BA8` 3px focus outline with 4px gap, Paper `#EDECE2` reading plane, and Crimson-Orange `#FF5036` reserved **exclusively** for primary CTA & verified change underline. Zero gradients, zero drop shadows, zero translucent blur overlays, zero looping animations.
+- Use the paired Emberline roles in the root guide, including the mixed Orbit default and selectable modes.
 - **Typography:** Source Sans 3 (400 regular explanations, 600 semibold facts & controls), sentence case, tabular figures on aligned numeric readouts.
 - **Entry Point:** Add a single underlined secondary control **`Tune`** in the masthead beside `Choose interests` (and keyboard shortcut `T`), opening a flat, hairline-bordered **Tuning Drawer** (using the existing `<dialog id="sheet">` or side drawer pattern — square corners, 44px+ touch targets).
 - **Alpha-Scoped Tuning Controls (no dead/fake knobs — every control works on real alpha state):**
@@ -477,8 +477,8 @@ All visual tokens, typography, and motion rules from `docs/antigravity/` are dis
   5. **24h Topic Mute** (button on story rows + unmute chips in drawer) & **Saved Digest Export** (Markdown download of saved stories).
   6. **Profile Code (`WH-TUNE-v1:...`)** — Copy & Paste import/export of alpha tuning settings.
 
-### 7.2 On the Canonical Product Board (`apps/web/src/**`, Governed by `docs/DESIGN_SYSTEM.md`)
-- **Color & Token Purity:** 100% `--wh-*` CSS custom properties across all 4 validated Lumen surfaces (`lumen-light`, `lumen-dark`, `paper-light`, `carbon-dark`). Passes `pnpm validate:palette` with zero raw-color hits and zero exemptions added.
+### 7.2 On the Canonical Product Board (`apps/web/src/**`, Governed by `DESIGN.md`)
+- Use generated roles across all six validated themes. Keep the existing exemption and palette regression checks.
 - **Forms Reuse:** Telemetry controls render through `@widgethub/forms` rather than bespoke charts:
   - **Attention Budget** → Lumen `bullet` or `arc-meter` (lighter ramp step track, never gray; comparator = daily cap).
   - **Hero Precision & Alert Worth-It Rate** → Lumen `stat-tile` or `sparkline` (comparator = 70% target / prior 14d).
@@ -495,7 +495,7 @@ All visual tokens, typography, and motion rules from `docs/antigravity/` are dis
 This plan slots cleanly into WidgetHub's existing GSD roadmap without breaking package boundaries (`tools/boundary-rules.cjs`) or the **180 KB gzip** web main-bundle ceiling (`perf-budgets.json`).
 
 ### Track A — Alpha Orbit Surface Enhancement (Standalone, Anytime After Phase 3)
-*Files:* `apps/web/public/alpha/index.html`, `orbit.css`, `board.js`, `briefing.js` (zero `@widgethub/*` imports; stays isolated under `docs/alpha-demo-design.md`).
+*Files:* `apps/web/public/alpha/index.html`, `orbit.css`, `board.js`, `briefing.js` (zero `@widgethub/*` imports; uses the standalone build governed by root `DESIGN.md`).
 - Implement `localStorage['wh_alpha_tuning_v1']` state model (Reading Depth, Half-Life, Diversity Floor, Drop Cap, Mindful Gate, Essential-Only, Privacy Curtain `P`, 24h Muted Topics, Saved Digest Markdown export, `WH-TUNE-v1` code).
 - Wire `Tune` masthead button + flat `DESIGN.md`-compliant drawer; apply Focus Lock so background refreshes never shift active reading targets.
 - Verify against `DESIGN.md` §7 checklist (mouse, touch, keyboard, reduced-motion, 360px phone, zero gradients/shadows/loops).
@@ -556,7 +556,7 @@ This plan slots cleanly into WidgetHub's existing GSD roadmap without breaking p
 | **Privacy Curtain leaks sensitive numbers to screen readers or DOM** | Structural text redaction (`••••`) at render/twin layer + masked `aria-label`, never CSS `filter: blur()` alone. Verified by Playwright a11y/DOM assertion. |
 | **Shareable `WH-TUNE-v1` code leaks personal data or crashes parser** | Strict allowlist encoder (excludes all source IDs, URLs, keys, signals); hand-rolled decoder rejects malformed/oversized strings and clamps all numeric fields. Property-tested with fuzz inputs. |
 | **Tuning Studio bloats web main bundle past 180 KB gzip ceiling** | `TuningDrawer` and `TuningStudio` lazy-loaded via `React.lazy`; Focus Synth deferred to M2 optional chunk. Gated by `pnpm test:perf` & `pnpm test:bundle`. |
-| **Tuning controls break Lumen palette or WCAG 2.2 AA** | 100% `--wh-*` tokens (or `DESIGN.md` tokens inside excluded `public/alpha/`); `pnpm validate:palette` + `pnpm test:a11y` (zero serious/critical across all 4 themes at 200% zoom) + CI `⌘K` zero-orphan-action gate. |
+| **Tuning controls break Lumen palette or WCAG 2.2 AA** | 100% `--wh-*` tokens; `pnpm validate:palette` + `pnpm test:a11y` (zero serious/critical across all six themes at 200% zoom) + CI `⌘K` zero-orphan-action gate. |
 | **Reflow jitter when user drags a slider or schedule triggers** | Slider edits preview in place inside the drawer and commit on release or apply; chronotype/doorway/AI changes respect Focus Lock (queued until idle, narrated in place with 30 s Undo). |
 
 ---

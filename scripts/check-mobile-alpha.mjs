@@ -10,6 +10,11 @@ try {
     isMobile: true,
   });
   const errors = [];
+  await page.context().setOffline(true);
+  const requests = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('http')) requests.push(request.url());
+  });
   page.on('pageerror', (e) => errors.push(e));
   page.setDefaultTimeout(4000);
   await page.goto(new URL('../out/WidgetHub-Mobile-Alpha.html', import.meta.url).href);
@@ -20,6 +25,12 @@ try {
   assert.equal(await page.locator('#sphere .front').count(), 1);
   assert.ok((await page.locator('#sphere .rear').count()) > 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.equal(await page.locator('html').getAttribute('data-appearance'), 'mixed');
+  await tap('menu');
+  await tap('appearance:light');
+  await page.reload();
+  assert.equal(await page.locator('html').getAttribute('data-appearance'), 'light');
+  assert.deepEqual(requests, []);
   await tap('choose');
   await page.locator('#find-interest').fill('world');
   await page.getByRole('checkbox', { name: 'World news' }).uncheck();

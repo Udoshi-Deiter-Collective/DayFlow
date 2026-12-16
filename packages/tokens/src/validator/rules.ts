@@ -10,7 +10,7 @@ import { type Cvd, contrast, deltaE, oklabOf, simulate } from './color.js';
  * palette and recorded in 01-04-PLAN.md <measured_palette> and in 01-04-SUMMARY.md. Do not round
  * them, do not loosen them, and do not tighten them without re-measuring - a threshold edit is a
  * reviewable diff in the gated PR (threat T-04-01). The `rationale` on each rule cites its normative
- * source in docs/DESIGN_SYSTEM.md.
+ * source in DESIGN.md.
  */
 
 export interface RuleFinding {
@@ -39,7 +39,7 @@ export interface ThemeValidation {
 
 /**
  * chrome.gridline and chrome.baseline are decorative recessive hairlines
- * (DESIGN_SYSTEM.md Marks: "one step off surface, solid hairline, recessive").
+ * (DESIGN.md Marks: "one step off surface, solid hairline, recessive").
  * Measured 1.24-1.39 and 1.48-1.75 against their own surfaces. They are exempt from every
  * contrast floor BY ROLE. Listed here so the exemption is visible, not silent.
  */
@@ -82,7 +82,7 @@ const SEQUENTIAL_STEPS = [100, 200, 300, 400, 500, 600, 700] as const;
 const lightnessBand: PaletteRule = {
   id: 'lightness-band',
   rationale:
-    'DESIGN_SYSTEM.md normative rule 4: every categorical slot must sit in a controlled lightness band. Measured L*100 range is 43.3 to 76.4, so [40, 80] has margin at both ends while still rejecting a near-white or near-black categorical slot that would vanish against a surface.',
+    'DESIGN.md §2: every categorical slot must sit in a controlled lightness band. Measured L*100 range is 43.3 to 76.4, so [40, 80] has margin at both ends while still rejecting a near-white or near-black categorical slot that would vanish against a surface.',
   blocking: true,
   evaluate: (theme) =>
     theme.categorical.flatMap((hex, i) => {
@@ -106,7 +106,7 @@ const lightnessBand: PaletteRule = {
 const chromaFloor: PaletteRule = {
   id: 'chroma-floor',
   rationale:
-    'DESIGN_SYSTEM.md normative rule 4: every categorical slot must carry enough chroma to read as a color. Measured floor is 12.8, so a >= 12 floor rejects a desaturated slot that would read as gray next to a real data series.',
+    'DESIGN.md §2: every categorical slot must carry enough chroma to read as a color. Measured floor is 12.8, so a >= 12 floor rejects a desaturated slot that would read as gray next to a real data series.',
   blocking: true,
   evaluate: (theme) =>
     theme.categorical.flatMap((hex, i) => {
@@ -130,7 +130,7 @@ const chromaFloor: PaletteRule = {
 const normalVisionSeparation: PaletteRule = {
   id: 'normal-vision-separation',
   rationale:
-    'DESIGN_SYSTEM.md normative rule 4 verbatim: adjacent categorical slots must separate by dE >= 15 (OKLab x100) under normal vision. Measured minimum across all four themes is 19.3.',
+    'DESIGN.md §2: adjacent categorical slots must separate by dE >= 15 (OKLab x100) under normal vision. Measured minimum across all six themes is 19.3.',
   blocking: true,
   evaluate: (theme) =>
     ADJACENT_PAIRS.flatMap(([i, j]) => {
@@ -154,7 +154,7 @@ const normalVisionSeparation: PaletteRule = {
 const cvdAdjacentSeparation: PaletteRule = {
   id: 'cvd-adjacent-separation',
   rationale:
-    'DESIGN_SYSTEM.md normative rule 4 verbatim: adjacent categorical slots must separate by dE >= 8 (OKLab x100) under each dichromacy. Known to fail on slots 4-5 under tritanopia (7.5 light, 6.1 dark); that single pair carries a named, dated exemption in palette-exemptions.json. Do NOT weaken this rule to make the build green - the exemption, not a loosened threshold, is the sanctioned escape.',
+    'DESIGN.md §2: adjacent categorical slots must separate by dE >= 8 (OKLab x100) under each dichromacy. Known to fail on slots 4-5 under tritanopia (7.5 light, 6.1 dark); that single pair carries a named, dated exemption in palette-exemptions.json. Do NOT weaken this rule to make the build green - the exemption, not a loosened threshold, is the sanctioned escape.',
   blocking: true,
   evaluate: (theme) =>
     ADJACENT_PAIRS.flatMap(([i, j]) =>
@@ -207,12 +207,12 @@ const textContrastFloor: PaletteRule = {
 
 const chromeContrastFloor: PaletteRule = {
   id: 'chrome-contrast-floor',
-  // The floor is 3.0, not 4.5, by role. docs/DESIGN_SYSTEM.md types this token as "Muted (axis)",
+  // The floor is 3.0, not 4.5, by role. DESIGN.md types this token as "Muted (axis)",
   // i.e. axis and caption chrome, and packages/tokens/src/types.ts documents it: "Never use for
   // body text". A 4.5 floor here would fail the shipped light palette at 3.24. WCAG 1.4.11
   // non-text / UI floor is 3:1, which is the correct contract for a non-body role.
   rationale:
-    'ink.muted is typed "Muted (axis)" in docs/DESIGN_SYSTEM.md and "Never use for body text" in packages/tokens/src/types.ts, so its floor is the 3:1 WCAG 1.4.11 non-text contract, not the 4.5:1 body-text floor. Measured range 3.24 to 5.53; a 4.5 floor would fail the shipped light palette.',
+    'ink.muted is typed "Muted (axis)" in DESIGN.md and "Never use for body text" in packages/tokens/src/types.ts, so its floor is the 3:1 WCAG 1.4.11 non-text contract, not the 4.5:1 body-text floor. Measured range 3.24 to 5.53; a 4.5 floor would fail the shipped light palette.',
   blocking: true,
   evaluate: (theme) =>
     SURFACES.flatMap((surface) => {
@@ -236,7 +236,7 @@ const chromeContrastFloor: PaletteRule = {
 const divergingNeutralMidpoint: PaletteRule = {
   id: 'diverging-neutral-midpoint',
   rationale:
-    'DESIGN_SYSTEM.md normative Diverging rule: "Never a hue at the midpoint". The midpoint must be a genuine neutral gray, enforced as chroma*100 < 2. Measured 0.4 (light) and 0.5 (dark), so the rule passes with margin and still catches any hue slipped into the midpoint.',
+    'DESIGN.md normative Diverging rule: "Never a hue at the midpoint". The midpoint must be a genuine neutral gray, enforced as chroma*100 < 2. Measured 0.4 (light) and 0.5 (dark), so the rule passes with margin and still catches any hue slipped into the midpoint.',
   blocking: true,
   evaluate: (theme) => {
     const { c } = oklabOf(theme.divergingMidpoint);
@@ -259,7 +259,7 @@ const divergingNeutralMidpoint: PaletteRule = {
 const sequentialMonotonicLightness: PaletteRule = {
   id: 'sequential-monotonic-lightness',
   rationale:
-    'DESIGN_SYSTEM.md normative Sequential rule: "One hue, light to dark. Never a rainbow." The SEQUENTIAL_BLUE ramp (steps 100 through 700) must be strictly decreasing in OKLab L. Measured 93.1 down to 40.0, strictly monotonic.',
+    'DESIGN.md normative Sequential rule: "One hue, light to dark. Never a rainbow." The SEQUENTIAL_BLUE ramp (steps 100 through 700) must be strictly decreasing in OKLab L. Measured 93.1 down to 40.0, strictly monotonic.',
   blocking: true,
   // SEQUENTIAL_BLUE is theme-independent, so this rule reports against the current theme id for a
   // uniform finding shape but reads the single shared ramp.
@@ -310,7 +310,7 @@ const categoricalSurfaceContrast: PaletteRule = {
 const statusSurfaceContrast: PaletteRule = {
   id: 'status-surface-contrast',
   rationale:
-    'Reported, not blocked: DESIGN_SYSTEM.md requires status to ship "with an icon and a text label so state never rides on hue alone", so hue is redundant and WCAG 1.4.11 does not bite. Measured 1.79 to 10.59. Phase 3 owns enforcing the icon-plus-label requirement in the forms layer; here the values are measured and ratcheted.',
+    'Reported, not blocked: DESIGN.md requires status to ship "with an icon and a text label so state never rides on hue alone", so hue is redundant and WCAG 1.4.11 does not bite. Measured 1.79 to 10.59. Phase 3 owns enforcing the icon-plus-label requirement in the forms layer; here the values are measured and ratcheted.',
   blocking: false,
   evaluate: (theme) =>
     STATUS_TOKENS.flatMap((token) =>
@@ -331,7 +331,7 @@ const statusSurfaceContrast: PaletteRule = {
 const cvdAllPairsSeparation: PaletteRule = {
   id: 'cvd-all-pairs-separation',
   rationale:
-    'Reported, not blocked: DESIGN_SYSTEM.md normative rule 3 explicitly accepts that "the full eight cannot clear all-pairs colorblind separation" and caps scatter/bubble/small-multiple forms at three series instead. Measuring all 28 pairs under each dichromacy gives Phase 3 the data to pick the safe three. Ratcheted so the achievable separation never silently degrades.',
+    'Reported, not blocked: DESIGN.md §2 limits nonadjacent comparisons to three series because eight slots cannot guarantee all-pairs separation. Measuring all 28 pairs under each dichromacy gives Phase 3 the data to pick the safe three. Ratcheted so the achievable separation never silently degrades.',
   blocking: false,
   evaluate: (theme) =>
     ALL_PAIRS.flatMap(([i, j]) =>

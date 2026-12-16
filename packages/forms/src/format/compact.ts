@@ -1,5 +1,5 @@
 /**
- * Auto-compact number formatting for stat-tile and hero values (DESIGN_SYSTEM.md §"The nine forms":
+ * Auto-compact number formatting for stat-tile and hero values (DESIGN.md §"The nine forms":
  * "auto-compact `1,284` / `12.9K` / `$4.2M`").
  *
  * Deterministic and locale-pinned (en-US grouping + decimal). No ambient locale read. Rules derived

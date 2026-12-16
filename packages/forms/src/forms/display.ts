@@ -1,5 +1,5 @@
 /**
- * The UNIFORM confidence & staleness treatment (FORM-05, DESIGN_SYSTEM.md §"Confidence & staleness").
+ * The UNIFORM confidence & staleness treatment (FORM-05, DESIGN.md §"Confidence & staleness").
  *
  * The four treatments are applied ONCE here, not reinvented per form (Pitfall 6: stale treatment is
  * not an afterthought). Every builder wraps its form root with `applyDisplayState(root, display)`:
@@ -10,7 +10,7 @@
  *   - provisional → (the builder dots its own envelope; this helper appends the "provisional" label)
  *
  * The highest-severity defect class in the product is "a stale number renders as if current"
- * (DESIGN_SYSTEM §Confidence & staleness). This helper makes the stale chip + dimming impossible to
+ * (DESIGN.md §Confidence & staleness). This helper makes the stale chip + dimming impossible to
  * forget: a stale display ALWAYS gets both. A unit test fails if a stale fixture renders without the
  * chip / without the 60% opacity.
  */
@@ -19,7 +19,7 @@ import type { DisplayState } from '../staleness/display-state.js';
 import type { FormNode, GroupNode, TextNode } from '../tree/node.js';
 import { INK } from './tokens.js';
 
-/** The opacity a stale / errored form dims to (DESIGN_SYSTEM: "60% opacity"). */
+/** The opacity a stale / errored form dims to (DESIGN.md: "60% opacity"). */
 export const STALE_OPACITY = 0.6;
 
 /** A chip text node; chips wear the muted ink token (never a data color — §Color rule 2). */

@@ -31,7 +31,7 @@
     "boundaries:core-purity": "node scripts/check-core-purity.mjs",
     "boundaries:fixtures": "depcruise tools/boundary-fixtures --config .dependency-cruiser.fixtures.cjs --output-type err",
     "tokens:emit": "node scripts/emit-tokens.mjs",
-    "tokens:check": "node scripts/emit-tokens.mjs --check",
+    "tokens:check": "node scripts/emit-tokens.mjs --check && node --test scripts/design-check.test.mjs",
     "validate:palette": "node scripts/validate-palette.mjs",
     "validate:palette:update-baseline": "node scripts/validate-palette.mjs --update-baseline",
     "security:deps": "node scripts/check-no-postinstall.mjs",

@@ -18,7 +18,14 @@ import { CVD_TYPES, cvdFilterMatrix } from '../src/gallery/cvd-filter.js';
  * default (0.001) — not loosened here.
  */
 
-const THEME_IDS = ['lumen-light', 'lumen-dark', 'paper-light', 'carbon-dark'] as const;
+const THEME_IDS = [
+  'lumen-light',
+  'lumen-dark',
+  'paper-light',
+  'carbon-dark',
+  'emberline-light',
+  'emberline-dark',
+] as const;
 
 // The five size tiers, fully crossed with form × theme in the core grid (FORM-04 ladder visible).
 const TIERS = ['hero', 'primary', 'standard', 'compact', 'shelved'] as const;
@@ -67,7 +74,7 @@ function specimen(
 }
 
 // ---------------------------------------------------------------------------
-// Core grid: form × tier × theme (normal state). 10 × 5 × 4 = 200 baselines.
+// Core grid: form × tier × theme (normal state). 10 × 5 × 6 = 300 baselines.
 // ---------------------------------------------------------------------------
 for (const theme of THEME_IDS) {
   for (const formId of FORM_IDS) {
@@ -82,7 +89,7 @@ for (const theme of THEME_IDS) {
   }
 
   // -------------------------------------------------------------------------
-  // Data states on the reference tier, per theme. 4 non-normal × 4 themes = 16.
+  // Data states on the reference tier, per theme. 4 non-normal × 6 themes = 24.
   // (The normal state on the reference tier is already covered by the core grid.)
   // The four treatments proven here are tier-independent (policy §Data states):
   //   - forecast    → dashed data mark + "forecast" label (distinct from a measurement)
@@ -103,7 +110,7 @@ for (const theme of THEME_IDS) {
 
   // -------------------------------------------------------------------------
   // CVD on the reference tier, per theme, via a capture-time feColorMatrix (D-11).
-  // 3 CVD × 4 themes = 12 baselines. The filter is injected, the shot is taken,
+  // 3 CVD × 6 themes = 18 baselines. The filter is injected, the shot is taken,
   // then the filter is removed — zero product-runtime cost.
   // -------------------------------------------------------------------------
   for (const cvd of CVD_TYPES) {

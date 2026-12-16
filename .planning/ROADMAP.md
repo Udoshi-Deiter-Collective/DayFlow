@@ -47,7 +47,7 @@ Plans:
 
 **Parallelizable**: Wave 2 runs 01-02 and 01-03 concurrently (boundary harness alongside Lumen tokens, as this roadmap anticipated); wave 3 runs 01-04 and 01-05 concurrently. Plan 01-01 deliberately installs the entire Phase-1 dependency set and declares the complete `package.json` script surface up front, so no later plan touches `pnpm-lock.yaml`, `package.json`, `vitest.config.ts` or `.gitignore`. That single-writer rule is what makes the parallel waves conflict-free.
 
-**Planning note:** 01-04 carries a blocking `checkpoint:decision`. The planner measured the shipped Lumen palette and found that `docs/DESIGN_SYSTEM.md`'s normative adjacent-pair CVD rule (ΔE ≥ 8, OKLab ×100) is violated by that document's own normative slot table at slots 4–5 under tritanopia — 7.5 light, 6.1 dark. Protanopia and deuteranopia pass on every pair in all four themes (minimum 8.9). The user must rule on accepting a named, dated exemption versus revising the slot values.
+**Planning note:** 01-04 carries a blocking `checkpoint:decision`. The planner measured the shipped Lumen palette and found that `DESIGN.md`'s normative adjacent-pair CVD rule (ΔE ≥ 8, OKLab ×100) is violated by that document's own normative slot table at slots 4–5 under tritanopia — 7.5 light, 6.1 dark. Protanopia and deuteranopia pass on every pair in all four themes (minimum 8.9). The user must rule on accepting a named, dated exemption versus revising the slot values.
 
 ### Phase 2: Signals, Store & Keyless Data
 **Goal**: Signals become the sole source of truth — append-only, idempotent, time-honest, durable — and four keyless providers are already filling it with real data
@@ -94,7 +94,7 @@ Plans:
 
 **Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
 
-**Planning note:** Per the user ruling (2026-12-16), surfaces are SEPARATE. The nine forms (03-01..04) implement the canonical Lumen grammar from docs/DESIGN_SYSTEM.md (ADR-0009 stands, no new ADR); DESIGN.md governs ONLY the alpha orbit demo, restyled in 03-05 scoped to apps/web/public/alpha/** with no forms/token coupling. A verified blocker surfaced during planning: apps/web/public/alpha/orbit.css carries 84 raw-color literals that make `pnpm validate:palette` exit 1 today (the scanner descends into public/alpha); 03-05 reconciles this with a narrow, documented scan exclusion since the demo's four-color palette is intentionally non-Lumen.
+**Scope update (ADR-0013).** Root `DESIGN.md` governs the product and the standalone demo. Shared tokens are generated at build time. The palette gate now includes alpha.
 **UI hint**: yes
 
 ### Phase 4: Salience Engine

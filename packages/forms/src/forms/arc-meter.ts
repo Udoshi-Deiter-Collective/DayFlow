@@ -1,5 +1,5 @@
 /**
- * Arc meter (DESIGN_SYSTEM.md §"The nine forms" row 3) — "How full, in a bounded range?"
+ * Arc meter (DESIGN.md §"The nine forms" row 3) — "How full, in a bounded range?"
  *
  * A 180–270° arc. The FILL carries severity by stepping along the sequential blue ramp
  * (`--wh-seq-blue-100` … `--wh-seq-blue-700`); the UNFILLED TRACK is a LIGHTER STEP OF THE SAME RAMP

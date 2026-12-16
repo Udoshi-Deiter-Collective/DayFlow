@@ -1,6 +1,6 @@
 // The palette build gate (FOUND-02 / WH-023). A hard gate, not a warning:
 //
-//   - runs validateTheme for each of the four THEME_IDS INDEPENDENTLY, one verdict line per surface
+//   - runs validateTheme for each of the six THEME_IDS INDEPENDENTLY, one verdict line per surface
 //   - applies palette-exemptions.json: a blocking finding is suppressed only by a named, dated,
 //     justified waiver that re-fails the moment the measurement regresses past measuredAtGrant
 //   - applies palette-baseline.json: the three non-blocking rules are ratcheted - they may improve

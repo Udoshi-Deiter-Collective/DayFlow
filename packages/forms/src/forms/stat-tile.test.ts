@@ -1,5 +1,5 @@
 /**
- * Stat-tile invariants (DESIGN_SYSTEM.md §"The nine forms" row 1). The terminal degradation form:
+ * Stat-tile invariants (DESIGN.md §"The nine forms" row 1). The terminal degradation form:
  * label + value + signed delta vs a named period + optional sparkline. Text wears ink only; a stale
  * display renders at 60% opacity with an age chip (FORM-05).
  */

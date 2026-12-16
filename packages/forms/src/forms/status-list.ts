@@ -1,5 +1,5 @@
 /**
- * Status list (DESIGN_SYSTEM.md §"The nine forms" row 9) — "What needs me?"
+ * Status list (DESIGN.md §"The nine forms" row 9) — "What needs me?"
  *
  * ≤ 5 rows: status dot + icon + label + value + action chip. Overflow becomes a count-and-expand
  * row. The status color ALWAYS ships with an ICON and a TEXT LABEL so state never rides on hue alone
@@ -75,7 +75,7 @@ export const statusList: FormBuilder<StatusListInput> = (input, _tier, _theme, d
     children.push(...statusRow(row, PAD + 16 + i * ROW_HEIGHT));
   });
 
-  // Overflow → a count-and-expand row ("+3 more") rather than a 6th row (DESIGN_SYSTEM: "Overflow
+  // Overflow → a count-and-expand row ("+3 more") rather than a 6th row (DESIGN.md: "Overflow
   // becomes count-and-expand").
   const rowsRendered = visible.length;
   if (overflow > 0) {

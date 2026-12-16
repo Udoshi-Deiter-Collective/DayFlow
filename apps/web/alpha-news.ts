@@ -78,6 +78,10 @@ function excerpt(item: FeedItem) {
   if (typeof value !== 'string') return undefined;
   const plain = value
     .replace(/<[^>]*>/g, ' ')
+    .replace(/&(?:#x0*27|#0*39|apos);/gi, "'")
+    .replace(/&(?:#x0*22|#0*34|quot);/gi, '"')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
     .replace(/\s+/g, ' ')
     .trim();
   return plain.length > 210 ? plain.slice(0, 207).replace(/\s+\S*$/, '') + '…' : plain;

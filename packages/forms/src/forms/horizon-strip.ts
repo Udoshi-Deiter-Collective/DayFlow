@@ -1,5 +1,5 @@
 /**
- * Horizon strip (DESIGN_SYSTEM.md §"The nine forms" row 6) — "What's coming, and when?"
+ * Horizon strip (DESIGN.md §"The nine forms" row 6) — "What's coming, and when?"
  *
  * A compressed timeline: a now-marker, proportional event blocks, and horizon-pressure shading (near
  * events are visually heavier). NON-quantitative (an event schedule has no single compared-to

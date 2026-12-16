@@ -1,6 +1,6 @@
 // The "no raw color value, no non-token reference" half of FOUND-02's success criterion.
 //
-// Two independent, error-severity scans over the TS/TSX/CSS source of packages and apps:
+// Two independent, error-severity scans over the TS/TSX/CSS/JS/HTML source of packages and apps:
 //   Scan A - raw color literals: hex, rgb(a), hsl(a), oklch, oklab, color(), and CSS named colors.
 //   Scan B - token reference integrity: every var(--wh-*) must resolve to a name in TOKEN_NAMES.
 //
@@ -20,7 +20,7 @@ const REPO_ROOT = resolve(HERE, '..');
 const SCAN_ROOTS = ['packages', 'apps'];
 
 /** Only these extensions carry color literals or token references. */
-const SCANNED_EXT = new Set(['.ts', '.tsx', '.css']);
+const SCANNED_EXT = new Set(['.ts', '.tsx', '.css', '.js', '.html']);
 
 /** Directory names never descended into. */
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.turbo', 'generated']);
@@ -31,20 +31,6 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.turbo'
  * as repo-relative POSIX prefixes.
  */
 const RAW_COLOR_EXEMPT_PREFIXES = ['packages/tokens/src/palette/', 'packages/tokens/src/themes/'];
-
-/**
- * Paths excluded from the scan ENTIRELY (both Scan A raw-colors and Scan B var(--wh-*) references).
- * Stored as repo-relative POSIX prefixes, honored by collectFiles/collectScanFiles.
- *
- * The alpha orbit demo (apps/web/public/alpha/**) is a SEPARATE surface governed by DESIGN.md's own
- * flat dark palette (ink / oat / slate / grid / line / crimson-orange accent), NOT the Lumen --wh-*
- * token system (user ruling 2026-12-16). It is intentionally excluded from the Lumen palette gate:
- * its colors are the demo's own governed palette, documented in docs/alpha-demo-design.md, and must
- * never be expressed as --wh-* tokens (that would be a bypass of the ruling). The nine forms and
- * EVERY src surface (apps/web/src/**, packages/**) remain fully gated — this exclusion is narrow by
- * design and must never be widened to cover a Lumen surface.
- */
-const SCAN_EXCLUDED_PREFIXES = ['apps/web/public/alpha/'];
 
 /**
  * Test files are exempt from Scan A. A `*.test.ts(x)` file is a fixture, not a shipped rendering
@@ -263,14 +249,6 @@ const isRoleExempt = (relPosix) =>
   RAW_COLOR_EXEMPT_PREFIXES.some((pre) => relPosix.startsWith(pre));
 
 /**
- * True if a repo-relative POSIX path sits under a surface excluded from BOTH scans entirely (the
- * alpha demo — a separate DESIGN.md-governed surface, not Lumen). Narrow by design; see
- * SCAN_EXCLUDED_PREFIXES and docs/alpha-demo-design.md.
- */
-const isScanExcluded = (relPosix) =>
-  SCAN_EXCLUDED_PREFIXES.some((pre) => relPosix.startsWith(pre));
-
-/**
  * A line carrying a trailing `/* palette-allow: <reason> *\/` opts that line out of Scan A, provided
  * the reason is at least 10 characters. Returns true when the line is exempt.
  */
@@ -324,7 +302,19 @@ export const scanRawColors = (files) => {
           hits.push({ path: relPosix, line: i + 1, col: m.index + 1, literal: m[0] });
         }
       }
-      // Named colors are only meaningful as a CSS value, so this pass runs on .css files ONLY.
+      // Restrict named-color matching in JS/HTML to actual drawing and inline style contexts.
+      for (const match of line.matchAll(
+        /(?:\b(?:strokeStyle|fillStyle|shadowColor)\s*=\s*['"]|\bstyle=["'][^"']*?\b(?:color|background(?:-color)?)\s*:\s*)([a-z]{3,20})\b/gi,
+      )) {
+        if (CSS_NAMED_COLORS.has(match[1].toLowerCase())) {
+          hits.push({
+            path: relPosix,
+            line: i + 1,
+            col: match.index + match[0].lastIndexOf(match[1]) + 1,
+            literal: match[1],
+          });
+        }
+      }
       // In .ts/.tsx the color literals that matter are hex / rgb / hsl / oklch / oklab / color()
       // (caught above); an English word like "white" or "gray" in a comment or a rationale string
       // is prose, not a color literal, and must never fail the build. The value context is tight:
@@ -412,10 +402,7 @@ export const collectScanFiles = () => {
   for (const root of SCAN_ROOTS) {
     collectFiles(join(REPO_ROOT, root), files);
   }
-  // Drop files under a SCAN_EXCLUDED_PREFIXES surface (the alpha demo — see the constant's comment).
-  const scannable = files.filter((full) => !isScanExcluded(toPosix(relative(REPO_ROOT, full))));
-  scannable.sort();
-  return scannable;
+  return files.sort();
 };
 
 /**

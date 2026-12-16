@@ -57,6 +57,8 @@ Plus signed installers and app stores, the hosted web app, and a one-click Pinok
 
 ## Web demo
 
+[DESIGN.md](DESIGN.md) is the canonical WidgetHub design guide. Edit values in `packages/tokens/src`, then run `pnpm typecheck && pnpm tokens:emit && pnpm tokens:check && pnpm validate:palette`. The emitter updates the guide, product CSS and standalone assets together. Review the [token sheet](http://localhost:5173/?view=sentinel) and [forms gallery](http://localhost:5173/?view=gallery). Menu → Appearance in Orbit switches between the default mixed workspace, Light and Dark.
+
 Run `pnpm dev` and open [the Orbit demo](http://localhost:5173/alpha/). The city picker offers New York City, Chicago, and San Francisco. The demo combines publisher RSS and Atom feeds with Open-Meteo forecasts, public Bluesky posts, Hacker News discussions, and Coinbase Exchange prices and 24-hour changes. Live sources refresh every ten minutes while the page is visible. Synthetic updates carry a **Sample** label.
 
 Run `node scripts/package-web-alpha.mjs` for standalone desktop and mobile HTML files in `out/`. These start with sample data. **Load live** enables browser-accessible feeds. Run `pnpm --filter @widgethub/web build` followed by `pnpm preview` to try the full publisher catalog through the included feed endpoint.
@@ -95,7 +97,7 @@ Full policy: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) §1. If you found Wi
 | [Visual spec](docs/WidgetHub-Visual-Spec.html) | Wireframes, form specimens, diagrams |
 | [Architecture](docs/ARCHITECTURE.md) | Packages, topology, data flow |
 | [Engine](docs/ENGINE.md) | The salience model, in reference form |
-| [Design system](docs/DESIGN_SYSTEM.md) | Nine forms, palette, marks, motion |
+| [Design system](DESIGN.md) | Nine forms, palette, marks, motion |
 | [Widget SDK](docs/WIDGET_SDK.md) | Authoring, manifest, sandbox, publishing |
 | [Data sources](docs/DATA_SOURCES.md) | Every provider: cost, limits, licensing |
 | [Performance](docs/PERFORMANCE.md) | Reference hardware and measured numbers |

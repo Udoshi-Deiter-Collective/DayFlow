@@ -12,7 +12,7 @@
 import type { Unit } from '@widgethub/core';
 
 /**
- * How "compared to what?" is answered (DESIGN_SYSTEM.md form-selection rules: every quantitative
+ * How "compared to what?" is answered (DESIGN.md form-selection rules: every quantitative
  * form carries a comparator). Discriminated on `kind`:
  *   - target       — a single named goal value
  *   - baseline      — a personal-baseline [lo, hi] envelope (the product's visual signature)

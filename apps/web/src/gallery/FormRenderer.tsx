@@ -33,7 +33,7 @@ const DEG = Math.PI / 180;
  * Build an SVG arc `d` for an {@link ArcNode}. The arc is a ring segment of the given `thickness`
  * swept from `startAngle` to `endAngle` (degrees, measured clockwise from 3 o'clock in SVG's
  * y-down space). We stroke a single mid-radius path and let `stroke-width` give it thickness, which
- * matches the DESIGN_SYSTEM arc-meter mark (a 2px-plus round-cap ring, not a filled wedge). Angles
+ * matches the DESIGN.md arc-meter mark (a 2px-plus round-cap ring, not a filled wedge). Angles
  * are plain numbers from the tree; no caller text ever reaches this string.
  */
 function arcPath(node: ArcNode): string {
@@ -50,7 +50,7 @@ function arcPath(node: ArcNode): string {
 
 /**
  * Map a {@link TextVariant} to a CSS class so gallery.css owns the type scale and ink role. The
- * renderer never sets a font size inline — the DESIGN_SYSTEM type scale lives in CSS tokens/classes.
+ * renderer never sets a font size inline — the DESIGN.md type scale lives in CSS tokens/classes.
  */
 function textClass(variant: TextVariant): string {
   return `wh-form-text wh-form-text--${variant}`;

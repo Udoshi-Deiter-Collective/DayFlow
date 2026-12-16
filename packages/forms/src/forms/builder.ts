@@ -1,5 +1,5 @@
 /**
- * The common builder signature + the mark-spec geometry constants (DESIGN_SYSTEM.md §Marks, §Type).
+ * The common builder signature + the mark-spec geometry constants (DESIGN.md §Marks, §Type).
  *
  * Every form is a PURE function `(input, tier, theme, display) => FormTree`. No builder reads the
  * ambient wall clock or any entropy source: the display state is computed upstream (Plan 01) from an
@@ -23,7 +23,7 @@ export type FormBuilder<Input> = (
   display: DisplayState,
 ) => FormTree;
 
-/** DESIGN_SYSTEM §Marks mark-spec constants, in the tree's unit-less coordinate space (px-mapped). */
+/** DESIGN.md §Marks mark-spec constants, in the tree's unit-less coordinate space (px-mapped). */
 export const MARK = {
   /** Bar / column: ≤ 24 px thick (cap it, leave air). */
   barMaxThickness: 24,
@@ -41,15 +41,15 @@ export const MARK = {
   washOpacity: 0.1,
 } as const;
 
-/** DESIGN_SYSTEM §Type: the hero figure scale — 48 px or 64 px (the two-size hero scale). */
+/** DESIGN.md §Type: the hero figure scale — 48 px or 64 px (the two-size hero scale). */
 export const HERO_SCALE = { base: 48, large: 64 } as const;
 
-/** The stat-tile terminal legibility box (≈ 148 × 72 px, DESIGN_SYSTEM §degradation ladder). */
+/** The stat-tile terminal legibility box (≈ 148 × 72 px, DESIGN.md §degradation ladder). */
 export const STAT_TILE_BOX = { width: 148, height: 72 } as const;
 
 /**
  * Render a signed delta as a leading-sign string ("+12" / "-3" / "0"). The caller names the period
- * separately (DESIGN_SYSTEM: "signed delta vs. a NAMED period").
+ * separately (DESIGN.md: "signed delta vs. a NAMED period").
  */
 export const signed = (delta: number): string => (delta > 0 ? `+${delta}` : String(delta));
 
@@ -59,7 +59,7 @@ export const signed = (delta: number): string => (delta > 0 ? `+${delta}` : Stri
  *   - baseline   → "vs baseline"
  *   - priorPeriod→ "vs <period>" (e.g. "vs last week")
  *   - normative  → "vs typical"
- * Every quantitative form names its comparison (DESIGN_SYSTEM: "signed delta vs. a NAMED period").
+ * Every quantitative form names its comparison (DESIGN.md: "signed delta vs. a NAMED period").
  */
 export const comparatorPeriod = (comparator: ComparatorSpec): string => {
   switch (comparator.kind) {

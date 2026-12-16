@@ -1,7 +1,7 @@
 /**
  * The closed set of renderable forms (FORM-03 / ADR-0009).
  *
- * Exactly the nine forms from DESIGN_SYSTEM.md §"The nine forms" plus the hero figure. Pie, donut,
+ * Exactly the nine forms from DESIGN.md §"The nine forms" plus the hero figure. Pie, donut,
  * and dual-axis are NOT members — their absence from this union IS the enforcement: a widget cannot
  * name a form that does not exist, so the banned chart types are structurally unreachable rather
  * than merely discouraged. Do not add a placeholder for them; they simply do not exist here.

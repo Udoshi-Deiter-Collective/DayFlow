@@ -1,7 +1,7 @@
 /**
  * The confidence & staleness display-state (FORM-05).
  *
- * Maps the four DESIGN_SYSTEM.md §"Confidence & staleness" rows to a pure computed state. Builders
+ * Maps the four DESIGN.md §"Confidence & staleness" rows to a pure computed state. Builders
  * (Plan 02) apply the VISUAL treatment; this function only derives the STATE:
  *   - confidence < 1                         → forecast    (dashed data line / texture + "forecast")
  *   - older than 2× expected cadence         → stale       (60% opacity + relative age chip)

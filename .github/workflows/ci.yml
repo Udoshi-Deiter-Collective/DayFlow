@@ -83,7 +83,7 @@ jobs:
         run: pnpm exec vitest run --project boundaries
 
   # FOUND-02 — the palette validator (docs/TESTING.md). typecheck first because the validator imports
-  # packages/tokens/dist, which tsc -b produces. Then the token-emit parity check and the four-surface
+  # packages/tokens/dist, which tsc -b produces. Then the token-emit parity check and the six-surface
   # independent palette verdict (raw-colour scan + token-reference integrity included).
   palette:
     name: palette
@@ -209,7 +209,7 @@ jobs:
             test-results/
           if-no-files-found: ignore
 
-  # A11Y-* / FOUND-03 suite 6 — axe at WCAG 2.2 AA on all four surfaces, zero serious or critical.
+  # A11Y-* / FOUND-03 suite 6 — axe at WCAG 2.2 AA on all six surfaces, zero serious or critical.
   # This job does NOT need the pinned container: axe asserts on the accessibility tree, not pixels,
   # so font rendering is irrelevant. It installs only the Chromium it drives.
   a11y:
@@ -229,6 +229,8 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:a11y
+      - run: node scripts/package-web-alpha.mjs
+      - run: node scripts/check-mobile-alpha.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

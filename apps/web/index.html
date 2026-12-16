@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="en" data-wh-theme="lumen-light">
+<html lang="en">
   <head>
     <script>
       if (
         location.pathname === "/" &&
-        !new URLSearchParams(location.search).has("theme")
+        !new URLSearchParams(location.search).has("theme") &&
+        !["sentinel", "inspector", "gallery"].includes(new URLSearchParams(location.search).get("view"))
       )
         location.replace("/alpha/index.html" + location.search + location.hash);
     </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>WidgetHub — Lumen token sheet</title>
+    <title>WidgetHub design system</title>
   </head>
   <body>
     <div id="root"></div>

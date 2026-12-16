@@ -7,7 +7,7 @@
  *   1. `?theme=<id>` query param when it is a valid ThemeId — so Playwright pins a surface
  *      deterministically. This MUST override everything else.
  *   2. else the `localStorage` persisted manual choice, when present and valid.
- *   3. else the system preference: `prefers-color-scheme: dark ? 'lumen-dark' : 'lumen-light'`.
+ *   3. else the system preference: `prefers-color-scheme: dark ? 'emberline-dark' : 'emberline-light'`.
  *
  * `applyTheme` sets `data-wh-theme` on `document.documentElement` — the unchanged mechanism that
  * packages/tokens/generated/themes.css keys on. A manual `setTheme` persists to localStorage under
@@ -16,7 +16,7 @@
  */
 
 import type { ThemeId } from '@widgethub/tokens';
-import { THEME_IDS } from '@widgethub/tokens';
+import { THEME_IDS, THEMES } from '@widgethub/tokens';
 import { type JSX, type ReactNode, useCallback, useMemo, useState } from 'react';
 import { ThemeContext } from './useTheme.js';
 
@@ -49,9 +49,11 @@ function themeFromStorage(): ThemeId | null {
 /** The system-preference default (precedence #3): dark surface iff the OS asks for dark. */
 function themeFromSystem(): ThemeId {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'lumen-dark' : 'lumen-light';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'emberline-dark'
+      : 'emberline-light';
   }
-  return 'lumen-light';
+  return 'emberline-light';
 }
 
 /** Resolve the initial theme by the fixed precedence. */
@@ -63,6 +65,7 @@ function resolveInitialTheme(): ThemeId {
 function applyTheme(theme: ThemeId): void {
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-wh-theme', theme);
+    document.documentElement.style.colorScheme = THEMES[theme].mode;
   }
 }
 

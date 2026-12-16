@@ -24,7 +24,7 @@ interface CategoricalSlot {
   readonly token: string;
 }
 
-// Slot order is the colourblind-safety mechanism (DESIGN_SYSTEM.md "Categorical slots").
+// Slot order is the colourblind-safety mechanism (DESIGN.md "Categorical slots").
 const CATEGORICAL_SLOTS: readonly CategoricalSlot[] = [
   { slot: 1, hue: 'blue', token: '--wh-cat-1' },
   { slot: 2, hue: 'orange', token: '--wh-cat-2' },
@@ -43,7 +43,7 @@ interface StatusEntry {
   readonly token: string;
 }
 
-// Status never rides on hue alone — each ships with an icon and a text label (DESIGN_SYSTEM.md).
+// Status never rides on hue alone — each ships with an icon and a text label (DESIGN.md).
 const STATUS_ENTRIES: readonly StatusEntry[] = [
   { id: 'good', label: 'Good', glyph: '✓', token: '--wh-status-good' },
   { id: 'warning', label: 'Warning', glyph: '△', token: '--wh-status-warning' },

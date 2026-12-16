@@ -3,17 +3,17 @@
  *
  * Colour discipline (CLAUDE.md, CONTEXT D-03): EVERY colour is a Lumen wh custom property emitted by
  * packages/tokens/generated/themes.css. No raw hex/rgb/hsl, no CSS named colour — scripts/
- * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all four surfaces,
+ * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all six surfaces,
  * and Scan B fails on any token reference whose name is not a real token. Only the token names
  * present in generated/themes.css (ink-primary, cat-1..8, status-*, surface-*, chrome-*, …) are
  * referenced below.
  *
- * Spatial values are the DESIGN_SYSTEM.md literals: 4px base unit, 12px gutter, card radius via
+ * Spatial values are the DESIGN.md literals: 4px base unit, 12px gutter, card radius via
  * the radius-card token. Motion: one easing curve cubic-bezier(0.2, 0, 0, 1), 150ms state tier,
  * never looping — the flip toggle is an instantaneous state swap, not an animation.
  *
  * tabular-nums lives ONLY on the table-twin numeric cells (vertical alignment matters there). The
- * SVG value faces use proportional figures (DESIGN_SYSTEM: proportional figures on hero/stat-tile
+ * SVG value faces use proportional figures (DESIGN.md: proportional figures on hero/stat-tile
  * values) — there is deliberately NO font-variant-numeric on .wh-form-svg or its text.
  */
 
@@ -43,7 +43,7 @@
 
 /* Link text uses the ink-secondary role, not a sequential-ramp mark color. The seq-blue ramp is
    tuned for data marks and fails the AA text-contrast floor on the page surface (measured 4.46:1 on
-   carbon-dark). ink-secondary clears 4.5:1 on all four themes (7.1–10.9), matching the inspector's
+   carbon-dark). ink-secondary clears 4.5:1 on all six themes (7.1–10.9), matching the inspector's
    proven, axe-clean nav-link pattern (inspector.css .inspector-nav a). T-03-13 / A11Y-01. */
 .gallery-nav a {
   color: var(--wh-ink-secondary);
@@ -144,7 +144,7 @@
 
 /* The keyboard-shortcut hint carries real information, so it must clear the AA text floor. The
    ink-muted role sits below 4.5:1 on both light surfaces (3.24:1 paper-light, 4.42:1 lumen-light at
-   normal weight) — ink-secondary clears it on all four themes (7.1+). T-03-13 / A11Y-01. */
+   normal weight) — ink-secondary clears it on all six themes (7.1+). T-03-13 / A11Y-01. */
 .gallery-card__shortcut {
   color: var(--wh-ink-secondary);
   font-size: 11px;

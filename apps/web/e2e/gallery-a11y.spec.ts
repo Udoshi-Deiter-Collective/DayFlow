@@ -14,7 +14,14 @@ import { expect, test } from '@playwright/test';
  * text sample uses an ink token that clears its role floor.
  */
 
-const THEME_IDS = ['lumen-light', 'lumen-dark', 'paper-light', 'carbon-dark'] as const;
+const THEME_IDS = [
+  'lumen-light',
+  'lumen-dark',
+  'paper-light',
+  'carbon-dark',
+  'emberline-light',
+  'emberline-dark',
+] as const;
 
 const GALLERY = '[data-testid="gallery"]';
 

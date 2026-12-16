@@ -1,6 +1,6 @@
 import type { Hex } from '../types.js';
 
-/** Status (fixed, never themed). A theme cannot recolor these - DESIGN_SYSTEM.md. */
+/** Status (fixed, never themed). A theme cannot recolor these - DESIGN.md. */
 export const STATUS = {
   good: '#0ca30c',
   warning: '#fab219',

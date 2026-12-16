@@ -135,7 +135,7 @@ Normative design plan: `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` 
 - Scraping or credential-automation of any platform — CONTRIBUTING §1
 - Engagement mechanics: streaks, re-engagement notifications, infinite scroll — PRD §21.4
 - Multiplayer Study Room / social presence bars and built-in email reply composer / AI reply-tone drafting — PRD §4.3 (non-goals: no social network, no replacement mail client)
-- Synthetic/fabricated SNR arithmetic, random fake market tickers, and all `docs/antigravity/` visual styling (accent dots, OLED/slate swatches, neon glows, blur overlays, looping animations) — `WH-014`, `DESIGN.md` §7, `DESIGN_SYSTEM.md`
+- Synthetic/fabricated SNR arithmetic, random fake market tickers, and all `docs/antigravity/` visual styling (accent dots, OLED/slate swatches, neon glows, blur overlays, looping animations) — `WH-014`, `DESIGN.md` §7
 
 ## Traceability
 
