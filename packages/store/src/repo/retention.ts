@@ -125,12 +125,16 @@ export interface RollupResult {
 const HIGH_CADENCE_DAYS = RETENTION_DAYS['high-cadence'] ?? 35;
 
 export const rollupHighCadence = (db: Db, nowMs: number): RollupResult => {
+  // Align the cutoff DOWN to the hour so only fully-elapsed hour buckets are eligible (WR-04):
+  // without the alignment, the bucket straddling the raw cutoff would absorb rows YOUNGER than 35
+  // days into the aggregate (the per-bucket reads/deletes cover the full [lo, hi) hour).
   const cutoff = nowMs - HIGH_CADENCE_DAYS * DAY_MS;
+  const alignedCutoff = Math.floor(cutoff / HOUR_MS) * HOUR_MS;
   const streams = [...HIGH_CADENCE_STREAMS];
   let rolledUp = 0;
 
   for (const streamKey of streams) {
-    // Gather raw (not already rolled-up) rows older than the cutoff, grouped into hour buckets.
+    // Gather raw (not already rolled-up) rows older than the aligned cutoff, in hour buckets.
     const buckets = db
       .prepare(
         `SELECT CAST(observed_at / ${HOUR_MS} AS INTEGER) AS bucket,
@@ -146,22 +150,25 @@ export const rollupHighCadence = (db: Db, nowMs: number): RollupResult => {
           GROUP BY bucket
           HAVING n > 1`,
       )
-      .all(streamKey, cutoff);
+      .all(streamKey, alignedCutoff);
 
     for (const b of buckets) {
       const bucket = Number(b['bucket']);
       const lo = bucket * HOUR_MS;
       const hi = lo + HOUR_MS;
-      // Median of the bucket's numeric values (even-count -> lower-middle for determinism).
+      // Median of the bucket's numeric values (even-count -> lower-middle for determinism). The
+      // `observed_at < alignedCutoff` predicate is repeated here and on the DELETE (belt and
+      // suspenders with the aligned bucket selection) so no row younger than the raw window can
+      // ever be read into, or deleted for, an aggregate.
       const values = db
         .prepare(
           `SELECT value_num AS v FROM signal
-             WHERE stream_key = ? AND observed_at >= ? AND observed_at < ?
+             WHERE stream_key = ? AND observed_at >= ? AND observed_at < ? AND observed_at < ?
                AND value_num IS NOT NULL
                AND dimensions NOT LIKE '%"rolledUp":"1"%'
              ORDER BY value_num ASC`,
         )
-        .all(streamKey, lo, hi)
+        .all(streamKey, lo, hi, alignedCutoff)
         .map((r) => Number(r['v']));
       if (values.length <= 1) {
         continue;
@@ -173,28 +180,45 @@ export const rollupHighCadence = (db: Db, nowMs: number): RollupResult => {
         continue;
       }
 
-      // Delete the raw rows in this bucket, then insert one rolled-up aggregate carrying the median.
-      db.prepare(
-        `DELETE FROM signal WHERE stream_key = ? AND observed_at >= ? AND observed_at < ?
-           AND value_num IS NOT NULL AND dimensions NOT LIKE '%"rolledUp":"1"%'`,
-      ).run(streamKey, lo, hi);
+      // Delete the raw rows in this bucket and insert the single rolled-up aggregate ATOMICALLY
+      // (WR-04): `signal` is the only source-of-truth table, so a crash between the DELETE and the
+      // INSERT must not lose the bucket's raw rows. Each bucket is its own transaction.
+      db.exec('BEGIN');
+      try {
+        const { changes: deleted } = db
+          .prepare(
+            `DELETE FROM signal
+               WHERE stream_key = ? AND observed_at >= ? AND observed_at < ? AND observed_at < ?
+                 AND value_num IS NOT NULL AND dimensions NOT LIKE '%"rolledUp":"1"%'`,
+          )
+          .run(streamKey, lo, hi, alignedCutoff);
 
-      db.prepare(
-        `INSERT INTO signal
-           (id, source_id, stream_key, observed_at, ingested_at, value_kind, value_num,
-            dimensions, confidence, provenance, upstream_id, expires_at, schema_version)
-         VALUES (?, ?, ?, ?, ?, 'scalar', ?, '{"rolledUp":"1"}', 1.0, ?, ?, NULL, 1)`,
-      ).run(
-        String(b['keep_id']),
-        String(b['source_id']),
-        streamKey,
-        Number(b['bucket_observed']),
-        Number(b['bucket_ingested']),
-        mid,
-        JSON.stringify({ connector: 'rollup', connectorVersion: '1', fetchedVia: 'derived' }),
-        `rollup-${streamKey}-${bucket}`,
-      );
-      rolledUp += Number(b['n']);
+        db.prepare(
+          `INSERT INTO signal
+             (id, source_id, stream_key, observed_at, ingested_at, value_kind, value_num,
+              dimensions, confidence, provenance, upstream_id, expires_at, schema_version)
+           VALUES (?, ?, ?, ?, ?, 'scalar', ?, '{"rolledUp":"1"}', 1.0, ?, ?, NULL, 1)`,
+        ).run(
+          String(b['keep_id']),
+          String(b['source_id']),
+          streamKey,
+          Number(b['bucket_observed']),
+          Number(b['bucket_ingested']),
+          mid,
+          JSON.stringify({ connector: 'rollup', connectorVersion: '1', fetchedVia: 'derived' }),
+          `rollup-${streamKey}-${bucket}`,
+        );
+        db.exec('COMMIT');
+        // Count the rows the DELETE actually removed, not the pre-read bucket size (WR-04).
+        rolledUp += deleted;
+      } catch (err) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // The transaction may already be aborted; the raw rows are intact either way.
+        }
+        throw err;
+      }
     }
   }
   return { rolledUp };

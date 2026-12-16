@@ -158,6 +158,36 @@ describe('high-cadence rollup (SIG-05)', () => {
     db.close();
   });
 
+  it('never rolls up the hour bucket straddling the cutoff — rows inside the raw window survive (WR-04)', () => {
+    const db = openStore();
+    // A now with minutes so the 35-day cutoff falls MID-hour: cutoff = nowMid - 35d at HH:30.
+    const nowMid = NOW + 30 * 60_000;
+    const cutoff = nowMid - 35 * DAY;
+    // Two rows in the same hour bucket as the cutoff: one just older, one just younger than 35d.
+    insertSignals(db, [
+      makeSignal({
+        streamKey: 'weather.temperature',
+        value: { kind: 'scalar', n: 11 },
+        observedAt: isoAt(cutoff - 10 * 60_000), // older than 35d, but its bucket is not elapsed
+        upstreamId: 'straddle-older',
+      }),
+      makeSignal({
+        streamKey: 'weather.temperature',
+        value: { kind: 'scalar', n: 12 },
+        observedAt: isoAt(cutoff + 10 * 60_000), // YOUNGER than 35d — must never be aggregated
+        upstreamId: 'straddle-younger',
+      }),
+    ]);
+
+    const { rolledUp } = rollupHighCadence(db, nowMid);
+    // The straddling bucket is not fully elapsed, so nothing in it is collapsed and the row still
+    // inside the 35-day raw window is untouched.
+    expect(rolledUp).toBe(0);
+    expect(rowCount(db, `WHERE upstream_id = 'straddle-older'`)).toBe(1);
+    expect(rowCount(db, `WHERE upstream_id = 'straddle-younger'`)).toBe(1);
+    db.close();
+  });
+
   it('leaves recent high-cadence rows (younger than 35 days) untouched', () => {
     const db = openStore();
     insertSignals(db, [
