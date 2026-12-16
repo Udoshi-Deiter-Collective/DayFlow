@@ -105,7 +105,173 @@ const names = [
 ];
 const channels = ['Board only', 'Daily brief', 'Alert me'];
 const key = 'wh-alpha-v1',
+  tuningKey = 'wh_alpha_tuning_v1',
   day = () => new Date().toDateString();
+
+const TUNING_PRESETS = {
+  orient: {
+    label: 'Orient',
+    depth: 'brief',
+    halfLife: 72,
+    diversity: 50,
+    dropCap: 4,
+    mindfulGate: false,
+    essentialOnly: false,
+    stillMotion: false,
+  },
+  focus: {
+    label: 'Focus',
+    depth: 'orient',
+    halfLife: 108,
+    diversity: 40,
+    dropCap: 3,
+    mindfulGate: true,
+    essentialOnly: false,
+    stillMotion: true,
+  },
+  essential: {
+    label: 'Essential only',
+    depth: 'orient',
+    halfLife: 96,
+    diversity: 50,
+    dropCap: 3,
+    mindfulGate: true,
+    essentialOnly: true,
+    stillMotion: true,
+  },
+};
+
+function defaultTuning() {
+  return {
+    preset: 'orient',
+    depth: 'brief',
+    halfLife: 72,
+    diversity: 50,
+    dropCap: 4,
+    mindfulGate: false,
+    essentialOnly: false,
+    stillMotion: false,
+    privacy: false,
+    mutedTopics: {},
+    ledger: [],
+  };
+}
+
+function normalizeTuning(raw) {
+  const base = defaultTuning();
+  if (!raw || typeof raw !== 'object') return base;
+  const depth = ['orient', 'brief', 'deep'].includes(raw.depth) ? raw.depth : base.depth;
+  const preset = ['orient', 'focus', 'essential', 'custom'].includes(raw.preset)
+    ? raw.preset
+    : base.preset;
+  const halfLife = Math.max(24, Math.min(168, Math.round(Number(raw.halfLife) || base.halfLife)));
+  const diversity = Math.max(
+    0,
+    Math.min(
+      50,
+      Math.round(Number.isFinite(Number(raw.diversity)) ? Number(raw.diversity) : base.diversity),
+    ),
+  );
+  const dropCap = [3, 4, 5, 99].includes(Number(raw.dropCap)) ? Number(raw.dropCap) : base.dropCap;
+  const mutedTopics = {};
+  const now = Date.now();
+  if (raw.mutedTopics && typeof raw.mutedTopics === 'object') {
+    for (const [k, exp] of Object.entries(raw.mutedTopics)) {
+      if (typeof k === 'string' && Number.isFinite(Number(exp)) && Number(exp) > now) {
+        mutedTopics[k] = Number(exp);
+      }
+    }
+  }
+  const ledger = Array.isArray(raw.ledger) ? raw.ledger.slice(0, 20) : [];
+  return {
+    preset,
+    depth,
+    halfLife,
+    diversity,
+    dropCap,
+    mindfulGate: Boolean(raw.mindfulGate),
+    essentialOnly: Boolean(raw.essentialOnly),
+    stillMotion: Boolean(raw.stillMotion),
+    privacy: Boolean(raw.privacy),
+    mutedTopics,
+    ledger,
+  };
+}
+
+function encodeTuningCode(t) {
+  const cap = t.dropCap >= 99 ? 'ALL' : String(t.dropCap);
+  return [
+    'WH-TUNE-v1',
+    'PRE-' + t.preset.toUpperCase(),
+    'DEP-' + t.depth.toUpperCase(),
+    'HL-' + t.halfLife + 'H',
+    'DIV-' + t.diversity,
+    'CAP-' + cap,
+    'MG-' + (t.mindfulGate ? '1' : '0'),
+    'ESS-' + (t.essentialOnly ? '1' : '0'),
+    'STL-' + (t.stillMotion ? '1' : '0'),
+  ].join('::');
+}
+
+function decodeTuningCode(raw) {
+  const str = String(raw || '')
+    .trim()
+    .toUpperCase();
+  if (!str.startsWith('WH-TUNE-V1::') || str.length > 220) return null;
+  const tokens = str.split('::').slice(1);
+  const patch = { preset: 'custom' };
+  let recognized = 0;
+  for (const tok of tokens) {
+    const pre = /^PRE-(ORIENT|FOCUS|ESSENTIAL|CUSTOM)$/.exec(tok);
+    if (pre) {
+      patch.preset = pre[1].toLowerCase();
+      recognized++;
+      continue;
+    }
+    const dep = /^DEP-(ORIENT|BRIEF|DEEP)$/.exec(tok);
+    if (dep) {
+      patch.depth = dep[1].toLowerCase();
+      recognized++;
+      continue;
+    }
+    const hl = /^HL-(\d{2,3})H$/.exec(tok);
+    if (hl) {
+      patch.halfLife = Math.max(24, Math.min(168, Number(hl[1])));
+      recognized++;
+      continue;
+    }
+    const div = /^DIV-(\d{1,2})$/.exec(tok);
+    if (div) {
+      patch.diversity = Math.max(0, Math.min(50, Number(div[1])));
+      recognized++;
+      continue;
+    }
+    const cap = /^CAP-(3|4|5|ALL)$/.exec(tok);
+    if (cap) {
+      patch.dropCap = cap[1] === 'ALL' ? 99 : Number(cap[1]);
+      recognized++;
+      continue;
+    }
+    const mg = /^MG-([01])$/.exec(tok);
+    if (mg) {
+      patch.mindfulGate = mg[1] === '1';
+      recognized++;
+      continue;
+    }
+    const ess = /^ESS-([01])$/.exec(tok);
+    if (ess) {
+      patch.essentialOnly = ess[1] === '1';
+      recognized++;
+      continue;
+    }
+    const stl = /^STL-([01])$/.exec(tok);
+    if (stl) {
+      patch.stillMotion = stl[1] === '1';
+      recognized++;
+    }
+  }
+  return recognized > 0 ? patch : null;
+}
 // Each story has its own bookmark, but inherits delivery and exclusions from its watch.
 const extraStories = [
   {
@@ -216,22 +382,126 @@ function initial() {
     end: '07:00',
     quiet: true,
     history: [{ id: '0', title: kinds.Music[5], day: day() }],
+    tuning: defaultTuning(),
   };
 }
 let state = initial(),
   page = 'Board',
   chip = 'All',
   filter = 'Everything',
+  tuneOpener = null,
   timer;
 try {
   state = JSON.parse(localStorage.getItem(key)) || state;
 } catch {}
+try {
+  const standalone = JSON.parse(localStorage.getItem(tuningKey));
+  state.tuning = normalizeTuning(state.tuning || standalone);
+} catch {
+  state.tuning = normalizeTuning(state.tuning);
+}
 const persist = () => {
   try {
     localStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem(tuningKey, JSON.stringify(state.tuning));
   } catch {
     toast('Changes last for this session only');
   }
+};
+
+function cleanExpiredMutes() {
+  const now = Date.now();
+  let changed = false;
+  for (const [id, exp] of Object.entries(state.tuning.mutedTopics || {})) {
+    if (!Number.isFinite(exp) || exp <= now) {
+      delete state.tuning.mutedTopics[id];
+      changed = true;
+    }
+  }
+  if (changed) persist();
+}
+
+function isTopicMuted(watchId) {
+  const exp = state.tuning?.mutedTopics?.[watchId];
+  if (!exp) return false;
+  if (exp <= Date.now()) {
+    delete state.tuning.mutedTopics[watchId];
+    return false;
+  }
+  return true;
+}
+
+function activeMutedIds() {
+  cleanExpiredMutes();
+  return Object.keys(state.tuning.mutedTopics || {});
+}
+
+function syncTuningBody() {
+  const t = state.tuning;
+  document.body.classList.toggle('tune-orient', t.depth === 'orient');
+  document.body.classList.toggle('tune-deep', t.depth === 'deep');
+  document.body.classList.toggle('tune-still', Boolean(t.stillMotion));
+  document.body.classList.toggle('tune-privacy', Boolean(t.privacy));
+  document.body.classList.toggle('tune-essential', Boolean(t.essentialOnly));
+}
+
+function snapshotTuning(t) {
+  return {
+    preset: t.preset,
+    depth: t.depth,
+    halfLife: t.halfLife,
+    diversity: t.diversity,
+    dropCap: t.dropCap,
+    mindfulGate: t.mindfulGate,
+    essentialOnly: t.essentialOnly,
+    stillMotion: t.stillMotion,
+    privacy: t.privacy,
+    mutedTopics: { ...t.mutedTopics },
+  };
+}
+
+function applyTuningPatch(patch, actor, reason, silent = false) {
+  const prev = snapshotTuning(state.tuning);
+  const nextMuted = patch.mutedTopics ? { ...patch.mutedTopics } : state.tuning.mutedTopics;
+  const next = normalizeTuning({ ...state.tuning, ...patch, mutedTopics: nextMuted });
+  next.ledger = [
+    {
+      id: String(Date.now()),
+      at: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+      actor,
+      reason,
+      prev,
+    },
+    ...state.tuning.ledger,
+  ].slice(0, 20);
+  state.tuning = next;
+  syncTuningBody();
+  persist();
+  render();
+  if (!silent && reason) toast(reason);
+}
+
+function undoLastTuning() {
+  const [latest, ...rest] = state.tuning.ledger || [];
+  if (!latest?.prev) {
+    toast('No tuning changes to undo');
+    return;
+  }
+  state.tuning = normalizeTuning({ ...latest.prev, ledger: rest });
+  syncTuningBody();
+  persist();
+  render();
+  toast('Undid · ' + latest.reason);
+}
+
+window.alphaTuning = {
+  get: () => state.tuning,
+  isMuted: isTopicMuted,
+  mutedIds: activeMutedIds,
+  encode: () => encodeTuningCode(state.tuning),
+  decode: decodeTuningCode,
+  apply: applyTuningPatch,
+  undo: undoLastTuning,
 };
 // Seed existing demo profiles once, preserving edits and subsequent deletions.
 if (!state.hasSolanaSeed) {
@@ -284,7 +554,7 @@ const excluded = (w) =>
     .toLowerCase()
     .split(',')
     .some((t) => t.trim() && (title(w) + ' ' + summary(w)).toLowerCase().includes(t.trim()));
-const active = (w) => !w.paused && !excluded(w);
+const active = (w) => !w.paused && !excluded(w) && !isTopicMuted(w.parent ?? w.id);
 const delivered = (w) => state.history.some((h) => h.id === w.id && h.day === day());
 function route(w) {
   if (w.paused) return 'Paused';
@@ -377,9 +647,12 @@ function plot(series) {
   return `<svg class="plot" aria-hidden="true" viewBox="0 0 96 30"><polygon fill="currentColor" opacity=".1" points="0,30 ${line} 96,30"/><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${line}"/></svg>`;
 }
 function markets() {
-  return `<section class="panel"><div class="between cap"><h2>Markets</h2><small>24H · SAMPLE</small></div>${quotes.map(([ticker, name, value, change, series], i) => button('quote:' + i, `<span><strong>${ticker}</strong><small>${name}</small></span>${plot(series)}<span><b>${value}</b><small>${change}</small></span>`, 'quote ' + (change.startsWith('+') ? 'up' : 'down'))).join('')}</section>`;
+  const masked = Boolean(state.tuning?.privacy);
+  return `<section class="panel"><div class="between cap"><h2>Markets</h2><small>24H · SAMPLE</small></div>${quotes.map(([ticker, name, value, change, series], i) => button('quote:' + i, `<span><strong>${ticker}</strong><small>${name}</small></span>${plot(series)}<span>${masked ? '<b aria-label="Masked while Privacy Curtain is active">••••</b><small>Masked</small>' : `<b>${value}</b><small>${change}</small>`}</span>`, 'quote ' + (change.startsWith('+') ? 'up' : 'down'))).join('')}</section>`;
 }
 function render() {
+  syncTuningBody();
+  cleanExpiredMutes();
   window.phoneUI.dispose();
   const orbit = location.hash !== '#board';
   const mobile =
@@ -398,7 +671,7 @@ function render() {
   if (orbit) return window.phoneUI.render(all, !mobile);
   $('#top').innerHTML =
     button('Board', '<span class="mark"><i></i><i></i><i></i></span>WidgetHub', 'brand') +
-    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', 'Ashok', 'avatar', 'Ashok · Demo profile')}</div>`;
+    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${button('tune', I('sliders-horizontal') + 'Tune', 'soft', 'Tune board')}${icon('privacy', state.tuning.privacy ? 'eye-off' : 'eye', state.tuning.privacy ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on', state.tuning.privacy ? 'active' : '')}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', 'Ashok', 'avatar', 'Ashok · Demo profile')}</div>`;
   const budget = `<section class="panel budget"><div class="between cap"><h2>Alert budget</h2>${icon('settings', 'settings-2', 'Alert settings')}</div><div class="usage"><b>${used()}</b> of ${state.limit} used today</div><div class="segments">${Array.from({ length: state.limit }, (_, i) => '<i class="' + (i < used() ? 'used' : '') + '"></i>').join('')}</div>${button('quiet', I('moon') + `<span>Quiet hours<small>${time(state.start)} – ${time(state.end)}</small></span><i class="toggle ${state.quiet ? 'on' : ''}"></i>`, 'quiet')}</section>`;
   const list = `<section class="panel"><div class="between cap"><h2>My watches</h2>${page === 'Watches' ? '' : button('Watches', 'Manage', 'text')}</div>${watches()}</section>`;
   const live = `<section class="panel live"><div class="between cap"><h2>Go Ethereum</h2><small>GITHUB</small></div>${button('fetch', I('refresh-cw') + ' Check live release', 'text')}</section>`;
@@ -547,6 +820,276 @@ async function live() {
       );
   }
 }
+function buildSavedDigestMarkdown() {
+  const items = bookmarks();
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (!items.length) return `# WidgetHub — Saved Digest (${stamp})\n\nNo saved items yet.\n`;
+  const sections = items.map((item) => {
+    const link = httpsUrl(item.link);
+    const meta = [item.name, item.source, storyTime(item) || storyLabel(item)]
+      .filter(Boolean)
+      .join(' · ');
+    const body = item.detail || summary(item);
+    return `## ${title(item)}\n\n_${meta}_\n\n${body}${link ? `\n\nSource: ${link}` : ''}`;
+  });
+  return `# WidgetHub — Saved Digest (${stamp})\n\n${sections.join('\n\n---\n\n')}\n`;
+}
+
+function copyPlainText(text, successMsg) {
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => toast(successMsg),
+      () => fallbackCopyText(text, successMsg),
+    );
+  } else {
+    fallbackCopyText(text, successMsg);
+  }
+}
+
+function fallbackCopyText(text, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    toast(successMsg);
+  } catch {
+    toast('Copy unavailable in this browser');
+  }
+  ta.remove();
+}
+
+function downloadDigestMarkdown() {
+  const md = buildSavedDigestMarkdown();
+  const stamp = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `widgethub-saved-digest-${stamp}.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('Downloaded Saved Digest (.md)');
+}
+
+function closeSheetAndRestoreFocus() {
+  const opener = tuneOpener;
+  tuneOpener = null;
+  sheet.close();
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
+}
+
+function tuneDialog(opener) {
+  if (opener) tuneOpener = opener;
+  cleanExpiredMutes();
+  const t = state.tuning;
+  const mutedIds = activeMutedIds();
+  const savedCount = bookmarks().length;
+  const code = encodeTuningCode(t);
+  const hlLabel =
+    t.halfLife <= 48
+      ? `${t.halfLife}h · Latest`
+      : t.halfLife >= 108
+        ? `${t.halfLife}h · Durable`
+        : `${t.halfLife}h · Balanced`;
+  const capLabels = [
+    [3, '3'],
+    [4, '4'],
+    [5, '5'],
+    [99, 'All'],
+  ];
+  const depthLabels = [
+    ['orient', '30s Orient'],
+    ['brief', '2m Brief'],
+    ['deep', '10m Deep'],
+  ];
+
+  modal(
+    'Tune board',
+    `<div class="tune-form">
+      <section class="tune-group">
+        <div class="between"><h3>Mode &amp; protection</h3><small>Local only · Focus-lock safe</small></div>
+        <div class="tune-pills" role="group" aria-label="Mode presets">
+          ${Object.entries(TUNING_PRESETS)
+            .map(([id, p]) =>
+              button(
+                'tune-preset:' + id,
+                esc(p.label),
+                'mode' + (t.preset === id ? ' active' : ''),
+              ),
+            )
+            .join('')}
+        </div>
+        <div class="tune-row">
+          ${button(
+            'privacy',
+            I(t.privacy ? 'eye-off' : 'eye') +
+              (t.privacy ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'),
+            'mode' + (t.privacy ? ' active' : ''),
+          )}
+        </div>
+        <small>Privacy curtain masks market figures with structural text redaction (••••), never blur alone.</small>
+      </section>
+
+      <section class="tune-group">
+        <h3>Reading depth &amp; cap</h3>
+        <div class="tune-pills" role="group" aria-label="Reading depth">
+          ${depthLabels
+            .map(([id, label]) =>
+              button('tune-depth:' + id, esc(label), 'mode' + (t.depth === id ? ' active' : '')),
+            )
+            .join('')}
+        </div>
+        <div class="between tune-subrow">
+          <span>Related items cap</span>
+          <div class="tune-pills" role="group" aria-label="Related items cap">
+            ${capLabels
+              .map(([val, label]) =>
+                button(
+                  'tune-cap:' + val,
+                  esc(label),
+                  'mode' + (t.dropCap === val ? ' active' : ''),
+                ),
+              )
+              .join('')}
+          </div>
+        </div>
+        <label class="tune-check"><input id="tune-mindful" type="checkbox" ${t.mindfulGate ? 'checked' : ''}><span>Mindful paging — load 4 updates at a time in full lists</span></label>
+        <label class="tune-check"><input id="tune-still" type="checkbox" ${t.stillMotion ? 'checked' : ''}><span>Still motion — settle sphere immediately with no coasting</span></label>
+      </section>
+
+      <section class="tune-group">
+        <h3>Ranking dials</h3>
+        <div class="tune-slider-block">
+          <div class="between"><label for="tune-halflife">Half-life (Latest ↔ Durable)</label><output id="tune-hl-out" class="tabular">${esc(hlLabel)}</output></div>
+          <input id="tune-halflife" class="tune-range" type="range" min="24" max="168" step="12" value="${t.halfLife}">
+        </div>
+        <div class="tune-slider-block">
+          <div class="between"><label for="tune-diversity">Distinct source floor</label><output id="tune-div-out" class="tabular">${t.diversity}% distinct</output></div>
+          <input id="tune-diversity" class="tune-range" type="range" min="0" max="50" step="10" value="${t.diversity}">
+        </div>
+      </section>
+
+      <section class="tune-group">
+        <div class="between"><h3>Muted topics (24h)</h3><small>${mutedIds.length} active</small></div>
+        ${
+          mutedIds.length
+            ? `<div class="tune-chips">${mutedIds
+                .map((id) => {
+                  const target = watch(id);
+                  const exp = t.mutedTopics[id];
+                  const hrs = Math.max(1, Math.ceil((exp - Date.now()) / 3600000));
+                  return button(
+                    'unmute-topic:' + id,
+                    `${esc(target?.name || id)} (${hrs}h) ${I('x')}`,
+                    'soft',
+                    'Unmute ' + (target?.name || id),
+                  );
+                })
+                .join('')}</div>`
+            : '<small>No topics muted. Use the mute button on any focused topic to quiet it for 24 hours.</small>'
+        }
+      </section>
+
+      <section class="tune-group">
+        <div class="between"><h3>Saved digest &amp; profile code</h3><small>${savedCount} saved</small></div>
+        <div class="tune-row">
+          ${button('export-digest-copy', I('bookmark') + 'Copy digest (.md)', 'soft')}
+          ${button('export-digest-dl', 'Download .md', 'soft')}
+        </div>
+        <div class="tune-code-block">
+          <label for="tune-code-out">Shareable profile code (zero personal data)</label>
+          <div class="tune-code-row">
+            <input id="tune-code-out" type="text" readonly value="${esc(code)}">
+            ${button('tune-copy-code', 'Copy', 'soft')}
+          </div>
+          <label for="tune-code-in">Import a profile code</label>
+          <div class="tune-code-row">
+            <input id="tune-code-in" type="text" placeholder="WH-TUNE-v1::PRE-FOCUS::...">
+            ${button('tune-import-code', 'Apply', 'primary')}
+          </div>
+        </div>
+      </section>
+
+      <section class="tune-group">
+        <div class="between"><h3>Tuning history</h3><small>${t.ledger.length} recorded</small></div>
+        ${
+          t.ledger.length
+            ? `<ul class="tune-ledger">${t.ledger
+                .slice(0, 5)
+                .map(
+                  (entry) =>
+                    `<li><span>${esc(entry.reason)}</span><small class="tabular">${esc(entry.at)}</small></li>`,
+                )
+                .join('')}</ul>`
+            : '<small>Every tuning change is recorded here so you can undo it in one step.</small>'
+        }
+        <div class="actions">
+          ${t.ledger.length ? button('undo-tuning', I('undo-2') + 'Undo last change', 'soft') : ''}
+          ${button('tune-reset', 'Reset tuning', 'soft danger')}
+          ${button('close', 'Done', 'primary')}
+        </div>
+      </section>
+    </div>`,
+  );
+
+  const hlInput = $('#tune-halflife');
+  const hlOut = $('#tune-hl-out');
+  const divInput = $('#tune-diversity');
+  const divOut = $('#tune-div-out');
+  const mindfulCb = $('#tune-mindful');
+  const stillCb = $('#tune-still');
+  const codeOut = $('#tune-code-out');
+
+  hlInput.oninput = () => {
+    const v = Number(hlInput.value);
+    hlOut.textContent =
+      v <= 48 ? `${v}h · Latest` : v >= 108 ? `${v}h · Durable` : `${v}h · Balanced`;
+  };
+  hlInput.onchange = () => {
+    const v = Number(hlInput.value);
+    applyTuningPatch({ preset: 'custom', halfLife: v }, 'user', `Half-life set to ${v}h`, true);
+    codeOut.value = encodeTuningCode(state.tuning);
+    toast(`Half-life set to ${v}h`);
+  };
+  divInput.oninput = () => {
+    divOut.textContent = `${divInput.value}% distinct`;
+  };
+  divInput.onchange = () => {
+    const v = Number(divInput.value);
+    applyTuningPatch(
+      { preset: 'custom', diversity: v },
+      'user',
+      `Source diversity floor set to ${v}%`,
+      true,
+    );
+    codeOut.value = encodeTuningCode(state.tuning);
+    toast(`Source diversity floor set to ${v}%`);
+  };
+  mindfulCb.onchange = () => {
+    applyTuningPatch(
+      { preset: 'custom', mindfulGate: mindfulCb.checked },
+      'user',
+      'Mindful paging ' + (mindfulCb.checked ? 'on' : 'off'),
+    );
+    codeOut.value = encodeTuningCode(state.tuning);
+  };
+  stillCb.onchange = () => {
+    applyTuningPatch(
+      { preset: 'custom', stillMotion: stillCb.checked },
+      'user',
+      'Still motion ' + (stillCb.checked ? 'on' : 'off'),
+    );
+    codeOut.value = encodeTuningCode(state.tuning);
+  };
+}
+
 function detail(w) {
   if (!w) return;
   if (w.desk) {
@@ -576,6 +1119,130 @@ function runAction(action, el) {
       : watch(id);
   if (window.phoneUI.handle(act, id, el)) return;
   switch (act) {
+    case 'tune':
+      return tuneDialog(el);
+    case 'tune-preset': {
+      const p = TUNING_PRESETS[id];
+      if (!p) return;
+      applyTuningPatch(
+        {
+          preset: id,
+          depth: p.depth,
+          halfLife: p.halfLife,
+          diversity: p.diversity,
+          dropCap: p.dropCap,
+          mindfulGate: p.mindfulGate,
+          essentialOnly: p.essentialOnly,
+          stillMotion: p.stillMotion,
+        },
+        'preset',
+        `Switched mode to ${p.label}`,
+      );
+      if (sheet.open) tuneDialog();
+      return;
+    }
+    case 'tune-depth':
+      applyTuningPatch(
+        { preset: 'custom', depth: id },
+        'user',
+        `Reading depth: ${id === 'orient' ? '30s Orient' : id === 'deep' ? '10m Deep' : '2m Brief'}`,
+      );
+      if (sheet.open) tuneDialog();
+      return;
+    case 'tune-cap':
+      applyTuningPatch(
+        { preset: 'custom', dropCap: Number(id) },
+        'user',
+        `Related cap: ${Number(id) >= 99 ? 'All' : id}`,
+      );
+      if (sheet.open) tuneDialog();
+      return;
+    case 'privacy':
+      applyTuningPatch(
+        { privacy: !state.tuning.privacy },
+        'user',
+        'Privacy curtain ' + (!state.tuning.privacy ? 'on' : 'off'),
+      );
+      if (sheet.open && $('#dialog-title')?.textContent === 'Tune board') tuneDialog();
+      return;
+    case 'essential-restore':
+      applyTuningPatch(
+        {
+          preset: 'orient',
+          depth: TUNING_PRESETS.orient.depth,
+          halfLife: TUNING_PRESETS.orient.halfLife,
+          diversity: TUNING_PRESETS.orient.diversity,
+          dropCap: TUNING_PRESETS.orient.dropCap,
+          mindfulGate: TUNING_PRESETS.orient.mindfulGate,
+          essentialOnly: false,
+          stillMotion: false,
+        },
+        'user',
+        'Restored full orbit',
+      );
+      return;
+    case 'mute-topic': {
+      const target = watch(id);
+      if (!target) return;
+      const nextMuted = {
+        ...state.tuning.mutedTopics,
+        [id]: Date.now() + 24 * 3600_000,
+      };
+      applyTuningPatch({ mutedTopics: nextMuted }, 'user', `Muted ${target.name} for 24 hours`);
+      return;
+    }
+    case 'unmute-topic': {
+      const target = watch(id);
+      const nextMuted = { ...state.tuning.mutedTopics };
+      delete nextMuted[id];
+      applyTuningPatch({ mutedTopics: nextMuted }, 'user', `Unmuted ${target?.name || id}`);
+      if (sheet.open && $('#dialog-title')?.textContent === 'Tune board') tuneDialog();
+      return;
+    }
+    case 'undo-tuning':
+      undoLastTuning();
+      if (sheet.open && $('#dialog-title')?.textContent === 'Tune board') tuneDialog();
+      return;
+    case 'tune-reset':
+      applyTuningPatch(
+        {
+          preset: 'orient',
+          depth: 'brief',
+          halfLife: 72,
+          diversity: 50,
+          dropCap: 4,
+          mindfulGate: false,
+          essentialOnly: false,
+          stillMotion: false,
+          privacy: false,
+          mutedTopics: {},
+        },
+        'user',
+        'Reset tuning to defaults',
+      );
+      if (sheet.open) tuneDialog();
+      return;
+    case 'tune-copy-code':
+      return copyPlainText(encodeTuningCode(state.tuning), 'Copied WH-TUNE-v1 profile code');
+    case 'tune-import-code': {
+      const input = $('#tune-code-in');
+      const parsed = decodeTuningCode(input?.value);
+      if (!parsed) {
+        toast('Invalid code — expected WH-TUNE-v1::...');
+        return;
+      }
+      applyTuningPatch(parsed, 'user', 'Applied WH-TUNE-v1 profile code');
+      if (sheet.open) tuneDialog();
+      return;
+    }
+    case 'export-digest-copy':
+      return copyPlainText(buildSavedDigestMarkdown(), 'Copied Saved Digest Markdown');
+    case 'export-digest-dl':
+      return downloadDigestMarkdown();
+    case 'mindful-more':
+      window.alphaBriefing.advanceMindful();
+      if (sheet.open && id) return runAction('phone:' + id);
+      return;
     case 'refreshDesk':
       return refreshBriefing();
     case 'cityPicker':
@@ -588,13 +1255,18 @@ function runAction(action, el) {
       return;
     case 'quote': {
       const [ticker, name, value, change, series, note] = quotes[id];
+      const masked = Boolean(state.tuning?.privacy);
       return modal(
         ticker,
-        `<small>${name} · SAMPLE · 24H</small><div class="large ${change.startsWith('+') ? 'up' : 'down'}">${value} &nbsp; ${change}${plot(series)}</div><p>${note} These illustrative price changes never trigger alerts.</p>`,
+        `<small>${name} · SAMPLE · 24H</small><div class="large ${change.startsWith('+') ? 'up' : 'down'}">${
+          masked
+            ? '<span aria-label="Masked while Privacy Curtain is active">••••</span>'
+            : `${value} &nbsp; ${change}`
+        }${plot(series)}</div><p>${note} These illustrative price changes never trigger alerts.</p>`,
       );
     }
     case 'close':
-      sheet.close();
+      closeSheetAndRestoreFocus();
       return;
     case 'Board':
     case 'Watches':
@@ -781,16 +1453,22 @@ window.addEventListener('hashchange', () => {
   render();
 });
 window.addEventListener('storage', (event) => {
-  if (event.key === key && event.newValue) {
+  if ((event.key === key || event.key === tuningKey) && event.newValue) {
     try {
-      state = JSON.parse(event.newValue);
+      if (event.key === key) state = JSON.parse(event.newValue);
+      else state.tuning = normalizeTuning(JSON.parse(event.newValue));
       state.savedStories ??= {};
+      state.tuning = normalizeTuning(state.tuning);
       if (Object.hasOwn(cities, state.city) && state.city !== briefing.city) {
         setBriefingCity(state.city);
       }
       render();
     } catch {}
   }
+});
+sheet.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeSheetAndRestoreFocus();
 });
 render();
 

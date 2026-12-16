@@ -4,6 +4,8 @@
   let orbitFocus, returnSheet, draft, reading, returnPosition;
   let visible = [];
   let selected;
+  let quietEssentialCount = 0;
+  let sphereDragging = false;
 
   function focusOrbitWatch(id) {
     reading = null;
@@ -101,10 +103,13 @@
             .join('') + button('choose', 'Choose interests', 'text'),
         );
         return true;
-      case 'menu':
+      case 'menu': {
+        const privacyOn = Boolean(window.alphaTuning?.get?.().privacy);
         modal(
           'WidgetHub',
           [
+            ['tune', 'Tune board'],
+            ['privacy', privacyOn ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'],
             ['digest', 'Daily brief'],
             ['phone:markets', 'Markets'],
             ['phone:Watches', 'Manage watches'],
@@ -118,6 +123,7 @@
             .join(''),
         );
         return true;
+      }
     }
     if (act === 'phone') {
       const entries = updates().filter(active);
@@ -133,8 +139,11 @@
         case 'Saved':
           modal(
             'Saved',
-            savedItems.map(card).join('') ||
-              '<p>Use the bookmark on an update to save it here.</p>',
+            (savedItems.map(card).join('') ||
+              '<p>Use the bookmark on an update to save it here.</p>') +
+              (savedItems.length
+                ? `<div class="actions">${button('export-digest-copy', I('bookmark') + 'Copy Markdown', 'soft') + button('export-digest-dl', 'Download .md', 'soft')}</div>`
+                : ''),
           );
           break;
         case 'markets':
@@ -157,6 +166,7 @@
         default: {
           const w = watch(id);
           if (!w) return true;
+          if (!sheet.open || sheet.dataset.parent !== id) window.alphaBriefing.resetMindful();
           const stories = forWatch(w).filter(active);
           modal(
             w.name,
@@ -189,7 +199,7 @@
     const all = updates().filter(active);
     const order = ['local', 'weather', 'world', 'culture', 'fintech', 'social', 'tech'];
     const entries = state.w
-      .filter((w) => !w.paused)
+      .filter((w) => !w.paused && !window.alphaTuning?.isMuted?.(w.id))
       .map((w) => {
         const items = all.filter((item) => (item.parent ?? item.id) === w.id);
         const story = items[0];
@@ -201,8 +211,18 @@
           urgent,
           priority: order.includes(w.id) ? order.indexOf(w.id) : order.length,
         };
-      });
-    return entries.sort((a, b) => a.priority - b.priority);
+      })
+      .sort((a, b) => a.priority - b.priority);
+    if (window.alphaTuning?.get?.().essentialOnly && entries.length > 2) {
+      const essential = entries.filter(
+        (e) => e.w.id === 'weather' || e.w.id === 'local' || e.urgent || e.w.id === orbitFocus,
+      );
+      const kept = essential.length >= 2 ? essential : entries.slice(0, 2);
+      quietEssentialCount = Math.max(0, entries.length - kept.length);
+      return kept;
+    }
+    quietEssentialCount = 0;
+    return entries;
   }
 
   function choose(id) {
@@ -240,6 +260,7 @@
 
   function artwork(entry) {
     const { story, w } = entry;
+    const masked = Boolean(window.alphaTuning?.get?.().privacy);
     const btc = briefing.market?.quotes.find(([asset]) => asset === 'BTC');
     const fallback =
       w.desk === 'weather'
@@ -247,7 +268,9 @@
           ? fact(entry)
           : '54°F · Sample'
         : w.desk === 'fintech' && btc
-          ? sourceStatus('market', 'BTC / USD') + ' ' + btc[1].toLocaleString('en-US')
+          ? masked
+            ? 'Fintech · ••••'
+            : sourceStatus('market', 'BTC / USD') + ' ' + btc[1].toLocaleString('en-US')
           : story?.origin === 'Sample'
             ? w.desk === 'local'
               ? cities[briefing.city][0]
@@ -316,6 +339,7 @@
       sin = Math.sin,
       cos = Math.cos;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const still = () => reduce.matches || Boolean(window.alphaTuning?.get?.().stillMotion);
     const { points, axes } = preview
       ? structuredClone(coordinates(nodes, true))
       : coordinates(nodes);
@@ -467,7 +491,7 @@
         start = performance.now();
       let previous = 0;
       function move(now) {
-        const t = immediate || reduce.matches ? 1 : Math.max(0, Math.min(1, (now - start) / 320));
+        const t = immediate || still() ? 1 : Math.max(0, Math.min(1, (now - start) / 320));
         const eased = 1 - (1 - t) ** 3;
         rotate(axis, angle * (eased - previous));
         previous = eased;
@@ -493,6 +517,7 @@
       if (!e.isPrimary || e.button !== 0) return;
       cancelAnimationFrame(frame);
       stopClick = false;
+      sphereDragging = true;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, vx: 0, vy: 0 };
       (e.target.closest('button') || sphere).setPointerCapture(e.pointerId);
     };
@@ -517,12 +542,13 @@
       if (!drag || drag.id !== e.pointerId) return;
       const { vx, vy, time } = drag;
       drag = null;
+      sphereDragging = false;
       if (!stopClick && e.type !== 'pointercancel') {
         if (!e.target.closest('button')) settle();
         return;
       }
       const speed = Math.hypot(vx, vy);
-      if (e.type === 'pointercancel' || reduce.matches || e.timeStamp - time > 85 || speed < 0.15) {
+      if (e.type === 'pointercancel' || still() || e.timeStamp - time > 85 || speed < 0.15) {
         settle();
         return;
       }
@@ -551,6 +577,7 @@
       focused: () => nodes[index].w.id,
       ids: nodes.map((node) => node.w.id).join(','),
       dispose() {
+        sphereDragging = false;
         cancelAnimationFrame(frame);
       },
     };
@@ -584,8 +611,10 @@
     if (!expanded && (delivered(story) || w.desk === 'weather')) {
       headline = headline.replace(/\d+:\d+\s*[AP]M|−?\d+°F/, '<em>$&</em>');
     }
+    const depth = window.alphaTuning?.get?.().depth || 'brief';
+    const bodyText = expanded || depth === 'deep' ? story.detail || summary(story) : summary(story);
     return `<h1>${headline}</h1>${byline(story)}
-      <p>${esc(expanded ? story.detail || summary(story) : summary(story))}</p>
+      <p>${esc(bodyText)}</p>
       <div class="lead-actions">
       ${
         expanded
@@ -677,8 +706,9 @@
 
   function inspector() {
     const { w, items } = selected;
-    const related = rankedDeskItems(items.slice(1), 4);
-    return `<div class="between selected-heading"><h2 class="selected-topic" style="--topic:${identity(w)}">${deskIcon(kinds[w.kind][0])}${esc(w.name)}</h2>${icon('edit:' + w.id, 'settings-2', 'Edit watch')}</div>
+    const cap = window.alphaTuning?.get?.().dropCap ?? 4;
+    const related = rankedDeskItems(items.slice(1), cap >= 99 ? items.length - 1 : cap);
+    return `<div class="between selected-heading"><h2 class="selected-topic" style="--topic:${identity(w)}">${deskIcon(kinds[w.kind][0])}${esc(w.name)}</h2><div class="topic-actions">${icon('mute-topic:' + w.id, 'bell-off', 'Mute ' + w.name + ' for 24 hours')}${icon('edit:' + w.id, 'settings-2', 'Edit watch')}</div></div>
       ${selected.story?.image && httpsUrl(selected.story.image) ? artwork(selected) : ''}
       ${lead(selected)}
       ${w.desk === 'weather' || w.desk === 'fintech' ? deskExtras(w) : ''}
@@ -687,6 +717,15 @@
   }
 
   function marketStrip() {
+    const tuning = window.alphaTuning?.get?.();
+    if (tuning?.essentialOnly) return '';
+    if (tuning?.privacy)
+      return button(
+        'privacy',
+        I('eye-off') + 'Markets · ••••',
+        'rates',
+        'Market prices masked while Privacy Curtain is active — click to show',
+      );
     const snapshot = briefing.market;
     if (!snapshot)
       return button('phone:markets', I('chart-no-axes-combined') + 'Markets · Sample', 'rates');
@@ -761,10 +800,26 @@
     const bar = $('#context');
     const barAction =
       bar?.contains(document.activeElement) && document.activeElement.dataset.action;
+    const tuning = window.alphaTuning?.get?.();
+    const mutedCount = window.alphaTuning?.mutedIds?.().length || 0;
+    const statusPills = [
+      tuning?.essentialOnly
+        ? button(
+            'essential-restore',
+            `Essential only (${quietEssentialCount} quiet) · Restore`,
+            'context-pill',
+          )
+        : '',
+      mutedCount
+        ? button('tune', `${mutedCount} muted (24h)`, 'context-pill', 'Manage muted topics')
+        : '',
+    ]
+      .filter(Boolean)
+      .join('');
     if (bar)
       bar.innerHTML = `<time>${date}</time>${button('cityPicker', esc(cities[briefing.city][0]) + I('chevron-right'))}
       ${weather?.story && briefing.weather ? button('jump:weather', esc(title(weather.story)) + (storyLabel(weather.story).startsWith('Stale') ? ' · Stale' : '')) : ''}
-      ${marketStrip()}${refreshControl()}`;
+      ${marketStrip()}${statusPills}${refreshControl()}`;
     if (barAction)
       bar.querySelector(`[data-action="${CSS.escape(barAction)}"]`)?.focus({ preventScroll: true });
     if (draft) return;
@@ -862,6 +917,7 @@
     $('#top').innerHTML = `<div class="mast">
       ${button('home', '<span class="sigil"></span>WidgetHub', 'brand')}
       <div class="utility">${icon('search', 'search', 'Search')}${button('phone:Saved', I('bookmark') + '<span>Saved</span>', '', 'Saved')}
+      ${button('tune', I('sliders-horizontal') + '<span>Tune</span>', 'tune-trigger', 'Tune board')}
       ${button('choose', 'Choose interests', 'text')}${icon('menu', 'layers', 'Menu')}</div></div>
       <div id="context"></div>`;
     draw();
@@ -875,6 +931,18 @@
       return;
     }
     if (draft || reading || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return;
+    const keyLower = event.key.toLowerCase();
+    if (keyLower === 't') {
+      event.preventDefault();
+      runAction('tune', $('#top [data-action="tune"]') || $('#top [data-action="menu"]'));
+      return;
+    }
+    if (keyLower === 'p') {
+      event.preventDefault();
+      runAction('privacy');
+      return;
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
       step(['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1);
@@ -898,6 +966,7 @@
     focus: focusOrbitWatch,
     back: orbitSheetBack,
     handle: handleOrbitAction,
+    isBusy: () => sphereDragging,
     dispose: () => {
       if (location.hash === '#board') {
         globe?.dispose();

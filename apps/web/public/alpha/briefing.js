@@ -184,6 +184,7 @@ window.alphaBriefing = (() => {
   const lastDeskResponse = new Map();
   let briefingRequest;
   let deskSource = 'All sources';
+  let mindfulLimit = 4;
 
   function httpsUrl(value) {
     try {
@@ -595,21 +596,49 @@ window.alphaBriefing = (() => {
   function marketQuotes() {
     const snapshot = briefing.market;
     if (!snapshot) return '';
+    const masked = Boolean(window.alphaTuning?.get?.().privacy);
     return `<div class="live-quotes">${snapshot.quotes
       .map(
         ([asset, price, delta]) =>
-          `<div><small>${asset} / USD</small><strong>${money.format(price)}</strong><small>${changeLabel(delta)} · 24h</small></div>`,
+          `<div><small>${asset} / USD</small>${
+            masked
+              ? '<strong aria-label="Masked while Privacy Curtain is active">••••</strong><small>Masked</small>'
+              : `<strong>${money.format(price)}</strong><small>${changeLabel(delta)} · 24h</small>`
+          }</div>`,
       )
       .join(
         '',
       )}</div><small>Coinbase Exchange · vs 24h open · ${esc(sourceStatus('market', storyTime({ date: snapshot.date })))}</small>`;
   }
 
+  function storyScore(item, halfLifeHours, nowMs) {
+    const ageHours = Number.isFinite(item.date)
+      ? Math.max(0, (nowMs - item.date) / 3600000)
+      : item.origin === 'Sample'
+        ? 48
+        : 12;
+    const freshness = Math.exp((-ageHours * Math.LN2) / Math.max(12, halfLifeHours));
+    const depthSignal = Math.min(1, ((item.detail || item.dek || '').length || 40) / 220);
+    const durableBias = Math.max(0, Math.min(1, (halfLifeHours - 24) / 144));
+    const liveBonus = item.origin === 'Sample' ? 0 : 0.25;
+    return freshness * (1 - durableBias * 0.55) + depthSignal * durableBias * 0.55 + liveBonus;
+  }
+
   function rankedDeskItems(stories, limit) {
+    const tuning = window.alphaTuning?.get?.();
+    const halfLife = tuning?.halfLife ?? 72;
+    const diversity = tuning?.diversity ?? 50;
+    const nowMs = Date.now();
+    const pool =
+      halfLife === 72
+        ? stories
+        : [...stories].sort(
+            (a, b) => storyScore(b, halfLife, nowMs) - storyScore(a, halfLife, nowMs),
+          );
     const seen = new Set();
     const unique = [];
     const repeats = [];
-    for (const item of stories) {
+    for (const item of pool) {
       const key = item.source === 'Bluesky' ? item.dek.split(' · ')[0] : item.source;
       if (seen.has(key)) repeats.push(item);
       else {
@@ -617,7 +646,15 @@ window.alphaBriefing = (() => {
         unique.push(item);
       }
     }
-    return [...unique, ...repeats].slice(0, limit);
+    if (diversity <= 0) return pool.slice(0, limit);
+    const minDistinct = Math.min(unique.length, Math.ceil((limit * diversity) / 100));
+    const head = unique.slice(0, minDistinct);
+    const headSet = new Set(head);
+    const tail =
+      diversity >= 50
+        ? [...unique.slice(minDistinct), ...repeats]
+        : pool.filter((item) => !headSet.has(item));
+    return [...head, ...tail].slice(0, limit);
   }
 
   function weatherGlyph() {
@@ -654,14 +691,36 @@ window.alphaBriefing = (() => {
   }
 
   function deskContents(watch, stories, full = false) {
+    const tuning = window.alphaTuning?.get?.();
+    const cap = tuning?.dropCap ?? 4;
+    const mindful = Boolean(full && tuning?.mindfulGate);
     const options = ['All sources', ...new Set(stories.map((story) => story.source))];
     const source = options.includes(deskSource) ? deskSource : options[0];
     const selected = stories.filter((story) => source === options[0] || story.source === source);
-    const ordered = full || source !== options[0] ? selected : rankedDeskItems(selected, 4);
+    const ranked =
+      source === options[0]
+        ? rankedDeskItems(selected, full ? selected.length : cap >= 99 ? selected.length : cap)
+        : selected;
+    const ordered = mindful ? ranked.slice(0, mindfulLimit) : ranked;
+    const remaining = Math.max(0, ranked.length - ordered.length);
     return `${deskExtras(watch)}
     ${options.length > 2 ? `<div class="desk-filter"><label for="desk-source">Source</label><select id="desk-source">${options.map((option) => `<option ${source === option ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select><small>${selected.length} updates</small></div>` : ''}
     <div class="desk-items">${ordered.map(deskItem).join('') || '<p>No matching updates.</p>'}</div>
-    ${!full && selected.length > ordered.length ? button('phone:' + watch.id, 'See all ' + selected.length + ' updates ' + I('arrow-right'), 'soft desk-open') : ''}`;
+    ${
+      mindful && remaining > 0
+        ? button(
+            'mindful-more:' + watch.id,
+            `Load ${Math.min(4, remaining)} more (${remaining} remaining)`,
+            'soft desk-open',
+          )
+        : !full && selected.length > ordered.length
+          ? button(
+              'phone:' + watch.id,
+              'See all ' + selected.length + ' updates ' + I('arrow-right'),
+              'soft desk-open',
+            )
+          : ''
+    }`;
   }
 
   function refreshControl() {
@@ -690,6 +749,7 @@ window.alphaBriefing = (() => {
 
   function updateBriefingViews() {
     if (!$('#board').children.length) return;
+    if (window.phoneUI?.isBusy?.()) return;
     if (document.body.matches('.mobile, .orbit-desktop')) {
       window.phoneUI.refresh();
       return;
@@ -732,6 +792,13 @@ window.alphaBriefing = (() => {
     refreshControl,
     resetDeskSource: () => {
       deskSource = 'All sources';
+      mindfulLimit = 4;
+    },
+    advanceMindful: () => {
+      mindfulLimit += 4;
+    },
+    resetMindful: () => {
+      mindfulLimit = 4;
     },
   };
 })();
