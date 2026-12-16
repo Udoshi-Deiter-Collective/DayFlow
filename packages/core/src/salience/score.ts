@@ -24,7 +24,7 @@
 
 import { TIER_SPECS } from '../layout/types.js';
 import { clamp01 } from './components.js';
-import { affinityFloorApplies } from './overrides.js';
+import { affinityFloorApplies, applyOverrides } from './overrides.js';
 import type {
   SalienceProfile,
   ScoreDecomposition,
@@ -95,17 +95,35 @@ export const scoreWidget = (input: WidgetScoringInput, profile: SalienceProfile)
 };
 
 /**
- * Score a whole board and return the widgets in salience order: score DESC, ties broken by
- * `widgetId.localeCompare` ascending. The comparator is a total order with an explicit deterministic
- * tiebreak (RESEARCH Pattern 2) — identical input always yields the same order, which is the
- * precondition for the byte-identical golden-layout gate (ENG-06). `scoreWidget` is mapped over a
- * fresh array so the input is never mutated.
+ * Score a whole board, apply the ENG-07 user-intent overrides, and return the widgets in salience
+ * order: score DESC, ties broken by `widgetId.localeCompare` ascending.
+ *
+ * `now` is the INJECTED epoch-ms (never `Date.now` — WH-014 / ENG-06) and is REQUIRED so no caller
+ * can silently drop override application: a missing `now` is a type error (T-04-24). It is threaded
+ * to `applyOverrides`, which — AFTER scoring — applies pin floor / mute ceiling / snooze-to-zero to
+ * each widget's score (precedence: snooze > mute > pin). When an override changes a widget's score,
+ * its tier is RE-DERIVED from the overridden score via the same `tierForScore` band classifier used
+ * during scoring, so a muted would-be hero correctly reports `tier: 'shelved'`. The anti-filter-bubble
+ * Affinity floor (ENG-08) is NOT applied here — it acts on the Affinity contribution DURING scoring
+ * inside `scoreWidget`, so the anomaly is already protected by the time this function runs.
+ *
+ * The comparator is a total order with an explicit deterministic tiebreak (RESEARCH Pattern 2) —
+ * identical input always yields the same order, which is the precondition for the byte-identical
+ * golden-layout gate (ENG-06). `scoreWidget` is mapped over a fresh array so the input is never
+ * mutated, and a no-override widget short-circuits to its unmodified `WidgetScore`.
  */
 export const scoreBoard = (
   inputs: readonly WidgetScoringInput[],
   profile: SalienceProfile,
+  now: number,
 ): readonly WidgetScore[] => {
   return inputs
-    .map((input) => scoreWidget(input, profile))
+    .map((input) => {
+      const base = scoreWidget(input, profile);
+      const overridden = applyOverrides(base.score, input, now);
+      return overridden === base.score
+        ? base
+        : { ...base, score: overridden, tier: tierForScore(overridden) };
+    })
     .sort((a, b) => b.score - a.score || a.widgetId.localeCompare(b.widgetId));
 };

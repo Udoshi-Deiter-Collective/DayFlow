@@ -12,7 +12,7 @@ const NOW = 1_700_000_000_000;
 
 /** Build TickInputs over the scored 60-widget board at a fixed now/seed. */
 const inputsFor = (overrides: Partial<TickInputs> = {}): TickInputs => ({
-  scored: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS),
+  scored: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS, NOW),
   focusLocked: false,
   now: NOW,
   rng: seededRng(0x1234),
@@ -143,7 +143,7 @@ describe('tick — calm mode lengthens dwell (ENG-03)', () => {
 describe('tick — T0 safety bypass', () => {
   it('a T0 widget commits its tier immediately, bypassing dwell', () => {
     const board: readonly WidgetScoringInput[] = buildBoard60(BOARD_60_SEED);
-    const scored = scoreBoard(board, V1_GLOBAL_WEIGHTS);
+    const scored = scoreBoard(board, V1_GLOBAL_WEIGHTS, NOW);
     const topId = scored[0]?.widgetId ?? '';
     const inputs = inputsFor({ scored });
     // Mark the top widget T0 — it should commit on the first tick, no dwell wait.

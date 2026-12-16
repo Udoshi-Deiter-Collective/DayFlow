@@ -25,7 +25,7 @@ const NOW = 1_700_000_000_000;
 
 /** The canonical replay input: the scored 60-widget board at the fixed seed + fixed now. */
 const canonicalInputs = (): TickInputs => ({
-  scored: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS),
+  scored: scoreBoard(buildBoard60(BOARD_60_SEED), V1_GLOBAL_WEIGHTS, NOW),
   focusLocked: false,
   now: NOW,
   rng: seededRng(BOARD_60_SEED),

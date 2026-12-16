@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BOARD_60_SEED, buildBoard60 } from '../__fixtures__/board-60.js';
 import { scoreBoard, scoreWidget } from './score.js';
 import type { SalienceProfile, WidgetScoringInput } from './types.js';
-import { SALIENCE_TERM_ORDER, V1_GLOBAL_WEIGHTS } from './types.js';
+import { OVERRIDES, SALIENCE_TERM_ORDER, V1_GLOBAL_WEIGHTS } from './types.js';
 
 /** A seven-term component vector arbitrary with every value in [0,1] (no NaN). */
 const componentArb = fc.record({
@@ -29,6 +29,9 @@ const plainInputArb = (id: string) =>
   );
 
 const profile: SalienceProfile = V1_GLOBAL_WEIGHTS;
+
+/** The canonical injected epoch-ms every engine test uses as `now`. */
+const NOW = 1_700_000_000_000;
 
 /** Recompute the signed pre-clamp raw locally in the FIXED order (D,H,A,V,F,N,−Q). */
 const localRaw = (input: WidgetScoringInput, p: SalienceProfile): number => {
@@ -150,7 +153,7 @@ describe('scoreWidget — seven-term decomposition', () => {
 describe('scoreBoard — deterministic ordering', () => {
   it('sorts by score DESC, tiebroken by widgetId.localeCompare (stable, no rng)', () => {
     const board = buildBoard60(BOARD_60_SEED);
-    const scored = scoreBoard(board, profile);
+    const scored = scoreBoard(board, profile, NOW);
     for (let i = 1; i < scored.length; i++) {
       const prev = scored[i - 1];
       const cur = scored[i];
@@ -175,12 +178,127 @@ describe('scoreBoard — deterministic ordering', () => {
       muted: false,
       deviationSigma: 0,
     }));
-    const scored = scoreBoard(inputs, profile);
+    const scored = scoreBoard(inputs, profile, NOW);
     expect(scored.map((s) => s.widgetId)).toEqual(['wA', 'wB', 'wC']);
   });
 
   it('is pure — same board twice yields deep-equal results', () => {
     const board = buildBoard60(BOARD_60_SEED);
-    expect(scoreBoard(board, profile)).toEqual(scoreBoard(board, profile));
+    expect(scoreBoard(board, profile, NOW)).toEqual(scoreBoard(board, profile, NOW));
+  });
+});
+
+describe('scoreBoard — ENG-07 overrides composed', () => {
+  /** A high-scoring input (would be hero) with no override flags set. */
+  const hot = (id: string): WidgetScoringInput => ({
+    widgetId: id,
+    components: { D: 1, H: 1, A: 1, V: 1, F: 1, N: 1, Q: 0 },
+    pinned: false,
+    muted: false,
+    deviationSigma: 0,
+  });
+
+  /** A low-scoring input (would shelve) with no override flags set. */
+  const cold = (id: string): WidgetScoringInput => ({
+    widgetId: id,
+    components: { D: 0, H: 0, A: 0, V: 0, F: 0, N: 0, Q: 0 },
+    pinned: false,
+    muted: false,
+    deviationSigma: 0,
+  });
+
+  const byId = (scored: readonly { widgetId: string }[], id: string): number =>
+    scored.findIndex((s) => s.widgetId === id);
+
+  it('Test 1: an active snooze zeroes a would-be hero and drops it below a scored peer', () => {
+    // wSnooze would be the hero (raw score 1); wPeer is a mid-scoring, un-overridden widget. After
+    // the snooze zeroes wSnooze, wPeer (score > 0) must outrank it and take the top slot.
+    const peer: WidgetScoringInput = {
+      widgetId: 'wPeer',
+      components: { D: 0.6, H: 0.6, A: 0.6, V: 0.6, F: 0.6, N: 0.6, Q: 0 },
+      pinned: false,
+      muted: false,
+      deviationSigma: 0,
+    };
+    const inputs: readonly WidgetScoringInput[] = [
+      { ...hot('wSnooze'), snoozedUntil: NOW + 1000 },
+      peer,
+    ];
+    const scored = scoreBoard(inputs, profile, NOW);
+    const snoozed = scored.find((s) => s.widgetId === 'wSnooze');
+    expect(snoozed?.score).toBe(0);
+    expect(snoozed?.tier).toBe('shelved');
+    // The snoozed widget (raw score would be highest) is NOT first — the scored peer outranks it.
+    expect(scored[0]?.widgetId).toBe('wPeer');
+  });
+
+  it('Test 2: an expired snooze is NOT zeroed — the override does not apply once expired', () => {
+    const inputs: readonly WidgetScoringInput[] = [{ ...hot('wSnooze'), snoozedUntil: NOW - 1000 }];
+    const [scored] = scoreBoard(inputs, profile, NOW);
+    // Same as the un-snoozed score (would be hero / score 1).
+    expect(scored?.score).toBe(scoreWidget(hot('wSnooze'), profile).score);
+    expect(scored?.score).toBeGreaterThan(OVERRIDES.SHELF_CEILING);
+  });
+
+  it('Test 3: a muted widget (no T0) is capped at the shelf ceiling (lowest visible tier)', () => {
+    // A would-be hero muted → score min(1, 0.16) = SHELF_CEILING. The ceiling value (0.16) IS the
+    // compact floor in TIER_SPECS, so the re-classified tier is `compact` — the lowest VISIBLE tier,
+    // pinned exactly to the shelf line. (The board solver can still shelve it below the fold; the
+    // scorer's job is only to cap the score at the ceiling, proven here.)
+    const inputs: readonly WidgetScoringInput[] = [{ ...hot('wMute'), muted: true }];
+    const [scored] = scoreBoard(inputs, profile, NOW);
+    expect(scored?.score).toBe(OVERRIDES.SHELF_CEILING);
+    expect(scored?.tier).toBe('compact');
+  });
+
+  it('Test 4: a muted widget with a T0 alert is NOT capped (critical carve-out)', () => {
+    const base = hot('wMuteT0');
+    const inputs: readonly WidgetScoringInput[] = [{ ...base, muted: true, alertTier: 'T0' }];
+    const [scored] = scoreBoard(inputs, profile, NOW);
+    // Un-muted baseline score (T0-attached input scores identically — mute does not cap it).
+    const unmuted = scoreWidget({ ...base, alertTier: 'T0' }, profile).score;
+    expect(scored?.score).toBe(unmuted);
+  });
+
+  it('Test 5: a pinned widget whose raw score is below the floor is lifted and re-tiered', () => {
+    const inputs: readonly WidgetScoringInput[] = [{ ...cold('wPin'), pinned: true }];
+    const [scored] = scoreBoard(inputs, profile, NOW);
+    // Default pinnedTier is compact → PIN_FLOOR.compact (0.16).
+    expect(scored?.score).toBeGreaterThanOrEqual(OVERRIDES.PIN_FLOOR.compact);
+    expect(scored?.tier).toBe('compact');
+  });
+
+  it('Test 6: tier reflects the OVERRIDDEN score, not the base score', () => {
+    // A would-be hero (base tier 'hero'), muted → capped to the ceiling → re-tiered from the
+    // OVERRIDDEN score (0.16 = compact floor), NOT the base hero tier. The point is the tier moved
+    // from hero all the way down to the ceiling band because of the override.
+    const inputs: readonly WidgetScoringInput[] = [{ ...hot('wReclass'), muted: true }];
+    const [scored] = scoreBoard(inputs, profile, NOW);
+    const baseTier = scoreWidget(hot('wReclass'), profile).tier;
+    expect(baseTier).toBe('hero'); // guard: the base really would have been hero
+    expect(scored?.score).toBe(OVERRIDES.SHELF_CEILING);
+    expect(scored?.tier).toBe('compact');
+    expect(scored?.tier).not.toBe(baseTier); // re-classified from the overridden score
+  });
+
+  it('Test 7: a board with zero overrides is unchanged (parity guard — overrides a no-op)', () => {
+    // Rebuild each fixture widget with all override fields stripped (no pin/mute/snooze), so the
+    // composed scoreBoard path has nothing to override and must match the bare scorer exactly.
+    const noOverride: readonly WidgetScoringInput[] = buildBoard60(BOARD_60_SEED).map((w) => ({
+      widgetId: w.widgetId,
+      components: w.components,
+      pinned: false,
+      muted: false,
+      deviationSigma: w.deviationSigma,
+      ...(w.alertTier !== undefined ? { alertTier: w.alertTier } : {}),
+    }));
+    const scored = scoreBoard(noOverride, profile, NOW);
+    // Every widget's composed score equals its plain scoreWidget score, and the order is unchanged.
+    const expected = noOverride
+      .map((w) => scoreWidget(w, profile))
+      .sort((a, b) => b.score - a.score || a.widgetId.localeCompare(b.widgetId));
+    expect(scored).toEqual(expected);
+    // Sanity: the no-override widget is placed where the bare scorer would place it.
+    expect(byId(scored, expected[0]?.widgetId ?? '')).toBe(0);
   });
 });

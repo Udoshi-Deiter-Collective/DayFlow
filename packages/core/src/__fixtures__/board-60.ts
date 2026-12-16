@@ -8,7 +8,10 @@
  * The board carries a realistic override mix so damping/layout tests exercise every branch:
  *   - 2 pinned widgets (w00, w30) — one with an explicit pinnedTier
  *   - 3 muted widgets (w05, w25, w45)
- *   - 1 snoozed widget (w10) with snoozedUntil set by conditional spread
+ *   - 1 snoozed widget (w10) whose `snoozedUntil` is anchored to the canonical TEST_EPOCH (the same
+ *     `now` every engine test injects), NOT the seed — so the snooze is ACTIVE during tests and the
+ *     ENG-07 snooze-to-zero override actually fires (an epoch anchored to `seed` lands in 1970 and is
+ *     permanently expired, which would silently mask the override).
  *   - 2 anomalies (w15, w35) with deviationSigma above OVERRIDES.ANOMALY_SIGMA (2.5)
  *   - 1 alert-tier widget (w20) at alertTier 'T1'
  */
@@ -21,6 +24,14 @@ export const BOARD_60_SIZE = 60;
 
 /** The fixed default seed so the benchmark and golden tests agree on one canonical board. */
 export const BOARD_60_SEED = 0x5a1e;
+
+/**
+ * The canonical injected epoch-ms every engine test (replay, tick, bench) uses as `now`. The snooze
+ * is anchored to this so `now < snoozedUntil` holds and the ENG-07 snooze override is ACTIVE — the
+ * snooze MUST be anchored to the test's `now`, never to the board seed (a seed-anchored epoch lands
+ * near 1970 and is permanently expired).
+ */
+const TEST_EPOCH = 1_700_000_000_000;
 
 /** Widget ids that carry each override, kept as sets so the builder is a pure lookup. */
 const PINNED_IDS = new Set(['w00', 'w30']);
@@ -60,7 +71,7 @@ export const buildBoard60 = (seed: number): readonly WidgetScoringInput[] => {
     // Anomalies sit above ANOMALY_SIGMA (2.5); the rest stay in a calm [0, 2.5) band.
     const deviationSigma = isAnomaly ? 3 + sigmaDraw : sigmaDraw * 2.5;
 
-    const snoozedUntil = SNOOZED_IDS.has(id) ? seed + 3_600_000 : undefined;
+    const snoozedUntil = SNOOZED_IDS.has(id) ? TEST_EPOCH + 3_600_000 : undefined;
     const pinnedTier = PINNED_TIER_IDS.get(id);
     const alertTier = ALERT_IDS.get(id);
 

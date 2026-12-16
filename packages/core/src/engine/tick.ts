@@ -5,14 +5,17 @@
  * stage order and returns the next immutable `EngineState` plus the solved `Layout`.
  *
  * SEAM DECISION (documented for the SUMMARY): 04-01's `TickInputs` carries `scored:
- * readonly WidgetScore[]` — the board is scored UPSTREAM (the caller runs `scoreBoard`, which already
- * applies the ENG-07 overrides and the ENG-08 anti-filter-bubble Affinity floor during scoring). So
- * `tick` consumes the pre-scored, pre-override, salience-ordered board; it does NOT re-run scoring.
- * This keeps the reducer a pure projection over `scored` and matches the committed engine/types.ts.
+ * readonly WidgetScore[]` — the board is scored UPSTREAM via `scoreBoard(inputs, profile, now)`, which
+ * applies the ENG-07 user-intent overrides (pin floor / mute ceiling / snooze-to-zero) AFTER scoring
+ * and the ENG-08 anti-filter-bubble Affinity floor DURING scoring — so `inputs.scored` is already
+ * override-applied and salience-ordered when `tick` receives it. So `tick` consumes the pre-scored,
+ * override-applied, salience-ordered board; it does NOT re-run scoring. This keeps the reducer a pure
+ * projection over `scored` and matches the committed engine/types.ts.
  *
  * STAGE ORDER (ENGINE.md Pipeline; the composed damping order is fixed by 04-04's SUMMARY):
- *   [3 Score]   — done upstream; `inputs.scored` is the salience-ordered board (overrides + the
- *                 anti-filter-bubble Affinity floor already applied in `scoreWidget`).
+ *   [3 Score]   — done upstream; `inputs.scored` is the salience-ordered board (the ENG-08 anti-
+ *                 filter-bubble Affinity floor applied DURING scoring in `scoreWidget`, and the
+ *                 ENG-07 user-intent overrides applied AFTER scoring in `scoreBoard`).
  *   [4 Damp]    — per widget, in order: hysteresis (δ=0.06) → dwell (2/10 ticks) → move budget
  *                 (≤3/hr + ≤1 hero/15min, T0 exempt). The immutable EngineState is threaded through
  *                 each step; a damping decision that defers (dwell not met, or budget exhausted)

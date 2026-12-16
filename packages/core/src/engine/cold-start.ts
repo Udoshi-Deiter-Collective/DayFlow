@@ -76,19 +76,22 @@ export const coldStartWeights = (day: number, base: SalienceProfile): SaliencePr
 
 /**
  * Build a cold-start board layout for `day` from the keyless scoring inputs and a base profile.
- * Applies the cold-start weights, scores the board (which total-orders by salience, C2), and solves
- * the layout (which forces exactly one hero, C1). Given ≥ 1 keyless input the result is NEVER an
- * empty board — the ENG-10 / T-04-23 blank-board guarantee.
+ * Applies the cold-start weights, scores the board (which total-orders by salience, C2, and applies
+ * the ENG-07 user-intent overrides against the injected `now`), and solves the layout (which forces
+ * exactly one hero, C1). Given ≥ 1 keyless input the result is NEVER an empty board — the ENG-10 /
+ * T-04-23 blank-board guarantee.
  *
- * Pure: a function only of `(day, scoringInputs, base)`; the Rng/clock are not needed because the
- * scorer and solver are themselves deterministic with id-tiebreak total orders.
+ * Pure: a function only of `(day, scoringInputs, base, now)`; `now` is the injected epoch-ms (never
+ * `Date.now`) that `scoreBoard` threads to the snooze/override check. The Rng is not needed because
+ * the scorer and solver are themselves deterministic with id-tiebreak total orders.
  */
 export const coldStartBoard = (
   day: number,
   scoringInputs: readonly WidgetScoringInput[],
   base: SalienceProfile,
+  now: number,
 ): Layout => {
   const weights = coldStartWeights(day, base);
-  const scored = scoreBoard(scoringInputs, weights);
+  const scored = scoreBoard(scoringInputs, weights, now);
   return solveLayout(scored);
 };

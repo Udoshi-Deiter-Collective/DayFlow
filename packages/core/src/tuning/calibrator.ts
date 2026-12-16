@@ -93,6 +93,15 @@ const applyOffsets = (base: SalienceProfile, offsets: SalienceWeightOffsets): Sa
   wQ: base.wQ + clampOffset(offsets.wQ),
 });
 
+/**
+ * The calibrator replays historical board-days with a FIXED injected epoch so snooze/override timing
+ * is deterministic across the whole corpus — the corpus carries no per-day `now`, so a single
+ * canonical value keeps every day's `scoreBoard(..., now)` reproducible. The live per-day `now`
+ * (days-since-launch from the injected clock) arrives in Phase 6's runner; here the fixed epoch is
+ * the right choice because a candidate weight set is judged on scoring, not on snooze expiry.
+ */
+const REPLAY_NOW = 1_700_000_000_000;
+
 /** The hero (top-salience widget) on one scored board; `scoreBoard` already sorts it first. */
 const heroOf = (scored: readonly WidgetScore[]): WidgetScore | undefined => scored[0];
 
@@ -132,7 +141,7 @@ export const heroPrecisionOnReplay = (
 
   for (let day = 0; day < corpus.boardByDay.length; day++) {
     const board = corpus.boardByDay[day] as readonly WidgetScoringInput[];
-    const scored = scoreBoard(board, profile);
+    const scored = scoreBoard(board, profile, REPLAY_NOW);
 
     // Anomaly recall: every protected widget must stay visible.
     const tierById = new Map<string, SizeTier>();

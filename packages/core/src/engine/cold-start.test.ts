@@ -4,6 +4,9 @@ import type { WidgetScoringInput } from '../salience/types.js';
 import { V1_GLOBAL_WEIGHTS } from '../salience/types.js';
 import { coldStartBoard, coldStartWeights } from './cold-start.js';
 
+/** The canonical injected epoch-ms every engine test uses as `now`. */
+const NOW = 1_700_000_000_000;
+
 /**
  * A keyless scoring input for the day-0 board: Horizon + Actionability carry signal, Deviation and
  * Quietude are whatever the connector emits (they are zeroed by the day-0 weights regardless). These
@@ -75,7 +78,7 @@ describe('coldStartBoard — never a blank board (ENG-10 / T-04-23)', () => {
       keylessWidget('lunar', 0.3, 0.1),
       keylessWidget('holiday', 0.7, 0.9),
     ];
-    const layout = coldStartBoard(0, keyless, V1_GLOBAL_WEIGHTS);
+    const layout = coldStartBoard(0, keyless, V1_GLOBAL_WEIGHTS, NOW);
     expect(layout.order.length).toBeGreaterThanOrEqual(1);
     expect(layout.heroId).not.toBe('');
     for (const bp of layout.byBreakpoint) {
@@ -88,14 +91,14 @@ describe('coldStartBoard — never a blank board (ENG-10 / T-04-23)', () => {
     // zeroed, so the ranking depends ONLY on Horizon + Actionability (equal here) → a stable id tie.
     const calm = keylessWidget('a-calm', 0.6, 0.4, { D: 0, Q: 0 });
     const noisy = keylessWidget('b-noisy', 0.6, 0.4, { D: 1, Q: 1 });
-    const layout = coldStartBoard(0, [calm, noisy], V1_GLOBAL_WEIGHTS);
+    const layout = coldStartBoard(0, [calm, noisy], V1_GLOBAL_WEIGHTS, NOW);
     // D and Q are disabled at day 0, so the noisy widget's D/Q do not lift or sink it — the two tie on
     // H+A and break by id, so 'a-calm' is the hero.
     expect(layout.heroId).toBe('a-calm');
   });
 
   it('day 0 never produces an empty board even for a single keyless widget', () => {
-    const layout = coldStartBoard(0, [keylessWidget('only', 0.5, 0.5)], V1_GLOBAL_WEIGHTS);
+    const layout = coldStartBoard(0, [keylessWidget('only', 0.5, 0.5)], V1_GLOBAL_WEIGHTS, NOW);
     expect(layout.order).toEqual(['only']);
     expect(layout.heroId).toBe('only');
     for (const bp of layout.byBreakpoint) {
@@ -110,8 +113,8 @@ describe('coldStartBoard — never a blank board (ENG-10 / T-04-23)', () => {
       keylessWidget('anchor', 0.6, 0.6, { D: 0, Q: 0 }),
       keylessWidget('deviant', 0.1, 0.1, { D: 1, Q: 0 }),
     ];
-    const day0 = coldStartBoard(0, devOnly, V1_GLOBAL_WEIGHTS);
-    const day14 = coldStartBoard(14, devOnly, V1_GLOBAL_WEIGHTS);
+    const day0 = coldStartBoard(0, devOnly, V1_GLOBAL_WEIGHTS, NOW);
+    const day14 = coldStartBoard(14, devOnly, V1_GLOBAL_WEIGHTS, NOW);
     // At day 0 the deviant widget's D contributes nothing, so 'anchor' leads.
     expect(day0.heroId).toBe('anchor');
     // The full model at day 14 scores D; the board is still populated and one-hero.
@@ -121,8 +124,8 @@ describe('coldStartBoard — never a blank board (ENG-10 / T-04-23)', () => {
 
   it('is deterministic — same (day, inputs) yields a byte-identical layout', () => {
     const board = buildBoard60(BOARD_60_SEED);
-    const a = coldStartBoard(0, board, V1_GLOBAL_WEIGHTS);
-    const b = coldStartBoard(0, board, V1_GLOBAL_WEIGHTS);
+    const a = coldStartBoard(0, board, V1_GLOBAL_WEIGHTS, NOW);
+    const b = coldStartBoard(0, board, V1_GLOBAL_WEIGHTS, NOW);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 });
