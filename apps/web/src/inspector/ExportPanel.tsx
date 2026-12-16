@@ -35,6 +35,9 @@ export function ExportPanel({ host }: ExportPanelProps): JSX.Element {
       setNote(
         `Exported ${data.signals.length} signal${data.signals.length === 1 ? '' : 's'} (formatVersion ${data.formatVersion}).`,
       );
+    } catch (err) {
+      // Invoked as `void onExport()` — a rejection must surface in the hook's error state (WR-07).
+      host.reportError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }

@@ -61,6 +61,22 @@ export const createDbClient = (worker?: Worker): DbClient => {
     else entry.resolve(result);
   };
 
+  /** Reject every in-flight request — a crashed worker must not hang its callers forever (WR-07). */
+  const failAllPending = (message: string): void => {
+    for (const entry of pending.values()) entry.reject(new Error(message));
+    pending.clear();
+  };
+
+  // A top-level worker throw (or a failed module boot) never produces a correlated `{ id, error }`
+  // response; without these handlers every pending promise would stay unresolved and the UI would
+  // silently wedge with `busy` stuck (WR-07).
+  w.onerror = (event: ErrorEvent): void => {
+    failAllPending(event.message !== '' ? event.message : 'the store worker crashed');
+  };
+  w.onmessageerror = (): void => {
+    failAllPending('the store worker sent a message that could not be read');
+  };
+
   const request = <T>(type: string, payload?: unknown): Promise<T> => {
     const id = nextId++;
     return new Promise<T>((resolve, reject) => {

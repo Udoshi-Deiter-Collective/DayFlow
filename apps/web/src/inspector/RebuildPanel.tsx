@@ -33,6 +33,10 @@ export function RebuildPanel({ host }: RebuildPanelProps): JSX.Element {
     setBusy(true);
     try {
       setVerdict(await host.rebuild());
+    } catch (err) {
+      // Invoked as `void onRebuild()` — without this catch a worker error would be an unhandled
+      // rejection and the UI would show nothing (WR-07). Route it into the visible error state.
+      host.reportError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -42,6 +46,8 @@ export function RebuildPanel({ host }: RebuildPanelProps): JSX.Element {
     setBusy(true);
     try {
       setMigration(await host.simulateMigrationFailure());
+    } catch (err) {
+      host.reportError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }

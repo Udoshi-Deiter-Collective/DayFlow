@@ -49,6 +49,8 @@ export interface StoreHostHook {
   readonly loading: boolean;
   readonly error: string | null;
   readonly nowMs: number;
+  /** Route an action failure into the visible `error` state — panels call this from their catch (WR-07). */
+  reportError(message: string): void;
   refresh(): Promise<void>;
   addSource(spec: AddSourceSpec): Promise<AddSourceResult>;
   removeSource(id: string): Promise<void>;
@@ -104,6 +106,11 @@ export const useStoreHost = (): StoreHostHook => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => browserClock.now());
+
+  /** The panels' catch-handler sink: any action failure becomes the visible error (WR-07). */
+  const reportError = useCallback((message: string): void => {
+    setError(message);
+  }, []);
 
   /** Re-read streams + sources from the live store. Any failure becomes a visible error. */
   const refresh = useCallback(async (): Promise<void> => {
@@ -174,12 +181,18 @@ export const useStoreHost = (): StoreHostHook => {
     [refresh],
   );
 
+  // remove/pause/resume are invoked fire-and-forget from the source list (`void host.x(id)`), so
+  // they must never produce an unhandled rejection: failures land in the visible error state (WR-07).
   const removeSource = useCallback(
     async (id: string): Promise<void> => {
       const host = hostRef.current;
       if (host === null) return;
-      await host.registry.removeSource(id);
-      await refresh();
+      try {
+        await host.registry.removeSource(id);
+        await refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     },
     [refresh],
   );
@@ -188,8 +201,12 @@ export const useStoreHost = (): StoreHostHook => {
     async (id: string): Promise<void> => {
       const host = hostRef.current;
       if (host === null) return;
-      await host.registry.pauseSource(id);
-      await refresh();
+      try {
+        await host.registry.pauseSource(id);
+        await refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     },
     [refresh],
   );
@@ -198,8 +215,12 @@ export const useStoreHost = (): StoreHostHook => {
     async (id: string): Promise<void> => {
       const host = hostRef.current;
       if (host === null) return;
-      await host.registry.resumeSource(id);
-      await refresh();
+      try {
+        await host.registry.resumeSource(id);
+        await refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     },
     [refresh],
   );
@@ -261,6 +282,7 @@ export const useStoreHost = (): StoreHostHook => {
       loading,
       error,
       nowMs,
+      reportError,
       refresh,
       addSource,
       removeSource,
@@ -278,6 +300,7 @@ export const useStoreHost = (): StoreHostHook => {
       loading,
       error,
       nowMs,
+      reportError,
       refresh,
       addSource,
       removeSource,

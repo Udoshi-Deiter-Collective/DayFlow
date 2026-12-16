@@ -23,6 +23,9 @@ export function RetentionPanel({ host }: RetentionPanelProps): JSX.Element {
     setBusy(true);
     try {
       setResult(await host.runGc());
+    } catch (err) {
+      // Invoked as `void onRunGc()` — a rejection must surface in the hook's error state (WR-07).
+      host.reportError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }

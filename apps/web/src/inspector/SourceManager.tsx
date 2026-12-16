@@ -59,29 +59,39 @@ export function SourceManager({ sources, host }: SourceManagerProps): JSX.Elemen
       setUrlError(guard.reason);
       return;
     }
-    const result = await host.addSource({
-      connector: connectorDef.id,
-      endpoint: url,
-      cadenceSeconds: connectorDef.cadenceSeconds,
-      conditionalRequests: true,
-      userSupplied: true,
-    });
-    if (!result.ok) {
-      setUrlError(result.reason);
-      return;
+    try {
+      const result = await host.addSource({
+        connector: connectorDef.id,
+        endpoint: url,
+        cadenceSeconds: connectorDef.cadenceSeconds,
+        conditionalRequests: true,
+        userSupplied: true,
+      });
+      if (!result.ok) {
+        setUrlError(result.reason);
+        return;
+      }
+      setUrl('');
+    } catch (err) {
+      // Invoked as `void onAdd()` from the form submit — a worker/registry failure must surface,
+      // never become an unhandled rejection (WR-07).
+      host.reportError(err instanceof Error ? err.message : String(err));
     }
-    setUrl('');
   };
 
   const onFetchNow = async (id: string): Promise<void> => {
-    const outcome = await host.fetchNow(id);
-    const note =
-      outcome.stalledReason !== undefined
-        ? outcome.stalledReason
-        : outcome.inserted > 0
-          ? `fetched ${outcome.inserted} new signal${outcome.inserted === 1 ? '' : 's'}`
-          : 'no new signals';
-    setFetchNote((prev) => ({ ...prev, [id]: note }));
+    try {
+      const outcome = await host.fetchNow(id);
+      const note =
+        outcome.stalledReason !== undefined
+          ? outcome.stalledReason
+          : outcome.inserted > 0
+            ? `fetched ${outcome.inserted} new signal${outcome.inserted === 1 ? '' : 's'}`
+            : 'no new signals';
+      setFetchNote((prev) => ({ ...prev, [id]: note }));
+    } catch (err) {
+      host.reportError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
