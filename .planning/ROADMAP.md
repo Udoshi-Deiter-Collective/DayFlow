@@ -112,12 +112,12 @@ Plans:
 **Plans**: 6 plans in 4 waves
 
 Plans:
-- [ ] 04-01-PLAN.md — Contracts foundation: salience/layout/engine type contracts, seeded 60-widget + churn-storm fixtures, QUAL-03 branch-coverage gate wiring (wave 1, single-writer for vitest config + core barrel + fixtures)
-- [ ] 04-02-PLAN.md — Seven-term scorer (fixed-order f64 sum, 1e-9 decomposition) + pin/mute/snooze overrides + anti-filter-bubble floor (wave 2, ENG-01/07/08)
-- [ ] 04-03-PLAN.md — Tuning contracts, resolver (±0.08 clamp), L1 sliders, immutable ledger, WH-TUNE-v1 PII-strip codec + store migration v3 (wave 2, TUNE-01)
-- [ ] 04-04-PLAN.md — Damping reducer (hysteresis δ=0.06, 2/10-tick dwell, ≤3 moves/hr + ≤1 hero/15min, focus lock) + constraint solver C1–C6 one-hero (wave 3, ENG-03/04/05)
-- [ ] 04-05-PLAN.md — Loop 1 replay-gated calibrator + 21-day Affinity EWMA + chronotype detector + declarative cross-domain recipes (wave 3, TUNE-02)
-- [ ] 04-06-PLAN.md — Pure tick orchestrator + byte-identical replay/golden + day-0 cold start + ENG-09 bench artifact & op-count proxy gate + full five-dir QUAL-03 gate (wave 4, ENG-02/06/09/10, QUAL-03)
+- [x] 04-01-PLAN.md — Contracts foundation: salience/layout/engine type contracts, seeded 60-widget + churn-storm fixtures, QUAL-03 branch-coverage gate wiring (wave 1, single-writer for vitest config + core barrel + fixtures)
+- [x] 04-02-PLAN.md — Seven-term scorer (fixed-order f64 sum, 1e-9 decomposition) + pin/mute/snooze overrides + anti-filter-bubble floor (wave 2, ENG-01/07/08)
+- [x] 04-03-PLAN.md — Tuning contracts, resolver (±0.08 clamp), L1 sliders, immutable ledger, WH-TUNE-v1 PII-strip codec + store migration v3 (wave 2, TUNE-01)
+- [x] 04-04-PLAN.md — Damping reducer (hysteresis δ=0.06, 2/10-tick dwell, ≤3 moves/hr + ≤1 hero/15min, focus lock) + constraint solver C1–C6 one-hero (wave 3, ENG-03/04/05)
+- [x] 04-05-PLAN.md — Loop 1 replay-gated calibrator + 21-day Affinity EWMA + chronotype detector + declarative cross-domain recipes (wave 3, TUNE-02)
+- [x] 04-06-PLAN.md — Pure tick orchestrator + byte-identical replay/golden + day-0 cold start + ENG-09 bench artifact & op-count proxy gate + full five-dir QUAL-03 gate (wave 4, ENG-02/06/09/10, QUAL-03)
 
 **Parallelizable**: Wave 1 is single-plan 04-01, which owns every shared-file write (`packages/core/vitest.config.ts`, the core index barrel's initial contract/fixture lines, `__fixtures__/`), so no later plan touches shared config. Wave 2 runs 04-02 (salience, owns `salience/` impl) and 04-03 (tuning + store v3, owns `tuning/` + all of `packages/store`) concurrently — disjoint files. Wave 3 runs 04-04 (damping + layout) and 04-05 (calibrator + rules) concurrently — 04-05 deliberately does NOT touch the core barrel so Wave 3 is conflict-free; 04-06 publishes the top-level `rules/` export. Wave 4 is single-plan 04-06 (the convergence plan: it composes the tick, asserts the golden fixture, and flips on the coverage gate once all five directories exist).
 
