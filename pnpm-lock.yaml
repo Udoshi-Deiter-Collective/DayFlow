@@ -117,6 +117,15 @@ importers:
 
   packages/core: {}
 
+  packages/forms:
+    dependencies:
+      '@widgethub/core':
+        specifier: workspace:*
+        version: link:../core
+      '@widgethub/tokens':
+        specifier: workspace:*
+        version: link:../tokens
+
   packages/store:
     dependencies:
       '@sqlite.org/sqlite-wasm':
