@@ -32,7 +32,7 @@ gaps:
       - path: "packages/forms/src/forms/arc-meter.ts"
         issue: "lines 61-76: value TextNode at x:CENTER.cx (80) and label TextNode at x:CENTER.cx with no anchor — start-anchored from center, rendering visually off-center and label potentially overrunning 160px viewBox right edge"
     missing:
-      - "In FormRenderer.tsx text case: add fontSize={node.fontSize} (mirrors the anchor treatment — emit when present, React omits when undefined). Update the renderer's comment to note the hero figure exception. Regenerate hero baselines in pinned container."
+      - "SUPERSEDED GUIDANCE (2026-12-16, 03-09 halt): fontSize={node.fontSize} WAS added by 0f60210 but is INERT — React renders it as an SVG presentation attribute, which loses the CSS cascade to gallery.css:179 `.wh-form-text--value { font-size: 18px }` (presentation attributes rank below any author stylesheet rule). Empirical proof: in-container regen at HEAD moved 0 of 30 hero PNGs (sha256-identical). Correct fix: emit the override as an inline style (`style={{ fontSize: node.fontSize }}`) which beats class rules, or scope the CSS to not apply when the node carries an explicit size. MUST add a rendered-size regression test (computed-style or Playwright pixel measurement) — FormRenderer.test.ts string-matches `font-size=\"64\"` in markup and cannot observe the cascade, which is how this inert fix passed. Then regenerate hero baselines in pinned container."
       - "In arc-meter.ts: add anchor:'middle' to both value and label TextNodes (x:CENTER.cx intent is center-aligned text). Add arc-meter.test.ts assertions for anchor === 'middle' on both nodes. Regenerate arc-meter baselines in pinned container."
   - truth: "Every form exposes a keyboard-reachable table-view twin, and axe reports zero serious/critical issues (SC-5 / FORM-06)"
     status: failed
@@ -229,6 +229,26 @@ Plan 07's architectural fix (replacing twin-fallback.ts with TWIN_PROJECTORS) wa
 
 ---
 
+## Execution Addendum — 2026-12-16, Plan 03-09 STOP-condition halt
+
+Plan 03-09 (container-side baseline regen + gate re-run) halted at its Step-5 delta reconciliation on the plan's own STOP condition. **The committed hero fontSize fix (`0f60210`) is empirically inert.**
+
+**Evidence:** The in-container regen (`playwright:v1.66.0-noble`, `--update-snapshots`, at HEAD) changed only the 30 arc-meter PNGs. All 30 hero PNGs re-captured sha256-identical to the pre-regen audit — the hero figure still paints at 18px.
+
+**Root cause:** `FormRenderer.tsx:131` emits `fontSize={node.fontSize}`, which React renders as the SVG *presentation attribute* `font-size="64"`. Per the CSS cascade, presentation attributes rank below every author stylesheet rule, so `gallery.css:179` `.wh-form-text--value { font-size: 18px }` always wins. `FormRenderer.test.ts` passes because it string-matches `font-size="64"` in serialized markup — a check that cannot observe paint-time cascade (false green).
+
+**Gap status updates:**
+- Gap 1 hero half: STILL OPEN — the `missing` guidance in frontmatter has been superseded in place (inline `style={{ fontSize }}` or scoped CSS, plus a rendered-size regression test).
+- Gap 1 arc-meter half: fix (`5c6d0e9`, `anchor: 'middle'` → `text-anchor`) is CONFIRMED GOOD — its 30 baselines legitimately changed in the regen. The regenerated PNGs were deliberately reverted (not committed) because blessing arc-meter alone would leave the hero half falsely green at the next regen. Re-capture both together once the hero paints correctly.
+- Gap 2 (SC-5/FORM-06 twin Action column): fix `fb44d21` is present on disk; unproven in-container because the halt occurred before the verify pass. No evidence against it.
+
+**State after halt:** No commits from 03-09; no SUMMARY.md; working tree clean on all plan-owned paths; no product source modified (scope guard honored). Audit hashes: `/tmp/pre-regen.sha256`, `/tmp/post-regen.sha256`.
+
+**Required next action:** A round-3 gap plan must (a) make the hero figure's explicit size actually win the cascade (recommended: inline style in the renderer text case), (b) add a rendered-size regression test that can catch cascade defeats (computed-style assertion or Playwright measurement), then (c) re-run the 03-09 procedure (container regen of hero + arc-meter, full 343 gate suite, human-verify + A11Y-01 screen-reader pass).
+
+---
+
 _Verified: 2026-12-16T13:00:00Z_
 _Verifier: Claude (gsd-verifier)_
 _Re-verification: Yes — after Plans 06, 07, 08 gap closure and Emberline expansion_
+_Addendum: 2026-12-16 — 03-09 execution halt; hero fix inert (CSS cascade), arc-meter fix confirmed, superseded guidance updated in gap 1_

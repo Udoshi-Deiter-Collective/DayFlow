@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 03-08-PLAN.md
-last_updated: "2026-12-16T12:23:28.726Z"
-last_activity: 2026-12-16
+stopped_at: 03-09 Task 1 HALTED at STOP condition -- hero fontSize fix (0f60210) proven inert; needs round-3 gap plan
+last_updated: "2026-12-16T13:07:52.610Z"
+last_activity: 2026-12-16 -- Phase 03 execution started
 progress:
   total_phases: 8
-  completed_phases: 3
-  total_plans: 19
+  completed_phases: 2
+  total_plans: 20
   completed_plans: 19
-  percent: 100
+  percent: 95
 ---
 
 # Project State
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 ## Current Position
 
-Phase: 03 (the-nine-forms) — COMPLETE
-Plan: 8 of 8 complete
-Status: Phase complete — ready for re-verification
-Last activity: 2026-12-16
+Phase: 03 (the-nine-forms) — EXECUTING (03-09 halted)
+Plan: 9 of 9 (03-09 incomplete — halted at STOP condition, no commits)
+Status: Needs round-3 gap plan — hero fontSize fix inert (CSS cascade); see 03-VERIFICATION.md Execution Addendum
+Last activity: 2026-12-16 -- 03-09 container regen proved hero fix 0f60210 inert; arc-meter fix 5c6d0e9 confirmed good
 
 Progress: [██████████] 100%
 
@@ -76,6 +76,7 @@ Recent decisions affecting current work:
 - [Phase 03]: [03-07] DisplayState.confidence is a REQUIRED field (WR-02): the real injected 0..1 confidence is always carried so the a11y twin never fabricates 99%
 - [Phase 03]: [03-08] Regenerated 60 of 229 gallery baselines in the CI-pinned playwright:v1.66.0-noble container so they encode the Plan-06/07 corrected renders (bullet/status-list/flow x 5 tiers x 4 themes); the FORM-01 visual gate now protects honest renders, not the '420'->'42' corruption
 - [Phase 03]: [03-08] FORM-06 re-verified: test:a11y green on the new TWIN_PROJECTORS lossless-twin path (zero serious/critical axe); no a11y assertion edit needed since the spec checks keyboard/ARIA structure, not twin prose; human-verify checkpoint approved by user
+- [Phase 03]: [03-09 HALT 2026-12-16] Container regen at HEAD proved hero fontSize fix 0f60210 INERT: React renders fontSize={} as an SVG presentation attribute, which loses the CSS cascade to gallery.css:179 `.wh-form-text--value { font-size: 18px }` — 0/30 hero PNGs changed (sha256-proven). FormRenderer.test.ts string-matches markup and cannot catch cascade defeats (false green). Arc-meter fix 5c6d0e9 CONFIRMED good (30/30 changed; PNGs reverted pending joint re-capture with hero). Round-3 fix: inline style={{fontSize}} (or scoped CSS) + a rendered-size regression test, then re-run the 03-09 procedure. Full addendum in 03-VERIFICATION.md.
 
 ### Pending Todos
 
