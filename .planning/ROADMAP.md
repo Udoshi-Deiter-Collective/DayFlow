@@ -75,12 +75,12 @@ Plans:
 **Depends on**: Phase 1 (tokens + palette validator; independent of Phase 2)
 **Requirements**: FORM-01, FORM-02, FORM-03, FORM-04, FORM-05, FORM-06, FORM-07, A11Y-01
 **Success Criteria** (what must be TRUE):
-  1. All nine forms render per their mark specs at every size tier in all four themes, and the visual-regression matrix (tiers × themes × CVD simulations × reduced-motion) is green
+  1. All nine forms render per their mark specs at every size tier in all six themes, and the visual-regression matrix (tiers × themes × CVD simulations × reduced-motion) is green
   2. A pie, donut, or dual-axis form cannot be expressed — it is absent from the form union and fails typecheck; a quantitative widget that declares no comparator fails the linter
   3. Shrinking any form below its legibility floor steps it down its declared degradation ladder, terminating at the 2×1 stat tile, instead of rendering illegibly
   4. Data older than 2× its expected cadence renders with an age chip and reduced opacity, and forecast marks are visually distinct from measurements at a glance
   5. Every form exposes a keyboard-reachable table-view twin, the user can switch between two light and two dark themes, and axe reports zero serious/critical issues across the form gallery
-**Plans**: 9 plans in 4 waves (5 original + 4 gap-closure; 03-09 closes the container-side half of the 3 round-2 SC-1/SC-5 gaps)
+**Plans**: 11 plans in 6 waves (5 original + 6 gap-closure; round-3 03-10/03-11 fix the inert hero cascade + re-capture baselines, superseding the halted 03-09)
 
 Plans:
 - [x] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
@@ -91,9 +91,11 @@ Plans:
 - [x] 03-06-PLAN.md — GAP: text-anchor cluster (CR-01) + compact float corruption (WR-01) + arc-meter track/fill collision (WR-04) in packages/forms (wave 1, FORM-01)
 - [x] 03-07-PLAN.md — GAP: wire gallery/LivePreview to the lossless tableTwin via TWIN_PROJECTORS + delete lossy twin-fallback.ts (WR-03) + thread real forecast confidence (WR-02) (wave 1, FORM-06)
 - [x] 03-08-PLAN.md — GAP: regenerate the 229 visual baselines in the pinned container after 06+07, re-verify all SC-1 gates + human-verify corrected renders (wave 2, FORM-01/FORM-06, has checkpoint)
-- [ ] 03-09-PLAN.md — GAP (round 2): regenerate stale hero+arc-meter baselines in the pinned container, re-run full 343-baseline suite at HEAD (post-Emberline), reconcile matrix policy + ROADMAP SC-1 wording, human-verify + A11Y-01 screen-reader pass (wave 1, FORM-01/FORM-06, has checkpoint)
+- [~] 03-09-PLAN.md — GAP (round 2, HALTED/SUPERSEDED): attempted to regenerate hero+arc-meter baselines, but halted on its own STOP condition — the committed hero fontSize fix `0f60210` proved inert (React emits fontSize as an SVG presentation attribute that loses the CSS cascade). No commits, no SUMMARY. Superseded by 03-10/03-11.
+- [ ] 03-10-PLAN.md — GAP (round 3): make the hero figure WIN the cascade (scoped `:not([font-size])` CSS + `data-form-svg` hook) so it paints at 48/64px, add a rendered-size regression test that measures painted font-size (catches the 0f60210 inert-fix class), add the status-list flip-to-twin DOM assertion (D-08 Action column), commit in isolation + discard the untrustworthy host-generated PNGs (wave 1, FORM-01/A11Y-01)
+- [ ] 03-11-PLAN.md — GAP (round 3): regenerate the stale hero+arc-meter baselines in the pinned container on 03-10's clean source state, re-run the full 343-baseline suite + a11y at HEAD, reconcile matrix policy + ROADMAP SC-1 wording, human-verify + A11Y-01 screen-reader pass (wave 2, depends on 03-10, FORM-01/FORM-06/A11Y-01, has checkpoint)
 
-**Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present).
+**Parallelizable**: Wave 1 runs 03-01 (forms foundation + shared-config single-writer: root tsconfig refs, biome.json plugin) and 03-05 (alpha restyle — disjoint files: apps/web/public/alpha/**, scripts/scan-raw-colors.mjs) concurrently. Wave 2 runs 03-02 (form builders + twins) and 03-03 (gallery + renderer + theme switcher) concurrently — both consume the Plan-01 contracts, no shared-file overlap (02 owns packages/forms/src/forms+twin; 03 owns apps/web/src/gallery+theme and App.tsx). Wave 3 is single-plan 03-04 (the matrix + axe gates need both the builders and the gallery present). The round-3 gap pair is sequential: 03-10 (wave 1) commits the source fix + the rendered-size test on a clean, isolated scope; 03-11 (wave 2) depends on 03-10 because it re-captures baselines against the source state 03-10 committed and because it runs the render-size test 03-10 authored.
 
 **Scope update (ADR-0013).** Root `DESIGN.md` governs the product and the standalone demo. Shared tokens are generated at build time. The palette gate now includes alpha.
 **UI hint**: yes
@@ -231,7 +233,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
-| 3. The Nine Forms | 8/9 | Round-2 gap closure (03-09) | - |
+| 3. The Nine Forms | 8/11 | Round-3 gap closure (03-10, 03-11; 03-09 superseded) | - |
 | 4. Salience Engine | 6/8 | Round-1 gap closure (04-07, 04-08) | - |
 | 5. Board UI & Control Surface | 0/6 | Not started | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
