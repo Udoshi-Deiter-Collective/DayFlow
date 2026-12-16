@@ -37,7 +37,7 @@ const lateSignal = () =>
   });
 
 describe('late arrival (SIG-03)', () => {
-  it('a 48h-late signal lands on its observedAt segment — identical baseline to on-time arrival', () => {
+  it('a 48h-late signal lands on its observedAt segment — identical baseline to on-time arrival', async () => {
     // The two scenarios must hold the SAME logical facts (same signal ids) and differ ONLY in the
     // late fact's ingestedAt, so the digest comparison isolates observed_at windowing. The derived
     // tables carry signal_id, so reusing the exact same objects (not re-minted ULIDs) is required.
@@ -47,11 +47,11 @@ describe('late arrival (SIG-03)', () => {
     // enter the derived tables, so this must produce an identical rebuild.
     const onTimeTwin = { ...late, ingestedAt: isoAt(LATE_OBSERVED) };
 
-    const dbLate = openStore();
+    const dbLate = await openStore();
     insertSignals(dbLate, base);
     insertSignals(dbLate, [late]);
 
-    const dbOnTime = openStore();
+    const dbOnTime = await openStore();
     insertSignals(dbOnTime, base);
     insertSignals(dbOnTime, [onTimeTwin]);
 
@@ -65,8 +65,8 @@ describe('late arrival (SIG-03)', () => {
     dbOnTime.close();
   });
 
-  it('the late signal surfaces as newly arrived via signalsSinceIngested (ingested_at)', () => {
-    const db = openStore();
+  it('the late signal surfaces as newly arrived via signalsSinceIngested (ingested_at)', async () => {
+    const db = await openStore();
     insertSignals(db, baseStreamSignals(6));
     insertSignals(db, [lateSignal()]);
 
@@ -80,9 +80,9 @@ describe('late arrival (SIG-03)', () => {
     db.close();
   });
 
-  it('a forecast row (confidence < 1, future observedAt) lands in its own future segment, not the past', () => {
+  it('a forecast row (confidence < 1, future observedAt) lands in its own future segment, not the past', async () => {
     // A real measurement now and a forecast for 3 days ahead on the same stream.
-    const db = openStore();
+    const db = await openStore();
     const measurement = makeSignal({
       streamKey: 'weather.temperature',
       value: { kind: 'scalar', n: 20 },

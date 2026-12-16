@@ -50,8 +50,14 @@ export interface Db {
   pragma(name: string, value?: number): number;
   /** A complete DB image (via `VACUUM INTO`) as bytes — the pre-migration backup. */
   exportFile(): Uint8Array;
-  /** Replace the live DB with `bytes` (a prior `exportFile()` image) — the rollback. */
-  importDb(bytes: Uint8Array): void;
+  /**
+   * Replace the live DB with `bytes` (a prior `exportFile()` image) — the rollback. Async because
+   * the browser opfs-sahpool `importDb` is a Promise (WR-05): the implementation must CLOSE the
+   * open handle, await the byte replacement, and reopen before resolving, so no statement ever
+   * runs against a stale page cache / half-imported image. The Node port is synchronous inside but
+   * exposes the same async contract so `migrate()` is identical across both.
+   */
+  importDb(bytes: Uint8Array): Promise<void>;
   /** Release the underlying handle. */
   close(): void;
 }
@@ -107,7 +113,8 @@ export const openNodeDb = (path: string = ':memory:'): Db => {
       unlinkSync(tmp);
       return bytes;
     },
-    importDb(bytes: Uint8Array): void {
+    // Synchronous inside, but async in the signature — the port contract is async (WR-05).
+    async importDb(bytes: Uint8Array): Promise<void> {
       handle.close();
       writeFileSync(importTargetPath, bytes);
       handle = new DatabaseSync(importTargetPath);

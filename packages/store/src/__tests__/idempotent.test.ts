@@ -3,12 +3,12 @@ import { insertSignals } from '../repo/insert.js';
 import { rowToSignal, signalToRow } from '../serialize.js';
 import { makeSignal, openStore } from './helpers.js';
 
-const rowCount = (db: ReturnType<typeof openStore>): number =>
+const rowCount = (db: Awaited<ReturnType<typeof openStore>>): number =>
   Number(db.prepare('SELECT COUNT(*) AS c FROM signal').get()?.['c']);
 
 describe('idempotent upsert (SIG-02)', () => {
-  it('adds zero rows when re-inserting the same (source_id, stream_key, upstream_id)', () => {
-    const db = openStore();
+  it('adds zero rows when re-inserting the same (source_id, stream_key, upstream_id)', async () => {
+    const db = await openStore();
     const s = makeSignal({ upstreamId: 'u-1' });
 
     expect(insertSignals(db, [s])).toBe(1);
@@ -21,8 +21,8 @@ describe('idempotent upsert (SIG-02)', () => {
     db.close();
   });
 
-  it('inserts every signal whose upstream_id is null (excluded from the partial index)', () => {
-    const db = openStore();
+  it('inserts every signal whose upstream_id is null (excluded from the partial index)', async () => {
+    const db = await openStore();
     // No upstreamId -> provenance.upstreamId absent -> upstream_id column NULL.
     const a = makeSignal();
     const b = makeSignal();
@@ -31,8 +31,8 @@ describe('idempotent upsert (SIG-02)', () => {
     db.close();
   });
 
-  it('treats a different upstream_id as a distinct row', () => {
-    const db = openStore();
+  it('treats a different upstream_id as a distinct row', async () => {
+    const db = await openStore();
     expect(
       insertSignals(db, [makeSignal({ upstreamId: 'u-1' }), makeSignal({ upstreamId: 'u-2' })]),
     ).toBe(2);
@@ -40,8 +40,8 @@ describe('idempotent upsert (SIG-02)', () => {
     db.close();
   });
 
-  it('round-trips every SignalValue kind through signalToRow/rowToSignal', () => {
-    const db = openStore();
+  it('round-trips every SignalValue kind through signalToRow/rowToSignal', async () => {
+    const db = await openStore();
     const cases = [
       makeSignal({ value: { kind: 'scalar', n: 21.5 }, upstreamId: 'k-scalar' }),
       makeSignal({ value: { kind: 'duration', ms: 43200000 }, upstreamId: 'k-dur' }),

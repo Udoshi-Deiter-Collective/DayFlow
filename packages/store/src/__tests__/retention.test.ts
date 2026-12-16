@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2027, 0, 20, 12, 0, 0);
 
-const rowCount = (db: ReturnType<typeof openStore>, where = ''): number =>
+const rowCount = (db: Awaited<ReturnType<typeof openStore>>, where = ''): number =>
   Number(db.prepare(`SELECT COUNT(*) AS c FROM signal ${where}`).get()?.['c']);
 
 describe('classFor + RETENTION_DAYS', () => {
@@ -32,8 +32,8 @@ describe('classFor + RETENTION_DAYS', () => {
 });
 
 describe('retention GC (SIG-05)', () => {
-  it('GCs text older than 7 days, keeps low-cadence at the 400-day boundary', () => {
-    const db = openStore();
+  it('GCs text older than 7 days, keeps low-cadence at the 400-day boundary', async () => {
+    const db = await openStore();
     // Text at now-8d: expired (7d window). Text at now-6d: alive.
     insertSignals(db, [
       makeSignal({
@@ -74,8 +74,8 @@ describe('retention GC (SIG-05)', () => {
     db.close();
   });
 
-  it('is incremental — batchSize bounds deletions per call and remaining counts down', () => {
-    const db = openStore();
+  it('is incremental — batchSize bounds deletions per call and remaining counts down', async () => {
+    const db = await openStore();
     // Five expired text rows.
     insertSignals(
       db,
@@ -102,8 +102,8 @@ describe('retention GC (SIG-05)', () => {
 });
 
 describe('high-cadence rollup (SIG-05)', () => {
-  it('collapses raw high-cadence rows older than 35 days to hourly aggregates, preserving the baseline', () => {
-    const db = openStore();
+  it('collapses raw high-cadence rows older than 35 days to hourly aggregates, preserving the baseline', async () => {
+    const db = await openStore();
     const cutoffBase = NOW - 40 * DAY; // older than the 35-day window -> eligible
     // Two hour buckets, each with several samples within the same hour.
     const signals = [
@@ -158,8 +158,8 @@ describe('high-cadence rollup (SIG-05)', () => {
     db.close();
   });
 
-  it('never rolls up the hour bucket straddling the cutoff — rows inside the raw window survive (WR-04)', () => {
-    const db = openStore();
+  it('never rolls up the hour bucket straddling the cutoff — rows inside the raw window survive (WR-04)', async () => {
+    const db = await openStore();
     // A now with minutes so the 35-day cutoff falls MID-hour: cutoff = nowMid - 35d at HH:30.
     const nowMid = NOW + 30 * 60_000;
     const cutoff = nowMid - 35 * DAY;
@@ -188,8 +188,8 @@ describe('high-cadence rollup (SIG-05)', () => {
     db.close();
   });
 
-  it('leaves recent high-cadence rows (younger than 35 days) untouched', () => {
-    const db = openStore();
+  it('leaves recent high-cadence rows (younger than 35 days) untouched', async () => {
+    const db = await openStore();
     insertSignals(db, [
       makeSignal({
         streamKey: 'weather.temperature',
@@ -210,10 +210,10 @@ describe('high-cadence rollup (SIG-05)', () => {
     db.close();
   });
 
-  it('never calls VACUUM inline (host schedules it off-thread)', () => {
+  it('never calls VACUUM inline (host schedules it off-thread)', async () => {
     // Guard: the retention module must not execute VACUUM as part of GC/rollup. This is asserted at
     // the source level by the acceptance grep; here we simply confirm GC runs without a VACUUM.
-    const db = openStore();
+    const db = await openStore();
     insertSignals(db, [
       makeSignal({
         streamKey: 'feed.items',

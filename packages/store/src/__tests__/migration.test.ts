@@ -56,11 +56,11 @@ const indexNames = (db: Db): string[] =>
     .map((r) => String(r['name']));
 
 describe('migration round-trip', () => {
-  it('migrates a fresh DB from user_version 0 to v1 with all tables and indexes present', () => {
+  it('migrates a fresh DB from user_version 0 to v1 with all tables and indexes present', async () => {
     const db = openNodeDb();
     expect(db.pragma('user_version')).toBe(0);
 
-    const applied = migrate(db, MIGRATIONS);
+    const applied = await migrate(db, MIGRATIONS);
     expect(applied).toBe(1);
     expect(db.pragma('user_version')).toBe(1);
 
@@ -78,22 +78,22 @@ describe('migration round-trip', () => {
     db.close();
   });
 
-  it('is a no-op when already at the target version', () => {
+  it('is a no-op when already at the target version', async () => {
     const db = openNodeDb();
-    migrate(db, MIGRATIONS);
-    expect(migrate(db, MIGRATIONS)).toBe(1);
+    await migrate(db, MIGRATIONS);
+    await expect(migrate(db, MIGRATIONS)).resolves.toBe(1);
     expect(db.pragma('user_version')).toBe(1);
     db.close();
   });
 });
 
 describe('migration rollback (SIG-04)', () => {
-  it('rolls a forced-failure migration back to the pre-migration image byte-for-byte', () => {
+  it('rolls a forced-failure migration back to the pre-migration image byte-for-byte', async () => {
     // Open in a file so importDb can reload the backup image.
     const path = tempPath();
     const db = openNodeDb(path);
     // Apply v1 first so there is real pre-migration state (the source table + a row).
-    migrate(db, MIGRATIONS);
+    await migrate(db, MIGRATIONS);
     db.prepare(`INSERT INTO source (id, connector, created_at) VALUES ('s1', 'test', 0)`).run();
     const preImage = db.exportFile();
     const preVersion = db.pragma('user_version');
@@ -110,7 +110,7 @@ describe('migration rollback (SIG-04)', () => {
       },
     ];
 
-    expect(() => migrate(db, [...MIGRATIONS, ...failing])).toThrowError(MigrationError);
+    await expect(migrate(db, [...MIGRATIONS, ...failing])).rejects.toThrowError(MigrationError);
 
     // Post-rollback: user_version unchanged, the partial table is gone, the pre-migration row is
     // intact, and the image matches the backup bytes exactly (proven against the real image).
@@ -124,10 +124,10 @@ describe('migration rollback (SIG-04)', () => {
     db.close();
   });
 
-  it('MigrationError names the version rolled back to and the failed version', () => {
+  it('MigrationError names the version rolled back to and the failed version', async () => {
     const path = tempPath();
     const db = openNodeDb(path);
-    migrate(db, MIGRATIONS);
+    await migrate(db, MIGRATIONS);
     const failing: Migration[] = [
       {
         version: 2,
@@ -137,7 +137,7 @@ describe('migration rollback (SIG-04)', () => {
       },
     ];
     try {
-      migrate(db, [...MIGRATIONS, ...failing]);
+      await migrate(db, [...MIGRATIONS, ...failing]);
       expect.unreachable('migrate should have thrown');
     } catch (err) {
       expect(err).toBeInstanceOf(MigrationError);

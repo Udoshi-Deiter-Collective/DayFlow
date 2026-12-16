@@ -25,14 +25,14 @@ export const FIXTURE_SOURCE_ID = 'src-fixture';
 export const isoAt = (epochMs: number): string => new Date(epochMs).toISOString();
 
 /**
- * Open a fresh in-file DB migrated to v1 with foreign keys on and the fixture source inserted.
- * In-file (not `:memory:`) so migration-rollback tests can reload the backup image. `path` defaults
- * to a unique temp file via `openNodeDb(':memory:')` semantics when callers do not need rollback.
+ * Open a fresh in-file DB migrated to the latest version with foreign keys on and the fixture
+ * source inserted. In-file (not `:memory:`) so migration-rollback tests can reload the backup
+ * image. Async because `migrate` awaits the async `importDb` port on rollback (WR-05).
  */
-export const openStore = (path?: string): Db => {
+export const openStore = async (path?: string): Promise<Db> => {
   const db = path ? openNodeDb(path) : openNodeDb();
   db.exec('PRAGMA foreign_keys = ON');
-  migrate(db, MIGRATIONS);
+  await migrate(db, MIGRATIONS);
   db.prepare(
     `INSERT INTO source (id, connector, config_json, status, created_at)
        VALUES (?, ?, '{}', 'active', ?)`,

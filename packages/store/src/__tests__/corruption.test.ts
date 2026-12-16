@@ -7,7 +7,7 @@ import { isoAt, makeSignal, openStore } from './helpers.js';
 const DAY = 86_400_000;
 const BASE = Date.UTC(2026, 11, 15, 10, 0, 0);
 
-const seed = (db: ReturnType<typeof openStore>): void => {
+const seed = (db: Awaited<ReturnType<typeof openStore>>): void => {
   insertSignals(
     db,
     Array.from({ length: 8 }, (_, i) =>
@@ -22,8 +22,8 @@ const seed = (db: ReturnType<typeof openStore>): void => {
 };
 
 describe('corruption recovery (SIG-05 / §14.1 — recover by drop+rebuild, never patch)', () => {
-  it('restores metric_sample to the correct digest after garbage is injected', () => {
-    const db = openStore();
+  it('restores metric_sample to the correct digest after garbage is injected', async () => {
+    const db = await openStore();
     seed(db);
     const good = rebuildDerived(db, fixedClock(BASE));
 
@@ -43,8 +43,8 @@ describe('corruption recovery (SIG-05 / §14.1 — recover by drop+rebuild, neve
     db.close();
   });
 
-  it('recovers when a derived table is dropped entirely', () => {
-    const db = openStore();
+  it('recovers when a derived table is dropped entirely', async () => {
+    const db = await openStore();
     seed(db);
     const good = rebuildDerived(db, fixedClock(BASE));
 

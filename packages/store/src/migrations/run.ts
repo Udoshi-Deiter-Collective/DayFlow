@@ -6,8 +6,12 @@
  * because both implement `exportFile()`/`importDb()` as a genuine bytes round-trip: `migrate()` takes
  * a full-image backup BEFORE touching the schema, runs each pending migration in its own
  * `BEGIN`/`COMMIT`, and on ANY throw rolls the open transaction back AND reloads the exact
- * pre-migration bytes via `importDb(backup)`. The DB is therefore left at the pre-migration
+ * pre-migration bytes via `await importDb(backup)`. The DB is therefore left at the pre-migration
  * `user_version` with no partial schema — proven against the real image, not a soft snapshot.
+ *
+ * `migrate` is async because `importDb` is async on the port (WR-05): the browser opfs-sahpool
+ * implementation must close the open handle, await the byte replacement, and reopen before any
+ * further statement runs, so the rollback is AWAITED before `MigrationError` is thrown.
  */
 
 import type { Db } from '../db.js';
@@ -30,7 +34,7 @@ export class MigrationError extends Error {
  * Returns the version the DB is at afterward (unchanged when nothing was pending). On failure the
  * store is restored from the pre-migration backup and a `MigrationError` is thrown.
  */
-export const migrate = (db: Db, migrations: readonly Migration[]): number => {
+export const migrate = async (db: Db, migrations: readonly Migration[]): Promise<number> => {
   const current = db.pragma('user_version');
   const pending = [...migrations]
     .filter((m) => m.version > current)
@@ -58,7 +62,7 @@ export const migrate = (db: Db, migrations: readonly Migration[]): number => {
       } catch {
         // ROLLBACK can itself fail if the transaction already aborted; importDb is the real undo.
       }
-      db.importDb(backup);
+      await db.importDb(backup);
       throw new MigrationError(current, migration.version, { cause: err });
     }
   }

@@ -9,7 +9,7 @@ const DAY = 24 * HOUR;
 const BASE = Date.UTC(2026, 11, 15, 10, 0, 0);
 
 // Populate weather.temp (scalar, hour segment) across several days so a baseline forms.
-const seedTempStream = (db: ReturnType<typeof openStore>): void => {
+const seedTempStream = (db: Awaited<ReturnType<typeof openStore>>): void => {
   const signals = Array.from({ length: 10 }, (_, i) =>
     makeSignal({
       streamKey: 'weather.temperature',
@@ -22,8 +22,8 @@ const seedTempStream = (db: ReturnType<typeof openStore>): void => {
 };
 
 describe('rebuild equivalence (SIG-01)', () => {
-  it('produces an equal digest on two consecutive rebuilds of the same signal set', () => {
-    const db = openStore();
+  it('produces an equal digest on two consecutive rebuilds of the same signal set', async () => {
+    const db = await openStore();
     seedTempStream(db);
     const clock = fixedClock(BASE);
 
@@ -33,8 +33,8 @@ describe('rebuild equivalence (SIG-01)', () => {
     db.close();
   });
 
-  it('produces an equal digest even when computed_at (wall clock) differs between rebuilds', () => {
-    const db = openStore();
+  it('produces an equal digest even when computed_at (wall clock) differs between rebuilds', async () => {
+    const db = await openStore();
     seedTempStream(db);
 
     const first = rebuildDerived(db, fixedClock(BASE));
@@ -44,8 +44,8 @@ describe('rebuild equivalence (SIG-01)', () => {
     db.close();
   });
 
-  it('rebuildDigest of the rebuilt tables matches the value rebuildDerived returned (D-04)', () => {
-    const db = openStore();
+  it('rebuildDigest of the rebuilt tables matches the value rebuildDerived returned (D-04)', async () => {
+    const db = await openStore();
     seedTempStream(db);
     const returned = rebuildDerived(db, fixedClock(BASE));
     const read = rebuildDigest(db);
@@ -53,8 +53,8 @@ describe('rebuild equivalence (SIG-01)', () => {
     db.close();
   });
 
-  it('recovers derived tables to the same digest after dropping them (drop+rebuild)', () => {
-    const db = openStore();
+  it('recovers derived tables to the same digest after dropping them (drop+rebuild)', async () => {
+    const db = await openStore();
     seedTempStream(db);
     const digest = rebuildDerived(db, fixedClock(BASE));
 
@@ -67,9 +67,9 @@ describe('rebuild equivalence (SIG-01)', () => {
     db.close();
   });
 
-  it('is independent of signal insertion order', () => {
-    const dbA = openStore();
-    const dbB = openStore();
+  it('is independent of signal insertion order', async () => {
+    const dbA = await openStore();
+    const dbB = await openStore();
     const signals = Array.from({ length: 8 }, (_, i) =>
       makeSignal({
         streamKey: 'weather.temperature',

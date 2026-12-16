@@ -46,8 +46,15 @@ import {
 const DB_FILENAME = '/widgethub.db';
 const VFS_NAME = 'widgethub-opfs';
 
-/** Wrap an OpfsSAHPoolDatabase + its pool util as the store's synchronous `Db` port. */
-const wrapAsDb = (sqliteDb: OpfsSAHPoolDatabase, pool: SAHPoolUtil): Db => {
+/**
+ * Open `/widgethub.db` on the pool and wrap it as the store's `Db` port. The worker owns a MUTABLE
+ * handle (mirroring `openNodeDb`) because `importDb` must recycle it (WR-05): the open
+ * `OpfsSAHPoolDatabase`'s page cache and schema cookie belong to the pre-import image, so the
+ * implementation CLOSES the handle, AWAITS the pool's byte replacement, and reopens before
+ * resolving — no statement ever runs against a stale cache or a half-imported image.
+ */
+const wrapAsDb = (pool: SAHPoolUtil): Db => {
+  let sqliteDb: OpfsSAHPoolDatabase = new pool.OpfsSAHPoolDb(DB_FILENAME);
   const toStmt = (sql: string): Stmt => {
     // The store's Stmt port is positional-bind run/get/all returning {changes}/Row. sqlite-wasm's
     // oo1 Database exposes exec + selectObject(s) + changes(), which we compose into that port.
@@ -89,9 +96,12 @@ const wrapAsDb = (sqliteDb: OpfsSAHPoolDatabase, pool: SAHPoolUtil): Db => {
     exportFile(): Uint8Array {
       return pool.exportFile(DB_FILENAME);
     },
-    importDb(bytes: Uint8Array): void {
-      // Reinstall the bytes under the live filename; the next prepared statements see the restored DB.
-      void pool.importDb(DB_FILENAME, bytes);
+    async importDb(bytes: Uint8Array): Promise<void> {
+      // Close the live handle FIRST (its page cache belongs to the old image), await the byte
+      // replacement, then reopen — only then is the restored DB visible to the next statement.
+      sqliteDb.close();
+      await pool.importDb(DB_FILENAME, bytes);
+      sqliteDb = new pool.OpfsSAHPoolDb(DB_FILENAME);
     },
     close(): void {
       sqliteDb.close();
@@ -107,9 +117,8 @@ let dbPromise: Promise<{ db: Db; defs?: readonly MetricDef[] }> | null = null;
 const boot = async (): Promise<{ db: Db }> => {
   const sqlite3 = await sqlite3InitModule();
   const pool = await sqlite3.installOpfsSAHPoolVfs({ name: VFS_NAME });
-  const sqliteDb = new pool.OpfsSAHPoolDb(DB_FILENAME);
-  const db = wrapAsDb(sqliteDb, pool);
-  migrate(db, MIGRATIONS);
+  const db = wrapAsDb(pool);
+  await migrate(db, MIGRATIONS);
   return { db };
 };
 
@@ -177,7 +186,7 @@ const handle = async (req: WorkerRequest): Promise<unknown> => {
     }
     case 'import-backup': {
       const { bytes } = req.payload as { bytes: Uint8Array };
-      db.importDb(bytes);
+      await db.importDb(bytes);
       return { ok: true };
     }
     case 'simulate-migration-failure': {
@@ -195,7 +204,7 @@ const handle = async (req: WorkerRequest): Promise<unknown> => {
       };
       let rolledBack = false;
       try {
-        migrate(db, [...MIGRATIONS, poison]);
+        await migrate(db, [...MIGRATIONS, poison]);
       } catch {
         rolledBack = true;
       }
