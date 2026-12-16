@@ -372,7 +372,13 @@ Phase 4 is mostly greenfield pure code, but it DOES add a store migration (v3) a
 | A5 | The `rolling` window for baselines is a trailing-time window the engine selects before calling `computeBaselines` (the baseline fn stays window-agnostic) | Pitfall 3 | Low — consistent with the shipped pure baseline design; the exact window length (e.g. 90d) is a config choice the planner/PRD §7.6 should fix. |
 | A6 | No existing data migration is needed for v3 (only additive tables) | Runtime State Inventory | Low — verified v1/v2 contain no tuning columns; v3 is purely additive. |
 
-## Open Questions
+## Open Questions (RESOLVED — 2026-12-16, at planning)
+
+1. **RESOLVED — No.** Verified: all CI jobs run on `ubuntu-latest`; no self-hosted runner exists. Plans ship the recommended posture: seeded reported bench artifact + enforced deterministic op-count proxy gate (04-06 Task 2); hard wall-time gate activates only when an R1 runner exists.
+2. **RESOLVED — Per-metric window, 90-day cap, as config** (recommendation adopted; implemented in 04-06 Task 1).
+3. **RESOLVED — Yes, fixture seam.** Phase 4 ships calibrator logic + v3 persistence + fixture-driven tests; live verdict feed and `pnpm test:replay` CI gate remain Phase 6 (04-05 Task 3).
+
+Original questions preserved below for provenance:
 
 1. **Is there a self-hosted R1 reference runner this milestone?**
    - What we know: `engine-tick-60-widgets-r1` and `ci-tick-benchmark-r1-r4` are deferred budgets explicitly activating in Phase 4, with the note that a hosted runner is not R1.
