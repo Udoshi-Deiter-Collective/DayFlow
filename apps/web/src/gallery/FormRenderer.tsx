@@ -50,7 +50,9 @@ function arcPath(node: ArcNode): string {
 
 /**
  * Map a {@link TextVariant} to a CSS class so gallery.css owns the type scale and ink role. The
- * renderer never sets a font size inline — the DESIGN.md type scale lives in CSS tokens/classes.
+ * renderer never sets a font size inline — the DESIGN.md type scale lives in CSS tokens/classes —
+ * EXCEPT a node's explicit `fontSize` override: the hero figure's 48/64 px two-size scale
+ * (node.ts) rides on the node as first-class data, and the `text` case emits it directly (WR-01).
  */
 function textClass(variant: TextVariant): string {
   return `wh-form-text wh-form-text--${variant}`;
@@ -126,6 +128,7 @@ function renderNode(node: FormNode, key: number): JSX.Element {
           y={node.y}
           className={textClass(node.variant)}
           textAnchor={node.anchor}
+          fontSize={node.fontSize}
           fill={node.fill !== undefined ? colorVar(node.fill) : undefined}
         >
           {/* React auto-escapes children — the one safe sink for tree-supplied strings (T-03-09). */}
