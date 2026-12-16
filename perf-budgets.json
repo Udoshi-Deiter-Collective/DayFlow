@@ -61,6 +61,15 @@
       "defer_reason": "The engine lands in Phase 4 (ENG-09). A GitHub-hosted runner is not R1; activating this requires a self-hosted R1 runner."
     },
     {
+      "id": "engine-tick-op-count-60",
+      "metric": "Engine tick operation-count proxy, 60 widgets",
+      "reference_hardware": "hardware-independent",
+      "ceiling_ops": 600,
+      "ceiling_human": "<= 600 structural ops (W*B*K = 60*5*2)",
+      "enforcement": "enforced",
+      "measured_by": "scripts/engine-bench.mjs"
+    },
+    {
       "id": "reflow-animation-r1",
       "metric": "Reflow animation",
       "reference_hardware": "R1",

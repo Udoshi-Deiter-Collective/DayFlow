@@ -55,6 +55,9 @@ __snapshots__/*.actual.png
 maestro-output/
 # CI artifact (uploaded by the palette job); palette-baseline.json IS committed
 packages/tokens/palette-report.json
+# CI artifacts (the perf gate + engine benchmark write these on every run; reported, never committed)
+perf-report.json
+engine-bench-result.json
 # Playwright diff output; the baseline PNGs themselves are tracked
 apps/web/e2e/__screenshots__/**/*-actual.png
 apps/web/e2e/__screenshots__/**/*-diff.png
