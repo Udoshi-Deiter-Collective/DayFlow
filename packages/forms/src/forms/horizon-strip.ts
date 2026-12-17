@@ -1,73 +1,127 @@
 /**
- * Horizon strip (DESIGN.md §"The nine forms" row 6) — "What's coming, and when?"
+ * Horizon strip (DESIGN.md §"The nine forms" row 6) — "What happens next?"
  *
- * A compressed timeline: a now-marker, proportional event blocks, and horizon-pressure shading (near
- * events are visually heavier). NON-quantitative (an event schedule has no single compared-to
- * measure), so no comparator. `nowMs` arrives on the INPUT (the ambient clock is never read here —
- * determinism, D-06). Event blocks are categorical by slot; the now-marker is a chrome hairline.
+ * A compressed timeline with a solid baseline rail, Now marker, proportional event blocks with
+ * time-pressure opacity shading, and collision-free staggered labels that stay inside the viewBox.
  */
 
 import type { FormNode, LineNode, RectNode, TextNode } from '../tree/node.js';
 import { type FormBuilder, MARK } from './builder.js';
-import { applyDisplayState } from './display.js';
+import { applyDisplayState, displayFooterHeight } from './display.js';
 import { CAT, CHROME, INK } from './tokens.js';
 import type { HorizonStripInput } from './types.js';
 
-const BOX = { width: 280, height: 72 } as const;
-const TRACK = { x: 12, y: 24, width: 256, height: 24 } as const;
+const BOX = { width: 296, height: 96 } as const;
+const TRACK = { x: 12, y: 28, width: 272, height: 22 } as const;
+const HOUR = 3_600_000;
+
+const formatWindowSpan = (windowMs: number): string => {
+  const hrs = Math.max(1, Math.round(windowMs / HOUR));
+  return hrs >= 48 ? `Next ${Math.round(hrs / 24)}d` : `Next ${hrs}h`;
+};
 
 export const horizonStrip: FormBuilder<HorizonStripInput> = (input, _tier, _theme, display) => {
   const now = input.nowMs;
-  // The window spans from now to the furthest event end (min 1 h so an empty strip still has scale).
-  const HOUR = 3_600_000;
   const latest = input.events.reduce((m, e) => Math.max(m, e.endsAt), now + HOUR);
   const windowMs = latest - now || HOUR;
+  const footerH = displayFooterHeight(display);
+  const height = BOX.height + footerH;
   const toX = (ms: number): number =>
     TRACK.x + (Math.max(0, Math.min(windowMs, ms - now)) / windowMs) * TRACK.width;
 
   const children: FormNode[] = [];
 
-  // Proportional event blocks; horizon-pressure shading = nearer events render more opaque.
+  // Subtle solid timeline track (LineNode keeps rect count strictly equal to event count).
+  const rail: LineNode = {
+    kind: 'line',
+    x1: TRACK.x,
+    y1: TRACK.y + TRACK.height / 2,
+    x2: TRACK.x + TRACK.width,
+    y2: TRACK.y + TRACK.height / 2,
+    stroke: CHROME.gridline,
+    strokeWidth: 2,
+  };
+  children.push(rail);
+
+  // Two-row label lane tracker prevents horizontal text collisions on dense horizons.
+  const laneRight = [TRACK.x + 26, TRACK.x]; // lane 0 reserves room for the "Now" tick label
+
   input.events.forEach((event, i) => {
     const x0 = toX(event.startsAt);
     const x1 = toX(event.endsAt);
-    const nearness = 1 - (event.startsAt - now) / windowMs; // 1 = now, 0 = far horizon
-    const pressure = 0.4 + 0.6 * Math.max(0, Math.min(1, nearness));
+    const blockW = Math.max(8, x1 - x0 - MARK.separation);
+    const clampedX = Math.min(x0, TRACK.x + TRACK.width - blockW);
+    const nearness = 1 - (event.startsAt - now) / windowMs;
+    const pressure = 0.45 + 0.55 * Math.max(0, Math.min(1, nearness));
+
     const block: RectNode = {
       kind: 'rect',
-      x: x0,
+      x: clampedX,
       y: TRACK.y,
-      width: Math.max(2, x1 - x0 - MARK.separation),
+      width: blockW,
       height: TRACK.height,
-      // Categorical slot per event (fixed order), opacity carries horizon pressure (recency weight).
+      radius: 4,
       fill: CAT[i % CAT.length] as string,
       opacity: pressure,
     };
     children.push(block);
 
+    const estW = event.label.length * 6.2 + 4;
+    const nearRightEdge = clampedX + estW > TRACK.x + TRACK.width;
+    const anchor: 'start' | 'end' = nearRightEdge ? 'end' : 'start';
+    const labelX = nearRightEdge ? Math.min(TRACK.x + TRACK.width, clampedX + blockW) : clampedX;
+    const leftEdge = anchor === 'end' ? labelX - estW : labelX;
+    const rightEdge = anchor === 'end' ? labelX : labelX + estW;
+
+    const lane = leftEdge >= (laneRight[0] as number) + 6 ? 0 : 1;
+    laneRight[lane] = Math.max(laneRight[lane] as number, rightEdge);
+    const labelY = lane === 0 ? TRACK.y + TRACK.height + 18 : TRACK.y + TRACK.height + 34;
+
+    if (lane === 1) {
+      const leaderX = Math.min(TRACK.x + TRACK.width - 2, clampedX + blockW / 2);
+      const leader: LineNode = {
+        kind: 'line',
+        x1: leaderX,
+        y1: TRACK.y + TRACK.height + 2,
+        x2: leaderX,
+        y2: labelY - 11,
+        stroke: CHROME.gridline,
+        strokeWidth: 1,
+      };
+      children.push(leader);
+    }
+
     const labelNode: TextNode = {
       kind: 'text',
       content: event.label,
-      x: x0 + 2,
-      y: TRACK.y + TRACK.height + 14,
+      x: labelX,
+      y: labelY,
       variant: 'legend',
       fill: INK.secondary,
+      anchor,
     };
     children.push(labelNode);
   });
 
-  // The now-marker: a chrome hairline at x(now) (left edge), solid — never dashed (grid is solid).
+  // Solid Now marker on the left edge + crisp Now caption.
+  const nowX = toX(now);
   const nowMarker: LineNode = {
     kind: 'line',
-    x1: toX(now),
+    x1: nowX,
     y1: TRACK.y - 4,
-    x2: toX(now),
+    x2: nowX,
     y2: TRACK.y + TRACK.height + 4,
     stroke: CHROME.baseline,
     strokeWidth: MARK.lineWidth,
   };
-  children.push(nowMarker);
-
+  const nowLabel: TextNode = {
+    kind: 'text',
+    content: 'Now',
+    x: TRACK.x,
+    y: TRACK.y + TRACK.height + 18,
+    variant: 'axis',
+    fill: INK.secondary,
+  };
   const title: TextNode = {
     kind: 'text',
     content: 'Upcoming',
@@ -76,15 +130,27 @@ export const horizonStrip: FormBuilder<HorizonStripInput> = (input, _tier, _them
     variant: 'label',
     fill: INK.secondary,
   };
-  children.push(title);
+  const spanLabel: TextNode = {
+    kind: 'text',
+    content: formatWindowSpan(windowMs),
+    x: TRACK.x + TRACK.width,
+    y: 16,
+    variant: 'axis',
+    fill: INK.secondary,
+    anchor: 'end',
+  };
+  children.push(nowMarker, nowLabel, title, spanLabel);
 
   const root: FormNode = { kind: 'group', children };
-  const treeRoot = applyDisplayState(root, display, { chipX: TRACK.x, chipBaseY: BOX.height - 4 });
+  const treeRoot = applyDisplayState(root, display, {
+    chipX: TRACK.x,
+    chipBaseY: BOX.height + 10,
+  });
 
   return {
     formId: 'horizon-strip',
     width: BOX.width,
-    height: BOX.height,
+    height,
     root: treeRoot,
     ariaLabel: `${input.events.length} upcoming events`,
   };

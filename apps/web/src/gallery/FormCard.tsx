@@ -1,16 +1,8 @@
 /**
  * FormCard (D-07 / FORM-06) — one specimen cell in the gallery grid.
  *
- * Renders a single form at one size tier in one data state. It shows either the SVG form face (when
- * the Plan-02 builder for that form is importable) or a typed PLACEHOLDER specimen (same-wave safety:
- * the builder is not yet present — see builders.ts). A real `<button>` flip toggle (keyboard-operable
- * by Enter/Space, native button) swaps the face for its lossless table twin IN THE SAME FOOTPRINT
- * (D-07). The visible button is the primary affordance; the "f" key is a documented shortcut shown
- * on focus.
- *
- * The twin is ALWAYS available: `TWIN_PROJECTORS` projects the unit-tested lossless `tableTwin`
- * directly from the typed input, so the a11y backbone works even before the peer's builders land
- * (D-08 is a hard requirement). This is the single rendered-and-tested twin — no divergent fallback.
+ * Renders a single form at one size tier in one data state with clean Emberline metadata badges,
+ * a fixed-footprint stage for SVG/table swapping, and a keyboard-accessible flip button (`f`).
  */
 
 import type { DisplayState, FormTree, SizeTier } from '@widgethub/forms';
@@ -28,13 +20,14 @@ export interface FormCardProps {
   readonly state: DataStateName;
 }
 
-/**
- * Resolve the always-available lossless twin for this fixture + display state. Switches on which
- * typed input the fixture carries (exactly one per form) and dispatches through `TWIN_PROJECTORS` —
- * the unit-tested `tableTwin` (heat-grid lists every cell, horizon-strip includes end times, the
- * forecast row carries the real confidence). Registry entries are optional per their type (all ten
- * are populated today), hence the `!== undefined` guard.
- */
+const STATE_BADGE_TONE: Record<DataStateName, string> = {
+  normal: 'wh-badge--neutral',
+  forecast: 'wh-badge--info',
+  stale: 'wh-badge--warning',
+  error: 'wh-badge--error',
+  provisional: 'wh-badge--brand',
+};
+
 function resolveTwin(fixtures: FormFixtures, display: DisplayState): GalleryTwinModel | null {
   const p = TWIN_PROJECTORS;
   if (fixtures.statTile !== undefined && p.statTile !== undefined)
@@ -58,10 +51,6 @@ function resolveTwin(fixtures: FormFixtures, display: DisplayState): GalleryTwin
   return null;
 }
 
-/**
- * Resolve the SVG FormTree from the peer's builder IF it is importable, else null (→ placeholder).
- * Each builder is called with the fixture's typed input, the tier, and the resolved display state.
- */
 function resolveTree(
   fixtures: FormFixtures,
   tier: SizeTier,
@@ -100,8 +89,6 @@ export function FormCard({ fixtures, tier, state }: FormCardProps): JSX.Element 
 
   const toggle = useCallback(() => setShowTwin((v) => !v), []);
 
-  // "f" flips while the toggle is focused (documented shortcut per D-07). The handler is on the
-  // native <button> — an interactive element — so no interaction rides on a static node (a11y).
   const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLButtonElement>): void => {
     if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
@@ -120,13 +107,10 @@ export function FormCard({ fixtures, tier, state }: FormCardProps): JSX.Element 
       data-tier={tier}
       data-state={state}
     >
-      <p className="gallery-card__caption">
-        <strong>
-          {fixtures.formId} · {tier}
-        </strong>
-        <br />
-        {state} — {fixtures.caption}
-      </p>
+      <div className="gallery-card__meta">
+        <span className="gallery-card__tier">{tier}</span>
+        <span className={`wh-badge ${STATE_BADGE_TONE[state]}`}>{state}</span>
+      </div>
 
       <div className="gallery-card__stage">
         {showTwin ? (
@@ -144,19 +128,21 @@ export function FormCard({ fixtures, tier, state }: FormCardProps): JSX.Element 
         )}
       </div>
 
-      <button
-        type="button"
-        className="gallery-card__toggle"
-        aria-pressed={showTwin}
-        onClick={toggle}
-        onKeyDown={onKeyDown}
-        data-testid={`flip-${specimenId}`}
-      >
-        {showTwin ? 'Show chart' : 'Show table'}
-      </button>
-      <span className="gallery-card__shortcut" aria-hidden="true">
-        press f to flip
-      </span>
+      <div className="gallery-card__footer">
+        <button
+          type="button"
+          className="gallery-card__toggle"
+          aria-pressed={showTwin}
+          onClick={toggle}
+          onKeyDown={onKeyDown}
+          data-testid={`flip-${specimenId}`}
+        >
+          {showTwin ? 'Show chart' : 'Show table'}
+        </button>
+        <span className="gallery-card__shortcut" aria-hidden="true">
+          <kbd>f</kbd> to flip
+        </span>
+      </div>
     </div>
   );
 }

@@ -342,4 +342,133 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
       }
     }
   });
+
+  it('no text node overflows the viewBox or collides vertically/horizontally on representative specimens', () => {
+    const STALE: DisplayState = { ...CURRENT, staleness: 'stale', ageLabel: '3 hours ago' };
+    const ERR: DisplayState = {
+      ...CURRENT,
+      staleness: 'stale',
+      error: true,
+      ageLabel: '2 days ago',
+    };
+    const PROV: DisplayState = { ...CURRENT, provisional: true };
+    const now = 1_781_524_800_000;
+    const hour = 3_600_000;
+
+    const states: readonly DisplayState[] = [CURRENT, FORECAST, STALE, ERR, PROV];
+    for (const st of states) {
+      const trees: FormTree[] = [
+        statTile(
+          {
+            comparator: { kind: 'priorPeriod', value: 7208, period: 'yesterday' },
+            label: 'Steps today',
+            value: 8412,
+            delta: 1204,
+            sparkline: [6200, 6900, 7100, 6800, 7400, 8100, 8412],
+          },
+          'standard',
+          'emberline-light',
+          st,
+        ),
+        bullet(
+          {
+            comparator: { kind: 'target', value: 500, label: 'Goal' },
+            label: 'Monthly savings',
+            unit: 'USD',
+            actual: 420,
+            max: 600,
+            bands: [
+              { upTo: 300, tone: 'serious' },
+              { upTo: 500, tone: 'warning' },
+              { upTo: 600, tone: 'good' },
+            ],
+          },
+          'standard',
+          'emberline-light',
+          st,
+        ),
+        arcMeter(
+          {
+            comparator: { kind: 'normative', band: [80, 100], label: 'Healthy' },
+            label: 'Battery health',
+            unit: '%',
+            value: 72,
+            min: 0,
+            max: 100,
+          },
+          'standard',
+          'emberline-light',
+          st,
+        ),
+        horizonStrip(
+          {
+            nowMs: now,
+            events: [
+              { startsAt: now + 2 * hour, endsAt: now + 3 * hour, label: 'Standup' },
+              { startsAt: now + 6 * hour, endsAt: now + 7 * hour, label: 'Design review' },
+              { startsAt: now + 26 * hour, endsAt: now + 27 * hour, label: 'Dentist' },
+            ],
+          },
+          'standard',
+          'emberline-light',
+          st,
+        ),
+        statusList(
+          {
+            rows: [
+              {
+                status: 'critical',
+                label: 'Passport expires in 11 days',
+                value: '11 d',
+                action: 'Renew',
+              },
+              { status: 'serious', label: 'Credit card payment due', value: '$340', action: 'Pay' },
+            ],
+          },
+          'standard',
+          'emberline-light',
+          st,
+        ),
+        hero(
+          {
+            comparator: { kind: 'priorPeriod', value: 171900, period: 'last quarter' },
+            label: 'Net worth',
+            value: 184250,
+          },
+          'hero',
+          'emberline-light',
+          st,
+        ),
+      ];
+
+      for (const tree of trees) {
+        const texts = nodesOfKind(tree.root, 'text');
+        for (const t of texts) {
+          expect(t.x, `${tree.formId} x >= 0`).toBeGreaterThanOrEqual(0);
+          expect(t.x, `${tree.formId} x <= width`).toBeLessThanOrEqual(tree.width);
+          expect(t.y, `${tree.formId} y > 0`).toBeGreaterThan(0);
+          expect(t.y, `${tree.formId} y <= height`).toBeLessThanOrEqual(tree.height);
+        }
+        // Check pairwise bounding-box collisions among text nodes on the same baseline band.
+        const boxes = texts.map((t) => {
+          const fs = t.fontSize ?? (t.variant === 'value' ? 16 : 11);
+          const w = t.content.length * fs * 0.52;
+          const x0 = t.anchor === 'end' ? t.x - w : t.anchor === 'middle' ? t.x - w / 2 : t.x;
+          return { content: t.content, x0, x1: x0 + w, y0: t.y - fs * 0.85, y1: t.y + fs * 0.15 };
+        });
+        for (let i = 0; i < boxes.length; i += 1) {
+          for (let j = i + 1; j < boxes.length; j += 1) {
+            const a = boxes[i]!;
+            const b = boxes[j]!;
+            const overlapX = a.x0 < b.x1 && b.x0 < a.x1;
+            const overlapY = a.y0 < b.y1 && b.y0 < a.y1;
+            expect(
+              overlapX && overlapY,
+              `${tree.formId}: "${a.content}" overlaps "${b.content}"`,
+            ).toBe(false);
+          }
+        }
+      }
+    }
+  });
 });

@@ -1,63 +1,85 @@
 /**
- * Stat tile (DESIGN.md §"The nine forms" row 1) — "What is this now, and is it moving?"
+ * Stat tile (DESIGN.md §"The nine forms" row 1) — "Where is it now?"
  *
- * The degradation-ladder TERMINAL: legible at 2×1 (≈ 148 × 72 px). Label (sentence case, secondary
- * ink) · value (PROPORTIONAL figures, primary ink, auto-compacted) · signed delta vs. a NAMED period
- * · optional 12-pt sparkline sub-node. Text wears ink tokens only (§Color rule 2); identity comes
- * from the colored sparkline mark beside the number, never from the number's color.
+ * Terminal degradation form: legible at 2×1 (148 × 72 px on compact/shelved) and generous at
+ * standard/primary/hero tiers. Label (secondary ink) · value (proportional figures, primary ink) ·
+ * signed delta vs. a named comparison · optional 12-pt sparkline tucked into a dedicated right-hand
+ * plot box so it never touches the value or delta text.
  */
 
 import { compact } from '../format/compact.js';
-import type { FormNode, PathNode, TextNode } from '../tree/node.js';
+import type { CircleNode, FormNode, TextNode } from '../tree/node.js';
 import { comparatorPeriod, type FormBuilder, MARK, STAT_TILE_BOX, signed } from './builder.js';
-import { applyDisplayState } from './display.js';
-import { ACCENT, INK } from './tokens.js';
+import { applyDisplayState, displayFooterHeight } from './display.js';
+import { ACCENT, INK, SURFACE } from './tokens.js';
 import type { StatTileInput } from './types.js';
 
-/** A 12-point sparkline sub-node (the accent hue) scaled into the tile's bottom strip. */
-const sparklineNode = (
+/** Format a signed delta with comma grouping while keeping leading +/- signs explicit. */
+const formatDelta = (delta: number): string => {
+  if (delta === 0) return '0';
+  const sign = delta > 0 ? '+' : '−';
+  const abs = Math.abs(delta);
+  return abs >= 1000 ? `${sign}${compact(abs)}` : signed(delta);
+};
+
+/** Optional sparkline sub-node placed in a dedicated upper-right box with an endpoint dot. */
+const sparklineNodes = (
   series: readonly number[],
   box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
   dashed: boolean,
-): PathNode => {
+  showEndpoint: boolean,
+): readonly FormNode[] => {
   const n = series.length;
   const min = Math.min(...series);
   const max = Math.max(...series);
   const span = max - min || 1;
   const stepX = n > 1 ? box.width / (n - 1) : 0;
+  const toX = (i: number): number => box.x + i * stepX;
+  const toY = (v: number): number => box.y + box.height - ((v - min) / span) * box.height;
   const d = series
-    .map((v, i) => {
-      const px = box.x + i * stepX;
-      const py = box.y + box.height - ((v - min) / span) * box.height;
-      return `${i === 0 ? 'M' : 'L'}${px.toFixed(1)} ${py.toFixed(1)}`;
-    })
+    .map((v, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)} ${toY(v).toFixed(1)}`)
     .join(' ');
-  return {
-    kind: 'path',
-    d,
-    stroke: ACCENT,
-    strokeWidth: MARK.lineWidth,
-    ...(dashed ? { dashed: true } : {}),
-  };
+  const nodes: FormNode[] = [
+    {
+      kind: 'path',
+      d,
+      stroke: ACCENT,
+      strokeWidth: MARK.lineWidth,
+      ...(dashed ? { dashed: true } : {}),
+    },
+  ];
+  if (showEndpoint && n > 0) {
+    const cx = toX(n - 1);
+    const cy = toY(series[n - 1] as number);
+    const ring: CircleNode = { kind: 'circle', cx, cy, r: 4.5, fill: SURFACE.chart };
+    const dot: CircleNode = { kind: 'circle', cx, cy, r: 3, fill: ACCENT };
+    nodes.push(ring, dot);
+  }
+  return nodes;
 };
 
-export const statTile: FormBuilder<StatTileInput> = (input, _tier, _theme, display) => {
-  const { width, height } = STAT_TILE_BOX;
+export const statTile: FormBuilder<StatTileInput> = (input, tier, _theme, display) => {
+  const isTight = tier === 'shelved' || tier === 'compact';
+  const width = isTight ? STAT_TILE_BOX.width : 224;
+  const baseHeight = isTight ? STAT_TILE_BOX.height : 88;
+  const footerH = displayFooterHeight(display);
+  const height = baseHeight + footerH;
+  const padX = isTight ? 10 : 14;
   const valueText = compact(input.value);
 
   const label: TextNode = {
     kind: 'text',
     content: input.label,
-    x: 12,
-    y: 20,
+    x: padX,
+    y: isTight ? 17 : 20,
     variant: 'label',
     fill: INK.secondary,
   };
   const value: TextNode = {
     kind: 'text',
     content: valueText,
-    x: 12,
-    y: 46,
+    x: padX,
+    y: isTight ? 42 : 48,
     variant: 'value',
     fill: INK.primary,
   };
@@ -68,22 +90,27 @@ export const statTile: FormBuilder<StatTileInput> = (input, _tier, _theme, displ
     const period = comparatorPeriod(input.comparator);
     children.push({
       kind: 'text',
-      content: `${signed(input.delta)} ${period}`,
-      x: 12,
-      y: 62,
+      content: `${formatDelta(input.delta)} ${period}`,
+      x: padX,
+      y: isTight ? 61 : 72,
       variant: 'label',
       fill: INK.secondary,
     });
   }
 
   if (input.sparkline !== undefined && input.sparkline.length > 0) {
-    children.push(
-      sparklineNode(input.sparkline, { x: 86, y: 40, width: 52, height: 22 }, display.forecast),
-    );
+    // Dedicated upper-right plot area beside value, completely clear of the full-width delta row below.
+    const sparkBox = isTight
+      ? { x: 96, y: 20, width: 42, height: 22 }
+      : { x: 132, y: 20, width: 76, height: 30 };
+    children.push(...sparklineNodes(input.sparkline, sparkBox, display.forecast, !isTight));
   }
 
   const root: FormNode = { kind: 'group', children };
-  const treeRoot = applyDisplayState(root, display, { chipX: 12, chipBaseY: height - 4 });
+  const treeRoot = applyDisplayState(root, display, {
+    chipX: padX,
+    chipBaseY: baseHeight + 12,
+  });
 
   return {
     formId: 'stat-tile',

@@ -149,7 +149,7 @@ export const spacing = {
   'margin-mobile': '16px',
   'margin-desktop': '32px',
   columns: 12,
-  'container-max': '1280px',
+  'container-max': '100%',
 } as const;
 export const typography = {
   'display-lg': {

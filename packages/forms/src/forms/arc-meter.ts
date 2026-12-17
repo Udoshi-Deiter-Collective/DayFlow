@@ -1,40 +1,56 @@
 /**
- * Arc meter (DESIGN.md §"The nine forms" row 3) — "How full, in a bounded range?"
+ * Arc meter (DESIGN.md §"The nine forms" row 3) — "How full is it?"
  *
- * A 180–270° arc. The FILL carries severity by stepping along the sequential blue ramp
- * (`--wh-seq-blue-100` … `--wh-seq-blue-700`); the UNFILLED TRACK is a LIGHTER STEP OF THE SAME RAMP
- * (e.g. `--wh-seq-blue-100` when the fill is `--wh-seq-blue-500`), NEVER GRAY — the product's named
- * invariant (CONTEXT.md §Specific Ideas). Only for genuinely bounded quantities. Value text wears
- * primary ink. The ramp steps come from `seqStep` / `seqTrackFor` in tokens.
+ * A 240° sweep (180–270° spec). The fill steps along the sequential blue ramp and the unfilled
+ * track is a strictly lighter step of that SAME ramp (never gray). Value, label, and range caption
+ * are cleanly centered with dedicated clearance from the arc tips and status footer.
  */
 
 import { compact } from '../format/compact.js';
 import type { ArcNode, FormNode, TextNode } from '../tree/node.js';
 import type { FormBuilder } from './builder.js';
-import { applyDisplayState } from './display.js';
+import { applyDisplayState, displayFooterHeight } from './display.js';
 import { INK, seqFillForArc, seqTrackFor } from './tokens.js';
 import type { ArcMeterInput } from './types.js';
 
-const BOX = { width: 160, height: 120 } as const;
-const CENTER = { cx: 80, cy: 86 } as const;
-const RADIUS = 56;
-const THICKNESS = 14;
-/** A 240° sweep centered on the top — well within the 180–270° spec. */
-const SWEEP = { start: 150, end: 390 } as const; // degrees; 390 wraps to 30 (240° total)
+const BOX = { width: 184, height: 140 } as const;
+const CENTER = { cx: 92, cy: 76 } as const;
+const RADIUS = 54;
+const THICKNESS = 12;
+/** A 240° sweep centered on the top (180–270° spec). */
+const SWEEP = { start: 150, end: 390 } as const;
+
+const formatArcValue = (input: ArcMeterInput): string => {
+  const num = compact(input.value);
+  return input.unit === '%' ? `${num}%` : num;
+};
+
+const comparatorCaption = (input: ArcMeterInput): string => {
+  const c = input.comparator;
+  switch (c.kind) {
+    case 'normative':
+      return `${c.label} ${compact(c.band[0])}–${compact(c.band[1])}`;
+    case 'target':
+      return `${c.label} ${compact(c.value)}`;
+    case 'baseline':
+      return `${c.label} ${compact(c.envelope[0])}–${compact(c.envelope[1])}`;
+    case 'priorPeriod':
+      return `vs ${c.period}: ${compact(c.value)}`;
+  }
+};
 
 export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, display) => {
   const range = input.max - input.min || 1;
   const fraction = Math.max(0, Math.min(1, (input.value - input.min) / range));
   const totalSweep = SWEEP.end - SWEEP.start;
   const fillEnd = SWEEP.start + fraction * totalSweep;
+  const footerH = displayFooterHeight(display);
+  const height = BOX.height + footerH;
 
-  // Severity → a step along the SAME sequential ramp; the track is a LIGHTER step of that ramp. The
-  // fill is floored at ramp index 1 (seqFillForArc) so the track (fill-2, floored at 0) is always a
-  // strictly-lighter step, even at low fractions where raw seqStep would collide with the track (WR-04).
+  // Unfilled track is a strictly lighter step of the same sequential blue ramp (WR-04).
   const fillToken = seqFillForArc(fraction);
   const trackToken = seqTrackFor(fillToken);
 
-  // Unfilled track (drawn first, full sweep) — a lighter sequential step, NEVER a gray/chrome token.
   const track: ArcNode = {
     kind: 'arc',
     cx: CENTER.cx,
@@ -45,7 +61,6 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
     thickness: THICKNESS,
     stroke: trackToken,
   };
-  // Filled portion — the severity step, over the track.
   const fill: ArcNode = {
     kind: 'arc',
     cx: CENTER.cx,
@@ -58,13 +73,11 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
     ...(display.forecast ? { opacity: 0.85 } : {}),
   };
 
-  // Value + label sit AT the box center, so both must be middle-anchored — SVG's 'start' default
-  // would draw them rightward from cx, off-center and reaching the viewBox edge (WR-03, CR-01 family).
   const value: TextNode = {
     kind: 'text',
-    content: compact(input.value),
+    content: formatArcValue(input),
     x: CENTER.cx,
-    y: CENTER.cy,
+    y: CENTER.cy - 2,
     variant: 'value',
     fill: INK.primary,
     anchor: 'middle',
@@ -73,20 +86,35 @@ export const arcMeter: FormBuilder<ArcMeterInput> = (input, _tier, _theme, displ
     kind: 'text',
     content: input.label,
     x: CENTER.cx,
-    y: CENTER.cy + 18,
+    y: CENTER.cy + 16,
     variant: 'label',
     fill: INK.secondary,
     anchor: 'middle',
   };
+  // Arc tips end at y = 76 + 54*sin(30°) + 6 = 109; placing the comparator caption at y = 130
+  // leaves clean separation below the arc with zero collision.
+  const caption: TextNode = {
+    kind: 'text',
+    content: comparatorCaption(input),
+    x: CENTER.cx,
+    y: 130,
+    variant: 'axis',
+    fill: INK.secondary,
+    anchor: 'middle',
+  };
 
-  const children: FormNode[] = [track, fill, value, label];
+  const children: FormNode[] = [track, fill, value, label, caption];
   const root: FormNode = { kind: 'group', children };
-  const treeRoot = applyDisplayState(root, display, { chipX: 8, chipBaseY: BOX.height - 4 });
+  const treeRoot = applyDisplayState(root, display, {
+    chipX: CENTER.cx,
+    chipBaseY: BOX.height + 10,
+    chipAnchor: 'middle',
+  });
 
   return {
     formId: 'arc-meter',
     width: BOX.width,
-    height: BOX.height,
+    height,
     root: treeRoot,
     ariaLabel: `${input.label}: ${compact(input.value)} of ${compact(input.max)}`,
   };

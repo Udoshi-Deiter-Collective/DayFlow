@@ -1,20 +1,17 @@
 /**
  * Hero figure (DESIGN.md §"The nine forms", D-13) — the largest number on a board.
  *
- * ≥ 48 px value (the two-size hero scale is 48 or 64 px), the SAME variable UI sans as everything
- * else (no display/serif face — that would read as off-brand decoration), exactly one per view, and
- * ALWAYS a comparator (HeroInput extends QuantitativeInput → comparator is structurally required).
- * Proportional figures (via compact()); the comparator-derived line sits beneath the figure.
+ * ≥ 48 px value (48 or 64 px two-size hero scale), Source Sans 3 semibold proportional figures,
+ * mandatory comparator caption, and dedicated non-overlapping footer band for state chips.
  */
 
 import { compact } from '../format/compact.js';
 import type { FormNode, TextNode } from '../tree/node.js';
 import { comparatorPeriod, type FormBuilder, HERO_SCALE } from './builder.js';
-import { applyDisplayState } from './display.js';
+import { applyDisplayState, displayFooterHeight } from './display.js';
 import { INK } from './tokens.js';
 import type { HeroInput } from './types.js';
 
-/** The comparator rendered as one line of prose ("target: 100", "baseline 80–120", "vs last week"). */
 const comparatorLine = (input: HeroInput): string => {
   const c = input.comparator;
   switch (c.kind) {
@@ -30,23 +27,21 @@ const comparatorLine = (input: HeroInput): string => {
 };
 
 export const hero: FormBuilder<HeroInput> = (input, tier, _theme, display) => {
-  // Hero/primary tiers render at the large figure; smaller tiers at the base figure. Always ≥ 48.
   const figureSize = tier === 'hero' || tier === 'primary' ? HERO_SCALE.large : HERO_SCALE.base;
+  const footerH = displayFooterHeight(display);
   const width = 320;
-  const height = figureSize + 72;
+  const baseHeight = figureSize + 72;
+  const height = baseHeight + footerH;
   const valueText = compact(input.value);
 
   const label: TextNode = {
     kind: 'text',
     content: input.label,
     x: 16,
-    y: 28,
+    y: 24,
     variant: 'label',
     fill: INK.secondary,
   };
-  // The hero FIGURE — proportional figures, primary ink, explicit ≥48 px fontSize (the two-size
-  // hero scale, DESIGN.md §Type). Same UI sans as everything (no display face); the renderer
-  // honors fontSize directly rather than deriving it from the type scale.
   const figure: TextNode = {
     kind: 'text',
     content: valueText,
@@ -69,7 +64,10 @@ export const hero: FormBuilder<HeroInput> = (input, tier, _theme, display) => {
     kind: 'group',
     children: [label, figure, comparator],
   };
-  const treeRoot = applyDisplayState(root, display, { chipX: 16, chipBaseY: height - 6 });
+  const treeRoot = applyDisplayState(root, display, {
+    chipX: 16,
+    chipBaseY: baseHeight + 10,
+  });
 
   return {
     formId: 'hero',

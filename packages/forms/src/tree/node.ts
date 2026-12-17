@@ -38,6 +38,8 @@ export interface RectNode {
   readonly height: number;
   readonly fill: TokenColor;
   readonly radius?: number;
+  /** Round only the data-end corners while keeping a square baseline (DESIGN.md §4 Marks). */
+  readonly roundedEnd?: 'right' | 'top';
   readonly opacity?: number;
 }
 

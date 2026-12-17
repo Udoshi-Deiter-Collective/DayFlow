@@ -49,4 +49,11 @@ describe('FormRenderer — hero fontSize emission (WR-01)', () => {
     const occurrences = markup.match(/font-size=/g) ?? [];
     expect(occurrences.length).toBe(1);
   });
+
+  it('emits opacity="0.6" on the root <g> when the display state is stale', () => {
+    const stale: DisplayState = { ...CURRENT, staleness: 'stale', ageLabel: '3 hours ago' };
+    const tree = hero(input, 'hero', 'lumen-light', stale);
+    const markup = renderToStaticMarkup(createElement(FormRenderer, { tree }));
+    expect(markup).toContain('opacity="0.6"');
+  });
 });

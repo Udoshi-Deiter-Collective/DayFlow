@@ -1,26 +1,42 @@
 /**
- * Sparkline / sparkband (DESIGN.md §"The nine forms" row 4) — "What's the shape of the
- * recent past?"
+ * Sparkline / sparkband (DESIGN.md §"The nine forms" row 4) — "Which way is it moving?"
  *
- * A 2 px line with round caps and an end marker ≥ 8 px (r ≥ 4) carrying a 2 px SURFACE RING (a ring,
- * never a stroke drawn around the mark — §Marks separation rule). The sparkband variant adds the
- * baseline IQR envelope as a ~10%-opacity wash behind the line. Forecast series dash the data line.
+ * A 2px round-cap line with an 8px endpoint marker (2px surface separation ring), an optional 10%
+ * interquartile envelope wash, subtle solid baseline rule, and crisp header/comparator readouts.
  */
 
-import type { CircleNode, FormNode, PathNode, RectNode } from '../tree/node.js';
+import { compact } from '../format/compact.js';
+import type { CircleNode, FormNode, LineNode, PathNode, RectNode, TextNode } from '../tree/node.js';
 import { type FormBuilder, MARK } from './builder.js';
-import { applyDisplayState } from './display.js';
-import { ACCENT, SURFACE } from './tokens.js';
+import { applyDisplayState, displayFooterHeight } from './display.js';
+import { ACCENT, CHROME, INK, SURFACE } from './tokens.js';
 import type { SparklineInput } from './types.js';
 
-const BOX = { width: 200, height: 64 } as const;
-const PLOT = { x: 8, y: 10, width: 184, height: 40 } as const;
+const BOX = { width: 240, height: 96 } as const;
+const PLOT = { x: 12, y: 30, width: 210, height: 40 } as const;
+
+const comparatorCaption = (input: SparklineInput): string => {
+  const c = input.comparator;
+  switch (c.kind) {
+    case 'baseline':
+      return `${c.label} ${compact(c.envelope[0])}–${compact(c.envelope[1])}`;
+    case 'target':
+      return `${c.label}: ${compact(c.value)}`;
+    case 'priorPeriod':
+      return `vs ${c.period}: ${compact(c.value)}`;
+    case 'normative':
+      return `${c.label} ${compact(c.band[0])}–${compact(c.band[1])}`;
+  }
+};
 
 export const sparkline: FormBuilder<SparklineInput> = (input, _tier, _theme, display) => {
   const series = input.series;
   const n = series.length;
-  const min = Math.min(...series);
-  const max = Math.max(...series);
+  const footerH = displayFooterHeight(display);
+  const height = BOX.height + footerH;
+  const all = input.band !== undefined ? [...series, input.band[0], input.band[1]] : series;
+  const min = Math.min(...all);
+  const max = Math.max(...all);
   const span = max - min || 1;
   const stepX = n > 1 ? PLOT.width / (n - 1) : 0;
   const toX = (i: number): number => PLOT.x + i * stepX;
@@ -28,7 +44,19 @@ export const sparkline: FormBuilder<SparklineInput> = (input, _tier, _theme, dis
 
   const children: FormNode[] = [];
 
-  // Sparkband: the baseline IQR [lo, hi] as a ~10%-opacity wash behind the line (a wash, not a block).
+  // Subtle solid baseline hairline (never dashed — gridlines are always solid).
+  const baselineRule: LineNode = {
+    kind: 'line',
+    x1: PLOT.x,
+    y1: PLOT.y + PLOT.height,
+    x2: PLOT.x + PLOT.width,
+    y2: PLOT.y + PLOT.height,
+    stroke: CHROME.gridline,
+    strokeWidth: 1,
+  };
+  children.push(baselineRule);
+
+  // Sparkband: interquartile envelope at 10% opacity behind the series line.
   if (input.band !== undefined) {
     const [lo, hi] = input.band;
     const yHi = toY(hi);
@@ -45,7 +73,7 @@ export const sparkline: FormBuilder<SparklineInput> = (input, _tier, _theme, dis
     children.push(wash);
   }
 
-  // The 2 px data line, round caps (the renderer sets linecap=round for every LineNode/PathNode).
+  // 2px data line, round caps, dashed for forecasts.
   const d = series
     .map((v, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)} ${toY(v).toFixed(1)}`)
     .join(' ');
@@ -58,12 +86,10 @@ export const sparkline: FormBuilder<SparklineInput> = (input, _tier, _theme, dis
   };
   children.push(line);
 
-  // The end marker: a surface RING (a slightly larger surface-colored disc) UNDER the accent dot, so
-  // the separation reads as a gap, never as a stroke around the mark (§Marks separation rule).
+  // 8px end marker with a 2px surface separation ring.
+  const lastValue = n > 0 ? (series[n - 1] as number) : 0;
   if (n > 0) {
-    const lastIndex = n - 1;
-    const cx = toX(lastIndex);
-    const lastValue = series[lastIndex] as number;
+    const cx = toX(n - 1);
     const cy = toY(lastValue);
     const ring: CircleNode = {
       kind: 'circle',
@@ -76,14 +102,43 @@ export const sparkline: FormBuilder<SparklineInput> = (input, _tier, _theme, dis
     children.push(ring, dot);
   }
 
-  const root: FormNode = { kind: 'group', children };
-  const treeRoot = applyDisplayState(root, display, { chipX: 8, chipBaseY: BOX.height - 4 });
+  const label: TextNode = {
+    kind: 'text',
+    content: input.label,
+    x: PLOT.x,
+    y: 18,
+    variant: 'label',
+    fill: INK.secondary,
+  };
+  const latestNode: TextNode = {
+    kind: 'text',
+    content: compact(lastValue),
+    x: BOX.width - PLOT.x,
+    y: 18,
+    variant: 'value',
+    fill: INK.primary,
+    anchor: 'end',
+  };
+  const caption: TextNode = {
+    kind: 'text',
+    content: comparatorCaption(input),
+    x: PLOT.x,
+    y: 86,
+    variant: 'axis',
+    fill: INK.secondary,
+  };
+  children.push(label, latestNode, caption);
 
-  const lastValue = n > 0 ? (series[n - 1] as number) : 0;
+  const root: FormNode = { kind: 'group', children };
+  const treeRoot = applyDisplayState(root, display, {
+    chipX: PLOT.x,
+    chipBaseY: BOX.height + 10,
+  });
+
   return {
     formId: 'sparkline',
     width: BOX.width,
-    height: BOX.height,
+    height,
     root: treeRoot,
     ariaLabel: `${input.label}: latest ${lastValue}`,
   };

@@ -1,35 +1,49 @@
 /**
- * Status list (DESIGN.md §"The nine forms" row 9) — "What needs me?"
+ * Status list (DESIGN.md §"The nine forms" row 9) — "What needs attention?"
  *
- * ≤ 5 rows: status dot + icon + label + value + action chip. Overflow becomes a count-and-expand
- * row. The status color ALWAYS ships with an ICON and a TEXT LABEL so state never rides on hue alone
- * (§Color rule "Status"). NON-quantitative — no comparator. Its terminal degradation step is
- * count-and-severity-dot (not a stat tile).
+ * Up to five rows pairing a severity dot, mandatory icon glyph, label, tabular value, and optional
+ * action cue in clean, non-overlapping columns with subtle row dividers.
  */
 
-import type { CircleNode, FormNode, TextNode } from '../tree/node.js';
+import type { CircleNode, FormNode, LineNode, TextNode } from '../tree/node.js';
 import type { FormBuilder } from './builder.js';
-import { applyDisplayState } from './display.js';
-import { INK, STATUS, STATUS_ICON, type StatusTone } from './tokens.js';
+import { applyDisplayState, displayFooterHeight } from './display.js';
+import { CHROME, INK, STATUS, STATUS_ICON, type StatusTone } from './tokens.js';
 import type { StatusListInput } from './types.js';
 
-const BOX_WIDTH = 260;
-const ROW_HEIGHT = 28;
+const BOX_WIDTH = 328;
+const ROW_HEIGHT = 32;
 const MAX_ROWS = 5;
 const PAD = 12;
 
-/** One status row: a colored severity dot + the mandatory glyph + the label + optional value/action. */
-const statusRow = (row: StatusListInput['rows'][number], y: number): readonly FormNode[] => {
+const statusRow = (
+  row: StatusListInput['rows'][number],
+  y: number,
+  drawDivider: boolean,
+): readonly FormNode[] => {
   const tone = row.status as StatusTone;
-  const dot: CircleNode = { kind: 'circle', cx: PAD + 6, cy: y, r: 6, fill: STATUS[tone] };
-  // The mandatory glyph (icon) paired with the dot — state never rides on hue alone. The glyph is
-  // ink-colored text so it reads as a shape, not a second color channel.
+  const nodes: FormNode[] = [];
+
+  if (drawDivider) {
+    const divider: LineNode = {
+      kind: 'line',
+      x1: PAD,
+      y1: y - ROW_HEIGHT / 2,
+      x2: BOX_WIDTH - PAD,
+      y2: y - ROW_HEIGHT / 2,
+      stroke: CHROME.gridline,
+      strokeWidth: 1,
+    };
+    nodes.push(divider);
+  }
+
+  const dot: CircleNode = { kind: 'circle', cx: PAD + 6, cy: y, r: 5, fill: STATUS[tone] };
   const icon: TextNode = {
     kind: 'text',
     content: STATUS_ICON[tone],
-    x: PAD + 18,
+    x: PAD + 19,
     y: y + 4,
-    variant: 'label',
+    variant: 'axis',
     fill: INK.secondary,
   };
   const label: TextNode = {
@@ -40,15 +54,16 @@ const statusRow = (row: StatusListInput['rows'][number], y: number): readonly Fo
     variant: 'label',
     fill: INK.primary,
   };
-  const nodes: FormNode[] = [dot, icon, label];
+  nodes.push(dot, icon, label);
+
   if (row.value !== undefined) {
     nodes.push({
       kind: 'text',
       content: row.value,
-      x: BOX_WIDTH - PAD - 60,
+      x: row.action !== undefined ? BOX_WIDTH - PAD - 56 : BOX_WIDTH - PAD,
       y: y + 4,
       variant: 'value',
-      fill: INK.secondary,
+      fill: INK.primary,
       anchor: 'end',
     });
   }
@@ -69,14 +84,13 @@ const statusRow = (row: StatusListInput['rows'][number], y: number): readonly Fo
 export const statusList: FormBuilder<StatusListInput> = (input, _tier, _theme, display) => {
   const visible = input.rows.slice(0, MAX_ROWS);
   const overflow = input.rows.length - visible.length;
+  const footerH = displayFooterHeight(display);
 
   const children: FormNode[] = [];
   visible.forEach((row, i) => {
-    children.push(...statusRow(row, PAD + 16 + i * ROW_HEIGHT));
+    children.push(...statusRow(row, PAD + 16 + i * ROW_HEIGHT, i > 0));
   });
 
-  // Overflow → a count-and-expand row ("+3 more") rather than a 6th row (DESIGN.md: "Overflow
-  // becomes count-and-expand").
   const rowsRendered = visible.length;
   if (overflow > 0) {
     const expand: TextNode = {
@@ -91,10 +105,14 @@ export const statusList: FormBuilder<StatusListInput> = (input, _tier, _theme, d
   }
 
   const totalRows = rowsRendered + (overflow > 0 ? 1 : 0);
-  const height = PAD * 2 + totalRows * ROW_HEIGHT;
+  const baseHeight = PAD * 2 + totalRows * ROW_HEIGHT;
+  const height = baseHeight + footerH;
 
   const root: FormNode = { kind: 'group', children };
-  const treeRoot = applyDisplayState(root, display, { chipX: PAD, chipBaseY: height - 4 });
+  const treeRoot = applyDisplayState(root, display, {
+    chipX: PAD,
+    chipBaseY: baseHeight + 10,
+  });
 
   return {
     formId: 'status-list',

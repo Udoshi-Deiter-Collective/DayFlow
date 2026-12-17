@@ -2,17 +2,13 @@
  * The UNIFORM confidence & staleness treatment (FORM-05, DESIGN.md §"Confidence & staleness").
  *
  * The four treatments are applied ONCE here, not reinvented per form (Pitfall 6: stale treatment is
- * not an afterthought). Every builder wraps its form root with `applyDisplayState(root, display)`:
+ * not an afterthought). Every builder reserves a dedicated non-overlapping footer band using
+ * `displayFooterHeight(display)` and wraps its root with `applyDisplayState(root, display)`:
  *
- *   - stale       → the root group carries opacity 0.6 AND an age-chip text node = display.ageLabel
- *   - forecast    → (the builder dashes its own data line; this helper appends the "forecast" label)
- *   - error       → the root dims to 0.6 AND a "last updated <age>" chip, last-known value kept
- *   - provisional → (the builder dots its own envelope; this helper appends the "provisional" label)
- *
- * The highest-severity defect class in the product is "a stale number renders as if current"
- * (DESIGN.md §Confidence & staleness). This helper makes the stale chip + dimming impossible to
- * forget: a stale display ALWAYS gets both. A unit test fails if a stale fixture renders without the
- * chip / without the 60% opacity.
+ *   - stale       → dims to 0.6 AND appends an "as of <age>" chip in the footer band
+ *   - forecast    → (builder dashes its data mark; this helper appends the "forecast" chip)
+ *   - error       → dims to 0.6 AND appends a "last updated <age>" chip (superseding duplicate stale chip)
+ *   - provisional → (builder dots its envelope; this helper appends the "provisional" chip)
  */
 
 import type { DisplayState } from '../staleness/display-state.js';
@@ -22,66 +18,81 @@ import { INK } from './tokens.js';
 /** The opacity a stale / errored form dims to (DESIGN.md: "60% opacity"). */
 export const STALE_OPACITY = 0.6;
 
-/** A chip text node; chips wear the muted ink token (never a data color — §Color rule 2). */
-const chip = (content: string, x: number, y: number): TextNode => ({
+/** Line pitch for chips rendered in the dedicated non-overlapping footer band. */
+export const CHIP_LINE_HEIGHT = 16;
+
+/** A chip text node wearing secondary ink so it clears 4.5:1 across all six themes. */
+const chip = (
+  content: string,
+  x: number,
+  y: number,
+  anchor?: 'start' | 'middle' | 'end',
+): TextNode => ({
   kind: 'text',
   content,
   x,
   y,
   variant: 'chip',
-  fill: INK.muted,
+  fill: INK.secondary,
+  ...(anchor !== undefined ? { anchor } : {}),
 });
 
 /**
  * Whether this display state demands the dimming treatment (stale OR source error). Both keep the
- * last-known value visible but at 60% opacity so the reader cannot mistake it for live.
+ * last-known value visible at 60% opacity so the reader cannot mistake it for live.
  */
 export const isDimmed = (display: DisplayState): boolean =>
   display.staleness === 'stale' || display.error;
 
+/** Ordered status/provenance chip strings for a given display state. */
+export const displayChipLabels = (display: DisplayState): readonly string[] => {
+  const labels: string[] = [];
+  if (display.error && display.ageLabel !== null) {
+    labels.push(`last updated ${display.ageLabel}`);
+  } else if (display.staleness === 'stale' && display.ageLabel !== null) {
+    labels.push(`as of ${display.ageLabel}`);
+  }
+  if (display.forecast) {
+    labels.push('forecast');
+  }
+  if (display.provisional) {
+    labels.push('provisional');
+  }
+  return labels;
+};
+
 /**
- * Wrap a form's root node with the display-state treatment. The returned node is ALWAYS a group so
- * the opacity and the appended chips/labels have a single parent (the tree stays serializable data).
- *
- * Chip/label nodes are laid out in a bottom-left stack at `chipX` / `chipBaseY`, stepping up by
- * `chipStep` per chip, so a small form (stat tile) and a large one (hero) place them consistently.
+ * Extra vertical height (px) required below the form's content to host the display-state footer
+ * chips without colliding with chart marks or labels. Returns 0 in normal/current state.
+ */
+export const displayFooterHeight = (display: DisplayState): number => {
+  const count = displayChipLabels(display).length;
+  return count === 0 ? 0 : count * CHIP_LINE_HEIGHT + 4;
+};
+
+/**
+ * Wrap a form's root node with the display-state treatment. Chips step DOWNWARD from `chipBaseY`
+ * inside the reserved footer band so they never collide with values, sparklines, or axes above.
  */
 export const applyDisplayState = (
   root: FormNode,
   display: DisplayState,
-  layout: { readonly chipX: number; readonly chipBaseY: number; readonly chipStep?: number },
+  layout: {
+    readonly chipX: number;
+    readonly chipBaseY: number;
+    readonly chipStep?: number;
+    readonly chipAnchor?: 'start' | 'middle' | 'end';
+  },
 ): GroupNode => {
   const children: FormNode[] = [root];
-  const step = layout.chipStep ?? 12;
-  let slot = 0;
-  const nextChipY = (): number => {
-    const y = layout.chipBaseY - slot * step;
-    slot += 1;
-    return y;
-  };
+  const step = layout.chipStep ?? CHIP_LINE_HEIGHT;
+  const labels = displayChipLabels(display);
 
-  // Stale: a relative age chip ("as of 2 hours ago"). ageLabel is non-null when stale (FORM-05).
-  if (display.staleness === 'stale' && display.ageLabel !== null) {
-    children.push(chip(`as of ${display.ageLabel}`, layout.chipX, nextChipY()));
-  }
+  labels.forEach((label, slot) => {
+    children.push(chip(label, layout.chipX, layout.chipBaseY + slot * step, layout.chipAnchor));
+  });
 
-  // Source error: a "last updated …" chip; the last-known value node is already in `root` (kept).
-  if (display.error && display.ageLabel !== null) {
-    children.push(chip(`last updated ${display.ageLabel}`, layout.chipX, nextChipY()));
-  }
-
-  // Forecast: an explicit "forecast" label (the builder also dashes/textures the data mark).
-  if (display.forecast) {
-    children.push(chip('forecast', layout.chipX, nextChipY()));
-  }
-
-  // Provisional baseline: an explicit "provisional" label (the builder also dots the envelope).
-  if (display.provisional) {
-    children.push(chip('provisional', layout.chipX, nextChipY()));
-  }
-
-  const group: GroupNode = isDimmed(display)
+  return isDimmed(display)
     ? { kind: 'group', children, opacity: STALE_OPACITY }
     : { kind: 'group', children };
-  return group;
 };
