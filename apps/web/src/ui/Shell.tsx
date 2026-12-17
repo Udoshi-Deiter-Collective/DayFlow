@@ -34,7 +34,7 @@ export function Shell({
       <header className="df-topbar">
         <div className="df-topbar__inner">
           <a className="df-topbar__brand" href={hrefFor('sentinel')}>
-            <span className="df-topbar__sigil" aria-hidden="true" />
+            <img className="df-brand-logo" src="/dayflow-logo.png" alt="" width={26} height={26} />
             <span>DayFlow</span>
           </a>
           <nav className="df-topbar__nav" aria-label="Workspace views">

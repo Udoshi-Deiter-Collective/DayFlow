@@ -567,29 +567,51 @@ function initial() {
     tuning: defaultTuning(),
   };
 }
-let state = initial(),
+let state = loadBoard(),
   page = 'Board',
   chip = 'All',
   filter = 'Everything',
   tuneOpener = null,
   timer;
-try {
-  state = JSON.parse(localStorage.getItem(key)) || state;
-} catch {}
-try {
-  const standalone = JSON.parse(localStorage.getItem(tuningKey));
-  state.tuning = normalizeTuning(state.tuning || standalone);
-} catch {
-  state.tuning = normalizeTuning(state.tuning);
+function loadBoard() {
+  let loaded = initial();
+  let standalone;
+  try {
+    loaded = JSON.parse(localStorage.getItem(window.alphaWorkspace.key(key))) || loaded;
+    standalone = JSON.parse(localStorage.getItem(window.alphaWorkspace.key(tuningKey)));
+  } catch {}
+  loaded.tuning = normalizeTuning(loaded.tuning || standalone);
+  loaded.savedStories ??= {};
+  loaded.recentLocales = Array.isArray(loaded.recentLocales) ? loaded.recentLocales : [];
+  window.alphaScenarios?.ensureSeededWatches?.(loaded.w);
+  return loaded;
 }
 const persist = () => {
   try {
-    localStorage.setItem(key, JSON.stringify(state));
-    localStorage.setItem(tuningKey, JSON.stringify(state.tuning));
+    localStorage.setItem(window.alphaWorkspace.key(key), JSON.stringify(state));
+    localStorage.setItem(window.alphaWorkspace.key(tuningKey), JSON.stringify(state.tuning));
   } catch {
     toast('Changes last for this session only');
   }
 };
+
+function selectWorkspace(accountId) {
+  if (!window.alphaWorkspace.select(accountId)) return false;
+  if (sheet.open) sheet.close();
+  window.alphaScenarios?.reload?.();
+  state = loadBoard();
+  page = 'Board';
+  chip = 'All';
+  filter = 'Everything';
+  window.alphaSatellites.reload();
+  window.orbitAppearance.load();
+  window.phoneUI.resetWorkspace();
+  window.alphaBriefing.resetDeskSource();
+  briefing.units = ['auto', 'imperial', 'metric'].includes(state.units) ? state.units : 'auto';
+  state.units = briefing.units;
+  setBriefingLocale(state.locale || state.city, false);
+  return true;
+}
 
 function cleanExpiredMutes() {
   const now = Date.now();
@@ -623,7 +645,8 @@ function syncTuningBody() {
   const inOrbit =
     location.hash !== '#board' &&
     location.hash !== '#welcome' &&
-    !location.hash.startsWith('#welcome?');
+    !location.hash.startsWith('#welcome?') &&
+    !window.alphaOnboarding.accountPage();
   document.body.classList.toggle('tune-orient', t.depth === 'orient');
   document.body.classList.toggle('tune-deep', t.depth === 'deep');
   document.body.classList.toggle('tune-still', Boolean(t.stillMotion));
@@ -858,7 +881,9 @@ function render() {
   syncTuningBody();
   cleanExpiredMutes();
   window.phoneUI.dispose();
-  const welcome = location.hash === '#welcome' || location.hash.startsWith('#welcome?');
+  const accountPage = window.alphaOnboarding.accountPage();
+  const welcome =
+    accountPage || location.hash === '#welcome' || location.hash.startsWith('#welcome?');
   const orbit = !welcome && location.hash !== '#board';
   const mobile =
     orbit &&
@@ -868,12 +893,16 @@ function render() {
   document.body.classList.toggle('welcome-mode', welcome);
   document.body.classList.toggle('mobile', mobile);
   document.body.classList.toggle('orbit-desktop', orbit && !mobile);
-  const owner = window.alphaOnboarding?.ownerName?.() || 'Ashok';
-  document.title = welcome
-    ? 'DayFlow · Welcome & setup'
-    : orbit
-      ? `DayFlow · ${owner}’s orbit`
-      : 'DayFlow · Your board';
+  const owner = window.alphaOnboarding?.ownerName?.();
+  if (accountPage) {
+    document.title = accountPage === 'login' ? 'Sign in · DayFlow' : 'Request an account · DayFlow';
+  } else {
+    document.title = welcome
+      ? 'DayFlow · Welcome & setup'
+      : orbit
+        ? `DayFlow · ${owner ? `${owner}’s orbit` : 'Your orbit'}`
+        : 'DayFlow · Your board';
+  }
   if (welcome && window.alphaOnboarding) return window.alphaOnboarding.render();
   const now = new Date(),
     all = updates().filter(active),
@@ -881,10 +910,10 @@ function render() {
     count = all.filter((w) => w.mode !== 'Board only').length,
     checked = running.reduce((a, w) => a + checkedCount(w), 0);
   if (orbit) return window.phoneUI.render(all, !mobile);
-  const acct = window.alphaOnboarding?.getAccount?.();
+  const signedIn = window.alphaOnboarding.hasLiveSession();
   $('#top').innerHTML =
-    button('Board', '<span class="mark"><i></i><i></i><i></i></span>DayFlow', 'brand') +
-    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${button('tune', I('sliders-horizontal') + 'Tune', 'soft', 'Tune board')}${button('welcome', I('badge-check') + (acct?.signedIn ? 'Setup' : 'Sign in'), 'soft', 'Sign in or run setup')}${icon('privacy', state.tuning.privacy ? 'eye-off' : 'eye', state.tuning.privacy ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on', state.tuning.privacy ? 'active' : '')}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', esc(owner), 'avatar', `${owner} · Demo profile`)}</div>`;
+    button('Board', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand') +
+    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${button('tune', I('sliders-horizontal') + 'Tune', 'soft', 'Tune board')}${button('welcome', I('badge-check') + 'Setup', 'soft')}${button(signedIn ? 'logout' : 'login', signedIn ? 'Sign out' : 'Sign in', 'soft session-trigger')}${icon('privacy', state.tuning.privacy ? 'eye-off' : 'eye', state.tuning.privacy ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on', state.tuning.privacy ? 'active' : '')}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', esc(owner || 'Guest'), 'avatar', 'Profile')}</div>`;
   const budget = `<section class="panel budget"><div class="between cap"><h2>Alert budget</h2>${icon('settings', 'settings-2', 'Alert settings')}</div><div class="usage"><b>${used()}</b> of ${state.limit} used today</div><div class="segments">${Array.from({ length: state.limit }, (_, i) => '<i class="' + (i < used() ? 'used' : '') + '"></i>').join('')}</div>${button('quiet', I('moon') + `<span>Quiet hours<small>${time(state.start)} – ${time(state.end)}</small></span><i class="toggle ${state.quiet ? 'on' : ''}"></i>`, 'quiet')}</section>`;
   const list = `<section class="panel"><div class="between cap"><h2>My watches</h2>${page === 'Watches' ? '' : button('Watches', 'Manage', 'text')}</div>${watches()}</section>`;
   const live = `<section class="panel live"><div class="between cap"><h2>Go Ethereum</h2><small>GITHUB</small></div>${button('fetch', I('refresh-cw') + ' Check live release', 'text')}</section>`;
@@ -908,7 +937,7 @@ function render() {
   );
   const feed = `<section class="panel feed"><div class="between cap"><h2>${page === 'Saved' ? 'Bookmarks' : 'Your updates'} <small>${items.length}</small></h2>${button('filter', I('sliders-horizontal') + (filter === 'Everything' ? 'Filter' : filter), 'filter')}</div><div class="chipset">${['All', ...new Set(state.w.map((w) => w.kind))].map((k) => button('chip:' + k, k, k === chip ? 'active' : '')).join('')}</div>${items.map(card).join('') || `<div class="empty"><h3>${page === 'Saved' ? 'No bookmarks here' : 'Nothing matches yet'}</h3><p>${page === 'Saved' ? 'Use the bookmark icon to keep an update.' : 'Try another category or edit your watches.'}</p>${button(page === 'Saved' ? 'Board' : 'resetFilters', page === 'Saved' ? 'Go to board' : 'Clear filters', 'soft')}</div>`}</section>`;
   $('#board').innerHTML =
-    `<div class="intro between"><div><div class="date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div><h1>${page === 'Board' ? `${esc(owner)}’s board` : page}</h1></div><div class="stats"><span><b>${checked}</b> checked</span>${button('filtered', '<b>' + (checked - all.length) + '</b> filtered out', 'audit') + button('digest', '<b>' + count + '</b> in brief', 'audit')}</div><div class="row">${button('digest', I('newspaper') + 'Daily brief', 'soft') + button('new', I('plus') + 'New watch', 'primary', 'New watch')}</div></div><div class="grid"><div class="stack middle">${page === 'Watches' ? list : feed}</div><aside aria-label="Watch and alert controls" class="stack left">${page === 'Watches' ? '' : list}${budget}</aside><aside aria-label="Markets and source activity" class="stack right">${marketQuotes()}${markets()}${audit}${live}</aside></div>`;
+    `<div class="intro between"><div><div class="date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div><h1>${page === 'Board' ? (owner ? `${esc(owner)}’s board` : 'Your board') : page}</h1></div><div class="stats"><span><b>${checked}</b> checked</span>${button('filtered', '<b>' + (checked - all.length) + '</b> filtered out', 'audit') + button('digest', '<b>' + count + '</b> in brief', 'audit')}</div><div class="row">${button('digest', I('newspaper') + 'Daily brief', 'soft') + button('new', I('plus') + 'New watch', 'primary', 'New watch')}</div></div><div class="grid"><div class="stack middle">${page === 'Watches' ? list : feed}</div><aside aria-label="Watch and alert controls" class="stack left">${page === 'Watches' ? '' : list}${budget}</aside><aside aria-label="Markets and source activity" class="stack right">${marketQuotes()}${markets()}${audit}${live}</aside></div>`;
   $('.quiet').setAttribute('aria-pressed', String(state.quiet));
 }
 const select = (key, label, values, current) =>
@@ -1174,7 +1203,10 @@ function tuneDialog(opener, focusAction = '') {
   const summaryInfo = describeTuning(t);
   const modified = !isDefaultTuning(t);
   const modeSwitcher = `<section class="tune-toolbar">
-        ${button('satellites', I('orbit') + 'My satellites', 'soft sat-edit')}
+        <div class="tune-toolbar-actions">
+          ${button('satellites', I('orbit') + 'My satellites', 'soft sat-edit')}
+          ${button('scenarios', I('layers') + 'Scenarios', 'soft')}
+        </div>
         <div class="between">
           <div class="tune-view-switch" role="group" aria-label="Tune board mode">
             <button type="button" data-action="tune-view:simple" class="mode${!isAdvanced ? ' active' : ''}" aria-pressed="${!isAdvanced}">Simple</button>
@@ -1505,11 +1537,13 @@ function runAction(action, el) {
         state.savedStories[id])
       : watch(id);
   if (window.phoneUI.handle(act, id, el)) return;
-  if ((act === 'welcome' || act === 'account') && sheet.open) sheet.close();
+  if (['welcome', 'account', 'login'].includes(act) && sheet.open) sheet.close();
   if (window.alphaOnboarding?.handle?.(act, id, el)) return;
   switch (act) {
     case 'satellites':
       return window.alphaSatellites.edit();
+    case 'scenarios':
+      return window.alphaScenarios?.edit?.(id || null);
     case 'tune':
       return tuneDialog(el);
     case 'tune-view': {
@@ -1755,6 +1789,7 @@ function runAction(action, el) {
         if (story.parent === id) removed.add(savedId);
       }
       state.w = state.w.filter((x) => x !== w);
+      window.alphaScenarios?.onWatchDeleted?.(id);
       state.saved = state.saved.filter((savedId) => !removed.has(savedId));
       for (const savedId of removed) delete state.savedStories[savedId];
       chip = 'All';
@@ -1781,7 +1816,7 @@ function runAction(action, el) {
       if (!document.body.matches('.mobile, .orbit-desktop')) render();
       return toast(saved(w) ? 'Saved to bookmarks' : 'Bookmark removed');
     case 'profile': {
-      const owner = window.alphaOnboarding?.ownerName?.() || 'Ashok';
+      const owner = window.alphaOnboarding?.ownerName?.() || 'Guest';
       const hasLive = window.alphaOnboarding?.hasLiveSession?.();
       return modal(
         `${owner} · ${hasLive ? 'Connected account' : 'Web alpha'}`,
@@ -1795,8 +1830,10 @@ function runAction(action, el) {
           button('restore', 'Restore defaults', 'soft danger'),
       );
     case 'restore':
+      window.alphaScenarios?.reset?.();
       state = initial();
-      window.alphaOnboarding?.reset?.();
+      window.alphaScenarios?.ensureSeededWatches?.(state.w);
+      if (!window.alphaOnboarding?.hasLiveSession()) window.alphaOnboarding?.reset?.();
       window.alphaSatellites.reset();
       window.phoneUI.focus('weather');
       page = 'Board';
@@ -1905,9 +1942,21 @@ window.addEventListener('hashchange', () => {
   render();
 });
 window.addEventListener('storage', (event) => {
-  if ((event.key === key || event.key === tuningKey) && event.newValue) {
+  const boardKey = window.alphaWorkspace.key(key);
+  const scenariosKey =
+    window.alphaScenarios && window.alphaWorkspace.key(window.alphaScenarios.STORAGE_KEY);
+  if (scenariosKey && event.key === scenariosKey) {
+    window.alphaScenarios.reload();
+    document.querySelector('.instrument satellite-links')?.render();
+    render();
+    return;
+  }
+  if (
+    (event.key === boardKey || event.key === window.alphaWorkspace.key(tuningKey)) &&
+    event.newValue
+  ) {
     try {
-      if (event.key === key) state = JSON.parse(event.newValue);
+      if (event.key === boardKey) state = JSON.parse(event.newValue);
       else state.tuning = normalizeTuning(JSON.parse(event.newValue));
       state.savedStories ??= {};
       state.tuning = normalizeTuning(state.tuning);
@@ -1929,7 +1978,9 @@ document.addEventListener('keydown', (event) => {
   if (
     event.key === 'Escape' &&
     !sheet.open &&
-    (location.hash === '#welcome' || location.hash.startsWith('#welcome?')) &&
+    (window.alphaOnboarding.accountPage() ||
+      location.hash === '#welcome' ||
+      location.hash.startsWith('#welcome?')) &&
     !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
   ) {
     location.hash = document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'orbit';
@@ -1937,8 +1988,22 @@ document.addEventListener('keydown', (event) => {
 });
 window.alphaCatalog.expire();
 setInterval(window.alphaCatalog.expire, 30000);
+window.alphaScenarios?.init?.({
+  getState: () => state,
+  persist,
+  render,
+  modal,
+  sheet,
+  button,
+  icon,
+  esc,
+  I,
+  toast,
+  closeSheetAndRestoreFocus,
+});
 window.alphaOnboarding?.init?.({
   getState: () => state,
+  selectWorkspace,
   persist,
   toast,
   setBriefingCity,

@@ -36,8 +36,8 @@ function findRawCookie(
 }
 
 describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
-  async function createHarness() {
-    const config = loadConfig(makeValidTestEnv());
+  async function createHarness(overrides: Record<string, string> = {}) {
+    const config = loadConfig({ ...makeValidTestEnv(), ...overrides });
     const repo = createMemoryRepository();
     const challenges = createMemoryChallengeStore();
     const mailer = createMemoryMailer();
@@ -51,6 +51,104 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
     });
     return { app, repo, challenges, mailer, config };
   }
+
+  it('requires verified registration to create an account and welcomes the new member once', async () => {
+    const { app, repo, mailer } = await createHarness();
+    const email = 'mira@example.test';
+
+    async function verify(intent: 'sign-in' | 'request-account') {
+      const start = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/start',
+        payload: { email, intent, firstName: 'Mira' },
+      });
+      expect(start.statusCode).toBe(202);
+      const message = [...mailer.sent].reverse().find((entry) => entry.kind === 'challenge');
+      const link = new URL(message?.magicLink ?? '');
+      expect(link.hash).toMatch(
+        intent === 'sign-in' ? /^#login\?token=/ : /^#request-account\?token=/,
+      );
+      return app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/verify',
+        payload: { token: new URLSearchParams(link.hash.split('?')[1]).get('token') },
+      });
+    }
+
+    try {
+      const missing = await verify('sign-in');
+      expect(missing.statusCode).toBe(404);
+      expect(await repo.lookupAccountByEmail(email)).toBeNull();
+
+      const registered = await verify('request-account');
+      expect(registered.statusCode).toBe(200);
+      expect(registered.json().account).toMatchObject({ email, displayName: 'Mira' });
+
+      const returning = await verify('sign-in');
+      expect(returning.statusCode).toBe(200);
+      expect(returning.json().account.id).toBe(registered.json().account.id);
+      expect(mailer.sent.filter((entry) => entry.kind === 'welcome')).toEqual([
+        { kind: 'welcome', to: email, subject: 'Welcome to DayFlow' },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps the test admin and independent sign-ups separate across repeat sign-ins', async () => {
+    const { app, mailer } = await createHarness({
+      DAYFLOW_TEST_ADMIN_EMAIL: 'owner@example.com',
+      DAYFLOW_TEST_ADMIN_NAME: 'Ashok',
+    });
+
+    async function signIn(email: string, cookie?: string) {
+      const start = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/start',
+        payload: { email },
+      });
+      expect(start.statusCode).toBe(202);
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/verify',
+        headers: cookie ? { cookie } : {},
+        payload: { challengeId: start.json().challengeId, code: mailer.sent.at(-1)?.code },
+      });
+      expect(result.statusCode).toBe(200);
+      return result;
+    }
+
+    try {
+      const owner = await signIn('Owner@example.com');
+      const ownerAccount = owner.json().account;
+      expect(ownerAccount).toMatchObject({ displayName: 'Ashok', role: 'admin' });
+      const deviceCookieName = `df_device_${ownerAccount.id}`;
+      const deviceCookie = extractCookieValue(owner.headers['set-cookie'], deviceCookieName);
+      expect(deviceCookie).toBeTruthy();
+      expect(findRawCookie(owner.headers['set-cookie'], deviceCookieName)).toContain('HttpOnly');
+
+      const member = await signIn('member@example.com', `${deviceCookieName}=${deviceCookie}`);
+      expect(member.json().account).toMatchObject({ role: 'member', displayName: 'Member' });
+      expect(member.json().account.id).not.toBe(ownerAccount.id);
+
+      const rename = await app.inject({
+        method: 'PATCH',
+        url: '/v1/account',
+        headers: { authorization: `Bearer ${member.json().accessToken}` },
+        payload: { displayName: 'Ashok', role: 'admin' },
+      });
+      expect(rename.json().account).toMatchObject({ role: 'member', displayName: 'Ashok' });
+
+      const returning = await signIn('owner@example.com', `${deviceCookieName}=${deviceCookie}`);
+      expect(returning.json()).toMatchObject({
+        deviceStatus: 'approved',
+        device: { id: owner.json().device.id },
+      });
+      expect((await signIn('owner@example.com')).json().deviceStatus).toBe('pending_approval');
+    } finally {
+      await app.close();
+    }
+  });
 
   it('completes passwordless email OTP sign-in, sets HttpOnly refresh cookie, and rotates sessions', async () => {
     const { app, mailer } = await createHarness();

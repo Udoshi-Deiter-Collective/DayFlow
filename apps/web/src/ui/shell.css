@@ -53,34 +53,14 @@
   white-space: nowrap;
 }
 
-.df-topbar__sigil {
-  width: 26px;
-  height: 16px;
-  border: 1.75px solid var(--df-ui-on-surface);
-  border-radius: 50%;
-  transform: rotate(-32deg);
-  position: relative;
-  display: inline-block;
+.df-brand-logo {
+  border-radius: var(--df-shape-sm);
   flex: none;
 }
 
-.df-topbar__sigil::before {
-  content: "";
-  position: absolute;
-  inset: -6px 5px;
-  border: 1.75px solid var(--df-ui-on-surface);
-  border-radius: 50%;
-}
-
-.df-topbar__sigil::after {
-  content: "";
-  position: absolute;
-  right: -1px;
-  top: -2px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--df-ui-primary);
+h1 > .df-brand-logo {
+  margin-inline-end: 10px;
+  vertical-align: middle;
 }
 
 .df-topbar__nav {

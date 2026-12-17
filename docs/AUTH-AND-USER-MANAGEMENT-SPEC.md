@@ -17,7 +17,7 @@ This specification operationalizes the local-first Login screen and 5-step Simpl
 |---|---|---|
 | **Runtime & datastore** | `services/relay` on **TypeScript + Fastify + Zod** (Node 24 LTS), **PostgreSQL 17** with raw versioned SQL migrations + `pg` (zero ORM), **Redis 7**, and **Mailpit** for local dev email | Matches [ADR-0005](adr/README.md#adr-0005) & [ADR-0010](adr/README.md#adr-0010); full transparency for Postgres RLS; zero native postinstall build scripts (`T-3`) |
 | **Primary auth & recovery** | **Passkeys (WebAuthn / FIDO2)** first + **Passwordless Email Magic-Link / 6-digit OTP** + **TOTP** fallback (zero passwords, zero SMS 2FA) | Eliminates credential stuffing/breach-password risk (`T-8`) while giving every browser/device a clean passwordless bootstrap before registering a passkey |
-| **Social OAuth (v1 slice)** | **Google, Apple, and GitHub OAuth 2.0 / OIDC** fully wired in the first slice, gated by optional env vars | Full consumer convenience on hosted cloud; zero required OAuth keys for self-hosters (`ADR-0010`) |
+| **Social OAuth (v1 slice)** | **Google, Microsoft, Apple, and GitHub OAuth 2.0 / OIDC** fully wired in the first slice, gated by optional env vars | Full consumer convenience on hosted cloud; zero required OAuth keys for self-hosters (`ADR-0010`) |
 | **E2EE sync timing** | **Defer ADR-0007 E2EE key/recovery-code ceremony to M2**; ship identity, devices (`DF-141`), Postgres RLS, and server-side preferences now with M2 E2EE columns reserved | Keeps v1 onboarding calm and fast while guaranteeing forward-compatible schema for M2 Yjs + XChaCha20-Poly1305 E2EE sync |
 | **Local-first posture** | **Continue locally without an account** remains first-class and 100% offline-capable | Preserves PRD §12.1 (*first value before first login*) and standalone offline alpha builds (`out/DayFlow-*-Alpha.html`) |
 
@@ -71,7 +71,7 @@ services/relay/
 │   ├── auth/
 │   │   ├── email.ts              # Magic-link + 6-digit OTP start/verify
 │   │   ├── passkey.ts            # @simplewebauthn/server register & login ceremonies
-│   │   ├── oauth.ts              # PKCE/OIDC handlers for Google, Apple, GitHub
+│   │   ├── oauth.ts              # PKCE/OIDC handlers for Google, Microsoft, Apple, GitHub
 │   │   ├── sessions.ts           # refresh rotation + family reuse revocation
 │   │   └── devices.ts            # device registration, DF-141 approval, revocation
 │   └── routes/
@@ -131,6 +131,8 @@ All runtime packages are pure JS/TS (passing `scripts/check-no-postinstall.mjs` 
 | `SMTP_FROM` | ● | `DayFlow <no-reply@dayflow.local>` | Sender header for magic links & security notices |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | — | — | Enables Google OIDC sign-in when both are set |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | — | — | Enables GitHub OAuth sign-in when both are set |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | — | — | Enables Microsoft (Entra ID + personal account) OIDC sign-in when both are set |
+| `MICROSOFT_TENANT` | — | `common` | `common` \| `organizations` \| `consumers` \| tenant GUID |
 | `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | — | — | Enables Sign in with Apple when all four are set |
 
 Startup refuses to boot if any required secret is missing, malformed, or shorter than 32 random bytes, naming the exact variable.
@@ -360,11 +362,12 @@ Powered by `@simplewebauthn/server`:
   1. `POST /v1/auth/passkey/login/options` `{ email? }` → returns challenge (`Redis 5-min TTL`) + optional `allowCredentials`.
   2. `POST /v1/auth/passkey/login/verify` → verifies assertion signature, checks `newCounter > storedCounter` (when non-zero; anomaly logs `passkey.counter_anomaly` and rejects), runs **Device Enrollment Gate (§5.6)**, issues session tokens.
 
-### 5.4 Social OAuth 2.0 / OIDC (Google, Apple, GitHub)
-- `GET /v1/auth/providers` returns `{ email: true, passkey: true, oauth: { google: boolean, apple: boolean, github: boolean } }` based strictly on configured env vars. Self-hosters without OAuth keys still get a clean, working UI with zero dead buttons.
+### 5.4 Social OAuth 2.0 / OIDC (Google, Microsoft, Apple, GitHub)
+- `GET /v1/auth/providers` returns `{ email: true, passkey: true, oauth: { google: boolean, microsoft: boolean, apple: boolean, github: boolean } }` based strictly on configured env vars. Self-hosters without OAuth keys still get a clean, working UI with zero dead buttons.
 - **Start:** `GET /v1/auth/oauth/:provider/start` generates `state` (256-bit), `nonce`, and PKCE `code_verifier` stored in Redis (`10-min TTL`), bound to a short-lived `HttpOnly SameSite=Lax` cookie (`df_oauth_state`), then redirects to provider:
   - **Google:** OIDC (`openid email profile`), PKCE S256, verifies ID token via Google JWKS (`jose`), requires `email_verified === true`.
   - **Apple:** OIDC (`name email`, `response_mode=form_post`), dynamically signs ES256 `client_secret` JWT from `APPLE_PRIVATE_KEY`, verifies ID token via Apple JWKS, honors Apple Private Relay emails cleanly.
+  - **Microsoft:** OIDC v2.0 (`openid email profile`, tenant from `MICROSOFT_TENANT`), PKCE S256, verifies ID token via the Microsoft JWKS. The issuer must equal `https://login.microsoftonline.com/{tid}/v2.0` and match the configured tenant restriction. To defend against **nOAuth**, the `email` claim is treated as verified only for personal accounts (consumer tenant `9188040d-6c67-4c5b-b112-36a304b66dad`) or when the `xms_edov` optional claim is true. `preferred_username` is never used. Identity is keyed on the pairwise `sub`. Migration `002_microsoft_oauth_provider.sql` widens the `auth_identities.provider` CHECK.
   - **GitHub:** OAuth 2.0 (`read:user user:email`), PKCE, fetches `/user` + `/user/emails` and selects the primary `verified: true` email.
 - **Account-linking rule (anti-pre-hijacking):**
   - Look up `(provider, provider_subject)` first.
@@ -403,12 +406,12 @@ All request/response bodies are strictly validated with Zod. Error responses fol
 |---|---|---|---|
 | `GET /v1/health` | Public | 60/min/IP | Liveness + Postgres/Redis readiness |
 | `GET /v1/privacy/manifest` | **Public (`DF-142`)** | 60/min/IP | Plain-language (7th-grade) JSON describing exact stored fields & zero-signal guarantee |
-| `GET /v1/auth/providers` | Public | 60/min/IP | Returns enabled auth methods (`email`, `passkey`, `oauth.{google,apple,github}`) |
+| `GET /v1/auth/providers` | Public | 60/min/IP | Returns enabled auth methods (`email`, `passkey`, `oauth.{google,microsoft,apple,github}`) |
 | `POST /v1/auth/email/start` | Public | 5/hr/email, 15/hr/IP | Sends magic-link + 6-digit OTP email |
 | `POST /v1/auth/email/verify` | Public | 10/15m/IP | Verifies OTP or magic-link token; issues session or pending-device challenge |
 | `POST /v1/auth/passkey/login/options` | Public | 20/15m/IP | Starts WebAuthn login ceremony |
 | `POST /v1/auth/passkey/login/verify` | Public | 20/15m/IP | Verifies WebAuthn assertion; issues session or pending-device challenge |
-| `GET /v1/auth/oauth/:provider/start` | Public | 20/15m/IP | Starts PKCE/OIDC flow (`google` \| `apple` \| `github`) |
+| `GET /v1/auth/oauth/:provider/start` | Public | 20/15m/IP | Starts PKCE/OIDC flow (`google` \| `microsoft` \| `apple` \| `github`) |
 | `GET`/`POST /v1/auth/oauth/:provider/callback` | Public | 20/15m/IP | Completes OAuth callback (`POST` required for Apple `form_post`) |
 | `POST /v1/auth/refresh` | `df_refresh` cookie | 30/15m/IP | Rotates refresh token + returns fresh 15-min access JWT (reuse revokes family) |
 | `POST /v1/auth/logout` | Cookie / Bearer | 30/15m/IP | Revokes current refresh family and clears `df_refresh` cookie |

@@ -2,15 +2,20 @@
 <html lang="en">
   <head>
     <script>
+      const params = new URLSearchParams(location.search);
       if (
         location.pathname === "/" &&
-        !new URLSearchParams(location.search).has("theme") &&
-        !["sentinel", "inspector", "gallery"].includes(new URLSearchParams(location.search).get("view"))
-      )
-        location.replace("/alpha/index.html" + location.search + location.hash);
+        !params.has("theme") &&
+        !["sentinel", "inspector", "gallery"].includes(params.get("view"))
+      ) {
+        params.set("entry", "home");
+        location.replace("/alpha/index.html?" + params + "#login");
+      }
     </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/dayflow-logo.png" />
     <title>DayFlow design system</title>
   </head>
   <body>

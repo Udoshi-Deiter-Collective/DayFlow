@@ -42,8 +42,8 @@ test('Catalog preview, cancellation, publisher selection and temporary satellite
   await page.locator('[data-domain="amazon.com"]').click();
   await expect(preview.locator('a')).toHaveCount(13);
   await page.click('[data-action=cancel-choices]');
-  await expect(page.locator('#sphere .orb')).toHaveCount(13);
-  await expect(page.locator('satellite-links a')).toHaveCount(12);
+  await expect(page.locator('#sphere .orb')).toHaveCount(15);
+  await expect(page.locator('satellite-links a')).toHaveCount(23);
   await page.click('[data-action=choose]');
   await tab('Satellites');
   await expect(page.locator('[data-domain]')).toHaveCount(287);

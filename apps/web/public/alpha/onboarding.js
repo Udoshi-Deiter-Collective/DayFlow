@@ -1,5 +1,15 @@
 window.alphaOnboarding = (() => {
   const accountKey = 'df_alpha_account_v1';
+  const liveAccountKey = 'df_alpha_live_account';
+
+  function accountPage() {
+    const page = location.hash.split('?')[0];
+    return page === '#login' || page === '#request-account' ? page.slice(1) : '';
+  }
+
+  function orbitPage() {
+    return document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'orbit';
+  }
 
   const ALERT_PRESETS = {
     emergencies: {
@@ -103,9 +113,13 @@ window.alphaOnboarding = (() => {
   let liveDeviceStatus = null; // 'approved' | 'pending_approval' | null
   let pendingVerificationCode = null;
   let pendingPollTimer = null;
+  let liveAccountId = null;
+  let refreshInFlight = null;
+  let relayProbe = null;
+  let authCallback = '';
+  let sessionVersion = 0;
   let relayState = {
     probed: false,
-    probing: false,
     reachable: false,
     providers: null,
   };
@@ -135,9 +149,15 @@ window.alphaOnboarding = (() => {
   function normalizeAccount(raw) {
     const base = defaultAccount();
     if (!raw || typeof raw !== 'object') return base;
-    const authMethod = ['guest', 'email', 'passkey', 'google', 'apple', 'github'].includes(
-      raw.authMethod,
-    )
+    const authMethod = [
+      'guest',
+      'email',
+      'passkey',
+      'google',
+      'microsoft',
+      'apple',
+      'github',
+    ].includes(raw.authMethod)
       ? raw.authMethod
       : 'guest';
     const alertPreset = Object.hasOwn(ALERT_PRESETS, raw.alertPreset)
@@ -155,17 +175,30 @@ window.alphaOnboarding = (() => {
     };
   }
 
-  function loadAccount() {
+  function loadAccount(accountId = null) {
     try {
-      return normalizeAccount(JSON.parse(localStorage.getItem(accountKey)));
+      const stored = normalizeAccount(
+        JSON.parse(localStorage.getItem(window.alphaWorkspace.key(accountKey, accountId))),
+      );
+      return !accountId && stored.relayConnected ? defaultAccount() : stored;
     } catch {
       return defaultAccount();
     }
   }
 
-  function saveAccount() {
+  function saveAccount(accountId = liveAccountId) {
     try {
-      localStorage.setItem(accountKey, JSON.stringify(account));
+      localStorage.setItem(
+        window.alphaWorkspace.key(accountKey, accountId),
+        JSON.stringify(account),
+      );
+    } catch {}
+  }
+
+  function markLiveAccount(id) {
+    try {
+      if (id) localStorage.setItem(liveAccountKey, id);
+      else localStorage.removeItem(liveAccountKey);
     } catch {}
   }
 
@@ -187,6 +220,8 @@ window.alphaOnboarding = (() => {
         return 'Passkey' + suffix;
       case 'google':
         return 'Google' + suffix;
+      case 'microsoft':
+        return 'Microsoft' + suffix;
       case 'apple':
         return 'Apple' + suffix;
       case 'github':
@@ -270,46 +305,58 @@ window.alphaOnboarding = (() => {
 
   async function probeRelay(force = false) {
     if (location.protocol === 'file:') {
-      relayState = { probed: true, probing: false, reachable: false, providers: null };
+      relayState = { probed: true, reachable: false, providers: null };
       return relayState;
     }
-    if (relayState.probing) return relayState;
+    if (relayProbe) return relayProbe;
     if (relayState.probed && !force) return relayState;
-    relayState.probing = true;
-    const res = await relayFetch('/v1/auth/providers', { skipAuth: true, timeoutMs: 1500 });
-    relayState = {
-      probed: true,
-      probing: false,
-      reachable: Boolean(res.ok && res.data && typeof res.data.email === 'boolean'),
-      providers: res.ok ? res.data : null,
-    };
-    return relayState;
+    relayProbe = (async () => {
+      const res = await relayFetch('/v1/auth/providers', { skipAuth: true, timeoutMs: 1500 });
+      relayState = {
+        probed: true,
+        reachable: Boolean(res.ok && res.data && typeof res.data.email === 'boolean'),
+        providers: res.ok ? res.data : null,
+      };
+      return relayState;
+    })();
+    try {
+      return await relayProbe;
+    } finally {
+      relayProbe = null;
+    }
   }
 
   function applyLiveAuthSuccess(payload, authMethod) {
+    const id = payload.account?.id;
+    if (!id) return;
     memoryAccessToken = payload.accessToken || null;
     liveDevice = payload.device || null;
     liveDeviceStatus = payload.deviceStatus || 'approved';
     pendingVerificationCode = payload.verificationCode || null;
-    if (payload.account) {
-      account = normalizeAccount({
-        ...account,
-        signedIn: true,
-        relayConnected: true,
-        authMethod: authMethod || account.authMethod || 'email',
-        displayName: payload.account.displayName || inferNameFromEmail(payload.account.email),
-        email: payload.account.email || account.email,
-        syncRequested: true,
-      });
+    liveAccountId = id;
+    const approved = liveDeviceStatus === 'approved';
+    const profile = approved ? loadAccount(id) : defaultAccount();
+    account = normalizeAccount({
+      ...profile,
+      signedIn: true,
+      relayConnected: true,
+      authMethod: authMethod || profile.authMethod,
+      displayName: payload.account.displayName || inferNameFromEmail(payload.account.email),
+      email: payload.account.email,
+      syncRequested: true,
+    });
+    if (approved) {
       saveAccount();
     }
-    if (draft && payload.account) {
+    markLiveAccount(id);
+    const switchedWorkspace = deps.selectWorkspace(approved ? id : null);
+    if (draft) {
+      if (switchedWorkspace) Object.assign(draft, createDraft());
       draft.signedIn = true;
       draft.authMethod = authMethod || draft.authMethod || 'email';
       draft.syncRequested = true;
       draft.email = payload.account.email || draft.email;
-      draft.displayName =
-        draft.displayName || payload.account.displayName || inferNameFromEmail(draft.email);
+      draft.displayName = account.displayName;
       draft.otpChallengeId = null;
       draft.otpError = '';
       draft.pendingDevice = liveDeviceStatus === 'pending_approval';
@@ -318,14 +365,31 @@ window.alphaOnboarding = (() => {
     }
   }
 
-  async function tryRefreshSession() {
-    const res = await relayFetch('/v1/auth/refresh', { method: 'POST', skipAuth: true });
-    if (!res.ok || !res.data?.accessToken) {
-      memoryAccessToken = null;
-      return false;
-    }
-    applyLiveAuthSuccess(res.data, account.authMethod === 'guest' ? 'email' : account.authMethod);
-    return true;
+  function tryRefreshSession() {
+    if (refreshInFlight) return refreshInFlight;
+    const version = sessionVersion;
+    const refresh = async () => {
+      if (version !== sessionVersion) return false;
+      const res = await relayFetch('/v1/auth/refresh', { method: 'POST', skipAuth: true });
+      if (version !== sessionVersion) return false;
+      if (!res.ok || !res.data?.accessToken || !res.data.account?.id) {
+        if (res.status === 401) {
+          markLiveAccount(null);
+          clearLiveAccount();
+        }
+        return false;
+      }
+      const method = loadAccount(res.data.account.id).authMethod;
+      applyLiveAuthSuccess(res.data, method === 'guest' ? 'email' : method);
+      return true;
+    };
+    // The relay rotates the refresh cookie. Tabs on this origin must refresh in sequence.
+    refreshInFlight = (
+      navigator.locks ? navigator.locks.request('dayflow-auth-refresh', refresh) : refresh()
+    ).finally(() => {
+      refreshInFlight = null;
+    });
+    return refreshInFlight;
   }
 
   async function hydrateSyncedPreferencesIntoDraft() {
@@ -352,9 +416,33 @@ window.alphaOnboarding = (() => {
       draft.city = p.city;
       draft.locale = window.alphaBriefing.normalizeLocale(p.city);
     }
-    if (Array.isArray(p.selectedInterests) && p.selectedInterests.length > 0) {
+    if (Array.isArray(p.selectedInterests)) {
       draft.selectedIds = new Set(p.selectedInterests);
     }
+    return true;
+  }
+
+  async function finishApprovedSignIn(note) {
+    const d = ensureDraft();
+    const page = accountPage();
+    if (page && account.completedAt) {
+      draft = null;
+      location.hash = orbitPage();
+      return;
+    }
+    const hydrated = await hydrateSyncedPreferencesIntoDraft();
+    if (draft !== d || accountPage() !== page) return;
+    d.authNote = note;
+    if (page && hydrated) {
+      commitOnboarding(false);
+      return;
+    }
+    if (page) {
+      d.step = d.maxVisited = 2;
+      location.hash = 'welcome';
+      return;
+    }
+    advanceStep(2);
   }
 
   function startPendingDevicePoller() {
@@ -377,14 +465,13 @@ window.alphaOnboarding = (() => {
     }
     if (res.data.deviceStatus === 'approved') {
       clearPendingPoller();
-      await tryRefreshSession();
+      if (!(await tryRefreshSession())) return;
       if (draft) {
         draft.pendingDevice = false;
         draft.authNote = `Device approved (${liveDevice?.label || 'this browser'}). Sync is active.`;
       }
-      await hydrateSyncedPreferencesIntoDraft();
       deps.toast('Device approved — sync is now active');
-      if (draft) advanceStep(2);
+      if (draft) await finishApprovedSignIn(draft.authNote);
       return;
     }
     if (!silent) {
@@ -403,7 +490,7 @@ window.alphaOnboarding = (() => {
     const oauthReason = params.get('reason');
     // Immediately scrub sensitive/one-time query params from the URL bar
     try {
-      history.replaceState(null, '', '#welcome');
+      history.replaceState(null, '', '#' + (accountPage() || 'welcome'));
     } catch {}
 
     const d = ensureDraft();
@@ -423,9 +510,7 @@ window.alphaOnboarding = (() => {
         startPendingDevicePoller();
         renderStepBody();
       } else {
-        await hydrateSyncedPreferencesIntoDraft();
-        d.authNote = `Signed in as ${account.displayName} (${account.email}).`;
-        advanceStep(2);
+        await finishApprovedSignIn(`Signed in as ${account.displayName} (${account.email}).`);
       }
       return true;
     }
@@ -456,9 +541,7 @@ window.alphaOnboarding = (() => {
         startPendingDevicePoller();
         renderStepBody();
       } else {
-        await hydrateSyncedPreferencesIntoDraft();
-        d.authNote = `Signed in as ${account.displayName} (${account.email}).`;
-        advanceStep(2);
+        await finishApprovedSignIn(`Signed in as ${account.displayName} (${account.email}).`);
       }
       return true;
     }
@@ -481,6 +564,7 @@ window.alphaOnboarding = (() => {
       syncRequested: account.syncRequested,
       email: account.email || '',
       displayName: account.displayName || '',
+      firstName: '',
       authNote: '',
       authError: '',
       otpChallengeId: null,
@@ -570,7 +654,7 @@ window.alphaOnboarding = (() => {
 
     document.querySelector('#top').innerHTML = `<div class="mast onb-mast">
       <div class="onb-brand-wrap">
-        ${button('orbit', '<span class="sigil"></span>DayFlow', 'brand')}
+        ${button('orbit', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand')}
         <span class="tag">Setup</span>
       </div>
       <nav class="onb-stepper" aria-label="Onboarding steps">${stepper}</nav>
@@ -580,6 +664,7 @@ window.alphaOnboarding = (() => {
           <button type="button" data-action="onb-mode:advanced" class="mode${isAdv ? ' active' : ''}" aria-pressed="${isAdv}">Advanced</button>
         </div>
         ${button('orbit', 'Skip to Orbit' + I('arrow-right'), 'soft')}
+        ${memoryAccessToken ? button('logout', 'Sign out', 'soft') : ''}
       </div>
     </div>`;
   }
@@ -611,29 +696,41 @@ window.alphaOnboarding = (() => {
     </div>`;
   }
 
-  function renderStep1() {
-    const d = ensureDraft();
+  function renderAuthForm(d, page = '') {
     const { button, esc, I } = deps;
-    const isAdv = d.uiMode === 'advanced';
+    const requestAccount = page === 'request-account';
     const live = relayState.reachable;
-    const oauthCfg = relayState.providers?.oauth || { google: true, apple: true, github: true };
-    const enabledProviders = live
-      ? [
-          oauthCfg.google ? ['google', 'Google'] : null,
-          oauthCfg.apple ? ['apple', 'Apple'] : null,
-          oauthCfg.github ? ['github', 'GitHub'] : null,
-        ].filter(Boolean)
-      : [
-          ['google', 'Google'],
-          ['apple', 'Apple'],
-          ['github', 'GitHub'],
-        ];
+    const emailAvailable = live ? relayState.providers.email : !page;
+    const oauthCfg = relayState.providers?.oauth || {
+      google: true,
+      microsoft: true,
+      apple: true,
+      github: true,
+    };
+    const enabledProviders = requestAccount
+      ? []
+      : live
+        ? [
+            oauthCfg.google ? ['google', 'Google'] : null,
+            oauthCfg.microsoft ? ['microsoft', 'Microsoft'] : null,
+            oauthCfg.apple ? ['apple', 'Apple'] : null,
+            oauthCfg.github ? ['github', 'GitHub'] : null,
+          ].filter(Boolean)
+        : [
+            ['google', 'Google'],
+            ['microsoft', 'Microsoft'],
+            ['apple', 'Apple'],
+            ['github', 'GitHub'],
+          ];
 
-    let authBodyHtml = '';
+    if (page && !live) {
+      return `<p class="onb-card-copy" role="status">${relayState.probed ? 'Account access is temporarily unavailable. You can still explore as a guest.' : 'Connecting to DayFlow…'}</p>`;
+    }
     if (live && d.pendingDevice) {
-      authBodyHtml = renderPendingApprovalBox(d);
-    } else if (live && d.otpChallengeId) {
-      authBodyHtml = `<form id="onb-otp-form" class="onb-otp-box" novalidate>
+      return renderPendingApprovalBox(d);
+    }
+    if (live && d.otpChallengeId) {
+      return `<form id="onb-otp-form" class="onb-otp-box" novalidate>
         <label for="onb-otp-code">Enter the 6-digit code sent to ${esc(d.email)}</label>
         <p class="onb-card-copy">Check your inbox (or click the magic link in the email). Codes expire in 10 minutes.</p>
         <div class="tune-code-row">
@@ -645,25 +742,101 @@ window.alphaOnboarding = (() => {
           ${button('onb-otp-back', 'Use another email', 'soft')}
         </div>
       </form>`;
-    } else {
-      authBodyHtml = `<form id="onb-login-form" class="onb-login-form" novalidate>
+    }
+    if (emailAvailable) {
+      return `<form id="onb-login-form" class="onb-login-form" novalidate>
+        ${
+          requestAccount
+            ? `<label for="onb-first-name">First name</label>
+        <input id="onb-first-name" name="firstName" type="text" autocomplete="given-name" maxlength="40" value="${esc(d.firstName)}">`
+            : ''
+        }
         <label for="onb-email">Email address</label>
         <input id="onb-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(d.email)}">
         <div id="onb-email-err" class="onb-field-err" role="alert">${esc(d.authError || '')}</div>
         <div class="onb-login-btns">
-          <button type="submit" class="soft">${live ? 'Send sign-in code' : 'Sign in with Email'}</button>
-          ${button('onb-passkey', I('shield-check') + 'Use Passkey', 'soft')}
+          <button type="submit" class="${page ? 'primary' : 'soft'}">${requestAccount ? 'Send verification email' : live ? 'Send sign-in code' : 'Sign in with Email'}</button>
+          ${requestAccount ? '' : button('onb-passkey', I('shield-check') + 'Use Passkey', 'soft')}
         </div>
       </form>
       ${
         enabledProviders.length
           ? `<div class="onb-divider"><span>${live ? 'Or continue with' : 'Or preview with a provider'}</span></div>
-             <div class="onb-providers">
+             <div class="onb-providers" style="--onb-provider-cols:${enabledProviders.length === 4 ? 2 : Math.min(enabledProviders.length, 3)}">
                ${enabledProviders.map(([id, label]) => button('onb-provider:' + id, label, 'mode')).join('')}
              </div>`
-          : `<p class="onb-card-copy">Passkeys and passwordless email codes are active on this relay. Optional OAuth providers are not configured.</p>`
+          : ''
       }`;
     }
+    return `<p class="onb-card-copy">${page ? 'Email verification is currently unavailable.' : 'Email sign-up is currently unavailable.'}</p>
+      ${d.authError ? `<p class="onb-field-err" role="alert">${esc(d.authError)}</p>` : ''}
+      ${requestAccount ? '' : button('onb-passkey', I('shield-check') + 'Use Passkey', 'soft')}
+      ${enabledProviders.map(([id, label]) => button('onb-provider:' + id, label, 'mode')).join(' ')}`;
+  }
+
+  function renderAccountPageBody(page) {
+    const { esc, button, I } = deps;
+    const d = ensureDraft();
+    const requestAccount = page === 'request-account';
+    const signedIn = memoryAccessToken && liveDeviceStatus === 'approved';
+    const heading = signedIn
+      ? `Welcome back, ${account.displayName}`
+      : d.pendingDevice
+        ? 'Confirm this device'
+        : d.otpChallengeId
+          ? 'Check your inbox'
+          : requestAccount
+            ? 'Request an account'
+            : 'Sign in to DayFlow';
+    return `<div class="onb-step-head">
+        <h1>${esc(heading)}</h1>
+        <p class="onb-lede">${
+          signedIn
+            ? esc(account.email)
+            : d.pendingDevice || d.otpChallengeId
+              ? ''
+              : requestAccount
+                ? 'Create a personal workspace. We’ll email you a link and code to verify your address.'
+                : 'Enter your email for a one-time code, or use your passkey.'
+        }</p>
+      </div>
+      ${
+        signedIn
+          ? `<div class="actions">${button('orbit', 'Open DayFlow' + I('arrow-right'), 'primary')}${button('welcome', 'Run setup', 'soft')}</div>`
+          : renderAuthForm(d, page)
+      }
+      ${
+        !signedIn && !d.pendingDevice
+          ? `<p class="account-switch">${
+              requestAccount
+                ? 'Already have an account? <a href="#login">Sign in</a>'
+                : 'New to DayFlow? <a href="#request-account">Request an account</a>'
+            }</p>`
+          : ''
+      }
+      ${
+        page === 'login'
+          ? `<div class="account-panel-actions">
+            ${
+              signedIn
+                ? button('logout', 'Sign out', 'soft')
+                : !memoryAccessToken && !d.pendingDevice
+                  ? button('orbit', 'Explore as a Guest' + I('arrow-right'), 'soft')
+                  : ''
+            }
+              ${button('onb-privacy-manifest', 'What DayFlow collects', 'text')}
+              ${window.alphaLoginVideo ? button('login-video-toggle', window.alphaLoginVideo.label(), 'text') : ''}
+          </div>`
+          : button('onb-privacy-manifest', 'What DayFlow collects', 'text')
+      }`;
+  }
+
+  function renderStep1() {
+    const d = ensureDraft();
+    const { button, esc, I } = deps;
+    const isAdv = d.uiMode === 'advanced';
+    const live = relayState.reachable;
+    const emailAvailable = !live || relayState.providers.email;
 
     return `<div class="onb-step-head">
         <p class="onb-kicker">Step 1 of 5 · ${isAdv ? 'Advanced setup' : 'Simple setup'}</p>
@@ -695,15 +868,17 @@ window.alphaOnboarding = (() => {
 
         <section class="onb-card">
           <div class="onb-card-head">
-            <div class="tune-cat-title">${I('badge-check')}<h2>Sign in for sync</h2></div>
+            <div class="tune-cat-title">${I('badge-check')}<h2>Create an account or sign in</h2></div>
             <small>${live ? 'Relay connected' : 'Local preview'}</small>
           </div>
           <p class="onb-card-copy">${
-            live
-              ? 'Passwordless sign-in via this DayFlow relay. Passkeys first, single-use email code fallback, zero passwords.'
-              : 'Offline mode — preview the sign-in flow locally. Connect a DayFlow relay to enable real passkey and email sync.'
+            live && emailAvailable
+              ? 'Use your own email address. The first verified sign-in creates your account and a personal workspace.'
+              : live
+                ? 'Existing accounts can use their registered sign-in method.'
+                : 'Offline mode — preview the sign-in flow locally. Connect a DayFlow relay to enable real passkey and email sync.'
           }</p>
-          ${authBodyHtml}
+          ${renderAuthForm(d)}
           ${
             account.signedIn
               ? `<div class="onb-signed-row">
@@ -728,7 +903,7 @@ window.alphaOnboarding = (() => {
               <div class="onb-adv-fields">
                 <div>
                   <label for="onb-display-name">Display name on board</label>
-                  <input id="onb-display-name" type="text" maxlength="40" placeholder="Ashok" value="${esc(d.displayName)}">
+                  <input id="onb-display-name" type="text" maxlength="40" placeholder="Your name" value="${esc(d.displayName)}">
                 </div>
                 <div class="onb-adv-toggle-col">
                   <span class="onb-field-label">Starting protection</span>
@@ -1217,7 +1392,12 @@ window.alphaOnboarding = (() => {
     const loginForm = document.querySelector('#onb-login-form');
     if (loginForm) {
       const emailInput = document.querySelector('#onb-email');
+      const firstName = document.querySelector('#onb-first-name');
       const errEl = document.querySelector('#onb-email-err');
+      if (firstName)
+        firstName.oninput = () => {
+          d.firstName = firstName.value;
+        };
       emailInput.oninput = () => {
         d.email = emailInput.value;
         d.authError = '';
@@ -1227,24 +1407,28 @@ window.alphaOnboarding = (() => {
       };
       loginForm.onsubmit = async (e) => {
         e.preventDefault();
+        const page = accountPage();
         const email = emailInput.value.trim();
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          errEl.textContent = 'Enter a valid email address, or choose Continue locally.';
+          errEl.textContent = 'Enter a valid email address.';
           emailInput.setAttribute('aria-invalid', 'true');
           emailInput.focus();
           return;
         }
         d.email = email;
-        if (!d.displayName) d.displayName = inferNameFromEmail(email);
-
         if (relayState.reachable) {
           const btn = loginForm.querySelector('button[type="submit"]');
           if (btn) btn.disabled = true;
           const res = await relayFetch('/v1/auth/email/start', {
             method: 'POST',
             skipAuth: true,
-            body: { email },
+            body: {
+              email,
+              ...(page ? { intent: page === 'login' ? 'sign-in' : page } : {}),
+              ...(firstName?.value.trim() ? { firstName: firstName.value.trim() } : {}),
+            },
           });
+          if (draft !== d || accountPage() !== page) return;
           if (btn) btn.disabled = false;
           if (!res.ok || !res.data?.challengeId) {
             d.authError = res.error || 'Could not send sign-in code.';
@@ -1259,6 +1443,7 @@ window.alphaOnboarding = (() => {
         }
 
         // Offline local preview fallback
+        if (!d.displayName) d.displayName = inferNameFromEmail(email);
         d.signedIn = true;
         d.authMethod = 'email';
         d.syncRequested = true;
@@ -1278,6 +1463,7 @@ window.alphaOnboarding = (() => {
       };
       otpForm.onsubmit = async (e) => {
         e.preventDefault();
+        const page = accountPage();
         const code = codeInput.value.trim();
         if (code.replace(/\D/g, '').length !== 6) {
           errEl.textContent = 'Enter the 6-digit code from your email.';
@@ -1291,6 +1477,7 @@ window.alphaOnboarding = (() => {
           skipAuth: true,
           body: { challengeId: d.otpChallengeId, code },
         });
+        if (draft !== d || accountPage() !== page) return;
         if (btn) btn.disabled = false;
         if (!res.ok || !res.data) {
           d.otpError = res.error || 'Incorrect or expired code.';
@@ -1303,9 +1490,7 @@ window.alphaOnboarding = (() => {
           renderStepBody();
           return;
         }
-        await hydrateSyncedPreferencesIntoDraft();
-        d.authNote = `Signed in as ${account.displayName} (${account.email}).`;
-        advanceStep(2);
+        await finishApprovedSignIn(`Signed in as ${account.displayName} (${account.email}).`);
       };
     }
 
@@ -1330,11 +1515,9 @@ window.alphaOnboarding = (() => {
           return;
         }
         clearPendingPoller();
-        await tryRefreshSession();
+        if (!(await tryRefreshSession())) return;
         d.pendingDevice = false;
-        d.authNote = 'Device approved via recovery factor. Sync is now active.';
-        await hydrateSyncedPreferencesIntoDraft();
-        advanceStep(2);
+        await finishApprovedSignIn('Device approved via recovery factor. Sync is now active.');
       };
     }
 
@@ -1568,7 +1751,7 @@ window.alphaOnboarding = (() => {
       d.signedIn = true;
       d.authMethod = 'passkey';
       d.syncRequested = true;
-      if (!d.displayName) d.displayName = d.email ? inferNameFromEmail(d.email) : 'Ashok';
+      if (!d.displayName) d.displayName = d.email ? inferNameFromEmail(d.email) : 'Guest';
       d.authNote = `Passkey verified locally for ${d.displayName} — simulated alpha preview.`;
       advanceStep(2);
       return;
@@ -1646,9 +1829,7 @@ window.alphaOnboarding = (() => {
       renderStepBody();
       return;
     }
-    await hydrateSyncedPreferencesIntoDraft();
-    d.authNote = `Passkey verified for ${account.displayName} (${account.email}).`;
-    advanceStep(2);
+    await finishApprovedSignIn(`Passkey verified for ${account.displayName} (${account.email}).`);
   }
 
   async function registerPasskeyOnThisDevice() {
@@ -1835,6 +2016,7 @@ window.alphaOnboarding = (() => {
             <span class="tune-cat-badge">${acct.emailVerified ? 'Verified' : 'Unverified'}</span>
           </div>
           <p class="tune-cat-desc">${esc(acct.email)}</p>
+          ${acct.role === 'admin' ? '<p class="tune-cat-desc">Test administrator</p>' : ''}
           <form id="acct-name-form" class="tune-code-row">
             <input id="acct-display-name" type="text" maxlength="40" aria-label="Display name" value="${esc(acct.displayName)}">
             <button type="submit" class="soft">Save name</button>
@@ -2059,7 +2241,8 @@ window.alphaOnboarding = (() => {
   function renderStepBody(focusId = '') {
     const panel = document.querySelector('#onb-panel');
     if (!panel) return renderView(true);
-    panel.innerHTML = stepMarkup();
+    const page = accountPage();
+    panel.innerHTML = page ? renderAccountPageBody(page) : stepMarkup();
     wireStepEvents();
     refreshStageMeta();
     renderPreviewSphere();
@@ -2075,11 +2258,37 @@ window.alphaOnboarding = (() => {
   }
 
   function renderView(force = false, focusAction = '') {
+    const page = accountPage();
+    const root = document.querySelector('#welcome-root');
+    const firstRender = !root || root.dataset.page !== page;
+    const hash = location.hash;
+    const callback = hash.includes('?') && hash !== authCallback;
+    if (!force && !firstRender && !callback) return;
+    if (callback) authCallback = hash;
+    if (page && root && root.dataset.page !== page) draft = null;
     ensureDraft();
-    const firstRender = !document.querySelector('#welcome-root');
-    if (!force && !firstRender) return;
-    renderTopBar();
-    document.querySelector('#board').innerHTML = `<section id="welcome-root" class="onb-shell">
+    if (page) {
+      const { button, I } = deps;
+      document.querySelector('#top').innerHTML =
+        page === 'login'
+          ? ''
+          : `<div class="mast onb-mast account-mast">
+        ${button('orbit', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand')}
+        ${
+          memoryAccessToken
+            ? button('logout', 'Sign out', 'soft')
+            : button('orbit', 'Explore as a guest' + I('arrow-right'), 'soft')
+        }
+      </div>`;
+      document.querySelector('#board').innerHTML =
+        `<section id="welcome-root" data-page="${page}" class="account-shell">
+        <div id="onb-panel" class="onb-panel account-panel">${renderAccountPageBody(page)}</div>
+        <div class="account-art" aria-hidden="true"></div>
+      </section>`;
+    } else {
+      renderTopBar();
+      document.querySelector('#board').innerHTML =
+        `<section id="welcome-root" data-page="" class="onb-shell">
       <div id="onb-panel" class="onb-panel">${stepMarkup()}</div>
       <aside class="onb-stage" aria-label="Live Orbit preview">
         <div class="onb-stage-head">
@@ -2089,23 +2298,24 @@ window.alphaOnboarding = (() => {
         <div id="onb-orbit-preview" class="onb-orbit-preview"></div>
         <div id="onb-stage-meta" class="onb-stage-meta"></div>
       </aside>
-    </section>`;
+      </section>`;
+    }
     wireStepEvents();
     refreshStageMeta();
     renderPreviewSphere();
     if (focusAction) {
       document.querySelector(`[data-action="${focusAction}"]`)?.focus({ preventScroll: true });
     }
-    if (firstRender) {
+    if (firstRender || callback) {
       void (async () => {
-        const hadCallback = location.hash.includes('?');
-        const before = relayState.reachable;
+        const before = relayState.probed;
         await probeRelay();
-        if (hadCallback && relayState.reachable) {
+        if (accountPage() !== page || !document.querySelector('#welcome-root')) return;
+        if (callback && location.hash === hash && relayState.reachable) {
           await handleWelcomeCallbackParams();
           return;
         }
-        if (relayState.reachable !== before && document.querySelector('#welcome-root')) {
+        if (relayState.probed !== before) {
           renderStepBody();
         }
       })();
@@ -2123,9 +2333,13 @@ window.alphaOnboarding = (() => {
     document.querySelector('#onb-panel h1')?.focus({ preventScroll: true });
   }
 
-  function commitOnboarding() {
-    clearPendingPoller();
+  function commitOnboarding(sync = true) {
     const d = ensureDraft();
+    if (liveDeviceStatus === 'pending_approval') {
+      deps.toast('Approve this device before saving account settings.');
+      return;
+    }
+    clearPendingPoller();
     const st = deps.getState();
 
     // Merge custom watches added during Advanced Step 2
@@ -2149,7 +2363,7 @@ window.alphaOnboarding = (() => {
       signedIn: true,
       relayConnected: liveApproved,
       authMethod: d.authMethod,
-      displayName: d.displayName || (d.email ? inferNameFromEmail(d.email) : 'Ashok'),
+      displayName: d.displayName || (d.email ? inferNameFromEmail(d.email) : 'Guest'),
       email: d.email,
       syncRequested: d.syncRequested,
       completedAt: new Date().toISOString(),
@@ -2190,18 +2404,22 @@ window.alphaOnboarding = (() => {
     st.units = d.units;
     deps.persist();
 
-    if (liveApproved) {
+    if (liveApproved && sync) {
       const tuningCode = window.alphaTuning.encode(d.tuning);
       const selectedInterests = [...d.selectedIds];
       const syncDisplayName = account.displayName;
+      const accountId = liveAccountId;
       void (async () => {
+        let nameSaved = true;
         if (syncDisplayName) {
-          await relayFetch('/v1/account', {
+          const nameResult = await relayFetch('/v1/account', {
             method: 'PATCH',
             body: { displayName: syncDisplayName },
           });
+          nameSaved = nameResult.ok;
         }
-        await relayFetch('/v1/preferences', {
+        if (accountId !== liveAccountId) return;
+        const prefsResult = await relayFetch('/v1/preferences', {
           method: 'PUT',
           body: {
             uiMode: d.uiMode,
@@ -2216,6 +2434,12 @@ window.alphaOnboarding = (() => {
             onboardingDone: true,
           },
         });
+        if (accountId !== liveAccountId) return;
+        deps.toast(
+          nameSaved && prefsResult.ok
+            ? 'Orbit preferences synced'
+            : 'Orbit saved on this device. Sync is unavailable right now.',
+        );
       })();
     }
 
@@ -2225,42 +2449,62 @@ window.alphaOnboarding = (() => {
       window.alphaBriefing.briefing.units = st.units;
       deps.setBriefingLocale(st.locale, false);
     }
-    deps.toast(
-      `Orbit ready · ${account.displayName || 'Local profile'}${liveApproved ? ' · synced' : ''}`,
-    );
+    deps.toast(`Orbit ready · ${account.displayName || 'Local profile'}`);
   }
 
-  async function signOutEverywhere() {
+  function clearLiveAccount() {
+    sessionVersion += 1;
     clearPendingPoller();
-    if (relayState.reachable || memoryAccessToken) {
-      await relayFetch('/v1/auth/logout', { method: 'POST', skipAuth: true });
-    }
     memoryAccessToken = null;
+    liveAccountId = null;
     liveDevice = null;
     liveDeviceStatus = null;
     pendingVerificationCode = null;
     accountPanelState.profile = null;
     accountPanelState.totpEnrollment = null;
-    account = defaultAccount();
-    saveAccount();
-    if (draft) {
-      draft.signedIn = false;
-      draft.authMethod = 'guest';
-      draft.email = '';
-      draft.displayName = '';
-      draft.syncRequested = false;
-      draft.authNote = '';
-      draft.otpChallengeId = null;
-      draft.pendingDevice = false;
-      draft.pendingCode = '';
-    }
+    account = loadAccount();
+    draft = null;
     if (deps.sheet?.open) deps.sheet.close();
+    deps.selectWorkspace(null);
+  }
+
+  async function signOutEverywhere(goToLogin = false) {
+    if (liveAccountId || memoryAccessToken) {
+      const signOut = () => relayFetch('/v1/auth/logout', { method: 'POST', skipAuth: true });
+      const result = await (navigator.locks
+        ? navigator.locks.request('dayflow-auth-refresh', signOut)
+        : signOut());
+      if (!result.ok) {
+        deps.toast('Could not sign out. Please try again.');
+        return;
+      }
+      markLiveAccount(null);
+    } else {
+      try {
+        localStorage.removeItem(accountKey);
+      } catch {}
+    }
+    clearLiveAccount();
     deps.toast('Signed out');
-    if (document.querySelector('#welcome-root')) renderView(true);
+    if (goToLogin && location.hash !== '#login') location.replace('#login');
+    else if (document.querySelector('#welcome-root')) renderView(true);
     else deps.render();
   }
 
   function handleAction(act, id) {
+    if (act === 'login-video-toggle') {
+      window.alphaLoginVideo?.toggle();
+      return true;
+    }
+    if (act === 'login') {
+      draft = null;
+      location.hash = 'login';
+      return true;
+    }
+    if (act === 'logout') {
+      void signOutEverywhere(true);
+      return true;
+    }
     if (act === 'welcome') {
       draft = createDraft();
       location.hash = 'welcome';
@@ -2385,6 +2629,7 @@ window.alphaOnboarding = (() => {
         return true;
       }
       case 'onb-next':
+        if (d.pendingDevice) return true;
         if (d.step === 2 && d.selectedIds.size === 0) return true;
         advanceStep(d.step + 1);
         return true;
@@ -2392,6 +2637,12 @@ window.alphaOnboarding = (() => {
         advanceStep(d.step - 1);
         return true;
       case 'onb-guest':
+        if (liveAccountId) {
+          void signOutEverywhere().then(() => {
+            if (!liveAccountId) handleAction('onb-guest');
+          });
+          return true;
+        }
         clearPendingPoller();
         d.signedIn = true;
         d.authMethod = 'guest';
@@ -2407,17 +2658,17 @@ window.alphaOnboarding = (() => {
           location.assign(`/v1/auth/oauth/${encodeURIComponent(id)}/start`);
           return true;
         }
-        const label = id === 'apple' ? 'Apple' : id === 'github' ? 'GitHub' : 'Google';
+        const label = methodLabel(id, true);
         d.signedIn = true;
         d.authMethod = id;
         d.syncRequested = true;
-        if (!d.displayName) d.displayName = 'Ashok';
+        if (!d.displayName) d.displayName = 'Guest';
         d.authNote = `Signed in locally with ${label} — simulated alpha preview.`;
         advanceStep(2);
         return true;
       }
       case 'onb-signout':
-        void signOutEverywhere();
+        void signOutEverywhere(true);
         return true;
       case 'onb-bundle': {
         const bundle = STARTER_BUNDLES[id];
@@ -2524,10 +2775,39 @@ window.alphaOnboarding = (() => {
   return {
     init(bridge) {
       deps = bridge;
+      window.addEventListener('storage', (event) => {
+        if (event.key !== liveAccountKey || !liveAccountId || event.newValue === liveAccountId)
+          return;
+        clearLiveAccount();
+        if (!event.newValue && location.hash !== '#login') location.replace('#login');
+        else if (document.querySelector('#welcome-root')) renderView(true);
+        else deps.render();
+      });
+      try {
+        if (!location.hash.includes('?') && localStorage.getItem(liveAccountKey)) {
+          void tryRefreshSession().then((restored) => {
+            if (!restored) return;
+            if (
+              liveDeviceStatus === 'approved' &&
+              location.hash === '#login' &&
+              new URLSearchParams(location.search).get('entry') === 'home'
+            ) {
+              draft = null;
+              location.replace('#' + orbitPage());
+              return;
+            }
+            if (document.querySelector('#welcome-root')) {
+              if (liveDeviceStatus === 'pending_approval') startPendingDevicePoller();
+              renderView(true);
+            } else deps.render();
+          });
+        }
+      } catch {}
     },
     getAccount: () => account,
+    accountPage,
     hasLiveSession: () => Boolean(memoryAccessToken && liveDeviceStatus === 'approved'),
-    ownerName: () => account.displayName || 'Ashok',
+    ownerName: () => account.displayName,
     render: (force = false) => renderView(force),
     handle: handleAction,
     reset: () => {

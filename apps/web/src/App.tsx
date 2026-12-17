@@ -24,7 +24,10 @@ function Surface(): JSX.Element {
 
   return (
     <main className="sheet">
-      <h1>DayFlow design system</h1>
+      <h1>
+        <img className="df-brand-logo" src="/dayflow-logo.png" alt="" width={26} height={26} />
+        DayFlow design system
+      </h1>
       <p className="sheet__lede">
         Compare the six themes and inspect the colors used by the nine data forms.
       </p>

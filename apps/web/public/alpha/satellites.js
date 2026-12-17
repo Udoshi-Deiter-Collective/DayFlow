@@ -157,9 +157,11 @@ window.alphaSatellites = (() => {
     if (!directory.has(domain)) directory.set(domain, { site, areas: [] });
   }
   function store(selection) {
+    const prev = links.slice();
     const encoded = selection.map((p) => (p.domain ? { domain: p.domain } : p.svg ? p.name : p));
-    localStorage.setItem(key, JSON.stringify(encoded));
+    localStorage.setItem(window.alphaWorkspace.key(key), JSON.stringify(encoded));
     links = selection.slice();
+    window.alphaScenarios?.onGlobalSatellitesChanged?.(prev, links);
     document.querySelector('.instrument satellite-links')?.render();
   }
   function picker(root, selection, update, initial = '') {
@@ -245,10 +247,12 @@ window.alphaSatellites = (() => {
   }
   function load() {
     try {
-      const saved = JSON.parse(localStorage.getItem(key));
+      const saved = JSON.parse(localStorage.getItem(window.alphaWorkspace.key(key)));
       if (saved === null) {
         // The first version could only pin eight sites. Carry over personal URLs.
-        const prior = JSON.parse(localStorage.getItem('df_alpha_satellites_v1'));
+        const prior = JSON.parse(
+          localStorage.getItem(window.alphaWorkspace.key('df_alpha_satellites_v1')),
+        );
         if (Array.isArray(prior)) {
           const result = defaults.map(preset);
           for (const item of prior.slice(0, 8)) {
@@ -276,7 +280,7 @@ window.alphaSatellites = (() => {
   const mark = (site) =>
     site.svg
       ? `<svg viewBox="0 0 24 24" aria-hidden="true">${site.svg}</svg>`
-      : `<strong aria-hidden="true">${esc(Array.from(site.name)[0])}</strong>`;
+      : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.8 12h16.4M12 3.5a12 12 0 0 1 0 17M12 3.5a12 12 0 0 0 0 17" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
   // Circular orbits in camera space. Positive z points toward the viewer.
   const tau = 2 * Math.PI;
   const planes = [
@@ -311,7 +315,7 @@ window.alphaSatellites = (() => {
       name,
       angle: [-43, 62, 84, -31, 25, -58, 0, 50][i],
       tilt: 50 + i,
-      radius: 0.46,
+      radius: [0.46, 0.46, 0.46, 0.46, 0.49, 0.46, 0.46, 0.5][i],
       period: 91 + 7 * i,
       phase: 34 * i,
       color: [
@@ -520,9 +524,9 @@ window.alphaSatellites = (() => {
           const angle = tau * (i / this.items.length - 0.25);
           let x = w * (arranged ? 0.445 * Math.cos(angle) : point.x);
           let y = h * (arranged ? 0.445 * Math.sin(angle) : point.y);
-          // The path passes behind the planet. Keep its label just outside the limb.
+          // The path passes behind the planet. Keep labels cleanly outside the planet's interactive orb ring.
           if (!arranged) {
-            const clearance = 0.31 + 0.138 * Math.min(1, Math.max(0, -z * 7));
+            const clearance = 0.375 + 0.073 * Math.min(1, Math.max(0, -z * 7));
             const lift = Math.max(1, (size * clearance) / Math.hypot(x, y));
             x *= lift;
             y *= lift;
@@ -577,7 +581,11 @@ window.alphaSatellites = (() => {
           }
         }
       }
-      render(links = window.alphaSatellites.current()) {
+      render(
+        links = window.alphaScenarios
+          ? window.alphaScenarios.activeSatellites(window.alphaSatellites.current())
+          : window.alphaSatellites.current(),
+      ) {
         this.hovered = null;
         this.spread = false;
         this.elapsed = 0;
@@ -750,11 +758,23 @@ window.alphaSatellites = (() => {
     links = defaults.map(preset);
     document.querySelector('satellite-links')?.render();
     try {
-      localStorage.removeItem('df_alpha_satellites_v1');
-      localStorage.removeItem(key);
+      localStorage.removeItem(window.alphaWorkspace.key('df_alpha_satellites_v1'));
+      localStorage.removeItem(window.alphaWorkspace.key(key));
     } catch {
       toast('Could not clear saved satellites in this browser.');
     }
   }
-  return { edit, reset, picker, store, current: () => links.slice(), directory };
+  return {
+    edit,
+    reset,
+    reload: () => {
+      links = load();
+    },
+    picker,
+    store,
+    current: () => links.slice(),
+    directory,
+    preset,
+    presets,
+  };
 })();

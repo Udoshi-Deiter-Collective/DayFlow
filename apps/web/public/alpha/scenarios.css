@@ -1,0 +1,577 @@
+/*
+ * DayFlow Scenarios — centered masthead switcher & dedicated Scenarios editor.
+ * Every color resolves from generated/theme.css (--df-* tokens) for WCAG 2.2 AA
+ * compliance across mixed, light, dark, and forced-colors appearances.
+ */
+
+/* ── Masthead centered scenario switcher ─────────────────────────────────── */
+
+.scenario-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.scenario-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-full);
+}
+
+.scenario-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--df-shape-full);
+  font: var(--df-font-label-sm);
+  color: var(--df-ui-on-surface-variant);
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.scenario-btn:hover:not(.active) {
+  background: var(--df-ui-surface-container-high);
+  color: var(--df-ui-on-surface);
+  text-decoration: none;
+}
+
+.scenario-btn.active,
+.scenario-btn[aria-pressed="true"] {
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+  text-decoration: none;
+}
+
+.scenario-btn.active:hover,
+.scenario-btn[aria-pressed="true"]:hover {
+  background: var(--df-ui-primary-hover);
+  color: var(--df-ui-on-primary);
+}
+
+.scenario-config-btn {
+  width: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: var(--df-shape-full);
+  color: var(--secondary);
+}
+
+.scenario-config-btn:hover {
+  background: var(--panel-hover);
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.scenario-config-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ── Empty scenario stage state ──────────────────────────────────────────── */
+
+.scenario-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: clamp(40px, 8vh, 88px) 20px;
+}
+
+.scenario-empty p {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.scenario-empty .actions {
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* ── Dedicated Scenarios editor dialog ───────────────────────────────────── */
+
+dialog.sheet-scenarios {
+  width: min(1160px, calc(100% - 40px));
+  max-height: 92svh;
+}
+
+.sc-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.sc-subtitle,
+.sc-lead {
+  margin: 0;
+  max-width: none;
+  font: var(--df-font-body-sm);
+  color: var(--secondary);
+}
+
+.sc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  background: var(--panel-subtle);
+  border: 1px solid var(--grid);
+  border-radius: var(--df-shape-lg);
+}
+
+.sc-tabs .mode {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--df-shape-md);
+  font: var(--df-font-label-md);
+  color: var(--secondary);
+  gap: 8px;
+}
+
+.sc-tabs .mode:hover:not(.active) {
+  background: var(--panel-hover);
+  color: var(--paper);
+}
+
+.sc-tabs .mode.active {
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+  border-color: var(--df-ui-primary-strong);
+}
+
+.sc-tabs svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sc-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sc-col {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--panel-subtle);
+  border: 1px solid var(--grid);
+  border-radius: var(--df-shape-lg);
+  min-width: 0;
+}
+
+.sc-col-head {
+  gap: 8px;
+}
+
+.sc-col-head h3 {
+  font: var(--df-font-title-md);
+}
+
+.sc-toggle-all {
+  font: var(--df-font-label-sm);
+  min-height: 32px;
+  padding: 0 8px;
+  color: var(--df-ui-primary-strong);
+}
+
+.sc-search {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  border-radius: var(--df-shape-md);
+  color: var(--paper);
+  font: var(--df-font-body-sm);
+}
+
+.sc-search:focus {
+  border-color: var(--df-ui-primary-strong);
+}
+
+.sc-orbit-list {
+  display: grid;
+  gap: 4px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.sc-orbit-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--df-shape-md);
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  cursor: pointer;
+}
+
+.sc-orbit-row:hover {
+  background: var(--panel-hover);
+  border-color: var(--line);
+}
+
+.sc-orbit-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--df-ui-primary);
+}
+
+.sc-orbit-row span {
+  display: grid;
+  min-width: 0;
+}
+
+.sc-orbit-row strong {
+  font: var(--df-font-label-md);
+  color: var(--paper);
+}
+
+.sc-orbit-row small {
+  font: var(--df-font-caption);
+  color: var(--secondary);
+}
+
+.sc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sc-chip {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border: 1px solid var(--df-ui-primary-strong);
+  font: var(--df-font-label-sm);
+  gap: 6px;
+}
+
+.sc-chip:hover {
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+}
+
+.sc-chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sc-shelves {
+  display: grid;
+  gap: 12px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.sc-shelf {
+  display: grid;
+  gap: 6px;
+}
+
+.sc-shelf h4,
+.sc-custom-form h4 {
+  margin: 0;
+  font: var(--df-font-label-sm);
+  color: var(--secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sc-service-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+}
+
+.sc-svc-btn {
+  min-height: 38px;
+  padding: 4px 10px;
+  justify-content: flex-start;
+  gap: 8px;
+  border-radius: var(--df-shape-md);
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  color: var(--paper);
+  font: var(--df-font-label-sm);
+}
+
+.sc-svc-btn i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--panel-subtle);
+  border: 1px solid var(--grid);
+  font-style: normal;
+  font-size: 11px;
+}
+
+.sc-svc-btn i svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sc-svc-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-svc-btn:hover:not(:disabled) {
+  background: var(--panel-hover);
+  border-color: var(--line);
+}
+
+.sc-svc-btn[aria-pressed="true"] {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border-color: var(--df-ui-primary-strong);
+}
+
+.sc-svc-btn[aria-pressed="true"] i {
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+  border-color: var(--df-ui-primary-strong);
+}
+
+.sc-custom-form {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--grid);
+}
+
+.sc-custom-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.sc-custom-fields label {
+  display: grid;
+  gap: 4px;
+  font: var(--df-font-label-sm);
+  color: var(--secondary);
+}
+
+.sc-custom-fields input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  border-radius: var(--df-shape-md);
+  color: var(--paper);
+  font: var(--df-font-body-sm);
+}
+
+.sc-custom-assign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font: var(--df-font-body-sm);
+  color: var(--secondary);
+}
+
+.sc-custom-assign label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.sc-custom-assign input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--df-ui-primary);
+}
+
+/* ── ALL overview tab ────────────────────────────────────────────────────── */
+
+.sc-all-overview {
+  display: grid;
+  gap: 14px;
+}
+
+.sc-all-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sc-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--panel-subtle);
+  border: 1px solid var(--grid);
+  border-radius: var(--df-shape-lg);
+}
+
+.sc-card h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--df-font-title-md);
+}
+
+.sc-card h3 svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sc-card p {
+  margin: 0;
+  font: var(--df-font-body-sm);
+  color: var(--secondary);
+}
+
+.sc-card small {
+  color: var(--secondary);
+}
+
+.sc-overview-list {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.sc-overview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--df-shape-md);
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  font: var(--df-font-body-sm);
+}
+
+.sc-badges {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+
+.sc-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--df-shape-full);
+  background: var(--panel-hover);
+  border: 1px solid var(--grid);
+  color: var(--paper);
+  font: var(--df-font-label-sm);
+}
+
+.sc-badge--personal {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border-color: var(--df-ui-primary-strong);
+}
+
+.sc-badge--work {
+  background: var(--df-ui-tertiary-container);
+  color: var(--df-ui-on-tertiary-container);
+  border-color: var(--df-ui-tertiary);
+}
+
+.sc-badge--school {
+  background: var(--df-ui-success-container);
+  color: var(--df-ui-on-success-container);
+  border-color: var(--df-ui-success);
+}
+
+.sc-status {
+  min-height: 20px;
+  font: var(--df-font-body-sm);
+  color: var(--df-ui-primary-strong);
+}
+
+.sc-empty,
+.sc-empty-hint {
+  margin: 0;
+  color: var(--secondary);
+  font: var(--df-font-body-sm);
+}
+
+.sc-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--grid);
+}
+
+.tune-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Responsive rules for Scenarios editor & masthead switcher ───────────── */
+
+@media (max-width: 900px) {
+  .sc-columns,
+  .sc-all-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .sc-custom-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .scenario-bar {
+    width: 100%;
+    padding: 0 0 8px;
+  }
+
+  .scenario-switcher {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .scenario-btn {
+    padding: 0 6px;
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  dialog.sheet-scenarios {
+    width: calc(100% - 24px);
+    padding: 18px;
+  }
+}
+
+@media (forced-colors: active) {
+  .scenario-btn.active,
+  .scenario-btn[aria-pressed="true"],
+  .sc-tabs .mode.active,
+  .sc-svc-btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    border: 2px solid Highlight;
+  }
+}

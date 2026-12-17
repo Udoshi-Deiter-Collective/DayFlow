@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { RelayConfig } from '../config.js';
-import { generateDek, hmacDigest, wrapDek } from '../crypto/envelope.js';
+import { constantTimeEqualHex, generateDek, hmacDigest, wrapDek } from '../crypto/envelope.js';
 import {
   type DeviceApprovalStatus,
   formatCode6,
@@ -24,6 +24,7 @@ export const REFRESH_COOKIE_NAME = 'df_refresh';
 export const OAUTH_STATE_COOKIE_NAME = 'df_oauth_state';
 export const DEVICE_ENROLL_TTL_SECONDS = 10 * 60; // 10 minutes
 export const MAX_VERIFY_ATTEMPTS = 5;
+const TRUSTED_DEVICE_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 export interface AuthContext {
   readonly config: RelayConfig;
@@ -44,6 +45,7 @@ export interface PublicAccountView {
   readonly email: string;
   readonly emailVerified: boolean;
   readonly displayName: string;
+  readonly role: 'admin' | 'member';
   readonly e2eeEnabled: boolean;
   readonly deletionRequestedAt: string | null;
   readonly deletionScheduledFor: string | null;
@@ -60,12 +62,16 @@ export interface PublicDeviceView {
   readonly createdAt: string;
 }
 
-export function toPublicAccount(account: AccountRecord): PublicAccountView {
+export function toPublicAccount(account: AccountRecord, config: RelayConfig): PublicAccountView {
   return {
     id: account.id,
     email: account.email,
     emailVerified: account.emailVerifiedAt !== null,
     displayName: account.displayName,
+    role:
+      account.emailVerifiedAt !== null && account.email === config.testAdminEmail
+        ? 'admin'
+        : 'member',
     e2eeEnabled: account.e2eeEnabled,
     deletionRequestedAt: account.deletionRequestedAt,
     deletionScheduledFor: account.deletionScheduledFor,
@@ -132,6 +138,12 @@ export function inferDisplayName(email: string, preferred?: string | null): stri
   return (cleaned || 'Member').slice(0, 40);
 }
 
+export function initialDisplayName(config: RelayConfig, email: string, preferred?: string | null) {
+  return email === config.testAdminEmail
+    ? config.testAdminName
+    : inferDisplayName(email, preferred);
+}
+
 export function deriveDeviceLabel(explicit?: string | null, userAgent?: string): string {
   const trimmed = explicit?.trim();
   if (trimmed && trimmed.length >= 1) {
@@ -189,7 +201,7 @@ export async function upsertAccountForVerifiedEmail(
   const account = await ctx.repo.createAccount({
     id: accountId,
     email: normalized,
-    displayName: inferDisplayName(normalized, preferredDisplayName),
+    displayName: initialDisplayName(ctx.config, normalized, preferredDisplayName),
     emailVerifiedAt: new Date().toISOString(),
     wrappedDek,
   });
@@ -206,6 +218,37 @@ export function deviceEnrollKey(accountId: string, deviceId: string): string {
   return `device_enroll:${accountId}:${deviceId}`;
 }
 
+function trustedDeviceCookieName(accountId: string): string {
+  return `df_device_${accountId}`;
+}
+
+function trustedDeviceDigest(
+  config: RelayConfig,
+  accountId: string,
+  deviceId: string,
+  expires: string,
+) {
+  return hmacDigest(config.tokenHmacKey, `trusted-device:${accountId}:${deviceId}:${expires}`);
+}
+
+function rememberApprovedDevice(
+  reply: FastifyReply,
+  config: RelayConfig,
+  accountId: string,
+  device: DeviceRecord,
+): void {
+  if (device.approvalStatus !== 'approved') return;
+  const expires = String(Math.floor(Date.now() / 1000) + TRUSTED_DEVICE_TTL_SECONDS);
+  const digest = trustedDeviceDigest(config, accountId, device.id, expires);
+  reply.setCookie(trustedDeviceCookieName(accountId), `${device.id}.${expires}.${digest}`, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/v1/auth',
+    secure: isSecureCookie(config),
+    maxAge: TRUSTED_DEVICE_TTL_SECONDS,
+  });
+}
+
 /**
  * DF-141 second-device enrollment gate:
  *  - First device on an account is approved immediately.
@@ -214,6 +257,7 @@ export function deviceEnrollKey(accountId: string, deviceId: string): string {
  */
 export async function enrollDeviceForLogin(
   ctx: AuthContext,
+  request: FastifyRequest,
   input: {
     readonly account: AccountRecord;
     readonly deviceLabel: string;
@@ -221,6 +265,23 @@ export async function enrollDeviceForLogin(
     readonly ipHash: string | null;
   },
 ): Promise<{ readonly device: DeviceRecord; readonly verificationCode: string | null }> {
+  const accountId = input.account.id;
+  const remembered = request.cookies[trustedDeviceCookieName(accountId)];
+  const match = remembered?.match(/^([0-9A-Z]{26})\.(\d{10,12})\.([0-9a-f]{64})$/);
+  const [, rememberedId, expires, digest] = match ?? [];
+  if (
+    rememberedId &&
+    expires &&
+    digest &&
+    Number(expires) > Date.now() / 1000 &&
+    constantTimeEqualHex(digest, trustedDeviceDigest(ctx.config, accountId, rememberedId, expires))
+  ) {
+    const device = await ctx.repo.getDevice(accountId, rememberedId);
+    if (device?.approvalStatus === 'approved') {
+      await ctx.repo.touchDevice(accountId, device.id);
+      return { device, verificationCode: null };
+    }
+  }
   const approvedCount = await ctx.repo.countApprovedDevices(input.account.id);
   const deviceId = newUlid();
 
@@ -293,6 +354,7 @@ export async function issueSessionForDevice(
   });
 
   setRefreshCookie(reply, ctx.config, rawRefreshToken);
+  rememberApprovedDevice(reply, ctx.config, input.accountId, input.device);
 
   const signed = await signAccessToken(ctx.config.jwtPrivateKey, {
     accountId: input.accountId,
@@ -448,6 +510,7 @@ export async function rotateRefreshSession(
 
   await ctx.repo.touchDevice(existing.accountId, existing.deviceId);
   setRefreshCookie(reply, ctx.config, newRawToken);
+  rememberApprovedDevice(reply, ctx.config, existing.accountId, device);
 
   const signed = await signAccessToken(ctx.config.jwtPrivateKey, {
     accountId: existing.accountId,
@@ -459,7 +522,7 @@ export async function rotateRefreshSession(
   reply.code(200).send({
     accessToken: signed.token,
     expiresInSeconds: signed.expiresInSeconds,
-    account: account ? toPublicAccount(account) : null,
+    account: account ? toPublicAccount(account, ctx.config) : null,
     device: toPublicDevice(device),
     deviceStatus: device.approvalStatus === 'approved' ? 'approved' : 'pending_approval',
   });

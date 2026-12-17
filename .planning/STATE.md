@@ -105,6 +105,12 @@ None yet.
 - **Perishable finding:** the fintech CORS measurements (2026-12-14, 24 endpoints) must be re-measured before each release; Phase 7 depends on them.
 - GIT-STATE ANOMALY (03-10): working tree found far dirtier than STATE recorded post-03-09 halt -- ~41 unrelated modified source files + untracked packages/ui, services/relay, deploy trees (Phase-5/relay/orbit/onboarding/auth work) + 355 host-generated (non-container) baseline PNGs. 03-10 committed ONLY the four scoped gap files (9156538) and discarded the host PNGs; the unrelated uncommitted body was LEFT UNTOUCHED and needs its own disposition (likely Phase 5) before it drifts or collides with Plan 03-11 container regen.
 
+### Quick Tasks Completed
+
+| ID | Date | Description | Status |
+|----|------|-------------|--------|
+| 261217-2ss | 2026-12-17 | Microsoft OIDC sign-in added alongside Google and Apple (relay, migration 002, login page, tests, docs) | Done in working tree, uncommitted and not deployed. Providers activate when their `.env` credentials are set |
+
 ## Session Continuity
 
 Last session: 2026-12-16T00:00:00.000Z

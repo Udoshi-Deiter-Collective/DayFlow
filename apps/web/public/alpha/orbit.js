@@ -66,6 +66,21 @@
         reading = draft = null;
         draw();
         return true;
+      case 'scenario':
+        if (window.alphaScenarios?.toggleScenario?.(id)) {
+          if (draft) closeEditor();
+          reading = null;
+          draw(true);
+          document.querySelector('.instrument satellite-links')?.render();
+          $('#scenario-slot [data-action="scenario:' + CSS.escape(id) + '"]')?.focus({
+            preventScroll: true,
+          });
+        }
+        return true;
+      case 'scenarios':
+        if (draft) closeEditor();
+        window.alphaScenarios?.edit?.(id || null);
+        return true;
       case 'turn':
         step(Number(id));
         return true;
@@ -155,9 +170,13 @@
             '</fieldset>' +
             [
               ...(window.alphaOnboarding?.hasLiveSession?.()
-                ? [['account', 'Account & devices']]
-                : []),
-              ['welcome', acct?.signedIn ? 'Account & setup' : 'Sign in & setup'],
+                ? [
+                    ['account', 'Account & devices'],
+                    ['logout', 'Sign out'],
+                  ]
+                : [['login', 'Sign in']]),
+              ['welcome', acct?.signedIn ? 'Account & setup' : 'Set up your board'],
+              ['scenarios', 'Manage scenarios'],
               ['tune', 'Tune board'],
               ['tune-ticker', tickerOn ? 'Top ticker: On' : 'Top ticker: Off'],
               ['privacy', privacyOn ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'],
@@ -266,16 +285,17 @@
         };
       })
       .sort((a, b) => a.priority - b.priority);
-    if (window.alphaTuning?.get?.().essentialOnly && entries.length > 2) {
-      const essential = entries.filter(
+    const scoped = window.alphaScenarios?.filterWatches?.(entries) ?? entries;
+    if (window.alphaTuning?.get?.().essentialOnly && scoped.length > 2) {
+      const essential = scoped.filter(
         (e) => e.w.id === 'weather' || e.w.id === 'local' || e.urgent || e.w.id === orbitFocus,
       );
-      const kept = essential.length >= 2 ? essential : entries.slice(0, 2);
-      quietEssentialCount = Math.max(0, entries.length - kept.length);
+      const kept = essential.length >= 2 ? essential : scoped.slice(0, 2);
+      quietEssentialCount = Math.max(0, scoped.length - kept.length);
       return kept;
     }
     quietEssentialCount = 0;
-    return entries;
+    return scoped;
   }
 
   function choose(id) {
@@ -360,7 +380,9 @@
   let geometry;
   function coordinates(nodes, preview = false) {
     const ids = nodes.map((node) => node.w.id).join(',');
-    if (geometry?.ids === ids) return geometry;
+    const loc = briefing.locale;
+    const localeSig = `${loc?.latitude ?? 40.71},${loc?.longitude ?? -74.01}`;
+    if (!preview && geometry?.ids === ids) return geometry;
     const points = nodes.map((_, i) => {
       if (i === 0) return [0, 0, 1];
       const front = Math.ceil((nodes.length - 1) / 2);
@@ -374,13 +396,15 @@
       const r = Math.sqrt(1 - z * z);
       return [r * Math.sin(angle), -r * Math.cos(angle), z];
     });
-    const axes = [
-      [1, 0, 0],
-      [0, 0.84, 0.5426],
-      [0, -0.5426, 0.84],
-    ];
-    if (preview) return { ids, points, axes };
-    geometry = { ids, points, axes };
+    const axes = window.orbitEarth
+      ? window.orbitEarth.basisForLocale(loc?.latitude, loc?.longitude)
+      : [
+          [1, 0, 0],
+          [0, 0.84, 0.5426],
+          [0, -0.5426, 0.84],
+        ];
+    if (preview) return { ids, localeSig, points, axes };
+    geometry = { ids, localeSig, points, axes };
     return geometry;
   }
 
@@ -401,17 +425,22 @@
     const { points, axes } = isPreview
       ? structuredClone(coordinates(nodes, true))
       : coordinates(nodes);
-    const vectors = [...points, ...axes];
     canvas.width = canvas.height = 1600;
     ctx.scale(4, 4);
+    const earthCache = document.createElement('canvas');
+    earthCache.width = earthCache.height = 1600;
+    const earthCtx = earthCache.getContext('2d');
+    earthCtx.scale(4, 4);
+    let earthCacheKey = '';
     let frame = 0,
       drag = null,
       index = -1,
-      stopClick = false;
-    const rotate = ([u, v, w], angle) => {
+      stopClick = false,
+      earthTimer = 0;
+    const rotateSet = (list, [u, v, w], angle) => {
       const s = sin(angle),
         c = cos(angle);
-      for (const p of vectors) {
+      for (const p of list) {
         const [x, y, z] = p,
           t = (1 - c) * (u * x + v * y + w * z);
         p[0] = x * c + (v * z - w * y) * s + u * t;
@@ -419,69 +448,47 @@
         p[2] = z * c + (u * y - v * x) * s + w * t;
       }
     };
+    // Rotate only the 3D interest-area shell; Earth stays locked on the user's location.
+    const rotate = (axis, angle) => rotateSet(points, axis, angle);
 
     const screen = ([x, y, z]) => {
       const r = 148 / (1 - 0.26 * z);
       return [200 + r * x, 200 + r * y, z];
     };
     const closest = () => points.reduce((best, p, i) => (p[2] > points[best][2] ? i : best), 0);
-    // A stippled surface turns with the mesh. Points bunch at the limb in perspective.
-    const dots = [];
-    for (let row = 1; row < 60; row++) {
-      const t = (row * tau) / 120;
-      const count = Math.round(120 * sin(t));
-      for (let i = 0; i < count; i++) {
-        const a = (i * tau) / count;
-        dots.push([sin(t) * cos(a), cos(t), sin(t) * sin(a)]);
-      }
-    }
-    // Hold the light source fixed as the globe turns inside the satellite orbits.
-    const daylight = ctx.createRadialGradient(136, 116, 8, 200, 200, 154);
-    daylight.addColorStop(0, palette.dots);
-    daylight.addColorStop(0.58, palette.far);
-    daylight.addColorStop(0.94, palette.globe);
-    daylight.addColorStop(1, palette.dots);
-    function surface() {
-      const [u, v, w] = axes;
-      ctx.fillStyle = isPreview ? palette.globe : daylight;
-      ctx.beginPath();
-      ctx.arc(200, 200, 153.3, 0, tau);
-      ctx.fill();
-      ctx.fillStyle = palette.dots;
-      ctx.beginPath();
-      for (const [x, y, z] of dots) {
-        const d = x * u[2] + y * v[2] + z * w[2];
-        if (d < 0.26) continue;
-        const r = 148 / (1 - 0.26 * d);
-        const px = 200 + r * (x * u[0] + y * v[0] + z * w[0]);
-        const py = 200 + r * (x * u[1] + y * v[1] + z * w[1]);
-        ctx.rect(px, py, 0.95, 0.95);
-      }
-      ctx.fill();
-    }
-    function trace(path, front) {
-      ctx.beginPath();
-      let drawing = false;
-      for (let i = 0; i <= 96; i++) {
-        const [x, y, z] = screen(path((i * tau) / 96));
-        if (z >= 0 !== front) {
-          drawing = false;
-          continue;
-        }
-        if (drawing) ctx.lineTo(x, y);
-        else ctx.moveTo(x, y);
-        drawing = true;
-      }
-      ctx.stroke();
-    }
+
     function paint() {
       ctx.clearRect(0, 0, 400, 400);
-      surface();
+      if (window.orbitEarth) {
+        const now = new Date();
+        const minuteBucket = Math.floor(now.getTime() / 60_000);
+        const loc = briefing.locale;
+        const axesSig = axes.map((a) => a.map((n) => n.toFixed(4)).join(',')).join('|');
+        const nextKey = `${axesSig}|${loc?.latitude ?? ''},${loc?.longitude ?? ''}|${minuteBucket}|${isPreview ? 1 : 0}`;
+        if (nextKey !== earthCacheKey) {
+          earthCtx.clearRect(0, 0, 400, 400);
+          window.orbitEarth.paintEarth(earthCtx, axes, {
+            palette,
+            locale: loc,
+            isPreview,
+            now,
+          });
+          earthCacheKey = nextKey;
+        }
+        ctx.drawImage(earthCache, 0, 0, 400, 400);
+        if (!isPreview) {
+          const center = window.orbitEarth.centerLatLon(axes);
+          sphere.dataset.globeLat = String(center.latitude);
+          sphere.dataset.globeLon = String(center.longitude);
+        }
+      } else {
+        ctx.fillStyle = palette.globe;
+        ctx.beginPath();
+        ctx.arc(200, 200, 153.3, 0, tau);
+        ctx.fill();
+      }
       ctx.strokeStyle = palette.near;
       ctx.lineWidth = 0.65;
-      ctx.beginPath();
-      ctx.arc(200, 200, 153.3, 0, tau);
-      ctx.stroke();
       for (let j = 0; j < 120; j++) {
         const a = (tau * j) / 120;
         ctx.beginPath();
@@ -489,25 +496,6 @@
         const r = j % 10 ? 167 : 172;
         ctx.lineTo(200 + r * sin(a), 200 + r * cos(a));
         ctx.stroke();
-      }
-      const [east, north, depth] = axes;
-      for (const front of [false, true]) {
-        ctx.strokeStyle = front ? palette.near : palette.far;
-        ctx.lineWidth = front ? 0.48 : 0.4;
-        for (let j = 0; j < 6; j++) {
-          const a = (j * tau) / 12;
-          const meridian = east.map((v, k) => v * cos(a) + depth[k] * sin(a));
-          trace((t) => meridian.map((v, k) => v * cos(t) + north[k] * sin(t)), front);
-        }
-        for (const lat of [-0.8, -0.4, 0, 0.4, 0.8]) {
-          const r = Math.sqrt(1 - lat * lat);
-          ctx.strokeStyle = front ? (lat ? palette.near : palette.equator) : palette.far;
-          ctx.lineWidth = front && !lat ? 1.3 : 0.5;
-          trace(
-            (t) => east.map((v, k) => r * (v * cos(t) + depth[k] * sin(t)) + lat * north[k]),
-            front,
-          );
-        }
       }
       // Each segment corresponds to one stop in the previous / next sequence.
       const step = tau / nodes.length;
@@ -531,13 +519,13 @@
       } of projected) {
         const el = elements[i];
         const size =
-          (z > 0.85 ? 68 + 300 * (z - 0.85) : 50 + 22 * z) *
+          (z > 0.85 ? 74 + 120 * (z - 0.85) : 62 + 20 * z) *
           Math.min(1, Math.sqrt(15 / points.length));
         const occluded = occupied.some(
-          (other) => Math.hypot(x - other.x, y - other.y) < (size + other.size) * 0.47,
+          (other) => Math.hypot(x - other.x, y - other.y) < (size + other.size) * 0.36,
         );
         if (!occluded) occupied.push({ x, y, size });
-        el.style.transform = `translate(${x - 50}px,${y - 50}px) scale(${size / 100})`;
+        el.style.transform = `translate(${x - 36}px,${y - 36}px) scale(${size / 100})`;
         el.style.zIndex = String(Math.round(100 + z * 95));
         el.classList.toggle('rear', z < -0.1);
         el.classList.toggle('front', i === index);
@@ -569,6 +557,9 @@
     }
 
     snap(nodes.indexOf(focus), true);
+    if (window.orbitEarth && briefing.locale) {
+      centerOnLocale(briefing.locale.latitude, briefing.locale.longitude, true);
+    }
     if (isPreview && !previewChange) return;
     if (previewChange) {
       sphere.removeAttribute('aria-hidden');
@@ -664,20 +655,99 @@
       }
     };
 
+    function centerOnLocale(lat, lon, immediate = false) {
+      if (!window.orbitEarth) return;
+      cancelAnimationFrame(frame);
+      const target = window.orbitEarth.basisForLocale(lat, lon);
+      if (geometry && !isPreview) geometry.localeSig = `${lat},${lon}`;
+      if (immediate || still()) {
+        for (let k = 0; k < 3; k++) {
+          axes[k][0] = target[k][0];
+          axes[k][1] = target[k][1];
+          axes[k][2] = target[k][2];
+        }
+        paint();
+        return;
+      }
+      // Compute exact SO(3) rotation R = Target * Current^T to glide Earth smoothly north-up.
+      const R = [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          R[r][c] =
+            target[0][r] * axes[0][c] + target[1][r] * axes[1][c] + target[2][r] * axes[2][c];
+        }
+      }
+      const tr = R[0][0] + R[1][1] + R[2][2];
+      const angle = Math.acos(Math.max(-1, Math.min(1, (tr - 1) / 2)));
+      if (angle < 0.002) {
+        for (let k = 0; k < 3; k++) {
+          axes[k][0] = target[k][0];
+          axes[k][1] = target[k][1];
+          axes[k][2] = target[k][2];
+        }
+        paint();
+        return;
+      }
+      let ax = R[2][1] - R[1][2];
+      let ay = R[0][2] - R[2][0];
+      let az = R[1][0] - R[0][1];
+      let norm = Math.hypot(ax, ay, az);
+      if (norm < 1e-4) {
+        ax = Math.sqrt(Math.max(0, (R[0][0] + 1) / 2));
+        ay = Math.sqrt(Math.max(0, (R[1][1] + 1) / 2));
+        az = Math.sqrt(Math.max(0, (R[2][2] + 1) / 2));
+        if (R[0][1] < 0) ay = -ay;
+        if (R[0][2] < 0) az = -az;
+        norm = Math.hypot(ax, ay, az) || 1;
+      }
+      const axis = [ax / norm, ay / norm, az / norm];
+      const start = performance.now();
+      let previous = 0;
+      const duration = Math.max(palette.settle, 460);
+      function glide(now) {
+        const t = Math.max(0, Math.min(1, (now - start) / duration));
+        const eased = 1 - (1 - t) ** 3;
+        rotateSet(axes, axis, angle * (eased - previous));
+        previous = eased;
+        if (t >= 1) {
+          for (let k = 0; k < 3; k++) {
+            axes[k][0] = target[k][0];
+            axes[k][1] = target[k][1];
+            axes[k][2] = target[k][2];
+          }
+        }
+        paint();
+        if (t < 1) frame = requestAnimationFrame(glide);
+      }
+      glide(start);
+    }
+
+    if (!isPreview) {
+      earthTimer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !sphereDragging) paint();
+      }, 60_000);
+    }
+
     return {
       snap,
+      centerOnLocale,
+      repaint: paint,
       focused: () => nodes[index].w.id,
       ids: nodes.map((node) => node.w.id).join(','),
       dispose() {
         sphereDragging = false;
+        clearInterval(earthTimer);
         cancelAnimationFrame(frame);
       },
     };
   }
 
   function nodeFace(entry) {
-    const { w, story } = entry;
-    const photo = story?.image && httpsUrl(story.image);
+    const { w } = entry;
     const symbol = deskIcon(kinds[w.kind][0]);
     const metric = w.desk === 'weather' && briefing.weather ? esc(fact(entry)) : symbol;
     const caption =
@@ -686,7 +756,7 @@
       Number.isFinite(briefing.weather.current.apparent_temperature)
         ? 'Feels ' + Math.round(briefing.weather.current.apparent_temperature) + '°'
         : fact(entry);
-    return `<span class="orb-media">${metric}${photo ? `<img draggable="false" alt="" referrerpolicy="no-referrer" src="${esc(photo)}">` : ''}</span>
+    return `<span class="orb-media">${metric}</span>
       <span class="orb-name">${esc(w.name)}</span><small>${esc(caption)}</small>`;
   }
   function diagram(entries, focus, preview = false) {
@@ -742,6 +812,19 @@
 
   function overview() {
     if (!state.w.length) return '<h1>Start your orbit</h1>' + button('new', 'New watch', 'primary');
+    if (!selected && window.alphaScenarios && !window.alphaScenarios.isAll()) {
+      const label = window.alphaScenarios.activeLabel();
+      const firstId = window.alphaScenarios.activeList()[0] || 'personal';
+      const meta = window.alphaScenarios.SCENARIOS.find((s) => s.id === firstId);
+      return `<section class="scenario-empty">
+        <h1>No orbits in ${esc(label)} yet</h1>
+        <p>${esc(meta?.description || 'Choose which orbits and services appear in this scenario.')}</p>
+        <div class="actions">
+          ${button('scenarios:' + firstId, 'Configure ' + esc(label), 'primary')}
+          ${button('scenario:all', 'Switch to ALL', 'soft')}
+        </div>
+      </section>`;
+    }
     if (!selected)
       return (
         '<h1>Choose your first interest</h1>' + button('choose', 'Choose interests', 'primary')
@@ -978,6 +1061,10 @@
       }
     }
     if (animate || globe.focused() !== selected.w.id) globe.snap(visible.indexOf(selected));
+    const localeSig = `${briefing.locale?.latitude ?? 40.71},${briefing.locale?.longitude ?? -74.01}`;
+    if (geometry && geometry.localeSig !== localeSig) {
+      globe.centerOnLocale?.(briefing.locale.latitude, briefing.locale.longitude);
+    }
   }
 
   function inspectCurrent(list, panel) {
@@ -1029,6 +1116,15 @@
       ${statusPills}${refreshControl()}`;
     if (barAction)
       bar.querySelector(`[data-action="${CSS.escape(barAction)}"]`)?.focus({ preventScroll: true });
+    const scenarioSlot = $('#scenario-slot');
+    if (scenarioSlot && window.alphaScenarios) {
+      for (const btn of scenarioSlot.querySelectorAll('.scenario-btn')) {
+        const scenarioId = btn.dataset.action?.slice('scenario:'.length);
+        const isCurrent = window.alphaScenarios.isActive(scenarioId);
+        btn.classList.toggle('active', isCurrent);
+        btn.setAttribute('aria-pressed', String(isCurrent));
+      }
+    }
     renderTicker();
     if (draft) return;
     const current = document.activeElement;
@@ -1126,12 +1222,16 @@
     const acct = window.alphaOnboarding?.getAccount?.();
     const acctLabel = acct?.signedIn ? acct.displayName || 'Local' : 'Sign in';
     $('#top').innerHTML = `<div class="mast">
-      ${button('home', '<span class="sigil"></span>DayFlow', 'brand')}
-      <div id="context" class="mast-context"></div>
+      <div class="mast-left">
+        ${button('home', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand')}
+        <div id="context" class="mast-context"></div>
+      </div>
+      <div id="scenario-slot" class="mast-center">${window.alphaScenarios?.renderSwitcher?.() || ''}</div>
       <div class="utility">${icon('search', 'search', 'Search')}${button('phone:Saved', I('bookmark') + '<span>Saved</span>', '', 'Saved')}
       ${button('tune', I('sliders-horizontal') + '<span>Tune</span>', 'tune-trigger', 'Tune board')}
-      ${button('welcome', I('badge-check') + '<span>' + esc(acctLabel) + '</span>', 'welcome-trigger', acct?.signedIn ? 'Account and setup' : 'Sign in or run setup')}
-      ${button('choose', 'Choose interests', 'text')}${icon('menu', 'layers', 'Menu')}</div></div>
+      ${button('welcome', I('badge-check') + '<span>' + esc(acct?.signedIn ? acctLabel : 'Setup') + '</span>', 'welcome-trigger', 'Account and setup')}
+      ${window.alphaOnboarding.hasLiveSession() ? button('logout', 'Sign out', 'session-trigger') : button('login', 'Sign in', 'session-trigger')}
+      ${button('choose', '<span>Choose</span> interests', 'text', 'Choose interests')}${icon('menu', 'layers', 'Menu')}</div></div>
       <div id="ticker-slot" class="ticker-slot" hidden></div>`;
     draw();
   }
@@ -1154,6 +1254,12 @@
     if (keyLower === 'p') {
       event.preventDefault();
       runAction('privacy');
+      return;
+    }
+    const scenarioKeys = { 1: 'personal', 2: 'work', 3: 'school', 4: 'all' };
+    if (scenarioKeys[event.key]) {
+      event.preventDefault();
+      runAction('scenario:' + scenarioKeys[event.key]);
       return;
     }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
@@ -1181,8 +1287,16 @@
     back: orbitSheetBack,
     handle: handleOrbitAction,
     isBusy: () => sphereDragging,
+    resetWorkspace: () => {
+      globe?.dispose();
+      geometry = null;
+      orbitFocus = returnSheet = draft = reading = returnPosition = selected = null;
+      tickerPaused = false;
+      visible = [];
+    },
     dispose: () => {
       if (
+        window.alphaOnboarding.accountPage() ||
         location.hash === '#board' ||
         location.hash === '#welcome' ||
         location.hash.startsWith('#welcome?')

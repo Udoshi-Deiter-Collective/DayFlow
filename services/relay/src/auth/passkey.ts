@@ -385,7 +385,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
       const deviceLabel = deriveDeviceLabel(parsed.data.deviceLabel, request.headers['user-agent']);
       const platform = detectDevicePlatform(parsed.data.platform, request.headers['user-agent']);
 
-      const { device, verificationCode } = await enrollDeviceForLogin(ctx, {
+      const { device, verificationCode } = await enrollDeviceForLogin(ctx, request, {
         account,
         deviceLabel,
         platform,
@@ -408,7 +408,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
       return reply.code(200).send({
         accessToken: session.accessToken,
         expiresInSeconds: session.expiresInSeconds,
-        account: toPublicAccount(account),
+        account: toPublicAccount(account, ctx.config),
         device: toPublicDevice(device),
         deviceStatus: device.approvalStatus === 'approved' ? 'approved' : 'pending_approval',
         ...(verificationCode ? { verificationCode } : {}),

@@ -15,6 +15,14 @@ for (const name of ['source-sans-3-400.woff2', 'source-sans-3-600.woff2']) {
   const font = readFileSync(new URL(`media/${name}`, src)).toString('base64');
   html = html.replaceAll(`media/${name}`, `data:font/woff2;base64,${font}`);
 }
+for (const [path, mime] of [
+  ['../favicon.ico', 'image/x-icon'],
+  ['../dayflow-logo.png', 'image/png'],
+  ['../dayflow-account.webp', 'image/webp'],
+]) {
+  const data = readFileSync(new URL(path, src)).toString('base64');
+  html = html.replaceAll(path, `data:${mime};base64,${data}`);
+}
 for (const script of [
   'generated/instrument.js',
   'catalog-data.js',
@@ -25,6 +33,7 @@ for (const script of [
   'briefing.js',
   'onboarding.js',
   'satellites.js',
+  'login-video.js',
   'board.js',
 ]) {
   const js = read(script);

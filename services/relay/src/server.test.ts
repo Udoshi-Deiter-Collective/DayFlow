@@ -85,7 +85,7 @@ describe('Slice 1 Fastify server routes and security headers', () => {
       passkey: true,
       totpFallback: true,
       sms2faSupported: false,
-      oauth: { google: true, apple: false, github: false },
+      oauth: { google: true, apple: false, github: false, microsoft: false },
     });
 
     const blockedRes = await app.inject({

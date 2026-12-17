@@ -74,7 +74,7 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
   app.get('/v1/auth/providers', async (_request, reply) => {
     return reply.code(200).send({
       localGuestSupported: true,
-      email: true,
+      email: deps.config.emailAuthEnabled,
       passkey: true,
       totpFallback: true,
       sms2faSupported: false,
@@ -82,6 +82,7 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
         google: deps.config.oauth.google !== null,
         apple: deps.config.oauth.apple !== null,
         github: deps.config.oauth.github !== null,
+        microsoft: deps.config.oauth.microsoft !== null,
       },
     });
   });

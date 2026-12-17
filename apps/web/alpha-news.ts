@@ -166,6 +166,14 @@ function publisherMiddleware(): Connect.NextHandleFunction {
   return async (request, response, next) => {
     const input = new URL(request.url ?? '/', 'http://localhost');
     if (request.method !== 'GET' && request.method !== 'HEAD') return next();
+    if (input.pathname === '/login' || input.pathname === '/request-account') {
+      response.writeHead(302, {
+        Location: `/alpha/index.html#${input.pathname.slice(1)}`,
+        'Cache-Control': 'no-store',
+      });
+      response.end();
+      return;
+    }
     if (input.pathname === '/alpha' || input.pathname === '/alpha/') {
       response.writeHead(302, { Location: '/alpha/index.html' + input.search });
       response.end();

@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import type { DeviceApprovalStatus } from '../crypto/tokens.js';
 import { withAccountTx } from './pool.js';
 
-export type OAuthProviderName = 'google' | 'apple' | 'github';
+export type OAuthProviderName = 'google' | 'apple' | 'github' | 'microsoft';
 export type DevicePlatform = 'web' | 'desktop' | 'ios' | 'android';
 
 export interface AccountRecord {

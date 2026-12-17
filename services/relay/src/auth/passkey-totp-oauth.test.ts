@@ -358,6 +358,9 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
           displayName: userJson ? 'Ada Lovelace' : null,
         };
       },
+      async exchangeMicrosoftCode() {
+        throw new Error('not used in this test');
+      },
       async exchangeGitHubCode() {
         return {
           provider: 'github',
@@ -472,6 +475,98 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       });
       expect(hijackAttempt.statusCode).toBe(409);
       expect(hijackAttempt.json().error.code).toBe('ACCOUNT_LINK_REQUIRES_VERIFICATION');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('supports Microsoft sign-in and refuses unverified work-account emails (nOAuth)', async () => {
+    const seen: { tenant?: string; clientSecret?: string } = {};
+    const fakeTransport: OAuthTransport = {
+      async exchangeGoogleCode() {
+        throw new Error('not used');
+      },
+      async exchangeAppleCode() {
+        throw new Error('not used');
+      },
+      async exchangeGitHubCode() {
+        throw new Error('not used');
+      },
+      async exchangeMicrosoftCode({ code, tenant, clientSecret }) {
+        seen.tenant = tenant;
+        seen.clientSecret = clientSecret;
+        if (code === 'work-unverified') {
+          return {
+            provider: 'microsoft',
+            subject: 'ms-work-sub',
+            email: 'ceo@victim.example',
+            emailVerified: false,
+            displayName: 'Spoofed',
+          };
+        }
+        return {
+          provider: 'microsoft',
+          subject: 'ms-sub-001',
+          email: 'msa-user@outlook.com',
+          emailVerified: true,
+          displayName: 'Satya Example',
+        };
+      },
+    };
+    const { app, repo } = await createHarness(
+      { MICROSOFT_CLIENT_ID: 'ms-app-id', MICROSOFT_CLIENT_SECRET: 'ms-secret-value' },
+      fakeTransport,
+    );
+
+    const startFlow = async () => {
+      const start = await app.inject({ method: 'GET', url: '/v1/auth/oauth/microsoft/start' });
+      expect(start.statusCode).toBe(302);
+      const loc = new URL(start.headers.location as string);
+      return {
+        loc,
+        state: loc.searchParams.get('state') ?? '',
+        cookie: extractCookie(start.headers['set-cookie'], 'df_oauth_state'),
+      };
+    };
+
+    try {
+      const providers = await app.inject({ method: 'GET', url: '/v1/auth/providers' });
+      expect(providers.json().oauth).toMatchObject({ microsoft: true, google: false });
+
+      const ok = await startFlow();
+      expect(ok.loc.origin).toBe('https://login.microsoftonline.com');
+      expect(ok.loc.pathname).toBe('/common/oauth2/v2.0/authorize');
+      expect(ok.loc.searchParams.get('scope')).toBe('openid email profile');
+      expect(ok.loc.searchParams.get('code_challenge_method')).toBe('S256');
+      expect(ok.loc.searchParams.get('nonce')).toBeTruthy();
+      expect(ok.loc.searchParams.get('redirect_uri')).toBe(
+        'http://127.0.0.1:8787/v1/auth/oauth/microsoft/callback',
+      );
+
+      const cb = await app.inject({
+        method: 'GET',
+        url: `/v1/auth/oauth/microsoft/callback?code=good&state=${ok.state}`,
+        headers: { cookie: `df_oauth_state=${ok.cookie}` },
+      });
+      expect(cb.statusCode).toBe(302);
+      expect(cb.headers.location).toBe('http://127.0.0.1:5173/alpha/index.html#welcome?oauth=ok');
+      expect(extractCookie(cb.headers['set-cookie'], 'df_refresh')).toBeTruthy();
+      expect(seen).toEqual({ tenant: 'common', clientSecret: 'ms-secret-value' });
+      const acct = await repo.lookupAccountByEmail('msa-user@outlook.com');
+      expect(acct).not.toBeNull();
+      const identities = await repo.listOAuthIdentities(acct!.accountId);
+      expect(identities.map((i) => i.provider)).toEqual(['microsoft']);
+
+      // A work-account email Microsoft has not verified must neither create nor link an account.
+      const bad = await startFlow();
+      const refused = await app.inject({
+        method: 'GET',
+        url: `/v1/auth/oauth/microsoft/callback?code=work-unverified&state=${bad.state}`,
+        headers: { cookie: `df_oauth_state=${bad.cookie}` },
+      });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.code).toBe('OAUTH_EMAIL_UNVERIFIED');
+      expect(await repo.lookupAccountByEmail('ceo@victim.example')).toBeNull();
     } finally {
       await app.close();
     }

@@ -12,7 +12,7 @@ import {
   detectDevicePlatform,
   enrollDeviceForLogin,
   hashClientIp,
-  inferDisplayName,
+  initialDisplayName,
   isSecureCookie,
   issueSessionForDevice,
   normalizeEmail,
@@ -22,6 +22,12 @@ import {
 const OAUTH_STATE_TTL_SECONDS = 10 * 60; // 10 minutes
 const GOOGLE_JWKS_URL = new URL('https://www.googleapis.com/oauth2/v3/certs');
 const APPLE_JWKS_URL = new URL('https://appleid.apple.com/auth/keys');
+const MICROSOFT_LOGIN_BASE = 'https://login.microsoftonline.com';
+// One key set serves every tenant (work/school and personal) on the v2.0 endpoint.
+const MICROSOFT_JWKS_URL = new URL(`${MICROSOFT_LOGIN_BASE}/common/discovery/v2.0/keys`);
+/** Fixed tenant ID that all personal Microsoft accounts (outlook.com, live.com, …) sign in under. */
+export const MICROSOFT_CONSUMER_TENANT_ID = '9188040d-6c67-4c5b-b112-36a304b66dad';
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface VerifiedOAuthProfile {
   readonly provider: OAuthProviderName;
@@ -53,6 +59,16 @@ export interface OAuthTransport {
     readonly userJson?: string;
   }): Promise<VerifiedOAuthProfile>;
 
+  exchangeMicrosoftCode(input: {
+    readonly code: string;
+    readonly codeVerifier: string;
+    readonly redirectUri: string;
+    readonly nonce: string;
+    readonly clientId: string;
+    readonly clientSecret: string;
+    readonly tenant: string;
+  }): Promise<VerifiedOAuthProfile>;
+
   exchangeGitHubCode(input: {
     readonly code: string;
     readonly codeVerifier: string;
@@ -63,7 +79,7 @@ export interface OAuthTransport {
 }
 
 const providerParamSchema = z.object({
-  provider: z.enum(['google', 'apple', 'github']),
+  provider: z.enum(['google', 'apple', 'github', 'microsoft']),
 });
 
 interface StoredOAuthState {
@@ -93,9 +109,45 @@ function parseAppleUserDisplayName(userJson?: string): string | null {
   }
 }
 
+/**
+ * Validate the tenant-specific parts of a Microsoft v2.0 ID token that `jwtVerify` cannot:
+ * with `common`/`organizations` the issuer differs per tenant, so it is checked against `tid`.
+ */
+export function checkMicrosoftIdTokenClaims(
+  payload: Readonly<Record<string, unknown>>,
+  configuredTenant: string,
+): { readonly tenantId: string; readonly emailVerified: boolean } {
+  const tid = typeof payload['tid'] === 'string' ? payload['tid'].toLowerCase() : '';
+  if (!GUID_RE.test(tid)) {
+    throw new Error('Microsoft ID token missing tenant id');
+  }
+  if (payload['iss'] !== `${MICROSOFT_LOGIN_BASE}/${tid}/v2.0`) {
+    throw new Error('Microsoft ID token issuer does not match its tenant');
+  }
+  const tenant = configuredTenant.toLowerCase();
+  const isConsumer = tid === MICROSOFT_CONSUMER_TENANT_ID;
+  if (GUID_RE.test(tenant) && tid !== tenant) {
+    throw new Error('Microsoft ID token is from a tenant this relay does not accept');
+  }
+  if (tenant === 'consumers' && !isConsumer) {
+    throw new Error('Microsoft ID token is not from a personal account');
+  }
+  if (tenant === 'organizations' && isConsumer) {
+    throw new Error('Microsoft ID token is not from a work or school account');
+  }
+  // nOAuth defense: Entra's `email` claim is admin-editable and NOT ownership-verified.
+  // Trust it only for personal accounts (Microsoft verifies those addresses) or when the
+  // `xms_edov` optional claim attests the email domain is verified by the tenant.
+  const edov = payload['xms_edov'];
+  const emailVerified =
+    isConsumer || edov === true || edov === 'true' || edov === '1' || edov === 1;
+  return { tenantId: tid, emailVerified };
+}
+
 export function createDefaultOAuthTransport(): OAuthTransport {
   const googleJwks = createRemoteJWKSet(GOOGLE_JWKS_URL);
   const appleJwks = createRemoteJWKSet(APPLE_JWKS_URL);
+  const microsoftJwks = createRemoteJWKSet(MICROSOFT_JWKS_URL);
 
   return {
     async exchangeGoogleCode(input) {
@@ -189,6 +241,54 @@ export function createDefaultOAuthTransport(): OAuthTransport {
         email,
         emailVerified,
         displayName: parseAppleUserDisplayName(input.userJson),
+      };
+    },
+
+    async exchangeMicrosoftCode(input) {
+      const tokenRes = await fetch(
+        `${MICROSOFT_LOGIN_BASE}/${encodeURIComponent(input.tenant)}/oauth2/v2.0/token`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'authorization_code',
+            code: input.code,
+            redirect_uri: input.redirectUri,
+            client_id: input.clientId,
+            client_secret: input.clientSecret,
+            code_verifier: input.codeVerifier,
+            scope: 'openid email profile',
+          }),
+        },
+      );
+      if (!tokenRes.ok) {
+        throw new Error(`Microsoft token exchange failed (${tokenRes.status})`);
+      }
+      const tokenData = (await tokenRes.json()) as { id_token?: string };
+      if (!tokenData.id_token) {
+        throw new Error('Microsoft token response missing id_token');
+      }
+      // Issuer is validated per-tenant in checkMicrosoftIdTokenClaims.
+      const { payload } = await jwtVerify(tokenData.id_token, microsoftJwks, {
+        audience: input.clientId,
+      });
+      if (payload['nonce'] !== input.nonce) {
+        throw new Error('Microsoft OIDC nonce mismatch');
+      }
+      if (!payload.sub) {
+        throw new Error('Microsoft ID token missing subject');
+      }
+      const { emailVerified } = checkMicrosoftIdTokenClaims(payload, input.tenant);
+      // `preferred_username` is deliberately ignored: it is mutable and unverified.
+      const email = typeof payload['email'] === 'string' ? payload['email'] : null;
+      const name = typeof payload['name'] === 'string' ? payload['name'] : null;
+      return {
+        provider: 'microsoft',
+        // `sub` is pairwise per app registration and immutable — the stable link key.
+        subject: payload.sub,
+        email,
+        emailVerified: email !== null && emailVerified,
+        displayName: name,
       };
     },
 
@@ -311,6 +411,24 @@ function buildAuthorizeUrl(
     return `https://appleid.apple.com/auth/authorize?${qs.toString()}`;
   }
 
+  if (provider === 'microsoft') {
+    const cfg = ctx.config.oauth.microsoft;
+    if (!cfg) return null;
+    const qs = new URLSearchParams({
+      client_id: cfg.clientId,
+      redirect_uri: params.redirectUri,
+      response_type: 'code',
+      response_mode: 'query',
+      scope: 'openid email profile',
+      state: params.state,
+      nonce: params.nonce,
+      code_challenge: params.codeChallenge,
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+    });
+    return `${MICROSOFT_LOGIN_BASE}/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0/authorize?${qs.toString()}`;
+  }
+
   const cfg = ctx.config.oauth.github;
   if (!cfg) return null;
   const qs = new URLSearchParams({
@@ -394,7 +512,10 @@ async function resolveAccountForOAuth(
       ok: false,
       status: 409,
       code: 'OAUTH_EMAIL_UNVERIFIED',
-      message: `Please verify your email address with ${profile.provider} before signing in.`,
+      message:
+        profile.provider === 'microsoft'
+          ? 'Your Microsoft work or school account did not confirm ownership of its email address. Sign in with a personal Microsoft account, or ask your administrator to enable the verified-domain (xms_edov) claim.'
+          : `Please verify your email address with ${profile.provider} before signing in.`,
     };
   }
 
@@ -404,7 +525,7 @@ async function resolveAccountForOAuth(
   const account = await ctx.repo.createAccount({
     id: accountId,
     email: normalizedEmail,
-    displayName: inferDisplayName(normalizedEmail, profile.displayName),
+    displayName: initialDisplayName(ctx.config, normalizedEmail, profile.displayName),
     emailVerifiedAt: new Date().toISOString(),
     wrappedDek,
   });
@@ -584,6 +705,18 @@ export function registerOAuthRoutes(
           privateKeyPem: cfg.privateKeyPem,
           ...(userJson ? { userJson } : {}),
         });
+      } else if (provider === 'microsoft') {
+        const cfg = ctx.config.oauth.microsoft;
+        if (!cfg) throw new Error('Microsoft disabled');
+        profile = await transport.exchangeMicrosoftCode({
+          code,
+          codeVerifier: stored.codeVerifier,
+          redirectUri,
+          nonce: stored.nonce,
+          clientId: cfg.clientId,
+          clientSecret: cfg.clientSecret,
+          tenant: cfg.tenant,
+        });
       } else {
         const cfg = ctx.config.oauth.github;
         if (!cfg) throw new Error('GitHub disabled');
@@ -612,7 +745,7 @@ export function registerOAuthRoutes(
     }
 
     const ipHash = hashClientIp(ctx.config, request.ip);
-    const { device } = await enrollDeviceForLogin(ctx, {
+    const { device } = await enrollDeviceForLogin(ctx, request, {
       account: resolved.account,
       deviceLabel: stored.deviceLabel,
       platform: stored.platform,

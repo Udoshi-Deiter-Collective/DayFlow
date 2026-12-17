@@ -4,6 +4,12 @@ import { z } from 'zod';
 export interface OAuthProviderConfig {
   readonly google: { readonly clientId: string; readonly clientSecret: string } | null;
   readonly github: { readonly clientId: string; readonly clientSecret: string } | null;
+  readonly microsoft: {
+    readonly clientId: string;
+    readonly clientSecret: string;
+    /** `common` | `organizations` | `consumers` | a tenant GUID. */
+    readonly tenant: string;
+  } | null;
   readonly apple: {
     readonly clientId: string;
     readonly teamId: string;
@@ -26,6 +32,9 @@ export interface RelayConfig {
   readonly redisUrl: string;
   readonly smtpUrl: string;
   readonly smtpFrom: string;
+  readonly emailAuthEnabled: boolean;
+  readonly testAdminEmail: string | null;
+  readonly testAdminName: string;
   readonly masterKey: Buffer;
   readonly tokenHmacKey: Buffer;
   readonly jwtPrivateKey: KeyObject;
@@ -107,6 +116,11 @@ const rawEnvSchema = z.object({
   REDIS_URL: z.string().trim().min(1, 'REDIS_URL is required'),
   SMTP_URL: z.string().trim().min(1, 'SMTP_URL is required'),
   SMTP_FROM: z.string().trim().min(3, 'SMTP_FROM is required'),
+  DAYFLOW_EMAIL_AUTH_ENABLED: z.enum(['0', '1']).default('1'),
+  DAYFLOW_TEST_ADMIN_EMAIL: z
+    .union([z.literal(''), z.string().trim().email().max(254)])
+    .default(''),
+  DAYFLOW_TEST_ADMIN_NAME: z.string().trim().min(1).max(40).default('Ashok'),
   DAYFLOW_MASTER_KEY: z.string().trim().min(1, 'DAYFLOW_MASTER_KEY is required'),
   DAYFLOW_TOKEN_HMAC_KEY: z.string().trim().min(1, 'DAYFLOW_TOKEN_HMAC_KEY is required'),
   DAYFLOW_JWT_PRIVATE_KEY: z.string().trim().min(1, 'DAYFLOW_JWT_PRIVATE_KEY is required'),
@@ -114,6 +128,16 @@ const rawEnvSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().trim().optional(),
   GITHUB_CLIENT_ID: z.string().trim().optional(),
   GITHUB_CLIENT_SECRET: z.string().trim().optional(),
+  MICROSOFT_CLIENT_ID: z.string().trim().optional(),
+  MICROSOFT_CLIENT_SECRET: z.string().trim().optional(),
+  MICROSOFT_TENANT: z
+    .string()
+    .trim()
+    .regex(
+      /^(common|organizations|consumers|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+      'MICROSOFT_TENANT must be common, organizations, consumers, or a tenant GUID',
+    )
+    .default('common'),
   APPLE_CLIENT_ID: z.string().trim().optional(),
   APPLE_TEAM_ID: z.string().trim().optional(),
   APPLE_KEY_ID: z.string().trim().optional(),
@@ -202,6 +226,19 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     }
   }
 
+  let microsoft: OAuthProviderConfig['microsoft'] = null;
+  if (v.MICROSOFT_CLIENT_ID || v.MICROSOFT_CLIENT_SECRET) {
+    if (!v.MICROSOFT_CLIENT_ID || !v.MICROSOFT_CLIENT_SECRET) {
+      issues.push('Microsoft OAuth requires both MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET');
+    } else {
+      microsoft = {
+        clientId: v.MICROSOFT_CLIENT_ID,
+        clientSecret: v.MICROSOFT_CLIENT_SECRET,
+        tenant: v.MICROSOFT_TENANT.toLowerCase(),
+      };
+    }
+  }
+
   let apple: OAuthProviderConfig['apple'] = null;
   if (v.APPLE_CLIENT_ID || v.APPLE_TEAM_ID || v.APPLE_KEY_ID || v.APPLE_PRIVATE_KEY) {
     if (!v.APPLE_CLIENT_ID || !v.APPLE_TEAM_ID || !v.APPLE_KEY_ID || !v.APPLE_PRIVATE_KEY) {
@@ -236,6 +273,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     extractUrlPassword(v.SMTP_URL),
     google?.clientSecret ?? null,
     github?.clientSecret ?? null,
+    microsoft?.clientSecret ?? null,
     apple?.privateKeyPem ?? null,
   ]) {
     if (maybeSecret && maybeSecret.length >= 6) {
@@ -257,10 +295,13 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     redisUrl: v.REDIS_URL,
     smtpUrl: v.SMTP_URL,
     smtpFrom: v.SMTP_FROM,
+    emailAuthEnabled: v.DAYFLOW_EMAIL_AUTH_ENABLED === '1',
+    testAdminEmail: v.DAYFLOW_TEST_ADMIN_EMAIL.toLowerCase() || null,
+    testAdminName: v.DAYFLOW_TEST_ADMIN_NAME,
     masterKey,
     tokenHmacKey,
     jwtPrivateKey,
-    oauth: { google, github, apple },
+    oauth: { google, github, microsoft, apple },
     secretValuesForRedaction: [...new Set(secretValues)],
   };
 }

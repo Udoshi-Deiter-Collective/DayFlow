@@ -37,6 +37,7 @@ test('Orbit appearance, keyboard return and source fallback across breakpoints',
   await expect(root).toHaveAttribute('data-appearance', 'mixed');
   await expect(lead.locator('h1')).toHaveText(headline);
   await expect(lead.locator('.art img')).toHaveCount(0);
+  await expect(page.locator('#sphere .orb-media img')).toHaveCount(0);
   await expect(root).toHaveCSS('color-scheme', 'dark');
   await expect(lead).toHaveCSS('color-scheme', 'light');
   for (const width of [320, 390, 760, 761, 1024, 1099, 1100, 1280, 1536]) {
@@ -115,7 +116,7 @@ test('Full-width layout uses available horizontal space and maximizes Orbit on w
   expect(wrapBox?.width ?? 0).toBeGreaterThanOrEqual(1520);
   expect((await stage.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(750);
   expect((await sphere.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(710);
-  await expect(stage.getByRole('link')).toHaveCount(12);
+  await expect(stage.getByRole('link')).toHaveCount(23);
   await page.keyboard.press('p');
   await expect(stage.getByRole('link')).toHaveCount(0);
   expect((await sphere.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(750);
@@ -840,6 +841,8 @@ test('Global locale picker supports any city or ZIP/postal code with auto units,
 
   await page.goto('/alpha/index.html');
   await expect(page.locator('#context .context-city')).toContainText('New York City');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lat', '40.71');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lon', '-74.01');
 
   // 1. Open location picker, verify WCAG 2.2 AA, search Pittsburgh by name
   await page.locator('#context .context-city').click();
@@ -862,6 +865,8 @@ test('Global locale picker supports any city or ZIP/postal code with auto units,
 
   await dialog.locator('.locale-result').first().click();
   await expect(page.locator('#context .context-city')).toContainText('Pittsburgh');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lat', '40.44');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lon', '-80');
   await expect(page.locator('#context .context-weather')).toContainText('42°F');
   await expect(page.locator('.lead h1')).toContainText('Pittsburgh transit authority');
   expect(weatherRequests.at(-1)).toContain('temperature_unit=fahrenheit');
@@ -878,15 +883,24 @@ test('Global locale picker supports any city or ZIP/postal code with auto units,
   await dialog.locator('.locale-result').first().click();
 
   await expect(page.locator('#context .context-city')).toContainText('Bengaluru');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lat', '12.97');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lon', '77.59');
   await expect(page.locator('#context .context-weather')).toContainText('27°C');
   await expect(page.locator('.lead h1')).toContainText('Namma Metro Yellow Line');
   expect(weatherRequests.at(-1)).toContain('temperature_unit=celsius');
   expect(weatherRequests.at(-1)).toContain('wind_speed_unit=kmh');
   expect(newsRequests.at(-1)).toContain('cc=IN');
 
-  // 3. Persists across reload + Pittsburgh stays in Recent locations
+  // 3. Persists across reload + Earth stays locked on Bengaluru while interest orbs scroll in 3D
   await page.reload();
   await expect(page.locator('#context .context-city')).toContainText('Bengaluru');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lat', '12.97');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lon', '77.59');
+  const beforeTopic = await page.locator('.selected-topic').innerText();
+  await page.locator('[data-action="turn:1"]').click();
+  await expect(page.locator('.selected-topic')).not.toHaveText(beforeTopic);
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lat', '12.97');
+  await expect(page.locator('#sphere')).toHaveAttribute('data-globe-lon', '77.59');
   await page.locator('#context .context-city').click();
   await expect(dialog).toContainText('Recent locations');
   await expect(dialog.locator('[data-action^="recent-locale:"]')).toContainText([
@@ -894,4 +908,188 @@ test('Global locale picker supports any city or ZIP/postal code with auto units,
     'Pittsburgh',
   ]);
   await dialog.locator('[data-action="close"]').first().click();
+});
+
+test('Scenario switcher (Personal, Work, School, ALL) filters orbits and services, persists active choice, supports dedicated editor and custom portals, and passes WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/*', async (route) => {
+    const request = new URL(route.request().url());
+    if (request.pathname === '/alpha/news') return route.fulfill({ json: [] });
+    if (request.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+
+  await page.goto('/alpha/index.html');
+  await expect(page.locator('#sphere')).toBeVisible();
+
+  // 1. Centered in single-row desktop masthead (<= 68px height), defaulting to ALL
+  const headerBox = await page.locator('header').boundingBox();
+  const leftBox = await page.locator('.mast-left').boundingBox();
+  const centerBox = await page.locator('#scenario-slot').boundingBox();
+  const utilityBox = await page.locator('.mast .utility').boundingBox();
+  expect(headerBox?.height ?? 999).toBeLessThanOrEqual(68);
+  expect(leftBox && centerBox && utilityBox).toBeTruthy();
+  if (leftBox && centerBox && utilityBox) {
+    expect(centerBox.x).toBeGreaterThanOrEqual(leftBox.x + leftBox.width - 2);
+    expect(utilityBox.x).toBeGreaterThanOrEqual(centerBox.x + centerBox.width - 2);
+    expect(Math.abs(centerBox.y - utilityBox.y)).toBeLessThanOrEqual(16);
+  }
+
+  const btnPersonal = page.locator('[data-action="scenario:personal"]');
+  const btnWork = page.locator('[data-action="scenario:work"]');
+  const btnSchool = page.locator('[data-action="scenario:school"]');
+  const btnAll = page.locator('[data-action="scenario:all"]');
+  await expect(btnAll).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sphere .orb')).toHaveCount(15);
+  await expect(page.locator('satellite-links a')).toHaveCount(23);
+
+  // 2. From ALL, clicking Work focuses on Work alone
+  await btnWork.click();
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'false');
+  await expect(btnAll).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#sphere .orb')).toHaveCount(8);
+  await expect(page.locator('satellite-links a')).toHaveCount(7);
+  await expect(page.locator('satellite-links a[href="https://my.adp.com/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://mail.google.com/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://www.instructure.com/"]')).toHaveCount(
+    0,
+  );
+
+  // 3. Clicking School while Work is active combines Work + School into one view
+  await btnSchool.click();
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnPersonal).toHaveAttribute('aria-pressed', 'false');
+  await expect(btnAll).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#sphere .orb')).toHaveCount(10);
+  await expect(page.locator('satellite-links a')).toHaveCount(12);
+  await expect(page.locator('satellite-links a[href="https://my.adp.com/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://www.instructure.com/"]')).toHaveCount(
+    1,
+  );
+  await expect(page.locator('satellite-links a[href="https://scholar.google.com/"]')).toHaveCount(
+    1,
+  );
+
+  // 4. Remembers multi-scenario combination (Work + School) across reload
+  await page.reload();
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sphere .orb')).toHaveCount(10);
+  await expect(page.locator('satellite-links a')).toHaveCount(12);
+
+  // 5. Clicking Work again turns it off, leaving School alone; adding Personal combines Personal + School
+  await btnWork.click();
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'false');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sphere .orb')).toHaveCount(6);
+  await expect(page.locator('satellite-links a')).toHaveCount(5);
+  await expect(page.locator('satellite-links a[href="https://my.adp.com/"]')).toHaveCount(0);
+
+  await btnPersonal.click();
+  await expect(btnPersonal).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sphere .orb')).toHaveCount(11);
+  await expect(page.locator('satellite-links a')).toHaveCount(16);
+  await expect(page.locator('satellite-links a[href="https://venmo.com/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://scholar.google.com/"]')).toHaveCount(
+    1,
+  );
+
+  // Selecting the 3rd scenario (Work) snaps cleanly to ALL
+  await btnWork.click();
+  await expect(btnAll).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnPersonal).toHaveAttribute('aria-pressed', 'false');
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'false');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#sphere .orb')).toHaveCount(15);
+  await expect(page.locator('satellite-links a')).toHaveCount(23);
+
+  // 6. Keyboard shortcuts 1-4 support single, combined, and ALL selection (plus toggling off last -> ALL)
+  await page.keyboard.press('1');
+  await expect(btnPersonal).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sphere .orb')).toHaveCount(8);
+  await expect(page.locator('satellite-links a')).toHaveCount(11);
+  await page.keyboard.press('3');
+  await expect(btnPersonal).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('4');
+  await expect(btnAll).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sphere .orb')).toHaveCount(15);
+  await expect(page.locator('satellite-links a')).toHaveCount(23);
+  await page.keyboard.press('2');
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('2');
+  await expect(btnAll).toHaveAttribute('aria-pressed', 'true');
+
+  // 7. Open Dedicated Scenarios editor, customize Work & School, add custom portal, and audit WCAG 2.2 AA
+  await page.locator('[data-action="scenarios"]').click();
+  const dialog = page.locator('#sheet');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveClass(/sheet-scenarios/);
+
+  // Switch to Work tab & toggle Gusto on
+  await dialog.locator('[data-sc-tab="work"]').click();
+  await dialog.locator('[data-sc-toggle-svc="work:gusto"]').click();
+  await expect(dialog.locator('[data-sc-toggle-svc="work:gusto"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Switch to School tab & add a custom university portal URL
+  await dialog.locator('[data-sc-tab="school"]').click();
+  await dialog.locator('#sc-custom-form input[name="name"]').fill('Pitt Portal');
+  await dialog.locator('#sc-custom-form input[name="url"]').fill('https://my.pitt.edu/');
+  await dialog.locator('#sc-custom-form button[type="submit"]').click();
+  await expect(dialog.locator('.sc-status')).toContainText('Added "Pitt Portal"');
+
+  // Check ALL overview tab
+  await dialog.locator('[data-sc-tab="all"]').click();
+  await expect(dialog).toContainText('Combined orbits in ALL');
+  await expect(dialog).toContainText('Pitt Portal');
+  await expect(dialog).toContainText('Gusto');
+
+  // Axe WCAG 2.2 AA check on Scenarios editor
+  const editorAxe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    editorAxe.violations
+      .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+      .map((v) => [v.id, v.nodes[0]?.target]),
+  ).toEqual([]);
+
+  // Save scenarios and verify new services appear in their scenario, in Work+School, and in ALL
+  await dialog.locator('[data-sc-save]').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('satellite-links a[href="https://my.pitt.edu/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://app.gusto.com/"]')).toHaveCount(1);
+
+  await btnSchool.click();
+  await expect(page.locator('satellite-links a[href="https://my.pitt.edu/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://app.gusto.com/"]')).toHaveCount(0);
+
+  await btnWork.click();
+  await expect(btnSchool).toHaveAttribute('aria-pressed', 'true');
+  await expect(btnWork).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('satellite-links a[href="https://my.pitt.edu/"]')).toHaveCount(1);
+  await expect(page.locator('satellite-links a[href="https://app.gusto.com/"]')).toHaveCount(1);
+
+  // 8. WCAG 2.2 AA check with two active scenario buttons across mixed, light, dark appearances
+  for (const mode of ['mixed', 'light', 'dark']) {
+    await page.locator('[data-action="menu"]').click();
+    await page.locator(`[data-action="appearance:${mode}"]`).click();
+    const axeRes = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      axeRes.violations
+        .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+        .map((v) => [v.id, v.nodes[0]?.target]),
+    ).toEqual([]);
+  }
 });

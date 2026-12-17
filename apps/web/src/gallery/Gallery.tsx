@@ -77,7 +77,10 @@ function FormSection({ formId }: { readonly formId: FormId }): JSX.Element | nul
 export function Gallery(): JSX.Element {
   return (
     <main className="gallery" data-testid="gallery">
-      <h1>DayFlow — forms gallery</h1>
+      <h1>
+        <img className="df-brand-logo" src="/dayflow-logo.png" alt="" width={26} height={26} />
+        DayFlow — forms gallery
+      </h1>
       <p className="gallery__lede">
         The permanent specimen sheet for the nine-form grammar: every form across its size tiers and
         every data state (normal, forecast, stale, error, provisional). What CI screenshots is what

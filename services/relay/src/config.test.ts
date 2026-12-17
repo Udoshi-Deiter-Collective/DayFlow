@@ -10,7 +10,7 @@ describe('loadConfig', () => {
     expect(cfg.bind).toBe('127.0.0.1');
     expect(cfg.port).toBe(8787);
     expect(cfg.isLocalOnlyBind).toBe(true);
-    expect(cfg.oauth).toEqual({ google: null, github: null, apple: null });
+    expect(cfg.oauth).toEqual({ google: null, github: null, microsoft: null, apple: null });
     expect(cfg.secretValuesForRedaction).toContain(env['DAYFLOW_MASTER_KEY']);
     expect(cfg.secretValuesForRedaction).toContain('app-secret-pass');
   });
@@ -56,6 +56,36 @@ describe('loadConfig', () => {
   it('fails loudly on partial OAuth provider configuration', () => {
     const env = makeValidTestEnv({ GOOGLE_CLIENT_ID: 'google-only-id' });
     expect(() => loadConfig(env)).toThrow(/GOOGLE_CLIENT_SECRET/);
+  });
+
+  it('enables Microsoft OAuth with a default common tenant and redacts its secret', () => {
+    const cfg = loadConfig(
+      makeValidTestEnv({
+        MICROSOFT_CLIENT_ID: 'ms-id',
+        MICROSOFT_CLIENT_SECRET: 'ms-secret-value',
+      }),
+    );
+    expect(cfg.oauth.microsoft).toEqual({
+      clientId: 'ms-id',
+      clientSecret: 'ms-secret-value',
+      tenant: 'common',
+    });
+    expect(cfg.secretValuesForRedaction).toContain('ms-secret-value');
+  });
+
+  it('fails loudly on partial or malformed Microsoft OAuth configuration', () => {
+    expect(() => loadConfig(makeValidTestEnv({ MICROSOFT_CLIENT_ID: 'ms-id' }))).toThrow(
+      /MICROSOFT_CLIENT_SECRET/,
+    );
+    expect(() =>
+      loadConfig(
+        makeValidTestEnv({
+          MICROSOFT_CLIENT_ID: 'ms-id',
+          MICROSOFT_CLIENT_SECRET: 'ms-secret-value',
+          MICROSOFT_TENANT: 'contoso.com',
+        }),
+      ),
+    ).toThrow(/MICROSOFT_TENANT/);
   });
 
   it('marks non-loopback bind as not localhost-only', () => {

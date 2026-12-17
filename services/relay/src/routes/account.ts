@@ -37,7 +37,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
       }
 
       return reply.code(200).send({
-        account: toPublicAccount(account),
+        account: toPublicAccount(account, ctx.config),
         identities: identities.map((i) => ({
           id: i.id,
           provider: i.provider,
@@ -94,7 +94,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
         metadata: { field: 'displayName' },
       });
 
-      return reply.code(200).send({ account: toPublicAccount(updated) });
+      return reply.code(200).send({ account: toPublicAccount(updated, ctx.config) });
     },
   );
 
@@ -153,7 +153,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
       return reply.code(200).send({
         schemaVersion: 1,
         exportedAt: new Date().toISOString(),
-        account: toPublicAccount(account),
+        account: toPublicAccount(account, ctx.config),
         identities: identities.map((i) => ({
           id: i.id,
           provider: i.provider,
@@ -213,7 +213,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
       });
 
       return reply.code(200).send({
-        account: toPublicAccount(updated),
+        account: toPublicAccount(updated, ctx.config),
         graceWindowDays: DELETION_GRACE_DAYS,
       });
     },
@@ -241,7 +241,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
         metadata: {},
       });
 
-      return reply.code(200).send({ account: toPublicAccount(updated) });
+      return reply.code(200).send({ account: toPublicAccount(updated, ctx.config) });
     },
   );
 }

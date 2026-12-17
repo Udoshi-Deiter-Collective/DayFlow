@@ -1,6 +1,7 @@
-import { readFileSync, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { XMLParser } from 'fast-xml-parser';
 
@@ -23,6 +24,7 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
   '.woff2': 'font/woff2',
@@ -164,7 +166,7 @@ function dynamicLocalFeed(rawQuery, rawCc) {
   return ['local', `${cityLabel} Local News`, `Local headlines · ${cleanQ}`, url];
 }
 
-function sendFile(res, filePath, method, cacheControl) {
+function sendFile(res, filePath, method, cacheControl, rangeHeader) {
   let stat;
   try {
     stat = statSync(filePath);
@@ -173,14 +175,40 @@ function sendFile(res, filePath, method, cacheControl) {
   }
   if (!stat.isFile()) return false;
   const ext = extname(filePath).toLowerCase();
-  const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-  res.writeHead(200, {
-    'Content-Type': contentType,
+  const headers = {
+    'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
     'Content-Length': stat.size,
     'Cache-Control': cacheControl,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-  });
+  };
+  if (ext === '.mp4') {
+    headers['Accept-Ranges'] = 'bytes';
+    // Video players request an initial byte range and more ranges when seeking.
+    const range = method === 'GET' && /^bytes=(\d*)-(\d*)$/.exec(rangeHeader ?? '');
+    let slice;
+    if (range && (range[1] || range[2])) {
+      const start = range[1] ? Number(range[1]) : Math.max(0, stat.size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+      if (!Number.isSafeInteger(start) || start > end) {
+        res.writeHead(416, {
+          ...headers,
+          'Content-Range': `bytes */${stat.size}`,
+          'Content-Length': 0,
+        });
+        res.end();
+        return true;
+      }
+      slice = { start, end };
+      headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
+      headers['Content-Length'] = end - start + 1;
+    }
+    res.writeHead(slice ? 206 : 200, headers);
+    if (method === 'HEAD') res.end();
+    else pipeline(createReadStream(filePath, slice), res, () => {});
+    return true;
+  }
+  res.writeHead(200, headers);
   if (method === 'HEAD') {
     res.end();
     return true;
@@ -208,6 +236,15 @@ const server = createServer(async (req, res) => {
 
   const pathname = parsed.pathname;
 
+  if (pathname === '/login' || pathname === '/request-account') {
+    res.writeHead(302, {
+      Location: `/alpha/index.html#${pathname.slice(1)}`,
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+    return;
+  }
+
   if (pathname === '/healthz') {
     const body = JSON.stringify({ status: 'ok', service: 'dayflow-web' });
     res.writeHead(200, {
@@ -218,8 +255,17 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Root lands directly on the DayFlow Orbit Alpha app.
-  if (pathname === '/' || pathname === '/alpha' || pathname === '/alpha/') {
+  if (pathname === '/') {
+    parsed.searchParams.set('entry', 'home');
+    res.writeHead(302, {
+      Location: `/alpha/index.html${parsed.search}#login`,
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+    return;
+  }
+
+  if (pathname === '/alpha' || pathname === '/alpha/') {
     res.writeHead(302, {
       Location: `/alpha/index.html${parsed.search}`,
       'Cache-Control': 'no-store',
@@ -291,9 +337,23 @@ const server = createServer(async (req, res) => {
   }
 
   const isHashedAsset = decodedPath.startsWith('/assets/');
-  const cacheControl = isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+  const isLoginClip = decodedPath.startsWith('/alpha/media/login/') && decodedPath.endsWith('.mp4');
+  const cacheControl = isHashedAsset
+    ? 'public, max-age=31536000, immutable'
+    : isLoginClip
+      ? 'public, max-age=86400'
+      : 'no-cache';
 
-  if (sendFile(res, candidate, method, cacheControl)) return;
+  if (
+    sendFile(
+      res,
+      candidate,
+      method,
+      cacheControl,
+      req.headers['if-range'] ? undefined : req.headers.range,
+    )
+  )
+    return;
 
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not Found');

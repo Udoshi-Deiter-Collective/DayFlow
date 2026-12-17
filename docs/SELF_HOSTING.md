@@ -39,13 +39,37 @@ Full reference in `.env.example`, one inline comment per variable. The ones that
 | `DAYFLOW_MASTER_KEY` | ● | Wraps every per-user data key. **Lose it and every stored token is unrecoverable.** Back it up separately from the database. |
 | `POSTGRES_PASSWORD` | ● | |
 | `DAYFLOW_RELAY_BIND` | | Default `127.0.0.1`. See the hardening note below before changing. |
+| `DAYFLOW_TEST_ADMIN_EMAIL` | | Verified email reserved for the test administrator role. |
+| `DAYFLOW_TEST_ADMIN_NAME` | | Initial display name for that account. Defaults to Ashok. |
+| `DAYFLOW_EMAIL_AUTH_ENABLED` | | Set to `0` while public email delivery is unavailable. Defaults to `1`. |
 | `DAYFLOW_PUBLIC_URL` | ● if webhooks | Providers post here; must be reachable and TLS-terminated |
 | `DAYFLOW_ALLOW_ORIGINS` | ● | Your client origins only |
 | `DAYFLOW_TRUST_PROXY` | | Proxy hop count — set it to match your reverse proxy exactly |
 | `DAYFLOW_AI_PROVIDER` | | `anthropic` \| `ollama` \| `none` |
+| Sign-in providers | | `GOOGLE_*`, `MICROSOFT_*`, `APPLE_*`, `GITHUB_*` — see [Sign in with Google, Microsoft and Apple](#sign-in-with-google-microsoft-and-apple) |
 | Per-connector keys | | `GOOGLE_CLIENT_ID/SECRET`, `PLAID_CLIENT_ID/SECRET`, `STRAVA_*`, … |
 
 **Startup validation fails loudly.** The relay refuses to boot on a missing or malformed required secret and names the variable. Silent degradation on missing config is the bug class that produces mystery outages.
+
+### Individual accounts
+
+The first verified email sign-in creates an account. Each account can change its display name, select interests, add watches, pin satellites, choose a city and units, and customize its alerts, tuning and appearance. Board data and browser-only choices are stored separately per account on the device. Account identity and the settings submitted through setup sync through the relay.
+
+Set `DAYFLOW_TEST_ADMIN_EMAIL` before the administrator first signs in. The relay assigns the role after email verification. The role identifies the test administrator in Account & Devices. Account data and preferences remain scoped to the signed-in account.
+
+For public sign-up, set `SMTP_URL` and `SMTP_FROM` to a transactional mail service and its verified sender. Use Mailpit for local tests. After configuring the public sender and enabling `DAYFLOW_EMAIL_AUTH_ENABLED=1`, verify that the sign-in code arrives in an external inbox.
+
+### Sign in with Google, Microsoft and Apple
+
+Each provider button appears on the login page only when its credentials are set. `GET /v1/auth/providers` reports what is enabled, so the UI never shows a dead button. Register every redirect URI as `${DAYFLOW_PUBLIC_URL}/v1/auth/oauth/<provider>/callback` over HTTPS. After changing `.env`, recreate the relay with `docker compose up -d`. A `restart` does not reload `.env`.
+
+| Provider | Set | Register at | Notes |
+|---|---|---|---|
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud Console → APIs & Services → Credentials → OAuth client (Web) | Scopes `openid email profile`. The OAuth consent screen must be published for public users. |
+| Microsoft | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, optional `MICROSOFT_TENANT` | Entra admin center → App registrations → Web platform | Set supported account types to "any org directory + personal accounts" for `common`. Add the optional ID-token claim `xms_edov` so work and school accounts can sign in. Without it, only personal accounts can create or link accounts. |
+| Apple | `APPLE_CLIENT_ID` (Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (.p8) | Apple Developer → Certificates, IDs & Profiles | Needs a paid developer account. The return URL must be HTTPS on a registered domain because Apple rejects localhost. The callback is a cross-site `form_post`, so the relay must be served over HTTPS. |
+
+A provider email links to an existing DayFlow account only when both the provider and DayFlow have verified the address. This prevents account pre-hijacking.
 
 ---
 

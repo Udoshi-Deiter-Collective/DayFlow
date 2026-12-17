@@ -32,6 +32,8 @@ const devicePlatformSchema = z.enum(['web', 'desktop', 'ios', 'android']).option
 
 const emailStartBodySchema = z.object({
   email: z.string().trim().email().max(254),
+  intent: z.enum(['sign-in', 'request-account']).optional(),
+  firstName: z.string().trim().min(1).max(40).optional(),
   deviceLabel: z.string().trim().min(1).max(80).optional(),
   platform: devicePlatformSchema,
 });
@@ -58,6 +60,8 @@ interface StoredEmailChallenge {
   readonly deviceLabel: string;
   readonly platform: 'web' | 'desktop' | 'ios' | 'android';
   readonly attempts: number;
+  readonly intent?: 'sign-in' | 'request-account';
+  readonly firstName?: string;
 }
 
 function challengeKey(id: string): string {
@@ -73,6 +77,14 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
     '/v1/auth/email/start',
     { config: { rateLimit: { max: 15, timeWindow: '1 hour' } } },
     async (request, reply) => {
+      if (!ctx.config.emailAuthEnabled) {
+        return reply.code(503).send({
+          error: {
+            code: 'EMAIL_AUTH_UNAVAILABLE',
+            message: 'Email sign-up and sign-in are unavailable.',
+          },
+        });
+      }
       const parsed = emailStartBodySchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
@@ -111,6 +123,10 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
         deviceLabel,
         platform,
         attempts: 0,
+        ...(parsed.data.intent ? { intent: parsed.data.intent } : {}),
+        ...(parsed.data.intent === 'request-account' && parsed.data.firstName
+          ? { firstName: parsed.data.firstName }
+          : {}),
       };
 
       await ctx.challenges.setJson(challengeKey(challengeId), record, EMAIL_CHALLENGE_TTL_SECONDS);
@@ -120,12 +136,14 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
         EMAIL_CHALLENGE_TTL_SECONDS,
       );
 
-      const magicLink = `${ctx.config.webOrigin}/alpha/index.html#welcome?token=${encodeURIComponent(rawLinkToken)}`;
+      const page = parsed.data.intent === 'sign-in' ? 'login' : (parsed.data.intent ?? 'welcome');
+      const magicLink = `${ctx.config.webOrigin}/alpha/index.html#${page}?token=${encodeURIComponent(rawLinkToken)}`;
       await ctx.mailer.sendEmailChallenge({
         to: email,
         code: formatCode6(rawOtp),
         magicLink,
         expiresMinutes: Math.round(EMAIL_CHALLENGE_TTL_SECONDS / 60),
+        registration: parsed.data.intent === 'request-account',
       });
 
       // Anti-enumeration: always return 202 with identical shape whether email exists or not.
@@ -140,6 +158,14 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
     '/v1/auth/email/verify',
     { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } },
     async (request, reply) => {
+      if (!ctx.config.emailAuthEnabled) {
+        return reply.code(503).send({
+          error: {
+            code: 'EMAIL_AUTH_UNAVAILABLE',
+            message: 'Email sign-up and sign-in are unavailable.',
+          },
+        });
+      }
       const parsed = emailVerifyBodySchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
@@ -230,15 +256,27 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
         }
       }
 
+      if (stored.intent === 'sign-in' && !(await ctx.repo.lookupAccountByEmail(stored.email))) {
+        return reply.code(404).send({
+          error: {
+            code: 'ACCOUNT_NOT_FOUND',
+            message: 'Request a DayFlow account to get started.',
+          },
+        });
+      }
       const ipHash = hashClientIp(ctx.config, request.ip);
-      const { account } = await upsertAccountForVerifiedEmail(ctx, stored.email);
+      const { account, isNew } = await upsertAccountForVerifiedEmail(
+        ctx,
+        stored.email,
+        stored.firstName,
+      );
 
       const deviceLabel = parsed.data.deviceLabel
         ? deriveDeviceLabel(parsed.data.deviceLabel)
         : stored.deviceLabel;
       const platform = parsed.data.platform ?? stored.platform;
 
-      const { device, verificationCode } = await enrollDeviceForLogin(ctx, {
+      const { device, verificationCode } = await enrollDeviceForLogin(ctx, request, {
         account,
         deviceLabel,
         platform,
@@ -262,11 +300,20 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
       });
 
       const passkeys = await ctx.repo.listPasskeys(account.id);
+      if (isNew) {
+        void ctx.mailer
+          .sendWelcome({
+            to: account.email,
+            name: account.displayName,
+            webOrigin: ctx.config.webOrigin,
+          })
+          .catch(() => request.log.warn('Welcome email could not be sent'));
+      }
 
       return reply.code(200).send({
         accessToken: session.accessToken,
         expiresInSeconds: session.expiresInSeconds,
-        account: toPublicAccount(account),
+        account: toPublicAccount(account, ctx.config),
         device: toPublicDevice(device),
         deviceStatus: device.approvalStatus === 'approved' ? 'approved' : 'pending_approval',
         ...(verificationCode ? { verificationCode } : {}),

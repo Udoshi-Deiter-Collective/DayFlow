@@ -75,6 +75,13 @@ body {
   min-height: 100svh;
 }
 
+@media (max-width: 900px) {
+  /* The compact Orbit rerenders when its media query changes. */
+  body.orbit-desktop {
+    overflow-x: clip;
+  }
+}
+
 h1,
 h2,
 h3,
@@ -353,9 +360,25 @@ body:not(.mobile, .orbit-desktop) .bar {
 }
 
 .mast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
   min-height: 60px;
-  gap: 14px;
-  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.mast-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mast-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
 }
 
 .brand {
@@ -372,44 +395,22 @@ body:not(.mobile, .orbit-desktop) .bar {
   text-decoration: none;
 }
 
-.sigil,
-.mark {
+.brand-logo {
   width: 32px;
-  height: 20px;
-  border: 1.75px solid var(--paper);
-  border-radius: 50%;
-  transform: rotate(-32deg);
-  position: relative;
-}
-
-.sigil:before,
-.mark:before {
-  content: "";
-  position: absolute;
-  inset: -7px 6px;
-  border: 1.75px solid var(--paper);
-  border-radius: 50%;
-}
-
-.sigil:after,
-.mark:after {
-  content: "";
-  position: absolute;
-  right: -1px;
-  top: -2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--df-ui-primary);
+  height: 32px;
+  flex: none;
+  border-radius: var(--df-shape-sm);
+  background: url("../dayflow-logo.png") center / cover;
 }
 
 .utility {
-  gap: 6px;
+  gap: 4px;
   flex-wrap: nowrap;
+  justify-self: end;
 }
 
 .utility button {
-  padding: 0 11px;
+  padding: 0 9px;
   font: var(--df-font-label-md);
   color: var(--paper);
   white-space: nowrap;
@@ -474,7 +475,7 @@ body:not(.mobile, .orbit-desktop) .bar {
 }
 
 #context .context-city {
-  max-width: 190px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -907,8 +908,8 @@ body:not(.mobile, .orbit-desktop) .bar {
   position: absolute;
   left: 0;
   top: 0;
-  width: 100px;
-  height: 100px;
+  width: 72px;
+  height: 72px;
   gap: 2px;
   background: none;
   text-align: center;
@@ -931,88 +932,92 @@ body:not(.mobile, .orbit-desktop) .bar {
   place-items: center;
   background: var(--topic);
   color: var(--df-ui-on-primary);
-  width: 58px;
-  height: 58px;
-  border: 2px solid var(--topic);
-  outline: 2px solid var(--globe-pill-bg);
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid color-mix(in srgb, var(--paper) 34%, var(--topic));
+  box-shadow:
+    0 2px 8px var(--df-ui-scrim),
+    0 0 10px color-mix(in srgb, var(--topic) 35%, transparent);
   border-radius: 50%;
   position: relative;
   overflow: hidden;
   font:
-    600 22px / 1 "Source Sans 3",
+    600 10px / 1 "Source Sans 3",
     sans-serif;
   flex-shrink: 0;
 }
 
 .orb-media svg {
-  width: 28px;
-  height: 28px;
-  stroke-width: 1.85;
-}
-
-.orb-media img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.95;
 }
 
 .orb-name,
 .orb small {
   display: inline-block;
-  max-width: 124px;
+  max-width: 108px;
   overflow-wrap: anywhere;
-  border-radius: var(--df-shape-sm);
+  border-radius: var(--df-shape-full);
 }
 
 .orb-name {
-  background: var(--globe-pill-bg);
+  background: color-mix(in srgb, var(--globe-pill-bg) 88%, transparent);
   color: var(--globe-pill-fg);
   border: 1px solid var(--globe-pill-border);
   padding: 1px 6px;
   font:
-    600 12.5px / 15px "Source Sans 3",
+    600 10.5px / 13px "Source Sans 3",
     sans-serif;
   letter-spacing: -0.005em;
+  white-space: nowrap;
 }
 
 .orb small {
-  background: var(--globe-pill-bg);
+  background: color-mix(in srgb, var(--globe-pill-bg) 88%, transparent);
   color: var(--globe-pill-sub);
   padding: 1px 6px;
   font:
-    400 11px / 13px "Source Sans 3",
+    400 9.5px / 12px "Source Sans 3",
     sans-serif;
   opacity: 0.92;
+  white-space: nowrap;
+}
+
+.orb:not(.front) small {
+  display: none;
 }
 
 .orb.front .orb-media {
-  width: 82px;
-  height: 82px;
-  border: 3px solid var(--topic);
-  outline: 2px solid var(--topic);
-  outline-offset: 4px;
-  margin-bottom: 4px;
+  width: 36px;
+  height: 36px;
+  font-size: 11.5px;
+  border: 2px solid color-mix(in srgb, var(--paper) 55%, var(--topic));
+  outline: 1.5px solid var(--topic);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 16px color-mix(in srgb, var(--topic) 55%, transparent),
+    0 4px 12px var(--df-ui-scrim);
+  margin-bottom: 3px;
 }
 
 .orb.front .orb-media svg {
-  width: 34px;
-  height: 34px;
+  width: 18px;
+  height: 18px;
 }
 
 .orb.front .orb-name {
   background: var(--df-ui-primary-container);
   color: var(--df-ui-on-primary-container);
   border: 1px solid var(--df-ui-primary-strong);
-  border-radius: var(--df-shape-md);
-  padding: 3px 9px;
-  font-size: 13px;
-  line-height: 16px;
+  border-radius: var(--df-shape-full);
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 14px;
 }
 
 .orb.front small {
-  font-size: 10.5px;
+  font-size: 9.5px;
   border: 1px solid var(--globe-pill-border);
 }
 
@@ -2458,6 +2463,113 @@ dialog .mode.active {
   align-items: start;
 }
 
+.account-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+  width: min(100%, 960px);
+  margin: clamp(28px, 8vh, 92px) auto;
+  align-items: stretch;
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  border-radius: var(--df-shape-xl);
+}
+
+.account-mast {
+  width: 100%;
+}
+
+.account-shell .account-panel {
+  align-content: center;
+  border: 0;
+  padding: clamp(20px, 5vw, 52px);
+}
+
+.account-panel .onb-login-form {
+  gap: 10px;
+}
+
+.account-panel .onb-login-btns > button {
+  min-height: 44px;
+}
+
+.account-art {
+  min-height: 435px;
+  background: url("../dayflow-account.webp") center / cover;
+  border-radius: 0 var(--df-shape-xl) var(--df-shape-xl) 0;
+}
+
+.account-switch {
+  border-top: 1px solid var(--grid);
+  padding-top: 16px;
+  color: var(--secondary);
+}
+
+.account-panel > .text {
+  justify-self: start;
+  padding-inline: 0;
+}
+
+body:has(.account-shell[data-page="login"]) > header {
+  display: none;
+}
+
+body:has(> .login-backdrop) {
+  isolation: isolate;
+}
+
+.login-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.login-backdrop.is-playing {
+  opacity: 0.55;
+}
+
+#board:has(> .account-shell[data-page="login"]) {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding-block: clamp(20px, 4vh, 44px);
+}
+
+.account-shell[data-page="login"] {
+  width: min(100%, 1040px);
+  margin: 0;
+}
+
+.account-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.account-panel-actions .text {
+  padding-inline: 0;
+}
+
+@media (max-width: 700px) {
+  .account-shell {
+    display: block;
+    width: min(100%, 490px);
+  }
+
+  .account-art {
+    display: none;
+  }
+
+  .account-shell[data-page="login"] {
+    max-width: 520px;
+  }
+}
+
 .onb-panel {
   display: grid;
   gap: 18px;
@@ -2648,7 +2760,8 @@ dialog .mode.active {
 
 .onb-providers {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Column count comes from the enabled-provider count so 4 buttons sit 2×2, never 3+1. */
+  grid-template-columns: repeat(var(--onb-provider-cols, 3), minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -3267,13 +3380,83 @@ dialog .mode.active {
   }
 }
 
+@media (max-width: 1439px) {
+  .mast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .mast-left {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .mast-center {
+    flex: 0 0 auto;
+  }
+
+  .utility {
+    flex: 1 1 0;
+    justify-content: flex-end;
+  }
+
+  .utility span {
+    display: none;
+  }
+
+  .utility button {
+    padding: 0 7px;
+  }
+
+  .utility button[data-action="choose"] {
+    text-transform: capitalize;
+  }
+}
+
+@media (max-width: 1200px) {
+  .context-date {
+    display: none;
+  }
+
+  #context .context-city {
+    max-width: 118px;
+  }
+}
+
 @media (max-width: 900px) {
+  .mast {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .mast-left {
+    flex: 0 1 auto;
+  }
+
+  .mast-center {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+  }
+
+  .utility {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
   .utility span {
     display: none;
   }
 
   .utility button {
     padding: 0 8px;
+  }
+
+  .utility button[data-action="choose"] {
+    text-transform: capitalize;
   }
 }
 
@@ -3288,15 +3471,16 @@ dialog .mode.active {
     font: var(--df-font-headline-lg);
   }
 
-  .mast,
   .utility,
   .transport {
     flex-wrap: nowrap;
   }
 
   .mast {
+    flex-wrap: wrap;
     min-height: 54px;
     gap: 8px;
+    row-gap: 2px;
   }
 
   #context {
@@ -3309,13 +3493,9 @@ dialog .mode.active {
     gap: 8px;
   }
 
-  .sigil {
+  .brand-logo {
     width: 24px;
-    height: 15px;
-  }
-
-  .sigil:before {
-    inset: -5px 4px;
+    height: 24px;
   }
 
   .utility {
@@ -3386,8 +3566,8 @@ dialog .mode.active {
   }
 
   .orb:not(.rear, .front) .orb-name {
-    font-size: 15px;
-    line-height: 17px;
+    font-size: 12.5px;
+    line-height: 15px;
   }
 
   .orb:not(.front) small {
@@ -3467,8 +3647,9 @@ dialog .mode.active {
     gap: 4px;
   }
 
-  .brand .sigil {
-    display: none;
+  .brand-logo {
+    width: 20px;
+    height: 20px;
   }
 
   .brand {
@@ -3492,6 +3673,14 @@ dialog .mode.active {
   .utility button.text {
     font-size: 12px;
     padding: 0 4px;
+  }
+
+  .mast:has(.session-trigger) {
+    flex-wrap: wrap;
+  }
+
+  .utility .session-trigger {
+    padding-inline: 4px;
   }
 
   .transport svg {
