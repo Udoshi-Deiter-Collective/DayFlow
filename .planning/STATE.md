@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "03-11 HALTED at Task 1 (STOP conditions: HEAD half-landed — see Blockers)"
-last_updated: "2026-12-17T01:14:28.667Z"
-last_activity: 2026-12-17 -- Phase 03 execution started
+stopped_at: Completed 03-12-PLAN.md — producer subset landed (b4f3aba), pristine isolation proof passed; 03-13 next (re-bless 343 baselines in container)
+last_updated: "2026-12-17T01:19:29.281Z"
+last_activity: 2026-12-17
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 38
-  completed_plans: 28
-  percent: 74
+  completed_plans: 31
+  percent: 82
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 03 (the-nine-forms) — EXECUTING
-Plan: 1 of 13
-Status: Executing Phase 03
-Last activity: 2026-12-17 -- Phase 03 execution started
+Plan: 13 of 13
+Status: 03-12 complete (producer subset landed, pristine isolation proof passed) — 03-13 next (re-bless 343 baselines in container)
+Last activity: 2026-12-17 -- 03-12 landed render-truth producers (b4f3aba); 03-11 STOP #1 CLOSED
 
-Progress: [██████████] 100%
+Progress: [████████░░] 82%
 
 ## Performance Metrics
 
@@ -58,6 +58,7 @@ Progress: [██████████] 100%
 | Phase 03 P07 | 8m | 2 tasks | 10 files |
 | Phase 03 P08 | 15m | 2 tasks | 60 files |
 | Phase 03 P10 | 4 min | 1 tasks | 4 files |
+| Phase 03 P12 | 2m | 1 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -81,6 +82,8 @@ Recent decisions affecting current work:
 - [Phase 03]: [03-09 HALT 2026-12-16] Container regen at HEAD proved hero fontSize fix 0f60210 INERT: React renders fontSize={} as an SVG presentation attribute, which loses the CSS cascade to gallery.css:179 `.wh-form-text--value { font-size: 18px }` — 0/30 hero PNGs changed (sha256-proven). FormRenderer.test.ts string-matches markup and cannot catch cascade defeats (false green). Arc-meter fix 5c6d0e9 CONFIRMED good (30/30 changed; PNGs reverted pending joint re-capture with hero). Round-3 fix: inline style={{fontSize}} (or scoped CSS) + a rendered-size regression test, then re-run the 03-09 procedure. Full addendum in 03-VERIFICATION.md.
 - [Phase 03]: [03-10] Hero cascade fixed by scoping default .wh-form-text--value sizing behind :not([font-size]) so the SVG font-size presentation attribute wins (48/64px); the inert 0f60210 markup-only fix is now backed by gallery-render-size.a11y.spec.ts (getComputedStyle RED->GREEN, 18px->64/48px). VERIFICATION gap 1 closed at source+test level.
 - [Phase 03]: [03-11 HALT 2026-12-16] Container regen from a PRISTINE worktree at HEAD 5f3512d fired three STOP conditions: (1) HEAD does not typecheck in isolation — 9156538's FormRenderer.tsx uses RectNode.roundedEnd whose type field lives ONLY in the uncommitted node.ts Phase-5 edits (03-10's "gates green" was measured on the contaminated tree, a false green; vite build passes because esbuild strips types); (2) in-container regen changed ALL 343 baselines, not the expected ~60 hero/arc-meter; (3) dimensional proof — committed baselines are uniform ~255x286 (last written by cd49fc5 "Adopt Emberline"), HEAD renders content-sized cards (e.g. 297x336). Root cause: 03-10 committed WHOLE FILES from the co-mingled tree, sweeping Phase-5 render changes (roundedEnd usage + card-sizing gallery.css rules) into 9156538 alongside the cascade fix. No commits made; worktree /tmp/wh-0311-capture left for repro (`pnpm typecheck` fails there). Minor: plan's arc-meter `anchor: 'middle'` == 3 criterion is a transcription error — correct count is 2 (value+label; no caption node exists).
+- [Phase 03]: [03-12] Committed EXACTLY the 17 render-path producer files from the co-mingled tree (roundedEnd field, displayFooterHeight export, 11 content-sized/rounded builders, container-max token, FormCard state-badge); reverted Gallery.tsx/App.tsx (imported excluded ../ui/Shell); left the non-render Phase-5/relay/ui/deploy/alpha body untouched for its own disposition
+- [Phase 03]: [03-12] HEAD (b4f3aba) now typechecks + builds + tests + palette-validates in ISOLATION on a pristine worktree (all four gates exit 0; vitest 726 passed) — 03-11 STOP condition #1 CLOSED; Plan 03-13 can now re-bless all 343 baselines on this coherent HEAD
 
 ### Pending Todos
 
@@ -90,7 +93,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Phase 3 STILL INCOMPLETE — 03-11 HALTED (2026-12-16, round 3), remediation RULED:** HEAD is half-landed: it does NOT typecheck in isolation (`roundedEnd` consumer committed without its `node.ts` producer) and its renders no longer match the committed Emberline-era baselines (ALL 343 differ in-container, content-sized cards vs uniform 255x286). **[SU] ruling 2026-12-16: Option A — land the producers, re-bless all 343.** Round-4 gap plans (`/gsd-plan-phase 3 --gaps`) must: (1) triage the ~24 uncommitted render-relevant files and commit the subset HEAD needs to typecheck + render coherently (node.ts `roundedEnd`, card-sizing/FormCard, token changes) — the Phase-5 visual work (rounded bars, content-sized cards) is ACCEPTED as the product's render truth; (2) regenerate ALL 343 baselines in the pinned container on that coherent HEAD; (3) full gate suite + human-verify + A11Y-01 screen-reader checkpoint. Non-render Phase-5 work (services/relay, packages/ui, deploy, auth spec) stays uncommitted for its own disposition. **Must close before Phase 5.** Repro worktree: /tmp/wh-0311-capture (`pnpm typecheck` fails there).
+- **Phase 3 remediation IN PROGRESS — 03-12 DONE (2026-12-17), 03-13 open:** [SU] round-4 Option-A ruling (land producers, re-bless 343). **Step 1 (producer triage + commit) COMPLETE in 03-12 (commit b4f3aba):** the 17 render-path producers (node.ts `roundedEnd`, display.ts `displayFooterHeight`, 11 content-sized/rounded builders, container-max token, FormCard state-badge) are landed in isolation; Gallery.tsx/App.tsx reverted (they imported the excluded `../ui/Shell`); the non-render Phase-5/relay/ui/deploy/alpha body left uncommitted for its own disposition. **03-11 STOP condition #1 CLOSED** — a PRISTINE worktree built from HEAD b4f3aba passes `pnpm typecheck` + `pnpm --filter @widgethub/web build` + `pnpm test -- --run` (726 passed) + `pnpm validate:palette`, all exit 0. **STILL OPEN (03-13's job):** STOP #2 (ALL 343 committed baselines are stale Emberline-era ~255x286; HEAD now renders content-sized cards — every PNG must be regenerated in the pinned playwright container on this coherent HEAD) + the unconfirmed in-container gate suite + human-verify + A11Y-01 screen-reader pass. **Must close before Phase 5.**
 - **Requirement count drift:** REQUIREMENTS.md now carries 68 v1 requirements (original 62 + `TUNE-01..06` added 2026-12-16). Roadmap maps all 68 with zero orphans.
 - **Calendar-gated, starts now regardless of phase order:** replay-corpus consent collection (Phase 2 is the earliest point histories can be captured; Phase 6 owns the runner) and the Gmail restricted-scope CASA assessment. Neither compresses with engineering effort.
 - **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
@@ -100,6 +103,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-17T00:01:18.868Z
-Stopped at: 03-11 HALTED at Task 1 (STOP conditions: HEAD half-landed — see Blockers)
+Last session: 2026-12-17T01:19:29.276Z
+Stopped at: Completed 03-12-PLAN.md — producer subset landed (b4f3aba), pristine isolation proof passed; 03-13 next (re-bless 343 baselines in container)
 Resume file: None
