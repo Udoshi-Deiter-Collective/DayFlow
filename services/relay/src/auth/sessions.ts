@@ -20,8 +20,8 @@ import type {
 import type { Mailer } from '../mail/mailer.js';
 import type { ChallengeStore } from '../redis/stores.js';
 
-export const REFRESH_COOKIE_NAME = 'wh_refresh';
-export const OAUTH_STATE_COOKIE_NAME = 'wh_oauth_state';
+export const REFRESH_COOKIE_NAME = 'df_refresh';
+export const OAUTH_STATE_COOKIE_NAME = 'df_oauth_state';
 export const DEVICE_ENROLL_TTL_SECONDS = 10 * 60; // 10 minutes
 export const MAX_VERIFY_ATTEMPTS = 5;
 
@@ -207,7 +207,7 @@ export function deviceEnrollKey(accountId: string, deviceId: string): string {
 }
 
 /**
- * WH-141 second-device enrollment gate:
+ * DF-141 second-device enrollment gate:
  *  - First device on an account is approved immediately.
  *  - Every subsequent device starts as 'pending' and requires a 6-digit approval code
  *    confirmed on an already-approved device (or two-factor last-device recovery).
@@ -267,7 +267,7 @@ export async function enrollDeviceForLogin(
   await ctx.mailer.sendSecurityAlert({
     to: input.account.email,
     subject: `New device requesting access (${device.label})`,
-    summary: `A new device ("${device.label}") signed in to your WidgetHub account and is waiting for your approval. Open Account & Devices on an already-approved device to confirm the 6-digit code shown on the new screen, or revoke it if this wasn't you.`,
+    summary: `A new device ("${device.label}") signed in to your DayFlow account and is waiting for your approval. Open Account & Devices on an already-approved device to confirm the 6-digit code shown on the new screen, or revoke it if this wasn't you.`,
   });
 
   return { device, verificationCode: formattedCode };
@@ -325,7 +325,7 @@ export async function authenticateRequest(
     return null;
   }
 
-  // Enforce immediate T-6 remote revocation & live WH-141 approval status on every call.
+  // Enforce immediate T-6 remote revocation & live DF-141 approval status on every call.
   const device = await ctx.repo.getDevice(claims.accountId, claims.deviceId);
   if (!device || device.approvalStatus === 'revoked') {
     reply.code(401).send({
@@ -392,7 +392,7 @@ export async function rotateRefreshSession(
         to: account.email,
         subject: 'Suspicious session reuse detected — sessions signed out',
         summary:
-          'A previously rotated WidgetHub session token was replayed. To protect your account, all sessions in that login family were immediately signed out.',
+          'A previously rotated DayFlow session token was replayed. To protect your account, all sessions in that login family were immediately signed out.',
       });
     }
     clearRefreshCookie(reply, ctx.config);

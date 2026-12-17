@@ -7,7 +7,7 @@
  * thread. This file is the one place network-free SQLite persistence lives; `core`/`store`/
  * `connectors` stay transport-free, and the host's `transport.ts` is the only network layer.
  *
- * On boot: init the sqlite-wasm module, install the opfs-sahpool VFS, open `/widgethub.db`, wrap the
+ * On boot: init the sqlite-wasm module, install the opfs-sahpool VFS, open `/dayflow.db`, wrap the
  * `OpfsSAHPoolDatabase` as the store's `Db` port (so the store's migrate/insert/rebuild/retention
  * code runs UNCHANGED inside the worker), then `migrate(db, MIGRATIONS)` — which takes its own
  * `exportFile()` backup and rolls back via `importDb()` on a failed migration (SIG-04, in the store
@@ -20,12 +20,7 @@
  * opfs VFS — the 02-05 success-criterion-5 (SIG-04) UAT affordance consumed by the inspector.
  */
 
-import sqlite3InitModule, {
-  type BindableValue,
-  type OpfsSAHPoolDatabase,
-  type SAHPoolUtil,
-} from '@sqlite.org/sqlite-wasm';
-import type { Clock, MetricDef } from '@widgethub/core';
+import type { Clock, MetricDef } from '@dayflow/core';
 import {
   type Db,
   exportSignalHistory,
@@ -41,14 +36,19 @@ import {
   type Stmt,
   signalsByObservedWindow,
   signalsSinceIngested,
-} from '@widgethub/store';
+} from '@dayflow/store';
+import sqlite3InitModule, {
+  type BindableValue,
+  type OpfsSAHPoolDatabase,
+  type SAHPoolUtil,
+} from '@sqlite.org/sqlite-wasm';
 import { assertSourceSql } from './source-sql-guard.js';
 
-const DB_FILENAME = '/widgethub.db';
-const VFS_NAME = 'widgethub-opfs';
+const DB_FILENAME = '/dayflow.db';
+const VFS_NAME = 'dayflow-opfs';
 
 /**
- * Open `/widgethub.db` on the pool and wrap it as the store's `Db` port. The worker owns a MUTABLE
+ * Open `/dayflow.db` on the pool and wrap it as the store's `Db` port. The worker owns a MUTABLE
  * handle (mirroring `openNodeDb`) because `importDb` must recycle it (WR-05): the open
  * `OpfsSAHPoolDatabase`'s page cache and schema cookie belong to the pre-import image, so the
  * implementation CLOSES the handle, AWAITS the pool's byte replacement, and reopens before

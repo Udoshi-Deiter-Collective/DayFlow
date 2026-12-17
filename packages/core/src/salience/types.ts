@@ -4,7 +4,7 @@
  * consumes: the seven term names and their FIXED f64 summation order, the default v1 weight profile
  * (D-02), the per-widget scoring-input shape, the five size tiers, and the override constants.
  *
- * Determinism (WH-014 / ENG-06): the score is a pure function of these inputs; no ambient clock or
+ * Determinism (DF-014 / ENG-06): the score is a pure function of these inputs; no ambient clock or
  * entropy appears in the scoring contract. Quietude (Q) is a NEGATIVE term — its contribution is
  * `-weight * value`, subtracted from the running sum.
  *
@@ -44,7 +44,7 @@ export interface ScoreDecomposition {
 /**
  * A fully scored widget: its final scalar score in [0,1]-ish space, the seven-term decomposition
  * (in SALIENCE_TERM_ORDER), and the tier the score maps to. The decomposition is the raw material
- * for the Why overlay (WH-009) — every placement explains itself from these real numbers.
+ * for the Why overlay (DF-009) — every placement explains itself from these real numbers.
  */
 export interface WidgetScore {
   readonly widgetId: string;

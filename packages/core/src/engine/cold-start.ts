@@ -1,6 +1,6 @@
 /**
  * Cold-start weight schedule + board builder (ENG-10 / ENGINE.md "Cold start" table). The thesis of
- * WidgetHub only holds if a brand-new user NEVER faces a blank board: Day 0 must render a populated
+ * DayFlow only holds if a brand-new user NEVER faces a blank board: Day 0 must render a populated
  * one-hero board from KEYLESS public data (weather / solar / lunar / holiday — all of which land via
  * the Phase-2 connectors) using only the two terms that need no personal history: Horizon (H) and
  * Actionability (A). Deviation (D) needs a baseline that does not exist yet, and Quietude (Q) would
@@ -18,7 +18,7 @@
  *                segment contributes nothing). wQ stays 0.
  *   Day 14+    → full base profile, unchanged.
  *
- * Determinism (WH-014 / ENG-06): a pure function of `(day, base)` — no ambient clock, no entropy. The
+ * Determinism (DF-014 / ENG-06): a pure function of `(day, base)` — no ambient clock, no entropy. The
  * `day` is computed by the caller from the injected clock (days since first launch) and passed in.
  */
 

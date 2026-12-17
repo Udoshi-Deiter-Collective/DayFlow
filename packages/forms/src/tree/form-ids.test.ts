@@ -59,9 +59,9 @@ describe('FormTree serializability (D-04 / D-05)', () => {
             x: 8,
             y: 24,
             variant: 'value',
-            fill: '--wh-ink-primary',
+            fill: '--df-ink-primary',
           },
-          { kind: 'rect', x: 0, y: 40, width: 100, height: 4, fill: '--wh-cat-1', radius: 2 },
+          { kind: 'rect', x: 0, y: 40, width: 100, height: 4, fill: '--df-cat-1', radius: 2 },
         ],
       },
       ariaLabel: 'Steps today: 1,284',
@@ -75,11 +75,11 @@ describe('FormTree serializability (D-04 / D-05)', () => {
       formId: 'bullet',
       width: 200,
       height: 48,
-      root: { kind: 'rect', x: 0, y: 0, width: 160, height: 24, fill: '--wh-cat-1' },
+      root: { kind: 'rect', x: 0, y: 0, width: 160, height: 24, fill: '--df-cat-1' },
       ariaLabel: 'On pace',
     };
     const serialized = JSON.stringify(tree);
     expect(serialized).not.toMatch(/#[0-9a-fA-F]{3,8}/);
-    expect(serialized).toContain('--wh-cat-1');
+    expect(serialized).toContain('--df-cat-1');
   });
 });

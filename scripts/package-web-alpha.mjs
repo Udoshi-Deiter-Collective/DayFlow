@@ -45,8 +45,8 @@ const packaged =
     .map((file) => read(`media/${file}`))
     .join('\n') +
   '\n-->\n';
-writeFileSync(new URL('WidgetHub-Web-Alpha.html', out), packaged);
+writeFileSync(new URL('DayFlow-Web-Alpha.html', out), packaged);
 writeFileSync(
-  new URL('WidgetHub-Mobile-Alpha.html', out),
+  new URL('DayFlow-Mobile-Alpha.html', out),
   packaged.replace('<html lang="en">', '<html lang="en" data-mobile>'),
 );

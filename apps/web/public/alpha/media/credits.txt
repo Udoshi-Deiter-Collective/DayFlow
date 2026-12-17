@@ -1,4 +1,4 @@
-WidgetHub web alpha demo photography from Unsplash
+DayFlow web alpha demo photography from Unsplash
 Avatar https://images.unsplash.com/photo-1500648767791-00dcc994a43e
 Concert https://images.unsplash.com/photo-1506157786151-b8491531f063
 Studio https://images.unsplash.com/photo-1598488035139-bdbb2231ce04

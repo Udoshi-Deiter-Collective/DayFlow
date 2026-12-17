@@ -14,7 +14,7 @@ updated: 2026-12-15T19:45:00Z
 
 ### 1. Apply branch protection once the GitHub remote exists
 
-expected: After creating the `acumenus/widgethub` remote (or equivalent) and pushing `main`,
+expected: After creating the `Udoshi-Deiter-Collective/DayFlow` remote (or equivalent) and pushing `main`,
 run the `gh api` payload in `.github/BRANCH_PROTECTION.md` to require all 11 named status
 checks (ten gate jobs + `ci-ok`). A PR with any failing gate must then be mechanically
 unmergeable — this is the final step that turns the Phase-1 gates from contract-complete

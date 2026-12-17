@@ -1,16 +1,16 @@
 /*
  * Inspector styling — Emberline tables, inputs, source cards, and status badges.
- * Every colour resolves strictly from --wh-* custom properties.
+ * Every colour resolves strictly from --df-* custom properties.
  */
 
 .inspector {
-  color: var(--wh-ink-primary);
+  color: var(--df-ink-primary);
 }
 
 .inspector-section {
-  background: var(--wh-surface-chart);
-  border-radius: var(--wh-radius-card);
-  border: 1px solid var(--wh-ui-outline-variant);
+  background: var(--df-surface-chart);
+  border-radius: var(--df-radius-card);
+  border: 1px solid var(--df-ui-outline-variant);
   padding: 20px 24px;
   margin: 0 0 20px;
 }
@@ -24,7 +24,7 @@
 }
 
 .inspector-empty {
-  color: var(--wh-ink-secondary);
+  color: var(--df-ink-secondary);
   margin: 8px 0;
 }
 
@@ -38,21 +38,21 @@
 
 .inspector-table__caption {
   text-align: left;
-  color: var(--wh-ink-secondary);
+  color: var(--df-ink-secondary);
   font-size: 13px;
   margin-block-end: 12px;
 }
 
 .inspector-table thead th {
   height: 40px;
-  background: var(--wh-ui-surface-container-low);
-  color: var(--wh-ink-secondary);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-secondary);
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.02em;
   padding: 8px 12px;
   text-align: left;
-  border-block-end: 1px solid var(--wh-ui-outline-variant);
+  border-block-end: 1px solid var(--df-ui-outline-variant);
 }
 
 .inspector-table tbody tr {
@@ -61,20 +61,20 @@
 }
 
 .inspector-table tbody tr:hover {
-  background: var(--wh-ui-surface-container-low);
+  background: var(--df-ui-surface-container-low);
 }
 
 .inspector-table td {
   text-align: left;
   padding: 10px 12px;
-  border-block-end: 1px solid var(--wh-ui-outline-variant);
+  border-block-end: 1px solid var(--df-ui-outline-variant);
   vertical-align: middle;
 }
 
 .inspector-table__key {
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-size: 13px;
-  color: var(--wh-ink-primary);
+  color: var(--df-ink-primary);
 }
 
 .inspector-table__num {
@@ -84,7 +84,7 @@
 }
 
 .inspector-table__age {
-  color: var(--wh-ink-secondary);
+  color: var(--df-ink-secondary);
   white-space: nowrap;
 }
 
@@ -107,7 +107,7 @@
 .inspector-addform__field > span {
   font-size: 13px;
   font-weight: 600;
-  color: var(--wh-ink-primary);
+  color: var(--df-ink-primary);
 }
 
 .inspector-addform__field--grow {
@@ -119,23 +119,23 @@
   min-height: 40px;
   padding: 0 12px;
   font-size: 14px;
-  color: var(--wh-ink-primary);
-  background: var(--wh-ui-surface-container-low);
-  border: 1px solid var(--wh-ui-outline);
-  border-radius: var(--wh-shape-md);
+  color: var(--df-ink-primary);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-md);
 }
 
 .inspector-addform input[aria-invalid="true"] {
-  border-color: var(--wh-ui-error);
+  border-color: var(--df-ui-error);
 }
 
 .inspector-addform__error {
   flex-basis: 100%;
   margin: 0;
   padding: 8px 12px;
-  border-radius: var(--wh-shape-md);
-  background: var(--wh-ui-error-container);
-  color: var(--wh-ui-on-error-container);
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
   font-size: 13px;
   font-weight: 600;
 }
@@ -158,9 +158,9 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  background: var(--wh-ui-surface-container-low);
-  border: 1px solid var(--wh-ui-outline-variant);
-  border-radius: var(--wh-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-md);
 }
 
 .inspector-source__dot {
@@ -168,23 +168,23 @@
   block-size: 10px;
   border-radius: 50%;
   flex: 0 0 auto;
-  background: var(--wh-ink-muted);
+  background: var(--df-ink-muted);
 }
 
 .inspector-source--good .inspector-source__dot {
-  background: var(--wh-status-good);
+  background: var(--df-status-good);
 }
 
 .inspector-source--warning .inspector-source__dot {
-  background: var(--wh-status-warning);
+  background: var(--df-status-warning);
 }
 
 .inspector-source--serious .inspector-source__dot {
-  background: var(--wh-status-serious);
+  background: var(--df-status-serious);
 }
 
 .inspector-source--critical .inspector-source__dot {
-  background: var(--wh-status-critical);
+  background: var(--df-status-critical);
 }
 
 .inspector-source__body {
@@ -198,13 +198,13 @@
 .inspector-source__name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--wh-ink-primary);
+  color: var(--df-ink-primary);
   overflow-wrap: anywhere;
 }
 
 .inspector-source__status {
   font-size: 13px;
-  color: var(--wh-ink-secondary);
+  color: var(--df-ink-secondary);
 }
 
 .inspector-source__controls {
@@ -220,10 +220,10 @@
   padding: 0 14px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--wh-ui-on-surface);
-  background: var(--wh-surface-chart);
-  border: 1px solid var(--wh-ui-outline);
-  border-radius: var(--wh-shape-md);
+  color: var(--df-ui-on-surface);
+  background: var(--df-surface-chart);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-md);
   cursor: pointer;
   transition:
     background-color 120ms cubic-bezier(0.2, 0, 0, 1),
@@ -231,7 +231,7 @@
 }
 
 .inspector-btn:not(:disabled):hover {
-  background: var(--wh-ui-surface-container);
+  background: var(--df-ui-surface-container);
 }
 
 .inspector-btn--small {
@@ -241,33 +241,33 @@
 }
 
 .inspector-btn--danger {
-  color: var(--wh-ui-error);
-  border-color: var(--wh-ui-error);
+  color: var(--df-ui-error);
+  border-color: var(--df-ui-error);
 }
 
 .inspector-btn--danger:not(:disabled):hover {
-  background: var(--wh-ui-error-container);
-  color: var(--wh-ui-on-error-container);
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
 }
 
 .inspector-btn[type="submit"]:enabled {
-  background: var(--wh-ui-primary);
-  color: var(--wh-ui-on-primary);
-  border-color: var(--wh-ui-primary-strong);
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+  border-color: var(--df-ui-primary-strong);
 }
 
 .inspector-btn[type="submit"]:enabled:hover {
-  background: var(--wh-ui-primary-hover);
+  background: var(--df-ui-primary-hover);
 }
 
 .inspector-btn[type="submit"]:enabled:active {
-  background: var(--wh-ui-primary-active);
+  background: var(--df-ui-primary-active);
 }
 
 .inspector-btn:disabled {
-  background: var(--wh-ui-surface-container-high);
-  color: var(--wh-ui-on-surface-disabled);
-  border-color: var(--wh-ui-outline-variant);
+  background: var(--df-ui-surface-container-high);
+  color: var(--df-ui-on-surface-disabled);
+  border-color: var(--df-ui-outline-variant);
   cursor: default;
 }
 
@@ -278,12 +278,12 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-radius: var(--wh-shape-md);
-  border: 1px solid var(--wh-ui-outline-variant);
-  background: var(--wh-ui-surface-container-low);
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container-low);
   font-weight: 600;
   margin: 10px 0;
-  color: var(--wh-ink-primary);
+  color: var(--df-ink-primary);
 }
 
 .inspector-verdict__dot {
@@ -294,47 +294,47 @@
 }
 
 .inspector-verdict--good {
-  background: var(--wh-ui-success-container);
-  color: var(--wh-ui-on-success-container);
-  border-color: var(--wh-ui-success);
+  background: var(--df-ui-success-container);
+  color: var(--df-ui-on-success-container);
+  border-color: var(--df-ui-success);
 }
 
 .inspector-verdict--good .inspector-verdict__dot {
-  background: var(--wh-status-good);
+  background: var(--df-status-good);
 }
 
 .inspector-verdict--critical {
-  background: var(--wh-ui-error-container);
-  color: var(--wh-ui-on-error-container);
-  border-color: var(--wh-ui-error);
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+  border-color: var(--df-ui-error);
 }
 
 .inspector-verdict--critical .inspector-verdict__dot {
-  background: var(--wh-status-critical);
+  background: var(--df-status-critical);
 }
 
 .inspector-digests {
   display: block;
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-size: 12px;
-  color: var(--wh-ink-secondary);
-  background: var(--wh-ui-surface-container-low);
-  border: 1px solid var(--wh-ui-outline-variant);
+  color: var(--df-ink-secondary);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-outline-variant);
   padding: 10px 12px;
-  border-radius: var(--wh-shape-md);
+  border-radius: var(--df-shape-md);
   margin: 10px 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .inspector-note {
-  color: var(--wh-ink-secondary);
+  color: var(--df-ink-secondary);
   font-size: 13px;
   margin: 8px 0 0;
 }
 
 .inspector-rule {
   border: 0;
-  border-block-start: 1px solid var(--wh-ui-outline-variant);
+  border-block-start: 1px solid var(--df-ui-outline-variant);
   margin: 18px 0;
 }

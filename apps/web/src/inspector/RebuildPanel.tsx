@@ -4,7 +4,7 @@
  * 1. Drop & rebuild derived tables → a VISIBLE hash-match verdict. The hook drops and rebuilds the
  *    derived tables twice and compares the returned digests; MATCH means the derivation reproduced
  *    byte-identical bytes (SIG-01). This makes the byte-identity guarantee a UAT artifact, not only a
- *    passing unit test (D-04). MATCH uses the --wh-status-good token, MISMATCH the --wh-status-critical
+ *    passing unit test (D-04). MATCH uses the --df-status-good token, MISMATCH the --df-status-critical
  *    token, and both digests are shown so a mismatch is diagnosable by eye.
  *
  * 2. Simulate migration failure → a clean-rollback verdict (ROADMAP success criterion 5, SIG-04).

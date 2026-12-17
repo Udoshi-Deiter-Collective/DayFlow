@@ -1,8 +1,8 @@
 {
-  "title": "WidgetHub orientation acceptance cases",
+  "title": "DayFlow orientation acceptance cases",
   "status": "Proposed inputs and expected behavior. Synthetic values only. No measured user outcomes.",
   "version": 2,
-  "reference": "../../docs/WidgetHub-Market-Leadership-Plan.md",
+  "reference": "../../docs/DayFlow-Market-Leadership-Plan.md",
   "guide": [
     "Each case starts independently. Process its steps in order. Strings in steps reference the named actions below. Omitted expectations are unspecified.",
     "Times without a date use the fixture day and local zone. The sunset is injected for arithmetic tests. No real geolocation or live lookup is needed.",

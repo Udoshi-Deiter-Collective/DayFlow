@@ -6,9 +6,9 @@ import { makeValidTestEnv } from './test-helpers.js';
 
 describe('logger canary-secret redaction (PRD §13.6 / SECURITY.md)', () => {
   it('never leaks a known canary secret through fields, messages, errors, or headers', async () => {
-    const canaryMaster = 'wh-canary-master-secret-9f8e7d6c5b4a3210-never-log';
-    const canaryCookie = 'wh-canary-refresh-cookie-token-1234567890';
-    const canaryAuth = 'Bearer wh-canary-access-jwt-abcdef123456';
+    const canaryMaster = 'df-canary-master-secret-9f8e7d6c5b4a3210-never-log';
+    const canaryCookie = 'df-canary-refresh-cookie-token-1234567890';
+    const canaryAuth = 'Bearer df-canary-access-jwt-abcdef123456';
 
     const chunks: string[] = [];
     const sink = new Writable({
@@ -21,7 +21,7 @@ describe('logger canary-secret redaction (PRD §13.6 / SECURITY.md)', () => {
     const config = loadConfig(
       makeValidTestEnv({
         LOG_LEVEL: 'info',
-        WIDGETHUB_MASTER_KEY: Buffer.from(canaryMaster, 'utf8').toString('base64'),
+        DAYFLOW_MASTER_KEY: Buffer.from(canaryMaster, 'utf8').toString('base64'),
       }),
     );
 
@@ -51,7 +51,7 @@ describe('logger canary-secret redaction (PRD §13.6 / SECURITY.md)', () => {
       url: '/v1/health',
       headers: {
         authorization: canaryAuth,
-        cookie: `wh_refresh=${canaryCookie}`,
+        cookie: `df_refresh=${canaryCookie}`,
       },
     });
 

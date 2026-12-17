@@ -21,8 +21,8 @@
  * calendar, or a rate-limited (`{ error }`) body all yield `[]` — never a throw.
  */
 
-import type { Signal } from '@widgethub/core';
-import { STREAM_KEYS } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import ICAL from 'ical.js';
 import { buildSignal } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';

@@ -58,7 +58,7 @@ key-files:
     - "docs/TESTING.md — prose CI line replaced with the twelve-row job table (ten live + integration/E2E deferred)"
 
 key-decisions:
-  - "gitleaks CLI from a checksum-verified v8.30.1 release, not gitleaks/gitleaks-action — the action needs a GITLEAKS_LICENSE for org-owned acumenus/widgethub and adds a third-party action to the trusted set"
+  - "gitleaks CLI from a checksum-verified v8.30.1 release, not gitleaks/gitleaks-action — the action needs a GITLEAKS_LICENSE for org-owned Udoshi-Deiter-Collective/DayFlow and adds a third-party action to the trusted set"
   - "No coverage threshold on the unit job — salience/layout/baseline/rules do not exist until Phase 4 (QUAL-03); a threshold on the Phase-1 files would be a number invented to be met. Coverage is uploaded for Phase 4 to ratchet from"
   - "Branch protection is specified in a committed contract, not applied — no git remote exists; the required-check names are transcribed from ci.yml so applying it is a paste, not a transcription with a silent failure mode"
   - "pnpm reserves the bare `ci` verb for its own install command, so the documented local-gate command is `pnpm run ci` (the package.json `ci` script is uneditable per the 01-01 single-writer rule)"
@@ -156,7 +156,7 @@ See frontmatter `key-decisions`. In short: gitleaks CLI over the action (org-rep
 
 ## User Setup Required
 
-None in-repo. **One external action is specified, not applied:** once `acumenus/widgethub` has a git remote, a maintainer applies `.github/BRANCH_PROTECTION.md` (the `gh api` payload is copy-pasteable) and adds a DCO check as the twelfth required check. Until then the ten suites run but nothing requires them to pass before merge.
+None in-repo. **One external action is specified, not applied:** once `Udoshi-Deiter-Collective/DayFlow` has a git remote, a maintainer applies `.github/BRANCH_PROTECTION.md` (the `gh api` payload is copy-pasteable) and adds a DCO check as the twelfth required check. Until then the ten suites run but nothing requires them to pass before merge.
 
 ## Next Phase Readiness
 

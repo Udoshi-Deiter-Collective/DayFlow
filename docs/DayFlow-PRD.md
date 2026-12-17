@@ -1,10 +1,10 @@
-# WidgetHub — Product Requirements Document
+# DayFlow — Product Requirements Document
 
 **A self-organizing, cross-platform dashboard that turns the waterfall of digital life into a glance.**
 
 | Field | Value |
 |---|---|
-| Document ID | ACUM-PRD-WH-001 |
+| Document ID | ACUM-PRD-DF-001 |
 | Version | 1.1 (Draft for review — Amendment A1 applied) |
 | Status | Proposed — pending stakeholder sign-off |
 | Date | 2026-12-14 |
@@ -40,7 +40,7 @@
 
 ### How to read this document
 
-Sections 1–5 are the **product thesis** — read these if you are deciding whether to fund or join the project. Sections 6–11 are the **product specification** — read these if you are designing or building. Sections 12–17 are the **execution plan** — read these if you are scheduling, hiring, or shipping. Appendix A is the normative requirements register; every requirement carries a `WH-###` identifier, a MoSCoW priority, and acceptance criteria. Where this document says **MUST**, **SHOULD**, or **MAY**, the terms carry their RFC 2119 meanings.
+Sections 1–5 are the **product thesis** — read these if you are deciding whether to fund or join the project. Sections 6–11 are the **product specification** — read these if you are designing or building. Sections 12–17 are the **execution plan** — read these if you are scheduling, hiring, or shipping. Appendix A is the normative requirements register; every requirement carries a `DF-###` identifier, a MoSCoW priority, and acceptance criteria. Where this document says **MUST**, **SHOULD**, or **MAY**, the terms carry their RFC 2119 meanings.
 
 ---
 
@@ -48,7 +48,7 @@ Sections 1–5 are the **product thesis** — read these if you are deciding whe
 
 ### 1.1 The one-paragraph version
 
-Every application a person uses presents its own reverse-chronological feed, sorted by recency, with every item rendered at equal visual weight. The user is left to act as the integration layer, the triage engine, and the analyst for their own life. **WidgetHub inverts this.** It replaces recency-ordered streams with *state-ordered surfaces*: a living board of widgets that each answer three questions about one slice of your life — *where does this stand, what changed, and does it need me?* The board reorganizes itself as the day moves, promoting what deviates from your personal baseline and quietly demoting what does not. It ships as one product across web, desktop, and mobile, built on a shared TypeScript core, with a local-first data model, an Apache-2.0 widget SDK, and a commercial tier that funds encrypted sync, premium connectors, and AI narration.
+Every application a person uses presents its own reverse-chronological feed, sorted by recency, with every item rendered at equal visual weight. The user is left to act as the integration layer, the triage engine, and the analyst for their own life. **DayFlow inverts this.** It replaces recency-ordered streams with *state-ordered surfaces*: a living board of widgets that each answer three questions about one slice of your life — *where does this stand, what changed, and does it need me?* The board reorganizes itself as the day moves, promoting what deviates from your personal baseline and quietly demoting what does not. It ships as one product across web, desktop, and mobile, built on a shared TypeScript core, with a local-first data model, an Apache-2.0 widget SDK, and a commercial tier that funds encrypted sync, premium connectors, and AI narration.
 
 ### 1.2 What we are building, concretely
 
@@ -70,11 +70,11 @@ Four things are simultaneously true for the first time:
 
 ### 1.4 Strategic bet
 
-We are betting that **arrangement is the product**. Dashboards are a solved rendering problem and an unsolved curation problem. Every competitor — from Notion dashboards to Apple's Smart Stack to Grafana — either makes the user do the arranging or arranges by a single crude heuristic (time of day, usage frequency). WidgetHub's defensibility is a salience model that learns one person's baselines well enough that the top of the board is right four times out of five. That is a data and feedback-loop advantage, not a feature.
+We are betting that **arrangement is the product**. Dashboards are a solved rendering problem and an unsolved curation problem. Every competitor — from Notion dashboards to Apple's Smart Stack to Grafana — either makes the user do the arranging or arranges by a single crude heuristic (time of day, usage frequency). DayFlow's defensibility is a salience model that learns one person's baselines well enough that the top of the board is right four times out of five. That is a data and feedback-loop advantage, not a feature.
 
 ### 1.5 Success in one sentence
 
-**A user opens WidgetHub, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything.**
+**A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything.**
 
 ---
 
@@ -122,7 +122,7 @@ The market's current answer is the **notification** and the **manually built das
 This PRD proceeds on the thesis above. Before M2 (Desktop Beta) we **MUST** have evidence for it. See §23.6 for the research plan. Specifically we need:
 
 - **E1 — Diary study (n ≥ 24, mixed technical fluency):** count per-participant "missed-important" and "interrupted-for-nothing" events over 7 days. Hypothesis: ≥ 3 missed-important/week at median.
-- **E2 — Alpha instrumented baseline:** median *time-to-orient* on a participant's existing tool set vs. WidgetHub. Hypothesis: ≥ 40% reduction by week 4.
+- **E2 — Alpha instrumented baseline:** median *time-to-orient* on a participant's existing tool set vs. DayFlow. Hypothesis: ≥ 40% reduction by week 4.
 - **E3 — Salience precision:** fraction of sessions where the hero widget was the thing the user came for, self-reported via one-tap feedback. Hypothesis: ≥ 0.70 by week 8 of personalization.
 
 If E3 lands below 0.55 after remediation, the self-organizing thesis is wrong and the product should pivot to assisted-manual curation. That is a stated kill criterion, not a risk.
@@ -133,7 +133,7 @@ If E3 lands below 0.55 after remediation, the self-organizing thesis is wrong an
 
 ### 3.1 Vision statement
 
-> **WidgetHub is the first screen you look at and the last thing you need to.**
+> **DayFlow is the first screen you look at and the last thing you need to.**
 > It holds the shape of your day in one view — not the firehose, but the state. It is beautiful enough that you want it open, calm enough that you forget it is there, and honest enough that when it does speak up, you believe it.
 
 ### 3.2 Product principles
@@ -182,7 +182,7 @@ Widgets compose from a fixed visual vocabulary (§8). A third-party widget that 
 
 ### 3.4 Brand & tone
 
-WidgetHub is **instrumentation, not decoration**. The reference points are a well-designed aircraft primary flight display, a Braun wall clock, and a good hospital bedside monitor: dense where density earns its place, silent otherwise, and absolutely unambiguous in an emergency. The voice is plain, specific, and unexcited. It never says "Great job!" It says "You are 1,400 steps short of your 14-day median, with 3 hours of daylight left."
+DayFlow is **instrumentation, not decoration**. The reference points are a well-designed aircraft primary flight display, a Braun wall clock, and a good hospital bedside monitor: dense where density earns its place, silent otherwise, and absolutely unambiguous in an emergency. The voice is plain, specific, and unexcited. It never says "Great job!" It says "You are 1,400 steps short of your 14-day median, with 3 hours of daylight left."
 
 ---
 
@@ -215,7 +215,7 @@ Each of these is a deliberate exclusion with a reason. Re-opening one requires a
 
 | Non-goal | Why not |
 |---|---|
-| **Being a replacement client** (mail client, chat client, task manager) | WidgetHub shows state and hands off. Becoming a client means competing on feature depth with mature apps and inheriting their maintenance surface. Deep-link out; do not re-implement. |
+| **Being a replacement client** (mail client, chat client, task manager) | DayFlow shows state and hands off. Becoming a client means competing on feature depth with mature apps and inheriting their maintenance surface. Deep-link out; do not re-implement. |
 | **Team / shared dashboards** | A fundamentally different product (permissions, roles, audit, SSO). It is the obvious v2 wedge into B2B; shipping it in v1 would compromise the local-first model. |
 | **A general BI / analytics tool** | Grafana, Metabase, and Superset exist and are better at it. We are a personal situational-awareness product with a fixed visual grammar, which is the opposite design goal. |
 | **Social features, feeds, comments, following** | Directly violates P1. Board *snapshots* are shareable as artifacts; there is no network. |
@@ -269,7 +269,7 @@ Tracks a household or a dependent — an aging parent's medication adherence, a 
 
 ### 5.3 Jobs to be done
 
-| JTBD | Trigger | Current workaround | What WidgetHub does |
+| JTBD | Trigger | Current workaround | What DayFlow does |
 |---|---|---|---|
 | "Tell me the shape of my day before I commit to it" | Waking; sitting down at the desk | Opening 4–6 apps in sequence | The Brief + the morning board state |
 | "Tell me if anything changed while I was away" | Returning from a meeting, flight, weekend | Scrolling three inboxes | Change-since-last-seen diff on the board |
@@ -329,7 +329,7 @@ Account
 
 ### 6.2 Definitions
 
-**Signal.** The atomic unit. A normalized observation with a timestamp, a value (scalar, enum, duration, money, geo, or document reference), a unit, a provenance chain, and a confidence. Signals are immutable and append-only. *Everything in WidgetHub is derived from Signals; nothing else is a source of truth.*
+**Signal.** The atomic unit. A normalized observation with a timestamp, a value (scalar, enum, duration, money, geo, or document reference), a unit, a provenance chain, and a confidence. Signals are immutable and append-only. *Everything in DayFlow is derived from Signals; nothing else is a source of truth.*
 
 **Metric.** A named, typed derivation over Signals — an aggregation, a rate, a ratio, a countdown, or a state machine. Metrics are what widgets bind to. `steps.daily`, `calendar.next_event_minutes`, `finance.discretionary_mtd`, `inbox.unread_from_vip`. A Metric declares its unit, its domain (bounded/unbounded), its "up is good" polarity, and its expected cadence.
 
@@ -428,7 +428,7 @@ This is the differentiator. It is specified in more detail than anything else in
 
 ### 7.1 Architecture of the engine
 
-The engine is a pure function pipeline, implemented in `@widgethub/core` with **no DOM, no network, and no I/O**, so it is exhaustively testable and runs identically on all three platforms.
+The engine is a pure function pipeline, implemented in `@dayflow/core` with **no DOM, no network, and no I/O**, so it is exhaustively testable and runs identically on all three platforms.
 
 ```
 Signals ──► [1. Derive]  ──► Metrics
@@ -585,7 +585,7 @@ The engine runs in a Web Worker on web, a dedicated thread on desktop, and a bac
 
 ### 8.1 Why a fixed grammar
 
-A board is scannable only if the same visual form always means the same kind of thing. If one widget shows a ratio as a donut and the next shows a ratio as a bar, the user re-learns the encoding at every widget and the board becomes a collage. **WidgetHub therefore ships a closed set of nine forms. Widgets compose from them; they do not invent.** Marketplace submissions that introduce a new chart type are rejected (P10).
+A board is scannable only if the same visual form always means the same kind of thing. If one widget shows a ratio as a donut and the next shows a ratio as a bar, the user re-learns the encoding at every widget and the board becomes a collage. **DayFlow therefore ships a closed set of nine forms. Widgets compose from them; they do not invent.** Marketplace submissions that introduce a new chart type are rejected (P10).
 
 The grammar follows a discipline borrowed from analytical design practice: pick the form from the *job the reader must do*, then assign color by the *job the color does*, and validate the palette computationally rather than by eye.
 
@@ -608,7 +608,7 @@ The grammar follows a discipline borrowed from analytical design practice: pick 
 ### 8.3 Form-selection rules (normative, enforced in review and in the SDK linter)
 
 - **A single current value is a stat tile, never a one-bar bar chart.**
-- **A single ratio against a limit is a meter or a bullet, never a two-slice pie.** There are no pie or donut charts in WidgetHub. None. For part-to-whole at a glance, a horizontal stacked bar; for comparing close values, a bar or the numbers.
+- **A single ratio against a limit is a meter or a bullet, never a two-slice pie.** There are no pie or donut charts in DayFlow. None. For part-to-whole at a glance, a horizontal stacked bar; for comparing close values, a bar or the numbers.
 - **Never a dual-axis chart.** Two measures of different scale become two forms, small multiples, or both indexed to a common base on one axis. This is the single most misleading chart construction in common use and it is banned outright.
 - **More than ~7 meaningful classes is a table**, or a table beside a chart — not more colors.
 - **When one series is the point, use emphasis** (one accent hue, the rest in de-emphasis gray) rather than a full categorical palette. This is the most underused and most frequently correct choice.
@@ -695,7 +695,7 @@ The grammar (§8) decides what a widget looks like. This section decides what th
 
 ### 9.2 S1 — Chronoscope (board-wide time scrub)
 
-**The claim.** Every other dashboard shows *now*. WidgetHub shows *any time*, because every widget is a projection of an append-only Signal log and the engine is a pure function of that log.
+**The claim.** Every other dashboard shows *now*. DayFlow shows *any time*, because every widget is a projection of an append-only Signal log and the engine is a pure function of that log.
 
 **Behavior.**
 - A hairline time rail sits at the board's bottom edge, collapsed to 3 px until hovered or focused. It is not chrome you look at; it is chrome you reach for.
@@ -833,13 +833,13 @@ Voice is **optional, explicitly gated, and off by default.** Microphone access i
 **Intent surface (v1 — 24 intents).** Navigate board · apply/clear lens · scrub to time · compare two periods · read the Brief · explain a widget · explain a placement · create widget from description · set a threshold · pin/mute/snooze · acknowledge or resolve an alert · list what needs me · summarize a domain · set quiet hours · change density/theme · add a connector · export a snapshot · search widgets · undo · help.
 
 **Normative:**
-- Audio is processed by the configured provider and **never retained** by WidgetHub beyond the request; transcripts are stored locally only if the user enables history.
+- Audio is processed by the configured provider and **never retained** by DayFlow beyond the request; transcripts are stored locally only if the user enables history.
 - Cloud voice is a **Plus** feature; a local on-device recognizer handles the navigation subset offline on platforms that provide one.
 - Every voice intent has a keyboard and a pointer equivalent. Voice is never the only path to anything (P8).
 
 ### 9.9 Shareable state & snapshots
 
-**State links.** The complete view state — board, lens stack, board time, density, theme, active widget set, and scroll position — serializes to a compact URL fragment and to a deep link (`widgethub://board/…`). Opening it on another device reconstructs the exact view. **State links carry no data** — they are a description of a view, and they resolve against the recipient's own data, which means sharing a link to a friend shows *their* numbers, not yours. This is both the privacy-correct behavior and a genuinely interesting product property.
+**State links.** The complete view state — board, lens stack, board time, density, theme, active widget set, and scroll position — serializes to a compact URL fragment and to a deep link (`dayflow://board/…`). Opening it on another device reconstructs the exact view. **State links carry no data** — they are a description of a view, and they resolve against the recipient's own data, which means sharing a link to a friend shows *their* numbers, not yours. This is both the privacy-correct behavior and a genuinely interesting product property.
 
 **Snapshots.** An explicit export of the *rendered* board at a moment, as PNG (2× and 3×), SVG, or PDF, with:
 - a **redaction pass** — per-widget toggles for absolute values, with the option to export shape-only (comparators and deltas, no absolute numbers),
@@ -894,7 +894,7 @@ A WidgetType is a manifest plus a renderer. The manifest is the contract; the re
 
 ```ts
 export interface WidgetManifest {
-  id: string;                        // reverse-DNS: 'com.widgethub.finance.spend-pace'
+  id: string;                        // reverse-DNS: 'com.dayflow.finance.spend-pace'
   version: string;                   // semver
   name: string;                      // sentence case, ≤ 28 chars
   summary: string;                   // one sentence, ≤ 90 chars, plain language, 9th-grade reading level
@@ -1059,10 +1059,10 @@ A sentence becomes a widget. This is the primary creation path for non-technical
 
 ### 10.5 Widget SDK
 
-**Distribution:** `@widgethub/sdk` (Apache 2.0) + `npx create-widgethub-widget`. The SDK provides a local harness that runs a widget against synthetic *and* (with consent) the developer's own real signals, at every size tier and in both themes, with CVD simulation and a screen-reader transcript view.
+**Distribution:** `@dayflow/sdk` (Apache 2.0) + `npx create-dayflow-widget`. The SDK provides a local harness that runs a widget against synthetic *and* (with consent) the developer's own real signals, at every size tier and in both themes, with CVD simulation and a screen-reader transcript view.
 
 ```ts
-import { defineWidget, forms, compare } from '@widgethub/sdk';
+import { defineWidget, forms, compare } from '@dayflow/sdk';
 
 export default defineWidget({
   manifest: { /* as §10.1 */ },
@@ -1105,7 +1105,7 @@ Third-party widget code runs in a **locked-down Web Worker** (desktop/web) or a 
 - **Aggregate-only by default.** `finance.read.aggregate` yields category sums; itemized transactions require the separate, more prominently consented `finance.read.transactions`.
 - **No access to other widgets' data,** no enumeration of installed widgets, no access to the Signal store beyond the widget's own declared bindings.
 
-**Why this is stricter than a normal plugin model:** WidgetHub holds calendar, financial, health, and message-metadata signals simultaneously. That combination is among the most sensitive datasets a consumer app can assemble, and a conventional "plugins can fetch" model would make a single malicious widget a catastrophic breach. The restriction costs real capability; we are paying it deliberately.
+**Why this is stricter than a normal plugin model:** DayFlow holds calendar, financial, health, and message-metadata signals simultaneously. That combination is among the most sensitive datasets a consumer app can assemble, and a conventional "plugins can fetch" model would make a single malicious widget a catastrophic breach. The restriction costs real capability; we are paying it deliberately.
 
 ### 10.7 Marketplace
 
@@ -1135,7 +1135,7 @@ Alerting is where consumer dashboards most often destroy their own value (§2.2)
 | **T2** | Noteworthy | A state change worth knowing, no action required | No push. Appears in the diff ribbon and on the board. | Unlimited (it costs nothing) |
 | **T3** | Ambient | Logged for history and trend only | Board + history only | Unlimited |
 
-**T0 is deliberately almost empty.** The qualifying set at GA: suspected card fraud · a flight/train cancellation within the travel window · a severe-weather warning for the user's current location · a critical home sensor (water, smoke, freeze) · a medication window expiring where the user explicitly opted into critical reminders · a security event on the WidgetHub account itself. **Nothing else qualifies, and adding to this list requires a documented decision with a named owner.** Every tier inflation in the history of software happened one well-intentioned addition at a time.
+**T0 is deliberately almost empty.** The qualifying set at GA: suspected card fraud · a flight/train cancellation within the travel window · a severe-weather warning for the user's current location · a critical home sensor (water, smoke, freeze) · a medication window expiring where the user explicitly opted into critical reminders · a security event on the DayFlow account itself. **Nothing else qualifies, and adding to this list requires a documented decision with a named owner.** Every tier inflation in the history of software happened one well-intentioned addition at a time.
 
 ### 11.2 Budget enforcement (normative)
 
@@ -1225,13 +1225,13 @@ No tutorial carousel, no 7-step tour, no modal onboarding video. Instead:
 | **Relay service** | TypeScript + Fastify on Node 24 LTS | One language across the stack; the relay is thin (OAuth custody, webhooks, rate-limit shaping) and does not justify a second runtime. **This is a deliberate deviation from the house Laravel/PHP default**, recorded in §13.9 — the relay shares the Signal envelope, normalizers, and Zod schemas with the clients, and duplicating that in PHP would be the actual risk. |
 | **Relay datastore** | PostgreSQL 17 + Redis 7 | House standard. Postgres holds accounts, encrypted token blobs, connector registry, and the short-TTL signal ring buffer; Redis holds rate-limit buckets and job queues. |
 | **AI service** | Python 3.12 + FastAPI | Narration, NL widget authoring, anomaly copy. Isolated from the relay so an AI outage cannot affect data ingestion. Pluggable provider: Claude via the Anthropic API by default; a local Ollama path for self-hosters. |
-| **Charts** | Custom renderer in `@widgethub/forms` | The grammar is nine fixed forms (§8.2) with strict mark specs. A general charting library (Recharts, Vega, ECharts) would be ~10× the bundle for capability we have explicitly banned, and would make the native-widget renderer impossible. *This is the correct build-not-buy call precisely because our requirement is narrower than the libraries' scope.* |
+| **Charts** | Custom renderer in `@dayflow/forms` | The grammar is nine fixed forms (§8.2) with strict mark specs. A general charting library (Recharts, Vega, ECharts) would be ~10× the bundle for capability we have explicitly banned, and would make the native-widget renderer impossible. *This is the correct build-not-buy call precisely because our requirement is narrower than the libraries' scope.* |
 | **Sync** | Yjs CRDT over E2EE WebSocket | Layout, config, and preferences are concurrently edited across devices and must merge without conflict UI. *Rejected: last-write-wins (loses a pin made on a phone while the desktop was open), operational transform (server must understand plaintext, incompatible with E2EE).* |
 
 ### 13.2 Monorepo structure
 
 ```
-widgethub/
+dayflow/
 ├── packages/
 │   ├── core/                  # Pure TS. No DOM, no network, no I/O.
 │   │   ├── signals/           #   envelope, validation, normalization
@@ -1253,7 +1253,7 @@ widgethub/
 │   ├── web/                   # React 19 + Vite PWA
 │   ├── desktop/               # Tauri 2 shell + Rust plugins (tray, hotkey, autostart, keychain)
 │   ├── mobile/                # React Native + Expo
-│   │   ├── ios/WidgetHubWidgets/     # Swift + WidgetKit extension
+│   │   ├── ios/DayFlowWidgets/     # Swift + WidgetKit extension
 │   │   └── android/glance/           # Kotlin + Glance extension
 │   └── docs/                  # Docusaurus
 ├── services/
@@ -1316,7 +1316,7 @@ Four paths, all converging on the same application and the same local data locat
 | Path | Audience | Command | Notes |
 |---|---|---|---|
 | **App stores / signed installers** | Everyone | — | macOS (notarized, universal), Windows (MSI, signed, winget), Linux (AppImage, `.deb`, Flatpak), App Store, Play Store |
-| **Web** | Zero-install trial | open `app.widgethub.io` | Full PWA, installable, OPFS-backed local store |
+| **Web** | Zero-install trial | open `app.dayflow.io` | Full PWA, installable, OPFS-backed local store |
 | **Docker Compose** | Self-hosters | `docker compose up -d` | Relay + Postgres + Redis + optional AI; BYO provider keys; published multi-arch images |
 | **One-click launcher** | Non-technical self-hosters | Pinokio manifest in `deploy/pinokio/` | GUI install of the self-hosted relay without a terminal |
 
@@ -1498,7 +1498,7 @@ Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered 
 | **Plaid** (banking, US/CA/EU) | 🔴 | Relay + webhook | OAuth / Link | Per-item | **~$0.30–1.80 per connected item per month depending on product mix — the dominant COGS line (§24.3) and the main reason finance is a paid feature.** Banking only post-A1; investments move to SnapTrade (Tier B). Holdings and Transactions are separate per-Item subscriptions that bill while the token lives. |
 | **Self-custody wallet watch** (BTC/ETH/SOL) *(A1)* | 🟢 | Device | None / BYO key | Public endpoints (mempool.space, Esplora, Etherscan V2 BYO, Blockscout, Solana RPC); all CORS-clean (`ACAO: *`, verified 2026-12-14) | Zero cost, zero regulatory surface; read-only by construction — an address cannot move funds |
 | **Crypto spot prices** *(A1)* | 🟢 | Device | None | Coinbase/Kraken/Binance.US public tickers + CoinPaprika, keyless, CORS-clean (verified 2026-12-14) | For held positions, prefer the broker's own prices delivered with holdings — don't buy market data twice |
-| **Gemini** (exchange) *(A1)* | 🟡 | Device | **BYO read-only API key** (Auditor role) | Private `/v1/balances` is the one exchange endpoint callable from a browser (CORS verified 2026-12-14) | Read-only enforced at the provider's role level; key stored locally encrypted, never transmitted elsewhere (WH-144 holds) |
+| **Gemini** (exchange) *(A1)* | 🟡 | Device | **BYO read-only API key** (Auditor role) | Private `/v1/balances` is the one exchange endpoint callable from a browser (CORS verified 2026-12-14) | Read-only enforced at the provider's role level; key stored locally encrypted, never transmitted elsewhere (DF-144 holds) |
 | **Manual data-export import** *(A1)* | 🟢 | Device | None (user-supplied file) | n/a — file parse | One connector, per-platform normalizers (TikTok export is richest — full `Video Browsing History` with timestamps; Google Takeout schedulable every 2 months to Drive). `fetchedVia: 'manual'`, honest `observedAt` from the export's own timestamps. **This is the only route to actual attention data** (see Tier C grounds). |
 
 **Tier B — post-GA, priority-ordered**
@@ -1508,7 +1508,7 @@ Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered 
 | Microsoft Graph (Outlook, Teams presence) | 🟡 | Second-largest calendar/mail ecosystem; Graph is well-documented |
 | **SnapTrade** (brokerage aggregation) *(A1)* | 🔴 | **Displaces Plaid for investments**: $100/mo + $1/connected-user/mo (Daily tier, structurally read-only `read` scope, never `trade`); covers Public/Webull/eToro/moomoo. Plaid retains banking + Vanguard/Acorns/Stash/Cash App. Requires the M2 relay and pulls a GLBA Safeguards program forward. Open: device-grant public-client eligibility (vendor confirmation pending). |
 | **Coinbase / Kraken / Binance.US** (exchanges) *(A1)* | 🟡 | **Desktop/mobile clients only — all three refuse cross-origin private calls (CORS verified 2026-12-14).** Do not solve with a relay proxy; the keys are the user's. BYO read-only keys, device-direct, once a non-browser client exists (M2/M3). Coinbase OAuth is approved-partners-only; Binance.com is HTTP 451 from the US. |
-| **YouTube** (own-account) *(A1)* | 🟡 | Promoted from Tier C, thin: liked videos (`LL`, ≤5,000, timestamped), subscriptions, new-content flag. Watch history closed since Sept 2016 (`watchHistoryNotAccessible`). **Two gates before build:** Developer Policies §III.E caps Authorized Data storage at 30 days — collides with WH-001 and 4-week baselines; derived-metrics reading needs counsel. Quota is per-project (10k units/day + 100 searches/day as of 2026-06-01) — a Strava-shaped scheduling problem. |
+| **YouTube** (own-account) *(A1)* | 🟡 | Promoted from Tier C, thin: liked videos (`LL`, ≤5,000, timestamped), subscriptions, new-content flag. Watch history closed since Sept 2016 (`watchHistoryNotAccessible`). **Two gates before build:** Developer Policies §III.E caps Authorized Data storage at 30 days — collides with DF-001 and 4-week baselines; derived-metrics reading needs counsel. Quota is per-project (10k units/day + 100 searches/day as of 2026-06-01) — a Strava-shaped scheduling problem. |
 | **TikTok** (own-account) *(A1)* | 🟡 | Promoted from Tier C, thinner: Display API, 600 req/min (docs 2026-11-30), review days–2 weeks with demo video. **No scope exists** for watch history, likes given, or time spent — for a non-posting consumer the live surface is two counts. The data export (manual-import connector, Tier A) is the real path. |
 | **Android screen time** (`UsageStatsManager`) *(A1)* | 🟢 | **The honest "time spent on TikTok" path** — real per-app durations, OS-level, user-consented. Android-only, requires the M3 mobile client. (iOS equivalent is infeasible — see Tier C.) |
 | Slack | 🟡 | Metadata and presence only; never message content |
@@ -1632,7 +1632,7 @@ Every release candidate runs, on R1 and R4, in CI: cold/warm start traces, a 60-
 
 ## 17. Security & privacy
 
-WidgetHub assembles calendar, financial, health, location, and message-metadata signals for one person in one place. That aggregation is the product's value and its principal hazard. A breach here is not an email list; it is a dossier.
+DayFlow assembles calendar, financial, health, location, and message-metadata signals for one person in one place. That aggregation is the product's value and its principal hazard. A breach here is not an email list; it is a dossier.
 
 ### 17.1 Threat model
 
@@ -1680,7 +1680,7 @@ The commitments below are architectural, and each names the mechanism that makes
 |---|---|---|
 | **GDPR / UK GDPR** | EU/UK users | Lawful basis: contract for core, consent for optional processing. DSAR self-service. DPA with every subprocessor. SCCs where needed. DPIA completed before GA, given the sensitive-category aggregation. |
 | **CCPA/CPRA** | California | No sale/share; "Do Not Sell" is structurally N/A but published anyway. |
-| **PSD2 / open banking** | EU/UK finance | Via Plaid as the regulated AISP. **WidgetHub is not an AISP and will not become one in v1.** |
+| **PSD2 / open banking** | EU/UK finance | Via Plaid as the regulated AISP. **DayFlow is not an AISP and will not become one in v1.** |
 | **HIPAA** | **Not applicable** | We are not a covered entity or business associate. Device-sourced consumer health only. Any future clinical integration changes this entirely (§18.4). |
 | **COPPA** | Under-13 | Not directed at children; 13+ (16+ where local law requires). No child-directed design. |
 | **EU AI Act** | Narration layer | Minimal-risk classification; transparency obligations met by labeling AI-generated content (§20.4). Documented rather than assumed. |
@@ -1712,7 +1712,7 @@ This section exists because an app that aggregates a person's calendar, location
 Mirroring the clearest practice in this space: these are **non-mergeable**. A contribution implementing one is closed, not revised.
 
 - **Surveillance of another person.** No widget, connector, or feature whose purpose is monitoring an individual who is not the account holder. This includes partner location tracking, employee monitoring, and covert child monitoring.
-- **Covert operation.** No hidden mode, no invisible install, no disabled app icon, no silent background collection. If WidgetHub is running on a device, the person holding that device can see that it is running and see exactly what it collects.
+- **Covert operation.** No hidden mode, no invisible install, no disabled app icon, no silent background collection. If DayFlow is running on a device, the person holding that device can see that it is running and see exactly what it collects.
 - **Face recognition, biometric identification, or named-person search** of anyone.
 - **Scraping behind another party's authentication.** No credential-based bank scraping, no circumventing an API's absence by automating someone's logged-in session.
 - **Engagement-maximizing mechanics.** No infinite scroll, no variable-ratio reward schedules, no streaks with loss framing, no artificial scarcity, no badge inflation, no notification sent to re-engage rather than to inform.
@@ -1728,7 +1728,7 @@ An app installed on a phone by someone other than its owner is a known vector fo
 - **No remote viewing.** Even when shared boards ship in v2, a shared board is explicitly announced on every participating device and is leave-able unilaterally and immediately, with no notification to other members that would expose the departure as a deliberate act.
 - **Account enrollment of a new device requires confirmation on an existing device** — enrolling a second device cannot be done with the password alone.
 - **A one-tap "what is this app collecting about me?" screen**, reachable without authentication, readable at a 7th-grade level, listing every active source and what it reads.
-- Documentation includes a **safety page** for people who find WidgetHub on their device and did not install it.
+- Documentation includes a **safety page** for people who find DayFlow on their device and did not install it.
 
 ### 18.3 Data-source ethics
 
@@ -1739,14 +1739,14 @@ An app installed on a phone by someone other than its owner is a known vector fo
 
 ### 18.4 Health, finance, and other high-consequence domains
 
-**Health.** WidgetHub is a **general-wellness product**, deliberately kept outside the medical-device definition in both the US and EU. The boundary is maintained by three rules, each a release gate:
+**Health.** DayFlow is a **general-wellness product**, deliberately kept outside the medical-device definition in both the US and EU. The boundary is maintained by three rules, each a release gate:
 1. **Descriptive, never interpretive.** "Your resting heart rate is 8 bpm above your 60-day baseline." Never "this may indicate infection."
 2. **No diagnosis, no screening, no treatment advice, no risk scoring** presented as clinical.
 3. **No condition-specific logic** in first-party widgets. A user may build a personal threshold; the product does not ship one framed as clinical guidance.
 
-Crossing any of these makes WidgetHub a regulated medical device under FDA SaMD guidance or EU MDR, with a clinical-evidence and quality-system burden that is categorically out of scope for v1. **The author's clinical background makes this boundary easier to cross accidentally, which is exactly why it is written down here.** A future FHIR-backed clinical product is a separate program, separately regulated, with a separate PRD.
+Crossing any of these makes DayFlow a regulated medical device under FDA SaMD guidance or EU MDR, with a clinical-evidence and quality-system burden that is categorically out of scope for v1. **The author's clinical background makes this boundary easier to cross accidentally, which is exactly why it is written down here.** A future FHIR-backed clinical product is a separate program, separately regulated, with a separate PRD.
 
-**Finance.** Widgets describe and compare; they do not advise. No investment recommendation, no "you should move money," no projected returns. Balances and transactions are read-only — **WidgetHub never initiates a payment or a transfer**, which keeps it clear of payment-institution regulation and removes the highest-consequence failure mode from the product entirely.
+**Finance.** Widgets describe and compare; they do not advise. No investment recommendation, no "you should move money," no projected returns. Balances and transactions are read-only — **DayFlow never initiates a payment or a transfer**, which keeps it clear of payment-institution regulation and removes the highest-consequence failure mode from the product entirely.
 
 **Safety-adjacent alerts.** Severe weather, home sensors, and medication windows may be the only warning a user receives. These widgets must state their limits plainly ("not a substitute for official emergency alerts" / "not a medication-adherence device"), must fail visibly rather than silently, and must never claim a reliability the underlying connector cannot support.
 
@@ -1912,7 +1912,7 @@ This is not decoration; for the A4/Curator archetype it *is* the product, and Cu
 | Pattern | Why it is refused |
 |---|---|
 | **Streaks with loss framing** | Manufactures anxiety and punishes one missed day. We show completion *rate* over a rolling window instead. |
-| **Variable-ratio rewards** | Slot-machine mechanics. Nothing in WidgetHub is randomly rewarding. |
+| **Variable-ratio rewards** | Slot-machine mechanics. Nothing in DayFlow is randomly rewarding. |
 | **Re-engagement notifications** | A notification exists to inform, never to retrieve a user. "We miss you" is never sent. |
 | **Badge inflation** | The app icon badge reflects T0/T1 count only — never unread, never "new". |
 | **Infinite scroll** | A board is bounded by definition. The calm shelf is a collapsed list, not a feed. |
@@ -1992,7 +1992,7 @@ Documentation is a shipped artifact, maintained in `docs/` and gated in the same
 | **`docs/SELF_HOSTING.md`** | Docker Compose and Helm, reverse-proxy and TLS, backup and restore, upgrade path, the localhost-only credential-UI rule |
 | **`docs/TESTING.md`** | How to run each suite, the replay corpus, how to add a connector fixture |
 | **`docs/CONTRIBUTING.md`** | The non-mergeable list first (§18.1), then DCO, setup, conventions, review expectations |
-| **`docs/SAFETY.md`** | For someone who finds WidgetHub on their device and did not install it (§18.2) |
+| **`docs/SAFETY.md`** | For someone who finds DayFlow on their device and did not install it (§18.2) |
 | **`docs/adr/`** | Decision records (§13.9) |
 | **`docs/ROADMAP.md`** | Public roadmap, maintained |
 
@@ -2066,7 +2066,7 @@ CGW is the only metric that rises when the product gets *better* and *shorter* a
 | Study | When | n | Question |
 |---|---|---|---|
 | **E1 — Diary study** | Pre-M1 | 24 | How often are users missed-important / falsely-interrupted today? (§2.4) |
-| **E2 — Time-to-orient benchmark** | M1 → M2 | 40 | Does WidgetHub reduce orientation time vs. the user's current tools by ≥ 40%? |
+| **E2 — Time-to-orient benchmark** | M1 → M2 | 40 | Does DayFlow reduce orientation time vs. the user's current tools by ≥ 40%? |
 | **E3 — Salience precision longitudinal** | M2 → M3 | 150 | Does hero precision reach ≥ 0.70 by week 8? **(Kill criterion at < 0.55.)** |
 | **E4 — Comprehension test** | M1, M3 | 30 | Can a first-time user, with no technical background, correctly state what each default widget means? Target ≥ 85% per widget. |
 | **E5 — Reflow tolerance** | M2 | 30 | At what move rate does the board start to feel unstable? Calibrates §7.4's move budget. |
@@ -2088,7 +2088,7 @@ CGW is the only metric that rises when the product gets *better* and *shorter* a
 | Hosted sync, hosted relay, hosted AI | Proprietary | What we actually sell: operation |
 | Premium themes, premium first-party widgets | Proprietary | Design work funded by the people who value design work |
 
-**The bargain, stated plainly:** everything needed to run WidgetHub yourself is open and complete. We sell not having to.
+**The bargain, stated plainly:** everything needed to run DayFlow yourself is open and complete. We sell not having to.
 
 ### 24.2 Tiers
 
@@ -2138,7 +2138,7 @@ Free-tier users are not free: keyless connectors cost nothing, but one Brief/day
 
 ### 25.1 Positioning
 
-> **For anyone drowning in app notifications, WidgetHub is a dashboard that organizes itself** — it watches what you care about across your calendar, money, health, work, and home, and shows you only what changed, what's coming, and what needs you. Unlike widget stacks and manual dashboards, it learns your normal and reorganizes itself around what's unusual.
+> **For anyone drowning in app notifications, DayFlow is a dashboard that organizes itself** — it watches what you care about across your calendar, money, health, work, and home, and shows you only what changed, what's coming, and what needs you. Unlike widget stacks and manual dashboards, it learns your normal and reorganizes itself around what's unusual.
 
 One-liner: **"Your life, at a glance. It arranges itself."**
 
@@ -2292,7 +2292,7 @@ These gate GA and have calendar-time, not engineering-time, costs. Each is start
 | Q-6 | How long until shared/Family boards? | v2 | After GA + 2 quarters. §18.2's coercion constraints must be designed *first*, not retrofitted. |
 | Q-7 | Do we accept community *connectors* into the first-party catalog? | M4 | **Yes, with certification (§15.4) and a named maintainer per connector.** Connectors are the long tail and we cannot write them all. |
 | Q-8 | Watch and e-ink surfaces — M5 or post-v1.0? | M5 | Watch at M5 (it is a natural extension of the OS-widget renderer); e-ink later. |
-| Q-9 | Clinical/FHIR adjacency — separate product or a WidgetHub module? | Post-GA | **Separate product, separate PRD, separate regulatory program** (§18.4). The consumer product must not inherit MDR/SaMD obligations. |
+| Q-9 | Clinical/FHIR adjacency — separate product or a DayFlow module? | Post-GA | **Separate product, separate PRD, separate regulatory program** (§18.4). The consumer product must not inherit MDR/SaMD obligations. |
 | Q-10 | Is the Brief's anchor time a notification by default? | M3 | **No.** Opt-in. A daily notification by default is exactly the pattern §21.4 refuses. |
 
 ---
@@ -2305,128 +2305,128 @@ MoSCoW: **M**ust · **S**hould · **C**ould · **W**on't (v1). "Gate" marks a re
 
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|:-:|---|
-| WH-001 | Signals are append-only, immutable, and the sole source of truth | M | All derived tables rebuildable from `signal`; a rebuild test proves byte-identical output |
-| WH-002 | Salience scored from the seven components in §7.2 | M | Unit tests per component; decomposition sums to the score within 1e-9 |
-| WH-003 | Analytics use `observedAt`; "new since" uses `ingestedAt` | M **Gate** | Late-arrival test: a 48 h-late transaction lands on its true date and does not appear as a new anomaly |
-| WH-004 | Focus lock prevents reflow during attention | M **Gate** | No committed reflow with pointer inside, focus within, scroll < 400 ms, or < 1.5 s since foreground |
-| WH-005 | Hysteresis band δ = 0.06 and a 2-tick dwell on tier change | M | A widget oscillating ±0.05 around a threshold never changes tier |
-| WH-006 | Move budget ≤ 3/board/hour, ≤ 1 hero change/15 min | M | Enforced; T0 exempt and not charged |
-| WH-007 | Exactly one Hero per board, always | M | A board with max S = 0.4 still renders a Hero |
-| WH-008 | DOM and a11y order equal salience order | M **Gate** | Automated check per layout; screen-reader traversal matches visual ranking |
-| WH-009 | Score decomposition renderable on demand for every widget | M **Gate** | "Why?" panel present on 100% of widgets; content sourced from the engine, not the LLM |
-| WH-010 | Warming state with reduced model and provisional labeling | M | Days 0–13 behavior per §7.6 verified in a time-travel test |
-| WH-011 | No alert above T2 from a provisional baseline or confidence < 0.8 | M **Gate** | Rule engine rejects; unit-tested |
-| WH-012 | Affinity cannot suppress an anomaly > 2.5σ or a T1+ alert | M **Gate** | Anti-filter-bubble test in the replay suite |
-| WH-013 | Engine is pure: no DOM, no network, no I/O | M | `dependency-cruiser` gate; `core` has zero runtime deps |
-| WH-014 | Identical layout across platforms for identical input | M **Gate** | Cross-platform golden-layout test |
-| WH-015 | Pins, mutes, and snoozes always override the engine | M | Property test over random score sequences |
-| WH-016 | Per-user weight adaptation bounded to ±0.08 of global | S | Clamp unit-tested |
+| DF-001 | Signals are append-only, immutable, and the sole source of truth | M | All derived tables rebuildable from `signal`; a rebuild test proves byte-identical output |
+| DF-002 | Salience scored from the seven components in §7.2 | M | Unit tests per component; decomposition sums to the score within 1e-9 |
+| DF-003 | Analytics use `observedAt`; "new since" uses `ingestedAt` | M **Gate** | Late-arrival test: a 48 h-late transaction lands on its true date and does not appear as a new anomaly |
+| DF-004 | Focus lock prevents reflow during attention | M **Gate** | No committed reflow with pointer inside, focus within, scroll < 400 ms, or < 1.5 s since foreground |
+| DF-005 | Hysteresis band δ = 0.06 and a 2-tick dwell on tier change | M | A widget oscillating ±0.05 around a threshold never changes tier |
+| DF-006 | Move budget ≤ 3/board/hour, ≤ 1 hero change/15 min | M | Enforced; T0 exempt and not charged |
+| DF-007 | Exactly one Hero per board, always | M | A board with max S = 0.4 still renders a Hero |
+| DF-008 | DOM and a11y order equal salience order | M **Gate** | Automated check per layout; screen-reader traversal matches visual ranking |
+| DF-009 | Score decomposition renderable on demand for every widget | M **Gate** | "Why?" panel present on 100% of widgets; content sourced from the engine, not the LLM |
+| DF-010 | Warming state with reduced model and provisional labeling | M | Days 0–13 behavior per §7.6 verified in a time-travel test |
+| DF-011 | No alert above T2 from a provisional baseline or confidence < 0.8 | M **Gate** | Rule engine rejects; unit-tested |
+| DF-012 | Affinity cannot suppress an anomaly > 2.5σ or a T1+ alert | M **Gate** | Anti-filter-bubble test in the replay suite |
+| DF-013 | Engine is pure: no DOM, no network, no I/O | M | `dependency-cruiser` gate; `core` has zero runtime deps |
+| DF-014 | Identical layout across platforms for identical input | M **Gate** | Cross-platform golden-layout test |
+| DF-015 | Pins, mutes, and snoozes always override the engine | M | Property test over random score sequences |
+| DF-016 | Per-user weight adaptation bounded to ±0.08 of global | S | Clamp unit-tested |
 
 ### A.2 Visual grammar & design system
 
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|:-:|---|
-| WH-020 | Nine forms only; no widget emits arbitrary markup | M **Gate** | SDK type system prevents it; linter rejects |
-| WH-021 | Every quantitative widget declares a comparator | M **Gate** | Manifest schema requires it; linter and review reject omissions |
-| WH-022 | No pie, donut, or dual-axis chart exists anywhere | M **Gate** | Not implementable — absent from the form union (ADR-0009) |
-| WH-023 | Every categorical palette passes the automated validator | M **Gate** | CI runs the validator on all themes; a failure fails the build |
-| WH-024 | Dark mode is independently selected, not inverted | M | Both modes validated against their own surfaces |
-| WH-025 | No meaning encoded by color alone | M **Gate** | Status = icon + label; series = legend + direct labels; spine = glyph + hue |
-| WH-026 | Mark specs fixed per §8.5 | M | Visual regression matrix |
-| WH-027 | Degradation ladder implemented for every form | M | Each form renders legibly at min size or steps down; no illegible render in the matrix |
-| WH-028 | Stale data never rendered as current | M **Gate** | Age chip + opacity when older than 2× cadence; zero stale-widget-hours in telemetry |
-| WH-029 | Confidence < 1 is visually distinct from measurement | M | Forecast treatment per §8.7 |
-| WH-030 | Every form has a table-view twin | M **Gate** | Present for 100% of forms; keyboard reachable |
-| WH-031 | No looping motion on any surface | M | Code review + a11y audit |
-| WH-032 | Six first-party themes, all validated | S | Palette validator green on all six, both modes |
+| DF-020 | Nine forms only; no widget emits arbitrary markup | M **Gate** | SDK type system prevents it; linter rejects |
+| DF-021 | Every quantitative widget declares a comparator | M **Gate** | Manifest schema requires it; linter and review reject omissions |
+| DF-022 | No pie, donut, or dual-axis chart exists anywhere | M **Gate** | Not implementable — absent from the form union (ADR-0009) |
+| DF-023 | Every categorical palette passes the automated validator | M **Gate** | CI runs the validator on all themes; a failure fails the build |
+| DF-024 | Dark mode is independently selected, not inverted | M | Both modes validated against their own surfaces |
+| DF-025 | No meaning encoded by color alone | M **Gate** | Status = icon + label; series = legend + direct labels; spine = glyph + hue |
+| DF-026 | Mark specs fixed per §8.5 | M | Visual regression matrix |
+| DF-027 | Degradation ladder implemented for every form | M | Each form renders legibly at min size or steps down; no illegible render in the matrix |
+| DF-028 | Stale data never rendered as current | M **Gate** | Age chip + opacity when older than 2× cadence; zero stale-widget-hours in telemetry |
+| DF-029 | Confidence < 1 is visually distinct from measurement | M | Forecast treatment per §8.7 |
+| DF-030 | Every form has a table-view twin | M **Gate** | Present for 100% of forms; keyboard reachable |
+| DF-031 | No looping motion on any surface | M | Code review + a11y audit |
+| DF-032 | Six first-party themes, all validated | S | Palette validator green on all six, both modes |
 
 ### A.3 Interaction
 
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|:-:|---|
-| WH-040 | Chronoscope scrub −90 d to +14 d with no network calls | M | Scrub trace shows zero requests; frame budget met (§16.1) |
-| WH-041 | Chronoscope never interpolates across a gap or extrapolates without a provider forecast | M **Gate** | Ghost-state test on gapped and un-forecast series |
-| WH-042 | Why overlay on hold `?`, latch `W`, with full keyboard and AT support | M | E2E + AT audit |
-| WH-043 | Lens participation is data-driven and inspectable | M | A widget joins a lens only via a matching dimension or declared derivation |
-| WH-044 | Cross-domain juxtaposition carries a correlational disclaimer | M **Gate** | Copy review; narration forbidden from causal phrasing |
-| WH-045 | Glance summons in < 180 ms on R1 | M | Performance CI |
-| WH-046 | Every action is reachable from the command palette | M **Gate** | CI check: action registry vs. palette registry, zero orphans |
-| WH-047 | Undo for layout, pin, mute, snooze, shelve, dismiss | M | 30 s toast + indefinite layout history |
-| WH-048 | No drag-required interaction anywhere | M **Gate** | Keyboard equivalent for grid editing and scrubbing; a11y audit |
-| WH-049 | State links serialize view, not data | M | A shared link resolves against the recipient's own data; contains no values |
-| WH-050 | Snapshot export with per-widget redaction | S | PNG/SVG/PDF; shape-only mode verified |
-| WH-051 | Voice off by default; no wake word; no passive listening | M **Gate** | No mic permission requested during onboarding; recording indicator always visible |
-| WH-052 | Every voice intent has keyboard and pointer equivalents | M | Parity matrix |
-| WH-053 | Five view modes render from one layout and one data path | S | No divergence in values between modes |
+| DF-040 | Chronoscope scrub −90 d to +14 d with no network calls | M | Scrub trace shows zero requests; frame budget met (§16.1) |
+| DF-041 | Chronoscope never interpolates across a gap or extrapolates without a provider forecast | M **Gate** | Ghost-state test on gapped and un-forecast series |
+| DF-042 | Why overlay on hold `?`, latch `W`, with full keyboard and AT support | M | E2E + AT audit |
+| DF-043 | Lens participation is data-driven and inspectable | M | A widget joins a lens only via a matching dimension or declared derivation |
+| DF-044 | Cross-domain juxtaposition carries a correlational disclaimer | M **Gate** | Copy review; narration forbidden from causal phrasing |
+| DF-045 | Glance summons in < 180 ms on R1 | M | Performance CI |
+| DF-046 | Every action is reachable from the command palette | M **Gate** | CI check: action registry vs. palette registry, zero orphans |
+| DF-047 | Undo for layout, pin, mute, snooze, shelve, dismiss | M | 30 s toast + indefinite layout history |
+| DF-048 | No drag-required interaction anywhere | M **Gate** | Keyboard equivalent for grid editing and scrubbing; a11y audit |
+| DF-049 | State links serialize view, not data | M | A shared link resolves against the recipient's own data; contains no values |
+| DF-050 | Snapshot export with per-widget redaction | S | PNG/SVG/PDF; shape-only mode verified |
+| DF-051 | Voice off by default; no wake word; no passive listening | M **Gate** | No mic permission requested during onboarding; recording indicator always visible |
+| DF-052 | Every voice intent has keyboard and pointer equivalents | M | Parity matrix |
+| DF-053 | Five view modes render from one layout and one data path | S | No divergence in values between modes |
 
 ### A.4 Data, connectors, platform
 
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|:-:|---|
-| WH-060 | Signal envelope is the sole connector contract | M | Every connector emits it; schema-validated at ingestion |
-| WH-061 | Idempotent upsert on `upstream_id` or content hash | M | Re-fetching a window creates no duplicates |
-| WH-062 | Connectors are pure normalizers with no transport code | M | Boundary gate; the same connector runs device-side and relay-side unchanged |
-| WH-063 | Full SSRF defense on user-supplied URLs | M **Gate** | Test suite: private ranges, redirect chains, scheme changes, DNS rebinding |
-| WH-064 | Response cap 2 MB, timeout 15 s, decompression-ratio limit | M | Suite |
-| WH-065 | Webhook signature verification with replay protection | M **Gate** | Constant-time comparison; nonce; 5-min window |
-| WH-066 | Relay signal buffer hard-expires at 72 h | M **Gate** | GC test; no feature depends on longer persistence (ADR-0008) |
-| WH-067 | No request or response bodies in any log | M **Gate** | Canary-secret test across all sinks |
-| WH-068 | Credential-entry UI disabled on a non-localhost bind | M **Gate** | Integration test on a 0.0.0.0 bind |
-| WH-069 | Apple Health / Health Connect data never transmitted to the relay | M **Gate** | Architectural; egress test asserts it |
-| WH-070 | Full offline operation from the local store | M | Airplane-mode E2E: board, scrub, lens, Why all functional |
-| WH-071 | Clock-skew detection > 5 min with a user warning | S | Unit + E2E |
-| WH-072 | Forward-only migrations with pre-migration backup and rollback | M | Failure-injection test restores cleanly |
-| WH-073 | Retention and GC per §13.8, user-configurable where stated | M | GC test per class; text class defaults to 7 days |
-| WH-074 | OS widgets show an as-of time when outside refresh budget | M **Gate** | Device test on R3/R4 |
-| WH-075 | Self-host build is functionally complete | M | Parity test: every connector and sync feature works against the OSS relay |
+| DF-060 | Signal envelope is the sole connector contract | M | Every connector emits it; schema-validated at ingestion |
+| DF-061 | Idempotent upsert on `upstream_id` or content hash | M | Re-fetching a window creates no duplicates |
+| DF-062 | Connectors are pure normalizers with no transport code | M | Boundary gate; the same connector runs device-side and relay-side unchanged |
+| DF-063 | Full SSRF defense on user-supplied URLs | M **Gate** | Test suite: private ranges, redirect chains, scheme changes, DNS rebinding |
+| DF-064 | Response cap 2 MB, timeout 15 s, decompression-ratio limit | M | Suite |
+| DF-065 | Webhook signature verification with replay protection | M **Gate** | Constant-time comparison; nonce; 5-min window |
+| DF-066 | Relay signal buffer hard-expires at 72 h | M **Gate** | GC test; no feature depends on longer persistence (ADR-0008) |
+| DF-067 | No request or response bodies in any log | M **Gate** | Canary-secret test across all sinks |
+| DF-068 | Credential-entry UI disabled on a non-localhost bind | M **Gate** | Integration test on a 0.0.0.0 bind |
+| DF-069 | Apple Health / Health Connect data never transmitted to the relay | M **Gate** | Architectural; egress test asserts it |
+| DF-070 | Full offline operation from the local store | M | Airplane-mode E2E: board, scrub, lens, Why all functional |
+| DF-071 | Clock-skew detection > 5 min with a user warning | S | Unit + E2E |
+| DF-072 | Forward-only migrations with pre-migration backup and rollback | M | Failure-injection test restores cleanly |
+| DF-073 | Retention and GC per §13.8, user-configurable where stated | M | GC test per class; text class defaults to 7 days |
+| DF-074 | OS widgets show an as-of time when outside refresh budget | M **Gate** | Device test on R3/R4 |
+| DF-075 | Self-host build is functionally complete | M | Parity test: every connector and sync feature works against the OSS relay |
 
 ### A.5 Widgets, SDK, marketplace
 
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|:-:|---|
-| WH-080 | 48 first-party widgets at GA | M | Catalog complete; each passes the manifest gates |
-| WH-081 | Sandbox has no network, no DOM, no storage | M **Gate** | Escape-attempt test suite; CPU 50 ms and heap 16 MB ceilings enforced |
-| WH-082 | Capability scopes declared, least-privilege, plain-language, per-widget revocable | M **Gate** | Install sheet shows scopes; revocation test |
-| WH-083 | Aggregate-only finance scope distinct from itemized | M | Two scopes; itemized requires separate consent |
-| WH-084 | Published bundles signed and content-addressed; verified before execution | M **Gate** | Tampered-bundle rejection test |
-| WH-085 | Scope widening requires re-consent and blocks auto-update | M | Update flow test |
-| WH-086 | Marketplace ranks by retained installs, never raw installs | S | Ranking function reviewed |
-| WH-087 | Revocation list disables a malicious widget on next launch with an explanation | M | Kill-switch drill |
-| WH-088 | NL authoring produces a schema-validated manifest with a real-data preview | M | No widget created without a rendered preview |
-| WH-089 | SDK harness covers all tiers, both themes, three CVD simulations, and a screen-reader transcript | S | Harness shipped with the SDK |
+| DF-080 | 48 first-party widgets at GA | M | Catalog complete; each passes the manifest gates |
+| DF-081 | Sandbox has no network, no DOM, no storage | M **Gate** | Escape-attempt test suite; CPU 50 ms and heap 16 MB ceilings enforced |
+| DF-082 | Capability scopes declared, least-privilege, plain-language, per-widget revocable | M **Gate** | Install sheet shows scopes; revocation test |
+| DF-083 | Aggregate-only finance scope distinct from itemized | M | Two scopes; itemized requires separate consent |
+| DF-084 | Published bundles signed and content-addressed; verified before execution | M **Gate** | Tampered-bundle rejection test |
+| DF-085 | Scope widening requires re-consent and blocks auto-update | M | Update flow test |
+| DF-086 | Marketplace ranks by retained installs, never raw installs | S | Ranking function reviewed |
+| DF-087 | Revocation list disables a malicious widget on next launch with an explanation | M | Kill-switch drill |
+| DF-088 | NL authoring produces a schema-validated manifest with a real-data preview | M | No widget created without a rendered preview |
+| DF-089 | SDK harness covers all tiers, both themes, three CVD simulations, and a screen-reader transcript | S | Harness shipped with the SDK |
 
 ### A.6 Alerts, AI, accessibility, quality
 
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|:-:|---|
-| WH-100 | Four alert tiers with token-bucket budgets enforced in code | M **Gate** | T0 ≤ 2/month; overflow demotes to T1 and logs; never silently dropped |
-| WH-101 | T0 set frozen; extension requires a documented decision | M | Governance doc; code constant with a review-required comment |
-| WH-102 | T1 bundling within a 20-minute window | M | Delivery test |
-| WH-103 | Quiet hours suppress everything below T0 | M | Test |
-| WH-104 | Worth-it feedback on every delivered alert | M **Gate** | Present on 100% of deliveries; feeds the precision metric |
-| WH-105 | Alert precision ≥ 0.80 | M **Gate** | Release-blocking production metric |
-| WH-106 | Android channels mirror the tiers exactly | M | Channel audit |
-| WH-110 | Product fully functional with AI disabled | M **Gate** | AI-off E2E across all journeys |
-| WH-111 | Every Brief sentence cites a widget | M **Gate** | Uncited sentences dropped pre-display |
-| WH-112 | No numeral in AI output that is absent from the input fact set | M **Gate** | Post-generation validator; a mismatch fails the Brief |
-| WH-113 | AI content persistently marked; "show the facts" available | M | Present on every AI surface |
-| WH-114 | The model has no tools, no network, no write access | M **Gate** | Architectural; red-team corpus in CI |
-| WH-120 | WCAG 2.2 AA across all three clients | M **Gate** | axe zero serious/critical + manual AT audit + published VPAT |
-| WH-121 | 200% text zoom without loss of content or function | M **Gate** | Tested at 200% and 400% |
-| WH-122 | Screen-reader announcements tiered and rate-limited | M | Reflow silent; T0 assertive; user-configurable |
-| WH-123 | All motion respects `prefers-reduced-motion` | M **Gate** | Audit across every animated surface |
-| WH-124 | Default copy at a 9th-grade reading level (7th for alerts/safety) | S | CI readability check on user-facing strings |
-| WH-125 | Seven locales at GA; RTL in the first post-GA release | S | Pseudo-locale truncation check green |
-| WH-130 | ≥ 95% branch coverage on `salience`, `layout`, `baseline`, `rules` | M | CI |
-| WH-131 | Replay corpus gates every engine change | M **Gate** | No hero-precision regression > 3 points |
-| WH-132 | Performance budgets enforced in CI on R1 and R4 | M **Gate** | Budget breach fails the build |
-| WH-133 | Session replay disabled in error tracking | M **Gate** | Configuration assertion test |
-| WH-134 | Telemetry opt-in, DP, k ≥ 50, payload inspectable | M **Gate** | Settings screen shows the literal last payload |
-| WH-140 | No covert mode; the app cannot be hidden | M **Gate** | §18.2; no icon-hiding API used on any platform |
-| WH-141 | Device enrollment requires confirmation on an existing device | M **Gate** | Auth flow test |
-| WH-142 | "What is this app collecting about me?" reachable without auth | M | Present; 7th-grade reading level |
-| WH-143 | Health copy is descriptive, never interpretive | M **Gate** | Copy review on every health widget |
-| WH-144 | No payment initiation anywhere in the product | M **Gate** | Architectural; finance scopes are read-only |
+| DF-100 | Four alert tiers with token-bucket budgets enforced in code | M **Gate** | T0 ≤ 2/month; overflow demotes to T1 and logs; never silently dropped |
+| DF-101 | T0 set frozen; extension requires a documented decision | M | Governance doc; code constant with a review-required comment |
+| DF-102 | T1 bundling within a 20-minute window | M | Delivery test |
+| DF-103 | Quiet hours suppress everything below T0 | M | Test |
+| DF-104 | Worth-it feedback on every delivered alert | M **Gate** | Present on 100% of deliveries; feeds the precision metric |
+| DF-105 | Alert precision ≥ 0.80 | M **Gate** | Release-blocking production metric |
+| DF-106 | Android channels mirror the tiers exactly | M | Channel audit |
+| DF-110 | Product fully functional with AI disabled | M **Gate** | AI-off E2E across all journeys |
+| DF-111 | Every Brief sentence cites a widget | M **Gate** | Uncited sentences dropped pre-display |
+| DF-112 | No numeral in AI output that is absent from the input fact set | M **Gate** | Post-generation validator; a mismatch fails the Brief |
+| DF-113 | AI content persistently marked; "show the facts" available | M | Present on every AI surface |
+| DF-114 | The model has no tools, no network, no write access | M **Gate** | Architectural; red-team corpus in CI |
+| DF-120 | WCAG 2.2 AA across all three clients | M **Gate** | axe zero serious/critical + manual AT audit + published VPAT |
+| DF-121 | 200% text zoom without loss of content or function | M **Gate** | Tested at 200% and 400% |
+| DF-122 | Screen-reader announcements tiered and rate-limited | M | Reflow silent; T0 assertive; user-configurable |
+| DF-123 | All motion respects `prefers-reduced-motion` | M **Gate** | Audit across every animated surface |
+| DF-124 | Default copy at a 9th-grade reading level (7th for alerts/safety) | S | CI readability check on user-facing strings |
+| DF-125 | Seven locales at GA; RTL in the first post-GA release | S | Pseudo-locale truncation check green |
+| DF-130 | ≥ 95% branch coverage on `salience`, `layout`, `baseline`, `rules` | M | CI |
+| DF-131 | Replay corpus gates every engine change | M **Gate** | No hero-precision regression > 3 points |
+| DF-132 | Performance budgets enforced in CI on R1 and R4 | M **Gate** | Budget breach fails the build |
+| DF-133 | Session replay disabled in error tracking | M **Gate** | Configuration assertion test |
+| DF-134 | Telemetry opt-in, DP, k ≥ 50, payload inspectable | M **Gate** | Settings screen shows the literal last payload |
+| DF-140 | No covert mode; the app cannot be hidden | M **Gate** | §18.2; no icon-hiding API used on any platform |
+| DF-141 | Device enrollment requires confirmation on an existing device | M **Gate** | Auth flow test |
+| DF-142 | "What is this app collecting about me?" reachable without auth | M | Present; 7th-grade reading level |
+| DF-143 | Health copy is descriptive, never interpretive | M **Gate** | Copy review on every health widget |
+| DF-144 | No payment initiation anywhere in the product | M **Gate** | Architectural; finance scopes are read-only |
 
 ---
 
@@ -2512,7 +2512,7 @@ type EngineResponse =
 ### C.3 Minimal widget
 
 ```ts
-import { defineWidget, forms, compare } from '@widgethub/sdk';
+import { defineWidget, forms, compare } from '@dayflow/sdk';
 
 export default defineWidget({
   manifest: {
@@ -2578,4 +2578,4 @@ export default defineWidget({
 
 ---
 
-*End of document. Requirements register: 96 entries, 38 release gates. Comments and change requests via `docs/` pull request against ACUM-PRD-WH-001.*
+*End of document. Requirements register: 96 entries, 38 release gates. Comments and change requests via `docs/` pull request against ACUM-PRD-DF-001.*

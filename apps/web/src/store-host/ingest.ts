@@ -25,9 +25,9 @@ import {
   normalizeOpenMeteo,
   normalizeRss,
   normalizeSolarLunar,
-} from '@widgethub/connectors';
-import type { Clock, Rng, Signal } from '@widgethub/core';
-import { contentHash, createUlidFactory } from '@widgethub/core';
+} from '@dayflow/connectors';
+import type { Clock, Rng, Signal } from '@dayflow/core';
+import { contentHash, createUlidFactory } from '@dayflow/core';
 import type { DbClient } from './db-client.js';
 import type { AddSourceSpec } from './registry.js';
 import type { IngestFn, SourceRow } from './scheduler.js';

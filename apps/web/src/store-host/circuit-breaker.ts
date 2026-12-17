@@ -9,10 +9,10 @@
  *
  * DETERMINISM: the jitter is drawn from an injected {@link Rng} (`nextInt`), never `Math.random()`,
  * so a seeded Rng makes the backoff schedule reproducible in tests and on replay — the same
- * discipline `core` holds (WH-014).
+ * discipline `core` holds (DF-014).
  */
 
-import { nextInt, type Rng } from '@widgethub/core';
+import { nextInt, type Rng } from '@dayflow/core';
 
 /** Construction options for the breaker. */
 export interface CircuitBreakerOpts {

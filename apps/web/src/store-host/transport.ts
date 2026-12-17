@@ -5,7 +5,7 @@
  * the host already fetched the bytes before any normalizer runs. There is NO relay and NO
  * server-side intermediary of any kind in this milestone (D-08): a CORS-blocked or otherwise
  * unreachable source fails HONESTLY to `blocked` with a plain-language reason the scheduler turns
- * into a `stalled` source. Routing the request through an intermediary would convert WidgetHub's
+ * into a `stalled` source. Routing the request through an intermediary would convert DayFlow's
  * zero-custody posture into traffic brokering — a load-bearing refusal, not an unfinished feature.
  *
  * DoS mitigations live here (SECURITY.md response capping, T-02-19):

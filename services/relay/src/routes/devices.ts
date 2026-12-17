@@ -76,7 +76,7 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AuthContext): vo
     },
   );
 
-  // WH-141: Approve a pending second device from an already-approved device using its 6-digit code.
+  // DF-141: Approve a pending second device from an already-approved device using its 6-digit code.
   app.post(
     '/v1/devices/approve',
     { config: { rateLimit: { max: 15, timeWindow: '15 minutes' } } },

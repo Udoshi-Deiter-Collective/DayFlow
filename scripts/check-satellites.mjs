@@ -11,7 +11,7 @@ try {
   await page.route('**/*', (route) =>
     route.request().url().startsWith('file:') ? route.continue() : route.abort(),
   );
-  await page.goto(new URL('../out/WidgetHub-Web-Alpha.html', import.meta.url).href);
+  await page.goto(new URL('../out/DayFlow-Web-Alpha.html', import.meta.url).href);
   const links = page.locator('satellite-links a');
   const edit = async () => {
     await page.keyboard.press('t');
@@ -138,9 +138,9 @@ try {
   await page.reload();
   assert.equal(await links.count(), 12);
   await page.evaluate(() => {
-    localStorage.removeItem('wh_alpha_satellites_v2');
+    localStorage.removeItem('df_alpha_satellites_v2');
     localStorage.setItem(
-      'wh_alpha_satellites_v1',
+      'df_alpha_satellites_v1',
       JSON.stringify(['X', { name: 'Personal', url: 'https://example.org/personal' }]),
     );
   });

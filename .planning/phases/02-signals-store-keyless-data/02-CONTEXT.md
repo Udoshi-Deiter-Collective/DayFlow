@@ -63,20 +63,20 @@ Not in this phase: the nine forms, salience scoring, board UI, alerts, money/imp
 **Downstream agents MUST read these before planning or implementing.**
 
 ### Signal envelope, store schema & retention
-- `docs/WidgetHub-PRD.md` §6.3 — the Signal envelope (normative TS interface + `SignalValue` union; money is integer minor units; `dimensions` low-cardinality only)
-- `docs/WidgetHub-PRD.md` §6.4 — widget lifecycle (`warming`/`stalled` semantics the store must support)
-- `docs/WidgetHub-PRD.md` §14.1 — literal `signal` DDL including the partial unique index for idempotent upsert; companion tables; encryption-at-rest notes for web
-- `docs/WidgetHub-PRD.md` §13.8 — retention classes, defaults, rollup fidelity note, GC-on-idle rules
+- `docs/DayFlow-PRD.md` §6.3 — the Signal envelope (normative TS interface + `SignalValue` union; money is integer minor units; `dimensions` low-cardinality only)
+- `docs/DayFlow-PRD.md` §6.4 — widget lifecycle (`warming`/`stalled` semantics the store must support)
+- `docs/DayFlow-PRD.md` §14.1 — literal `signal` DDL including the partial unique index for idempotent upsert; companion tables; encryption-at-rest notes for web
+- `docs/DayFlow-PRD.md` §13.8 — retention classes, defaults, rollup fidelity note, GC-on-idle rules
 - `docs/ARCHITECTURE.md` — monorepo boundaries (connectors = pure normalizers, transport in host), caches-vs-truth, failure semantics (clock skew > 5 min warned), workspace status (store/connectors are README-only placeholders gaining source this phase)
 
 ### Baseline math (pulled forward per D-01)
 - `docs/ENGINE.md` — normative baseline spec: rolling median + MAD, cycle segmentation, provisional threshold
-- `docs/WidgetHub-PRD.md` §7.6 — cold start / warming behavior baselines must honor
+- `docs/DayFlow-PRD.md` §7.6 — cold start / warming behavior baselines must honor
 
 ### Connectors & certification
 - `docs/DATA_SOURCES.md` — Tier A rows for Open-Meteo (CC-BY attribution rendered in widget detail), ICS, RSS, solar/lunar (no network); the 16-item certification checklist; "rate limits as courtesy"
-- `docs/WidgetHub-PRD.md` §15.1 — three fetch paths; device-direct is normative-preferred
-- `docs/WidgetHub-PRD.md` §15.4 — certification checklist rationale
+- `docs/DayFlow-PRD.md` §15.1 — three fetch paths; device-direct is normative-preferred
+- `docs/DayFlow-PRD.md` §15.4 — certification checklist rationale
 - `docs/SECURITY.md` — SSRF guard posture for user-supplied URLs (applies to user-added feed/ICS URLs)
 - `docs/PRIVACY.md` — local-first claims the no-proxy ruling (D-08) and on-device location (D-07) protect
 

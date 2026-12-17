@@ -217,7 +217,7 @@ export function createDefaultOAuthTransport(): OAuthTransport {
       const ghHeaders = {
         accept: 'application/vnd.github+json',
         authorization: `Bearer ${tokenData.access_token}`,
-        'user-agent': 'widgethub-relay',
+        'user-agent': 'dayflow-relay',
       };
       const [userRes, emailsRes] = await Promise.all([
         fetch('https://api.github.com/user', { headers: ghHeaders }),

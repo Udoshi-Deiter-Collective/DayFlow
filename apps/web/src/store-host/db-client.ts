@@ -7,8 +7,8 @@
  * and registry call these promise-returning methods, never the worker directly.
  */
 
-import type { Signal } from '@widgethub/core';
-import type { RetentionResult, SignalHistoryExport } from '@widgethub/store';
+import type { Signal } from '@dayflow/core';
+import type { RetentionResult, SignalHistoryExport } from '@dayflow/store';
 
 /** The promise-returning surface the host (scheduler, registry, ingest) depends on. */
 export interface DbClient {

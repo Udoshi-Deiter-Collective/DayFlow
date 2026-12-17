@@ -1,5 +1,5 @@
 /** The segmented theme picker follows the shared, validated six-theme registry. */
-import { THEME_IDS, THEMES } from '@widgethub/tokens';
+import { THEME_IDS, THEMES } from '@dayflow/tokens';
 import type { JSX } from 'react';
 import { useTheme } from '../theme/useTheme.js';
 
@@ -16,7 +16,7 @@ export function ThemeSwitcher(): JSX.Element {
         <label key={id}>
           <input
             type="radio"
-            name="wh-theme"
+            name="df-theme"
             value={id}
             checked={theme === id}
             onChange={() => setTheme(id)}

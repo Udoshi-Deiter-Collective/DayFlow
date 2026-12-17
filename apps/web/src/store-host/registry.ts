@@ -12,8 +12,8 @@
  * `setSourceStatus` (called by the scheduler), never proxied (D-08).
  */
 
-import type { Clock, Rng } from '@widgethub/core';
-import { createUlidFactory } from '@widgethub/core';
+import type { Clock, Rng } from '@dayflow/core';
+import { createUlidFactory } from '@dayflow/core';
 import type { SourceRow } from './scheduler.js';
 import { validateSourceUrl } from './url-guard.js';
 

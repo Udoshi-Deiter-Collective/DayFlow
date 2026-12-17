@@ -7,9 +7,9 @@ tags: [apps-web, react19, vite, playwright, visual-regression, axe, a11y, perf-b
 # Dependency graph
 requires:
   - "01-01: root tsconfig solution file, root script contract (test:forms/test:a11y/test:perf/test:bundle/dev/preview already declared), .gitignore screenshot patterns, biome.json, tsconfig.base.json"
-  - "01-03: packages/tokens — THEMES/THEME_IDS, generated/themes.css (--wh-* scheme), generated/token-names.ts"
+  - "01-03: packages/tokens — THEMES/THEME_IDS, generated/themes.css (--df-* scheme), generated/token-names.ts"
 provides:
-  - "apps/web — @widgethub/web React 19 + Vite PWA shell rendering all four theme surfaces from tokens (the sentinel sheet)"
+  - "apps/web — @dayflow/web React 19 + Vite PWA shell rendering all four theme surfaces from tokens (the sentinel sheet)"
   - "apps/web/src/sentinel/TokenSheet.tsx — the Phase-1 visual-regression + a11y subject"
   - "playwright.config.ts — visual + a11y projects with deterministic rendering settings"
   - "perf-budgets.json — every PERFORMANCE.md budget row + CI-suite rows, each with an enforcement status"
@@ -31,17 +31,17 @@ tech-stack:
 
 key-files:
   created:
-    - "apps/web/package.json — @widgethub/web; react/react-dom 19.3.1, @widgethub/tokens workspace:*; build/dev/preview(4173)"
+    - "apps/web/package.json — @dayflow/web; react/react-dom 19.3.1, @dayflow/tokens workspace:*; build/dev/preview(4173)"
     - "apps/web/vite.config.ts — deterministic rollup output, es2022, sourcemap, strict ports"
     - "apps/web/tsconfig.json — bundler resolution, jsx react-jsx, references packages/tokens; apps/web/tsconfig.node.json for vite.config.ts"
-    - "apps/web/index.html — lang=en, data-wh-theme=lumen-light default, #root + /src/main.tsx"
+    - "apps/web/index.html — lang=en, data-df-theme=lumen-light default, #root + /src/main.tsx"
     - "apps/web/src/main.tsx — React 19 createRoot in StrictMode, imports sentinel.css"
     - "apps/web/src/App.tsx — the single <h1>, composes ThemeSwitcher + TokenSheet"
     - "apps/web/src/sentinel/TokenSheet.tsx — all seven token groups as labelled accessible regions + stat-tile strip (zero raw colours)"
-    - "apps/web/src/sentinel/ThemeSwitcher.tsx — four radios from THEME_IDS, ?theme= deep-link, sets data-wh-theme"
-    - "apps/web/src/sentinel/sentinel.css — var(--wh-*) only; 150ms single-easing transition + reduced-motion guard; relative @import of generated/themes.css"
+    - "apps/web/src/sentinel/ThemeSwitcher.tsx — four radios from THEME_IDS, ?theme= deep-link, sets data-df-theme"
+    - "apps/web/src/sentinel/sentinel.css — var(--df-*) only; 150ms single-easing transition + reduced-motion guard; relative @import of generated/themes.css"
     - "playwright.config.ts — visual + a11y projects, deterministic settings, preview webServer on 4173"
-    - "apps/web/e2e/visual.spec.ts — 8 screenshots (4 themes x 2 motion) + --wh-surface-chart computed-value assertion"
+    - "apps/web/e2e/visual.spec.ts — 8 screenshots (4 themes x 2 motion) + --df-surface-chart computed-value assertion"
     - "apps/web/e2e/a11y.spec.ts — axe WCAG 2.2 AA serious/critical + one-h1/no-skip heading assertions"
     - "perf-budgets.json — 12 budget rows + 6 CI-suite rows, each with enforcement status"
     - "scripts/check-perf-budgets.mjs — structural invariant + doc-parity parse + gzip bundle gate + --json"
@@ -69,7 +69,7 @@ completed: 2026-12-15
 
 # Phase 1 Plan 05: Sentinel Web App + Visual/A11y/Perf Hard Gates Summary
 
-**A React 19 + Vite sentinel app renders all four Lumen theme surfaces entirely from `--wh-*` tokens, giving the visual-regression, accessibility, and performance suites a legitimate Phase-1 subject; the three suites are wired as real breach-fails-build gates — a hard gzip bundle ceiling, an undroppable budget manifest cross-checked against PERFORMANCE.md, a bundle-level charting-library ban, 8 deterministic visual baselines, and axe at WCAG 2.2 AA with zero serious/critical.**
+**A React 19 + Vite sentinel app renders all four Lumen theme surfaces entirely from `--df-*` tokens, giving the visual-regression, accessibility, and performance suites a legitimate Phase-1 subject; the three suites are wired as real breach-fails-build gates — a hard gzip bundle ceiling, an undroppable budget manifest cross-checked against PERFORMANCE.md, a bundle-level charting-library ban, 8 deterministic visual baselines, and axe at WCAG 2.2 AA with zero serious/critical.**
 
 ## CRITICAL — Verification could not run in this sandbox (read first)
 
@@ -106,12 +106,12 @@ the gate suite to turn these green. The specific unverified claims and the one h
 
 ## Accomplishments (authored + committed; verification pending)
 
-- **The sentinel sheet consumes colour exclusively through `var(--wh-*)`** — the precondition that
+- **The sentinel sheet consumes colour exclusively through `var(--df-*)`** — the precondition that
   makes plan 04's raw-colour and reference-integrity scans meaningful rather than vacuous. The only
   `rgba(...)` literals are the decorative hairline ring (ink-at-10%, no token exists) carrying a
   `palette-allow:` comment with a reason, exactly as the plan permits.
 - **All four theme surfaces render from the typed tokens**; `ThemeSwitcher` reads `?theme=` so the
-  Playwright specs deep-link to each surface, and sets `data-wh-theme` which `generated/themes.css`
+  Playwright specs deep-link to each surface, and sets `data-df-theme` which `generated/themes.css`
   keys on.
 - **The sheet is structured for axe**: one `<h1>` (in `App.tsx`, none in `TokenSheet`), eight
   `aria-labelledby` sections/regions (criterion needs ≥5), `<ul>/<li>` swatch lists, a text
@@ -150,7 +150,7 @@ the gate suite to turn these green. The specific unverified claims and the one h
 - **Found during:** Task 1 (`sentinel.css`).
 - **Issue:** The plan's key-link wants `TokenSheet`/`sentinel.css` → `packages/tokens/generated/
   themes.css` via a CSS import, but `packages/tokens/package.json` declares `"exports": { "." }`
-  only, which blocks subpath imports like `@widgethub/tokens/generated/themes.css`.
+  only, which blocks subpath imports like `@dayflow/tokens/generated/themes.css`.
 - **Fix:** `@import '../../../../packages/tokens/generated/themes.css'` — a self-contained relative
   import that keeps the dependency inside this plan's files and does not edit the plan-03 package.
 - **Commit:** `06cd95e`

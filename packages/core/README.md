@@ -1,4 +1,4 @@
-# @widgethub/core
+# @dayflow/core
 
 Pure TS. No DOM, no network, no I/O. Zero runtime deps. Houses the salience engine: signals,
 metrics, baseline, salience scoring + damping, layout solver, rules/alerts, and board time.

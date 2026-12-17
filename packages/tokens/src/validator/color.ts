@@ -12,7 +12,7 @@ import type { Hex } from '../types.js';
 
 /**
  * Thin, typed wrappers over culori so the rest of the codebase has one source of color truth.
- * The validator is build-time only: culori is a devDependency of @widgethub/tokens and must never
+ * The validator is build-time only: culori is a devDependency of @dayflow/tokens and must never
  * become a runtime dependency (see packages/tokens/package.json).
  *
  * Verified against culori@4.0.2 on the shipped Lumen palette (DESIGN.md), reproducing

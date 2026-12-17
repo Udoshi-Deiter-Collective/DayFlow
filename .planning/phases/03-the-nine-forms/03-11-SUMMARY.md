@@ -49,7 +49,7 @@ the Blockers section):
    `cd49fc5`); HEAD renders content-sized cards.
 
 No commits were made under this plan ID. Repro worktree was left at
-`/tmp/wh-0311-capture`.
+`/tmp/df-0311-capture`.
 
 **[SU] ruling (2026-12-16, Option A):** land the producers, re-bless all 343. The Phase-5
 visual render work (rounded data-end bars, content-sized cards) is ACCEPTED as the

@@ -6,8 +6,8 @@
  * the attribute; this suite pins the renderer side. Rendered via react-dom/server (no DOM needed).
  */
 
-import type { DisplayState, HeroInput } from '@widgethub/forms';
-import { hero } from '@widgethub/forms';
+import type { DisplayState, HeroInput } from '@dayflow/forms';
+import { hero } from '@dayflow/forms';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';

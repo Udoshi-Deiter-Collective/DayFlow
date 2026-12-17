@@ -2,7 +2,7 @@
 // worker, no OPFS) captures inserted signals so the wiring is a fast Node unit test — the real
 // opfs-sahpool insert path is covered by the store suite (02-02) and the inspector (02-05).
 
-import { fixedClock, type Signal, seededRng } from '@widgethub/core';
+import { fixedClock, type Signal, seededRng } from '@dayflow/core';
 import { describe, expect, it, vi } from 'vitest';
 import { seedDefaultSources } from './default-sources.js';
 import { geocodeCity, type IngestDbClient, ingestPayload } from './ingest.js';

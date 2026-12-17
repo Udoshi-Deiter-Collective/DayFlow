@@ -73,8 +73,8 @@ completed: 2026-12-16
 - **CR-01 (BLOCKER) closed.** Added an optional `TextNode.anchor` field to the FormTree schema; `FormRenderer` now emits `text-anchor` from it (omitted when `undefined`, so default `start` behavior is unchanged). The bullet value (`compact(input.actual)`) and both status-list right-edge nodes (value + action) are now `anchor:'end'`, so "420" no longer clips to "42" and "Renew" no longer clips off the viewBox.
 - **CR-01 flow overflow closed.** The flow box height is now derived from the legend stack (`BAR.y + BAR.height + 16 + (segments.length - 1) * 10 + 16`) instead of a fixed 96, so the fifth legend row ("Other 160") at y≈104 is inside the box. The 5-segment case returns height > 104 (proven by test).
 - **WR-01 closed.** `compact()`'s `groupThousands` now splits integer and fraction before inserting comma separators, so a float below the compact threshold (the live daylight path's 12.27) renders "12.27" rather than the corrupted "12,.27". `1284.5` → "1,284.5", `-12.27` → "-12.27".
-- **WR-04 closed.** New `seqFillForArc` helper floors the arc-meter FILL at ramp index 1, so `seqTrackFor` (fill-2, floored at 0) always yields a strictly-lighter step — track ≠ fill even at value 5/100 (fraction 0.05) where it previously collided at `--wh-seq-blue-100`.
-- All quality gates green: `pnpm --filter @widgethub/forms test` (84 forms tests), full `pnpm test` (431 tests across 47 files), `pnpm typecheck`, `pnpm --filter @widgethub/web build` (stricter vite build), `pnpm validate:palette` (0 raw-color hits, no new tokens).
+- **WR-04 closed.** New `seqFillForArc` helper floors the arc-meter FILL at ramp index 1, so `seqTrackFor` (fill-2, floored at 0) always yields a strictly-lighter step — track ≠ fill even at value 5/100 (fraction 0.05) where it previously collided at `--df-seq-blue-100`.
+- All quality gates green: `pnpm --filter @dayflow/forms test` (84 forms tests), full `pnpm test` (431 tests across 47 files), `pnpm typecheck`, `pnpm --filter @dayflow/web build` (stricter vite build), `pnpm validate:palette` (0 raw-color hits, no new tokens).
 
 ## Task Commits
 

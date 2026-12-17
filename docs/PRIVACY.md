@@ -38,7 +38,7 @@ All of it is **end-to-end encrypted**:
 ## What we never ask for
 
 - **Message content.** Gmail uses the `metadata` scope — senders, counts, timestamps. Never bodies. Slack gives us presence and counts. Never messages.
-- **Payment initiation.** Financial connections are read-only. WidgetHub cannot move your money, which removes the highest-consequence failure mode from the product entirely.
+- **Payment initiation.** Financial connections are read-only. DayFlow cannot move your money, which removes the highest-consequence failure mode from the product entirely.
 - **Health data on our servers.** Apple Health and Health Connect data is device-only and architecturally cannot reach the relay. An egress test asserts it.
 
 ## What we do not do
@@ -96,6 +96,6 @@ Seven at GA, deliberately: cloud host, object store (backups), transactional ema
 
 ## Regulatory
 
-GDPR/UK GDPR (contract basis for core, consent for optional; self-service DSAR; DPIA completed before GA). CCPA/CPRA (no sale or share). PSD2 via Plaid as the regulated AISP — **WidgetHub is not an AISP**. **HIPAA does not apply**: we are not a covered entity or business associate, and health data is device-sourced consumer wellness only. 13+ (16+ where local law requires).
+GDPR/UK GDPR (contract basis for core, consent for optional; self-service DSAR; DPIA completed before GA). CCPA/CPRA (no sale or share). PSD2 via Plaid as the regulated AISP — **DayFlow is not an AISP**. **HIPAA does not apply**: we are not a covered entity or business associate, and health data is device-sourced consumer wellness only. 13+ (16+ where local law requires).
 
 Questions: **privacy@acumenus.net**

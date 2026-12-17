@@ -108,8 +108,8 @@ const names = [
   'Space & science',
 ];
 const channels = ['Board only', 'Daily brief', 'Alert me'];
-const key = 'wh-alpha-v1',
-  tuningKey = 'wh_alpha_tuning_v1',
+const key = 'df-alpha-v1',
+  tuningKey = 'df_alpha_tuning_v1',
   day = () => new Date().toDateString();
 
 const TUNING_PRESETS = {
@@ -350,7 +350,7 @@ function describeTuning(t) {
 function encodeTuningCode(t) {
   const cap = t.dropCap >= 99 ? 'ALL' : String(t.dropCap);
   const tokens = [
-    'WH-TUNE-v1',
+    'DF-TUNE-v1',
     'PRE-' + t.preset.toUpperCase(),
     'DEP-' + t.depth.toUpperCase(),
     'HL-' + t.halfLife + 'H',
@@ -372,7 +372,7 @@ function decodeTuningCode(raw) {
   const str = String(raw || '')
     .trim()
     .toUpperCase();
-  if (!str.startsWith('WH-TUNE-V1::') || str.length > 280) return null;
+  if (!str.startsWith('DF-TUNE-V1::') || str.length > 280) return null;
   const tokens = str.split('::').slice(1);
   const patch = { preset: 'custom' };
   let recognized = 0;
@@ -870,10 +870,10 @@ function render() {
   document.body.classList.toggle('orbit-desktop', orbit && !mobile);
   const owner = window.alphaOnboarding?.ownerName?.() || 'Ashok';
   document.title = welcome
-    ? 'WidgetHub · Welcome & setup'
+    ? 'DayFlow · Welcome & setup'
     : orbit
-      ? `WidgetHub · ${owner}’s orbit`
-      : 'WidgetHub · Your board';
+      ? `DayFlow · ${owner}’s orbit`
+      : 'DayFlow · Your board';
   if (welcome && window.alphaOnboarding) return window.alphaOnboarding.render();
   const now = new Date(),
     all = updates().filter(active),
@@ -883,7 +883,7 @@ function render() {
   if (orbit) return window.phoneUI.render(all, !mobile);
   const acct = window.alphaOnboarding?.getAccount?.();
   $('#top').innerHTML =
-    button('Board', '<span class="mark"><i></i><i></i><i></i></span>WidgetHub', 'brand') +
+    button('Board', '<span class="mark"><i></i><i></i><i></i></span>DayFlow', 'brand') +
     `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${button('tune', I('sliders-horizontal') + 'Tune', 'soft', 'Tune board')}${button('welcome', I('badge-check') + (acct?.signedIn ? 'Setup' : 'Sign in'), 'soft', 'Sign in or run setup')}${icon('privacy', state.tuning.privacy ? 'eye-off' : 'eye', state.tuning.privacy ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on', state.tuning.privacy ? 'active' : '')}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', esc(owner), 'avatar', `${owner} · Demo profile`)}</div>`;
   const budget = `<section class="panel budget"><div class="between cap"><h2>Alert budget</h2>${icon('settings', 'settings-2', 'Alert settings')}</div><div class="usage"><b>${used()}</b> of ${state.limit} used today</div><div class="segments">${Array.from({ length: state.limit }, (_, i) => '<i class="' + (i < used() ? 'used' : '') + '"></i>').join('')}</div>${button('quiet', I('moon') + `<span>Quiet hours<small>${time(state.start)} – ${time(state.end)}</small></span><i class="toggle ${state.quiet ? 'on' : ''}"></i>`, 'quiet')}</section>`;
   const list = `<section class="panel"><div class="between cap"><h2>My watches</h2>${page === 'Watches' ? '' : button('Watches', 'Manage', 'text')}</div>${watches()}</section>`;
@@ -937,7 +937,9 @@ function editor(w) {
     const v = read();
     if (v.desk) {
       $('#preview').textContent =
-        v.desk==='catalog'?'Catalog watches can include labeled sample updates.':'Publisher headlines and public updates follow this delivery setting.';
+        v.desk === 'catalog'
+          ? 'Catalog watches can include labeled sample updates.'
+          : 'Publisher headlines and public updates follow this delivery setting.';
       return;
     }
     $('#preview').innerHTML =
@@ -1036,7 +1038,7 @@ async function live() {
 function buildSavedDigestMarkdown() {
   const items = bookmarks();
   const stamp = new Date().toISOString().slice(0, 10);
-  if (!items.length) return `# WidgetHub — Saved Digest (${stamp})\n\nNo saved items yet.\n`;
+  if (!items.length) return `# DayFlow — Saved Digest (${stamp})\n\nNo saved items yet.\n`;
   const sections = items.map((item) => {
     const link = httpsUrl(item.link);
     const meta = [item.name, item.source, storyTime(item) || storyLabel(item)]
@@ -1045,7 +1047,7 @@ function buildSavedDigestMarkdown() {
     const body = item.detail || summary(item);
     return `## ${title(item)}\n\n_${meta}_\n\n${body}${link ? `\n\nSource: ${link}` : ''}`;
   });
-  return `# WidgetHub — Saved Digest (${stamp})\n\n${sections.join('\n\n---\n\n')}\n`;
+  return `# DayFlow — Saved Digest (${stamp})\n\n${sections.join('\n\n---\n\n')}\n`;
 }
 
 function copyPlainText(text, successMsg) {
@@ -1083,7 +1085,7 @@ function downloadDigestMarkdown() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `widgethub-saved-digest-${stamp}.md`;
+  a.download = `dayflow-saved-digest-${stamp}.md`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -1348,7 +1350,7 @@ function tuneDialog(opener, focusAction = '') {
             </div>
             <label for="tune-code-in">Import a profile code</label>
             <div class="tune-code-row">
-              <input id="tune-code-in" type="text" placeholder="WH-TUNE-v1::PRE-FOCUS::...">
+              <input id="tune-code-in" type="text" placeholder="DF-TUNE-v1::PRE-FOCUS::...">
               ${button('tune-import-code', 'Apply', 'primary')}
             </div>
           </div>
@@ -1661,15 +1663,15 @@ function runAction(action, el) {
       if (sheet.open) tuneDialog();
       return;
     case 'tune-copy-code':
-      return copyPlainText(encodeTuningCode(state.tuning), 'Copied WH-TUNE-v1 profile code');
+      return copyPlainText(encodeTuningCode(state.tuning), 'Copied DF-TUNE-v1 profile code');
     case 'tune-import-code': {
       const input = $('#tune-code-in');
       const parsed = decodeTuningCode(input?.value);
       if (!parsed) {
-        toast('Invalid code — expected WH-TUNE-v1::...');
+        toast('Invalid code — expected DF-TUNE-v1::...');
         return;
       }
-      applyTuningPatch(parsed, 'user', 'Applied WH-TUNE-v1 profile code');
+      applyTuningPatch(parsed, 'user', 'Applied DF-TUNE-v1 profile code');
       if (sheet.open) tuneDialog();
       return;
     }
@@ -1783,7 +1785,7 @@ function runAction(action, el) {
       const hasLive = window.alphaOnboarding?.hasLiveSession?.();
       return modal(
         `${owner} · ${hasLive ? 'Connected account' : 'Web alpha'}`,
-        `<p>Live weather, public posts, publisher headlines, and market reference rates appear alongside labeled sample updates. Watches, city choice, bookmarks, and settings stay in this browser unless you sign in to a WidgetHub relay.</p><div class="actions">${hasLive ? button('account', I('shield-check') + 'Account & devices', 'primary') : ''}${button('welcome', I('badge-check') + 'Sign in & setup', 'soft') + button('settings', 'Alert settings', 'soft') + button('reset', 'Reset demo', 'soft danger')}</div>`,
+        `<p>Live weather, public posts, publisher headlines, and market reference rates appear alongside labeled sample updates. Watches, city choice, bookmarks, and settings stay in this browser unless you sign in to a DayFlow relay.</p><div class="actions">${hasLive ? button('account', I('shield-check') + 'Account & devices', 'primary') : ''}${button('welcome', I('badge-check') + 'Sign in & setup', 'soft') + button('settings', 'Alert settings', 'soft') + button('reset', 'Reset demo', 'soft danger')}</div>`,
       );
     }
     case 'reset':

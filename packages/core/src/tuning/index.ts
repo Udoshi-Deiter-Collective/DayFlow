@@ -1,6 +1,6 @@
 // tuning/ — the TUNE-01 user-tuning contract: TuningProfile + bounded ±0.08 SalienceWeightOffsets,
 // the resolver (the sole clamp authority), the three plain-language L1 sliders, the immutable
-// append-only ledger with 1-click rollback, and the PII-stripped WH-TUNE-v1 shareable codec. Pure,
+// append-only ledger with 1-click rollback, and the PII-stripped DF-TUNE-v1 shareable codec. Pure,
 // zero runtime deps; Phase 5's Tuning Drawer/Studio drives these and 04-04/04-05 consume them.
 
 export {
@@ -25,10 +25,10 @@ export {
 export { detectChronotype, type PresetSwitch } from './chronotype.js';
 export {
   type DecodeResult,
+  DF_TUNE_V1_MAX_LEN,
+  DF_TUNE_V1_PREFIX,
   decodeTuningCode,
   encodeTuningCode,
-  WH_TUNE_V1_MAX_LEN,
-  WH_TUNE_V1_PREFIX,
 } from './codec.js';
 export {
   applyRollback,

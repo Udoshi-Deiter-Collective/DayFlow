@@ -39,7 +39,7 @@ secrets/
 *.db-wal
 *.db-shm
 data/
-.widgethub/
+.dayflow/
 
 # Replay corpus — consented personal signal histories. NEVER commit.
 packages/testkit/corpus/

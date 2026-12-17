@@ -6,9 +6,9 @@
 
 ## Summary
 
-Phase 3 builds `@widgethub/forms`: a pure-TS form-tree builder `(data, tier, theme) → form tree` plus a thin React→SVG renderer, exercised by a new permanent `/gallery` route in `apps/web`. The phase is almost entirely a **spec-implementation** exercise, not a research-driven one. The normative spec is `docs/DESIGN_SYSTEM.md` (which mirrors PRD §8.1–8.9) and it is unusually complete: the nine forms, their mark specs, the degradation ladder, the confidence/staleness treatments, the color jobs, the labeling rules, and the type/space/motion scale are all pinned down to the pixel and the millisecond. The locked decisions in `03-CONTEXT.md` (D-01..D-13) further remove the architectural degrees of freedom. There is no library to pick (ADR-0006 bans charting libraries; ADR-0001 bans runtime deps on anything `forms` touches via `core`/`tokens`), no renderer paradigm to choose (D-04 SVG-first), and no tier mechanism to design (D-06 explicit tier prop).
+Phase 3 builds `@dayflow/forms`: a pure-TS form-tree builder `(data, tier, theme) → form tree` plus a thin React→SVG renderer, exercised by a new permanent `/gallery` route in `apps/web`. The phase is almost entirely a **spec-implementation** exercise, not a research-driven one. The normative spec is `docs/DESIGN_SYSTEM.md` (which mirrors PRD §8.1–8.9) and it is unusually complete: the nine forms, their mark specs, the degradation ladder, the confidence/staleness treatments, the color jobs, the labeling rules, and the type/space/motion scale are all pinned down to the pixel and the millisecond. The locked decisions in `03-CONTEXT.md` (D-01..D-13) further remove the architectural degrees of freedom. There is no library to pick (ADR-0006 bans charting libraries; ADR-0001 bans runtime deps on anything `forms` touches via `core`/`tokens`), no renderer paradigm to choose (D-04 SVG-first), and no tier mechanism to design (D-06 explicit tier prop).
 
-The real work is **getting the specs exactly right and making the gates enforce them**: the comparator type-requirement + GritQL backstop (D-12), the degradation ladder as a pure deterministic function (D-06), the staleness treatment as the highest-severity defect class, the table-twin losslessness, four-theme switching promoted from the existing sentinel mechanism, and a structured visual-regression matrix (tiers × themes × CVD × reduced-motion) with named pruning rationales (D-10). The substrate from Phases 1–2 is strong and directly reusable: the four validated themes and `--wh-*` CSS custom properties, the `ThemeSwitcher`, the pinned Playwright container harness, the `core` `Clock`/`SignalValue` types, the GritQL plugin pattern, and `format.ts`.
+The real work is **getting the specs exactly right and making the gates enforce them**: the comparator type-requirement + GritQL backstop (D-12), the degradation ladder as a pure deterministic function (D-06), the staleness treatment as the highest-severity defect class, the table-twin losslessness, four-theme switching promoted from the existing sentinel mechanism, and a structured visual-regression matrix (tiers × themes × CVD × reduced-motion) with named pruning rationales (D-10). The substrate from Phases 1–2 is strong and directly reusable: the four validated themes and `--df-*` CSS custom properties, the `ThemeSwitcher`, the pinned Playwright container harness, the `core` `Clock`/`SignalValue` types, the GritQL plugin pattern, and `format.ts`.
 
 **One reconciliation point demanded a planning decision before any code: DESIGN.md vs. Lumen. [RESOLVED — see Open Questions Q1 below.]** The user-supplied `DESIGN.md` is a visual theme for the **alpha orbit demo** (`apps/web/public/alpha/`, a static surface the web app now *redirects to at `/`*), using a four-color flat palette (`#101012` / `#F3F0E9` / `#747479` / `#FF5036`) and two type faces (Barlow Semi Condensed + Source Sans 3) that are **incompatible with the canonical Lumen grammar** this phase must implement (eight validated categorical slots, status colors, one variable UI sans, no accent-as-decoration). These are two different surfaces with two different jobs; the 2026-12-16 user ruling confirmed they stay separate — DESIGN.md governs only the alpha demo, the nine forms stay pure Lumen, and ADR-0009 is intact. Plan 05 owns the alpha restyle; Plans 01-04 own the Lumen forms.
 
@@ -62,19 +62,19 @@ The real work is **getting the specs exactly right and making the gates enforce 
 
 | ID | Description | Research Support |
 |----|-------------|------------------|
-| FORM-01 | All nine forms render per the mark specs, in both themes, at every size tier; no widget can emit arbitrary markup (WH-020, WH-026) | DESIGN_SYSTEM.md §"The nine forms" + §Marks give exact specs; D-05 form-tree is the "no arbitrary markup" structural enforcement (ADR-0003). All four themes already validated in `packages/tokens`. |
-| FORM-02 | Every quantitative widget declares a comparator; the linter and review reject omissions (WH-021) | D-12: `comparator` required field in each quantitative form's TS input type (typecheck gate) + GritQL backstop mirroring the existing `no-ambient-clock.grit` plugin. WIDGET_SDK.md §10.1 shows `ComparatorSpec`. |
-| FORM-03 | Pie, donut, dual-axis not implementable — absent from the form union (WH-022) | ADR-0009; enforced three ways already present: form-union type (absence = typecheck fail), `no-charting-library` depcruise rule, `scripts/check-bundle-composition.mjs` CHARTING_LIBRARIES denylist. Phase 3 defines the union so the absence is real. |
-| FORM-04 | Every form degrades down its declared ladder; terminal state is stat tile at 2×1 (WH-027) | DESIGN_SYSTEM.md §"The degradation ladder" gives the exact ladder per form. D-06: pure deterministic tier→ladder-step selection from declared legibility floors. Stat tile legible at ≈148×72px (sentinel already proves this size, TokenSheet §stat-tile). |
-| FORM-05 | Stale data never rendered as current — age chip + reduced opacity beyond 2× cadence; forecasts visually distinct (WH-028, WH-029) | DESIGN_SYSTEM.md §"Confidence & staleness" table: 60% opacity + age chip; texture/dashed-data-line for forecast; error last-known + chip; provisional dotted envelope. Caller computes display state via injected `Clock` (discretion/lean). Highest-severity defect class. |
-| FORM-06 | Every form has a keyboard-reachable table-view twin (WH-030) | D-07 in-place flip toggle; D-08 lossless. ACCESSIBILITY.md: "No value reachable only through a chart, color, or tooltip." `format.ts` (inspector) already renders every `SignalValue` kind as plain text — reuse/port. |
-| FORM-07 | Switch between two light and two dark themes, each independently validated against its own surface (WH-024, WH-032 partial) | Four themes already ship (`lumen-light`, `lumen-dark`, `paper-light`, `carbon-dark`), all validated. D-09 promotes the sentinel `ThemeSwitcher` to app-level with system-pref default + localStorage. |
-| A11Y-01 | WCAG 2.2 AA on web: axe zero serious/critical in CI + manual screen-reader pass per release (WH-120) | Existing `a11y.spec.ts` axe harness (zero serious/critical, WCAG 2.2 tags). Gallery joins the axe route set. Table twins are the a11y backbone for charts. Manual AT pass is a release checklist item, not a CI gate. |
+| FORM-01 | All nine forms render per the mark specs, in both themes, at every size tier; no widget can emit arbitrary markup (DF-020, DF-026) | DESIGN_SYSTEM.md §"The nine forms" + §Marks give exact specs; D-05 form-tree is the "no arbitrary markup" structural enforcement (ADR-0003). All four themes already validated in `packages/tokens`. |
+| FORM-02 | Every quantitative widget declares a comparator; the linter and review reject omissions (DF-021) | D-12: `comparator` required field in each quantitative form's TS input type (typecheck gate) + GritQL backstop mirroring the existing `no-ambient-clock.grit` plugin. WIDGET_SDK.md §10.1 shows `ComparatorSpec`. |
+| FORM-03 | Pie, donut, dual-axis not implementable — absent from the form union (DF-022) | ADR-0009; enforced three ways already present: form-union type (absence = typecheck fail), `no-charting-library` depcruise rule, `scripts/check-bundle-composition.mjs` CHARTING_LIBRARIES denylist. Phase 3 defines the union so the absence is real. |
+| FORM-04 | Every form degrades down its declared ladder; terminal state is stat tile at 2×1 (DF-027) | DESIGN_SYSTEM.md §"The degradation ladder" gives the exact ladder per form. D-06: pure deterministic tier→ladder-step selection from declared legibility floors. Stat tile legible at ≈148×72px (sentinel already proves this size, TokenSheet §stat-tile). |
+| FORM-05 | Stale data never rendered as current — age chip + reduced opacity beyond 2× cadence; forecasts visually distinct (DF-028, DF-029) | DESIGN_SYSTEM.md §"Confidence & staleness" table: 60% opacity + age chip; texture/dashed-data-line for forecast; error last-known + chip; provisional dotted envelope. Caller computes display state via injected `Clock` (discretion/lean). Highest-severity defect class. |
+| FORM-06 | Every form has a keyboard-reachable table-view twin (DF-030) | D-07 in-place flip toggle; D-08 lossless. ACCESSIBILITY.md: "No value reachable only through a chart, color, or tooltip." `format.ts` (inspector) already renders every `SignalValue` kind as plain text — reuse/port. |
+| FORM-07 | Switch between two light and two dark themes, each independently validated against its own surface (DF-024, DF-032 partial) | Four themes already ship (`lumen-light`, `lumen-dark`, `paper-light`, `carbon-dark`), all validated. D-09 promotes the sentinel `ThemeSwitcher` to app-level with system-pref default + localStorage. |
+| A11Y-01 | WCAG 2.2 AA on web: axe zero serious/critical in CI + manual screen-reader pass per release (DF-120) | Existing `a11y.spec.ts` axe harness (zero serious/critical, WCAG 2.2 tags). Gallery joins the axe route set. Table twins are the a11y backbone for charts. Manual AT pass is a release checklist item, not a CI gate. |
 </phase_requirements>
 
 ## Project Constraints (from CLAUDE.md)
 
-WidgetHub's project `CLAUDE.md` plus the user's global instructions impose directives the planner must honor:
+DayFlow's project `CLAUDE.md` plus the user's global instructions impose directives the planner must honor:
 
 - **ADRs are consumed, not re-decided.** ADR-0001 (pure-TS `core`, zero runtime deps), ADR-0006 (custom form renderer, no charting lib), ADR-0009 (no pie/donut/dual-axis), ADR-0003 (declarative form tree, no arbitrary DOM). Deviating requires a *new* ADR.
 - **Nine forms only; no pie/donut/dual-axis.** Palette validator is a build gate.
@@ -96,8 +96,8 @@ WidgetHub's project `CLAUDE.md` plus the user's global instructions impose direc
 |---------|--------------------|---------|--------------|
 | typescript | 5.9.3 | Pure-TS tree builder + strict types | ADR-0001; project toolchain `[VERIFIED: package.json]` |
 | react / react-dom | 19.3.1 | Thin SVG renderer bindings (apps/web + eventual `packages/ui`) | PRD §13; already pinned `[VERIFIED: package.json]` |
-| @widgethub/core | workspace | `SignalValue`, `Clock`, `MetricSample` types the form input types reference | zero-dep, platform-agnostic `[VERIFIED: packages/core/src]` |
-| @widgethub/tokens | workspace | `--wh-*` CSS custom properties; `Theme`/`ThemeId` types; validator | four validated themes `[VERIFIED: packages/tokens/generated]` |
+| @dayflow/core | workspace | `SignalValue`, `Clock`, `MetricSample` types the form input types reference | zero-dep, platform-agnostic `[VERIFIED: packages/core/src]` |
+| @dayflow/tokens | workspace | `--df-*` CSS custom properties; `Theme`/`ThemeId` types; validator | four validated themes `[VERIFIED: packages/tokens/generated]` |
 | vite | 8.4.3 (latest 8.4.4) | production bundle + worker ESM + `alphaNews()` plugin | trivially behind latest patch `[VERIFIED: npm view vite version → 8.4.4]` |
 
 ### Supporting (test/gate tooling — already present)
@@ -128,7 +128,7 @@ Scaffold `packages/forms` to match `packages/tokens` (the closest existing pure-
 
 ```
 packages/forms/
-├── package.json          # name @widgethub/forms, type module, exports map → dist/index.js, zero deps
+├── package.json          # name @dayflow/forms, type module, exports map → dist/index.js, zero deps
 ├── tsconfig.json         # extends ../../tsconfig.base.json; composite; rootDir src, outDir dist; lib ES2022; types []
 ├── tsconfig.test.json    # test project (mirrors tokens/connectors)
 ├── vitest.config.ts      # project "forms"
@@ -163,7 +163,7 @@ apps/web/src/gallery/
 ├── fixtures.ts           # deterministic specimens exercising every SignalValue kind (D-02)
 ├── live-preview.tsx      # binds metric_sample from the store-host (D-02 additive section)
 ├── cvd-filter.ts         # Brettel/Viénot feColorMatrix defs for D-11 capture-time simulation
-└── gallery.css           # --wh-* tokens only; zero raw colors (scan-raw-colors.mjs gates this)
+└── gallery.css           # --df-* tokens only; zero raw colors (scan-raw-colors.mjs gates this)
 ```
 
 ### Pattern 1: Pure form-tree builder + injected display state
@@ -219,7 +219,7 @@ Note: `apps/web/index.html` redirects `/` → `/alpha/index.html` **unless** `?t
 **What:** Promote the sentinel `ThemeSwitcher` from a URL-param dev toggle to an app-level switcher: default from `window.matchMedia('(prefers-color-scheme: dark)')` picking `lumen-dark` vs `lumen-light`, manual override among all four persisted in `localStorage`. Keep the `?theme=` override so Playwright can still pin a surface deterministically.
 **Example:**
 ```typescript
-// Source: apps/web/src/sentinel/ThemeSwitcher.tsx (existing applyTheme sets data-wh-theme)
+// Source: apps/web/src/sentinel/ThemeSwitcher.tsx (existing applyTheme sets data-df-theme)
 // Add: read localStorage → matchMedia → DEFAULT, in that precedence; ?theme= still wins for tests.
 ```
 
@@ -239,7 +239,7 @@ Note: `apps/web/index.html` redirects `/` → `/alpha/index.html` **unless** `?t
 - **Text in the data color** — identity comes from a mark *beside* the text; values/labels/legends/axis use ink tokens only.
 - **Dashed gridlines** — dashing is permitted on *data* lines for forecasts, NEVER on grid. Gridlines are solid hairlines.
 - **A stroke drawn around a mark** — separation is a 2 px surface-color gap / 2 px surface ring, never an outline.
-- **Raw color literals in gallery CSS** — `scripts/scan-raw-colors.mjs` + the palette job gate this; every color is a `--wh-*` token (the sentinel/inspector already comply; `palette-allow:` comments exist only for expected-value assertions in specs).
+- **Raw color literals in gallery CSS** — `scripts/scan-raw-colors.mjs` + the palette job gate this; every color is a `--df-*` token (the sentinel/inspector already comply; `palette-allow:` comments exist only for expected-value assertions in specs).
 - **Clipping a label** — a label that doesn't fit moves outside the mark or to the tooltip; it is never clipped.
 - **Looping motion** — no motion ever loops; one easing curve `cubic-bezier(0.2, 0, 0, 1)`; 150/220/320 ms tiers; reduced-motion switches instantly.
 
@@ -250,8 +250,8 @@ Note: `apps/web/index.html` redirects `/` → `/alpha/index.html` **unless** `?t
 | Any chart/plot primitive | A general charting layer | Nine fixed form builders only | ADR-0006/0009; a general layer reintroduces banned forms |
 | CVD simulation matrices | Hand-typed deuteranopia matrix | `culori@4.0.2` (already a dep) | Already used by the palette validator; matches the numeric OKLab gate's model |
 | Relative-age / value text | New formatters | Port `apps/web/src/inspector/format.ts` (`formatAge`, `formatValue`, `formatConfidence`) | Already renders every `SignalValue` kind as plain text — the exact basis for the lossless twin (D-08) |
-| Theme CSS custom properties | New color constants | `--wh-*` from `packages/tokens/generated/themes.css` | Single source of truth; palette-gated; four themes already validated |
-| Theme switch mechanism | New switcher | Promote `apps/web/src/sentinel/ThemeSwitcher.tsx` (`applyTheme` sets `data-wh-theme`) | D-09 explicitly reuses this mechanism |
+| Theme CSS custom properties | New color constants | `--df-*` from `packages/tokens/generated/themes.css` | Single source of truth; palette-gated; four themes already validated |
+| Theme switch mechanism | New switcher | Promote `apps/web/src/sentinel/ThemeSwitcher.tsx` (`applyTheme` sets `data-df-theme`) | D-09 explicitly reuses this mechanism |
 | Visual-regression harness | New screenshot runner | Existing Playwright `visual` project + pinned noble container | Deterministic baselines; `maxDiffPixelRatio 0.001`, animations disabled |
 | axe gate | New a11y scan | Existing `a11y.spec.ts` AxeBuilder pattern | WCAG 2.2 tags, zero serious/critical already wired |
 | Comparator enforcement | Runtime check | Required TS field + GritQL plugin (mirror `no-ambient-clock.grit`) | D-12; typecheck is a stronger gate than review |
@@ -263,7 +263,7 @@ Note: `apps/web/index.html` redirects `/` → `/alpha/index.html` **unless** `?t
 ### Pitfall 1: Merging DESIGN.md's palette into the Lumen grammar
 **What goes wrong:** Treating the user-supplied `DESIGN.md` (ink black / warm white / graphite / crimson-orange, Barlow + Source Sans) as the design system for the nine forms, overriding or polluting the validated eight-slot Lumen palette and the one-variable-UI-sans rule.
 **Why it happens:** DESIGN.md is in the repo root and reads like a design system, but it is a visual theme for the **alpha orbit demo** (a separate static surface), not for the forms grammar.
-**How to avoid:** Keep the two surfaces separate. The nine forms render only through `--wh-*` tokens; DESIGN.md restyles `apps/web/public/alpha/`. If the user wants DESIGN.md's aesthetic reflected in the forms, that is a *new theme* that must pass the palette validator — not a bypass. [RESOLVED in discuss (Q1): separate surfaces; Plan 05 owns the alpha restyle, Plans 01-04 own Lumen forms.]
+**How to avoid:** Keep the two surfaces separate. The nine forms render only through `--df-*` tokens; DESIGN.md restyles `apps/web/public/alpha/`. If the user wants DESIGN.md's aesthetic reflected in the forms, that is a *new theme* that must pass the palette validator — not a bypass. [RESOLVED in discuss (Q1): separate surfaces; Plan 05 owns the alpha restyle, Plans 01-04 own Lumen forms.]
 **Warning signs:** a raw-color scan failure; a `#FF5036`/`#101012`/Barlow reference anywhere in `packages/forms` or `apps/web/src/gallery`.
 
 ### Pitfall 2: The `/` → `/alpha/` redirect masks the gallery route
@@ -368,8 +368,8 @@ const LADDERS: Record<FormId, readonly FormStep[]> = {
 > All three open questions were resolved by the 2026-12-16 user ruling and the Phase 3 plan set (Plans 01-05). They are retained here with their resolutions for traceability; none remain blocking.
 
 1. **DESIGN.md vs. Lumen — which surface does it govern? (BLOCKING for scope) — RESOLVED (2026-12-16 user ruling)**
-   - What we knew: DESIGN.md is an untracked repo-root file describing a dark orbital demo aesthetic (ink black / warm white / graphite / crimson-orange accent, Barlow Semi Condensed + Source Sans 3). The alpha orbit demo (`apps/web/public/alpha/`) is a separate static surface the web app redirects to at `/`, with its own unrelated palette. The nine forms must render through the validated four-theme Lumen `--wh-*` tokens and one-variable-UI-sans rule.
-   - **Resolution:** Option (a) — the surfaces are SEPARATE. DESIGN.md governs ONLY the alpha orbit demo (`apps/web/public/alpha/`); the nine forms stay pure Lumen `--wh-*`. ADR-0009 is intact and NOT reopened. Plan 05 owns the alpha restyle and the raw-color-gate reconciliation (a narrow, documented exclusion of `apps/web/public/alpha/**`); Plans 01-04 own the Lumen forms and must never reference `#FF5036`/`#101012`/Barlow or import the alpha surface. If DESIGN.md's aesthetic is ever wanted inside the forms, that is a NEW validated Lumen theme that must pass the palette validator — not a bypass.
+   - What we knew: DESIGN.md is an untracked repo-root file describing a dark orbital demo aesthetic (ink black / warm white / graphite / crimson-orange accent, Barlow Semi Condensed + Source Sans 3). The alpha orbit demo (`apps/web/public/alpha/`) is a separate static surface the web app redirects to at `/`, with its own unrelated palette. The nine forms must render through the validated four-theme Lumen `--df-*` tokens and one-variable-UI-sans rule.
+   - **Resolution:** Option (a) — the surfaces are SEPARATE. DESIGN.md governs ONLY the alpha orbit demo (`apps/web/public/alpha/`); the nine forms stay pure Lumen `--df-*`. ADR-0009 is intact and NOT reopened. Plan 05 owns the alpha restyle and the raw-color-gate reconciliation (a narrow, documented exclusion of `apps/web/public/alpha/**`); Plans 01-04 own the Lumen forms and must never reference `#FF5036`/`#101012`/Barlow or import the alpha surface. If DESIGN.md's aesthetic is ever wanted inside the forms, that is a NEW validated Lumen theme that must pass the palette validator — not a bypass.
 
 2. **Renderer home: `apps/web/src/gallery/` vs. scaffold `packages/ui` now? — RESOLVED (Plan 03 placement)**
    - What we knew: ARCHITECTURE.md says the React renderer eventually lives in `packages/ui` (Phase-5 placeholder); `forms` → `ui` is a forbidden edge, but the renderer *consuming* `forms` is the allowed direction.
@@ -460,7 +460,7 @@ const LADDERS: Record<FormId, readonly FormStep[]> = {
 
 ### Primary (HIGH confidence)
 - `docs/DESIGN_SYSTEM.md` — the normative spec: nine forms, marks, degradation ladder, confidence/staleness, color jobs, type/space/motion, theming
-- `docs/WidgetHub-PRD.md` §7.5 (size tiers + C6), §8.1–8.9 (forms/selection/color/marks/ladder/confidence/type), §10.1 (manifest + `a11y.tableColumns`), §13.4 (native 1:1 mapping), §16 (smoothing disclosed / raw series in twin)
+- `docs/DayFlow-PRD.md` §7.5 (size tiers + C6), §8.1–8.9 (forms/selection/color/marks/ladder/confidence/type), §10.1 (manifest + `a11y.tableColumns`), §13.4 (native 1:1 mapping), §16 (smoothing disclosed / raw series in twin)
 - `docs/adr/README.md` — ADR-0001, 0003, 0006, 0009, 0011 (tritanopia slots 4–5 exemption), 0012
 - `docs/ACCESSIBILITY.md` — table-twin rule, no-color-alone, 200% zoom, tiered announcements
 - `docs/TESTING.md` — forms matrix definition, visual/a11y CI jobs, "Stale exposure" invariant

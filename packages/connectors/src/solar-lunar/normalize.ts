@@ -14,8 +14,8 @@
  * never NaN); a resulting non-positive daylight length is still emitted honestly.
  */
 
-import type { Signal } from '@widgethub/core';
-import { moonPhase, STREAM_KEYS, sunTimes } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
+import { moonPhase, STREAM_KEYS, sunTimes } from '@dayflow/core';
 import { buildSignal, isFiniteNumber } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
 import { SOLAR_LUNAR_MANIFEST } from './manifest.js';

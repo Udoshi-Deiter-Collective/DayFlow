@@ -2,12 +2,12 @@
  * Solar/lunar connector manifest — the always-available day-0 source.
  *
  * ZERO network: sunrise, sunset, daylight length, and moon phase are computed locally from pure
- * astronomy in `@widgethub/core` (NOAA/Meeus). `defaultEndpoints` is empty by design — when every
+ * astronomy in `@dayflow/core` (NOAA/Meeus). `defaultEndpoints` is empty by design — when every
  * network feed is CORS-blocked, this source still populates the board (DATA_SOURCES.md Tier A row,
  * "No network — computed locally").
  */
 
-import { STREAM_KEYS } from '@widgethub/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const SOLAR_LUNAR_MANIFEST: ConnectorManifest = {

@@ -1,5 +1,5 @@
 /**
- * The connector contract — the hard purity boundary (CONN-01, WH-060).
+ * The connector contract — the hard purity boundary (CONN-01, DF-060).
  *
  * A connector is a pure function `payload → Signal[]` and NOTHING else. The payload is bytes the
  * host already fetched (02-04 owns fetch, ETag/If-Modified-Since, backoff, circuit breaker, SSRF
@@ -13,12 +13,12 @@
  * differs, the normalizer does not.
  */
 
-import type { DataClass, Signal } from '@widgethub/core';
+import type { DataClass, Signal } from '@dayflow/core';
 
 /**
  * Everything the host injects when it runs a normalizer. The clock and entropy are ports (never
  * ambient `Date.now()`/`Math.random()`), so a normalizer is deterministic and byte-identical on
- * replay — the same requirement `core` holds (WH-014). `fallbackObservedAtMs` is used only when a
+ * replay — the same requirement `core` holds (DF-014). `fallbackObservedAtMs` is used only when a
  * payload item genuinely carries no timestamp of its own; `observedAt` otherwise always comes from
  * the fact itself (CONN-02: observedAt is fact-true-time, never fetch time).
  */

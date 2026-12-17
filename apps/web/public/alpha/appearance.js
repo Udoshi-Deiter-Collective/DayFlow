@@ -1,7 +1,7 @@
 // Run before first paint. The standalone bundle requires neither storage nor a framework.
 (() => {
   const modes = { mixed: 'Dark orbit, light reader', light: 'Light', dark: 'Dark' };
-  const key = 'wh-alpha-appearance';
+  const key = 'df-alpha-appearance';
   const root = document.documentElement;
   let initial;
   try {

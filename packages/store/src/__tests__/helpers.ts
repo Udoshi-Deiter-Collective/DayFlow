@@ -10,7 +10,7 @@ import {
   type Signal,
   type SignalValue,
   seededRng,
-} from '@widgethub/core';
+} from '@dayflow/core';
 import { type Db, openNodeDb } from '../db.js';
 import { MIGRATIONS } from '../migrations/list.js';
 import { migrate } from '../migrations/run.js';

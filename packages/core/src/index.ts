@@ -1,4 +1,4 @@
-// Public surface of @widgethub/core. Exports are grouped by module and kept in the order Biome's
+// Public surface of @dayflow/core. Exports are grouped by module and kept in the order Biome's
 // export sorter enforces (by module path), so this file stays lint-stable as modules are added.
 
 // __fixtures__/ — deterministic, seed-driven test support (60-widget board + churn-storm sequence)
@@ -142,7 +142,7 @@ export { moonPhase, sunTimes } from './time/ephemeris.js';
 export { createUlidFactory } from './time/ulid.js';
 // tuning/ — the TUNE-01 user-tuning contract: bounded ±0.08 offsets + resolver (the sole clamp
 // authority), the three plain-language L1 sliders, the immutable append-only ledger with 1-click
-// rollback, and the PII-stripped WH-TUNE-v1 shareable codec. Pure; Phase 5 drives it, 04-04/05 read it.
+// rollback, and the PII-stripped DF-TUNE-v1 shareable codec. Pure; Phase 5 drives it, 04-04/05 read it.
 export type {
   AiAutonomyMode,
   AttentionTuning,
@@ -179,11 +179,11 @@ export {
   compileBreakingEvergreen,
   compileQuietComplete,
   compileSurprisesDeadlines,
+  DF_TUNE_V1_MAX_LEN,
+  DF_TUNE_V1_PREFIX,
   decodeTuningCode,
   diffProfiles,
   encodeTuningCode,
   makeLedgerEntry,
   resolveSalienceWeights,
-  WH_TUNE_V1_MAX_LEN,
-  WH_TUNE_V1_PREFIX,
 } from './tuning/index.js';

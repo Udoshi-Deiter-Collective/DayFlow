@@ -49,10 +49,10 @@ key-decisions:
   - "Reference tier = standard (mid-ladder, every mark present and legible); tier-independent dimensions (data states, CVD) are captured there and only there per D-10"
   - "Reduced-motion is pruned to a single tripwire baseline because the forms are static SVG with no motion — the lone capture makes any future form-motion obligation visible rather than silently unenforced"
   - "Expected baseline count = 229 is documented in the policy as the combinatorial-explosion tripwire (Pitfall 3): a count delta signals either lost coverage or crept-back explosion"
-  - "Fixed two real AA contrast defects (never suppressed, T-03-13): gallery nav link and shortcut hint switched off mark-ramp/muted roles to --wh-ink-secondary, matching the inspector's axe-clean pattern"
+  - "Fixed two real AA contrast defects (never suppressed, T-03-13): gallery nav link and shortcut hint switched off mark-ramp/muted roles to --df-ink-secondary, matching the inspector's axe-clean pattern"
 
 patterns-established:
-  - "feColorMatrix CVD capture: inject <filter id=wh-cvd color-interpolation-filters=sRGB><feColorMatrix type=matrix values=…> on the gallery root at screenshot time, capture, then clear — the reusable capture-time-CVD pattern for any future visual surface"
+  - "feColorMatrix CVD capture: inject <filter id=df-cvd color-interpolation-filters=sRGB><feColorMatrix type=matrix values=…> on the gallery root at screenshot time, capture, then clear — the reusable capture-time-CVD pattern for any future visual surface"
   - "docs/<subject>-matrix-policy.md: a matrix-policy doc with a named rationale per pruning + an expected-count tripwire is the contract a structured visual matrix is held to"
 
 requirements-completed: [FORM-01, FORM-04, FORM-05, FORM-07, A11Y-01]
@@ -96,7 +96,7 @@ completed: 2026-12-16
 - `apps/web/e2e/gallery-a11y.spec.ts` — axe (4 themes) + heading structure + keyboard flip-toggle twin reachability (quantitative + event-based)
 - `docs/forms-matrix-policy.md` — core grid + named rationale per pruning + expected-count (229) tripwire + container-generation note
 - `apps/web/e2e/__screenshots__/visual/gallery-*.png` — 229 container-generated baselines
-- `apps/web/src/gallery/gallery.css` — two Rule-1 AA contrast fixes (nav link, shortcut hint) → `--wh-ink-secondary`
+- `apps/web/src/gallery/gallery.css` — two Rule-1 AA contrast fixes (nav link, shortcut hint) → `--df-ink-secondary`
 
 ## Decisions Made
 
@@ -111,16 +111,16 @@ completed: 2026-12-16
 
 **1. [Rule 1 - Bug] Gallery nav link failed AA color-contrast (surfaced by the new axe gate)**
 - **Found during:** Task 3 (first a11y run)
-- **Issue:** `.gallery-nav a` used `--wh-seq-blue-500` (a sequential-ramp mark color, tuned for data fills, not text). Measured 4.46:1 on carbon-dark — below the 4.5:1 AA floor. A real contrast defect introduced by Plan 03's gallery chrome; T-03-13 requires reconciling it, never suppressing.
-- **Fix:** Switched the link text to `--wh-ink-secondary`, which clears 4.5:1 on all four themes (7.1–10.9) and matches the inspector's proven, axe-clean `.inspector-nav a` pattern.
+- **Issue:** `.gallery-nav a` used `--df-seq-blue-500` (a sequential-ramp mark color, tuned for data fills, not text). Measured 4.46:1 on carbon-dark — below the 4.5:1 AA floor. A real contrast defect introduced by Plan 03's gallery chrome; T-03-13 requires reconciling it, never suppressing.
+- **Fix:** Switched the link text to `--df-ink-secondary`, which clears 4.5:1 on all four themes (7.1–10.9) and matches the inspector's proven, axe-clean `.inspector-nav a` pattern.
 - **Files modified:** `apps/web/src/gallery/gallery.css`
 - **Verification:** axe zero serious/critical on all four themes after the fix; palette validator still exits 0.
 - **Committed in:** `589cdef` (Task 3 commit)
 
 **2. [Rule 1 - Bug] Shortcut-hint (+ placeholder stage) text failed AA color-contrast**
 - **Found during:** Task 3 (second a11y run, once the nav-link failure cleared and the next finding surfaced)
-- **Issue:** `.gallery-card__shortcut` ("press f to flip") used `--wh-ink-muted` at 11px — 3.24:1 on paper-light, below AA for normal text. `--wh-ink-muted` is a deliberately sub-AA role. The placeholder-stage text used the same role.
-- **Fix:** Switched both to `--wh-ink-secondary` (clears 4.5:1 on all four themes). The hint carries real information (the keyboard shortcut), so it must meet the text floor.
+- **Issue:** `.gallery-card__shortcut` ("press f to flip") used `--df-ink-muted` at 11px — 3.24:1 on paper-light, below AA for normal text. `--df-ink-muted` is a deliberately sub-AA role. The placeholder-stage text used the same role.
+- **Fix:** Switched both to `--df-ink-secondary` (clears 4.5:1 on all four themes). The hint carries real information (the keyboard shortcut), so it must meet the text floor.
 - **Files modified:** `apps/web/src/gallery/gallery.css`
 - **Verification:** axe zero serious/critical on all four themes; the shortcut remains visually subordinate.
 - **Committed in:** `589cdef` (Task 3 commit)

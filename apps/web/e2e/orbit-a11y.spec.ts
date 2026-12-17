@@ -71,7 +71,7 @@ test('Orbit appearance, keyboard return and source fallback across breakpoints',
     await page.reload();
     await expect(root).toHaveAttribute('data-appearance', mode);
   }
-  await page.evaluate(() => localStorage.setItem('wh-alpha-appearance', 'unknown'));
+  await page.evaluate(() => localStorage.setItem('df-alpha-appearance', 'unknown'));
   await page.reload();
   await expect(root).toHaveAttribute('data-appearance', 'mixed');
   await page.emulateMedia({ forcedColors: 'active' });
@@ -84,16 +84,16 @@ test('explicit themes override storage and invalid choices fall back to system m
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/?view=sentinel');
   const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-wh-theme', 'emberline-dark');
+  await expect(root).toHaveAttribute('data-df-theme', 'emberline-dark');
   await page.getByRole('radio', { name: 'Paper' }).check();
   await page.reload();
-  await expect(root).toHaveAttribute('data-wh-theme', 'paper-light');
+  await expect(root).toHaveAttribute('data-df-theme', 'paper-light');
   await page.goto('/?theme=carbon-dark');
-  await expect(root).toHaveAttribute('data-wh-theme', 'carbon-dark');
-  await page.evaluate(() => localStorage.setItem('wh-theme', 'unknown'));
+  await expect(root).toHaveAttribute('data-df-theme', 'carbon-dark');
+  await page.evaluate(() => localStorage.setItem('df-theme', 'unknown'));
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/?theme=invalid');
-  await expect(root).toHaveAttribute('data-wh-theme', 'emberline-light');
+  await expect(root).toHaveAttribute('data-df-theme', 'emberline-light');
 });
 
 test('Full-width layout uses available horizontal space and maximizes Orbit on wide viewports', async ({
@@ -289,7 +289,7 @@ test('Onboarding Login and 5-step Simple/Advanced walkthrough applies choices an
   // Open Login / Onboarding from topbar
   await page.locator('[data-action="welcome"]').first().click();
   await expect(page.locator('#welcome-root')).toBeVisible();
-  await expect(page.locator('#onb-panel h1')).toHaveText('Welcome to WidgetHub');
+  await expect(page.locator('#onb-panel h1')).toHaveText('Welcome to DayFlow');
   await expect(page.locator('#onb-orbit-preview .globe')).toBeVisible();
 
   const assertZeroA11y = async () => {
@@ -340,7 +340,7 @@ test('Onboarding Login and 5-step Simple/Advanced walkthrough applies choices an
   await page.locator('[data-action="onb-next"]').click();
 
   // Step 4: Alerts & city
-  await expect(page.locator('#onb-panel h1')).toHaveText('When should WidgetHub speak up?');
+  await expect(page.locator('#onb-panel h1')).toHaveText('When should DayFlow speak up?');
   await page.locator('[data-action="onb-alert:emergencies"]').click();
   await page.locator('[data-action="onb-city:chicago"]').click();
   await assertZeroA11y();
@@ -361,7 +361,7 @@ test('Onboarding Login and 5-step Simple/Advanced walkthrough applies choices an
   await expect(page.locator('#context')).toContainText('Chicago');
 });
 
-test('Live relay auth flow, env-gated OAuth, WH-142 manifest, and Account & Devices panel pass WCAG 2.2 AA', async ({
+test('Live relay auth flow, env-gated OAuth, DF-142 manifest, and Account & Devices panel pass WCAG 2.2 AA', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -391,7 +391,7 @@ test('Live relay auth flow, env-gated OAuth, WH-142 manifest, and Account & Devi
         json: {
           version: 1,
           localFirstGuarantee:
-            'You can use WidgetHub without an account. Without an account, nothing is sent to this server.',
+            'You can use DayFlow without an account. Without an account, nothing is sent to this server.',
           storedWhenSignedIn: [
             {
               category: 'Account identity',
@@ -530,9 +530,9 @@ test('Live relay auth flow, env-gated OAuth, WH-142 manifest, and Account & Devi
   await expect(page.locator('[data-action="onb-provider:github"]')).toBeVisible();
   await expect(page.locator('[data-action="onb-provider:apple"]')).toHaveCount(0);
 
-  // WH-142 unauthenticated manifest dialog
+  // DF-142 unauthenticated manifest dialog
   await page.locator('[data-action="onb-privacy-manifest"]').click();
-  await expect(page.locator('#sheet')).toContainText('What WidgetHub collects');
+  await expect(page.locator('#sheet')).toContainText('What DayFlow collects');
   await expect(page.locator('#sheet')).toContainText('Your personal signal history');
   await page.locator('#sheet [data-action="close"]').first().click();
 
@@ -555,7 +555,7 @@ test('Live relay auth flow, env-gated OAuth, WH-142 manifest, and Account & Devi
   await expect(page.locator('#sphere')).toBeVisible();
   await expect.poll(() => savedPrefs).not.toBeNull();
 
-  // Open Account & Devices from Menu and approve pending 2nd device (WH-141)
+  // Open Account & Devices from Menu and approve pending 2nd device (DF-141)
   await page.locator('[data-action="menu"]').click();
   await page.locator('[data-action="account"]').click();
   const dialog = page.locator('#sheet');

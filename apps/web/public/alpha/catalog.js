@@ -69,7 +69,7 @@ window.alphaCatalog = (() => {
       area: a.id,
       mode: 'Daily brief',
       skip: '',
-      source: 'WidgetHub',
+      source: 'DayFlow',
       original: true,
     };
   }
@@ -144,7 +144,7 @@ window.alphaCatalog = (() => {
         id: `sample-${w.id}`,
         origin: 'Sample',
         headline: samples[a.id],
-        source: w.trigger || 'WidgetHub',
+        source: w.trigger || 'DayFlow',
         link: url || '',
         dek: w.expires
           ? 'Simulated event. Mark it complete to remove this watch. It expires after 24 hours.'

@@ -1,5 +1,5 @@
 /**
- * @widgethub/connectors — pure normalizers, one directory per connector.
+ * @dayflow/connectors — pure normalizers, one directory per connector.
  *
  * A connector is a pure function `provider payload → Signal[]` and nothing else. Transport (fetch,
  * ETag/If-Modified-Since, backoff, circuit breaker) lives in the host, which is what lets the same
@@ -11,7 +11,7 @@
  * and every Phase-2 keyless connector's manifest + normalizer.
  */
 
-export type { Signal, SignalValue } from '@widgethub/core';
+export type { Signal, SignalValue } from '@dayflow/core';
 export type { CertificationResult } from './certification.js';
 // The contract every connector implements, and the certification checklist encoded as an artifact.
 export {

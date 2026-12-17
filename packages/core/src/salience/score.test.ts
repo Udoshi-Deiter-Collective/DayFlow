@@ -77,7 +77,7 @@ describe('scoreWidget — seven-term decomposition', () => {
     }
   });
 
-  it('decomposition sums to the PRE-CLAMP raw within 1e-9 (WH-002, property)', () => {
+  it('decomposition sums to the PRE-CLAMP raw within 1e-9 (DF-002, property)', () => {
     fc.assert(
       fc.property(plainInputArb('wX'), (input) => {
         const result = scoreWidget(input, profile);

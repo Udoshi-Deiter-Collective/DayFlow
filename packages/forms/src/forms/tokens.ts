@@ -1,12 +1,12 @@
 /**
  * The token-name vocabulary the builders draw from (DESIGN.md §Color, §Token implementation).
  *
- * Every color on a FormTree is a `--wh-*` token NAME string — never a raw hex (the renderer resolves
+ * Every color on a FormTree is a `--df-*` token NAME string — never a raw hex (the renderer resolves
  * it to a CSS custom-property reference). These constants are the single place the builders name a
  * token, so the §Color rules are honored structurally:
  *   - text (values/labels/legends/axis) uses INK tokens only — never a data-color (rule 2),
  *   - the sequential ramp is one hue light→dark (rule "Sequential"),
- *   - categorical slots are `--wh-cat-1..8`, assigned to the entity in fixed order (rule "Categorical"),
+ *   - categorical slots are `--df-cat-1..8`, assigned to the entity in fixed order (rule "Categorical"),
  *   - status tokens are reserved and always ship with an icon + label (rule "Status").
  *
  * The names are plain bare token-name strings, never wrapped in a CSS custom-property reference, so
@@ -18,25 +18,25 @@ import type { TokenColor } from '../tree/node.js';
 
 /** Ink tokens — the ONLY tokens text nodes may wear (DESIGN.md §Color rule 2). */
 export const INK = {
-  primary: '--wh-ink-primary',
-  secondary: '--wh-ink-secondary',
-  muted: '--wh-ink-muted',
+  primary: '--df-ink-primary',
+  secondary: '--df-ink-secondary',
+  muted: '--df-ink-muted',
 } as const satisfies Record<string, TokenColor>;
 
 /** Chrome tokens — gridlines/baselines/axes (recessive, one step off surface). */
 export const CHROME = {
-  baseline: '--wh-chrome-baseline',
-  gridline: '--wh-chrome-gridline',
+  baseline: '--df-chrome-baseline',
+  gridline: '--df-chrome-gridline',
 } as const satisfies Record<string, TokenColor>;
 
 /** Surface tokens — the plate a widget sits on; also the 2 px separation gap/ring color. */
 export const SURFACE = {
-  chart: '--wh-surface-chart',
-  page: '--wh-surface-page',
+  chart: '--df-surface-chart',
+  page: '--df-surface-page',
 } as const satisfies Record<string, TokenColor>;
 
 /** The accent token (categorical slot 1's theme-driven override; the one emphasis hue). */
-export const ACCENT: TokenColor = '--wh-accent';
+export const ACCENT: TokenColor = '--df-accent';
 
 /**
  * The sequential blue ramp, 100 (lightest) → 700 (darkest). One hue, light→dark (rule "Sequential").
@@ -44,33 +44,33 @@ export const ACCENT: TokenColor = '--wh-accent';
  * the SAME ramp — never a gray/chrome/ink token (the product's named invariant).
  */
 export const SEQ_BLUE = [
-  '--wh-seq-blue-100',
-  '--wh-seq-blue-200',
-  '--wh-seq-blue-300',
-  '--wh-seq-blue-400',
-  '--wh-seq-blue-500',
-  '--wh-seq-blue-600',
-  '--wh-seq-blue-700',
+  '--df-seq-blue-100',
+  '--df-seq-blue-200',
+  '--df-seq-blue-300',
+  '--df-seq-blue-400',
+  '--df-seq-blue-500',
+  '--df-seq-blue-600',
+  '--df-seq-blue-700',
 ] as const satisfies readonly TokenColor[];
 
 /** The eight categorical slots, in fixed colorblind-safe order (DESIGN.md §Categorical slots). */
 export const CAT = [
-  '--wh-cat-1',
-  '--wh-cat-2',
-  '--wh-cat-3',
-  '--wh-cat-4',
-  '--wh-cat-5',
-  '--wh-cat-6',
-  '--wh-cat-7',
-  '--wh-cat-8',
+  '--df-cat-1',
+  '--df-cat-2',
+  '--df-cat-3',
+  '--df-cat-4',
+  '--df-cat-5',
+  '--df-cat-6',
+  '--df-cat-7',
+  '--df-cat-8',
 ] as const satisfies readonly TokenColor[];
 
 /** Reserved status tokens — never reused as "series N"; always shipped with an icon + text label. */
 export const STATUS = {
-  good: '--wh-status-good',
-  warning: '--wh-status-warning',
-  serious: '--wh-status-serious',
-  critical: '--wh-status-critical',
+  good: '--df-status-good',
+  warning: '--df-status-warning',
+  serious: '--df-status-serious',
+  critical: '--df-status-critical',
 } as const satisfies Record<string, TokenColor>;
 
 /** A status severity key (the four reserved states). */

@@ -14,7 +14,7 @@ import type { TickInputs } from './types.js';
 import { EMPTY_ENGINE_STATE } from './types.js';
 
 /**
- * ENG-06 (WH-014): an identical signal history + profile must produce a byte-identical layout — in
+ * ENG-06 (DF-014): an identical signal history + profile must produce a byte-identical layout — in
  * Node CI and, by construction (no Date.now / Math.random, fixed f64 sum order, total-order sorts
  * with id tiebreak), in the Phase-5 browser worker. These tests assert the byte-identity on a
  * double-replay AND against a committed golden fixture that any future engine change must consciously
@@ -33,7 +33,7 @@ const canonicalInputs = (): TickInputs => ({
   essentialOnly: false,
 });
 
-describe('ENG-06 — byte-identical replay (WH-014)', () => {
+describe('ENG-06 — byte-identical replay (DF-014)', () => {
   it('a double-run from the same start state is deep-equal (layout + state + decompositions)', () => {
     const a = tick(EMPTY_ENGINE_STATE, canonicalInputs());
     const b = tick(EMPTY_ENGINE_STATE, canonicalInputs());

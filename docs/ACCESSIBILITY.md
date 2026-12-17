@@ -2,7 +2,7 @@
 
 **There is no accessible mode. The default build is the accessible build.**
 
-WidgetHub has no target demographic, which is a design constraint rather than a marketing position: "everyone" includes low-vision users, screen-reader users, motor-impaired users, people with vestibular disorders, people reading in a second language, and people who have never configured software in their lives. One artifact has to serve all of them.
+DayFlow has no target demographic, which is a design constraint rather than a marketing position: "everyone" includes low-vision users, screen-reader users, motor-impaired users, people with vestibular disorders, people reading in a second language, and people who have never configured software in their lives. One artifact has to serve all of them.
 
 ---
 

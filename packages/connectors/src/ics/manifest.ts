@@ -8,7 +8,7 @@
  * so `conditionalRequests` is `true`.
  */
 
-import { STREAM_KEYS } from '@widgethub/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const ICS_MANIFEST: ConnectorManifest = {

@@ -1,6 +1,6 @@
 /**
  * User-intent + anti-filter-bubble override layer (ENG-07 / ENG-08, ENGINE.md Stage 3+5). Pure,
- * zero-dep, deterministic — `now` is passed in, never read from a clock (WH-014 / ENG-06).
+ * zero-dep, deterministic — `now` is passed in, never read from a clock (DF-014 / ENG-06).
  *
  * Two distinct kinds of override live here and are deliberately kept apart (RESEARCH Pitfall 7):
  *
@@ -37,7 +37,7 @@ export const affinityFloorApplies = (
  *
  *   1. SNOOZE (highest): if `snoozedUntil` is set and `now < snoozedUntil`, the widget is 0. The user
  *      said "not now" — this beats both the mute ceiling and the pin floor. `now` is passed in, never
- *      read from a clock (WH-014 / ENG-06).
+ *      read from a clock (DF-014 / ENG-06).
  *   2. MUTE CEILING: a muted widget is capped at the shelf ceiling (0.16), EXCEPT when a T0 alert is
  *      attached — a critical alert the user muted the *topic* of must still surface (plan §5.2). The
  *      carve-out is T0 only; T1–T3 do not exempt a muted widget.

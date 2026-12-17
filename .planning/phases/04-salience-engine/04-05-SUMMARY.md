@@ -52,7 +52,7 @@ key-decisions:
   - "CalibrationProposal shape = { id, actor:'deterministic_calibrator', offsetDelta: Partial<SalienceWeightOffsets>, precisionBefore, precisionAfter, reason } — Phase 6 wires this into the Tuning Proposal gate + tuning_proposal table"
   - "Coordinate search is single-term, fixed order D,H,A,V,F,N,Q, step 0.01 up to ±0.03/term, cumulative clamped ±0.08 via clampOffset; accepts the FIRST qualifying candidate; rng is injected for API symmetry but never changes the result"
   - "Verdict corpus is a deterministic fixture (seed 0xbeef); live verdict feed + pnpm test:replay CI gate remain Phase 6 (resolved open question 3)"
-  - "rules/ top-level @widgethub/core re-export is deferred to 04-06 (single-writer of the core index); rules/index.ts module barrel is self-contained"
+  - "rules/ top-level @dayflow/core re-export is deferred to 04-06 (single-writer of the core index); rules/index.ts module barrel is self-contained"
 
 patterns-established:
   - "Pattern: background learners are pure proposal-generators, never mutators — the engine stays a pure function and personalization is auditable"
@@ -127,7 +127,7 @@ Each task was committed atomically (TDD: tests written first, then implementatio
 - **Issue:** The worktree had no `node_modules` (`vitest: not found`), so no test could run.
 - **Fix:** `pnpm install --frozen-lockfile` (lockfile unchanged; no tracked-file change — `node_modules` is gitignored).
 - **Files modified:** none committed
-- **Verification:** `pnpm --filter @widgethub/core test` ran green against the existing suite.
+- **Verification:** `pnpm --filter @dayflow/core test` ran green against the existing suite.
 - **Committed in:** n/a (no file change)
 
 ---
@@ -140,7 +140,7 @@ Each task was committed atomically (TDD: tests written first, then implementatio
 Logged to `.planning/phases/04-salience-engine/deferred-items-04-05.md` (per the parallel-executor protocol, a plan-specific file to avoid merge conflicts with 04-04):
 
 - **Pre-existing repo-wide `pnpm lint` failures** — `biome check .` exits non-zero on the base commit `c5bd42c`, before any 04-05 change, due to lint debt in `apps/web/*`, `packages/store`, `scripts/*`, and stale `suppressions/unused` on several `vitest.config.ts` files. All 04-05 files are biome-clean (`biome check packages/core/src` → 0 errors). Task 3's `pnpm lint passes` acceptance criterion holds for the 04-05 files but not repo-wide; the out-of-scope files were left untouched.
-- **`pnpm boundaries` `no-unresolvable-import` (17)** — all in `apps/web/*` and `packages/forms` importing sibling packages (`@widgethub/tokens`/`connectors`/`store`/`forms`) whose `dist/` isn't built in this fresh worktree. A build-artifact artifact, not a real boundary violation; none involve 04-05 files. The plan's required gate `boundaries:core-purity` passes (core declares zero runtime deps).
+- **`pnpm boundaries` `no-unresolvable-import` (17)** — all in `apps/web/*` and `packages/forms` importing sibling packages (`@dayflow/tokens`/`connectors`/`store`/`forms`) whose `dist/` isn't built in this fresh worktree. A build-artifact artifact, not a real boundary violation; none involve 04-05 files. The plan's required gate `boundaries:core-purity` passes (core declares zero runtime deps).
 
 ## Issues Encountered
 
@@ -153,7 +153,7 @@ None — no external service configuration required.
 
 ## Next Phase Readiness
 
-- **Ready for 04-06** (coverage activation + the final single-writer core-index barrel reconciliation): `rules/index.ts` and the appended `tuning/index.ts` are in place; 04-06 publishes the top-level `@widgethub/core` re-export of `evaluateRecipes` and wires the five per-directory 95% branch-coverage thresholds.
+- **Ready for 04-06** (coverage activation + the final single-writer core-index barrel reconciliation): `rules/index.ts` and the appended `tuning/index.ts` are in place; 04-06 publishes the top-level `@dayflow/core` re-export of `evaluateRecipes` and wires the five per-directory 95% branch-coverage thresholds.
 - **Ready for Phase 5** (Tuning UI) and **Phase 6** (instrumentation): the `CalibrationProposal` shape is stable for the Tuning Proposal gate + `tuning_proposal` table; the live verdict feed + `pnpm test:replay` CI gate are Phase 6 (resolved open question 3).
 - **Note for the orchestrator:** this plan did NOT touch `packages/core/src/index.ts` or any 04-04 file (`damping/`, `layout/`) — the wave stays conflict-free. STATE.md/ROADMAP.md are intentionally NOT updated here (orchestrator owns those after the wave).
 

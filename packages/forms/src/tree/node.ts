@@ -5,7 +5,7 @@
  * primitives. The thin React renderer (Plan 03) walks it; this package never touches React or the
  * DOM. The tree is pure DATA:
  *   - every geometric attribute is a plain `number` (no units baked in — the renderer maps to px),
- *   - every color is a TOKEN NAME string (e.g. `--wh-cat-1`, `--wh-ink-primary`, `--wh-status-good`),
+ *   - every color is a TOKEN NAME string (e.g. `--df-cat-1`, `--df-ink-primary`, `--df-status-good`),
  *     NEVER a raw hex — the renderer resolves it to a CSS `var()` of that token so a raw color
  *     cannot enter the SVG via the tree (T-03-01),
  *   - there are no function-valued fields, class instances, or Date objects, so a round-trip through
@@ -14,7 +14,7 @@
 
 import type { FormId } from './form-ids.js';
 
-/** A design-token name (e.g. `--wh-cat-1`). The renderer resolves it via CSS `var()`. Never a raw hex. */
+/** A design-token name (e.g. `--df-cat-1`). The renderer resolves it via CSS `var()`. Never a raw hex. */
 export type TokenColor = string;
 
 /** The role a text node plays, so the renderer can pick the ink token and type scale. */

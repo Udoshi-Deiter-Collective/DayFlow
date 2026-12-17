@@ -11,7 +11,7 @@ requires:
 provides:
   - "packages/tokens/src/validator — eleven named palette rules (8 blocking, 3 reported-and-ratcheted) as pure functions over a Theme; oklabOf/deltaE/simulate/contrast primitives over culori@4.0.2; CONTRAST_EXEMPT_BY_ROLE for the decorative chrome hairlines"
   - "scripts/validate-palette.mjs — the CI entrypoint: four-surface independent verdicts, named/dated/justified exemptions with a STALE re-fail, a committed ratchet for the three reported rules, --update-baseline and --json modes, machine report to palette-report.json"
-  - "scripts/scan-raw-colors.mjs — Scan A (raw color literals outside token source) and Scan B (var(--wh-*) reference integrity against TOKEN_NAMES with nearest-name suggestions)"
+  - "scripts/scan-raw-colors.mjs — Scan A (raw color literals outside token source) and Scan B (var(--df-*) reference integrity against TOKEN_NAMES with nearest-name suggestions)"
   - "packages/tokens/palette-exemptions.json — the ONLY way a blocking rule is skipped; one ratified, dated tritanopia exemption for slots 4-5"
   - "packages/tokens/palette-baseline.json — the committed ratchet floor for categorical-surface-contrast, status-surface-contrast, cvd-all-pairs-separation"
   - "ADR-0011 (Accepted) — the recorded decision resolving the normative rule-4 vs normative slot-table conflict for tritanopia"
@@ -147,7 +147,7 @@ The plan's automated verification for Task 3 is: `pnpm validate:palette` exits 0
 
 **These commands could not be executed in this continuation environment.** Two independent blockers:
 
-1. **No build environment in the worktree.** This worktree (`/home/smudoshi/Github/WidgetHub/.claude/worktrees/agent-adc4d7110f4a4daef`) has no `node_modules` and no `packages/tokens/dist`. `pnpm typecheck` returned `tsc: not found` ("node_modules missing"). The validator imports from `packages/tokens/dist` and needs `culori` from `node_modules`, so it cannot run until `pnpm install` + a token build are done.
+1. **No build environment in the worktree.** This worktree (`/home/smudoshi/Github/UDC/DayFlow/.claude/worktrees/agent-adc4d7110f4a4daef`) has no `node_modules` and no `packages/tokens/dist`. `pnpm typecheck` returned `tsc: not found` ("node_modules missing"). The validator imports from `packages/tokens/dist` and needs `culori` from `node_modules`, so it cannot run until `pnpm install` + a token build are done.
 2. **`pnpm install`, `pnpm validate:palette`, and `node scripts/...` are permission-denied** by this environment's command gate (even with sandbox disabled), so I could not install dependencies or run the gate myself.
 
 **What I verified statically instead (high confidence the gate is green with no banner):**

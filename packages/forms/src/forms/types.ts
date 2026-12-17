@@ -9,7 +9,7 @@
  * let a quantitative form omit it and defeat the release gate.
  */
 
-import type { Unit } from '@widgethub/core';
+import type { Unit } from '@dayflow/core';
 
 /**
  * How "compared to what?" is answered (DESIGN.md form-selection rules: every quantitative

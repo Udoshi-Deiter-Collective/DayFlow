@@ -11,13 +11,13 @@ describe('loadConfig', () => {
     expect(cfg.port).toBe(8787);
     expect(cfg.isLocalOnlyBind).toBe(true);
     expect(cfg.oauth).toEqual({ google: null, github: null, apple: null });
-    expect(cfg.secretValuesForRedaction).toContain(env['WIDGETHUB_MASTER_KEY']);
+    expect(cfg.secretValuesForRedaction).toContain(env['DAYFLOW_MASTER_KEY']);
     expect(cfg.secretValuesForRedaction).toContain('app-secret-pass');
   });
 
   it('refuses to boot and names missing required variables', () => {
     const env = makeValidTestEnv({
-      WIDGETHUB_MASTER_KEY: '',
+      DAYFLOW_MASTER_KEY: '',
       DATABASE_URL: undefined,
     });
     expect(() => loadConfig(env)).toThrow(ConfigError);
@@ -26,21 +26,21 @@ describe('loadConfig', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(ConfigError);
       const msg = (err as ConfigError).message;
-      expect(msg).toContain('WIDGETHUB_MASTER_KEY');
+      expect(msg).toContain('DAYFLOW_MASTER_KEY');
       expect(msg).toContain('DATABASE_URL');
     }
   });
 
   it('rejects short master or HMAC keys (< 32 bytes)', () => {
     const env = makeValidTestEnv({
-      WIDGETHUB_MASTER_KEY: randomBytes(16).toString('base64'),
-      WIDGETHUB_TOKEN_HMAC_KEY: randomBytes(12).toString('base64'),
+      DAYFLOW_MASTER_KEY: randomBytes(16).toString('base64'),
+      DAYFLOW_TOKEN_HMAC_KEY: randomBytes(12).toString('base64'),
     });
     expect(() => loadConfig(env)).toThrow(/at least 32 bytes/);
   });
 
   it('rejects wildcard CORS origin when credentials are used', () => {
-    const env = makeValidTestEnv({ WIDGETHUB_ALLOW_ORIGINS: '*' });
+    const env = makeValidTestEnv({ DAYFLOW_ALLOW_ORIGINS: '*' });
     expect(() => loadConfig(env)).toThrow(/wildcard/);
   });
 
@@ -48,7 +48,7 @@ describe('loadConfig', () => {
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const rsaPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
     const env = makeValidTestEnv({
-      WIDGETHUB_JWT_PRIVATE_KEY: Buffer.from(rsaPem, 'utf8').toString('base64'),
+      DAYFLOW_JWT_PRIVATE_KEY: Buffer.from(rsaPem, 'utf8').toString('base64'),
     });
     expect(() => loadConfig(env)).toThrow(/Ed25519/);
   });
@@ -59,7 +59,7 @@ describe('loadConfig', () => {
   });
 
   it('marks non-loopback bind as not localhost-only', () => {
-    const env = makeValidTestEnv({ WIDGETHUB_RELAY_BIND: '0.0.0.0' });
+    const env = makeValidTestEnv({ DAYFLOW_RELAY_BIND: '0.0.0.0' });
     const cfg = loadConfig(env);
     expect(cfg.isLocalOnlyBind).toBe(false);
   });

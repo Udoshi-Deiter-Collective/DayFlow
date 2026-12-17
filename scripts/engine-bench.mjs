@@ -30,13 +30,13 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ARTIFACT_PATH = join(REPO_ROOT, 'engine-bench-result.json');
 
-// Import from the BUILT @widgethub/core dist (same convention as scripts/validate-palette.mjs). The
+// Import from the BUILT @dayflow/core dist (same convention as scripts/validate-palette.mjs). The
 // plan's verify runs `pnpm build` first; guard with a clear message if the dist is missing so the
 // failure names the fix rather than a raw module-not-found.
 const CORE_DIST = resolve(REPO_ROOT, 'packages/core/dist/index.js');
 if (!existsSync(CORE_DIST)) {
   console.error(
-    `engine-bench: ${CORE_DIST} is missing — run \`pnpm build\` (or \`pnpm --filter @widgethub/core build\`) first.`,
+    `engine-bench: ${CORE_DIST} is missing — run \`pnpm build\` (or \`pnpm --filter @dayflow/core build\`) first.`,
   );
   process.exit(1);
 }

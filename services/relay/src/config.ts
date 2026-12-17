@@ -65,7 +65,7 @@ function decodeBase64Key(raw: string, label: string, minBytes: number): Buffer {
 function parseEd25519PrivateKey(raw: string): KeyObject {
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error('WIDGETHUB_JWT_PRIVATE_KEY is required');
+    throw new Error('DAYFLOW_JWT_PRIVATE_KEY is required');
   }
   const pem = trimmed.includes('BEGIN PRIVATE KEY')
     ? trimmed.replaceAll('\\n', '\n')
@@ -75,12 +75,12 @@ function parseEd25519PrivateKey(raw: string): KeyObject {
     key = createPrivateKey(pem);
   } catch {
     throw new Error(
-      'WIDGETHUB_JWT_PRIVATE_KEY must be a valid PKCS8 PEM (raw or base64-encoded) Ed25519 private key',
+      'DAYFLOW_JWT_PRIVATE_KEY must be a valid PKCS8 PEM (raw or base64-encoded) Ed25519 private key',
     );
   }
   if (key.asymmetricKeyType !== 'ed25519') {
     throw new Error(
-      `WIDGETHUB_JWT_PRIVATE_KEY must be Ed25519 (got ${key.asymmetricKeyType ?? 'unknown'})`,
+      `DAYFLOW_JWT_PRIVATE_KEY must be Ed25519 (got ${key.asymmetricKeyType ?? 'unknown'})`,
     );
   }
   return key;
@@ -92,24 +92,24 @@ export function isLocalOnlyBind(bind: string): boolean {
 }
 
 const rawEnvSchema = z.object({
-  WIDGETHUB_RELAY_BIND: z.string().trim().min(1).default('127.0.0.1'),
-  WIDGETHUB_RELAY_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
-  WIDGETHUB_PUBLIC_URL: z.string().trim().url().default('http://127.0.0.1:8787'),
-  WIDGETHUB_WEB_ORIGIN: z.string().trim().url().default('http://127.0.0.1:5173'),
-  WIDGETHUB_ALLOW_ORIGINS: z
+  DAYFLOW_RELAY_BIND: z.string().trim().min(1).default('127.0.0.1'),
+  DAYFLOW_RELAY_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
+  DAYFLOW_PUBLIC_URL: z.string().trim().url().default('http://127.0.0.1:8787'),
+  DAYFLOW_WEB_ORIGIN: z.string().trim().url().default('http://127.0.0.1:5173'),
+  DAYFLOW_ALLOW_ORIGINS: z
     .string()
     .trim()
-    .min(1, 'WIDGETHUB_ALLOW_ORIGINS is required (comma-separated origins)'),
-  WIDGETHUB_TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+    .min(1, 'DAYFLOW_ALLOW_ORIGINS is required (comma-separated origins)'),
+  DAYFLOW_TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required'),
   DATABASE_MIGRATE_URL: z.string().trim().optional(),
   REDIS_URL: z.string().trim().min(1, 'REDIS_URL is required'),
   SMTP_URL: z.string().trim().min(1, 'SMTP_URL is required'),
   SMTP_FROM: z.string().trim().min(3, 'SMTP_FROM is required'),
-  WIDGETHUB_MASTER_KEY: z.string().trim().min(1, 'WIDGETHUB_MASTER_KEY is required'),
-  WIDGETHUB_TOKEN_HMAC_KEY: z.string().trim().min(1, 'WIDGETHUB_TOKEN_HMAC_KEY is required'),
-  WIDGETHUB_JWT_PRIVATE_KEY: z.string().trim().min(1, 'WIDGETHUB_JWT_PRIVATE_KEY is required'),
+  DAYFLOW_MASTER_KEY: z.string().trim().min(1, 'DAYFLOW_MASTER_KEY is required'),
+  DAYFLOW_TOKEN_HMAC_KEY: z.string().trim().min(1, 'DAYFLOW_TOKEN_HMAC_KEY is required'),
+  DAYFLOW_JWT_PRIVATE_KEY: z.string().trim().min(1, 'DAYFLOW_JWT_PRIVATE_KEY is required'),
   GOOGLE_CLIENT_ID: z.string().trim().optional(),
   GOOGLE_CLIENT_SECRET: z.string().trim().optional(),
   GITHUB_CLIENT_ID: z.string().trim().optional(),
@@ -141,46 +141,46 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
   }
   const v = parsed.data;
 
-  const allowOrigins = v.WIDGETHUB_ALLOW_ORIGINS.split(',')
+  const allowOrigins = v.DAYFLOW_ALLOW_ORIGINS.split(',')
     .map((s) => s.trim())
     .filter(Boolean);
   if (allowOrigins.length === 0) {
-    issues.push('WIDGETHUB_ALLOW_ORIGINS must include at least one valid origin');
+    issues.push('DAYFLOW_ALLOW_ORIGINS must include at least one valid origin');
   }
   for (const origin of allowOrigins) {
     if (origin === '*') {
-      issues.push('WIDGETHUB_ALLOW_ORIGINS must never be wildcard "*" when credentials are used');
+      issues.push('DAYFLOW_ALLOW_ORIGINS must never be wildcard "*" when credentials are used');
       continue;
     }
     try {
       const u = new URL(origin);
       if (u.origin !== origin) {
-        issues.push(`WIDGETHUB_ALLOW_ORIGINS entry "${origin}" must not include a path or slash`);
+        issues.push(`DAYFLOW_ALLOW_ORIGINS entry "${origin}" must not include a path or slash`);
       }
     } catch {
-      issues.push(`WIDGETHUB_ALLOW_ORIGINS entry "${origin}" is not a valid URL origin`);
+      issues.push(`DAYFLOW_ALLOW_ORIGINS entry "${origin}" is not a valid URL origin`);
     }
   }
 
   let masterKey: Buffer | null = null;
   try {
-    masterKey = decodeBase64Key(v.WIDGETHUB_MASTER_KEY, 'WIDGETHUB_MASTER_KEY', 32);
+    masterKey = decodeBase64Key(v.DAYFLOW_MASTER_KEY, 'DAYFLOW_MASTER_KEY', 32);
   } catch (err) {
-    issues.push(err instanceof Error ? err.message : 'WIDGETHUB_MASTER_KEY invalid');
+    issues.push(err instanceof Error ? err.message : 'DAYFLOW_MASTER_KEY invalid');
   }
 
   let tokenHmacKey: Buffer | null = null;
   try {
-    tokenHmacKey = decodeBase64Key(v.WIDGETHUB_TOKEN_HMAC_KEY, 'WIDGETHUB_TOKEN_HMAC_KEY', 32);
+    tokenHmacKey = decodeBase64Key(v.DAYFLOW_TOKEN_HMAC_KEY, 'DAYFLOW_TOKEN_HMAC_KEY', 32);
   } catch (err) {
-    issues.push(err instanceof Error ? err.message : 'WIDGETHUB_TOKEN_HMAC_KEY invalid');
+    issues.push(err instanceof Error ? err.message : 'DAYFLOW_TOKEN_HMAC_KEY invalid');
   }
 
   let jwtPrivateKey: KeyObject | null = null;
   try {
-    jwtPrivateKey = parseEd25519PrivateKey(v.WIDGETHUB_JWT_PRIVATE_KEY);
+    jwtPrivateKey = parseEd25519PrivateKey(v.DAYFLOW_JWT_PRIVATE_KEY);
   } catch (err) {
-    issues.push(err instanceof Error ? err.message : 'WIDGETHUB_JWT_PRIVATE_KEY invalid');
+    issues.push(err instanceof Error ? err.message : 'DAYFLOW_JWT_PRIVATE_KEY invalid');
   }
 
   // OAuth providers: all-or-nothing per provider so partial misconfiguration fails loudly.
@@ -225,9 +225,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
   }
 
   const secretValues: string[] = [
-    v.WIDGETHUB_MASTER_KEY,
-    v.WIDGETHUB_TOKEN_HMAC_KEY,
-    v.WIDGETHUB_JWT_PRIVATE_KEY,
+    v.DAYFLOW_MASTER_KEY,
+    v.DAYFLOW_TOKEN_HMAC_KEY,
+    v.DAYFLOW_JWT_PRIVATE_KEY,
   ];
   for (const maybeSecret of [
     extractUrlPassword(v.DATABASE_URL),
@@ -244,13 +244,13 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
   }
 
   return {
-    bind: v.WIDGETHUB_RELAY_BIND,
-    port: v.WIDGETHUB_RELAY_PORT,
-    isLocalOnlyBind: isLocalOnlyBind(v.WIDGETHUB_RELAY_BIND),
-    publicUrl: v.WIDGETHUB_PUBLIC_URL,
-    webOrigin: new URL(v.WIDGETHUB_WEB_ORIGIN).origin,
+    bind: v.DAYFLOW_RELAY_BIND,
+    port: v.DAYFLOW_RELAY_PORT,
+    isLocalOnlyBind: isLocalOnlyBind(v.DAYFLOW_RELAY_BIND),
+    publicUrl: v.DAYFLOW_PUBLIC_URL,
+    webOrigin: new URL(v.DAYFLOW_WEB_ORIGIN).origin,
     allowOrigins,
-    trustProxy: v.WIDGETHUB_TRUST_PROXY,
+    trustProxy: v.DAYFLOW_TRUST_PROXY,
     logLevel: v.LOG_LEVEL,
     databaseUrl: v.DATABASE_URL,
     databaseMigrateUrl: v.DATABASE_MIGRATE_URL || null,

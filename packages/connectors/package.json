@@ -1,5 +1,5 @@
 {
-  "name": "@widgethub/connectors",
+  "name": "@dayflow/connectors",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,7 +18,7 @@
     "test": "vitest run --project connectors"
   },
   "dependencies": {
-    "@widgethub/core": "workspace:*",
+    "@dayflow/core": "workspace:*",
     "fast-xml-parser": "5.12.1",
     "ical.js": "2.2.1"
   },

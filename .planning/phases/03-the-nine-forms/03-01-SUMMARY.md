@@ -7,11 +7,11 @@ tags: [typescript, form-tree, svg-primitives, degradation-ladder, gritql, biome,
 # Dependency graph
 requires:
   - phase: 01-foundation
-    provides: pnpm/turbo monorepo, tsconfig.base (strict + exactOptionalPropertyTypes), biome config, no-ambient-clock GritQL plugin pattern, --wh-* token manifest
+    provides: pnpm/turbo monorepo, tsconfig.base (strict + exactOptionalPropertyTypes), biome config, no-ambient-clock GritQL plugin pattern, --df-* token manifest
   - phase: 02-signals-store
-    provides: "@widgethub/core Clock/SignalValue/Unit types, apps/web inspector format.ts (formatAge basis)"
+    provides: "@dayflow/core Clock/SignalValue/Unit types, apps/web inspector format.ts (formatAge basis)"
 provides:
-  - "@widgethub/forms scaffolded workspace package (zero third-party runtime deps)"
+  - "@dayflow/forms scaffolded workspace package (zero third-party runtime deps)"
   - "Closed FormId union — nine forms + hero; pie/donut/dual-axis structurally absent (FORM-03)"
   - "Serializable token-colored FormNode/FormTree schema (SVG primitives, no React/DOM)"
   - "ComparatorSpec + QuantitativeInput with REQUIRED comparator; per-form input types (FORM-02)"
@@ -28,7 +28,7 @@ tech-stack:
   patterns:
     - "Structural comparator requirement: QuantitativeInput base with REQUIRED comparator; non-quantitative forms simply do not extend it (never a shared optional)"
     - "Dual-gate enforcement: tsc catches omission, GritQL catches comparator:undefined + casts"
-    - "Token-name-only colors on the form tree (no raw hex); renderer resolves to var(--wh-*)"
+    - "Token-name-only colors on the form tree (no raw hex); renderer resolves to var(--df-*)"
     - "Injected nowMs for all time-dependent computation (no ambient clock); strict >2x-cadence staleness boundary"
     - "GritQL meta-test: stage a probe inside the plugin's include scope, shell out to biome check, assert the diagnostic fires, clean up"
 
@@ -71,7 +71,7 @@ completed: 2026-12-16
 
 # Phase 3 Plan 01: Nine-Forms Foundation Summary
 
-**Scaffolded `@widgethub/forms` (zero runtime deps) with the closed nine-form + hero `FormId` union, a serializable token-colored `FormNode`/`FormTree` SVG-primitive schema, the structurally-required comparator input contracts, the pure deterministic degradation ladder, the injected-clock display-state function, and the auto-compact formatter — plus the comparator GritQL backstop scoped to `packages/forms/**`.**
+**Scaffolded `@dayflow/forms` (zero runtime deps) with the closed nine-form + hero `FormId` union, a serializable token-colored `FormNode`/`FormTree` SVG-primitive schema, the structurally-required comparator input contracts, the pure deterministic degradation ladder, the injected-clock display-state function, and the auto-compact formatter — plus the comparator GritQL backstop scoped to `packages/forms/**`.**
 
 ## Performance
 
@@ -100,7 +100,7 @@ _Note: Tasks 2 and 3 were TDD; implementation + tests landed in one commit each 
 
 ## Exported Type Surface (Plans 02/03 build against this — no exploration needed)
 
-From `@widgethub/forms` (`packages/forms/src/index.ts`):
+From `@dayflow/forms` (`packages/forms/src/index.ts`):
 
 ```typescript
 // tree/form-ids
@@ -110,8 +110,8 @@ export const FORM_IDS: readonly [
 ];
 export type FormId = (typeof FORM_IDS)[number];
 
-// tree/node — serializable SVG-primitive form tree (colors are --wh-* token NAMES, never hex)
-export type TokenColor = string;                 // a `--wh-*` token name
+// tree/node — serializable SVG-primitive form tree (colors are --df-* token NAMES, never hex)
+export type TokenColor = string;                 // a `--df-*` token name
 export type TextVariant = 'value' | 'label' | 'axis' | 'legend' | 'chip';
 export interface GroupNode  { kind: 'group';  children: readonly FormNode[]; transform?: string }
 export interface RectNode   { kind: 'rect';   x,y,width,height: number; fill: TokenColor; radius?: number; opacity?: number }
@@ -223,7 +223,7 @@ None. Every exported type and function is fully implemented with unit coverage; 
 - `pnpm exec vitest run --project forms`: 35 passed (form-ids, comparator-gate incl. GritQL meta-test, ladder incl. fast-check properties, display-state, compact).
 - FORM-03: `grep` confirms pie/donut/dual-axis absent from `FORM_IDS`; `@ts-expect-error` proves they cannot be named.
 - FORM-02: required `comparator` field (grep) + compiling `@ts-expect-error` (omission) + GritQL meta-test (undefined/casts).
-- Zero non-workspace runtime deps in `packages/forms/package.json` (`@widgethub/core`, `@widgethub/tokens` only).
+- Zero non-workspace runtime deps in `packages/forms/package.json` (`@dayflow/core`, `@dayflow/tokens` only).
 - `packages/forms/**`, `biome.json`, and the GritQL fixture lint clean (exit 0; only the known `vitest.config.ts` unused-suppression warning that mirrors the committed `packages/tokens` baseline).
 
 ## Self-Check: PASSED

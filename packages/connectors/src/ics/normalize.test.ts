@@ -41,7 +41,7 @@ describe('ics — VEVENT → interval signals', () => {
   });
 
   it('observedAt is the event start time', () => {
-    const solo = ok().find((s) => s.provenance.upstreamId === 'solo-20261216@widgethub.test');
+    const solo = ok().find((s) => s.provenance.upstreamId === 'solo-20261216@dayflow.test');
     expect(solo?.observedAt).toBe(new Date(Date.UTC(2026, 11, 16, 15, 0, 0)).toISOString());
   });
 
@@ -49,7 +49,7 @@ describe('ics — VEVENT → interval signals', () => {
     const recurring = ok().filter((s) => (s.provenance.upstreamId ?? '').startsWith('standup@'));
     expect(recurring.length).toBeGreaterThan(0);
     for (const s of recurring) {
-      expect(s.provenance.upstreamId).toMatch(/^standup@widgethub\.test#/);
+      expect(s.provenance.upstreamId).toMatch(/^standup@dayflow\.test#/);
     }
   });
 
@@ -82,24 +82,18 @@ describe('ics — bounded RRULE expansion (T-02-13 DoS mitigation)', () => {
     expect(weekly.length).toBeLessThanOrEqual(15);
   });
 
-  it(
-    'a decades-old DTSTART + FREQ=MINUTELY (iteration bomb) does bounded work (CR-01)',
-    () => {
-      // DTSTART:19700101T000000Z + RRULE:FREQ=MINUTELY — tens of millions of pre-window
-      // occurrences. Without the MAX_ITERATIONS step cap the iterator must visit every one before
-      // the window-end break or the occurrence cap can fire, hanging the main thread for minutes;
-      // this test would then fail by timeout. With the cap it completes in milliseconds.
-      const payload: unknown = JSON.parse(
-        readFileSync(`${FIXTURES}/iteration-bomb.json`, 'utf8'),
-      );
-      const signals = normalizeIcs(payload, makeCtx());
-      expect(Array.isArray(signals)).toBe(true);
-      // Every emission stays inside the hard occurrence cap; the step cap means the hostile
-      // pre-window span is abandoned long before the emission window is ever reached.
-      expect(signals.length).toBeLessThanOrEqual(500);
-    },
-    2000,
-  );
+  it('a decades-old DTSTART + FREQ=MINUTELY (iteration bomb) does bounded work (CR-01)', () => {
+    // DTSTART:19700101T000000Z + RRULE:FREQ=MINUTELY — tens of millions of pre-window
+    // occurrences. Without the MAX_ITERATIONS step cap the iterator must visit every one before
+    // the window-end break or the occurrence cap can fire, hanging the main thread for minutes;
+    // this test would then fail by timeout. With the cap it completes in milliseconds.
+    const payload: unknown = JSON.parse(readFileSync(`${FIXTURES}/iteration-bomb.json`, 'utf8'));
+    const signals = normalizeIcs(payload, makeCtx());
+    expect(Array.isArray(signals)).toBe(true);
+    // Every emission stays inside the hard occurrence cap; the step cap means the hostile
+    // pre-window span is abandoned long before the emission window is ever reached.
+    expect(signals.length).toBeLessThanOrEqual(500);
+  }, 2000);
 });
 
 describe('ics — non-recurring past event + certification', () => {

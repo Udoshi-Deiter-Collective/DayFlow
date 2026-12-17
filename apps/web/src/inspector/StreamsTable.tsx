@@ -5,7 +5,7 @@
  * inspector shows the raw numbers/strings the form grammar will later encode.
  *
  * Empty state: a fresh store before the first poll shows a guiding line, never a blank table.
- * All colour comes from `--wh-*` tokens via inspector.css (className only, no inline colours).
+ * All colour comes from `--df-*` tokens via inspector.css (className only, no inline colours).
  */
 
 import type { JSX } from 'react';

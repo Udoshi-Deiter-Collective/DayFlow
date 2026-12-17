@@ -12,8 +12,8 @@
  * part of the regression matrix.
  */
 
-import type { FormId, SizeTier } from '@widgethub/forms';
-import { FORM_IDS, ladder } from '@widgethub/forms';
+import type { FormId, SizeTier } from '@dayflow/forms';
+import { FORM_IDS, ladder } from '@dayflow/forms';
 import type { JSX } from 'react';
 import { FormCard } from './FormCard.js';
 import type { DataStateName, FormFixtures } from './fixtures.js';
@@ -77,12 +77,12 @@ function FormSection({ formId }: { readonly formId: FormId }): JSX.Element | nul
 export function Gallery(): JSX.Element {
   return (
     <main className="gallery" data-testid="gallery">
-      <h1>WidgetHub — forms gallery</h1>
+      <h1>DayFlow — forms gallery</h1>
       <p className="gallery__lede">
         The permanent specimen sheet for the nine-form grammar: every form across its size tiers and
         every data state (normal, forecast, stale, error, provisional). What CI screenshots is what
-        a human inspects. Every colour is a <code>--wh-*</code> token; the forms render from the
-        platform-agnostic <code>@widgethub/forms</code> tree through the thin React→SVG renderer.
+        a human inspects. Every colour is a <code>--df-*</code> token; the forms render from the
+        platform-agnostic <code>@dayflow/forms</code> tree through the thin React→SVG renderer.
       </p>
 
       <div className="gallery-header">

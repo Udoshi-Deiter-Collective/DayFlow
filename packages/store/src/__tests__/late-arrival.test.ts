@@ -1,4 +1,4 @@
-import { fixedClock } from '@widgethub/core';
+import { fixedClock } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { insertSignals } from '../repo/insert.js';
 import { signalsSinceIngested } from '../repo/query.js';

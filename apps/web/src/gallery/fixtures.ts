@@ -29,7 +29,7 @@ import type {
   SparklineInput,
   StatTileInput,
   StatusListInput,
-} from '@widgethub/forms';
+} from '@dayflow/forms';
 
 /**
  * The single fixed "now" every time-dependent fixture is computed against (determinism). A literal

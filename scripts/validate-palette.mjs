@@ -1,11 +1,11 @@
-// The palette build gate (FOUND-02 / WH-023). A hard gate, not a warning:
+// The palette build gate (FOUND-02 / DF-023). A hard gate, not a warning:
 //
 //   - runs validateTheme for each of the six THEME_IDS INDEPENDENTLY, one verdict line per surface
 //   - applies palette-exemptions.json: a blocking finding is suppressed only by a named, dated,
 //     justified waiver that re-fails the moment the measurement regresses past measuredAtGrant
 //   - applies palette-baseline.json: the three non-blocking rules are ratcheted - they may improve
 //     but a regression beyond 0.01 fails the build
-//   - runs scripts/scan-raw-colors.mjs: raw color literals and dangling var(--wh-*) references fail
+//   - runs scripts/scan-raw-colors.mjs: raw color literals and dangling var(--df-*) references fail
 //   - writes packages/tokens/palette-report.json (git-ignored CI artifact)
 //   - exits 1 on ANY unexempted blocking finding, stale exemption, ratchet regression, or scan hit
 //
@@ -300,7 +300,7 @@ if (rawHits.length > 0) {
   }
 }
 if (refHits.length > 0) {
-  console.error('\ntoken-reference-scan: a var(--wh-*) reference resolves to no defined token.');
+  console.error('\ntoken-reference-scan: a var(--df-*) reference resolves to no defined token.');
   for (const h of refHits) {
     console.error(
       `  ${h.path}:${h.line}:${h.col}  ${h.name}  (did you mean: ${h.suggestions.join(', ')})`,

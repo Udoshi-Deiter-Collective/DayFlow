@@ -1,8 +1,8 @@
 /**
- * @widgethub/store — SQLite schema, migrations, queries, and retention/GC.
+ * @dayflow/store — SQLite schema, migrations, queries, and retention/GC.
  *
  * `signal` is the only source of truth; `metric_sample` and `baseline` are rebuildable caches
- * (a rebuild is byte-identical, SIG-01). The store depends on @widgethub/core for the Signal
+ * (a rebuild is byte-identical, SIG-01). The store depends on @dayflow/core for the Signal
  * envelope and derivation math; it never imports an app, and all transport (fetch/OPFS worker)
  * lives in the host, not here.
  *
@@ -14,7 +14,7 @@
  */
 
 // Core envelope types re-exported for the store's boundary dependency on core.
-export type { Signal, SignalValue } from '@widgethub/core';
+export type { Signal, SignalValue } from '@dayflow/core';
 export type { Db, Row, SqlParam, Stmt } from './db.js';
 export type { Migration } from './migrations/list.js';
 export { MIGRATIONS } from './migrations/list.js';

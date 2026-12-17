@@ -1,6 +1,6 @@
 # 1. Visual Theme & Atmosphere
 
-This is the canonical WidgetHub design guide. Emberline defines the interface, Lumen defines data visualization, and Orbit defines spatial navigation. The product serves a broad audience through progressive disclosure. The demo helps people aged 17–27 decide what deserves their time across news, creators, culture, technology, weather and money. The first impression should feel central, focused and important. Think of a newsroom assignment desk arranged around a working planetarium globe. A visitor can scan the whole room and bring one subject close without losing their bearings.
+This is the canonical DayFlow design guide. Emberline defines the interface, Lumen defines data visualization, and Orbit defines spatial navigation. The product serves a broad audience through progressive disclosure. The demo helps people aged 17–27 decide what deserves their time across news, creators, culture, technology, weather and money. The first impression should feel central, focused and important. Think of a newsroom assignment desk arranged around a working planetarium globe. A visitor can scan the whole room and bring one subject close without losing their bearings.
 
 Open the demo on a populated, rotatable 3D sphere with a current topic in front. Keep the surrounding interests, their leading changes and the selected topic’s evidence visible together. A single oversized story with decorative rings, a wall of interchangeable cards and an infinite social feed all fail this brief.
 
@@ -376,7 +376,7 @@ Keep the comparator, age and route to full detail at every size. Use the next le
 
 # 9. Agent Prompt Guide
 
-Use this file as the single design guide. Product requirements and interactions live in [PRD §§8–9](docs/WidgetHub-PRD.md). [ADR-0013](docs/adr/README.md#adr-0013) records the scope decision. Edit values only in `packages/tokens/src`. Run `pnpm typecheck`, `pnpm tokens:emit`, `pnpm tokens:check` and `pnpm validate:palette`. Never hand-edit generated reference blocks, styles or manifests. Supply a paired mode and tests for each new role. Keep existing theme IDs and avoid inventing colors.
+Use this file as the single design guide. Product requirements and interactions live in [PRD §§8–9](docs/DayFlow-PRD.md). [ADR-0013](docs/adr/README.md#adr-0013) records the scope decision. Edit values only in `packages/tokens/src`. Run `pnpm typecheck`, `pnpm tokens:emit`, `pnpm tokens:check` and `pnpm validate:palette`. Never hand-edit generated reference blocks, styles or manifests. Supply a paired mode and tests for each new role. Keep existing theme IDs and avoid inventing colors.
 
 Keep Orbit in standalone HTML, CSS and JavaScript. Generate its scoped CSS and canvas roles at build time. Keep runtime package imports out of alpha. Escape publisher strings with `esc()`, validate external links and images with `httpsUrl()`, and honor privacy controls. Package both exports with licensed fonts and their notices. Verify offline startup before loading live feeds.
 

@@ -9,7 +9,7 @@
  * dedup for those feeds is the connector's content-hash job, done upstream in core).
  */
 
-import type { Signal } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
 import type { Db } from '../db.js';
 import { rowToParams, SIGNAL_COLUMNS, signalToRow } from '../serialize.js';
 import { expiresAtFor } from './retention.js';

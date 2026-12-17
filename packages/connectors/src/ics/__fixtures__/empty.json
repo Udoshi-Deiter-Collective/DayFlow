@@ -1,4 +1,4 @@
 {
   "contentType": "text/calendar",
-  "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//WidgetHub Test//EN\r\nEND:VCALENDAR"
+  "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//DayFlow Test//EN\r\nEND:VCALENDAR"
 }

@@ -9,7 +9,7 @@
  * renders the 0..1 confidence as a percentage so an estimate/forecast (< 1) reads as such (PRD §6.3).
  */
 
-import type { SignalValue } from '@widgethub/core';
+import type { SignalValue } from '@dayflow/core';
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;

@@ -78,7 +78,7 @@ _Dependency context: this plan rests on `b4f3aba` (03-12 producers) and `8cb615c
 
 **Pristine precondition (03-12's gate re-confirmed, HEAD 8cb615c in a detached worktree built from HEAD):**
 - `pnpm typecheck` exit 0
-- `pnpm --filter @widgethub/web build` exit 0 (345 modules)
+- `pnpm --filter @dayflow/web build` exit 0 (345 modules)
 - `pnpm test -- --run` 726/726 passed, 0 failed
 - `pnpm validate:palette` exit 0 (6 themes)
 - All producer greps present (`roundedEnd`, `displayFooterHeight`, `:not([font-size])`, `data-form-svg`, `anchor: 'middle'` ≥2, `'Action'`, `gallery-render-size.a11y.spec.ts`).

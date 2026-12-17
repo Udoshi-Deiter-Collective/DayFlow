@@ -32,7 +32,7 @@ Implementation-level companion to PRD §13. Decisions are recorded in [`adr/`](a
 ## Monorepo
 
 ```
-widgethub/
+dayflow/
 ├── packages/
 │   ├── core/          # Pure TS. No DOM, no network, no I/O. Zero runtime deps.
 │   │   ├── signals/   #   envelope, validation, normalization
@@ -54,7 +54,7 @@ widgethub/
 │   ├── web/           # React 19 + Vite PWA
 │   ├── desktop/       # Tauri 2 shell + Rust plugins (tray, hotkey, keychain)
 │   └── mobile/        # React Native + Expo
-│       ├── ios/WidgetHubWidgets/    # Swift + WidgetKit
+│       ├── ios/DayFlowWidgets/    # Swift + WidgetKit
 │       └── android/glance/          # Kotlin + Glance
 ├── services/
 │   ├── relay/         # Fastify: OAuth custody, webhooks, rate shaping
@@ -87,7 +87,7 @@ The tree above is the target shape. What exists on disk today, after Phase 1:
 | Desktop | **Tauri 2** | *Electron* — 120+ MB binary and 300+ MB RSS. For an app whose promise is *always open and ambient*, that footprint is a product defect, not an implementation detail |
 | Mobile | React Native + Expo | *Flutter* (forks the renderer and the SDK), *fully native* (2.5× cost; revisit at M5 per Q-4) |
 | OS widgets | Swift/WidgetKit + Kotlin/Glance | **Non-negotiable** — RN cannot render in a widget extension process |
-| Charts | Custom `@widgethub/forms` | *Recharts / Vega / ECharts* — ~10× the bundle for capability we have explicitly banned, and they make a native widget renderer impossible |
+| Charts | Custom `@dayflow/forms` | *Recharts / Vega / ECharts* — ~10× the bundle for capability we have explicitly banned, and they make a native widget renderer impossible |
 | Relay | TypeScript + Fastify | *Laravel/PHP* (the house default) — the relay shares the Signal envelope, normalizers, and Zod schemas with the clients; duplicating those in PHP is the actual risk. Deviation recorded in ADR-0005 |
 | Sync | Yjs CRDT over E2EE WS | *Last-write-wins* (loses a pin made on a phone), *OT* (server must read plaintext — incompatible with E2EE) |
 

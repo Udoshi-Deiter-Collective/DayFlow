@@ -1,4 +1,4 @@
-# @widgethub/ui
+# @dayflow/ui
 
 React component library for web and desktop — the board surface, Why overlay, controls, and
 progressive-disclosure chrome built on `forms` and `tokens`.

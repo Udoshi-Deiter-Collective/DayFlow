@@ -44,7 +44,7 @@ export function generateTotpSecret(): string {
   return encodeBase32(randomBytes(20));
 }
 
-export function buildOtpAuthUri(email: string, secretBase32: string, issuer = 'WidgetHub'): string {
+export function buildOtpAuthUri(email: string, secretBase32: string, issuer = 'DayFlow'): string {
   const label = encodeURIComponent(`${issuer}:${email}`);
   const params = new URLSearchParams({
     secret: secretBase32,

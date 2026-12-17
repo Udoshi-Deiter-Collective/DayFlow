@@ -36,7 +36,7 @@ All five roadmap success criteria are now verified. The three gaps from the prev
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| SC-1 | All nine forms render per their mark specs at every size tier in all six themes; visual-regression matrix (tiers × themes × CVD × reduced-motion) is green | VERIFIED | Hero cascade fixed: gallery.css `.wh-form-text--value:not([font-size])` (line 242) gates default 18px; renderer emits `fontSize={node.fontSize}` (FormRenderer.tsx:138); `gallery-render-size.a11y.spec.ts` locks it via getComputedStyle (confirmed in-container 48/64px green). Arc-meter center text: `anchor:'middle'` on value+label+caption (arc-meter.ts:83/92/103). 343 baselines re-blessed in pinned container on coherent HEAD (bd5b861), 361/361 test:forms green in-container. |
+| SC-1 | All nine forms render per their mark specs at every size tier in all six themes; visual-regression matrix (tiers × themes × CVD × reduced-motion) is green | VERIFIED | Hero cascade fixed: gallery.css `.df-form-text--value:not([font-size])` (line 242) gates default 18px; renderer emits `fontSize={node.fontSize}` (FormRenderer.tsx:138); `gallery-render-size.a11y.spec.ts` locks it via getComputedStyle (confirmed in-container 48/64px green). Arc-meter center text: `anchor:'middle'` on value+label+caption (arc-meter.ts:83/92/103). 343 baselines re-blessed in pinned container on coherent HEAD (bd5b861), 361/361 test:forms green in-container. |
 | SC-2 | Pie/donut/dual-axis absent from union; comparator-less quantitative widget fails linter | VERIFIED | FORM_IDS tuple has 10 members; pie/donut/dual-axis absent (structural enforcement, not conditional). `readonly comparator: ComparatorSpec` with no `?` on QuantitativeInput (types.ts:41). GritQL backstop fires on `comparator: undefined` literal (comparator-gate.test.ts green, 90/90 forms tests pass). |
 | SC-3 | Shrinking a form below its legibility floor steps it down its declared degradation ladder, terminating at the 2×1 stat tile | VERIFIED | `LADDERS` defined for all 10 forms in degrade/ladder.ts; pure deterministic `ladder()` function. Terminal step for all forms except status-list is stat-tile (2×1); status-list terminal is count-and-severity-dot (confirmed correct per DESIGN.md §"The degradation ladder"). No regressions. |
 | SC-4 | Data older than 2× cadence renders with age chip and reduced opacity; forecast marks visually distinct from measurements | VERIFIED | `computeDisplayState`: `ageMs > 2 * cadenceMs` (strict boundary); no ambient Date.now(). `applyDisplayState`: `STALE_OPACITY = 0.6` as a named constant; root group carries it on stale/error. Forecast: `dashed: true` on data line; `{opacity: 0.85}` on arc-meter fill. All stale+forecast unit tests pass (90/90 forms). |
@@ -54,7 +54,7 @@ None. All items were within Phase 3 scope.
 |----------|----------|--------|---------|
 | `packages/forms/src/tree/node.ts` | TextNode.anchor, TextNode.fontSize, RectNode.roundedEnd? fields | VERIFIED | anchor (line 94), fontSize (line 101), roundedEnd? (line 42) all present at HEAD |
 | `apps/web/src/gallery/FormRenderer.tsx` | Emits textAnchor + fontSize from node fields | VERIFIED | `textAnchor={node.anchor}` (line 137), `fontSize={node.fontSize}` (line 138) — both emitted |
-| `apps/web/src/gallery/gallery.css` | :not([font-size]) scoped hero size rule | VERIFIED | `.wh-form-text--value:not([font-size])` at line 242 gates the default 18px rule so presentation attribute wins |
+| `apps/web/src/gallery/gallery.css` | :not([font-size]) scoped hero size rule | VERIFIED | `.df-form-text--value:not([font-size])` at line 242 gates the default 18px rule so presentation attribute wins |
 | `packages/forms/src/forms/arc-meter.ts` | anchor:'middle' on center-positioned text; seqFillForArc for track/fill | VERIFIED | anchor:'middle' on value (line 83), label (line 92), caption (line 103); seqFillForArc at line 51 |
 | `packages/forms/src/forms/hero.ts` | fontSize:figureSize on figure TextNode | VERIFIED | fontSize:figureSize (48/64) at line 52; renderer now emits it |
 | `packages/forms/src/twin/table-twin.ts` | Lossless status-list twin with Action column | VERIFIED | rows include r.action ?? '' (line 220); columns include 'Action' (line 224); comment at line 214 explains D-08 rationale |
@@ -78,7 +78,7 @@ None. All items were within Phase 3 scope.
 | `FormCard.tsx` resolveTwin | builders.ts TWIN_PROJECTORS | dispatch through registry | WIRED | Lines 19/39 confirmed |
 | `computeDisplayState` | staleness/forecast fields | ageMs > 2*cadenceMs, confidence < 1 | WIRED | Lines 44/48 confirmed |
 | `applyDisplayState` | root group opacity | STALE_OPACITY = 0.6 on stale/error | WIRED | Confirmed by forms.test.ts stale assertions |
-| `ThemeSwitcher` | THEME_IDS | iterates all 6 theme IDs | WIRED | Imports THEME_IDS from @widgethub/tokens; all 6 confirmed in tokens/src/themes/index.ts |
+| `ThemeSwitcher` | THEME_IDS | iterates all 6 theme IDs | WIRED | Imports THEME_IDS from @dayflow/tokens; all 6 confirmed in tokens/src/themes/index.ts |
 | `gallery-render-size.a11y.spec.ts` | hero figure painted size | getComputedStyle().fontSize | WIRED | Playwright a11y project collects it (name matches /a11y\.spec\.ts/); 33/33 in-container |
 
 ### Data-Flow Trace (Level 4)
@@ -95,8 +95,8 @@ None. All items were within Phase 3 scope.
 
 | Behavior | Command / Check | Result | Status |
 |----------|----------------|--------|--------|
-| pnpm test:forms — forms package (90 tests) | `pnpm --filter @widgethub/forms exec vitest run` | 10 files, 90 tests passed | PASS |
-| pnpm test:forms — web package (84 tests) | `pnpm --filter @widgethub/web exec vitest run` | 11 files, 84 tests passed | PASS |
+| pnpm test:forms — forms package (90 tests) | `pnpm --filter @dayflow/forms exec vitest run` | 10 files, 90 tests passed | PASS |
+| pnpm test:forms — web package (84 tests) | `pnpm --filter @dayflow/web exec vitest run` | 11 files, 84 tests passed | PASS |
 | hero fontSize emission in renderer | `git show HEAD:apps/web/src/gallery/FormRenderer.tsx \| grep "fontSize"` | line 138: `fontSize={node.fontSize}` | PASS |
 | arc-meter anchor:'middle' on center text | `git show HEAD:packages/forms/src/forms/arc-meter.ts \| grep "anchor"` | lines 83/92/103: anchor:'middle' on value, label, caption | PASS |
 | status-list action in table-twin | `git show HEAD:packages/forms/src/twin/table-twin.ts \| grep "action"` | line 220: r.action ?? ''; line 224: 'Action' | PASS |
@@ -161,7 +161,7 @@ The following is a compressed record of the gap-closure history preserved for au
 
 **Round 1 gaps (Plans 03-06/03-07/03-08):** CR-01 TextNode.anchor + right-edge anchoring; WR-01 compact() fraction corruption; WR-04 arc-meter track/fill collision; WR-02 confidence fabrication in tableTwin; WR-03/D-08 lossy twin-fallback.ts active — all closed by Plans 06/07/08. Baselines regenerated (60 of 229 changed) in pinned container (commit f01355e).
 
-**Round 2 (Plan 03-09 halt):** Hero fontSize fix 0f60210 proved INERT in-container (React emits fontSize as SVG presentation attribute, which loses CSS cascade to gallery.css `.wh-form-text--value { font-size: 18px }`). Arc-meter anchor fix 5c6d0e9 confirmed good (30/30 hero PNGs unchanged, 30/30 arc-meter PNGs changed). Round-3 scope: inline fix for cascade + rendered-size regression test.
+**Round 2 (Plan 03-09 halt):** Hero fontSize fix 0f60210 proved INERT in-container (React emits fontSize as SVG presentation attribute, which loses CSS cascade to gallery.css `.df-form-text--value { font-size: 18px }`). Arc-meter anchor fix 5c6d0e9 confirmed good (30/30 hero PNGs unchanged, 30/30 arc-meter PNGs changed). Round-3 scope: inline fix for cascade + rendered-size regression test.
 
 **Round 3 (Plan 03-10 fix + Plan 03-11 halt):** 03-10 committed the CSS cascade scoping fix (`:not([font-size])`), the renderer fontSize emission, and `gallery-render-size.a11y.spec.ts`. 03-11 halted on three STOP conditions: HEAD did not typecheck in isolation (roundedEnd consumer committed without producer); all 343 baselines changed (not expected ~60); committed baselines were Emberline-era ~255×286 vs HEAD's content-sized. Root cause: 03-10 committed whole files from co-mingled tree, sweeping Phase-5 render changes. [SU] Option-A ruling: land producers, re-bless all 343.
 

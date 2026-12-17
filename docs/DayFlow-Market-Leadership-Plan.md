@@ -1,8 +1,8 @@
-# WidgetHub market leadership plan
+# DayFlow market leadership plan
 
 **15 December 2026 · Strategy proposal for product, design, engineering and research · M0 through M5**
 
-[Evidence and Sentient OS source review](../.planning/research/SENTIENT-OS.md) · [Synthetic acceptance cases](../.planning/research/ORIENTATION-CASES.json) · [Product requirements](WidgetHub-PRD.md) · [Web alpha scope](../.planning/REQUIREMENTS.md) · [Delivery roadmap](../.planning/ROADMAP.md)
+[Evidence and Sentient OS source review](../.planning/research/SENTIENT-OS.md) · [Synthetic acceptance cases](../.planning/research/ORIENTATION-CASES.json) · [Product requirements](DayFlow-PRD.md) · [Web alpha scope](../.planning/REQUIREMENTS.md) · [Delivery roadmap](../.planning/ROADMAP.md)
 
 ## The decision
 
@@ -22,7 +22,7 @@ In this example, a saved Reel identifies an interest. The Fed can confirm public
 3. **Before scaling distribution**, measure avoided checking, consequential misses and false assurance against the best available alternatives. A short session is useful only if the person found the right answer. Disclose the failures.
 4. **After proving the default**, carry the same reasoning to desktop and mobile, then let authors contribute new comparisons under the same tests. Sell the convenience of operating the service. Keep the local product, accessibility, control of data and the self-hosted build credible on their own.
 
-**Do not expand v1 into a general agent, a recorder, a searchable dossier of other people or a new client for each app.** Let a specialist perform the work. WidgetHub should be where a person first notices a decision, understands it and can later see whether anything actually changed.
+**Do not expand v1 into a general agent, a recorder, a searchable dossier of other people or a new client for each app.** Let a specialist perform the work. DayFlow should be where a person first notices a decision, understands it and can later see whether anything actually changed.
 
 ### Reading paths
 
@@ -37,7 +37,7 @@ In this example, a saved Reel identifies an interest. The Fed can confirm public
 
 ### What already matters here
 
-The [project brief](../.planning/PROJECT.md), [PRD §§1–5](WidgetHub-PRD.md#1-executive-summary), [visual specification](WidgetHub-Visual-Spec.html), [engine](ENGINE.md) and [accepted architecture decisions](adr/README.md) describe a personal instrument. Time, Money, Health, Work, Home, World, Growth and People are different views of one day. The organizing principle is **state relative to a person’s ordinary day or chosen goal**. A familiar card with a changed implication should beat a fresh headline. Something quiet stays findable. Every number needs a comparison.
+The [project brief](../.planning/PROJECT.md), [PRD §§1–5](DayFlow-PRD.md#1-executive-summary), [visual specification](DayFlow-Visual-Spec.html), [engine](ENGINE.md) and [accepted architecture decisions](adr/README.md) describe a personal instrument. Time, Money, Health, Work, Home, World, Growth and People are different views of one day. The organizing principle is **state relative to a person’s ordinary day or chosen goal**. A familiar card with a changed implication should beat a fresh headline. Something quiet stays findable. Every number needs a comparison.
 
 The actual starting point is early foundation work. The web app I exercised presents the Lumen token reference. The engine, live personal board and user outcomes remain to be demonstrated. [The implementation check](../.planning/research/SENTIENT-OS.md#implementation-snapshot) separates working code, intermediate failures and intended behavior. **GSD v1 is M0 + M1, the web alpha. Product v1.0 GA is M3.** This plan proposes additions and resolves ambiguities for review. It changes no accepted ADR, release gate, milestone status or staffing commitment.
 
@@ -45,7 +45,7 @@ The actual starting point is early foundation work. The web app I exercised pres
 
 Recruit media-first adults, finance-curious adults and experienced economic-event followers within the 18–24 pilot. Include people without investments, multiple levels of technical fluency and assistive-technology users. Test demand for event contracts separately. The five archetypes below still guide broad product validation.
 
-| PRD archetype | Reason to keep WidgetHub after a month | How it could lose |
+| PRD archetype | Reason to keep DayFlow after a month | How it could lose |
 |---|---|---|
 | **Orienteer**, primary | One look before a commitment or after a break replaces opening several apps. No grid setup. | A calendar shortcut is quicker, or the reader still has to double-check everything. |
 | **Tracker** | A target has a pace, a comparable history and an honest explanation for missing days. | A single-domain tracker gives a more useful measure with less setup. |
@@ -63,18 +63,18 @@ Lead acquisition with an explicit watch that saves the person a repeat check. Ke
 |---|---|---|
 | Native cards, watch stacks, notification center | A mixed-provider change is understood correctly before searching, with clear source age on each screen. | Launch from existing widgets and shortcuts. Respect OS refresh and lock limits. |
 | Assistants and personal memory systems | The right question is answered before prompting, with a checkable calculation and a visible correction when facts change. | Hand off to the source or a user-selected tool. Keep long-form research, drafting and execution there. |
-| Fixed dashboards, self-hosted boards, personal archives | Less setup and upkeep for an equally legible, portable board. Recover any critical change hidden by ranking. | Offer stable positions and explicit control. Keep exports useful outside WidgetHub. |
+| Fixed dashboards, self-hosted boards, personal archives | Less setup and upkeep for an equally legible, portable board. Recover any critical change hidden by ranking. | Offer stable positions and explicit control. Keep exports useful outside DayFlow. |
 | Planners, finance apps, trackers, household coordinators | Reveal a consequence that crosses two permitted sources or a personal goal faster than checking both. | Give the specialist credit and the next click. Deep scheduling, payment, coaching and shared administration stay in that app. |
 
-The [competitive research matrix](../.planning/research/SENTIENT-OS.md#competitive-tests) names the products, evidence and fair tests. No universal superiority is established. Build a recurring way to find where WidgetHub earns the first glance and where it should step aside.
+The [competitive research matrix](../.planning/research/SENTIENT-OS.md#competitive-tests) names the products, evidence and fair tests. No universal superiority is established. Build a recurring way to find where DayFlow earns the first glance and where it should step aside.
 
 ## 2. What to adopt from Sentient OS
 
 The [source review](../.planning/research/SENTIENT-OS.md#inside-sentient-os) follows the macOS code at [8d1dfb6](https://github.com/Sentient-OS-Labs/sentient-os/commit/8d1dfb6b664eac9c4db064b65b48344569a86e01). The public [3.2.9 release](https://github.com/Sentient-OS-Labs/sentient-os/releases/tag/3.2.9) is a separate observation. I could not establish binary parity or measure the installed products. The following are design transfers and measurable targets, with no assumption of a defect or missing feature in a competitor.
 
-**Shared goals** include reducing repeated context gathering, getting ahead of a request, fitting into existing tools, keeping personal history useful over time and making AI optional where practical. The difference in purpose drives most of the design. Sentient prepares context **for work an agent may perform**. WidgetHub should prepare context **for a decision a person may finish in seconds**, including deciding to do nothing.
+**Shared goals** include reducing repeated context gathering, getting ahead of a request, fitting into existing tools, keeping personal history useful over time and making AI optional where practical. The difference in purpose drives most of the design. Sentient prepares context **for work an agent may perform**. DayFlow should prepare context **for a decision a person may finish in seconds**, including deciding to do nothing.
 
-| Sentient mechanism and source | WidgetHub decision | How to exceed the underlying goal |
+| Sentient mechanism and source | DayFlow decision | How to exceed the underlying goal |
 |---|---|---|
 | [Home before full personal analysis](../.planning/research/SENTIENT-OS.md#1-separate-first-use-from-personal-analysis) | Adopt staged readiness. Give useful state with no account, then one suggested source. | Track the first independently correct answer before login and the first correct personal answer separately. Never count a connected badge as value. |
 | [Source selection and local triage](../.planning/research/SENTIENT-OS.md#2-read-the-right-source-for-the-right-purpose) | Verify identity, scope and interval. Reject extraneous fields at ingestion. | Every answer shows which sources participated, which were missing and what would change it. A denied permission cannot break the rest of the board. |
@@ -98,12 +98,12 @@ For a saved Instagram or TikTok clip, a person can nominate a separate publisher
 
 ### Shared board onboarding and calendar benchmark
 
-1. **Start with life areas.** Allow three or more, generate a populated board, offer one skippable connector and ask when to speak up. Keep the three PRD presets. No alert can fire before selection. Never request notification permission merely to finish onboarding. Target the [100-second design path](WidgetHub-PRD.md#121-the-120-second-path) with p50 under 120 seconds.
+1. **Start with life areas.** Allow three or more, generate a populated board, offer one skippable connector and ask when to speak up. Keep the three PRD presets. No alert can fire before selection. Never request notification permission merely to finish onboarding. Target the [100-second design path](DayFlow-PRD.md#121-the-120-second-path) with p50 under 120 seconds.
 2. **Make the first read real.** With no connection, show local date, time and public information where permitted. Ask for a coarse place only when it unlocks a chosen feature. Without a location, do not pretend a device time zone identifies one. If offline, offer a local focus target or a manually entered commitment with a visible comparator. Label any example as a demo and exclude it from activation.
 3. **Offer a specific improvement.** “Choose a calendar to see which gaps still fit your plans.” Explain what comes in, where it stays, what history is needed and how to remove it. Select calendar, place and a single outdoor event or series explicitly. Avoid scanning titles to infer activity, relationships or location.
 4. **Answer in the existing board.** Annotate **Next up** using its horizon strip. Keep the end, sunset and difference available as text and a table. Do not create a second home, assistant inbox, tenth form or extra hero. Test this against the same board showing separate Calendar and Daylight widgets.
 5. **Let the person correct it.** Offer “Different place”, “Only this event”, “Stop comparing these” and undo. Separate “wrong source” from “true but unimportant” and “already handled”. Only the relevance judgment should teach the ranking preference. Show the next affected example before a series-wide change.
-6. **Earn the next return.** At ≥45 minutes away, show the [diff ribbon](WidgetHub-PRD.md#96-s5--the-diff-ribbon) with up to three changes and a remainder count. Group by real-world occurrence. Reopen with D. Dismissal marks that interval seen. Opening a source, acknowledging an alert and resolving an event are separate actions.
+6. **Earn the next return.** At ≥45 minutes away, show the [diff ribbon](DayFlow-PRD.md#96-s5--the-diff-ribbon) with up to three changes and a remainder count. Group by real-world occurrence. Reopen with D. Dismissal marks that interval seen. Opening a source, acknowledging an alert and resolving an event are separate actions.
 
 ### The same event under different evidence
 
@@ -136,7 +136,7 @@ The [45 synthetic cases](../.planning/research/ORIENTATION-CASES.json) are a sta
 
 ### A defensible first 20
 
-This is a proposed selection for [WDG-01–04](../.planning/REQUIREMENTS.md), with dependencies made explicit. Twenty useful widgets can come from six areas without waiting for a mail relay or bank approval. A variant, size, theme, annotation or template never counts as another widget. The initial board shows a relevant subset. A “new” row needs product approval beyond the [candidate list](WidgetHub-PRD.md#102-launch-catalog-first-party-v10-ga). A missing entitlement, parser, comparator or license blocks that row.
+This is a proposed selection for [WDG-01–04](../.planning/REQUIREMENTS.md), with dependencies made explicit. Twenty useful widgets can come from six areas without waiting for a mail relay or bank approval. A variant, size, theme, annotation or template never counts as another widget. The initial board shows a relevant subset. A “new” row needs product approval beyond the [candidate list](DayFlow-PRD.md#102-launch-catalog-first-party-v10-ga). A missing entitlement, parser, comparator or license blocks that row.
 
 | # | Widget and area | Input and comparison | Form and condition for usefulness |
 |---|---|---|---|
@@ -188,7 +188,7 @@ Ship one additional comparison only when people can name the decision it changes
 
 **3. Make a useful interpretation portable.** At M4 let someone share a small declarative widget template with its input requirements, comparator, plain-language explanation, example, counterexample and deletion test. A recipient maps their own permitted sources and can see the example before connecting anything. Never ship personal thresholds, identifiers or activity in a public template. Publish pass rates on the shared fixtures and support status beside the install count. The valuable asset is a growing library of tested questions people can reuse across providers.
 
-These proposals extend [the composite ideas in PRD §10.3](WidgetHub-PRD.md#103-composite--derived-widgets). Start with visible contributing facts for Day risk and Trip readiness. An opaque daily risk number, a judgment about affordability or a recovery recommendation would exceed the evidence. A useful comparison can show the relevant quantities and their limits without issuing a verdict.
+These proposals extend [the composite ideas in PRD §10.3](DayFlow-PRD.md#103-composite--derived-widgets). Start with visible contributing facts for Day risk and Trip readiness. An opaque daily risk number, a judgment about affordability or a recovery recommendation would exceed the evidence. A useful comparison can show the relevant quantities and their limits without issuing a verdict.
 
 ## 5. Design contracts
 
@@ -207,7 +207,7 @@ Keep [the existing topology](ARCHITECTURE.md) and [six-stage engine](ENGINE.md).
 
 ### 5.2 Resolve identity before Phase 2 locks the schema
 
-**Proposed ADR.** Preserve [the Signal envelope](WidgetHub-PRD.md#63-the-signal-envelope-normative) with a versioned amendment for mutable sources. The [SQLite experiment](../.planning/research/SENTIENT-OS.md#why-event-revisions-must-be-decided-in-phase-2) showed that using one stable upstream ID for both retries and edits silently loses an edit with ignore-on-conflict. Use separate concepts.
+**Proposed ADR.** Preserve [the Signal envelope](DayFlow-PRD.md#63-the-signal-envelope-normative) with a versioned amendment for mutable sources. The [SQLite experiment](../.planning/research/SENTIENT-OS.md#why-event-revisions-must-be-decided-in-phase-2) showed that using one stable upstream ID for both retries and edits silently loses an edit with ignore-on-conflict. Use separate concepts.
 
 | Concept | Rule |
 |---|---|
@@ -229,7 +229,7 @@ Use [RFC 5545 recurrence identity](https://www.rfc-editor.org/rfc/rfc5545.html#s
 5. Publish one coherent snapshot per device. Revalidate permission, age and input versions at render, before delivery and on any handoff. Allow an immediate correction without moving the card under someone’s pointer. During recovery expose the last usable state with age and limitation, or a gap.
 6. Rebuild metric samples and baselines byte-for-byte from retained signals under the same versioned definitions. Test a crash at each boundary, repeated reads in a different order, stale responses arriving last, two tabs, storage pressure, migration rollback and revoked access during a retry. A restore must honor deletions made since the backup.
 
-**Retention decision.** [PRD §13.8](WidgetHub-PRD.md#138-data-retention--garbage-collection) keeps high-frequency raw samples for 35 days, slow signals for 400 and text by default for seven. Indefinite metrics cannot be exactly rebuilt from deleted inputs. Propose canonical hourly rollup signals with the original scope, precision, coverage, retention and lineage where allowed. Keep them disjoint from raw inputs used for the same period. Prove the statistic is reproducible at the declared resolution, including median and dispersion. A mean of means cannot recover a median. Otherwise shorten the comparable history and label the gap. Hard provider expiry and disconnect take precedence over all caches and rollups.
+**Retention decision.** [PRD §13.8](DayFlow-PRD.md#138-data-retention--garbage-collection) keeps high-frequency raw samples for 35 days, slow signals for 400 and text by default for seven. Indefinite metrics cannot be exactly rebuilt from deleted inputs. Propose canonical hourly rollup signals with the original scope, precision, coverage, retention and lineage where allowed. Keep them disjoint from raw inputs used for the same period. Prove the statistic is reproducible at the declared resolution, including median and dispersion. A mean of means cannot recover a median. Otherwise shorten the comparable history and label the gap. Hard provider expiry and disconnect take precedence over all caches and rollups.
 
 ### 5.3 Check the interpretation before ranking it
 
@@ -254,7 +254,7 @@ The board, ribbon, alert, Brief and OS snapshot all reference the same conclusio
 - **Anomalies** use the rolling median and median absolute deviation (MAD) for the right cycle. Compare absolute robust z with 2.5 before mapping to 0–1. Specify zero-MAD behavior, measurement resolution, the reference window, exclusion of the current sample and tests for gaps and season changes. Start with no anomaly escalation on a degenerate baseline. The current affinity term is nonnegative, so flooring a negative number alone cannot protect an anomaly. Test against a neutral-affinity comparison and preserve T1+ eligibility across preference histories, subject to explicit user controls.
 - **Layout** has exactly one hero, even when the best answer is ordinary. If everything is muted or unavailable, use a neutral status with a visible shelf count and a route to restore sources. Never override a mute to fill space. Keep δ = 0.06, two consecutive qualifying ticks, ≤3 moves per board/hour and ≤1 hero change per 15 minutes. Still mode extends dwell to ten ticks and cuts moves to one/hour. T0 is exempt from ordinary dwell and budgets. Resolve the focus-lock ambiguity by surfacing urgent content immediately in a stable region and delaying geometry changes until idle.
 - **Stability** includes pointer, keyboard, open detail and text input, the first 1.5 seconds after foregrounding and 400 ms after scrolling. Re-evaluate queued changes on unlock. Preserve DOM and accessibility order by committed salience. Never capture clicks with a moving control. Narrate the first rearrangement with Why and Keep it still. Respect reduced motion.
-- **Alerts** use [the frozen PRD §11 set](WidgetHub-PRD.md#111-the-four-tiers). No new critical category for a clever comparison. T0 ≤2/month. Demote overflow to T1, log and investigate it. T1 ≤3/day and ≤12/week, bundled within 20 minutes, respecting quiet hours. T2 stays on the board and ribbon. T3 is ambient history. No escalation above T2 on provisional evidence or confidence below 0.8. Expired or unusable evidence cannot trigger. Recheck at delivery. Dedupe by condition and occurrence across retries. On a negative worth-it verdict apply the specified one-tier reduction and 14-day rule suppression, with visible control and undo.
+- **Alerts** use [the frozen PRD §11 set](DayFlow-PRD.md#111-the-four-tiers). No new critical category for a clever comparison. T0 ≤2/month. Demote overflow to T1, log and investigate it. T1 ≤3/day and ≤12/week, bundled within 20 minutes, respecting quiet hours. T2 stays on the board and ribbon. T3 is ambient history. No escalation above T2 on provisional evidence or confidence below 0.8. Expired or unusable evidence cannot trigger. Recheck at delivery. Dedupe by condition and occurrence across retries. On a negative worth-it verdict apply the specified one-tier reduction and 14-day rule suppression, with visible control and undo.
 - **Follow-through** uses a separate handoff record with a source identity, evidence version, allowed destination, expiration and outcome. Opening the provider only records “opened”. A user can mark the matter handled locally. An independent fresh read can verify a changed source. Failure or cancel preserves the item. Changed facts, elapsed deadlines and removed access respectively obsolete, expire or withdraw it. The product does not send, pay, trade or approve.
 
 **Watch delivery.** Board-only is the default. Offer an in-app scheduled digest and let the person set a tighter cap across their watches. For an adult pilot, financial terms and fresh, licensed quote changes belong in the digest. Reserve T1 for a qualifying personal deadline today. A one-time subscription to a named creator release would extend T2 and needs an explicit PRD decision. Model its enabled and disabled behavior independently, consume one delivery per verified event and reevaluate quiet hours, cancellation and expiry before delivery.
@@ -263,7 +263,7 @@ The board, ribbon, alert, Brief and OS snapshot all reference the same conclusio
 
 Ship the nine [Lumen forms](../DESIGN.md) with their existing constraints. Validate comparator, unit, period, scope, summary, table columns, allowed marks and degradation to 2×1 in the manifest. Check four independently validated alpha themes, six at GA. A color distinction must survive loss of color through labels, shape or texture, including the [documented tritanopia exception](adr/README.md). At more than twice expected cadence show relative age and the prescribed reduced emphasis. Keep the age, caveat and recovery controls readable at full contrast. Label estimates and forecasts and use non-color marks. If retention forbids display, remove the value and show the expiry reason.
 
-Exercise [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) and [WidgetHub accessibility requirements](ACCESSIBILITY.md) on ordinary, error, quiet, provisional and corrected states. Require keyboard and switch access, an equivalent table, non-drag operation, 200% text and 400% zoom checks, reduced motion, no serious or critical automated violations and manual AT sign-off. Never announce the whole reflow. Rate-limit hero and T1 changes, reserve assertive delivery for T0. Check ninth-grade default copy and seventh-grade alerts and safety text. Test the actual sentence, including the time zone, sign and comparator, with a reader who has never seen the chart.
+Exercise [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) and [DayFlow accessibility requirements](ACCESSIBILITY.md) on ordinary, error, quiet, provisional and corrected states. Require keyboard and switch access, an equivalent table, non-drag operation, 200% text and 400% zoom checks, reduced motion, no serious or critical automated violations and manual AT sign-off. Never announce the whole reflow. Rate-limit hero and T1 changes, reserve assertive delivery for T0. Check ninth-grade default copy and seventh-grade alerts and safety text. Test the actual sentence, including the time zone, sign and comparator, with a reader who has never seen the chart.
 
 ### 5.6 Make every permission inspectable
 
@@ -280,7 +280,7 @@ Use a single user-facing source list. For each connection show the provider and 
 
 ### 5.7 Add AI only where it earns its cost
 
-M3 can test [the Brief](WidgetHub-PRD.md#202-the-brief--specification), anomaly wording and natural-language authoring against deterministic templates. Default to a capable local board. Show AI labeling, source facts and an off switch. Separately approve hosted processing, demonstrate the field preview and verify provider retention terms before offering it. Self-hosters can use a local model. Unavailable models never block interaction.
+M3 can test [the Brief](DayFlow-PRD.md#202-the-brief--specification), anomaly wording and natural-language authoring against deterministic templates. Default to a capable local board. Show AI labeling, source facts and an off switch. Separately approve hosted processing, demonstrate the field preview and verify provider retention terms before offering it. Self-hosters can use a local model. Unavailable models never block interaction.
 
 1. Select allowed rounded facts from the top eight widgets, active T0–T2 alerts, next 24 hours and overnight changes. Remove restricted combinations, raw text, private identifiers and URLs. Pass only allowed action references. No tools, network access for the model or writes.
 2. Represent each fact as a typed link between subject, value, unit, sign, period, comparison, source, validity and widget. Prefer model selection of approved fact IDs and phrases with deterministic value insertion. A validator that accepts every number anywhere in the input can still swap “15 min” and “40 min” or reverse before and after.
@@ -334,7 +334,7 @@ Use P2 for source authority, stable identity, revision and coverage checks, P5 f
 | **M4 · Jan–Mar 2028** | Reviewed SDK and marketplace, signed updates, Tier B connectors, RTL, contributor documentation and a widget jam. Publish the same interpretation tests for developers. | Aim for ≥120 published widgets, ≥25 above 1,000 retained installs. Resolve milestone versus +180-day wording before forecasting revenue. Rank by retention, comprehension, safety and support quality. |
 | **M5 · Q2 2028** | Test bounded personal weights (±0.08), composite depth, seasonal comparisons, watch and e-ink. Research shared needs separately. | Keep adaptive weights only on replicated benefit over explicit preferences. Limit depth and processing. Discovery only for Teams until independent permissions and coercion safeguards are designed. |
 
-**Resources.** [PRD §26.3](WidgetHub-PRD.md#263-team) assumes 5, 11 and 15 people respectively across M0–1, M2–3 and M4+. These are planning assumptions. With five people over the stated 20 weeks, gross capacity is 100 person-weeks, including design and product. Reserving 25% for integration, recruitment, review, support and unknowns leaves 75, with only three engineering roles. Budget the engineering fraction separately.
+**Resources.** [PRD §26.3](DayFlow-PRD.md#263-team) assumes 5, 11 and 15 people respectively across M0–1, M2–3 and M4+. These are planning assumptions. With five people over the stated 20 weeks, gross capacity is 100 person-weeks, including design and product. Reserving 25% for integration, recruitment, review, support and unknowns leaves 75, with only three engineering roles. Budget the engineering fraction separately.
 
 | Proposed M0–M1 allocation | Person-weeks of planned work | Accountable role |
 |---|---:|---|
@@ -360,7 +360,7 @@ Treat this as a **capacity ceiling to test**, with a bottom-up estimate due afte
 
 ### Measure the right thing even when the visit lasts seconds
 
-Keep the [PRD metric tree](WidgetHub-PRD.md#232-metric-tree). **Confident Glances per Week** counts a session ending within 30 seconds without navigation or search, or a session with an action on a surfaced item. Keep ≥14 per weekly active user by GA +90 days. A bounce can satisfy the first condition. A wrong link can satisfy the second. Audit the proxy against correct decisions. Do not optimize opens or visits.
+Keep the [PRD metric tree](DayFlow-PRD.md#232-metric-tree). **Confident Glances per Week** counts a session ending within 30 seconds without navigation or search, or a session with an action on a surfaced item. Keep ≥14 per weekly active user by GA +90 days. A bounce can satisfy the first condition. A wrong link can satisfy the second. Audit the proxy against correct decisions. Do not optimize opens or visits.
 
 | Measure | Definition and decision |
 |---|---|
@@ -386,9 +386,9 @@ Keep the [PRD metric tree](WidgetHub-PRD.md#232-metric-tree). **Confident Glance
 
 ### Calendar for evidence and pivots
 
-| Study from [PRD §23.6](WidgetHub-PRD.md#236-research--validation-plan) | Execution and output | Decision |
+| Study from [PRD §23.6](DayFlow-PRD.md#236-research--validation-plan) | Execution and output | Decision |
 |---|---|---|
-| Interest watches · M1 · 12–15 interviews, roughly 40 adults over four weeks | Compare matched interests under existing settings and WidgetHub. Record person-weeks, independently identified must-see events, deadlines, coverage, deliveries and votes. | Target ≥50% fewer unwanted interruptions, ≥90% surfaced on time, ≥80% worthwhile per delivery. Report uncertainty and missing votes. |
+| Interest watches · M1 · 12–15 interviews, roughly 40 adults over four weeks | Compare matched interests under existing settings and DayFlow. Record person-weeks, independently identified must-see events, deadlines, coverage, deliveries and votes. | Target ≥50% fewer unwanted interruptions, ≥90% surfaced on time, ≥80% worthwhile per delivery. Report uncertainty and missing votes. |
 | E1 · before M1 · ≥24 people, seven days | Sample all five jobs and mixed fluency. Record each check, trigger, apps opened, misses, interruptions and the later consequence. Use local or redacted diary fields. | Test median ≥3 important misses/week. If smaller, locate the affected contexts. If few have a material problem, stop broad acquisition and revisit the job. |
 | E2 · M1–M2 · 40 | Baseline and week-four paired orientation study. Include routine and incomplete days. | ≥40% median reduction and p50 <12 seconds with quality intact. Diagnose launch time, interpretation and misranking separately. |
 | E3 · start in M1, continue M2–M3 · 150 | Longitudinal hero verdicts with weekly open-ended misses, week-eight readout and a held-out remediation cohort. Track recruitment, opt-in and retention separately. | ≥0.70 supports the thesis. At 0.55–0.69 limit expansion, correct the dominant failure and repeat. After remediation below 0.55 pivot to assisted manual curation. |
@@ -417,7 +417,7 @@ A public demo should first show a true change, then make the source disappear. *
 
 ### Preserve the reason to pay
 
-Keep the [PRD tiers](WidgetHub-PRD.md#242-tiers) as hypotheses. Free must let someone solve the first job indefinitely, including evidence, correction, privacy, accessibility and useful quiet days. Plus can sell managed operation, permitted metered sources, encrypted multi-device convenience, history within actual rights, richer rules and customization. Never hide age, uncertainty, revocation, export, basic control or urgent delivery behind an upgrade. A paid family bundle can fund separate accounts without cross-account visibility. Shared dashboards require a later design.
+Keep the [PRD tiers](DayFlow-PRD.md#242-tiers) as hypotheses. Free must let someone solve the first job indefinitely, including evidence, correction, privacy, accessibility and useful quiet days. Plus can sell managed operation, permitted metered sources, encrypted multi-device convenience, history within actual rights, richer rules and customization. Never hide age, uncertainty, revocation, export, basic control or urgent delivery behind an upgrade. A paid family bundle can fund separate accounts without cross-account visibility. Shared dashboards require a later design.
 
 Honor [ADR-0010](adr/README.md) with a complete self-host path, provider requirements stated upfront, tested install, upgrade, backup, restore and teardown. Count verified deployments through voluntary proof, without an install beacon. Document exactly what hosted operation saves a user. Measure the time and cost of those saved tasks.
 
@@ -425,7 +425,7 @@ For this audience, test paid managed source monitoring, additional watches and d
 
 ### Reconcile margins before making pricing promises
 
-The [unit economics table](WidgetHub-PRD.md#243-unit-economics) totals **$1.13** per paid active user monthly. The neighboring pricing rationale says **$1.90–2.40**. Free costs **$0.06–0.11** per active month in the draft. Obtain real quotes and use a consistent definition. This calculation uses the lower paid cost, assumes Plus alone, holds cost fixed for illustration and treats paid users as a share of all monthly active users. Fees, store mix, discounts, annual processing, refunds and taxes must be modeled explicitly before making a forecast.
+The [unit economics table](DayFlow-PRD.md#243-unit-economics) totals **$1.13** per paid active user monthly. The neighboring pricing rationale says **$1.90–2.40**. Free costs **$0.06–0.11** per active month in the draft. Obtain real quotes and use a consistent definition. This calculation uses the lower paid cost, assumes Plus alone, holds cost fixed for illustration and treats paid users as a share of all monthly active users. Fees, store mix, discounts, annual processing, refunds and taxes must be modeled explicitly before making a forecast.
 
 For monthly realized price `P`, paid variable cost `C`, free cost `F` and paid fraction `c`, blended gross margin is `1 − (C + F × (1 − c) / c) / P`. Blended revenue per active user is `c × P`. With `c = 5.5%`, one paid user carries about 17.18 free users.
 

@@ -1,4 +1,4 @@
--- WidgetHub Relay — Migration 001: Auth, Devices, Sessions, Preferences & RLS
+-- DayFlow Relay — Migration 001: Auth, Devices, Sessions, Preferences & RLS
 -- Normative spec: docs/AUTH-AND-USER-MANAGEMENT-SPEC.md §4.2
 -- Zero signal history tables (ADR-0008). M2 ADR-0007 E2EE columns reserved.
 
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS totp_factors (
   created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5. Registered devices (WH-141 second-device confirmation & T-6 remote revocation)
+-- 5. Registered devices (DF-141 second-device confirmation & T-6 remote revocation)
 CREATE TABLE IF NOT EXISTS devices (
   id                    TEXT PRIMARY KEY,
   account_id            TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -99,7 +99,7 @@ CREATE INDEX IF NOT EXISTS refresh_sessions_device_ix
 CREATE TABLE IF NOT EXISTS account_preferences (
   account_id          TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   ui_mode             TEXT NOT NULL DEFAULT 'simple' CHECK (ui_mode IN ('simple', 'advanced')),
-  tuning_code         TEXT NOT NULL DEFAULT 'WH-TUNE-v1::PRE-ORIENT::DEP-BRIEF::HL-72H::DIV-50::CAP-4::MG-0::ESS-0::STL-0',
+  tuning_code         TEXT NOT NULL DEFAULT 'DF-TUNE-v1::PRE-ORIENT::DEP-BRIEF::HL-72H::DIV-50::CAP-4::MG-0::ESS-0::STL-0',
   alert_preset        TEXT NOT NULL DEFAULT 'important' CHECK (alert_preset IN ('emergencies', 'important', 'keep_me_posted')),
   alert_limit         INTEGER NOT NULL DEFAULT 5 CHECK (alert_limit BETWEEN 1 AND 10),
   quiet_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
@@ -184,7 +184,7 @@ CREATE POLICY tenant_audit ON audit_events
   USING (account_id = current_setting('app.current_account_id', true))
   WITH CHECK (account_id = current_setting('app.current_account_id', true));
 
--- Narrow SECURITY DEFINER pre-auth lookup helpers so widgethub_app never holds BYPASSRLS.
+-- Narrow SECURITY DEFINER pre-auth lookup helpers so dayflow_app never holds BYPASSRLS.
 CREATE OR REPLACE FUNCTION auth_lookup_account_by_email(p_email CITEXT)
 RETURNS TABLE(account_id TEXT, email_verified_at TIMESTAMPTZ, deletion_scheduled_for TIMESTAMPTZ)
 LANGUAGE sql
@@ -249,7 +249,7 @@ REVOKE ALL ON FUNCTION auth_lookup_refresh_session(TEXT) FROM PUBLIC;
 -- Grant minimal DML privileges to the runtime non-DDL role when present.
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'widgethub_app') THEN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dayflow_app') THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON
       accounts,
       auth_identities,
@@ -259,10 +259,10 @@ BEGIN
       refresh_sessions,
       account_preferences,
       audit_events
-    TO widgethub_app;
-    GRANT EXECUTE ON FUNCTION auth_lookup_account_by_email(CITEXT) TO widgethub_app;
-    GRANT EXECUTE ON FUNCTION auth_lookup_passkey(TEXT) TO widgethub_app;
-    GRANT EXECUTE ON FUNCTION auth_lookup_oauth_identity(TEXT, TEXT) TO widgethub_app;
-    GRANT EXECUTE ON FUNCTION auth_lookup_refresh_session(TEXT) TO widgethub_app;
+    TO dayflow_app;
+    GRANT EXECUTE ON FUNCTION auth_lookup_account_by_email(CITEXT) TO dayflow_app;
+    GRANT EXECUTE ON FUNCTION auth_lookup_passkey(TEXT) TO dayflow_app;
+    GRANT EXECUTE ON FUNCTION auth_lookup_oauth_identity(TEXT, TEXT) TO dayflow_app;
+    GRANT EXECUTE ON FUNCTION auth_lookup_refresh_session(TEXT) TO dayflow_app;
   END IF;
 END $$;

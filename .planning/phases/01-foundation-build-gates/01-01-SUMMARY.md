@@ -10,8 +10,8 @@ provides:
   - "pnpm workspace with exact-pinned Phase-1 toolchain in a single reviewed lockfile"
   - "Turborepo build/test task graph with gate configs as globalDependencies (D-02)"
   - "tsc -b project references as the single incremental workspace typecheck (D-03)"
-  - "packages/core purity tsconfig (lib ES2022 + types []) — DOM/network/fs/Node unreachable (ADR-0001, WH-013)"
-  - "packages/core injected Clock + Rng ports (determinism seed for WH-014/ENG-06)"
+  - "packages/core purity tsconfig (lib ES2022 + types []) — DOM/network/fs/Node unreachable (ADR-0001, DF-013)"
+  - "packages/core injected Clock + Rng ports (determinism seed for DF-014/ENG-06)"
   - "Biome as the sole lint+format tool (D-01) with a working GritQL plugin mechanism (D-04)"
   - "scripts/check.mjs composite phase-exit gate (strict: missing gate script = FAIL)"
   - "root script contract (26 scripts) declared once; plans 02-06 never touch package.json"
@@ -88,8 +88,8 @@ completed: 2026-12-15
 
 - **Reproducible toolchain in one locked write.** The entire Phase-1 dependency set is exact-pinned (no caret/tilde), `packageManager` pins pnpm 10.28.2, and `pnpm install --frozen-lockfile` is green. `onlyBuiltDependencies: []` + `enable-pre-post-scripts=false` mean no dependency may run an install lifecycle script (threat T-01-01). This is the single reviewed lockfile write that lets plans 02-05 run in parallel without lockfile conflict.
 - **`tsc -b` as the single incremental typecheck (D-03)** with declaration maps emitted; the root solution file references `packages/core`'s purity and test projects.
-- **The core purity gate works.** `packages/core/tsconfig.json` (`lib: ["ES2022"]`, `types: []`) makes `document`, `fetch`, `localStorage`, and `process` unreachable — verified: a `document.title` reference fails typecheck with TS2584 (threat T-01-03). Core declares zero runtime dependencies (ADR-0001 / WH-013).
-- **Determinism ports seeded.** `clock.ts` provides injected `Clock` and `Rng` ports (mulberry32 PRNG) with 5 passing TDD tests — the engine never reaches for the ambient clock or entropy (WH-014 / ENG-06).
+- **The core purity gate works.** `packages/core/tsconfig.json` (`lib: ["ES2022"]`, `types: []`) makes `document`, `fetch`, `localStorage`, and `process` unreachable — verified: a `document.title` reference fails typecheck with TS2584 (threat T-01-03). Core declares zero runtime dependencies (ADR-0001 / DF-013).
+- **Determinism ports seeded.** `clock.ts` provides injected `Clock` and `Rng` ports (mulberry32 PRNG) with 5 passing TDD tests — the engine never reaches for the ambient clock or entropy (DF-014 / ENG-06).
 - **Biome is the only linter and formatter (D-01)**, and the GritQL plugin mechanism required by D-04 is proven: a `Date.now()` inside `packages/core` fails the lint gate with the exact ambient-clock message, the same line outside `packages/core` does not fire, and the committed tree lints clean.
 - **Turborepo (D-02)** orchestrates build/test with `tsconfig.base.json`, `biome.json`, and `.npmrc` registered as `globalDependencies` so editing a gate config invalidates every cached task (threat T-01-04).
 
@@ -114,7 +114,7 @@ Each task was committed atomically:
 - `tsconfig.json` - root solution file (`files: []` + references)
 - `packages/core/tsconfig.json` - purity gate (`lib: ["ES2022"]`, `types: []`)
 - `packages/core/tsconfig.test.json` - test-only project (DOM + node for vitest decl files), emits to `.tsbuild/`
-- `packages/core/package.json` - `@widgethub/core`, three empty dependency objects (plan 02 asserts on them)
+- `packages/core/package.json` - `@dayflow/core`, three empty dependency objects (plan 02 asserts on them)
 - `packages/core/src/time/clock.ts` - injected `Clock` + `Rng` ports (mulberry32)
 - `packages/core/src/time/clock.test.ts` - 5 TDD tests (advanceBy, fixedClock, seededRng reproducibility, nextInt, DOM-absent)
 - `packages/core/src/index.ts` - core public surface
@@ -141,7 +141,7 @@ Required by the plan's `<output>` block:
 
 **1. [Rule 3 - Blocking] Scoped `biome.json` `files.includes` to the source tree**
 - **Found during:** Task 3 (Biome config)
-- **Issue:** The plan's verbatim `biome.json` used `includes: ["**", …]`, which swept the entire repo — `.planning/*.md`, `docs/*.md`, `docs/WidgetHub-Visual-Spec.html`, and the plan files themselves — producing 43 lint/format errors on pre-existing, out-of-scope content and making `pnpm lint` exit 0 impossible. The plan's stated acceptance ("`pnpm lint` exits 0 on the committed tree") could not be met with the repo-wide glob.
+- **Issue:** The plan's verbatim `biome.json` used `includes: ["**", …]`, which swept the entire repo — `.planning/*.md`, `docs/*.md`, `docs/DayFlow-Visual-Spec.html`, and the plan files themselves — producing 43 lint/format errors on pre-existing, out-of-scope content and making `pnpm lint` exit 0 impossible. The plan's stated acceptance ("`pnpm lint` exits 0 on the committed tree") could not be met with the repo-wide glob.
 - **Fix:** Restricted `files.includes` to the code/config surface Biome owns (`packages/**`, `apps/**`, `services/**`, `scripts/**`, `tools/**`, root `*.json`/`*.ts`/`*.mjs`) and excluded build output, `tools/boundary-fixtures`, and `*.grit`. The `!**/dist/**` folder-ignore globs were also simplified to `!**/dist` form per Biome ≥2.2.0's `useBiomeIgnoreFolder` rule. Biome remains the sole lint+format tool (D-01 intact); docs/planning markdown are simply not under its lint surface.
 - **Files modified:** biome.json
 - **Verification:** `pnpm lint` exits 0 on 23 source files; all three GritQL negative/scope proofs still pass.

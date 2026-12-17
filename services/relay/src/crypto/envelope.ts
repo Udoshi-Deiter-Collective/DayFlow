@@ -26,7 +26,7 @@ export function generateDek(): Buffer {
   return randomBytes(DEK_BYTES);
 }
 
-/** Wrap a per-account DEK using WIDGETHUB_MASTER_KEY with AES-256-GCM. */
+/** Wrap a per-account DEK using DAYFLOW_MASTER_KEY with AES-256-GCM. */
 export function wrapDek(masterKey: Buffer, dek: Buffer, accountId: string): Buffer {
   assertKeyLength(masterKey, 'masterKey');
   assertKeyLength(dek, 'dek');
@@ -38,7 +38,7 @@ export function wrapDek(masterKey: Buffer, dek: Buffer, accountId: string): Buff
   return Buffer.concat([Buffer.from([ENVELOPE_VERSION]), iv, tag, encrypted]);
 }
 
-/** Unwrap a per-account DEK using WIDGETHUB_MASTER_KEY. Fails on tampering or wrong accountId. */
+/** Unwrap a per-account DEK using DAYFLOW_MASTER_KEY. Fails on tampering or wrong accountId. */
 export function unwrapDek(masterKey: Buffer, wrapped: Buffer, accountId: string): Buffer {
   assertKeyLength(masterKey, 'masterKey');
   const headerLen = 1 + IV_BYTES + TAG_BYTES;

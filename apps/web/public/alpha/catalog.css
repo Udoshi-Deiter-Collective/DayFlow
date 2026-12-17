@@ -13,11 +13,11 @@
 #interests {
   padding: clamp(14px, 1.6vw, 26px);
   border: 1px solid var(--grid);
-  border-radius: var(--wh-shape-xl);
+  border-radius: var(--df-shape-xl);
   background: var(--panel);
 }
 #interests h1 {
-  font: var(--wh-font-headline-lg);
+  font: var(--df-font-headline-lg);
   margin-bottom: 14px;
 }
 .cat-tabs,
@@ -139,7 +139,7 @@
   min-height: 40px;
 }
 #cat-preview h2 {
-  font: var(--wh-font-headline-sm);
+  font: var(--df-font-headline-sm);
 }
 #orbit-preview .sat-stage {
   --available: max(310px, calc(100svh - 390px));

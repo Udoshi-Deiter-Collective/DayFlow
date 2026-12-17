@@ -122,10 +122,10 @@ Rollup cannot prove pure — so tree-shaking keeps the entire chain. Verified in
 artifact: `apps/web/dist/assets/main-Cf2fPm49.js` contains culori's full mode registry (oklab,
 oklch, okhsl, okhsv, the CVD filter constructions `((e=1)=>Gr(Hr,e))(1)` — the memoised filters
 from `color.ts`). This directly contradicts the invariant stated in `color.ts:14-16` ("culori is
-a devDependency of @widgethub/tokens and must never become a runtime dependency"). Consequences:
+a devDependency of @dayflow/tokens and must never become a runtime dependency"). Consequences:
 (a) dead build-tool code inflates the main bundle (85,609 B gzip = 46.4% of the 180 KB ceiling;
 React 19 + the token sheet alone should be meaningfully smaller); (b) culori is declared only in
-`devDependencies`, so any future non-bundled (plain Node) consumer of `@widgethub/tokens` would
+`devDependencies`, so any future non-bundled (plain Node) consumer of `@dayflow/tokens` would
 crash at import in a production install; (c) no existing gate catches it — the bundle-composition
 scan has no culori marker and the perf ceiling has too much headroom.
 **Fix:**

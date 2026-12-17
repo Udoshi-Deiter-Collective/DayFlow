@@ -27,7 +27,7 @@ export function ExportPanel({ host }: ExportPanelProps): JSX.Element {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `widgethub-signals-v${data.formatVersion}-${data.exportedAt}.json`;
+      a.download = `dayflow-signals-v${data.formatVersion}-${data.exportedAt}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();

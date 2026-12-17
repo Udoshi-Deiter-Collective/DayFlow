@@ -54,7 +54,7 @@ const MIGRATE_URL = process.env['TEST_DATABASE_MIGRATE_URL'];
 const APP_URL = process.env['TEST_DATABASE_APP_URL'];
 
 describe.skipIf(!MIGRATE_URL || !APP_URL)('live Postgres 17 RLS tenant isolation', () => {
-  it('enforces tenant isolation and blocks DDL on widgethub_app', async () => {
+  it('enforces tenant isolation and blocks DDL on dayflow_app', async () => {
     const migratorPool = createDbPool(MIGRATE_URL ?? '');
     const appPool = createDbPool(APP_URL ?? '');
     const suffix = randomBytes(4).toString('hex');

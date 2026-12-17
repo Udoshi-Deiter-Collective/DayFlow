@@ -22,7 +22,7 @@ status: all_fixed
 
 Each fix was pinned with a regression test (TDD pattern per the phase's existing suites). Full
 quality gates verified after the last fix: `pnpm typecheck` clean, `pnpm test` 445/445 across 48
-files, `pnpm --filter @widgethub/web build` succeeds, `pnpm validate:palette` 0 failures across all
+files, `pnpm --filter @dayflow/web build` succeeds, `pnpm validate:palette` 0 failures across all
 six themes, `biome check` clean on every touched file.
 
 ## Fixed Issues
@@ -66,9 +66,9 @@ asserting `anchor === 'middle'` on both nodes using the gallery's real "Battery 
 **Commit:** 17cf2e7
 **Applied fix:** An actual exceeding every band now falls back to the LAST band's tone
 (`input.bands[input.bands.length - 1]?.tone`) before the degenerate no-bands `'serious'` default, so
-savings better than the best band on a good-at-top scale paints `--wh-status-good`, not red. Added a
+savings better than the best band on a good-at-top scale paints `--df-status-good`, not red. Added a
 test with `actual: 120` above a `[serious→50, good→100]` band scale asserting the actual bar (the
-one rect on a reserved STATUS token) wears `--wh-status-good`.
+one rect on a reserved STATUS token) wears `--df-status-good`.
 
 ## Skipped Issues
 

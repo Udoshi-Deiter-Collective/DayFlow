@@ -36,7 +36,7 @@ The initial verification (2026-12-16T21:00:00Z) found 3/6 must-haves failed: thr
 | SC-3 | Damping holds under churn storm (δ=0.06, 2-tick dwell, ≤3/hr, ≤1 hero/15min, T0 exempt); no reflow while pointer/focus/scroll<400ms/foreground<1.5s | VERIFIED (CR-01+CR-02 closed) | assignTiers now seeds from w.tier (commit f2bf6c6); EngineState.lastLayout freezes the prior layout under focus lock (commit f40cdeb); 4 dead-band regression tests in solve.test.ts + 3 changed-board-under-lock tests in tick.test.ts all green; solve.ts line 131: `let tier = w.tier;` confirmed |
 | SC-4 | Exactly one hero always; pins/mutes/snoozes override unconditionally; affinity never suppresses >2.5σ or T1+ | VERIFIED (WR-01 closed) | C1 one-hero VERIFIED (unchanged). ENG-08 anti-filter-bubble VERIFIED (unchanged). ENG-07: applyOverrides now called in scoreBoard composed path (commit 03eee58); snooze/mute/pin proven in golden: w10 at order index 59/59 (shelved), w05/w25/w45 at 53/54/55 (shelved), w00 hero; 7 composed-path override tests green |
 | SC-5 | Full tick <16ms p95 on R1; day-0 cold start → populated board; ≥95% branch coverage; golden-layout test green | VERIFIED (re-confirmed) | Benchmark: p95=1.2229ms + op-count proxy 300≤600 green. coldStartBoard property-tested. Coverage gate: pnpm test:core:coverage exits 0, all 5 dirs ≥95% branch. Golden: regenerated (fd956f8), replay.test.ts 365/365 green. |
-| SC-6 | Tuning module: ±0.08 clamped offsets, L1 sliders, TuningLedger rollback, WH-TUNE-v1 PII-strip, store migration v3, Loop 1 calibrator, recipes | VERIFIED (unchanged) | resolveSalienceWeights ±0.08 property-tested; three L1 sliders match D-06 formulas; codec round-trip + PII-strip fuzz-tested; migration v3 adds 6 tables; proposeCalibration gated/bounded/immune; evaluateRecipes bounded/confirmed |
+| SC-6 | Tuning module: ±0.08 clamped offsets, L1 sliders, TuningLedger rollback, DF-TUNE-v1 PII-strip, store migration v3, Loop 1 calibrator, recipes | VERIFIED (unchanged) | resolveSalienceWeights ±0.08 property-tested; three L1 sliders match D-06 formulas; codec round-trip + PII-strip fuzz-tested; migration v3 adds 6 tables; proposeCalibration gated/bounded/immune; evaluateRecipes bounded/confirmed |
 
 **Score:** 6/6 truths verified
 
@@ -128,12 +128,12 @@ Tier re-classified from overridden score via module-private `tierForScore`. boar
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Full core test suite (365 tests) | `pnpm --filter @widgethub/core test -- --run` | 34 files, 365 tests passed | PASS |
-| Replay golden byte-identity | `pnpm --filter @widgethub/core test -- --run src/engine/replay.test.ts` | All 365 green (whole suite) | PASS |
+| Full core test suite (365 tests) | `pnpm --filter @dayflow/core test -- --run` | 34 files, 365 tests passed | PASS |
+| Replay golden byte-identity | `pnpm --filter @dayflow/core test -- --run src/engine/replay.test.ts` | All 365 green (whole suite) | PASS |
 | Op-count proxy gate (ENG-09) | `node scripts/engine-bench.mjs` | placements emitted: 300 <= OP_BOUND 600 → OK | PASS |
 | Coverage gate QUAL-03 | `pnpm test:core:coverage` | Exit 0; global 92.02% branch; all 5 per-dir thresholds pass | PASS |
 | Golden w10 shelved (ENG-07) | `node -e "... g.order.indexOf('w10')"` | index 59/60 | PASS |
-| tsc type-check | `pnpm --filter @widgethub/core exec tsc -b` | Exit 0 | PASS |
+| tsc type-check | `pnpm --filter @dayflow/core exec tsc -b` | Exit 0 | PASS |
 
 ## Requirements Coverage
 

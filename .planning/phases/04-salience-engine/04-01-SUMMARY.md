@@ -74,7 +74,7 @@ completed: 2026-12-16
 - Locked the ENG-01 salience scoring contract as a single source of truth: `SALIENCE_TERM_ORDER` (fixed f64 order, Q negative), `V1_GLOBAL_WEIGHTS` (D-02), `WidgetScoringInput`, `SizeTier`, `OVERRIDES` (PIN_FLOOR / SHELF_CEILING 0.16 / ANOMALY_SIGMA 2.5).
 - Locked the Stage-5 layout contract: `TIER_SPECS` (hero 0.82/6×2/1 … shelved <0.16/∞) and `BREAKPOINTS` (12/8/4/2/1), with `Layout.order` documented as the DOM/a11y traversal order (C2).
 - Locked the pure tick-reducer contract: `EngineState` (all-readonly carry for hysteresis/dwell/move-budget/hero-clamp), `EMPTY_ENGINE_STATE`, `TickInputs` (injected `now` + `Rng`), `TickResult`.
-- Shipped deterministic shared fixtures importable from `@widgethub/core`: `buildBoard60(seed)` (exactly 60 inputs w00..w59, documented override mix) and `buildChurnStorm(seed, ticks)` (oscillating ±0.05 around tier boundaries for the 04-04 hysteresis proof). Byte-stability, the exactly-60 invariant, and the override mix were verified empirically against the compiled dist.
+- Shipped deterministic shared fixtures importable from `@dayflow/core`: `buildBoard60(seed)` (exactly 60 inputs w00..w59, documented override mix) and `buildChurnStorm(seed, ticks)` (oscillating ±0.05 around tier boundaries for the 04-04 hysteresis proof). Byte-stability, the exactly-60 invariant, and the override mix were verified empirically against the compiled dist.
 - Declared the QUAL-03 five-directory 95%-branch coverage gate in `packages/core/vitest.config.ts` (all five threshold rows present so the gate can't be silently dropped).
 
 ## Task Commits
@@ -97,7 +97,7 @@ completed: 2026-12-16
 
 ## Exported contract names (for downstream plans — import, don't re-read source)
 
-- From `@widgethub/core`: `ScoreTerm`, `SALIENCE_TERM_ORDER`, `ScoreDecomposition`, `WidgetScore`, `SalienceProfile`, `V1_GLOBAL_WEIGHTS`, `SizeTier`, `WidgetScoringInput`, `OverrideConstants`, `OVERRIDES`
+- From `@dayflow/core`: `ScoreTerm`, `SALIENCE_TERM_ORDER`, `ScoreDecomposition`, `WidgetScore`, `SalienceProfile`, `V1_GLOBAL_WEIGHTS`, `SizeTier`, `WidgetScoringInput`, `OverrideConstants`, `OVERRIDES`
 - `TierSpec`, `TIER_SPECS`, `Breakpoint`, `BREAKPOINTS`, `PlacedWidget`, `BreakpointLayout`, `Layout`
 - `EngineState`, `EMPTY_ENGINE_STATE`, `TickInputs`, `TickResult`
 - `buildBoard60`, `BOARD_60_SEED`, `BOARD_60_SIZE`, `buildChurnStorm`, `CHURN_STORM_SEED`
@@ -147,7 +147,7 @@ All five directories are declared as threshold keys at 95% branch/functions/line
 
 ## Issues Encountered
 
-- **vitest-projects coverage governance.** The plan assumed a per-project `coverage.thresholds` block would gate `pnpm --filter @widgethub/core test -- --run --coverage`. In vitest 5.1.2 the projects model reads coverage only from the root config, so the per-project thresholds are declarative-only. Resolved within the plan's own fallback guidance (keep all five rows as the version-controlled source of truth, TODO-mark the non-ready ones, defer real enforcement to 04-06). The acceptance command exits 0 (no false failure) and baseline tests stay green (95 tests passing).
+- **vitest-projects coverage governance.** The plan assumed a per-project `coverage.thresholds` block would gate `pnpm --filter @dayflow/core test -- --run --coverage`. In vitest 5.1.2 the projects model reads coverage only from the root config, so the per-project thresholds are declarative-only. Resolved within the plan's own fallback guidance (keep all five rows as the version-controlled source of truth, TODO-mark the non-ready ones, defer real enforcement to 04-06). The acceptance command exits 0 (no false failure) and baseline tests stay green (95 tests passing).
 - **baseline/compute.ts is at 83% branch**, below the 95% gate. Not a 04-01 regression (Phase-2 code); flagged so 04-06 completes baseline's branch tests before activating live enforcement.
 
 ## User Setup Required
@@ -156,7 +156,7 @@ None - no external service configuration required.
 
 ## Next Phase Readiness
 
-- **Ready for Wave-2/3/4 (04-02 … 04-06).** All contract shapes, normative const tables, and shared fixtures are importable from `@widgethub/core`; downstream plans implement against them without re-reading source. The core barrel and vitest config are now owned by 04-01 so parallel implementation plans run conflict-free.
+- **Ready for Wave-2/3/4 (04-02 … 04-06).** All contract shapes, normative const tables, and shared fixtures are importable from `@dayflow/core`; downstream plans implement against them without re-reading source. The core barrel and vitest config are now owned by 04-01 so parallel implementation plans run conflict-free.
 - **Blocker for 04-06:** root-wire the five-directory coverage gate into the root `vitest.config.ts` (per-project config is a no-op in vitest 5.1.2) AND complete `baseline/compute.ts` branch tests to 95% before flipping live enforcement on.
 
 ## Self-Check: PASSED

@@ -1,4 +1,4 @@
-# @widgethub/testkit
+# @dayflow/testkit
 
 The replay runner, synthetic signal generators, and golden snapshots. Home of the replay corpus —
 consented, anonymized, multi-month signal histories with human-labeled "what should have been at the

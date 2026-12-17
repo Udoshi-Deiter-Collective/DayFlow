@@ -1,9 +1,9 @@
-# Youth-media attention platforms as WidgetHub connectors
+# Youth-media attention platforms as DayFlow connectors
 
 **Researched:** 2026-12-14
 **Mode:** Feasibility (per-platform verdict) + ecosystem
 **Question:** What can a consumer personal dashboard legitimately read about a user's OWN account and attention/consumption via official APIs, as of late 2026?
-**Overall confidence:** HIGH on API surfaces (official docs for all five), MEDIUM on export-file retention windows, MEDIUM on the YouTube-ToS-vs-WidgetHub-retention legal reading.
+**Overall confidence:** HIGH on API surfaces (official docs for all five), MEDIUM on export-file retention windows, MEDIUM on the YouTube-ToS-vs-DayFlow-retention legal reading.
 
 ---
 
@@ -26,12 +26,12 @@
 
 ## The finding that should drive the decision
 
-**The attention signals WidgetHub actually wants are precisely the ones no platform exposes; the signals the platforms do expose are precisely the ones WidgetHub's own product thesis refuses.**
+**The attention signals DayFlow actually wants are precisely the ones no platform exposes; the signals the platforms do expose are precisely the ones DayFlow's own product thesis refuses.**
 
 - Wanted: *time spent*, *watch volume vs. your baseline*, *consumption drift*. Available live via API: **none of it, on any of the five platforms.**
 - Available: follower counts, following counts, likes received, subscriber counts. These are **vanity metrics with no decision attached**. They pass the comparator rule mechanically ("followers vs. 4-week median") but fail the product's real gate — *"does it need me?"* — and they are the exact numbers PRD §21.4 refuses to turn into engagement mechanics.
 
-A board that tells a 16-year-old their follower count moved is the feed logic WidgetHub exists to replace, wearing a stat tile. A board that tells them *"you watched 4.1 h of short-form yesterday against a 1.8 h personal median"* is the product's thesis applied to the most attention-expensive surface in their life — **and that number is only reachable through export files or Android usage stats.**
+A board that tells a 16-year-old their follower count moved is the feed logic DayFlow exists to replace, wearing a stat tile. A board that tells them *"you watched 4.1 h of short-form yesterday against a 1.8 h personal median"* is the product's thesis applied to the most attention-expensive surface in their life — **and that number is only reachable through export files or Android usage stats.**
 
 Recommendation: **charter the youth-media area as a consumption-awareness area, sourced from exports and OS usage stats, with live APIs used only for the small set of genuinely actionable items (new uploads from subscribed creators).** Do not ship follower-count widgets.
 
@@ -43,9 +43,9 @@ Recommendation: **charter the youth-media area as a consumption-awareness area, 
 
 **API:** YouTube Data API v3. OAuth 2.0 with `https://www.googleapis.com/auth/youtube.readonly`. Google classifies **every** YouTube scope as sensitive, read-only included, so an unverified app shows the "Google hasn't verified this app" interstitial and is hard-blocked for Advanced Protection / restrictive Workspace accounts.
 
-**Quota (changed 1 June 2026 — verify against training data, this is new):** Google moved to a granular quota system. Projects now get *"a default quota allocation of 100 `search.list` calls, 100 `videos.insert` calls, and 10,000 units per day combined for all other endpoints."* `search.list` previously cost 100 units from the shared 10,000 pool (Nov 2014 → June 2026) and now costs 1 unit but lives in its own 100-call/day bucket. The endpoints WidgetHub needs cost **1 unit each**: `channels.list`, `subscriptions.list`, `playlistItems.list`, `videos.list`. Pagination incurs the full cost per page. Failed requests still cost ≥1. Quotas reset at midnight Pacific.
+**Quota (changed 1 June 2026 — verify against training data, this is new):** Google moved to a granular quota system. Projects now get *"a default quota allocation of 100 `search.list` calls, 100 `videos.insert` calls, and 10,000 units per day combined for all other endpoints."* `search.list` previously cost 100 units from the shared 10,000 pool (Nov 2014 → June 2026) and now costs 1 unit but lives in its own 100-call/day bucket. The endpoints DayFlow needs cost **1 unit each**: `channels.list`, `subscriptions.list`, `playlistItems.list`, `videos.list`. Pagination incurs the full cost per page. Failed requests still cost ≥1. Quotas reset at midnight Pacific.
 
-**→ WidgetHub never needs `search.list`.** The 10,000-unit bucket is ample: a 15-minute poll of subscriptions + liked-videos head is ~4 units/cycle ≈ 400 units/day/user — but the quota is **per Cloud project, not per user**, so this is the Strava-shaped binding constraint: ~25 users at a 15-min cadence, or ~2,400 users at one poll/day. Per-user fetch scheduling is mandatory from day one, and a quota extension (compliance audit, legal-entity details, demo account credentials, privacy-policy screenshots, per-endpoint justification) is on the critical path before any real user count.
+**→ DayFlow never needs `search.list`.** The 10,000-unit bucket is ample: a 15-minute poll of subscriptions + liked-videos head is ~4 units/cycle ≈ 400 units/day/user — but the quota is **per Cloud project, not per user**, so this is the Strava-shaped binding constraint: ~25 users at a 15-min cadence, or ~2,400 users at one poll/day. Per-user fetch scheduling is mandatory from day one, and a quota extension (compliance audit, legal-entity details, demo account credentials, privacy-policy screenshots, per-endpoint justification) is on the critical path before any real user count.
 
 **Readable (verified):**
 
@@ -61,7 +61,7 @@ Recommendation: **charter the youth-media area as a consumption-awareness area, 
 
 **The binding constraint is not the API, it's the ToS.** YouTube API Services Developer Policies §III.E: API Clients *"may store all other types of Authorized Data … for as long as is necessary for the purposes of the specific consent granted by an active user and for no longer than **30 calendar days**. After 30 calendar days, the API Client must either delete or refresh the stored data."* Non-Authorized Data: *"not longer than 30 calendar days"* — explicitly including channel subscriber counts.
 
-This collides head-on with WH-001 (signals are append-only, immutable, retained, sole source of truth) and with baselines that need ≥4 weeks of history. Two carve-outs make it workable:
+This collides head-on with DF-001 (signals are append-only, immutable, retained, sole source of truth) and with baselines that need ≥4 weeks of history. Two carve-outs make it workable:
 
 1. **Statistical endpoints + derived metrics may be stored up to 36 calendar months** — *"metrics (e.g., views, likes, subs count, comment counts) from statistical endpoints"* and derived metrics based on retrieved data. **But only after accepting the derived-metrics amendment** (YouTube's amendment-acceptance form → *"Section 5: Use Cases, API Integration, and Feature Implementation"* → *"Analytics & Reporting"*). Acceptable categories include *"custom channel scores/ratios (weighted formulas, not raw data relabeling)."* A weekly like-count against a personal median plausibly qualifies; **this must be confirmed by counsel, not by a researcher.**
 2. **Titles, creator names, descriptions, and comment text must still be refreshed or deleted every 30 days** regardless.
@@ -86,7 +86,7 @@ Also: *"Do not aggregate API Data except that you may only aggregate API Data re
 | `user.info.profile` | Bio description, profile links, verification status |
 | `user.info.stats` | *"Read access to a user's statistical data, such as likes count, follower count, following count, and video count"* |
 | `video.list` | *"Read a user's public videos on TikTok"* |
-| `video.publish` | Posting — out of scope for WidgetHub |
+| `video.publish` | Posting — out of scope for DayFlow |
 | `portability.{all,activity,postsandprofile,directmessages}.{single,ongoing}` | Data Portability API — see below |
 
 **Rate limits (official rate-limit page, last updated 30 November 2026):** `/v2/user/info/` **600**, `/v2/video/list/` **600**, `/v2/video/query/` **600** — one-minute sliding window, `HTTP 429` + `rate_limit_exceeded` on breach. Limits increase on request/approval. Generous; not a binding constraint.
@@ -95,7 +95,7 @@ Also: *"Do not aggregate API Data except that you may only aggregate API Data re
 
 **Not readable — no scope exists:** watch history, liked-videos list, favorites, following feed, search history, time spent. Confirmed against the full scopes reference. The `likes_count` in `user.info.stats` is **likes received on your content**, not likes you gave.
 
-**The consumer problem.** For a pure consumer who has never posted, `video.list` returns empty and `video_count` is 0. The only non-zero fields are `following_count` and `follower_count`. So the *entire* readable surface for WidgetHub's actual target user is two counts, one of which is a vanity metric. This is why the verdict is "thin": technically approvable, substantively close to empty.
+**The consumer problem.** For a pure consumer who has never posted, `video.list` returns empty and `video_count` is 0. The only non-zero fields are `following_count` and `follower_count`. So the *entire* readable surface for DayFlow's actual target user is two counts, one of which is a vanity metric. This is why the verdict is "thin": technically approvable, substantively close to empty.
 
 **TikTok Data Portability API — the watch-history path, and why it doesn't work for us.** Scopes `portability.activity.single` / `portability.activity.ongoing` would deliver activity data including browsing history. But: *"available to qualified applicants globally"* while *"currently only covers data for TikTok users in the EEA and UK."* Qualification requires a well-defined use case per scope, **operating in EEA/UK serving those users and being able to distinguish them**, high-fidelity UX mockups, and passing a **privacy and security review**. For a US-first product this is not a v1 path. Record it as a **future EU-only connector** and revisit if TikTok broadens coverage (they state they are working to).
 
@@ -111,7 +111,7 @@ Also: *"Do not aggregate API Data except that you may only aggregate API Data re
 
 **The "just convert to Creator" escape hatch does not help.** Converting is free and reversible, but what it unlocks is **own-content performance**: `views`, `viewers`, `profile_views`, stored *"for up to 90 days"*, with *"some metrics … not available on Instagram accounts with fewer than 100 followers."* There is **nothing** about the user's own consumption of other people's content. Asking a 16-year-old to convert their personal account to a Creator account so a dashboard can show them their profile-view count is a bad trade we should not offer.
 
-**Export fallback exists but is weak.** Meta's export contains `posts_viewed.json` and `videos_watched.json`. However the viewing-history retention window is short: the in-app Watch History surface holds roughly the last 30 days of Reels, while **data exports have been reported to contain only ~6–13 days, with gaps** (MEDIUM confidence — no officially documented retention policy exists). Photos, carousels, and static posts scrolled past are not recorded anywhere retrievable. A monthly export cadence would therefore produce a **gappy, unrepresentative** series — which under WidgetHub's rules must carry `confidence < 1` and would be too sparse to baseline honestly.
+**Export fallback exists but is weak.** Meta's export contains `posts_viewed.json` and `videos_watched.json`. However the viewing-history retention window is short: the in-app Watch History surface holds roughly the last 30 days of Reels, while **data exports have been reported to contain only ~6–13 days, with gaps** (MEDIUM confidence — no officially documented retention policy exists). Photos, carousels, and static posts scrolled past are not recorded anywhere retrievable. A monthly export cadence would therefore produce a **gappy, unrepresentative** series — which under DayFlow's rules must carry `confidence < 1` and would be too sparse to baseline honestly.
 
 **Verdict: keep Instagram in Tier C for live API.** Include `videos_watched.json` / `posts_viewed.json` in the generic export connector's normalizer set, flagged as low-confidence and explicitly non-baselineable until the retention window is measured empirically.
 
@@ -126,7 +126,7 @@ The current permissions reference enumerates these `user_*` permissions: `user_a
 1. *"Enable people to create physical or digital books or albums of their timelines, and to share memories from their timeline on Facebook or on other social apps."*
 2. *"Allow parental access controls and monitoring apps to analyze a post's content to detect potential risk to safety or wellbeing for people under 18 years old, as used solely by parents and guardians for under 18 year old dependents and limited to youth social media analysis as presented in the app's user interface."*
 
-**A personal dashboard is neither a photo-book service nor a parental-monitoring app.** App Review would reject on allowed-usage grounds, not on quality grounds. `user_likes` was narrowed the same way (content personalization + parental monitoring). There is no approvable configuration in which WidgetHub reads a user's Facebook posting activity.
+**A personal dashboard is neither a photo-book service nor a parental-monitoring app.** App Review would reject on allowed-usage grounds, not on quality grounds. `user_likes` was narrowed the same way (content personalization + parental monitoring). There is no approvable configuration in which DayFlow reads a user's Facebook posting activity.
 
 **Additional gates:** Advanced Access requires App Review **and Business Verification** — *"Apps requesting Advanced Access must be connected to a verified business"* — so a registered business entity is mandatory. Non-admin users cannot authenticate at all until Advanced Access is approved for every needed permission.
 
@@ -191,7 +191,7 @@ Day × hour cells of `LL` additions over 4 weeks, one hue light→dark.
 **6. (Conditional, creators only) "Posts since your last look" — status list**
 `video.list` diffed against `ingestedAt` of the last view. Only populates for users who post; degrades to the empty state for consumers, which is the common case.
 
-**Explicitly not recommended:** `follower_count` and `likes_count` tiles. These are reaction metrics. Shipping them makes WidgetHub a notification surface for social validation — the precise failure mode the product is defined against.
+**Explicitly not recommended:** `follower_count` and `likes_count` tiles. These are reaction metrics. Shipping them makes DayFlow a notification surface for social validation — the precise failure mode the product is defined against.
 
 ### Consumption-awareness (export + Android usage stats) — the concepts actually worth building
 
@@ -224,7 +224,7 @@ Apple's Screen Time frameworks (`FamilyControls`, `DeviceActivity`, `ManagedSett
 
 The decisive constraint: `DeviceActivityReport` extensions **do** receive real usage data including `totalActivityDuration` per app, **but the report renders into a system-hosted view and the extension cannot send data out.** The sandbox *"prevents your extension from making network requests or moving sensitive content outside the extension's address space."* Writing to a shared App Group from the report extension **throws** on device. Apple's position is explicit: *"Moving Device Activity data outside of your extension's sandbox is not possible in order to preserve the user's privacy."* Apps are selected via `FamilyActivityPicker`, which returns **opaque tokens, not bundle identifiers**, so even the identity of the measured app is unavailable to the host.
 
-**Consequence for WidgetHub:** there is no path by which iOS screen-time durations become `Signal` values. They cannot be baselined, cannot be scored by the salience engine, cannot carry a comparator, and cannot be rendered in the nine forms. The only possible artifact is an **embedded, Apple-rendered, opaque view** — which violates ADR-0009's closed form set, WH-020, and the determinism requirement simultaneously. **Do not ship it.** Shipping an un-scoreable black box on the board would be the first widget that cannot explain itself in the Why overlay, and that is a load-bearing refusal.
+**Consequence for DayFlow:** there is no path by which iOS screen-time durations become `Signal` values. They cannot be baselined, cannot be scored by the salience engine, cannot carry a comparator, and cannot be rendered in the nine forms. The only possible artifact is an **embedded, Apple-rendered, opaque view** — which violates ADR-0009's closed form set, DF-020, and the determinism requirement simultaneously. **Do not ship it.** Shipping an un-scoreable black box on the board would be the first widget that cannot explain itself in the Why overlay, and that is a load-bearing refusal.
 
 **The one honest iOS path:** `DeviceActivityMonitor` threshold callbacks. The system invokes the monitor extension when a configured usage threshold is crossed, and that *event* can be recorded. This yields booleans and threshold-crossing counts — `{ kind: 'bool' }` or a scalar count of crossings — never durations. A widget like *"crossed your 2-hour short-form threshold at 19:40 — 4th time in 7 days"* is buildable, scoreable, comparable against a personal baseline of crossings-per-week, and renders as a **status list** or a **stat tile**. It is a genuinely useful degraded form. Specify the threshold as user-set during onboarding, not inferred.
 
@@ -232,7 +232,7 @@ The decisive constraint: `DeviceActivityReport` extensions **do** receive real u
 
 `UsageStatsManager.queryUsageStats` reports per-package foreground time. It requires `PACKAGE_USAGE_STATS`, which **is not a runtime permission** — the user must grant it explicitly in Settings, which is a meaningful onboarding friction (a deep-link + explainer screen is mandatory, not optional). As of November 2026 Google Play's sensitive-permissions page does not name `PACKAGE_USAGE_STATS`; its use is permitted under the **User Data policy**, requiring in-app disclosure, consent before reading, a privacy policy covering it, and a Data safety form declaring installed apps and app interactions.
 
-This produces exactly what WidgetHub needs: numeric per-app durations, on-device, no network, no provider ToS, no rate limit. **Cost tier 🟢, device-only, cannot be relayed** — same posture as Apple Health and Health Connect, and for the same reason.
+This produces exactly what DayFlow needs: numeric per-app durations, on-device, no network, no provider ToS, no rate limit. **Cost tier 🟢, device-only, cannot be relayed** — same posture as Apple Health and Health Connect, and for the same reason.
 
 ### Degradation ladder (normative for any time-spent widget)
 
@@ -256,14 +256,14 @@ Specify a single **"personal data export" connector** (`provenance.fetchedVia: '
 |---|---|---|---|:-:|
 | **YouTube / Google** | **Google Takeout** | `watch-history.json` — JSON array, each entry with `title` ("Watched …"), `titleUrl`, `subtitles` (channel name + URL), and `time` (**ISO 8601**). Plus YouTube Music listening history, playlists, subscriptions, comments | **Scheduled exports recur every 2 months (or 6) for up to a year**; each run is a point-in-time snapshot | **Partially** — Takeout delivers to Drive/Dropbox/OneDrive/Box, so a Drive connector can pick it up. 2-month floor is the hard limit |
 | **TikTok** | In-app: Profile → ≡ → Settings and privacy → Account → Download your data (**choose JSON, not TXT**) | **The richest of the five.** `Activity/` folder: **Video Browsing History** (every video watched, with timestamps and URLs), **Like List** (with dates), **Favorite** videos/sounds/hashtags, Share History, Search History. Also Profile, Comments, DMs, Video, App Settings | Prepared **in seconds to a few hours**; user must request each time | **No** — no API, no scheduling, no cloud destination |
-| **Instagram / Facebook** | **Export Your Information (EYI)** — Meta's consolidation of Download Your Information + Transfer Your Information | `posts_viewed.json`, `videos_watched.json` — but **only ~6–13 days with gaps** (see Instagram section). Plus posts, messages, comments, followers, searches, login history | Most exports arrive **within 48 hours**; download link expires **after ~4 days** | **Partially** — EYI supports direct transfer to ~15 destinations including Google Drive and Dropbox, and **Meta runs a third-party developer onboarding portal with deeplinking into EYI**, so WidgetHub can deep-link the user straight into the export flow. There is still **no API**: EU regulators note *"an API or other suitable automatic transfer has not yet been implemented with Meta"* |
+| **Instagram / Facebook** | **Export Your Information (EYI)** — Meta's consolidation of Download Your Information + Transfer Your Information | `posts_viewed.json`, `videos_watched.json` — but **only ~6–13 days with gaps** (see Instagram section). Plus posts, messages, comments, followers, searches, login history | Most exports arrive **within 48 hours**; download link expires **after ~4 days** | **Partially** — EYI supports direct transfer to ~15 destinations including Google Drive and Dropbox, and **Meta runs a third-party developer onboarding portal with deeplinking into EYI**, so DayFlow can deep-link the user straight into the export flow. There is still **no API**: EU regulators note *"an API or other suitable automatic transfer has not yet been implemented with Meta"* |
 | **Snapchat** | Settings → Privacy Controls → My Data, **Export JSON Files** on | `snap_history.json`, `talk_history.json`, `login_history.json`, `search_history.json`, `friends.json`, `ranking.json`. **No screen time** | Manual request, emailed link | **No** |
 
 **Design notes that matter:**
 
 - **`observedAt` vs `ingestedAt` carries the whole weight here.** Export entries are historically accurate (`observedAt` from the file's timestamp) but arrive in bulk weeks later (`ingestedAt` = import time). §6.3's split means analytics and baselines are correct while "what's new since I last looked" correctly stays quiet. **No phantom anomalies on import** — but this must be tested explicitly; a naive implementation will fire 400 alerts the moment a user imports six weeks of TikTok history. Add "bulk backfill produces no alerts" to the connector's failure matrix.
 - **Idempotency is non-trivial.** Exports overlap heavily. Use a deterministic content hash over (platform, video URL, timestamp) as `upstreamId`; the certification checklist already requires this.
-- **The YouTube ToS question.** Takeout data is exported *by the user, under their own account*, and is plausibly not "API Data" under the YouTube API Services ToS — which would remove the 30-day storage cap that constrains the live connector. This is the single most valuable open legal question in this research: **if Takeout data is outside the API ToS, WidgetHub can hold years of watch history; if it is inside, it cannot hold 31 days.** Resolve with counsel before designing retention. (LOW–MEDIUM confidence; do not build on either assumption yet.)
+- **The YouTube ToS question.** Takeout data is exported *by the user, under their own account*, and is plausibly not "API Data" under the YouTube API Services ToS — which would remove the 30-day storage cap that constrains the live connector. This is the single most valuable open legal question in this research: **if Takeout data is outside the API ToS, DayFlow can hold years of watch history; if it is inside, it cannot hold 31 days.** Resolve with counsel before designing retention. (LOW–MEDIUM confidence; do not build on either assumption yet.)
 - **Staleness must be visible, not hidden.** An export-backed widget whose newest datum is 40 days old must render as stale per §6.4, not as a confident current value. `confidence < 1` and the forecast/stale visual treatment of §8.7 apply.
 
 ---
@@ -276,7 +276,7 @@ Specify a single **"personal data export" connector** (`provenance.fetchedVia: '
 Instagram Basic Display: announced September 2024, **dead 4 December 2024 — roughly three months of notice** for the only personal-account API. `publish_actions`: most apps cut off 1 August 2018, last extensions ended 1 February 2020. Groups API: closed 22 April 2024. `user_posts`/`user_likes`: allowed usage narrowed in v14.0. Graph API is now at v27.0 with ~2 major versions per year, each a potential breaking change.
 *Prevention:* do not build anything load-bearing on Meta. The Tier C placement is not conservatism, it is pattern recognition across four separate shutdowns.
 
-**2. YouTube's 30-day storage cap vs. WH-001 and the baseline engine.**
+**2. YouTube's 30-day storage cap vs. DF-001 and the baseline engine.**
 Authorized Data other than Analytics/Reporting and statistical-endpoint metrics must be deleted or refreshed within 30 calendar days. Baselines need ≥4 weeks. The replay corpus needs months.
 *Prevention:* accept the derived-metrics amendment (Section 5 → Analytics & Reporting) **before** building; store only counts and derived aggregates long-term; set `ttlSeconds: 2592000` on every text/ref signal from this connector; re-verify authorization every 30 days. *Detection:* any YouTube-sourced signal with `value.kind === 'text'` and `ttlSeconds === null` is a policy violation — make this a lint rule, not a review item.
 
@@ -298,7 +298,7 @@ Meta Advanced Access → Business Verification, mandatory. TikTok higher-volume 
 *"The Data Portability API does not support access by accounts of users under 18."* Availability is **EEA + UK + Switzerland only** (Google runs the UK leg voluntarily); the supported-country list is the EU member states. Not the US.
 *Implication:* the DPA is **not** a path to YouTube watch history for a US-first product, and it is structurally unavailable to the youngest segment of the stated audience. Google Takeout — globally available, no age gate — is the fallback for the fallback.
 
-**7. Age-gating generally.** WidgetHub explicitly targets "from a 14-year-old." Every portability mechanism and several API surfaces restrict minors, and each platform applies additional teen-account restrictions on third-party access. Any youth-media connector needs an age-aware onboarding branch. This deserves its own research pass before implementation; it is out of scope here and should be flagged in the roadmap.
+**7. Age-gating generally.** DayFlow explicitly targets "from a 14-year-old." Every portability mechanism and several API surfaces restrict minors, and each platform applies additional teen-account restrictions on third-party access. Any youth-media connector needs an age-aware onboarding branch. This deserves its own research pass before implementation; it is out of scope here and should be flagged in the roadmap.
 
 **8. Scope-grant migrations break existing users.** TikTok's `user.info.stats` is approved separately and **users who authorized before the grant must re-authorize**. Any incremental scope request is a silent-breakage event.
 *Prevention:* revocation and re-consent must surface as `stalled` + reconnect — already a certification requirement, but this is the connector that will exercise it first.
@@ -363,7 +363,7 @@ Secondary, verified against multiple independent sources (MEDIUM confidence):
 
 ### Gaps and open questions
 
-1. **Is Google Takeout data subject to the YouTube API Services ToS?** Determines whether WidgetHub may retain years of watch history or 30 days. **Requires counsel.** Highest-value unresolved question in this research.
+1. **Is Google Takeout data subject to the YouTube API Services ToS?** Determines whether DayFlow may retain years of watch history or 30 days. **Requires counsel.** Highest-value unresolved question in this research.
 2. **Does a personal weekly like-count qualify as an acceptable derived metric** under the YouTube amendment? Plausible (*"custom channel scores/ratios"*) but not confirmed. Requires submitting the amendment form.
 3. **Instagram export retention window** — measure with a real export rather than trusting the ~6–13-day secondary claim.
 4. **Minor-user handling** across all connectors — age-gating interacts with COPPA, platform teen-account rules, and the DPA's under-18 exclusion. Needs its own research pass before any youth-media connector is implemented.

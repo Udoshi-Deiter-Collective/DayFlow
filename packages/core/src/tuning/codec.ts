@@ -1,5 +1,5 @@
 /**
- * The shareable WH-TUNE-v1 profile codec (TUNE-01 / D-10). A code is the ONLY tuning artifact that
+ * The shareable DF-TUNE-v1 profile codec (TUNE-01 / D-10). A code is the ONLY tuning artifact that
  * leaves the device, so it is the privacy and tamper boundary of this phase:
  *
  *   - ENCODE (T-04-08, information disclosure): a strict ALLOWLIST. Only `activePreset`,
@@ -11,7 +11,7 @@
  *     rejects unknown top-level fields, clamps every numeric offset to ±0.08, and returns a typed
  *     `{ ok:false, reason }` on any failure — it never throws.
  *
- * Payload format DECISION: `WH-TUNE-v1:` + `canonicalJson(allowlisted)`. No base64 — the base64 DOM
+ * Payload format DECISION: `DF-TUNE-v1:` + `canonicalJson(allowlisted)`. No base64 — the base64 DOM
  * globals are banned in core (ADR-0001), and the requirement is PII-strip + determinism, not
  * opacity. `canonicalJson` (signals/hash.ts) gives a stable, key-sorted payload string.
  *
@@ -33,8 +33,8 @@ import type {
   TuningProfile,
 } from './types.js';
 
-export const WH_TUNE_V1_PREFIX = 'WH-TUNE-v1:';
-export const WH_TUNE_V1_MAX_LEN = 4096;
+export const DF_TUNE_V1_PREFIX = 'DF-TUNE-v1:';
+export const DF_TUNE_V1_MAX_LEN = 4096;
 
 const OFFSET_KEYS: readonly (keyof SalienceWeightOffsets)[] = [
   'wD',
@@ -69,7 +69,7 @@ const ALLOWED_TOP_LEVEL_KEYS = new Set<string>([
 ]);
 
 /**
- * Encode a profile to a WH-TUNE-v1 code. Builds the allowlisted plain object (clamping every offset,
+ * Encode a profile to a DF-TUNE-v1 code. Builds the allowlisted plain object (clamping every offset,
  * dropping `gatedSourceIds` and `privacyCurtainActive`), serializes deterministically, and prefixes.
  */
 export const encodeTuningCode = (profile: TuningProfile): string => {
@@ -114,7 +114,7 @@ export const encodeTuningCode = (profile: TuningProfile): string => {
     chronotype: profile.chronotype,
   };
 
-  return WH_TUNE_V1_PREFIX + canonicalJson(payload);
+  return DF_TUNE_V1_PREFIX + canonicalJson(payload);
 };
 
 /** The decode outcome — a typed result so the decoder never throws (T-04-07). */
@@ -218,21 +218,21 @@ const decodeAttention = (x: unknown): Partial<TuningProfile>['attention'] | unde
 };
 
 /**
- * Decode an untrusted WH-TUNE-v1 code into an allowlisted `Partial<TuningProfile>`. Never throws:
+ * Decode an untrusted DF-TUNE-v1 code into an allowlisted `Partial<TuningProfile>`. Never throws:
  * every failure path returns `{ ok:false, reason }`.
  */
 export const decodeTuningCode = (code: string): DecodeResult => {
   if (typeof code !== 'string') {
     return { ok: false, reason: 'not a string' };
   }
-  if (code.length > WH_TUNE_V1_MAX_LEN) {
+  if (code.length > DF_TUNE_V1_MAX_LEN) {
     return { ok: false, reason: 'code exceeds maximum length' };
   }
-  if (!code.startsWith(WH_TUNE_V1_PREFIX)) {
-    return { ok: false, reason: 'missing WH-TUNE-v1 prefix' };
+  if (!code.startsWith(DF_TUNE_V1_PREFIX)) {
+    return { ok: false, reason: 'missing DF-TUNE-v1 prefix' };
   }
 
-  const body = code.slice(WH_TUNE_V1_PREFIX.length);
+  const body = code.slice(DF_TUNE_V1_PREFIX.length);
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

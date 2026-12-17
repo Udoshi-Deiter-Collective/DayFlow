@@ -100,7 +100,7 @@ export interface AuditEventRecord {
 }
 
 export const DEFAULT_TUNING_CODE =
-  'WH-TUNE-v1::PRE-ORIENT::DEP-BRIEF::HL-72H::DIV-50::CAP-4::MG-0::ESS-0::STL-0';
+  'DF-TUNE-v1::PRE-ORIENT::DEP-BRIEF::HL-72H::DIV-50::CAP-4::MG-0::ESS-0::STL-0';
 
 export function defaultPreferences(accountId: string, nowIso: string): PreferencesRecord {
   return {

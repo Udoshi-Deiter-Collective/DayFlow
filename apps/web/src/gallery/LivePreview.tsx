@@ -12,9 +12,9 @@
  * renders a graceful empty/loading line — it must never throw or render a misleading empty form.
  */
 
-import type { SignalValue } from '@widgethub/core';
-import type { ArcMeterInput } from '@widgethub/forms';
-import { computeDisplayState } from '@widgethub/forms';
+import type { SignalValue } from '@dayflow/core';
+import type { ArcMeterInput } from '@dayflow/forms';
+import { computeDisplayState } from '@dayflow/forms';
 import type { JSX } from 'react';
 import { useStoreHost } from '../inspector/useStoreHost.js';
 import { FORM_BUILDERS, TWIN_PROJECTORS } from './builders.js';

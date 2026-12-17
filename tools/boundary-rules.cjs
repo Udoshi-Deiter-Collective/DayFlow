@@ -1,5 +1,5 @@
 /**
- * Single source of truth for WidgetHub's package boundary rules.
+ * Single source of truth for DayFlow's package boundary rules.
  *
  * Normative source: docs/ARCHITECTURE.md "Boundary rules" and docs/CONTRIBUTING.md section 3.
  * Rule NAMES are the error message a contributor sees, so they are written to read as the
@@ -22,7 +22,7 @@ const boundaryRules = (root = '') => [
     name: 'core-no-runtime-deps',
     severity: 'error',
     comment:
-      'ADR-0001 / WH-013: packages/core has ZERO runtime dependencies. A runtime dep breaks the ' +
+      'ADR-0001 / DF-013: packages/core has ZERO runtime dependencies. A runtime dep breaks the ' +
       'React Native JSI isolate and the worker sandbox simultaneously. Pair with ' +
       'scripts/check-core-purity.mjs, which asserts on the manifest itself.',
     from: { path: `^${root}packages/core/` },
@@ -32,7 +32,7 @@ const boundaryRules = (root = '') => [
     name: 'core-no-node-builtins',
     severity: 'error',
     comment:
-      'WH-013: packages/core has no filesystem, network, or process access. DOM access is caught ' +
+      'DF-013: packages/core has no filesystem, network, or process access. DOM access is caught ' +
       'separately by packages/core/tsconfig.json (lib ES2022, types []), because DOM globals are ' +
       'not imports.',
     from: { path: `^${root}packages/core/` },
@@ -58,7 +58,7 @@ const boundaryRules = (root = '') => [
     name: 'connectors-no-transport',
     severity: 'error',
     comment:
-      'WH-060: connectors are pure normalizers - payload to Signal[], no transport. Transport ' +
+      'DF-060: connectors are pure normalizers - payload to Signal[], no transport. Transport ' +
       'lives in the host, which is what lets the same connector run device-side or relay-side ' +
       'unchanged (docs/CONTRIBUTING.md section 3).',
     from: { path: `^${root}packages/connectors/` },
@@ -71,7 +71,7 @@ const boundaryRules = (root = '') => [
     name: 'no-charting-library',
     severity: 'error',
     comment:
-      'ADR-0006 / ADR-0009: the nine forms are rendered by @widgethub/forms. A charting library is ' +
+      'ADR-0006 / ADR-0009: the nine forms are rendered by @dayflow/forms. A charting library is ' +
       'roughly 10x the bundle for capability we have explicitly banned, and makes the native ' +
       'widget renderer impossible. DENYLIST SYNC: the bundle-level complement is ' +
       'scripts/check-bundle-composition.mjs (CHARTING_LIBRARIES) - keep the two denylists ' +

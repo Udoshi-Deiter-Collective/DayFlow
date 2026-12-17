@@ -1,4 +1,4 @@
-# @widgethub/tokens
+# @dayflow/tokens
 
 Design tokens, themes, and the palette validator (a CI build gate). Defines the four Lumen color
 jobs across six themes (three light and three dark). A raw color value, non-token reference, or

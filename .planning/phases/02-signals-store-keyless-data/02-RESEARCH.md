@@ -8,7 +8,7 @@
 
 This phase builds the signal substrate and its first four keyless producers. The two highest-leverage findings are both perishable and both change what the planner can lock:
 
-1. **Use the official `@sqlite.org/sqlite-wasm` with the `opfs-sahpool` VFS, not `wa-sqlite`, for WidgetHub's topology.** `wa-sqlite@1.0.0` is the npm `latest` but is a single-maintainer project; the official SQLite WASM build is published by the SQLite team, is current (`3.55.0-build1`, 2026-12-09), and its `opfs-sahpool` VFS is the one VFS that needs **no COOP/COEP headers and no SharedArrayBuffer** `[VERIFIED: sqlite.org/wasm/doc persistence.md]`. Its single-connection constraint is a feature here: WidgetHub already mandates a single engine worker that owns derivation (ENG-09, Appendix C.2), so one writer is the design, not a limitation. `opfs-sahpool` also exposes exactly the two methods SIG-04 needs: synchronous `exportFile(name) → Uint8Array` (pre-migration backup) and `importDb(name, bytes)` (clean rollback) `[VERIFIED: sqlite.org forum + persistence.md]`.
+1. **Use the official `@sqlite.org/sqlite-wasm` with the `opfs-sahpool` VFS, not `wa-sqlite`, for DayFlow's topology.** `wa-sqlite@1.0.0` is the npm `latest` but is a single-maintainer project; the official SQLite WASM build is published by the SQLite team, is current (`3.55.0-build1`, 2026-12-09), and its `opfs-sahpool` VFS is the one VFS that needs **no COOP/COEP headers and no SharedArrayBuffer** `[VERIFIED: sqlite.org/wasm/doc persistence.md]`. Its single-connection constraint is a feature here: DayFlow already mandates a single engine worker that owns derivation (ENG-09, Appendix C.2), so one writer is the design, not a limitation. `opfs-sahpool` also exposes exactly the two methods SIG-04 needs: synchronous `exportFile(name) → Uint8Array` (pre-migration backup) and `importDb(name, bytes)` (clean rollback) `[VERIFIED: sqlite.org forum + persistence.md]`.
 
 2. **The default-feed set D-06 wants to lock is constrained by live CORS reality, verified by curl this session (2026-12-15).** Open-Meteo forecast/geocoding/air-quality are all `ACAO: *` (clean). For RSS, **NASA (`www.nasa.gov/feed/`), NYT HomePage, USGS earthquakes, NOAA SWPC, and Wikimedia "On this day"** send `ACAO: *`; **BBC, The Verge, Ars Technica, GitHub `.atom`, NPR, CNN all send NO `Access-Control-Allow-Origin`** and are therefore unreadable from a browser. **No public-holiday *ICS* endpoint sends CORS headers** (Google, Thunderbird, officeholidays all blocked). The only CORS-clean holiday source is **nager.date's JSON API** — which returns `304` on `If-Modified-Since` with CORS intact. This forces a planning decision: the "public holiday" default is a JSON connector (nager.date), not an ICS one; the ICS connector still exists but serves user-supplied calendar URLs and is day-0-blocked for most public calendars (D-08 honest-failure path).
 
@@ -107,7 +107,7 @@ These carry the same authority as locked decisions. The planner must not recomme
 ### Alternatives Considered
 | Instead of | Could Use | Tradeoff |
 |------------|-----------|----------|
-| `@sqlite.org/sqlite-wasm` (`opfs-sahpool`) | `wa-sqlite` + `OPFSCoopSyncVFS` | wa-sqlite's `OPFSCoopSyncVFS` supports limited multi-tab concurrency (8-10 workers tested) and good large-DB perf, and the PowerSync 2026 survey recommends it `[CITED: powersync.com/blog/sqlite-persistence-on-the-web]`. But `wa-sqlite@1.0.0` is single-maintainer and its npm `latest` predates the official build's rapid cadence; multi-tab concurrency is a non-requirement for WidgetHub's single-engine-worker design (ENG-09). The official `opfs-sahpool` wins on maintenance, no-header-requirement, and built-in backup/restore. **The PRD §14.1 names `wa-sqlite` specifically — see Assumptions A1; if the planner prefers to honor the PRD literally, `wa-sqlite` is viable but reopens the COOP/COEP question.** |
+| `@sqlite.org/sqlite-wasm` (`opfs-sahpool`) | `wa-sqlite` + `OPFSCoopSyncVFS` | wa-sqlite's `OPFSCoopSyncVFS` supports limited multi-tab concurrency (8-10 workers tested) and good large-DB perf, and the PowerSync 2026 survey recommends it `[CITED: powersync.com/blog/sqlite-persistence-on-the-web]`. But `wa-sqlite@1.0.0` is single-maintainer and its npm `latest` predates the official build's rapid cadence; multi-tab concurrency is a non-requirement for DayFlow's single-engine-worker design (ENG-09). The official `opfs-sahpool` wins on maintenance, no-header-requirement, and built-in backup/restore. **The PRD §14.1 names `wa-sqlite` specifically — see Assumptions A1; if the planner prefers to honor the PRD literally, `wa-sqlite` is viable but reopens the COOP/COEP question.** |
 | `ical.js` | `ts-ics` (2.4.9, MIT, 191 KB) or hand-rolled | `ts-ics` is smaller and TS-native but RRULE support is thinner. Hand-rolling ICS parsing is fine for VEVENT fields but **RRULE expansion is genuinely hard** (BYDAY/BYMONTHDAY/BYSETPOS, DST, EXDATE) — do not hand-roll it. `node-ical` pulls `temporal-polyfill` + `rrule-temporal` (heavier). `ical.js` is the proven choice. |
 | `fast-xml-parser` | browser `DOMParser` | `DOMParser` is browser-only; connector normalizers must run in Node for the six-fixture test matrix (TESTING.md). A single parser that runs in both keeps the normalizer genuinely pure and testable. If avoiding the dep, inject a `parseXml` port from the host (hand-rolled regex parsing of feeds is a known footgun — don't). |
 | hand-rolled solar/lunar | `suncalc` (2.1.4) / `astronomy-engine` (2.1.19, MIT) | `suncalc` is tiny (~60 KB) and popular but its npm license field is empty (repo is BSD-2-Clause — unverified via registry, see A4). `astronomy-engine` is MIT, far more accurate, but 1.8 MB. For sunrise/sunset/moon-phase the NOAA/Meeus algorithms are public-domain and ~150-200 LOC — **hand-roll in `core/time`** to keep solar/lunar truly zero-network AND zero-dep, which also lets it be the always-available day-0 source (CONTEXT.md specifics). |
@@ -158,12 +158,12 @@ apps/web/src/
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 
 const sqlite3 = await sqlite3InitModule();
-const poolUtil = await sqlite3.installOpfsSAHPoolVfs({ name: 'widgethub-opfs' });
-const db = new poolUtil.OpfsSAHPoolDb('/widgethub.db');  // persistent, no COOP/COEP needed
+const poolUtil = await sqlite3.installOpfsSAHPoolVfs({ name: 'dayflow-opfs' });
+const db = new poolUtil.OpfsSAHPoolDb('/dayflow.db');  // persistent, no COOP/COEP needed
 // Backup before a migration (SIG-04):
-const backup: Uint8Array = poolUtil.exportFile('/widgethub.db');
+const backup: Uint8Array = poolUtil.exportFile('/dayflow.db');
 // Rollback on migration failure:
-poolUtil.importDb('/widgethub.db', backup);
+poolUtil.importDb('/dayflow.db', backup);
 ```
 
 ### Pattern 2: Idempotent ingest on the partial unique index
@@ -227,8 +227,8 @@ export const robustZ = (x: number, med: number, madv: number): number =>
 
 | Category | Items Found | Action Required |
 |----------|-------------|------------------|
-| Stored data | **OPFS database file** (`/widgethub.db` in origin-private FS) will hold signals/metrics/baselines once this phase ships. No prior data exists (greenfield). The `user_version` PRAGMA stores the migration version. | Migrations own schema evolution; no migration of existing data (none exists yet). |
-| Live service config | None — no external service holds WidgetHub state. Default-source definitions (D-06) live in-repo as seed data and in the `source` table (D-05). | None. |
+| Stored data | **OPFS database file** (`/dayflow.db` in origin-private FS) will hold signals/metrics/baselines once this phase ships. No prior data exists (greenfield). The `user_version` PRAGMA stores the migration version. | Migrations own schema evolution; no migration of existing data (none exists yet). |
+| Live service config | None — no external service holds DayFlow state. Default-source definitions (D-06) live in-repo as seed data and in the `source` table (D-05). | None. |
 | OS-registered state | None — browser PWA, no OS task registration this milestone (D-10: no background sync). | None. |
 | Secrets/env vars | None — all four connectors are keyless (Tier A). No secrets introduced this phase. | None — verified against DATA_SOURCES.md Tier A (all 🟢 keyless). |
 | Build artifacts / installed packages | `pnpm-lock.yaml` changes (new deps). `better-sqlite3` has a native `install` script → if used, needs an `onlyBuiltDependencies` allowlist entry; a stale/incorrect entry fails `pnpm security:deps`. New package `dist/` outputs under `tsc -b` + Turbo. | Add deps in the single-writer plan; decide `better-sqlite3` native-build allowlist vs alternative up front. |
@@ -238,7 +238,7 @@ export const robustZ = (x: number, med: number, madv: number): number =>
 ### Pitfall 1: Picking the wrong OPFS VFS and inheriting COOP/COEP
 **What goes wrong:** Choosing the standard `opfs` VFS (or wa-sqlite's SAB-based variants) silently requires COOP+COEP response headers and SharedArrayBuffer; without them the DB fails to open, and the headers break embedding and some third-party resources.
 **Why it happens:** Most tutorials demo the standard `opfs` VFS. The header requirement is easy to miss until deploy.
-**How to avoid:** Use `opfs-sahpool`, which needs **no COOP/COEP and no SharedArrayBuffer** `[VERIFIED: sqlite.org persistence.md + multiple sources]`. Accept its single-connection constraint (fine for WidgetHub's single engine worker).
+**How to avoid:** Use `opfs-sahpool`, which needs **no COOP/COEP and no SharedArrayBuffer** `[VERIFIED: sqlite.org persistence.md + multiple sources]`. Accept its single-connection constraint (fine for DayFlow's single engine worker).
 **Warning signs:** `SharedArrayBuffer is not defined`, "OPFS unavailable outside Worker", or DB-open failures only in production.
 
 ### Pitfall 2: `better-sqlite3` native build vs the supply-chain gate
@@ -277,7 +277,7 @@ export const robustZ = (x: number, med: number, madv: number): number =>
 ```typescript
 // packages/connectors/rss/normalize.ts — pure, no fetch
 // Source: PRD §14.1 ("deterministic content hash") + DATA_SOURCES.md certification
-import type { Signal } from '@widgethub/core';  // types only
+import type { Signal } from '@dayflow/core';  // types only
 // Hash is deterministic over the item's stable fields; host passes it as upstream_id.
 // (Hashing lives in core/signals as a pure helper so both connectors and store agree.)
 export const rssItemToSignal = (item: RssItem, ctx: NormalizeCtx): Signal => ({
@@ -320,14 +320,14 @@ export const migrate = (db: Db, pool: SAHPool, migrations: Migration[]) => {
   const current = db.pragma('user_version', { simple: true }) as number;
   const pending = migrations.filter((m) => m.version > current);
   if (pending.length === 0) return;
-  const backup = pool.exportFile('/widgethub.db');      // pre-migration backup
+  const backup = pool.exportFile('/dayflow.db');      // pre-migration backup
   try {
     for (const m of pending) {
       db.exec('BEGIN'); m.up(db); db.pragma(`user_version = ${m.version}`); db.exec('COMMIT');
     }
   } catch (err) {
     db.exec('ROLLBACK');
-    pool.importDb('/widgethub.db', backup);             // clean rollback, report
+    pool.importDb('/dayflow.db', backup);             // clean rollback, report
     throw new MigrationError(`rolled back to v${current}`, { cause: err });
   }
 };
@@ -354,7 +354,7 @@ export const migrate = (db: Db, pool: SAHPool, migrations: Migration[]) => {
 | A2 | Cycle segmentation = metric-declared (hour-of-day and/or day-of-week), inferred from ENGINE.md's "your usual Tuesday" example. The docs say "matching cycle segment" without an exhaustive enumeration. | Baseline math | If the intended segmentation is richer (e.g., weekday/weekend, hour×dow composite), baseline rows and the provisional-<7 counting change. **Re-read ENGINE.md with planner; confirm segment definition.** |
 | A3 | `node:sqlite` (experimental, Node 22.5+) is acceptable for store unit tests. | Pitfall 2 | If the team rejects experimental APIs, fall back to allowlisting `better-sqlite3`'s build script. |
 | A4 | `suncalc` is BSD-2-Clause (repo) but npm registry license field is empty. Recommendation is to hand-roll anyway, so this doesn't gate. | Alternatives | Only matters if the planner chooses `suncalc` over hand-rolling; then verify the license. |
-| A5 | `ical.js` MPL-2.0 (file-level copyleft) is compatible with Apache-2.0 distribution as an unmodified dependency. | Standard Stack | MPL-2.0 is generally Apache-2.0-compatible for use-as-dependency (no combination copyleft), but **confirm with the project's license policy** before locking, since WidgetHub is Apache-2.0 and open-source-by-default. |
+| A5 | `ical.js` MPL-2.0 (file-level copyleft) is compatible with Apache-2.0 distribution as an unmodified dependency. | Standard Stack | MPL-2.0 is generally Apache-2.0-compatible for use-as-dependency (no combination copyleft), but **confirm with the project's license policy** before locking, since DayFlow is Apache-2.0 and open-source-by-default. |
 | A6 | Default RSS feeds' CORS posture is stable enough to lock for day-0 defaults. CORS headers are a server config that can change without notice. | CORS Verification | A default feed could start sending no ACAO and go `stalled` (D-08 handles gracefully). Re-verify before release; treat as perishable like the fintech measurements. |
 
 ## Open Questions
@@ -524,7 +524,7 @@ The planner must touch these shared files to bring `store`/`connectors` to life.
 - Repo on-disk (VERIFIED this session): `tsconfig.base.json`, `packages/core/{package.json,tsconfig.json,src/time/clock.ts,src/index.ts}`, `tools/boundary-rules.cjs`, `.dependency-cruiser.cjs`, `vitest.config.ts`, `.github/workflows/ci.yml`, `pnpm-workspace.yaml`, `package.json`
 - Live curl CORS probes (VERIFIED 2026-12-15): Open-Meteo ×3, ~20 RSS/Atom/holiday endpoints
 - npm registry (`npm view`): version/license/size for all candidate libraries
-- WidgetHub docs (normative): PRD §6.3/6.4/7.6/13.8/14.1/15.1/15.4, ENGINE.md, ARCHITECTURE.md, DATA_SOURCES.md, TESTING.md, SECURITY.md, adr/README.md
+- DayFlow docs (normative): PRD §6.3/6.4/7.6/13.8/14.1/15.1/15.4, ENGINE.md, ARCHITECTURE.md, DATA_SOURCES.md, TESTING.md, SECURITY.md, adr/README.md
 
 ### Secondary (MEDIUM confidence)
 - `powersync.com/blog/sqlite-persistence-on-the-web` (May 2026 survey) — wa-sqlite status, VFS tradeoffs. NOTE: its claim that `opfs-sahpool` requires COOP/COEP CONTRADICTS the official SQLite docs; the official docs win (see A1 conflict resolution in Summary).

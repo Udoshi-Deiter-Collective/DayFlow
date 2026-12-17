@@ -66,11 +66,11 @@ until the check is wired, sign-off is a review responsibility.
 
 ## Applying it
 
-Once `acumenus/widgethub` has a remote, a maintainer with admin rights runs (copy-paste; the check
+Once `Udoshi-Deiter-Collective/DayFlow` has a remote, a maintainer with admin rights runs (copy-paste; the check
 list is already filled in):
 
 ```bash
-gh api -X PUT repos/acumenus/widgethub/branches/main/protection \
+gh api -X PUT repos/Udoshi-Deiter-Collective/DayFlow/branches/main/protection \
   --input - <<'JSON'
 {
   "required_status_checks": {
@@ -106,7 +106,7 @@ After applying, confirm the contexts resolved (a mismatch shows as "Expected —
 that never clears):
 
 ```bash
-gh api repos/acumenus/widgethub/branches/main/protection/required_status_checks \
+gh api repos/Udoshi-Deiter-Collective/DayFlow/branches/main/protection/required_status_checks \
   | jq -r '.checks[].context'
 ```
 

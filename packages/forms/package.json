@@ -1,5 +1,5 @@
 {
-  "name": "@widgethub/forms",
+  "name": "@dayflow/forms",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,8 +18,8 @@
     "test": "vitest run --project forms"
   },
   "dependencies": {
-    "@widgethub/core": "workspace:*",
-    "@widgethub/tokens": "workspace:*"
+    "@dayflow/core": "workspace:*",
+    "@dayflow/tokens": "workspace:*"
   },
   "devDependencies": {},
   "peerDependencies": {},

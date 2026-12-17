@@ -5,7 +5,7 @@ or {
     $callee <: `Date.now`,
     register_diagnostic(
       span = $callee,
-      message = "packages/core must not read the ambient clock. Inject a Clock port instead (WH-014 / ENG-06: identical history + profile must produce a byte-identical layout).",
+      message = "packages/core must not read the ambient clock. Inject a Clock port instead (DF-014 / ENG-06: identical history + profile must produce a byte-identical layout).",
       severity = "error"
     )
   },
@@ -13,7 +13,7 @@ or {
     $callee <: `Math.random`,
     register_diagnostic(
       span = $callee,
-      message = "packages/core must not read ambient entropy. Inject an Rng port instead (WH-014 / ENG-06).",
+      message = "packages/core must not read ambient entropy. Inject an Rng port instead (DF-014 / ENG-06).",
       severity = "error"
     )
   }

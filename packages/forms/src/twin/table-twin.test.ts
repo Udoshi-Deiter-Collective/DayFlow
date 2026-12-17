@@ -5,7 +5,7 @@
  * the comparator-in-words cases (one per ComparatorSpec kind) and the staleness-in-words cases.
  */
 
-import type { SignalValue } from '@widgethub/core';
+import type { SignalValue } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { formatConfidence, formatValue } from '../format/value.js';
 import type { DisplayState } from '../staleness/display-state.js';

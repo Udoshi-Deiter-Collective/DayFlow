@@ -1,10 +1,10 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  DF_TUNE_V1_MAX_LEN,
+  DF_TUNE_V1_PREFIX,
   decodeTuningCode,
   encodeTuningCode,
-  WH_TUNE_V1_MAX_LEN,
-  WH_TUNE_V1_PREFIX,
 } from './codec.js';
 import type { TuningProfile } from './types.js';
 
@@ -48,8 +48,8 @@ const profile = (overrides: Partial<TuningProfile> = {}): TuningProfile => ({
 });
 
 describe('encodeTuningCode (allowlist, T-04-08)', () => {
-  it('emits a WH-TUNE-v1-prefixed string', () => {
-    expect(encodeTuningCode(profile()).startsWith(WH_TUNE_V1_PREFIX)).toBe(true);
+  it('emits a DF-TUNE-v1-prefixed string', () => {
+    expect(encodeTuningCode(profile()).startsWith(DF_TUNE_V1_PREFIX)).toBe(true);
   });
 
   it('strips gatedSourceIds and privacyCurtainActive from the output', () => {
@@ -86,20 +86,20 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
     }
   });
 
-  it('rejects a string without the WH-TUNE-v1 prefix without throwing', () => {
+  it('rejects a string without the DF-TUNE-v1 prefix without throwing', () => {
     const r = decodeTuningCode('not-a-code');
     expect(r.ok).toBe(false);
   });
 
   it('rejects an oversized string', () => {
-    const big = WH_TUNE_V1_PREFIX + 'x'.repeat(WH_TUNE_V1_MAX_LEN);
+    const big = DF_TUNE_V1_PREFIX + 'x'.repeat(DF_TUNE_V1_MAX_LEN);
     const r = decodeTuningCode(big);
     expect(r.ok).toBe(false);
   });
 
   it('rejects an unknown top-level field', () => {
     const payload = JSON.stringify({ activePreset: 'focus', evilField: 'x' });
-    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    const r = decodeTuningCode(DF_TUNE_V1_PREFIX + payload);
     expect(r.ok).toBe(false);
   });
 
@@ -108,7 +108,7 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
       activePreset: 'custom',
       salienceOffsets: { wD: 5, wH: -3, wA: 0, wV: 0, wF: 0, wN: 0, wQ: 0 },
     });
-    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    const r = decodeTuningCode(DF_TUNE_V1_PREFIX + payload);
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.profile.salienceOffsets?.wD).toBe(0.08);
@@ -128,25 +128,25 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
   it('property: arbitrary prefixed JSON-ish garbage never throws', () => {
     fc.assert(
       fc.property(fc.string(), (s) => {
-        const r = decodeTuningCode(WH_TUNE_V1_PREFIX + s);
+        const r = decodeTuningCode(DF_TUNE_V1_PREFIX + s);
         return typeof r.ok === 'boolean';
       }),
     );
   });
 
   it('rejects a non-object payload (array / primitive after the prefix)', () => {
-    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}[1,2,3]`).ok).toBe(false);
-    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}42`).ok).toBe(false);
-    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}"a string"`).ok).toBe(false);
+    expect(decodeTuningCode(`${DF_TUNE_V1_PREFIX}[1,2,3]`).ok).toBe(false);
+    expect(decodeTuningCode(`${DF_TUNE_V1_PREFIX}42`).ok).toBe(false);
+    expect(decodeTuningCode(`${DF_TUNE_V1_PREFIX}"a string"`).ok).toBe(false);
   });
 
   it('rejects malformed JSON after the prefix without throwing', () => {
-    expect(decodeTuningCode(`${WH_TUNE_V1_PREFIX}{not json`).ok).toBe(false);
+    expect(decodeTuningCode(`${DF_TUNE_V1_PREFIX}{not json`).ok).toBe(false);
   });
 
   it('defaults a non-object intake / attention sub-object rather than throwing (guard branches)', () => {
     const payload = JSON.stringify({ activePreset: 'focus', intake: 7, attention: 'nope' });
-    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    const r = decodeTuningCode(DF_TUNE_V1_PREFIX + payload);
     expect(r.ok).toBe(true);
     if (r.ok) {
       // A non-object intake/attention is not staged (decode returns undefined → field absent).
@@ -160,7 +160,7 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
       intake: { dropCap: 'garbage', scrollFriction: 42, intentionalGate: 'not-an-object' },
       attention: { density: 'bogus', refreshMultiplier: 99, attentionBudgetMin: 7 },
     });
-    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    const r = decodeTuningCode(DF_TUNE_V1_PREFIX + payload);
     expect(r.ok).toBe(true);
     if (r.ok) {
       // Invalid dropCap/scrollFriction fall back to the documented defaults (5 / 'finite').
@@ -200,7 +200,7 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
         rapidKeyboardTriage: true,
       },
     });
-    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    const r = decodeTuningCode(DF_TUNE_V1_PREFIX + payload);
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.profile.intake?.dropCap).toBe(10);
@@ -216,7 +216,7 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
 
   it('ignores an out-of-domain activePreset / chronotype (not staged)', () => {
     const payload = JSON.stringify({ activePreset: 'not-a-preset', chronotype: 'nope' });
-    const r = decodeTuningCode(WH_TUNE_V1_PREFIX + payload);
+    const r = decodeTuningCode(DF_TUNE_V1_PREFIX + payload);
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect('activePreset' in r.profile).toBe(false);

@@ -7,7 +7,7 @@ tags: [open-meteo, rss, atom, json-feed, ics, ical.js, fast-xml-parser, nager.da
 # Dependency graph
 requires:
   - phase: 02-01
-    provides: "@widgethub/core Signal envelope + SignalValue, contentHash/canonicalJson, sunTimes/moonPhase ephemeris, createUlidFactory; @widgethub/connectors package skeleton with fast-xml-parser 5.12.1 + ical.js 2.2.1 deps"
+    provides: "@dayflow/core Signal envelope + SignalValue, contentHash/canonicalJson, sunTimes/moonPhase ephemeris, createUlidFactory; @dayflow/connectors package skeleton with fast-xml-parser 5.12.1 + ical.js 2.2.1 deps"
 provides:
   - "NormalizeCtx + ConnectorManifest + Normalizer<P> contract (the structural payload -> Signal[] purity boundary)"
   - "certifyConnector + CERTIFICATION_ITEMS — the 16-item DATA_SOURCES.md checklist encoded as an assertable artifact (CONN-02)"
@@ -121,7 +121,7 @@ Each task was committed atomically:
 **Impact on plan:** The fix is essential for correctness and the project's determinism constraint ("no Date.now() ambient reads; byte-identical on replay"). No scope creep — it stayed within Task 1's Open-Meteo normalizer.
 
 ## Issues Encountered
-- **Dependency dists not materialized in the fresh worktree.** `@widgethub/core` and `@widgethub/tokens` resolve via `dist/index.js` (their `exports` map), which `pnpm install` does not build. Connector tests and `pnpm boundaries` both failed with "Failed to resolve entry for package @widgethub/core" / a spurious `ThemeSwitcher.tsx → @widgethub/tokens` boundary error until the dependency dists were built (`tsc -b`). This is the standard CI ordering (`turbo run build` precedes test/boundaries) — resolved by building `core` + `tokens`. The `ThemeSwitcher` warning was a pre-existing, out-of-scope artifact of the missing dist (file is from Phase 1, untouched here), not a real boundary break.
+- **Dependency dists not materialized in the fresh worktree.** `@dayflow/core` and `@dayflow/tokens` resolve via `dist/index.js` (their `exports` map), which `pnpm install` does not build. Connector tests and `pnpm boundaries` both failed with "Failed to resolve entry for package @dayflow/core" / a spurious `ThemeSwitcher.tsx → @dayflow/tokens` boundary error until the dependency dists were built (`tsc -b`). This is the standard CI ordering (`turbo run build` precedes test/boundaries) — resolved by building `core` + `tokens`. The `ThemeSwitcher` warning was a pre-existing, out-of-scope artifact of the missing dist (file is from Phase 1, untouched here), not a real boundary break.
 
 ## User Setup Required
 None - all five connectors are keyless; no external service configuration required.

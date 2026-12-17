@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-`@widgethub/forms` — the closed nine-form visual grammar, end to end. Deliverables:
+`@dayflow/forms` — the closed nine-form visual grammar, end to end. Deliverables:
 
 1. **Platform-agnostic form tree + SVG renderer** (FORM-01, FORM-03) — pure-TS tree builder `(data, tier, theme) → declarative form tree` in `packages/forms` with a thin React renderer walking the tree to SVG, per the DESIGN_SYSTEM.md mark specs. Pie, donut, and dual-axis are absent from the form union — not implementable (ADR-0009).
 2. **The hero figure as the tenth renderable** — ≥ 48 px single number, mandatory comparator, its own matrix row. The "exactly one per view" invariant stays board-scope (Phase 5).
@@ -43,7 +43,7 @@ Not in this phase: the board/solver (tier values come from the caller), salience
 ### Matrix & enforcement gates
 - **D-10: Structured visual-regression matrix.** Full coverage where dimensions interact, pruned where independent: every form × tier × theme as the core grid; all data states on one reference tier; CVD simulations on the reference tier per theme (color is tier-independent); reduced-motion only where motion exists. The matrix policy is a documented artifact with named rationale per pruning — satisfies success criterion 1 without thousands of churn-prone baselines.
 - **D-11: CVD via color-matrix transform at capture.** Standard Brettel/Viénot simulation matrices applied as an SVG/CSS filter on the gallery at screenshot time — deterministic, pixel-diffable, zero product runtime cost. The numeric OKLab palette gate from Phase 1 stays; this catches what pixels alone can (missing texture fills, dropped direct labels). ADR-0011's slots 4–5 tritanopia exemption governs; any other CVD failure still fails globally.
-- **D-12: Comparator gate is type-required + GritQL backstop.** `comparator` is a required field in every quantitative form's input type — omission fails typecheck (same philosophy as WH-022's "absent from the union"). The Phase-1-decided Biome GritQL plugin backstops escape hatches (casts, spreads, `comparator: undefined`). Phase 8's manifest schema inherits these types.
+- **D-12: Comparator gate is type-required + GritQL backstop.** `comparator` is a required field in every quantitative form's input type — omission fails typecheck (same philosophy as DF-022's "absent from the union"). The Phase-1-decided Biome GritQL plugin backstops escape hatches (casts, spreads, `comparator: undefined`). Phase 8's manifest schema inherits these types.
 - **D-13: Hero figure ships now** as the tenth renderable in `packages/forms` with its own matrix row (48/64 px scale, proportional figures, comparator mandatory). Phase 5 only places it.
 
 ### Claude's Discretion
@@ -65,11 +65,11 @@ Not in this phase: the board/solver (tier values come from the caller), salience
 
 ### Form grammar & visual spec (the normative subject of this phase)
 - `docs/DESIGN_SYSTEM.md` — THE spec this phase implements: nine forms table, form-selection rules, color jobs + categorical slots, normative palette rules (incl. the ADR-0011 exemption scope), mark specs, labeling rules, degradation ladder, confidence & staleness treatments, type/space/motion
-- `docs/WidgetHub-PRD.md` §8.1–8.8 — forms, selection rules, Lumen color system, mark specs, degradation ladder, confidence/staleness encoding, typography/spacing/motion
-- `docs/WidgetHub-PRD.md` §7.5 — the five size tiers table (grid spans, content obligations) and solver constraint C6 that D-06's tier prop serves
-- `docs/WidgetHub-PRD.md` §10.1 — `a11y.tableColumns` manifest hook the twin types must anticipate; §16 (~line 1639) — smoothing disclosed, raw series in table view
-- `docs/WidgetHub-PRD.md` Appendix A — WH-020..032 gate table (which criteria are M **Gate** vs M)
-- `docs/WidgetHub-Visual-Spec.html` — the wireframe/diagram plates
+- `docs/DayFlow-PRD.md` §8.1–8.8 — forms, selection rules, Lumen color system, mark specs, degradation ladder, confidence/staleness encoding, typography/spacing/motion
+- `docs/DayFlow-PRD.md` §7.5 — the five size tiers table (grid spans, content obligations) and solver constraint C6 that D-06's tier prop serves
+- `docs/DayFlow-PRD.md` §10.1 — `a11y.tableColumns` manifest hook the twin types must anticipate; §16 (~line 1639) — smoothing disclosed, raw series in table view
+- `docs/DayFlow-PRD.md` Appendix A — DF-020..032 gate table (which criteria are M **Gate** vs M)
+- `docs/DayFlow-Visual-Spec.html` — the wireframe/diagram plates
 - `docs/adr/README.md` — ADR-0006 (custom renderer; rejected Recharts/Vega/ECharts), ADR-0009 (banned forms), ADR-0011 (tritanopia slots 4–5 exemption), ADR-0001 (core purity), ADR-0003 context (native renderer the agnostic tree serves)
 
 ### Accessibility & testing

@@ -16,7 +16,7 @@
  * reads as the neutral midpoint 0.5 (it neither helps nor hurts); positive signals push the value
  * toward the 1 ceiling, negative signals pull it toward the 0 floor.
  *
- * Determinism (ENG-06 / WH-014): `asOfMs` is an argument, every event carries its own `atMs`, there
+ * Determinism (ENG-06 / DF-014): `asOfMs` is an argument, every event carries its own `atMs`, there
  * is NO ambient clock and NO entropy. The fold is over events in the order supplied; the same ordered
  * sequence always yields a deep-equal map. Zero runtime deps (ADR-0001).
  */

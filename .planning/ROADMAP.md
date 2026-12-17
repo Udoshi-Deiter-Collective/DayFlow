@@ -1,4 +1,4 @@
-# Roadmap: WidgetHub
+# Roadmap: DayFlow
 
 ## Overview
 
@@ -83,7 +83,7 @@ Plans:
 **Plans**: 13 plans in 7 waves (5 original + 8 gap-closure; round-4 03-12/03-13 land the render-truth producers then re-bless all 343 baselines per the [SU] Option-A ruling, superseding the halted 03-11; round-3 03-10 landed the hero cascade fix; 03-09 superseded)
 
 Plans:
-- [x] 03-01-PLAN.md — Scaffold @widgethub/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
+- [x] 03-01-PLAN.md — Scaffold @dayflow/forms: form-tree schema, closed FormId union (pie/donut/dual-axis absent), comparator-required types, degradation ladder, staleness display-state, compact formatter, comparator GritQL backstop (wave 1)
 - [x] 03-02-PLAN.md — The ten renderables: nine form builders + hero, mark-spec invariants (arc track not gray, forecast distinct, stale 60% opacity), lossless table twins (wave 2)
 - [x] 03-03-PLAN.md — /gallery route: thin React->SVG renderer, full-enumeration specimen sheet, keyboard flip-to-twin toggle, app-level four-theme switcher, additive live-preview section (wave 2)
 - [x] 03-04-PLAN.md — Structured visual-regression matrix + CVD capture filter + matrix-policy doc + axe gallery gate + keyboard flip reachability, container-generated baselines (wave 3)
@@ -112,13 +112,13 @@ Plans:
   3. Under a synthetic churn storm the damping holds: hysteresis δ=0.06, 2-tick dwell, ≤ 3 moves/board/hour, ≤ 1 hero change/15 min with T0 exempt — and no reflow commits while the pointer is within the board, focus is within, scroll is under 400 ms old, or the tab has been foregrounded under 1.5 s
   4. Every board state in the corpus has exactly one hero; pins, mutes, and snoozes override the engine unconditionally; and affinity never suppresses a > 2.5σ anomaly or a T1+ alert
   5. A full tick (score + damp + solve + commit) completes in a worker under 16 ms p95 for 60 widgets on reference hardware, day-0 cold start renders a populated template board from keyless data, and branch coverage on `salience`/`layout`/`baseline`/`rules`/`tuning` is ≥ 95% with the cross-platform golden-layout test green
-  6. `packages/core/src/tuning/` compiles plain-language L1 sliders and presets into `±0.08`-clamped salience weight offsets, persists `TuningProfile`/`TuningLedger`/`muted_topic`/`action_recipe` via store migration v3, runs the Loop 1 deterministic local calibrator (respecting `lockedKnobs`, post-Day-14 replay non-regression, and `> 2.5σ`/`T1+` immunity), evaluates declarative cross-domain IF/THEN recipes, and round-trips PII-stripped `WH-TUNE-v1` profile codes
+  6. `packages/core/src/tuning/` compiles plain-language L1 sliders and presets into `±0.08`-clamped salience weight offsets, persists `TuningProfile`/`TuningLedger`/`muted_topic`/`action_recipe` via store migration v3, runs the Loop 1 deterministic local calibrator (respecting `lockedKnobs`, post-Day-14 replay non-regression, and `> 2.5σ`/`T1+` immunity), evaluates declarative cross-domain IF/THEN recipes, and round-trips PII-stripped `DF-TUNE-v1` profile codes
 **Plans**: 8 plans in 5 waves (6 original + 2 gap-closure; 04-07/04-08 close the 3 round-1 composition-seam blockers CR-01/CR-02/WR-01 found at verification — ENG-03/04/07 were blocked)
 
 Plans:
 - [x] 04-01-PLAN.md — Contracts foundation: salience/layout/engine type contracts, seeded 60-widget + churn-storm fixtures, QUAL-03 branch-coverage gate wiring (wave 1, single-writer for vitest config + core barrel + fixtures)
 - [x] 04-02-PLAN.md — Seven-term scorer (fixed-order f64 sum, 1e-9 decomposition) + pin/mute/snooze overrides + anti-filter-bubble floor (wave 2, ENG-01/07/08)
-- [x] 04-03-PLAN.md — Tuning contracts, resolver (±0.08 clamp), L1 sliders, immutable ledger, WH-TUNE-v1 PII-strip codec + store migration v3 (wave 2, TUNE-01)
+- [x] 04-03-PLAN.md — Tuning contracts, resolver (±0.08 clamp), L1 sliders, immutable ledger, DF-TUNE-v1 PII-strip codec + store migration v3 (wave 2, TUNE-01)
 - [x] 04-04-PLAN.md — Damping reducer (hysteresis δ=0.06, 2/10-tick dwell, ≤3 moves/hr + ≤1 hero/15min, focus lock) + constraint solver C1–C6 one-hero (wave 3, ENG-03/04/05)
 - [x] 04-05-PLAN.md — Loop 1 replay-gated calibrator + 21-day Affinity EWMA + chronotype detector + declarative cross-domain recipes (wave 3, TUNE-02)
 - [x] 04-06-PLAN.md — Pure tick orchestrator + byte-identical replay/golden + day-0 cold start + ENG-09 bench artifact & op-count proxy gate + full five-dir QUAL-03 gate (wave 4, ENG-02/06/09/10, QUAL-03)
@@ -140,12 +140,12 @@ Plans:
   3. The user can pin, mute (widget or 24 h topic), snooze, and shelve any widget, and every such action plus every layout or tuning change is undoable via a 30-second toast and layout/tuning ledger history
   4. Quiet widgets collapse into a visible calm shelf with a count — nothing is ever silently removed — and every action in the product (including all tuning actions and Privacy Curtain `P`) is reachable from the `⌘K` palette, with CI failing on any orphaned action
   5. All motion respects `prefers-reduced-motion`, "Keep my layout still" / Sensory Governor extends dwell to 10 ticks, the first reflow a user ever sees is narrated in place with `[Why?]` and `[Keep it still]`, and the whole board is 100% keyboard operable (`J/K/S/X` rapid triage + `P` Privacy Curtain structural redaction) at 200% text zoom with no loss of content or function
-  6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `WH-TUNE-v1` codec) render strictly in Lumen `--wh-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
+  6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `DF-TUNE-v1` codec) render strictly in Lumen `--df-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
 **Plans**: 6 plans in 6 waves
 **UI hint**: yes
 
 Plans:
-- [ ] 05-01-PLAN.md — Foundation: scaffold @widgethub/ui, typed action registry (⌘K + orphaned-action SSOT), describePlacement Why-copy + describeTuningProfile (core), engine-worker host, ADR-0014 orbit-motion exemption (wave 1, single-writer for shared config)
+- [ ] 05-01-PLAN.md — Foundation: scaffold @dayflow/ui, typed action registry (⌘K + orphaned-action SSOT), describePlacement Why-copy + describeTuningProfile (core), engine-worker host, ADR-0014 orbit-motion exemption (wave 1, single-writer for shared config)
 - [ ] 05-02-PLAN.md — Grid board (BOARD-01/02 DOM order = salience order, centered canvas) + one shared WidgetSpread (form + larger lossless twin + Why popover/section + action cluster) with FormView/TableTwinView ported to ui (wave 2)
 - [ ] 05-03-PLAN.md — Orbit primary surface: ranked nodes (hero docked center-front), freeze-aware ambient-rotation hook (six ADR-0014 switches), node focus opens the shared spread, validated satellite link rings (wave 3, depends on 05-02)
 - [ ] 05-04-PLAN.md — Control surface: pin/mute/snooze/shelve + reasoned 30s undo + calm shelf, in-house ⌘K palette + fuzzy match, J/K/S/X triage, ?/W board-wide Why overlay, Privacy Curtain P structural redaction (wave 4)
@@ -173,7 +173,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. The user can add a BTC, ETH, or SOL watch address and see balances and activity arrive as signals from keyless public chain APIs, with private keys and seed phrases refused at the input layer
   2. Crypto spot prices arrive from keyless public feeds, and every source carries a recorded licence class in `DATA_SOURCES.md` with a release gate failing on a non-commercial licence behind a shipped first-party connector
-  3. The user can connect Gemini with a self-supplied read-only key held in the device keystore — never in the signals DB, `localStorage`, or any sync payload — and certification rejects any keyed device-direct connector that ships a WidgetHub-owned key
+  3. The user can connect Gemini with a self-supplied read-only key held in the device keystore — never in the signals DB, `localStorage`, or any sync payload — and certification rejects any keyed device-direct connector that ships a DayFlow-owned key
   4. Broker and exchange-sourced price fields carry a non-null `ttlSeconds` honoring provider storage terms, and expiry renders the Phase 3 staleness treatment rather than showing stale numbers as current
   5. The user can import a TikTok export or Google Takeout archive through one manual-import connector with per-platform normalizers, producing `fetchedVia: 'manual'` signals, and a weeks-deep backfill raises zero phantom "new since last looked" alerts
 **Plans**: TBD (est. 4)
@@ -213,7 +213,7 @@ All 68 v1 requirements are mapped to exactly one phase. No orphans, no duplicate
 | TUNE (6) | 2 / 2 / 1 / 1 | Phase 4 (TUNE-01, 02) · Phase 5 (TUNE-03, 04) · Phase 6 (TUNE-05) · Phase 8 (TUNE-06) |
 | **Total** | **68** | **8 phases** |
 
-Accessibility is deliberately distributed rather than deferred to a terminal phase — WCAG 2.2 AA is a from-the-start constraint (PRD WH-120..124), so each a11y requirement is assigned to the earliest phase in which it is end-to-end verifiable.
+Accessibility is deliberately distributed rather than deferred to a terminal phase — WCAG 2.2 AA is a from-the-start constraint (PRD DF-120..124), so each a11y requirement is assigned to the earliest phase in which it is end-to-end verifiable.
 
 ## PRD Milestone Rollup
 

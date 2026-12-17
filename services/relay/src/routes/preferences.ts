@@ -1,21 +1,21 @@
-import { decodeTuningCode, WH_TUNE_V1_MAX_LEN, WH_TUNE_V1_PREFIX } from '@widgethub/core';
+import { DF_TUNE_V1_MAX_LEN, DF_TUNE_V1_PREFIX, decodeTuningCode } from '@dayflow/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type AuthContext, authenticateRequest, hashClientIp } from '../auth/sessions.js';
 import { newUlid } from '../crypto/ulid.js';
 
-const COMPACT_ALPHA_TUNE_RE = /^WH-TUNE-v1(?:::[A-Z0-9-]{2,24}){1,16}$/;
+const COMPACT_ALPHA_TUNE_RE = /^DF-TUNE-v1(?:::[A-Z0-9-]{2,24}){1,16}$/;
 const CLOCK_HH_MM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export function isValidTuningCode(code: string): boolean {
-  if (!code.startsWith(WH_TUNE_V1_PREFIX) || code.length > WH_TUNE_V1_MAX_LEN) {
+  if (!code.startsWith(DF_TUNE_V1_PREFIX) || code.length > DF_TUNE_V1_MAX_LEN) {
     return false;
   }
-  // Compact Alpha token format (WH-TUNE-v1::PRE-ORIENT::...)
-  if (code.startsWith('WH-TUNE-v1::')) {
+  // Compact Alpha token format (DF-TUNE-v1::PRE-ORIENT::...)
+  if (code.startsWith('DF-TUNE-v1::')) {
     return code.length <= 256 && COMPACT_ALPHA_TUNE_RE.test(code);
   }
-  // Canonical Phase 4/5 JSON codec format validated strictly by @widgethub/core
+  // Canonical Phase 4/5 JSON codec format validated strictly by @dayflow/core
   return decodeTuningCode(code).ok;
 }
 
@@ -25,8 +25,8 @@ const putPreferencesBodySchema = z.object({
     .string()
     .trim()
     .min(12)
-    .max(WH_TUNE_V1_MAX_LEN)
-    .refine(isValidTuningCode, 'Invalid WH-TUNE-v1 tuning code'),
+    .max(DF_TUNE_V1_MAX_LEN)
+    .refine(isValidTuningCode, 'Invalid DF-TUNE-v1 tuning code'),
   alertPreset: z.enum(['emergencies', 'important', 'keep_me_posted']),
   alertLimit: z.number().int().min(1).max(10),
   quietEnabled: z.boolean(),

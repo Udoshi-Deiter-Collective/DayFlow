@@ -372,7 +372,7 @@ window.alphaBriefing = (() => {
   function addDeskKinds() {
     for (const [name, symbol, , beat, samples] of Object.values(desks)) {
       const [headline, dek] = samples[0];
-      kinds[name] = [symbol, 'Sample', 'city.jpg', 'WidgetHub', beat, headline, dek, dek, 0];
+      kinds[name] = [symbol, 'Sample', 'city.jpg', 'DayFlow', beat, headline, dek, dek, 0];
     }
   }
 
@@ -381,7 +381,7 @@ window.alphaBriefing = (() => {
       id,
       name,
       kind: name,
-      source: 'WidgetHub',
+      source: 'DayFlow',
       mode: 'Daily brief',
       skip: '',
       desk: id,
@@ -453,12 +453,12 @@ window.alphaBriefing = (() => {
   }
 
   function deskStories(watch) {
-    if(watch.desk==='catalog')return window.alphaCatalog.stories(watch);
+    if (watch.desk === 'catalog') return window.alphaCatalog.stories(watch);
     const desk = watch.desk;
     const samples = desks[desk][4].map(([headline, dek], index) => ({
       headline,
       dek,
-      source: 'WidgetHub',
+      source: 'DayFlow',
       origin: 'Sample',
       id: `sample-${desk}-${index}`,
     }));
@@ -484,7 +484,11 @@ window.alphaBriefing = (() => {
       });
     }
     const stories = desk === 'weather' && live.length ? live : [...live, ...samples];
-    return stories.filter(story=>story.origin==='Sample'||window.alphaCatalog.allowed(watch.id,story.source)).map((story) => ({ ...watch, ...story, parent: watch.id }));
+    return stories
+      .filter(
+        (story) => story.origin === 'Sample' || window.alphaCatalog.allowed(watch.id, story.source),
+      )
+      .map((story) => ({ ...watch, ...story, parent: watch.id }));
   }
 
   const stale = new Set();
@@ -499,7 +503,14 @@ window.alphaBriefing = (() => {
 
   function storyLabel(story) {
     if (!story.origin || story.origin === 'Sample') return 'Sample';
-    const group = story.source==='Coinbase'?'market':story.topic ? 'news' : story.desk === 'weather' ? 'weather' : 'social';
+    const group =
+      story.source === 'Coinbase'
+        ? 'market'
+        : story.topic
+          ? 'news'
+          : story.desk === 'weather'
+            ? 'weather'
+            : 'social';
     return sourceStatus(group, story.origin);
   }
 

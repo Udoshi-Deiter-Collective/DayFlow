@@ -11,7 +11,7 @@ provides:
   - "RectNode.roundedEnd?: 'right' | 'top' producer field (closes isolation typecheck break)"
   - "displayFooterHeight(display) export consumed by 10 forms builders"
   - "content-sized/footer-aware render truth in 11 forms builders"
-  - "regenerated --wh-space-container-max: 100% token"
+  - "regenerated --df-space-container-max: 100% token"
   - "gallery FormCard STATE_BADGE_TONE state-badge render"
   - "coherent self-typechecking HEAD for Plan 03-13 baseline re-bless"
 affects:
@@ -57,7 +57,7 @@ metrics:
 
 # Phase 03 Plan 12: Land the Forms Render-Truth Producers Summary
 
-Triaged a deliberately co-mingled working tree and landed exactly the 17 render-path producer files the committed `FormRenderer.tsx`/`builders.ts` consumers require — the `RectNode.roundedEnd` field, the `displayFooterHeight` export, the 11 content-sized/rounded forms builders, the regenerated `--wh-space-container-max` token, and the gallery FormCard state-badge render — proven to typecheck, build, test, and palette-validate on a pristine worktree built from the new HEAD. This closes 03-11 STOP condition #1 (HEAD now typechecks in isolation), making the tree a coherent source state on which Plan 03-13 can honestly re-bless all 343 baselines.
+Triaged a deliberately co-mingled working tree and landed exactly the 17 render-path producer files the committed `FormRenderer.tsx`/`builders.ts` consumers require — the `RectNode.roundedEnd` field, the `displayFooterHeight` export, the 11 content-sized/rounded forms builders, the regenerated `--df-space-container-max` token, and the gallery FormCard state-badge render — proven to typecheck, build, test, and palette-validate on a pristine worktree built from the new HEAD. This closes 03-11 STOP condition #1 (HEAD now typechecks in isolation), making the tree a coherent source state on which Plan 03-13 can honestly re-bless all 343 baselines.
 
 ## What Was Done
 
@@ -93,7 +93,7 @@ Grep-verified: exactly 17 files, and the commit touches NO excluded path (no `se
 Producers confirmed committed at HEAD:
 - `git show HEAD:packages/forms/src/tree/node.ts | grep -c roundedEnd` = 1 (the field)
 - `git show HEAD:packages/forms/src/forms/display.ts | grep -c displayFooterHeight` = 2 (export + doc)
-- `git show HEAD:packages/tokens/generated/themes.css | grep -c 'wh-space-container-max: 100%'` = 7 (source + 6 theme blocks); `themes.css` diff is ONLY `--wh-space-container-max` (no color change — palette-gate safe).
+- `git show HEAD:packages/tokens/generated/themes.css | grep -c 'df-space-container-max: 100%'` = 7 (source + 6 theme blocks); `themes.css` diff is ONLY `--df-space-container-max` (no color change — palette-gate safe).
 
 ### The 2 files REVERTED to HEAD (and why)
 
@@ -104,14 +104,14 @@ Both were reverted (not committed) because they import the EXCLUDED `apps/web/sr
 
 ## Pristine-Worktree Isolation Proof (03-11 STOP #1 gate)
 
-A fresh `git worktree add --detach /tmp/wh-0312-pristine b4f3aba` + `pnpm install --frozen-lockfile` (against the UNCHANGED committed lockfile — relay lock edits stayed uncommitted; pnpm v10.28.2) was run with ZERO working-tree contamination. All four gates exit 0:
+A fresh `git worktree add --detach /tmp/df-0312-pristine b4f3aba` + `pnpm install --frozen-lockfile` (against the UNCHANGED committed lockfile — relay lock edits stayed uncommitted; pnpm v10.28.2) was run with ZERO working-tree contamination. All four gates exit 0:
 
 | Gate | Exit code | Notes |
 |------|-----------|-------|
 | `pnpm typecheck` (tsc -b) | **0** | **03-11 STOP #1 CLOSED** — the `roundedEnd` consumer finally has its `node.ts` producer |
-| `pnpm --filter @widgethub/web build` (vite) | **0** | 345 modules (coherent WITHOUT the excluded `../ui/Shell`; host had 347 w/ uncommitted Shell) |
+| `pnpm --filter @dayflow/web build` (vite) | **0** | 345 modules (coherent WITHOUT the excluded `../ui/Shell`; host had 347 w/ uncommitted Shell) |
 | `pnpm test -- --run` (vitest) | **0** | **74 test files, 726 tests passed, 0 failed** |
-| `pnpm validate:palette` | **0** | all 6 themes PASS; only `--wh-space-container-max` changed, no raw colors |
+| `pnpm validate:palette` | **0** | all 6 themes PASS; only `--df-space-container-max` changed, no raw colors |
 
 Host gates (dirty tree, staged state, pre-commit) also all passed: typecheck 0, build 0, vitest **755 tests (754 passed / 1 skipped)** 0, palette 0. The pristine count (726) is lower because the committed tree correctly excludes the uncommitted relay/ui test files — the 726 reflect only the committed render truth.
 

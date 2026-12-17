@@ -330,7 +330,7 @@ jobs:
       # checksum BEFORE running it. Fetching a binary without checking its checksum, inside the very
       # job whose purpose is supply-chain hygiene, would be self-defeating. The URLs are pinned to the
       # v8.30.1 tag; `latest` is never used. gitleaks-action is deliberately NOT used — from v2 it
-      # requires a GITLEAKS_LICENSE secret for org-owned repos (acumenus/widgethub is org-owned), and
+      # requires a GITLEAKS_LICENSE secret for org-owned repos (Udoshi-Deiter-Collective/DayFlow is org-owned), and
       # the CLI also removes one third-party action from the trusted set.
       - name: Install gitleaks 8.30.1 (checksum-verified)
         run: |
@@ -382,7 +382,7 @@ jobs:
   # SIG-01..05 (append-only signals, idempotent upsert, observedAt/ingestedAt honesty, migration
   # backup+rollback, retention/GC) and CONN-01/02 (device-direct connectors + the six-fixture
   # normalizer matrix). Reserved as a DEFERRED comment through Phase 1; activated here because the
-  # @widgethub/store and @widgethub/connectors packages now exist. Store SQL round-trips run against
+  # @dayflow/store and @dayflow/connectors packages now exist. Store SQL round-trips run against
   # Node's built-in node:sqlite (no native build, no onlyBuiltDependencies entry — ADR-0012 / Phase-1
   # T-3 supply-chain decision preserved); the browser opfs-sahpool path is exercised in the visual
   # job's pinned Playwright container, not here.

@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url';
-import type { Signal } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
 import {
   createUlidFactory,
   DEFAULT_METRIC_DEFS,
   deriveMetricSamples,
   fixedClock,
   seededRng,
-} from '@widgethub/core';
+} from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { certifyConnector } from '../certification.js';
 import { FIXTURE_NAMES, loadFixtureJson, makeCtx, TEST_NOW_MS } from '../harness.test-util.js';
@@ -101,9 +101,8 @@ describe('open-meteo — idempotency + certification', () => {
     const asForecast = normalizeOpenMeteo(payload, makeCtx({ nowMs: hourMs - 3_600_000 }));
     const asObservation = normalizeOpenMeteo(payload, makeCtx({ nowMs: hourMs + 3_600_000 }));
     const idOf = (signals: typeof asForecast, kind: string): string | undefined =>
-      signals.find(
-        (s) => Date.parse(s.observedAt) === hourMs && s.dimensions['kind'] === kind,
-      )?.provenance.upstreamId;
+      signals.find((s) => Date.parse(s.observedAt) === hourMs && s.dimensions['kind'] === kind)
+        ?.provenance.upstreamId;
     const forecastId = idOf(asForecast, 'forecast');
     const observationId = idOf(asObservation, 'observation');
     expect(forecastId).toBeTruthy();

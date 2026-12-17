@@ -44,7 +44,7 @@
     )
       reading = null;
     if (act === 'restore') draft = reading = null;
-    if(act==='satellites'&&draft){
+    if (act === 'satellites' && draft) {
       sheet.close();
       $('#interests [data-tab="1"]').click();
       return true;
@@ -102,10 +102,10 @@
         $('.explore')?.focus({ preventScroll: true });
         return true;
       case 'complete-watch':
-        if(state.w.some(w=>w.id===id&&w.expires)){
-          state.w=state.w.filter(w=>w.id!==id);
+        if (state.w.some((w) => w.id === id && w.expires)) {
+          state.w = state.w.filter((w) => w.id !== id);
           persist();
-          reading=null;
+          reading = null;
           draw();
           toast('Watch completed. Your satellites are unchanged.');
         }
@@ -144,7 +144,7 @@
         const tickerOn = Boolean(window.alphaTuning?.get?.().tickerEnabled);
         const acct = window.alphaOnboarding?.getAccount?.();
         modal(
-          'WidgetHub',
+          'DayFlow',
           '<fieldset class="appearance"><legend>Appearance</legend>' +
             Object.entries(window.orbitAppearance.modes)
               .map(
@@ -224,7 +224,7 @@
           modal(
             w.name,
             w.desk
-              ? `<div class="between watch-summary"><small>${esc(desks[w.desk]?.[3]||w.name)}</small>${button('edit:' + id, I('settings-2') + 'Edit watch', 'text')}</div>${deskContents(w, stories, true)}`
+              ? `<div class="between watch-summary"><small>${esc(desks[w.desk]?.[3] || w.name)}</small>${button('edit:' + id, I('settings-2') + 'Edit watch', 'text')}</div>${deskContents(w, stories, true)}`
               : `<div class="between watch-summary"><small>${w.paused ? 'Paused' : esc(w.mode) + ' · ' + stories.length + (stories.length === 1 ? ' update' : ' updates')}</small>${button('edit:' + id, I('settings-2') + 'Edit watch', 'text')}</div>${stories.map(card).join('') || '<p>No matching updates right now.</p>'}`,
           );
         }
@@ -570,22 +570,22 @@
 
     snap(nodes.indexOf(focus), true);
     if (isPreview && !previewChange) return;
-    if(previewChange){
+    if (previewChange) {
       sphere.removeAttribute('aria-hidden');
-      sphere.setAttribute('role','group');
-      sphere.setAttribute('aria-label','Orbit preview. Drag or use arrow keys to rotate.');
-      sphere.tabIndex=0;
-      sphere.onkeydown=event=>{
-        const direction={ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[event.key];
-        if(!direction)return;
+      sphere.setAttribute('role', 'group');
+      sphere.setAttribute('aria-label', 'Orbit preview. Drag or use arrow keys to rotate.');
+      sphere.tabIndex = 0;
+      sphere.onkeydown = (event) => {
+        const direction = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (!direction) return;
         event.preventDefault();
-        snap((index+direction+nodes.length)%nodes.length);
+        snap((index + direction + nodes.length) % nodes.length);
         previewChange(nodes[index].w.id);
       };
     }
     function settle() {
       const target = closest();
-      if(previewChange){
+      if (previewChange) {
         snap(target);
         previewChange(nodes[target].w.id);
       } else if (target === index) snap(target);
@@ -649,10 +649,13 @@
       frame = requestAnimationFrame(coast);
     };
     sphere.onclick = (e) => {
-      if(previewChange){
+      if (previewChange) {
         e.stopPropagation();
-        const i=elements.indexOf(e.target.closest('.orb'));
-        if(i>=0&&!stopClick){snap(i);previewChange(nodes[i].w.id)}
+        const i = elements.indexOf(e.target.closest('.orb'));
+        if (i >= 0 && !stopClick) {
+          snap(i);
+          previewChange(nodes[i].w.id);
+        }
         return;
       }
       if (stopClick && e.detail) {
@@ -1066,22 +1069,22 @@
     draft = new Set(state.w.filter((w) => !w.paused).map((w) => w.id));
     let previewGlobe;
     window.alphaCatalog.mount({
-      selected:draft,
-      focus:orbitFocus,
-      preview(watches,focusId,pins,onFocus){
+      selected: draft,
+      focus: orbitFocus,
+      preview(watches, focusId, pins, onFocus) {
         previewGlobe?.dispose();
-        const entries=watches.map(w=>({w,items:[]}));
-        const focus=entries.find(e=>e.w.id===focusId)||entries[0];
-        const target=$('#orbit-preview');
-        target.innerHTML=`<div class="sat-stage">${diagram(entries,focus,true)}<satellite-links inert></satellite-links></div>`;
-        const sphere=target.querySelector('.globe');
-        if(sphere)previewGlobe=spinSphere(entries,focus,sphere,onFocus);
+        const entries = watches.map((w) => ({ w, items: [] }));
+        const focus = entries.find((e) => e.w.id === focusId) || entries[0];
+        const target = $('#orbit-preview');
+        target.innerHTML = `<div class="sat-stage">${diagram(entries, focus, true)}<satellite-links inert></satellite-links></div>`;
+        const sphere = target.querySelector('.globe');
+        if (sphere) previewGlobe = spinSphere(entries, focus, sphere, onFocus);
         target.querySelector('satellite-links').render(pins);
       },
-      apply(id){
-        if(draft.has(id))orbitFocus=id;
+      apply(id) {
+        if (draft.has(id)) orbitFocus = id;
         persist();
-        reading=null;
+        reading = null;
         closeEditor();
       },
     });
@@ -1123,7 +1126,7 @@
     const acct = window.alphaOnboarding?.getAccount?.();
     const acctLabel = acct?.signedIn ? acct.displayName || 'Local' : 'Sign in';
     $('#top').innerHTML = `<div class="mast">
-      ${button('home', '<span class="sigil"></span>WidgetHub', 'brand')}
+      ${button('home', '<span class="sigil"></span>DayFlow', 'brand')}
       <div id="context" class="mast-context"></div>
       <div class="utility">${icon('search', 'search', 'Search')}${button('phone:Saved', I('bookmark') + '<span>Saved</span>', '', 'Saved')}
       ${button('tune', I('sliders-horizontal') + '<span>Tune</span>', 'tune-trigger', 'Tune board')}

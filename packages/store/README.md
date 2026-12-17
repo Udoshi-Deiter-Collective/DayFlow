@@ -1,4 +1,4 @@
-# @widgethub/store
+# @dayflow/store
 
 SQLite schema, migrations, queries, and retention/GC. `signal` is the only source of truth;
 `metric_sample` and `baseline` are caches, fully rebuildable — a rebuild is byte-identical.

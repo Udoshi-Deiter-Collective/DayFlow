@@ -61,7 +61,7 @@ completed: 2026-12-16
    - **60 baselines modified** — bullet, status-list, and flow, each × 5 tiers (compact/hero/primary/shelved/standard) × 4 themes (lumen-light/lumen-dark/paper-light/carbon-dark). These are precisely the three specimens whose SVG geometry/text shifted under Plan 06 (end-anchored value/action text, segment-derived flow box height). The remaining 169 gallery baselines were byte-identical and correctly left untouched.
    - **Gallery count reconciled to 229** — the tripwire held; no coverage lost or added (the matrix's 200 core grid + 16 data states + 12 CVD + 1 reduced-motion).
    - **In-container gates green:** `pnpm test:forms` → 241 passed; `pnpm test:a11y` → 19 passed (zero serious/critical axe violations; keyboard flip reachability green on the new lossless-twin text).
-   - **Host gates green before capture:** `pnpm typecheck`, `pnpm --filter @widgethub/web build` (stricter vite build), 433 vitest tests, `pnpm validate:palette` — all exit 0.
+   - **Host gates green before capture:** `pnpm typecheck`, `pnpm --filter @dayflow/web build` (stricter vite build), 433 vitest tests, `pnpm validate:palette` — all exit 0.
    - **Scope discipline held:** the commit touches ONLY `gallery-*.png` under `apps/web/e2e/__screenshots__/visual` — zero files under `packages/` or `apps/web/src/`. This was a capture-and-verify step, not a source change.
 
 2. **Task 2: Human verify the corrected forms before blessing the baselines** — `checkpoint:human-verify` (no code change)

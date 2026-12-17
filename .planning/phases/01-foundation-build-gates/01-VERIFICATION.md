@@ -5,7 +5,7 @@ status: human_needed
 score: 3/3 must-haves verified
 overrides_applied: 0
 human_verification:
-  - test: "Apply branch protection settings to a git remote once acumenus/widgethub has a remote configured"
+  - test: "Apply branch protection settings to a git remote once Udoshi-Deiter-Collective/DayFlow has a remote configured"
     expected: "All 11 required status checks (lint, typecheck, boundaries, palette, unit, build, visual, a11y, perf, security, ci-ok) are non-bypassable on main; PRs cannot merge without every job green"
     why_human: "No git remote exists. The required-check names are committed in .github/BRANCH_PROTECTION.md with an applicable gh api payload, but the actual protection cannot be applied until a remote is created. Until then, the CI jobs run on pushes but nothing mechanically prevents a merge of a failing PR."
 ---
@@ -44,15 +44,15 @@ human_verification:
 | `scripts/check-core-purity.mjs` | Manifest assertion for core zero deps | VERIFIED | Contains `optionalDependencies`, `peerDependencies`, `bundledDependencies`; exits 1 on dep addition |
 | `tools/boundaries/boundary-gate.test.mjs` | Meta-test proving each rule fires | VERIFIED | 12/12 tests pass; asserts fixture gate exits non-zero; checks all nine rules have recorded expectations |
 | `packages/tokens/src/themes/index.ts` | Four-theme registry | VERIFIED | Exports `THEMES` and `THEME_IDS`; 2 light + 2 dark surfaces |
-| `packages/tokens/generated/themes.css` | CSS custom properties for all four surfaces | VERIFIED | Contains `--wh-cat-1`, five theme blocks, 165 lines; `tokens:check` drift gate exits 0 |
-| `packages/tokens/generated/token-names.ts` | Token-name manifest | VERIFIED | 29 entries, all `--wh-*`, used by validate:palette Scan B |
+| `packages/tokens/generated/themes.css` | CSS custom properties for all four surfaces | VERIFIED | Contains `--df-cat-1`, five theme blocks, 165 lines; `tokens:check` drift gate exits 0 |
+| `packages/tokens/generated/token-names.ts` | Token-name manifest | VERIFIED | 29 entries, all `--df-*`, used by validate:palette Scan B |
 | `scripts/emit-tokens.mjs` | Codegen + drift check | VERIFIED | Contains `--check`; byte-compare exits 0 on committed tree; exits 1 on hand-edit |
 | `packages/tokens/src/validator/rules.ts` | Eleven named palette rules | VERIFIED | Exports `PALETTE_RULES`, `validateTheme`; 8 blocking, 3 reported-and-ratcheted |
 | `packages/tokens/src/validator/color.ts` | OKLab/CVD/WCAG primitives | VERIFIED | Exports `oklabOf`, `deltaE`, `simulate`, `contrast` |
 | `scripts/validate-palette.mjs` | CI entrypoint for palette validation | VERIFIED | Contains `palette-exemptions.json` reference; 4-surface report; exits 1 on raw color hit |
 | `packages/tokens/palette-exemptions.json` | Named exemption for tritanopia slots 4-5 | VERIFIED | Contains `cvd-adjacent-separation`, `granted: 2026-12-15`, no `PENDING-CHECKPOINT` strings |
 | `packages/tokens/palette-baseline.json` | Ratchet floor for reported measurements | VERIFIED | Committed; validate:palette exits 0 confirming no ratchet regression |
-| `apps/web/src/sentinel/TokenSheet.tsx` | Phase-1 visual regression / a11y subject | VERIFIED | 174 lines; renders all 4 surfaces from `--wh-*` only; zero raw colors |
+| `apps/web/src/sentinel/TokenSheet.tsx` | Phase-1 visual regression / a11y subject | VERIFIED | 174 lines; renders all 4 surfaces from `--df-*` only; zero raw colors |
 | `playwright.config.ts` | Visual and a11y deterministic settings | VERIFIED | Contains `reducedMotion`; retries 0; fixed locale/timezone; preview webServer on 4173 |
 | `perf-budgets.json` | Every PERFORMANCE.md budget row with enforcement status | VERIFIED | Contains `activates_in_phase`; 12 budget rows + 6 CI-suite rows; structural invariant asserted |
 | `scripts/check-perf-budgets.mjs` | Hard gzip bundle gate | VERIFIED | Contains `gzipSync`; measures 85,891 B at 46.6% of ceiling; exits 0 |
@@ -82,7 +82,7 @@ human_verification:
 
 | Artifact | Data Variable | Source | Produces Real Data | Status |
 |----------|---------------|--------|--------------------|--------|
-| `apps/web/src/sentinel/TokenSheet.tsx` | CSS custom properties via `var(--wh-*)` | `packages/tokens/generated/themes.css` imported by `sentinel.css` | Yes — four real themes from typed TS source | FLOWING |
+| `apps/web/src/sentinel/TokenSheet.tsx` | CSS custom properties via `var(--df-*)` | `packages/tokens/generated/themes.css` imported by `sentinel.css` | Yes — four real themes from typed TS source | FLOWING |
 | `apps/web/src/sentinel/ThemeSwitcher.tsx` | `THEME_IDS` | `packages/tokens/src/themes/index.ts` | Yes — 4-element tuple from theme definitions | FLOWING |
 | `scripts/check-perf-budgets.mjs` | gzip bundle size | `apps/web/dist/assets/main-*.js` | Yes — real built artifact, 85,891 B measured | FLOWING |
 | `scripts/validate-palette.mjs` | Theme color values | `packages/tokens/src/themes/*.ts` via `THEMES` import | Yes — hex literals from four typed theme consts | FLOWING |
@@ -129,7 +129,7 @@ No orphaned requirements. REQUIREMENTS.md maps exactly 3 requirements (FOUND-01,
 
 #### 1. Apply Branch Protection to Remote
 
-**Test:** Once `acumenus/widgethub` has a git remote configured, follow `.github/BRANCH_PROTECTION.md` and apply the required status check settings using the `gh api` payload included in that file.
+**Test:** Once `Udoshi-Deiter-Collective/DayFlow` has a git remote configured, follow `.github/BRANCH_PROTECTION.md` and apply the required status check settings using the `gh api` payload included in that file.
 **Expected:** All 11 required checks (lint, typecheck, boundaries, palette, unit, build, visual, a11y, perf, security, ci-ok) must be green before any merge to `main` is accepted. `ci-ok` is required in addition to the ten suite jobs so a skipped or cancelled job cannot slip through. PRs from forks without CI access should be blocked at the check level.
 **Why human:** No git remote exists. `.github/BRANCH_PROTECTION.md` specifies the exact payload (including the `gh api` call) but it cannot be applied programmatically from a local repo with no remote. This is the one element of FOUND-03 that is contractually complete but not operationally enforced: the CI suites run on every push but nothing mechanically requires them to pass before merge until branch protection is active.
 

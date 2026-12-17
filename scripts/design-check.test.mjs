@@ -25,7 +25,7 @@ test('canonical guide has one generated block, nine sections and working referen
 });
 test('alpha CSS, canvas JS and markup are included and reject literals or unknown tokens', () => {
   const files = collectScanFiles();
-  const temp = mkdtempSync(join(tmpdir(), 'wh-theme-'));
+  const temp = mkdtempSync(join(tmpdir(), 'df-theme-'));
   try {
     for (const [name, body] of Object.entries({
       'orbit.js': "ctx.fillStyle='#112233';",
@@ -34,7 +34,7 @@ test('alpha CSS, canvas JS and markup are included and reject literals or unknow
     })) {
       assert.ok(files.includes(join(root, 'apps/web/public/alpha', name)), name);
       const fixture = join(temp, name);
-      writeFileSync(fixture, body + '\n/* var(--wh-unknown-color) */');
+      writeFileSync(fixture, body + '\n/* var(--df-unknown-color) */');
       assert.equal(scanRawColors([fixture]).length, 1);
       assert.equal(scanTokenReferences([fixture], []).length, 1);
     }

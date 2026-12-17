@@ -1,9 +1,9 @@
-# WidgetHub — User Tuning & AI Background Adaptation Plan
+# DayFlow — User Tuning & AI Background Adaptation Plan
 
 > **Document location:** `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md`
 > **Source studied:** `docs/antigravity/` (`HANDOFF.md`, `index.html` v4 25-Knob OS)
-> **Governing specs retained:** [DESIGN.md](../../DESIGN.md) (all surfaces), `docs/WidgetHub-PRD.md` (ACUM-PRD-WH-001 v1.1), `docs/ENGINE.md`, `docs/adr/README.md` (ADRs 0001–0012)
-> **Visual exclusion rule:** All color palettes, accent dots, surface swatches, typography, glassmorphism, glows, shadows, and looping animations in `docs/antigravity/` are **explicitly ignored**. This plan extracts and adapts **only** user-tuning mechanics and pairs them with a bounded, explainable **AI Background Tuning** architecture aligned to WidgetHub's ethos.
+> **Governing specs retained:** [DESIGN.md](../../DESIGN.md) (all surfaces), `docs/DayFlow-PRD.md` (ACUM-PRD-DF-001 v1.1), `docs/ENGINE.md`, `docs/adr/README.md` (ADRs 0001–0012)
+> **Visual exclusion rule:** All color palettes, accent dots, surface swatches, typography, glassmorphism, glows, shadows, and looping animations in `docs/antigravity/` are **explicitly ignored**. This plan extracts and adapts **only** user-tuning mechanics and pairs them with a bounded, explainable **AI Background Tuning** architecture aligned to DayFlow's ethos.
 
 ---
 
@@ -11,9 +11,9 @@
 
 `docs/antigravity/` demonstrates a compelling thesis for personal attention sovereignty: instead of forcing users to accept a black-box feed or manually maintain a static grid, the user gets tactile, real-time **tuning controls** over *what enters their attention, how fast it moves, how deeply it summarizes, when it may interrupt, and how it degrades under cognitive fatigue*.
 
-However, transplanting a 25-knob control wall directly onto WidgetHub would violate two core WidgetHub principles:
+However, transplanting a 25-knob control wall directly onto DayFlow would violate two core DayFlow principles:
 - **P6 (*Calm by default, dense on demand*) & `ONB-03`:** New users must never confront a wall of sliders, thresholds, or telemetry readouts.
-- **P4 (*Explainable before clever*) & `WH-014`:** Every tuning control and every background adjustment must map deterministically into the pure-TS engine (`@widgethub/core`), explain itself in plain language, respect focus locks, and never fabricate metrics.
+- **P4 (*Explainable before clever*) & `DF-014`:** Every tuning control and every background adjustment must map deterministically into the pure-TS engine (`@dayflow/core`), explain itself in plain language, respect focus locks, and never fabricate metrics.
 
 This plan reconciles both worlds through a **Dual-Loop Tuning Architecture**:
 
@@ -24,30 +24,30 @@ This plan reconciles both worlds through a **Dual-Loop Tuning Architecture**:
 
 ### Non-Negotiable Ethos Guardrails (Retained From `DESIGN.md` & PRD)
 
-| Guardrail | What It Prohibits From `docs/antigravity/` | What WidgetHub Uses Instead |
+| Guardrail | What It Prohibits From `docs/antigravity/` | What DayFlow Uses Instead |
 |---|---|---|
 | **Visual identity (`DESIGN.md`)** | Obsidian/OLED/Slate surface toggles, Lime/Amber/Cyan/Violet accent dots, Instrument Serif / JetBrains Mono, `backdrop-blur`, neon `box-shadow` glows, looping EQ bars, CSS `filter: grayscale()` E-Ink hack | `DESIGN.md` Midnight `#101521` / Paper `#EDECE2` / reserved Crimson-Orange `#FF5036` / Source Sans 3 (alpha surface); four validated Lumen themes + Rule 5 directional 45°/135° texture channel (product board). Zero glows, zero gradients, zero looping motion. |
 | **Voice & anti-gamification (PRD §3.4, §21.4)** | "Dopamine Gate" framing, streaks, synthetic "91% SNR", congratulatory receipt copy | Plain, unexcited, factual instrumentation copy; real computed precision/budget telemetry; "Intentional Source Gate" and factual recap. |
-| **Honesty & determinism (`WH-014`, `DESIGN.md` §7)** | Random `setInterval` market ticks, hardcoded fake SNR arithmetic, fabricated deltas | Injected `Clock` & `Rng`, real connector refresh cadence, real local store metrics, explicit `as of` age chips. |
+| **Honesty & determinism (`DF-014`, `DESIGN.md` §7)** | Random `setInterval` market ticks, hardcoded fake SNR arithmetic, fabricated deltas | Injected `Clock` & `Rng`, real connector refresh cadence, real local store metrics, explicit `as of` age chips. |
 | **Product boundaries (PRD §4.3, `WDG-03`)** | Multiplayer Study Room social presence, built-in email reply composer, follower/like-based trend filters | Single-user local-first sovereignty; deep-link handoff to mail/task apps; source-tier / publisher-class filters never using vanity counts. |
-| **Accessibility (`A11Y-01..04`, `WH-120..124`)** | CSS-only `filter: blur()` privacy mask (still leaks text to screen readers), icon-only status badges | Structural text redaction (`••••`) + ARIA masking for Privacy Curtain; paired icon + text label on every state; every tuning action registered in `⌘K` and 100% keyboard operable. |
+| **Accessibility (`A11Y-01..04`, `DF-120..124`)** | CSS-only `filter: blur()` privacy mask (still leaks text to screen readers), icon-only status badges | Structural text redaction (`••••`) + ARIA masking for Privacy Curtain; paired icon + text label on every state; every tuning action registered in `⌘K` and 100% keyboard operable. |
 
 ---
 
 ## 2. Complete Disposition Matrix: `docs/antigravity/` 25-Knob OS
 
-Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited against WidgetHub's PRD, ADRs, and `DESIGN.md`.
+Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited against DayFlow's PRD, ADRs, and `DESIGN.md`.
 
 ### Legend
 - **ADOPT:** Clean strategic and architectural fit; incorporate with `DESIGN.md`/Lumen styling.
-- **ADAPT:** Valuable user-tuning job, reframed to obey WidgetHub's determinism, ethics, or product-boundary rules.
+- **ADAPT:** Valuable user-tuning job, reframed to obey DayFlow's determinism, ethics, or product-boundary rules.
 - **DEFER:** Architecturally valid, belongs in a later milestone (M2 desktop / M3 AI & mobile).
 - **REJECT / IGNORE:** Violates PRD non-goals, `DESIGN.md` visual rules, or ethical refusals.
 
-| # | Antigravity Control | Disposition | Target Tier | Target Phase | WidgetHub Mapping & Rationale |
+| # | Antigravity Control | Disposition | Target Tier | Target Phase | DayFlow Mapping & Rationale |
 |---|---|---|---|---|---|
 | **—** | Accent Dots (`lime/amber/cyan/violet`) & Surface Swatches (`OBS/OLED/SLATE`) | **IGNORE** | — | — | Excluded per user directive. Replaced by `DESIGN.md` palette (alpha) and 4 validated Lumen themes (`FORM-07`). |
-| **—** | Synthetic Live Market Ticker (`Math.random` interval) | **REJECT** | — | — | Violates `WH-014` determinism & `DESIGN.md` §7 ("never fabricate a delta"). |
+| **—** | Synthetic Live Market Ticker (`Math.random` interval) | **REJECT** | — | — | Violates `DF-014` determinism & `DESIGN.md` §7 ("never fabricate a delta"). |
 | **1** | Dopamine-Earned Waterfall Unlocks (`earnGate`) | **ADAPT** | L2 Studio | Phase 5 / M2 | Reframed as **Intentional Source Gate**: holds user-selected non-essential streams on the calm shelf until a focus block completes or user unlocks. Zero gamification; never gates T0/T1 or `> 2.5σ` anomalies. |
 | **2** | Signal Half-Life (`halfLife`: Breaking ↔ Evergreen) | **ADOPT** | L1 Tuned | Phase 4 / 5 | Maps cleanly to `SalienceProfile` Quietude decay horizon (`24h`–`168h`, default `72h`) and Novelty vs. Durability weighting for news/RSS streams. |
 | **3** | Echo-Breaker / Perspective Dial (`echoBreaker`: 0–50%) | **ADAPT** | L1 Tuned | Phase 5 / 8 | Reframed as **Source Diversity & Counter-Perspective Floor**: reserves up to 50% of multi-item topic clusters for distinct publishers / tagged counter-perspectives from user's subscribed sources (`DESIGN.md` §5: "favoring distinct sources"). |
@@ -59,7 +59,7 @@ Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited
 | **1D** | Domain Mix Dial (`dialMix`: Youth ↔ Macro) | **ADAPT** | L1 Tuned | Phase 4 / 5 | Generalized to **Life-Area Emphasis** & PRD §12.2 L1 plain-language sliders (*Surprises ↔ Deadlines*, *Calm ↔ Complete*), bounded inside `SalienceProfile`. |
 | **6** | Multiplayer Study Room Presence Bar | **REJECT** | — | v2+ only | Violates PRD §4.3 (v1 Non-Goal: no social features or network presence). |
 | **7** | Chronotype Auto-Scheduling (`Morning / Midday / Night Owl`) | **ADOPT** | L1 Tuned | Phase 5 | Maps to DST-safe IANA time-window schedules switching active `TuningPreset` / `SalienceProfile` between *Morning Orient*, *Focus Workday*, and *Evening Wind-Down* (queued via Focus Lock, never mid-glance). |
-| **8** | Interruptibility Dial (`Zero-Ping / VIP Only / Live` + `N HELD`) | **ADOPT** | L0 Simple | Phase 6 | Maps 1:1 to PRD §12.1 alert presets (*Only emergencies* [T0] / *Important* [T0–T1] / *Keep me posted* [T0–T2]) + visible **`N held` quiet-queue indicator** (never silent drop, `WH-100`). |
+| **8** | Interruptibility Dial (`Zero-Ping / VIP Only / Live` + `N HELD`) | **ADOPT** | L0 Simple | Phase 6 | Maps 1:1 to PRD §12.1 alert presets (*Only emergencies* [T0] / *Important* [T0–T1] / *Keep me posted* [T0–T2]) + visible **`N held` quiet-queue indicator** (never silent drop, `DF-100`). |
 | **9** | Sensory & Motion Governor (`Kinetic / Calm / E-Ink`) | **ADOPT** | L0 / L1 | Phase 5 | Maps to `BOARD-08`: *Standard* (150/220/320 ms, zero loops) · *Still / Calm* ("Keep my layout still": 10-tick dwell, 1 move/hr, cross-fade only) · *Texture-First / Low-Stim* (Lumen Rule 5 directional 45°/135° texture + restrained motion, passing contrast gates). |
 | **10** | Context-Aware "Doorway" Triggers (`cafe`, `tabs`, `night`) | **ADAPT** | L2 Studio | Phase 5 (time/idle) / M2 (OS/Wi-Fi) | Local-only declarative triggers: time-of-day wind-down and idle-window switches in M1 web; Wi-Fi SSID / OS Focus Mode / active-app context in M2 Tauri desktop. Logged in `TuningLedger`, 30 s undo. |
 | **2A** | Refresh Velocity Dial (`Calm ↔ Live`) | **ADOPT** | L1 / L2 | Phase 4 / 5 | Adjusts connector poll cadence multiplier (e.g., `0.5×` / `1×` / `2×` / `Manual`) and worker tick interval within connector `RateBudget` & battery budgets. |
@@ -68,11 +68,11 @@ Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited
 | **11** | 2-Minute "Morning Drop" Audio Digest | **ADAPT** | L1 Tuned | M2 / M3 | Audio playback (`speechSynthesis` locally or M3 TTS) strictly reading the verified PRD §20.2 Brief (or deterministic fact template when AI is off). Zero invented numbers; user-initiated only. |
 | **12** | Bandwidth / Reading-Depth Cap (`30s Skim / 2m Brief / 10m Deep`) | **ADOPT** | L0 Simple | Phase 5 (and Alpha) | Maps to progressive text disclosure across board & reading views: *30s Orient* (headline + figure + comparator + age) · *2m Brief* (+ 1-sentence factual delta & related sources) · *10m Deep* (full reading view + table twin). |
 | **13** | Auto-Compiled "Sunday Zine" Vault (`savedStories` → Markdown) | **ADOPT** | L1 Tuned | Phase 5 / 8 | Local-first **Saved Digest** compiling items bookmarked with `S` into a clean dated reading view + 1-click Markdown / Board Snapshot export (PRD §9.9). |
-| **14** | Vibe Cards Import/Export (`TERM07::...`) | **ADOPT** | L2 Studio | Phase 5 | Hardened into **`WH-TUNE-v1:...` Shareable Profile Codec**: serializes only schema-validated tuning preferences, bounded weight offsets, and preset structure — **strictly strips all personal signals, URLs, keys, and identifiers**. |
+| **14** | Vibe Cards Import/Export (`TERM07::...`) | **ADOPT** | L2 Studio | Phase 5 | Hardened into **`DF-TUNE-v1:...` Shareable Profile Codec**: serializes only schema-validated tuning preferences, bounded weight offsets, and preset structure — **strictly strips all personal signals, URLs, keys, and identifiers**. |
 | **15** | Time-Horizon Lens (`Intraday` ↔ `5-Year Thesis` / `30d Consistency`) | **ADOPT** | L0 Simple | Phase 5 / 7 | Switches quantitative comparator window (`1D` / `30D baseline` / `90D` / `1Y+`) across compatible widgets. Strictly descriptive (no advisory "conviction" projections — obeys `WDG-02` finance denylist). |
 | **16** | Brain-Dump Scratchpad Trap (`N` shortcut) | **ADAPT** | L2 Studio | M2 | Lightweight ephemeral capture tray that emits a local `note.capture` signal or deep-links into the user's connected task/calendar app — never becomes a full task manager (PRD §4.3). |
 | **17** | 1-Click Mute Topic for 24h (`mutedTopics`) | **ADOPT** | L0 Simple | Phase 5 | Extends `BOARD-05` mute/snooze from widget-level to **topic / tag / entity snooze** (`24h` / `7d` / `Until unmuted`) with visible unmute chips in the Calm Shelf and Tuning Drawer + 30 s undo. |
-| **18** | Triage Batch Decision + AI Email Reply Tone | **ADAPT** | L0 Simple | Phase 5 / 6 | **Adopt** batch-snooze / batch-acknowledge on WidgetHub's own alert/status-list cards. **Reject** built-in email reply composer & tone picker (PRD §4.3: deep-link out to mail client instead). |
+| **18** | Triage Batch Decision + AI Email Reply Tone | **ADAPT** | L0 Simple | Phase 5 / 6 | **Adopt** batch-snooze / batch-acknowledge on DayFlow's own alert/status-list cards. **Reject** built-in email reply composer & tone picker (PRD §4.3: deep-link out to mail client instead). |
 | **19** | Intentional Scroll Friction (`Mindful Gate`) | **ADOPT** | L1 Tuned | Phase 5 (and Alpha) | Replaces infinite scroll in expanded topic collections with finite batches + deliberate `Load N more` control (`DESIGN.md` §7 & P1). |
 | **20** | Cross-Domain IF/THEN Action Recipes | **ADOPT** | L2 Studio | Phase 5 / 6 | Declarative deterministic rules in `packages/core/src/rules` solving PRD §2.1 **F2** (cross-domain synthesis): e.g., *Rain during outdoor event → promote combined alert*; *Asset > 2.5σ → surface linked news*. External write actions always require user confirmation. |
 | **4A** | Density Selector (`Editorial / Compact / Headlines`) | **ADOPT** | L0 Simple | Phase 5 | Maps directly to `DESIGN.md` Density tiers: **Comfortable** (default) · **Compact** (−25% padding, −1 step) · **Ambient** (Hero + 2). |
@@ -89,7 +89,7 @@ Every control in `docs/antigravity/HANDOFF.md` and `index.html` has been audited
 
 ## 3. Progressive Disclosure Architecture (L0 → L3)
 
-WidgetHub serves a 14-year-old, a busy operator, and a 79-year-old from one artifact (PRD §5.1, §12.2). Therefore, tuning controls are **never dumped as a 25-knob panel by default**. Every outcome reachable at L2 remains reachable at L0 through simpler affordances (`ONB-03`).
+DayFlow serves a 14-year-old, a busy operator, and a 79-year-old from one artifact (PRD §5.1, §12.2). Therefore, tuning controls are **never dumped as a 25-knob panel by default**. Every outcome reachable at L2 remains reachable at L0 through simpler affordances (`ONB-03`).
 
 ```text
 L0 Simple (Day 0 — Default)
@@ -112,7 +112,7 @@ L2 Studio (Explicit opt-in or ⌘\ — Full Tuning Studio, 5 Tabs)
 ├── Engine Weights:   7-Term Salience Inspector (wD..wQ clamped ±0.08) + Per-Knob User Lock 🔒
 ├── Intake Fine-Tune: Indie vs. Institutional Fader · Source Tier Filter · Intentional Source Gate
 ├── Automation:       Cross-Domain IF/THEN Recipes · Local Context Doorway Triggers · Refresh Cadence
-├── Sovereignty:      WH-TUNE-v1 Profile Import/Export · Rapid Keyboard Triage (J/K/S/X) · Latched Why (W)
+├── Sovereignty:      DF-TUNE-v1 Profile Import/Export · Rapid Keyboard Triage (J/K/S/X) · Latched Why (W)
 └── AI Background:    Auto-Tune Within Guardrails (explicit opt-in) · Full Ledger Diff & Rollback
 
 L3 Developer (Explicit opt-in)
@@ -270,7 +270,7 @@ export interface ContextDoorwayTrigger {
 }
 ```
 
-### 4.3 Immutable `TuningLedger` & Shareable Profile Codec (`WH-TUNE-v1`)
+### 4.3 Immutable `TuningLedger` & Shareable Profile Codec (`DF-TUNE-v1`)
 
 ```typescript
 // packages/core/src/tuning/ledger.ts
@@ -302,7 +302,7 @@ export interface TuningLedgerEntry {
 }
 ```
 
-- **Shareable Profile Codec (`WH-TUNE-v1:...`):** Encodes a strict allowlisted subset (`activePreset`, `salienceOffsets` clamped `±0.08`, `intake` minus `gatedSourceIds`, `attention` minus `privacyCurtainActive`, `chronotype`). On import, a hand-rolled validator in `packages/core/src/tuning/codec.ts` clamps every number, rejects unknown fields, previews the exact diff to the user before applying, and records a reversible `TuningLedgerEntry`. Zero personal data, zero source URLs, zero credentials ever enter the string.
+- **Shareable Profile Codec (`DF-TUNE-v1:...`):** Encodes a strict allowlisted subset (`activePreset`, `salienceOffsets` clamped `±0.08`, `intake` minus `gatedSourceIds`, `attention` minus `privacyCurtainActive`, `chronotype`). On import, a hand-rolled validator in `packages/core/src/tuning/codec.ts` clamps every number, rejects unknown fields, previews the exact diff to the user before applying, and records a reversible `TuningLedgerEntry`. Zero personal data, zero source URLs, zero credentials ever enter the string.
 
 ---
 
@@ -327,7 +327,7 @@ L1 users never see raw weight names (`wD`, `wH`, `wQ`). Three plain-language sli
 | `sensory === 'still'` | **Stage 4 Damping** | Extends dwell from `2 → 10` ticks, reduces move budget `3/hr → 1/hr`, forces cross-fade (exact PRD §7.4 #5 contract). |
 | `essentialOnlyActive === true` | **Stage 4 + Stage 5 + Alerts** | Forces `density: 'ambient'` (Hero + next time-bound widget only), `bandwidth: 'orient_30s'`, dwell `10` ticks, holds T1–T3 alerts in quiet queue; T0 remains live. |
 | `density` | **Stage 5 Solver + Forms** | Sets widget padding & tier caps (`comfortable` default; `compact` −25% padding; `ambient` max 3 visible). Drives `ladder(formId, tier)` cleanly — never illegible. |
-| `horizonLens` | **Stage 1/2 Metrics & Forms** | Selects active `ComparatorSpec` period (`1D` prior period vs. `30D` segmented baseline vs. `90D+` long-horizon baseline) passed into `@widgethub/forms`. |
+| `horizonLens` | **Stage 1/2 Metrics & Forms** | Selects active `ComparatorSpec` period (`1D` prior period vs. `30D` segmented baseline vs. `90D+` long-horizon baseline) passed into `@dayflow/forms`. |
 | `interruptPreset` | **Phase 6 Alert Pipeline** | `emergencies_only` → T0 only; `important` → T0 + T1 (20-min bundle); `keep_me_posted` → T0 + T1 + T2. Held alerts increment the visible `N held` quiet-queue chip and write an audit log (never silent drop). |
 | `privacyCurtainActive` | **Phase 5 UI & Forms Renderer** | Masks `SignalValue` kinds `money`, `text`, `ref`, and flagged private streams via structural redaction (`••••`) in both SVG `FormTree` text nodes and `TableTwinView` cells + `aria-label`. |
 | `mutedTopics` | **Stage 3 Score Override** | Any widget/item tagged with an active muted topic receives `S := min(S, SHELF_CEILING)` until `expiresAt` (24h/7d/indefinite) — **except** when a T0 alert is attached. |
@@ -343,7 +343,7 @@ Whenever a tuning control or recipe influences a widget's placement, the Phase 5
 
 ## 6. AI Background Tuning Architecture
 
-WidgetHub's AI Background Tuning is engineered as a **two-tier system** so the product gets smarter from Week 2 even with **zero cloud AI** (M1/M2), and gains high-level behavioral synthesis in M3 without ever sacrificing determinism, privacy, or user sovereignty.
+DayFlow's AI Background Tuning is engineered as a **two-tier system** so the product gets smarter from Week 2 even with **zero cloud AI** (M1/M2), and gains high-level behavioral synthesis in M3 without ever sacrificing determinism, privacy, or user sovereignty.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
@@ -402,7 +402,7 @@ Runs inside the existing engine Web Worker on an idle/overnight cadence (strictl
      - It touches zero knobs in `profile.lockedKnobs`.
 3. **Chronotype Pattern Detector:**
    - Buckets local board-open timestamps into 3 windows (morning/midday/evening) over 14 days. If a user manually switches presets (`Orient` → `Focus` → `Quiet`) at a consistent hour `≥ 4` times in 7 days, Loop 1 emits a deterministic proposal: *"You switched to Focus around 09:00 four times this week. Schedule this window automatically?"*
-4. **Hard Anti-Filter-Bubble Invariant (`ENG-08` / `WH-012`):**
+4. **Hard Anti-Filter-Bubble Invariant (`ENG-08` / `DF-012`):**
    - Whenever `Deviation(w, t) > 2.5σ` OR an attached alert is `T1+`, Affinity's negative contribution is **hard-floored at `0`** inside `packages/core/src/salience`. Required property test in CI.
 
 ### 6.2 Loop 2 — Grounded AI Background Tuner (Ships in M3 AI Layer)
@@ -475,14 +475,14 @@ All visual tokens, typography, and motion rules from `docs/antigravity/` are dis
   3. **Drop Cap (`3` / `5` / `All`)** & **Mindful Gate** — caps related items & expanded collections with finite paging.
   4. **Essential-Only / Quiet Switch** & **Privacy Curtain (`P`)** — hides secondary strips / masks sensitive figures cleanly.
   5. **24h Topic Mute** (button on story rows + unmute chips in drawer) & **Saved Digest Export** (Markdown download of saved stories).
-  6. **Profile Code (`WH-TUNE-v1:...`)** — Copy & Paste import/export of alpha tuning settings.
+  6. **Profile Code (`DF-TUNE-v1:...`)** — Copy & Paste import/export of alpha tuning settings.
 
 ### 7.2 On the Canonical Product Board (`apps/web/src/**`, Governed by `DESIGN.md`)
 - Use generated roles across all six validated themes. Keep the existing exemption and palette regression checks.
-- **Forms Reuse:** Telemetry controls render through `@widgethub/forms` rather than bespoke charts:
+- **Forms Reuse:** Telemetry controls render through `@dayflow/forms` rather than bespoke charts:
   - **Attention Budget** → Lumen `bullet` or `arc-meter` (lighter ramp step track, never gray; comparator = daily cap).
   - **Hero Precision & Alert Worth-It Rate** → Lumen `stat-tile` or `sparkline` (comparator = 70% target / prior 14d).
-  - **Tuning Weight Offsets** → horizontal diverging bar around `0` (using `--wh-diverging-mid` neutral gray midpoint).
+  - **Tuning Weight Offsets** → horizontal diverging bar around `0` (using `--df-diverging-mid` neutral gray midpoint).
 - **Motion & Stability:** Strictly Lumen `150 ms` state / `220 ms` layout / `320 ms` board with `cubic-bezier(0.2, 0, 0, 1)`. Zero looping animations; `prefers-reduced-motion` and `sensory: 'still'` collapse transitions to instant/cross-fade.
 - **Keyboard & Command Palette Parity (`BOARD-07`, `A11Y-02`):**
   - Every tuning action (`Toggle Privacy Curtain`, `Switch Preset`, `Set Bandwidth`, `Toggle Essential-Only Mode`, `Open Tuning Drawer`, `Review AI Proposals`, `Undo Last Tuning Change`, `Mute Topic 24h`, `Export Profile Code`, `Open Saved Digest`) is registered in the central `CommandRegistry` powering `⌘K`. CI's zero-orphan-action gate verifies 100% parity.
@@ -492,11 +492,11 @@ All visual tokens, typography, and motion rules from `docs/antigravity/` are dis
 
 ## 8. Phased Implementation Roadmap & File Touchpoints
 
-This plan slots cleanly into WidgetHub's existing GSD roadmap without breaking package boundaries (`tools/boundary-rules.cjs`) or the **180 KB gzip** web main-bundle ceiling (`perf-budgets.json`).
+This plan slots cleanly into DayFlow's existing GSD roadmap without breaking package boundaries (`tools/boundary-rules.cjs`) or the **180 KB gzip** web main-bundle ceiling (`perf-budgets.json`).
 
 ### Track A — Alpha Orbit Surface Enhancement (Standalone, Anytime After Phase 3)
-*Files:* `apps/web/public/alpha/index.html`, `orbit.css`, `board.js`, `briefing.js` (zero `@widgethub/*` imports; uses the standalone build governed by root `DESIGN.md`).
-- Implement `localStorage['wh_alpha_tuning_v1']` state model (Reading Depth, Half-Life, Diversity Floor, Drop Cap, Mindful Gate, Essential-Only, Privacy Curtain `P`, 24h Muted Topics, Saved Digest Markdown export, `WH-TUNE-v1` code).
+*Files:* `apps/web/public/alpha/index.html`, `orbit.css`, `board.js`, `briefing.js` (zero `@dayflow/*` imports; uses the standalone build governed by root `DESIGN.md`).
+- Implement `localStorage['df_alpha_tuning_v1']` state model (Reading Depth, Half-Life, Diversity Floor, Drop Cap, Mindful Gate, Essential-Only, Privacy Curtain `P`, 24h Muted Topics, Saved Digest Markdown export, `DF-TUNE-v1` code).
 - Wire `Tune` masthead button + flat `DESIGN.md`-compliant drawer; apply Focus Lock so background refreshes never shift active reading targets.
 - Verify against `DESIGN.md` §7 checklist (mouse, touch, keyboard, reduced-motion, 360px phone, zero gradients/shadows/loops).
 
@@ -509,8 +509,8 @@ This plan slots cleanly into WidgetHub's existing GSD roadmap without breaking p
   - `recipes.ts` — pure deterministic evaluator for `CrossDomainRecipe[]` and `ContextDoorwayTrigger[]`.
   - `calibrator.ts` — **Loop 1 Deterministic Local Calibrator**: Affinity EWMA (21d half-life), anti-filter-bubble guard (`> 2.5σ` & `T1+` floor = `0`), chronotype window detector, bounded local-replay weight proposer.
   - `ledger.ts` — pure diff generator & rollback reducer for `TuningLedgerEntry`.
-  - `codec.ts` — `encodeTuningCode` / `decodeTuningCode` (`WH-TUNE-v1:...`) with strict allowlist validation & clamping.
-  - `*.test.ts` — ≥ 95% branch coverage (`QUAL-03`), `fast-check` property tests proving: (1) offsets never exceed `±0.08`, (2) locked knobs are never mutated by calibrator, (3) `> 2.5σ` anomaly is never suppressed by Affinity, (4) `WH-TUNE-v1` round-trip strips all PII/unknown fields, (5) zero `Date.now()`/`Math.random()` (enforced by existing GritQL rule).
+  - `codec.ts` — `encodeTuningCode` / `decodeTuningCode` (`DF-TUNE-v1:...`) with strict allowlist validation & clamping.
+  - `*.test.ts` — ≥ 95% branch coverage (`QUAL-03`), `fast-check` property tests proving: (1) offsets never exceed `±0.08`, (2) locked knobs are never mutated by calibrator, (3) `> 2.5σ` anomaly is never suppressed by Affinity, (4) `DF-TUNE-v1` round-trip strips all PII/unknown fields, (5) zero `Date.now()`/`Math.random()` (enforced by existing GritQL rule).
 - **Store migration v3 (`packages/store/src/schema/v3.ts` + `repo/tuning.ts`):**
   - Tables: `tuning_profile`, `tuning_ledger` (append-only with `reverted_by_entry_id`), `tuning_proposal`, `muted_topic` (`expires_at`), `action_recipe`, `attention_session`.
   - Pre-migration backup & rollback tested under `packages/store/src/__tests__/migration.test.ts`.
@@ -526,7 +526,7 @@ This plan slots cleanly into WidgetHub's existing GSD roadmap without breaking p
 #### Phase 6 — Interruption & Honest Measurement (`packages/core/src/rules` + `apps/web/src/alerts/`)
 - Wire `interruptPreset` (`emergencies_only` / `important` / `keep_me_posted`) into token-bucket alert budgets (`ALERT-01..05`).
 - Add visible **`N held` quiet-queue indicator** for suppressed/bundled alerts with 1-click inspection.
-- Implement local **Attention Budget Tracker** (`15m` / `30m` / `60m`) rendered via `@widgethub/forms` `bullet` / `arc-meter`.
+- Implement local **Attention Budget Tracker** (`15m` / `30m` / `60m`) rendered via `@dayflow/forms` `bullet` / `arc-meter`.
 - Replace synthetic SNR with real **Hero Precision**, **Alert Worth-It Rate**, and **Calm-Shelf Ratio** cards + plain **Daily/Weekly Factual Recap**.
 - Wire Loop 1 Deterministic Calibrator proposals into the Tuning Drawer and gate all weight changes through the replay-corpus runner (`≤ 3`-point hero-precision regression fails CI, `QUAL-02`).
 
@@ -554,9 +554,9 @@ This plan slots cleanly into WidgetHub's existing GSD roadmap without breaking p
 | **AI tuner silently hijacks the board or creates filter bubbles** | Hard `±0.08` weight clamp + `±0.03/wk` auto-step cap + `> 2.5σ` / `T1+` anti-filter-bubble floor + `lockedKnobs` immunity + default `Suggest` mode + immutable `TuningLedger` with 1-click rollback. Verified by unit & `fast-check` property tests. |
 | **Prompt injection via malicious RSS/email text manipulates AI proposals** | Loop 2 receives **only aggregated numeric/categorical counts** — zero raw signal text; model has zero tool/write permissions; 6-rule post-validator rejects off-schema output or any numeral absent from the input packet (PRD §20.5). |
 | **Privacy Curtain leaks sensitive numbers to screen readers or DOM** | Structural text redaction (`••••`) at render/twin layer + masked `aria-label`, never CSS `filter: blur()` alone. Verified by Playwright a11y/DOM assertion. |
-| **Shareable `WH-TUNE-v1` code leaks personal data or crashes parser** | Strict allowlist encoder (excludes all source IDs, URLs, keys, signals); hand-rolled decoder rejects malformed/oversized strings and clamps all numeric fields. Property-tested with fuzz inputs. |
+| **Shareable `DF-TUNE-v1` code leaks personal data or crashes parser** | Strict allowlist encoder (excludes all source IDs, URLs, keys, signals); hand-rolled decoder rejects malformed/oversized strings and clamps all numeric fields. Property-tested with fuzz inputs. |
 | **Tuning Studio bloats web main bundle past 180 KB gzip ceiling** | `TuningDrawer` and `TuningStudio` lazy-loaded via `React.lazy`; Focus Synth deferred to M2 optional chunk. Gated by `pnpm test:perf` & `pnpm test:bundle`. |
-| **Tuning controls break Lumen palette or WCAG 2.2 AA** | 100% `--wh-*` tokens; `pnpm validate:palette` + `pnpm test:a11y` (zero serious/critical across all six themes at 200% zoom) + CI `⌘K` zero-orphan-action gate. |
+| **Tuning controls break Lumen palette or WCAG 2.2 AA** | 100% `--df-*` tokens; `pnpm validate:palette` + `pnpm test:a11y` (zero serious/critical across all six themes at 200% zoom) + CI `⌘K` zero-orphan-action gate. |
 | **Reflow jitter when user drags a slider or schedule triggers** | Slider edits preview in place inside the drawer and commit on release or apply; chronotype/doorway/AI changes respect Focus Lock (queued until idle, narrated in place with 30 s Undo). |
 
 ---

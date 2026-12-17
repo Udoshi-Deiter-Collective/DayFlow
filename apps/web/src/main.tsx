@@ -6,7 +6,7 @@ import './sentinel/sentinel.css';
 
 const rootEl = document.getElementById('root');
 if (rootEl === null) {
-  throw new Error('WidgetHub sentinel: #root element not found in index.html');
+  throw new Error('DayFlow sentinel: #root element not found in index.html');
 }
 
 createRoot(rootEl).render(

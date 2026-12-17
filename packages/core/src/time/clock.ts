@@ -1,7 +1,7 @@
 /**
  * Injected time and entropy ports.
  *
- * WH-014 / ENG-06: the engine must produce a byte-identical layout from an identical
+ * DF-014 / ENG-06: the engine must produce a byte-identical layout from an identical
  * signal history and profile. That is only possible if the clock and the random source
  * are arguments rather than ambient globals. tools/grit/no-ambient-clock.grit makes
  * reaching for Date.now() or Math.random() inside this package a lint error.

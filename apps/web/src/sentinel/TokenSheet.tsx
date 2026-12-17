@@ -1,5 +1,5 @@
 /**
- * TokenSheet — the WidgetHub design system specimen sheet across all six validated themes.
+ * TokenSheet — the DayFlow design system specimen sheet across all six validated themes.
  *
  * Showcases Emberline UI surfaces, action tokens, typography hierarchy, interactive control states,
  * and the full Lumen quantitative data palette (categorical slots, ink ramp, chrome hairlines,
@@ -20,25 +20,25 @@ interface SwatchEntry {
 }
 
 const EMBERLINE_UI_ROLES: readonly SwatchEntry[] = [
-  { label: 'Primary action', token: '--wh-ui-primary' },
-  { label: 'Primary container', token: '--wh-ui-primary-container' },
-  { label: 'Secondary', token: '--wh-ui-secondary' },
-  { label: 'Tertiary / Info', token: '--wh-ui-tertiary' },
-  { label: 'Background', token: '--wh-ui-background' },
-  { label: 'Surface', token: '--wh-ui-surface' },
-  { label: 'Surface container', token: '--wh-ui-surface-container' },
-  { label: 'Surface high', token: '--wh-ui-surface-container-high' },
+  { label: 'Primary action', token: '--df-ui-primary' },
+  { label: 'Primary container', token: '--df-ui-primary-container' },
+  { label: 'Secondary', token: '--df-ui-secondary' },
+  { label: 'Tertiary / Info', token: '--df-ui-tertiary' },
+  { label: 'Background', token: '--df-ui-background' },
+  { label: 'Surface', token: '--df-ui-surface' },
+  { label: 'Surface container', token: '--df-ui-surface-container' },
+  { label: 'Surface high', token: '--df-ui-surface-container-high' },
 ];
 
 const CATEGORICAL_SLOTS: readonly { slot: number; hue: string; token: string }[] = [
-  { slot: 1, hue: 'blue', token: '--wh-cat-1' },
-  { slot: 2, hue: 'orange', token: '--wh-cat-2' },
-  { slot: 3, hue: 'aqua', token: '--wh-cat-3' },
-  { slot: 4, hue: 'yellow', token: '--wh-cat-4' },
-  { slot: 5, hue: 'magenta', token: '--wh-cat-5' },
-  { slot: 6, hue: 'green', token: '--wh-cat-6' },
-  { slot: 7, hue: 'violet', token: '--wh-cat-7' },
-  { slot: 8, hue: 'red', token: '--wh-cat-8' },
+  { slot: 1, hue: 'blue', token: '--df-cat-1' },
+  { slot: 2, hue: 'orange', token: '--df-cat-2' },
+  { slot: 3, hue: 'aqua', token: '--df-cat-3' },
+  { slot: 4, hue: 'yellow', token: '--df-cat-4' },
+  { slot: 5, hue: 'magenta', token: '--df-cat-5' },
+  { slot: 6, hue: 'green', token: '--df-cat-6' },
+  { slot: 7, hue: 'violet', token: '--df-cat-7' },
+  { slot: 8, hue: 'red', token: '--df-cat-8' },
 ];
 
 const STATUS_ENTRIES: readonly {
@@ -47,10 +47,10 @@ const STATUS_ENTRIES: readonly {
   glyph: string;
   token: string;
 }[] = [
-  { id: 'good', label: 'Good', glyph: '✓', token: '--wh-status-good' },
-  { id: 'warning', label: 'Warning', glyph: '△', token: '--wh-status-warning' },
-  { id: 'serious', label: 'Serious', glyph: '◆', token: '--wh-status-serious' },
-  { id: 'critical', label: 'Critical', glyph: '✕', token: '--wh-status-critical' },
+  { id: 'good', label: 'Good', glyph: '✓', token: '--df-status-good' },
+  { id: 'warning', label: 'Warning', glyph: '△', token: '--df-status-warning' },
+  { id: 'serious', label: 'Serious', glyph: '◆', token: '--df-status-serious' },
+  { id: 'critical', label: 'Critical', glyph: '✕', token: '--df-status-critical' },
 ];
 
 const SEQUENTIAL_STEPS = [100, 200, 300, 400, 500, 600, 700] as const;
@@ -77,32 +77,32 @@ export function TokenSheet(): JSX.Element {
 
         <h3 id="controls-heading">Actions &amp; status badges</h3>
         <div className="specimen-row">
-          <button type="button" className="wh-btn wh-btn--primary">
+          <button type="button" className="df-btn df-btn--primary">
             Primary action
           </button>
-          <button type="button" className="wh-btn wh-btn--secondary">
+          <button type="button" className="df-btn df-btn--secondary">
             Secondary
           </button>
-          <button type="button" className="wh-btn wh-btn--outline">
+          <button type="button" className="df-btn df-btn--outline">
             Outline
           </button>
-          <button type="button" className="wh-btn wh-btn--ghost">
+          <button type="button" className="df-btn df-btn--ghost">
             Ghost
           </button>
-          <button type="button" className="wh-btn wh-btn--destructive">
+          <button type="button" className="df-btn df-btn--destructive">
             Destructive
           </button>
-          <button type="button" className="wh-btn wh-btn--primary" disabled>
+          <button type="button" className="df-btn df-btn--primary" disabled>
             Disabled
           </button>
         </div>
         <div className="specimen-row specimen-row--badges">
-          <span className="wh-badge wh-badge--neutral">Neutral</span>
-          <span className="wh-badge wh-badge--brand">Selected</span>
-          <span className="wh-badge wh-badge--success">Verified</span>
-          <span className="wh-badge wh-badge--warning">Provisional</span>
-          <span className="wh-badge wh-badge--error">Action needed</span>
-          <span className="wh-badge wh-badge--info">Forecast</span>
+          <span className="df-badge df-badge--neutral">Neutral</span>
+          <span className="df-badge df-badge--brand">Selected</span>
+          <span className="df-badge df-badge--success">Verified</span>
+          <span className="df-badge df-badge--warning">Provisional</span>
+          <span className="df-badge df-badge--error">Action needed</span>
+          <span className="df-badge df-badge--info">Forecast</span>
         </div>
       </section>
 
@@ -110,17 +110,17 @@ export function TokenSheet(): JSX.Element {
         <h2 id="surfaces-heading">Data surfaces</h2>
         <ul className="swatch-grid">
           <li className="swatch">
-            <span className="swatch__mark" style={{ background: 'var(--wh-surface-chart)' }} />
+            <span className="swatch__mark" style={{ background: 'var(--df-surface-chart)' }} />
             <span className="swatch__label">
               Chart plate
-              <small>--wh-surface-chart</small>
+              <small>--df-surface-chart</small>
             </span>
           </li>
           <li className="swatch">
-            <span className="swatch__mark" style={{ background: 'var(--wh-surface-page)' }} />
+            <span className="swatch__mark" style={{ background: 'var(--df-surface-page)' }} />
             <span className="swatch__label">
               Page plane
-              <small>--wh-surface-page</small>
+              <small>--df-surface-page</small>
             </span>
           </li>
         </ul>
@@ -149,16 +149,16 @@ export function TokenSheet(): JSX.Element {
         <div className="ink-stack">
           <p className="ink-sample--primary">
             <strong>Primary ink</strong> — values and headings.{' '}
-            <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-primary</span>
+            <span className="ink-sample__floor">role floor 4.5:1 · --df-ink-primary</span>
           </p>
           <p className="ink-sample--secondary">
             <strong>Secondary ink</strong> — labels and legends.{' '}
-            <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-secondary</span>
+            <span className="ink-sample__floor">role floor 4.5:1 · --df-ink-secondary</span>
           </p>
           <p className="ink-sample--muted">
             <span className="ink-sample__chip" aria-hidden="true" />
             Muted ink — axis and caption chrome only, never body text.{' '}
-            <span className="ink-sample__floor">role floor 3:1 · --wh-ink-muted</span>
+            <span className="ink-sample__floor">role floor 3:1 · --df-ink-muted</span>
           </p>
         </div>
 
@@ -167,9 +167,9 @@ export function TokenSheet(): JSX.Element {
           Gridline and baseline hairlines are solid decorative chrome, exempt from contrast floors.
         </p>
         <div className="chrome-hairline chrome-hairline--gridline" />
-        <p className="ink-sample__floor">--wh-chrome-gridline (decorative)</p>
+        <p className="ink-sample__floor">--df-chrome-gridline (decorative)</p>
         <div className="chrome-hairline chrome-hairline--baseline" />
-        <p className="ink-sample__floor">--wh-chrome-baseline (decorative)</p>
+        <p className="ink-sample__floor">--df-chrome-baseline (decorative)</p>
       </section>
 
       <section className="section" aria-labelledby="status-heading">
@@ -203,7 +203,7 @@ export function TokenSheet(): JSX.Element {
             </span>
           ))}
         </div>
-        <p className="ink-sample__floor">One hue, light to dark — e.g. --wh-seq-blue-500.</p>
+        <p className="ink-sample__floor">One hue, light to dark — e.g. --df-seq-blue-500.</p>
 
         <h3 id="diverging-heading">Diverging poles with neutral midpoint</h3>
         <div className="diverging" role="img" aria-labelledby="diverging-heading">
@@ -212,7 +212,7 @@ export function TokenSheet(): JSX.Element {
           <span className="diverging__cell diverging__pole--red" />
         </div>
         <p className="ink-sample__floor">
-          Blue pole · neutral gray midpoint (--wh-diverging-mid) · red pole.
+          Blue pole · neutral gray midpoint (--df-diverging-mid) · red pole.
         </p>
       </section>
 

@@ -1,5 +1,5 @@
 {
-  "name": "@widgethub/web",
+  "name": "@dayflow/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,11 +13,11 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
-    "@widgethub/connectors": "workspace:*",
-    "@widgethub/core": "workspace:*",
-    "@widgethub/forms": "workspace:*",
-    "@widgethub/store": "workspace:*",
-    "@widgethub/tokens": "workspace:*"
+    "@dayflow/connectors": "workspace:*",
+    "@dayflow/core": "workspace:*",
+    "@dayflow/forms": "workspace:*",
+    "@dayflow/store": "workspace:*",
+    "@dayflow/tokens": "workspace:*"
   },
   "devDependencies": {
     "vite": "8.4.3",

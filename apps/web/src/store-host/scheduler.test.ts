@@ -3,7 +3,7 @@
 // scheduler fully decoupled: a mocked transport, a fake registry, a spy IngestFn, a fixedClock, and
 // a seededRng-backed breaker — so the poll/cadence/backoff/stall logic is a pure Node unit test.
 
-import { fixedClock, seededRng } from '@widgethub/core';
+import { fixedClock, seededRng } from '@dayflow/core';
 import { describe, expect, it, vi } from 'vitest';
 import { createCircuitBreaker } from './circuit-breaker.js';
 import {

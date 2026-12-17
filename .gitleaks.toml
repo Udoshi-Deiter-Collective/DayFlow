@@ -1,4 +1,4 @@
-# WidgetHub secret scan. PRD 17.2: "gitleaks in pre-commit and CI".
+# DayFlow secret scan. PRD 17.2: "gitleaks in pre-commit and CI".
 #
 # We extend gitleaks' default ruleset rather than replacing it, so every rule the project maintains
 # upstream is in force. The allowlist below names ONLY paths that legitimately carry high-entropy

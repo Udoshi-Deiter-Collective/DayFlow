@@ -7,7 +7,7 @@
  * GET mandatory"). Idempotency uses the item guid/id when present, content-hash fallback otherwise.
  */
 
-import { STREAM_KEYS } from '@widgethub/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const RSS_MANIFEST: ConnectorManifest = {

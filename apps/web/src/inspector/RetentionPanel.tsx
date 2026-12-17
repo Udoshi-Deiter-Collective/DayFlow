@@ -6,7 +6,7 @@
  * report understands why some signals age out sooner than others.
  */
 
-import type { RetentionResult } from '@widgethub/store';
+import type { RetentionResult } from '@dayflow/store';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import type { StoreHostHook } from './useStoreHost.js';

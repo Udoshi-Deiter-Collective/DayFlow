@@ -34,7 +34,7 @@ describe('arcMeter', () => {
     const arcs = nodesOfKind(tree.root, 'arc');
     expect(arcs.length).toBe(2);
     for (const arc of arcs) {
-      expect(arc.stroke).toMatch(/^--wh-seq-/);
+      expect(arc.stroke).toMatch(/^--df-seq-/);
     }
   });
 
@@ -48,12 +48,12 @@ describe('arcMeter', () => {
     expect(fill).toBeDefined();
     const trackToken = track?.stroke ?? '';
     // It is a sequential-ramp token.
-    expect(trackToken).toMatch(/^--wh-seq-blue-\d00$/);
+    expect(trackToken).toMatch(/^--df-seq-blue-\d00$/);
     // It is explicitly NOT any gray / chrome / ink / muted token.
     expect(trackToken).not.toMatch(/gray|grey|muted|chrome|ink/i);
     // And it is a LIGHTER step than the fill (smaller ramp index).
-    const stepOf = (t: string): number => Number(t.replace('--wh-seq-blue-', ''));
-    expect(stepOf(trackToken)).toBeLessThan(stepOf(fill?.stroke ?? '--wh-seq-blue-700'));
+    const stepOf = (t: string): number => Number(t.replace('--df-seq-blue-', ''));
+    expect(stepOf(trackToken)).toBeLessThan(stepOf(fill?.stroke ?? '--df-seq-blue-700'));
   });
 
   // WR-04: at low fractions seqStep returns ramp index 0 or 1, and seqTrackFor floors the track at
@@ -62,9 +62,9 @@ describe('arcMeter', () => {
   it('track and fill never collide at low fractions (value 5/100) — WR-04', () => {
     const tree = arcMeter(input({ value: 5 }), 'standard', 'lumen-light', CURRENT);
     const [track, fill] = nodesOfKind(tree.root, 'arc');
-    const stepOf = (t: string): number => Number(t.replace('--wh-seq-blue-', ''));
+    const stepOf = (t: string): number => Number(t.replace('--df-seq-blue-', ''));
     expect(track?.stroke).not.toBe(fill?.stroke);
-    expect(stepOf(track?.stroke ?? '')).toBeLessThan(stepOf(fill?.stroke ?? '--wh-seq-blue-700'));
+    expect(stepOf(track?.stroke ?? '')).toBeLessThan(stepOf(fill?.stroke ?? '--df-seq-blue-700'));
   });
 
   it('is a 180–270° arc (240° sweep)', () => {

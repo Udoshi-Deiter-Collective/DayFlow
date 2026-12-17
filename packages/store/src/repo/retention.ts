@@ -13,8 +13,8 @@
  * thread (PRD §13.8: "a VACUUM never blocks the UI thread").
  */
 
-import type { DataClass, Signal } from '@widgethub/core';
-import { HIGH_CADENCE_STREAM_KEYS } from '@widgethub/core';
+import type { DataClass, Signal } from '@dayflow/core';
+import { HIGH_CADENCE_STREAM_KEYS } from '@dayflow/core';
 import type { Db } from '../db.js';
 
 const DAY_MS = 86_400_000;

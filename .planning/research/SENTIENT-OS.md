@@ -1,19 +1,19 @@
 # Sentient OS and the market for personal dashboards
 
 **Research record · 15 December 2026**
-Supports the [WidgetHub market leadership plan](../../docs/WidgetHub-Market-Leadership-Plan.md). The recommendations in that plan are proposals. The [WidgetHub PRD v1.1](../../docs/WidgetHub-PRD.md) and [accepted decisions](../../docs/adr/README.md) still govern the product.
+Supports the [DayFlow market leadership plan](../../docs/DayFlow-Market-Leadership-Plan.md). The recommendations in that plan are proposals. The [DayFlow PRD v1.1](../../docs/DayFlow-PRD.md) and [accepted decisions](../../docs/adr/README.md) still govern the product.
 
 ## The finding that changes the roadmap
 
-Sentient reduces the time it takes to **explain a task to an assistant**. WidgetHub can reduce the time it takes to **discover that a plan has changed and decide what to do**. The two overlap before the user has asked a question. Both need context, a way to discard noise, evidence that something is still true, and a small surface for acting on it.
+Sentient reduces the time it takes to **explain a task to an assistant**. DayFlow can reduce the time it takes to **discover that a plan has changed and decide what to do**. The two overlap before the user has asked a question. Both need context, a way to discard noise, evidence that something is still true, and a small surface for acting on it.
 
-The most valuable pattern in Sentient is the separation between **finding a possibility, checking it, preparing a response and letting a person proceed**. The largest risk in translating that pattern is treating a plausible story as current state. The highest-return change to WidgetHub is to preserve revisions, gaps and the scope of each read *before* implementing the ranking engine. The cost of adding those fields rises sharply once the first history has been collected.
+The most valuable pattern in Sentient is the separation between **finding a possibility, checking it, preparing a response and letting a person proceed**. The largest risk in translating that pattern is treating a plausible story as current state. The highest-return change to DayFlow is to preserve revisions, gaps and the scope of each read *before* implementing the ranking engine. The cost of adding those fields rises sharply once the first history has been collected.
 
 ### What changes for young adult interest watches
 
-Sentient’s discovery, verification and reviewed handoff map to three different steps here. A user saves a creator’s claim, chooses a publisher able to verify it and sets the delivery rule. The permission to read one selected link grants access to that item. Grouping duplicate reports uses only sources the person selected and WidgetHub successfully checked. When a source stops responding, keep the dated evidence and expose the gap.
+Sentient’s discovery, verification and reviewed handoff map to three different steps here. A user saves a creator’s claim, chooses a publisher able to verify it and sets the delivery rule. The permission to read one selected link grants access to that item. Grouping duplicate reports uses only sources the person selected and DayFlow successfully checked. When a source stops responding, keep the dated evidence and expose the gap.
 
-For a 21-year-old following a rate decision, an official statement, a creator explanation and a contract settlement can relate to the same meeting while answering different questions. A price tick or a repost cannot establish the official result. Compare WidgetHub against the participant’s actual saved links, creator notifications, issuer subscriptions and venue watchlist. Count missing answers alongside unnecessary interruptions. [Young adult research and pilot](../../docs/Young-Adult-Interest-Alerts.md)
+For a 21-year-old following a rate decision, an official statement, a creator explanation and a contract settlement can relate to the same meeting while answering different questions. A price tick or a repost cannot establish the official result. Compare DayFlow against the participant’s actual saved links, creator notifications, issuer subscriptions and venue watchlist. Count missing answers alongside unnecessary interruptions. [Young adult research and pilot](../../docs/Young-Adult-Interest-Alerts.md)
 
 ### What the evidence supports
 
@@ -24,13 +24,13 @@ For a 21-year-old following a rate decision, an official statement, a creator ex
 | Public commitments | I compared the [README](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/README.md#L7-L21), [public privacy policy](https://sentient-os.ai/privacy), [in-app disclosures](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Views/Settings/PrivacyCopy.swift#L17-L52) and feature-specific guides against code. | Policies describe intended handling. A particular build, provider or configuration can differ. |
 | User experience | I reviewed titles from the 60 most recent public issue results by creation time and read selected reports tied to dependencies below. | A convenience sample of reports and requests. No denominator, severity estimate, prevalence estimate or independent reproduction. Some refer to earlier releases. |
 | Comparators | I reviewed first-party help pages, release announcements and repositories across operating systems, assistants, dashboards, personal analytics and planning. | Feature availability varies. Claims describe documented behavior. No head-to-head result or market share is inferred. |
-| Local evidence | I inspected WidgetHub’s actual implementation, ran isolated foundation checks, exercised the app shell in Chrome, tested public feed readability and reproduced an identity conflict in the proposed schema. | These checks test feasibility and current scope. User outcomes remain unmeasured. |
+| Local evidence | I inspected DayFlow’s actual implementation, ran isolated foundation checks, exercised the app shell in Chrome, tested public feed readability and reproduced an identity conflict in the proposed schema. | These checks test feasibility and current scope. User outcomes remain unmeasured. |
 
 ### How to read the comparison
 
 The source describes several distinct products sharing one memory. [Sidekick](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/README.md#L35-L63) takes an explicit task and operates apps. [Magic Reply](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/README.md#L64-L91) produces an unsent draft using current context and writing examples. [Proactive Intelligence](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/README.md#L93-L107) prepares likely next steps ahead of time. [Knowledge](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Vault/Documentation%20-%20Knowledge%20Base%20%28Vault%29.md#L1-L16) is the readable, editable long-term record. [Agent Watch](https://github.com/Sentient-OS-Labs/sentient-os/releases/tag/3.2.5) adds oversight of ongoing coding tasks.
 
-That segmentation matters. A user who wants an expense form completed is better served by a capable agent. A user who wants to know whether the reimbursement arrived, whether it is late by their standards and what source is missing has a different problem. That is the part WidgetHub should own.
+That segmentation matters. A user who wants an expense form completed is better served by a capable agent. A user who wants to know whether the reimbursement arrived, whether it is late by their standards and what source is missing has a different problem. That is the part DayFlow should own.
 
 ## Inside Sentient OS
 
@@ -44,7 +44,7 @@ The [onboarding guide](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1d
 
 [Source selection](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Sources/SourceSelection.swift#L50-L113) distinguishes particular local sources. [Direct connector discovery](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Connectors/DirectMCPProbe.swift#L10-L71) inspects exposed tools and, when supported, account evidence. The [request builder](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Ingestion/ProcessingRun.swift#L12-L58) separates the current set of sources from work that can actually proceed. A saved connection can be unavailable for the selected model or purpose.
 
-**Transfer.** Report “connected”, “read verified”, “this interval covered”, “used in this answer” and “allowed to leave the device” separately. A successful authentication screen cannot prove that a read returned the intended account, range or fields. In WidgetHub, a provider and an optional narrator should never depend on each other for basic eligibility.
+**Transfer.** Report “connected”, “read verified”, “this interval covered”, “used in this answer” and “allowed to leave the device” separately. A successful authentication screen cannot prove that a read returned the intended account, range or fields. In DayFlow, a provider and an optional narrator should never depend on each other for basic eligibility.
 
 ### 3. Filter early and spend inference selectively
 
@@ -56,7 +56,7 @@ The [on-device triage implementation](https://github.com/Sentient-OS-Labs/sentie
 
 [CycleStore](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Ingestion/CycleStore.swift#L532-L608) couples accepted work and cursor movement. Its [first-read floor and ongoing high-water mark](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Ingestion/CycleStore.swift#L660-L683) allow historical descent and forward catch-up to resume. [Mail-specific commits](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Ingestion/CycleStore.swift#L223-L267) and [page commits](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Ingestion/CycleStore.swift#L316-L365) illustrate why a single last-sync time is inadequate. [Version-aware cleanup](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Ingestion/CycleStore.swift#L711-L753) limits removal to consumed inputs.
 
-**Transfer.** Keep independent cursors for backfill and live changes. Persist accepted rows, coverage and the corresponding checkpoint in the same local transaction. Do not discard WidgetHub’s signal history after deriving a metric. Sentient’s transient summaries and WidgetHub’s durable observations have different roles.
+**Transfer.** Keep independent cursors for backfill and live changes. Persist accepted rows, coverage and the corresponding checkpoint in the same local transaction. Do not discard DayFlow’s signal history after deriving a metric. Sentient’s transient summaries and DayFlow’s durable observations have different roles.
 
 ### 5. A calendar is a mutable collection
 
@@ -80,7 +80,7 @@ The [first pass](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b66
 
 The [home screen](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Views/HomeView.swift#L1368-L1392) hands a reviewed card to the shared [command coordinator](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Notch%20Magic/CommandCoordinator.swift#L562-L584). [SidekickCardContext](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Notch%20Magic/SidekickCardContext.swift#L21-L69) snapshots the edited artifact, checks correspondence and supported account bindings, and removes only matching suggestions on success. The live path differs from the older diagnostic executor. The method that permits submission excludes research-only cards but does **not** itself require a confirmed verdict. A user press initiates agent work. It cannot prove an external outcome.
 
-**Transfer.** A WidgetHub action should be a bounded local command or “Open in [source]”. Bind it to the currently displayed version, account and permission. Cancel the old handoff if any has changed. Distinguish opened, acknowledged, marked handled by the user, change verified at source, obsolete and expired. Preserve failed and canceled work for review. Payment, sending, calendar writes and arbitrary browser control stay outside this product.
+**Transfer.** A DayFlow action should be a bounded local command or “Open in [source]”. Bind it to the currently displayed version, account and permission. Cancel the old handoff if any has changed. Distinguish opened, acknowledged, marked handled by the user, change verified at source, obsolete and expired. Preserve failed and canceled work for review. Payment, sending, calendar writes and arbitrary browser control stay outside this product.
 
 ### 9. Make preparation resumable and visible
 
@@ -98,7 +98,7 @@ The [scheduler](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664
 
 [Sentient’s policy](https://sentient-os.ai/privacy) describes local analysis, optional larger local models and distinct hosted paths. With some routes, selected context, screen content or writing examples can be processed remotely. The optional MCP knowledge mirror stores encrypted data and decrypts to serve requests. [In-app wording](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Views/Settings/PrivacyCopy.swift#L42-L52) describes that boundary. The policy distinguishes basic analytics from optional additional reporting. The [diagnostics guide](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/Sentient%20OS%20macOS/Diagnostics/Documentation%20-%20Diagnostics%20%28Sentry%20%26%20TelemetryDeck%29.md#L29-L45) describes the release defaults. [3.2.9](https://github.com/Sentient-OS-Labs/sentient-os/releases/tag/3.2.9) adds page context beyond what may be visible in the reply box.
 
-**Transfer.** Show the fields and destination for each capability. Separate source access, cross-source use, narration, layout sync, export and research consent. Give a person the local answer even if they decline every cloud option. Preserve the stricter WidgetHub posture of opt-in telemetry, no always-on install ping, no screen capture and no remotely readable personal knowledge mirror.
+**Transfer.** Show the fields and destination for each capability. Separate source access, cross-source use, narration, layout sync, export and research consent. Give a person the local answer even if they decline every cloud option. Preserve the stricter DayFlow posture of opt-in telemetry, no always-on install ping, no screen capture and no remotely readable personal knowledge mirror.
 
 ### 12. Put the test beside the failure mode
 
@@ -110,7 +110,7 @@ Sentient includes purpose-specific scripts for [reviewed cards](https://github.c
 
 These examples identify tests worth buying early. The reports describe the stated versions and requests, **not a judgment about the latest binary**.
 
-| User evidence | Scenario to simulate in WidgetHub’s own test harness | Acceptance condition |
+| User evidence | Scenario to simulate in DayFlow’s own test harness | Acceptance condition |
 |---|---|---|
 | [#368, one calendar window repeatedly fails](https://github.com/Sentient-OS-Labs/sentient-os/issues/368) and [#353, long items consume retries](https://github.com/Sentient-OS-Labs/sentient-os/issues/353) | One unparseable event among 100, then an unchanged retry | The other 99 remain useful, coverage says partial, retry is bounded, no claim depends on the skipped event. |
 | [#397, publication and checkpoint disagree](https://github.com/Sentient-OS-Labs/sentient-os/issues/397) | Kill the app between staged analysis, save and cleanup. Deliver a revision on restart. | One published version, no lost newer input and no duplicate alert. |
@@ -119,13 +119,13 @@ These examples identify tests worth buying early. The reports describe the state
 | [#314, reported quota surprise](https://github.com/Sentient-OS-Labs/sentient-os/issues/314) and [#358, slow foreground during analysis](https://github.com/Sentient-OS-Labs/sentient-os/issues/358) | Exhaust the budget during a long import or lose the selected model. | Preview optional cost, cap repeated context, stop discretionary work, preserve the complete deterministic board and resume from a checkpoint. |
 | [#356, reported feature lock after analysis](https://github.com/Sentient-OS-Labs/sentient-os/issues/356) | Fail diagnostics and one optional connector during first use. | A usable board stays usable. No new permission or analytics opt-in is needed for recovery. |
 
-**Reuse boundary.** Sentient publishes [AGPL-3.0 terms and a commercial licensing option](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/LICENSING.md). WidgetHub’s [license](../../LICENSE) and [distribution decision](../../docs/adr/README.md) assume Apache-2.0 for the open components. Use the independently specified behaviors and tests here. Do not import Swift, prompts, schemas, tests, assets, brand or dependencies from the project. Any actual reuse decision requires its own provenance and license review. This research makes no legal determination.
+**Reuse boundary.** Sentient publishes [AGPL-3.0 terms and a commercial licensing option](https://github.com/Sentient-OS-Labs/sentient-os/blob/8d1dfb6b664eac9c4db064b65b48344569a86e01/LICENSING.md). DayFlow’s [license](../../LICENSE) and [distribution decision](../../docs/adr/README.md) assume Apache-2.0 for the open components. Use the independently specified behaviors and tests here. Do not import Swift, prompts, schemas, tests, assets, brand or dependencies from the project. Any actual reuse decision requires its own provenance and license review. This research makes no legal determination.
 
 ## Competitive tests
 
-WidgetHub’s [original competitive landscape](../../docs/WidgetHub-PRD.md#54-competitive-landscape) underestimates existing context awareness, automation and direct local-first substitutes. These are comparison jobs, not a feature-count leaderboard. A provider’s documentation establishes an ability worth testing. Lack of a documented ability in this sample is not evidence that a rival lacks it.
+DayFlow’s [original competitive landscape](../../docs/DayFlow-PRD.md#54-competitive-landscape) underestimates existing context awareness, automation and direct local-first substitutes. These are comparison jobs, not a feature-count leaderboard. A provider’s documentation establishes an ability worth testing. Lack of a documented ability in this sample is not evidence that a rival lacks it.
 
-| Benchmark and first-party evidence | Reason a person might choose it | Fair test for WidgetHub |
+| Benchmark and first-party evidence | Reason a person might choose it | Fair test for DayFlow |
 |---|---|---|
 | [Sentient OS](https://sentient-os.ai/) | Rich context and the ability to act inside existing software. | Give both the same revised event and a stale source. Time a correct decision, the source check and the next useful step. Score task execution separately, where Sentient may win. |
 | [Google’s new Gemini agent](https://blog.google/innovation-and-ai/products/gemini-app/new-gemini-agent/) | Google describes daily priorities, clashes, open tasks, proactive updates, app actions and user confirmation across several surfaces in its initial markets. | Compare first correct answer before a prompt, correction after a second change, absence of a false nudge and coverage of mixed-provider events. A morning summary alone has little strategic value. |
@@ -144,41 +144,41 @@ WidgetHub’s [original competitive landscape](../../docs/WidgetHub-PRD.md#54-co
 
 ### What the research can and cannot justify
 
-- **Attention.** [Fitz and colleagues](https://static1.squarespace.com/static/57a40c19414fb54f51f8095f/t/685daca461a93c25f5b3dabe/1750969509917/2019%2BFitz%2BBatching.pdf) tested different delivery schedules in a randomized field study of 237 people. The results motivate testing predictable delivery and interruption costs. They do not validate WidgetHub’s exact 20-minute bundle window or tier limits.
+- **Attention.** [Fitz and colleagues](https://static1.squarespace.com/static/57a40c19414fb54f51f8095f/t/685daca461a93c25f5b3dabe/1750969509917/2019%2BFitz%2BBatching.pdf) tested different delivery schedules in a randomized field study of 237 people. The results motivate testing predictable delivery and interruption costs. They do not validate DayFlow’s exact 20-minute bundle window or tier limits.
 - **Spatial memory.** [Findlater and McGrenere](https://www.cs.ubc.ca/labs/edapt/papers/findlater2004.pdf) found faster performance with a static menu than with an automatically adapting one in a 27-person study. A split menu is a different task from a dashboard, but the result makes a fixed, well-practiced control essential. Test repeated lookup separately from discovery of a new change.
 - **Resuming after gaps.** [Epstein and colleagues](https://courses.cs.washington.edu/courses/cse440/20wi/assets/readings/PersonalInformatics-Epstein2015.pdf) studied personal tracking across three domains, including lapses and returns. Test an interrupted month, a changed routine and a new device. Offer a way to restart comparisons without losing an earlier period or mistaking missing entries for poor performance.
 - **Explanations.** [Bansal and colleagues](https://www.microsoft.com/en-us/research/publication/does-the-whole-exceed-its-parts-the-effect-of-ai-explanations-on-complementary-team-performance/) found that adding explanations did not improve complementary performance in their study settings. Test the ability to spot a wrong or outdated answer, even when its explanation is persuasive.
 - **Platform reach.** Apple describes [WidgetKit refresh budgeting](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). Android documents [limits on periodic widget updates](https://developer.android.com/develop/ui/views/appwidgets/advanced). Specify the age and visible fallback of an answer on each surface. Measure end-to-end time with the host OS in charge.
-- **Distribution.** Native defaults have an access advantage. Assistants can complete tasks. Specialists can optimize a single domain deeply. None of this research demonstrates that users will switch or pay for WidgetHub. The primary uncertainty is whether a more accurate default saves enough checking to become a habit.
+- **Distribution.** Native defaults have an access advantage. Assistants can complete tasks. Specialists can optimize a single domain deeply. None of this research demonstrates that users will switch or pay for DayFlow. The primary uncertainty is whether a more accurate default saves enough checking to become a habit.
 
-## WidgetHub evidence
+## DayFlow evidence
 
 ### Implementation snapshot
 
-I used an isolated archive of WidgetHub commit `fa69d7825478603ee79caacec812226ae95743bc` with the workspace dependencies, Node 22.22.1 and pnpm 10.28.2 during active Phase 1 work. The checkout was changing. Results below are tied to that commit and are not a release certification.
+I used an isolated archive of DayFlow commit `fa69d7825478603ee79caacec812226ae95743bc` with the workspace dependencies, Node 22.22.1 and pnpm 10.28.2 during active Phase 1 work. The checkout was changing. Results below are tied to that commit and are not a release certification.
 
 | Check | Result at the snapshot | Meaning |
 |---|---|---|
 | [App](../../apps/web/src/App.tsx), [clock and entropy](../../packages/core/src/time/clock.ts), [project map](../../docs/ARCHITECTURE.md), [planned web work](../ROADMAP.md) | The browser showed the Lumen reference sheet. I switched all four themes in Chrome 159 without runtime errors. Core had time and entropy helpers. The connector, store, forms and replay packages were charters. | The key product interactions and empirical outcomes are prospective. |
 | `pnpm test`, `pnpm boundaries:core-purity`, `pnpm tokens:check` | 61 tests across six files passed. The two named checks passed after compilation output existed. | This tests foundations, not user outcomes or a ranking engine. |
-| `pnpm --filter @widgethub/web build` and `pnpm test:perf` | The sentinel built. The budget script reported 85,860 gzip bytes against 184,320 for the main bundle. Other ceilings were deferred. | A bundle result cannot establish real-board performance. See [budget status](../../docs/PERFORMANCE.md). |
+| `pnpm --filter @dayflow/web build` and `pnpm test:perf` | The sentinel built. The budget script reported 85,860 gzip bytes against 184,320 for the main bundle. Other ceilings were deferred. | A bundle result cannot establish real-board performance. See [budget status](../../docs/PERFORMANCE.md). |
 | `pnpm typecheck`, `pnpm boundaries`, `pnpm validate:palette` | At this intermediate merge the runs flagged five color type mismatches, three unresolved web imports and a scan with seven raw-color hits plus two token-reference hits. | Recheck the current integrated branch before P2. The plan does not mark a phase complete, change these files or infer failures on later commits. |
 
 **Integration recheck.** An isolated archive of `2baa5553e27916b170f5b94668061e69e03411c1` with the workspace dependencies subsequently passed build, lint, typecheck, boundaries, core purity, token drift, palette validation, 61 unit tests, the active performance check (85,891 bytes gzip) and bundle composition. The integrated [resolver configuration](../../.dependency-cruiser.cjs) now reads package export maps. A separate temporary configuration with just export maps plus import and default conditions also cleared the three unresolved imports while preserving the same seven deliberate fixture violations.
 
 Using the project Playwright tests on an isolated preview port, I saw all eight accessibility checks pass and all four computed color checks pass. The eight screenshot assertions had **no reference PNGs in that archive**, so a run with snapshot updates disabled could not establish visual parity. This is a missing baseline at the stated revision. It does not show a pixel mismatch. I did not overwrite baselines, run the not-yet-complete composite CI gate or infer certification for a future board from the reference screen.
 
-The [45 synthetic cases](ORIENTATION-CASES.json) turn proposed behavior into reviewable expectations. The first 16 use a shared calendar fixture. Seventeen isolate coverage, chronological ordering, attention and privacy rules. Twelve more exercise interest selection, source authority, duplicates, fee comparisons, market state and one-time delivery. They are design inputs for future testkit work, not results from WidgetHub.
+The [45 synthetic cases](ORIENTATION-CASES.json) turn proposed behavior into reviewable expectations. The first 16 use a shared calendar fixture. Seventeen isolate coverage, chronological ordering, attention and privacy rules. Twelve more exercise interest selection, source authority, duplicates, fee comparisons, market state and one-time delivery. They are design inputs for future testkit work, not results from DayFlow.
 
 ### Counts worth reconciling before estimating
 
-I counted rows rather than copying totals from headings. The [requirements file](../REQUIREMENTS.md) has 62 web-alpha IDs. In [PRD Appendix A](../../docs/WidgetHub-PRD.md#appendix-a--requirements-register), rows beginning with a WH identifier yield **97 unique requirements and 47 explicit Gate markers**, compared with 96 and 38 in the footer. [Section 10.2](../../docs/WidgetHub-PRD.md#102-launch-catalog-first-party-v10-ga) lists **58** named candidates across eight areas, counting 8 + 13 + 10 + 8 + 6 + 6 + 4 + 3. WH-080 calls for **48** at GA. [Section 15.3](../../docs/WidgetHub-PRD.md#153-connector-catalog--cost-keys-and-licensing) and [the data-source register](../../docs/DATA_SOURCES.md) list **22** Tier A rows, while Appendix D still says **18**. The [visual specification](../../docs/WidgetHub-Visual-Spec.html) adds an eighteenth numbered plate for A1.
+I counted rows rather than copying totals from headings. The [requirements file](../REQUIREMENTS.md) has 62 web-alpha IDs. In [PRD Appendix A](../../docs/DayFlow-PRD.md#appendix-a--requirements-register), rows beginning with a WH identifier yield **97 unique requirements and 47 explicit Gate markers**, compared with 96 and 38 in the footer. [Section 10.2](../../docs/DayFlow-PRD.md#102-launch-catalog-first-party-v10-ga) lists **58** named candidates across eight areas, counting 8 + 13 + 10 + 8 + 6 + 6 + 4 + 3. DF-080 calls for **48** at GA. [Section 15.3](../../docs/DayFlow-PRD.md#153-connector-catalog--cost-keys-and-licensing) and [the data-source register](../../docs/DATA_SOURCES.md) list **22** Tier A rows, while Appendix D still says **18**. The [visual specification](../../docs/DayFlow-Visual-Spec.html) adds an eighteenth numbered plate for A1.
 
 Count differences are decisions to make explicit. They are not permission to discard the A1 work or to count planned widgets as working products.
 
 ### Why event revisions must be decided in Phase 2
 
-I executed the [PRD §14.1 table and indexes](../../docs/WidgetHub-PRD.md#141-local-store) against in-memory SQLite with a minimal parent source. The following reduced fixture reproduces the decisive part using a single occurrence.
+I executed the [PRD §14.1 table and indexes](../../docs/DayFlow-PRD.md#141-local-store) against in-memory SQLite with a minimal parent source. The following reduced fixture reproduces the decisive part using a single occurrence.
 
 ```sql
 CREATE TABLE example_signal (

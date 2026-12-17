@@ -2,7 +2,7 @@
 //
 // Two independent, error-severity scans over the TS/TSX/CSS/JS/HTML source of packages and apps:
 //   Scan A - raw color literals: hex, rgb(a), hsl(a), oklch, oklab, color(), and CSS named colors.
-//   Scan B - token reference integrity: every var(--wh-*) must resolve to a name in TOKEN_NAMES.
+//   Scan B - token reference integrity: every var(--df-*) must resolve to a name in TOKEN_NAMES.
 //
 // Exported for scripts/validate-palette.mjs to invoke; also runnable directly for debugging.
 //
@@ -361,10 +361,10 @@ const nearestNames = (unknown, known) =>
     .slice(0, 3)
     .map((x) => x.name);
 
-const VAR_REF_RE = /var\(\s*(--wh-[a-zA-Z0-9-]*)/g;
+const VAR_REF_RE = /var\(\s*(--df-[a-zA-Z0-9-]*)/g;
 
 /**
- * Scan B: token reference integrity. Every var(--wh-*) must be a member of `tokenNames`.
+ * Scan B: token reference integrity. Every var(--df-*) must be a member of `tokenNames`.
  * Returns an array of { path, line, col, name, suggestions }.
  * @param {string[]} files absolute paths
  * @param {readonly string[]} tokenNames the generated TOKEN_NAMES manifest
@@ -407,7 +407,7 @@ export const collectScanFiles = () => {
 
 /**
  * Read TOKEN_NAMES from the committed generated manifest without importing TypeScript. The manifest
- * is a plain `export const TOKEN_NAMES = [ '--wh-...', ... ] as const;` so a regex over the file is
+ * is a plain `export const TOKEN_NAMES = [ '--df-...', ... ] as const;` so a regex over the file is
  * robust and dependency-free (validate-palette.mjs reuses this).
  */
 export const readTokenNames = () => {
@@ -415,9 +415,9 @@ export const readTokenNames = () => {
     join(REPO_ROOT, 'packages/tokens/generated/token-names.ts'),
     'utf8',
   );
-  const names = [...manifest.matchAll(/'(--wh-[a-zA-Z0-9-]+)'/g)].map((m) => m[1]);
+  const names = [...manifest.matchAll(/'(--df-[a-zA-Z0-9-]+)'/g)].map((m) => m[1]);
   if (names.length === 0) {
-    throw new Error('readTokenNames: no --wh-* names found in generated/token-names.ts');
+    throw new Error('readTokenNames: no --df-* names found in generated/token-names.ts');
   }
   return names;
 };
@@ -435,7 +435,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
   }
   if (refHits.length > 0) {
-    console.error('token-reference-scan: a var(--wh-*) reference resolves to no defined token.');
+    console.error('token-reference-scan: a var(--df-*) reference resolves to no defined token.');
     for (const h of refHits) {
       console.error(
         `  ${h.path}:${h.line}:${h.col}  ${h.name}  (did you mean: ${h.suggestions.join(', ')})`,

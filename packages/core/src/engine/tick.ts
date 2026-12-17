@@ -26,7 +26,7 @@
  *   [5 Solve]   — `solveLayout(committedScored)` produces the Layout (C1 one hero, C2 order=a11y
  *                 order, …). On a focus-locked tick the prior layout is returned instead.
  *
- * Determinism (WH-014 / ENG-06): every number comes from `inputs`/`state`; `inputs.now` is passed to
+ * Determinism (DF-014 / ENG-06): every number comes from `inputs`/`state`; `inputs.now` is passed to
  * the budget mechanism (the injected epoch-ms, never an ambient wall clock); the only entropy port is
  * `inputs.rng` (unused here — the scorer + solver are id-tiebreak total orders, so no random draw is
  * needed). Replaying an identical `(state, inputs)` produces a byte-identical layout.

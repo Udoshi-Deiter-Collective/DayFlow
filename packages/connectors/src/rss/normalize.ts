@@ -13,8 +13,8 @@
  * Malformed XML, an empty feed, or a rate-limited (`{ error }`) body all yield `[]` — never a throw.
  */
 
-import type { Signal } from '@widgethub/core';
-import { STREAM_KEYS } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import { XMLParser } from 'fast-xml-parser';
 import { buildSignal, parseIsoMs } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';

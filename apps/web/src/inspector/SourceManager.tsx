@@ -8,7 +8,7 @@
  * rejected with the real reason, no fetch is attempted. Signal text is rendered by React (escaped,
  * never dangerouslySetInnerHTML) so a hostile feed title cannot inject markup (T-02-26).
  *
- * All colour is from `--wh-*` tokens via inspector.css; the status dot mirrors the sentinel pattern.
+ * All colour is from `--df-*` tokens via inspector.css; the status dot mirrors the sentinel pattern.
  */
 
 import type { JSX } from 'react';

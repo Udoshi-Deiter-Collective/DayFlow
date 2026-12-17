@@ -1,5 +1,5 @@
-import type { MetricDef } from '@widgethub/core';
-import { computeBaselines, deriveMetricSamples } from '@widgethub/core';
+import type { MetricDef } from '@dayflow/core';
+import { computeBaselines, deriveMetricSamples } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { insertSignals } from '../repo/insert.js';
 import { signalsByObservedWindow } from '../repo/query.js';

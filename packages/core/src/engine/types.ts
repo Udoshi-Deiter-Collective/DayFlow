@@ -2,7 +2,7 @@
  * The pure tick-reducer contract (ENG-01 / RESEARCH A1). Type-only. The engine is a pure function
  * `tick(state, inputs) -> result`: no ambient clock, no ambient entropy — both the current time and
  * the Rng arrive as `TickInputs` fields so identical inputs produce a byte-identical layout across
- * platforms (WH-014 / ENG-06).
+ * platforms (DF-014 / ENG-06).
  *
  * The reducer threads a small, fully-immutable `EngineState` from tick to tick. That state carries
  * only what the damping mechanisms (Wave 2) need to enforce hysteresis, dwell minimums, the
@@ -59,7 +59,7 @@ export interface TickInputs {
 /**
  * The reducer output: the next `EngineState`, the solved `Layout` for this tick, and the full
  * per-widget `decompositions` (carried through verbatim so the Why overlay reads the real numbers,
- * WH-009).
+ * DF-009).
  */
 export interface TickResult {
   readonly state: EngineState;

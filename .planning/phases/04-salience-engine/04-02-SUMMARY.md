@@ -24,7 +24,7 @@ tech-stack:
     - "Total-order comparator with explicit tiebreak (b.score - a.score || a.widgetId.localeCompare) — no rng (RESEARCH Pattern 2)"
     - "Engine invariant vs user intent kept apart: anti-filter-bubble floor acts on Affinity DURING scoring; pin/mute/snooze act on the base score AFTER (RESEARCH Pitfall 7)"
     - "fast-check property tests for correctness invariants (1e-9 sum tolerance, override precedence, anomaly non-suppression)"
-    - "Injected now — applyOverrides is a pure function of (score, input, now), never reads a clock (WH-014 / ENG-06)"
+    - "Injected now — applyOverrides is a pure function of (score, input, now), never reads a clock (DF-014 / ENG-06)"
 
 key-files:
   created:
@@ -68,7 +68,7 @@ completed: 2026-12-16
 
 ## Accomplishments
 
-- `scoreWidget` computes `S = clamp01(wD·D + wH·H + wA·A + wV·V + wF·F + wN·N − wQ·Q)` as a FIXED-order literal sum (never `reduce`), with a seven-term `ScoreDecomposition[]` in `SALIENCE_TERM_ORDER` whose signed contributions sum to the pre-clamp raw within 1e-9 (WH-002) — proven over random `fc.float({min:0,max:1})` components.
+- `scoreWidget` computes `S = clamp01(wD·D + wH·H + wA·A + wV·V + wF·F + wN·N − wQ·Q)` as a FIXED-order literal sum (never `reduce`), with a seven-term `ScoreDecomposition[]` in `SALIENCE_TERM_ORDER` whose signed contributions sum to the pre-clamp raw within 1e-9 (DF-002) — proven over random `fc.float({min:0,max:1})` components.
 - `scoreBoard` returns widgets in a totally-ordered, rng-free order: score DESC, ties broken by `widgetId.localeCompare` (RESEARCH Pattern 2) — the determinism precondition for the 04-06 golden-layout gate (ENG-06).
 - `applyOverrides` enforces the documented ENG-07 precedence — **snooze(=0) > mute-ceiling(0.16, T0-exempt) > pin-floor[tier]** — property-tested over random score sequences; `now` is injected, never read from a clock.
 - `affinityFloorApplies` (ENG-08 / D-03) floors a negative Affinity contribution at 0 whenever `deviationSigma > 2.5σ` OR `alertTier ∈ {T0,T1}`, threaded into `scoreWidget`; a property test proves the anomaly's score is never suppressed below its no-affinity score.
@@ -113,7 +113,7 @@ Each task committed atomically (TDD: tests written RED-first, then implementatio
 
 **1. [Rule 3 - Blocking] Installed workspace dependencies in the worktree**
 - **Found during:** Task 1 (pre-work baseline test run)
-- **Issue:** The worktree had no `node_modules` (only the main repo did), so `pnpm --filter @widgethub/core test` failed with `vitest: not found` — the TDD harness could not run.
+- **Issue:** The worktree had no `node_modules` (only the main repo did), so `pnpm --filter @dayflow/core test` failed with `vitest: not found` — the TDD harness could not run.
 - **Fix:** `pnpm install --frozen-lockfile` (122 packages, all reused from store, lockfile unchanged).
 - **Files modified:** none committed (node_modules is gitignored; lockfile unchanged).
 - **Verification:** baseline suite ran green (95 tests) before any new code.
@@ -133,7 +133,7 @@ Each task committed atomically (TDD: tests written RED-first, then implementatio
 
 ## Issues Encountered
 
-- A direct `vitest run --project core --coverage` exits 1 because `baseline/compute.ts` sits at 83.33% branch (< the 95% threshold declared, but NOT yet root-wired, in `packages/core/vitest.config.ts`). This is **pre-existing from 04-01** (documented in that plan's config comment and tracked for 04-06), out of this plan's scope. Logged to `deferred-items.md`. This plan's own directory, `src/salience/**`, is at 100% branch / 100% functions. The project test command `pnpm --filter @widgethub/core test` passes (131/131, exit 0) because the per-directory thresholds are intentionally not root-wired yet.
+- A direct `vitest run --project core --coverage` exits 1 because `baseline/compute.ts` sits at 83.33% branch (< the 95% threshold declared, but NOT yet root-wired, in `packages/core/vitest.config.ts`). This is **pre-existing from 04-01** (documented in that plan's config comment and tracked for 04-06), out of this plan's scope. Logged to `deferred-items.md`. This plan's own directory, `src/salience/**`, is at 100% branch / 100% functions. The project test command `pnpm --filter @dayflow/core test` passes (131/131, exit 0) because the per-directory thresholds are intentionally not root-wired yet.
 
 ## Known Stubs
 

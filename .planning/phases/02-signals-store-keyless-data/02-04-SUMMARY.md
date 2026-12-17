@@ -7,11 +7,11 @@ tags: [opfs-sahpool, sqlite-wasm, web-worker, fetch, conditional-requests, circu
 # Dependency graph
 requires:
   - phase: 02-01
-    provides: "@widgethub/core — Clock/Rng ports, createUlidFactory, contentHash, seededRng, nextInt"
+    provides: "@dayflow/core — Clock/Rng ports, createUlidFactory, contentHash, seededRng, nextInt"
   - phase: 02-02
-    provides: "@widgethub/store — Db port, MIGRATIONS/migrate (SIG-04 backup+rollback), insertSignals, rebuildDerived, runRetention, signalsByObservedWindow/SinceIngested, exportSignalHistory"
+    provides: "@dayflow/store — Db port, MIGRATIONS/migrate (SIG-04 backup+rollback), insertSignals, rebuildDerived, runRetention, signalsByObservedWindow/SinceIngested, exportSignalHistory"
   - phase: 02-03
-    provides: "@widgethub/connectors — five pure normalizers + manifests (cadence/conditionalRequests/defaultEndpoints), NormalizeCtx contract"
+    provides: "@dayflow/connectors — five pure normalizers + manifests (cadence/conditionalRequests/defaultEndpoints), NormalizeCtx contract"
 provides:
   - "apps/web store-host: the only layer allowed to touch the network (transport) and OPFS (db-worker)"
   - "url-guard: https-only SSRF scheme allowlist for user-supplied feed/ICS URLs (T-02-18); relay-boundary documented"
@@ -28,7 +28,7 @@ affects: [02-05-inspector, 03-forms, 04-salience-engine, 06-instrumentation-repl
 
 # Tech tracking
 tech-stack:
-  added: ["@sqlite.org/sqlite-wasm 3.55.0-build1 (apps/web, opfs-sahpool browser path)", "@widgethub/core/store/connectors as workspace deps of apps/web"]
+  added: ["@sqlite.org/sqlite-wasm 3.55.0-build1 (apps/web, opfs-sahpool browser path)", "@dayflow/core/store/connectors as workspace deps of apps/web"]
   patterns:
     - "Host-owns-transport: apps/web/store-host is the sole network + OPFS layer; core/store/connectors stay pure (boundary-clean)"
     - "Db port adapter in the worker: OpfsSAHPoolDatabase mapped onto the store's synchronous Db port so migrate/insert/rebuild/retention run unchanged in the worker (same exportFile/importDb Uint8Array contract as node:sqlite)"
@@ -142,7 +142,7 @@ _TDD note: each task authored its unit tests against the real contracts and comm
 
 **1. [Rule 3 - Blocking] Wired `apps/*` into the vitest workspace + added workspace deps to apps/web**
 - **Found during:** Task 1 (first store-host tests)
-- **Issue:** The root `vitest.config.ts` projects glob was `packages/*` + `tools/*` only — `apps/web/src/store-host/*.test.ts` would never be discovered, so the plan's `pnpm exec vitest run -t ...` acceptance commands would report 0 matched tests. Separately, `apps/web` did not declare `@widgethub/core`/`store`/`connectors`/`sqlite-wasm`, so the store-host imports would not resolve.
+- **Issue:** The root `vitest.config.ts` projects glob was `packages/*` + `tools/*` only — `apps/web/src/store-host/*.test.ts` would never be discovered, so the plan's `pnpm exec vitest run -t ...` acceptance commands would report 0 matched tests. Separately, `apps/web` did not declare `@dayflow/core`/`store`/`connectors`/`sqlite-wasm`, so the store-host imports would not resolve.
 - **Fix:** Added `apps/*/vitest.config.ts` to the workspace glob + created `apps/web/vitest.config.ts` (Node project, db-worker excluded); added the four workspace/npm deps to `apps/web/package.json` and relinked.
 - **Files modified:** vitest.config.ts, apps/web/vitest.config.ts, apps/web/package.json, pnpm-lock.yaml
 - **Verification:** `pnpm exec vitest run -t "transport"` etc. discover and pass; `pnpm boundaries`/`pnpm typecheck`/`pnpm build` clean.
@@ -150,7 +150,7 @@ _TDD note: each task authored its unit tests against the real contracts and comm
 
 **2. [Rule 3 - Blocking] `pnpm install` + dependency-dist build required in the fresh worktree**
 - **Found during:** Task 1 (first `pnpm exec vitest run`)
-- **Issue:** This git worktree had no `node_modules` and the workspace package dists were not built, so `@widgethub/core`/`store`/`connectors` failed to resolve via their `exports` maps (the same CI ordering 02-03 documented — `turbo run build` precedes test/boundaries).
+- **Issue:** This git worktree had no `node_modules` and the workspace package dists were not built, so `@dayflow/core`/`store`/`connectors` failed to resolve via their `exports` maps (the same CI ordering 02-03 documented — `turbo run build` precedes test/boundaries).
 - **Fix:** `pnpm install --frozen-lockfile` (then a lockfile update for the new apps/web deps) and `pnpm build` to materialize the dists before running tests/boundaries.
 - **Files modified:** (none — environment setup)
 - **Verification:** All suites + boundaries green after the dists exist.

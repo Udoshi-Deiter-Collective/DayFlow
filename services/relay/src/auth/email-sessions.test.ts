@@ -88,12 +88,12 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
       // Never leak wrappedDek
       expect(JSON.stringify(body)).not.toContain('wrappedDek');
 
-      const rawCookie = findRawCookie(verifyRes.headers['set-cookie'], 'wh_refresh');
+      const rawCookie = findRawCookie(verifyRes.headers['set-cookie'], 'df_refresh');
       expect(rawCookie).toContain('HttpOnly');
       expect(rawCookie).toContain('SameSite=Lax');
       expect(rawCookie).toContain('Path=/v1/auth');
 
-      const refresh1 = extractCookieValue(verifyRes.headers['set-cookie'], 'wh_refresh');
+      const refresh1 = extractCookieValue(verifyRes.headers['set-cookie'], 'df_refresh');
       expect(refresh1).toBeTruthy();
 
       // Single-use: replaying the same OTP fails
@@ -108,10 +108,10 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
       const rotateRes = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${refresh1}` },
+        headers: { cookie: `df_refresh=${refresh1}` },
       });
       expect(rotateRes.statusCode).toBe(200);
-      const refresh2 = extractCookieValue(rotateRes.headers['set-cookie'], 'wh_refresh');
+      const refresh2 = extractCookieValue(rotateRes.headers['set-cookie'], 'df_refresh');
       expect(refresh2).toBeTruthy();
       expect(refresh2).not.toBe(refresh1);
 
@@ -119,14 +119,14 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
       const logoutRes = await app.inject({
         method: 'POST',
         url: '/v1/auth/logout',
-        headers: { cookie: `wh_refresh=${refresh2}` },
+        headers: { cookie: `df_refresh=${refresh2}` },
       });
       expect(logoutRes.statusCode).toBe(200);
 
       const postLogoutRefresh = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${refresh2}` },
+        headers: { cookie: `df_refresh=${refresh2}` },
       });
       expect(postLogoutRefresh.statusCode).toBe(401);
     } finally {
@@ -245,22 +245,22 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
         payload: { challengeId: startRes.json().challengeId, code: mailer.sent[0]?.code },
       });
       const accountId = verifyRes.json().account.id as string;
-      const stolenRefresh1 = extractCookieValue(verifyRes.headers['set-cookie'], 'wh_refresh');
+      const stolenRefresh1 = extractCookieValue(verifyRes.headers['set-cookie'], 'df_refresh');
 
       // Legitimate client rotates refresh1 -> refresh2
       const rot1 = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${stolenRefresh1}` },
+        headers: { cookie: `df_refresh=${stolenRefresh1}` },
       });
       expect(rot1.statusCode).toBe(200);
-      const legitimateRefresh2 = extractCookieValue(rot1.headers['set-cookie'], 'wh_refresh');
+      const legitimateRefresh2 = extractCookieValue(rot1.headers['set-cookie'], 'df_refresh');
 
       // Attacker replays already-rotated refresh1 -> REUSE DETECTED!
       const replay = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${stolenRefresh1}` },
+        headers: { cookie: `df_refresh=${stolenRefresh1}` },
       });
       expect(replay.statusCode).toBe(401);
       expect(replay.json().error.code).toBe('SESSION_REUSE_DETECTED');
@@ -269,7 +269,7 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
       const afterRevoke = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${legitimateRefresh2}` },
+        headers: { cookie: `df_refresh=${legitimateRefresh2}` },
       });
       expect(afterRevoke.statusCode).toBe(401);
       expect(afterRevoke.json().error.code).toBe('SESSION_EXPIRED');

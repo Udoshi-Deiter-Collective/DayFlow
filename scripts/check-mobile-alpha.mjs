@@ -17,7 +17,7 @@ try {
   });
   page.on('pageerror', (e) => errors.push(e));
   page.setDefaultTimeout(4000);
-  await page.goto(new URL('../out/WidgetHub-Mobile-Alpha.html', import.meta.url).href);
+  await page.goto(new URL('../out/DayFlow-Mobile-Alpha.html', import.meta.url).href);
   const tap = (action) => page.locator(`[data-action="${action}"]`).last().tap();
   await page.waitForSelector('#sphere');
   assert.equal(await page.locator('#sphere .orb').count(), 13);

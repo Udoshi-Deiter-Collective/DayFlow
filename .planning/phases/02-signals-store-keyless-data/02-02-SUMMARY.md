@@ -7,7 +7,7 @@ tags: [sqlite, node-sqlite, migrations, append-only, retention, byte-identical-r
 # Dependency graph
 requires:
   - phase: 02-01
-    provides: "@widgethub/core — Signal envelope, canonicalJson/contentHash, Clock/Rng ports, ULID, deriveMetricSamples, computeBaselines, DEFAULT_METRIC_DEFS"
+    provides: "@dayflow/core — Signal envelope, canonicalJson/contentHash, Clock/Rng ports, ULID, deriveMetricSamples, computeBaselines, DEFAULT_METRIC_DEFS"
   - phase: 02-01
     provides: "packages/store scaffold (package.json, tsconfig, vitest.config) + @sqlite.org/sqlite-wasm dependency + ADR-0012"
 provides:

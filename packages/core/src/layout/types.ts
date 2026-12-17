@@ -3,7 +3,7 @@
  * the solver fills. This is the single source of truth for the five size tiers (score cutoffs,
  * 12-col span, row span, max count) and the five responsive breakpoints.
  *
- * The salience order IS the DOM/accessibility traversal order (C2 / WH-120): `Layout.order` is the
+ * The salience order IS the DOM/accessibility traversal order (C2 / DF-120): `Layout.order` is the
  * score-sorted widget-id list, and every breakpoint lays those same widgets out visually. A11y
  * traversal follows `order`, never the visual grid position.
  */

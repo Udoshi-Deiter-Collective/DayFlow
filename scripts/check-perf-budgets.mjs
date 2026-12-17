@@ -2,7 +2,7 @@
 /**
  * scripts/check-perf-budgets.mjs — the Phase-1 performance gate behind `pnpm test:perf`.
  *
- * What it enforces (FOUND-03, WH-132, threat T-05-03 / T-05-04):
+ * What it enforces (FOUND-03, DF-132, threat T-05-03 / T-05-04):
  *   1. Structural invariant — every budget row is either `enforcement: "enforced"` or
  *      `enforcement: "deferred"` with BOTH `activates_in_phase` and `defer_reason`; every row has
  *      `reference_hardware`. This is what makes a budget undroppable: it can be deferred, never

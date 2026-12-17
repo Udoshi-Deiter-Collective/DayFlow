@@ -6,7 +6,7 @@ export default defineConfig({
     name: 'core',
     include: ['src/**/*.test.ts'],
     environment: 'node',
-    // QUAL-03 / WH-130 branch-coverage gate — NOW LIVE (04-06). The five engine directories
+    // QUAL-03 / DF-130 branch-coverage gate — NOW LIVE (04-06). The five engine directories
     // (salience, layout, baseline, rules, tuning) must each reach >=95% branch — plus
     // functions/lines/statements — coverage. This is a hard build step, not advisory.
     //

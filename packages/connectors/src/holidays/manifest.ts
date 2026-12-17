@@ -7,7 +7,7 @@
  * `If-Modified-Since` → 304, so `conditionalRequests` is `true`.
  */
 
-import { STREAM_KEYS } from '@widgethub/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const HOLIDAYS_MANIFEST: ConnectorManifest = {

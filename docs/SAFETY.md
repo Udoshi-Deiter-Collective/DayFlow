@@ -1,14 +1,14 @@
-# If you found WidgetHub on your device and did not install it
+# If you found DayFlow on your device and did not install it
 
 This page is for you. It is written plainly and it is not trying to keep you as a user.
 
 ## What this app is
 
-WidgetHub is a personal dashboard. It can be connected to accounts like a calendar, a bank, a fitness tracker, or email, and it shows summaries of them on one screen.
+DayFlow is a personal dashboard. It can be connected to accounts like a calendar, a bank, a fitness tracker, or email, and it shows summaries of them on one screen.
 
 ## What it cannot do
 
-WidgetHub **cannot** be used to watch you from somewhere else. By design:
+DayFlow **cannot** be used to watch you from somewhere else. By design:
 
 - **It cannot be hidden.** There is no hidden mode, no way to remove the app icon, no disguised name, and no silent-launch option. If it is running, you can see it.
 - **No one can view your board remotely.** There is no feature that shows one person another person's dashboard. Not now, and not in a future version — shared boards, when they arrive, are announced on every participating device and can be left immediately and unilaterally.
@@ -55,6 +55,6 @@ If you are in immediate danger, contact your local emergency number.
 
 ## Reporting misuse
 
-If you believe WidgetHub has been built or configured in a way that enables surveillance of a person, tell us: **safety@acumenus.net**. We treat it as a security issue.
+If you believe DayFlow has been built or configured in a way that enables surveillance of a person, tell us: **safety@acumenus.net**. We treat it as a security issue.
 
 Our commitments on this are not discretionary — they are written into what the project will not merge, before the build instructions, in [`CONTRIBUTING.md`](CONTRIBUTING.md) §1.

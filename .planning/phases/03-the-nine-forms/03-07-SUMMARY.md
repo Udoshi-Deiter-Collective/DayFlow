@@ -86,10 +86,10 @@ Repointed the gallery and LivePreview to render the unit-tested lossless `tableT
 ## Verification
 
 All plan gates green:
-- `pnpm --filter @widgethub/forms test -- --run` → 10 files, 86 tests passed (includes the new real-confidence assertions).
+- `pnpm --filter @dayflow/forms test -- --run` → 10 files, 86 tests passed (includes the new real-confidence assertions).
 - `pnpm test` (full vitest) → 47 files, 433 tests passed.
 - `pnpm typecheck` (`tsc -b`) → exit 0 (all DisplayState literals carry the required field).
-- `pnpm --filter @widgethub/web build` (vite, stricter) → exit 0 (no dangling twin-fallback import).
+- `pnpm --filter @dayflow/web build` (vite, stricter) → exit 0 (no dangling twin-fallback import).
 - `pnpm validate:palette` → 0 blocking failures across all four themes.
 - biome check on the nine touched files → clean.
 

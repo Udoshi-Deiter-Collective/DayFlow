@@ -1,4 +1,4 @@
-import type { TuningLedgerEntry, TuningProfile } from '@widgethub/core';
+import type { TuningLedgerEntry, TuningProfile } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { type Db, openNodeDb } from '../db.js';
 import { MIGRATIONS } from '../migrations/list.js';

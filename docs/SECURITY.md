@@ -10,7 +10,7 @@ We acknowledge within 2 working days, trade an assessment within 10, and operate
 
 ## Threat model
 
-WidgetHub holds calendar, financial, health, location, and message-metadata signals for one person simultaneously. The design assumption is that this aggregation makes a single account a high-value target.
+DayFlow holds calendar, financial, health, location, and message-metadata signals for one person simultaneously. The design assumption is that this aggregation makes a single account a high-value target.
 
 | # | Threat | Vector | Mitigation |
 |---|---|---|---|
@@ -63,11 +63,11 @@ The relay holds live OAuth tokens for a user's bank, mail, and calendar. It is t
 If you expose a relay beyond localhost:
 
 1. **Put it behind a reverse proxy with TLS and authentication.** The relay does not authenticate anonymous callers for you.
-2. Set `WIDGETHUB_RELAY_BIND` explicitly and `WIDGETHUB_TRUST_PROXY` to match your proxy hop count.
+2. Set `DAYFLOW_RELAY_BIND` explicitly and `DAYFLOW_TRUST_PROXY` to match your proxy hop count.
 3. Supply all provider credentials via environment variables or your orchestrator's secret store — never the `.env` file on a multi-user host.
 4. `.env`, when used, is created `0600` **before** secrets are written to it.
 5. Restrict Postgres and Redis to the compose network; never publish their ports.
-6. Keep `WIDGETHUB_ALLOW_ORIGINS` to your own client origins.
+6. Keep `DAYFLOW_ALLOW_ORIGINS` to your own client origins.
 7. Rotate the KMS master key on the schedule your policy requires; the relay supports online re-wrapping.
 
 Full deployment guidance: [`SELF_HOSTING.md`](SELF_HOSTING.md).
@@ -98,7 +98,7 @@ locally via `pnpm check`). Each is a named failing gate — a finding fails the 
 
 **gitleaks is installed from a checksum-verified pinned release**, not via `gitleaks/gitleaks-action`.
 From v2 onward that action requires a `GITLEAKS_LICENSE` secret for organization-owned repositories,
-and `acumenus/widgethub` is org-owned. Using the CLI avoids that licence requirement and removes one
+and `Udoshi-Deiter-Collective/DayFlow` is org-owned. Using the CLI avoids that licence requirement and removes one
 third-party action from the trusted set. The CI job downloads `gitleaks_8.30.1_linux_x64.tar.gz` and
 `gitleaks_8.30.1_checksums.txt` from the `v8.30.1` release and verifies with
 `sha256sum --check` **before** running — fetching a binary unverified inside the supply-chain-hygiene

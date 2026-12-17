@@ -7,7 +7,7 @@
  * network; `ctx.ulid()` and `ctx.nowMs` are the injected ports.
  */
 
-import type { Signal, SignalValue } from '@widgethub/core';
+import type { Signal, SignalValue } from '@dayflow/core';
 import type { NormalizeCtx } from './types.js';
 
 /** ISO-8601-with-offset string for an epoch-ms instant (always UTC `Z` — deterministic). */

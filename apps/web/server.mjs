@@ -6,8 +6,8 @@ import { XMLParser } from 'fast-xml-parser';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const DIST_DIR = resolve(HERE, 'dist');
-const BIND_HOST = process.env['WIDGETHUB_WEB_BIND'] ?? '127.0.0.1';
-const PORT = Number(process.env['WIDGETHUB_WEB_PORT'] ?? '4180');
+const BIND_HOST = process.env['DAYFLOW_WEB_BIND'] ?? '127.0.0.1';
+const PORT = Number(process.env['DAYFLOW_WEB_PORT'] ?? '4180');
 
 const publishersPath = join(DIST_DIR, 'alpha', 'publishers.json');
 const publishers = JSON.parse(readFileSync(publishersPath, 'utf8'));
@@ -40,7 +40,7 @@ const parser = new XMLParser({
 
 async function readFeed(url) {
   const response = await fetch(url, {
-    headers: { 'User-Agent': 'WidgetHub feed reader/1.0' },
+    headers: { 'User-Agent': 'DayFlow feed reader/1.0' },
     signal: AbortSignal.timeout(6500),
   });
   if (!response.ok) throw new Error(`Feed returned ${response.status}`);
@@ -209,7 +209,7 @@ const server = createServer(async (req, res) => {
   const pathname = parsed.pathname;
 
   if (pathname === '/healthz') {
-    const body = JSON.stringify({ status: 'ok', service: 'widgethub-web' });
+    const body = JSON.stringify({ status: 'ok', service: 'dayflow-web' });
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -218,7 +218,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Root lands directly on the WidgetHub Orbit Alpha app.
+  // Root lands directly on the DayFlow Orbit Alpha app.
   if (pathname === '/' || pathname === '/alpha' || pathname === '/alpha/') {
     res.writeHead(302, {
       Location: `/alpha/index.html${parsed.search}`,
@@ -300,12 +300,12 @@ const server = createServer(async (req, res) => {
 });
 
 const shutdown = (signal) => {
-  console.log(`Shutting down widgethub-web (${signal})`);
+  console.log(`Shutting down dayflow-web (${signal})`);
   server.close(() => process.exit(0));
 };
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 server.listen(PORT, BIND_HOST, () => {
-  console.log(`widgethub-web listening on http://${BIND_HOST}:${PORT}`);
+  console.log(`dayflow-web listening on http://${BIND_HOST}:${PORT}`);
 });

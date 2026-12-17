@@ -16,7 +16,7 @@
  *                                        stamp — persisting the input keeps D-11 round-trip fidelity)
  */
 
-import { canonicalJson, type Signal, type SignalValue } from '@widgethub/core';
+import { canonicalJson, type Signal, type SignalValue } from '@dayflow/core';
 import type { Row, SqlParam } from './db.js';
 
 /** A fully-bound row ready for the insert statement, in schema column order. */

@@ -17,7 +17,7 @@
  *   C6 Legibility floor — each placement carries its `tier` so the Phase-3 `ladder()` can degrade a
  *      form that cannot render at that tier; the solver does not render.
  *
- * Determinism (WH-014 / ENG-06): no entropy. Every tiebreak is `widgetId.localeCompare`, never a
+ * Determinism (DF-014 / ENG-06): no entropy. Every tiebreak is `widgetId.localeCompare`, never a
  * random source.
  */
 

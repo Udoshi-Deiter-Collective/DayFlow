@@ -1,5 +1,5 @@
 window.alphaOnboarding = (() => {
-  const accountKey = 'wh_alpha_account_v1';
+  const accountKey = 'df_alpha_account_v1';
 
   const ALERT_PRESETS = {
     emergencies: {
@@ -513,7 +513,7 @@ window.alphaOnboarding = (() => {
 
   function allDraftWatches() {
     const st = deps.getState();
-    return [...draft.customWatches, ...st.w, ...window.alphaCatalog.available(st.w,true)];
+    return [...draft.customWatches, ...st.w, ...window.alphaCatalog.available(st.w, true)];
   }
 
   function previewWatchIds() {
@@ -570,7 +570,7 @@ window.alphaOnboarding = (() => {
 
     document.querySelector('#top').innerHTML = `<div class="mast onb-mast">
       <div class="onb-brand-wrap">
-        ${button('orbit', '<span class="sigil"></span>WidgetHub', 'brand')}
+        ${button('orbit', '<span class="sigil"></span>DayFlow', 'brand')}
         <span class="tag">Setup</span>
       </div>
       <nav class="onb-stepper" aria-label="Onboarding steps">${stepper}</nav>
@@ -589,7 +589,7 @@ window.alphaOnboarding = (() => {
     return `<div class="onb-pending-box" role="status">
       <div class="onb-card-head">
         <div class="tune-cat-title">${I('shield-check')}<h3>Approve this new device</h3></div>
-        <span class="tune-cat-badge">WH-141</span>
+        <span class="tune-cat-badge">DF-141</span>
       </div>
       <p>Your account already has an approved device. Open <strong>Account &amp; Devices</strong> on an approved device and enter this confirmation code:</p>
       <output class="onb-verify-code" aria-label="Device approval code">${esc(d.pendingCode || 'Waiting…')}</output>
@@ -667,7 +667,7 @@ window.alphaOnboarding = (() => {
 
     return `<div class="onb-step-head">
         <p class="onb-kicker">Step 1 of 5 · ${isAdv ? 'Advanced setup' : 'Simple setup'}</p>
-        <h1>Welcome to WidgetHub</h1>
+        <h1>Welcome to DayFlow</h1>
         <p class="onb-lede">Turn the waterfall of digital life into a calm, living Orbit. Start immediately on this device or sign in to sync your board across approved devices.</p>
       </div>
 
@@ -700,8 +700,8 @@ window.alphaOnboarding = (() => {
           </div>
           <p class="onb-card-copy">${
             live
-              ? 'Passwordless sign-in via this WidgetHub relay. Passkeys first, single-use email code fallback, zero passwords.'
-              : 'Offline mode — preview the sign-in flow locally. Connect a WidgetHub relay to enable real passkey and email sync.'
+              ? 'Passwordless sign-in via this DayFlow relay. Passkeys first, single-use email code fallback, zero passwords.'
+              : 'Offline mode — preview the sign-in flow locally. Connect a DayFlow relay to enable real passkey and email sync.'
           }</p>
           ${authBodyHtml}
           ${
@@ -811,7 +811,9 @@ window.alphaOnboarding = (() => {
             const iconKey = w.desk ? desks[w.desk]?.[1] || 'orbit' : kinds[w.kind]?.[0] || 'radio';
             const desc =
               TOPIC_HINTS[w.id] ||
-              (w.desk ? desks[w.desk]?.[3] || w.name : `${w.kind || 'Custom'} · ${w.mode || 'Daily brief'}`);
+              (w.desk
+                ? desks[w.desk]?.[3] || w.name
+                : `${w.kind || 'Custom'} · ${w.mode || 'Daily brief'}`);
             return `<label class="onb-topic-card${checked ? ' checked' : ''}">
               <input type="checkbox" data-onb-topic="${esc(w.id)}" ${checked ? 'checked' : ''}>
               <span class="onb-topic-icon">${deskIcon(iconKey)}</span>
@@ -852,11 +854,11 @@ window.alphaOnboarding = (() => {
               <section class="onb-card">
                 <div class="onb-card-head">
                   <div class="tune-cat-title">${I('bookmark')}<h2>Import a profile code</h2></div>
-                  <small>WH-TUNE-v1</small>
+                  <small>DF-TUNE-v1</small>
                 </div>
                 <p class="onb-card-copy">Already have a shareable tuning code? Apply it now to prefill Step 3.</p>
                 <div class="tune-code-row">
-                  <input id="onb-code-in" type="text" aria-label="Profile code" placeholder="WH-TUNE-v1::PRE-FOCUS::...">
+                  <input id="onb-code-in" type="text" aria-label="Profile code" placeholder="DF-TUNE-v1::PRE-FOCUS::...">
                   ${button('onb-import-code', 'Apply', 'soft')}
                 </div>
               </section>
@@ -1023,7 +1025,7 @@ window.alphaOnboarding = (() => {
     const isAdv = d.uiMode === 'advanced';
     return `<div class="onb-step-head">
         <p class="onb-kicker">Step 4 of 5 · ${isAdv ? 'Advanced setup' : 'Simple setup'}</p>
-        <h1>When should WidgetHub speak up?</h1>
+        <h1>When should DayFlow speak up?</h1>
         <p class="onb-lede">Interrupts are budgeted. Set your alert contract and local city before your first notification arrives.</p>
       </div>
 
@@ -1733,14 +1735,14 @@ window.alphaOnboarding = (() => {
           .join('')}</ul>
         <div class="actions">${button('close', 'Close', 'primary')}</div>`;
     } else {
-      body = `<p>You are currently using WidgetHub locally in this browser. Zero telemetry, zero analytics, and zero personal data leave your device.</p>
+      body = `<p>You are currently using DayFlow locally in this browser. Zero telemetry, zero analytics, and zero personal data leave your device.</p>
         <ul class="onb-privacy-list">
           <li>Watches, interests, tuning mode, bookmarks, and city choice stay in browser storage.</li>
-          <li>When you connect to a WidgetHub relay later, only your account identity, approved devices, and board settings are synced—never your personal signal history.</li>
+          <li>When you connect to a DayFlow relay later, only your account identity, approved devices, and board settings are synced—never your personal signal history.</li>
         </ul>
         <div class="actions">${button('close', 'Close', 'primary')}</div>`;
     }
-    modal('What WidgetHub collects', body);
+    modal('What DayFlow collects', body);
   }
 
   async function loadAccountPanelData() {
@@ -1751,7 +1753,7 @@ window.alphaOnboarding = (() => {
     }
     if (!memoryAccessToken) {
       accountPanelState.loading = false;
-      accountPanelState.error = 'Sign in to a connected WidgetHub relay to manage your account.';
+      accountPanelState.error = 'Sign in to a connected DayFlow relay to manage your account.';
       return;
     }
     const [acctRes, devRes, auditRes] = await Promise.all([
@@ -1822,7 +1824,7 @@ window.alphaOnboarding = (() => {
                 </form>`
               : ''
           }`
-        : `<p class="tune-cat-desc">Add an optional authenticator app (RFC 6238 TOTP) for last-device-lost recovery. WidgetHub never uses SMS 2FA.</p>
+        : `<p class="tune-cat-desc">Add an optional authenticator app (RFC 6238 TOTP) for last-device-lost recovery. DayFlow never uses SMS 2FA.</p>
            ${button('acct-totp-enroll', I('shield-check') + 'Set up authenticator app', 'soft')}`;
 
     const body = `${deletionBanner}
@@ -1884,7 +1886,7 @@ window.alphaOnboarding = (() => {
 
         <section class="tune-cat">
           <div class="tune-cat-head">
-            <div class="tune-cat-title">${I('orbit')}<h3>Devices (WH-141)</h3></div>
+            <div class="tune-cat-title">${I('orbit')}<h3>Devices (DF-141)</h3></div>
             <small>${s.devices.length} active</small>
           </div>
           <p class="tune-cat-desc">New devices stay pending until you confirm their 6-digit code here. Revoking any device kills its session immediately.</p>
@@ -2132,7 +2134,7 @@ window.alphaOnboarding = (() => {
     }
 
     // Apply selected interests
-    window.alphaCatalog.commit(d.selectedIds,allDraftWatches());
+    window.alphaCatalog.commit(d.selectedIds, allDraftWatches());
     if (d.selectedIds.has(d.focusId)) window.phoneUI.focus(d.focusId);
 
     // Apply alert contract & quiet hours
@@ -2327,10 +2329,10 @@ window.alphaOnboarding = (() => {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'widgethub-account-export.json';
+            a.download = 'dayflow-account-export.json';
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            deps.toast('Downloaded widgethub-account-export.json');
+            deps.toast('Downloaded dayflow-account-export.json');
           })();
           return true;
         case 'acct-delete':
@@ -2430,11 +2432,11 @@ window.alphaOnboarding = (() => {
         const input = document.querySelector('#onb-code-in');
         const parsed = window.alphaTuning.decode(input?.value);
         if (!parsed) {
-          deps.toast('Invalid code — expected WH-TUNE-v1::...');
+          deps.toast('Invalid code — expected DF-TUNE-v1::...');
           return true;
         }
         d.tuning = window.alphaTuning.normalize({ ...d.tuning, ...parsed });
-        deps.toast('Imported WH-TUNE-v1 settings for Step 3');
+        deps.toast('Imported DF-TUNE-v1 settings for Step 3');
         refreshStageMeta();
         renderPreviewSphere();
         return true;
@@ -2510,7 +2512,7 @@ window.alphaOnboarding = (() => {
         }
         return true;
       case 'onb-copy-code':
-        deps.copyPlainText(window.alphaTuning.encode(d.tuning), 'Copied WH-TUNE-v1 profile code');
+        deps.copyPlainText(window.alphaTuning.encode(d.tuning), 'Copied DF-TUNE-v1 profile code');
         return true;
       case 'onb-finish':
         commitOnboarding();

@@ -15,7 +15,7 @@ provides:
   - "Cycle-segment keys (hour / dow / hour-dow) and zero-network NOAA/Meeus solar/lunar ephemeris"
   - "core/metrics deriveMetricSamples (windows on observedAt, SIG-03) + DEFAULT_METRIC_DEFS spanning 5 SignalValue kinds (D-02)"
   - "core/baseline computeBaselines: median+MAD+p25/p75+n per cycle segment, provisional<7 (D-01, ENG-02)"
-  - "@widgethub/store and @widgethub/connectors as real, installable pnpm packages (sqlite-wasm, fast-xml-parser, ical.js)"
+  - "@dayflow/store and @dayflow/connectors as real, installable pnpm packages (sqlite-wasm, fast-xml-parser, ical.js)"
   - "Activated, non-bypassable integration CI job (SIG-01..05, CONN-01/02) in ci-ok needs"
   - "ADR-0012 recording the official sqlite-wasm + opfs-sahpool deviation from PRD §14.1"
 affects: [02-02-store, 02-03-connectors, 02-04-fetch-host-inspector, 04-salience-engine]
@@ -87,7 +87,7 @@ completed: 2026-12-15
 - **Signal substrate in zero-dep core:** `Signal<T>` + `SignalValue` union reproduced verbatim from PRD §6.3; hand-rolled `isSignal`/`isSignalValue` guards are the V5 input-validation checkpoint (T-02-01), rejecting float money, out-of-range confidence, and non-string dimensions. `canonicalJson` (recursive key sort) + `contentHash` (FNV-1a 64-bit) give idempotent upsert a stable key (SIG-02) and canonical serialization for byte-identical rebuild (SIG-01).
 - **Deterministic time primitives:** `createUlidFactory(clock, rng)` yields 26-char Crockford-base32 ULIDs that are monotonic within a millisecond (entropy increment) and sort lexicographically by (time, entropy); `segmentKey` derives hour/dow/hour-dow cycle keys in UTC; `sunTimes`/`moonPhase` implement NOAA/Meeus locally with zero network and zero dep (the always-available day-0 source).
 - **Real engine math (D-01/D-02), not placeholders:** `deriveMetricSamples` windows signals on `observedAt` (never `ingestedAt`) so a 48h-late signal lands on its true date (SIG-03 unit half), output deterministically ordered for rebuild identity; `computeBaselines` produces median/MAD/p25/p75/n per cycle segment with `provisional = n < 7` (ENGINE.md cold-start rule). `DEFAULT_METRIC_DEFS` spans all five connector-emittable SignalValue kinds across two segment strategies.
-- **Shared-file single-writer complete:** `@widgethub/store` and `@widgethub/connectors` are real, installable pnpm packages; root `tsconfig.json` references all four new projects; deps installed (zero high/critical, no install scripts) with `onlyBuiltDependencies` still empty; the deferred `integration` CI job is live and in `ci-ok`'s `needs:`; ADR-0012 records the sqlite-wasm deviation.
+- **Shared-file single-writer complete:** `@dayflow/store` and `@dayflow/connectors` are real, installable pnpm packages; root `tsconfig.json` references all four new projects; deps installed (zero high/critical, no install scripts) with `onlyBuiltDependencies` still empty; the deferred `integration` CI job is live and in `ci-ok`'s `needs:`; ADR-0012 records the sqlite-wasm deviation.
 - **90 core unit tests + full suite (146) green;** typecheck, boundaries, core-purity, palette, security (deps/workflows/audit), build all pass locally.
 
 ## Task Commits
@@ -119,8 +119,8 @@ _Note: TDD tasks authored failing tests first (verified RED), then implemented t
 - 8 `.test.ts` files (guards, hash, ulid, cycle-segments, ephemeris, mad, derive, compute)
 
 **Scaffolds + shared files (Task 3):**
-- `packages/store/{package.json,tsconfig.json,tsconfig.test.json,vitest.config.ts,src/index.ts}` - @widgethub/store scaffold (sqlite-wasm dep)
-- `packages/connectors/{package.json,tsconfig.json,tsconfig.test.json,vitest.config.ts,src/index.ts}` - @widgethub/connectors scaffold (fast-xml-parser, ical.js)
+- `packages/store/{package.json,tsconfig.json,tsconfig.test.json,vitest.config.ts,src/index.ts}` - @dayflow/store scaffold (sqlite-wasm dep)
+- `packages/connectors/{package.json,tsconfig.json,tsconfig.test.json,vitest.config.ts,src/index.ts}` - @dayflow/connectors scaffold (fast-xml-parser, ical.js)
 - `tsconfig.json` - +4 project references
 - `package.json` - +fast-check devDep; test:store/test:connectors scripts
 - `pnpm-lock.yaml` - 3 package deps + fast-check recorded
@@ -181,7 +181,7 @@ None - all four connectors are keyless (Tier A); no secrets, env vars, or extern
 
 ## Next Phase Readiness
 
-- **Ready:** Every later Phase-2 plan can build against `@widgethub/core`, `@widgethub/store`, and `@widgethub/connectors` without touching any shared file. D-01 baseline math and D-02 metric derivation exist in zero-dep core for Phase 4 to consume. The integration CI job is live and gating.
+- **Ready:** Every later Phase-2 plan can build against `@dayflow/core`, `@dayflow/store`, and `@dayflow/connectors` without touching any shared file. D-01 baseline math and D-02 metric derivation exist in zero-dep core for Phase 4 to consume. The integration CI job is live and gating.
 - **Downstream consumers:** 02-02 (store: schema, migrations, idempotent insert, rebuild, retention/GC) imports `Signal`, `deriveMetricSamples`, `computeBaselines`, `canonicalJson`, `createUlidFactory`; 02-03 (connectors) imports `Signal`, `contentHash`, and the ephemeris for the solar/lunar connector; 02-04 (fetch host + inspector) wires transport and surfaces the hash-match rebuild verdict.
 - **Watch:** CORS measurements for the default-feed set (02-RESEARCH) are perishable; `ical.js` is MPL-2.0 (file-level copyleft) — compatible as an unmodified dependency, confirm against the project's Apache-2.0 license policy before release.
 

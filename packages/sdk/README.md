@@ -1,4 +1,4 @@
-# @widgethub/sdk
+# @dayflow/sdk
 
 The public widget SDK (Apache 2.0): the widget manifest contract, its linter, and the authoring
 harness. A widget `render` returns a form tree composed from the nine forms — never arbitrary DOM

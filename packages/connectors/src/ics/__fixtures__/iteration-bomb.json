@@ -1,4 +1,4 @@
 {
   "contentType": "text/calendar",
-  "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//WidgetHub Test//EN\r\nBEGIN:VEVENT\r\nUID:iteration-bomb@widgethub.test\r\nDTSTAMP:19700101T000000Z\r\nDTSTART:19700101T000000Z\r\nDTEND:19700101T003000Z\r\nSUMMARY:Hostile Past-Dated Minutely Recurrence (CR-01 iteration bomb)\r\nRRULE:FREQ=MINUTELY\r\nEND:VEVENT\r\nEND:VCALENDAR"
+  "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//DayFlow Test//EN\r\nBEGIN:VEVENT\r\nUID:iteration-bomb@dayflow.test\r\nDTSTAMP:19700101T000000Z\r\nDTSTART:19700101T000000Z\r\nDTEND:19700101T003000Z\r\nSUMMARY:Hostile Past-Dated Minutely Recurrence (CR-01 iteration bomb)\r\nRRULE:FREQ=MINUTELY\r\nEND:VEVENT\r\nEND:VCALENDAR"
 }

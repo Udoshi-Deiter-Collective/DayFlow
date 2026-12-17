@@ -7,7 +7,7 @@
  * GritQL guard enforces this by banning the ambient-clock and entropy calls in builder source.
  */
 
-import type { ThemeId } from '@widgethub/tokens';
+import type { ThemeId } from '@dayflow/tokens';
 import type { SizeTier } from '../degrade/ladder.js';
 import type { DisplayState } from '../staleness/display-state.js';
 import type { FormTree } from '../tree/node.js';

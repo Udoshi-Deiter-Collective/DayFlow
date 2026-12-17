@@ -1,4 +1,4 @@
-# @widgethub/connectors
+# @dayflow/connectors
 
 Pure normalizers, one directory per connector: a provider payload → `Signal[]` and nothing else.
 Transport lives in the host, which is what lets the same connector run device-side or relay-side

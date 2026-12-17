@@ -60,7 +60,7 @@ completed: 2026-12-16
 
 ## Accomplishments
 
-- **Closed VERIFICATION gap 1 (hero cascade) at the source+test level.** The hero figure measured **18px** against HEAD's inert `.wh-form-text--value { font-size: 18px }` (the `0f60210` defect) and measures **64px** (hero tier) / **48px** (standard tier) against the scoped `:not([font-size])` fix. A non-hero bullet value stays **< 48px**, proving the scoping does not leak the hero size onto every value text.
+- **Closed VERIFICATION gap 1 (hero cascade) at the source+test level.** The hero figure measured **18px** against HEAD's inert `.df-form-text--value { font-size: 18px }` (the `0f60210` defect) and measures **64px** (hero tier) / **48px** (standard tier) against the scoped `:not([font-size])` fix. A non-hero bullet value stays **< 48px**, proving the scoping does not leak the hero size onto every value text.
 - **Added `gallery-render-size.a11y.spec.ts`** — reads `getComputedStyle(...).fontSize` in a real browser; collected by the a11y project (3 tests listed, not silently skipped); RED→GREEN proven. It catches the cascade-defeat class a markup string-match (FormRenderer.test.ts) cannot.
 - **Added the status-list flip-to-twin a11y assertion** to `gallery-a11y.spec.ts`, proving the committed Action column (`['Status','Item','Value','Action']`, `r.action`) is reachable through the DOM twin (`th` "Action" + the fixture's "Renew"/"Pay" cell), not only inside the `role="img"` SVG — closing the D-08/FORM-06 browser-level hole the existing stat-tile + horizon-strip coverage left open.
 - **Committed exactly four files in isolation** and **discarded 355 untrustworthy host-generated PNGs**, leaving the container-generated baselines as the sole trusted truth for Plan 03-11.
@@ -74,7 +74,7 @@ No separate plan-metadata commit is listed here; STATE/ROADMAP/SUMMARY metadata 
 ## Files Created/Modified
 
 - `apps/web/e2e/gallery-render-size.a11y.spec.ts` (created) - in-browser rendered-size regression: hero paints 64/48, non-hero value < 48; measured via `getComputedStyle`.
-- `apps/web/src/gallery/gallery.css` (modified) - default `.wh-form-text--value` sizing scoped behind `:not([font-size])` (6 occurrences: default + status-list + bullet/flow/sparkline/baseline-band) so the hero's `font-size` presentation attribute wins; all colours remain `--wh-*` tokens (palette gate green on all 6 themes).
+- `apps/web/src/gallery/gallery.css` (modified) - default `.df-form-text--value` sizing scoped behind `:not([font-size])` (6 occurrences: default + status-list + bullet/flow/sparkline/baseline-band) so the hero's `font-size` presentation attribute wins; all colours remain `--df-*` tokens (palette gate green on all 6 themes).
 - `apps/web/src/gallery/FormRenderer.tsx` (modified) - `<svg data-form-svg={tree.formId}>` scoping hook + `<text fontSize={node.fontSize}>` emission (working-tree fix, isolated and committed).
 - `apps/web/e2e/gallery-a11y.spec.ts` (modified) - added the status-list flip-to-twin Action-column reachability test.
 
@@ -82,8 +82,8 @@ No separate plan-metadata commit is listed here; STATE/ROADMAP/SUMMARY metadata 
 
 | State | gallery.css | hero-hero measured | hero-standard measured | non-hero bullet | Result |
 |-------|-------------|--------------------|------------------------|-----------------|--------|
-| **RED** (HEAD, stashed to inert) | `.wh-form-text--value { font-size: 18px }` unconditional | **18px** (expected ≥48/64) | **18px** (expected 48) | small | **2 FAILED, 1 passed** — catches the inert-fix class |
-| **GREEN** (working-tree scoped fix) | `.wh-form-text--value:not([font-size])` scoping + `data-form-svg` hook | **64px** | **48px** | **< 48px** | **3 PASSED** |
+| **RED** (HEAD, stashed to inert) | `.df-form-text--value { font-size: 18px }` unconditional | **18px** (expected ≥48/64) | **18px** (expected 48) | small | **2 FAILED, 1 passed** — catches the inert-fix class |
+| **GREEN** (working-tree scoped fix) | `.df-form-text--value:not([font-size])` scoping + `data-form-svg` hook | **64px** | **48px** | **< 48px** | **3 PASSED** |
 
 The RED proof was executed on the host (Chromium present at `~/.cache/ms-playwright`): `git stash push -- apps/web/src/gallery/gallery.css` → build → run (2 failed, measured 18px) → `git stash pop` → build → run (3 passed, measured 64/48). The full a11y project (`gallery-render-size` + `gallery-a11y`) runs **18 passed, exit 0**, including axe zero serious/critical across all 6 themes.
 
@@ -92,7 +92,7 @@ The RED proof was executed on the host (Chromium present at `~/.cache/ms-playwri
 | Gate | Command | Result |
 |------|---------|--------|
 | typecheck | `pnpm typecheck` (tsc -b) | exit 0 |
-| build (vite, stricter) | `pnpm --filter @widgethub/web build` | exit 0 (built in ~0.5s) |
+| build (vite, stricter) | `pnpm --filter @dayflow/web build` | exit 0 (built in ~0.5s) |
 | vitest | `pnpm test -- --run` | exit 0 — 754 passed, 1 skipped (incl. committed table-twin.test.ts Action assertion) |
 | palette | `pnpm validate:palette` | exit 0 — all 6 themes PASS, 0 blocking failures |
 | a11y specs | `pnpm exec playwright test --project=a11y gallery-render-size gallery-a11y` | exit 0 — 18 passed |

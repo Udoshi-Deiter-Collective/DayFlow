@@ -1,4 +1,4 @@
-# @widgethub/forms
+# @dayflow/forms
 
 The nine forms: a platform-agnostic form tree plus SVG/Canvas renderers. No charting library enters
 the dependency tree (ADR-0006); pie, donut, and dual-axis forms do not exist (ADR-0009).

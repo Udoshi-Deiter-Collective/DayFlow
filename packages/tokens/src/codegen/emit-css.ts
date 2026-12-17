@@ -22,26 +22,26 @@ const STATUS_TOKENS = ['good', 'warning', 'serious', 'critical'] as const;
  */
 const declarations = (theme: Theme): ReadonlyArray<readonly [string, string]> => {
   const pairs: Array<readonly [string, string]> = [
-    ['--wh-surface-chart', theme.surface.chart],
-    ['--wh-surface-page', theme.surface.page],
-    ['--wh-ink-primary', theme.ink.primary],
-    ['--wh-ink-secondary', theme.ink.secondary],
-    ['--wh-ink-muted', theme.ink.muted],
-    ['--wh-chrome-gridline', theme.chrome.gridline],
-    ['--wh-chrome-baseline', theme.chrome.baseline],
-    ['--wh-accent', theme.accent],
+    ['--df-surface-chart', theme.surface.chart],
+    ['--df-surface-page', theme.surface.page],
+    ['--df-ink-primary', theme.ink.primary],
+    ['--df-ink-secondary', theme.ink.secondary],
+    ['--df-ink-muted', theme.ink.muted],
+    ['--df-chrome-gridline', theme.chrome.gridline],
+    ['--df-chrome-baseline', theme.chrome.baseline],
+    ['--df-accent', theme.accent],
   ];
   theme.categorical.forEach((hex, i) => {
-    pairs.push([`--wh-cat-${i + 1}`, hex]);
+    pairs.push([`--df-cat-${i + 1}`, hex]);
   });
-  pairs.push(['--wh-diverging-mid', theme.divergingMidpoint]);
+  pairs.push(['--df-diverging-mid', theme.divergingMidpoint]);
   for (const step of SEQ_STEPS) {
-    pairs.push([`--wh-seq-blue-${step}`, SEQUENTIAL_BLUE[step]]);
+    pairs.push([`--df-seq-blue-${step}`, SEQUENTIAL_BLUE[step]]);
   }
   for (const token of STATUS_TOKENS) {
-    pairs.push([`--wh-status-${token}`, STATUS[token]]);
+    pairs.push([`--df-status-${token}`, STATUS[token]]);
   }
-  pairs.push(['--wh-radius-card', `${theme.radiusPx}px`]);
+  pairs.push(['--df-radius-card', `${theme.radiusPx}px`]);
   for (const [prefix, roles] of Object.entries({
     ui: ui[theme.mode],
     space: spacing,
@@ -50,7 +50,7 @@ const declarations = (theme: Theme): ReadonlyArray<readonly [string, string]> =>
     layout,
   })) {
     for (const [name, value] of Object.entries(roles))
-      pairs.push([`--wh-${prefix}-${name}`, String(value)]);
+      pairs.push([`--df-${prefix}-${name}`, String(value)]);
   }
   return pairs;
 };
@@ -68,7 +68,7 @@ const HEADER =
 /**
  * Emit the six theme surfaces as CSS custom properties.
  *
- * `:root` carries the default (`emberline-light`); each theme also gets a `[data-wh-theme='<id>']`
+ * `:root` carries the default (`emberline-light`); each theme also gets a `[data-df-theme='<id>']`
  * block so a page switches surfaces with one attribute. A `@media (prefers-color-scheme: dark)`
  * block maps the unattributed default to `emberline-dark`.
  *
@@ -80,20 +80,20 @@ export const emitCss = (themes: Record<ThemeId, Theme>): string => {
 
   // :root defaults to emberline-light, which also answers to its own attribute selector.
   const emberLight = themes['emberline-light'];
-  blocks.push(`:root,\n[data-wh-theme='emberline-light'] {\n${body(emberLight)}}\n`);
+  blocks.push(`:root,\n[data-df-theme='emberline-light'] {\n${body(emberLight)}}\n`);
 
   // Every other theme gets its own attribute block, in THEME_IDS order (skip emberline-light, done).
   for (const id of THEME_IDS) {
     if (id === 'emberline-light') {
       continue;
     }
-    blocks.push(`[data-wh-theme='${id}'] {\n${body(themes[id])}}\n`);
+    blocks.push(`[data-df-theme='${id}'] {\n${body(themes[id])}}\n`);
   }
 
   // An unattributed page in a dark OS defaults to emberline-dark.
   const emberDark = themes['emberline-dark'];
   blocks.push(
-    `@media (prefers-color-scheme: dark) {\n  :root:not([data-wh-theme]) {\n${declarations(
+    `@media (prefers-color-scheme: dark) {\n  :root:not([data-df-theme]) {\n${declarations(
       emberDark,
     )
       .map(([name, value]) => `    ${name}: ${value};\n`)

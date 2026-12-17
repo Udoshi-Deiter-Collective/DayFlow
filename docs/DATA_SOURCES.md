@@ -1,6 +1,6 @@
 # Data sources
 
-Every provider WidgetHub can read from, with its cost, auth model, real rate ceiling, licensing, and attribution obligation. **No connector ships without a row here.** Terms are summarized in good faith; the provider's own terms govern.
+Every provider DayFlow can read from, with its cost, auth model, real rate ceiling, licensing, and attribution obligation. **No connector ships without a row here.** Terms are summarized in good faith; the provider's own terms govern.
 
 **Cost legend:** 🟢 no key required · 🟡 free tier, signup required · 🔴 metered or paid
 **Path:** where the fetch happens — `device` (direct from your machine), `relay` (brokered), `webhook` (pushed to the relay)
@@ -120,7 +120,7 @@ The five keyless connectors shipped in Phase 2 (`packages/connectors/src/`) each
 | Connector | License | Attribution | Rate budget (real ceiling) | Retention class | Conditional requests | Upstream-id strategy | Notes |
 |---|---|---|---|---|---|---|---|
 | **open-meteo** | CC-BY 4.0 | *Weather data by Open-Meteo.org* (rendered in the widget detail view) | 10 000 calls/day; cadence 1800 s | high-cadence | **No** — no ETag/Last-Modified (pitfall 5); cadence is budget-driven, dedup via content hash | content-hash | Current conditions `confidence 1`; future forecast rows `confidence < 1` with a future `observedAt` (pitfall 4). |
-| **solar-lunar** | Local ephemeris calculation | none | **No network** — computed locally | low-cadence | No (nothing to validate) | content-hash | The always-available day-0 source; zero endpoints. NOAA/Meeus math lives in `@widgethub/core`. |
+| **solar-lunar** | Local ephemeris calculation | none | **No network** — computed locally | low-cadence | No (nothing to validate) | content-hash | The always-available day-0 source; zero endpoints. NOAA/Meeus math lives in `@dayflow/core`. |
 | **rss** | Per-publisher | per-publisher (surfaced per feed) | Polite hourly polling; cadence 3600 s | text | **Yes** — ETag / Last-Modified honored | stable guid/id, content-hash fallback | Default feed NASA `www.nasa.gov/feed/` (ACAO:*). XML entity expansion disabled (`processEntities: false`) + item cap — billion-laughs DoS mitigation (T-02-12). |
 | **ics** | Per-publisher | none | Polite hourly polling; cadence 3600 s | low-cadence | **Yes** — ETag honored | stable (UID + recurrence-id) | **D-13: user-supplied calendar URLs only — no CORS-clean public ICS default exists.** RRULE expansion bounded to a 90-day forward window + hard occurrence cap — malformed-ICS DoS mitigation (T-02-13). |
 | **holidays** (nager.date) | nager.date (public) | *Holiday data by nager.date* | 304 on `If-Modified-Since`; cadence 86 400 s | low-cadence | **Yes** — `If-Modified-Since` → 304 | content-hash | **D-13: the day-0 holiday default**, substituting for the CORS-blocked public-holiday ICS. Default endpoint `date.nager.at/api/v3/PublicHolidays`. |

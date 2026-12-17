@@ -8,7 +8,7 @@
  * every SignalValue kind, past/future ages, the money integer-minor division, and the verdict.
  */
 
-import type { SignalValue } from '@widgethub/core';
+import type { SignalValue } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { formatAge, formatConfidence, formatValue } from './format.js';
 import { rebuildVerdict } from './verdict.js';

@@ -1,4 +1,4 @@
-# Contributing to WidgetHub
+# Contributing to DayFlow
 
 Read section 1 before you read section 2. The boundaries matter more than the build commands.
 
@@ -6,7 +6,7 @@ Read section 1 before you read section 2. The boundaries matter more than the bu
 
 ## 1. What we will not merge
 
-WidgetHub aggregates a person's calendar, location, finances, health, and message metadata in one place. That aggregation is the product's value and its principal hazard — a breach or a misuse here is not an email list, it is a dossier.
+DayFlow aggregates a person's calendar, location, finances, health, and message metadata in one place. That aggregation is the product's value and its principal hazard — a breach or a misuse here is not an email list, it is a dossier.
 
 The following are **non-mergeable**. A PR implementing one is closed, not revised. This is not a review preference; it is the project's boundary.
 
@@ -22,7 +22,7 @@ The following are **non-mergeable**. A PR implementing one is closed, not revise
 
 Two further rules follow from these:
 
-- **No new chart types.** WidgetHub ships nine fixed forms (`DESIGN.md`). A widget composes from them; it does not invent. Pie charts, donuts, and dual-axis charts are permanently out (ADR-0009).
+- **No new chart types.** DayFlow ships nine fixed forms (`DESIGN.md`). A widget composes from them; it does not invent. Pie charts, donuts, and dual-axis charts are permanently out (ADR-0009).
 - **No naked numbers.** Every quantitative widget declares a comparator. The SDK linter enforces it and review rejects omissions.
 
 If you believe a boundary is wrong, open a discussion — not a PR. Changing one requires an ADR.
@@ -34,7 +34,7 @@ If you believe a boundary is wrong, open a discussion — not a PR. Changing one
 **Prerequisites:** Node 24 LTS, pnpm 9+, Rust stable (desktop only), Xcode 16+ / Android Studio (mobile only), Docker (relay only).
 
 ```bash
-git clone https://github.com/acumenus/widgethub && cd widgethub
+git clone https://github.com/Udoshi-Deiter-Collective/DayFlow && cd dayflow
 pnpm install
 pnpm dev            # web client against keyless connectors — no credentials needed
 pnpm dev:desktop    # Tauri shell
@@ -108,7 +108,7 @@ Work through `docs/DATA_SOURCES.md` and the §15.4 certification checklist in th
 
 ## 6. Adding a widget
 
-Start from `npx create-widgethub-widget`. The manifest fields that are release gates, not metadata: `comparator`, `a11y.summaryTemplate`, `a11y.tableColumns`, `scopes` (least-privilege, plain language), `privacy`. A widget that cannot be summarized in one spoken sentence is doing too much.
+Start from `npx create-dayflow-widget`. The manifest fields that are release gates, not metadata: `comparator`, `a11y.summaryTemplate`, `a11y.tableColumns`, `scopes` (least-privilege, plain language), `privacy`. A widget that cannot be summarized in one spoken sentence is doing too much.
 
 ## 7. Conventions
 

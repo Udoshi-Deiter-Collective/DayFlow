@@ -5,7 +5,7 @@ from pathlib import Path
 import openpyxl
 
 root = Path(__file__).resolve().parents[1]
-book = openpyxl.load_workbook(root / 'WidgetHub-interest-areas-and-top-websites.xlsx', read_only=True)
+book = openpyxl.load_workbook(root / 'DayFlow-interest-areas-and-top-websites.xlsx', read_only=True)
 # Editorial placement by area ID and original site order.
 # F = source first, W = watch + pin, S = shortcut, P = private, H = hold.
 roles = """WFFFWFFFFF SWWFW WWFFFW FFFFFF SSSSS SSSSSS SSSSS SSSSSSSSW PPPPP WSWSSS

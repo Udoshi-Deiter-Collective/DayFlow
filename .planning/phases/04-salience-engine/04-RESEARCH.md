@@ -16,7 +16,7 @@
 - **D-04: Never skip damping on tick overrun.** If tick duration exceeds 16 ms budget, the scheduler increases the tick interval rather than bypassing hysteresis/dwell/move budgets.
 
 **User tuning & Loop 1 background adaptation (from `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md`):**
-- **D-05: Behavior & engine tuning only — zero antigravity visual leakage.** All visual chrome from `docs/antigravity/` (accent dots, OLED/slate surfaces, neon glows, blur overlays, looping motion, fake SNR, random ticker) is excluded. WidgetHub applies root `DESIGN.md` to all surfaces (ADR-0013).
+- **D-05: Behavior & engine tuning only — zero antigravity visual leakage.** All visual chrome from `docs/antigravity/` (accent dots, OLED/slate surfaces, neon glows, blur overlays, looping motion, fake SNR, random ticker) is excluded. DayFlow applies root `DESIGN.md` to all surfaces (ADR-0013).
 - **D-06: L1 plain-language sliders compile deterministically to bounded offsets.**
   - *Surprises ↔ Deadlines* (`s ∈ [-1, +1]`): `ΔwD = -0.06·s`, `ΔwH = +0.06·s` (clamped `±0.08`).
   - *Breaking ↔ Evergreen* (`halfLifeHours ∈ [24, 168]`, default `72`): sets Quietude denominator `Q = min(1, hoursSinceChange / halfLifeHours)` and nudges `ΔwN = clamp(+0.04·(72 - h)/48, -0.04, +0.04)`.
@@ -24,7 +24,7 @@
 - **D-07: User-locked knobs & immutable `TuningLedger`.** Any knob in `profile.lockedKnobs` is immune to Loop 1 deterministic calibration (and M3 Loop 2 AI proposals). Every tuning change writes an immutable `TuningLedgerEntry` with exact diffs and 1-click rollback.
 - **D-08: Loop 1 calibrator is replay-gated and offline.** Runs post-Day-14 (`≥ 10` hero verdicts) inside the worker on idle boundaries; proposes a bounded weight nudge (`≤ ±0.03` per step, cumulative `≤ ±0.08`) ONLY when local replay improves hero precision by `≥ +0.03` with zero T0/T1 anomaly recall regression. Also detects repeated manual preset switches (`≥ 4` times in 7 days at similar local hours) to suggest chronotype windows.
 - **D-09: Declarative cross-domain recipes (`packages/core/src/rules/`).** Solves PRD §2.1 F2 (no cross-domain synthesis) via pure rule evaluation. Priority boosts are bounded (`≤ 0.15`), named in the Why decomposition, and never mutate external systems without confirmation.
-- **D-10: Strict allowlist `WH-TUNE-v1` codec & store migration v3.** `encodeTuningCode`/`decodeTuningCode` serializes ONLY tuning preferences and clamped offsets — stripping source IDs, URLs, keys, and signals. Store migration v3 (`packages/store/src/schema/v3.ts`) adds `tuning_profile`, `tuning_ledger`, `tuning_proposal`, `muted_topic`, `action_recipe`, and `attention_session` with pre-migration backup + rollback (SIG-04).
+- **D-10: Strict allowlist `DF-TUNE-v1` codec & store migration v3.** `encodeTuningCode`/`decodeTuningCode` serializes ONLY tuning preferences and clamped offsets — stripping source IDs, URLs, keys, and signals. Store migration v3 (`packages/store/src/schema/v3.ts`) adds `tuning_profile`, `tuning_ledger`, `tuning_proposal`, `muted_topic`, `action_recipe`, and `attention_session` with pre-migration backup + rollback (SIG-04).
 
 ### Claude's Discretion
 - Exact greedy bin-packing heuristic details for C3 (no orphan rows) across 12/8/4/2/1 breakpoints while preserving C1/C2/C4/C5/C6.
@@ -44,24 +44,24 @@
 
 | ID | Description | Research Support |
 |----|-------------|------------------|
-| ENG-01 | Seven-component score; decomposition sums to the score | §7.2 formula + default weights are fully specified below (HIGH). Existing `robustZ`/`median`/`mad` in `baseline/mad.ts` compute Deviation. Decomposition must sum pre-clamp to within 1e-9 (WH-002 acceptance). |
+| ENG-01 | Seven-component score; decomposition sums to the score | §7.2 formula + default weights are fully specified below (HIGH). Existing `robustZ`/`median`/`mad` in `baseline/mad.ts` compute Deviation. Decomposition must sum pre-clamp to within 1e-9 (DF-002 acceptance). |
 | ENG-02 | Baselines = rolling median + MAD per cycle segment; `<7` in-segment → provisional | **Already shipped in Phase 2** — `packages/core/src/baseline/compute.ts` (`provisional = n < 7`) and `time/cycle-segments.ts`. Phase 4 consumes it; "rolling" window selection (recency cap) is the only new work. |
 | ENG-03 | Damping: hysteresis δ=0.06, 2-tick dwell, ≤3 moves/hr, ≤1 hero/15min, T0 exempt | Five mechanisms fully specified (ENGINE.md §Stage 4, PRD §7.4). Requires a stateful tick-reducer threaded through pure state (prev tier, dwell counters, move-budget window, injected clock). |
 | ENG-04 | No reflow while attention on board (pointer/focus/scroll<400ms/foreground<1.5s) | Focus-lock is an input flag on the `tick` message (PRD App. C.2 `focusLocked: boolean`). Engine gates commits; UI computes the boolean in Phase 5. Pending reflows queue. |
 | ENG-05 | Exactly one hero, always (C1) | Solver constraint C1: top-ranked widget promoted to hero even at max S=0.4. Greedy bin-packer across 5 tiers / 5 breakpoints, constraints C1–C6. |
 | ENG-06 | Byte-identical layout on replay; no ambient Date.now/Math.random | Enforced by existing `no-ambient-clock.grit` (Biome plugin, scoped to `packages/core/**`) + injected `Clock`/`Rng` ports (`time/clock.ts`). Golden-layout test asserts byte-identity. |
-| ENG-07 | Pins/mutes/snoozes override unconditionally | Score overrides: `pinned→max(S, PIN_FLOOR)`, `muted→min(S, SHELF_CEILING)`, `snoozed→0 until snoozeUntil`. Property-tested over random score sequences (WH-015). |
-| ENG-08 | Affinity cannot suppress >2.5σ anomaly or T1+ alert | D-03 anti-filter-bubble floor. Required `fast-check` property test (WH-012). |
+| ENG-07 | Pins/mutes/snoozes override unconditionally | Score overrides: `pinned→max(S, PIN_FLOOR)`, `muted→min(S, SHELF_CEILING)`, `snoozed→0 until snoozeUntil`. Property-tested over random score sequences (DF-015). |
+| ENG-08 | Affinity cannot suppress >2.5σ anomaly or T1+ alert | D-03 anti-filter-bubble floor. Required `fast-check` property test (DF-012). |
 | ENG-09 | Worker tick <16ms p95 for 60 widgets | Pure engine runs in a dedicated worker; `engine-tick-60-widgets-r1` budget already declared in `perf-budgets.json` (deferred, activates Phase 4, 6ms ceiling on R1). Measurement strategy below. |
 | ENG-10 | Day-0 cold start renders populated template board from keyless data | Cold-start table (ENGINE.md §Cold start / PRD §7.6): Day 0 = Horizon+Actionability only, template layout. Keyless data already lands via Phase 2 connectors (weather/solar/lunar/holiday). |
 | QUAL-03 | ≥95% branch coverage on salience/layout/baseline/rules/tuning; golden-layout green | Coverage gate NOT yet configured (verified — no thresholds in any vitest config). Phase 4 must add per-directory branch thresholds. `fast-check@4.3.0` + `@vitest/coverage-v8@5.1.2` already pinned. |
-| TUNE-01 | `tuning/` types, bounded offsets, L1 sliders, lockedKnobs, TuningLedger, WH-TUNE-v1 codec, migration v3 | Full normative contract in `USER-TUNING-AND-AI-ADAPTATION-PLAN.md` §4–5 (type definitions quotable verbatim). Migration v3 extends the shipped v1/v2 pattern. |
+| TUNE-01 | `tuning/` types, bounded offsets, L1 sliders, lockedKnobs, TuningLedger, DF-TUNE-v1 codec, migration v3 | Full normative contract in `USER-TUNING-AND-AI-ADAPTATION-PLAN.md` §4–5 (type definitions quotable verbatim). Migration v3 extends the shipped v1/v2 pattern. |
 | TUNE-02 | Loop 1 calibrator: 21d Affinity EWMA, replay-gated weight calibration, chronotype detector, cross-domain recipes, lockedKnobs + >2.5σ/T1+ immunity | Loop 1 math fully specified (plan §6.1). Deterministic coordinate search over local replay; all state injected. Cross-domain recipe evaluator is a pure `CrossDomainRecipe[]` reducer. |
 </phase_requirements>
 
 ## Summary
 
-Phase 4 is almost entirely **net-new pure-TS code inside an existing, well-gated monorepo** — not an integration problem. Phases 1 and 2 already shipped the exact substrate this phase extends: the zero-dep `@widgethub/core` package with injected `Clock`/`Rng` ports (`time/clock.ts`), the robust-statistics baseline (`baseline/compute.ts` already emits `provisional = n < 7` per cycle segment — ENG-02 is 80% done), the forward-only SQLite migration runner with pre-migration backup + rollback (`store/migrations/run.ts`, currently at `user_version` 2), and the enforcement gates that make determinism non-optional (GritQL `no-ambient-clock` Biome plugin scoped to `packages/core/**`, dependency-cruiser `core-no-runtime-deps`). The dev toolchain needed for QUAL-03 is already present and pinned: `fast-check@4.3.0` for property tests and `@vitest/coverage-v8@5.1.2` for branch coverage. **No new runtime dependency is required or permitted** (ADR-0001 forbids it; a runtime dep in `core` fails CI).
+Phase 4 is almost entirely **net-new pure-TS code inside an existing, well-gated monorepo** — not an integration problem. Phases 1 and 2 already shipped the exact substrate this phase extends: the zero-dep `@dayflow/core` package with injected `Clock`/`Rng` ports (`time/clock.ts`), the robust-statistics baseline (`baseline/compute.ts` already emits `provisional = n < 7` per cycle segment — ENG-02 is 80% done), the forward-only SQLite migration runner with pre-migration backup + rollback (`store/migrations/run.ts`, currently at `user_version` 2), and the enforcement gates that make determinism non-optional (GritQL `no-ambient-clock` Biome plugin scoped to `packages/core/**`, dependency-cruiser `core-no-runtime-deps`). The dev toolchain needed for QUAL-03 is already present and pinned: `fast-check@4.3.0` for property tests and `@vitest/coverage-v8@5.1.2` for branch coverage. **No new runtime dependency is required or permitted** (ADR-0001 forbids it; a runtime dep in `core` fails CI).
 
 The two hard engineering problems are (1) **determinism across the float boundary** — the score decomposition must sum to the score within 1e-9 and the layout must be byte-identical on replay and across platforms (Node CI vs. browser worker), which forbids `Math.random` tie-breaks, requires a fixed float-summation order, and requires total-order sorts with an explicit deterministic tiebreak (the codebase already uses `localeCompare` composite keys for exactly this); and (2) **stateful damping modeled as a pure reducer** — hysteresis/dwell/move-budget/focus-lock are inherently stateful, so Phase 4 must thread an explicit immutable `EngineState` through `tick(state, inputs, clock) → {state', layout}` rather than reaching for module-level mutable state, so that replaying the same input sequence reproduces the same output byte-for-byte.
 
@@ -89,10 +89,10 @@ The "stack" here is the existing repo. No external library is added. Everything 
 ### Core (already present, reuse directly)
 | Module / Tool | Version | Purpose | Why standard |
 |---------------|---------|---------|--------------|
-| `@widgethub/core` (internal) | workspace | Host all new engine modules | ADR-0001 zero-dep pure TS; already contains `baseline/`, `time/`, `metrics/`, `signals/` [VERIFIED: packages/core/src/index.ts] |
+| `@dayflow/core` (internal) | workspace | Host all new engine modules | ADR-0001 zero-dep pure TS; already contains `baseline/`, `time/`, `metrics/`, `signals/` [VERIFIED: packages/core/src/index.ts] |
 | `time/clock.ts` `Clock`/`Rng` (internal) | workspace | Inject time + entropy (mulberry32 `seededRng`, `fixedClock`, `createUlidFactory`) | ENG-06 determinism; already lint-enforced [VERIFIED: packages/core/src/time/clock.ts] |
 | `baseline/` (internal) | workspace | `computeBaselines`, `median`, `mad`, `robustZ`, `quantile` — Deviation term + provisional flag | ENG-02 ships here already [VERIFIED: packages/core/src/baseline/compute.ts, mad.ts] |
-| `@widgethub/store` (internal) | workspace | Migration v3 target; `migrate()` runner with backup/rollback | SIG-04 pattern proven on v1/v2 [VERIFIED: packages/store/src/migrations/run.ts] |
+| `@dayflow/store` (internal) | workspace | Migration v3 target; `migrate()` runner with backup/rollback | SIG-04 pattern proven on v1/v2 [VERIFIED: packages/store/src/migrations/run.ts] |
 | `fast-check` | 4.3.0 | Property-based tests for the five hard invariants (QUAL-03) | Already a devDependency; used in `packages/forms` ladder test [VERIFIED: package.json, packages/forms/src/degrade/ladder.test.ts] |
 | `@vitest/coverage-v8` | 5.1.2 | Branch-coverage measurement for the ≥95% gate | Already pinned; `provider: 'v8'` already in `vitest.config.ts` [VERIFIED: package.json, vitest.config.ts] |
 | `vitest` | 5.1.2 | Unit/property test runner (`pnpm test:core --project core`) | Already the runner [VERIFIED: packages/core/vitest.config.ts] |
@@ -108,7 +108,7 @@ The "stack" here is the existing repo. No external library is added. Everything 
 ### Alternatives Considered
 | Instead of | Could Use | Tradeoff |
 |------------|-----------|----------|
-| Hand-rolled float-stable score sum | `big.js` / decimal lib | VIOLATES ADR-0001 (runtime dep in core). The 1e-9 tolerance (WH-002) is met with ordered f64 addition in a fixed term order; a decimal lib is unnecessary and forbidden. [CITED: ADR-0001] |
+| Hand-rolled float-stable score sum | `big.js` / decimal lib | VIOLATES ADR-0001 (runtime dep in core). The 1e-9 tolerance (DF-002) is met with ordered f64 addition in a fixed term order; a decimal lib is unnecessary and forbidden. [CITED: ADR-0001] |
 | mulberry32 `seededRng` (existing) | `crypto.getRandomValues` | `crypto` is a Node/DOM builtin — banned in core. mulberry32 is deterministic and already the chosen entropy port (comment: "adequate for jitter and tie-breaks"). [VERIFIED: time/clock.ts:24] |
 | Reducer-threaded `EngineState` | Class with private mutable fields | Mutable instance state defeats replay determinism and the immutability rule (CLAUDE.md coding-style). A pure `tick(state, inputs) → {state', out}` is replay-safe and the codebase idiom. [ASSUMED] |
 | `fast-check@4.3.0` (pinned) | bump to `4.11.0` (latest) | Optional. 4.3.0 is already present and sufficient for the invariant properties. A bump touches `pnpm-lock.yaml` (single-writer rule) with no required feature gain. [VERIFIED: npm view fast-check version → 4.11.0] |
@@ -149,7 +149,7 @@ packages/core/src/
 │   ├── sliders.ts       #   L1 plain-language slider compilation (D-06)
 │   ├── calibrator.ts    #   Loop 1: Affinity EWMA (21d), replay-gated coordinate search, chronotype detector, lockedKnob + >2.5σ/T1+ immunity
 │   ├── ledger.ts        #   immutable diff generator + rollback reducer
-│   ├── codec.ts         #   WH-TUNE-v1 encode/decode, strict allowlist, PII strip, clamp-on-decode
+│   ├── codec.ts         #   DF-TUNE-v1 encode/decode, strict allowlist, PII strip, clamp-on-decode
 │   └── index.ts
 └── engine/              # The pure tick orchestrator (ENG-09 worker contract)
     ├── tick.ts          #   tick(state, { signals, profile, tuning, focusLocked, now }) → { state', layout, decompositions }
@@ -161,7 +161,7 @@ packages/store/src/
 └── repo/tuning.ts        # typed read/write for the v3 tables
 
 apps/web/src/engine-host/ # Phase 4 may stub; Phase 5 wires to board. Mirror store-host/ structure.
-├── engine-worker.ts     # dedicated worker; imports pure tick from @widgethub/core
+├── engine-worker.ts     # dedicated worker; imports pure tick from @dayflow/core
 └── engine-client.ts     # main-thread request/response bridge (copy db-client.ts idiom)
 ```
 
@@ -191,10 +191,10 @@ export const tick = (
 **Determinism rules baked in:** every number comes from `inputs` or `state`; the only entropy is `inputs.rng` (mulberry32); `now` is passed, never read.
 
 ### Pattern 2: Float-stable, totally-ordered output (byte-identical layout)
-**What:** ENG-06/WH-014 require byte-identical output for identical input, in Node CI and the browser worker. Two hazards: non-associative f64 addition and unstable sort tiebreaks.
+**What:** ENG-06/DF-014 require byte-identical output for identical input, in Node CI and the browser worker. Two hazards: non-associative f64 addition and unstable sort tiebreaks.
 **When to use:** The score sum and every sort that feeds the layout.
 **How:**
-- Sum the seven terms in a **fixed documented order** (D, H, A, V, F, N, −Q) so the f64 rounding is identical everywhere. The 1e-9 decomposition-sum tolerance (WH-002) is comfortably met by ordered addition.
+- Sum the seven terms in a **fixed documented order** (D, H, A, V, F, N, −Q) so the f64 rounding is identical everywhere. The 1e-9 decomposition-sum tolerance (DF-002) is comfortably met by ordered addition.
 - Every sort has a **total-order comparator with an explicit tiebreak**, never a float-only compare that leaves ties to engine order. The codebase already does this: `a.metric.localeCompare(b.metric) || a.observedAt - b.observedAt || a.signalId.localeCompare(b.signalId)` [VERIFIED: metrics/derive.ts:105]. Salience sort tiebreak on a stable id (`widgetId.localeCompare`), never on `rng`.
 - `robustZ` already guards divide-by-zero (`madv === 0 → 0`) to avoid NaN/Infinity poisoning the sum [VERIFIED: baseline/mad.ts:31].
 
@@ -230,14 +230,14 @@ The runner (`migrate()`) already takes a pre-migration `exportFile()` backup and
 
 | Problem | Don't Build | Use Instead | Why |
 |---------|-------------|-------------|-----|
-| Robust median + MAD + robust-z + quantile | A new stats module | `@widgethub/core` `baseline/mad.ts` | Already shipped, tested, immutable (copies before sort), divide-by-zero guarded [VERIFIED] |
+| Robust median + MAD + robust-z + quantile | A new stats module | `@dayflow/core` `baseline/mad.ts` | Already shipped, tested, immutable (copies before sort), divide-by-zero guarded [VERIFIED] |
 | Per-(metric, segment) baselines + provisional flag | New baseline logic | `computeBaselines` in `baseline/compute.ts` | ENG-02 already done here; `provisional = n < 7` is the normative rule |
 | Deterministic PRNG for tiebreaks/jitter | A custom RNG | `seededRng` (mulberry32) in `time/clock.ts` | Already the chosen `Rng` port; lint-blessed |
 | Sortable unique ids for ledger/proposals | `crypto.randomUUID` (banned) or ad-hoc | `createUlidFactory(clock, rng)` | Monotonic, sortable, pure, from injected ports [VERIFIED: index.ts:44] |
 | SQLite migration backup/rollback | New rollback code | `migrate()` runner | Takes a real bytes backup, reloads on throw, proven on v1/v2 [VERIFIED] |
 | Worker request/response correlation | New messaging layer | Copy `db-client.ts`/`db-worker.ts` | Proven `{id,type,payload}`↔`{id,result|error}` bridge |
 | Cycle-segment key derivation | New hour/dow logic | `segmentKey` in `time/cycle-segments.ts` | UTC, pure, exhaustiveness-guarded |
-| Canonical JSON for codec/hashing | `JSON.stringify` with key-order hope | `canonicalJson` in `signals/hash.ts` | Deterministic key ordering (used for content hash); reuse for WH-TUNE-v1 stability if a stable string is needed |
+| Canonical JSON for codec/hashing | `JSON.stringify` with key-order hope | `canonicalJson` in `signals/hash.ts` | Deterministic key ordering (used for content hash); reuse for DF-TUNE-v1 stability if a stable string is needed |
 
 **Key insight:** Phase 2 deliberately over-built `core` so Phase 4 inherits realistic variety and tested primitives (see `DEFAULT_METRIC_DEFS` comment: "so Phase 3 forms and Phase 4 scoring inherit realistic variety from day one"). The correct Phase-4 instinct is *compose existing primitives*, not reimplement. The only genuinely new math is the six salience components beyond Deviation, the damping reducer, the greedy solver, and the calibrator's coordinate search.
 
@@ -437,7 +437,7 @@ Phase 4 is code/config only (pure TS + an additive SQLite migration). No new ext
 | ENG-09 | 60-widget tick p95 reproducible benchmark | benchmark (artifact) | `node` micro-bench harness (seeded) | ❌ Wave 0 |
 | ENG-10 | Day-0 cold start renders a populated template board | unit | `pnpm test:core` → `engine/cold-start.test.ts` | ❌ Wave 0 |
 | QUAL-03 | ≥95% branch on salience/layout/baseline/rules/tuning; golden green | coverage gate | `pnpm test:core` with `coverage.thresholds` | ❌ Wave 0 (thresholds unset) |
-| TUNE-01 | offsets ≤±0.08; L1 slider compile; ledger diff/rollback; WH-TUNE-v1 PII-strip round-trip; migration v3 | unit + property | `pnpm test:core` → `tuning/*.test.ts`; `pnpm test:store` → `__tests__/migration.test.ts` | ❌ Wave 0 (store migration test exists, extend) |
+| TUNE-01 | offsets ≤±0.08; L1 slider compile; ledger diff/rollback; DF-TUNE-v1 PII-strip round-trip; migration v3 | unit + property | `pnpm test:core` → `tuning/*.test.ts`; `pnpm test:store` → `__tests__/migration.test.ts` | ❌ Wave 0 (store migration test exists, extend) |
 | TUNE-02 | lockedKnob immunity; >2.5σ/T1+ floor; 21d EWMA; replay-gated nudge; chronotype detect | property + unit | `pnpm test:core` → `tuning/calibrator.test.ts` | ❌ Wave 0 |
 
 ### Sampling Rate
@@ -460,7 +460,7 @@ Phase 4 is code/config only (pure TS + an additive SQLite migration). No new ext
 
 ## Security Domain
 
-`security_enforcement` not explicitly `false` in config → **enabled**. This phase is a pure engine with no network, no DOM, no auth, so most ASVS categories do not apply; the real surfaces are untrusted-input parsing (the WH-TUNE-v1 codec) and privacy (no PII leaves the device / into a shareable code).
+`security_enforcement` not explicitly `false` in config → **enabled**. This phase is a pure engine with no network, no DOM, no auth, so most ASVS categories do not apply; the real surfaces are untrusted-input parsing (the DF-TUNE-v1 codec) and privacy (no PII leaves the device / into a shareable code).
 
 ### Applicable ASVS Categories
 | ASVS Category | Applies | Standard Control |
@@ -468,14 +468,14 @@ Phase 4 is code/config only (pure TS + an additive SQLite migration). No new ext
 | V2 Authentication | no | No auth surface in the engine |
 | V3 Session Management | no | No sessions |
 | V4 Access Control | no | Local-first single-user; no server |
-| V5 Input Validation | **yes** | Hand-rolled allowlist validator in `tuning/codec.ts` for WH-TUNE-v1: reject unknown fields, reject oversized strings, clamp every numeric on decode, parse defensively (no `JSON.parse` straight into state). Follows the repo's hand-rolled-guard style (`signals/guards.ts`) — no Zod in `core` (runtime dep ban). |
+| V5 Input Validation | **yes** | Hand-rolled allowlist validator in `tuning/codec.ts` for DF-TUNE-v1: reject unknown fields, reject oversized strings, clamp every numeric on decode, parse defensively (no `JSON.parse` straight into state). Follows the repo's hand-rolled-guard style (`signals/guards.ts`) — no Zod in `core` (runtime dep ban). |
 | V6 Cryptography | no | Codec is not encryption; it is a PII-stripped preference string. Never hand-roll crypto — and none is needed here. |
-| V8 Data Protection / Privacy | **yes** | WH-TUNE-v1 MUST strip source IDs, URLs, keys, signals, `gatedSourceIds`, `privacyCurtainActive` (D-10, plan §4.3). Property-test the round-trip proves zero PII escapes. |
+| V8 Data Protection / Privacy | **yes** | DF-TUNE-v1 MUST strip source IDs, URLs, keys, signals, `gatedSourceIds`, `privacyCurtainActive` (D-10, plan §4.3). Property-test the round-trip proves zero PII escapes. |
 
 ### Known Threat Patterns for this stack
 | Pattern | STRIDE | Standard Mitigation |
 |---------|--------|---------------------|
-| Malformed/oversized WH-TUNE-v1 string crashes or hijacks parser | Tampering / DoS | Strict allowlist decoder, length caps, clamp-on-decode, reject unknown fields; fuzz with `fast-check` [CITED: plan §9 verification matrix] |
+| Malformed/oversized DF-TUNE-v1 string crashes or hijacks parser | Tampering / DoS | Strict allowlist decoder, length caps, clamp-on-decode, reject unknown fields; fuzz with `fast-check` [CITED: plan §9 verification matrix] |
 | Shareable code leaks personal data (URLs, balances, source IDs) | Information Disclosure | Allowlist *encoder* (only tuning prefs + clamped offsets); round-trip property test asserts excluded fields never appear [CITED: plan §4.3] |
 | Background calibrator drifts the engine into a degenerate/filter-bubble state | Tampering | Hard `±0.08` cumulative clamp, `±0.03`/step, `>2.5σ`/T1+ anti-filter-bubble floor, `lockedKnobs` immunity, immutable `TuningLedger` with rollback — all property-tested [CITED: plan §9] |
 | Numeral hallucination (M3 Loop 2) | — | OUT OF SCOPE (M3); the 6-rule post-validator is not Phase 4 work |
@@ -488,7 +488,7 @@ Phase 4 is code/config only (pure TS + an additive SQLite migration). No new ext
 - `apps/web/src/store-host/db-worker.ts`, `db-client.ts` — the worker request/response bridge to copy
 - `tools/grit/no-ambient-clock.grit`, `tools/boundary-rules.cjs`, `biome.json`, `tsconfig.base.json`, `packages/core/tsconfig.json` — enforcement gates and strictness
 - `perf-budgets.json` — the deferred engine-tick budgets activating in Phase 4
-- `docs/ENGINE.md`, `docs/WidgetHub-PRD.md` §7.1–7.8 + Appendix A.1 + Appendix C.2, `docs/TESTING.md`, `docs/adr/README.md` (ADR-0001/0012) — normative engine spec, worker protocol, required test cases
+- `docs/ENGINE.md`, `docs/DayFlow-PRD.md` §7.1–7.8 + Appendix A.1 + Appendix C.2, `docs/TESTING.md`, `docs/adr/README.md` (ADR-0001/0012) — normative engine spec, worker protocol, required test cases
 - `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` §4–6, §9 — normative tuning types, slider math, Loop 1 calibrator, codec, migration-v3 table list
 
 ### Secondary (MEDIUM confidence)

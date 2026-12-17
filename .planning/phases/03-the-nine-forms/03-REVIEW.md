@@ -97,9 +97,9 @@ The core constraints hold cleanly across all 61 files:
   `as any` in the package is a staged string literal inside the gate's own meta-test.
 - **Closed form union (ADR-0009):** `FORM_IDS` contains exactly the nine forms + hero; no
   pie/donut/dual-axis is reachable.
-- **Token-colored SVG:** every fill/stroke in every builder is a `--wh-*` token name; the renderer
+- **Token-colored SVG:** every fill/stroke in every builder is a `--df-*` token name; the renderer
   resolves via `var()`; all token families the builders use exist in every theme block of
-  `packages/tokens/generated/themes.css` (including the new `--wh-space-container-max`).
+  `packages/tokens/generated/themes.css` (including the new `--df-space-container-max`).
 - **Strictness/exports:** `tsconfig.base.json` has `strict` + `noUncheckedIndexedAccess` +
   `exactOptionalPropertyTypes`; no default exports outside the biome-exempted config files; no
   debug artifacts, no hardcoded secrets, no injection surfaces (the persisted theme is validated
@@ -141,17 +141,17 @@ Add a regression case to `forms.test.ts` with 3+ events clustered inside one hou
 ### WR-02: FormCard state badges reference CSS classes that do not exist at HEAD (defined only in uncommitted Phase-5 `ui/shell.css`)
 
 **File:** `apps/web/src/gallery/FormCard.tsx:23-29, 112`
-**Issue:** `STATE_BADGE_TONE` maps every data state to `wh-badge--neutral|info|warning|error|brand`
-and the card renders `` <span className={`wh-badge ${...}`}> ``. At HEAD,
-`git grep "wh-badge" HEAD -- '**/*.css'` finds **no definitions** — the only definitions live in
+**Issue:** `STATE_BADGE_TONE` maps every data state to `df-badge--neutral|info|warning|error|brand`
+and the card renders `` <span className={`df-badge ${...}`}> ``. At HEAD,
+`git grep "df-badge" HEAD -- '**/*.css'` finds **no definitions** — the only definitions live in
 the untracked Phase-5 file `apps/web/src/ui/shell.css`, which is not imported by any committed
 module either. Every gallery specimen's state badge therefore renders as a completely unstyled
 inline span, contradicting the component's own doc-comment ("clean Emberline metadata badges").
 Consequence: the 343 freshly re-blessed visual baselines (`bd5b861`) encode the *unstyled* badge
 rendering, which guarantees another full-matrix re-bless the moment Phase 5 lands and styles these
 classes — exactly the baseline churn the matrix policy exists to control.
-**Fix:** Either (a) add the `.wh-badge` / `.wh-badge--*` rules to `gallery.css` now (phase-3 owns
-its own chrome; the needed `--wh-ui-*-container` token pairs already exist), or (b) drop the badge
+**Fix:** Either (a) add the `.df-badge` / `.df-badge--*` rules to `gallery.css` now (phase-3 owns
+its own chrome; the needed `--df-ui-*-container` token pairs already exist), or (b) drop the badge
 classes from `FormCard.tsx` until Phase 5 ships its shell CSS — but do not leave committed markup
 pointing at CSS that exists only in an uncommitted worktree.
 

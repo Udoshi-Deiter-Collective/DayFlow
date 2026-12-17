@@ -10,7 +10,7 @@
  * from a reference `now` against each sample's `observedAt`, a 48h-late signal lands inside the window
  * on the segment of when the fact was true — it is NOT treated as a brand-new anomaly at ingest time.
  *
- * Determinism (WH-014 / ENG-06): a pure function of `(samples, now, defs)`; `now` is injected (the
+ * Determinism (DF-014 / ENG-06): a pure function of `(samples, now, defs)`; `now` is injected (the
  * engine passes `TickInputs.now`), never read from an ambient clock. No mutation — a fresh filtered
  * array is returned.
  */

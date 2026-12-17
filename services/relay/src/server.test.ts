@@ -15,7 +15,7 @@ describe('Slice 1 Fastify server routes and security headers', () => {
     expect(okRes.statusCode).toBe(200);
     expect(okRes.json()).toMatchObject({
       status: 'ok',
-      service: 'widgethub-relay',
+      service: 'dayflow-relay',
       postgres: 'ok',
       redis: 'ok',
     });
@@ -36,7 +36,7 @@ describe('Slice 1 Fastify server routes and security headers', () => {
     await degradedApp.close();
   });
 
-  it('serves unauthenticated WH-142 plain-language privacy manifest with strict security headers', async () => {
+  it('serves unauthenticated DF-142 plain-language privacy manifest with strict security headers', async () => {
     const config = loadConfig(makeValidTestEnv());
     const app = await buildServer({
       config,

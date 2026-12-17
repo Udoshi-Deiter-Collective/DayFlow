@@ -13,7 +13,7 @@ const parser = new XMLParser({
 
 async function readFeed(url: string) {
   const response = await fetch(url, {
-    headers: { 'User-Agent': 'WidgetHub demo feed reader/1.0' },
+    headers: { 'User-Agent': 'DayFlow demo feed reader/1.0' },
     signal: AbortSignal.timeout(6500),
   });
   if (!response.ok) throw new Error(`Feed returned ${response.status}`);
@@ -197,7 +197,7 @@ function publisherMiddleware(): Connect.NextHandleFunction {
 
 export function alphaNews(): Plugin {
   return {
-    name: 'widgethub-alpha-news',
+    name: 'dayflow-alpha-news',
     configureServer(server) {
       server.middlewares.use(publisherMiddleware());
     },

@@ -8,11 +8,11 @@ tags: [typescript, form-builders, svg-primitives, form-tree, display-state, tabl
 requires:
   - phase: 03-the-nine-forms
     plan: 01
-    provides: "FormNode/FormTree schema, closed FormId union, ComparatorSpec + per-form *Input types, SizeTier, DisplayState, ladder, compact, formatAge, --wh-* token manifest"
+    provides: "FormNode/FormTree schema, closed FormId union, ComparatorSpec + per-form *Input types, SizeTier, DisplayState, ladder, compact, formatAge, --df-* token manifest"
   - phase: 02-signals-store
-    provides: "@widgethub/core SignalValue/Unit types; apps inspector format.ts (formatValue/formatConfidence source to port)"
+    provides: "@dayflow/core SignalValue/Unit types; apps inspector format.ts (formatValue/formatConfidence source to port)"
   - phase: 01-foundation
-    provides: "@widgethub/tokens ThemeId; palette validator build gate; biome strict config"
+    provides: "@dayflow/tokens ThemeId; palette validator build gate; biome strict config"
 provides:
   - "Ten pure form builders (input, tier, theme, display) => FormTree — the nine Lumen forms + the hero figure (FORM-01)"
   - "applyDisplayState — the single UNIFORM FORM-05 treatment (stale 60% + age chip; forecast/provisional/error labels)"
@@ -24,11 +24,11 @@ affects: [03-03-gallery-renderer, 05-salience-placement, 08-widget-sdk-manifest]
 
 # Tech tracking
 tech-stack:
-  added: []  # zero runtime deps added; builds only on @widgethub/core + @widgethub/tokens (type-only) + @widgethub/forms Plan-01 contracts
+  added: []  # zero runtime deps added; builds only on @dayflow/core + @dayflow/tokens (type-only) + @dayflow/forms Plan-01 contracts
   patterns:
     - "Pure builder signature (input, tier, theme, display) => FormTree shared across all ten renderables (FormBuilder<Input>)"
     - "Uniform display-state treatment factored into applyDisplayState(root, display, layout) — stale/forecast/error/provisional applied once, never per-form"
-    - "Token-name-only colors (bare --wh-* strings, never var() wrapped) so neither the raw-color scan nor the token-reference scan fires"
+    - "Token-name-only colors (bare --df-* strings, never var() wrapped) so neither the raw-color scan nor the token-reference scan fires"
     - "Stable entity→slot categorical assignment: flow reads class.slot (identity), never a positional index — removing a series cannot repaint survivors"
     - "Arc unfilled track = a LIGHTER step of the SAME sequential ramp via seqTrackFor (never a gray/chrome/ink token) — the product's named invariant"
     - "Twin is pure serializable data (no view-framework/DOM); formatValue is the losslessness backbone across all nine SignalValue kinds"
@@ -71,7 +71,7 @@ key-decisions:
 patterns-established:
   - "Mark-spec geometry pinned in MARK/HERO_SCALE/STAT_TILE_BOX constants (builder.ts) so the pixel rules live in one place"
   - "Separation = a 2px surface-colored gap/ring (RectNode width shrink / an under-disc CircleNode), NEVER a stroke around a mark"
-  - "Comment hygiene for the palette gate: no literal var(--wh-...) and no <angle-bracket> placeholders in builder/twin source (both trip substring scans)"
+  - "Comment hygiene for the palette gate: no literal var(--df-...) and no <angle-bracket> placeholders in builder/twin source (both trip substring scans)"
 
 requirements-completed: [FORM-01, FORM-05, FORM-06]
 
@@ -93,8 +93,8 @@ completed: 2026-12-16
 
 ## Accomplishments
 
-- **FORM-01 — ten builders per mark spec.** stat-tile (2×1 terminal), hero (≥48 px figure, comparator mandatory), bullet (bar ≤24 px + target tick + bands), sparkline/sparkband (2 px line + surface-ring end marker + 10% IQR wash), arc-meter (180–270° arc), baseline-band (line vs shaded envelope — the product signature), horizon-strip (now-marker + proportional event blocks), flow (stacked allocation, 7 + Other), heat-grid (day×hour, one sequential hue), status-list (≤5 rows, dot+icon+label). Every color is a bare `--wh-*` token name; every tree is pure data that JSON round-trips.
-- **The arc-meter named invariant.** The unfilled track is a LIGHTER step of the SAME sequential blue ramp (`seqTrackFor`), proven by a named test to be a `--wh-seq-blue-N00` token and explicitly NOT any gray/chrome/ink/muted token, and strictly lighter than the fill.
+- **FORM-01 — ten builders per mark spec.** stat-tile (2×1 terminal), hero (≥48 px figure, comparator mandatory), bullet (bar ≤24 px + target tick + bands), sparkline/sparkband (2 px line + surface-ring end marker + 10% IQR wash), arc-meter (180–270° arc), baseline-band (line vs shaded envelope — the product signature), horizon-strip (now-marker + proportional event blocks), flow (stacked allocation, 7 + Other), heat-grid (day×hour, one sequential hue), status-list (≤5 rows, dot+icon+label). Every color is a bare `--df-*` token name; every tree is pure data that JSON round-trips.
+- **The arc-meter named invariant.** The unfilled track is a LIGHTER step of the SAME sequential blue ramp (`seqTrackFor`), proven by a named test to be a `--df-seq-blue-N00` token and explicitly NOT any gray/chrome/ink/muted token, and strictly lighter than the fill.
 - **FORM-05 — uniform display state.** `applyDisplayState` wraps every form root: stale → 60% opacity + an "as of …" age chip; forecast → a dashed/textured data mark + a "forecast" label; error → dimmed + "last updated …" chip with the last-known value kept; provisional → dotted envelope + "provisional" label. A stale fixture that rendered without the chip/dimming fails a test (the highest-severity defect class).
 - **Forecast is visually distinct from a measurement** — a named test asserts a forecast dashes the data line AND adds a "forecast" label, while a measurement does neither.
 - **Categorical stability** — flow assigns color from the entity's own `slot`; a named test removes a middle series and proves the survivors keep their exact token.
@@ -103,7 +103,7 @@ completed: 2026-12-16
 
 ## Exported Surface (Plan 03 renders against this — no exploration needed)
 
-From `@widgethub/forms` (`packages/forms/src/index.ts`):
+From `@dayflow/forms` (`packages/forms/src/index.ts`):
 
 ```typescript
 // The shared builder signature + mark-spec geometry
@@ -151,7 +151,7 @@ export const walk, nodesOfKind, allText, textBlob, rootOpacity, allColorTokens;
 
 ### applyDisplayState contract (the uniform FORM-05 treatment)
 
-Returns a `GroupNode` wrapping the form root. Appends chip/label text nodes in a bottom-left stack at `layout.chipX` / `layout.chipBaseY` (stepping up by `chipStep`, default 12). When `isDimmed` (stale OR error) the wrapping group carries `opacity: 0.6`. Chips are `variant:'chip'` text with `--wh-ink-muted` fill. Order: stale-age chip → error "last updated" chip → "forecast" → "provisional". The builder is responsible for the data-mark treatment (dashing the line for forecast, dotting the envelope for provisional); the helper owns the dimming + the words.
+Returns a `GroupNode` wrapping the form root. Appends chip/label text nodes in a bottom-left stack at `layout.chipX` / `layout.chipBaseY` (stepping up by `chipStep`, default 12). When `isDimmed` (stale OR error) the wrapping group carries `opacity: 0.6`. Chips are `variant:'chip'` text with `--df-ink-muted` fill. Order: stale-age chip → error "last updated" chip → "forecast" → "provisional". The builder is responsible for the data-mark treatment (dashing the line for forecast, dotting the envelope for provisional); the helper owns the dimming + the words.
 
 ### Quantitative vs event-based forms (comparator-bearing)
 
@@ -181,7 +181,7 @@ Returns a `GroupNode` wrapping the form root. Appends chip/label text nodes in a
 
 ### Comment-hygiene adjustments (palette/AC gate, not functional)
 
-The token-reference scan flags the literal `var(--wh-*)` substring and the acceptance greps are substring-based, so three doc comments were reworded (not code changes): removed a literal `var(--wh-*)` from `tokens.ts` (tripped the palette gate — the exact Wave-1 pitfall), reworded `Date.now`/`Math.random`/`apps/web`/`React`/`<angle-bracket>` mentions in `builder.ts`/`value.ts`/`table-twin.ts` so the determinism, no-apps-import, and twin-pure-data acceptance greps read clean. No behavior changed.
+The token-reference scan flags the literal `var(--df-*)` substring and the acceptance greps are substring-based, so three doc comments were reworded (not code changes): removed a literal `var(--df-*)` from `tokens.ts` (tripped the palette gate — the exact Wave-1 pitfall), reworded `Date.now`/`Math.random`/`apps/web`/`React`/`<angle-bracket>` mentions in `builder.ts`/`value.ts`/`table-twin.ts` so the determinism, no-apps-import, and twin-pure-data acceptance greps read clean. No behavior changed.
 
 Minor biome formatter/import-order auto-fixes were applied inline per task (`biome check --write`) and are not tracked as functional deviations.
 

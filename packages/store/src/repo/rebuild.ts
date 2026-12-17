@@ -20,7 +20,7 @@ import {
   deriveMetricSamples,
   type MetricDef,
   type MetricSample,
-} from '@widgethub/core';
+} from '@dayflow/core';
 import type { Db } from '../db.js';
 import { DERIVED_SQL } from '../schema/v1.js';
 import { rowToSignal } from '../serialize.js';

@@ -15,7 +15,7 @@ provides:
   - "resolveSalienceWeights(base, tuning) → ResolvedWeights { profile, quietudeHalfLifeHours, displayFloor, dwellTicks, moveBudgetPerHour } — the sole ±0.08 clamp authority"
   - "Three D-06 L1 slider compilers (Surprises↔Deadlines, Breaking↔Evergreen, Quiet↔Complete)"
   - "Immutable append-only TuningLedger: diffProfiles, makeLedgerEntry (injected ULID), applyRollback (1-click, immutable)"
-  - "WH-TUNE-v1 codec: encodeTuningCode (allowlist + PII strip) / decodeTuningCode (length-capped, clamping, never-throws)"
+  - "DF-TUNE-v1 codec: encodeTuningCode (allowlist + PII strip) / decodeTuningCode (length-capped, clamping, never-throws)"
   - "Store migration v3: six additive tuning tables + typed parameterized repo (profile/ledger/muted_topic)"
 affects: [04-04, 04-05, 05-board-ui-control-surface]
 
@@ -46,7 +46,7 @@ key-files:
     - packages/store/src/__tests__/migration.test.ts
 
 key-decisions:
-  - "WH-TUNE-v1 payload = WH-TUNE-v1: + canonicalJson(allowlisted) — base64 rejected because btoa/atob are DOM/Node globals banned in core (ADR-0001); requirement is PII-strip + determinism, not opacity"
+  - "DF-TUNE-v1 payload = DF-TUNE-v1: + canonicalJson(allowlisted) — base64 rejected because btoa/atob are DOM/Node globals banned in core (ADR-0001); requirement is PII-strip + determinism, not opacity"
   - "clampOffset normalizes negative zero (+ 0) so offsets stay canonical for ledger-diff equality and byte-stable JSON"
   - "Forced-failure migration test uses version 4 (not 3) because real v3 now exists — proves rollback of a NEW migration on top of the live v3 tuning tables"
   - "TuningLedgerEntry.createdAt is a caller-supplied ISO string (injected Clock), never read from the ambient clock inside core (ENG-06)"
@@ -64,7 +64,7 @@ completed: 2026-12-16
 
 # Phase 4 Plan 03: User-Tuning Contract & Store Migration v3 Summary
 
-**The `packages/core/src/tuning/` contract — bounded ±0.08 salience offsets, three D-06 L1 sliders, an immutable append-only ledger with 1-click rollback, the PII-stripped WH-TUNE-v1 codec — plus the six-table additive SQLite migration v3 with a proven byte-identical rollback.**
+**The `packages/core/src/tuning/` contract — bounded ±0.08 salience offsets, three D-06 L1 sliders, an immutable append-only ledger with 1-click rollback, the PII-stripped DF-TUNE-v1 codec — plus the six-table additive SQLite migration v3 with a proven byte-identical rollback.**
 
 ## Performance
 
@@ -78,7 +78,7 @@ completed: 2026-12-16
 
 - **The ±0.08 clamp is the single safety authority.** `resolveSalienceWeights` applies `base.wX + clampOffset(offset.wX)` for all seven terms; a property test with fast-check `±5.0` inputs proves no resolved offset can ever escape the band (T-04-09 filter-bubble safety). `clampOffset` also canonicalizes negative zero so offsets stay stable for diffs and JSON.
 - **Three plain-language L1 sliders compile to exact D-06 bounded offsets:** Surprises↔Deadlines (`ΔwD=-0.06s, ΔwH=+0.06s`), Breaking↔Evergreen (`ΔwN=+0.04·(72-h)/48`, half-life injection), Quiet↔Complete (`ΔwQ=-0.06q`, display floor `0.16-0.04q` ∈ [0.12,0.22]).
-- **WH-TUNE-v1 codec strips all PII under fuzzing.** The encoder allowlist emits only activePreset/salienceOffsets(clamped)/intake-minus-gatedSourceIds/attention-minus-privacyCurtain/chronotype; a property test fuzzes populated `gatedSourceIds` + `privacyCurtainActive:true` and asserts none of those strings appear in the output. The decoder caps length (4096), rejects unknown top-level fields, clamps every numeric on decode, and returns a typed `{ok:false}` on any malformed input — never throws (fuzz-proven).
+- **DF-TUNE-v1 codec strips all PII under fuzzing.** The encoder allowlist emits only activePreset/salienceOffsets(clamped)/intake-minus-gatedSourceIds/attention-minus-privacyCurtain/chronotype; a property test fuzzes populated `gatedSourceIds` + `privacyCurtainActive:true` and asserts none of those strings appear in the output. The decoder caps length (4096), rejects unknown top-level fields, clamps every numeric on decode, and returns a typed `{ok:false}` on any malformed input — never throws (fuzz-proven).
 - **Immutable, append-only ledger.** `diffProfiles` produces deterministic path-ordered diffs; `applyRollback` inverts an entry's diffs onto a NEW profile; a revert is recorded as a fresh entry carrying `revertedByEntryId`, never a mutation.
 - **Migration v3 adds six additive tuning tables** (tuning_profile, tuning_ledger append-only, tuning_proposal, muted_topic, action_recipe, attention_session) with a forced-failure test proving byte-identical rollback via `sameImage()` (SIG-04). The typed repo reads/writes via parameterized statements only (no `${}` SQL interpolation).
 
@@ -87,7 +87,7 @@ completed: 2026-12-16
 Each task committed atomically (`--no-verify` per parallel-executor protocol):
 
 1. **Task 1: tuning types, ±0.08 resolver, L1 sliders** — `534cb40` (test RED) → `6d529ab` (feat GREEN)
-2. **Task 2: TuningLedger diff/rollback + WH-TUNE-v1 codec** — `0093299` (test RED) → `d883ae0` (feat GREEN)
+2. **Task 2: TuningLedger diff/rollback + DF-TUNE-v1 codec** — `0093299` (test RED) → `d883ae0` (feat GREEN)
 3. **Task 3: store migration v3 + typed repo + rollback test** — `06090fa` (feat)
 
 _TDD tasks produced test→feat commit pairs; no separate refactor commit was needed._
@@ -98,7 +98,7 @@ _TDD tasks produced test→feat commit pairs; no separate refactor commit was ne
 - `packages/core/src/tuning/resolve.ts` — clampOffset (±0.08) + resolveSalienceWeights → ResolvedWeights
 - `packages/core/src/tuning/sliders.ts` — the three D-06 L1 slider compilers
 - `packages/core/src/tuning/ledger.ts` — diffProfiles, makeLedgerEntry, applyRollback
-- `packages/core/src/tuning/codec.ts` — encodeTuningCode / decodeTuningCode (WH-TUNE-v1)
+- `packages/core/src/tuning/codec.ts` — encodeTuningCode / decodeTuningCode (DF-TUNE-v1)
 - `packages/core/src/tuning/index.ts` — tuning barrel
 - `packages/core/src/index.ts` — appended tuning barrel in Biome module-path order
 - `packages/store/src/schema/v3.ts` — V3_SQL, six additive tables + indexes
@@ -112,7 +112,7 @@ _TDD tasks produced test→feat commit pairs; no separate refactor commit was ne
 ## Interface Handoff (for 04-04 / 04-05)
 
 - **ResolvedWeights shape** (consume in 04-04 damping / 04-05): `{ profile: SalienceProfile; quietudeHalfLifeHours: number; displayFloor: number; dwellTicks: number; moveBudgetPerHour: number }`. 04-04 reads `dwellTicks`/`moveBudgetPerHour` (sensory `still`/`essentialOnlyActive` → dwell 10, still → budget 1; else dwell 2, budget 3); 04-05 reads `profile` + `quietudeHalfLifeHours`. This plan only COMPUTES these flags — it does not implement damping.
-- **Codec payload format:** `WH-TUNE-v1:` prefix + `canonicalJson(allowlistedPayload)` (not base64).
+- **Codec payload format:** `DF-TUNE-v1:` prefix + `canonicalJson(allowlistedPayload)` (not base64).
 - **v3 column names** (04-05 persists calibrator proposals / recipes here): `tuning_proposal(id, created_at, kind, target_knob, payload, evidence, status)`, `action_recipe(id, name, enabled, definition)`, `muted_topic(topic, scope, created_at, expires_at)` PK `(topic, scope)`. `tuning_ledger` is append-only with `reverted_by_entry_id`.
 
 ## Decisions Made
@@ -155,7 +155,7 @@ See frontmatter `key-decisions`. Headline: the codec deliberately avoids base64 
 
 - **Worktree branch base was wrong on entry.** The worktree branch was created from `286aa575` (an older GitHub-init merge), not the intended `15c5ed22` (04-01 tip, which is a *descendant* of 286aa575). The initial `git reset --soft` left the index carrying 286aa575's tree (a large spurious staged diff). Corrected with `git reset --hard 15c5ed22`, which restored a clean, correct base where v2 + the 04-01 interfaces all exist. No work was lost (no files created yet at that point).
 - **Worktree had no `node_modules`.** Ran `pnpm install --frozen-lockfile` in the worktree (pnpm's content-addressable store makes this fast and isolated); vitest/tsc/fast-check then resolved cleanly.
-- **Pre-existing repo lint/typecheck noise (OUT OF SCOPE, logged in `deferred-items.md`):** 2 Biome `format` errors in `packages/connectors` test files and ~15 `apps/web` typecheck errors (`@widgethub/forms` resolution + `implicitly any` + `fast-xml-parser`). None are files 04-03 touched; `@widgethub/core` and `@widgethub/store` each typecheck clean in isolation and all their tests pass.
+- **Pre-existing repo lint/typecheck noise (OUT OF SCOPE, logged in `deferred-items.md`):** 2 Biome `format` errors in `packages/connectors` test files and ~15 `apps/web` typecheck errors (`@dayflow/forms` resolution + `implicitly any` + `fast-xml-parser`). None are files 04-03 touched; `@dayflow/core` and `@dayflow/store` each typecheck clean in isolation and all their tests pass.
 
 ## Known Stubs
 
@@ -174,7 +174,7 @@ None from 04-03's own work (no task hit the 3-fix limit). Out-of-scope pre-exist
 
 - All 8 created source files present on disk (tuning/{types,resolve,sliders,ledger,codec,index}.ts, store/schema/v3.ts, store/repo/tuning.ts).
 - All 5 task commits present: 534cb40, 6d529ab, 0093299, d883ae0, 06090fa.
-- Core suite 144/144 green; store suite green (incl. 9 new tuning repo tests + updated v3 migration tests); core-purity OK (zero runtime deps); `@widgethub/core` and `@widgethub/store` tsc -b --force both exit 0.
+- Core suite 144/144 green; store suite green (incl. 9 new tuning repo tests + updated v3 migration tests); core-purity OK (zero runtime deps); `@dayflow/core` and `@dayflow/store` tsc -b --force both exit 0.
 
 ---
 *Phase: 04-salience-engine*

@@ -140,8 +140,8 @@ _Task 1 is a TDD task; the RED tests and the GREEN implementation were committed
 - **Flaky fast-check fuzz test under coverage:** `src/tuning/codec.test.ts > property (T-04-08)` failed once during the first `test:core:coverage` run (a privacy-curtain leak property with randomized seeds) and passed on isolated re-run and on the subsequent coverage run. It is unrelated to this plan's scope (codec.ts/codec.test.ts untouched) — logged here as a pre-existing flaky-seed observation, not fixed (SCOPE BOUNDARY). The deterministic non-coverage suite is green 365/365 on every run.
 
 ## Verification Results
-- `pnpm --filter @widgethub/core test` → 34 files, 365 tests passing (358 baseline + 7 new override tests)
-- `pnpm --filter @widgethub/core exec tsc -b` → exit 0 (3-arg signature type-checks every caller)
+- `pnpm --filter @dayflow/core test` → 34 files, 365 tests passing (358 baseline + 7 new override tests)
+- `pnpm --filter @dayflow/core exec tsc -b` → exit 0 (3-arg signature type-checks every caller)
 - `npx biome check packages/core/src scripts/engine-bench.mjs` → exit 0 (no ambient-clock; `now` is an argument everywhere; pre-existing warnings/infos only)
 - `pnpm test:core:coverage` → exit 0; salience/layout/baseline/rules/tuning all ≥ 95% branch (salience/score.ts at 100% branch — the override short-circuit is fully covered)
 - `node scripts/engine-bench.mjs` → `placements emitted: 300 <= OP_BOUND 600 → OK`

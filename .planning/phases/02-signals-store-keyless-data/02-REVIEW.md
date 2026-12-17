@@ -136,7 +136,7 @@ status: issues
 
 ## Summary
 
-Phase 2 (signals, store & keyless data) is architecturally disciplined: `packages/core` holds zero runtime deps and no ambient clock/entropy reads (verified by grep and by the injected `Clock`/`Rng` ports throughout); `packages/store` and `packages/connectors` contain no network/DOM/OPFS access; only `apps/web/src/store-host/` touches fetch and the OPFS worker; transport is https-only via `validateSourceUrl` with a 2 MB streamed cap and 15 s timeout; inspector CSS is strictly `--wh-*` tokens. Migration backup/rollback (SIG-04), idempotent upsert (SIG-02), and byte-identical rebuild (SIG-01) are well-built and well-tested at the unit level.
+Phase 2 (signals, store & keyless data) is architecturally disciplined: `packages/core` holds zero runtime deps and no ambient clock/entropy reads (verified by grep and by the injected `Clock`/`Rng` ports throughout); `packages/store` and `packages/connectors` contain no network/DOM/OPFS access; only `apps/web/src/store-host/` touches fetch and the OPFS worker; transport is https-only via `validateSourceUrl` with a 2 MB streamed cap and 15 s timeout; inspector CSS is strictly `--df-*` tokens. Migration backup/rollback (SIG-04), idempotent upsert (SIG-02), and byte-identical rebuild (SIG-01) are well-built and well-tested at the unit level.
 
 The findings cluster at the **seams the unit tests do not cross**:
 
@@ -268,7 +268,7 @@ try {
 **Issue:** Occurrences from `ctx.nowMs - FORWARD_WINDOW_MS` are emitted. Likely intentional (past events feed baselines), but the module doc and the T-02-13 description only mention the forward window.
 **Fix:** Document the backward window explicitly (it doubles the emission budget an attacker can fill).
 
-### IN-03: `@widgethub/store` declares `@sqlite.org/sqlite-wasm` as a dependency but never imports it
+### IN-03: `@dayflow/store` declares `@sqlite.org/sqlite-wasm` as a dependency but never imports it
 
 **File:** `packages/store/package.json:22`
 **Issue:** The only reference is a comment in `retention.ts`. The browser VFS lives in `apps/web` (which declares its own dependency). Unused runtime dep on the "pure SQL" package.

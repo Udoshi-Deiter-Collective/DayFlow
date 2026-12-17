@@ -18,7 +18,7 @@
  * is routed through an intermediary server; a source that cannot be reached simply says so.
  */
 
-import type { Clock } from '@widgethub/core';
+import type { Clock } from '@dayflow/core';
 import type { CircuitBreaker } from './circuit-breaker.js';
 import type { FetchConditionalOpts, FetchResult } from './transport.js';
 import { validateSourceUrl } from './url-guard.js';

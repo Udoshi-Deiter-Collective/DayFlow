@@ -19,7 +19,7 @@ import {
   OPEN_METEO_MANIFEST,
   RSS_MANIFEST,
   SOLAR_LUNAR_MANIFEST,
-} from '@widgethub/connectors';
+} from '@dayflow/connectors';
 import type { AddSourceSpec, Registry } from './registry.js';
 import type { SourceRow } from './scheduler.js';
 

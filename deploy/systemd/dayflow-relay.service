@@ -1,5 +1,5 @@
 [Unit]
-Description=WidgetHub Auth & User Management Relay (Fastify) — www.widgethub.live /v1 API
+Description=DayFlow Auth & User Management Relay (Fastify) — www.dayflow.my /v1 API
 After=network-online.target docker.service
 Wants=network-online.target
 
@@ -7,10 +7,10 @@ Wants=network-online.target
 Type=simple
 User=smudoshi
 Group=smudoshi
-WorkingDirectory=/home/smudoshi/Github/WidgetHub
-EnvironmentFile=/home/smudoshi/Github/WidgetHub/.env
+WorkingDirectory=/home/smudoshi/Github/UDC/DayFlow
+EnvironmentFile=/home/smudoshi/Github/UDC/DayFlow/.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node /home/smudoshi/Github/WidgetHub/services/relay/dist/index.js
+ExecStart=/usr/bin/node /home/smudoshi/Github/UDC/DayFlow/services/relay/dist/index.js
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

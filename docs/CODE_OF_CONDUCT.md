@@ -2,7 +2,7 @@
 
 ## Our standard
 
-We want WidgetHub to be a project where people are glad they contributed. That requires a few plain commitments from everyone involved — maintainers included, and maintainers first.
+We want DayFlow to be a project where people are glad they contributed. That requires a few plain commitments from everyone involved — maintainers included, and maintainers first.
 
 **Expected:** be direct about ideas and generous about people. Assume competence. Critique the code, the design, or the decision — not the person who proposed it. Accept that a reasoned "no" is a complete answer, and give reasons when you are the one saying it. Respect that contributors have different levels of experience, different first languages, and different amounts of time.
 
@@ -12,7 +12,7 @@ This applies in issues, pull requests, discussions, commit messages, code commen
 
 ## A note specific to this project
 
-WidgetHub handles people's financial, health, and calendar data, and the project maintains explicit boundaries about surveillance and misuse ([`CONTRIBUTING.md`](CONTRIBUTING.md) §1). Arguing in good faith that a boundary is drawn in the wrong place is welcome and belongs in a discussion. Repeatedly pressing for features whose purpose is monitoring people who have not consented is not a technical disagreement, and it is handled under this document rather than as a design conversation.
+DayFlow handles people's financial, health, and calendar data, and the project maintains explicit boundaries about surveillance and misuse ([`CONTRIBUTING.md`](CONTRIBUTING.md) §1). Arguing in good faith that a boundary is drawn in the wrong place is welcome and belongs in a discussion. Repeatedly pressing for features whose purpose is monitoring people who have not consented is not a technical disagreement, and it is handled under this document rather than as a design conversation.
 
 ## Reporting
 

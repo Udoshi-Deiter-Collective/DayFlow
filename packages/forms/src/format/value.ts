@@ -11,7 +11,7 @@
  * The output format must stay identical across both copies (the inspector keeps its own).
  */
 
-import type { SignalValue } from '@widgethub/core';
+import type { SignalValue } from '@dayflow/core';
 
 /** Truncate long text so one twin row / one stream row stays a single line. */
 const TEXT_MAX = 80;

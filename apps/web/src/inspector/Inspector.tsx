@@ -18,10 +18,10 @@ export function Inspector(): JSX.Element {
 
   return (
     <Shell activeView="inspector" mainClassName="inspector" mainTestId="inspector">
-      <div className="wh-page__header">
-        <div className="wh-page__intro">
-          <h1>WidgetHub — signals inspector</h1>
-          <p className="wh-page__lede">
+      <div className="df-page__header">
+        <div className="df-page__intro">
+          <h1>DayFlow — signals inspector</h1>
+          <p className="df-page__lede">
             Inspect local signal streams, manage keyless device-direct sources, verify deterministic
             rebuilds, run retention GC, and export replay snapshots.
           </p>

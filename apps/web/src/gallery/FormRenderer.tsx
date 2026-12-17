@@ -2,7 +2,7 @@
  * FormRenderer — the thin React→SVG binding for the nine-form grammar (D-05 consumer side).
  *
  * `packages/forms` is pure TS with zero React/DOM: it produces a serializable `FormTree` of SVG
- * primitives whose colours are design-token NAMES (`--wh-*`), never raw hex. This renderer walks
+ * primitives whose colours are design-token NAMES (`--df-*`), never raw hex. This renderer walks
  * `tree.root` and emits React SVG elements resolving every token name via `var(...)`.
  */
 
@@ -13,7 +13,7 @@ import type {
   RectNode,
   TextVariant,
   TokenColor,
-} from '@widgethub/forms';
+} from '@dayflow/forms';
 import type { JSX } from 'react';
 
 /** Resolve a design-token NAME from the tree to a CSS `var(...)` reference (T-03-09). */
@@ -52,7 +52,7 @@ function roundedEndRectPath(node: RectNode): string {
 }
 
 function textClass(variant: TextVariant): string {
-  return `wh-form-text wh-form-text--${variant}`;
+  return `df-form-text df-form-text--${variant}`;
 }
 
 /** Recursively render one {@link FormNode} to a React SVG element. */
@@ -163,7 +163,7 @@ export interface FormRendererProps {
 export function FormRenderer({ tree }: FormRendererProps): JSX.Element {
   return (
     <svg
-      className="wh-form-svg"
+      className="df-form-svg"
       data-form-svg={tree.formId}
       viewBox={`0 0 ${tree.width} ${tree.height}`}
       width={tree.width}

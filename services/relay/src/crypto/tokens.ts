@@ -4,8 +4,8 @@ import { newUlid } from './ulid.js';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60; // 15 minutes (PRD §17.2)
 export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
-export const JWT_ISSUER = 'widgethub-relay';
-export const JWT_AUDIENCE = 'widgethub-client';
+export const JWT_ISSUER = 'dayflow-relay';
+export const JWT_AUDIENCE = 'dayflow-client';
 
 export type DeviceApprovalStatus = 'approved' | 'pending' | 'revoked';
 

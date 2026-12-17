@@ -10,7 +10,7 @@
  *     (`cD + cH + cA + cV + cF + cN + cQ`) — NEVER via `reduce` over the decomposition array or a
  *     Map. Non-associative float addition means a different order yields a last-ULP difference
  *     between V8 builds / input orderings, which would flake the golden-layout determinism gate.
- *     The seven signed contributions therefore sum to the PRE-CLAMP score within 1e-9 (WH-002).
+ *     The seven signed contributions therefore sum to the PRE-CLAMP score within 1e-9 (DF-002).
  *
  *  2. Anti-filter-bubble floor (ENG-08 / D-03 / T-04-05). When a widget is a genuine anomaly
  *     (`deviationSigma > 2.5σ`) or carries a T0/T1 alert, Affinity's NEGATIVE contribution is
@@ -18,7 +18,7 @@
  *     their bank balance still needs to see it when it is wrong"). A positive Affinity contribution
  *     is unaffected. The predicate lives in `overrides.ts#affinityFloorApplies`.
  *
- * Determinism (WH-014 / ENG-06): no ambient clock or entropy. `scoreBoard`'s sort uses a total-order
+ * Determinism (DF-014 / ENG-06): no ambient clock or entropy. `scoreBoard`'s sort uses a total-order
  * comparator (score DESC, then `widgetId.localeCompare`) — never an rng tiebreak.
  */
 
@@ -98,7 +98,7 @@ export const scoreWidget = (input: WidgetScoringInput, profile: SalienceProfile)
  * Score a whole board, apply the ENG-07 user-intent overrides, and return the widgets in salience
  * order: score DESC, ties broken by `widgetId.localeCompare` ascending.
  *
- * `now` is the INJECTED epoch-ms (never `Date.now` — WH-014 / ENG-06) and is REQUIRED so no caller
+ * `now` is the INJECTED epoch-ms (never `Date.now` — DF-014 / ENG-06) and is REQUIRED so no caller
  * can silently drop override application: a missing `now` is a type error (T-04-24). It is threaded
  * to `applyOverrides`, which — AFTER scoring — applies pin floor / mute ceiling / snooze-to-zero to
  * each widget's score (precedence: snooze > mute > pin). When an override changes a widget's score,

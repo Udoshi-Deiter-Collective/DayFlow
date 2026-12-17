@@ -34,7 +34,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 ### ADR-0002 — Tauri over Electron
 
-**Context.** WidgetHub's core promise is *always open and ambient* — a tray popover, an always-on-top mini-board, a second-monitor fullscreen.
+**Context.** DayFlow's core promise is *always open and ambient* — a tray popover, an always-on-top mini-board, a second-monitor fullscreen.
 
 **Decision.** Tauri 2 (Rust shell + system webview).
 
@@ -52,7 +52,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 ### ADR-0004 — No network in the widget sandbox
 
-**Context.** WidgetHub holds calendar, financial, health, and message-metadata signals simultaneously — among the most sensitive datasets a consumer app can assemble.
+**Context.** DayFlow holds calendar, financial, health, and message-metadata signals simultaneously — among the most sensitive datasets a consumer app can assemble.
 
 **Decision.** Third-party widget code runs with **no network access whatsoever**. Data arrives only as Signals the host fetched under a user-granted scope.
 
@@ -72,7 +72,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Context.** The visual grammar is nine fixed forms with strict mark specs, and three of them (bullet, baseline band, horizon strip) are not well served by general libraries anyway.
 
-**Decision.** Build `@widgethub/forms`.
+**Decision.** Build `@dayflow/forms`.
 
 **Rejected.** Recharts, Vega, ECharts — roughly 10× the bundle for capability we have **explicitly banned**, and incompatible with ADR-0003's native renderer.
 
@@ -128,7 +128,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Decision.** The web store uses the official `@sqlite.org/sqlite-wasm` with the `opfs-sahpool` VFS, running in a dedicated DB worker (the VFS requires a Worker; main-thread sync access handles are unavailable). This is a deliberate, recorded deviation from PRD §14.1's named `wa-sqlite`.
 
-**Rejected.** *`wa-sqlite` + `OPFSCoopSyncVFS`* — it supports limited multi-tab concurrency and good large-DB performance (the PowerSync 2026 survey recommends it), but multi-tab concurrency is a non-requirement here: WidgetHub already mandates a single engine worker that owns derivation (ENG-09, Appendix C.2), so one writer is the design, not a limitation. Its SAB-based VFS reopens the COOP/COEP header question the official `opfs-sahpool` closes, and the project is single-maintainer. *Node-side `better-sqlite3` for store tests* — it has a native `install` script that the empty `onlyBuiltDependencies` supply-chain allowlist (Phase-1 T-3) blocks; store SQL round-trip tests use Node 22's built-in `node:sqlite` instead, adding zero build-script surface.
+**Rejected.** *`wa-sqlite` + `OPFSCoopSyncVFS`* — it supports limited multi-tab concurrency and good large-DB performance (the PowerSync 2026 survey recommends it), but multi-tab concurrency is a non-requirement here: DayFlow already mandates a single engine worker that owns derivation (ENG-09, Appendix C.2), so one writer is the design, not a limitation. Its SAB-based VFS reopens the COOP/COEP header question the official `opfs-sahpool` closes, and the project is single-maintainer. *Node-side `better-sqlite3` for store tests* — it has a native `install` script that the empty `onlyBuiltDependencies` supply-chain allowlist (Phase-1 T-3) blocks; store SQL round-trip tests use Node 22's built-in `node:sqlite` instead, adding zero build-script surface.
 
 **Consequence.** The `opfs-sahpool` single-connection constraint is acceptable — indeed a feature — given the single-engine-worker design. No cross-origin-isolation headers to deploy, a simpler PWA, and purpose-built synchronous backup/restore for the migration path. The CORS measurements that informed the default-feed set (02-RESEARCH) are perishable and must be re-verified before each release. Reversing this decision — returning to `wa-sqlite` or the SAB-based `opfs` VFS — reopens the header question and therefore requires a new ADR.
 

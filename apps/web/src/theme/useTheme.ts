@@ -8,7 +8,7 @@
  * identity for fast-refresh.
  */
 
-import type { ThemeId } from '@widgethub/tokens';
+import type { ThemeId } from '@dayflow/tokens';
 import { createContext, useContext } from 'react';
 
 export interface ThemeContextValue {

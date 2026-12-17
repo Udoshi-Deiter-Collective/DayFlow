@@ -1,7 +1,7 @@
 /**
  * Baseline band (DESIGN.md §"The nine forms" row 5) — "Is this unusual for me?"
  *
- * Signature WidgetHub form: observed series against a personal-baseline envelope (10% wash,
+ * Signature DayFlow form: observed series against a personal-baseline envelope (10% wash,
  * dotted when provisional), paired with an 8px endpoint marker, latest value readout, and
  * explicit personal-range comparator caption.
  */

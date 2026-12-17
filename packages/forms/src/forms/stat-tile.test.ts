@@ -41,7 +41,7 @@ describe('statTile', () => {
   it('value and label text wear ink tokens only — never a data color', () => {
     const tree = statTile(input(), 'compact', 'lumen-light', CURRENT);
     for (const t of nodesOfKind(tree.root, 'text')) {
-      expect(t.fill).toMatch(/^--wh-ink-/);
+      expect(t.fill).toMatch(/^--df-ink-/);
     }
   });
 

@@ -28,46 +28,46 @@ export function Shell({
 
   return (
     <>
-      <a className="wh-skip" href="#wh-main">
+      <a className="df-skip" href="#df-main">
         Skip to content
       </a>
-      <header className="wh-topbar">
-        <div className="wh-topbar__inner">
-          <a className="wh-topbar__brand" href={hrefFor('sentinel')}>
-            <span className="wh-topbar__sigil" aria-hidden="true" />
-            <span>WidgetHub</span>
+      <header className="df-topbar">
+        <div className="df-topbar__inner">
+          <a className="df-topbar__brand" href={hrefFor('sentinel')}>
+            <span className="df-topbar__sigil" aria-hidden="true" />
+            <span>DayFlow</span>
           </a>
-          <nav className="wh-topbar__nav" aria-label="Workspace views">
+          <nav className="df-topbar__nav" aria-label="Workspace views">
             <a
-              className="wh-topbar__link"
+              className="df-topbar__link"
               href={hrefFor('sentinel')}
               aria-current={activeView === 'sentinel' ? 'page' : undefined}
             >
               Design system
             </a>
             <a
-              className="wh-topbar__link"
+              className="df-topbar__link"
               href={hrefFor('gallery')}
               aria-current={activeView === 'gallery' ? 'page' : undefined}
             >
               Forms gallery
             </a>
             <a
-              className="wh-topbar__link"
+              className="df-topbar__link"
               href={hrefFor('inspector')}
               aria-current={activeView === 'inspector' ? 'page' : undefined}
             >
               Signals inspector
             </a>
-            <a className="wh-topbar__link wh-topbar__link--orbit" href="/alpha/index.html">
+            <a className="df-topbar__link df-topbar__link--orbit" href="/alpha/index.html">
               Orbit demo ↗
             </a>
           </nav>
         </div>
       </header>
       <main
-        id="wh-main"
-        className={mainClassName ? `wh-page ${mainClassName}` : 'wh-page'}
+        id="df-main"
+        className={mainClassName ? `df-page ${mainClassName}` : 'df-page'}
         data-testid={mainTestId}
         tabIndex={-1}
       >

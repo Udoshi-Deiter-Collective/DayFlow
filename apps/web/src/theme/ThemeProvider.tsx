@@ -9,19 +9,19 @@
  *   2. else the `localStorage` persisted manual choice, when present and valid.
  *   3. else the system preference: `prefers-color-scheme: dark ? 'emberline-dark' : 'emberline-light'`.
  *
- * `applyTheme` sets `data-wh-theme` on `document.documentElement` — the unchanged mechanism that
+ * `applyTheme` sets `data-df-theme` on `document.documentElement` — the unchanged mechanism that
  * packages/tokens/generated/themes.css keys on. A manual `setTheme` persists to localStorage under
- * the stable key `wh-theme`. A tampered persisted value is validated against THEME_IDS and ignored
+ * the stable key `df-theme`. A tampered persisted value is validated against THEME_IDS and ignored
  * if invalid (T-03-10) — it can never inject a selector or CSS.
  */
 
-import type { ThemeId } from '@widgethub/tokens';
-import { THEME_IDS, THEMES } from '@widgethub/tokens';
+import type { ThemeId } from '@dayflow/tokens';
+import { THEME_IDS, THEMES } from '@dayflow/tokens';
 import { type JSX, type ReactNode, useCallback, useMemo, useState } from 'react';
 import { ThemeContext } from './useTheme.js';
 
 /** The localStorage key the manual choice persists under (stable — tests and reloads rely on it). */
-export const THEME_STORAGE_KEY = 'wh-theme';
+export const THEME_STORAGE_KEY = 'df-theme';
 
 function isThemeId(value: string | null): value is ThemeId {
   return value !== null && (THEME_IDS as readonly string[]).includes(value);
@@ -64,7 +64,7 @@ function resolveInitialTheme(): ThemeId {
 /** Apply the theme to the document root — the mechanism themes.css keys on (unchanged). */
 function applyTheme(theme: ThemeId): void {
   if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-wh-theme', theme);
+    document.documentElement.setAttribute('data-df-theme', theme);
     document.documentElement.style.colorScheme = THEMES[theme].mode;
   }
 }

@@ -60,7 +60,7 @@ function getRpConfig(webOrigin: string): {
   return {
     rpID: url.hostname,
     expectedOrigin: url.origin,
-    rpName: 'WidgetHub',
+    rpName: 'DayFlow',
   };
 }
 
@@ -293,7 +293,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         return reply.code(401).send({
           error: {
             code: 'PASSKEY_NOT_RECOGNIZED',
-            message: 'That passkey is not linked to a WidgetHub account.',
+            message: 'That passkey is not linked to a DayFlow account.',
           },
         });
       }

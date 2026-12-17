@@ -13,7 +13,7 @@
  * forward-references the ingest glue.
  */
 
-import type { Clock, Rng } from '@widgethub/core';
+import type { Clock, Rng } from '@dayflow/core';
 import { createCircuitBreaker } from './circuit-breaker.js';
 import { createDbClient, type DbClient } from './db-client.js';
 import { resolveSourceEndpoint } from './default-sources.js';

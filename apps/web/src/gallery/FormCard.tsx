@@ -5,8 +5,8 @@
  * a fixed-footprint stage for SVG/table swapping, and a keyboard-accessible flip button (`f`).
  */
 
-import type { DisplayState, FormTree, SizeTier } from '@widgethub/forms';
-import { computeDisplayState } from '@widgethub/forms';
+import type { DisplayState, FormTree, SizeTier } from '@dayflow/forms';
+import { computeDisplayState } from '@dayflow/forms';
 import { type JSX, useCallback, useMemo, useState } from 'react';
 import { FORM_BUILDERS, type GalleryTwinModel, hasBuilder, TWIN_PROJECTORS } from './builders.js';
 import { FormRenderer } from './FormRenderer.js';
@@ -21,11 +21,11 @@ export interface FormCardProps {
 }
 
 const STATE_BADGE_TONE: Record<DataStateName, string> = {
-  normal: 'wh-badge--neutral',
-  forecast: 'wh-badge--info',
-  stale: 'wh-badge--warning',
-  error: 'wh-badge--error',
-  provisional: 'wh-badge--brand',
+  normal: 'df-badge--neutral',
+  forecast: 'df-badge--info',
+  stale: 'df-badge--warning',
+  error: 'df-badge--error',
+  provisional: 'df-badge--brand',
 };
 
 function resolveTwin(fixtures: FormFixtures, display: DisplayState): GalleryTwinModel | null {
@@ -109,7 +109,7 @@ export function FormCard({ fixtures, tier, state }: FormCardProps): JSX.Element 
     >
       <div className="gallery-card__meta">
         <span className="gallery-card__tier">{tier}</span>
-        <span className={`wh-badge ${STATE_BADGE_TONE[state]}`}>{state}</span>
+        <span className={`df-badge ${STATE_BADGE_TONE[state]}`}>{state}</span>
       </div>
 
       <div className="gallery-card__stage">

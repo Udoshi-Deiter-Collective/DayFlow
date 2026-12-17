@@ -209,7 +209,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       const passkeyId = regVerifyRes.json().passkey.id as string;
       expect(regVerifyRes.json().passkey.label).toBe('MacBook Touch ID');
 
-      // 2. Login with advancing counter (5 -> 6) succeeds (2nd device -> pending WH-141)
+      // 2. Login with advancing counter (5 -> 6) succeeds (2nd device -> pending DF-141)
       const loginOpts1 = await app.inject({
         method: 'POST',
         url: '/v1/auth/passkey/login/options',
@@ -281,7 +281,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         secret: string;
         recoveryCodes: string[];
       };
-      expect(otpauthUri).toContain('otpauth://totp/WidgetHub');
+      expect(otpauthUri).toContain('otpauth://totp/DayFlow');
       expect(recoveryCodes).toHaveLength(8);
 
       const step = Math.floor(Date.now() / 30_000);
@@ -375,7 +375,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         GOOGLE_CLIENT_SECRET: 'g-secret-value',
         GITHUB_CLIENT_ID: 'gh-id',
         GITHUB_CLIENT_SECRET: 'gh-secret-value',
-        APPLE_CLIENT_ID: 'com.widgethub.web',
+        APPLE_CLIENT_ID: 'com.dayflow.web',
         APPLE_TEAM_ID: 'TEAM123456',
         APPLE_KEY_ID: 'KEY1234567',
         APPLE_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\ntest\n-----END PRIVATE KEY-----',
@@ -391,7 +391,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       expect(gLoc.hostname).toBe('accounts.google.com');
       expect(gLoc.searchParams.get('code_challenge_method')).toBe('S256');
       const gState = gLoc.searchParams.get('state') ?? '';
-      const gCookie = extractCookie(gStart.headers['set-cookie'], 'wh_oauth_state');
+      const gCookie = extractCookie(gStart.headers['set-cookie'], 'df_oauth_state');
       expect(gCookie).toBe(gState);
 
       // CSRF check: missing state cookie is rejected
@@ -402,30 +402,30 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       expect(csrfFail.statusCode).toBe(400);
       expect(csrfFail.json().error.code).toBe('INVALID_OAUTH_STATE');
 
-      // Valid callback sets wh_refresh cookie and redirects with ZERO tokens in URL
+      // Valid callback sets df_refresh cookie and redirects with ZERO tokens in URL
       const gCallback = await app.inject({
         method: 'GET',
         url: `/v1/auth/oauth/google/callback?code=good&state=${gState}`,
-        headers: { cookie: `wh_oauth_state=${gCookie}` },
+        headers: { cookie: `df_oauth_state=${gCookie}` },
       });
       expect(gCallback.statusCode).toBe(302);
       expect(gCallback.headers.location).toBe(
         'http://127.0.0.1:5173/alpha/index.html#welcome?oauth=ok',
       );
-      expect(extractCookie(gCallback.headers['set-cookie'], 'wh_refresh')).toBeTruthy();
+      expect(extractCookie(gCallback.headers['set-cookie'], 'df_refresh')).toBeTruthy();
 
       // 2. Apple POST form_post callback
       const aStart = await app.inject({ method: 'GET', url: '/v1/auth/oauth/apple/start' });
       expect(aStart.statusCode).toBe(302);
       const aState = new URL(aStart.headers.location as string).searchParams.get('state') ?? '';
-      const aCookie = extractCookie(aStart.headers['set-cookie'], 'wh_oauth_state');
+      const aCookie = extractCookie(aStart.headers['set-cookie'], 'df_oauth_state');
 
       const aCallback = await app.inject({
         method: 'POST',
         url: '/v1/auth/oauth/apple/callback',
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
-          cookie: `wh_oauth_state=${aCookie}`,
+          cookie: `df_oauth_state=${aCookie}`,
         },
         payload: new URLSearchParams({
           code: 'apple-code',
@@ -443,11 +443,11 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       // 3. GitHub links cleanly to existing verified Google account (2nd device -> pending!)
       const ghStart = await app.inject({ method: 'GET', url: '/v1/auth/oauth/github/start' });
       const ghState = new URL(ghStart.headers.location as string).searchParams.get('state') ?? '';
-      const ghCookie = extractCookie(ghStart.headers['set-cookie'], 'wh_oauth_state');
+      const ghCookie = extractCookie(ghStart.headers['set-cookie'], 'df_oauth_state');
       const ghCallback = await app.inject({
         method: 'GET',
         url: `/v1/auth/oauth/github/callback?code=gh-code&state=${ghState}`,
-        headers: { cookie: `wh_oauth_state=${ghCookie}` },
+        headers: { cookie: `df_oauth_state=${ghCookie}` },
       });
       expect(ghCallback.statusCode).toBe(302);
       expect(ghCallback.headers.location).toBe(
@@ -464,11 +464,11 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       });
       const gStart2 = await app.inject({ method: 'GET', url: '/v1/auth/oauth/google/start' });
       const gState2 = new URL(gStart2.headers.location as string).searchParams.get('state') ?? '';
-      const gCookie2 = extractCookie(gStart2.headers['set-cookie'], 'wh_oauth_state');
+      const gCookie2 = extractCookie(gStart2.headers['set-cookie'], 'df_oauth_state');
       const hijackAttempt = await app.inject({
         method: 'GET',
         url: `/v1/auth/oauth/google/callback?code=unverified-google&state=${gState2}`,
-        headers: { cookie: `wh_oauth_state=${gCookie2}` },
+        headers: { cookie: `df_oauth_state=${gCookie2}` },
       });
       expect(hijackAttempt.statusCode).toBe(409);
       expect(hijackAttempt.json().error.code).toBe('ACCOUNT_LINK_REQUIRES_VERIFICATION');

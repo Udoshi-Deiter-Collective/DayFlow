@@ -15,8 +15,8 @@
  * reason }`) or anything unrecognized yields `[]` — never a throw (failure matrix).
  */
 
-import type { Signal } from '@widgethub/core';
-import { STREAM_KEYS } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import { buildSignal, isFiniteNumber } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
 import { OPEN_METEO_MANIFEST } from './manifest.js';

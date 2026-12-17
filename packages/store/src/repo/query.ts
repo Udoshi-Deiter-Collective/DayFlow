@@ -5,7 +5,7 @@
  * 48h-late signal from forging a phantom anomaly (SIG-03).
  */
 
-import type { Signal } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
 import type { Db } from '../db.js';
 import { rowToSignal } from '../serialize.js';
 

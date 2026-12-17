@@ -6,7 +6,7 @@
  * (observed_at, id) order so two exports of the same store are byte-identical.
  */
 
-import type { Clock, Signal } from '@widgethub/core';
+import type { Clock, Signal } from '@dayflow/core';
 import type { Db } from '../db.js';
 import { rowToSignal } from '../serialize.js';
 

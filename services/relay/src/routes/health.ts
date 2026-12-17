@@ -10,7 +10,7 @@ export interface HealthDeps {
 /**
  * Slice 1 public & observability routes:
  *  - GET /v1/health             — liveness & Postgres/Redis readiness
- *  - GET /v1/privacy/manifest   — WH-142 unauthenticated 7th-grade transparency manifest
+ *  - GET /v1/privacy/manifest   — DF-142 unauthenticated 7th-grade transparency manifest
  *  - GET /v1/auth/providers     — enabled auth methods driven by env config (self-host parity)
  */
 export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): void {
@@ -19,21 +19,21 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
     const ok = dbOk && redisOk;
     return reply.code(ok ? 200 : 503).send({
       status: ok ? 'ok' : 'degraded',
-      service: 'widgethub-relay',
+      service: 'dayflow-relay',
       postgres: dbOk ? 'ok' : 'error',
       redis: redisOk ? 'ok' : 'error',
       timestamp: new Date().toISOString(),
     });
   });
 
-  // WH-142: "What is this app collecting about me?" — reachable without auth at a 7th-grade reading level.
+  // DF-142: "What is this app collecting about me?" — reachable without auth at a 7th-grade reading level.
   app.get('/v1/privacy/manifest', async (_request, reply) => {
     return reply.code(200).send({
       version: 1,
-      title: 'What WidgetHub stores on this server',
+      title: 'What DayFlow stores on this server',
       readingLevel: 'plain-language',
       localFirstGuarantee:
-        'You can use WidgetHub without an account. Without an account, nothing is sent to this server.',
+        'You can use DayFlow without an account. Without an account, nothing is sent to this server.',
       storedWhenSignedIn: [
         {
           category: 'Account identity',
@@ -59,7 +59,7 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
       neverStored: [
         'Your personal signal history (weather, calendar, health, or finance logs stay on your device).',
         'Message bodies or email contents.',
-        'Passwords (WidgetHub is passwordless) or SMS phone numbers.',
+        'Passwords (DayFlow is passwordless) or SMS phone numbers.',
         'Ad profiles, browsing feeds, or third-party tracking data.',
       ],
       yourControls: {

@@ -9,7 +9,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_METRIC_DEFS, deriveMetricSamples, type Signal } from '@widgethub/core';
+import { DEFAULT_METRIC_DEFS, deriveMetricSamples, type Signal } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { loadFixtureJson, makeCtx } from './harness.test-util.js';
 import { normalizeHolidays } from './holidays/normalize.js';

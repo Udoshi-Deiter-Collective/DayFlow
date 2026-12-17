@@ -73,12 +73,12 @@ Not in this phase: alert delivery/recap content (Phase 6), onboarding wizard (Ph
 **Downstream agents MUST read these before planning or implementing.**
 
 ### Product & interaction spec
-- `docs/WidgetHub-PRD.md` §6.2 (calm shelf definition), §7.3 (explainability — Why from decomposition), §7.4–7.5 (damping the UI must respect; five tiers + solver constraints the grid renders), §9.3 (Why overlay), §9.7 (command surface), §9.10 (view modes), §9.12 (empty/loading/error states), §12.2–12.3 (L0–L3 disclosure ladder; first-reflow narration), Appendix A (WH-008, WH-009, WH-042, WH-046, WH-047, WH-048, WH-120..124), Appendix C.2 (worker protocol)
+- `docs/DayFlow-PRD.md` §6.2 (calm shelf definition), §7.3 (explainability — Why from decomposition), §7.4–7.5 (damping the UI must respect; five tiers + solver constraints the grid renders), §9.3 (Why overlay), §9.7 (command surface), §9.10 (view modes), §9.12 (empty/loading/error states), §12.2–12.3 (L0–L3 disclosure ladder; first-reflow narration), Appendix A (DF-008, DF-009, DF-042, DF-046, DF-047, DF-048, DF-120..124), Appendix C.2 (worker protocol)
 - `DESIGN.md` (repo root) — governs every visual surface (ADR-0013); **the no-looping-motion rule that D-02 exempts lives here — the exemption record must amend/annotate it**
 - `docs/ACCESSIBILITY.md` — salience-ordered traversal, table-twin rule, keyboard requirements
 - `docs/ENGINE.md` — focus-lock inputs the UI supplies, damping contract, tick interface
 - `docs/antigravity/USER-TUNING-AND-AI-ADAPTATION-PLAN.md` — normative for TUNE-03 UI surfaces (L0 Quick Modes, L1 Drawer, L2 Studio, J/K/S/X triage) and TUNE-04 Privacy Curtain
-- `docs/WidgetHub-Visual-Spec.html` — wireframe/diagram plates
+- `docs/DayFlow-Visual-Spec.html` — wireframe/diagram plates
 
 ### Gates & budgets
 - `docs/PERFORMANCE.md` — 180 KB gzip `web-main-bundle` ceiling; L1/L2 must be ~0 KB on it via code-split
@@ -107,7 +107,7 @@ Not in this phase: alert delivery/recap content (Phase 6), onboarding wizard (Ph
 ### Reusable Assets
 - `packages/core` engine: `tick(state, inputs, t0) → {state, layout, decompositions}`, `EMPTY_ENGINE_STATE`, `coldStartBoard`/`coldStartWeights`, `selectRollingWindow` — the board consumes this verbatim; `decompositions` carries the Why data
 - `packages/core` layout: `solveLayout`, `BREAKPOINTS`, `TIER_SPECS`, `Layout`/`PlacedWidget`/`BreakpointLayout` types — the grid renders these; the orbit maps them to node size/proximity
-- `packages/core` salience/tuning/rules: `scoreBoard`, `applyOverrides`, `SALIENCE_TERM_ORDER` (term naming for Why copy), `resolveSalienceWeights`, `BUILT_IN_PRESETS`, ledger + `WH-TUNE-v1` codec, `evaluateRecipes`/`FiredRecipe` (recipes named in Why)
+- `packages/core` salience/tuning/rules: `scoreBoard`, `applyOverrides`, `SALIENCE_TERM_ORDER` (term naming for Why copy), `resolveSalienceWeights`, `BUILT_IN_PRESETS`, ledger + `DF-TUNE-v1` codec, `evaluateRecipes`/`FiredRecipe` (recipes named in Why)
 - `packages/forms`: nine builders + hero renderable, `TWIN_PROJECTORS` lossless twins, `ladder()` degradation, in-place flip twin — cards and spreads compose these
 - `apps/web/src/store-host/db-client.ts` — worker RPC pattern (pending-request map, onerror rejection) to mirror for the engine worker host
 - `apps/web/src/ui/Shell.tsx`, `theme/ThemeProvider` + `sentinel/ThemeSwitcher` — chrome and theming to build the header strip on
@@ -126,7 +126,7 @@ Not in this phase: alert delivery/recap content (Phase 6), onboarding wizard (Ph
 ### Integration Points
 - Engine worker: UI collects focus-lock flags (pointer/focus/scroll/foreground) → `TickInputs`; store data → scored board via `scoreBoard` + `applyOverrides` → `tick()` in a dedicated worker → `Layout` to React
 - Overrides & tuning persist via `packages/store` migration-v3 tables (`tuning_profile`, `tuning_ledger`, `muted_topic`, …) through the existing DB worker
-- Theme via `ThemeProvider`; all new surfaces in Lumen `--wh-*` tokens under the palette gate
+- Theme via `ThemeProvider`; all new surfaces in Lumen `--df-*` tokens under the palette gate
 - The alpha stays at `apps/web/public/alpha/**` untouched (static assets, outside the React bundle)
 
 </code_context>

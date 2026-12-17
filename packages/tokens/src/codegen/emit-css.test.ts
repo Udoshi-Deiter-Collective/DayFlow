@@ -7,26 +7,26 @@ describe('emitCss', () => {
 
   it('contains exactly six theme selector blocks, one per theme id', () => {
     for (const id of THEME_IDS) {
-      expect(css).toContain(`[data-wh-theme='${id}']`);
+      expect(css).toContain(`[data-df-theme='${id}']`);
     }
-    // Six distinct `[data-wh-theme='…']` selectors (emberline-light appears once, next to :root).
-    const selectorCount = (css.match(/\[data-wh-theme='[^']+']/g) ?? []).length;
+    // Six distinct `[data-df-theme='…']` selectors (emberline-light appears once, next to :root).
+    const selectorCount = (css.match(/\[data-df-theme='[^']+']/g) ?? []).length;
     expect(selectorCount).toBe(THEME_IDS.length);
   });
 
-  it('every emitted custom property name starts with --wh-', () => {
+  it('every emitted custom property name starts with --df-', () => {
     const propNames = css.match(/--[a-z0-9-]+(?=:)/g) ?? [];
     expect(propNames.length).toBeGreaterThan(0);
     for (const name of propNames) {
-      expect(name.startsWith('--wh-')).toBe(true);
+      expect(name.startsWith('--df-')).toBe(true);
     }
   });
 
-  it('each theme block carries --wh-cat-1 through --wh-cat-8 with that theme in slot order', () => {
+  it('each theme block carries --df-cat-1 through --df-cat-8 with that theme in slot order', () => {
     for (const id of THEME_IDS) {
       const theme = THEMES[id];
       theme.categorical.forEach((hex, i) => {
-        expect(css).toContain(`--wh-cat-${i + 1}: ${hex};`);
+        expect(css).toContain(`--df-cat-${i + 1}: ${hex};`);
       });
     }
   });
@@ -39,7 +39,7 @@ describe('emitCss', () => {
       serious: '#ec835a',
       critical: '#d03b3b',
     })) {
-      const occurrences = css.split(`--wh-status-${token}: ${value};`).length - 1;
+      const occurrences = css.split(`--df-status-${token}: ${value};`).length - 1;
       expect(occurrences).toBe(THEME_IDS.length + 1);
     }
   });
@@ -70,9 +70,9 @@ describe('emitTokenNames', () => {
     expect(new Set(names)).toEqual(distinctInCss);
   });
 
-  it('every name begins with --wh-', () => {
+  it('every name begins with --df-', () => {
     for (const name of names) {
-      expect(name.startsWith('--wh-')).toBe(true);
+      expect(name.startsWith('--df-')).toBe(true);
     }
   });
 });

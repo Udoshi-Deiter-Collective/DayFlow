@@ -94,8 +94,8 @@ None - plan executed exactly as written. Both tasks followed the specified RED �
 
 ## Issues Encountered
 
-- **node_modules absent in the fresh worktree.** `pnpm --filter @widgethub/core test` failed with `vitest: not found`; resolved with `pnpm install --frozen-lockfile` (planned environment bootstrap, not a code issue).
-- **`pnpm --filter @widgethub/core lint` does not exist** — the core package has no `lint` script; lint is the root `biome check`. Ran `pnpm exec biome check <files>` on the modified files directly; all clean (exit 0). This is a plan-command-name mismatch, not a code deviation.
+- **node_modules absent in the fresh worktree.** `pnpm --filter @dayflow/core test` failed with `vitest: not found`; resolved with `pnpm install --frozen-lockfile` (planned environment bootstrap, not a code issue).
+- **`pnpm --filter @dayflow/core lint` does not exist** — the core package has no `lint` script; lint is the root `biome check`. Ran `pnpm exec biome check <files>` on the modified files directly; all clean (exit 0). This is a plan-command-name mismatch, not a code deviation.
 
 ## User Setup Required
 

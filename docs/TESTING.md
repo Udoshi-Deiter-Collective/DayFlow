@@ -32,7 +32,7 @@ pnpm check             # lint + typecheck + production bundle build
 | **Security** | gitleaks, SAST, dependency audit, SSRF suite, prompt-injection red team | Zero high/critical |
 | **Localization** | Pseudo-locale truncation, ICU validation, readability check | No clipped strings |
 
-**Phase-1 scope of the visual and a11y suites.** Until `@widgethub/forms` exists (Phase 3), the
+**Phase-1 scope of the visual and a11y suites.** Until `@dayflow/forms` exists (Phase 3), the
 visual-regression subject is the token sheet in `apps/web/src/sentinel/`: 4 theme surfaces x 2
 motion settings = 8 baselines. The size-tier and pixel-wise CVD dimensions of the forms matrix are
 owned by Phase 3; in Phase 1, CVD separation is validated numerically in OKLab by

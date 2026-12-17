@@ -19,7 +19,7 @@ created: 2026-12-16
 |----------|-------|
 | **Framework** | vitest 5.1.2 (unit), Playwright 1.66.0 (visual regression + axe 4.14.1) |
 | **Config file** | see RESEARCH.md Validation Architecture — packages/forms gets its own vitest config; Playwright runs in the pinned container from Phase 1 |
-| **Quick run command** | `pnpm exec vitest run --project forms` (forms unit) · `pnpm --filter @widgethub/web build` (gallery) |
+| **Quick run command** | `pnpm exec vitest run --project forms` (forms unit) · `pnpm --filter @dayflow/web build` (gallery) |
 | **Full suite command** | `pnpm ci` (lint, typecheck, build, unit, visual matrix, axe gallery, perf, palette, boundaries) |
 | **Estimated runtime** | ~60 seconds unit; visual matrix longer (pinned container) |
 
@@ -27,7 +27,7 @@ created: 2026-12-16
 
 ## Sampling Rate
 
-- **After every task commit:** Run `pnpm exec vitest run --project forms` + `pnpm typecheck` (forms tasks); `pnpm --filter @widgethub/web build` (gallery tasks)
+- **After every task commit:** Run `pnpm exec vitest run --project forms` + `pnpm typecheck` (forms tasks); `pnpm --filter @dayflow/web build` (gallery tasks)
 - **After every plan wave:** Run full suite (unit + typecheck + lint + `pnpm test:bundle`; visual + axe in the pinned container after wave 2/3)
 - **Before `/gsd-verify-work`:** Full suite must be green, including visual-regression matrix and axe gallery
 - **Max feedback latency:** 120 seconds
@@ -45,14 +45,14 @@ created: 2026-12-16
 | 3-02-01 | 02 | 2 | FORM-01, FORM-05 | T-03-06, T-03-07, T-03-08 | arc-track-not-gray; forecast distinct; stale 60% opacity + chip; no ambient clock | unit | `pnpm exec vitest run --project forms` | ❌ W0 | ⬜ pending |
 | 3-02-02 | 02 | 2 | FORM-01 | T-03-06, T-03-08 | flow caps 7+Other, stable entity→slot; status never hue-alone; sequential heat-grid hue | unit | `pnpm exec vitest run --project forms` | ❌ W0 | ⬜ pending |
 | 3-02-03 | 02 | 2 | FORM-06 | T-03-05, T-03-07 | lossless twin across all 9 SignalValue kinds; comparator + staleness in words | unit | `pnpm exec vitest run --project forms` | ❌ W0 | ⬜ pending |
-| 3-03-01 | 03 | 2 | FORM-01 | T-03-09 | thin React→SVG walker; no dangerouslySetInnerHTML; tokens→var(--wh-*); gallery route dispatch | build + raw-color scan | `pnpm --filter @widgethub/web build && node scripts/scan-raw-colors.mjs` | ❌ W0 (gallery) | ⬜ pending |
-| 3-03-02 | 03 | 2 | FORM-01, FORM-06 | T-03-09 | full enumeration (9 SignalValue kinds × 5 states); keyboard flip to semantic lossless table; one h1, labelled sections | build | `pnpm --filter @widgethub/web build` | ❌ W0 | ⬜ pending |
-| 3-03-03 | 03 | 2 | FORM-07 | T-03-10, T-03-11, T-03-12 | ?theme= > localStorage > prefers-color-scheme; sentinel DOM byte-identical; additive offline live section | build + typecheck | `pnpm --filter @widgethub/web build && pnpm typecheck` | ❌ W0 | ⬜ pending |
+| 3-03-01 | 03 | 2 | FORM-01 | T-03-09 | thin React→SVG walker; no dangerouslySetInnerHTML; tokens→var(--df-*); gallery route dispatch | build + raw-color scan | `pnpm --filter @dayflow/web build && node scripts/scan-raw-colors.mjs` | ❌ W0 (gallery) | ⬜ pending |
+| 3-03-02 | 03 | 2 | FORM-01, FORM-06 | T-03-09 | full enumeration (9 SignalValue kinds × 5 states); keyboard flip to semantic lossless table; one h1, labelled sections | build | `pnpm --filter @dayflow/web build` | ❌ W0 | ⬜ pending |
+| 3-03-03 | 03 | 2 | FORM-07 | T-03-10, T-03-11, T-03-12 | ?theme= > localStorage > prefers-color-scheme; sentinel DOM byte-identical; additive offline live section | build + typecheck | `pnpm --filter @dayflow/web build && pnpm typecheck` | ❌ W0 | ⬜ pending |
 | 3-04-01 | 04 | 3 | A11Y-01 | T-03-16 | CVD feColorMatrix derived from culori (not hand-typed); capture-time only, zero runtime cost | unit | `pnpm exec vitest run` | ❌ W0 (gallery + cvd) | ⬜ pending |
 | 3-04-02 | 04 | 3 | FORM-01, FORM-04, FORM-05, FORM-07 | T-03-14, T-03-15 | structured matrix (form×tier×theme + states/CVD on reference tier); named prunings; bundle ceiling held; playwright.config unchanged | visual + bundle | `pnpm test:forms && pnpm test:bundle` | ❌ W0 (matrix harness + baselines) | ⬜ pending |
 | 3-04-03 | 04 | 3 | A11Y-01, FORM-06 | T-03-13, T-03-14 | axe zero serious/critical (no suppression); keyboard flip-toggle reachable; container-generated baselines | a11y | `pnpm test:a11y` | ❌ W0 (axe gallery harness) | ⬜ pending |
 | 3-05-01 | 05 | 1 | — (DESIGN.md directive) | T-03-18 | narrow, documented raw-color-scan exclusion of apps/web/public/alpha/** only; src stays gated | palette gate | `pnpm validate:palette` | ✅ (scanner exists; exclusion new) | ⬜ pending |
-| 3-05-02 | 05 | 1 | — (DESIGN.md directive) | T-03-17, T-03-19 | four-color flat palette; no gradients/shadows/loop; no --wh-*/forms leak into alpha; textContent not innerHTML | palette gate + build | `pnpm validate:palette && pnpm --filter @widgethub/web build` | ✅ (alpha surface exists; restyle new) | ⬜ pending |
+| 3-05-02 | 05 | 1 | — (DESIGN.md directive) | T-03-17, T-03-19 | four-color flat palette; no gradients/shadows/loop; no --df-*/forms leak into alpha; textContent not innerHTML | palette gate + build | `pnpm validate:palette && pnpm --filter @dayflow/web build` | ✅ (alpha surface exists; restyle new) | ⬜ pending |
 | 3-05-03 | 05 | 1 | — (DESIGN.md directive) | T-03-20 | human-verify alpha demo against DESIGN.md; palette gate green | manual (checkpoint:human-verify) + palette gate | `pnpm validate:palette` (automated portion) | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -79,7 +79,7 @@ created: 2026-12-16
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
 | Forecast-vs-measurement distinguishability "at a glance" | FORM-05 | Perceptual judgment beyond pixel assertions | Open form gallery, compare forecast and measured marks in all four themes |
-| Alpha demo matches DESIGN.md (palette, typography, components, motion, responsive) | DESIGN.md directive (Plan 05) | Visual/aesthetic conformance beyond automated gates; blocking checkpoint:human-verify | Run `pnpm --filter @widgethub/web preview`, open http://127.0.0.1:4173/ (bare path), verify against DESIGN.md §2/§3/§4/§6/§7 per Plan 05 Task 3 checklist |
+| Alpha demo matches DESIGN.md (palette, typography, components, motion, responsive) | DESIGN.md directive (Plan 05) | Visual/aesthetic conformance beyond automated gates; blocking checkpoint:human-verify | Run `pnpm --filter @dayflow/web preview`, open http://127.0.0.1:4173/ (bare path), verify against DESIGN.md §2/§3/§4/§6/§7 per Plan 05 Task 3 checklist |
 
 ---
 

@@ -7,7 +7,7 @@
  * BUDGET-driven, not 304-driven (pitfall 5). Idempotency comes from the content-hash upstream id.
  */
 
-import { STREAM_KEYS } from '@widgethub/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import type { ConnectorManifest } from '../types.js';
 
 export const OPEN_METEO_MANIFEST: ConnectorManifest = {

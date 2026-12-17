@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Codegen entrypoint for the WidgetHub design system.
+// Codegen entrypoint for the DayFlow design system.
 //
 // Reads the compiled token registry from packages/tokens/dist (the `tsc -b` output) and writes
 // COMMITTED artifacts:
 //   packages/tokens/generated/themes.css        — CSS custom properties for all six surfaces
-//   packages/tokens/generated/token-names.ts     — the exhaustive --wh-* name manifest (plan 04/05)
+//   packages/tokens/generated/token-names.ts     — the exhaustive --df-* name manifest (plan 04/05)
 //   apps/web/public/alpha/generated and the marked token reference in DESIGN.md
 //
 // PREREQUISITE: `pnpm typecheck` (tsc -b) must run first — this script imports dist, not src.

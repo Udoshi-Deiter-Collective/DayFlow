@@ -131,5 +131,5 @@ On **2026-12-16** all 343 gallery baselines were globally re-blessed (every PNG 
 unchanged at 343; the 12 `token-sheet-*` sentinels stayed byte-identical) inside the pinned
 container, moving the specimens from the Emberline-era uniform card (~255×286) to **content-sized
 cards** — `displayFooterHeight` state-chip footer bands, `roundedEnd` data-end bars, and
-`--wh-space-container-max: 100%`. This matrix pins PIXELS, not fixed dimensions; the full-PNG diff
+`--df-space-container-max: 100%`. This matrix pins PIXELS, not fixed dimensions; the full-PNG diff
 in that commit is the intentional content-sized re-bless (per the [SU] Option-A ruling), not churn.

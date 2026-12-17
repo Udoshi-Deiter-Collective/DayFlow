@@ -149,7 +149,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
         metadata: {},
       });
 
-      reply.header('content-disposition', 'attachment; filename="widgethub-account-export.json"');
+      reply.header('content-disposition', 'attachment; filename="dayflow-account-export.json"');
       return reply.code(200).send({
         schemaVersion: 1,
         exportedAt: new Date().toISOString(),
@@ -209,7 +209,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
       await ctx.mailer.sendSecurityAlert({
         to: updated.email,
         subject: 'Account deletion scheduled (30-day grace period)',
-        summary: `Your WidgetHub account is scheduled for permanent deletion on ${scheduledFor.toISOString().slice(0, 10)}. You can sign in and cancel deletion anytime during the next 30 days.`,
+        summary: `Your DayFlow account is scheduled for permanent deletion on ${scheduledFor.toISOString().slice(0, 10)}. You can sign in and cancel deletion anytime during the next 30 days.`,
       });
 
       return reply.code(200).send({

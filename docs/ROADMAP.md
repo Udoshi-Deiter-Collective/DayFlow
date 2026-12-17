@@ -1,6 +1,6 @@
 # Roadmap
 
-Public and maintained. Source: [PRD §26](WidgetHub-PRD.md). Visual foundations, tokens, the nine forms, and Orbit spatial navigation are governed by [`DESIGN.md`](../DESIGN.md) ([ADR-0013](adr/README.md#adr-0013)). Dates are targets, not commitments.
+Public and maintained. Source: [PRD §26](DayFlow-PRD.md). Visual foundations, tokens, the nine forms, and Orbit spatial navigation are governed by [`DESIGN.md`](../DESIGN.md) ([ADR-0013](adr/README.md#adr-0013)). Dates are targets, not commitments.
 
 **Current status: pre-implementation.** PRD complete and under review. M0 opens January 2027.
 

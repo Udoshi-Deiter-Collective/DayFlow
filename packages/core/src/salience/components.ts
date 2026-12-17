@@ -7,7 +7,7 @@
  * `clamp01` used to bound the final score (and any component that could overshoot), and the Deviation
  * mapping from a robust-z magnitude to a [0,1] value.
  *
- * Determinism (WH-014 / ENG-06): both functions are pure — no ambient clock, no entropy, no mutation.
+ * Determinism (DF-014 / ENG-06): both functions are pure — no ambient clock, no entropy, no mutation.
  */
 
 /**

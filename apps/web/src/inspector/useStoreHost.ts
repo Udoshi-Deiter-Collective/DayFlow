@@ -14,8 +14,8 @@
  * action sets `error` and the inspector renders it, rather than a silent no-op.
  */
 
-import type { Clock, Rng, Signal } from '@widgethub/core';
-import type { RetentionResult, SignalHistoryExport } from '@widgethub/store';
+import type { Clock, Rng, Signal } from '@dayflow/core';
+import type { RetentionResult, SignalHistoryExport } from '@dayflow/store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AddSourceResult,

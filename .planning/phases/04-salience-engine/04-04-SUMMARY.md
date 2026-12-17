@@ -116,7 +116,7 @@ The ordering `scored` must already be salience-sorted (04-02's `scoreBoard`). Th
 ## C5 / C6 Hand-offs
 
 - **C5 (cluster adjacency) — Phase 8:** `WidgetScore` carries no cluster metadata, so adjacency is a deliberate no-op. The solver packs each widget independently and documents this at the call site. It does NOT invent cluster data. When widgets declare clusters (Phase 8), the packer must keep clustered widgets adjacent and promote/demote them as a unit.
-- **C6 (legibility floor) — Phase 3:** the solver does not render; it exposes each `PlacedWidget.tier` so the Phase-3 `@widgethub/forms` `ladder()` can degrade a form that cannot render legibly at its assigned tier.
+- **C6 (legibility floor) — Phase 3:** the solver does not render; it exposes each `PlacedWidget.tier` so the Phase-3 `@dayflow/forms` `ladder()` can degrade a form that cannot render legibly at its assigned tier.
 
 ## Files Created/Modified
 

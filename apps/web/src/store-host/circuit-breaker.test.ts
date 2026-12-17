@@ -1,4 +1,4 @@
-import { seededRng } from '@widgethub/core';
+import { seededRng } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { createCircuitBreaker } from './circuit-breaker.js';
 

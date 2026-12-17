@@ -3,7 +3,7 @@
  *
  * Structure (github.com/ulid/spec, public domain): a 48-bit millisecond timestamp encoded as 10
  * Crockford-base32 chars, followed by 80 bits of entropy as 16 chars. Time and entropy come ONLY
- * from the injected `Clock`/`Rng` ports — never the ambient clock or ambient entropy (WH-014 /
+ * from the injected `Clock`/`Rng` ports — never the ambient clock or ambient entropy (DF-014 /
  * ENG-06: identical history + profile must produce a byte-identical layout, which is impossible if
  * ids read the ambient clock).
  *

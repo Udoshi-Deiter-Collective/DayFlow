@@ -80,7 +80,7 @@ async function main(): Promise<void> {
   });
 
   const shutdown = async (signal: string): Promise<void> => {
-    app.log.info({ signal }, 'Shutting down WidgetHub relay');
+    app.log.info({ signal }, 'Shutting down DayFlow relay');
     await app.close();
     await redis.quit();
     await pool.end();
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
   await app.listen({ host: config.bind, port: config.port });
   app.log.info(
     { bind: config.bind, port: config.port, localOnly: config.isLocalOnlyBind },
-    'WidgetHub relay listening',
+    'DayFlow relay listening',
   );
 }
 

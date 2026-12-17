@@ -8,7 +8,7 @@
  * T-04-10). `muted_topic` honors `expires_at`: a past timestamp excludes the row from the active set.
  */
 
-import type { TuningLedgerEntry, TuningProfile } from '@widgethub/core';
+import type { TuningLedgerEntry, TuningProfile } from '@dayflow/core';
 import type { Db, Row } from '../db.js';
 
 /** A persisted mute. `expiresAt === null` means indefinite. */

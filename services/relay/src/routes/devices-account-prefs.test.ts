@@ -1,4 +1,4 @@
-import { encodeTuningCode, type TuningProfile } from '@widgethub/core';
+import { encodeTuningCode, type TuningProfile } from '@dayflow/core';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { computeTotpAtStep } from '../crypto/totp.js';
@@ -16,7 +16,7 @@ function extractCookie(setCookie: string | string[] | undefined, name: string): 
   return null;
 }
 
-describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and preferences', () => {
+describe('Slice 4 — DF-141 devices, T-6 revocation, account lifecycle, and preferences', () => {
   async function createHarness() {
     const config = loadConfig(makeValidTestEnv());
     const repo = createMemoryRepository();
@@ -59,11 +59,11 @@ describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and pre
         deviceStatus: string;
         verificationCode?: string;
       },
-      refreshCookie: extractCookie(verify.headers['set-cookie'], 'wh_refresh') ?? '',
+      refreshCookie: extractCookie(verify.headers['set-cookie'], 'df_refresh') ?? '',
     };
   }
 
-  it('enforces WH-141 second-device approval and T-6 immediate remote revocation', async () => {
+  it('enforces DF-141 second-device approval and T-6 immediate remote revocation', async () => {
     const { app, mailer } = await createHarness();
     try {
       // Device 1 auto-approved
@@ -131,12 +131,12 @@ describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and pre
       const dev2Refreshed = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${dev2.refreshCookie}` },
+        headers: { cookie: `df_refresh=${dev2.refreshCookie}` },
       });
       expect(dev2Refreshed.statusCode).toBe(200);
       expect(dev2Refreshed.json().deviceStatus).toBe('approved');
       const dev2NewToken = dev2Refreshed.json().accessToken as string;
-      const dev2NewCookie = extractCookie(dev2Refreshed.headers['set-cookie'], 'wh_refresh') ?? '';
+      const dev2NewCookie = extractCookie(dev2Refreshed.headers['set-cookie'], 'df_refresh') ?? '';
 
       const allowedPrefs = await app.inject({
         method: 'GET',
@@ -164,7 +164,7 @@ describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and pre
       const dev2AfterRefresh = await app.inject({
         method: 'POST',
         url: '/v1/auth/refresh',
-        headers: { cookie: `wh_refresh=${dev2NewCookie}` },
+        headers: { cookie: `df_refresh=${dev2NewCookie}` },
       });
       expect(dev2AfterRefresh.statusCode).toBe(401);
     } finally {
@@ -238,7 +238,7 @@ describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and pre
         headers: authHeader,
         payload: {
           uiMode: 'advanced',
-          tuningCode: 'WH-TUNE-v1::PRE-FOCUSED::DEP-BRIEF::HL-48H::DIV-40::CAP-3',
+          tuningCode: 'DF-TUNE-v1::PRE-FOCUSED::DEP-BRIEF::HL-48H::DIV-40::CAP-3',
           alertPreset: 'emergencies',
           alertLimit: 2,
           quietEnabled: true,
@@ -253,7 +253,7 @@ describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and pre
       expect(putAlpha.json().preferences.city).toBe('sf');
       expect(putAlpha.json().preferences.onboardingDoneAt).toBeTruthy();
 
-      // Save canonical @widgethub/core WH-TUNE-v1 JSON codec string
+      // Save canonical @dayflow/core DF-TUNE-v1 JSON codec string
       const sampleProfile: TuningProfile = {
         schemaVersion: 1,
         profileId: 'p-local-1',
@@ -338,7 +338,7 @@ describe('Slice 4 — WH-141 devices, T-6 revocation, account lifecycle, and pre
         headers: authHeader,
       });
       expect(exportRes.statusCode).toBe(200);
-      expect(exportRes.headers['content-disposition']).toContain('widgethub-account-export.json');
+      expect(exportRes.headers['content-disposition']).toContain('dayflow-account-export.json');
       const exported = exportRes.json();
       expect(exported.account.displayName).toBe('Samira');
       expect(exported.devices).toHaveLength(1);

@@ -3,7 +3,7 @@
  *
  * Plan 02's ten form builders and `tableTwin` were written in a parallel worktree, so this module
  * started as an empty typed registry (every form rendered a "builder pending" placeholder). After
- * both worktrees merged, each entry was wired to the real `@widgethub/forms` export. Two shape
+ * both worktrees merged, each entry was wired to the real `@dayflow/forms` export. Two shape
  * adaptations happen here and ONLY here:
  *
  *   1. The package builders are `(input, tier, theme, display) => FormTree`; the gallery registry is
@@ -32,7 +32,7 @@ import type {
   StatTileInput,
   StatusListInput,
   TwinModel,
-} from '@widgethub/forms';
+} from '@dayflow/forms';
 import {
   arcMeter,
   baselineBand,
@@ -45,7 +45,7 @@ import {
   statTile,
   statusList,
   tableTwin,
-} from '@widgethub/forms';
+} from '@dayflow/forms';
 
 /** A builder turns a typed form input + size tier + display state into a serializable FormTree. */
 export type FormBuilder<TInput> = (

@@ -82,13 +82,13 @@ describe('shared mark-spec invariants (Task 1 forms)', () => {
       for (const t of nodesOfKind(tree.root, 'text')) {
         // every text fill (when set) is an ink token, never a cat/seq/status data color.
         if (t.fill !== undefined) {
-          expect(t.fill).toMatch(/^--wh-ink-/);
+          expect(t.fill).toMatch(/^--df-ink-/);
         }
       }
     }
   });
 
-  it('every color on every tree is a --wh-* token name, never a raw hex', () => {
+  it('every color on every tree is a --df-* token name, never a raw hex', () => {
     const tree = arcMeter(
       { comparator, label: 'D', value: 60, min: 0, max: 100 },
       'standard',
@@ -96,7 +96,7 @@ describe('shared mark-spec invariants (Task 1 forms)', () => {
       CURRENT,
     );
     for (const token of allColorTokens(tree.root)) {
-      expect(token).toMatch(/^--wh-/);
+      expect(token).toMatch(/^--df-/);
       expect(token).not.toMatch(/#[0-9a-f]/i);
     }
   });
@@ -202,7 +202,7 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
     );
     // Each status dot is a circle on a status token; each row also has an icon glyph + a text label.
     const dots = nodesOfKind(tree.root, 'circle');
-    expect(dots.every((d) => /^--wh-status-/.test(d.fill))).toBe(true);
+    expect(dots.every((d) => /^--df-status-/.test(d.fill))).toBe(true);
     const texts = nodesOfKind(tree.root, 'text').map((t) => t.content);
     // the three mandatory glyphs (one per row) are present alongside the labels.
     const glyphCount = texts.filter((c) => ['●', '▲', '◆', '✕'].includes(c)).length;
@@ -237,7 +237,7 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
     );
     const cellRects = nodesOfKind(tree.root, 'rect');
     // Every cell fill is a step of the SAME sequential blue ramp — one hue, light→dark.
-    expect(cellRects.every((r) => /^--wh-seq-blue-\d00$/.test(r.fill))).toBe(true);
+    expect(cellRects.every((r) => /^--df-seq-blue-\d00$/.test(r.fill))).toBe(true);
     // Cells are ≥ 10 px with a surface gap (pitch > cell).
     expect(cellRects.every((r) => r.width >= 10 && r.height >= 10)).toBe(true);
   });
@@ -288,8 +288,8 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
       CURRENT,
     );
     // The actual bar is the one rect on a reserved STATUS token (band washes ride the seq ramp).
-    const bar = nodesOfKind(tree.root, 'rect').find((r) => r.fill.startsWith('--wh-status-'));
-    expect(bar?.fill).toBe('--wh-status-good');
+    const bar = nodesOfKind(tree.root, 'rect').find((r) => r.fill.startsWith('--df-status-'));
+    expect(bar?.fill).toBe('--df-status-good');
   });
 
   it('status list end-anchors its value and action text (CR-01)', () => {
@@ -318,7 +318,7 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
     expect(tree.height).toBeGreaterThan(104);
   });
 
-  it('all Task-2 trees carry only --wh-* token colors, never raw hex', () => {
+  it('all Task-2 trees carry only --df-* token colors, never raw hex', () => {
     const trees: FormTree[] = [
       flow(flowInput([{ name: 'A', amount: 1, slot: 0 }]), 'hero', 'lumen-light', CURRENT),
       heatGrid(
@@ -337,7 +337,7 @@ describe('categorical / status / sequential invariants (Task 2 forms)', () => {
     ];
     for (const tree of trees) {
       for (const token of allColorTokens(tree.root)) {
-        expect(token).toMatch(/^--wh-/);
+        expect(token).toMatch(/^--df-/);
         expect(token).not.toMatch(/#[0-9a-f]/i);
       }
     }

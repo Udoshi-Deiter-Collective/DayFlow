@@ -128,7 +128,7 @@ for (const theme of THEME_IDS) {
         svg.setAttribute('aria-hidden', 'true');
         svg.style.position = 'absolute';
         const filter = document.createElementNS(NS, 'filter');
-        filter.setAttribute('id', 'wh-cvd');
+        filter.setAttribute('id', 'df-cvd');
         filter.setAttribute('color-interpolation-filters', 'sRGB');
         const fe = document.createElementNS(NS, 'feColorMatrix');
         fe.setAttribute('type', 'matrix');
@@ -137,7 +137,7 @@ for (const theme of THEME_IDS) {
         svg.appendChild(filter);
         document.body.appendChild(svg);
         const root = document.querySelector('[data-testid="gallery"]') as HTMLElement | null;
-        if (root) root.style.filter = 'url(#wh-cvd)';
+        if (root) root.style.filter = 'url(#df-cvd)';
       }, matrix);
 
       const cell = specimen(page, REFERENCE_FORM, REFERENCE_TIER, 'normal');
@@ -148,7 +148,7 @@ for (const theme of THEME_IDS) {
       await page.evaluate(() => {
         const root = document.querySelector('[data-testid="gallery"]') as HTMLElement | null;
         if (root) root.style.filter = '';
-        document.getElementById('wh-cvd')?.closest('svg')?.remove();
+        document.getElementById('df-cvd')?.closest('svg')?.remove();
       });
     });
   }

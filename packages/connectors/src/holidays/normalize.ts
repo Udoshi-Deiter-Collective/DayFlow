@@ -13,8 +13,8 @@
  * body all yield `[]` — never a throw.
  */
 
-import type { Signal } from '@widgethub/core';
-import { STREAM_KEYS } from '@widgethub/core';
+import type { Signal } from '@dayflow/core';
+import { STREAM_KEYS } from '@dayflow/core';
 import { buildSignal, parseIsoMs } from '../signal-builder.js';
 import type { NormalizeCtx, Normalizer } from '../types.js';
 import { HOLIDAYS_MANIFEST } from './manifest.js';

@@ -6,7 +6,7 @@ import { type Db, openNodeDb } from '../db.js';
 import { MIGRATIONS, type Migration } from '../migrations/list.js';
 import { MigrationError, migrate } from '../migrations/run.js';
 
-const tempPath = (): string => join(tmpdir(), `wh-mig-${randomBytes(8).toString('hex')}.db`);
+const tempPath = (): string => join(tmpdir(), `df-mig-${randomBytes(8).toString('hex')}.db`);
 
 /**
  * Compare two SQLite images for logical byte-identity, masking the three volatile header counters

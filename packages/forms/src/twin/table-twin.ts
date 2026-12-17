@@ -13,7 +13,7 @@
  * twin contains each value's formatValue() string, so nothing a form shows is chart-only.
  */
 
-import type { SignalValue } from '@widgethub/core';
+import type { SignalValue } from '@dayflow/core';
 import { compact } from '../format/compact.js';
 import { formatConfidence, formatValue } from '../format/value.js';
 import type {

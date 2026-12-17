@@ -1,7 +1,7 @@
 /**
  * Test-only harness shared by every connector's six-fixture matrix.
  *
- * Builds a deterministic `NormalizeCtx` from `@widgethub/core`'s injected ports (fixed clock,
+ * Builds a deterministic `NormalizeCtx` from `@dayflow/core`'s injected ports (fixed clock,
  * monotonic ULID, the real `contentHash`) so idempotency assertions are meaningful, and loads the
  * recorded JSON fixtures from a connector's `__fixtures__/` directory. The `.test-util.ts` suffix
  * keeps it out of both the production build (tsconfig excludes it) and the vitest run (its include
@@ -9,7 +9,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { contentHash, createUlidFactory, fixedClock, seededRng } from '@widgethub/core';
+import { contentHash, createUlidFactory, fixedClock, seededRng } from '@dayflow/core';
 import type { NormalizeCtx } from './types.js';
 
 /** The six fixtures every connector ships, in a stable order for `forEach`-ing the matrix. */

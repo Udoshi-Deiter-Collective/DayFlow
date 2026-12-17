@@ -1,4 +1,4 @@
-# @widgethub/sync
+# @dayflow/sync
 
 Yjs documents, the E2EE envelope, and transport. Layout, configuration, and preferences sync as
 CRDTs encrypted client-side; the server stores opaque blobs and is zero-knowledge (ADR-0007). Pins

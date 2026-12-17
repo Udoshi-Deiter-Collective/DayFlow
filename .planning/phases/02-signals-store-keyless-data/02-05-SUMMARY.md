@@ -7,7 +7,7 @@ tags: [react, playwright, axe, opfs-sahpool, sqlite-wasm, inspector, lumen-token
 # Dependency graph
 requires:
   - phase: 02-signals-store-keyless-data (plans 01–04)
-    provides: store-host (createStoreHost, dbClient, scheduler, registry, ingest), @widgethub/store repo (rebuildDerived/rebuildDigest, exportSignalHistory, runRetention, migrate backup/rollback), keyless connectors (CONN-01), Lumen tokens + sentinel app shell
+    provides: store-host (createStoreHost, dbClient, scheduler, registry, ingest), @dayflow/store repo (rebuildDerived/rebuildDigest, exportSignalHistory, runRetention, migrate backup/rollback), keyless connectors (CONN-01), Lumen tokens + sentinel app shell
 provides:
   - Signals inspector route in apps/web (streams table, source manager, rebuild/retention/export panels) — the phase's hand-checkable proof surface and permanent debug surface for Phases 3–5
   - Visible SIG-01 hash-match verdict (pre-drop digest vs post-rebuild digest) as a UAT artifact
@@ -21,7 +21,7 @@ affects: [phase-03-salience-layout, phase-06-replay-corpus, inspector, debug-sur
 tech-stack:
   added: []
   patterns:
-    - "Inspector is a thin React UI over the 02-04 store-host; no new deps, plain <table> (no charting lib), --wh-* tokens only"
+    - "Inspector is a thin React UI over the 02-04 store-host; no new deps, plain <table> (no charting lib), --df-* tokens only"
     - "Pure verdict/format helpers unit-tested; DOM/worker interaction proven in the Playwright a11y project (browser-only opfs path)"
     - "Browser clock + crypto Rng allowed in apps/web (not core) — real Date.now-backed clock injected at the hook boundary"
     - "Day-0 offline source: empty-endpoint source skips transport and ingests an on-device payload — can never stall on a network failure (D-06)"
@@ -112,7 +112,7 @@ _Note: these three commits were produced by the prior executor before the Task 4
 - `apps/web/src/inspector/useStoreHost.ts` — React hook wrapping `createStoreHost` (dbClient + registry + scheduler), seeds day-0 defaults idempotently, refresh-on-open backfill, action surface; browser clock + crypto Rng; errors surfaced
 - `apps/web/src/inspector/format.ts` / `format.test.ts` — pure `formatAge`/`formatValue`/`formatConfidence` + tests across every SignalValue kind, past/future ages, money integer-minor division, and the verdict comparison
 - `apps/web/src/inspector/verdict.ts` — pure `rebuildVerdict` (SIG-01 hash-match comparison)
-- `apps/web/src/inspector/inspector.css` — `--wh-*` tokens only, no raw colour literals
+- `apps/web/src/inspector/inspector.css` — `--df-*` tokens only, no raw colour literals
 - `apps/web/src/App.tsx` — renders Inspector on `?view=inspector`, else the byte-identical Phase-1 sentinel (visual/a11y baselines unchanged)
 - `apps/web/src/main.tsx` — imports `inspector.css`
 - `apps/web/e2e/a11y.spec.ts` — new "inspector — opfs-sahpool + hash verdict" describe block (real VFS boot, MATCH assertion, axe)

@@ -26,9 +26,9 @@ export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
       await transport.sendMail({
         from,
         to: msg.to,
-        subject: `Your WidgetHub sign-in code: ${msg.code}`,
+        subject: `Your DayFlow sign-in code: ${msg.code}`,
         text: [
-          `Your WidgetHub sign-in code is: ${msg.code}`,
+          `Your DayFlow sign-in code is: ${msg.code}`,
           '',
           `Or open this single-use sign-in link (valid for ${msg.expiresMinutes} minutes):`,
           msg.magicLink,
@@ -42,11 +42,11 @@ export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
       await transport.sendMail({
         from,
         to: msg.to,
-        subject: `WidgetHub security notice: ${msg.subject}`,
+        subject: `DayFlow security notice: ${msg.subject}`,
         text: [
           msg.summary,
           '',
-          'Open Account & Devices in WidgetHub to review active sessions or revoke any device you do not recognize.',
+          'Open Account & Devices in DayFlow to review active sessions or revoke any device you do not recognize.',
         ].join('\n'),
       });
     },

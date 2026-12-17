@@ -1,4 +1,4 @@
-// Public surface of @widgethub/forms. Named re-exports only (Biome noDefaultExport: error);
+// Public surface of @dayflow/forms. Named re-exports only (Biome noDefaultExport: error);
 // type-only exports use `export type` (useExportType enforced).
 
 export type { LadderStep, SizeTier } from './degrade/ladder.js';

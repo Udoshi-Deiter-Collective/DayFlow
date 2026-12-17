@@ -1,9 +1,9 @@
 # Widget SDK
 
-`@widgethub/sdk` — Apache 2.0. Normative source: PRD §10.
+`@dayflow/sdk` — Apache 2.0. Normative source: PRD §10.
 
 ```bash
-npx create-widgethub-widget my-widget
+npx create-dayflow-widget my-widget
 cd my-widget && pnpm dev     # local harness: synthetic + (with consent) your own signals
 ```
 
@@ -16,7 +16,7 @@ The harness renders your widget at **every size tier, in both themes, under thre
 A widget is three things: a **manifest** (the contract), a pure **`derive`** (signals → metrics), and a declarative **`render`** (metrics → a form from the grammar).
 
 ```ts
-import { defineWidget, forms, compare } from '@widgethub/sdk';
+import { defineWidget, forms, compare } from '@dayflow/sdk';
 
 export default defineWidget({
   manifest: {
@@ -95,7 +95,7 @@ Third-party code runs in a locked-down Web Worker (web/desktop) or a JS isolate 
 | **Structured-clone boundary only** | No shared memory, no `SharedArrayBuffer` |
 | **No cross-widget access** | No reading another widget's data, no enumerating installed widgets, no store access beyond your declared bindings |
 
-This is stricter than a normal plugin model, deliberately. WidgetHub holds calendar, financial, health, and message-metadata signals *simultaneously* — a conventional "plugins can fetch" model would make a single malicious widget a catastrophic breach. The restriction costs real capability; we are paying it on purpose.
+This is stricter than a normal plugin model, deliberately. DayFlow holds calendar, financial, health, and message-metadata signals *simultaneously* — a conventional "plugins can fetch" model would make a single malicious widget a catastrophic breach. The restriction costs real capability; we are paying it on purpose.
 
 ## Capability scopes
 

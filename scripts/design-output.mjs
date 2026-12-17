@@ -25,7 +25,7 @@ function block(selector, groups) {
     ' {\n' +
     entries(groups)
       .flatMap(([group, roles]) =>
-        entries(roles).map(([name, value]) => '  --wh-' + group + '-' + name + ': ' + value + ';'),
+        entries(roles).map(([name, value]) => '  --df-' + group + '-' + name + ': ' + value + ';'),
       )
       .join('\n') +
     '\n}\n'

@@ -1,6 +1,6 @@
 window.alphaSatellites = (() => {
   const palette = window.orbitTokens;
-  const key = 'wh_alpha_satellites_v2';
+  const key = 'df_alpha_satellites_v2';
   const presets = [
     [
       'X',
@@ -248,7 +248,7 @@ window.alphaSatellites = (() => {
       const saved = JSON.parse(localStorage.getItem(key));
       if (saved === null) {
         // The first version could only pin eight sites. Carry over personal URLs.
-        const prior = JSON.parse(localStorage.getItem('wh_alpha_satellites_v1'));
+        const prior = JSON.parse(localStorage.getItem('df_alpha_satellites_v1'));
         if (Array.isArray(prior)) {
           const result = defaults.map(preset);
           for (const item of prior.slice(0, 8)) {
@@ -750,7 +750,7 @@ window.alphaSatellites = (() => {
     links = defaults.map(preset);
     document.querySelector('satellite-links')?.render();
     try {
-      localStorage.removeItem('wh_alpha_satellites_v1');
+      localStorage.removeItem('df_alpha_satellites_v1');
       localStorage.removeItem(key);
     } catch {
       toast('Could not clear saved satellites in this browser.');

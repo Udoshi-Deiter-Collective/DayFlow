@@ -41,7 +41,7 @@ No widgets, no signals, no engine, no board UI. The phase goal is a repository t
 ### Monorepo, boundaries & stack
 - `docs/ARCHITECTURE.md` — monorepo layout (the package tree to scaffold), boundary rules enforced by dependency-cruiser, stack table with rejected alternatives
 - `docs/adr/README.md` — all 10 ADRs; Phase-1-critical: ADR-0001 (pure-TS core, zero runtime deps, dependency-cruiser enforcement), ADR-0006 (custom form renderer — no charting lib ever enters the dep tree), ADR-0009 (banned forms)
-- `docs/WidgetHub-PRD.md` §13 (stack & monorepo, boundary rules ~line 1296), §22 (quality strategy, CI, Definition of Done), Appendix A: WH-013 (core purity gate), WH-023 (palette validator gate), WH-132 (perf budgets gate)
+- `docs/DayFlow-PRD.md` §13 (stack & monorepo, boundary rules ~line 1296), §22 (quality strategy, CI, Definition of Done), Appendix A: DF-013 (core purity gate), DF-023 (palette validator gate), DF-132 (perf budgets gate)
 
 ### Design tokens & palette validator spec
 - `docs/DESIGN_SYSTEM.md` — Lumen: four color jobs, categorical slot hex values (light+dark), ink/chrome values, **normative palette rules §"Normative palette rules"** (the validator spec: lightness band, chroma floor, adjacent-pair CVD ΔE ≥ 8 OKLab×100, normal-vision ΔE ≥ 15, contrast, four-surface independence), theming constraints (what a theme may/may not change)

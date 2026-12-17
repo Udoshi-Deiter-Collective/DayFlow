@@ -6,7 +6,7 @@
  *
  * This package is TRANSPORT-FREE: no network, no Worker, no persistent-storage init here. The
  * browser persistent-VFS wrapper (which maps this port onto the pool util's
- * `exportFile('/widgethub.db')` / `importDb('/widgethub.db', bytes)` — the same `Uint8Array` in/out)
+ * `exportFile('/dayflow.db')` / `importDb('/dayflow.db', bytes)` — the same `Uint8Array` in/out)
  * is created in the HOST (apps/web/store-host, plan 02-04); the host owns the Worker and all network.
  * This package stays pure SQL + the port + the Node impl used by tests.
  */
@@ -64,7 +64,7 @@ export interface Db {
 
 /** Unique temp path so concurrent tests never collide on the same file. */
 const tempDbPath = (): string =>
-  join(tmpdir(), `widgethub-store-${randomBytes(8).toString('hex')}.db`);
+  join(tmpdir(), `dayflow-store-${randomBytes(8).toString('hex')}.db`);
 
 /**
  * Open a `node:sqlite`-backed `Db` for tests. `exportFile`/`importDb` use the VERIFIED Node 22.22.1
