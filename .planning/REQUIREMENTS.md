@@ -87,7 +87,7 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 
 ### A11Y — Accessibility
 
-- [ ] **A11Y-01**: WCAG 2.2 AA on the web client: axe zero serious/critical in CI plus a manual screen-reader pass per release (WH-120)
+- [x] **A11Y-01**: WCAG 2.2 AA on the web client: axe zero serious/critical in CI plus a manual screen-reader pass per release (WH-120)
 - [ ] **A11Y-02**: 100% keyboard operable; 200% text zoom without loss of content or function (WH-121, WH-048)
 - [ ] **A11Y-03**: Screen-reader announcements are tiered and rate-limited — reflow is silent, only T0/T1 and hero changes announce (WH-122)
 - [ ] **A11Y-04**: Default copy at a 9th-grade reading level, 7th for alerts; every number states unit, period, and comparator (WH-124, §19.2)
@@ -161,7 +161,7 @@ Phase structure: `.planning/ROADMAP.md`.
 | FORM-05 | Phase 3 — The Nine Forms | Pending |
 | FORM-06 | Phase 3 — The Nine Forms | Complete |
 | FORM-07 | Phase 3 — The Nine Forms | Pending |
-| A11Y-01 | Phase 3 — The Nine Forms | Pending |
+| A11Y-01 | Phase 3 — The Nine Forms | Complete |
 | ENG-01 | Phase 4 — Salience Engine | Pending |
 | ENG-02 | Phase 4 — Salience Engine | Pending |
 | ENG-03 | Phase 4 — Salience Engine | Pending |

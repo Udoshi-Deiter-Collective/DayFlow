@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 5 context gathered
-last_updated: "2026-12-16T21:54:47.840Z"
-last_activity: 2026-12-16
+stopped_at: Completed 03-10-PLAN.md
+last_updated: "2026-12-17T00:01:39.853Z"
+last_activity: 2026-12-17
 progress:
   total_phases: 8
   completed_phases: 3
-  total_plans: 28
-  completed_plans: 27
-  percent: 96
+  total_plans: 36
+  completed_plans: 28
+  percent: 78
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens WidgetHub, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 04 — salience-engine (Phase 03 deferred incomplete — see Blockers)
+**Current focus:** Phase 03 — the-nine-forms
 
 ## Current Position
 
-Phase: 5
-Plan: Not started
+Phase: 03 (the-nine-forms) — EXECUTING
+Plan: 2 of 11
 Status: Ready to execute
-Last activity: 2026-12-16
+Last activity: 2026-12-17
 
 Progress: [██████████] 100%
 
@@ -57,6 +57,7 @@ Progress: [██████████] 100%
 | Phase 03 P06 | 11 | 2 tasks | 11 files |
 | Phase 03 P07 | 8m | 2 tasks | 10 files |
 | Phase 03 P08 | 15m | 2 tasks | 60 files |
+| Phase 03 P10 | 4 min | 1 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -78,6 +79,7 @@ Recent decisions affecting current work:
 - [Phase 03]: [03-08] Regenerated 60 of 229 gallery baselines in the CI-pinned playwright:v1.66.0-noble container so they encode the Plan-06/07 corrected renders (bullet/status-list/flow x 5 tiers x 4 themes); the FORM-01 visual gate now protects honest renders, not the '420'->'42' corruption
 - [Phase 03]: [03-08] FORM-06 re-verified: test:a11y green on the new TWIN_PROJECTORS lossless-twin path (zero serious/critical axe); no a11y assertion edit needed since the spec checks keyboard/ARIA structure, not twin prose; human-verify checkpoint approved by user
 - [Phase 03]: [03-09 HALT 2026-12-16] Container regen at HEAD proved hero fontSize fix 0f60210 INERT: React renders fontSize={} as an SVG presentation attribute, which loses the CSS cascade to gallery.css:179 `.wh-form-text--value { font-size: 18px }` — 0/30 hero PNGs changed (sha256-proven). FormRenderer.test.ts string-matches markup and cannot catch cascade defeats (false green). Arc-meter fix 5c6d0e9 CONFIRMED good (30/30 changed; PNGs reverted pending joint re-capture with hero). Round-3 fix: inline style={{fontSize}} (or scoped CSS) + a rendered-size regression test, then re-run the 03-09 procedure. Full addendum in 03-VERIFICATION.md.
+- [Phase 03]: [03-10] Hero cascade fixed by scoping default .wh-form-text--value sizing behind :not([font-size]) so the SVG font-size presentation attribute wins (48/64px); the inert 0f60210 markup-only fix is now backed by gallery-render-size.a11y.spec.ts (getComputedStyle RED->GREEN, 18px->64/48px). VERIFICATION gap 1 closed at source+test level.
 
 ### Pending Todos
 
@@ -93,9 +95,10 @@ None yet.
 - **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
 - **Unresearched gap:** minor-user/age-gating across youth-media connectors (COPPA, platform teen-account rules). Do not fold into any connector phase without its own research pass.
 - **Perishable finding:** the fintech CORS measurements (2026-12-14, 24 endpoints) must be re-measured before each release; Phase 7 depends on them.
+- GIT-STATE ANOMALY (03-10): working tree found far dirtier than STATE recorded post-03-09 halt -- ~41 unrelated modified source files + untracked packages/ui, services/relay, deploy trees (Phase-5/relay/orbit/onboarding/auth work) + 355 host-generated (non-container) baseline PNGs. 03-10 committed ONLY the four scoped gap files (9156538) and discarded the host PNGs; the unrelated uncommitted body was LEFT UNTOUCHED and needs its own disposition (likely Phase 5) before it drifts or collides with Plan 03-11 container regen.
 
 ## Session Continuity
 
-Last session: 2026-12-16T21:54:47.836Z
-Stopped at: Phase 5 context gathered
-Resume file: .planning/phases/05-board-ui-control-surface/05-CONTEXT.md
+Last session: 2026-12-17T00:01:18.868Z
+Stopped at: Completed 03-10-PLAN.md
+Resume file: None
