@@ -80,6 +80,7 @@ Recent decisions affecting current work:
 - [Phase 03]: [03-08] FORM-06 re-verified: test:a11y green on the new TWIN_PROJECTORS lossless-twin path (zero serious/critical axe); no a11y assertion edit needed since the spec checks keyboard/ARIA structure, not twin prose; human-verify checkpoint approved by user
 - [Phase 03]: [03-09 HALT 2026-12-16] Container regen at HEAD proved hero fontSize fix 0f60210 INERT: React renders fontSize={} as an SVG presentation attribute, which loses the CSS cascade to gallery.css:179 `.wh-form-text--value { font-size: 18px }` — 0/30 hero PNGs changed (sha256-proven). FormRenderer.test.ts string-matches markup and cannot catch cascade defeats (false green). Arc-meter fix 5c6d0e9 CONFIRMED good (30/30 changed; PNGs reverted pending joint re-capture with hero). Round-3 fix: inline style={{fontSize}} (or scoped CSS) + a rendered-size regression test, then re-run the 03-09 procedure. Full addendum in 03-VERIFICATION.md.
 - [Phase 03]: [03-10] Hero cascade fixed by scoping default .wh-form-text--value sizing behind :not([font-size]) so the SVG font-size presentation attribute wins (48/64px); the inert 0f60210 markup-only fix is now backed by gallery-render-size.a11y.spec.ts (getComputedStyle RED->GREEN, 18px->64/48px). VERIFICATION gap 1 closed at source+test level.
+- [Phase 03]: [03-11 HALT 2026-12-16] Container regen from a PRISTINE worktree at HEAD 5f3512d fired three STOP conditions: (1) HEAD does not typecheck in isolation — 9156538's FormRenderer.tsx uses RectNode.roundedEnd whose type field lives ONLY in the uncommitted node.ts Phase-5 edits (03-10's "gates green" was measured on the contaminated tree, a false green; vite build passes because esbuild strips types); (2) in-container regen changed ALL 343 baselines, not the expected ~60 hero/arc-meter; (3) dimensional proof — committed baselines are uniform ~255x286 (last written by cd49fc5 "Adopt Emberline"), HEAD renders content-sized cards (e.g. 297x336). Root cause: 03-10 committed WHOLE FILES from the co-mingled tree, sweeping Phase-5 render changes (roundedEnd usage + card-sizing gallery.css rules) into 9156538 alongside the cascade fix. No commits made; worktree /tmp/wh-0311-capture left for repro (`pnpm typecheck` fails there). Minor: plan's arc-meter `anchor: 'middle'` == 3 criterion is a transcription error — correct count is 2 (value+label; no caption node exists).
 
 ### Pending Todos
 
@@ -89,7 +90,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Phase 3 DEFERRED INCOMPLETE ([SU] 2026-12-16):** 03-09 halted — hero fontSize fix `0f60210` inert (CSS cascade beats SVG presentation attribute); round-3 gap plan (`/gsd-plan-phase 3 --gaps`) still needed: inline-style fix + rendered-size regression test + re-run 03-09 container regen/gates/A11Y-01 checkpoint. **Must close before Phase 5** (Phase 5 depends on Phase 3). Full detail: 03-VERIFICATION.md Execution Addendum.
+- **Phase 3 STILL INCOMPLETE — 03-11 HALTED (2026-12-16, round 3):** HEAD `5f3512d` is a half-landed state: it does NOT typecheck in isolation (`roundedEnd` consumer committed without its `node.ts` producer) and its renders no longer match the committed Emberline-era baselines (ALL 343 differ in-container, content-sized cards vs uniform 255x286). A user decision is required before any baseline regen: (A) commit the missing producers + regenerate all 343 as the new honest truth, (B) disposition the ~24 uncommitted Phase-5 source files first, or (C) surgically revert the Phase-5 bits swept into 9156538. Recommendation on record: A scoped by B. **Must close before Phase 5.** Repro worktree: /tmp/wh-0311-capture (`pnpm typecheck` fails there).
 - **Requirement count drift:** REQUIREMENTS.md now carries 68 v1 requirements (original 62 + `TUNE-01..06` added 2026-12-16). Roadmap maps all 68 with zero orphans.
 - **Calendar-gated, starts now regardless of phase order:** replay-corpus consent collection (Phase 2 is the earliest point histories can be captured; Phase 6 owns the runner) and the Gmail restricted-scope CASA assessment. Neither compresses with engineering effort.
 - **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
@@ -100,5 +101,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-12-17T00:01:18.868Z
-Stopped at: Completed 03-10-PLAN.md
+Stopped at: 03-11 HALTED at Task 1 (STOP conditions: HEAD half-landed — see Blockers)
 Resume file: None
