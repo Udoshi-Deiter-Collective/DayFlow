@@ -1,0 +1,22 @@
+[Unit]
+Description=WidgetHub Web Frontend & RSS Feed Server — www.widgethub.live
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smudoshi
+Group=smudoshi
+WorkingDirectory=/home/smudoshi/Github/WidgetHub
+Environment=NODE_ENV=production
+Environment=WIDGETHUB_WEB_BIND=127.0.0.1
+Environment=WIDGETHUB_WEB_PORT=4180
+ExecStart=/usr/bin/node /home/smudoshi/Github/WidgetHub/apps/web/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

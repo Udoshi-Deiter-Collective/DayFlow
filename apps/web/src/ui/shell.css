@@ -1,0 +1,392 @@
+/*
+ * Emberline shared product shell — topbar, segmented theme switcher, buttons, badges, cards.
+ * Uses only --wh-* custom properties from packages/tokens/generated/themes.css.
+ */
+
+.wh-skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  transform: translateY(-200%);
+  padding: 8px 16px;
+  border-radius: var(--wh-shape-md);
+  background: var(--wh-ui-primary);
+  color: var(--wh-ui-on-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wh-skip:focus {
+  transform: none;
+}
+
+.wh-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--wh-ui-surface);
+  border-bottom: 1px solid var(--wh-ui-outline-variant);
+}
+
+.wh-topbar__inner {
+  max-width: var(--wh-space-container-max);
+  margin: 0 auto;
+  min-height: 64px;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.wh-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--wh-ui-on-surface);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wh-topbar__sigil {
+  width: 26px;
+  height: 16px;
+  border: 1.75px solid var(--wh-ui-on-surface);
+  border-radius: 50%;
+  transform: rotate(-32deg);
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.wh-topbar__sigil::before {
+  content: "";
+  position: absolute;
+  inset: -6px 5px;
+  border: 1.75px solid var(--wh-ui-on-surface);
+  border-radius: 50%;
+}
+
+.wh-topbar__sigil::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--wh-ui-primary);
+}
+
+.wh-topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.wh-topbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--wh-shape-md);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--wh-ui-on-surface-variant);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition:
+    background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.wh-topbar__link:hover {
+  background: var(--wh-ui-surface-container);
+  color: var(--wh-ui-on-surface);
+}
+
+.wh-topbar__link[aria-current="page"] {
+  background: var(--wh-ui-primary-container);
+  color: var(--wh-ui-on-primary-container);
+  border-color: var(--wh-ui-primary-strong);
+}
+
+.wh-topbar__link--orbit {
+  border-color: var(--wh-ui-outline-variant);
+  color: var(--wh-ui-on-surface);
+}
+
+.wh-page {
+  max-width: var(--wh-space-container-max);
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+.wh-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 24px;
+}
+
+.wh-page__intro {
+  max-width: 68ch;
+}
+
+.wh-page__intro h1 {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0 0 6px;
+  color: var(--wh-ui-on-background);
+}
+
+.wh-page__lede {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--wh-ui-on-surface-variant);
+}
+
+/* ── Shared Emberline UI primitives ──────────────────────────────────────── */
+
+.wh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--wh-shape-md);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.wh-btn--sm {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.wh-btn--primary {
+  background: var(--wh-ui-primary);
+  color: var(--wh-ui-on-primary);
+  border-color: var(--wh-ui-primary-strong);
+}
+
+.wh-btn--primary:hover:not(:disabled) {
+  background: var(--wh-ui-primary-hover);
+}
+
+.wh-btn--primary:active:not(:disabled) {
+  background: var(--wh-ui-primary-active);
+}
+
+.wh-btn--secondary {
+  background: var(--wh-ui-secondary);
+  color: var(--wh-ui-on-secondary);
+}
+
+.wh-btn--secondary:hover:not(:disabled) {
+  background: var(--wh-ui-secondary-hover);
+}
+
+.wh-btn--outline {
+  background: var(--wh-ui-surface);
+  color: var(--wh-ui-on-surface);
+  border-color: var(--wh-ui-outline);
+}
+
+.wh-btn--outline:hover:not(:disabled) {
+  background: var(--wh-ui-surface-container);
+}
+
+.wh-btn--ghost {
+  background: transparent;
+  color: var(--wh-ui-primary-strong);
+}
+
+.wh-btn--ghost:hover:not(:disabled) {
+  background: var(--wh-ui-primary-container);
+  color: var(--wh-ui-on-primary-container);
+}
+
+.wh-btn--destructive {
+  background: var(--wh-ui-error);
+  color: var(--wh-ui-on-error);
+}
+
+.wh-btn--destructive:hover:not(:disabled) {
+  background: var(--wh-ui-error-hover);
+}
+
+.wh-btn:disabled {
+  background: var(--wh-ui-surface-container-high);
+  color: var(--wh-ui-on-surface-disabled);
+  border-color: var(--wh-ui-outline-variant);
+  cursor: default;
+}
+
+.wh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: var(--wh-shape-full);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.wh-badge--neutral {
+  background: var(--wh-ui-surface-container-high);
+  color: var(--wh-ui-on-surface);
+}
+
+.wh-badge--brand {
+  background: var(--wh-ui-primary-container);
+  color: var(--wh-ui-on-primary-container);
+}
+
+.wh-badge--success {
+  background: var(--wh-ui-success-container);
+  color: var(--wh-ui-on-success-container);
+}
+
+.wh-badge--warning {
+  background: var(--wh-ui-warning-container);
+  color: var(--wh-ui-on-warning-container);
+}
+
+.wh-badge--error {
+  background: var(--wh-ui-error-container);
+  color: var(--wh-ui-on-error-container);
+}
+
+.wh-badge--info {
+  background: var(--wh-ui-tertiary-container);
+  color: var(--wh-ui-on-tertiary-container);
+}
+
+/* ── Segmented Theme Switcher (preserves native radio inputs for a11y/tests) ─ */
+
+.theme-switcher {
+  border: 1px solid var(--wh-ui-outline-variant);
+  border-radius: var(--wh-shape-lg);
+  background: var(--wh-ui-surface-container-low);
+  margin: 0 0 24px;
+  padding: 6px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.theme-switcher legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.theme-switcher__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wh-ui-on-surface-variant);
+  padding: 0 8px 0 6px;
+  letter-spacing: 0.02em;
+}
+
+.theme-switcher label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--wh-shape-md);
+  border: 1px solid transparent;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wh-ui-on-surface-variant);
+  cursor: pointer;
+  transition:
+    background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.theme-switcher label:hover {
+  background: var(--wh-ui-surface-container);
+  color: var(--wh-ui-on-surface);
+}
+
+.theme-switcher label:has(input:checked) {
+  background: var(--wh-ui-primary-container);
+  color: var(--wh-ui-on-primary-container);
+  border-color: var(--wh-ui-primary-strong);
+}
+
+.theme-switcher label:has(input:focus-visible) {
+  outline: var(--wh-layout-focus-width) solid var(--wh-ui-primary-strong);
+  outline-offset: var(--wh-layout-focus-offset);
+}
+
+.theme-switcher input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .wh-topbar__inner {
+    padding: 8px 16px;
+  }
+
+  .wh-page {
+    padding: 20px 16px 48px;
+  }
+
+  .wh-page__intro h1 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wh-topbar__link,
+  .wh-btn,
+  .theme-switcher label {
+    transition: none;
+  }
+}

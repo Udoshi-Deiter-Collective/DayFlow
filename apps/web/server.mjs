@@ -1,0 +1,311 @@
+import { readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { XMLParser } from 'fast-xml-parser';
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const DIST_DIR = resolve(HERE, 'dist');
+const BIND_HOST = process.env['WIDGETHUB_WEB_BIND'] ?? '127.0.0.1';
+const PORT = Number(process.env['WIDGETHUB_WEB_PORT'] ?? '4180');
+
+const publishersPath = join(DIST_DIR, 'alpha', 'publishers.json');
+const publishers = JSON.parse(readFileSync(publishersPath, 'utf8'));
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json; charset=utf-8',
+};
+
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  removeNSPrefix: true,
+  parseTagValue: false,
+  processEntities: true,
+  htmlEntities: true,
+  isArray: (name) => name === 'item' || name === 'entry',
+});
+
+async function readFeed(url) {
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'WidgetHub feed reader/1.0' },
+    signal: AbortSignal.timeout(6500),
+  });
+  if (!response.ok) throw new Error(`Feed returned ${response.status}`);
+  if (!response.body) throw new Error('Empty feed response');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let xml = '';
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > 2_000_000) throw new Error('Feed exceeds size limit');
+      xml += decoder.decode(chunk.value, { stream: true });
+    }
+    xml += decoder.decode();
+  } finally {
+    await reader.cancel();
+  }
+  if (/<!DOCTYPE/i.test(xml)) throw new Error('Unsupported RSS document type');
+  return parser.parse(xml);
+}
+
+function editorialMedia(item) {
+  const candidates = [item.content, item.thumbnail, item.enclosure].flat();
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const url = candidate['@_url'];
+    const type = candidate['@_type'];
+    if (typeof url !== 'string' || !url.startsWith('https://')) continue;
+    if (typeof type === 'string' && !type.startsWith('image/')) continue;
+    if (candidate['@_medium'] === 'video') continue;
+    return url;
+  }
+  for (const fragment of [item.description, item.encoded, item.content, item.summary]) {
+    if (typeof fragment !== 'string') continue;
+    const url = fragment.match(/<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["']/i)?.[1];
+    if (url) return url.replaceAll('&amp;', '&');
+  }
+  return undefined;
+}
+
+function excerpt(item) {
+  const value = item.description ?? item.summary;
+  if (typeof value !== 'string') return undefined;
+  const plain = value
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(?:#x0*27|#0*39|apos);/gi, "'")
+    .replace(/&(?:#x0*22|#0*34|quot);/gi, '"')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > 210 ? `${plain.slice(0, 207).replace(/\s+\S*$/, '')}…` : plain;
+}
+
+async function entries(url) {
+  const xml = await readFeed(url);
+  const items = xml.rss?.channel?.item ?? xml.feed?.entry ?? [];
+  return items
+    .slice(0, 10)
+    .flatMap((item) => {
+      const title = typeof item.title === 'object' ? item.title['#text'] : item.title;
+      const links = Array.isArray(item.link) ? item.link : [item.link];
+      const link = links.find((candidate) => {
+        if (typeof candidate === 'string') return true;
+        if (!candidate || typeof candidate !== 'object') return false;
+        return candidate['@_href'] && (!candidate['@_rel'] || candidate['@_rel'] === 'alternate');
+      });
+      const href = typeof link === 'object' && link ? link['@_href'] : link;
+      const date = Date.parse(
+        String(item.pubDate ?? item.published ?? item.updated ?? item.date ?? ''),
+      );
+      if (typeof title !== 'string' || typeof href !== 'string' || !/^https:\/\//i.test(href)) {
+        return [];
+      }
+      return [
+        {
+          image: editorialMedia(item),
+          excerpt: excerpt(item),
+          title: title.trim().slice(0, 320),
+          url: href,
+          date: Number.isFinite(date) ? date : null,
+        },
+      ];
+    })
+    .slice(0, 4);
+}
+
+const feedCache = new Map();
+const MAX_FEED_CACHE = 200;
+
+function cachedEntries(url) {
+  const cached = feedCache.get(url);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  if (feedCache.size >= MAX_FEED_CACHE) {
+    const oldest = feedCache.keys().next().value;
+    if (oldest) feedCache.delete(oldest);
+  }
+  const value = entries(url).catch((error) => {
+    feedCache.delete(url);
+    throw error;
+  });
+  feedCache.set(url, { expires: Date.now() + 10 * 60_000, value });
+  return value;
+}
+
+function dynamicLocalFeed(rawQuery, rawCc) {
+  const cleanQ = String(rawQuery ?? '')
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  if (!cleanQ) return null;
+  const cc = /^[A-Za-z]{2}$/.test(String(rawCc ?? '').trim())
+    ? String(rawCc).trim().toUpperCase()
+    : 'US';
+  const cityLabel = cleanQ.split(',')[0].trim() || cleanQ;
+  const url = `https://news.google.com/rss/headlines/section/geo/${encodeURIComponent(cleanQ)}?hl=en-${cc}&gl=${cc}&ceid=${cc}:en`;
+  return ['local', `${cityLabel} Local News`, `Local headlines · ${cleanQ}`, url];
+}
+
+function sendFile(res, filePath, method, cacheControl) {
+  let stat;
+  try {
+    stat = statSync(filePath);
+  } catch {
+    return false;
+  }
+  if (!stat.isFile()) return false;
+  const ext = extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': stat.size,
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
+  if (method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  res.end(readFileSync(filePath));
+  return true;
+}
+
+const server = createServer(async (req, res) => {
+  const method = req.method ?? 'GET';
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Method Not Allowed');
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(req.url ?? '/', 'http://127.0.0.1');
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
+
+  const pathname = parsed.pathname;
+
+  if (pathname === '/healthz') {
+    const body = JSON.stringify({ status: 'ok', service: 'widgethub-web' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(method === 'HEAD' ? undefined : body);
+    return;
+  }
+
+  // Root lands directly on the WidgetHub Orbit Alpha app.
+  if (pathname === '/' || pathname === '/alpha' || pathname === '/alpha/') {
+    res.writeHead(302, {
+      Location: `/alpha/index.html${parsed.search}`,
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+    return;
+  }
+
+  // Design System Sentinel, Gallery & Inspector remain accessible at /sentinel.
+  if (pathname === '/sentinel' || pathname === '/sentinel/') {
+    if (!sendFile(res, join(DIST_DIR, 'index.html'), method, 'no-cache')) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+    }
+    return;
+  }
+
+  // Live RSS feed aggregator for Alpha Orbit.
+  if (pathname === '/alpha/news') {
+    const city = parsed.searchParams.get('city') ?? 'nyc';
+    const selected = publishers.filter(([, , , , local]) => !local || local === city);
+    const hasCuratedLocal = selected.some(
+      ([topic, , , , local]) => topic === 'local' && local === city,
+    );
+    if (!hasCuratedLocal) {
+      const dynamic = dynamicLocalFeed(parsed.searchParams.get('q'), parsed.searchParams.get('cc'));
+      if (dynamic) selected.unshift(dynamic);
+    }
+    const feeds = await Promise.all(
+      selected.map(async ([topic, source, beat, url]) => {
+        try {
+          return { topic, source, beat, entries: await cachedEntries(String(url)) };
+        } catch {
+          return { topic, source, beat, entries: [] };
+        }
+      }),
+    );
+    const body = JSON.stringify(feeds);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(method === 'HEAD' ? undefined : body);
+    return;
+  }
+
+  // Serve static files strictly within DIST_DIR (no path traversal or dotfiles).
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
+
+  if (decodedPath.includes('\0') || decodedPath.split('/').some((seg) => seg.startsWith('.'))) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
+    return;
+  }
+
+  const candidate = resolve(DIST_DIR, `.${decodedPath}`);
+  if (candidate !== DIST_DIR && !candidate.startsWith(`${DIST_DIR}/`)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Forbidden');
+    return;
+  }
+
+  const isHashedAsset = decodedPath.startsWith('/assets/');
+  const cacheControl = isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+
+  if (sendFile(res, candidate, method, cacheControl)) return;
+
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Not Found');
+});
+
+const shutdown = (signal) => {
+  console.log(`Shutting down widgethub-web (${signal})`);
+  server.close(() => process.exit(0));
+};
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+server.listen(PORT, BIND_HOST, () => {
+  console.log(`widgethub-web listening on http://${BIND_HOST}:${PORT}`);
+});

@@ -61,6 +61,12 @@ Plus signed installers and app stores, the hosted web app, and a one-click Pinok
 
 Run `pnpm dev` and open [the Orbit demo](http://localhost:5173/alpha/). The city picker offers New York City, Chicago, and San Francisco. The demo combines publisher RSS and Atom feeds with Open-Meteo forecasts, public Bluesky posts, Hacker News discussions, and Coinbase Exchange prices and 24-hour changes. Live sources refresh every ten minutes while the page is visible. Synthetic updates carry a **Sample** label.
 
+**Choose interests** opens a draft with a live preview. The 47 workbook areas include 12 featured interests, 28 optional 24-hour sample watches and seven website collections. Choose **Satellites** to search by site or interest and **Sources** to filter individual updates or related links. Apply saves the draft. The preview also lets you try events from eight pinned services. For example, pin Amazon and select its sample event to try a package watch. Mark it complete to remove the watch while keeping the pin. Events use demo data and never access private accounts.
+
+The offline catalog is generated from `WidgetHub-interest-areas-and-top-websites.xlsx` by `python3 scripts/import-orbit-catalog.py` with openpyxl. Review the placement codes against the source order before regenerating after a workbook change. The alpha excludes 13 held entries and includes 284 distinct workbook destinations plus Venmo, Feedly and Substack.
+
+Twelve built-in sites appear by default. Each category follows a tilted orbit. When a path passes behind the globe, its shortcuts stay visible along the rim. Select **All** for an evenly spaced, stationary layout and **Orbit** to resume. Open **Tune → My satellites** to choose up to twenty shortcuts. Custom links require HTTPS. Choices stay in this browser. Save an empty list to hide satellites or use the Privacy curtain (P) to hide them temporarily.
+
 Run `node scripts/package-web-alpha.mjs` for standalone desktop and mobile HTML files in `out/`. These start with sample data. **Load live** enables browser-accessible feeds. Run `pnpm --filter @widgethub/web build` followed by `pnpm preview` to try the full publisher catalog through the included feed endpoint.
 
 ## Connector cost model

@@ -1,16 +1,11 @@
 /**
- * Inspector (D-03..D-05, D-11) — the dev-grade visibility surface, composed from the panels under a
- * single <main> with a heading. It is the phase's human-checkable proof surface and the permanent
- * debug surface for Phases 3-5: streams table (D-03), source manager (D-05), drop-and-rebuild
- * hash-match verdict + migration-failure rollback (SIG-01/SIG-04/D-04), GC (SIG-05), and the
- * replay-corpus JSON export (D-11). It inherits the theme from the ThemeSwitcher and is reached
- * beside the Phase-1 sentinel via `?view=inspector`.
- *
- * All colour is from `--wh-*` tokens via inspector.css; no nine-forms dependency, no charting lib.
+ * Inspector (D-03..D-05, D-11) — the signals substrate surface, wrapped in the Emberline Shell.
+ * Streams table, source manager, drop-and-rebuild hash-match verdict, GC, and replay-corpus export.
  */
 
 import type { JSX } from 'react';
 import { ThemeSwitcher } from '../sentinel/ThemeSwitcher.js';
+import { Shell } from '../ui/Shell.js';
 import { ExportPanel } from './ExportPanel.js';
 import { RebuildPanel } from './RebuildPanel.js';
 import { RetentionPanel } from './RetentionPanel.js';
@@ -22,17 +17,16 @@ export function Inspector(): JSX.Element {
   const host = useStoreHost();
 
   return (
-    <main className="inspector" data-testid="inspector">
-      <h1>WidgetHub — signals inspector</h1>
-      <p className="inspector__lede">
-        The dev-grade visibility surface for the Phase-2 signal substrate: streams, sources, the
-        drop-and-rebuild hash-match verdict, GC, and the replay-corpus export. Every colour is a{' '}
-        <code>--wh-*</code> token.
-      </p>
-
-      <nav className="inspector-nav">
-        <a href="?view=sentinel">← Token sheet (sentinel)</a>
-      </nav>
+    <Shell activeView="inspector" mainClassName="inspector" mainTestId="inspector">
+      <div className="wh-page__header">
+        <div className="wh-page__intro">
+          <h1>WidgetHub — signals inspector</h1>
+          <p className="wh-page__lede">
+            Inspect local signal streams, manage keyless device-direct sources, verify deterministic
+            rebuilds, run retention GC, and export replay snapshots.
+          </p>
+        </div>
+      </div>
 
       <ThemeSwitcher />
 
@@ -65,6 +59,6 @@ export function Inspector(): JSX.Element {
       <RebuildPanel host={host} />
       <RetentionPanel host={host} />
       <ExportPanel host={host} />
-    </main>
+    </Shell>
   );
 }

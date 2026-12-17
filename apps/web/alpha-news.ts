@@ -127,16 +127,39 @@ const feedCache = new Map<
   string,
   { expires: number; value: Promise<Awaited<ReturnType<typeof entries>>> }
 >();
+const MAX_FEED_CACHE = 200;
 
 function cachedEntries(url: string) {
   const cached = feedCache.get(url);
   if (cached && cached.expires > Date.now()) return cached.value;
+  if (feedCache.size >= MAX_FEED_CACHE) {
+    const oldest = feedCache.keys().next().value;
+    if (oldest) feedCache.delete(oldest);
+  }
   const value = entries(url).catch((error) => {
     feedCache.delete(url);
     throw error;
   });
   feedCache.set(url, { expires: Date.now() + 10 * 60_000, value });
   return value;
+}
+
+function dynamicLocalFeed(
+  rawQuery: string | null,
+  rawCc: string | null,
+): [string, string, string, string] | null {
+  const cleanQ = String(rawQuery ?? '')
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  if (!cleanQ) return null;
+  const cc = /^[A-Za-z]{2}$/.test(String(rawCc ?? '').trim())
+    ? String(rawCc).trim().toUpperCase()
+    : 'US';
+  const cityLabel = cleanQ.split(',')[0]?.trim() || cleanQ;
+  const url = `https://news.google.com/rss/headlines/section/geo/${encodeURIComponent(cleanQ)}?hl=en-${cc}&gl=${cc}&ceid=${cc}:en`;
+  return ['local', `${cityLabel} Local News`, `Local headlines · ${cleanQ}`, url];
 }
 
 function publisherMiddleware(): Connect.NextHandleFunction {
@@ -150,7 +173,13 @@ function publisherMiddleware(): Connect.NextHandleFunction {
     }
     if (input.pathname !== '/alpha/news') return next();
     const city = input.searchParams.get('city') ?? 'nyc';
-    const selected = publishers.filter(([, , , , local]) => !local || local === city);
+    const selected: Array<(typeof publishers)[number] | [string, string, string, string]> =
+      publishers.filter(([, , , , local]) => !local || local === city);
+    const hasCuratedLocal = selected.some((entry) => entry[0] === 'local' && entry[4] === city);
+    if (!hasCuratedLocal) {
+      const dynamic = dynamicLocalFeed(input.searchParams.get('q'), input.searchParams.get('cc'));
+      if (dynamic) selected.unshift(dynamic);
+    }
     const feeds = await Promise.all(
       selected.map(async ([topic, source, beat, url]) => {
         try {

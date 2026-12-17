@@ -1,90 +1,86 @@
 /*
- * Inspector styling — the dev-grade visibility surface (D-03..D-05, D-11).
- *
- * Colour discipline (CLAUDE.md, CONTEXT D-03): EVERY colour is a --wh-* custom property emitted by
- * packages/tokens/generated/themes.css. No raw hex/rgb/hsl, no CSS named colour — scripts/
- * scan-raw-colors.mjs (Scan A) and pnpm validate:palette gate this file across all six surfaces.
- * The status verdict badges reuse the fixed status tokens (good/warning/serious/critical), the same
- * roles the sentinel status rows use. Spatial values are the DESIGN.md literals.
+ * Inspector styling — Emberline tables, inputs, source cards, and status badges.
+ * Every colour resolves strictly from --wh-* custom properties.
  */
 
 .inspector {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px 16px 48px;
   color: var(--wh-ink-primary);
-}
-
-.inspector > h1 {
-  font-size: 28px;
-  font-weight: 600;
-  margin: 0 0 4px;
-}
-
-.inspector__lede {
-  color: var(--wh-ink-secondary);
-  margin: 0 0 24px;
 }
 
 .inspector-section {
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
-  /* Hairline ring from the gridline chrome token (a real --wh-* token), not an ink-at-10% rgba, so
-     the surface is strictly token-only — no raw colour literal anywhere in this file. */
-  border: 1px solid var(--wh-chrome-gridline);
-  padding: 16px;
-  margin: 0 0 16px;
+  border: 1px solid var(--wh-ui-outline-variant);
+  padding: 20px 24px;
+  margin: 0 0 20px;
 }
 
 .inspector-section > h2 {
   font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
+  letter-spacing: -0.005em;
   margin: 0 0 12px;
 }
 
 .inspector-empty {
   color: var(--wh-ink-secondary);
-  font-style: italic;
   margin: 8px 0;
 }
 
-/* ---- streams table (D-03) ---- */
+/* ── Streams table (DESIGN.md §4: 40px header, 48px rows, tabular numbers) ─ */
 
 .inspector-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .inspector-table__caption {
   text-align: left;
   color: var(--wh-ink-secondary);
-  font-size: 12px;
-  margin-block-end: 8px;
+  font-size: 13px;
+  margin-block-end: 12px;
 }
 
-.inspector-table th,
-.inspector-table td {
-  text-align: left;
-  padding: 6px 10px;
-  border-block-end: 2px solid var(--wh-chrome-gridline);
-  vertical-align: top;
-}
-
-.inspector-table th {
+.inspector-table thead th {
+  height: 40px;
+  background: var(--wh-ui-surface-container-low);
   color: var(--wh-ink-secondary);
   font-weight: 600;
   font-size: 12px;
+  letter-spacing: 0.02em;
+  padding: 8px 12px;
+  text-align: left;
+  border-block-end: 1px solid var(--wh-ui-outline-variant);
+}
+
+.inspector-table tbody tr {
+  height: 48px;
+  transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.inspector-table tbody tr:hover {
+  background: var(--wh-ui-surface-container-low);
+}
+
+.inspector-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-block-end: 1px solid var(--wh-ui-outline-variant);
+  vertical-align: middle;
 }
 
 .inspector-table__key {
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 13px;
   color: var(--wh-ink-primary);
 }
 
 .inspector-table__num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .inspector-table__age {
@@ -92,25 +88,26 @@
   white-space: nowrap;
 }
 
-/* ---- source manager (D-05) ---- */
+/* ── Source manager (Emberline 40px inputs, 6px corners) ─────────────────── */
 
 .inspector-addform {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
-  margin: 0 0 16px;
+  margin: 0 0 18px;
 }
 
 .inspector-addform__field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .inspector-addform__field > span {
-  font-size: 12px;
-  color: var(--wh-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wh-ink-primary);
 }
 
 .inspector-addform__field--grow {
@@ -119,25 +116,28 @@
 
 .inspector-addform input,
 .inspector-addform select {
-  padding: 6px 10px;
-  font-size: 13px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
   color: var(--wh-ink-primary);
-  background: var(--wh-surface-page);
-  border: 2px solid var(--wh-chrome-gridline);
-  border-radius: 4px;
+  background: var(--wh-ui-surface-container-low);
+  border: 1px solid var(--wh-ui-outline);
+  border-radius: var(--wh-shape-md);
 }
 
 .inspector-addform input[aria-invalid="true"] {
-  border-color: var(--wh-status-critical);
+  border-color: var(--wh-ui-error);
 }
 
 .inspector-addform__error {
   flex-basis: 100%;
   margin: 0;
-  /* ink-primary text (4.5:1 floor); the error is signalled by role="alert", the invalid input border
-     (status-critical, a graphic), and the leading mark — not by colouring the text a status hue. */
-  color: var(--wh-ink-primary);
-  font-size: 12px;
+  padding: 8px 12px;
+  border-radius: var(--wh-shape-md);
+  background: var(--wh-ui-error-container);
+  color: var(--wh-ui-on-error-container);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .inspector-addform__error::before {
@@ -156,15 +156,16 @@
 .inspector-source {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  background: var(--wh-surface-page);
-  border-radius: 4px;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--wh-ui-surface-container-low);
+  border: 1px solid var(--wh-ui-outline-variant);
+  border-radius: var(--wh-shape-md);
 }
 
 .inspector-source__dot {
-  inline-size: 12px;
-  block-size: 12px;
+  inline-size: 10px;
+  block-size: 10px;
   border-radius: 50%;
   flex: 0 0 auto;
   background: var(--wh-ink-muted);
@@ -195,13 +196,14 @@
 }
 
 .inspector-source__name {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--wh-ink-primary);
   overflow-wrap: anywhere;
 }
 
 .inspector-source__status {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--wh-ink-secondary);
 }
 
@@ -211,61 +213,100 @@
   flex: 0 0 auto;
 }
 
-/* ---- shared buttons ---- */
+/* ── Emberline inspector buttons ─────────────────────────────────────────── */
 
 .inspector-btn {
-  padding: 8px 14px;
+  min-height: 40px;
+  padding: 0 14px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--wh-ink-primary);
-  background: var(--wh-surface-page);
-  border: 2px solid var(--wh-chrome-gridline);
-  border-radius: 4px;
+  color: var(--wh-ui-on-surface);
+  background: var(--wh-surface-chart);
+  border: 1px solid var(--wh-ui-outline);
+  border-radius: var(--wh-shape-md);
   cursor: pointer;
+  transition:
+    background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.inspector-btn:not(:disabled):hover {
+  background: var(--wh-ui-surface-container);
 }
 
 .inspector-btn--small {
-  padding: 4px 10px;
+  min-height: 32px;
+  padding: 0 12px;
   font-size: 12px;
 }
 
 .inspector-btn--danger {
-  /* The status token tints the BORDER (a graphic — 3:1 floor), never the label text: status colours
-     do not clear the 4.5:1 text floor across all six themes, so the label stays ink-primary. */
-  border-color: var(--wh-status-critical);
+  color: var(--wh-ui-error);
+  border-color: var(--wh-ui-error);
+}
+
+.inspector-btn--danger:not(:disabled):hover {
+  background: var(--wh-ui-error-container);
+  color: var(--wh-ui-on-error-container);
+}
+
+.inspector-btn[type="submit"]:enabled {
+  background: var(--wh-ui-primary);
+  color: var(--wh-ui-on-primary);
+  border-color: var(--wh-ui-primary-strong);
+}
+
+.inspector-btn[type="submit"]:enabled:hover {
+  background: var(--wh-ui-primary-hover);
+}
+
+.inspector-btn[type="submit"]:enabled:active {
+  background: var(--wh-ui-primary-active);
 }
 
 .inspector-btn:disabled {
-  color: var(--wh-ink-muted);
+  background: var(--wh-ui-surface-container-high);
+  color: var(--wh-ui-on-surface-disabled);
+  border-color: var(--wh-ui-outline-variant);
   cursor: default;
 }
 
-/* ---- verdict badges (SIG-01, SIG-04) ---- */
+/* ── Verdict badges & digests ────────────────────────────────────────────── */
 
 .inspector-verdict {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border-radius: 4px;
+  padding: 8px 14px;
+  border-radius: var(--wh-shape-md);
+  border: 1px solid var(--wh-ui-outline-variant);
+  background: var(--wh-ui-surface-container-low);
   font-weight: 600;
-  margin: 8px 0;
-  /* The verdict TEXT is always ink-primary (clears the 4.5:1 WCAG 1.4.3 text floor on every theme).
-     MATCH/MISMATCH is conveyed by the word + the coloured dot (a graphic — 3:1 floor), never by the
-     text colour. This is the same discipline the sentinel status rows use (status token on the dot,
-     ink on the text) and is what makes the badge pass axe with zero serious/critical. */
+  margin: 10px 0;
   color: var(--wh-ink-primary);
 }
 
 .inspector-verdict__dot {
-  inline-size: 12px;
-  block-size: 12px;
+  inline-size: 10px;
+  block-size: 10px;
   border-radius: 50%;
   flex: 0 0 auto;
 }
 
+.inspector-verdict--good {
+  background: var(--wh-ui-success-container);
+  color: var(--wh-ui-on-success-container);
+  border-color: var(--wh-ui-success);
+}
+
 .inspector-verdict--good .inspector-verdict__dot {
   background: var(--wh-status-good);
+}
+
+.inspector-verdict--critical {
+  background: var(--wh-ui-error-container);
+  color: var(--wh-ui-on-error-container);
+  border-color: var(--wh-ui-error);
 }
 
 .inspector-verdict--critical .inspector-verdict__dot {
@@ -277,31 +318,23 @@
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-size: 12px;
   color: var(--wh-ink-secondary);
-  background: var(--wh-surface-page);
-  padding: 8px 10px;
-  border-radius: 4px;
-  margin: 8px 0 0;
+  background: var(--wh-ui-surface-container-low);
+  border: 1px solid var(--wh-ui-outline-variant);
+  padding: 10px 12px;
+  border-radius: var(--wh-shape-md);
+  margin: 10px 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .inspector-note {
   color: var(--wh-ink-secondary);
-  font-size: 12px;
+  font-size: 13px;
   margin: 8px 0 0;
 }
 
 .inspector-rule {
   border: 0;
-  border-block-start: 2px solid var(--wh-chrome-gridline);
-  margin: 16px 0;
-}
-
-.inspector-nav {
-  margin: 0 0 16px;
-  font-size: 13px;
-}
-
-.inspector-nav a {
-  color: var(--wh-ink-secondary);
+  border-block-start: 1px solid var(--wh-ui-outline-variant);
+  margin: 18px 0;
 }

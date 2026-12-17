@@ -1,0 +1,490 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { RelayConfig } from '../config.js';
+import { generateDek, hmacDigest, wrapDek } from '../crypto/envelope.js';
+import {
+  type DeviceApprovalStatus,
+  formatCode6,
+  generateOpaqueToken,
+  generateOtp6,
+  REFRESH_TOKEN_TTL_SECONDS,
+  signAccessToken,
+  verifyAccessToken,
+} from '../crypto/tokens.js';
+import { newUlid } from '../crypto/ulid.js';
+import type {
+  AccountRecord,
+  DevicePlatform,
+  DeviceRecord,
+  RelayRepository,
+} from '../db/repository.js';
+import type { Mailer } from '../mail/mailer.js';
+import type { ChallengeStore } from '../redis/stores.js';
+
+export const REFRESH_COOKIE_NAME = 'wh_refresh';
+export const OAUTH_STATE_COOKIE_NAME = 'wh_oauth_state';
+export const DEVICE_ENROLL_TTL_SECONDS = 10 * 60; // 10 minutes
+export const MAX_VERIFY_ATTEMPTS = 5;
+
+export interface AuthContext {
+  readonly config: RelayConfig;
+  readonly repo: RelayRepository;
+  readonly challenges: ChallengeStore;
+  readonly mailer: Mailer;
+}
+
+export interface AuthenticatedPrincipal {
+  readonly accountId: string;
+  readonly deviceId: string;
+  readonly approvalStatus: DeviceApprovalStatus;
+  readonly jti: string;
+}
+
+export interface PublicAccountView {
+  readonly id: string;
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly displayName: string;
+  readonly e2eeEnabled: boolean;
+  readonly deletionRequestedAt: string | null;
+  readonly deletionScheduledFor: string | null;
+  readonly createdAt: string;
+}
+
+export interface PublicDeviceView {
+  readonly id: string;
+  readonly label: string;
+  readonly platform: DevicePlatform;
+  readonly approvalStatus: DeviceApprovalStatus;
+  readonly approvedAt: string | null;
+  readonly lastSeenAt: string;
+  readonly createdAt: string;
+}
+
+export function toPublicAccount(account: AccountRecord): PublicAccountView {
+  return {
+    id: account.id,
+    email: account.email,
+    emailVerified: account.emailVerifiedAt !== null,
+    displayName: account.displayName,
+    e2eeEnabled: account.e2eeEnabled,
+    deletionRequestedAt: account.deletionRequestedAt,
+    deletionScheduledFor: account.deletionScheduledFor,
+    createdAt: account.createdAt,
+  };
+}
+
+export function toPublicDevice(device: DeviceRecord): PublicDeviceView {
+  return {
+    id: device.id,
+    label: device.label,
+    platform: device.platform,
+    approvalStatus: device.approvalStatus,
+    approvedAt: device.approvedAt,
+    lastSeenAt: device.lastSeenAt,
+    createdAt: device.createdAt,
+  };
+}
+
+export function isSecureCookie(config: RelayConfig): boolean {
+  return config.publicUrl.startsWith('https://');
+}
+
+export function setRefreshCookie(reply: FastifyReply, config: RelayConfig, rawToken: string): void {
+  reply.setCookie(REFRESH_COOKIE_NAME, rawToken, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/v1/auth',
+    secure: isSecureCookie(config),
+    maxAge: REFRESH_TOKEN_TTL_SECONDS,
+  });
+}
+
+export function clearRefreshCookie(reply: FastifyReply, config: RelayConfig): void {
+  reply.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/v1/auth',
+    secure: isSecureCookie(config),
+  });
+}
+
+/** Daily-rotated keyed HMAC of client IP so raw IPs are never stored in audit_events. */
+export function hashClientIp(config: RelayConfig, ip: string | undefined): string | null {
+  if (!ip) return null;
+  const day = new Date().toISOString().slice(0, 10);
+  return hmacDigest(config.tokenHmacKey, `ip:${day}:${ip}`);
+}
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function inferDisplayName(email: string, preferred?: string | null): string {
+  const trimmed = preferred?.trim();
+  if (trimmed && trimmed.length >= 1) {
+    return trimmed.slice(0, 40);
+  }
+  const local = email.split('@')[0] ?? '';
+  const cleaned = local
+    .replace(/[._+-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return (cleaned || 'Member').slice(0, 40);
+}
+
+export function deriveDeviceLabel(explicit?: string | null, userAgent?: string): string {
+  const trimmed = explicit?.trim();
+  if (trimmed && trimmed.length >= 1) {
+    return trimmed.slice(0, 80);
+  }
+  const ua = userAgent ?? '';
+  let browser = 'Web browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+
+  let os = '';
+  if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/iPhone|iPad/i.test(ua)) os = 'iOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return os ? `${browser} on ${os}` : browser;
+}
+
+export function detectDevicePlatform(
+  explicit?: DevicePlatform,
+  userAgent?: string,
+): DevicePlatform {
+  if (explicit) return explicit;
+  const ua = userAgent ?? '';
+  if (/iPhone|iPad/i.test(ua)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'web';
+}
+
+export async function upsertAccountForVerifiedEmail(
+  ctx: AuthContext,
+  email: string,
+  preferredDisplayName?: string | null,
+): Promise<{ readonly account: AccountRecord; readonly isNew: boolean }> {
+  const normalized = normalizeEmail(email);
+  const existing = await ctx.repo.lookupAccountByEmail(normalized);
+  if (existing) {
+    if (!existing.emailVerifiedAt) {
+      await ctx.repo.markEmailVerified(existing.accountId);
+    }
+    const account = await ctx.repo.getAccount(existing.accountId);
+    if (!account) {
+      throw new Error('Account lookup returned id that could not be loaded');
+    }
+    return { account, isNew: false };
+  }
+
+  const accountId = newUlid();
+  const dek = generateDek();
+  const wrappedDek = wrapDek(ctx.config.masterKey, dek, accountId);
+  const account = await ctx.repo.createAccount({
+    id: accountId,
+    email: normalized,
+    displayName: inferDisplayName(normalized, preferredDisplayName),
+    emailVerifiedAt: new Date().toISOString(),
+    wrappedDek,
+  });
+  return { account, isNew: true };
+}
+
+export interface DeviceEnrollChallenge {
+  readonly codeHash: string;
+  readonly displayCode: string;
+  readonly attempts: number;
+}
+
+export function deviceEnrollKey(accountId: string, deviceId: string): string {
+  return `device_enroll:${accountId}:${deviceId}`;
+}
+
+/**
+ * WH-141 second-device enrollment gate:
+ *  - First device on an account is approved immediately.
+ *  - Every subsequent device starts as 'pending' and requires a 6-digit approval code
+ *    confirmed on an already-approved device (or two-factor last-device recovery).
+ */
+export async function enrollDeviceForLogin(
+  ctx: AuthContext,
+  input: {
+    readonly account: AccountRecord;
+    readonly deviceLabel: string;
+    readonly platform: DevicePlatform;
+    readonly ipHash: string | null;
+  },
+): Promise<{ readonly device: DeviceRecord; readonly verificationCode: string | null }> {
+  const approvedCount = await ctx.repo.countApprovedDevices(input.account.id);
+  const deviceId = newUlid();
+
+  if (approvedCount === 0) {
+    const device = await ctx.repo.createDevice(input.account.id, {
+      id: deviceId,
+      label: input.deviceLabel,
+      platform: input.platform,
+      approvalStatus: 'approved',
+      approvedAt: new Date().toISOString(),
+    });
+    return { device, verificationCode: null };
+  }
+
+  const device = await ctx.repo.createDevice(input.account.id, {
+    id: deviceId,
+    label: input.deviceLabel,
+    platform: input.platform,
+    approvalStatus: 'pending',
+    approvedAt: null,
+  });
+
+  const rawCode = generateOtp6();
+  const formattedCode = formatCode6(rawCode);
+  const challenge: DeviceEnrollChallenge = {
+    codeHash: hmacDigest(ctx.config.tokenHmacKey, rawCode),
+    displayCode: formattedCode,
+    attempts: 0,
+  };
+  await ctx.challenges.setJson(
+    deviceEnrollKey(input.account.id, device.id),
+    challenge,
+    DEVICE_ENROLL_TTL_SECONDS,
+  );
+
+  await ctx.repo.appendAuditEvent(input.account.id, {
+    id: newUlid(),
+    deviceId: device.id,
+    eventType: 'device.pending_approval',
+    ipHash: input.ipHash,
+    metadata: { label: device.label, platform: device.platform },
+  });
+
+  await ctx.mailer.sendSecurityAlert({
+    to: input.account.email,
+    subject: `New device requesting access (${device.label})`,
+    summary: `A new device ("${device.label}") signed in to your WidgetHub account and is waiting for your approval. Open Account & Devices on an already-approved device to confirm the 6-digit code shown on the new screen, or revoke it if this wasn't you.`,
+  });
+
+  return { device, verificationCode: formattedCode };
+}
+
+export async function issueSessionForDevice(
+  ctx: AuthContext,
+  reply: FastifyReply,
+  input: { readonly accountId: string; readonly device: DeviceRecord },
+): Promise<{ readonly accessToken: string; readonly expiresInSeconds: number }> {
+  const familyId = newUlid();
+  const sessionId = newUlid();
+  const rawRefreshToken = generateOpaqueToken(32);
+  const tokenHash = hmacDigest(ctx.config.tokenHmacKey, rawRefreshToken);
+  const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
+
+  await ctx.repo.createRefreshSession(input.accountId, {
+    id: sessionId,
+    familyId,
+    deviceId: input.device.id,
+    tokenHash,
+    expiresAt,
+  });
+
+  setRefreshCookie(reply, ctx.config, rawRefreshToken);
+
+  const signed = await signAccessToken(ctx.config.jwtPrivateKey, {
+    accountId: input.accountId,
+    deviceId: input.device.id,
+    approvalStatus: input.device.approvalStatus,
+  });
+
+  return { accessToken: signed.token, expiresInSeconds: signed.expiresInSeconds };
+}
+
+export async function authenticateRequest(
+  ctx: AuthContext,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  options: { readonly allowPending: boolean },
+): Promise<AuthenticatedPrincipal | null> {
+  const authHeader = request.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
+    reply.code(401).send({
+      error: { code: 'UNAUTHORIZED', message: 'Missing or malformed Authorization header.' },
+    });
+    return null;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const claims = await verifyAccessToken(ctx.config.jwtPrivateKey, token);
+  if (!claims) {
+    reply.code(401).send({
+      error: { code: 'INVALID_TOKEN', message: 'Access token is invalid or expired.' },
+    });
+    return null;
+  }
+
+  // Enforce immediate T-6 remote revocation & live WH-141 approval status on every call.
+  const device = await ctx.repo.getDevice(claims.accountId, claims.deviceId);
+  if (!device || device.approvalStatus === 'revoked') {
+    reply.code(401).send({
+      error: { code: 'DEVICE_REVOKED', message: 'This device session has been revoked.' },
+    });
+    return null;
+  }
+
+  if (!options.allowPending && device.approvalStatus !== 'approved') {
+    reply.code(403).send({
+      error: {
+        code: 'DEVICE_PENDING_APPROVAL',
+        message:
+          'Approve this device from an already-approved device before accessing account data.',
+      },
+    });
+    return null;
+  }
+
+  return {
+    accountId: claims.accountId,
+    deviceId: claims.deviceId,
+    approvalStatus: device.approvalStatus,
+    jti: claims.jti,
+  };
+}
+
+export async function rotateRefreshSession(
+  ctx: AuthContext,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const rawToken = request.cookies[REFRESH_COOKIE_NAME];
+  if (!rawToken || rawToken.length < 16) {
+    clearRefreshCookie(reply, ctx.config);
+    reply.code(401).send({
+      error: { code: 'MISSING_REFRESH_TOKEN', message: 'No active session cookie was provided.' },
+    });
+    return;
+  }
+
+  const tokenHash = hmacDigest(ctx.config.tokenHmacKey, rawToken);
+  const existing = await ctx.repo.lookupRefreshSessionByHash(tokenHash);
+  if (!existing) {
+    clearRefreshCookie(reply, ctx.config);
+    reply.code(401).send({
+      error: { code: 'INVALID_REFRESH_TOKEN', message: 'Session is invalid or has expired.' },
+    });
+    return;
+  }
+
+  const handleReuse = async (): Promise<void> => {
+    await ctx.repo.revokeRefreshFamily(existing.accountId, existing.familyId, true);
+    await ctx.repo.appendAuditEvent(existing.accountId, {
+      id: newUlid(),
+      deviceId: existing.deviceId,
+      eventType: 'session.reuse_detected',
+      ipHash: hashClientIp(ctx.config, request.ip),
+      metadata: { familyId: existing.familyId },
+    });
+    const account = await ctx.repo.getAccount(existing.accountId);
+    if (account) {
+      await ctx.mailer.sendSecurityAlert({
+        to: account.email,
+        subject: 'Suspicious session reuse detected — sessions signed out',
+        summary:
+          'A previously rotated WidgetHub session token was replayed. To protect your account, all sessions in that login family were immediately signed out.',
+      });
+    }
+    clearRefreshCookie(reply, ctx.config);
+    reply.code(401).send({
+      error: {
+        code: 'SESSION_REUSE_DETECTED',
+        message: 'Session token reuse detected. All sessions in this family were revoked.',
+      },
+    });
+  };
+
+  if (existing.rotatedAt !== null) {
+    await handleReuse();
+    return;
+  }
+
+  if (existing.revokedAt !== null || new Date(existing.expiresAt).getTime() <= Date.now()) {
+    clearRefreshCookie(reply, ctx.config);
+    reply.code(401).send({
+      error: { code: 'SESSION_EXPIRED', message: 'Session has been revoked or expired.' },
+    });
+    return;
+  }
+
+  const device = await ctx.repo.getDevice(existing.accountId, existing.deviceId);
+  if (!device || device.approvalStatus === 'revoked') {
+    clearRefreshCookie(reply, ctx.config);
+    reply.code(401).send({
+      error: { code: 'DEVICE_REVOKED', message: 'This device has been revoked.' },
+    });
+    return;
+  }
+
+  const newSessionId = newUlid();
+  const newRawToken = generateOpaqueToken(32);
+  const newTokenHash = hmacDigest(ctx.config.tokenHmacKey, newRawToken);
+  const newExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
+
+  const rotated = await ctx.repo.rotateRefreshSession(existing.accountId, {
+    oldSessionId: existing.id,
+    newSessionId,
+    familyId: existing.familyId,
+    deviceId: existing.deviceId,
+    newTokenHash,
+    newExpiresAt,
+  });
+
+  if (!rotated) {
+    // Concurrent replay lost the atomic rotation check — revoke the whole family.
+    await handleReuse();
+    return;
+  }
+
+  await ctx.repo.touchDevice(existing.accountId, existing.deviceId);
+  setRefreshCookie(reply, ctx.config, newRawToken);
+
+  const signed = await signAccessToken(ctx.config.jwtPrivateKey, {
+    accountId: existing.accountId,
+    deviceId: device.id,
+    approvalStatus: device.approvalStatus,
+  });
+
+  const account = await ctx.repo.getAccount(existing.accountId);
+  reply.code(200).send({
+    accessToken: signed.token,
+    expiresInSeconds: signed.expiresInSeconds,
+    account: account ? toPublicAccount(account) : null,
+    device: toPublicDevice(device),
+    deviceStatus: device.approvalStatus === 'approved' ? 'approved' : 'pending_approval',
+  });
+}
+
+export async function logoutCurrentSession(
+  ctx: AuthContext,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const rawToken = request.cookies[REFRESH_COOKIE_NAME];
+  if (rawToken && rawToken.length >= 16) {
+    const tokenHash = hmacDigest(ctx.config.tokenHmacKey, rawToken);
+    const existing = await ctx.repo.lookupRefreshSessionByHash(tokenHash);
+    if (existing) {
+      await ctx.repo.revokeRefreshFamily(existing.accountId, existing.familyId, false);
+      await ctx.repo.appendAuditEvent(existing.accountId, {
+        id: newUlid(),
+        deviceId: existing.deviceId,
+        eventType: 'session.logout',
+        ipHash: hashClientIp(ctx.config, request.ip),
+        metadata: {},
+      });
+    }
+  }
+  clearRefreshCookie(reply, ctx.config);
+  reply.code(200).send({ ok: true });
+}

@@ -1,0 +1,21 @@
+[Unit]
+Description=WidgetHub Auth & User Management Relay (Fastify) — www.widgethub.live /v1 API
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smudoshi
+Group=smudoshi
+WorkingDirectory=/home/smudoshi/Github/WidgetHub
+EnvironmentFile=/home/smudoshi/Github/WidgetHub/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /home/smudoshi/Github/WidgetHub/services/relay/dist/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

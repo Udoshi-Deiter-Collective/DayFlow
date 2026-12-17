@@ -1,31 +1,36 @@
 /**
- * TokenSheet — the Phase-1 visual-regression and accessibility subject.
+ * TokenSheet — the WidgetHub design system specimen sheet across all six validated themes.
  *
- * It renders, for the currently selected theme, every Lumen token group as a labelled, accessible
- * region. It is the only thing Phase 1 produces that has pixels, an accessibility tree, and a
- * bundle, so the visual, a11y, and perf suites assert against it until @widgethub/forms exists
- * (Phase 3). Every colour is consumed through a --wh-* custom property emitted by
- * packages/tokens/generated/themes.css — plan 04's raw-colour and reference-integrity scans are
- * meaningful only because this sheet introduces no raw literals and no dangling token names.
+ * Showcases Emberline UI surfaces, action tokens, typography hierarchy, interactive control states,
+ * and the full Lumen quantitative data palette (categorical slots, ink ramp, chrome hairlines,
+ * status pairs, sequential & diverging ramps, and the 2×1 stat-tile legibility floor).
  *
- * Accessibility contract (axe + the explicit non-axe assertions in e2e/a11y.spec.ts check these):
- *   - exactly one <h1>, descending heading levels, no skip
+ * Accessibility contract (a11y.spec.ts):
+ *   - exactly one <h1> (provided by App), descending heading levels (h2 → h3), no skipped levels
  *   - every <section> has aria-labelledby pointing at a real heading
  *   - swatch lists are <ul>/<li>, never bare divs
- *   - every colour sample carries a text equivalent beside the mark (never text in the data colour)
- *   - no positive tabindex, no aria-hidden on anything focusable
+ *   - every colour sample carries a text equivalent beside the mark (never text in data colour)
  */
 
 import type { JSX } from 'react';
 
-interface CategoricalSlot {
-  readonly slot: number;
-  readonly hue: string;
+interface SwatchEntry {
+  readonly label: string;
   readonly token: string;
 }
 
-// Slot order is the colourblind-safety mechanism (DESIGN.md "Categorical slots").
-const CATEGORICAL_SLOTS: readonly CategoricalSlot[] = [
+const EMBERLINE_UI_ROLES: readonly SwatchEntry[] = [
+  { label: 'Primary action', token: '--wh-ui-primary' },
+  { label: 'Primary container', token: '--wh-ui-primary-container' },
+  { label: 'Secondary', token: '--wh-ui-secondary' },
+  { label: 'Tertiary / Info', token: '--wh-ui-tertiary' },
+  { label: 'Background', token: '--wh-ui-background' },
+  { label: 'Surface', token: '--wh-ui-surface' },
+  { label: 'Surface container', token: '--wh-ui-surface-container' },
+  { label: 'Surface high', token: '--wh-ui-surface-container-high' },
+];
+
+const CATEGORICAL_SLOTS: readonly { slot: number; hue: string; token: string }[] = [
   { slot: 1, hue: 'blue', token: '--wh-cat-1' },
   { slot: 2, hue: 'orange', token: '--wh-cat-2' },
   { slot: 3, hue: 'aqua', token: '--wh-cat-3' },
@@ -36,15 +41,12 @@ const CATEGORICAL_SLOTS: readonly CategoricalSlot[] = [
   { slot: 8, hue: 'red', token: '--wh-cat-8' },
 ];
 
-interface StatusEntry {
-  readonly id: 'good' | 'warning' | 'serious' | 'critical';
-  readonly label: string;
-  readonly glyph: string;
-  readonly token: string;
-}
-
-// Status never rides on hue alone — each ships with an icon and a text label (DESIGN.md).
-const STATUS_ENTRIES: readonly StatusEntry[] = [
+const STATUS_ENTRIES: readonly {
+  id: 'good' | 'warning' | 'serious' | 'critical';
+  label: string;
+  glyph: string;
+  token: string;
+}[] = [
   { id: 'good', label: 'Good', glyph: '✓', token: '--wh-status-good' },
   { id: 'warning', label: 'Warning', glyph: '△', token: '--wh-status-warning' },
   { id: 'serious', label: 'Serious', glyph: '◆', token: '--wh-status-serious' },
@@ -56,9 +58,57 @@ const SEQUENTIAL_STEPS = [100, 200, 300, 400, 500, 600, 700] as const;
 export function TokenSheet(): JSX.Element {
   return (
     <>
+      <section className="section" aria-labelledby="emberline-ui-heading">
+        <h2 id="emberline-ui-heading">Emberline interface roles</h2>
+        <p className="section__lede">
+          Warm tonal surfaces and restrained Ember Orange actions from <code>packages/tokens</code>.
+        </p>
+        <ul className="swatch-grid">
+          {EMBERLINE_UI_ROLES.map((entry) => (
+            <li className="swatch" key={entry.token}>
+              <span className="swatch__mark" style={{ background: `var(${entry.token})` }} />
+              <span className="swatch__label">
+                {entry.label}
+                <small>{entry.token}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        <h3 id="controls-heading">Actions &amp; status badges</h3>
+        <div className="specimen-row">
+          <button type="button" className="wh-btn wh-btn--primary">
+            Primary action
+          </button>
+          <button type="button" className="wh-btn wh-btn--secondary">
+            Secondary
+          </button>
+          <button type="button" className="wh-btn wh-btn--outline">
+            Outline
+          </button>
+          <button type="button" className="wh-btn wh-btn--ghost">
+            Ghost
+          </button>
+          <button type="button" className="wh-btn wh-btn--destructive">
+            Destructive
+          </button>
+          <button type="button" className="wh-btn wh-btn--primary" disabled>
+            Disabled
+          </button>
+        </div>
+        <div className="specimen-row specimen-row--badges">
+          <span className="wh-badge wh-badge--neutral">Neutral</span>
+          <span className="wh-badge wh-badge--brand">Selected</span>
+          <span className="wh-badge wh-badge--success">Verified</span>
+          <span className="wh-badge wh-badge--warning">Provisional</span>
+          <span className="wh-badge wh-badge--error">Action needed</span>
+          <span className="wh-badge wh-badge--info">Forecast</span>
+        </div>
+      </section>
+
       <section className="section" aria-labelledby="surfaces-heading">
-        <h2 id="surfaces-heading">Surfaces</h2>
-        <ul className="swatch-list">
+        <h2 id="surfaces-heading">Data surfaces</h2>
+        <ul className="swatch-grid">
           <li className="swatch">
             <span className="swatch__mark" style={{ background: 'var(--wh-surface-chart)' }} />
             <span className="swatch__label">
@@ -78,7 +128,10 @@ export function TokenSheet(): JSX.Element {
 
       <section className="section" aria-labelledby="categorical-heading">
         <h2 id="categorical-heading">Categorical slots 1–8</h2>
-        <ul className="swatch-list">
+        <p className="section__lede">
+          Fixed slot order validated across normal vision and color-vision simulations (ADR-0011).
+        </p>
+        <ul className="swatch-grid">
           {CATEGORICAL_SLOTS.map((entry) => (
             <li className="swatch" key={entry.token}>
               <span className="swatch__mark" style={{ background: `var(${entry.token})` }} />
@@ -92,26 +145,26 @@ export function TokenSheet(): JSX.Element {
       </section>
 
       <section className="section" aria-labelledby="ink-heading">
-        <h2 id="ink-heading">Ink ramp</h2>
-        <p className="ink-sample--primary">
-          Primary ink — values and headings.{' '}
-          <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-primary</span>
-        </p>
-        <p className="ink-sample--secondary">
-          Secondary ink — labels and legends.{' '}
-          <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-secondary</span>
-        </p>
-        <p className="ink-sample--muted">
-          <span className="ink-sample__chip" aria-hidden="true" />
-          Muted ink — axis and caption chrome only, never body text.{' '}
-          <span className="ink-sample__floor">role floor 3:1 · --wh-ink-muted</span>
-        </p>
-      </section>
+        <h2 id="ink-heading">Ink ramp &amp; typography</h2>
+        <div className="ink-stack">
+          <p className="ink-sample--primary">
+            <strong>Primary ink</strong> — values and headings.{' '}
+            <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-primary</span>
+          </p>
+          <p className="ink-sample--secondary">
+            <strong>Secondary ink</strong> — labels and legends.{' '}
+            <span className="ink-sample__floor">role floor 4.5:1 · --wh-ink-secondary</span>
+          </p>
+          <p className="ink-sample--muted">
+            <span className="ink-sample__chip" aria-hidden="true" />
+            Muted ink — axis and caption chrome only, never body text.{' '}
+            <span className="ink-sample__floor">role floor 3:1 · --wh-ink-muted</span>
+          </p>
+        </div>
 
-      <section className="section" aria-labelledby="chrome-heading">
-        <h2 id="chrome-heading">Chrome hairlines</h2>
+        <h3 id="chrome-heading">Chrome hairlines</h3>
         <p className="ink-sample__floor">
-          Gridline and baseline hairlines are decorative chrome, exempt from contrast floors.
+          Gridline and baseline hairlines are solid decorative chrome, exempt from contrast floors.
         </p>
         <div className="chrome-hairline chrome-hairline--gridline" />
         <p className="ink-sample__floor">--wh-chrome-gridline (decorative)</p>
@@ -120,8 +173,11 @@ export function TokenSheet(): JSX.Element {
       </section>
 
       <section className="section" aria-labelledby="status-heading">
-        <h2 id="status-heading">Status</h2>
-        <ul className="swatch-list">
+        <h2 id="status-heading">Data status</h2>
+        <p className="section__lede">
+          Reserved data-status tokens always pair color with an explicit icon and label.
+        </p>
+        <ul className="status-grid">
           {STATUS_ENTRIES.map((entry) => (
             <li className={`status-row status-row--${entry.id}`} key={entry.token}>
               <span className="status-row__dot" />
@@ -162,7 +218,7 @@ export function TokenSheet(): JSX.Element {
 
       <section className="section" aria-labelledby="stat-tile-heading">
         <h2 id="stat-tile-heading">Stat-tile legibility strip (2×1 ≈ 148×72px)</h2>
-        <div className="swatch-list">
+        <div className="stat-strip">
           <div className="stat-tile">
             <span className="stat-tile__label">Spent this month</span>
             <span className="stat-tile__value">$4.2K</span>
@@ -170,17 +226,18 @@ export function TokenSheet(): JSX.Element {
               <span className="up" aria-hidden="true">
                 ▲
               </span>{' '}
-              up 12% vs last month
+              +12% vs last mo
             </span>
           </div>
           <div className="stat-tile">
             <span className="stat-tile__label">Resting HR</span>
             <span className="stat-tile__value">58</span>
-            <span className="stat-tile__delta">−3 bpm vs 30-day baseline</span>
+            <span className="stat-tile__delta">−3 bpm vs 30d base</span>
           </div>
         </div>
         <p className="ink-sample__floor">
-          The terminal state of every degradation ladder; must stay legible at this size.
+          The terminal state of every degradation ladder; must stay legible without overflow at this
+          size.
         </p>
       </section>
     </>

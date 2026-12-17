@@ -23,6 +23,8 @@
     "test:core:coverage": "vitest run --project core --coverage",
     "test:store": "vitest run --project store --passWithNoTests",
     "test:connectors": "vitest run --project connectors --passWithNoTests",
+    "test:relay": "vitest run --project relay --passWithNoTests",
+    "relay:migrate": "pnpm --filter @widgethub/relay migrate",
     "test:forms": "playwright test --project=visual",
     "test:a11y": "playwright test --project=a11y",
     "test:visual:update": "playwright test --project=visual --update-snapshots",

@@ -1,17 +1,24 @@
 /*
- * Sentinel layout. The Phase-1 visual-regression and a11y subject.
+ * Global base & Design System (sentinel) sheet styling.
  *
- * Colour discipline: every colour here is a --wh-* custom property emitted by
- * packages/tokens/generated/themes.css. plan 04's Scan A fails the build on any raw literal in
- * this file, and Scan B fails on any custom-property name not present in TOKEN_NAMES. The single
- * exception is the hairline ring below, which is a decorative ink-at-10%-opacity treatment with
- * no token (DESIGN.md "Type, space, motion": one hairline ring of ink at 10% opacity).
- *
- * Spatial values are the DESIGN.md literals: 4px base unit, 12px gutter, 16px widget
- * padding at this tier, var(--wh-radius-card) plate radius.
+ * Colour discipline: EVERY colour is a --wh-* custom property emitted by
+ * packages/tokens/generated/themes.css. Zero raw color literals anywhere.
  */
 
 @import "../../../../packages/tokens/generated/themes.css";
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/alpha/media/source-sans-3-400.woff2");
+}
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 600;
+  font-display: swap;
+  src: url("/alpha/media/source-sans-3-600.woff2");
+}
 
 :root {
   color-scheme: light dark;
@@ -28,11 +35,30 @@ body {
   line-height: 1.45;
   background: var(--wh-surface-page);
   color: var(--wh-ink-primary);
-  /* 150ms state transition, one easing curve (DESIGN.md). No layout/board motion on a
-     static sheet; no @keyframes and no `infinite` anywhere — "No motion ever loops". */
+  -webkit-font-smoothing: antialiased;
   transition:
     background-color 150ms cubic-bezier(0.2, 0, 0, 1),
     color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: var(--wh-layout-focus-width) solid var(--wh-ui-primary-strong);
+  outline-offset: var(--wh-layout-focus-offset);
+}
+
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type="radio"], [type="checkbox"]) {
+    min-height: var(--wh-layout-target);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -42,81 +68,106 @@ body {
   }
 }
 
-.sheet {
-  max-width: var(--wh-space-container-max);
-  margin: 0 auto;
-  padding: 24px 16px 48px;
-}
-
-.sheet > h1 {
-  font-size: 28px;
-  font-weight: 600;
-  margin: 0 0 4px;
-}
-
-.sheet__lede {
-  color: var(--wh-ink-secondary);
-  margin: 0 0 24px;
-}
+/* ── Section cards ───────────────────────────────────────────────────────── */
 
 .section {
   background: var(--wh-surface-chart);
   border-radius: var(--wh-radius-card);
-  /* No token exists for a translucent ink wash; the hairline ring is decorative chrome exempt
-     from contrast floors (DESIGN.md "Type, space, motion"). */
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1); /* palette-allow: ink-at-10% hairline ring */
-  padding: 16px;
-  margin: 0 0 16px;
+  border: 1px solid var(--wh-ui-outline-variant);
+  padding: 20px 24px;
+  margin: 0 0 20px;
 }
 
 .section > h2 {
   font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
-  margin: 0 0 12px;
+  letter-spacing: -0.005em;
+  margin: 0 0 6px;
 }
 
 .section > h3 {
   font-size: 16px;
+  line-height: 24px;
   font-weight: 600;
-  margin: 16px 0 8px;
+  margin: 20px 0 10px;
 }
 
-.swatch-list {
+.section__lede {
+  color: var(--wh-ink-secondary);
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+
+/* ── Swatches & specimen rows ────────────────────────────────────────────── */
+
+.swatch-grid {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  /* 2px surface-colour gap between touching swatches (mark separation rule). */
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  gap: 10px;
 }
 
 .swatch {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  min-width: 220px;
-  background: var(--wh-surface-chart);
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--wh-shape-md);
+  background: var(--wh-ui-surface-container-low);
+  border: 1px solid var(--wh-ui-outline-variant);
 }
 
 .swatch__mark {
-  inline-size: 24px;
-  block-size: 24px;
-  border-radius: 4px;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--wh-shape-sm);
+  border: 1px solid var(--wh-ui-outline-variant);
   flex: 0 0 auto;
-  /* palette-allow: 2px surface ring on the mark per the mark spec; surface-coloured, decorative. */
-  box-shadow: 0 0 0 2px var(--wh-surface-chart);
 }
 
 .swatch__label {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   color: var(--wh-ink-primary);
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
 }
 
 .swatch__label small {
   color: var(--wh-ink-secondary);
+  font-weight: 400;
+  font-size: 12px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+.specimen-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.specimen-row--badges {
+  margin-bottom: 0;
+  gap: 8px;
+}
+
+/* ── Ink ramp & hairlines ────────────────────────────────────────────────── */
+
+.ink-stack {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ink-stack p {
+  margin: 0;
 }
 
 .ink-sample--primary {
@@ -127,32 +178,30 @@ body {
   color: var(--wh-ink-secondary);
 }
 
-/*
- * Muted ink is "axis and caption chrome only, never body text" (role floor 3:1), so the sheet
- * must not set body text in it: the colour is demonstrated by the chip (a non-text graphic, where
- * the 3:1 floor is the correct WCAG 1.4.11 target) and the describing text stays in secondary ink.
- */
 .ink-sample--muted {
   color: var(--wh-ink-secondary);
 }
 
 .ink-sample__chip {
   display: inline-block;
-  inline-size: 28px;
+  inline-size: 24px;
   block-size: 12px;
   border-radius: 2px;
-  margin-inline-end: 6px;
+  margin-inline-end: 8px;
+  vertical-align: middle;
   background: var(--wh-ink-muted);
 }
 
 .ink-sample__floor {
   color: var(--wh-ink-secondary);
   font-size: 12px;
+  margin: 4px 0 0;
 }
 
 .chrome-hairline {
   block-size: 2px;
-  margin: 8px 0;
+  margin: 10px 0 4px;
+  border-radius: var(--wh-shape-full);
 }
 
 .chrome-hairline--gridline {
@@ -163,11 +212,25 @@ body {
   background: var(--wh-chrome-baseline);
 }
 
+/* ── Status grid ─────────────────────────────────────────────────────────── */
+
+.status-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  gap: 10px;
+}
+
 .status-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--wh-shape-md);
+  background: var(--wh-ui-surface-container-low);
+  border: 1px solid var(--wh-ui-outline-variant);
   color: var(--wh-ink-primary);
 }
 
@@ -177,7 +240,8 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--wh-ink-secondary);
 }
 
 .status-row--good .status-row__dot {
@@ -203,29 +267,29 @@ body {
   flex: 0 0 auto;
 }
 
+/* ── Sequential & diverging ramps ────────────────────────────────────────── */
+
 .ramp {
   display: flex;
   gap: 2px;
-  margin: 8px 0;
+  margin: 10px 0 6px;
 }
 
-/*
- * The step number sits BELOW the colored cell, on the chart surface, in ink-primary: text painted
- * on the ramp colors themselves cannot meet the 4.5:1 floor across all six themes (no inverse
- * ink token exists), and the ink-on-surface pair is already guaranteed by the palette ink floors.
- */
 .ramp__step {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-align: center;
-  color: var(--wh-ink-primary);
+  color: var(--wh-ink-secondary);
 }
 
 .ramp__cell {
   block-size: 40px;
+  border-radius: 3px;
 }
 
 .ramp__cell--s100 {
@@ -253,7 +317,7 @@ body {
 .diverging {
   display: flex;
   gap: 2px;
-  margin: 8px 0;
+  margin: 10px 0 6px;
 }
 
 .diverging__pole--blue {
@@ -271,131 +335,57 @@ body {
 .diverging__cell {
   flex: 1 1 auto;
   block-size: 40px;
+  border-radius: 3px;
+}
+
+/* ── Terminal stat-tile legibility strip (148 × 72px, zero overflow) ─────── */
+
+.stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 10px 0 8px;
 }
 
 .stat-tile {
   inline-size: 148px;
   block-size: 72px;
-  padding: 8px 12px;
-  background: var(--wh-surface-chart);
+  padding: 8px 10px;
+  background: var(--wh-ui-surface-container-low);
   border-radius: var(--wh-radius-card);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1); /* palette-allow: ink-at-10% hairline ring */
+  border: 1px solid var(--wh-ui-outline-variant);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow: hidden;
 }
 
 .stat-tile__label {
   font-size: 11px;
+  line-height: 14px;
   color: var(--wh-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat-tile__value {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--wh-ink-primary);
   font-variant-numeric: proportional-nums;
-  line-height: 1;
+  line-height: 24px;
 }
 
 .stat-tile__delta {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 14px;
   color: var(--wh-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat-tile__delta .up {
   color: var(--wh-status-good);
-}
-
-.theme-switcher {
-  border: 0;
-  margin: 0 0 24px;
-  padding: 0;
-}
-
-.theme-switcher legend {
-  font-weight: 600;
-  margin-block-end: 8px;
-}
-
-.theme-switcher label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-end: 16px;
-  color: var(--wh-ink-primary);
-}
-
-@font-face {
-  font-family: "Source Sans 3";
-  font-weight: 400;
-  font-display: swap;
-  src: url("/alpha/media/source-sans-3-400.woff2");
-}
-@font-face {
-  font-family: "Source Sans 3";
-  font-weight: 600;
-  font-display: swap;
-  src: url("/alpha/media/source-sans-3-600.woff2");
-}
-button,
-input,
-select,
-textarea {
-  font-family: inherit;
-}
-.theme-switcher {
-  min-width: 0;
-}
-.theme-switcher label {
-  padding: var(--wh-space-xs) var(--wh-space-md);
-  min-height: var(--wh-layout-target);
-  border-radius: var(--wh-shape-md);
-  margin: 0 var(--wh-space-2xs) var(--wh-space-2xs) 0;
-  cursor: pointer;
-}
-.theme-switcher label:hover {
-  background: var(--wh-ui-surface-container);
-}
-.theme-switcher label:has(input:checked) {
-  color: var(--wh-ui-on-primary-container);
-  background: var(--wh-ui-primary-container);
-}
-.theme-switcher input {
-  accent-color: var(--wh-ui-primary-strong);
-}
-.inspector-btn,
-.inspector-addform select,
-.inspector-addform input {
-  border-radius: var(--wh-shape-md);
-  border: 1px solid var(--wh-ui-outline);
-  min-height: 40px;
-}
-.inspector-btn:not(:disabled):hover {
-  background: var(--wh-ui-surface-container);
-}
-.inspector-btn--danger {
-  color: var(--wh-ui-error);
-}
-.inspector-btn[type="submit"]:enabled {
-  background: var(--wh-ui-primary);
-  color: var(--wh-ui-on-primary);
-  border-color: var(--wh-ui-primary-strong);
-}
-.inspector-btn[type="submit"]:enabled:hover {
-  background: var(--wh-ui-primary-hover);
-}
-.inspector-btn[type="submit"]:enabled:active {
-  background: var(--wh-ui-primary-active);
-}
-:focus-visible {
-  outline: var(--wh-layout-focus-width) solid var(--wh-ui-primary-strong);
-  outline-offset: var(--wh-layout-focus-offset);
-}
-@media (pointer: coarse) {
-  button,
-  select,
-  input:not([type="radio"], [type="checkbox"]) {
-    min-height: var(--wh-layout-target);
-  }
 }

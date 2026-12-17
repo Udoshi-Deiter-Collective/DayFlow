@@ -56,7 +56,7 @@
   --wh-space-margin-mobile: 16px;
   --wh-space-margin-desktop: 32px;
   --wh-space-columns: 12;
-  --wh-space-container-max: 1280px;
+  --wh-space-container-max: 100%;
   --wh-shape-none: 0px;
   --wh-shape-xs: 2px;
   --wh-shape-sm: 4px;

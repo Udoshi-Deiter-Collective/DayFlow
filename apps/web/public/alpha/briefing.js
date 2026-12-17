@@ -1,21 +1,238 @@
 window.alphaBriefing = (() => {
+  const PRESET_LOCALES = {
+    nyc: {
+      id: 'nyc',
+      presetKey: 'nyc',
+      name: 'New York City',
+      admin1: 'New York',
+      country: 'United States',
+      countryCode: 'US',
+      postalCode: '10001',
+      latitude: 40.71,
+      longitude: -74.01,
+      timezone: 'America/New_York',
+      transit: 'https://new.mta.info/',
+      travel: 'https://www.nycgo.com/',
+    },
+    chicago: {
+      id: 'chicago',
+      presetKey: 'chicago',
+      name: 'Chicago',
+      admin1: 'Illinois',
+      country: 'United States',
+      countryCode: 'US',
+      postalCode: '60601',
+      latitude: 41.88,
+      longitude: -87.63,
+      timezone: 'America/Chicago',
+      transit: 'https://www.transitchicago.com/',
+      travel: 'https://www.choosechicago.com/',
+    },
+    sf: {
+      id: 'sf',
+      presetKey: 'sf',
+      name: 'San Francisco',
+      admin1: 'California',
+      country: 'United States',
+      countryCode: 'US',
+      postalCode: '94102',
+      latitude: 37.77,
+      longitude: -122.42,
+      timezone: 'America/Los_Angeles',
+      transit: 'https://www.sfmta.com/',
+      travel: 'https://www.sftravel.com/',
+    },
+  };
+
   const cities = {
-    nyc: ['New York City', 40.7128, -74.006, 'https://new.mta.info/', 'https://www.nycgo.com/'],
+    nyc: [
+      PRESET_LOCALES.nyc.name,
+      PRESET_LOCALES.nyc.latitude,
+      PRESET_LOCALES.nyc.longitude,
+      PRESET_LOCALES.nyc.transit,
+      PRESET_LOCALES.nyc.travel,
+    ],
     chicago: [
-      'Chicago',
-      41.8781,
-      -87.6298,
-      'https://www.transitchicago.com/',
-      'https://www.choosechicago.com/',
+      PRESET_LOCALES.chicago.name,
+      PRESET_LOCALES.chicago.latitude,
+      PRESET_LOCALES.chicago.longitude,
+      PRESET_LOCALES.chicago.transit,
+      PRESET_LOCALES.chicago.travel,
     ],
     sf: [
-      'San Francisco',
-      37.7749,
-      -122.4194,
-      'https://www.sfmta.com/',
-      'https://www.sftravel.com/',
+      PRESET_LOCALES.sf.name,
+      PRESET_LOCALES.sf.latitude,
+      PRESET_LOCALES.sf.longitude,
+      PRESET_LOCALES.sf.transit,
+      PRESET_LOCALES.sf.travel,
     ],
   };
+
+  // Built-in offline fallback directory so search stays useful even offline or from file://.
+  const OFFLINE_LOCALES = [
+    PRESET_LOCALES.nyc,
+    PRESET_LOCALES.chicago,
+    PRESET_LOCALES.sf,
+    {
+      id: 'geo:40.44,-80',
+      presetKey: null,
+      name: 'Pittsburgh',
+      admin1: 'Pennsylvania',
+      country: 'United States',
+      countryCode: 'US',
+      postalCode: '15213',
+      latitude: 40.44,
+      longitude: -80.0,
+      timezone: 'America/New_York',
+    },
+    {
+      id: 'geo:12.97,77.59',
+      presetKey: null,
+      name: 'Bengaluru',
+      aliases: ['Bangalore'],
+      admin1: 'Karnataka',
+      country: 'India',
+      countryCode: 'IN',
+      postalCode: '560001',
+      latitude: 12.97,
+      longitude: 77.59,
+      timezone: 'Asia/Kolkata',
+    },
+    {
+      id: 'geo:51.51,-0.13',
+      presetKey: null,
+      name: 'London',
+      admin1: 'England',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      postalCode: 'SW1A',
+      latitude: 51.51,
+      longitude: -0.13,
+      timezone: 'Europe/London',
+    },
+    {
+      id: 'geo:43.65,-79.38',
+      presetKey: null,
+      name: 'Toronto',
+      admin1: 'Ontario',
+      country: 'Canada',
+      countryCode: 'CA',
+      postalCode: 'M5V',
+      latitude: 43.65,
+      longitude: -79.38,
+      timezone: 'America/Toronto',
+    },
+    {
+      id: 'geo:30.27,-97.74',
+      presetKey: null,
+      name: 'Austin',
+      admin1: 'Texas',
+      country: 'United States',
+      countryCode: 'US',
+      postalCode: '78701',
+      latitude: 30.27,
+      longitude: -97.74,
+      timezone: 'America/Chicago',
+    },
+    {
+      id: 'geo:47.61,-122.33',
+      presetKey: null,
+      name: 'Seattle',
+      admin1: 'Washington',
+      country: 'United States',
+      countryCode: 'US',
+      postalCode: '98101',
+      latitude: 47.61,
+      longitude: -122.33,
+      timezone: 'America/Los_Angeles',
+    },
+    {
+      id: 'geo:35.68,139.69',
+      presetKey: null,
+      name: 'Tokyo',
+      admin1: 'Tokyo',
+      country: 'Japan',
+      countryCode: 'JP',
+      postalCode: '100-0001',
+      latitude: 35.68,
+      longitude: 139.69,
+      timezone: 'Asia/Tokyo',
+    },
+  ];
+
+  const IMPERIAL_COUNTRIES = new Set(['US', 'BS', 'BZ', 'KY', 'LR', 'PW', 'FM', 'MH']);
+
+  function roundCoord(value) {
+    return Math.round(Number(value) * 100) / 100;
+  }
+
+  function normalizeLocale(raw) {
+    if (typeof raw === 'string' && Object.hasOwn(PRESET_LOCALES, raw)) {
+      return { ...PRESET_LOCALES[raw] };
+    }
+    if (!raw || typeof raw !== 'object') return { ...PRESET_LOCALES.nyc };
+    if (typeof raw.presetKey === 'string' && Object.hasOwn(PRESET_LOCALES, raw.presetKey)) {
+      return { ...PRESET_LOCALES[raw.presetKey] };
+    }
+    const lat = Number(raw.latitude);
+    const lon = Number(raw.longitude);
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : '';
+    if (
+      !name ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      lat < -90 ||
+      lat > 90 ||
+      lon < -180 ||
+      lon > 180
+    ) {
+      return { ...PRESET_LOCALES.nyc };
+    }
+    const rLat = roundCoord(lat);
+    const rLon = roundCoord(lon);
+    const cc =
+      typeof raw.countryCode === 'string' && /^[A-Za-z]{2}$/.test(raw.countryCode.trim())
+        ? raw.countryCode.trim().toUpperCase()
+        : '';
+    const admin1 = typeof raw.admin1 === 'string' ? raw.admin1.trim().slice(0, 60) : '';
+    const country = typeof raw.country === 'string' ? raw.country.trim().slice(0, 60) : '';
+    const postalCode =
+      typeof raw.postalCode === 'string'
+        ? raw.postalCode
+            .trim()
+            .replace(/[^\w\s-]/g, '')
+            .slice(0, 16)
+        : '';
+    const timezone = typeof raw.timezone === 'string' ? raw.timezone.trim().slice(0, 64) : '';
+    const id =
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id.trim().slice(0, 48)
+        : `geo:${rLat},${rLon}`;
+    return {
+      id,
+      presetKey: null,
+      name,
+      admin1,
+      country,
+      countryCode: cc,
+      postalCode,
+      latitude: rLat,
+      longitude: rLon,
+      timezone,
+      transit: httpsUrl(raw.transit) || '',
+      travel: httpsUrl(raw.travel) || '',
+    };
+  }
+
+  function localeSubtitle(loc) {
+    if (!loc) return '';
+    return [loc.admin1, loc.country, loc.postalCode].filter(Boolean).join(' · ');
+  }
+
+  function effectiveUnits(loc = briefing.locale, pref = briefing.units) {
+    if (pref === 'metric' || pref === 'imperial') return pref;
+    return IMPERIAL_COUNTRIES.has(loc?.countryCode || 'US') ? 'imperial' : 'metric';
+  }
 
   const desks = {
     weather: [
@@ -174,6 +391,8 @@ window.alphaBriefing = (() => {
 
   const briefing = {
     city: 'nyc',
+    locale: { ...PRESET_LOCALES.nyc },
+    units: 'auto',
     news: [],
     weather: null,
     social: [],
@@ -183,6 +402,7 @@ window.alphaBriefing = (() => {
   };
   const lastDeskResponse = new Map();
   let briefingRequest;
+  let searchRequest;
   let deskSource = 'All sources';
   let mindfulLimit = 4;
 
@@ -217,6 +437,7 @@ window.alphaBriefing = (() => {
 
   function weatherSummary(data) {
     const { current, daily } = data;
+    const windUnit = data._units === 'metric' ? 'km/h' : 'mph';
     return [
       `Feels like ${degree(current.apparent_temperature)}`,
       `High ${degree(daily.temperature_2m_max[0])} / low ${degree(daily.temperature_2m_min[0])}`,
@@ -224,7 +445,7 @@ window.alphaBriefing = (() => {
         ? `${daily.precipitation_probability_max[0]}% rain`
         : '',
       Number.isFinite(current.wind_speed_10m)
-        ? `${Math.round(current.wind_speed_10m)} mph wind`
+        ? `${Math.round(current.wind_speed_10m)} ${windUnit} wind`
         : '',
     ]
       .filter(Boolean)
@@ -232,6 +453,7 @@ window.alphaBriefing = (() => {
   }
 
   function deskStories(watch) {
+    if(watch.desk==='catalog')return window.alphaCatalog.stories(watch);
     const desk = watch.desk;
     const samples = desks[desk][4].map(([headline, dek], index) => ({
       headline,
@@ -250,9 +472,10 @@ window.alphaBriefing = (() => {
           .map((item) => ({ ...item, id: 'tech-' + item.id })),
       );
     if (desk === 'weather' && briefing.weather) {
+      const unitChar = briefing.weather._units === 'metric' ? 'C' : 'F';
       live.push({
-        id: 'forecast-' + briefing.city,
-        headline: `${degree(briefing.weather.current.temperature_2m)}F · ${weatherName(briefing.weather.current.weather_code)}`,
+        id: 'forecast-' + briefing.locale.id,
+        headline: `${degree(briefing.weather.current.temperature_2m)}${unitChar} · ${weatherName(briefing.weather.current.weather_code)}`,
         dek: weatherSummary(briefing.weather),
         source: 'Open-Meteo',
         origin: 'Live',
@@ -261,7 +484,7 @@ window.alphaBriefing = (() => {
       });
     }
     const stories = desk === 'weather' && live.length ? live : [...live, ...samples];
-    return stories.map((story) => ({ ...watch, ...story, parent: watch.id }));
+    return stories.filter(story=>story.origin==='Sample'||window.alphaCatalog.allowed(watch.id,story.source)).map((story) => ({ ...watch, ...story, parent: watch.id }));
   }
 
   const stale = new Set();
@@ -276,7 +499,7 @@ window.alphaBriefing = (() => {
 
   function storyLabel(story) {
     if (!story.origin || story.origin === 'Sample') return 'Sample';
-    const group = story.topic ? 'news' : story.desk === 'weather' ? 'weather' : 'social';
+    const group = story.source==='Coinbase'?'market':story.topic ? 'news' : story.desk === 'weather' ? 'weather' : 'social';
     return sourceStatus(group, story.origin);
   }
 
@@ -317,17 +540,26 @@ window.alphaBriefing = (() => {
     });
   }
 
-  async function publisherFeeds(signal, city) {
+  async function publisherFeeds(signal, locale) {
+    const presetKey = locale.presetKey || '';
     if (location.protocol !== 'file:') {
       try {
-        const data = await publicData(new URL('news?city=' + city, location.href), signal);
+        const params = new URLSearchParams();
+        if (presetKey) params.set('city', presetKey);
+        else {
+          params.set('city', locale.id);
+          const q = [locale.name, locale.admin1].filter(Boolean).join(', ');
+          if (q) params.set('q', q);
+          if (locale.countryCode) params.set('cc', locale.countryCode);
+        }
+        const data = await publicData(new URL('news?' + params, location.href), signal);
         if (Array.isArray(data) && data.some((feed) => feed.entries.length)) return data;
       } catch {}
     }
     const catalog = window.alphaPublishers ?? (await publicData('publishers.json', signal));
     return Promise.all(
       catalog
-        .filter(([, , , , local, direct]) => direct && (!local || local === city))
+        .filter(([, , , , local, direct]) => direct && (!local || local === presetKey))
         .map(async ([topic, source, beat, url]) => {
           try {
             return {
@@ -343,8 +575,8 @@ window.alphaBriefing = (() => {
     );
   }
 
-  async function loadNews(signal, city) {
-    const feeds = await publisherFeeds(signal, city);
+  async function loadNews(signal, locale) {
+    const feeds = await publisherFeeds(signal, locale);
     const byLink = new Set();
     return feeds
       .flatMap(({ topic, source, beat, entries }) =>
@@ -378,14 +610,14 @@ window.alphaBriefing = (() => {
       });
   }
 
-  async function loadWeather(signal, city) {
-    const [, latitude, longitude] = cities[city];
+  async function loadWeather(signal, locale) {
+    const units = effectiveUnits(locale, briefing.units);
     const params = new URLSearchParams({
-      latitude,
-      longitude,
+      latitude: String(locale.latitude),
+      longitude: String(locale.longitude),
       timezone: 'auto',
-      temperature_unit: 'fahrenheit',
-      wind_speed_unit: 'mph',
+      temperature_unit: units === 'metric' ? 'celsius' : 'fahrenheit',
+      wind_speed_unit: units === 'metric' ? 'kmh' : 'mph',
       timeformat: 'unixtime',
       forecast_days: '3',
       hourly: 'temperature_2m,precipitation_probability',
@@ -396,7 +628,199 @@ window.alphaBriefing = (() => {
     const data = await publicData('https://api.open-meteo.com/v1/forecast?' + params, signal);
     if (!Number.isFinite(data.current?.temperature_2m) || !data.daily?.time?.length)
       throw new Error('Incomplete forecast');
+    data._units = units;
     return data;
+  }
+
+  function matchOfflineLocales(rawQuery) {
+    const q = rawQuery.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const tokens = q.split(/[\s,]+/).filter(Boolean);
+    return OFFLINE_LOCALES.filter((loc) => {
+      const hay = [
+        loc.name,
+        ...(loc.aliases || []),
+        loc.admin1,
+        loc.country,
+        loc.countryCode,
+        loc.postalCode,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    }).map((loc) => normalizeLocale(loc));
+  }
+
+  async function zippopotamFallback(primary, countryHint, signal) {
+    const clean = primary.trim();
+    if (!/\d/.test(clean) || clean.length < 3 || clean.length > 10) return [];
+    const tries = [];
+    if (countryHint && /^[A-Z]{2}$/.test(countryHint)) {
+      tries.push([countryHint.toLowerCase(), clean.replace(/\s+/g, '')]);
+    } else if (/^\d{5}$/.test(clean)) {
+      tries.push(['us', clean]);
+    } else if (/^\d{6}$/.test(clean)) {
+      tries.push(['in', clean]);
+    } else if (/^[A-Za-z]{1,2}\d[A-Za-z\d]?(\s*\d[A-Za-z]{2})?$/.test(clean)) {
+      tries.push(['gb', clean.split(/\s+/)[0].toUpperCase()]);
+    } else if (/^[A-Za-z]\d[A-Za-z](\s*\d[A-Za-z]\d)?$/.test(clean)) {
+      tries.push(['ca', clean.replace(/\s+/g, '').slice(0, 3).toUpperCase()]);
+    }
+    for (const [cc, code] of tries) {
+      try {
+        const data = await publicData(
+          `https://api.zippopotam.us/${encodeURIComponent(cc)}/${encodeURIComponent(code)}`,
+          signal,
+        );
+        const places = Array.isArray(data?.places) ? data.places : [];
+        const mapped = places
+          .map((place) => {
+            const lat = Number(place.latitude);
+            const lon = Number(place.longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+            return normalizeLocale({
+              name: String(place['place name'] || clean),
+              admin1: String(place.state || ''),
+              country: String(data.country || ''),
+              countryCode: String(data['country abbreviation'] || cc).toUpperCase(),
+              postalCode: String(data['post code'] || clean),
+              latitude: lat,
+              longitude: lon,
+            });
+          })
+          .filter(Boolean);
+        if (mapped.length) return mapped.slice(0, 6);
+      } catch {}
+    }
+    return [];
+  }
+
+  async function searchLocales(rawQuery, externalSignal) {
+    const trimmed = String(rawQuery || '').trim();
+    if (trimmed.length < 2) return { results: [], offline: false };
+    searchRequest?.abort();
+    const ctrl = new AbortController();
+    searchRequest = ctrl;
+    const signal = externalSignal ? AbortSignal.any([ctrl.signal, externalSignal]) : ctrl.signal;
+
+    const parts = trimmed
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const primary = parts[0] || trimmed;
+    const hint = parts.slice(1).join(' ').trim();
+    const countryHint = /^[A-Za-z]{2}$/.test(hint) ? hint.toUpperCase() : '';
+
+    if (location.protocol === 'file:') {
+      return { results: matchOfflineLocales(trimmed), offline: true };
+    }
+
+    let remoteFailed = false;
+    let results = [];
+    try {
+      const params = new URLSearchParams({
+        name: primary,
+        count: '10',
+        language: 'en',
+        format: 'json',
+      });
+      if (countryHint) params.set('countryCode', countryHint);
+      const data = await publicData(
+        'https://geocoding-api.open-meteo.com/v1/search?' + params,
+        signal,
+      );
+      const rawList = Array.isArray(data?.results) ? data.results : [];
+      results = rawList
+        .map((r) => {
+          const postcodes = Array.isArray(r.postcodes) ? r.postcodes : [];
+          const matchedPostal =
+            postcodes.find((p) => String(p).toLowerCase() === primary.toLowerCase()) ||
+            postcodes[0] ||
+            '';
+          return normalizeLocale({
+            id: Number.isFinite(r.id) ? `om:${r.id}` : undefined,
+            name: r.name,
+            admin1: r.admin1 || '',
+            country: r.country || '',
+            countryCode: r.country_code || '',
+            postalCode: matchedPostal,
+            latitude: r.latitude,
+            longitude: r.longitude,
+            timezone: r.timezone || '',
+          });
+        })
+        .filter((loc) => loc.name);
+      if (hint && !countryHint) {
+        const needle = hint.toLowerCase();
+        const filtered = results.filter((loc) =>
+          [loc.admin1, loc.country, loc.countryCode].join(' ').toLowerCase().includes(needle),
+        );
+        if (filtered.length) results = filtered;
+      }
+    } catch {
+      remoteFailed = true;
+    }
+
+    if (!results.length && !signal.aborted) {
+      const zipResults = await zippopotamFallback(primary, countryHint, signal);
+      if (zipResults.length) {
+        results = zipResults;
+        remoteFailed = false;
+      }
+    }
+
+    if (!results.length && remoteFailed) {
+      return { results: matchOfflineLocales(trimmed), offline: true };
+    }
+
+    const deduped = [];
+    const seen = new Set();
+    for (const loc of results) {
+      const key = `${loc.name.toLowerCase()}|${loc.admin1.toLowerCase()}|${loc.countryCode}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(loc);
+    }
+    return { results: deduped.slice(0, 8), offline: false };
+  }
+
+  async function detectCurrentLocale() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      throw new Error('Geolocation is unavailable in this browser.');
+    }
+    const pos = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: false,
+        timeout: 10_000,
+        maximumAge: 300_000,
+      });
+    });
+    const lat = roundCoord(pos.coords.latitude);
+    const lon = roundCoord(pos.coords.longitude);
+    const ctrl = new AbortController();
+    try {
+      const data = await publicData(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+        ctrl.signal,
+      );
+      const city = data.city || data.locality || data.principalSubdivision || 'Your area';
+      return normalizeLocale({
+        name: city,
+        admin1: data.principalSubdivision || '',
+        country: data.countryName || '',
+        countryCode: data.countryCode || '',
+        postalCode: data.postcode || '',
+        latitude: lat,
+        longitude: lon,
+      });
+    } catch {
+      return normalizeLocale({
+        name: `Local area (${lat}, ${lon})`,
+        latitude: lat,
+        longitude: lon,
+      });
+    }
   }
 
   async function loadSocial(signal) {
@@ -484,13 +908,13 @@ window.alphaBriefing = (() => {
     const request = new AbortController();
     briefingRequest = request;
     const { signal } = request;
-    const city = briefing.city;
+    const locale = briefing.locale;
     briefing.loading = true;
     briefing.attempted = true;
     updateBriefingViews();
     const tasks = [
-      ['weather', loadWeather(signal, city)],
-      ['news', loadNews(signal, city)],
+      ['weather', loadWeather(signal, locale)],
+      ['news', loadNews(signal, locale)],
       ['social', loadSocial(signal)],
       ['market', loadMarket(signal)],
     ];
@@ -514,29 +938,226 @@ window.alphaBriefing = (() => {
     });
   }
 
-  function changeCity() {
-    modal(
-      'Choose your city',
-      `<div class="city-options">${Object.entries(cities)
-        .map(([id, [name]]) =>
-          button('city:' + id, esc(name) + (briefing.city === id ? I('check') : ''), 'soft'),
-        )
-        .join('')}</div>`,
-    );
+  function recentLocales() {
+    const list = Array.isArray(state.recentLocales) ? state.recentLocales : [];
+    return list
+      .map((item) => normalizeLocale(item))
+      .filter((loc) => !loc.presetKey)
+      .slice(0, 5);
   }
 
-  function setBriefingCity(city) {
-    if (!Object.hasOwn(cities, city)) return;
-    if (city !== briefing.city) {
-      briefing.city = city;
+  function rememberLocale(loc) {
+    if (!loc || loc.presetKey) return;
+    const existing = recentLocales().filter((item) => item.id !== loc.id);
+    state.recentLocales = [loc, ...existing].slice(0, 5);
+  }
+
+  let pickerCandidates = [];
+
+  function changeCity() {
+    const current = briefing.locale;
+    const sub = localeSubtitle(current);
+    const activeUnit = briefing.units || 'auto';
+    const effUnit = effectiveUnits(current, activeUnit);
+    const recents = recentLocales();
+    pickerCandidates = [];
+
+    const unitButtons = [
+      ['auto', `Auto (${effUnit === 'metric' ? '°C' : '°F'})`],
+      ['imperial', '°F · mph'],
+      ['metric', '°C · km/h'],
+    ]
+      .map(
+        ([mode, label]) =>
+          `<button type="button" data-action="units:${mode}" class="mode${activeUnit === mode ? ' active' : ''}" aria-pressed="${activeUnit === mode}">${esc(label)}</button>`,
+      )
+      .join('');
+
+    modal(
+      'Choose your location',
+      `<div class="locale-picker">
+        <div class="locale-current">
+          <div>
+            <strong>${esc(current.name)}</strong>
+            ${sub ? `<small>${esc(sub)}</small>` : ''}
+          </div>
+          <span class="tag">${effUnit === 'metric' ? '°C · km/h' : '°F · mph'}</span>
+        </div>
+
+        <form id="locale-search-form" class="locale-search-form">
+          <label for="locale-search">Search any city, town, or ZIP / postal code</label>
+          <div class="locale-search-row">
+            <input id="locale-search" type="search" autocomplete="off" placeholder="Try Pittsburgh, 15213, Bangalore, 560001…">
+            <button type="submit" class="primary">Search</button>
+          </div>
+        </form>
+
+        <div id="locale-status" class="locale-status" aria-live="polite"></div>
+        <div id="locale-results" class="locale-results"></div>
+
+        <div class="locale-detect-row">
+          <button type="button" id="locale-detect" class="soft">${I('compass')}Use my current location</button>
+          <small>Coarse city-level only (~1 km). Stays on this device.</small>
+        </div>
+
+        <div class="locale-section">
+          <div class="between">
+            <h3>Temperature &amp; wind units</h3>
+            <div class="tune-pills" role="group" aria-label="Weather units">${unitButtons}</div>
+          </div>
+        </div>
+
+        ${
+          recents.length
+            ? `<div class="locale-section">
+                <h3>Recent locations</h3>
+                <div class="city-options">
+                  ${recents
+                    .map(
+                      (loc, idx) =>
+                        `<button type="button" data-action="recent-locale:${idx}" class="soft">${esc(loc.name)}${loc.countryCode ? ` · ${esc(loc.countryCode)}` : ''}${current.id === loc.id ? I('check') : ''}</button>`,
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
+
+        <div class="locale-section">
+          <h3>Featured cities</h3>
+          <div class="city-options">
+            ${Object.entries(PRESET_LOCALES)
+              .map(([id, loc]) =>
+                button(
+                  'city:' + id,
+                  esc(loc.name) + (current.presetKey === id ? I('check') : ''),
+                  'soft',
+                ),
+              )
+              .join('')}
+          </div>
+        </div>
+      </div>`,
+    );
+
+    const input = $('#locale-search');
+    const form = $('#locale-search-form');
+    const resultsEl = $('#locale-results');
+    const statusEl = $('#locale-status');
+    const detectBtn = $('#locale-detect');
+    let debounceTimer;
+
+    const runSearch = async () => {
+      const q = input.value.trim();
+      if (q.length < 2) {
+        pickerCandidates = [];
+        resultsEl.innerHTML = '';
+        statusEl.textContent = '';
+        return;
+      }
+      statusEl.textContent = 'Searching locations…';
+      const { results, offline } = await searchLocales(q);
+      if (!resultsEl.isConnected) return;
+      pickerCandidates = results;
+      if (!results.length) {
+        statusEl.textContent = offline
+          ? 'Offline mode — showing built-in cities only. Try Pittsburgh, Bengaluru, London, or connect to search worldwide.'
+          : `No matches found for “${q}”. Try a city name or include a country code (e.g. 560001, IN).`;
+        resultsEl.innerHTML = '';
+        return;
+      }
+      statusEl.textContent = offline
+        ? `${results.length} offline match${results.length === 1 ? '' : 'es'}`
+        : `${results.length} location${results.length === 1 ? '' : 's'} found`;
+      resultsEl.innerHTML = results
+        .map(
+          (loc, idx) =>
+            `<button type="button" data-action="pick-locale:${idx}" class="locale-result"><span><strong>${esc(loc.name)}</strong><small>${esc(localeSubtitle(loc) || `${loc.latitude}, ${loc.longitude}`)}</small></span>${I('chevron-right')}</button>`,
+        )
+        .join('');
+    };
+
+    input?.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(runSearch, 260);
+    });
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearTimeout(debounceTimer);
+      void runSearch();
+    });
+    detectBtn?.addEventListener('click', async () => {
+      detectBtn.disabled = true;
+      statusEl.textContent = 'Detecting coarse city location…';
+      try {
+        const loc = await detectCurrentLocale();
+        setBriefingLocale(loc);
+        toast(`Location set to ${loc.name}`);
+      } catch {
+        if (statusEl.isConnected)
+          statusEl.textContent =
+            'Couldn’t read device location. You can search by city or postal code above.';
+        if (detectBtn.isConnected) detectBtn.disabled = false;
+      }
+    });
+    input?.focus();
+  }
+
+  function pickSearchCandidate(index) {
+    const chosen = pickerCandidates[Number(index)];
+    if (!chosen) return;
+    setBriefingLocale(chosen);
+    toast(`Location set to ${chosen.name}`);
+  }
+
+  function pickRecentLocale(index) {
+    const chosen = recentLocales()[Number(index)];
+    if (!chosen) return;
+    setBriefingLocale(chosen);
+    toast(`Location set to ${chosen.name}`);
+  }
+
+  function setBriefingLocale(rawLocale, closeSheet = true) {
+    const next = normalizeLocale(rawLocale);
+    const changed =
+      next.id !== briefing.locale.id ||
+      next.latitude !== briefing.locale.latitude ||
+      next.longitude !== briefing.locale.longitude ||
+      next.name !== briefing.locale.name;
+    briefing.locale = next;
+    briefing.city = next.presetKey || next.id;
+    state.locale = next;
+    state.city = briefing.city;
+    rememberLocale(next);
+    if (changed) {
       briefing.weather = null;
       briefing.news = briefing.news.filter((item) => item.topic !== 'local');
       lastDeskResponse.delete('weather');
-      state.city = city;
-      persist();
+      lastDeskResponse.delete('news');
     }
-    sheet.close();
-    refreshBriefing();
+    persist();
+    if (closeSheet && sheet.open) sheet.close();
+    if (location.protocol !== 'file:') refreshBriefing();
+    else updateBriefingViews();
+  }
+
+  function setBriefingCity(city) {
+    setBriefingLocale(city, true);
+  }
+
+  function setWeatherUnits(mode) {
+    if (!['auto', 'imperial', 'metric'].includes(mode)) return;
+    briefing.units = mode;
+    state.units = mode;
+    briefing.weather = null;
+    lastDeskResponse.delete('weather');
+    persist();
+    if (sheet.open && $('#dialog-title')?.textContent === 'Choose your location') {
+      changeCity();
+      sheet.querySelector(`[data-action="units:${mode}"]`)?.focus({ preventScroll: true });
+    }
+    if (location.protocol !== 'file:') refreshBriefing();
+    else updateBriefingViews();
   }
 
   function liveBadge(label) {
@@ -682,11 +1303,13 @@ window.alphaBriefing = (() => {
     if (watch.desk === 'weather') return forecast();
     if (watch.desk === 'fintech') return marketQuotes();
     if (watch.desk !== 'local') return '';
-    const [name, , , transit, travel] = cities[briefing.city];
+    const loc = briefing.locale;
+    const osmUrl = `https://www.openstreetmap.org/?mlat=${loc.latitude}&mlon=${loc.longitude}#map=12/${loc.latitude}/${loc.longitude}`;
     return `<div class="local-links">
-    ${button('cityPicker', esc(name) + I('chevron-right'), 'soft')}
-    <a href="${transit}" target="_blank" rel="noreferrer">Transit status ↗</a>
-    <a href="${travel}" target="_blank" rel="noreferrer">Things to do ↗</a>
+    ${button('cityPicker', esc(loc.name) + I('chevron-right'), 'soft')}
+    ${loc.transit ? `<a href="${esc(loc.transit)}" target="_blank" rel="noreferrer">Transit status ↗</a>` : ''}
+    ${loc.travel ? `<a href="${esc(loc.travel)}" target="_blank" rel="noreferrer">Things to do ↗</a>` : ''}
+    ${!loc.transit && !loc.travel ? `<a href="${esc(osmUrl)}" target="_blank" rel="noreferrer">Area map ↗</a>` : ''}
   </div>`;
   }
 
@@ -767,8 +1390,14 @@ window.alphaBriefing = (() => {
 
   return {
     cities,
+    presets: PRESET_LOCALES,
     desks,
     briefing,
+    normalizeLocale,
+    localeSubtitle,
+    effectiveUnits,
+    searchLocales,
+    detectCurrentLocale,
     addDeskKinds,
     deskWatches,
     deskStories,
@@ -778,6 +1407,10 @@ window.alphaBriefing = (() => {
     refreshBriefing,
     changeCity,
     setBriefingCity,
+    setBriefingLocale,
+    setWeatherUnits,
+    pickSearchCandidate,
+    pickRecentLocale,
     liveBadge,
     forecast,
     marketQuotes,

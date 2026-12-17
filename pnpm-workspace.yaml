@@ -3,6 +3,17 @@ packages:
   - 'apps/*'
   - 'services/*'
 
-# Supply-chain hardening (PRD 17.1 T-3): an empty allowlist means NO dependency may run
-# postinstall/preinstall/install scripts. Adding an entry here is a reviewed security decision.
-onlyBuiltDependencies: []
+# Supply-chain hardening (PRD 17.1 T-3): every runtime package declaring a lifecycle script must be
+# explicitly reviewed here (verified by scripts/check-no-postinstall.mjs). `.npmrc` keeps
+# `enable-pre-post-scripts=false` so no script executes on install.
+#
+# Reviewed 2026-12-16 (services/relay ADR-0005 Fastify v5 + @simplewebauthn/server transitive deps):
+#   - cookie, set-cookie-parser, pino-abstract-transport, ret, pvutils: declare author-side
+#     `prepare` scripts only (husky / tsc / ts-scripts / npm run build); zero preinstall/install/
+#     postinstall scripts.
+onlyBuiltDependencies:
+  - cookie
+  - pino-abstract-transport
+  - pvutils
+  - ret
+  - set-cookie-parser

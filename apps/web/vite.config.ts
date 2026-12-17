@@ -2,6 +2,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { alphaNews } from './alpha-news.ts';
 
+const relayTarget = process.env['VITE_RELAY_URL'] ?? 'http://127.0.0.1:8787';
+
 export default defineConfig({
   plugins: [react(), alphaNews()],
   // The DB worker (src/store-host/db-worker.ts) is spawned as `new Worker(new URL('./db-worker.ts',
@@ -23,12 +25,25 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 5173, strictPort: true },
+  server: {
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/v1': { target: relayTarget, changeOrigin: false },
+    },
+  },
   // Bind preview to IPv4 127.0.0.1 explicitly. Vite's default `localhost` resolves to IPv6 ::1 only
   // inside the pinned Playwright container (mcr.microsoft.com/playwright:v1.66.0-noble), while the
   // playwright.config webServer health check and every surface baseURL use http://127.0.0.1:4173 —
   // the mismatch makes the visual and a11y jobs time out waiting for a server that is up but on the
   // wrong stack. Binding to 127.0.0.1 makes the host the config already targets the host the server
   // actually serves.
-  preview: { host: '127.0.0.1', port: 4173, strictPort: true },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+    proxy: {
+      '/v1': { target: relayTarget, changeOrigin: false },
+    },
+  },
 });

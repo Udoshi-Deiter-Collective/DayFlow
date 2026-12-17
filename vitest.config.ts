@@ -12,6 +12,7 @@ export default defineConfig({
       'packages/*/vitest.config.ts',
       'tools/*/vitest.config.ts',
       'apps/*/vitest.config.ts',
+      'services/*/vitest.config.ts',
     ],
     // QUAL-03 / WH-130 branch-coverage gate — ROOT-WIRED (04-06). In vitest 5.1.2's projects model
     // coverage is a ROOT concern: when the suite runs via `--project core --coverage` (the CI `unit`

@@ -1,11 +1,19 @@
 (() => {
-  const { changeLabel, desks, deskContents, deskExtras, resetDeskSource, sourceStatus } =
-    window.alphaBriefing;
+  const {
+    changeLabel,
+    desks,
+    deskContents,
+    deskExtras,
+    effectiveUnits,
+    resetDeskSource,
+    sourceStatus,
+  } = window.alphaBriefing;
   let orbitFocus, returnSheet, draft, reading, returnPosition;
   let visible = [];
   let selected;
   let quietEssentialCount = 0;
   let sphereDragging = false;
+  let tickerPaused = false;
 
   function focusOrbitWatch(id) {
     reading = null;
@@ -29,8 +37,18 @@
       return true;
     }
     if (!document.body.matches('.mobile, .orbit-desktop')) return false;
-    if (act === 'city' && reading && ['local', 'weather'].includes(reading.w.desk)) reading = null;
+    if (
+      ['city', 'pick-locale', 'recent-locale', 'units'].includes(act) &&
+      reading &&
+      ['local', 'weather'].includes(reading.w.desk)
+    )
+      reading = null;
     if (act === 'restore') draft = reading = null;
+    if(act==='satellites'&&draft){
+      sheet.close();
+      $('#interests [data-tab="1"]').click();
+      return true;
+    }
     if (act === 'new' && draft) closeEditor();
     if (act === 'desktop') {
       globe?.dispose();
@@ -83,6 +101,15 @@
         window.scrollTo(0, returnPosition.y);
         $('.explore')?.focus({ preventScroll: true });
         return true;
+      case 'complete-watch':
+        if(state.w.some(w=>w.id===id&&w.expires)){
+          state.w=state.w.filter(w=>w.id!==id);
+          persist();
+          reading=null;
+          draw();
+          toast('Watch completed. Your satellites are unchanged.');
+        }
+        return true;
       case 'choose':
         editInterests();
         return true;
@@ -108,8 +135,14 @@
         sheet.close();
         return true;
       }
+      case 'ticker-pause':
+        tickerPaused = !tickerPaused;
+        renderTicker();
+        return true;
       case 'menu': {
         const privacyOn = Boolean(window.alphaTuning?.get?.().privacy);
+        const tickerOn = Boolean(window.alphaTuning?.get?.().tickerEnabled);
+        const acct = window.alphaOnboarding?.getAccount?.();
         modal(
           'WidgetHub',
           '<fieldset class="appearance"><legend>Appearance</legend>' +
@@ -121,8 +154,15 @@
               .join('') +
             '</fieldset>' +
             [
+              ...(window.alphaOnboarding?.hasLiveSession?.()
+                ? [['account', 'Account & devices']]
+                : []),
+              ['welcome', acct?.signedIn ? 'Account & setup' : 'Sign in & setup'],
               ['tune', 'Tune board'],
+              ['tune-ticker', tickerOn ? 'Top ticker: On' : 'Top ticker: Off'],
               ['privacy', privacyOn ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'],
+              ['cityPicker', `Location · ${briefing.locale.name}`],
+              ['refreshDesk', 'Refresh live sources'],
               ['digest', 'Daily brief'],
               ['phone:markets', 'Markets'],
               ['phone:Watches', 'Manage watches'],
@@ -184,7 +224,7 @@
           modal(
             w.name,
             w.desk
-              ? `<div class="between watch-summary"><small>${esc(desks[w.desk][3])}</small>${button('edit:' + id, I('settings-2') + 'Edit watch', 'text')}</div>${deskContents(w, stories, true)}`
+              ? `<div class="between watch-summary"><small>${esc(desks[w.desk]?.[3]||w.name)}</small>${button('edit:' + id, I('settings-2') + 'Edit watch', 'text')}</div>${deskContents(w, stories, true)}`
               : `<div class="between watch-summary"><small>${w.paused ? 'Paused' : esc(w.mode) + ' · ' + stories.length + (stories.length === 1 ? ' update' : ' updates')}</small>${button('edit:' + id, I('settings-2') + 'Edit watch', 'text')}</div>${stories.map(card).join('') || '<p>No matching updates right now.</p>'}`,
           );
         }
@@ -279,14 +319,16 @@
       w.desk === 'weather'
         ? briefing.weather
           ? fact(entry)
-          : '54°F · Sample'
+          : effectiveUnits() === 'metric'
+            ? '12°C · Sample'
+            : '54°F · Sample'
         : w.desk === 'fintech' && btc
           ? masked
             ? 'Fintech · ••••'
             : sourceStatus('market', 'BTC / USD') + ' ' + btc[1].toLocaleString('en-US')
           : story?.origin === 'Sample'
             ? w.desk === 'local'
-              ? cities[briefing.city][0]
+              ? briefing.locale.name
               : w.name
             : story?.source || w.name;
     const url = story?.image && httpsUrl(story.image);
@@ -311,7 +353,7 @@
       Fintech: palette.fintech,
     }),
   );
-  const identity = (w) => colors.get(w.desk || w.kind) || palette.local;
+  const identity = (w) => colors.get(w.desk || w.kind) || colors.get(w.kind) || palette.local;
 
   let globe;
   // Reuse the unit vectors across refreshes, reading mode and changes of orientation.
@@ -342,8 +384,10 @@
     return geometry;
   }
 
-  function spinSphere(nodes, focus, preview = false) {
-    const sphere = preview ? $('#orbit-preview .globe') : $('#sphere');
+  function spinSphere(nodes, focus, preview = false, previewChange = null) {
+    const isPreview = Boolean(preview);
+    const sphere =
+      preview instanceof Element ? preview : isPreview ? $('#orbit-preview .globe') : $('#sphere');
     if (!sphere) return;
     const elements = [...sphere.querySelectorAll('.orb')];
     for (const [i, el] of elements.entries()) el.style.setProperty('--topic', identity(nodes[i].w));
@@ -354,12 +398,12 @@
       cos = Math.cos;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const still = () => reduce.matches || Boolean(window.alphaTuning?.get?.().stillMotion);
-    const { points, axes } = preview
+    const { points, axes } = isPreview
       ? structuredClone(coordinates(nodes, true))
       : coordinates(nodes);
     const vectors = [...points, ...axes];
-    canvas.width = canvas.height = 1200;
-    ctx.scale(3, 3);
+    canvas.width = canvas.height = 1600;
+    ctx.scale(4, 4);
     let frame = 0,
       drag = null,
       index = -1,
@@ -391,9 +435,15 @@
         dots.push([sin(t) * cos(a), cos(t), sin(t) * sin(a)]);
       }
     }
+    // Hold the light source fixed as the globe turns inside the satellite orbits.
+    const daylight = ctx.createRadialGradient(136, 116, 8, 200, 200, 154);
+    daylight.addColorStop(0, palette.dots);
+    daylight.addColorStop(0.58, palette.far);
+    daylight.addColorStop(0.94, palette.globe);
+    daylight.addColorStop(1, palette.dots);
     function surface() {
       const [u, v, w] = axes;
-      ctx.fillStyle = palette.globe;
+      ctx.fillStyle = isPreview ? palette.globe : daylight;
       ctx.beginPath();
       ctx.arc(200, 200, 153.3, 0, tau);
       ctx.fill();
@@ -461,14 +511,16 @@
       }
       // Each segment corresponds to one stop in the previous / next sequence.
       const step = tau / nodes.length;
+      ctx.lineCap = 'round';
       for (let j = 0; j < nodes.length; j++) {
         const a = step * j - tau / 4;
-        ctx.lineWidth = j === index ? 5 : 1.7;
+        ctx.lineWidth = j === index ? 4.5 : 1.6;
         ctx.strokeStyle = identity(nodes[j].w);
         ctx.beginPath();
-        ctx.arc(200, 200, 184, a - step * 0.46, a + step * 0.46);
+        ctx.arc(200, 200, 184, a - step * 0.43, a + step * 0.43);
         ctx.stroke();
       }
+      ctx.lineCap = 'butt';
       const projected = points
         .map((point, i) => ({ i, xyz: screen(point) }))
         .sort((a, b) => b.xyz[2] - a.xyz[2]);
@@ -490,7 +542,7 @@
         el.classList.toggle('rear', z < -0.1);
         el.classList.toggle('front', i === index);
         el.classList.toggle('occluded', occluded);
-        el.tabIndex = occluded || preview ? -1 : 0;
+        el.tabIndex = occluded || isPreview ? -1 : 0;
         el.setAttribute('aria-pressed', String(i === index));
       }
     }
@@ -517,10 +569,26 @@
     }
 
     snap(nodes.indexOf(focus), true);
-    if (preview) return;
+    if (isPreview && !previewChange) return;
+    if(previewChange){
+      sphere.removeAttribute('aria-hidden');
+      sphere.setAttribute('role','group');
+      sphere.setAttribute('aria-label','Orbit preview. Drag or use arrow keys to rotate.');
+      sphere.tabIndex=0;
+      sphere.onkeydown=event=>{
+        const direction={ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[event.key];
+        if(!direction)return;
+        event.preventDefault();
+        snap((index+direction+nodes.length)%nodes.length);
+        previewChange(nodes[index].w.id);
+      };
+    }
     function settle() {
       const target = closest();
-      if (target === index) snap(target);
+      if(previewChange){
+        snap(target);
+        previewChange(nodes[target].w.id);
+      } else if (target === index) snap(target);
       else choose(nodes[target].w.id);
     }
     const roll = (dx, dy) => {
@@ -581,6 +649,12 @@
       frame = requestAnimationFrame(coast);
     };
     sphere.onclick = (e) => {
+      if(previewChange){
+        e.stopPropagation();
+        const i=elements.indexOf(e.target.closest('.orb'));
+        if(i>=0&&!stopClick){snap(i);previewChange(nodes[i].w.id)}
+        return;
+      }
       if (stopClick && e.detail) {
         e.stopPropagation();
         stopClick = false;
@@ -624,7 +698,7 @@
     const href = httpsUrl(story.link);
     let headline = esc(title(story));
     if (!expanded && (delivered(story) || w.desk === 'weather')) {
-      headline = headline.replace(/\d+:\d+\s*[AP]M|−?\d+°F/, '<strong>$&</strong>');
+      headline = headline.replace(/\d+:\d+\s*[AP]M|−?\d+°[FC]/, '<strong>$&</strong>');
     }
     const depth = window.alphaTuning?.get?.().depth || 'brief';
     const bodyText = expanded || depth === 'deep' ? story.detail || summary(story) : summary(story);
@@ -657,7 +731,7 @@
     return `<section class="spread">
       <button type="button" id="return" data-action="return">${I('arrow-left')} Back to orbit</button>
       <div class="reading-grid"><article>${story?.image ? artwork(entry) : ''}${lead(entry, true)}
-      ${deskExtras(w)}</article>
+      ${window.alphaCatalog.related(w)}${deskExtras(w)}</article>
       <aside><h2>${esc(w.name)}</h2>${related.map(deskItem).join('')}
       ${button('phone:' + w.id, 'All updates (' + items.length + ') ' + I('arrow-right'), 'text')}
       ${button('edit:' + w.id, 'Edit watch', 'text')}</aside></div></section>`;
@@ -671,35 +745,12 @@
       );
     return `<section class="composition">
       <aside class="interest-list" aria-label="Interest headlines">${headlines()}</aside>
-      <div class="instrument">${diagram(visible, selected)}
+      <div class="instrument">
+        <div class="sat-stage">${diagram(visible, selected)}<satellite-links></satellite-links></div>
         <div class="transport">${button('turn:-1', I('arrow-left') + 'Previous')}${button('index', 'All interests · ' + visible.length, 'text')}${button('turn:1', 'Next' + I('arrow-right'))}</div>
-        <div id="horizon">${horizon()}</div>
       </div>
       <article class="lead" aria-live="polite">${inspector()}</article>
     </section>`;
-  }
-
-  function horizon() {
-    const weather = briefing.weather;
-    if (!weather?.hourly || !visible.some((entry) => entry.w.desk === 'weather' && entry.story))
-      return '';
-    const { current, hourly, timezone } = weather;
-    const first = hourly.time.findIndex((t) => t >= current.time);
-    if (first < 0) return '';
-    const times = hourly.time.slice(first, first + 6);
-    const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric' });
-    const columns = times
-      .map((time, index) => {
-        const temp = hourly.temperature_2m[first + index];
-        const rain = hourly.precipitation_probability[first + index];
-        return `<span><small>${formatter.format(time * 1000)}</small><strong>${Number.isFinite(temp) ? Math.round(temp) + '°' : '—'}</strong><i class="rain-bar" aria-hidden="true" style="--chance:${Number.isFinite(rain) ? Math.max(0, Math.min(100, rain)) : 0}%"></i><small>${Number.isFinite(rain) ? rain + '%' : '—'}</small></span>`;
-      })
-      .join('');
-    return button(
-      'jump:weather',
-      `<span><small>${esc(sourceStatus('weather', 'Forecast'))}</small><strong>${Number.isFinite(current.temperature_2m) ? Math.round(current.temperature_2m) : ''}°F</strong><small>Rain</small></span>${columns}`,
-      'horizon',
-    );
   }
 
   function headlines() {
@@ -726,36 +777,175 @@
     return `<div class="between selected-heading"><h2 class="selected-topic" style="--topic:${identity(w)}">${deskIcon(kinds[w.kind][0])}${esc(w.name)}</h2><div class="topic-actions">${icon('mute-topic:' + w.id, 'bell-off', 'Mute ' + w.name + ' for 24 hours')}${icon('edit:' + w.id, 'settings-2', 'Edit watch')}</div></div>
       ${selected.story?.image && httpsUrl(selected.story.image) ? artwork(selected) : ''}
       ${lead(selected)}
+      ${window.alphaCatalog.related(w)}
       ${w.desk === 'weather' || w.desk === 'fintech' ? deskExtras(w) : ''}
       ${related.length ? `<div class="related">${related.map(deskItem).join('')}</div>` : ''}
       ${items.length ? button('phone:' + w.id, 'All ' + items.length + ' updates ' + I('arrow-right'), 'text') : ''}`;
   }
 
-  function marketStrip() {
+  function buildTickerItems(tuning) {
+    const streams = new Set(tuning?.tickerStreams || ['markets', 'weather', 'headlines']);
+    const items = [];
+    const masked = Boolean(tuning?.privacy);
+
+    if (streams.has('markets') && !tuning?.essentialOnly) {
+      if (masked) {
+        items.push({
+          action: 'privacy',
+          tag: 'Markets',
+          body: '<span class="ticker-value" aria-label="masked while Privacy Curtain is active">••••</span>',
+          label: '',
+          chars: 18,
+          dot: palette.fintech,
+        });
+      } else if (briefing.market?.quotes?.length) {
+        const status = sourceStatus('market', '24h');
+        for (const [asset, price, delta] of briefing.market.quotes) {
+          const formatted = price.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+          const change = changeLabel(delta);
+          const dir = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
+          items.push({
+            action: 'phone:markets',
+            tag: asset,
+            body: `<b class="ticker-value tabular">${esc(formatted)}</b><span class="ticker-delta tabular ${dir}">${esc(change)}</span><small class="ticker-meta">${esc(status)}</small>`,
+            label: '',
+            chars: asset.length + formatted.length + change.length + status.length + 4,
+            dot: palette.fintech,
+          });
+        }
+      } else {
+        for (const [ticker, , value, change] of quotes.slice(0, 3)) {
+          const dir = change.startsWith('+') ? 'up' : 'down';
+          items.push({
+            action: 'phone:markets',
+            tag: ticker,
+            body: `<b class="ticker-value tabular">${esc(value)}</b><span class="ticker-delta tabular ${dir}">${esc(change)}</span><small class="ticker-meta">Sample</small>`,
+            label: '',
+            chars: ticker.length + value.length + change.length + 10,
+            dot: palette.fintech,
+          });
+        }
+      }
+    }
+
+    if (streams.has('weather')) {
+      const weatherEntry = visible.find((entry) => entry.w.desk === 'weather' && entry.story);
+      const cityName = briefing.locale.name;
+      if (weatherEntry?.story && briefing.weather) {
+        const text = title(weatherEntry.story);
+        const detail = summary(weatherEntry.story);
+        items.push({
+          action: 'jump:weather',
+          tag: cityName,
+          body: `<b class="ticker-value tabular">${esc(text)}</b><span class="ticker-text">${esc(detail)}</span>`,
+          label: '',
+          chars: cityName.length + text.length + detail.length + 4,
+          dot: palette.weather,
+        });
+      } else if (weatherEntry?.story) {
+        const text = title(weatherEntry.story);
+        items.push({
+          action: 'jump:weather',
+          tag: `${cityName} · Weather`,
+          body: `<span class="ticker-text">${esc(text)}</span><small class="ticker-meta">Sample</small>`,
+          label: '',
+          chars: cityName.length + text.length + 16,
+          dot: palette.weather,
+        });
+      }
+    }
+
+    if (streams.has('headlines')) {
+      const headlineEntries = visible
+        .filter((entry) => entry.w.desk !== 'weather' && entry.story)
+        .slice(0, 7);
+      for (const entry of headlineEntries) {
+        const text = title(entry.story);
+        items.push({
+          action: 'jump:' + entry.w.id,
+          tag: entry.w.name,
+          body: `<span class="ticker-text">${esc(text)}</span>`,
+          label: '',
+          chars: entry.w.name.length + text.length + 4,
+          dot: identity(entry.w),
+        });
+      }
+    }
+
+    return items;
+  }
+
+  function renderTicker() {
+    const slot = $('#ticker-slot');
+    if (!slot) return;
     const tuning = window.alphaTuning?.get?.();
-    if (tuning?.essentialOnly) return '';
-    if (tuning?.privacy)
-      return button(
-        'privacy',
-        I('eye-off') + 'Markets · ••••',
-        'rates',
-        'Market prices masked while Privacy Curtain is active — click to show',
-      );
-    const snapshot = briefing.market;
-    if (!snapshot)
-      return button('phone:markets', I('chart-no-axes-combined') + 'Markets · Sample', 'rates');
-    const status = sourceStatus('market', 'Coinbase');
-    const prices = snapshot.quotes
-      .map(
-        ([asset, price, delta]) =>
-          `<span>${asset} <b>${price.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}</b> ${changeLabel(delta)}</span>`,
-      )
-      .join('');
-    return button(
-      'phone:markets',
-      prices + '<small>24h · ' + esc(status) + '</small>',
-      status.startsWith('Stale') ? 'rates outdated' : 'rates',
-    );
+    const enabled = Boolean(tuning?.tickerEnabled);
+    document.body.classList.toggle('has-ticker', enabled);
+    if (!enabled) {
+      slot.hidden = true;
+      if (slot.innerHTML) {
+        slot.innerHTML = '';
+        delete slot.dataset.sig;
+      }
+      return;
+    }
+
+    slot.hidden = false;
+    const items = buildTickerItems(tuning);
+    const speed = tuning?.tickerSpeed || 'slow';
+    const pxPerSec = speed === 'gentle' ? 24 : speed === 'steady' ? 54 : 36;
+    const totalChars = items.reduce((sum, item) => sum + item.chars, 0);
+    const estWidth = Math.max(600, items.length * 64 + totalChars * 7.2);
+    const duration = Math.max(28, Math.min(180, Math.round(estWidth / pxPerSec)));
+
+    const sig = JSON.stringify({
+      speed,
+      duration,
+      items: items.map((item) => [item.action, item.tag, item.body]),
+    });
+
+    const existingBar = slot.querySelector('.ticker-bar');
+    if (existingBar && slot.dataset.sig === sig) {
+      existingBar.classList.toggle('is-paused', tickerPaused);
+      const pauseBtn = existingBar.querySelector('[data-action="ticker-pause"]');
+      if (pauseBtn) {
+        pauseBtn.setAttribute('aria-pressed', String(tickerPaused));
+        pauseBtn.setAttribute('aria-label', tickerPaused ? 'Resume ticker' : 'Pause ticker');
+        pauseBtn.title = tickerPaused ? 'Resume ticker' : 'Pause ticker';
+        pauseBtn.innerHTML = I(tickerPaused ? 'play' : 'pause');
+      }
+      return;
+    }
+
+    const renderGroup = (interactive) =>
+      items
+        .map((item) => {
+          const inner = `<i class="ticker-dot" aria-hidden="true" style="--ticker-dot:${item.dot}"></i><span class="ticker-tag">${esc(item.tag)}</span>${item.body}`;
+          if (interactive) {
+            return `<button type="button" data-action="${item.action}" class="ticker-item"${item.label ? ` aria-label="${esc(item.label)}"` : ''}>${inner}</button>`;
+          }
+          return `<span data-action="${item.action}" class="ticker-item">${inner}</span>`;
+        })
+        .join('');
+
+    const content = items.length
+      ? `<div class="ticker-viewport"><div class="ticker-track" style="--ticker-duration:${duration}s"><div class="ticker-group">${renderGroup(true)}</div><div class="ticker-group ticker-clone" aria-hidden="true">${renderGroup(false)}</div></div></div>`
+      : `<div class="ticker-empty"><span>No ticker streams selected.</span>${button('tune', 'Customize in Tune', 'text')}</div>`;
+
+    const pauseLabel = tickerPaused ? 'Resume ticker' : 'Pause ticker';
+    slot.innerHTML = `<div class="ticker-bar${tickerPaused ? ' is-paused' : ''}" role="region" aria-label="Live ticker">
+      ${content}
+      <div class="ticker-controls">
+        ${
+          items.length
+            ? `<button type="button" data-action="ticker-pause" class="ticker-ctrl" aria-pressed="${tickerPaused}" aria-label="${pauseLabel}" title="${pauseLabel}">${I(tickerPaused ? 'play' : 'pause')}</button>`
+            : ''
+        }
+        <button type="button" data-action="tune" class="ticker-ctrl" aria-label="Customize ticker" title="Customize ticker">${I('sliders-horizontal')}</button>
+        <button type="button" data-action="tune-ticker" class="ticker-ctrl" aria-label="Hide ticker" title="Hide ticker">${I('x')}</button>
+      </div>
+    </div>`;
+    slot.dataset.sig = sig;
   }
 
   function updateOverview(main, animate) {
@@ -766,7 +956,6 @@
       globe = selected ? spinSphere(visible, selected) : null;
       return;
     }
-    $('#horizon').innerHTML = horizon();
     const list = $('.interest-list');
     const scroll = list.scrollTop;
     const horizontal = list.scrollLeft;
@@ -807,8 +996,8 @@
     orbitFocus = selected?.w.id;
     if (reading && !visible.some((entry) => entry.w.id === reading.w.id)) reading = null;
     const date = new Date().toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'long',
+      weekday: 'short',
+      month: 'short',
       day: 'numeric',
     });
     const weather = visible.find((entry) => entry.w.id === 'weather');
@@ -821,22 +1010,23 @@
       tuning?.essentialOnly
         ? button(
             'essential-restore',
-            `Essential only (${quietEssentialCount} quiet) · Restore`,
+            `Essential only (${quietEssentialCount}) · Restore`,
             'context-pill',
           )
         : '',
       mutedCount
-        ? button('tune', `${mutedCount} muted (24h)`, 'context-pill', 'Manage muted topics')
+        ? button('tune', `${mutedCount} muted`, 'context-pill', 'Manage muted topics')
         : '',
     ]
       .filter(Boolean)
       .join('');
     if (bar)
-      bar.innerHTML = `<time>${date}</time>${button('cityPicker', esc(cities[briefing.city][0]) + I('chevron-right'))}
-      ${weather?.story && briefing.weather ? button('jump:weather', esc(title(weather.story)) + (storyLabel(weather.story).startsWith('Stale') ? ' · Stale' : '')) : ''}
-      ${marketStrip()}${statusPills}${refreshControl()}`;
+      bar.innerHTML = `<time class="context-date">${date}</time>${button('cityPicker', esc(briefing.locale.name) + I('chevron-right'), 'context-city')}
+      ${weather?.story && briefing.weather ? button('jump:weather', esc(fact(weather)) + (storyLabel(weather.story).startsWith('Stale') ? ' · Stale' : ''), 'context-weather tabular') : ''}
+      ${statusPills}${refreshControl()}`;
     if (barAction)
       bar.querySelector(`[data-action="${CSS.escape(barAction)}"]`)?.focus({ preventScroll: true });
+    renderTicker();
     if (draft) return;
     const current = document.activeElement;
     const action = current?.dataset.action;
@@ -870,54 +1060,31 @@
   }
 
   function editInterests() {
-    if (!state.w.length) return editor();
     if (draft) return;
     globe?.dispose();
     sheet.close();
     draft = new Set(state.w.filter((w) => !w.paused).map((w) => w.id));
-    $('#board').innerHTML = `<section class="preferences">
-      <form id="interests"><h1>Choose interests</h1>
-      <label for="find-interest">Search interests</label><input id="find-interest" type="search">
-      <div id="choices">${state.w.map((w) => `<label><input type="checkbox" value="${esc(w.id)}" ${draft.has(w.id) ? 'checked' : ''}>${esc(w.name)}</label>`).join('')}</div>
-      <output aria-live="polite"></output>
-      <div class="actions"><button class="primary">Apply interests</button>${button('cancel-choices', 'Cancel', 'text')}</div></form>
-      <div id="orbit-preview"></div></section>`;
-    const form = $('#interests');
-    let previewId = orbitFocus;
-    const preview = () => {
-      form.querySelector('output').textContent = draft.size + ' selected';
-      form.querySelector('.primary').disabled = !draft.size;
-      const entries = [
-        ...visible.filter((entry) => draft.has(entry.w.id)),
-        ...state.w.filter((w) => w.paused && draft.has(w.id)).map((w) => ({ w, items: [] })),
-      ];
-      const focus = entries.find((entry) => entry.w.id === previewId) || entries[0];
-      $('#orbit-preview').innerHTML = diagram(entries, focus, true);
-      if (focus) spinSphere(entries, focus, true);
-    };
-    form.oninput = ({ target }) => {
-      if (target.type === 'search') {
-        for (const row of form.querySelectorAll('#choices label'))
-          row.hidden = !row.textContent.toLowerCase().includes(target.value.trim().toLowerCase());
-        return;
-      }
-      if (target.checked) {
-        draft.add(target.value);
-        previewId = target.value;
-      } else draft.delete(target.value);
-      preview();
-    };
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      if (!draft.size) return;
-      for (const w of state.w) w.paused = !draft.has(w.id);
-      if (draft.has(previewId)) orbitFocus = previewId;
-      persist();
-      reading = null;
-      closeEditor();
-    };
-    preview();
-    $('#find-interest').focus();
+    let previewGlobe;
+    window.alphaCatalog.mount({
+      selected:draft,
+      focus:orbitFocus,
+      preview(watches,focusId,pins,onFocus){
+        previewGlobe?.dispose();
+        const entries=watches.map(w=>({w,items:[]}));
+        const focus=entries.find(e=>e.w.id===focusId)||entries[0];
+        const target=$('#orbit-preview');
+        target.innerHTML=`<div class="sat-stage">${diagram(entries,focus,true)}<satellite-links inert></satellite-links></div>`;
+        const sphere=target.querySelector('.globe');
+        if(sphere)previewGlobe=spinSphere(entries,focus,sphere,onFocus);
+        target.querySelector('satellite-links').render(pins);
+      },
+      apply(id){
+        if(draft.has(id))orbitFocus=id;
+        persist();
+        reading=null;
+        closeEditor();
+      },
+    });
   }
 
   function closeEditor() {
@@ -926,15 +1093,43 @@
     $('#top [data-action="choose"]').focus();
   }
 
+  function renderPreview(targetEl, watchIds, focusId, extraWatches = []) {
+    if (!targetEl) return;
+    const set = new Set(watchIds);
+    const all = updates().filter(active);
+    const pool = [...extraWatches, ...state.w];
+    const seen = new Set();
+    const entries = [];
+    for (const w of pool) {
+      if (!set.has(w.id) || seen.has(w.id)) continue;
+      seen.add(w.id);
+      const items = all.filter((item) => (item.parent ?? item.id) === w.id);
+      entries.push({ w, items, story: items[0] });
+    }
+    const focus = entries.find((entry) => entry.w.id === focusId) || entries[0];
+    if (!entries.length) {
+      targetEl.innerHTML =
+        '<div class="onb-preview-empty"><p>Pick at least one interest to populate your Orbit.</p></div>';
+      return;
+    }
+    targetEl.innerHTML = diagram(entries, focus, true);
+    const previewGlobe = targetEl.querySelector('.globe');
+    if (focus && previewGlobe) spinSphere(entries, focus, previewGlobe);
+  }
+
   function renderOrbit() {
     if (draft && $('#interests')) return;
     if (!$('#interests')) draft = null;
+    const acct = window.alphaOnboarding?.getAccount?.();
+    const acctLabel = acct?.signedIn ? acct.displayName || 'Local' : 'Sign in';
     $('#top').innerHTML = `<div class="mast">
       ${button('home', '<span class="sigil"></span>WidgetHub', 'brand')}
+      <div id="context" class="mast-context"></div>
       <div class="utility">${icon('search', 'search', 'Search')}${button('phone:Saved', I('bookmark') + '<span>Saved</span>', '', 'Saved')}
       ${button('tune', I('sliders-horizontal') + '<span>Tune</span>', 'tune-trigger', 'Tune board')}
+      ${button('welcome', I('badge-check') + '<span>' + esc(acctLabel) + '</span>', 'welcome-trigger', acct?.signedIn ? 'Account and setup' : 'Sign in or run setup')}
       ${button('choose', 'Choose interests', 'text')}${icon('menu', 'layers', 'Menu')}</div></div>
-      <div id="context"></div>`;
+      <div id="ticker-slot" class="ticker-slot" hidden></div>`;
     draw();
   }
 
@@ -977,14 +1172,20 @@
   window.phoneUI = {
     findStory: (id) => reading?.items.find((item) => item.id === id),
     render: renderOrbit,
+    renderPreview,
     refresh: () => draw(),
     focus: focusOrbitWatch,
     back: orbitSheetBack,
     handle: handleOrbitAction,
     isBusy: () => sphereDragging,
     dispose: () => {
-      if (location.hash === '#board') {
+      if (
+        location.hash === '#board' ||
+        location.hash === '#welcome' ||
+        location.hash.startsWith('#welcome?')
+      ) {
         globe?.dispose();
+        document.body.classList.remove('has-ticker');
         reading = null;
         draft = null;
       }
