@@ -21,12 +21,12 @@ Scope: foundations + the salience engine on web, exiting with an instrumented al
 ### FORM — Visual grammar
 
 - [x] **FORM-01**: All nine forms render per the mark specs, in both themes, at every size tier; no widget can emit arbitrary markup (WH-020, WH-026)
-- [ ] **FORM-02**: Every quantitative widget declares a comparator; the linter and review reject omissions (WH-021)
-- [ ] **FORM-03**: Pie, donut, and dual-axis charts are not implementable — absent from the form union (WH-022)
-- [ ] **FORM-04**: Every form degrades down its declared ladder instead of rendering illegibly; terminal state is the stat tile at 2×1 (WH-027)
-- [ ] **FORM-05**: Stale data is never rendered as current — age chip + reduced opacity beyond 2× expected cadence; forecasts visually distinct from measurements (WH-028, WH-029)
+- [x] **FORM-02**: Every quantitative widget declares a comparator; the linter and review reject omissions (WH-021)
+- [x] **FORM-03**: Pie, donut, and dual-axis charts are not implementable — absent from the form union (WH-022)
+- [x] **FORM-04**: Every form degrades down its declared ladder instead of rendering illegibly; terminal state is the stat tile at 2×1 (WH-027)
+- [x] **FORM-05**: Stale data is never rendered as current — age chip + reduced opacity beyond 2× expected cadence; forecasts visually distinct from measurements (WH-028, WH-029)
 - [x] **FORM-06**: Every form has a keyboard-reachable table-view twin (WH-030)
-- [ ] **FORM-07**: User can switch between two light and two dark themes, each independently validated against its own surface (WH-024, WH-032 partial)
+- [x] **FORM-07**: User can switch between two light and two dark themes, each independently validated against its own surface (WH-024, WH-032 partial)
 
 ### ENG — Salience engine
 
@@ -155,12 +155,12 @@ Phase structure: `.planning/ROADMAP.md`.
 | CONN-01 | Phase 2 — Signals, Store & Keyless Data | Pending |
 | CONN-02 | Phase 2 — Signals, Store & Keyless Data | Pending |
 | FORM-01 | Phase 3 — The Nine Forms | Complete |
-| FORM-02 | Phase 3 — The Nine Forms | Pending |
-| FORM-03 | Phase 3 — The Nine Forms | Pending |
-| FORM-04 | Phase 3 — The Nine Forms | Pending |
-| FORM-05 | Phase 3 — The Nine Forms | Pending |
+| FORM-02 | Phase 3 — The Nine Forms | Complete |
+| FORM-03 | Phase 3 — The Nine Forms | Complete |
+| FORM-04 | Phase 3 — The Nine Forms | Complete |
+| FORM-05 | Phase 3 — The Nine Forms | Complete |
 | FORM-06 | Phase 3 — The Nine Forms | Complete |
-| FORM-07 | Phase 3 — The Nine Forms | Pending |
+| FORM-07 | Phase 3 — The Nine Forms | Complete |
 | A11Y-01 | Phase 3 — The Nine Forms | Complete |
 | ENG-01 | Phase 4 — Salience Engine | Pending |
 | ENG-02 | Phase 4 — Salience Engine | Pending |
