@@ -37,13 +37,15 @@ Scope decided 2026-12-14: foundations + the salience engine on web. Exits when 1
 - Signals, store & keyless data (SIG-01..05, CONN-01..02) — Validated in Phase 2: append-only SQLite signal store (opfs-sahpool in browser, node:sqlite in tests) with idempotent ingest, byte-identical derived rebuild, forward-only migrations with backup/rollback, per-class retention + 35d→hourly rollup; five keyless connectors (Open-Meteo, RSS/Atom, ICS, nager.date holidays, solar/lunar) as pure normalizers with six-fixture matrices + self-certification; store-host transport (https-only, conditional requests, circuit breaker, 2 MB cap, no relay); signals inspector UI, human-UAT-approved. Post-review hardening: 12/12 Critical+Warning findings fixed (02-REVIEW-FIX.md); re-verification passed 5/5. Residual: 11 Info findings unfixed by design; SECURITY.md gate still pending (/gsd-secure-phase 2).
 - Salience engine (ENG-01..10, QUAL-03, TUNE-01..02) — Validated in Phase 4: pure deterministic seven-term scorer with exact decomposition, pin/mute/snooze override layer (anomaly never hidden), five-mechanism damping (hysteresis δ=0.06, 2-tick dwell, move budgets, focus lock with frozen `lastLayout`), one-hero constraint solver across five tiers × five breakpoints, `tick()` orchestrator with byte-identical replay + golden fixture, Day-0 cold start (never-empty board), 60-widget p95 benchmark + op-count CI gate, tuning substrate (bounded ±0.08 offsets, L1 sliders, immutable ledger + rollback, WH-TUNE-v1 codec, SQLite v3 migration), Loop-1 local calibrator + chronotype detector + IF/THEN recipe evaluator; 95% branch coverage gate live on five core directories. Re-verified 6/6 after gap closure (CR-01/CR-02/WR-01). Residual: 3 advisory review warnings in 04-REVIEW.md (headline: hero move-budget bypassable by pure reorder — cheap fix via `lastLayout.heroId`).
 
+- The nine forms (FORM-01..07, A11Y-01) — Validated in Phase 3: pure `@widgethub/forms` builders for the nine Lumen forms + hero as serializable token-colored SVG trees; closed 10-member `FormId` union (pie/donut/dual-axis structurally inexpressible); comparator required by type + GritQL backstop; deterministic degradation ladder terminating at the 2×1 stat tile; staleness (age chip + reduced opacity past 2× cadence) and forecast distinction; lossless keyboard-reachable table twins (D-08, incl. status-list Action column); `/gallery` specimen sheet with six-theme switcher; 343 container-pinned visual baselines + axe zero serious/critical across six themes; A11Y-01 manual screen-reader pass recorded. Took four gap-closure rounds (hero cascade defeat, arc-meter anchor, twin disconnection, half-landed HEAD) — closed per the [SU] Option-A ruling by landing the render-truth producers (b4f3aba) and re-blessing all 343 baselines in-container (bd5b861); re-verified 5/5. Residual: 4 advisory review warnings in 03-REVIEW.md (headline: `wh-badge--*` classes unstyled at HEAD — styling lives in the uncommitted Phase-5 ui tree, so Phase 5 will force another full-matrix re-bless); the uncommitted Phase-5/relay working-tree body still needs its own disposition before Phase 5.
+
 ### Active
 
 High-level; the full normative register is PRD Appendix A, and `.planning/REQUIREMENTS.md` maps the M0+M1 subset to GSD REQ-IDs.
 
 - [x] Signals are append-only, immutable, sole source of truth; all derived tables rebuildable byte-identically (WH-001) — Validated in Phase 2
 - [x] Deterministic salience engine — 7 scored terms, damping, solver; identical layout across platforms for identical input (WH-002..016) — Validated in Phase 4 (engine core; board UI consumption lands in Phase 5)
-- [ ] The nine-form grammar with comparator gate, degradation ladder, palette validator in CI (WH-020..032)
+- [x] The nine-form grammar with comparator gate, degradation ladder, palette validator in CI (WH-020..032) — Validated in Phase 3
 - [ ] Why overlay: every placement explains itself from the real decomposition (WH-009, WH-042)
 - [ ] Alert tiers with budgets enforced in code; demotion logged, never silent (WH-100..105)
 - [ ] 120-second onboarding; never a blank board (§12)
@@ -113,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 after Phase 4 completion*
+*Last updated: 2026-12-16 after Phase 3 completion (executed after Phase 4; phases 1–4 now all complete)*
