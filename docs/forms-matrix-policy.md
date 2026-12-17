@@ -124,3 +124,12 @@ Baselines are generated INSIDE the pinned `mcr.microsoft.com/playwright:v1.66.0-
 `playwright.config.ts` is never edited; the `gallery-visual.spec.ts` file is picked up by the
 existing `visual` project's unanchored `testMatch` regex. See `03-04-SUMMARY.md` for the exact
 container command and the measured bundle headroom.
+
+### Baseline dimensions
+
+On **2026-12-16** all 343 gallery baselines were globally re-blessed (every PNG changed, count
+unchanged at 343; the 12 `token-sheet-*` sentinels stayed byte-identical) inside the pinned
+container, moving the specimens from the Emberline-era uniform card (~255×286) to **content-sized
+cards** — `displayFooterHeight` state-chip footer bands, `roundedEnd` data-end bars, and
+`--wh-space-container-max: 100%`. This matrix pins PIXELS, not fixed dimensions; the full-PNG diff
+in that commit is the intentional content-sized re-bless (per the [SU] Option-A ruling), not churn.
