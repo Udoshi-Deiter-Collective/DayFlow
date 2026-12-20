@@ -141,7 +141,7 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
       );
 
       const page = parsed.data.intent === 'sign-in' ? 'login' : (parsed.data.intent ?? 'welcome');
-      const magicLink = `${ctx.config.webOrigin}/alpha/index.html#${page}?token=${encodeURIComponent(rawLinkToken)}`;
+      const magicLink = `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#${page}?token=${encodeURIComponent(rawLinkToken)}`;
       await ctx.mailer.sendEmailChallenge({
         to: email,
         code: formatCode6(rawOtp),

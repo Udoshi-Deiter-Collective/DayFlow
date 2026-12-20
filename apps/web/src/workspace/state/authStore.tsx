@@ -308,30 +308,43 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
   // Initial relay probe + silent cookie restore + magic-link / OAuth callback handling.
   useEffect(() => {
     let active = true;
+    const search = new URLSearchParams(window.location.search);
+    const hashQ = window.location.hash.indexOf('?');
+    const hashParams =
+      hashQ !== -1 ? new URLSearchParams(window.location.hash.slice(hashQ + 1)) : null;
+
+    const magicToken = search.get('token') ?? hashParams?.get('token');
+    const oauthResult = search.get('oauth') ?? hashParams?.get('oauth');
+    const oauthReason = search.get('reason') ?? hashParams?.get('reason');
+
+    if (magicToken || oauthResult) {
+      // Scrub one-time tokens synchronously before any async call so they cannot leak
+      // into error telemetry, Referer headers, or browser history.
+      try {
+        const cleanSearch = new URLSearchParams(window.location.search);
+        cleanSearch.delete('token');
+        cleanSearch.delete('oauth');
+        cleanSearch.delete('reason');
+        const nextSearch = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
+        const cleanHash =
+          hashQ !== -1 ? window.location.hash.slice(0, hashQ) : window.location.hash;
+        const normalizedHash =
+          cleanHash === '#welcome' || cleanHash === '#login' || cleanHash === '#request-account'
+            ? ''
+            : cleanHash;
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextSearch}${normalizedHash}`,
+        );
+      } catch {
+        /* Ignore restricted history */
+      }
+    }
+
     void (async () => {
       const probed = await probeRelay();
       if (!active) return;
-
-      const search = new URLSearchParams(window.location.search);
-      const hashQ = window.location.hash.indexOf('?');
-      const hashParams =
-        hashQ !== -1 ? new URLSearchParams(window.location.hash.slice(hashQ + 1)) : null;
-
-      const magicToken = search.get('token') ?? hashParams?.get('token');
-      const oauthResult = search.get('oauth') ?? hashParams?.get('oauth');
-      const oauthReason = search.get('reason') ?? hashParams?.get('reason');
-
-      if (magicToken || oauthResult) {
-        // Immediately scrub one-time tokens from URL bar.
-        try {
-          const cleanPath = window.location.pathname;
-          const cleanHash =
-            hashQ !== -1 ? window.location.hash.slice(0, hashQ) : window.location.hash;
-          window.history.replaceState(null, '', `${cleanPath}${cleanHash}`);
-        } catch {
-          /* Ignore restricted history */
-        }
-      }
 
       if (probed.reachable && magicToken) {
         try {

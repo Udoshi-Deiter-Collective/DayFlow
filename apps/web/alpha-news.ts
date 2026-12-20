@@ -166,9 +166,10 @@ function publisherMiddleware(): Connect.NextHandleFunction {
   return async (request, response, next) => {
     const input = new URL(request.url ?? '/', 'http://localhost');
     if (request.method !== 'GET' && request.method !== 'HEAD') return next();
-    if (input.pathname === '/login' || input.pathname === '/request-account') {
+    const legacyAlpha = process.env['DAYFLOW_LEGACY_ALPHA'] === '1';
+    if (legacyAlpha && (input.pathname === '/login' || input.pathname === '/request-account')) {
       response.writeHead(302, {
-        Location: `/alpha/index.html#${input.pathname.slice(1)}`,
+        Location: `/alpha/index.html${input.search}#${input.pathname.slice(1)}`,
         'Cache-Control': 'no-store',
       });
       response.end();

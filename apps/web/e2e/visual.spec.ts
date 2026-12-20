@@ -29,7 +29,7 @@ for (const theme of THEME_IDS) {
   for (const motion of MOTION_SETTINGS) {
     test(`token sheet renders: ${theme} / reduced-motion:${motion}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: motion });
-      await page.goto(`/?theme=${theme}`);
+      await page.goto(`/sentinel?theme=${theme}`);
       await expect(page.locator('h1')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expect(page).toHaveScreenshot(`token-sheet-${theme}-${motion}.png`, {
@@ -39,7 +39,7 @@ for (const theme of THEME_IDS) {
   }
 
   test(`--df-surface-chart computed value: ${theme}`, async ({ page }) => {
-    await page.goto(`/?theme=${theme}`);
+    await page.goto(`/sentinel?theme=${theme}`);
     await expect(page.locator('h1')).toBeVisible();
     const actual = await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--df-surface-chart').trim(),

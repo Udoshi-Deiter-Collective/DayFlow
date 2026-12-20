@@ -13,7 +13,7 @@ import { workspaceTelemetry } from './api/telemetry';
 import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
-import { useWorkspaceRoute, type WorkspaceRoute } from './router';
+import { parseGoogleCallback, useWorkspaceRoute, type WorkspaceRoute } from './router';
 import { ScenarioSwitcher } from './scenarios/ScenarioSwitcher';
 import { ScenariosProvider } from './scenarios/scenariosStore';
 import { useKioskMode } from './shell/KioskController';
@@ -65,10 +65,10 @@ export interface WorkspaceAppProps {
 }
 
 function WorkspaceInner(): JSX.Element {
-  const { route, navigate: rawNavigate } = useWorkspaceRoute('/next');
+  const { route, basePath, navigate: rawNavigate } = useWorkspaceRoute();
   const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
-  const { account, hasLiveSession, signOut } = useAuth();
+  const { account, hasLiveSession, getAccessToken, signOut } = useAuth();
   const {
     state,
     entries,
@@ -110,15 +110,53 @@ function WorkspaceInner(): JSX.Element {
   routeRef.current = route;
 
   useEffect(() => {
-    workspaceTelemetry.start(() => `/next/${routeRef.current}`);
+    workspaceTelemetry.configureAuth(getAccessToken);
+    if (!hasLiveSession) {
+      workspaceTelemetry.clearQueue();
+    }
+  }, [getAccessToken, hasLiveSession]);
+
+  useEffect(() => {
+    const prefix = basePath || '';
+    workspaceTelemetry.start(() => `${prefix}/${routeRef.current}`);
     return () => {
       workspaceTelemetry.stop();
     };
-  }, []);
+  }, [basePath]);
 
   useEffect(() => {
-    workspaceTelemetry.track('view.open', { route: `/next/${route}` });
-  }, [route]);
+    const prefix = basePath || '';
+    workspaceTelemetry.track('view.open', { route: `${prefix}/${route}` });
+  }, [basePath, route]);
+
+  // Consume Google Workspace OAuth callback (`#glance?google=ok|cancelled` or `?google=...`)
+  // on initial load and same-document hash changes, scrubbing the flag immediately.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const consume = (): void => {
+      const signal = parseGoogleCallback(window.location.search, window.location.hash);
+      if (!signal) return;
+      try {
+        const cleanSearch = new URLSearchParams(window.location.search);
+        cleanSearch.delete('google');
+        const nextSearch = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
+        window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}`);
+      } catch {
+        /* Ignore restricted history */
+      }
+      setGlanceOpen(true);
+      showToast(
+        signal.status === 'ok'
+          ? 'Google Calendar & Gmail connected'
+          : 'Google Workspace connection cancelled',
+      );
+    };
+    consume();
+    window.addEventListener('hashchange', consume);
+    return () => {
+      window.removeEventListener('hashchange', consume);
+    };
+  }, []);
 
   const isAuthRoute = route === 'login' || route === 'request-account';
   const anyDialogOpen =

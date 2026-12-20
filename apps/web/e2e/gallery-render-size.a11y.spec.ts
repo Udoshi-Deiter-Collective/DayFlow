@@ -14,7 +14,7 @@ import { expect, test } from '@playwright/test';
  * shared single-writer playwright.config.ts. This is a render-correctness assertion, which belongs
  * with the a11y/behavior project, not the pixel-diff `visual` project.
  */
-const PAGE = '/?view=gallery&theme=lumen-light';
+const PAGE = '/sentinel?view=gallery&theme=lumen-light';
 
 // The hero <text class="df-form-text--value"> at the hero tier must paint 64px (DESIGN.md: the hero
 // figure is "at least 48px high"; the hero/primary tier is the large 64px step). A floor of >= 48

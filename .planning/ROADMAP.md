@@ -173,7 +173,7 @@ Plans:
 - [x] 05.1-05-PLAN.md — Wave 5: Spatial Orbit (`OrbitCard`, `OrbitFullscreenView`) + Imperative `GlobeEarthIsland` & `SatelliteLinksIsland` (`globe-earth.js`, `satellites.js`, lazy `world-atlas`)
 - [x] 05.1-06-PLAN.md — Wave 6: Catalog (`catalog.js` + TS data generator), Scenarios (`scenarios.js`), Daily Briefing (`briefing.js`)
 - [x] 05.1-07-PLAN.md — Wave 7: Glance AI Assistant lazy chunk (Streaming Chat, Safe Markdown, Voice/TTS, Google Calendar/Gmail integrations)
-- [ ] 05.1-08-PLAN.md — Wave 8: Production Cutover (`/` → SPA), Alpha retirement, `emit-tokens` / `design-check` / E2E switchover
+- [x] 05.1-08-PLAN.md — Wave 8A: Production Cutover (`/` → React 19 SPA with `DAYFLOW_LEGACY_ALPHA=1` rollback, Relay landing path switch, guest telemetry privacy fix, `/sentinel` E2E migration & `workspace-cutover.a11y.spec.ts`; evidence-gated Alpha deletion tracked as post-soak Wave 8B)
 
 ### Phase 6: Interruption & Measurement
 **Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption, hero placement, and background tuning proposal reports back whether it was worth it

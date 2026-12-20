@@ -267,7 +267,7 @@ export function registerGoogleWorkspaceRoutes(
 
       if (oauthError) {
         return reply.redirect(
-          `${ctx.config.webOrigin}/alpha/index.html#glance?google=cancelled`,
+          `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#glance?google=cancelled`,
           302,
         );
       }
@@ -374,7 +374,10 @@ export function registerGoogleWorkspaceRoutes(
         metadata: { scopes: grantedScopes },
       });
 
-      return reply.redirect(`${ctx.config.webOrigin}/alpha/index.html#glance?google=ok`, 302);
+      return reply.redirect(
+        `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#glance?google=ok`,
+        302,
+      );
     },
   );
 

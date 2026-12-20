@@ -14,21 +14,21 @@ const WorkspaceApp = lazy(() =>
 );
 
 function readView(): 'inspector' | 'sentinel' | 'gallery' | 'admin' | 'workspace' {
-  if (typeof window === 'undefined') return 'sentinel';
+  if (typeof window === 'undefined') return 'workspace';
   const { pathname, search } = window.location;
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+  const canonical = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+
+  if (canonical === '/admin' || canonical.startsWith('/admin/')) {
     return 'admin';
   }
-  if (pathname === '/next' || pathname.startsWith('/next/')) {
-    return 'workspace';
+  if (canonical === '/sentinel') {
+    const params = new URLSearchParams(search);
+    const view = params.get('view');
+    if (view === 'inspector') return 'inspector';
+    if (view === 'gallery') return 'gallery';
+    return 'sentinel';
   }
-  const params = new URLSearchParams(search);
-  if (params.get('ui') === 'next') return 'workspace';
-  const view = params.get('view');
-  if (view === 'admin') return 'admin';
-  if (view === 'inspector') return 'inspector';
-  if (view === 'gallery') return 'gallery';
-  return 'sentinel';
+  return 'workspace';
 }
 
 function ViewFallback({ view }: { view: 'inspector' | 'gallery' }): JSX.Element {

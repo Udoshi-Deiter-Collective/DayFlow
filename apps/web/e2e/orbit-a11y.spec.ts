@@ -222,17 +222,17 @@ test('explicit themes override storage and invalid choices fall back to system m
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/?view=sentinel');
+  await page.goto('/sentinel');
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-df-theme', 'emberline-dark');
   await page.getByRole('radio', { name: 'Paper' }).check();
   await page.reload();
   await expect(root).toHaveAttribute('data-df-theme', 'paper-light');
-  await page.goto('/?theme=carbon-dark');
+  await page.goto('/sentinel?theme=carbon-dark');
   await expect(root).toHaveAttribute('data-df-theme', 'carbon-dark');
   await page.evaluate(() => localStorage.setItem('df-theme', 'unknown'));
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/?theme=invalid');
+  await page.goto('/sentinel?theme=invalid');
   await expect(root).toHaveAttribute('data-df-theme', 'emberline-light');
 });
 

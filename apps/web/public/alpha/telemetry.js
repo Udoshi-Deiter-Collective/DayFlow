@@ -27,17 +27,18 @@
   const queue = [];
   let disabled = false;
 
-  function getAuthHeader() {
+  function getAccessToken() {
     try {
-      const tok = window.alphaOnboarding?.getAccessToken?.();
-      return tok ? { Authorization: `Bearer ${tok}` } : {};
+      return window.alphaOnboarding?.getAccessToken?.() || null;
     } catch {
-      return {};
+      return null;
     }
   }
 
   function track(eventType, metadata = {}, durationMs) {
     if (disabled || typeof eventType !== 'string' || !eventType) return;
+    // Guest privacy promise: zero telemetry leaves the browser without an authenticated session.
+    if (!getAccessToken()) return;
     const item = { eventType, metadata };
     if (typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0) {
       item.durationMs = Math.round(durationMs);
@@ -50,6 +51,11 @@
 
   async function flush(useKeepalive = false) {
     if (disabled || queue.length === 0) return;
+    const tok = getAccessToken();
+    if (!tok) {
+      queue.length = 0;
+      return;
+    }
     const batch = queue.splice(0, MAX_QUEUE);
     try {
       const res = await fetch('/v1/telemetry/events', {
@@ -58,7 +64,7 @@
         keepalive: useKeepalive,
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeader(),
+          Authorization: `Bearer ${tok}`,
         },
         body: JSON.stringify({
           sessionKey,

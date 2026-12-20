@@ -46,6 +46,7 @@ export interface RelayConfig {
   readonly isLocalOnlyBind: boolean;
   readonly publicUrl: string;
   readonly webOrigin: string;
+  readonly webAppLandingPath: string;
   readonly allowOrigins: readonly string[];
   readonly trustProxy: number;
   readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
@@ -186,6 +187,7 @@ const rawEnvSchema = z.object({
   ELEVENLABS_API_KEY: z.string().trim().optional(),
   PIPER_BASE_URL: z.string().trim().default('http://127.0.0.1:5000'),
   DAYFLOW_TTS_VOICE: z.string().trim().optional(),
+  DAYFLOW_LEGACY_ALPHA: z.enum(['0', '1']).default('0'),
 });
 
 function extractUrlPassword(rawUrl: string): string | null {
@@ -457,6 +459,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     isLocalOnlyBind: isLocalOnlyBind(v.DAYFLOW_RELAY_BIND),
     publicUrl: v.DAYFLOW_PUBLIC_URL,
     webOrigin: new URL(v.DAYFLOW_WEB_ORIGIN).origin,
+    webAppLandingPath: v.DAYFLOW_LEGACY_ALPHA === '1' ? '/alpha/index.html' : '/',
     allowOrigins,
     trustProxy: v.DAYFLOW_TRUST_PROXY,
     logLevel: v.LOG_LEVEL,

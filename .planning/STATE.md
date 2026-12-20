@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: active
-stopped_at: Phase 5.1 Wave 7 complete (2026-12-20). Lazy Glance AI Assistant chunk (df_alpha_glance_v1 v3 parity, pure-React SafeMarkdown, live Relay SSE streaming with gemini-2.5-flash, slash commands, Routines/Tasks/Agenda/Memory/Threads, voice input & TTS) is live and verified (16/16 orbit-a11y, 119/119 web unit tests, 0 axe violations, 49.1% bundle ceiling).
-last_updated: "2026-12-20T20:13:00.000Z"
+stopped_at: Phase 5.1 COMPLETE (2026-12-20). Wave 8A production cutover live on `/` (React 19 + Vite 8 SPA default with unified `DAYFLOW_LEGACY_ALPHA=1` rollback across web + relay, guest telemetry privacy fix, strict canonical routing & callback scrubbing, 52/52 Playwright a11y/cutover tests, 120/120 web + 54/54 relay unit tests, 49.1% main bundle ceiling). Phase 5 salience engine convergence is now unblocked.
+last_updated: "2026-12-20T20:32:00.000Z"
 last_activity: 2026-12-20
 progress:
   total_phases: 9
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 46
-  completed_plans: 39
-  percent: 85
+  completed_plans: 40
+  percent: 87
 ---
 
 # Project State
@@ -21,12 +21,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 05.1 — alpha-react-migration (Wave 7 complete; Wave 8 Production Cutover & Alpha Retirement next)
+**Current focus:** Phase 05.1 COMPLETE — ready to resume Phase 5 (`@dayflow/core` salience engine convergence into `BoardEnginePort`)
 
 ## Current Position
 
-Phase: 05.1 (INSERTED before Phase 5 convergence)
-Plan: 05.1-07 complete (Wave 7: Lazy Glance AI Assistant chunk with Relay SSE streaming, pure-React SafeMarkdown, voice I/O, slash commands, Tools/Memory/Threads). Next: 05.1-08 (Production Cutover & Alpha retirement).
+Phase: 05.1 COMPLETE (Waves 0–8A shipped & deployed on `/`; evidence-gated Alpha deletion tracked as post-soak 8B)
+Plan: 05.1-08 complete (Wave 8A Production Cutover, guest telemetry privacy fix, Relay landing switch, 52/52 Playwright E2E/a11y green). Next: Phase 5 salience engine wiring (`BoardEnginePort` -> `@dayflow/core`).
 Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5.1 inserted 2026-12-20 to migrate vanilla Alpha into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable ranking props/store and `orbit-a11y.spec.ts` regression gating before completing Phase 5 SC1–SC5 engine wiring.
 Last activity: 2026-12-20
 
@@ -96,8 +96,8 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Phase 5 replan (2026-12-20):** [SU] approved replanning Phase 5 around the shipped alpha. 05-CONTEXT.md Revision R1 holds the audit and decisions D-21..D-24. The old 05-0x plans moved to `superseded/`. OD-1 is resolved: React 19 + Vite migration, phased, run by a separate session. **Phase 5 is PAUSED until that migration lands**, to avoid concurrent edits to `apps/web`. OD-2 (what the engine ranks in the alpha) also needs a ruling.
-- **LIVE PRIVACY MISMATCH (www.dayflow.my):** in guest mode, `apps/web/public/alpha/telemetry.js` sends usage events to `/v1/telemetry/events` every 15 s with no opt-in, while the guest copy says "zero data leaves your browser". This conflicts with QUAL-04/DF-134. Not yet fixed; awaiting [SU] direction.
+- **Phase 5 replan (2026-12-20):** [SU] approved replanning Phase 5 around the shipped alpha. 05-CONTEXT.md Revision R1 holds the audit and decisions D-21..D-24. The old 05-0x plans moved to `superseded/`. OD-1 is resolved and **Phase 5.1 (React 19 + Vite migration, Waves 0–8A) is COMPLETE and deployed on `/`**. Phase 5 salience engine wiring into `BoardEnginePort` is now unblocked; OD-2 (what the engine ranks) remains to be ruled.
+- **RESOLVED (2026-12-20, Wave 8A):** Guest telemetry privacy mismatch (`apps/web/public/alpha/telemetry.js` and `apps/web/src/workspace/api/telemetry.ts`) is fixed: telemetry is strictly gated on authenticated sessions, queued events drop on sign-out, and `workspace-cutover.a11y.spec.ts` asserts zero `/v1/telemetry/events` requests in guest mode.
 
 - **Phase 3 remediation FULLY EXECUTED — 03-12 + 03-13 COMPLETE (2026-12-16):** [SU] round-4 Option-A ruling (land producers, re-bless 343) is now done end to end. **Step 1 (producer triage + commit) in 03-12 (commit b4f3aba):** 17 render-path producers landed in isolation; Gallery.tsx/App.tsx reverted; non-render Phase-5 body left uncommitted. **03-11 STOP #1 CLOSED** — pristine worktree at HEAD passes all four gates (typecheck/build/vitest 726/palette). **Step 2 (re-bless + verify) in 03-13 (commit bd5b861):** all 343 gallery baselines regenerated in the pinned playwright:v1.66.0-noble container on the coherent HEAD (global diff, every PNG changed; sentinels byte-identical; count 343); in-container test:forms 361/361 + test:a11y 33/33 green at HEAD; human-verify approved; A11Y-01 manual screen-reader pass recorded over two forms. **STOP #2 + #3 CLOSED.** Phase 3 PENDING only its final re-verification pass (SC-1/SC-5 should now pass against honest renders).
 - **Phase-5 working-tree body:** committed out-of-band (d77c4a8..7f701b8) as the vanilla-JS alpha. The audit found Phase 5 incomplete (see ROADMAP Phase 5 Audit). Caveat for Phase 6: the planned `@dayflow/ui` package (`packages/ui/src/*`) and `apps/web/src/board/*` were never built. Phase 6 work that hooks into the board (alert surfaces, hero-verdict 👍/👎, quiet-queue chip, SR announcements) must target the shipped UI. Original note follows: the repo working tree carries a large uncommitted Phase-5 body that Plans 03-10/03-12/03-13 deliberately left untouched — untracked `services/relay/`, `apps/web/src/ui/`, `deploy/`, `apps/web/server.mjs`, `docs/AUTH-AND-USER-MANAGEMENT-SPEC.md`, `scripts/check-satellites.mjs`, alpha onboarding/satellites; plus modified relay shared-config wiring (`tsconfig.json`, `vitest.config.ts`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `package.json`), `.env.example`, `docs/ROADMAP.md`, `DESIGN.md`, `README.md`, `apps/web/vite.config.ts`, alpha/orbit, inspector/sentinel edits, `.planning/phases/04-salience-engine/04-CONTEXT.md`. Must get its own disposition before it drifts or collides.

@@ -58,7 +58,7 @@ const GALLERY_READY = '[data-testid="gallery"]';
 
 /** Navigate to the gallery at a theme and wait for it to be painted with fonts ready. */
 async function openGallery(page: import('@playwright/test').Page, theme: string): Promise<void> {
-  await page.goto(`/?view=gallery&theme=${theme}`);
+  await page.goto(`/sentinel?view=gallery&theme=${theme}`);
   await expect(page.locator(GALLERY_READY)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }

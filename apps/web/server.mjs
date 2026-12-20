@@ -545,16 +545,6 @@ const server = createServer(async (req, res) => {
       pendingWebRequests.splice(0, pendingWebRequests.length - 200);
   });
 
-  if (pathname === '/login' || pathname === '/request-account') {
-    const reactAuth = process.env['DAYFLOW_REACT_AUTH'] === '1';
-    res.writeHead(302, {
-      Location: reactAuth ? `/next${pathname}` : `/alpha/index.html#${pathname.slice(1)}`,
-      'Cache-Control': 'no-store',
-    });
-    res.end();
-    return;
-  }
-
   if (pathname === '/healthz') {
     const body = JSON.stringify({ status: 'ok', service: 'dayflow-web' });
     res.writeHead(200, {
@@ -565,10 +555,21 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (pathname === '/') {
+  const legacyAlpha = process.env['DAYFLOW_LEGACY_ALPHA'] === '1';
+
+  if (legacyAlpha && pathname === '/') {
     parsed.searchParams.set('entry', 'home');
     res.writeHead(302, {
       Location: `/alpha/index.html${parsed.search}#login`,
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+    return;
+  }
+
+  if (legacyAlpha && (pathname === '/login' || pathname === '/request-account')) {
+    res.writeHead(302, {
+      Location: `/alpha/index.html${parsed.search}#${pathname.slice(1)}`,
       'Cache-Control': 'no-store',
     });
     res.end();
@@ -584,18 +585,25 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // System Administration Console, Design System Sentinel/Gallery/Inspector, and React 19
-  // dual-run workspace preview (/next/*) SPA routes.
-  if (
-    pathname === '/admin' ||
-    pathname === '/admin/' ||
-    pathname.startsWith('/admin/') ||
-    pathname === '/sentinel' ||
-    pathname === '/sentinel/' ||
-    pathname === '/next' ||
-    pathname === '/next/' ||
-    pathname.startsWith('/next/')
-  ) {
+  // Canonical React 19 SPA routes: production workspace (/ + workspace paths), compatibility
+  // /next/* prefix during Wave 8A soak, System Administration Console (/admin/*), and
+  // Design System Sentinel/Gallery/Inspector (/sentinel).
+  const canonicalPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const isSpaRoute =
+    canonicalPath === '/' ||
+    canonicalPath === '/overview' ||
+    canonicalPath === '/orbit' ||
+    canonicalPath === '/watches' ||
+    canonicalPath === '/saved' ||
+    canonicalPath === '/login' ||
+    canonicalPath === '/request-account' ||
+    canonicalPath === '/sentinel' ||
+    canonicalPath === '/admin' ||
+    canonicalPath.startsWith('/admin/') ||
+    canonicalPath === '/next' ||
+    canonicalPath.startsWith('/next/');
+
+  if (isSpaRoute) {
     if (!sendFile(res, join(DIST_DIR, 'index.html'), method, 'no-cache', req.headers)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');

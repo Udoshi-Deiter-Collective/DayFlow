@@ -16,7 +16,7 @@ const THEME_IDS = [
 // text sample on the sheet uses an ink token that clears its role floor.
 for (const theme of THEME_IDS) {
   test(`axe: zero serious/critical violations on ${theme}`, async ({ page }) => {
-    await page.goto(`/?theme=${theme}`);
+    await page.goto(`/sentinel?theme=${theme}`);
     await expect(page.locator('h1')).toBeVisible();
 
     const results = await new AxeBuilder({ page })
@@ -40,7 +40,7 @@ for (const theme of THEME_IDS) {
   });
 
   test(`heading structure on ${theme}: one h1, no skipped levels`, async ({ page }) => {
-    await page.goto(`/?theme=${theme}`);
+    await page.goto(`/sentinel?theme=${theme}`);
     await expect(page.locator('h1')).toBeVisible();
 
     const h1Count = await page.locator('h1').count();
@@ -72,7 +72,7 @@ test.describe('inspector — opfs-sahpool + hash verdict', () => {
   }) => {
     // Open the inspector surface (?view=inspector). This import graph spawns the opfs-sahpool DB
     // worker (new Worker(new URL('./db-worker.ts', …))) — the real browser VFS Node cannot exercise.
-    await page.goto('/?view=inspector&theme=lumen-light');
+    await page.goto('/sentinel?view=inspector&theme=lumen-light');
     await expect(page.getByTestId('inspector')).toBeVisible();
 
     // Wait for the worker to boot, seed the day-0 defaults, and produce signals. The network defaults

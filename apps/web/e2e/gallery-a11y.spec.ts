@@ -26,7 +26,7 @@ const THEME_IDS = [
 const GALLERY = '[data-testid="gallery"]';
 
 async function openGallery(page: import('@playwright/test').Page, theme: string): Promise<void> {
-  await page.goto(`/?view=gallery&theme=${theme}`);
+  await page.goto(`/sentinel?view=gallery&theme=${theme}`);
   await expect(page.locator(GALLERY)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }

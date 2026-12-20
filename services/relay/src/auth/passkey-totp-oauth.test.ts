@@ -412,9 +412,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         headers: { cookie: `df_oauth_state=${gCookie}` },
       });
       expect(gCallback.statusCode).toBe(302);
-      expect(gCallback.headers.location).toBe(
-        'http://127.0.0.1:5173/alpha/index.html#welcome?oauth=ok',
-      );
+      expect(gCallback.headers.location).toBe('http://127.0.0.1:5173/#welcome?oauth=ok');
       expect(extractCookie(gCallback.headers['set-cookie'], 'df_refresh')).toBeTruthy();
 
       // 2. Apple POST form_post callback
@@ -437,9 +435,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         }).toString(),
       });
       expect(aCallback.statusCode).toBe(302);
-      expect(aCallback.headers.location).toBe(
-        'http://127.0.0.1:5173/alpha/index.html#welcome?oauth=ok',
-      );
+      expect(aCallback.headers.location).toBe('http://127.0.0.1:5173/#welcome?oauth=ok');
       const appleAcct = await repo.lookupAccountByEmail('relay-user@privaterelay.appleid.com');
       expect(appleAcct).not.toBeNull();
 
@@ -453,9 +449,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         headers: { cookie: `df_oauth_state=${ghCookie}` },
       });
       expect(ghCallback.statusCode).toBe(302);
-      expect(ghCallback.headers.location).toBe(
-        'http://127.0.0.1:5173/alpha/index.html#welcome?oauth=pending',
-      );
+      expect(ghCallback.headers.location).toBe('http://127.0.0.1:5173/#welcome?oauth=pending');
 
       // 4. Anti-pre-hijacking: unverified provider email cannot link to existing account
       await repo.createAccount({
@@ -549,7 +543,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         headers: { cookie: `df_oauth_state=${ok.cookie}` },
       });
       expect(cb.statusCode).toBe(302);
-      expect(cb.headers.location).toBe('http://127.0.0.1:5173/alpha/index.html#welcome?oauth=ok');
+      expect(cb.headers.location).toBe('http://127.0.0.1:5173/#welcome?oauth=ok');
       expect(extractCookie(cb.headers['set-cookie'], 'df_refresh')).toBeTruthy();
       expect(seen).toEqual({ tenant: 'common', clientSecret: 'ms-secret-value' });
       const acct = await repo.lookupAccountByEmail('msa-user@outlook.com');

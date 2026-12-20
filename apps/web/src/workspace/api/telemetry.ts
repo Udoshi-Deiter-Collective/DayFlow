@@ -32,14 +32,19 @@ function createSessionId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function sanitizeRoute(raw: string): string {
+  return raw.split(/[?#]/)[0]?.trim().slice(0, 48) || '/';
+}
+
 /**
  * Privacy-preserving batched telemetry client mirroring `apps/web/public/alpha/telemetry.js`.
- * Never captures prompt text, emails, tokens, or private signal figures.
+ * Strictly suppressed in guest mode (zero requests leave the browser without a live session)
+ * and strips query/fragment strings so auth tokens or URL secrets can never be logged.
  */
 export class TelemetryClient {
   private readonly surface: 'react' | 'alpha';
   private readonly fetchImpl: typeof fetch;
-  private readonly getAccessToken: () => string | null;
+  private getAccessToken: () => string | null;
   private readonly flushIntervalMs: number;
   private readonly heartbeatIntervalMs: number;
   private readonly maxQueue: number;
@@ -62,6 +67,17 @@ export class TelemetryClient {
     );
   }
 
+  configureAuth(getAccessToken: () => string | null): void {
+    this.getAccessToken = getAccessToken;
+    if (!this.getAccessToken()) {
+      this.clearQueue();
+    }
+  }
+
+  clearQueue(): void {
+    this.queue.length = 0;
+  }
+
   getSessionKey(): string {
     return this.sessionKey;
   }
@@ -80,10 +96,18 @@ export class TelemetryClient {
     durationMs?: number,
   ): void {
     if (this.disabled || !eventType) return;
+    // Guest privacy promise: never enqueue or transmit events without an authenticated session.
+    if (!this.getAccessToken()) return;
+
+    const sanitizedMeta: Record<string, string | number | boolean> = {};
+    for (const [k, v] of Object.entries(metadata)) {
+      sanitizedMeta[k] = k === 'route' && typeof v === 'string' ? sanitizeRoute(v) : v;
+    }
+
     const item: TelemetryEventItem =
       typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
-        ? { eventType, metadata, durationMs: Math.round(durationMs) }
-        : { eventType, metadata };
+        ? { eventType, metadata: sanitizedMeta, durationMs: Math.round(durationMs) }
+        : { eventType, metadata: sanitizedMeta };
     this.queue.push(item);
     if (this.queue.length >= this.maxQueue) {
       void this.flush(false);
@@ -92,12 +116,16 @@ export class TelemetryClient {
 
   async flush(useKeepalive = false): Promise<void> {
     if (this.disabled || this.queue.length === 0) return;
-    const batch = this.queue.splice(0, this.maxQueue);
     const token = this.getAccessToken();
+    if (!token) {
+      this.clearQueue();
+      return;
+    }
+    const batch = this.queue.splice(0, this.maxQueue);
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
     };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
 
     try {
       const response = await this.fetchImpl('/v1/telemetry/events', {

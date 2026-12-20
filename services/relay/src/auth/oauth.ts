@@ -648,7 +648,7 @@ export function registerOAuthRoutes(
 
     if (oauthError) {
       return reply.redirect(
-        `${ctx.config.webOrigin}/alpha/index.html#welcome?oauth=error&reason=cancelled`,
+        `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#welcome?oauth=error&reason=cancelled`,
         302,
       );
     }
@@ -771,8 +771,8 @@ export function registerOAuthRoutes(
 
     const destination =
       device.approvalStatus === 'approved'
-        ? `${ctx.config.webOrigin}/alpha/index.html#welcome?oauth=ok`
-        : `${ctx.config.webOrigin}/alpha/index.html#welcome?oauth=pending`;
+        ? `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#welcome?oauth=ok`
+        : `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#welcome?oauth=pending`;
     return reply.redirect(destination, 302);
   };
 

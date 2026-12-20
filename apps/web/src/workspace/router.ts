@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 export type WorkspaceRoute =
   'overview' | 'orbit' | 'watches' | 'saved' | 'login' | 'request-account';
 
-const VALID_ROUTES: readonly WorkspaceRoute[] = [
+export const WORKSPACE_ROUTES: readonly WorkspaceRoute[] = [
   'overview',
   'orbit',
   'watches',
@@ -13,19 +13,25 @@ const VALID_ROUTES: readonly WorkspaceRoute[] = [
 ];
 
 function isWorkspaceRoute(value: string): value is WorkspaceRoute {
-  return (VALID_ROUTES as readonly string[]).includes(value);
+  return (WORKSPACE_ROUTES as readonly string[]).includes(value);
 }
 
 /**
- * Pure parser converting pathname + hash into a canonical WorkspaceRoute.
- * Supports both `/next/<route>` paths and legacy `#<route>` hash links.
+ * Returns `'/next'` when running under the dual-run `/next/*` prefix, or `''` at root `/`.
+ */
+export function detectWorkspaceBasePath(pathname: string): '' | '/next' {
+  const trimmed = pathname.replace(/\/+$/, '');
+  return trimmed === '/next' || trimmed.startsWith('/next/') ? '/next' : '';
+}
+
+/**
+ * Strict canonical parser converting pathname + hash into a WorkspaceRoute.
+ * - Explicit canonical paths ALWAYS take precedence over hash fragments (`/login#saved` -> `'login'`).
+ * - Nested unknown paths (`/orbit/typo`) do NOT silently match their first segment.
+ * - Legacy hash routes (`/#login`, `/next#orbit`, `/#welcome`, `/#glance`) are honored ONLY on
+ *   bare entry paths (`/` or `/next`).
  */
 export function parseWorkspaceRoute(pathname: string, hash: string): WorkspaceRoute {
-  const cleanHash = hash.replace(/^#/, '').split('?')[0]?.trim().toLowerCase() ?? '';
-  if (isWorkspaceRoute(cleanHash)) {
-    return cleanHash;
-  }
-
   const trimmedPath = pathname.replace(/\/+$/, '');
   const subPath = trimmedPath.startsWith('/next/')
     ? trimmedPath.slice('/next/'.length).toLowerCase()
@@ -33,17 +39,43 @@ export function parseWorkspaceRoute(pathname: string, hash: string): WorkspaceRo
       ? ''
       : trimmedPath.replace(/^\/+/, '').toLowerCase();
 
-  const firstSegment = subPath.split('/')[0] ?? '';
-  if (isWorkspaceRoute(firstSegment)) {
-    return firstSegment;
+  if (subPath.length > 0) {
+    // Only accept exact single-segment canonical workspace routes.
+    if (!subPath.includes('/') && isWorkspaceRoute(subPath)) {
+      return subPath;
+    }
+    return 'overview';
   }
 
+  // Bare entry path (`/` or `/next`): inspect legacy hash target if present.
+  const cleanHash = hash.replace(/^#/, '').split('?')[0]?.trim().toLowerCase() ?? '';
+  if (isWorkspaceRoute(cleanHash)) {
+    return cleanHash;
+  }
   return 'overview';
 }
 
-export function buildWorkspacePath(route: WorkspaceRoute, basePath = '/next'): string {
+export interface GoogleCallbackSignal {
+  readonly status: 'ok' | 'cancelled';
+}
+
+/**
+ * Extracts Google Workspace OAuth return signals from either `#glance?google=...` or `?google=...`.
+ */
+export function parseGoogleCallback(search: string, hash: string): GoogleCallbackSignal | null {
+  const searchParams = new URLSearchParams(search);
+  const hashQ = hash.indexOf('?');
+  const hashParams = hashQ !== -1 ? new URLSearchParams(hash.slice(hashQ + 1)) : null;
+  const raw = searchParams.get('google') ?? hashParams?.get('google');
+  if (raw === 'ok' || raw === 'cancelled') {
+    return { status: raw };
+  }
+  return null;
+}
+
+export function buildWorkspacePath(route: WorkspaceRoute, basePath = ''): string {
   const normalizedBase = basePath.replace(/\/+$/, '');
-  return route === 'overview' ? `${normalizedBase}/overview` : `${normalizedBase}/${route}`;
+  return normalizedBase ? `${normalizedBase}/${route}` : `/${route}`;
 }
 
 function readWindowRoute(): WorkspaceRoute {
@@ -57,15 +89,19 @@ export interface NavigateOptions {
 
 export interface WorkspaceRouterState {
   readonly route: WorkspaceRoute;
+  readonly basePath: '' | '/next';
   readonly navigate: (next: WorkspaceRoute, options?: NavigateOptions) => void;
 }
 
 /**
  * Lightweight zero-dependency History API router for the React 19 workspace.
- * Listens to both `popstate` and `hashchange` so legacy hash links stay compatible.
+ * Automatically adapts between root `/` and `/next/*` compatibility base paths.
  */
-export function useWorkspaceRoute(basePath = '/next'): WorkspaceRouterState {
+export function useWorkspaceRoute(explicitBasePath?: '' | '/next'): WorkspaceRouterState {
   const [route, setRoute] = useState<WorkspaceRoute>(readWindowRoute);
+  const basePath: '' | '/next' =
+    explicitBasePath ??
+    (typeof window !== 'undefined' ? detectWorkspaceBasePath(window.location.pathname) : '');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -94,5 +130,5 @@ export function useWorkspaceRoute(basePath = '/next'): WorkspaceRouterState {
     [basePath],
   );
 
-  return { route, navigate };
+  return { route, basePath, navigate };
 }
