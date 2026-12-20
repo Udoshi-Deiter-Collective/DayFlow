@@ -20,7 +20,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Signals, Store & Keyless Data** - Real provider data lands as immutable signals that everything derived rebuilds from (completed 2026-12-16)
 - [x] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly (completed 2026-12-16)
 - [x] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines (completed 2026-12-16)
-- [x] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board (completed 2026-12-20 — delivered outside GSD plans, declared complete by [SU])
+- [ ] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board
 - [ ] **Phase 6: Interruption & Measurement** - The product earns every interruption and measures whether the board was right
 - [ ] **Phase 7: Money & Import Connectors** - The user watches their own money and brings their own platform exports, device-direct
 - [ ] **Phase 8: Widget Catalog & First Run** - Twenty widgets across life areas, reachable in 120 seconds, none of which advise or flatter
@@ -143,7 +143,7 @@ Plans:
   6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `DF-TUNE-v1` codec) render strictly in Lumen `--df-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
 **Plans**: 6 plans in 6 waves
 **UI hint**: yes
-**Disposition (2026-12-20)**: [SU] declared Phase 5 complete. The board UI was built outside these plans (commits d77c4a8..7f701b8: alpha orbit/satellites/onboarding, Liquid Glass UI, Glance, relay auth). The 05-0x plans below were never executed and are retained for reference only.
+**Audit (2026-12-20)**: The UI that shipped is the vanilla-JS alpha (`apps/web/public/alpha/`, served at `/`), built outside these plans in d77c4a8..7f701b8. It does not run `packages/core`, so there is no salience order, no Why built from engine scores and no ENG-10 cold start. SC6 tuning is largely present: presets, depth, half-life, Drop Cap, DF-TUNE-v1, digest, history. SC1–SC5 are absent or partial. The 05-0x plans target a React `@dayflow/ui` that was never built. How to complete the phase is still to be decided.
 
 Plans:
 - [ ] 05-01-PLAN.md — Foundation: scaffold @dayflow/ui, typed action registry (⌘K + orphaned-action SSOT), describePlacement Why-copy + describeTuningProfile (core), engine-worker host, ADR-0014 orbit-motion exemption (wave 1, single-writer for shared config)
@@ -238,7 +238,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
 | 3. The Nine Forms | 13/13 | Complete | 2026-12-16 |
 | 4. Salience Engine | 8/8 | Complete | 2026-12-16 |
-| 5. Board UI & Control Surface | out-of-band | Complete — declared by [SU]; built in d77c4a8..7f701b8, 05-0x plans not executed, no VERIFICATION.md | 2026-12-20 |
+| 5. Board UI & Control Surface | 0/6 | Partial out-of-band (alpha) — audit 2026-12-20: SC6 tuning largely present; SC1–SC5 engine/ranking/control layer absent; disposition pending | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |
 | 8. Widget Catalog & First Run | 0/5 | Not started | - |
