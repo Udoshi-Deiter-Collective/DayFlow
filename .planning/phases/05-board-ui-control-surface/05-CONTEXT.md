@@ -2,7 +2,7 @@
 
 **Gathered:** 2026-12-16
 **Revised:** 2026-12-20 (replan after alpha audit). See the **Revision R1** block below, which takes precedence over earlier text wherever they conflict.
-**Status:** Replanning. Blocked on OD-1 (UI stack), which awaits [SU].
+**Status:** PAUSED 2026-12-20. OD-1 is resolved as option (b): a phased React 19 + Vite migration of the alpha, run by a separate session. Phase 5 planning resumes once that migration lands.
 
 <revision id="R1" date="2026-12-20">
 ## Revision R1: replan Phase 5 on the shipped alpha
@@ -44,7 +44,7 @@ E2E coverage: `apps/web/e2e/orbit-a11y.spec.ts` covers Tune Simple/Advanced, pre
 - **Carried forward unchanged, adapted to the alpha:** D-01 (orbit primary, grid secondary, DOM order equals salience order in both), D-02 (named, dated motion-exemption record; the alpha already loops drift, so this record is now overdue), D-03 (hero docked front-center), D-05 (satellites are bookmarks only), D-12 (action cluster), D-14/D-15 (Why popover and `?`/`W` overlay in both views), D-16 (view-native calm shelf and header count chip), D-17 (30 s reasoned undo and one unified History card), D-18 (typed action registry as the single source for ⌘K and the orphaned-action gate), D-19 (J/K/S/X), D-20 (mindful paging; the alpha already has this).
 
 ### Open decisions (block planning)
-- **OD-1: UI stack** ([SU] is consulting another agent; answer pending). Option (a): keep the alpha as vanilla JS and record a new ADR that amends the React 19 + Vite product-UI stack for the alpha surface; the engine bridge ships as a bundled ES module. Option (b): migrate the alpha to React 19 + Vite first, preserving every shipped behaviour, then build the control layer as React components. Under (b), D-13/D-18 `packages/ui` revives and the migration becomes its own wave or an inserted decimal phase (5.1). **The planner must not pick this.**
+- **OD-1: UI stack. RESOLVED 2026-12-20 by [SU]: option (b).** A separate session is running a phased migration of the alpha to React 19 + Vite. Phase 5 planning starts after it lands. Plans must target the migrated React components, revive `packages/ui` per D-13/D-18, and treat the alpha's shipped behaviour as the regression baseline. *(Original options, kept for the record:)* Option (a): keep the alpha as vanilla JS and record a new ADR that amends the React 19 + Vite product-UI stack for the alpha surface; the engine bridge ships as a bundled ES module. Option (b): migrate the alpha to React 19 + Vite first, preserving every shipped behaviour, then build the control layer as React components. Under (b), D-13/D-18 `packages/ui` revives and the migration becomes its own wave or an inserted decimal phase (5.1). **The planner must not pick this.**
 - **OD-2: Unit of salience in the alpha.** What does the engine rank: interest topics (the orbs and the "In orbit" list), the bento cards, or both? This decides what "hero", "tier" and "shelf" mean on screen. It needs a [SU] ruling, which can come during planning.
 
 ### Related issue found during the audit (outside Phase 5 scope; tracked in STATE.md)
