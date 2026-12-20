@@ -1,0 +1,244 @@
+import type { JSX, ReactNode } from 'react';
+import type { WorkspaceRoute } from '../router';
+import type { AppearanceMode } from '../state/appearanceBridge';
+import { BrandWordmark } from '../ui/BrandWordmark';
+import { Icon } from '../ui/Icon';
+import { KioskExitButton } from './KioskController';
+import { NavMenu } from './NavMenu';
+import './shell-workspace.css';
+import { Ticker, type TickerItem, type TickerSpeed } from './Ticker';
+
+export interface WorkspaceContextInfo {
+  readonly status: 'live' | 'syncing' | 'sample';
+  readonly cityName: string;
+  readonly weatherSummary?: string;
+  readonly mutedCount?: number;
+  readonly essentialCount?: number;
+  readonly onCityClick?: () => void;
+  readonly onWeatherClick?: () => void;
+  readonly onRefresh?: () => void;
+  readonly onRestoreEssential?: () => void;
+  readonly onMutedClick?: () => void;
+}
+
+export interface WorkspaceShellProps {
+  readonly route: WorkspaceRoute;
+  readonly onNavigate: (route: WorkspaceRoute) => void;
+  readonly savedCount?: number;
+  readonly scenarioSlot?: ReactNode;
+  readonly context: WorkspaceContextInfo;
+  readonly menuOpen: boolean;
+  readonly onMenuOpenChange: (open: boolean) => void;
+  readonly displayName: string;
+  readonly hasLiveSession: boolean;
+  readonly privacyOn: boolean;
+  readonly kioskMode: boolean;
+  readonly onExitKiosk: () => void;
+  readonly appearance: AppearanceMode;
+  readonly tickerEnabled: boolean;
+  readonly tickerItems: readonly TickerItem[];
+  readonly tickerSpeed?: TickerSpeed;
+  readonly stillMotion?: boolean;
+  readonly onInterests: () => void;
+  readonly onSearch: () => void;
+  readonly onGlance: () => void;
+  readonly onTogglePrivacy: () => void;
+  readonly onToggleKiosk: () => void;
+  readonly onTune: () => void;
+  readonly onAccount: () => void;
+  readonly onToggleAppearance: () => void;
+  readonly onSignIn: () => void;
+  readonly onSignOut: () => void;
+  readonly children: ReactNode;
+}
+
+const VIEW_TABS: readonly { readonly id: WorkspaceRoute; readonly label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'orbit', label: 'Orbit' },
+  { id: 'watches', label: 'Watches' },
+  { id: 'saved', label: 'Saved' },
+];
+
+/**
+ * Unified Liquid Glass Workspace Shell (Phase 5.1 Wave 3).
+ * Single-row decluttered topbar (no utility-icon cluster), live context pill,
+ * portal NavMenu, optional ambient Ticker, and edge-to-edge Kiosk mode.
+ */
+export function WorkspaceShell({
+  route,
+  onNavigate,
+  savedCount = 0,
+  scenarioSlot,
+  context,
+  menuOpen,
+  onMenuOpenChange,
+  displayName,
+  hasLiveSession,
+  privacyOn,
+  kioskMode,
+  onExitKiosk,
+  appearance,
+  tickerEnabled,
+  tickerItems,
+  tickerSpeed = 'slow',
+  stillMotion = false,
+  onInterests,
+  onSearch,
+  onGlance,
+  onTogglePrivacy,
+  onToggleKiosk,
+  onTune,
+  onAccount,
+  onToggleAppearance,
+  onSignIn,
+  onSignOut,
+  children,
+}: WorkspaceShellProps): JSX.Element {
+  const statusDotClass =
+    context.status === 'syncing'
+      ? 'df-ws-dot df-ws-dot--warn'
+      : context.status === 'live'
+        ? 'df-ws-dot df-ws-dot--live'
+        : 'df-ws-dot';
+  const statusLabel =
+    context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
+
+  return (
+    <div className={kioskMode ? 'df-ws-root df-ws-root--kiosk' : 'df-ws-root'}>
+      <a className="df-ws-skip" href="#df-ws-main">
+        Skip to content
+      </a>
+
+      <header className="df-ws-topbar">
+        <div className="df-ws-topbar__inner">
+          <div className="df-ws-topbar__left">
+            <button
+              type="button"
+              className="df-ws-brand-btn"
+              aria-label="DayFlow Overview"
+              onClick={() => onNavigate('overview')}
+            >
+              <BrandWordmark size="md" />
+            </button>
+
+            <nav className="df-ws-capsules" aria-label="Workspace views">
+              {VIEW_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className="df-ws-pill"
+                  aria-current={route === tab.id ? 'page' : undefined}
+                  onClick={() => onNavigate(tab.id)}
+                >
+                  <span>{tab.label}</span>
+                  {tab.id === 'saved' && savedCount > 0 ? (
+                    <span className="df-ws-pill-count">{savedCount}</span>
+                  ) : null}
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {scenarioSlot ? <div className="df-ws-topbar__center">{scenarioSlot}</div> : null}
+
+          <div className="df-ws-topbar__right">
+            <div className="df-ws-context">
+              <span className="df-ws-live-pill">
+                <span className={statusDotClass} aria-hidden="true" />
+                <span>{statusLabel}</span>
+              </span>
+
+              <button
+                type="button"
+                className="df-ws-context-btn"
+                onClick={context.onCityClick}
+                aria-label={`Location: ${context.cityName}`}
+              >
+                <span>{context.cityName}</span>
+                <Icon name="chevron-right" size={14} />
+              </button>
+
+              {context.weatherSummary ? (
+                <button
+                  type="button"
+                  className="df-ws-context-btn df-ws-tabular"
+                  onClick={context.onWeatherClick}
+                >
+                  {context.weatherSummary}
+                </button>
+              ) : null}
+
+              {context.essentialCount && context.essentialCount > 0 ? (
+                <button
+                  type="button"
+                  className="df-ws-context-chip"
+                  onClick={context.onRestoreEssential}
+                >
+                  Essential ({context.essentialCount}) · Restore
+                </button>
+              ) : null}
+
+              {context.mutedCount && context.mutedCount > 0 ? (
+                <button
+                  type="button"
+                  className="df-ws-context-chip"
+                  aria-label="Manage muted topics"
+                  onClick={context.onMutedClick}
+                >
+                  {context.mutedCount} muted
+                </button>
+              ) : null}
+
+              {context.onRefresh ? (
+                <button
+                  type="button"
+                  className="df-ws-context-refresh"
+                  aria-label="Refresh live feeds"
+                  title="Refresh live feeds"
+                  onClick={context.onRefresh}
+                >
+                  <Icon name="refresh-cw" size={14} />
+                </button>
+              ) : null}
+            </div>
+
+            <NavMenu
+              open={menuOpen}
+              onOpenChange={onMenuOpenChange}
+              displayName={displayName}
+              hasLiveSession={hasLiveSession}
+              privacyOn={privacyOn}
+              kioskMode={kioskMode}
+              appearance={appearance}
+              onInterests={onInterests}
+              onSaved={() => onNavigate('saved')}
+              onSearch={onSearch}
+              onGlance={onGlance}
+              onTogglePrivacy={onTogglePrivacy}
+              onToggleKiosk={onToggleKiosk}
+              onTune={onTune}
+              onAccount={onAccount}
+              onToggleAppearance={onToggleAppearance}
+              onSignIn={onSignIn}
+              onSignOut={onSignOut}
+            />
+          </div>
+        </div>
+
+        <Ticker
+          enabled={tickerEnabled && !kioskMode}
+          items={tickerItems}
+          speed={tickerSpeed}
+          stillMotion={stillMotion}
+          onCustomize={onTune}
+        />
+      </header>
+
+      <main id="df-ws-main" className="df-ws-main" tabIndex={-1}>
+        {children}
+      </main>
+
+      <KioskExitButton active={kioskMode} onExit={onExitKiosk} />
+    </div>
+  );
+}
