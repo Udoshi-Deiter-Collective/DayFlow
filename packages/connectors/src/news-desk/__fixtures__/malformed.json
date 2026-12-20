@@ -1,0 +1,54 @@
+[
+  42,
+  null,
+  "not a group",
+  {
+    "topic": "sports",
+    "source": "Unlisted Desk Publisher",
+    "beat": "Sports",
+    "entries": [
+      { "title": "Story X", "url": "https://example.org/sports/x", "date": 1797242400000 }
+    ]
+  },
+  {
+    "topic": "world",
+    "source": "Example Wire",
+    "beat": "Global",
+    "entries": "not an array"
+  },
+  {
+    "topic": "culture",
+    "source": 7,
+    "beat": "Arts",
+    "entries": [
+      { "title": "Story Y", "url": "https://example.org/culture/y", "date": 1797242400000 }
+    ]
+  },
+  {
+    "topic": "local",
+    "source": "Example Local",
+    "beat": "Metro",
+    "entries": [
+      {
+        "title": "Plain http is rejected",
+        "url": "http://example.org/local/insecure",
+        "date": 1797242400000
+      },
+      { "title": "No url at all", "date": 1797242400000 },
+      { "title": "Javascript url", "url": "javascript:alert(1)", "date": 1797242400000 },
+      { "title": "Numeric url", "url": 12345, "date": 1797242400000 },
+      null,
+      "string entry",
+      {
+        "title": "Non-numeric date falls back",
+        "url": "https://example.org/local/fallback",
+        "date": "yesterday"
+      },
+      {
+        "title": "Out-of-range date falls back",
+        "url": "https://example.org/local/huge",
+        "date": 1e20
+      }
+    ]
+  }
+]

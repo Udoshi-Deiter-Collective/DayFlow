@@ -1,0 +1,19 @@
+[
+  {
+    "topic": "social",
+    "source": "Example Social",
+    "beat": "Society",
+    "entries": [
+      {
+        "title": "Story G (published two weeks ago, arrived late)",
+        "url": "https://example.com/social/story-g",
+        "date": 1796104800000
+      },
+      {
+        "title": "Story H (published weeks ago, arrived late)",
+        "url": "https://example.com/social/story-h",
+        "date": 1795845600000
+      }
+    ]
+  }
+]

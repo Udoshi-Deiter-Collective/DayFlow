@@ -1,0 +1,14 @@
+[
+  {
+    "topic": "fintech",
+    "source": "Example Markets",
+    "beat": "Markets",
+    "entries": [
+      {
+        "title": "Story F (dated in the future by a skewed publisher clock)",
+        "url": "https://example.com/markets/story-f",
+        "date": 1797465600000
+      }
+    ]
+  }
+]

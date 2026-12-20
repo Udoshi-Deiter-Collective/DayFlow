@@ -1,0 +1,46 @@
+[
+  {
+    "topic": "world",
+    "source": "Example Wire",
+    "beat": "Global",
+    "entries": [
+      {
+        "title": "Story A",
+        "url": "https://example.org/world/story-a",
+        "date": 1797242400000,
+        "image": "https://example.org/img/a.jpg",
+        "excerpt": "Excerpt for story A."
+      },
+      {
+        "title": "Story B",
+        "url": "https://example.org/world/story-b",
+        "date": 1797238800000,
+        "excerpt": "Excerpt for story B."
+      },
+      {
+        "title": "Story C",
+        "url": "https://example.org/world/story-c",
+        "date": null
+      }
+    ]
+  },
+  {
+    "topic": "tech",
+    "source": "Example Tech Desk",
+    "beat": "Technology",
+    "entries": [
+      {
+        "title": "Story D",
+        "url": "https://example.net/tech/story-d",
+        "date": 1797321600000,
+        "image": "https://example.net/img/d.png"
+      },
+      {
+        "title": "Story E",
+        "url": "https://example.net/tech/story-e",
+        "date": 1797332400000,
+        "excerpt": "Excerpt for story E."
+      }
+    ]
+  }
+]
