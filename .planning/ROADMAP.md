@@ -18,9 +18,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation & Build Gates** - The monorepo enforces its own invariants before any feature code exists (completed 2026-12-15)
 - [x] **Phase 2: Signals, Store & Keyless Data** - Real provider data lands as immutable signals that everything derived rebuilds from (completed 2026-12-16)
-- [ ] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly
-- [ ] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines
-- [ ] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board
+- [x] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly (completed 2026-12-16)
+- [x] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines (completed 2026-12-16)
+- [x] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board (completed 2026-12-20 — delivered outside GSD plans, declared complete by [SU])
 - [ ] **Phase 6: Interruption & Measurement** - The product earns every interruption and measures whether the board was right
 - [ ] **Phase 7: Money & Import Connectors** - The user watches their own money and brings their own platform exports, device-direct
 - [ ] **Phase 8: Widget Catalog & First Run** - Twenty widgets across life areas, reachable in 120 seconds, none of which advise or flatter
@@ -143,6 +143,7 @@ Plans:
   6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `DF-TUNE-v1` codec) render strictly in Lumen `--df-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
 **Plans**: 6 plans in 6 waves
 **UI hint**: yes
+**Disposition (2026-12-20)**: [SU] declared Phase 5 complete. The board UI was built outside these plans (commits d77c4a8..7f701b8: alpha orbit/satellites/onboarding, Liquid Glass UI, Glance, relay auth). The 05-0x plans below were never executed and are retained for reference only.
 
 Plans:
 - [ ] 05-01-PLAN.md — Foundation: scaffold @dayflow/ui, typed action registry (⌘K + orphaned-action SSOT), describePlacement Why-copy + describeTuningProfile (core), engine-worker host, ADR-0014 orbit-motion exemption (wave 1, single-writer for shared config)
@@ -235,9 +236,9 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Foundation & Build Gates | 6/6 | Complete | 2026-12-15 |
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
-| 3. The Nine Forms | 8/11 | Round-3 gap closure (03-10, 03-11; 03-09 superseded) | - |
-| 4. Salience Engine | 6/8 | Round-1 gap closure (04-07, 04-08) | - |
-| 5. Board UI & Control Surface | 0/6 | Not started | - |
+| 3. The Nine Forms | 13/13 | Complete | 2026-12-16 |
+| 4. Salience Engine | 8/8 | Complete | 2026-12-16 |
+| 5. Board UI & Control Surface | out-of-band | Complete — declared by [SU]; built in d77c4a8..7f701b8, 05-0x plans not executed, no VERIFICATION.md | 2026-12-20 |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |
 | 8. Widget Catalog & First Run | 0/5 | Not started | - |

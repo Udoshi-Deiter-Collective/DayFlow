@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: verifying
-stopped_at: Completed 03-13-PLAN.md — all 343 baselines re-blessed in container (bd5b861), human-verify approved, A11Y-01 SR pass recorded; Phase 3 ready for final re-verification. Phase-5 uncommitted body still awaiting its own disposition.
-last_updated: "2026-12-17T01:51:57.116Z"
-last_activity: 2026-12-17
+status: active
+stopped_at: Phase 5 declared complete by [SU] 2026-12-20 (built out-of-band in d77c4a8..7f701b8; 05-0x plans not executed). Next is Phase 6 (Interruption & Measurement), starting with discuss.
+last_updated: "2026-12-20T14:00:00.000Z"
+last_activity: 2026-12-20
 progress:
   total_phases: 8
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 38
   completed_plans: 32
-  percent: 84
+  percent: 63
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 03 — the-nine-forms
+**Current focus:** Phase 06 — interruption-measurement
 
 ## Current Position
 
-Phase: 04
-Plan: Not started
-Status: 03-13 complete (all 343 baselines re-blessed in container bd5b861; human-verify approved; A11Y-01 SR pass recorded) — Phase 3 ready for final re-verification (SC-1/SC-5 should now pass)
-Last activity: 2026-12-17
+Phase: 06
+Plan: Not started (no CONTEXT.md yet; next is discuss-phase)
+Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5 declared complete by [SU] 2026-12-20. It was delivered out-of-band (d77c4a8..7f701b8), and the 05-0x plans were not executed.
+Last activity: 2026-12-20
 
 Progress: [████████░░] 82%
 
@@ -97,7 +97,7 @@ None yet.
 ### Blockers/Concerns
 
 - **Phase 3 remediation FULLY EXECUTED — 03-12 + 03-13 COMPLETE (2026-12-16):** [SU] round-4 Option-A ruling (land producers, re-bless 343) is now done end to end. **Step 1 (producer triage + commit) in 03-12 (commit b4f3aba):** 17 render-path producers landed in isolation; Gallery.tsx/App.tsx reverted; non-render Phase-5 body left uncommitted. **03-11 STOP #1 CLOSED** — pristine worktree at HEAD passes all four gates (typecheck/build/vitest 726/palette). **Step 2 (re-bless + verify) in 03-13 (commit bd5b861):** all 343 gallery baselines regenerated in the pinned playwright:v1.66.0-noble container on the coherent HEAD (global diff, every PNG changed; sentinels byte-identical; count 343); in-container test:forms 361/361 + test:a11y 33/33 green at HEAD; human-verify approved; A11Y-01 manual screen-reader pass recorded over two forms. **STOP #2 + #3 CLOSED.** Phase 3 PENDING only its final re-verification pass (SC-1/SC-5 should now pass against honest renders).
-- **Phase-5 uncommitted working-tree body — STILL OPEN, own disposition required BEFORE Phase 5:** the repo working tree carries a large uncommitted Phase-5 body that Plans 03-10/03-12/03-13 deliberately left untouched — untracked `services/relay/`, `apps/web/src/ui/`, `deploy/`, `apps/web/server.mjs`, `docs/AUTH-AND-USER-MANAGEMENT-SPEC.md`, `scripts/check-satellites.mjs`, alpha onboarding/satellites; plus modified relay shared-config wiring (`tsconfig.json`, `vitest.config.ts`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `package.json`), `.env.example`, `docs/ROADMAP.md`, `DESIGN.md`, `README.md`, `apps/web/vite.config.ts`, alpha/orbit, inspector/sentinel edits, `.planning/phases/04-salience-engine/04-CONTEXT.md`. Must get its own disposition before it drifts or collides.
+- **[RESOLVED 2026-12-20] Phase-5 working-tree body:** committed out-of-band (d77c4a8..7f701b8), and [SU] declared Phase 5 complete. Caveat for Phase 6: the planned `@dayflow/ui` package (`packages/ui/src/*`) and `apps/web/src/board/*` were never built. Phase 6 work that hooks into the board (alert surfaces, hero-verdict 👍/👎, quiet-queue chip, SR announcements) must target the shipped UI. Original note follows: the repo working tree carries a large uncommitted Phase-5 body that Plans 03-10/03-12/03-13 deliberately left untouched — untracked `services/relay/`, `apps/web/src/ui/`, `deploy/`, `apps/web/server.mjs`, `docs/AUTH-AND-USER-MANAGEMENT-SPEC.md`, `scripts/check-satellites.mjs`, alpha onboarding/satellites; plus modified relay shared-config wiring (`tsconfig.json`, `vitest.config.ts`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `package.json`), `.env.example`, `docs/ROADMAP.md`, `DESIGN.md`, `README.md`, `apps/web/vite.config.ts`, alpha/orbit, inspector/sentinel edits, `.planning/phases/04-salience-engine/04-CONTEXT.md`. Must get its own disposition before it drifts or collides.
 - **Requirement count drift:** REQUIREMENTS.md now carries 68 v1 requirements (original 62 + `TUNE-01..06` added 2026-12-16). Roadmap maps all 68 with zero orphans.
 - **Calendar-gated, starts now regardless of phase order:** replay-corpus consent collection (Phase 2 is the earliest point histories can be captured; Phase 6 owns the runner) and the Gmail restricted-scope CASA assessment. Neither compresses with engineering effort.
 - **Open legal question (research, LOW–MEDIUM confidence):** whether Google Takeout exports fall inside or outside the YouTube API ToS. Blocks YouTube normalizers; does not block the generic manual-import connector in Phase 7.
