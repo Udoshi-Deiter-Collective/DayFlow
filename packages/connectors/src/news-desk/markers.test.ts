@@ -19,7 +19,7 @@ const feedItem = (
     {
       streamKey: STREAM_KEYS.feedItems,
       observedAtMs,
-      value: { kind: 'text', v: title },
+      value: { kind: 'text', v: title, truncated: false },
       unit: null,
       dimensions,
       upstreamId,
