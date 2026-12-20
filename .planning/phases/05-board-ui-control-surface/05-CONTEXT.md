@@ -1,7 +1,55 @@
 # Phase 5: Board UI & Control Surface - Context
 
 **Gathered:** 2026-12-16
-**Status:** Ready for planning
+**Revised:** 2026-12-20 (replan after alpha audit). See the **Revision R1** block below, which takes precedence over earlier text wherever they conflict.
+**Status:** Replanning. Blocked on OD-1 (UI stack), which awaits [SU].
+
+<revision id="R1" date="2026-12-20">
+## Revision R1: replan Phase 5 on the shipped alpha
+
+### Why this revision exists
+Between 2026-12-16 and 2026-12-20 the product surface was built outside GSD as the vanilla-JS **web alpha** in `apps/web/public/alpha/`, in commits d77c4a8..7f701b8. `server.mjs` serves it at `/`, which redirects to `/alpha/index.html`. None of the 05-0x plans were executed. They targeted a React `packages/ui` that does not exist, and they now compete with the alpha, so they are **superseded** and kept in `superseded/` for reference. [SU] ruled on 2026-12-20: **replan Phase 5 around the alpha.**
+
+### Audit findings (2026-12-20, code read plus a live guest walkthrough of www.dayflow.my)
+The alpha **never imports `packages/core` or `packages/store`**. Its data comes from hand-written catalogs (`catalog-data.js`, `scenarios.js`), live public APIs (Open-Meteo, RSS via `/alpha/news`) and localStorage.
+
+| Success criterion | Alpha today | Evidence |
+|---|---|---|
+| SC1 BOARD-01/02 salience order, five tiers, DOM order equals salience | **Absent.** Fixed 3-column bento, topic order is a hard-coded `priority` sort, tablet CSS reorders the center column | `orbit.js:323-340`, `orbit.js:1217-1250`, `orbit.css:1086-1091` |
+| SC2 BOARD-03 Why from decomposition | **Nominal.** Template sentence on sample stories only | `board.js:1543` |
+| SC2 BOARD-04 `?` overlay / `W` latch | **Absent** | keys handled are Esc/T/P/G/1-4/arrows (`orbit.js:1874-1914`) |
+| SC3 BOARD-05 pin/mute/snooze/shelve and 30 s undo | **Partial.** 24 h topic mute only. Tuning ledger of 20 entries with "Undo last change" inside Tune. Toast clears after 3.2 s with no Undo button | `board.js:618-713`, `board.js:799-803` |
+| SC4 BOARD-06 calm shelf with count | **Nominal.** "Essential (N) · Restore" pill and "N muted" pill. No browsable shelf | `orbit.js:342-348`, `orbit.js:1599-1608` |
+| SC4 BOARD-07 ⌘K palette and orphaned-action CI | **Absent.** Glance has a `/` slash menu, and Cmd/Ctrl are explicitly ignored | `glance.js:38-68`, `orbit.js:1883` |
+| SC5 reduced motion | **Partial.** Globe, satellites, Glance and login check it. CSS `reduce` coverage is incomplete | `orbit.js:23`, `orbit.css:3336` |
+| SC5 Keep-still / Sensory Governor 10-tick dwell / first-reflow narration | **Absent.** Only a "Still motion" checkbox that zeroes transitions | `board.js:1369` |
+| SC5 J/K/S/X triage | **Absent** | |
+| SC5 P Privacy Curtain | **Partial.** Real `••••` and ARIA masking, but only on market figures and satellites | `orbit.js:1891-1895`, `board.js:904` |
+| SC5 / A11Y-02 200% text zoom | **Absent / untested** | |
+| SC6 L0 presets / bandwidth / Drop Cap | **Present** | `board.js:116-147`, `board.js:1165-1175` |
+| SC6 Time-Horizon Lens | **Partial.** Half-life slider re-ranks within a topic and is not a horizon window | `board.js:1350` |
+| SC6 Source Faucets | **Absent** (ticker stream toggles only) | `board.js:149-153` |
+| SC6 L1 drawer / L2 Studio / Chronotype | **Partial / absent.** Tune modal with Simple/Advanced and native sliders. No Studio, no schedules | `board.js:1151-1529` |
+| SC6 Saved Digest, DF-TUNE-v1, tuning history | **Present** | `board.js:351-453`, `board.js:1086-1143` |
+| SC6 code-split / ~0 KB main impact | **Absent.** All scripts are eager classic scripts | `index.html` |
+| SC6 `--df-*` tokens | **Present** (about 714 `var(--df-` references in `orbit.css`) | |
+
+E2E coverage: `apps/web/e2e/orbit-a11y.spec.ts` covers Tune Simple/Advanced, presets, sliders, `P` masking and the `T` shortcut. Nothing tests mute, undo, ledger round-trip, digest, Why, shelf count or zoom.
+
+### Decisions (R1)
+- **D-21: The alpha is the product surface; Phase 5 completes it and does not replace it.** This supersedes D-08's "the alpha stays untouched" and the code_context line "The alpha stays at `apps/web/public/alpha/**` untouched". Everything the alpha ships stays: bento Overview, the Spatial Orbit globe and interest orbs, Watches, Saved, Scenarios, Satellites, Briefing, Glance, onboarding/auth, the ticker and the Liquid Glass styling. Phase 5 adds the missing engine and control layer to it. Any regression in shipped alpha behaviour is a defect.
+- **D-22: Wire in the real engine before any UI work, and keep that layer stack-agnostic.** A worker hosts `packages/core` `tick()` fed by `packages/store` signals through the existing DB worker (`apps/web/src/store-host/`), with `coldStartBoard` for Day-0 (ENG-10, the M0 exit). It exposes `TickResult` (layout, decompositions, hero) over a small typed message protocol that any UI layer consumes. This is the first wave in every stack option.
+- **D-23: Keep the parts of SC6 that already work, and verify them; do not rebuild them.** Presets, depth, Drop Cap, digest export, DF-TUNE-v1 and tuning history are already present. Phase 5 rewires them to the core tuning model (`packages/core/src/tuning`, store v3 `tuning_profile`/`tuning_ledger`) in place of the alpha's localStorage copy, then adds the missing pieces: Source Faucets, a real Time-Horizon Lens, the L2 Studio with Chronotype, and code-splitting.
+- **D-24: The gap list is the scope.** Each row marked Absent, Partial or Nominal above is a Phase 5 deliverable. Rows marked Present must keep passing.
+- **Carried forward unchanged, adapted to the alpha:** D-01 (orbit primary, grid secondary, DOM order equals salience order in both), D-02 (named, dated motion-exemption record; the alpha already loops drift, so this record is now overdue), D-03 (hero docked front-center), D-05 (satellites are bookmarks only), D-12 (action cluster), D-14/D-15 (Why popover and `?`/`W` overlay in both views), D-16 (view-native calm shelf and header count chip), D-17 (30 s reasoned undo and one unified History card), D-18 (typed action registry as the single source for ⌘K and the orphaned-action gate), D-19 (J/K/S/X), D-20 (mindful paging; the alpha already has this).
+
+### Open decisions (block planning)
+- **OD-1: UI stack** ([SU] is consulting another agent; answer pending). Option (a): keep the alpha as vanilla JS and record a new ADR that amends the React 19 + Vite product-UI stack for the alpha surface; the engine bridge ships as a bundled ES module. Option (b): migrate the alpha to React 19 + Vite first, preserving every shipped behaviour, then build the control layer as React components. Under (b), D-13/D-18 `packages/ui` revives and the migration becomes its own wave or an inserted decimal phase (5.1). **The planner must not pick this.**
+- **OD-2: Unit of salience in the alpha.** What does the engine rank: interest topics (the orbs and the "In orbit" list), the bento cards, or both? This decides what "hero", "tier" and "shelf" mean on screen. It needs a [SU] ruling, which can come during planning.
+
+### Related issue found during the audit (outside Phase 5 scope; tracked in STATE.md)
+In guest mode, `alpha/telemetry.js` sends usage events to `/v1/telemetry/events` every 15 s with no opt-in. It stops only if the admin `clientTelemetryEnabled` switch is off. Guest onboarding meanwhile says "zero data leaves your browser". This contradicts that copy and QUAL-04 / DF-134. A fix is pending [SU] direction.
+</revision>
 
 <domain>
 ## Phase Boundary
