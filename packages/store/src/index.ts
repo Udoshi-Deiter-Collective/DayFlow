@@ -19,6 +19,28 @@ export type { Db, Row, SqlParam, Stmt } from './db.js';
 export type { Migration } from './migrations/list.js';
 export { MIGRATIONS } from './migrations/list.js';
 export { MigrationError, migrate } from './migrations/run.js';
+// repo/board — the v4 board control-surface surface (BOARD-05/06): append-only scoped action ledger,
+// interaction events (affinity F term), scoped kv flags, and the hourly topic-volume / publisher-mix
+// / first-launch aggregates. All parameterized statements (SQL-injection guard).
+export {
+  appendBoardAction,
+  appendInteractionEvent,
+  BOARD_ACTION_OPS,
+  BOARD_REASON_MAX_CHARS,
+  type BoardActionEntry,
+  type BoardActionOp,
+  type BoardActor,
+  firstLaunchAt,
+  type PublisherMixRow,
+  publisherMix,
+  readBoardActions,
+  readInteractionEvents,
+  readKv,
+  type StoredInteractionEvent,
+  type TopicVolumeRow,
+  topicVolume,
+  writeKv,
+} from './repo/board.js';
 export { exportSignalHistory, type SignalHistoryExport } from './repo/export.js';
 export { insertSignals } from './repo/insert.js';
 export { signalsByObservedWindow, signalsSinceIngested } from './repo/query.js';

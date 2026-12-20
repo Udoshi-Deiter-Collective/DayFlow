@@ -6,6 +6,9 @@ import { type Db, openNodeDb } from '../db.js';
 import { MIGRATIONS, type Migration } from '../migrations/list.js';
 import { MigrationError, migrate } from '../migrations/run.js';
 
+/** The shipped migrations up to and including v3 — the pre-v4 store image. */
+const V3_MIGRATIONS: readonly Migration[] = MIGRATIONS.filter((m) => m.version <= 3);
+
 const tempPath = (): string => join(tmpdir(), `df-mig-${randomBytes(8).toString('hex')}.db`);
 
 /**
@@ -61,8 +64,8 @@ describe('migration round-trip', () => {
     expect(db.pragma('user_version')).toBe(0);
 
     const applied = await migrate(db, MIGRATIONS);
-    expect(applied).toBe(3);
-    expect(db.pragma('user_version')).toBe(3);
+    expect(applied).toBe(4);
+    expect(db.pragma('user_version')).toBe(4);
 
     const tables = tableNames(db);
     expect(tables).toContain('signal');
@@ -100,14 +103,50 @@ describe('migration round-trip', () => {
       .all()
       .map((r) => String(r['name']));
     expect(ledgerColumns).toContain('reverted_by_entry_id');
+
+    // v4 (BOARD-05/06): the board action ledger, interaction events, and scoped key-value table.
+    for (const t of ['board_action_ledger', 'interaction_event', 'app_kv']) {
+      expect(tables).toContain(t);
+    }
+    expect(indexes).toContain('idx_board_ledger_scope_created');
+    expect(indexes).toContain('idx_interaction_scope_at');
+    const boardLedgerColumns = db
+      .prepare(`SELECT name FROM pragma_table_info('board_action_ledger')`)
+      .all()
+      .map((r) => String(r['name']));
+    expect(boardLedgerColumns).toContain('reverted_by_entry_id');
+    expect(boardLedgerColumns).toContain('scope');
+    db.close();
+  });
+
+  it('migrates a v3 DB with tuning rows to v4 with those rows intact', async () => {
+    const db = openNodeDb();
+    await migrate(db, V3_MIGRATIONS);
+    expect(db.pragma('user_version')).toBe(3);
+    db.prepare(
+      `INSERT INTO tuning_ledger (id, created_at, actor, reason, diffs)
+         VALUES ('L1', '2026-12-15T12:00:00.000Z', 'user', 'calmer mornings', '[]')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO muted_topic (topic, scope, created_at, expires_at)
+         VALUES ('sports', 'guest', '2026-12-15T12:00:00.000Z', NULL)`,
+    ).run();
+
+    await expect(migrate(db, MIGRATIONS)).resolves.toBe(4);
+    expect(db.pragma('user_version')).toBe(4);
+    const ledger = db.prepare(`SELECT id, reason FROM tuning_ledger`).all();
+    expect(ledger).toEqual([{ id: 'L1', reason: 'calmer mornings' }]);
+    const muted = db.prepare(`SELECT topic, scope FROM muted_topic`).all();
+    expect(muted).toEqual([{ topic: 'sports', scope: 'guest' }]);
+    expect(tableNames(db)).toContain('board_action_ledger');
     db.close();
   });
 
   it('is a no-op when already at the target version', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);
-    await expect(migrate(db, MIGRATIONS)).resolves.toBe(3);
-    expect(db.pragma('user_version')).toBe(3);
+    await expect(migrate(db, MIGRATIONS)).resolves.toBe(4);
+    expect(db.pragma('user_version')).toBe(4);
     db.close();
   });
 });
@@ -117,18 +156,19 @@ describe('migration rollback (SIG-04)', () => {
     // Open in a file so importDb can reload the backup image.
     const path = tempPath();
     const db = openNodeDb(path);
-    // Apply the shipped migrations first (through real v3) so there is genuine pre-migration state:
-    // a source row AND the six v3 tuning tables, all of which must survive the rolled-back failure.
+    // Apply the shipped migrations first (through real v4) so there is genuine pre-migration state:
+    // a source row, the six v3 tuning tables and the v4 board tables, all of which must survive the
+    // rolled-back failure.
     await migrate(db, MIGRATIONS);
     db.prepare(`INSERT INTO source (id, connector, created_at) VALUES ('s1', 'test', 0)`).run();
     const preImage = db.exportFile();
     const preVersion = db.pragma('user_version');
-    expect(preVersion).toBe(3);
+    expect(preVersion).toBe(4);
 
-    // A next-version (v4) migration that creates a table then throws — must leave NO partial schema.
+    // A next-version (v5) migration that creates a table then throws — must leave NO partial schema.
     const failing: Migration[] = [
       {
-        version: 4,
+        version: 5,
         up: (d) => {
           d.exec('CREATE TABLE partial_table (x INTEGER)');
           throw new Error('boom');
@@ -138,16 +178,56 @@ describe('migration rollback (SIG-04)', () => {
 
     await expect(migrate(db, [...MIGRATIONS, ...failing])).rejects.toThrowError(MigrationError);
 
-    // Post-rollback: user_version unchanged at v3, the partial table is gone, the v3 tuning tables
-    // and the pre-migration row are intact, and the image matches the backup bytes exactly (SIG-04).
-    expect(db.pragma('user_version')).toBe(3);
+    // Post-rollback: user_version unchanged at v4, the partial table is gone, the v3/v4 tables and
+    // the pre-migration row are intact, and the image matches the backup bytes exactly (SIG-04).
+    expect(db.pragma('user_version')).toBe(4);
     expect(tableNames(db)).not.toContain('partial_table');
     expect(tableNames(db)).toContain('tuning_ledger');
+    expect(tableNames(db)).toContain('board_action_ledger');
     const row = db.prepare(`SELECT id FROM source WHERE id = 's1'`).get();
     expect(row?.['id']).toBe('s1');
 
     const postImage = db.exportFile();
     expect(sameImage(postImage, preImage)).toBe(true);
+    db.close();
+  });
+
+  it('rolls a forced v4 failure back to the v3 image byte-for-byte (v4 rollback)', async () => {
+    const path = tempPath();
+    const db = openNodeDb(path);
+    await migrate(db, V3_MIGRATIONS);
+    db.prepare(`INSERT INTO source (id, connector, created_at) VALUES ('s1', 'test', 0)`).run();
+    db.prepare(
+      `INSERT INTO tuning_ledger (id, created_at, actor, reason, diffs)
+         VALUES ('L1', '2026-12-15T12:00:00.000Z', 'user', 'calmer mornings', '[]')`,
+    ).run();
+    const preImage = db.exportFile();
+    expect(db.pragma('user_version')).toBe(3);
+
+    // The REAL v4 DDL runs, then the migration throws — none of the v4 tables may survive.
+    const shippedV4 = MIGRATIONS.find((m) => m.version === 4);
+    if (!shippedV4) {
+      throw new Error('v4 migration missing');
+    }
+    const failingV4: Migration = {
+      version: 4,
+      up: (d) => {
+        shippedV4.up(d);
+        throw new Error('boom');
+      },
+    };
+
+    await expect(migrate(db, [...V3_MIGRATIONS, failingV4])).rejects.toThrowError(MigrationError);
+
+    expect(db.pragma('user_version')).toBe(3);
+    const tables = tableNames(db);
+    for (const t of ['board_action_ledger', 'interaction_event', 'app_kv']) {
+      expect(tables).not.toContain(t);
+    }
+    expect(db.prepare(`SELECT reason FROM tuning_ledger WHERE id = 'L1'`).get()?.['reason']).toBe(
+      'calmer mornings',
+    );
+    expect(sameImage(db.exportFile(), preImage)).toBe(true);
     db.close();
   });
 
@@ -157,7 +237,7 @@ describe('migration rollback (SIG-04)', () => {
     await migrate(db, MIGRATIONS);
     const failing: Migration[] = [
       {
-        version: 4,
+        version: 5,
         up: () => {
           throw new Error('boom');
         },
@@ -169,8 +249,8 @@ describe('migration rollback (SIG-04)', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(MigrationError);
       const me = err as MigrationError;
-      expect(me.rolledBackTo).toBe(3);
-      expect(me.failedVersion).toBe(4);
+      expect(me.rolledBackTo).toBe(4);
+      expect(me.failedVersion).toBe(5);
     }
     db.close();
   });
