@@ -130,5 +130,5 @@ None. T-05-01-01 is mitigated: intents re-place only the named widgets, tested b
 - `pnpm exec biome check packages/core --diagnostic-level=error`: no errors
 - Plan Task 1 verify (`vitest --project core packages/core/src/salience`): 62 passed
 - Plan Task 2 verify (damping + tick + determinism): 70 passed
-- Acceptance greps: `OverrideKind`, `templateRank?`, `export const resolveOverride`, `overrideApplied` in score.ts, `resolveOverride` in index.ts, `export const heroChangeAllowed`, `budgetPerHour`, `intentIds?: ReadonlySet<string>`, `moveBudgetPerHour?: number`, `export const mergeHeldOrder` all match. `findCommittedHero` count 0. No `Date.now`/`Math.random` in tick.ts/budget.ts. `grep -c templateRank score.test.ts` returns 14 (≥ 3).
+- Acceptance greps: `OverrideKind`, `templateRank?`, `export const resolveOverride`, `overrideApplied` in score.ts, `resolveOverride` in index.ts, `export const heroChangeAllowed`, `budgetPerHour`, `intentIds?: ReadonlySet<string>`, `moveBudgetPerHour?: number`, `export const mergeHeldOrder` all match. `findCommittedHero` count 0. No `Date.now`/`Math.random` in tick.ts/budget.ts. `grep -c templateRank score.test.ts` returns 10 (≥ 3).
 - Commits 2c1398d, 3d0de57, 833ff4d, 93ef704 all present in `git log`.
