@@ -5,7 +5,7 @@
 import { fixedClock, type Signal, seededRng } from '@dayflow/core';
 import { describe, expect, it, vi } from 'vitest';
 import { seedDefaultSources } from './default-sources.js';
-import { geocodeCity, type IngestDbClient, ingestPayload } from './ingest.js';
+import { geocodeCity, type IngestDbClient, ingestPayload, RSS_SOURCE_DESKS } from './ingest.js';
 import type { Registry } from './registry.js';
 import type { SourceRow } from './scheduler.js';
 
@@ -109,6 +109,63 @@ describe('ingest ingestPayload (connectors → store, SIG-02)', () => {
       { clock: fixedClock(1_765_800_000_000), rng: seededRng(2) },
     );
     expect(rss.inserted).toBeGreaterThan(0);
+  });
+
+  it('the NASA rss default also stores feed.story markers on the space desk (D-31)', async () => {
+    const db = makeDb();
+    const rssBody =
+      '<?xml version="1.0"?><rss version="2.0"><channel><title>NASA</title>' +
+      '<item><title>a</title><guid>g1</guid><pubDate>Mon, 15 Dec 2025 10:00:00 GMT</pubDate></item>' +
+      '<item><title>b</title><guid>g2</guid><pubDate>Mon, 15 Dec 2025 11:00:00 GMT</pubDate></item>' +
+      '</channel></rss>';
+    const nasa = makeSource({
+      id: 'src-nasa',
+      connector: 'rss',
+      endpoint: 'https://www.nasa.gov/feed/',
+      config: { defaultKey: 'default:rss:nasa' },
+    });
+    const deps = { clock: fixedClock(1_765_800_000_000), rng: seededRng(3) };
+    const result = await ingestPayload(db, nasa, rssBody, deps);
+
+    const batch = db.inserted[0] ?? [];
+    const items = batch.filter((s) => s.streamKey === 'feed.items');
+    const markers = batch.filter((s) => s.streamKey === 'feed.story');
+    expect(items).toHaveLength(2);
+    expect(markers).toHaveLength(2);
+    expect(markers.every((m) => m.dimensions['desk'] === 'space')).toBe(true);
+    expect(markers.every((m) => m.provenance.fetchedVia === 'derived')).toBe(true);
+    // One insert call carries items AND markers (single write per poll).
+    expect(db.inserted).toHaveLength(1);
+    expect(result.inserted).toBe(4);
+
+    // Re-ingesting the same feed is idempotent for the markers too.
+    const again = await ingestPayload(db, nasa, rssBody, deps);
+    expect(again.inserted).toBe(0);
+  });
+
+  it('an rss source with no desk mapping inserts only feed.items', async () => {
+    const db = makeDb();
+    const rssBody =
+      '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>' +
+      '<item><title>a</title><guid>g1</guid></item></channel></rss>';
+    for (const config of [undefined, { defaultKey: 'default:rss:other' }, { defaultKey: 7 }]) {
+      const source = makeSource({
+        id: 'src-user-rss',
+        connector: 'rss',
+        ...(config === undefined ? {} : { config }),
+      });
+      await ingestPayload(db, source, rssBody, {
+        clock: fixedClock(1_765_800_000_000),
+        rng: seededRng(4),
+      });
+    }
+    const all = db.inserted.flat();
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((s) => s.streamKey === 'feed.items')).toBe(true);
+  });
+
+  it('RSS_SOURCE_DESKS maps only the curated NASA default to the space desk', () => {
+    expect(RSS_SOURCE_DESKS).toEqual({ 'default:rss:nasa': 'space' });
   });
 
   it('solar-lunar ingests LOCALLY from source config (no network body) and is day-idempotent (D-06/SIG-02)', async () => {
