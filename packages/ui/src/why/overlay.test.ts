@@ -10,13 +10,21 @@ const open = (count: number, focusedIndex = 0): WhyOverlayState => ({
 
 describe('whyOverlayReducer', () => {
   it('starts closed', () => {
-    expect(INITIAL_WHY_OVERLAY).toEqual({ open: false, focusedIndex: 0, count: 0, redacted: false });
+    expect(INITIAL_WHY_OVERLAY).toEqual({
+      open: false,
+      focusedIndex: 0,
+      count: 0,
+      redacted: false,
+    });
   });
 
   it('toggle opens a closed overlay at index 0', () => {
-    const s = whyOverlayReducer({ ...INITIAL_WHY_OVERLAY, count: 4, focusedIndex: 2 }, {
-      type: 'toggle',
-    });
+    const s = whyOverlayReducer(
+      { ...INITIAL_WHY_OVERLAY, count: 4, focusedIndex: 2 },
+      {
+        type: 'toggle',
+      },
+    );
     expect(s.open).toBe(true);
     expect(s.focusedIndex).toBe(0);
   });

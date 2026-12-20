@@ -68,13 +68,16 @@ const base = (over: Partial<PlacementInput> & Pick<PlacementInput, 'decompositio
 const recipe = (name: string): FiredRecipe => ({
   recipeId: `r-${name}`,
   name,
-  action: { kind: 'promote_synthesis_card', targetStreamKeys: ['calendar.events'], priorityBoost: 0 },
+  action: {
+    kind: 'promote_synthesis_card',
+    targetStreamKeys: ['calendar.events'],
+    priorityBoost: 0,
+  },
   boost: 0,
   requiresConfirmation: false,
 });
 
-const hasUndefinedField = (o: object): boolean =>
-  Object.values(o).some((v) => v === undefined);
+const hasUndefinedField = (o: object): boolean => Object.values(o).some((v) => v === undefined);
 
 describe('TERM_LABELS', () => {
   it('labels all seven terms in plain language', () => {
@@ -163,9 +166,7 @@ describe('describePlacement — terms', () => {
   });
 
   it('provisional history adds the still-learning clause', () => {
-    const out = describePlacement(
-      base({ decomposition: decomp({ D: 0.6 }), usualRatio: null }),
-    );
+    const out = describePlacement(base({ decomposition: decomp({ D: 0.6 }), usualRatio: null }));
     expect(out.sentence).toContain('Still learning your usual (under 7 days of history)');
   });
 
@@ -177,6 +178,42 @@ describe('describePlacement — terms', () => {
     expect(out.headline).not.toContain('usual');
     expect(out.sentence).not.toContain('usual');
     expect(out.terms).not.toContain('Surprise');
+  });
+
+  it('a below-usual desk ratio reads as quieter, not busier', () => {
+    const out = describePlacement(base({ decomposition: decomp({ D: 0.8 }), usualRatio: 0.4 }));
+    expect(out.headline).toBe('Quieter than usual: 0.4× your usual volume');
+  });
+
+  it('weather-day and ratio-less deviations do not invent a volume figure', () => {
+    const weather = describePlacement(
+      base({ decomposition: decomp({ D: 0.8 }), kind: 'weather-day', usualRatio: 1.8 }),
+    );
+    expect(weather.headline).toBe('Different from your usual');
+    const nonFinite = describePlacement(
+      base({ decomposition: decomp({ D: 0.8 }), usualRatio: Number.POSITIVE_INFINITY }),
+    );
+    expect(nonFinite.headline).toBe('Different from your usual');
+  });
+
+  it('novelty headline uses hoursSinceNew when known', () => {
+    const recent = describePlacement(
+      base({ decomposition: decomp({ N: 0.9 }), hoursSinceNew: 0.3 }),
+    );
+    expect(recent.headline).toBe('Something new arrived in the last hour');
+    const older = describePlacement(
+      base({ decomposition: decomp({ N: 0.9 }), hoursSinceNew: 2.4 }),
+    );
+    expect(older.headline).toBe('Something new arrived 2h ago');
+    const bad = describePlacement(base({ decomposition: decomp({ N: 0.9 }), hoursSinceNew: -1 }));
+    expect(bad.headline).toBe('Something new arrived');
+  });
+
+  it('a snooze without a known end time still explains itself', () => {
+    const out = describePlacement(
+      base({ decomposition: decomp({ D: 0.9 }, { overrideApplied: 'snooze' }) }),
+    );
+    expect(out.headline).toBe('Snoozed by you');
   });
 });
 
