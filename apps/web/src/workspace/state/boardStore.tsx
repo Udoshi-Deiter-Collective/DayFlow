@@ -339,10 +339,12 @@ export interface BoardContextValue {
   readonly togglePauseWatch: (watchId: string) => void;
   readonly setWatchMode: (watchId: string, mode: WatchChannel) => void;
   readonly addWatch: (name: string, kind: string, mode?: WatchChannel) => void;
+  readonly upsertWatch: (watch: WorkspaceWatch) => void;
   readonly removeWatch: (watchId: string) => void;
   readonly toggleQuietHours: () => void;
   readonly setAlertLimit: (limit: number) => void;
   readonly setLocaleById: (cityId: 'nyc' | 'chicago' | 'sf') => void;
+  readonly setLocale: (locale: WorkspaceLocale) => void;
   readonly setUnits: (units: WeatherUnits) => void;
   readonly updateTuning: (patch: Partial<TuningConfig>, reason: string) => void;
   readonly applyPreset: (presetId: Exclude<TuningPresetId, 'custom'>) => void;
@@ -765,6 +767,21 @@ export function BoardProvider({
     [commitState],
   );
 
+  const upsertWatch = useCallback(
+    (watch: WorkspaceWatch): void => {
+      commitState((prev) => {
+        const exists = prev.w.some((w) => w.id === watch.id);
+        return {
+          ...prev,
+          w: exists
+            ? prev.w.map((w) => (w.id === watch.id ? { ...w, ...watch, paused: false } : w))
+            : [...prev.w, { ...watch, paused: false }],
+        };
+      });
+    },
+    [commitState],
+  );
+
   const removeWatch = useCallback(
     (watchId: string): void => {
       const removed = state.w.find((w) => w.id === watchId);
@@ -804,6 +821,18 @@ export function BoardProvider({
       const locale = normalizeLocale(cityId);
       commitState((prev) => ({ ...prev, city: cityId, locale }));
       showToast(`Location set to ${locale.name}`);
+    },
+    [commitState],
+  );
+
+  const setLocale = useCallback(
+    (locale: WorkspaceLocale): void => {
+      const normalized = normalizeLocale(locale);
+      commitState((prev) => ({
+        ...prev,
+        city: normalized.presetKey ?? normalized.id,
+        locale: normalized,
+      }));
     },
     [commitState],
   );
@@ -882,10 +911,12 @@ export function BoardProvider({
       togglePauseWatch,
       setWatchMode,
       addWatch,
+      upsertWatch,
       removeWatch,
       toggleQuietHours,
       setAlertLimit,
       setLocaleById,
+      setLocale,
       setUnits,
       updateTuning,
       applyPreset,
@@ -915,10 +946,12 @@ export function BoardProvider({
       togglePauseWatch,
       setWatchMode,
       addWatch,
+      upsertWatch,
       removeWatch,
       toggleQuietHours,
       setAlertLimit,
       setLocaleById,
+      setLocale,
       setUnits,
       updateTuning,
       applyPreset,

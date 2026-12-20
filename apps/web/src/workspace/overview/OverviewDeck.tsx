@@ -1,5 +1,6 @@
 import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
 import type { WorkspaceRoute } from '../router';
+import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
 import './overview.css';
@@ -9,6 +10,8 @@ const OrbitCard = lazy(() => import('../orbit/OrbitCard').then((m) => ({ default
 export interface OverviewDeckProps {
   readonly onNavigate: (route: WorkspaceRoute) => void;
   readonly onOpenTune: () => void;
+  readonly onOpenBrief: () => void;
+  readonly onOpenLocation: () => void;
 }
 
 interface ReferenceQuote {
@@ -65,7 +68,12 @@ function sparklinePoints(values: readonly number[]): string {
 /**
  * 3-Column Overview Bento Control Deck driven entirely by `BoardEnginePort` ranking.
  */
-export function OverviewDeck({ onNavigate, onOpenTune }: OverviewDeckProps): JSX.Element {
+export function OverviewDeck({
+  onNavigate,
+  onOpenTune,
+  onOpenBrief,
+  onOpenLocation,
+}: OverviewDeckProps): JSX.Element {
   const {
     state,
     entries,
@@ -82,6 +90,8 @@ export function OverviewDeck({ onNavigate, onOpenTune }: OverviewDeckProps): JSX
     muteTopic24h,
     toggleQuietHours,
   } = useBoard();
+  const { filterEntries } = useScenarios();
+  const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
 
   const [weatherHorizon, setWeatherHorizon] = useState<'6h' | '24h'>('6h');
   const [marketRange, setMarketRange] = useState<'24h' | '7d'>('24h');
@@ -155,10 +165,10 @@ export function OverviewDeck({ onNavigate, onOpenTune }: OverviewDeckProps): JSX
         <section className="df-bento-card">
           <div className="df-bento-card__head">
             <h2 className="df-bento-title">Local weather</h2>
-            <span className="df-ws-badge">
+            <button type="button" className="df-bento-pill-btn" onClick={onOpenLocation}>
               <Icon name="map-pin" size={12} />
-              {state.locale.name}
-            </span>
+              <span>{state.locale.name}</span>
+            </button>
           </div>
           <div className="df-weather-hero">
             <div>
@@ -501,10 +511,12 @@ export function OverviewDeck({ onNavigate, onOpenTune }: OverviewDeckProps): JSX
         <aside className="df-bento-card" aria-label="In orbit ranked list">
           <div className="df-bento-card__head">
             <h2 className="df-bento-title">In orbit</h2>
-            <span className="df-ws-badge df-ws-tabular">{entries.length} ranked</span>
+            <button type="button" className="df-bento-pill-btn" onClick={onOpenBrief}>
+              <span>Daily brief</span>
+            </button>
           </div>
           <div className="df-headlines-scroll">
-            {entries.map((entry) => {
+            {scopedEntries.map((entry) => {
               const isCurrent = focusedEntry?.watch.id === entry.watch.id;
               return (
                 <button

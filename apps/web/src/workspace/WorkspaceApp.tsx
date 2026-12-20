@@ -14,6 +14,8 @@ import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
 import { useWorkspaceRoute, type WorkspaceRoute } from './router';
+import { ScenarioSwitcher } from './scenarios/ScenarioSwitcher';
+import { ScenariosProvider } from './scenarios/scenariosStore';
 import { useKioskMode } from './shell/KioskController';
 import { useWorkspaceShortcuts, type WorkspaceShortcutAction } from './shell/shortcuts';
 import type { TickerItem } from './shell/Ticker';
@@ -40,6 +42,18 @@ const TuneBoardDialog = lazy(() =>
 );
 const OrbitFullscreenView = lazy(() =>
   import('./orbit/OrbitFullscreenView').then((m) => ({ default: m.OrbitFullscreenView })),
+);
+const CatalogDialog = lazy(() =>
+  import('./catalog/CatalogDialog').then((m) => ({ default: m.CatalogDialog })),
+);
+const ScenariosDialog = lazy(() =>
+  import('./scenarios/ScenariosDialog').then((m) => ({ default: m.ScenariosDialog })),
+);
+const DailyBriefDialog = lazy(() =>
+  import('./briefing/DailyBriefDialog').then((m) => ({ default: m.DailyBriefDialog })),
+);
+const LocationPickerDialog = lazy(() =>
+  import('./briefing/LocationPickerDialog').then((m) => ({ default: m.LocationPickerDialog })),
 );
 
 export interface WorkspaceAppProps {
@@ -73,6 +87,10 @@ function WorkspaceInner(): JSX.Element {
   const [searchQuery, setSearchQuery] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [manifestOpen, setManifestOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [scenariosOpen, setScenariosOpen] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
 
   const navigate = useCallback(
     (next: WorkspaceRoute): void => {
@@ -98,7 +116,15 @@ function WorkspaceInner(): JSX.Element {
   }, [route]);
 
   const isAuthRoute = route === 'login' || route === 'request-account';
-  const anyDialogOpen = tuneOpen || searchOpen || accountOpen || manifestOpen;
+  const anyDialogOpen =
+    tuneOpen ||
+    searchOpen ||
+    accountOpen ||
+    manifestOpen ||
+    catalogOpen ||
+    scenariosOpen ||
+    briefOpen ||
+    locationOpen;
 
   const handleShortcutAction = useCallback(
     (action: WorkspaceShortcutAction): void => {
@@ -111,6 +137,10 @@ function WorkspaceInner(): JSX.Element {
           setSearchOpen(false);
           setAccountOpen(false);
           setManifestOpen(false);
+          setCatalogOpen(false);
+          setScenariosOpen(false);
+          setBriefOpen(false);
+          setLocationOpen(false);
           break;
         case 'exit-kiosk':
           setKioskMode(false);
@@ -226,13 +256,14 @@ function WorkspaceInner(): JSX.Element {
         route={route}
         onNavigate={navigate}
         savedCount={bookmarks.length}
+        scenarioSlot={<ScenarioSwitcher onOpenEditor={() => setScenariosOpen(true)} />}
         context={{
           status: feedStatus,
           cityName: state.locale.name,
           weatherSummary: `${weather.temp}${weather.unitSymbol}`,
           mutedCount,
           essentialCount: essentialHiddenCount,
-          onCityClick: () => setTuneOpen(true),
+          onCityClick: () => setLocationOpen(true),
           onWeatherClick: () => {
             focusWatch('weather');
             navigate('overview');
@@ -255,7 +286,7 @@ function WorkspaceInner(): JSX.Element {
         tickerItems={tickerItems}
         tickerSpeed={state.tuning.tickerSpeed}
         stillMotion={state.tuning.stillMotion}
-        onInterests={() => showToast('Interests catalog arrives in Wave 6')}
+        onInterests={() => setCatalogOpen(true)}
         onSearch={() => setSearchOpen(true)}
         onGlance={() => showToast('Glance assistant arrives in Wave 7 (available now on Alpha)')}
         onTogglePrivacy={togglePrivacy}
@@ -283,10 +314,18 @@ function WorkspaceInner(): JSX.Element {
               </section>
             }
           >
-            <OrbitFullscreenView onExitFullscreen={() => navigate('overview')} />
+            <OrbitFullscreenView
+              onExitFullscreen={() => navigate('overview')}
+              onOpenBrief={() => setBriefOpen(true)}
+            />
           </Suspense>
         ) : (
-          <OverviewDeck onNavigate={navigate} onOpenTune={() => setTuneOpen(true)} />
+          <OverviewDeck
+            onNavigate={navigate}
+            onOpenTune={() => setTuneOpen(true)}
+            onOpenBrief={() => setBriefOpen(true)}
+            onOpenLocation={() => setLocationOpen(true)}
+          />
         )}
       </WorkspaceShell>
 
@@ -359,19 +398,52 @@ function WorkspaceInner(): JSX.Element {
         </Suspense>
       ) : null}
 
+      {catalogOpen ? (
+        <Suspense fallback={null}>
+          <CatalogDialog open={catalogOpen} onClose={() => setCatalogOpen(false)} />
+        </Suspense>
+      ) : null}
+
+      {scenariosOpen ? (
+        <Suspense fallback={null}>
+          <ScenariosDialog open={scenariosOpen} onClose={() => setScenariosOpen(false)} />
+        </Suspense>
+      ) : null}
+
+      {briefOpen ? (
+        <Suspense fallback={null}>
+          <DailyBriefDialog
+            open={briefOpen}
+            onClose={() => setBriefOpen(false)}
+            onFocusWatch={(watchId) => {
+              focusWatch(watchId);
+              navigate('overview');
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {locationOpen ? (
+        <Suspense fallback={null}>
+          <LocationPickerDialog open={locationOpen} onClose={() => setLocationOpen(false)} />
+        </Suspense>
+      ) : null}
+
       <ToastViewport />
     </>
   );
 }
 
 /**
- * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–4).
+ * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–6).
  */
 export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
   return (
     <AuthProvider>
       <BoardProvider engine={engine}>
-        <WorkspaceInner />
+        <ScenariosProvider>
+          <WorkspaceInner />
+        </ScenariosProvider>
       </BoardProvider>
     </AuthProvider>
   );

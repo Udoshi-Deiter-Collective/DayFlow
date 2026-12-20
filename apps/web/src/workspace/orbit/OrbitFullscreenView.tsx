@@ -1,4 +1,5 @@
 import { type JSX, useMemo, useState } from 'react';
+import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
 import { Icon } from '../ui/Icon';
@@ -6,6 +7,7 @@ import { OrbitStageIsland } from './OrbitStageIsland';
 
 export interface OrbitFullscreenViewProps {
   readonly onExitFullscreen: () => void;
+  readonly onOpenBrief?: () => void;
 }
 
 /**
@@ -20,7 +22,10 @@ export interface OrbitFullscreenViewProps {
  *   - Zero floating HUD summary callout
  * - Right rail: Focused Story Inspector with engine `whySummary` + Pin/Mute/Bookmark/Read
  */
-export function OrbitFullscreenView({ onExitFullscreen }: OrbitFullscreenViewProps): JSX.Element {
+export function OrbitFullscreenView({
+  onExitFullscreen,
+  onOpenBrief,
+}: OrbitFullscreenViewProps): JSX.Element {
   const {
     state,
     entries,
@@ -32,8 +37,14 @@ export function OrbitFullscreenView({ onExitFullscreen }: OrbitFullscreenViewPro
     togglePinWatch,
     muteTopic24h,
   } = useBoard();
+  const { filterEntries, activeSatellites } = useScenarios();
   const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
-  const satellites = useMemo(() => loadSatellites(), []);
+  const fallbackSatellites = useMemo(() => loadSatellites(), []);
+  const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
+  const satellites = useMemo(
+    () => activeSatellites(fallbackSatellites),
+    [activeSatellites, fallbackSatellites],
+  );
 
   const lead = focusedEntry?.leadStory ?? null;
   const leadHasImage = Boolean(lead?.image && !imageFailed[lead.id]);
@@ -48,10 +59,16 @@ export function OrbitFullscreenView({ onExitFullscreen }: OrbitFullscreenViewPro
       <aside className="df-bento-card df-orbit-fs-rail" aria-label="In orbit ranked list">
         <div className="df-bento-card__head">
           <h2 className="df-bento-title">In orbit</h2>
-          <span className="df-ws-badge df-ws-tabular">{entries.length} ranked</span>
+          {onOpenBrief ? (
+            <button type="button" className="df-bento-pill-btn" onClick={onOpenBrief}>
+              <span>Daily brief</span>
+            </button>
+          ) : (
+            <span className="df-ws-badge df-ws-tabular">{scopedEntries.length} ranked</span>
+          )}
         </div>
         <div className="df-headlines-scroll df-headlines-scroll--tall">
-          {entries.map((entry) => {
+          {scopedEntries.map((entry) => {
             const isCurrent = focusedEntry?.watch.id === entry.watch.id;
             return (
               <button
@@ -88,7 +105,7 @@ export function OrbitFullscreenView({ onExitFullscreen }: OrbitFullscreenViewPro
         </div>
 
         <OrbitStageIsland
-          entries={entries}
+          entries={scopedEntries}
           focusedId={focusedEntry?.watch.id ?? null}
           locale={state.locale}
           satellites={satellites}
@@ -109,7 +126,9 @@ export function OrbitFullscreenView({ onExitFullscreen }: OrbitFullscreenViewPro
               <Icon name="arrow-left" size={14} />
               <span>Previous</span>
             </button>
-            <span className="df-ws-badge df-ws-tabular">All interests · {entries.length}</span>
+            <span className="df-ws-badge df-ws-tabular">
+              All interests · {scopedEntries.length}
+            </span>
             <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
               <span>Next</span>
               <Icon name="arrow-right" size={14} />

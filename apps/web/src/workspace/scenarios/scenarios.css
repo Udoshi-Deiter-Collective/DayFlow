@@ -1,0 +1,115 @@
+/*
+ * DayFlow React 19 Scenario Switcher & Editor Styles (Wave 6).
+ * Uses strictly --df-* design tokens.
+ */
+
+.df-scenario-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-surface);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-scenario-pill {
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--df-shape-full);
+  border: 0;
+  background: transparent;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.df-scenario-pill:hover {
+  color: var(--df-ink-primary);
+  background: var(--df-ui-glass-hover);
+}
+
+.df-scenario-pill[aria-pressed="true"] {
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-primary);
+  border: 1px solid var(--df-ui-glass-border-specular);
+}
+
+.df-scenario-manage {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 2px;
+  border-radius: var(--df-shape-full);
+  border: 0;
+  background: transparent;
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+}
+
+.df-scenario-manage:hover {
+  color: var(--df-ink-primary);
+  background: var(--df-ui-glass-hover);
+}
+
+.df-sc-tabs {
+  display: inline-flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.df-sc-section {
+  margin-bottom: 16px;
+}
+
+.df-sc-section h3 {
+  margin: 0 0 8px;
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+}
+
+.df-sc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.df-sc-form {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.df-sc-form label {
+  display: grid;
+  gap: 4px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-sc-error {
+  margin: 6px 0 0;
+  font: var(--df-font-body-sm);
+  color: var(--df-ui-error);
+}
+
+.df-sc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--df-ui-outline-variant);
+}
+
+@media (max-width: 640px) {
+  .df-sc-form {
+    grid-template-columns: 1fr;
+  }
+}

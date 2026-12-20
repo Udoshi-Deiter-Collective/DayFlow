@@ -159,24 +159,25 @@ export function OrbitStageIsland({
         const rect = satLayer.getBoundingClientRect();
         const cx = rect.width / 2;
         const cy = rect.height / 2;
-        const rxOuter = Math.min(rect.width * 0.44, fullscreen ? 360 : 300);
+        const rxOuter = Math.min(rect.width * 0.44, fullscreen ? 365 : 300);
         const ryOuter = Math.min(rect.height * 0.44, fullscreen ? 255 : 204);
-        const outerTotal = Math.ceil(count / 2);
-        const innerTotal = Math.max(1, Math.floor(count / 2));
+        const useTwoRings = count > 12;
+        const outerTotal = useTwoRings ? Math.ceil(count / 2) : count;
+        const innerTotal = useTwoRings ? Math.max(1, Math.floor(count / 2)) : 1;
 
         for (let i = 0; i < count; i += 1) {
           const el = pills[i];
           if (!el) continue;
-          const isOuter = i % 2 === 0;
-          const slotIdx = Math.floor(i / 2);
+          const isOuter = !useTwoRings || i % 2 === 0;
+          const slotIdx = useTwoRings ? Math.floor(i / 2) : i;
           const ringTotal = isOuter ? outerTotal : innerTotal;
           const ringOffset = isOuter ? 0 : Math.PI / Math.max(1, ringTotal);
           const rx =
             rxOuter *
-            (isOuter ? (arrangedRef.current ? 1.03 : 1.0) : arrangedRef.current ? 0.89 : 0.87);
+            (isOuter ? (arrangedRef.current ? 1.03 : 1.0) : arrangedRef.current ? 0.79 : 0.77);
           const ry =
             ryOuter *
-            (isOuter ? (arrangedRef.current ? 1.03 : 1.0) : arrangedRef.current ? 0.87 : 0.85);
+            (isOuter ? (arrangedRef.current ? 1.03 : 1.0) : arrangedRef.current ? 0.77 : 0.75);
           const speed = arrangedRef.current || reduced ? 0 : isOuter ? 0.045 : 0.065;
           const baseAngle =
             (slotIdx / Math.max(1, ringTotal)) * Math.PI * 2 - Math.PI / 2 + ringOffset;
@@ -215,8 +216,8 @@ export function OrbitStageIsland({
       }
       const posIdx = nonFocused.indexOf(entry);
       const angle = (posIdx / total) * Math.PI * 2 - Math.PI / 2;
-      const radiusX = posIdx % 2 === 0 ? 22 : 14;
-      const radiusY = posIdx % 2 === 0 ? 24 : 15;
+      const radiusX = posIdx % 2 === 0 ? 18 : 11;
+      const radiusY = posIdx % 2 === 0 ? 20 : 12;
       return {
         entry,
         isFocused: false,

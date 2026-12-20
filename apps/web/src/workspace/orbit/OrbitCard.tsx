@@ -1,4 +1,5 @@
 import { type JSX, useMemo } from 'react';
+import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
 import { Icon } from '../ui/Icon';
@@ -9,7 +10,7 @@ export interface OrbitCardProps {
 }
 
 /**
- * Overview Spatial Orbit hero card (Wave 5).
+ * Overview Spatial Orbit hero card (Wave 5 + Wave 6 Scenario filtering).
  * Layout matches user's declutter spec:
  * - Top left: ONE unified `Satellites · N` pill
  * - Top right: single Expand button (no redundant Interests pill)
@@ -18,7 +19,13 @@ export interface OrbitCardProps {
  */
 export function OrbitCard({ onExpand }: OrbitCardProps): JSX.Element {
   const { state, entries, focusedEntry, focusWatch, stepFocus } = useBoard();
-  const satellites = useMemo(() => loadSatellites(), []);
+  const { filterEntries, activeSatellites } = useScenarios();
+  const fallbackSatellites = useMemo(() => loadSatellites(), []);
+  const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
+  const satellites = useMemo(
+    () => activeSatellites(fallbackSatellites),
+    [activeSatellites, fallbackSatellites],
+  );
 
   const handleOpenFocused = (): void => {
     const url = focusedEntry?.leadStory?.url;
@@ -40,7 +47,7 @@ export function OrbitCard({ onExpand }: OrbitCardProps): JSX.Element {
       </div>
 
       <OrbitStageIsland
-        entries={entries}
+        entries={scopedEntries}
         focusedId={focusedEntry?.watch.id ?? null}
         locale={state.locale}
         satellites={satellites}

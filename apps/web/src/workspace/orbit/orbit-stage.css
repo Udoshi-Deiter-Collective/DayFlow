@@ -131,10 +131,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 44px;
-  min-height: 28px;
-  padding: 0 10px;
+  max-width: 96px;
+  min-height: 26px;
+  padding: 0 8px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-surface-container);
   border: 1px solid var(--df-ui-glass-border);
@@ -142,8 +143,15 @@
   font: var(--df-font-caption);
   text-decoration: none;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: var(--df-layout-card-shadow);
   will-change: transform;
+}
+
+.df-sat-link > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .df-sat-link:hover {

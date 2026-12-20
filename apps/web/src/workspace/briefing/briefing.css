@@ -1,0 +1,108 @@
+/*
+ * DayFlow React 19 Daily Briefing & Location Picker Styles (Wave 6).
+ * Uses strictly --df-* design tokens.
+ */
+
+.df-brief-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-brief-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 50svh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.df-brief-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-brief-item--hero {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-surface-container);
+}
+
+.df-brief-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-brief-item__headline {
+  margin: 0;
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+}
+
+.df-brief-item__why {
+  margin: 0;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--df-ui-outline-variant);
+}
+
+.df-loc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46svh;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+
+.df-loc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.df-loc-row:hover,
+.df-loc-row[aria-current="true"] {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-surface-container);
+}
+
+.df-loc-row__sub {
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
