@@ -34,6 +34,8 @@ export const STREAM_KEYS = {
   calendarEvents: 'calendar.events',
   /** RSS/Atom/JSON-Feed items (text — the item title). */
   feedItems: 'feed.items',
+  /** News-desk + RSS story markers: one scalar n=1 per unique story (count), dims {desk, publisher}. No text. */
+  feedStory: 'feed.story',
 } as const;
 
 /** The union of canonical stream-key strings. */
