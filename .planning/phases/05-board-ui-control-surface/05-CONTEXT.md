@@ -2,7 +2,22 @@
 
 **Gathered:** 2026-12-16
 **Revised:** 2026-12-20 (replan after alpha audit). See the **Revision R1** block below, which takes precedence over earlier text wherever they conflict.
-**Status:** PAUSED 2026-12-20. OD-1 is resolved as option (b): a phased React 19 + Vite migration of the alpha, run by a separate session. Phase 5 planning resumes once that migration lands.
+**Status:** Ready for planning (2026-12-20). Phase 5.1 (React 19 + Vite migration) is complete and live on `/`. OD-1 and OD-2 are resolved; see **Revision R2**, which takes precedence over R1 and the original text wherever they conflict.
+
+<revision id="R2" date="2026-12-20">
+## Revision R2: retarget Phase 5 onto the 5.1 React workspace
+
+### Why this revision exists
+Phase 5.1 (`.planning/phases/05.1-alpha-react-migration/`, commits 19e5ab9..57e8ef1) migrated the vanilla alpha into a React 19 + Vite 8 SPA under `apps/web/src/workspace/`, which is now the production default on `/`. The R1 audit table still describes the *behaviour gaps* correctly, but its file:line evidence points at the legacy alpha. Re-derive evidence against the workspace code.
+
+### Decisions (R2)
+- **D-25: The product surface is `apps/web/src/workspace/`.** All Phase 5 UI work lands there (and in `packages/ui` where D-13/D-18 call for shared components). `apps/web/public/alpha/**` is the frozen `DAYFLOW_LEGACY_ALPHA=1` rollback path awaiting 5.1 Wave 8B deletion: **do not modify it**. D-21 now reads "the 5.1 workspace is the product surface"; the shipped-behaviour regression baseline is the 5.1 workspace plus its Playwright suite (52 tests) and unit suites.
+- **D-26 (resolves OD-2): Watches are the unit of salience.** The engine ranks Watches (the interest topics shown as orbs and in the "In orbit" list), the candidates `boardStore.tsx` already feeds to `BoardEnginePort`. Hero, tier, calm shelf, pin/mute/snooze/shelve, Why, J/K/S/X and the `?`/`W` overlay all operate on Watches in both the Orbit and the Overview. The Overview bento panels (weather, briefing, etc.) stay fixed chrome and are not ranked in Phase 5.
+- **D-27: `BoardEnginePort` is the seam.** Phase 5 adds a `salience-engine` implementation of the existing `BoardEnginePort` (`apps/web/src/workspace/state/boardEnginePort.ts`; `RankedBoardSnapshot.source` already reserves `'salience-engine'`) backed by the D-22 engine worker running `@dayflow/core` `tick()` over `@dayflow/store` data via `apps/web/src/store-host/`. `alphaStubBoardEngine` stays as the fallback and test double. Components already consume `RankedBoardItem` (rank, tier, isHero, whySummary, decomposition, firedRecipes), so the expectation is little component rework. If the port's synchronous `rank()` signature cannot carry an async worker result, extend the port (for example a subscribe/snapshot API); do not bypass it.
+- **D-28: The research question this creates.** Watches are user-chosen topics fed by RSS stories, while the engine scores widgets over signal baselines from the Phase 2 keyless connectors. Research must specify how a Watch becomes an engine widget: which signals and baselines (for example story volume or velocity per topic against its own history, plus any connector signals attached to the topic), how `coldStartBoard` covers a brand-new user's Watches on Day 0, and how this still proves the M0 exit (nine forms from live keyless connectors). If this mapping is genuinely ambiguous, the planner raises it as a checkpoint rather than guessing.
+- **D-29: The guest telemetry privacy issue is closed** by 5.1-08 (guest privacy fix). It is not Phase 5 scope; the full opt-in consent work stays with Phase 6 / QUAL-04.
+- **UI-SPEC:** [SU] chose to plan without a separate UI-SPEC (2026-12-20). `DESIGN.md` plus the 5.1 workspace components (`workspace.css`, `workspace/ui/`) are the design contract; plans specify the new surfaces (⌘K palette, calm shelf, Why popover/overlay, 30 s Undo toast, Keep-still, first-reflow narration) inline.
+</revision>
 
 <revision id="R1" date="2026-12-20">
 ## Revision R1: replan Phase 5 on the shipped alpha
@@ -45,7 +60,7 @@ E2E coverage: `apps/web/e2e/orbit-a11y.spec.ts` covers Tune Simple/Advanced, pre
 
 ### Open decisions (block planning)
 - **OD-1: UI stack. RESOLVED 2026-12-20 by [SU]: option (b).** A separate session is running a phased migration of the alpha to React 19 + Vite. Phase 5 planning starts after it lands. Plans must target the migrated React components, revive `packages/ui` per D-13/D-18, and treat the alpha's shipped behaviour as the regression baseline. *(Original options, kept for the record:)* Option (a): keep the alpha as vanilla JS and record a new ADR that amends the React 19 + Vite product-UI stack for the alpha surface; the engine bridge ships as a bundled ES module. Option (b): migrate the alpha to React 19 + Vite first, preserving every shipped behaviour, then build the control layer as React components. Under (b), D-13/D-18 `packages/ui` revives and the migration becomes its own wave or an inserted decimal phase (5.1). **The planner must not pick this.**
-- **OD-2: Unit of salience in the alpha.** What does the engine rank: interest topics (the orbs and the "In orbit" list), the bento cards, or both? This decides what "hero", "tier" and "shelf" mean on screen. It needs a [SU] ruling, which can come during planning.
+- **OD-2: Unit of salience in the alpha. RESOLVED 2026-12-20 by [SU]: Watches only (see D-26).** What does the engine rank: interest topics (the orbs and the "In orbit" list), the bento cards, or both? This decides what "hero", "tier" and "shelf" mean on screen. It needs a [SU] ruling, which can come during planning.
 
 ### Related issue found during the audit (outside Phase 5 scope; tracked in STATE.md)
 In guest mode, `alpha/telemetry.js` sends usage events to `/v1/telemetry/events` every 15 s with no opt-in. It stops only if the admin `clientTelemetryEnabled` switch is off. Guest onboarding meanwhile says "zero data leaves your browser". This contradicts that copy and QUAL-04 / DF-134. A fix is pending [SU] direction.
