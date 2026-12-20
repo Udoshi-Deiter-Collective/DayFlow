@@ -1,42 +1,48 @@
 /**
  * The pure tick orchestrator (ENG-01 / ENGINE.md Pipeline). This is the convergence point of the
- * whole Phase-4 engine: one deterministic reducer `tick(state, inputs) → { state', layout,
- * decompositions }` that threads the already-scored board through damping and the solver in a FIXED
- * stage order and returns the next immutable `EngineState` plus the solved `Layout`.
+ * whole engine: one deterministic reducer `tick(state, inputs) → { state', layout, decompositions }`
+ * that threads the already-scored board through damping and the solver in a FIXED stage order and
+ * returns the next immutable `EngineState` plus the solved `Layout`.
  *
- * SEAM DECISION (documented for the SUMMARY): 04-01's `TickInputs` carries `scored:
- * readonly WidgetScore[]` — the board is scored UPSTREAM via `scoreBoard(inputs, profile, now)`, which
- * applies the ENG-07 user-intent overrides (pin floor / mute ceiling / snooze-to-zero) AFTER scoring
- * and the ENG-08 anti-filter-bubble Affinity floor DURING scoring — so `inputs.scored` is already
- * override-applied and salience-ordered when `tick` receives it. So `tick` consumes the pre-scored,
- * override-applied, salience-ordered board; it does NOT re-run scoring. This keeps the reducer a pure
- * projection over `scored` and matches the committed engine/types.ts.
+ * SEAM DECISION: `TickInputs.scored` is the board scored UPSTREAM via `scoreBoard(inputs, profile,
+ * now)`, which applies the ENG-07 user-intent overrides AFTER scoring and the ENG-08 anti-filter-
+ * bubble Affinity floor DURING scoring — so `tick` consumes a pre-scored, override-applied,
+ * salience-ordered board and never re-runs scoring.
  *
- * STAGE ORDER (ENGINE.md Pipeline; the composed damping order is fixed by 04-04's SUMMARY):
- *   [3 Score]   — done upstream; `inputs.scored` is the salience-ordered board (the ENG-08 anti-
- *                 filter-bubble Affinity floor applied DURING scoring in `scoreWidget`, and the
- *                 ENG-07 user-intent overrides applied AFTER scoring in `scoreBoard`).
- *   [4 Damp]    — per widget, in order: hysteresis (δ=0.06) → dwell (2/10 ticks) → move budget
- *                 (≤3/hr + ≤1 hero/15min, T0 exempt). The immutable EngineState is threaded through
- *                 each step; a damping decision that defers (dwell not met, or budget exhausted)
- *                 keeps the widget at its PRIOR committed tier and marks `pendingReflow`.
- *   [gate]      — focus-lock: if `inputs.focusLocked`, DO NOT commit any tier change this tick;
- *                 set `state'.pendingReflow = true` and return the PRIOR layout (rebuilt from the
- *                 committed `tierByWidget`). *Furniture does not move while someone is sitting on it.*
- *   [5 Solve]   — `solveLayout(committedScored)` produces the Layout (C1 one hero, C2 order=a11y
- *                 order, …). On a focus-locked tick the prior layout is returned instead.
+ * STAGE ORDER (05-01 — nothing may move behind the user's back):
+ *   [1 Budget]  — the per-hour move budget is `inputs.moveBudgetPerHour` when the resolver passed one,
+ *                 else 1 under Keep-still (`sensoryStill`) and 3 otherwise.
+ *   [2 Damp]    — per widget: hysteresis (δ=0.06) → dwell (2/10 ticks) → move budget. A widget in
+ *                 `intentIds` (the user just pinned/snoozed/shelved/muted it) commits its proposed
+ *                 tier immediately, uncharged. A budget-denied dwell commit keeps its dwell counter at
+ *                 `dwellNeeded - 1` so it retries next tick instead of re-dwelling (IN-04).
+ *   [3 Lock]    — focus lock with no intents: return the PRIOR rendered layout verbatim. Focus lock
+ *                 WITH intents: re-place only the intent widgets; every other widget keeps its prior
+ *                 relative order, no budget is spent, and a reflow stays owed.
+ *   [4 Order]   — within-tier reorders are budgeted. Widgets whose tier just committed, intent widgets
+ *                 and T0 widgets may move freely; every other widget is held in its prior relative
+ *                 order unless one move can be charged for the reorder (`mergeHeldOrder`).
+ *   [5 Hero]    — the hero clamp is BOARD-LEVEL (WR-01): the next hero is compared with the previously
+ *                 RENDERED hero (`lastLayout.heroId`), never guessed from committed tiers. A change at
+ *                 most once per 15 minutes; intent- and T0-driven changes are exempt and uncharged.
+ *                 The clamp is decided before the reorder is charged so a held hero costs nothing.
+ *   [6 Solve]   — `solveLayout` over the final order with committed tiers (C1 one hero = index 0).
  *
- * Determinism (DF-014 / ENG-06): every number comes from `inputs`/`state`; `inputs.now` is passed to
- * the budget mechanism (the injected epoch-ms, never an ambient wall clock); the only entropy port is
- * `inputs.rng` (unused here — the scorer + solver are id-tiebreak total orders, so no random draw is
- * needed). Replaying an identical `(state, inputs)` produces a byte-identical layout.
+ * Determinism (DF-014 / ENG-06): every number comes from `inputs`/`state`; `inputs.now` is the
+ * injected epoch-ms and the only entropy port is `inputs.rng` (unused — every ordering here is a
+ * total order over ids). Replaying an identical `(state, inputs)` produces a byte-identical layout.
  */
 
 import {
   applyDwell,
   applyMoveBudget,
+  heroChangeAllowed,
+  MOVE_BUDGET_PER_HOUR,
   requiredDwell,
   resolveTierWithHysteresis,
+  STILL_MOVE_BUDGET_PER_HOUR,
+  withDwell,
+  withHeroChange,
   withTier,
 } from '../damping/index.js';
 import { solveLayout } from '../layout/solve.js';
@@ -45,14 +51,12 @@ import { TIER_SPECS } from '../layout/types.js';
 import type { SizeTier, WidgetScore } from '../salience/types.js';
 import type { EngineState, TickInputs, TickResult } from './types.js';
 
-/** A widget carries a T0 alert iff its id is in this tick's T0 set (safety bypasses dwell + budget). */
-const isT0 = (widgetId: string, t0: ReadonlySet<string>): boolean => t0.has(widgetId);
+const NO_IDS: ReadonlySet<string> = new Set();
 
 /**
  * Rebuild a `WidgetScore[]` whose `tier` is the COMMITTED tier for each widget (from
- * `tierByWidget`), preserving the input salience order. Used to solve the layout from the damped
- * state rather than the raw band classification. A widget with no committed tier yet (cold start)
- * keeps its scored band tier.
+ * `tierByWidget`), preserving the input salience order. A widget with no committed tier yet (cold
+ * start) keeps its scored band tier.
  */
 const withCommittedTiers = (
   scored: readonly WidgetScore[],
@@ -64,6 +68,207 @@ const withCommittedTiers = (
   });
 
 /**
+ * Merge a proposed order with the prior rendered order so that only `movable` widgets take their
+ * proposed index; every other widget keeps its PRIOR relative order and fills the remaining slots.
+ * A widget absent from `priorOrder` (newly added) is always movable; a widget absent from `proposed`
+ * (removed) is dropped. O(n) over the board.
+ */
+export const mergeHeldOrder = (
+  proposed: readonly string[],
+  priorOrder: readonly string[],
+  movable: ReadonlySet<string>,
+): readonly string[] => {
+  const present = new Set(proposed);
+  const prior = new Set(priorOrder);
+  const isMovable = (id: string): boolean => movable.has(id) || !prior.has(id);
+  // One held entry per non-movable proposed id, in prior relative order.
+  const held = priorOrder.filter((id) => present.has(id) && !isMovable(id));
+  let next = 0;
+  return proposed.map((id) => {
+    if (isMovable(id)) {
+      return id;
+    }
+    const heldId = held[next];
+    next += 1;
+    // `held` has exactly one entry per non-movable proposed id, so `heldId` is always defined; the
+    // fallback only keeps the function total for the type checker.
+    return heldId ?? id;
+  });
+};
+
+const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** Solve a layout over `order`, looking each id up in `committed` (unknown ids are skipped). */
+const solveInOrder = (order: readonly string[], committed: readonly WidgetScore[]): Layout => {
+  const byId = new Map(committed.map((w) => [w.widgetId, w]));
+  return solveLayout(
+    order.flatMap((id) => {
+      const w = byId.get(id);
+      return w === undefined ? [] : [w];
+    }),
+  );
+};
+
+/** The per-tick context every damping stage reads. */
+interface TickContext {
+  readonly now: number;
+  readonly dwellNeeded: number;
+  readonly budgetPerHour: number;
+  readonly intents: ReadonlySet<string>;
+  readonly t0: ReadonlySet<string>;
+}
+
+interface DampResult {
+  readonly state: EngineState;
+  readonly changed: ReadonlySet<string>;
+  readonly deferred: boolean;
+}
+
+/** [2 Damp] — thread every widget through hysteresis → dwell → budget, intents bypassing all three. */
+const dampTiers = (
+  state: EngineState,
+  scored: readonly WidgetScore[],
+  ctx: TickContext,
+): DampResult => {
+  let working = state;
+  let deferred = false;
+  const changed = new Set<string>();
+
+  for (const w of scored) {
+    const id = w.widgetId;
+    const currentTier = working.tierByWidget.get(id);
+    const proposed = resolveTierWithHysteresis(w.score, currentTier, TIER_SPECS);
+
+    if (ctx.intents.has(id)) {
+      // User intent: commit now, no dwell, no budget charge (like T0).
+      working = withDwell(working, id, 0);
+      if (proposed !== currentTier) {
+        working = withTier(working, id, proposed);
+        changed.add(id);
+      }
+      continue;
+    }
+
+    const t0Flag = ctx.t0.has(id);
+    const dwellResult = applyDwell(working, id, proposed, currentTier, t0Flag, ctx.dwellNeeded);
+    working = dwellResult.state;
+    if (!dwellResult.commit) {
+      if (proposed !== currentTier) {
+        deferred = true; // still dwelling — owed next tick.
+      }
+      continue;
+    }
+
+    const budgetResult = applyMoveBudget(working, ctx.now, false, t0Flag, ctx.budgetPerHour);
+    if (!budgetResult.allowed) {
+      // IN-04: keep the dwell one short of commit so the next tick retries instead of re-dwelling.
+      working = withDwell(working, id, ctx.dwellNeeded - 1);
+      deferred = true; // budget exhausted — defer, never drop (D-04).
+      continue;
+    }
+    working = withTier(budgetResult.state, id, proposed);
+    if (proposed !== currentTier) {
+      changed.add(id);
+    }
+  }
+
+  return { state: working, changed, deferred };
+};
+
+/**
+ * [3 Lock] with intents: only the intent widgets are re-placed (new tier + proposed position); every
+ * other widget keeps its committed tier and prior relative order. Nothing is charged; dwell counters
+ * are untouched; a reflow stays owed for the rest of the board.
+ */
+const lockedIntentTick = (
+  state: EngineState,
+  prev: Layout,
+  damped: EngineState,
+  inputs: TickInputs,
+  intents: ReadonlySet<string>,
+): TickResult => {
+  const tierByWidget = new Map(state.tierByWidget);
+  for (const id of intents) {
+    const tier = damped.tierByWidget.get(id);
+    if (tier !== undefined) {
+      tierByWidget.set(id, tier);
+    }
+  }
+  const committed = withCommittedTiers(inputs.scored, tierByWidget);
+  const order = mergeHeldOrder(
+    committed.map((w) => w.widgetId),
+    prev.order,
+    intents,
+  );
+  const layout = solveInOrder(order, committed);
+  return {
+    state: { ...state, tierByWidget, pendingReflow: true, lastLayout: layout },
+    layout,
+    decompositions: inputs.scored,
+  };
+};
+
+interface OrderResult {
+  readonly order: readonly string[];
+  readonly state: EngineState;
+  readonly deferred: boolean;
+}
+
+/**
+ * [4 Order] + [5 Hero] — decide the rendered order against the previously rendered layout. The hero
+ * clamp is applied to the proposal first; the remaining reorder costs one move when anything other
+ * than a free-moving widget changed position, and is held (prior relative order) when the budget is
+ * spent. The hero-change window is stamped only when the rendered hero actually changes.
+ */
+const settleOrder = (
+  working: EngineState,
+  proposed: readonly string[],
+  prev: Layout,
+  ctx: TickContext,
+  changed: ReadonlySet<string>,
+): OrderResult => {
+  const prevHero = prev.heroId;
+  const heroPresent = proposed.includes(prevHero);
+  const exempt = (heroId: string): boolean =>
+    ctx.intents.has(heroId) || ctx.intents.has(prevHero) || ctx.t0.has(heroId);
+
+  let candidate = proposed;
+  let deferred = false;
+  const top = proposed[0];
+  if (
+    heroPresent &&
+    top !== undefined &&
+    top !== prevHero &&
+    !exempt(top) &&
+    !heroChangeAllowed(working, ctx.now)
+  ) {
+    candidate = [prevHero, ...proposed.filter((id) => id !== prevHero)];
+    deferred = true; // the hero change is owed once the 15-min window clears.
+  }
+
+  const movable = new Set([...changed, ...ctx.intents, ...ctx.t0]);
+  const held = mergeHeldOrder(candidate, prev.order, movable);
+  let order = candidate;
+  let next = working;
+  if (!sameOrder(held, candidate)) {
+    const budget = applyMoveBudget(working, ctx.now, false, false, ctx.budgetPerHour);
+    if (budget.allowed) {
+      next = budget.state;
+    } else {
+      order = held;
+      deferred = true;
+    }
+  }
+
+  const hero = order[0];
+  if (heroPresent && hero !== undefined && hero !== prevHero && !exempt(hero)) {
+    next = withHeroChange(next, ctx.now);
+  }
+  return { order, state: next, deferred };
+};
+
+/**
  * The pure engine tick. `inputs.scored` is the salience-ordered, override-applied board; `t0` names
  * the widgets carrying a T0 alert this tick (optional — absent means none). Returns the next state,
  * the solved layout, and the decompositions carried through verbatim for the Why overlay.
@@ -71,60 +276,32 @@ const withCommittedTiers = (
 export const tick = (
   state: EngineState,
   inputs: TickInputs,
-  t0: ReadonlySet<string> = new Set(),
+  t0: ReadonlySet<string> = NO_IDS,
 ): TickResult => {
-  const dwellNeeded = requiredDwell({
-    sensoryStill: inputs.sensoryStill,
-    essentialOnly: inputs.essentialOnly,
-  });
+  const intents = inputs.intentIds ?? NO_IDS;
+  const ctx: TickContext = {
+    now: inputs.now,
+    dwellNeeded: requiredDwell({
+      sensoryStill: inputs.sensoryStill,
+      essentialOnly: inputs.essentialOnly,
+    }),
+    budgetPerHour:
+      inputs.moveBudgetPerHour ??
+      (inputs.sensoryStill ? STILL_MOVE_BUDGET_PER_HOUR : MOVE_BUDGET_PER_HOUR),
+    intents,
+    t0,
+  };
 
-  // The hero this tick is the salience-top widget (C1 is enforced by the solver; this is used only to
-  // detect a hero CHANGE for the ≤1-hero/15-min budget clamp).
-  const nextHeroId = inputs.scored[0]?.widgetId;
-  const priorHeroId = state.tierByWidget.size === 0 ? undefined : findCommittedHero(state);
+  const damped = dampTiers(state, inputs.scored, ctx);
+  const prev = state.lastLayout;
 
-  let working = state;
-  let deferred = false;
-
-  // [4 Damp] — thread each widget through hysteresis → dwell → budget in fixed order.
-  for (const w of inputs.scored) {
-    const currentTier = working.tierByWidget.get(w.widgetId);
-    const t0Flag = isT0(w.widgetId, t0);
-
-    // 1. hysteresis: the sticky proposed tier given the current committed tier.
-    const proposed = resolveTierWithHysteresis(w.score, currentTier, TIER_SPECS);
-
-    // 2. dwell: a non-T0 change must hold for `dwellNeeded` consecutive ticks before it commits.
-    const dwellResult = applyDwell(working, w.widgetId, proposed, currentTier, t0Flag, dwellNeeded);
-    working = dwellResult.state;
-    if (!dwellResult.commit) {
-      if (proposed !== currentTier) {
-        deferred = true; // a change was proposed but is still dwelling — owed next tick.
-      }
-      continue;
-    }
-
-    // 3. move budget: a committed change still spends from the ≤3/hr (+ ≤1 hero/15min) budget. A hero
-    //    change is one where this widget is the new salience-top AND it was not the prior hero.
-    const isHeroChange = w.widgetId === nextHeroId && w.widgetId !== priorHeroId;
-    const budgetResult = applyMoveBudget(working, inputs.now, isHeroChange, t0Flag);
-    working = budgetResult.state;
-    if (!budgetResult.allowed) {
-      deferred = true; // budget exhausted — defer, never drop (D-04).
-      continue;
-    }
-
-    // Commit the tier change into the threaded state.
-    working = withTier(working, w.widgetId, proposed);
-  }
-
-  // [gate] focus-lock: while attention is on the board, NOTHING moves. Discard this tick's committed
-  // tier changes, mark a reflow owed, and return the genuinely PRIOR layout (state.lastLayout) so the
-  // board cannot reorder under the user's pointer (CR-02). On the very first (cold) locked tick there
-  // is no prior layout yet, so fall back to a committed-tier solve.
   if (inputs.focusLocked) {
-    const frozen =
-      state.lastLayout ?? solveLayout(withCommittedTiers(inputs.scored, state.tierByWidget));
+    if (intents.size > 0 && prev !== null) {
+      return lockedIntentTick(state, prev, damped.state, inputs, intents);
+    }
+    // Furniture does not move while someone is sitting on it: discard this tick's commits and return
+    // the PRIOR rendered layout (CR-02). A cold lock has no prior layout, so solve committed tiers.
+    const frozen = prev ?? solveLayout(withCommittedTiers(inputs.scored, state.tierByWidget));
     return {
       state: { ...state, pendingReflow: true },
       layout: frozen,
@@ -132,27 +309,31 @@ export const tick = (
     };
   }
 
-  // [5 Solve] — build the layout from the committed tiers. `pendingReflow` stays true iff a change is
-  // still owed (dwelling or budget-deferred) so a future unlocked/under-budget tick applies it.
-  const committedScored = withCommittedTiers(inputs.scored, working.tierByWidget);
-  const layout: Layout = solveLayout(committedScored);
+  const committed = withCommittedTiers(inputs.scored, damped.state.tierByWidget);
+  if (prev === null) {
+    const layout = solveLayout(committed);
+    return {
+      state: { ...damped.state, pendingReflow: damped.deferred, lastLayout: layout },
+      layout,
+      decompositions: inputs.scored,
+    };
+  }
 
+  const settled = settleOrder(
+    damped.state,
+    committed.map((w) => w.widgetId),
+    prev,
+    ctx,
+    damped.changed,
+  );
+  const layout = solveInOrder(settled.order, committed);
   return {
-    state: { ...working, pendingReflow: deferred, lastLayout: layout },
+    state: {
+      ...settled.state,
+      pendingReflow: damped.deferred || settled.deferred,
+      lastLayout: layout,
+    },
     layout,
     decompositions: inputs.scored,
   };
-};
-
-/**
- * Find the widget currently committed to the hero tier, or `undefined` if none. Deterministic: there
- * is at most one hero in committed state (the solver enforces C1), so the first match is canonical.
- */
-const findCommittedHero = (state: EngineState): string | undefined => {
-  for (const [widgetId, tier] of state.tierByWidget) {
-    if (tier === 'hero') {
-      return widgetId;
-    }
-  }
-  return undefined;
 };

@@ -45,7 +45,8 @@ export const EMPTY_ENGINE_STATE: EngineState = {
  * Everything one tick consumes. `scored` is the already-scored board; `focusLocked` suppresses
  * reordering while the user is reading a widget; `now` is the injected epoch-ms (never Date.now);
  * `rng` is the injected entropy port used only for deterministic tie-breaks; `sensoryStill` and
- * `essentialOnly` are the reduced-motion / calm-mode flags that damp or suppress movement.
+ * `essentialOnly` are the reduced-motion / calm-mode flags that damp or suppress movement;
+ * `intentIds` and `moveBudgetPerHour` are optional (present-or-absent, exactOptionalPropertyTypes).
  */
 export interface TickInputs {
   readonly scored: readonly WidgetScore[];
@@ -54,6 +55,13 @@ export interface TickInputs {
   readonly rng: Rng;
   readonly sensoryStill: boolean;
   readonly essentialOnly: boolean;
+  /**
+   * Widgets the user just acted on (pin, snooze, shelve, mute); they bypass focus lock, dwell and
+   * budget for THIS tick only, uncharged, like T0. No other widget moves because of an intent.
+   */
+  readonly intentIds?: ReadonlySet<string>;
+  /** Resolved `ResolvedWeights.moveBudgetPerHour`; absent → 1 when sensoryStill else 3. */
+  readonly moveBudgetPerHour?: number;
 }
 
 /**

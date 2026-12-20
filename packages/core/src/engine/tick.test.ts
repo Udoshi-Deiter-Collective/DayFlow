@@ -183,7 +183,10 @@ const settledState = (
   ...extra,
 });
 
-const smallInputs = (scored: readonly WidgetScore[], extra: Partial<TickInputs> = {}): TickInputs => ({
+const smallInputs = (
+  scored: readonly WidgetScore[],
+  extra: Partial<TickInputs> = {},
+): TickInputs => ({
   scored,
   focusLocked: false,
   now: NOW,
@@ -250,7 +253,11 @@ describe('tick — board-level hero clamp (WR-01)', () => {
 
   it('a hero change caused by an intent on the prior hero is uncharged', () => {
     const state = settledState(prior, { lastHeroChangeAt: NOW - 60_000 });
-    const snoozedA = [ws('B', 0.88, 'hero'), ws('C', 0.4, 'standard'), ws('A', 0, 'shelved', 'snooze')];
+    const snoozedA = [
+      ws('B', 0.88, 'hero'),
+      ws('C', 0.4, 'standard'),
+      ws('A', 0, 'shelved', 'snooze'),
+    ];
     const r = tick(state, smallInputs(snoozedA, { intentIds: new Set(['A']) }));
     expect(r.layout.heroId).toBe('B');
     expect(r.state.tierByWidget.get('A')).toBe('shelved');
@@ -261,7 +268,10 @@ describe('tick — board-level hero clamp (WR-01)', () => {
   it('a hero clamp still holds when the budget is spent and a held order is used', () => {
     const before = [ws('A', 0.9, 'hero'), ws('B', 0.5, 'standard'), ws('C', 0.45, 'standard')];
     const after = [ws('C', 0.95, 'standard'), ws('A', 0.9, 'hero'), ws('B', 0.5, 'standard')];
-    const state = settledState(before, { lastHeroChangeAt: NOW - 60_000, moveTimestamps: [...SPENT] });
+    const state = settledState(before, {
+      lastHeroChangeAt: NOW - 60_000,
+      moveTimestamps: [...SPENT],
+    });
     const r = tick(state, smallInputs(after));
     expect(r.layout.heroId).toBe('A');
     expect(r.state.pendingReflow).toBe(true);
@@ -339,7 +349,10 @@ describe('tick — user-intent bypass (pin / snooze / shelve / mute)', () => {
 
   it('under focus lock re-places only X; every other widget keeps its prior relative order', () => {
     const state = settledState(before);
-    const r = tick(state, smallInputs(afterLocked, { focusLocked: true, intentIds: new Set(['X']) }));
+    const r = tick(
+      state,
+      smallInputs(afterLocked, { focusLocked: true, intentIds: new Set(['X']) }),
+    );
     expect(r.layout.order).toEqual(['H', 'A', 'B', 'C', 'X']);
     const others = r.layout.order.filter((id) => id !== 'X');
     const priorOthers = (state.lastLayout?.order ?? []).filter((id) => id !== 'X');

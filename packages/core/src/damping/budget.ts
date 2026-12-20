@@ -16,6 +16,13 @@ import { pushMove, withHeroChange } from './state.js';
 /** At most 3 position changes per trailing hour (ENGINE.md Stage 4 §4). */
 export const MOVE_BUDGET_PER_HOUR = 3;
 
+/**
+ * Keep-still (sensoryStill) caps the board at 1 position change per trailing hour. Mirrors
+ * `tuning/resolve.ts`'s `moveBudgetPerHour` for a still user; `tick` uses it when no resolved budget
+ * is passed in.
+ */
+export const STILL_MOVE_BUDGET_PER_HOUR = 1;
+
 /** At most 1 hero change per 15 minutes (ENGINE.md Stage 4 §4). */
 export const HERO_CHANGE_WINDOW_MS = 900_000;
 
@@ -28,7 +35,8 @@ export const MOVE_WINDOW_MS = 3_600_000;
  * - `isT0 === true`: always allowed; the state is returned UNCHANGED (uncharged — no window push, no
  *   hero stamp), so T0 safety promotions never consume the user's calm budget.
  * - a hero change additionally requires `now - lastHeroChangeAt >= HERO_CHANGE_WINDOW_MS`.
- * - any move requires fewer than `MOVE_BUDGET_PER_HOUR` live moves in the trailing `MOVE_WINDOW_MS`.
+ * - any move requires fewer than `budgetPerHour` live moves in the trailing `MOVE_WINDOW_MS`
+ *   (default `MOVE_BUDGET_PER_HOUR`; Keep-still passes `STILL_MOVE_BUDGET_PER_HOUR`).
  *
  * On an allowed non-T0 move the window is pushed (and, for a hero change, `lastHeroChangeAt`
  * stamped). On a denied move the state is returned unchanged and the caller defers the move.
@@ -38,6 +46,7 @@ export const applyMoveBudget = (
   now: number,
   isHeroChange: boolean,
   isT0: boolean,
+  budgetPerHour: number = MOVE_BUDGET_PER_HOUR,
 ): { readonly state: EngineState; readonly allowed: boolean } => {
   if (isT0) {
     return { state, allowed: true };
@@ -45,7 +54,7 @@ export const applyMoveBudget = (
 
   const cutoff = now - MOVE_WINDOW_MS;
   const liveMoves = state.moveTimestamps.filter((t) => t > cutoff).length;
-  if (liveMoves >= MOVE_BUDGET_PER_HOUR) {
+  if (liveMoves >= budgetPerHour) {
     return { state, allowed: false };
   }
 
@@ -63,3 +72,11 @@ export const applyMoveBudget = (
   }
   return { state: next, allowed: true };
 };
+
+/**
+ * Board-level hero window (WR-01): true iff the last rendered hero change is at least
+ * `HERO_CHANGE_WINDOW_MS` old. `tick` compares the next hero against the PREVIOUSLY RENDERED hero
+ * (`lastLayout.heroId`) and consults this — it no longer guesses a hero from committed tiers.
+ */
+export const heroChangeAllowed = (state: EngineState, now: number): boolean =>
+  now - state.lastHeroChangeAt >= HERO_CHANGE_WINDOW_MS;
