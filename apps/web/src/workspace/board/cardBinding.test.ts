@@ -16,7 +16,6 @@ import {
 import { bindingFor, DEFAULT_WATCH_ORDER } from './watchBindings';
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 // 2026-12-20T15:00:00Z — a fixed instant; the bindings never read the clock themselves.
 const NOW = Date.UTC(2026, 11, 20, 15, 0, 0);
 const NOW_HOUR = Math.floor(NOW / HOUR);
@@ -255,7 +254,10 @@ describe('Weather & day bindings (D-32)', () => {
   });
 
   it('says "today" for a holiday happening today', () => {
-    const data = { ...weatherData(), holidays: [{ name: 'Solstice', atMs: Date.UTC(2026, 11, 20) }] };
+    const data = {
+      ...weatherData(),
+      holidays: [{ name: 'Solstice', atMs: Date.UTC(2026, 11, 20) }],
+    };
     const status = bindSpreadForms(data).find((f) => f.form === 'status-list');
     if (status?.form !== 'status-list') throw new Error('status');
     expect(status.rows.map((r) => r.value)).toContain('Solstice today');
