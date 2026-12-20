@@ -57,6 +57,7 @@ const VIEW_TABS: readonly { readonly id: WorkspaceRoute; readonly label: string 
   { id: 'orbit', label: 'Orbit' },
   { id: 'watches', label: 'Watches' },
   { id: 'saved', label: 'Saved' },
+  { id: 'hub', label: 'Hub' },
 ];
 
 /**

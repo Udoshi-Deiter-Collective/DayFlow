@@ -21,6 +21,23 @@ const STATE_TTL_SECONDS = 10 * 60;
 
 export const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 export const GOOGLE_GMAIL_METADATA_SCOPE = 'https://www.googleapis.com/auth/gmail.metadata';
+export const GOOGLE_DRIVE_METADATA_SCOPE =
+  'https://www.googleapis.com/auth/drive.metadata.readonly';
+export const GOOGLE_CLASSROOM_COURSES_SCOPE =
+  'https://www.googleapis.com/auth/classroom.courses.readonly';
+export const GOOGLE_CLASSROOM_COURSEWORK_SCOPE =
+  'https://www.googleapis.com/auth/classroom.coursework.me.readonly';
+
+function extractMeetingUrl(...texts: Array<string | undefined>): string {
+  for (const raw of texts) {
+    if (!raw) continue;
+    const match = raw.match(
+      /https:\/\/(?:meet\.google\.com\/[a-z0-9-]+|(?:[a-z0-9-]+\.)?zoom\.us\/[jw]\/[^\s<>"']+|teams\.microsoft\.com\/l\/meetup-join\/[^\s<>"']+|webex\.com\/[^\s<>"']+)/i,
+    );
+    if (match?.[0]) return match[0];
+  }
+  return '';
+}
 
 interface StoredGoogleTokens {
   accessToken: string;
@@ -156,6 +173,8 @@ export function registerGoogleWorkspaceRoutes(
           email: null,
           calendar: false,
           gmail: false,
+          drive: false,
+          classroom: false,
         });
       }
       const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
@@ -168,6 +187,8 @@ export function registerGoogleWorkspaceRoutes(
           email: null,
           calendar: false,
           gmail: false,
+          drive: false,
+          classroom: false,
         });
       }
       const scopes = new Set(loaded.tokens.scopes);
@@ -177,6 +198,10 @@ export function registerGoogleWorkspaceRoutes(
         email: loaded.tokens.email,
         calendar: scopes.has(GOOGLE_CALENDAR_SCOPE),
         gmail: scopes.has(GOOGLE_GMAIL_METADATA_SCOPE),
+        drive: scopes.has(GOOGLE_DRIVE_METADATA_SCOPE),
+        classroom:
+          scopes.has(GOOGLE_CLASSROOM_COURSES_SCOPE) &&
+          scopes.has(GOOGLE_CLASSROOM_COURSEWORK_SCOPE),
       });
     },
   );
@@ -200,12 +225,23 @@ export function registerGoogleWorkspaceRoutes(
         });
       }
 
-      const body = (request.body ?? {}) as { calendar?: unknown; gmail?: unknown };
+      const body = (request.body ?? {}) as {
+        calendar?: unknown;
+        gmail?: unknown;
+        drive?: unknown;
+        classroom?: unknown;
+      };
       const wantCalendar = body.calendar !== false;
       const wantGmail = body.gmail !== false;
+      const wantDrive = body.drive === true;
+      const wantClassroom = body.classroom === true;
       const scopes = ['openid', 'email'];
       if (wantCalendar) scopes.push(GOOGLE_CALENDAR_SCOPE);
       if (wantGmail) scopes.push(GOOGLE_GMAIL_METADATA_SCOPE);
+      if (wantDrive) scopes.push(GOOGLE_DRIVE_METADATA_SCOPE);
+      if (wantClassroom) {
+        scopes.push(GOOGLE_CLASSROOM_COURSES_SCOPE, GOOGLE_CLASSROOM_COURSEWORK_SCOPE);
+      }
 
       const state = generateOpaqueToken(32);
       const codeVerifier = generateOpaqueToken(32);
@@ -460,21 +496,31 @@ export function registerGoogleWorkspaceRoutes(
           description?: string;
           location?: string;
           htmlLink?: string;
+          hangoutLink?: string;
+          conferenceData?: { entryPoints?: Array<{ uri?: string; entryPointType?: string }> };
           start?: { dateTime?: string; date?: string };
           end?: { dateTime?: string; date?: string };
         }>;
       };
-      const events = (data.items ?? []).map((item) => ({
-        id: item.id ?? newUlid(),
-        title: item.summary ?? 'Untitled event',
-        start: item.start?.dateTime ?? item.start?.date ?? '',
-        end: item.end?.dateTime ?? item.end?.date ?? '',
-        allDay: Boolean(item.start?.date && !item.start?.dateTime),
-        location: item.location ?? '',
-        description: (item.description ?? '').slice(0, 280),
-        url: item.htmlLink ?? '',
-        source: 'google',
-      }));
+      const events = (data.items ?? []).map((item) => {
+        const videoEntry = item.conferenceData?.entryPoints?.find(
+          (ep) => ep.entryPointType === 'video' && typeof ep.uri === 'string',
+        )?.uri;
+        const meetingUrl =
+          item.hangoutLink || videoEntry || extractMeetingUrl(item.location, item.description);
+        return {
+          id: item.id ?? newUlid(),
+          title: item.summary ?? 'Untitled event',
+          start: item.start?.dateTime ?? item.start?.date ?? '',
+          end: item.end?.dateTime ?? item.end?.date ?? '',
+          allDay: Boolean(item.start?.date && !item.start?.dateTime),
+          location: item.location ?? '',
+          description: (item.description ?? '').slice(0, 280),
+          url: item.htmlLink ?? '',
+          meetingUrl,
+          source: 'google',
+        };
+      });
       return reply.code(200).send({ events });
     },
   );
@@ -637,6 +683,187 @@ export function registerGoogleWorkspaceRoutes(
       return reply.code(200).send({
         unreadEstimate: listData.resultSizeEstimate ?? ids.length,
         messages: messages.filter((m): m is NonNullable<typeof m> => m !== null),
+      });
+    },
+  );
+
+  // Fetch recently modified Google Drive files (metadata only — zero file contents stored).
+  app.get(
+    '/v1/integrations/google/drive/recent',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+      if (!principal) return;
+
+      let tokens: StoredGoogleTokens | null;
+      try {
+        tokens = await ensureFreshAccessToken(ctx, principal.accountId, fetchFn);
+      } catch {
+        return reply.code(502).send({
+          error: { code: 'GOOGLE_AUTH_EXPIRED', message: 'Please reconnect your Google account.' },
+        });
+      }
+      if (!tokens || !tokens.scopes.includes(GOOGLE_DRIVE_METADATA_SCOPE)) {
+        return reply.code(404).send({
+          error: {
+            code: 'GOOGLE_DRIVE_NOT_CONNECTED',
+            message: 'Google Drive metadata access is not connected.',
+          },
+        });
+      }
+
+      const qs = new URLSearchParams({
+        orderBy: 'modifiedTime desc',
+        pageSize: '10',
+        q: 'trashed = false',
+        fields: 'files(id,name,mimeType,modifiedTime,webViewLink,owners(displayName))',
+      });
+      const res = await fetchFn(`https://www.googleapis.com/drive/v3/files?${qs.toString()}`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        return reply.code(502).send({
+          error: { code: 'GOOGLE_DRIVE_ERROR', message: 'Could not read recent Drive files.' },
+        });
+      }
+      const data = (await res.json()) as {
+        files?: Array<{
+          id?: string;
+          name?: string;
+          mimeType?: string;
+          modifiedTime?: string;
+          webViewLink?: string;
+          owners?: Array<{ displayName?: string }>;
+        }>;
+      };
+      const files = (data.files ?? []).map((f) => ({
+        id: f.id ?? newUlid(),
+        name: (f.name ?? 'Untitled file').slice(0, 180),
+        mimeType: f.mimeType ?? 'application/octet-stream',
+        modifiedTime: f.modifiedTime ?? '',
+        url: f.webViewLink ?? '',
+        owner: f.owners?.[0]?.displayName?.slice(0, 80) ?? '',
+        source: 'google-drive',
+      }));
+      return reply.code(200).send({ files });
+    },
+  );
+
+  // Fetch upcoming Google Classroom coursework across active courses (Edu suite).
+  app.get(
+    '/v1/integrations/google/classroom/upcoming',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+      if (!principal) return;
+
+      let tokens: StoredGoogleTokens | null;
+      try {
+        tokens = await ensureFreshAccessToken(ctx, principal.accountId, fetchFn);
+      } catch {
+        return reply.code(502).send({
+          error: { code: 'GOOGLE_AUTH_EXPIRED', message: 'Please reconnect your Google account.' },
+        });
+      }
+      if (
+        !tokens ||
+        !tokens.scopes.includes(GOOGLE_CLASSROOM_COURSES_SCOPE) ||
+        !tokens.scopes.includes(GOOGLE_CLASSROOM_COURSEWORK_SCOPE)
+      ) {
+        return reply.code(404).send({
+          error: {
+            code: 'GOOGLE_CLASSROOM_NOT_CONNECTED',
+            message: 'Google Classroom access is not connected.',
+          },
+        });
+      }
+
+      const coursesRes = await fetchFn(
+        'https://classroom.googleapis.com/v1/courses?courseStates=ACTIVE&pageSize=8',
+        {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+      if (!coursesRes.ok) {
+        return reply.code(502).send({
+          error: {
+            code: 'GOOGLE_CLASSROOM_ERROR',
+            message: 'Could not read Google Classroom courses.',
+          },
+        });
+      }
+      const coursesData = (await coursesRes.json()) as {
+        courses?: Array<{ id?: string; name?: string; alternateLink?: string }>;
+      };
+      const courses = (coursesData.courses ?? []).filter(
+        (c): c is { id: string; name?: string; alternateLink?: string } => typeof c.id === 'string',
+      );
+
+      const itemsNested = await Promise.all(
+        courses.slice(0, 6).map(async (course) => {
+          const cwRes = await fetchFn(
+            `https://classroom.googleapis.com/v1/courses/${encodeURIComponent(course.id)}/courseWork?orderBy=dueDate%20asc&pageSize=6`,
+            {
+              headers: { Authorization: `Bearer ${tokens.accessToken}` },
+              signal: AbortSignal.timeout(10_000),
+            },
+          );
+          if (!cwRes.ok) return [];
+          const cwData = (await cwRes.json()) as {
+            courseWork?: Array<{
+              id?: string;
+              title?: string;
+              alternateLink?: string;
+              dueDate?: { year?: number; month?: number; day?: number };
+              dueTime?: { hours?: number; minutes?: number };
+            }>;
+          };
+          return (cwData.courseWork ?? []).map((cw) => {
+            let dueAt = '';
+            if (cw.dueDate?.year && cw.dueDate.month && cw.dueDate.day) {
+              const dt = new Date(
+                Date.UTC(
+                  cw.dueDate.year,
+                  cw.dueDate.month - 1,
+                  cw.dueDate.day,
+                  cw.dueTime?.hours ?? 23,
+                  cw.dueTime?.minutes ?? 59,
+                ),
+              );
+              dueAt = dt.toISOString();
+            }
+            return {
+              id: cw.id ?? newUlid(),
+              courseId: course.id,
+              courseName: (course.name ?? 'Course').slice(0, 100),
+              title: (cw.title ?? 'Assignment').slice(0, 180),
+              dueAt,
+              url: cw.alternateLink ?? course.alternateLink ?? '',
+              source: 'google-classroom',
+            };
+          });
+        }),
+      );
+
+      const assignments = itemsNested
+        .flat()
+        .sort((a, b) => {
+          if (!a.dueAt && !b.dueAt) return 0;
+          if (!a.dueAt) return 1;
+          if (!b.dueAt) return -1;
+          return a.dueAt.localeCompare(b.dueAt);
+        })
+        .slice(0, 15);
+
+      return reply.code(200).send({
+        courses: courses.map((c) => ({
+          id: c.id,
+          name: (c.name ?? 'Course').slice(0, 100),
+          url: c.alternateLink ?? '',
+        })),
+        assignments,
       });
     },
   );

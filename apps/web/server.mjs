@@ -595,6 +595,7 @@ const server = createServer(async (req, res) => {
     canonicalPath === '/orbit' ||
     canonicalPath === '/watches' ||
     canonicalPath === '/saved' ||
+    canonicalPath === '/hub' ||
     canonicalPath === '/login' ||
     canonicalPath === '/request-account' ||
     canonicalPath === '/sentinel' ||

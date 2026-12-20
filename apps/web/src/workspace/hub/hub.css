@@ -1,0 +1,217 @@
+/*
+ * DayFlow Business & School Application Access Hub Styles (Phase 5.2 Wave S1).
+ * Uses strictly --df-* design tokens (zero raw color literals).
+ */
+
+.df-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.df-hub-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--df-shape-xl);
+  background: var(--df-ui-glass-surface);
+  border: 1px solid var(--df-ui-glass-border);
+  box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-hub-header__title {
+  margin: 0;
+  font: var(--df-font-headline-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-hub-header__sub {
+  margin: 4px 0 0;
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-hub-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.df-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.df-hub-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.df-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.df-hub-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-hub-item--highlight {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-surface-container);
+}
+
+.df-hub-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-hub-item__title {
+  margin: 0;
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+}
+
+.df-hub-item__meta {
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-hub-item__snippet {
+  margin: 0;
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-hub-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.df-hub-dock-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.df-hub-dock-label {
+  margin: 0 0 6px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.df-hub-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 8px;
+}
+
+.df-hub-app-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+  text-decoration: none;
+}
+
+.df-hub-app-tile:hover {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-surface-container);
+}
+
+.df-hub-app-tile strong {
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-hub-app-tile small {
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-hub-inline-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-hub-inline-form label {
+  display: grid;
+  gap: 4px;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-hub-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-hub-conn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  margin-bottom: 10px;
+}
+
+.df-hub-conn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.df-hub-conn-head h3 {
+  margin: 0;
+  font: var(--df-font-title-md);
+}
+
+@media (max-width: 1040px) {
+  .df-hub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .df-hub-inline-form {
+    grid-template-columns: 1fr;
+  }
+}

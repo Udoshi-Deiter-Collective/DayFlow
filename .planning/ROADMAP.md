@@ -198,6 +198,15 @@ Plans:
 - [x] 05.1-07-PLAN.md — Wave 7: Glance AI Assistant lazy chunk (Streaming Chat, Safe Markdown, Voice/TTS, Google Calendar/Gmail integrations)
 - [x] 05.1-08-PLAN.md — Wave 8A: Production Cutover (`/` → React 19 SPA with `DAYFLOW_LEGACY_ALPHA=1` rollback, Relay landing path switch, guest telemetry privacy fix, `/sentinel` E2E migration & `workspace-cutover.a11y.spec.ts`; evidence-gated Alpha deletion tracked as post-soak Wave 8B)
 
+### Phase 5.2: Business & School Application Access Suite (INSERTED)
+**Goal**: Provide a cohesive, privacy-preserving application access suite for Business (Work) and Education (School)—covering Email, Calendar, Messaging, and Collaborative Corp/Edu tools—inside DayFlow's lazy `/hub` surface backed by Relay's envelope-encrypted `account_oauth_tokens` vault, zero server-side message storage, and Privacy Curtain (`P`) redaction.
+**Depends on**: Phase 5.1
+**Plans**: 4 plans in 4 waves
+- [x] 05.2-01-PLAN.md — Wave S1: Lazy `/hub` 4-pillar suite, extended Google Workspace (Calendar + meeting URLs, Gmail metadata, Drive recent, Classroom upcoming), SSRF-safe `.ics` calendar feeds, and Corp/Edu App Dock
+- [ ] 05.2-02-PLAN.md — Wave S2: Microsoft 365 Graph Suite (Outlook Mail, Outlook Calendar + Teams Join, OneDrive recent files, optional Teams triage)
+- [ ] 05.2-03-PLAN.md — Wave S3: Canvas LMS REST API, Slack mentions triage, GitHub PR/reviews activity & Admin provider health cards
+- [ ] 05.2-04-PLAN.md — Wave S4: Salience promotion into `BoardEnginePort` (imminent meetings, due assignments, urgent reviews) & Glance `/inbox` `/next` `/due` `/prs` commands
+
 ### Phase 6: Interruption & Measurement
 **Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption, hero placement, and background tuning proposal reports back whether it was worth it
 **Depends on**: Phase 4, Phase 5

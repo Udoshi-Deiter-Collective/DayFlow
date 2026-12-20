@@ -5,7 +5,13 @@ import { createMemoryMailer } from '../mail/mailer.js';
 import { createMemoryChallengeStore } from '../redis/stores.js';
 import { buildServer } from '../server.js';
 import { makeValidTestEnv } from '../test-helpers.js';
-import { GOOGLE_CALENDAR_SCOPE, GOOGLE_GMAIL_METADATA_SCOPE } from './google-workspace.js';
+import {
+  GOOGLE_CALENDAR_SCOPE,
+  GOOGLE_CLASSROOM_COURSES_SCOPE,
+  GOOGLE_CLASSROOM_COURSEWORK_SCOPE,
+  GOOGLE_DRIVE_METADATA_SCOPE,
+  GOOGLE_GMAIL_METADATA_SCOPE,
+} from './google-workspace.js';
 
 async function authenticateTestAccount(
   app: Awaited<ReturnType<typeof buildServer>>,
@@ -40,6 +46,8 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
       email: null,
       calendar: false,
       gmail: false,
+      drive: false,
+      classroom: false,
     });
     await app.close();
   });
@@ -70,7 +78,7 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
               access_token: 'ya29.test-access-token',
               refresh_token: '1//test-refresh-token',
               expires_in: 3600,
-              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_METADATA_SCOPE}`,
+              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_METADATA_SCOPE} ${GOOGLE_DRIVE_METADATA_SCOPE} ${GOOGLE_CLASSROOM_COURSES_SCOPE} ${GOOGLE_CLASSROOM_COURSEWORK_SCOPE}`,
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
@@ -132,6 +140,53 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
         }
+        if (u.includes('/drive/v3/files')) {
+          return new Response(
+            JSON.stringify({
+              files: [
+                {
+                  id: 'drv-1',
+                  name: 'Q1 Roadmap.gdoc',
+                  mimeType: 'application/vnd.google-apps.document',
+                  modifiedTime: '2026-12-20T14:00:00Z',
+                  webViewLink: 'https://docs.google.com/document/d/drv-1',
+                  owners: [{ displayName: 'Alex' }],
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('classroom.googleapis.com/v1/courses?')) {
+          return new Response(
+            JSON.stringify({
+              courses: [
+                {
+                  id: 'c1',
+                  name: 'CS 201 Algorithms',
+                  alternateLink: 'https://classroom.google.com/c/c1',
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('classroom.googleapis.com/v1/courses/c1/courseWork')) {
+          return new Response(
+            JSON.stringify({
+              courseWork: [
+                {
+                  id: 'cw1',
+                  title: 'Graph Traversal Lab',
+                  alternateLink: 'https://classroom.google.com/c/c1/a/cw1',
+                  dueDate: { year: 2026, month: 12, day: 23 },
+                  dueTime: { hours: 23, minutes: 59 },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
         if (u.includes('oauth2.googleapis.com/revoke')) {
           return new Response('', { status: 200 });
         }
@@ -147,7 +202,7 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
       method: 'POST',
       url: '/v1/integrations/google/start',
       headers: auth,
-      payload: { calendar: true, gmail: true },
+      payload: { calendar: true, gmail: true, drive: true, classroom: true },
     });
     expect(startRes.statusCode).toBe(200);
     const { authUrl } = startRes.json() as { authUrl: string };
@@ -188,6 +243,8 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
       email: 'alex@gmail.com',
       calendar: true,
       gmail: true,
+      drive: true,
+      classroom: true,
     });
 
     // 4. List & create Calendar events
@@ -225,6 +282,26 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
     expect(gmail.json().messages[0]).toMatchObject({
       subject: 'Your flight to Tokyo',
       from: 'Airline <alerts@airline.example>',
+    });
+
+    // 5b. Google Drive recent files & Classroom upcoming assignments
+    const drive = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/google/drive/recent',
+      headers: auth,
+    });
+    expect(drive.statusCode).toBe(200);
+    expect(drive.json().files[0]).toMatchObject({ name: 'Q1 Roadmap.gdoc' });
+
+    const classroom = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/google/classroom/upcoming',
+      headers: auth,
+    });
+    expect(classroom.statusCode).toBe(200);
+    expect(classroom.json().assignments[0]).toMatchObject({
+      courseName: 'CS 201 Algorithms',
+      title: 'Graph Traversal Lab',
     });
 
     // 6. Disconnect removes encrypted token

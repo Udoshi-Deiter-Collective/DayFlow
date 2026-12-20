@@ -1,0 +1,368 @@
+import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
+
+export interface GoogleHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly email: string | null;
+  readonly calendar: boolean;
+  readonly gmail: boolean;
+  readonly drive: boolean;
+  readonly classroom: boolean;
+}
+
+export interface HubEmailItem {
+  readonly id: string;
+  readonly from: string;
+  readonly subject: string;
+  readonly date: string;
+  readonly snippet: string;
+  readonly source: 'gmail' | 'outlook';
+  readonly url: string;
+}
+
+export interface HubCalendarEvent {
+  readonly id: string;
+  readonly title: string;
+  readonly start: string;
+  readonly end: string;
+  readonly allDay: boolean;
+  readonly location: string;
+  readonly url: string;
+  readonly meetingUrl: string;
+  readonly source: 'google' | 'microsoft' | 'ics';
+  readonly feedLabel?: string;
+}
+
+export interface HubDriveFile {
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly modifiedTime: string;
+  readonly url: string;
+  readonly owner: string;
+  readonly source: 'google-drive' | 'onedrive';
+}
+
+export interface HubAssignment {
+  readonly id: string;
+  readonly courseName: string;
+  readonly title: string;
+  readonly dueAt: string;
+  readonly url: string;
+  readonly source: 'google-classroom' | 'canvas';
+}
+
+export interface IcsSubscription {
+  readonly id: string;
+  readonly label: string;
+  readonly url: string;
+  readonly scenario: 'work' | 'school' | 'personal';
+}
+
+export const EMPTY_GOOGLE_HUB_STATUS: GoogleHubStatus = {
+  configured: false,
+  connected: false,
+  email: null,
+  calendar: false,
+  gmail: false,
+  drive: false,
+  classroom: false,
+};
+
+export function validateIcsSubscriptionUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    if (!u.hostname.includes('.')) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+export function loadIcsSubscriptions(): readonly IcsSubscription[] {
+  const raw = workspaceStorage.getJson<unknown>(STORAGE_KEYS.hubIcsFeeds, []);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+    .map((x) => {
+      const url = typeof x['url'] === 'string' ? validateIcsSubscriptionUrl(x['url']) : null;
+      const label = typeof x['label'] === 'string' ? x['label'].trim().slice(0, 48) : '';
+      if (!url || !label) return null;
+      const scenario: 'work' | 'school' | 'personal' =
+        x['scenario'] === 'work' || x['scenario'] === 'school' ? x['scenario'] : 'personal';
+      return {
+        id: typeof x['id'] === 'string' ? x['id'] : `ics-${label.toLowerCase()}`,
+        label,
+        url,
+        scenario,
+      };
+    })
+    .filter((x): x is IcsSubscription => x !== null)
+    .slice(0, 12);
+}
+
+export function saveIcsSubscriptions(list: readonly IcsSubscription[]): void {
+  workspaceStorage.setJson(STORAGE_KEYS.hubIcsFeeds, list.slice(0, 12));
+}
+
+export function mergeAndSortCalendarEvents(
+  lists: readonly (readonly HubCalendarEvent[])[],
+): readonly HubCalendarEvent[] {
+  const seen = new Set<string>();
+  const merged: HubCalendarEvent[] = [];
+  for (const list of lists) {
+    for (const ev of list) {
+      const key = `${ev.source}:${ev.id}:${ev.start}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(ev);
+    }
+  }
+  merged.sort((a, b) => a.start.localeCompare(b.start));
+  return merged;
+}
+
+export function findUpNextEvent(
+  events: readonly HubCalendarEvent[],
+  nowMs = Date.now(),
+): HubCalendarEvent | null {
+  for (const ev of events) {
+    const endMs = Date.parse(ev.end || ev.start);
+    if (Number.isFinite(endMs) && endMs >= nowMs - 5 * 60_000) {
+      return ev;
+    }
+  }
+  return events[0] ?? null;
+}
+
+export function formatEventTime(iso: string, allDay: boolean): string {
+  if (!iso) return 'Scheduled';
+  if (allDay) return `${iso} · All day`;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return iso;
+  return new Date(ts).toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function authHeaders(token: string | null): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function fetchGoogleHubStatus(token: string | null): Promise<GoogleHubStatus> {
+  try {
+    const res = await fetch('/v1/integrations/google/status', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return EMPTY_GOOGLE_HUB_STATUS;
+    const data = (await res.json()) as Record<string, unknown>;
+    return {
+      configured: Boolean(data['configured']),
+      connected: Boolean(data['connected']),
+      email: typeof data['email'] === 'string' ? data['email'] : null,
+      calendar: Boolean(data['calendar']),
+      gmail: Boolean(data['gmail']),
+      drive: Boolean(data['drive']),
+      classroom: Boolean(data['classroom']),
+    };
+  } catch {
+    return EMPTY_GOOGLE_HUB_STATUS;
+  }
+}
+
+export async function startGoogleConnect(
+  token: string | null,
+  opts: { calendar: boolean; gmail: boolean; drive: boolean; classroom: boolean },
+): Promise<{ authUrl?: string; error?: string }> {
+  try {
+    const res = await fetch('/v1/integrations/google/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(opts),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      authUrl?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.authUrl) {
+      return { error: data.error?.message ?? 'Could not start Google Workspace sign-in.' };
+    }
+    return { authUrl: data.authUrl };
+  } catch {
+    return { error: 'Relay unreachable.' };
+  }
+}
+
+export async function disconnectGoogle(token: string | null): Promise<boolean> {
+  try {
+    const res = await fetch('/v1/integrations/google/disconnect', {
+      method: 'DELETE',
+      headers: authHeaders(token),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchGoogleGmailSummary(
+  token: string | null,
+): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
+  try {
+    const res = await fetch('/v1/integrations/google/gmail/summary', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { unreadEstimate: 0, messages: [] };
+    const data = (await res.json()) as {
+      unreadEstimate?: number;
+      messages?: Array<{
+        id: string;
+        from: string;
+        subject: string;
+        date: string;
+        snippet: string;
+      }>;
+    };
+    return {
+      unreadEstimate: data.unreadEstimate ?? 0,
+      messages: (data.messages ?? []).map((m) => ({
+        ...m,
+        source: 'gmail' as const,
+        url: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(m.id)}`,
+      })),
+    };
+  } catch {
+    return { unreadEstimate: 0, messages: [] };
+  }
+}
+
+export async function fetchGoogleCalendarEvents(
+  token: string | null,
+): Promise<readonly HubCalendarEvent[]> {
+  try {
+    const res = await fetch('/v1/integrations/google/calendar/events?days=14', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      events?: Array<{
+        id: string;
+        title: string;
+        start: string;
+        end: string;
+        allDay?: boolean;
+        location?: string;
+        url?: string;
+        meetingUrl?: string;
+      }>;
+    };
+    return (data.events ?? []).map((e) => ({
+      id: e.id,
+      title: e.title,
+      start: e.start,
+      end: e.end,
+      allDay: Boolean(e.allDay),
+      location: e.location ?? '',
+      url: e.url ?? '',
+      meetingUrl: e.meetingUrl ?? '',
+      source: 'google' as const,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function createGoogleCalendarEvent(
+  token: string | null,
+  input: { summary: string; start: string; end: string; location?: string },
+): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/v1/integrations/google/calendar/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(input),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      event?: { id: string; title: string; start: string; end: string; url?: string };
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.event) {
+      return { ok: false, error: data.error?.message ?? 'Could not create calendar event.' };
+    }
+    return {
+      ok: true,
+      event: {
+        id: data.event.id,
+        title: data.event.title,
+        start: data.event.start,
+        end: data.event.end,
+        allDay: false,
+        location: input.location ?? '',
+        url: data.event.url ?? '',
+        meetingUrl: '',
+        source: 'google',
+      },
+    };
+  } catch {
+    return { ok: false, error: 'Relay unreachable.' };
+  }
+}
+
+export async function fetchGoogleDriveRecent(
+  token: string | null,
+): Promise<readonly HubDriveFile[]> {
+  try {
+    const res = await fetch('/v1/integrations/google/drive/recent', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { files?: HubDriveFile[] };
+    return data.files ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchGoogleClassroomUpcoming(
+  token: string | null,
+): Promise<readonly HubAssignment[]> {
+  try {
+    const res = await fetch('/v1/integrations/google/classroom/upcoming', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { assignments?: HubAssignment[] };
+    return data.assignments ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchIcsFeedEvents(
+  token: string | null,
+  sub: IcsSubscription,
+): Promise<readonly HubCalendarEvent[]> {
+  try {
+    const res = await fetch('/v1/integrations/ics/fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify({ url: sub.url, label: sub.label }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { events?: HubCalendarEvent[] };
+    return data.events ?? [];
+  } catch {
+    return [];
+  }
+}

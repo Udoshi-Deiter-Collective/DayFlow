@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   satellitesLegacy: 'df_alpha_satellites_v1',
   scenarios: 'df_alpha_scenarios_v1',
   glance: 'df_alpha_glance_v1',
+  hubIcsFeeds: 'df_hub_ics_feeds_v1',
   telemetrySession: 'df_telemetry_sid_v1',
 } as const;
 

@@ -72,10 +72,14 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
     page.getByRole('complementary', { name: 'Glance personal assistant' }),
   ).toBeVisible();
 
-  // 7. /orbit & /sentinel routes work cleanly
+  // 7. /orbit, /hub & /sentinel routes work cleanly
   await page.goto('/orbit?theme=lumen-dark', { waitUntil: 'networkidle' });
   await expect(page.getByText('Fullscreen Orbit')).toBeVisible();
   await expectCleanAxe(page, '/orbit');
+
+  await page.goto('/hub?theme=lumen-dark', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: /Hub/i })).toBeVisible();
+  await expectCleanAxe(page, '/hub');
 
   await page.goto('/sentinel?theme=lumen-dark', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'DayFlow design system' })).toBeVisible();

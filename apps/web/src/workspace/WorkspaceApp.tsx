@@ -58,6 +58,7 @@ const LocationPickerDialog = lazy(() =>
 const GlanceDrawer = lazy(() =>
   import('./glance/GlanceDrawer').then((m) => ({ default: m.GlanceDrawer })),
 );
+const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.HubView })));
 
 export interface WorkspaceAppProps {
   /** Injectable ranking engine: defaults to `alphaStubBoardEngine` until Phase 5 wires `@dayflow/core`. */
@@ -351,6 +352,23 @@ function WorkspaceInner(): JSX.Element {
           <WatchesView />
         ) : route === 'saved' ? (
           <SavedView onNavigate={navigate} />
+        ) : route === 'hub' ? (
+          <Suspense
+            fallback={
+              <section className="df-bento-card" aria-label="Loading Business and School Hub">
+                <p className="df-bento-muted">Loading Business & School Hub…</p>
+              </section>
+            }
+          >
+            <HubView
+              onOpenGlancePrompt={(prompt) => {
+                setGlanceCommand(prompt);
+                setGlanceOpen(true);
+              }}
+              onOpenScenarios={() => setScenariosOpen(true)}
+              onNavigateLogin={() => navigate('login')}
+            />
+          </Suspense>
         ) : route === 'orbit' ? (
           <Suspense
             fallback={
