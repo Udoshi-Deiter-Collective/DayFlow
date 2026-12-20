@@ -302,3 +302,85 @@ describe('scoreBoard — ENG-07 overrides composed', () => {
     expect(byId(scored, expected[0]?.widgetId ?? '')).toBe(0);
   });
 });
+
+describe('scoreBoard — overrideApplied marker (WR-02)', () => {
+  const withScore = (id: string, level: number): WidgetScoringInput => ({
+    widgetId: id,
+    components: { D: level, H: level, A: level, V: level, F: level, N: level, Q: 0 },
+    pinned: false,
+    muted: false,
+    deviationSigma: 0,
+  });
+
+  it('a snoozed would-be hero is shelved and marked snooze', () => {
+    const [scored] = scoreBoard([{ ...withScore('w', 1), snoozedUntil: NOW + 1 }], profile, NOW);
+    expect(scored?.score).toBe(0);
+    expect(scored?.tier).toBe('shelved');
+    expect(scored?.overrideApplied).toBe('snooze');
+  });
+
+  it('a muted widget capped by the ceiling is marked mute; one already below is not', () => {
+    const [capped] = scoreBoard([{ ...withScore('w', 1), muted: true }], profile, NOW);
+    expect(capped?.overrideApplied).toBe('mute');
+    const [calm] = scoreBoard([{ ...withScore('w', 0.05), muted: true }], profile, NOW);
+    expect(calm?.overrideApplied).toBeUndefined();
+    expect(calm !== undefined && 'overrideApplied' in calm).toBe(false);
+  });
+
+  it('a pinned widget lifted by the floor is marked pin; one already above is not', () => {
+    const [lifted] = scoreBoard([{ ...withScore('w', 0), pinned: true }], profile, NOW);
+    expect(lifted?.overrideApplied).toBe('pin');
+    const [high] = scoreBoard([{ ...withScore('w', 1), pinned: true }], profile, NOW);
+    expect(high !== undefined && 'overrideApplied' in high).toBe(false);
+  });
+
+  it('the decomposition still describes the pre-override raw score (WR-02)', () => {
+    const input = { ...withScore('w', 1), muted: true };
+    const [scored] = scoreBoard([input], profile, NOW);
+    expect(scored?.decomposition).toEqual(scoreWidget(input, profile).decomposition);
+  });
+});
+
+describe('scoreBoard — templateRank tiebreak (D-33)', () => {
+  const tied = (id: string, templateRank?: number): WidgetScoringInput => ({
+    widgetId: id,
+    components: { D: 0.5, H: 0.5, A: 0.5, V: 0.5, F: 0.5, N: 0.5, Q: 0 },
+    pinned: false,
+    muted: false,
+    deviationSigma: 0,
+    ...(templateRank !== undefined ? { templateRank } : {}),
+  });
+
+  it('equal scores: templateRank 0 sorts before templateRank 3 regardless of widgetId', () => {
+    const scored = scoreBoard([tied('a', 3), tied('z', 0)], profile, NOW);
+    expect(scored.map((s) => s.widgetId)).toEqual(['z', 'a']);
+  });
+
+  it('equal scores: a widget with a templateRank sorts before one without', () => {
+    const scored = scoreBoard([tied('a'), tied('z', 7)], profile, NOW);
+    expect(scored.map((s) => s.widgetId)).toEqual(['z', 'a']);
+    const reversed = scoreBoard([tied('z', 7), tied('a')], profile, NOW);
+    expect(reversed.map((s) => s.widgetId)).toEqual(['z', 'a']);
+  });
+
+  it('equal scores without templateRank keep the widgetId order (unchanged behaviour)', () => {
+    const scored = scoreBoard([tied('c'), tied('a'), tied('b')], profile, NOW);
+    expect(scored.map((s) => s.widgetId)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('equal scores and equal templateRank fall back to widgetId', () => {
+    const scored = scoreBoard([tied('b', 1), tied('a', 1)], profile, NOW);
+    expect(scored.map((s) => s.widgetId)).toEqual(['a', 'b']);
+  });
+
+  it('score still dominates templateRank', () => {
+    const hi: WidgetScoringInput = { ...tied('hi', 9), components: { ...tied('x').components, D: 1 } };
+    const scored = scoreBoard([tied('lo', 0), hi], profile, NOW);
+    expect(scored.map((s) => s.widgetId)).toEqual(['hi', 'lo']);
+  });
+
+  it('templateRank is not carried onto the WidgetScore', () => {
+    const [scored] = scoreBoard([tied('a', 2)], profile, NOW);
+    expect(scored !== undefined && 'templateRank' in scored).toBe(false);
+  });
+});

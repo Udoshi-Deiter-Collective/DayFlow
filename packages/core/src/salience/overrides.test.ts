@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { affinityFloorApplies, applyOverrides } from './overrides.js';
+import { affinityFloorApplies, applyOverrides, resolveOverride } from './overrides.js';
 import { scoreWidget } from './score.js';
 import type { SalienceProfile, SizeTier, WidgetScoringInput } from './types.js';
 import { OVERRIDES, V1_GLOBAL_WEIGHTS } from './types.js';
@@ -199,5 +199,90 @@ describe('affinityFloorApplies — anti-filter-bubble guard (ENG-08)', () => {
     // User intent still wins: the surfaced score is capped at the mute ceiling.
     const surfaced = applyOverrides(scored.score, input, 0);
     expect(surfaced).toBe(OVERRIDES.SHELF_CEILING);
+  });
+});
+
+describe('resolveOverride — which override fired (WR-02)', () => {
+  it('snooze reports applied snooze and zeroes the score', () => {
+    const input = buildInput({ snoozedUntil: 100 });
+    expect(resolveOverride(0.9, input, 50)).toEqual({ score: 0, applied: 'snooze' });
+  });
+
+  it('snooze still reports snooze when the base score was already 0 (Why says "Snoozed")', () => {
+    const input = buildInput({ snoozedUntil: 100 });
+    expect(resolveOverride(0, input, 50)).toEqual({ score: 0, applied: 'snooze' });
+  });
+
+  it('mute reports applied mute only when the ceiling lowered the score', () => {
+    const input = buildInput({ muted: true });
+    expect(resolveOverride(0.7, input, 0)).toEqual({ score: OVERRIDES.SHELF_CEILING, applied: 'mute' });
+    const below = resolveOverride(0.1, input, 0);
+    expect(below).toEqual({ score: 0.1 });
+    expect('applied' in below).toBe(false);
+  });
+
+  it('a muted T0 widget is unchanged and reports no override', () => {
+    const input = buildInput({ muted: true, alertTier: 'T0' });
+    const r = resolveOverride(0.9, input, 0);
+    expect(r).toEqual({ score: 0.9 });
+    expect('applied' in r).toBe(false);
+  });
+
+  it('pin reports applied pin only when the floor raised the score', () => {
+    const input = buildInput({ pinned: true });
+    expect(resolveOverride(0.05, input, 0)).toEqual({
+      score: OVERRIDES.PIN_FLOOR.compact,
+      applied: 'pin',
+    });
+    const above = resolveOverride(0.5, input, 0);
+    expect(above).toEqual({ score: 0.5 });
+    expect('applied' in above).toBe(false);
+  });
+
+  it('when mute and pin both change the value, the last rule that changed it (pin) is reported', () => {
+    const input = buildInput({ muted: true, pinned: true, pinnedTier: 'primary' });
+    expect(resolveOverride(0.9, input, 0)).toEqual({
+      score: OVERRIDES.PIN_FLOOR.primary,
+      applied: 'pin',
+    });
+  });
+
+  it('when mute lowers and the pin floor does not raise past it, mute is reported', () => {
+    const input = buildInput({ muted: true, pinned: true, pinnedTier: 'shelved' });
+    expect(resolveOverride(0.9, input, 0)).toEqual({
+      score: OVERRIDES.SHELF_CEILING,
+      applied: 'mute',
+    });
+  });
+
+  it('an expired snooze does not fire', () => {
+    const input = buildInput({ snoozedUntil: 100 });
+    expect(resolveOverride(0.5, input, 100)).toEqual({ score: 0.5 });
+  });
+
+  it('resolveOverride(...).score === applyOverrides(...) for any input (back-compat property)', () => {
+    fc.assert(
+      fc.property(
+        scoreArb,
+        nowArb,
+        fc.boolean(),
+        fc.boolean(),
+        fc.option(tierArb, { nil: undefined }),
+        fc.option(nowArb, { nil: undefined }),
+        fc.option(fc.constantFrom('T0' as const, 'T1' as const, 'T2' as const, 'T3' as const), {
+          nil: undefined,
+        }),
+        (score, now, pinned, muted, pinnedTier, snoozedUntil, alertTier) => {
+          const input = buildInput({
+            pinned,
+            muted,
+            ...(pinnedTier !== undefined ? { pinnedTier } : {}),
+            ...(snoozedUntil !== undefined ? { snoozedUntil } : {}),
+            ...(alertTier !== undefined ? { alertTier } : {}),
+          });
+          return resolveOverride(score, input, now).score === applyOverrides(score, input, now);
+        },
+      ),
+    );
   });
 });
