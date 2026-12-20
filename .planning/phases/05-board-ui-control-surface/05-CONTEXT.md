@@ -2,7 +2,24 @@
 
 **Gathered:** 2026-12-16
 **Revised:** 2026-12-20 (replan after alpha audit). See the **Revision R1** block below, which takes precedence over earlier text wherever they conflict.
-**Status:** Ready for planning (2026-12-20). Phase 5.1 (React 19 + Vite migration) is complete and live on `/`. OD-1 and OD-2 are resolved; see **Revision R2**, which takes precedence over R1 and the original text wherever they conflict.
+**Status:** Ready for planning (2026-12-20). Phase 5.1 (React 19 + Vite migration) is complete and live on `/`. OD-1 and OD-2 are resolved; see **Revisions R3 and R2**, which take precedence (R3 first) over R1 and the original text wherever they conflict.
+
+<revision id="R3" date="2026-12-20">
+## Revision R3: rulings on the research open questions
+
+[SU] ruled on 2026-12-20 after `05-RESEARCH.md`. Where R3 conflicts with R2, R1 or the original text, R3 governs.
+
+- **D-30: Grid placement (supersedes D-08's "orbit at root").** `/` stays the 5.1 Overview bento. The BOARD-01 salience grid is an **Orbit ⇄ Grid toggle**, placed in the **lower-right corner of the Overview's center panel** (the Orbit card). The toggle persists, and `/orbit` fullscreen offers the same toggle. The grid replaces the globe in place; in fullscreen it renders in a centered max-width canvas (D-11).
+- **D-31: Provenance and the M0 proof.** News-desk stories arrive through the server aggregator `/alpha/news`, so their `feed.story` signals carry `fetchedVia: 'relay'` and are never labelled device-direct. The M0 exit ("a board renders the nine forms from live keyless connectors") is proven by the device-direct sources bound to Watches: Open-Meteo, NASA RSS, solar/lunar and holidays.
+- **D-32: The Weather Watch becomes "Weather & day".** It carries sunrise/sunset, moon phase and holidays in addition to weather, supplying the arc-meter, horizon-strip and status-list forms. No new default Watch is added.
+- **D-33: Add `templateRank` to `@dayflow/core`.** It is a pure, deterministic tiebreak taken from the cold-start template's order, so the Day-0 hero and order are intentional rather than alphabetical. It must keep the core determinism rules and branch-coverage gates.
+- **Research recommendations adopted as defaults** (the planner may follow them without asking):
+  - Custom and sample Watches with no desk feed score from H/A/N/F only, with no D term. They are labelled "Sample" and land low or on the shelf. Keyword matching of Watches to desks is deferred.
+  - Fired cross-domain recipes appear in Why only. No recipe boost is wired into scoring in Phase 5.
+  - Affinity (`interaction_event` + `updateAffinity`) ships in Phase 5, with F = 0 as the fallback.
+  - The Phase 4 review warnings WR-01 (order and hero damping) and WR-02 (`overrideApplied`) and the Keep-still budget fix land in core as Wave 0 prerequisites. The 8-layout golden file is regenerated once, deliberately.
+  - The regression E2E (`orbit-a11y`) is ported to drive the workspace before control-layer work starts.
+</revision>
 
 <revision id="R2" date="2026-12-20">
 ## Revision R2: retarget Phase 5 onto the 5.1 React workspace
