@@ -28,7 +28,12 @@ import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
+import { type CanvasFetch, registerCanvasRoutes } from './routes/canvas.js';
 import { registerDeviceRoutes } from './routes/devices.js';
+import {
+  type GithubWorkspaceFetch,
+  registerGithubWorkspaceRoutes,
+} from './routes/github-workspace.js';
 import {
   type GoogleWorkspaceFetch,
   registerGoogleWorkspaceRoutes,
@@ -40,6 +45,7 @@ import {
   registerMicrosoftWorkspaceRoutes,
 } from './routes/microsoft-workspace.js';
 import { registerPreferencesRoutes } from './routes/preferences.js';
+import { registerSlackRoutes, type SlackFetch } from './routes/slack.js';
 
 export interface BuildServerOptions {
   readonly config: RelayConfig;
@@ -53,6 +59,9 @@ export interface BuildServerOptions {
   readonly assistantFetch?: AssistantFetch;
   readonly googleWorkspaceFetch?: GoogleWorkspaceFetch;
   readonly microsoftWorkspaceFetch?: MicrosoftWorkspaceFetch;
+  readonly canvasFetch?: CanvasFetch;
+  readonly slackFetch?: SlackFetch;
+  readonly githubWorkspaceFetch?: GithubWorkspaceFetch;
   readonly icsFetch?: IcsFetch;
   readonly internalFetch?: typeof fetch;
   readonly rateLimitRedis?: Redis;
@@ -200,6 +209,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerAssistantRoutes(app, authCtx, options.assistantFetch);
   registerGoogleWorkspaceRoutes(app, authCtx, options.googleWorkspaceFetch);
   registerMicrosoftWorkspaceRoutes(app, authCtx, options.microsoftWorkspaceFetch);
+  registerCanvasRoutes(app, authCtx, options.canvasFetch);
+  registerSlackRoutes(app, authCtx, options.slackFetch);
+  registerGithubWorkspaceRoutes(app, authCtx, options.githubWorkspaceFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
 
   return app;

@@ -240,6 +240,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
 
       const [
         counts,
+        integrationCounts,
         httpAnalytics,
         usageAnalytics,
         aiAnalytics,
@@ -250,6 +251,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         recentAdminAudit,
       ] = await Promise.all([
         deps.adminRepo.getOverviewCounts(),
+        deps.adminRepo.getIntegrationProviderCounts(),
         deps.adminRepo.getHttpAnalytics(hours),
         deps.adminRepo.getUsageAnalytics(hours),
         deps.adminRepo.getAiAnalytics(hours),
@@ -259,6 +261,78 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         deps.adminRepo.listAccounts({ limit: 8, offset: 0 }),
         deps.adminRepo.listAdminAudit({ action: 'admin.login_failed', limit: 100 }),
       ]);
+
+      const routeTraffic = (prefix: string): { requests: number; errorRatePct: number } => {
+        let requests = 0;
+        let errors = 0;
+        for (const ep of httpAnalytics.topEndpoints) {
+          if (ep.route.startsWith(prefix)) {
+            requests += ep.count;
+            errors += ep.errorCount;
+          }
+        }
+        return {
+          requests,
+          errorRatePct: requests > 0 ? Math.round((errors / requests) * 1000) / 10 : 0,
+        };
+      };
+
+      const suiteProviders = [
+        {
+          id: 'google_workspace',
+          name: 'Google Workspace',
+          category: 'Mail · Calendar · Drive · Classroom',
+          mode: 'PKCE OAuth',
+          configured: Boolean(deps.config.oauth.google),
+          connectedAccounts: integrationCounts['google_workspace'] ?? 0,
+          ...routeTraffic('/v1/integrations/google/'),
+        },
+        {
+          id: 'microsoft_365',
+          name: 'Microsoft 365',
+          category: 'Outlook · Calendar · OneDrive · Teams',
+          mode: 'PKCE OAuth',
+          configured: Boolean(deps.config.oauth.microsoft),
+          connectedAccounts: integrationCounts['microsoft_365'] ?? 0,
+          ...routeTraffic('/v1/integrations/microsoft/'),
+        },
+        {
+          id: 'canvas_lms',
+          name: 'Canvas LMS',
+          category: 'Courses · Assignments · Deadlines',
+          mode: 'Token + HTTPS',
+          configured: true,
+          connectedAccounts: integrationCounts['canvas_lms'] ?? 0,
+          ...routeTraffic('/v1/integrations/canvas/'),
+        },
+        {
+          id: 'slack',
+          name: 'Slack',
+          category: 'Mentions · Saved Triage',
+          mode: 'OAuth v2',
+          configured: Boolean(deps.config.oauth.slack),
+          connectedAccounts: integrationCounts['slack'] ?? 0,
+          ...routeTraffic('/v1/integrations/slack/'),
+        },
+        {
+          id: 'github_workspace',
+          name: 'GitHub',
+          category: 'PR Reviews · Issues · Notifications',
+          mode: 'OAuth',
+          configured: Boolean(deps.config.oauth.github),
+          connectedAccounts: integrationCounts['github_workspace'] ?? 0,
+          ...routeTraffic('/v1/integrations/github/'),
+        },
+        {
+          id: 'ics_proxy',
+          name: 'ICS Calendar Proxy',
+          category: 'Canvas · Blackboard · Moodle · Outlook',
+          mode: 'Zero-IT Proxy',
+          configured: true,
+          connectedAccounts: 0,
+          ...routeTraffic('/v1/integrations/ics/'),
+        },
+      ];
 
       const oneHourAgo = Date.now() - 3600_000;
       const failedLoginsLastHour = recentAdminAudit.items.filter(
@@ -292,6 +366,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         userGrowth,
         infrastructure: infra,
         topUsers: topUsersRes.items,
+        suiteProviders,
         settingsSummary: {
           maintenanceEnabled: settings.maintenanceMode.enabled,
           logLevel: settings.telemetryControls.logLevel,

@@ -16,6 +16,7 @@ export interface OAuthProviderConfig {
     readonly keyId: string;
     readonly privateKeyPem: string;
   } | null;
+  readonly slack: { readonly clientId: string; readonly clientSecret: string } | null;
 }
 
 export type AiProviderName = 'none' | 'anthropic' | 'gemini' | 'openai' | 'ollama';
@@ -173,6 +174,8 @@ const rawEnvSchema = z.object({
   APPLE_TEAM_ID: z.string().trim().optional(),
   APPLE_KEY_ID: z.string().trim().optional(),
   APPLE_PRIVATE_KEY: z.string().trim().optional(),
+  SLACK_CLIENT_ID: z.string().trim().optional(),
+  SLACK_CLIENT_SECRET: z.string().trim().optional(),
   DAYFLOW_AI_PROVIDER: z.enum(['none', 'anthropic', 'gemini', 'openai', 'ollama']).default('none'),
   ANTHROPIC_API_KEY: z.string().trim().optional(),
   GEMINI_API_KEY: z.string().trim().optional(),
@@ -300,6 +303,15 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
           ? v.APPLE_PRIVATE_KEY.replaceAll('\\n', '\n')
           : Buffer.from(v.APPLE_PRIVATE_KEY, 'base64').toString('utf8'),
       };
+    }
+  }
+
+  let slack: OAuthProviderConfig['slack'] = null;
+  if (v.SLACK_CLIENT_ID || v.SLACK_CLIENT_SECRET) {
+    if (!v.SLACK_CLIENT_ID || !v.SLACK_CLIENT_SECRET) {
+      issues.push('Slack OAuth requires both SLACK_CLIENT_ID and SLACK_CLIENT_SECRET');
+    } else {
+      slack = { clientId: v.SLACK_CLIENT_ID, clientSecret: v.SLACK_CLIENT_SECRET };
     }
   }
 
@@ -444,6 +456,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     github?.clientSecret ?? null,
     microsoft?.clientSecret ?? null,
     apple?.privateKeyPem ?? null,
+    slack?.clientSecret ?? null,
     ai.apiKey,
     tts.apiKey,
     v.DAYFLOW_ADMIN_PASSWORD,
@@ -477,7 +490,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     masterKey,
     tokenHmacKey,
     jwtPrivateKey,
-    oauth: { google, github, microsoft, apple },
+    oauth: { google, github, microsoft, apple, slack },
     ai,
     tts,
     secretValuesForRedaction: [...new Set(secretValues)],

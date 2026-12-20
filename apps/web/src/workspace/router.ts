@@ -92,6 +92,20 @@ export function parseMicrosoftCallback(
   return parseProviderCallback('microsoft', search, hash);
 }
 
+/**
+ * Extracts Slack OAuth return signals from either `#hub?slack=...` or `?slack=...`.
+ */
+export function parseSlackCallback(search: string, hash: string): ProviderCallbackSignal | null {
+  return parseProviderCallback('slack', search, hash);
+}
+
+/**
+ * Extracts GitHub Workspace OAuth return signals from either `#hub?github=...` or `?github=...`.
+ */
+export function parseGithubCallback(search: string, hash: string): ProviderCallbackSignal | null {
+  return parseProviderCallback('github', search, hash);
+}
+
 export function buildWorkspacePath(route: WorkspaceRoute, basePath = ''): string {
   const normalizedBase = basePath.replace(/\/+$/, '');
   return normalizedBase ? `${normalizedBase}/${route}` : `/${route}`;

@@ -4,13 +4,22 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import {
+  type CanvasHubStatus,
+  connectCanvas,
+  disconnectCanvas,
+  disconnectGithub,
   disconnectGoogle,
   disconnectMicrosoft,
+  disconnectSlack,
+  type GithubHubStatus,
   type GoogleHubStatus,
   type IcsSubscription,
   type MicrosoftHubStatus,
+  type SlackHubStatus,
+  startGithubConnect,
   startGoogleConnect,
   startMicrosoftConnect,
+  startSlackConnect,
   validateIcsSubscriptionUrl,
 } from './hubApi';
 import './hub.css';
@@ -20,6 +29,9 @@ export interface ConnectionsDialogProps {
   readonly onClose: () => void;
   readonly googleStatus: GoogleHubStatus;
   readonly microsoftStatus: MicrosoftHubStatus;
+  readonly canvasStatus: CanvasHubStatus;
+  readonly slackStatus: SlackHubStatus;
+  readonly githubStatus: GithubHubStatus;
   readonly icsSubscriptions: readonly IcsSubscription[];
   readonly onSaveIcsSubscriptions: (next: readonly IcsSubscription[]) => void;
   readonly onRefresh: () => void;
@@ -31,6 +43,9 @@ export function ConnectionsDialog({
   onClose,
   googleStatus,
   microsoftStatus,
+  canvasStatus,
+  slackStatus,
+  githubStatus,
   icsSubscriptions,
   onSaveIcsSubscriptions,
   onRefresh,
@@ -41,6 +56,10 @@ export function ConnectionsDialog({
   const [wantClassroom, setWantClassroom] = useState(true);
   const [wantMsDrive, setWantMsDrive] = useState(true);
   const [wantMsTeams, setWantMsTeams] = useState(true);
+  const [wantGhPrivate, setWantGhPrivate] = useState(false);
+  const [canvasDomain, setCanvasDomain] = useState('');
+  const [canvasToken, setCanvasToken] = useState('');
+  const [canvasError, setCanvasError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [icsLabel, setIcsLabel] = useState('');
@@ -103,6 +122,91 @@ export function ConnectionsDialog({
     const ok = await disconnectMicrosoft(getAccessToken());
     setBusy(false);
     showToast(ok ? 'Disconnected Microsoft 365' : 'Could not disconnect Microsoft 365');
+    if (ok) onRefresh();
+  };
+
+  const handleConnectCanvas = async (ev: FormEvent): Promise<void> => {
+    ev.preventDefault();
+    if (!hasLiveSession) {
+      onClose();
+      onNavigateLogin();
+      return;
+    }
+    const domain = canvasDomain.trim();
+    const accessToken = canvasToken.trim();
+    if (!domain || accessToken.length < 10) {
+      setCanvasError('Enter your Canvas domain (e.g. canvas.university.edu) and API token.');
+      return;
+    }
+    setBusy(true);
+    setCanvasError(null);
+    const res = await connectCanvas(getAccessToken(), { domain, accessToken });
+    setBusy(false);
+    if (!res.ok) {
+      setCanvasError(res.error);
+      return;
+    }
+    setCanvasDomain('');
+    setCanvasToken('');
+    showToast(`Connected Canvas LMS (${res.domain})`);
+    onRefresh();
+  };
+
+  const handleDisconnectCanvas = async (): Promise<void> => {
+    setBusy(true);
+    const ok = await disconnectCanvas(getAccessToken());
+    setBusy(false);
+    showToast(ok ? 'Disconnected Canvas LMS' : 'Could not disconnect Canvas LMS');
+    if (ok) onRefresh();
+  };
+
+  const handleConnectSlack = async (): Promise<void> => {
+    if (!hasLiveSession) {
+      onClose();
+      onNavigateLogin();
+      return;
+    }
+    setBusy(true);
+    const res = await startSlackConnect(getAccessToken());
+    setBusy(false);
+    if (res.authUrl) {
+      window.location.assign(res.authUrl);
+      return;
+    }
+    showToast(res.error ?? 'Could not connect Slack');
+  };
+
+  const handleDisconnectSlack = async (): Promise<void> => {
+    setBusy(true);
+    const ok = await disconnectSlack(getAccessToken());
+    setBusy(false);
+    showToast(ok ? 'Disconnected Slack' : 'Could not disconnect Slack');
+    if (ok) onRefresh();
+  };
+
+  const handleConnectGithub = async (): Promise<void> => {
+    if (!hasLiveSession) {
+      onClose();
+      onNavigateLogin();
+      return;
+    }
+    setBusy(true);
+    const res = await startGithubConnect(getAccessToken(), {
+      includePrivateRepos: wantGhPrivate,
+    });
+    setBusy(false);
+    if (res.authUrl) {
+      window.location.assign(res.authUrl);
+      return;
+    }
+    showToast(res.error ?? 'Could not connect GitHub');
+  };
+
+  const handleDisconnectGithub = async (): Promise<void> => {
+    setBusy(true);
+    const ok = await disconnectGithub(getAccessToken());
+    setBusy(false);
+    showToast(ok ? 'Disconnected GitHub' : 'Could not disconnect GitHub');
     if (ok) onRefresh();
   };
 
@@ -333,13 +437,151 @@ export function ConnectionsDialog({
       <section className="df-hub-conn-card">
         <div className="df-hub-conn-head">
           <div>
-            <h3>Upcoming Native Connectors (Wave S3)</h3>
+            <h3>Canvas LMS (Courses · Assignments · Deadlines)</h3>
             <span className="df-hub-item__meta">
-              Canvas LMS REST API, Slack mentions, and GitHub PR reviews plug directly into this
-              panel next.
+              {canvasStatus.connected
+                ? `Connected to ${canvasStatus.domain}${canvasStatus.userName ? ` as ${canvasStatus.userName}` : ''}`
+                : hasLiveSession
+                  ? 'Zero IT approval — paste your school Canvas domain and Personal Access Token'
+                  : 'Sign in to your DayFlow account to encrypt and store a Canvas API token'}
             </span>
           </div>
+          {canvasStatus.connected ? (
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              disabled={busy}
+              onClick={() => void handleDisconnectCanvas()}
+            >
+              Disconnect
+            </button>
+          ) : null}
         </div>
+        {!canvasStatus.connected ? (
+          <form className="df-hub-inline-form" onSubmit={(e) => void handleConnectCanvas(e)}>
+            <label>
+              <span>Canvas domain</span>
+              <input
+                type="text"
+                className="df-ws-search-input"
+                placeholder="canvas.university.edu"
+                value={canvasDomain}
+                onChange={(e) => setCanvasDomain(e.target.value)}
+              />
+            </label>
+            <label>
+              <span>Personal Access Token</span>
+              <input
+                type="password"
+                className="df-ws-search-input"
+                placeholder="Paste Canvas token"
+                value={canvasToken}
+                onChange={(e) => setCanvasToken(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="df-bento-cta" disabled={busy}>
+              {hasLiveSession ? 'Connect' : 'Sign in'}
+            </button>
+          </form>
+        ) : (
+          <div className="df-sc-chips">
+            <span className="df-ws-badge">Courses &amp; To-Do</span>
+            <span className="df-ws-badge">Encrypted token</span>
+          </div>
+        )}
+        {canvasError ? <p className="df-sc-error">{canvasError}</p> : null}
+      </section>
+
+      <section className="df-hub-conn-card">
+        <div className="df-hub-conn-head">
+          <div>
+            <h3>Slack (Mentions &amp; Saved Triage)</h3>
+            <span className="df-hub-item__meta">
+              {slackStatus.connected
+                ? `Connected to ${slackStatus.teamName ?? 'Slack workspace'}`
+                : slackStatus.configured
+                  ? hasLiveSession
+                    ? 'Calm triage for direct mentions and saved items via Slack OAuth v2'
+                    : 'Sign in to your DayFlow account to connect Slack'
+                  : 'Set SLACK_CLIENT_ID & SLACK_CLIENT_SECRET on Relay to enable'}
+            </span>
+          </div>
+          {slackStatus.connected ? (
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              disabled={busy}
+              onClick={() => void handleDisconnectSlack()}
+            >
+              Disconnect
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="df-bento-cta"
+              disabled={busy || !slackStatus.configured}
+              onClick={() => void handleConnectSlack()}
+            >
+              {hasLiveSession ? 'Connect Slack' : 'Sign in first'}
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="df-hub-conn-card">
+        <div className="df-hub-conn-head">
+          <div>
+            <h3>GitHub (PR Reviews · Assigned Issues · Notifications)</h3>
+            <span className="df-hub-item__meta">
+              {githubStatus.connected
+                ? `Connected as @${githubStatus.login ?? 'github-user'}`
+                : githubStatus.configured
+                  ? hasLiveSession
+                    ? 'Surface review-requested PRs and notifications right in Collab Live Activity'
+                    : 'Sign in to your DayFlow account to connect GitHub'
+                  : 'Set GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET on Relay to enable'}
+            </span>
+          </div>
+          {githubStatus.connected ? (
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              disabled={busy}
+              onClick={() => void handleDisconnectGithub()}
+            >
+              Disconnect
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="df-bento-cta"
+              disabled={busy || !githubStatus.configured}
+              onClick={() => void handleConnectGithub()}
+            >
+              {hasLiveSession ? 'Connect GitHub' : 'Sign in first'}
+            </button>
+          )}
+        </div>
+        {!githubStatus.connected ? (
+          <div className="df-sc-chips">
+            <button
+              type="button"
+              className="df-cat-chip"
+              aria-pressed={wantGhPrivate}
+              onClick={() => setWantGhPrivate((p) => !p)}
+            >
+              Include private repositories (repo scope)
+            </button>
+          </div>
+        ) : (
+          <div className="df-sc-chips">
+            <span className="df-ws-badge">Notifications</span>
+            <span className="df-ws-badge">PR Reviews</span>
+            {githubStatus.includePrivateRepos ? (
+              <span className="df-ws-badge">Private repos</span>
+            ) : null}
+          </div>
+        )}
       </section>
     </Dialog>
   );

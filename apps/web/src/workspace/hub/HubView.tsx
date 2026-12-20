@@ -6,10 +6,18 @@ import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import { ConnectionsDialog } from './ConnectionsDialog';
 import {
+  type CanvasHubStatus,
   createGoogleCalendarEvent,
   createMicrosoftCalendarEvent,
+  EMPTY_CANVAS_HUB_STATUS,
+  EMPTY_GITHUB_HUB_STATUS,
   EMPTY_GOOGLE_HUB_STATUS,
   EMPTY_MICROSOFT_HUB_STATUS,
+  EMPTY_SLACK_HUB_STATUS,
+  fetchCanvasHubStatus,
+  fetchCanvasUpcoming,
+  fetchGithubActivity,
+  fetchGithubHubStatus,
   fetchGoogleCalendarEvents,
   fetchGoogleClassroomUpcoming,
   fetchGoogleDriveRecent,
@@ -21,18 +29,24 @@ import {
   fetchMicrosoftHubStatus,
   fetchMicrosoftMailSummary,
   fetchMicrosoftTeamsSummary,
+  fetchSlackHubStatus,
+  fetchSlackSummary,
   findUpNextEvent,
   formatEventTime,
+  type GithubHubStatus,
   type GoogleHubStatus,
   type HubAssignment,
   type HubCalendarEvent,
   type HubDriveFile,
   type HubEmailItem,
+  type HubGithubItem,
+  type HubSlackMention,
   type HubTeamsChat,
   type IcsSubscription,
   loadIcsSubscriptions,
   type MicrosoftHubStatus,
   mergeAndSortCalendarEvents,
+  type SlackHubStatus,
   saveIcsSubscriptions,
 } from './hubApi';
 import { filterHubShortcuts, type HubToolCategory } from './hubData';
@@ -81,6 +95,9 @@ export function HubView({
   const [microsoftStatus, setMicrosoftStatus] = useState<MicrosoftHubStatus>(
     EMPTY_MICROSOFT_HUB_STATUS,
   );
+  const [canvasStatus, setCanvasStatus] = useState<CanvasHubStatus>(EMPTY_CANVAS_HUB_STATUS);
+  const [slackStatus, setSlackStatus] = useState<SlackHubStatus>(EMPTY_SLACK_HUB_STATUS);
+  const [githubStatus, setGithubStatus] = useState<GithubHubStatus>(EMPTY_GITHUB_HUB_STATUS);
   const [gmailEmails, setGmailEmails] = useState<readonly HubEmailItem[]>([]);
   const [outlookEmails, setOutlookEmails] = useState<readonly HubEmailItem[]>([]);
   const [gmailUnread, setGmailUnread] = useState(0);
@@ -95,9 +112,13 @@ export function HubView({
   const [icsEvents, setIcsEvents] = useState<readonly HubCalendarEvent[]>([]);
   const [googleDriveFiles, setGoogleDriveFiles] = useState<readonly HubDriveFile[]>([]);
   const [oneDriveFiles, setOneDriveFiles] = useState<readonly HubDriveFile[]>([]);
-  const [assignments, setAssignments] = useState<readonly HubAssignment[]>([]);
+  const [classroomAssignments, setClassroomAssignments] = useState<readonly HubAssignment[]>([]);
+  const [canvasAssignments, setCanvasAssignments] = useState<readonly HubAssignment[]>([]);
+  const [githubItems, setGithubItems] = useState<readonly HubGithubItem[]>([]);
   const [teamsChats, setTeamsChats] = useState<readonly HubTeamsChat[]>([]);
   const [teamsAvailable, setTeamsAvailable] = useState(true);
+  const [slackMentions, setSlackMentions] = useState<readonly HubSlackMention[]>([]);
+  const [slackAvailable, setSlackAvailable] = useState(true);
   const [loading, setLoading] = useState(false);
 
   const [connectionsOpen, setConnectionsOpen] = useState(false);
@@ -121,12 +142,18 @@ export function HubView({
   const refreshHub = useCallback(async (): Promise<void> => {
     setLoading(true);
     const token = hasLiveSession ? getAccessToken() : null;
-    const [gStatus, mStatus] = await Promise.all([
+    const [gStatus, mStatus, cStatus, sStatus, ghStatus] = await Promise.all([
       fetchGoogleHubStatus(token),
       fetchMicrosoftHubStatus(token),
+      fetchCanvasHubStatus(token),
+      fetchSlackHubStatus(token),
+      fetchGithubHubStatus(token),
     ]);
     setGoogleStatus(gStatus);
     setMicrosoftStatus(mStatus);
+    setCanvasStatus(cStatus);
+    setSlackStatus(sStatus);
+    setGithubStatus(ghStatus);
 
     const tasks: Promise<void>[] = [];
     if (gStatus.connected && gStatus.gmail) {
@@ -178,9 +205,21 @@ export function HubView({
     }
 
     if (gStatus.connected && gStatus.classroom) {
-      tasks.push(fetchGoogleClassroomUpcoming(token).then(setAssignments));
+      tasks.push(fetchGoogleClassroomUpcoming(token).then(setClassroomAssignments));
     } else {
-      setAssignments([]);
+      setClassroomAssignments([]);
+    }
+
+    if (cStatus.connected) {
+      tasks.push(fetchCanvasUpcoming(token).then(setCanvasAssignments));
+    } else {
+      setCanvasAssignments([]);
+    }
+
+    if (ghStatus.connected) {
+      tasks.push(fetchGithubActivity(token).then(setGithubItems));
+    } else {
+      setGithubItems([]);
     }
 
     if (mStatus.connected && mStatus.teams) {
@@ -193,6 +232,18 @@ export function HubView({
     } else {
       setTeamsAvailable(true);
       setTeamsChats([]);
+    }
+
+    if (sStatus.connected) {
+      tasks.push(
+        fetchSlackSummary(token).then((s) => {
+          setSlackAvailable(s.available);
+          setSlackMentions(s.mentions);
+        }),
+      );
+    } else {
+      setSlackAvailable(true);
+      setSlackMentions([]);
     }
 
     const scopedSubs = activeScenarios.includes('all')
@@ -223,11 +274,22 @@ export function HubView({
     return combined;
   }, [googleDriveFiles, oneDriveFiles]);
 
+  const assignments = useMemo(() => {
+    const combined = [...classroomAssignments, ...canvasAssignments];
+    combined.sort((a, b) => {
+      if (!a.dueAt && !b.dueAt) return 0;
+      if (!a.dueAt) return 1;
+      if (!b.dueAt) return -1;
+      return a.dueAt.localeCompare(b.dueAt);
+    });
+    return combined;
+  }, [classroomAssignments, canvasAssignments]);
+
   useEffect(() => {
-    if (allDriveFiles.length > 0 || assignments.length > 0) {
+    if (allDriveFiles.length > 0 || assignments.length > 0 || githubItems.length > 0) {
       setCollabTab('activity');
     }
-  }, [assignments.length, allDriveFiles.length]);
+  }, [assignments.length, allDriveFiles.length, githubItems.length]);
 
   const allEmails = useMemo(() => {
     const combined = [...gmailEmails, ...outlookEmails];
@@ -345,6 +407,15 @@ export function HubView({
               ? `M365 · ${microsoftStatus.email ?? 'Connected'}`
               : 'M365 · Disconnected'}
           </span>
+          {canvasStatus.connected ? (
+            <span className="df-ws-badge">Canvas · {canvasStatus.domain}</span>
+          ) : null}
+          {slackStatus.connected ? (
+            <span className="df-ws-badge">Slack · {slackStatus.teamName ?? 'Connected'}</span>
+          ) : null}
+          {githubStatus.connected ? (
+            <span className="df-ws-badge">GitHub · @{githubStatus.login ?? 'Connected'}</span>
+          ) : null}
           <span className="df-ws-badge df-ws-tabular">
             {icsSubscriptions.length} ICS {icsSubscriptions.length === 1 ? 'feed' : 'feeds'}
           </span>
@@ -639,48 +710,81 @@ export function HubView({
           <div className="df-bento-card__head">
             <h2 className="df-bento-title">Messaging & video</h2>
             <span className="df-ws-badge df-ws-tabular">
-              {teamsChats.length > 0 ? `${teamsChats.length} Teams chats` : 'Quick jump'}
+              {teamsChats.length + slackMentions.length > 0
+                ? `${teamsChats.length + slackMentions.length} threads`
+                : 'Quick jump'}
             </span>
           </div>
-          {microsoftStatus.connected && microsoftStatus.teams ? (
-            teamsChats.length > 0 ? (
-              <div className="df-hub-list">
-                {teamsChats.map((chat) => (
-                  <div key={chat.id} className="df-hub-item">
-                    <div className="df-hub-item__top">
-                      <span className="df-hub-item__meta">
-                        {masked ? '••••' : chat.sender || 'Teams'}
-                      </span>
-                      <span className="df-ws-badge">Teams</span>
-                    </div>
-                    <h3 className="df-hub-item__title">{masked ? '••••' : chat.title}</h3>
-                    {chat.preview ? (
-                      <p className="df-hub-item__snippet">
-                        {masked ? 'Masked by Privacy Curtain' : chat.preview}
-                      </p>
-                    ) : null}
-                    <div className="df-hub-item__actions">
-                      <a
-                        className="df-bento-pill-btn"
-                        href={chat.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <span>Open in Teams</span>
-                        <Icon name="arrow-up-right" size={13} />
-                      </a>
-                    </div>
+          {teamsChats.length > 0 || slackMentions.length > 0 ? (
+            <div className="df-hub-list">
+              {slackMentions.map((m) => (
+                <div key={`slack-${m.id}`} className="df-hub-item">
+                  <div className="df-hub-item__top">
+                    <span className="df-hub-item__meta">
+                      {masked ? '••••' : `${m.sender} · ${m.channel}`}
+                    </span>
+                    <span className="df-ws-badge">Slack</span>
                   </div>
-                ))}
-              </div>
-            ) : !teamsAvailable ? (
-              <div className="df-hub-item">
-                <p className="df-hub-item__snippet">
-                  Microsoft Teams live chat triage requires organization IT consent for Chat.Read.
-                  Teams meeting join links and quick launch below still work immediately.
-                </p>
-              </div>
-            ) : null
+                  <p className="df-hub-item__snippet">
+                    {masked ? 'Masked by Privacy Curtain' : m.text}
+                  </p>
+                  <div className="df-hub-item__actions">
+                    <a
+                      className="df-bento-pill-btn"
+                      href={m.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>Open in Slack</span>
+                      <Icon name="arrow-up-right" size={13} />
+                    </a>
+                  </div>
+                </div>
+              ))}
+              {teamsChats.map((chat) => (
+                <div key={`teams-${chat.id}`} className="df-hub-item">
+                  <div className="df-hub-item__top">
+                    <span className="df-hub-item__meta">
+                      {masked ? '••••' : chat.sender || 'Teams'}
+                    </span>
+                    <span className="df-ws-badge">Teams</span>
+                  </div>
+                  <h3 className="df-hub-item__title">{masked ? '••••' : chat.title}</h3>
+                  {chat.preview ? (
+                    <p className="df-hub-item__snippet">
+                      {masked ? 'Masked by Privacy Curtain' : chat.preview}
+                    </p>
+                  ) : null}
+                  <div className="df-hub-item__actions">
+                    <a
+                      className="df-bento-pill-btn"
+                      href={chat.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>Open in Teams</span>
+                      <Icon name="arrow-up-right" size={13} />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {microsoftStatus.connected && microsoftStatus.teams && !teamsAvailable ? (
+            <div className="df-hub-item">
+              <p className="df-hub-item__snippet">
+                Microsoft Teams live chat triage requires organization IT consent for Chat.Read.
+                Teams meeting join links and quick launch below still work immediately.
+              </p>
+            </div>
+          ) : null}
+          {slackStatus.connected && !slackAvailable ? (
+            <div className="df-hub-item">
+              <p className="df-hub-item__snippet">
+                Your Slack workspace restricts message search scopes. Use the quick-jump tile below
+                to open Slack directly.
+              </p>
+            </div>
           ) : null}
           <div className="df-hub-dock-grid">
             {messagingShortcuts.map((app) => (
@@ -696,11 +800,11 @@ export function HubView({
               </a>
             ))}
           </div>
-          {!microsoftStatus.connected ? (
+          {!microsoftStatus.connected && !slackStatus.connected ? (
             <div className="df-hub-item">
               <p className="df-hub-item__snippet">
-                Connect Microsoft 365 for Teams chat triage today; live Slack unread mentions arrive
-                in Wave S3 while keeping DayFlow calm and notification-budgeted.
+                Connect Slack or Microsoft 365 in Manage Connections for calm mention &amp; chat
+                triage without turning DayFlow into a noisy chat client.
               </p>
             </div>
           ) : null}
@@ -725,7 +829,7 @@ export function HubView({
                 aria-pressed={collabTab === 'activity'}
                 onClick={() => setCollabTab('activity')}
               >
-                Live Activity ({allDriveFiles.length + assignments.length})
+                Live Activity ({allDriveFiles.length + assignments.length + githubItems.length})
               </button>
             </fieldset>
           </div>
@@ -733,9 +837,11 @@ export function HubView({
           {collabTab === 'activity' ? (
             <div className="df-hub-list">
               {assignments.map((cw) => (
-                <div key={cw.id} className="df-hub-item df-hub-item--highlight">
+                <div key={`${cw.source}-${cw.id}`} className="df-hub-item df-hub-item--highlight">
                   <div className="df-hub-item__top">
-                    <span className="df-ws-badge">{cw.courseName}</span>
+                    <span className="df-ws-badge">
+                      {cw.source === 'canvas' ? `Canvas · ${cw.courseName}` : cw.courseName}
+                    </span>
                     <span className="df-hub-item__meta">
                       {cw.dueAt ? `Due ${formatEventTime(cw.dueAt, false)}` : 'No due date'}
                     </span>
@@ -754,6 +860,34 @@ export function HubView({
                       </a>
                     </div>
                   ) : null}
+                </div>
+              ))}
+              {githubItems.map((gh) => (
+                <div key={gh.id} className="df-hub-item">
+                  <div className="df-hub-item__top">
+                    <span className="df-hub-item__meta">{masked ? '••••' : gh.repo}</span>
+                    <span className="df-ws-badge">
+                      {gh.kind === 'review'
+                        ? 'PR Review'
+                        : gh.kind === 'assigned'
+                          ? 'Assigned'
+                          : 'GitHub'}
+                    </span>
+                  </div>
+                  <h3 className="df-hub-item__title">
+                    {masked ? '••••' : `${gh.number ? `#${gh.number} ` : ''}${gh.title}`}
+                  </h3>
+                  <div className="df-hub-item__actions">
+                    <a
+                      className="df-bento-pill-btn"
+                      href={gh.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>Open on GitHub</span>
+                      <Icon name="arrow-up-right" size={13} />
+                    </a>
+                  </div>
                 </div>
               ))}
               {allDriveFiles.map((file) => (
@@ -779,11 +913,13 @@ export function HubView({
                   </div>
                 </div>
               ))}
-              {assignments.length === 0 && allDriveFiles.length === 0 ? (
+              {assignments.length === 0 &&
+              githubItems.length === 0 &&
+              allDriveFiles.length === 0 ? (
                 <div className="df-hub-item">
                   <p className="df-hub-item__snippet">
-                    Connect Google Drive, OneDrive, or Google Classroom in Manage Connections to see
-                    recent documents and upcoming coursework here.
+                    Connect Canvas LMS, GitHub, Google Drive, OneDrive, or Google Classroom in
+                    Manage Connections to see live coursework, PR reviews, and recent files here.
                   </p>
                 </div>
               ) : null}
@@ -844,6 +980,9 @@ export function HubView({
         onClose={() => setConnectionsOpen(false)}
         googleStatus={googleStatus}
         microsoftStatus={microsoftStatus}
+        canvasStatus={canvasStatus}
+        slackStatus={slackStatus}
+        githubStatus={githubStatus}
         icsSubscriptions={icsSubscriptions}
         onSaveIcsSubscriptions={(next) => {
           saveIcsSubscriptions(next);

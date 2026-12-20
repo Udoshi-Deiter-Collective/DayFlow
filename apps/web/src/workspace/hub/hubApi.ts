@@ -30,6 +30,47 @@ export interface HubTeamsChat {
   readonly source: 'teams';
 }
 
+export interface CanvasHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly domain: string | null;
+  readonly userName: string | null;
+}
+
+export interface SlackHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly teamName: string | null;
+  readonly userName: string | null;
+}
+
+export interface HubSlackMention {
+  readonly id: string;
+  readonly channel: string;
+  readonly sender: string;
+  readonly text: string;
+  readonly timestamp: string;
+  readonly url: string;
+  readonly source: 'slack';
+}
+
+export interface GithubHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly login: string | null;
+  readonly includePrivateRepos: boolean;
+}
+
+export interface HubGithubItem {
+  readonly id: string;
+  readonly kind: 'review' | 'assigned' | 'notification';
+  readonly repo: string;
+  readonly title: string;
+  readonly number: number | null;
+  readonly updatedAt: string;
+  readonly url: string;
+}
+
 export interface HubEmailItem {
   readonly id: string;
   readonly from: string;
@@ -97,6 +138,27 @@ export const EMPTY_MICROSOFT_HUB_STATUS: MicrosoftHubStatus = {
   calendar: false,
   drive: false,
   teams: false,
+};
+
+export const EMPTY_CANVAS_HUB_STATUS: CanvasHubStatus = {
+  configured: true,
+  connected: false,
+  domain: null,
+  userName: null,
+};
+
+export const EMPTY_SLACK_HUB_STATUS: SlackHubStatus = {
+  configured: false,
+  connected: false,
+  teamName: null,
+  userName: null,
+};
+
+export const EMPTY_GITHUB_HUB_STATUS: GithubHubStatus = {
+  configured: false,
+  connected: false,
+  login: null,
+  includePrivateRepos: false,
 };
 
 export function validateIcsSubscriptionUrl(raw: string): string | null {
@@ -557,5 +619,210 @@ export async function fetchMicrosoftTeamsSummary(
     return { available: Boolean(data.available), chats: data.chats ?? [] };
   } catch {
     return { available: false, chats: [] };
+  }
+}
+
+export async function fetchCanvasHubStatus(token: string | null): Promise<CanvasHubStatus> {
+  try {
+    const res = await fetch('/v1/integrations/canvas/status', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return EMPTY_CANVAS_HUB_STATUS;
+    const data = (await res.json()) as Record<string, unknown>;
+    return {
+      configured: Boolean(data['configured'] ?? true),
+      connected: Boolean(data['connected']),
+      domain: typeof data['domain'] === 'string' ? data['domain'] : null,
+      userName: typeof data['userName'] === 'string' ? data['userName'] : null,
+    };
+  } catch {
+    return EMPTY_CANVAS_HUB_STATUS;
+  }
+}
+
+export async function connectCanvas(
+  token: string | null,
+  input: { domain: string; accessToken: string },
+): Promise<{ ok: true; domain: string; userName: string | null } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/v1/integrations/canvas/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(input),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      domain?: string;
+      userName?: string | null;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.domain) {
+      return { ok: false, error: data.error?.message ?? 'Could not connect Canvas LMS.' };
+    }
+    return { ok: true, domain: data.domain, userName: data.userName ?? null };
+  } catch {
+    return { ok: false, error: 'Relay unreachable.' };
+  }
+}
+
+export async function disconnectCanvas(token: string | null): Promise<boolean> {
+  try {
+    const res = await fetch('/v1/integrations/canvas/disconnect', {
+      method: 'DELETE',
+      headers: authHeaders(token),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchCanvasUpcoming(token: string | null): Promise<readonly HubAssignment[]> {
+  try {
+    const res = await fetch('/v1/integrations/canvas/upcoming', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { assignments?: HubAssignment[] };
+    return data.assignments ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchSlackHubStatus(token: string | null): Promise<SlackHubStatus> {
+  try {
+    const res = await fetch('/v1/integrations/slack/status', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return EMPTY_SLACK_HUB_STATUS;
+    const data = (await res.json()) as Record<string, unknown>;
+    return {
+      configured: Boolean(data['configured']),
+      connected: Boolean(data['connected']),
+      teamName: typeof data['teamName'] === 'string' ? data['teamName'] : null,
+      userName: typeof data['userName'] === 'string' ? data['userName'] : null,
+    };
+  } catch {
+    return EMPTY_SLACK_HUB_STATUS;
+  }
+}
+
+export async function startSlackConnect(
+  token: string | null,
+): Promise<{ authUrl?: string; error?: string }> {
+  try {
+    const res = await fetch('/v1/integrations/slack/start', {
+      method: 'POST',
+      headers: authHeaders(token),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      authUrl?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.authUrl) {
+      return { error: data.error?.message ?? 'Could not start Slack sign-in.' };
+    }
+    return { authUrl: data.authUrl };
+  } catch {
+    return { error: 'Relay unreachable.' };
+  }
+}
+
+export async function disconnectSlack(token: string | null): Promise<boolean> {
+  try {
+    const res = await fetch('/v1/integrations/slack/disconnect', {
+      method: 'DELETE',
+      headers: authHeaders(token),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchSlackSummary(
+  token: string | null,
+): Promise<{ available: boolean; mentions: readonly HubSlackMention[] }> {
+  try {
+    const res = await fetch('/v1/integrations/slack/summary', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { available: false, mentions: [] };
+    const data = (await res.json()) as { available?: boolean; mentions?: HubSlackMention[] };
+    return { available: Boolean(data.available), mentions: data.mentions ?? [] };
+  } catch {
+    return { available: false, mentions: [] };
+  }
+}
+
+export async function fetchGithubHubStatus(token: string | null): Promise<GithubHubStatus> {
+  try {
+    const res = await fetch('/v1/integrations/github/status', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return EMPTY_GITHUB_HUB_STATUS;
+    const data = (await res.json()) as Record<string, unknown>;
+    return {
+      configured: Boolean(data['configured']),
+      connected: Boolean(data['connected']),
+      login: typeof data['login'] === 'string' ? data['login'] : null,
+      includePrivateRepos: Boolean(data['includePrivateRepos']),
+    };
+  } catch {
+    return EMPTY_GITHUB_HUB_STATUS;
+  }
+}
+
+export async function startGithubConnect(
+  token: string | null,
+  opts: { includePrivateRepos: boolean },
+): Promise<{ authUrl?: string; error?: string }> {
+  try {
+    const res = await fetch('/v1/integrations/github/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(opts),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      authUrl?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.authUrl) {
+      return { error: data.error?.message ?? 'Could not start GitHub sign-in.' };
+    }
+    return { authUrl: data.authUrl };
+  } catch {
+    return { error: 'Relay unreachable.' };
+  }
+}
+
+export async function disconnectGithub(token: string | null): Promise<boolean> {
+  try {
+    const res = await fetch('/v1/integrations/github/disconnect', {
+      method: 'DELETE',
+      headers: authHeaders(token),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchGithubActivity(token: string | null): Promise<readonly HubGithubItem[]> {
+  try {
+    const res = await fetch('/v1/integrations/github/activity', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { items?: HubGithubItem[] };
+    return data.items ?? [];
+  } catch {
+    return [];
   }
 }

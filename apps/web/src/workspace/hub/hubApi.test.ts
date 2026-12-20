@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMicrosoftCallback } from '../router';
+import { parseGithubCallback, parseMicrosoftCallback, parseSlackCallback } from '../router';
 import {
   findUpNextEvent,
   type HubCalendarEvent,
@@ -61,13 +61,17 @@ describe('Hub Suite helpers (Phase 5.2 Waves S1–S2)', () => {
     expect(findUpNextEvent(merged, now)?.id).toBe('teams-sync');
   });
 
-  it('parses Microsoft 365 OAuth callback status from hash or query', () => {
+  it('parses Microsoft 365, Slack, and GitHub OAuth callback status from hash or query', () => {
     expect(parseMicrosoftCallback('', '#hub?microsoft=ok')).toEqual({ status: 'ok' });
     expect(parseMicrosoftCallback('', '#hub?microsoft=cancelled')).toEqual({
       status: 'cancelled',
     });
     expect(parseMicrosoftCallback('?microsoft=ok', '')).toEqual({ status: 'ok' });
     expect(parseMicrosoftCallback('', '#hub')).toBeNull();
+    expect(parseSlackCallback('', '#hub?slack=ok')).toEqual({ status: 'ok' });
+    expect(parseSlackCallback('', '#hub?slack=cancelled')).toEqual({ status: 'cancelled' });
+    expect(parseGithubCallback('', '#hub?github=ok')).toEqual({ status: 'ok' });
+    expect(parseGithubCallback('', '#hub?github=cancelled')).toEqual({ status: 'cancelled' });
   });
 
   it('filters Business & School App Dock shortcuts cleanly by active scenario', () => {

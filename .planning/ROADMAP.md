@@ -204,7 +204,7 @@ Plans:
 **Plans**: 4 plans in 4 waves
 - [x] 05.2-01-PLAN.md — Wave S1: Lazy `/hub` 4-pillar suite, extended Google Workspace (Calendar + meeting URLs, Gmail metadata, Drive recent, Classroom upcoming), SSRF-safe `.ics` calendar feeds, and Corp/Edu App Dock
 - [x] 05.2-02-PLAN.md — Wave S2: Microsoft 365 Graph Suite (Outlook Mail, Outlook Calendar + Teams Join, OneDrive recent files, optional Teams triage)
-- [ ] 05.2-03-PLAN.md — Wave S3: Canvas LMS REST API, Slack mentions triage, GitHub PR/reviews activity & Admin provider health cards
+- [x] 05.2-03-PLAN.md — Wave S3: Canvas LMS REST API, Slack mentions triage, GitHub PR/reviews activity & Admin provider health cards
 - [ ] 05.2-04-PLAN.md — Wave S4: Salience promotion into `BoardEnginePort` (imminent meetings, due assignments, urgent reviews) & Glance `/inbox` `/next` `/due` `/prs` commands
 
 ### Phase 6: Interruption & Measurement

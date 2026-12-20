@@ -14,8 +14,10 @@ import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
 import {
+  parseGithubCallback,
   parseGoogleCallback,
   parseMicrosoftCallback,
+  parseSlackCallback,
   useWorkspaceRoute,
   type WorkspaceRoute,
 } from './router';
@@ -135,18 +137,22 @@ function WorkspaceInner(): JSX.Element {
     workspaceTelemetry.track('view.open', { route: `${prefix}/${route}` });
   }, [basePath, route]);
 
-  // Consume Google Workspace & Microsoft 365 OAuth callbacks on initial load and
-  // same-document hash changes, scrubbing callback flags immediately.
+  // Consume Google Workspace, Microsoft 365, Slack & GitHub OAuth callbacks on initial load
+  // and same-document hash changes, scrubbing callback flags immediately.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const consume = (): void => {
       const googleSignal = parseGoogleCallback(window.location.search, window.location.hash);
       const msSignal = parseMicrosoftCallback(window.location.search, window.location.hash);
-      if (!googleSignal && !msSignal) return;
+      const slackSignal = parseSlackCallback(window.location.search, window.location.hash);
+      const githubSignal = parseGithubCallback(window.location.search, window.location.hash);
+      if (!googleSignal && !msSignal && !slackSignal && !githubSignal) return;
       try {
         const cleanSearch = new URLSearchParams(window.location.search);
         cleanSearch.delete('google');
         cleanSearch.delete('microsoft');
+        cleanSearch.delete('slack');
+        cleanSearch.delete('github');
         const nextSearch = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
         window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}`);
       } catch {
@@ -166,6 +172,28 @@ function WorkspaceInner(): JSX.Element {
           msSignal.status === 'ok'
             ? 'Microsoft 365 connected'
             : 'Microsoft 365 connection cancelled',
+        );
+      }
+      if (slackSignal) {
+        navigate('hub');
+        showToast(slackSignal.status === 'ok' ? 'Slack connected' : 'Slack connection cancelled');
+      }
+      if (githubSignal) {
+        navigate('hub');
+        showToast(
+          githubSignal.status === 'ok' ? 'GitHub connected' : 'GitHub connection cancelled',
+        );
+      }
+      if (slackSignal) {
+        navigate('hub');
+        showToast(
+          slackSignal.status === 'ok' ? 'Slack connected' : 'Slack connection cancelled',
+        );
+      }
+      if (githubSignal) {
+        navigate('hub');
+        showToast(
+          githubSignal.status === 'ok' ? 'GitHub connected' : 'GitHub connection cancelled',
         );
       }
     };

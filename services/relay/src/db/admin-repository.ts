@@ -517,6 +517,7 @@ export interface AdminRepository {
 
   // Cross-tenant user overview & management
   getOverviewCounts(): Promise<AdminOverviewCounts>;
+  getIntegrationProviderCounts(): Promise<Readonly<Record<string, number>>>;
   listAccounts(filter: {
     readonly search?: string;
     readonly status?: 'all' | 'active' | 'suspended' | 'deleting' | 'unverified';
@@ -1742,6 +1743,21 @@ export function createPostgresAdminRepository(pool: Pool): AdminRepository {
       return c;
     },
 
+    async getIntegrationProviderCounts() {
+      try {
+        const res = await pool.query<{ provider: string; cnt: number }>(
+          'SELECT provider, COUNT(*)::int AS cnt FROM account_oauth_tokens GROUP BY provider',
+        );
+        const counts: Record<string, number> = {};
+        for (const row of res.rows) {
+          counts[row.provider] = Number(row.cnt) || 0;
+        }
+        return counts;
+      } catch {
+        return {};
+      }
+    },
+
     async listAccounts(filter) {
       const res = await pool.query<{
         data: { readonly total: number; readonly items: readonly AdminAccountSummary[] };
@@ -2414,6 +2430,14 @@ export function createMemoryAdminRepository(
         pgDbSizeBytes: 0,
         pgActiveConns: 0,
       };
+    },
+
+    async getIntegrationProviderCounts() {
+      const counts: Record<string, number> = {};
+      for (const rec of store.oauthTokens.values()) {
+        counts[rec.provider] = (counts[rec.provider] ?? 0) + 1;
+      }
+      return counts;
     },
 
     async listAccounts(filter) {

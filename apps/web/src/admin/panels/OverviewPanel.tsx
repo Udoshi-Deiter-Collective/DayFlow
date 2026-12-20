@@ -40,8 +40,18 @@ export function OverviewPanel({
     );
   }
 
-  const { counts, http, usage, ai, userGrowth, infrastructure, topUsers, alerts, healthScore } =
-    data;
+  const {
+    counts,
+    http,
+    usage,
+    ai,
+    userGrowth,
+    infrastructure,
+    topUsers,
+    alerts,
+    healthScore,
+    suiteProviders,
+  } = data;
 
   const healthTone = healthScore >= 90 ? 'good' : healthScore >= 70 ? 'warning' : 'critical';
   const errTone =
@@ -329,6 +339,54 @@ export function OverviewPanel({
           ]}
         />
       </div>
+
+      {/* ── Business & School Suite Provider Health ── */}
+      {suiteProviders && suiteProviders.length > 0 && (
+        <section className="adm-panel" aria-label="Business and School Suite Providers">
+          <div className="adm-panel__head">
+            <div>
+              <h3 className="adm-panel__title">Business &amp; School Suite Providers</h3>
+              <p className="adm-panel__sub">
+                Connector configuration posture, encrypted vault connections, and proxy traffic
+                (aggregate only — zero user content stored)
+              </p>
+            </div>
+            <span className="df-badge df-badge--neutral adm-mono">
+              {suiteProviders.filter((p) => p.configured).length}/{suiteProviders.length} active
+            </span>
+          </div>
+          <div className="adm-kpi-grid adm-kpi-grid--3">
+            {suiteProviders.map((prov) => {
+              const tone = !prov.configured
+                ? 'neutral'
+                : prov.errorRatePct >= 10
+                  ? 'critical'
+                  : prov.errorRatePct > 0
+                    ? 'warning'
+                    : 'good';
+              return (
+                <div key={prov.id} className="adm-kpi-card">
+                  <div className="adm-kpi-card__top">
+                    <span className="adm-kpi-card__label">{prov.name}</span>
+                    <span className={`adm-status-pill adm-status-pill--${tone}`}>
+                      {prov.configured ? 'Configured' : 'Unconfigured'}
+                    </span>
+                  </div>
+                  <div className="adm-kpi-card__value">
+                    {prov.id === 'ics_proxy'
+                      ? `${prov.requests.toLocaleString()} fetches`
+                      : `${prov.connectedAccounts} connected`}
+                  </div>
+                  <div className="adm-kpi-card__sub">
+                    {prov.category} · {prov.mode}
+                    {prov.requests > 0 ? ` · ${prov.requests} req (${prov.errorRatePct}% err)` : ''}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* ── Top Endpoints & Top Active Users ── */}
       <div className="adm-grid-asymmetric">

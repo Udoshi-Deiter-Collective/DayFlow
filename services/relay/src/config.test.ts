@@ -10,7 +10,13 @@ describe('loadConfig', () => {
     expect(cfg.bind).toBe('127.0.0.1');
     expect(cfg.port).toBe(8787);
     expect(cfg.isLocalOnlyBind).toBe(true);
-    expect(cfg.oauth).toEqual({ google: null, github: null, microsoft: null, apple: null });
+    expect(cfg.oauth).toEqual({
+      google: null,
+      github: null,
+      microsoft: null,
+      apple: null,
+      slack: null,
+    });
     expect(cfg.secretValuesForRedaction).toContain(env['DAYFLOW_MASTER_KEY']);
     expect(cfg.secretValuesForRedaction).toContain('app-secret-pass');
   });

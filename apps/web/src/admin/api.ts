@@ -194,6 +194,17 @@ export interface AdminAccountSummary {
   readonly errors30d: number;
 }
 
+export interface SuiteProviderHealth {
+  readonly id: string;
+  readonly name: string;
+  readonly category: string;
+  readonly mode: string;
+  readonly configured: boolean;
+  readonly connectedAccounts: number;
+  readonly requests: number;
+  readonly errorRatePct: number;
+}
+
 export interface OverviewResponse {
   readonly range: TimeRange;
   readonly generatedAt: string;
@@ -210,6 +221,7 @@ export interface OverviewResponse {
   }>;
   readonly infrastructure: LiveInfrastructureStats;
   readonly topUsers: readonly AdminAccountSummary[];
+  readonly suiteProviders?: readonly SuiteProviderHealth[];
   readonly settingsSummary: {
     readonly maintenanceEnabled: boolean;
     readonly logLevel: string;
