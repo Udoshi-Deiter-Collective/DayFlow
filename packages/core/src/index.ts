@@ -160,6 +160,7 @@ export { createUlidFactory } from './time/ulid.js';
 // authority), the three plain-language L1 sliders, the immutable append-only ledger with 1-click
 // rollback, the PII-stripped DF-TUNE-v1 shareable codec, and describeTuningProfile (plain-language
 // tune cards). Pure; Phase 5 drives it, 04-04/05 read it.
+// updateAffinity (TUNE-02) is exported so the app can learn the F term from local interactions.
 export type {
   AiAutonomyMode,
   AttentionTuning,
@@ -174,6 +175,8 @@ export type {
   DisclosureLevel,
   HorizonLens,
   IntakeTuning,
+  InteractionEvent,
+  InteractionKind,
   InterruptPreset,
   LedgerEntryOptions,
   LockableKnobKey,
@@ -193,6 +196,7 @@ export type {
   TuningProfile,
 } from './tuning/index.js';
 export {
+  AFFINITY_HALF_LIFE_DAYS,
   applyRollback,
   BUILT_IN_PRESETS,
   clampOffset,
@@ -207,4 +211,5 @@ export {
   encodeTuningCode,
   makeLedgerEntry,
   resolveSalienceWeights,
+  updateAffinity,
 } from './tuning/index.js';

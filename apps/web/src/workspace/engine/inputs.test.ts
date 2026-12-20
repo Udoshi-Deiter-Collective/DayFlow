@@ -152,7 +152,9 @@ describe('weatherDayHorizon', () => {
   });
 
   it('is not actionable for a holiday two days out', () => {
-    expect(weatherDayHorizon(NOW, noSky, [{ atMs: Date.UTC(2026, 11, 26) }]).actionable).toBe(false);
+    expect(weatherDayHorizon(NOW, noSky, [{ atMs: Date.UTC(2026, 11, 26) }]).actionable).toBe(
+      false,
+    );
   });
 });
 
@@ -240,7 +242,11 @@ describe('buildEngineTickRequest', () => {
       { desk: 'local', hour: NOW_HOUR, n: 3, lastIngestedAt: NOW - MIN },
     ];
     const { deps } = fakeDb({ rows });
-    const req = await buildEngineTickRequest(deps, [candidate('solana'), candidate('custom-x')], OPTS);
+    const req = await buildEngineTickRequest(
+      deps,
+      [candidate('solana'), candidate('custom-x')],
+      OPTS,
+    );
     for (const id of ['solana', 'custom-x']) {
       const w = byId(req.watches, id);
       expect(w.kind).toBe('sample');
