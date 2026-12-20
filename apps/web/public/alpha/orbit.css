@@ -87,18 +87,11 @@ body {
   overflow-x: clip;
 }
 
-/* Atmospheric ribbed Liquid Glass backdrop for Auth Showcase (inspired by Screenshot 1) */
+/* Atmospheric base beneath swirling ghostly SVG backdrop for Auth Showcase */
 body:has(.account-shell) {
   background-image:
-    radial-gradient(ellipse 46% 52% at 78% 36%, var(--df-ui-ambient-a), transparent 72%),
-    radial-gradient(ellipse 44% 50% at 22% 72%, var(--df-ui-ambient-b), transparent 74%),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0px,
-      transparent 20px,
-      var(--df-ui-glass-pill) 22px,
-      transparent 26px
-    );
+    radial-gradient(ellipse 56% 58% at 76% 36%, var(--df-ui-ambient-a), transparent 74%),
+    radial-gradient(ellipse 52% 54% at 22% 72%, var(--df-ui-ambient-b), transparent 76%);
 }
 
 h1,
@@ -3271,14 +3264,168 @@ body:has(> .login-backdrop) {
   z-index: -1;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  opacity: 0;
+  overflow: hidden;
   pointer-events: none;
-  filter: saturate(1.1) contrast(1.04) brightness(0.56);
+  opacity: 0;
+  transition: opacity 420ms ease;
 }
 
 .login-backdrop.is-playing {
-  opacity: 0.48;
+  opacity: 1;
+}
+
+.login-swirl-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.swirl-layer {
+  transform-box: view-box;
+  transform-origin: 800px 500px;
+  will-change: transform, opacity;
+}
+
+.swirl-layer--nebula-a {
+  animation: df-swirl-drift-a 38s ease-in-out infinite alternate;
+}
+
+.swirl-layer--nebula-b {
+  animation: df-swirl-drift-b 46s ease-in-out infinite alternate;
+}
+
+.swirl-layer--mist {
+  animation: df-swirl-mist 34s ease-in-out infinite alternate;
+}
+
+.swirl-layer--ribbons-a {
+  animation: df-swirl-ribbon-a 29s ease-in-out infinite alternate;
+}
+
+.swirl-layer--ribbons-b {
+  animation: df-swirl-ribbon-b 36s ease-in-out infinite alternate;
+}
+
+.swirl-layer--filaments-a {
+  animation: df-swirl-filament-a 32s ease-in-out infinite alternate;
+}
+
+.swirl-layer--filaments-b {
+  animation: df-swirl-filament-b 40s ease-in-out infinite alternate;
+}
+
+.swirl-layer--orbit {
+  animation: df-swirl-orbit 64s linear infinite;
+}
+
+.swirl-layer--motes {
+  animation: df-swirl-motes 26s ease-in-out infinite alternate;
+}
+
+.login-backdrop.is-paused .swirl-layer {
+  animation-play-state: paused;
+}
+
+@keyframes df-swirl-drift-a {
+  0% {
+    transform: translate3d(-28px, -18px, 0) rotate(-3deg) scale(1.03);
+  }
+  50% {
+    transform: translate3d(24px, 16px, 0) rotate(2deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-14px, 26px, 0) rotate(5deg) scale(1.04);
+  }
+}
+
+@keyframes df-swirl-drift-b {
+  0% {
+    transform: translate3d(26px, 20px, 0) rotate(4deg) scale(1.05);
+  }
+  50% {
+    transform: translate3d(-22px, -16px, 0) rotate(-2deg) scale(1.02);
+  }
+  100% {
+    transform: translate3d(18px, -24px, 0) rotate(-5deg) scale(1.09);
+  }
+}
+
+@keyframes df-swirl-mist {
+  0% {
+    transform: translate3d(-32px, 14px, 0) scale(1.04) rotate(-2deg);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translate3d(22px, -18px, 0) scale(1.1) rotate(2.5deg);
+    opacity: 0.76;
+  }
+  100% {
+    transform: translate3d(-12px, -10px, 0) scale(1.06) rotate(-1.5deg);
+    opacity: 0.64;
+  }
+}
+
+@keyframes df-swirl-ribbon-a {
+  0% {
+    transform: translate3d(-24px, 12px, 0) rotate(-1.8deg) scale(1.02);
+  }
+  100% {
+    transform: translate3d(28px, -20px, 0) rotate(2.4deg) scale(1.07);
+  }
+}
+
+@keyframes df-swirl-ribbon-b {
+  0% {
+    transform: translate3d(24px, -16px, 0) rotate(2deg) scale(1.05);
+  }
+  100% {
+    transform: translate3d(-28px, 18px, 0) rotate(-2.2deg) scale(1.01);
+  }
+}
+
+@keyframes df-swirl-filament-a {
+  0% {
+    transform: translate3d(-18px, 10px, 0) rotate(-1.2deg) scale(1.01);
+  }
+  100% {
+    transform: translate3d(22px, -14px, 0) rotate(1.6deg) scale(1.05);
+  }
+}
+
+@keyframes df-swirl-filament-b {
+  0% {
+    transform: translate3d(20px, -12px, 0) rotate(1.5deg) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-22px, 14px, 0) rotate(-1.4deg) scale(1.0);
+  }
+}
+
+@keyframes df-swirl-orbit {
+  0% {
+    transform: rotate(0deg) scale(1.02);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.02);
+  }
+}
+
+@keyframes df-swirl-motes {
+  0% {
+    transform: translate3d(-14px, 18px, 0);
+  }
+  100% {
+    transform: translate3d(18px, -22px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swirl-layer {
+    animation: none;
+  }
 }
 
 #board:has(> .account-shell) {
@@ -3462,17 +3609,44 @@ body:has(> .login-backdrop) {
   color: var(--secondary);
 }
 
-.account-orbit-preview .globe {
-  width: min(100%, 360px);
-  pointer-events: auto;
-  cursor: grab;
+.showcase-logo-stage {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.showcase-logo-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 300px);
+  aspect-ratio: 1;
+  border-radius: var(--df-shape-full);
+  background: radial-gradient(circle at 50% 48%, var(--df-ui-glass-glow), transparent 68%);
+}
+
+.showcase-logo-img {
+  width: min(88%, 268px);
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 18px 34px var(--df-ui-scrim));
 }
 
 .showcase-footer {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding-top: 14px;
   border-top: 1px solid var(--df-ui-glass-border);
+}
+
+.showcase-copy {
+  max-width: 40ch;
 }
 
 .showcase-copy h2 {
@@ -3481,7 +3655,7 @@ body:has(> .login-backdrop) {
 }
 
 .showcase-copy p {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   font: var(--df-font-body-sm);
   color: var(--secondary);
 }
@@ -3489,6 +3663,7 @@ body:has(> .login-backdrop) {
 .showcase-pills {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 

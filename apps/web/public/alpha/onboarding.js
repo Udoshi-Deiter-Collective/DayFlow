@@ -792,19 +792,16 @@ window.alphaOnboarding = (() => {
           : requestAccount
             ? 'Create workspace'
             : 'Welcome back!';
-    return `<div class="auth-card-top">
-        <div class="auth-brand-mark">
-          <span class="brand-logo auth-brand-logo" aria-hidden="true"></span>
-        </div>
-        ${
-          !signedIn && !d.pendingDevice
-            ? `<nav class="auth-mode-capsule" aria-label="Account mode">
-                <a href="#request-account" class="auth-mode-pill${requestAccount ? ' active' : ''}"${requestAccount ? ' aria-current="page"' : ''}>Sign Up</a>
-                <a href="#login" class="auth-mode-pill${!requestAccount ? ' active' : ''}"${!requestAccount ? ' aria-current="page"' : ''}>Sign In</a>
-              </nav>`
-            : ''
-        }
-      </div>
+    return `${
+      !signedIn && !d.pendingDevice
+        ? `<div class="auth-card-top">
+            <nav class="auth-mode-capsule" aria-label="Account mode">
+              <a href="#request-account" class="auth-mode-pill${requestAccount ? ' active' : ''}"${requestAccount ? ' aria-current="page"' : ''}>Sign Up</a>
+              <a href="#login" class="auth-mode-pill${!requestAccount ? ' active' : ''}"${!requestAccount ? ' aria-current="page"' : ''}>Sign In</a>
+            </nav>
+          </div>`
+        : ''
+    }
       <div class="onb-step-head auth-step-head">
         <div class="between">
           <h1>${esc(heading)}</h1>
@@ -2305,7 +2302,7 @@ window.alphaOnboarding = (() => {
       document.querySelector('#board').innerHTML =
         `<section id="welcome-root" data-page="${page}" class="account-shell">
         <div id="onb-panel" class="onb-panel account-panel glass-auth-card">${renderAccountPageBody(page)}</div>
-        <aside class="account-showcase glass-showcase-card" aria-label="Live DayFlow spatial preview">
+        <aside class="account-showcase glass-showcase-card" aria-label="DayFlow brand showcase">
           <div class="showcase-head">
             <div class="showcase-brand-pill">
               <span class="brand-logo" aria-hidden="true"></span>
@@ -2314,12 +2311,16 @@ window.alphaOnboarding = (() => {
             </div>
             <span class="showcase-status"><i class="status-dot status-dot--live" aria-hidden="true"></i>State-ordered</span>
           </div>
-          <div id="onb-orbit-preview" class="onb-orbit-preview account-orbit-preview"></div>
-          <div class="showcase-footer">
+          <div class="showcase-logo-stage">
+            <div class="showcase-logo-hero">
+              <img src="../dayflow-logo.png" alt="DayFlow" class="showcase-logo-img" width="280" height="280" />
+            </div>
             <div class="showcase-copy">
               <h2>Eleven seconds to clarity.</h2>
               <p>A living control deck and 3D Orbit that promotes what deviates from your baseline—and quiets the rest.</p>
             </div>
+          </div>
+          <div class="showcase-footer">
             <div class="showcase-pills">
               <span class="glass-tag"><i class="status-dot status-dot--live" aria-hidden="true"></i>Local-first</span>
               <span class="glass-tag"><i class="status-dot status-dot--ice" aria-hidden="true"></i>E2EE layout sync</span>
