@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Completed 03-13-PLAN.md — all 343 baselines re-blessed in container (bd5b861), human-verify approved, A11Y-01 SR pass recorded; Phase 3 ready for final re-verification. Phase-5 uncommitted body still awaiting its own disposition.
-last_updated: "2026-12-20T21:44:46.712Z"
-last_activity: 2026-12-20 -- Phase 5 planning complete
+last_updated: "2026-12-20T22:07:13.700Z"
+last_activity: 2026-12-20 -- Phase 05 execution started
 progress:
   total_phases: 9
   completed_phases: 5
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 05.1 COMPLETE — ready to resume Phase 5 (`@dayflow/core` salience engine convergence into `BoardEnginePort`)
+**Current focus:** Phase 05 — board-ui-control-surface
 
 ## Current Position
 
-Phase: 05.1 COMPLETE (Waves 0–8A shipped & deployed on `/`; evidence-gated Alpha deletion tracked as post-soak 8B)
-Plan: 05.1-08 complete (Wave 8A Production Cutover, guest telemetry privacy fix, Relay landing switch, 52/52 Playwright E2E/a11y green). Next: Phase 5 salience engine wiring (`BoardEnginePort` -> `@dayflow/core`).
-Status: Ready to execute
-Last activity: 2026-12-20 -- Phase 5 planning complete
+Phase: 05 (board-ui-control-surface) — EXECUTING
+Plan: 1 of 27
+Status: Executing Phase 05
+Last activity: 2026-12-20 -- Phase 05 execution started
 
 Progress: [████████░░] 82%
 
