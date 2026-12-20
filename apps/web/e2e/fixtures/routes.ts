@@ -32,16 +32,27 @@ export interface StubNetworkOptions {
 const json = (route: Route, status: number, body: string): Promise<void> =>
   route.fulfill({ status, contentType: 'application/json', body });
 
+const isLoopback = (url: URL): boolean =>
+  url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+
 /** Same-origin relay calls only — third-party hosts also have `/v1/` paths (Open-Meteo). */
-const isRelayPath = (url: URL): boolean =>
-  url.pathname.startsWith('/v1/') && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
+const isRelayPath = (url: URL): boolean => url.pathname.startsWith('/v1/') && isLoopback(url);
+
+/** Anything leaving the loopback preview server that no explicit stub below claims. */
+const isThirdParty = (url: URL): boolean =>
+  (url.protocol === 'http:' || url.protocol === 'https:') && !isLoopback(url);
 
 /**
  * Fulfil every network dependency of the workspace locally. E2E must never reach a live
  * third-party endpoint (flake + privacy) and must never send auth or telemetry traffic to a real
  * relay: `/v1/**` answers 401 so the app settles deterministically into guest mode.
+ *
+ * Playwright runs matching handlers in REVERSE registration order, so the catch-all abort is
+ * registered first and every explicit stub after it wins; an unknown third-party host added by a
+ * later change fails closed instead of silently reaching the internet.
  */
 export async function stubNetwork(page: Page, opts: StubNetworkOptions = {}): Promise<void> {
+  await page.route(isThirdParty, (route) => route.abort('blockedbyclient'));
   await page.route(isRelayPath, (route) =>
     json(route, 401, JSON.stringify({ error: 'unauthenticated' })),
   );
