@@ -44,6 +44,10 @@ export interface AddSourceSpec {
 export type AddSourceResult =
   { readonly ok: true; readonly id: string } | { readonly ok: false; readonly reason: string };
 
+/** Result of a retarget attempt — a refused endpoint returns the plain reason, never throws. */
+export type RetargetResult =
+  { readonly ok: true } | { readonly ok: false; readonly reason: string };
+
 /** Construction deps — the DB client plus the injected clock/entropy for the source-id ULID. */
 export interface RegistryDeps {
   readonly db: RegistryDbClient;
@@ -65,6 +69,18 @@ export interface Registry {
     etag: string | null,
     lastModified: string | null,
   ): Promise<void>;
+  /**
+   * Point an existing source at a new place (locale sync, Pitfall 12). `endpoint` (when non-null)
+   * must pass {@link validateSourceUrl} — https only — before anything is written (T-05-08-03);
+   * `null` keeps the current endpoint (a local source like solar/lunar has none). `configPatch` is
+   * MERGED into the current config_json; `defaultKey` can never be changed or dropped through it.
+   * The conditional-request validators are cleared because they belong to the old URL.
+   */
+  retargetSource(
+    id: string,
+    endpoint: string | null,
+    configPatch: Record<string, unknown>,
+  ): Promise<RetargetResult>;
 }
 
 /** Turn a persisted `source` row + its config_json into the scheduler's SourceRow view. */
@@ -203,6 +219,30 @@ export const createRegistry = (deps: RegistryDeps): Registry => {
       );
       const config = await readConfig(id);
       await writeConfig(id, { ...config, lastPolledAtMs: nowMs });
+    },
+
+    async retargetSource(
+      id: string,
+      endpoint: string | null,
+      configPatch: Record<string, unknown>,
+    ): Promise<RetargetResult> {
+      if (endpoint !== null) {
+        const guard = validateSourceUrl(endpoint);
+        if (!guard.ok) return { ok: false, reason: guard.reason };
+      }
+      const current = await readConfig(id);
+      const next: Record<string, unknown> = {
+        ...current,
+        ...configPatch,
+        endpoint: endpoint ?? current['endpoint'] ?? '',
+        // The idempotency/tombstone anchor (WR-06) is owned by seeding, never by a retarget.
+        defaultKey: current['defaultKey'],
+      };
+      await db.sourceExec(
+        'UPDATE source SET config_json = ?, etag = NULL, last_modified = NULL WHERE id = ?',
+        [JSON.stringify(next), id],
+      );
+      return { ok: true };
     },
   };
 };

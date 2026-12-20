@@ -23,6 +23,8 @@ import { createScheduler, type Scheduler } from './scheduler.js';
 import { fetchConditional } from './transport.js';
 
 // Re-export the host surface for the inspector (02-05) and the app.
+// handleBoardOp is deliberately NOT re-exported: it runs only inside the DB worker.
+export { BOARD_OP_TYPES, type BoardOpType, MAX_READ_ROWS } from './board-ops.js';
 export { type CircuitBreaker, createCircuitBreaker } from './circuit-breaker.js';
 export { createDbClient, type DbClient } from './db-client.js';
 export {
@@ -36,13 +38,17 @@ export {
   geocodeCity,
   ingestPayload,
   makeIngestFn,
+  RSS_SOURCE_DESKS,
   useMyLocation,
 } from './ingest.js';
+export { type LocaleTarget, syncLocaleSources } from './locale-sync.js';
+export { ingestNewsGroups, NEWS_DESK_SOURCE_ID, type NewsIngestDeps } from './news-ingest.js';
 export {
   type AddSourceResult,
   type AddSourceSpec,
   createRegistry,
   type Registry,
+  type RetargetResult,
 } from './registry.js';
 export {
   createScheduler,

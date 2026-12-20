@@ -283,6 +283,9 @@ describe('seedDefaultSources (day-0 defaults, D-06/D-13) idempotency', () => {
       },
       async setSourceStatus() {},
       async recordPoll() {},
+      async retargetSource() {
+        return { ok: true };
+      },
     };
   };
 
