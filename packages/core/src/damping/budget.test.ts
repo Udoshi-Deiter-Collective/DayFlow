@@ -3,8 +3,10 @@ import { EMPTY_ENGINE_STATE } from '../engine/types.js';
 import {
   applyMoveBudget,
   HERO_CHANGE_WINDOW_MS,
+  heroChangeAllowed,
   MOVE_BUDGET_PER_HOUR,
   MOVE_WINDOW_MS,
+  STILL_MOVE_BUDGET_PER_HOUR,
 } from './budget.js';
 
 describe('budget constants (ENG-03)', () => {
@@ -92,5 +94,59 @@ describe('applyMoveBudget — ≤3 position changes per hour (ENG-03)', () => {
     const before = EMPTY_ENGINE_STATE;
     applyMoveBudget(before, 0, false, false);
     expect(before.moveTimestamps).toHaveLength(0);
+  });
+});
+
+describe('applyMoveBudget — budgetPerHour parameter (Keep-still, 05-01)', () => {
+  const T = 1_700_000_000_000;
+
+  it('Keep-still is 1 move per hour', () => {
+    expect(STILL_MOVE_BUDGET_PER_HOUR).toBe(1);
+  });
+
+  it('a budget of 1/hour denies the second move inside one hour', () => {
+    const r1 = applyMoveBudget(EMPTY_ENGINE_STATE, T, false, false, STILL_MOVE_BUDGET_PER_HOUR);
+    expect(r1.allowed).toBe(true);
+    const r2 = applyMoveBudget(r1.state, T + 60_000, false, false, STILL_MOVE_BUDGET_PER_HOUR);
+    expect(r2.allowed).toBe(false);
+    expect(r2.state).toBe(r1.state);
+    // Once the first move ages out of the hour window the budget refreshes.
+    const r3 = applyMoveBudget(r1.state, T + MOVE_WINDOW_MS + 1, false, false, 1);
+    expect(r3.allowed).toBe(true);
+  });
+
+  it('the default parameter keeps the 3/hour behaviour', () => {
+    let state = EMPTY_ENGINE_STATE;
+    for (let i = 0; i < 3; i += 1) {
+      const r = applyMoveBudget(state, T, false, false);
+      expect(r.allowed).toBe(true);
+      state = r.state;
+    }
+    expect(applyMoveBudget(state, T, false, false).allowed).toBe(false);
+  });
+
+  it('an explicit larger budget is honoured', () => {
+    let state = EMPTY_ENGINE_STATE;
+    for (let i = 0; i < 5; i += 1) {
+      const r = applyMoveBudget(state, T, false, false, 5);
+      expect(r.allowed).toBe(true);
+      state = r.state;
+    }
+    expect(applyMoveBudget(state, T, false, false, 5).allowed).toBe(false);
+  });
+});
+
+describe('heroChangeAllowed — board-level hero window (WR-01)', () => {
+  const T = 1_700_000_000_000;
+
+  it('is true iff now - lastHeroChangeAt >= HERO_CHANGE_WINDOW_MS', () => {
+    const stamped = { ...EMPTY_ENGINE_STATE, lastHeroChangeAt: T };
+    expect(heroChangeAllowed(stamped, T)).toBe(false);
+    expect(heroChangeAllowed(stamped, T + HERO_CHANGE_WINDOW_MS - 1)).toBe(false);
+    expect(heroChangeAllowed(stamped, T + HERO_CHANGE_WINDOW_MS)).toBe(true);
+  });
+
+  it('the cold-start sentinel (0) never blocks a realistic now', () => {
+    expect(heroChangeAllowed(EMPTY_ENGINE_STATE, T)).toBe(true);
   });
 });

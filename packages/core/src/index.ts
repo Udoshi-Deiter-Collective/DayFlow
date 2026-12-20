@@ -26,6 +26,7 @@ export {
   FOREGROUND_LOCK_MS,
   HERO_CHANGE_WINDOW_MS,
   HYSTERESIS_DELTA,
+  heroChangeAllowed,
   isFocusLocked,
   MOVE_BUDGET_PER_HOUR,
   MOVE_WINDOW_MS,
@@ -33,6 +34,7 @@ export {
   requiredDwell,
   resolveTierWithHysteresis,
   SCROLL_LOCK_MS,
+  STILL_MOVE_BUDGET_PER_HOUR,
   withDwell,
   withHeroChange,
   withTier,
@@ -93,6 +95,8 @@ export { evaluateRecipes, MAX_RECIPE_BOOST } from './rules/index.js';
 // affinityFloorApplies).
 export type {
   OverrideConstants,
+  OverrideKind,
+  OverrideResolution,
   SalienceProfile,
   ScoreDecomposition,
   ScoreTerm,
@@ -106,6 +110,7 @@ export {
   clamp01,
   deviationFromZ,
   OVERRIDES,
+  resolveOverride,
   SALIENCE_TERM_ORDER,
   scoreBoard,
   scoreWidget,

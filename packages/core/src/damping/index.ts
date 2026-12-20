@@ -6,8 +6,10 @@
 export {
   applyMoveBudget,
   HERO_CHANGE_WINDOW_MS,
+  heroChangeAllowed,
   MOVE_BUDGET_PER_HOUR,
   MOVE_WINDOW_MS,
+  STILL_MOVE_BUDGET_PER_HOUR,
 } from './budget.js';
 export { applyDwell, requiredDwell } from './dwell.js';
 export type { FocusLockFlags } from './focus-lock.js';
