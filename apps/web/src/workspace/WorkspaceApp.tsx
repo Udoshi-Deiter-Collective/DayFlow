@@ -1,18 +1,27 @@
-import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type JSX,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import { workspaceTelemetry } from './api/telemetry';
+import { OverviewDeck } from './overview/OverviewDeck';
+import { SavedView } from './overview/SavedView';
+import { WatchesView } from './overview/WatchesView';
 import { useWorkspaceRoute, type WorkspaceRoute } from './router';
 import { useKioskMode } from './shell/KioskController';
 import { useWorkspaceShortcuts, type WorkspaceShortcutAction } from './shell/shortcuts';
-import type { TickerItem, TickerSpeed } from './shell/Ticker';
+import type { TickerItem } from './shell/Ticker';
 import { WorkspaceShell } from './shell/WorkspaceShell';
 import { useAppearanceBridge } from './state/appearanceBridge';
 import { AuthProvider, useAuth } from './state/authStore';
-import {
-  alphaStubBoardEngine,
-  type BoardEnginePort,
-  type BoardRankCandidate,
-} from './state/boardEnginePort';
-import { STORAGE_KEYS, workspaceStorage } from './state/storage';
+import { alphaStubBoardEngine, type BoardEnginePort } from './state/boardEnginePort';
+import { BoardProvider, useBoard } from './state/boardStore';
 import { Dialog } from './ui/Dialog';
 import { Icon } from './ui/Icon';
 import { showToast, ToastViewport } from './ui/Toast';
@@ -27,69 +36,35 @@ const AccountSecurityDialog = lazy(() =>
 const PrivacyManifestDialog = lazy(() =>
   import('./auth/PrivacyManifestDialog').then((m) => ({ default: m.PrivacyManifestDialog })),
 );
+const TuneBoardDialog = lazy(() =>
+  import('./overview/TuneBoardDialog').then((m) => ({ default: m.TuneBoardDialog })),
+);
 
 export interface WorkspaceAppProps {
   /** Injectable ranking engine: defaults to `alphaStubBoardEngine` until Phase 5 wires `@dayflow/core`. */
   readonly engine?: BoardEnginePort;
 }
 
-const PREVIEW_CANDIDATES: readonly BoardRankCandidate[] = [
-  {
-    id: 'local',
-    name: 'Around town',
-    updateCount: 12,
-    urgent: true,
-    latestAt: 1_766_230_000_000,
-  },
-  {
-    id: 'world',
-    name: 'World news',
-    updateCount: 20,
-    latestAt: 1_766_229_000_000,
-  },
-  {
-    id: 'fintech',
-    name: 'Fintech & money',
-    updateCount: 14,
-    latestAt: 1_766_228_000_000,
-  },
-  {
-    id: 'weather',
-    name: 'Weather',
-    updateCount: 3,
-    latestAt: 1_766_227_000_000,
-  },
-];
-
-interface TuningSnapshot {
-  readonly privacy: boolean;
-  readonly tickerEnabled: boolean;
-  readonly tickerSpeed: TickerSpeed;
-  readonly stillMotion: boolean;
-}
-
-function readTuningSnapshot(): TuningSnapshot {
-  const raw = workspaceStorage.getJson<Record<string, unknown>>(STORAGE_KEYS.tuning, {});
-  const speed = raw['tickerSpeed'];
-  return {
-    privacy: Boolean(raw['privacy']),
-    tickerEnabled: Boolean(raw['tickerEnabled']),
-    tickerSpeed: speed === 'gentle' || speed === 'steady' ? speed : 'slow',
-    stillMotion: Boolean(raw['stillMotion']),
-  };
-}
-
-function writeTuningPatch(patch: Partial<TuningSnapshot>): TuningSnapshot {
-  const existing = workspaceStorage.getJson<Record<string, unknown>>(STORAGE_KEYS.tuning, {});
-  const merged = { ...existing, ...patch };
-  workspaceStorage.setJson(STORAGE_KEYS.tuning, merged);
-  return readTuningSnapshot();
-}
-
-function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
-  const { route, navigate } = useWorkspaceRoute('/next');
+function WorkspaceInner(): JSX.Element {
+  const { route, navigate: rawNavigate } = useWorkspaceRoute('/next');
+  const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
   const { account, hasLiveSession, signOut } = useAuth();
+  const {
+    state,
+    entries,
+    focusedEntry,
+    bookmarks,
+    weather,
+    feedStatus,
+    mutedCount,
+    essentialHiddenCount,
+    focusWatch,
+    stepFocus,
+    refreshFeeds,
+    togglePrivacy,
+    applyPreset,
+  } = useBoard();
   const { kioskMode, setKioskMode, toggleKiosk } = useKioskMode();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -98,7 +73,15 @@ function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): J
   const [searchQuery, setSearchQuery] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [manifestOpen, setManifestOpen] = useState(false);
-  const [tuning, setTuning] = useState<TuningSnapshot>(readTuningSnapshot);
+
+  const navigate = useCallback(
+    (next: WorkspaceRoute): void => {
+      startTransition(() => {
+        rawNavigate(next);
+      });
+    },
+    [rawNavigate],
+  );
 
   const routeRef = useRef<WorkspaceRoute>(route);
   routeRef.current = route;
@@ -113,30 +96,6 @@ function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): J
   useEffect(() => {
     workspaceTelemetry.track('view.open', { route: `/next/${route}` });
   }, [route]);
-
-  const togglePrivacy = useCallback((): void => {
-    setTuning((prev) => {
-      const next = writeTuningPatch({ privacy: !prev.privacy });
-      showToast(next.privacy ? 'Privacy curtain enabled' : 'Privacy curtain off');
-      return next;
-    });
-  }, []);
-
-  const toggleTicker = useCallback((): void => {
-    setTuning((prev) => {
-      const next = writeTuningPatch({ tickerEnabled: !prev.tickerEnabled });
-      showToast(next.tickerEnabled ? 'Live ticker enabled' : 'Live ticker hidden');
-      return next;
-    });
-  }, []);
-
-  const toggleStillMotion = useCallback((): void => {
-    setTuning((prev) => {
-      const next = writeTuningPatch({ stillMotion: !prev.stillMotion });
-      showToast(next.stillMotion ? 'Still motion enabled' : 'Ambient motion enabled');
-      return next;
-    });
-  }, []);
 
   const isAuthRoute = route === 'login' || route === 'request-account';
   const anyDialogOpen = tuneOpen || searchOpen || accountOpen || manifestOpen;
@@ -185,38 +144,68 @@ function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): J
     onAction: handleShortcutAction,
   });
 
-  const ranked = useMemo(() => engine.rank(PREVIEW_CANDIDATES), [engine]);
-
-  const tickerItems = useMemo<readonly TickerItem[]>(
-    () =>
-      ranked.items.map((item) => {
-        const source = PREVIEW_CANDIDATES.find((c) => c.id === item.id);
-        return {
-          id: item.id,
-          tag: source?.name ?? item.id,
-          body: item.whySummary,
-          tone: item.isHero ? 'good' : 'primary',
-          masked: tuning.privacy && item.id === 'fintech',
+  const tickerItems = useMemo<readonly TickerItem[]>(() => {
+    const items: TickerItem[] = [];
+    const streams = new Set(state.tuning.tickerStreams);
+    if (streams.has('weather')) {
+      items.push({
+        id: 'tkr-weather',
+        tag: state.locale.name,
+        body: `${weather.temp}${weather.unitSymbol} · ${weather.condition}`,
+        tone: 'primary',
+        onSelect: () => {
+          focusWatch('weather');
+          navigate('overview');
+        },
+      });
+    }
+    if (streams.has('markets')) {
+      items.push({
+        id: 'tkr-eth',
+        tag: 'ETH / USD',
+        body: state.tuning.privacy ? '••••' : '$3,248.60 (+2.14%)',
+        tone: 'good',
+        masked: state.tuning.privacy,
+        onSelect: () => navigate('overview'),
+      });
+    }
+    if (streams.has('headlines')) {
+      for (const entry of entries.slice(0, 5)) {
+        if (!entry.leadStory || entry.watch.id === 'weather') continue;
+        items.push({
+          id: `tkr-${entry.watch.id}`,
+          tag: entry.watch.name,
+          body: entry.leadStory.headline,
+          tone: entry.rankItem.isHero ? 'good' : 'primary',
           onSelect: () => {
-            navigate('orbit');
-            showToast(`Focused ${source?.name ?? item.id}`);
+            focusWatch(entry.watch.id);
+            navigate('overview');
           },
-        };
-      }),
-    [navigate, ranked.items, tuning.privacy],
-  );
+        });
+      }
+    }
+    return items;
+  }, [
+    entries,
+    focusWatch,
+    navigate,
+    state.locale.name,
+    state.tuning.privacy,
+    state.tuning.tickerStreams,
+    weather,
+  ]);
 
-  const filteredCandidates = useMemo(() => {
+  const filteredSearchEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return ranked.items;
-    return ranked.items.filter((item) => {
-      const source = PREVIEW_CANDIDATES.find((c) => c.id === item.id);
-      return (
-        (source?.name.toLowerCase().includes(q) ?? false) ||
-        item.whySummary.toLowerCase().includes(q)
-      );
-    });
-  }, [ranked.items, searchQuery]);
+    if (!q) return entries;
+    return entries.filter(
+      (entry) =>
+        entry.watch.name.toLowerCase().includes(q) ||
+        entry.watch.kind.toLowerCase().includes(q) ||
+        (entry.leadStory?.headline.toLowerCase().includes(q) ?? false) ||
+        entry.rankItem.whySummary.toLowerCase().includes(q),
+    );
+  }, [entries, searchQuery]);
 
   if (isAuthRoute) {
     return (
@@ -236,27 +225,36 @@ function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): J
       <WorkspaceShell
         route={route}
         onNavigate={navigate}
-        savedCount={0}
+        savedCount={bookmarks.length}
         context={{
-          status: 'live',
-          cityName: 'New York City',
-          weatherSummary: '32°F',
+          status: feedStatus,
+          cityName: state.locale.name,
+          weatherSummary: `${weather.temp}${weather.unitSymbol}`,
+          mutedCount,
+          essentialCount: essentialHiddenCount,
           onCityClick: () => setTuneOpen(true),
-          onWeatherClick: () => navigate('overview'),
-          onRefresh: () => showToast('Live feed sync arrives in Wave 4'),
+          onWeatherClick: () => {
+            focusWatch('weather');
+            navigate('overview');
+          },
+          onRestoreEssential: () => applyPreset('orient'),
+          onMutedClick: () => setTuneOpen(true),
+          onRefresh: () => {
+            void refreshFeeds().then(() => showToast('Refreshed live feeds'));
+          },
         }}
         menuOpen={menuOpen}
         onMenuOpenChange={setMenuOpen}
         displayName={displayName}
         hasLiveSession={hasLiveSession}
-        privacyOn={tuning.privacy}
+        privacyOn={state.tuning.privacy}
         kioskMode={kioskMode}
         onExitKiosk={() => setKioskMode(false)}
         appearance={appearance}
-        tickerEnabled={tuning.tickerEnabled}
+        tickerEnabled={state.tuning.tickerEnabled}
         tickerItems={tickerItems}
-        tickerSpeed={tuning.tickerSpeed}
-        stillMotion={tuning.stillMotion}
+        tickerSpeed={state.tuning.tickerSpeed}
+        stillMotion={state.tuning.stillMotion}
         onInterests={() => showToast('Interests catalog arrives in Wave 6')}
         onSearch={() => setSearchOpen(true)}
         onGlance={() => showToast('Glance assistant arrives in Wave 7 (available now on Alpha)')}
@@ -273,118 +271,109 @@ function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): J
           });
         }}
       >
-        <section className="df-ws-card">
-          <div className="df-ws-card__head">
-            <span className="df-ws-eyebrow">
-              <span className="df-ws-dot" aria-hidden="true" />
-              Active route: /next/{route}
-              {kioskMode ? ' · Kiosk mode' : ''}
-            </span>
-            <div className="df-ws-topbar__right">
-              <button type="button" className="df-ws-link-btn" onClick={toggleKiosk}>
-                <Icon name={kioskMode ? 'minimize-2' : 'maximize-2'} size={14} />
-                <span>{kioskMode ? 'Exit kiosk' : 'Kiosk mode'}</span>
+        {route === 'watches' ? (
+          <WatchesView />
+        ) : route === 'saved' ? (
+          <SavedView onNavigate={navigate} />
+        ) : route === 'orbit' ? (
+          <section className="df-bento-card" aria-label="Fullscreen Orbit preview">
+            <div className="df-bento-card__head">
+              <div className="df-bento-title-group">
+                <span className="df-ws-eyebrow">
+                  <span className="df-ws-dot" aria-hidden="true" />
+                  Fullscreen Orbit
+                </span>
+              </div>
+              <button
+                type="button"
+                className="df-bento-pill-btn"
+                onClick={() => navigate('overview')}
+              >
+                <Icon name="minimize-2" size={14} />
+                <span>Overview</span>
               </button>
-              <a className="df-ws-link-btn" href="/alpha/index.html#overview">
-                <span>Alpha board</span>
-                <Icon name="arrow-up-right" size={14} />
-              </a>
             </div>
-          </div>
-          <h1 className="df-ws-heading">React 19 + Vite 8 Workspace Shell (Wave 3)</h1>
-          <p className="df-ws-copy">
-            Decluttered single-row topbar, portal Menu dropdown, Kiosk fullscreen mode, optional
-            ambient live ticker, and layered keyboard shortcuts (<code>T</code> Tune, <code>P</code>{' '}
-            Privacy, <code>/</code> Search, <code>Esc</code> layered exit) are live.
-          </p>
-        </section>
-
-        <section className="df-ws-card" aria-label="Engine-stubbable ranked board contract">
-          <div className="df-ws-card__head">
-            <span className="df-ws-eyebrow">
-              <Icon name="orbit" size={15} />
-              BoardEnginePort ({ranked.source})
-            </span>
-            <span className="df-ws-badge">Hero: {ranked.heroId ?? 'none'}</span>
-          </div>
-          <ul className="df-ws-rank-list">
-            {ranked.items.map((item) => {
-              const source = PREVIEW_CANDIDATES.find((c) => c.id === item.id);
-              return (
-                <li
-                  key={item.id}
-                  className={item.isHero ? 'df-ws-rank-row df-ws-rank-row--hero' : 'df-ws-rank-row'}
-                >
-                  <div className="df-ws-rank-meta">
-                    <span className="df-ws-rank-title">
-                      #{item.rank + 1} · {source?.name ?? item.id}
-                    </span>
-                    <span className="df-ws-rank-why">{item.whySummary}</span>
-                  </div>
-                  <span className={tuning.privacy ? 'df-ws-badge df-ws-masked' : 'df-ws-badge'}>
-                    {item.tier} · {item.salienceScore.toFixed(2)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+            <div className="df-orbit-stage-preview">
+              <div className="df-orbit-ring df-orbit-ring--outer" aria-hidden="true" />
+              <div className="df-orbit-ring df-orbit-ring--inner" aria-hidden="true" />
+              <div className="df-orbit-center-pill">
+                <span className="df-orbit-center-pill__tier">
+                  {focusedEntry
+                    ? `${focusedEntry.rankItem.tier.toUpperCase()} · #${focusedEntry.rankItem.rank + 1}`
+                    : 'ORBIT'}
+                </span>
+                <strong>{focusedEntry?.watch.name ?? 'Quiet watch'}</strong>
+                <small>{focusedEntry?.leadStory?.headline ?? 'Standing by'}</small>
+              </div>
+              <p className="df-orbit-stage-note">
+                Interactive 3D Globe &amp; Satellite Links islands connect here in Wave 5
+              </p>
+            </div>
+            <div className="df-orbit-transport">
+              <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(-1)}>
+                <Icon name="arrow-left" size={14} />
+                <span>Previous</span>
+              </button>
+              <span className="df-ws-badge df-ws-tabular">All interests · {entries.length}</span>
+              <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
+                <span>Next</span>
+                <Icon name="arrow-right" size={14} />
+              </button>
+            </div>
+          </section>
+        ) : (
+          <OverviewDeck onNavigate={navigate} onOpenTune={() => setTuneOpen(true)} />
+        )}
       </WorkspaceShell>
 
-      <Dialog
-        open={tuneOpen}
-        onClose={() => setTuneOpen(false)}
-        title="Tune board"
-        description="Shared Alpha tuning storage (`df_alpha_tuning_v1`). Press T anytime to open, P to toggle privacy masking."
-      >
-        <div className="df-ws-grid">
-          <button type="button" className="df-ws-link-btn" onClick={togglePrivacy}>
-            <Icon name={tuning.privacy ? 'eye-off' : 'eye'} size={16} />
-            <span>{tuning.privacy ? 'Privacy curtain: On' : 'Privacy curtain: Off'}</span>
-          </button>
-          <button type="button" className="df-ws-link-btn" onClick={toggleTicker}>
-            <Icon name="radio" size={16} />
-            <span>{tuning.tickerEnabled ? 'Live ticker: On' : 'Live ticker: Off'}</span>
-          </button>
-          <button type="button" className="df-ws-link-btn" onClick={toggleStillMotion}>
-            <Icon name="shield-check" size={16} />
-            <span>{tuning.stillMotion ? 'Still motion: On' : 'Still motion: Off'}</span>
-          </button>
-          <button type="button" className="df-ws-link-btn" onClick={toggleAppearance}>
-            <Icon name={appearance === 'dark' ? 'sun' : 'moon'} size={16} />
-            <span>Appearance: {appearance}</span>
-          </button>
-        </div>
-      </Dialog>
+      {tuneOpen ? (
+        <Suspense fallback={null}>
+          <TuneBoardDialog
+            open={tuneOpen}
+            onClose={() => setTuneOpen(false)}
+            appearance={appearance}
+            onToggleAppearance={toggleAppearance}
+          />
+        </Suspense>
+      ) : null}
 
       <Dialog
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         title="Search board"
-        description="Filter ranked interests and headlines across your workspace."
+        description="Jump to any ranked interest or live headline."
       >
         <div className="df-ws-grid">
           <input
             type="search"
             className="df-ws-search-input"
             aria-label="Search interests"
-            placeholder="Filter topics or Why summaries…"
+            placeholder="Search topics, headlines, or Why summaries…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
           <ul className="df-ws-rank-list">
-            {filteredCandidates.map((item) => {
-              const source = PREVIEW_CANDIDATES.find((c) => c.id === item.id);
-              return (
-                <li key={item.id} className="df-ws-rank-row">
-                  <div className="df-ws-rank-meta">
-                    <span className="df-ws-rank-title">{source?.name ?? item.id}</span>
-                    <span className="df-ws-rank-why">{item.whySummary}</span>
-                  </div>
-                  <span className="df-ws-badge">{item.tier}</span>
-                </li>
-              );
-            })}
+            {filteredSearchEntries.slice(0, 8).map((entry) => (
+              <li key={entry.watch.id} className="df-ws-rank-row">
+                <button
+                  type="button"
+                  className="df-headline-row"
+                  onClick={() => {
+                    focusWatch(entry.watch.id);
+                    setSearchOpen(false);
+                    navigate('overview');
+                  }}
+                >
+                  <span className="df-headline-row__top">
+                    <strong>{entry.watch.name}</strong>
+                    <small>{entry.rankItem.tier}</small>
+                  </span>
+                  <span className="df-headline-row__sub">
+                    {entry.leadStory?.headline ?? entry.rankItem.whySummary}
+                  </span>
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       </Dialog>
@@ -412,12 +401,14 @@ function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): J
 }
 
 /**
- * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–3).
+ * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–4).
  */
-export function WorkspaceApp(props: WorkspaceAppProps): JSX.Element {
+export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
   return (
     <AuthProvider>
-      <WorkspaceInner {...props} />
+      <BoardProvider engine={engine}>
+        <WorkspaceInner />
+      </BoardProvider>
     </AuthProvider>
   );
 }
