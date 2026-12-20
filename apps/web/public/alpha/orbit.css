@@ -810,11 +810,7 @@ header > .wrap {
   gap: 2px;
   min-width: 248px;
   padding: 8px;
-  background: var(--panel-elevated);
-  backdrop-filter: blur(var(--df-layout-glass-blur-strong))
-    saturate(var(--df-layout-glass-saturate));
-  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur-strong))
-    saturate(var(--df-layout-glass-saturate));
+  background: var(--df-ui-surface-container);
   border: 1px solid var(--df-ui-glass-border-specular);
   border-radius: var(--df-shape-2xl);
   box-shadow:
