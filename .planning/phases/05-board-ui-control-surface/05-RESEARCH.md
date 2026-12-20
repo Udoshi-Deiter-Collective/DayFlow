@@ -554,17 +554,24 @@ export const watchScoringInput = (ctx: WatchInputContext, now: number, tickInter
 | A7 | News-desk connector can use a same-origin endpoint (url-guard only validates *user-supplied* URLs as https) | Pattern 1 | May need a registry/transport tweak for relative URLs |
 | A8 | BroadcastChannel snapshot fan-out to non-leader tabs is in scope | Pitfall 5 | Otherwise secondary tabs show the stub ranking |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+> All five resolved by [SU] on 2026-12-20; see `05-CONTEXT.md` Revision R3.
 
 1. **Root route and the grid toggle (D-08 vs shipped 5.1).**
    - Known: D-08 says `/` = orbit; 5.1 shipped `/` = Overview bento with an Orbit card and `/orbit` fullscreen, and D-21/D-25 make shipped behaviour the baseline.
    - Unclear: where the BOARD-01 grid lives.
    - Recommendation: keep `/` as the Overview. Add a persistent **Orbit ⇄ Grid** toggle on both orbit surfaces (OrbitCard and `/orbit`); the grid replaces the stage in place, centered max-width in fullscreen (D-11). Confirm with [SU] (checkpoint).
+   - **RESOLVED (D-30):** `/` stays the Overview; Orbit ⇄ Grid toggle in the lower-right corner of the Overview center panel, also on `/orbit`.
 2. **D-28 checkpoint items** (planner must raise them, not guess): (a) A2 provenance and M0 reading, (b) A3 Weather/day binding versus a new default Watch, (c) A4 `templateRank`.
+   - **RESOLVED (D-31, D-32, D-33):** desk stories `fetchedVia: 'relay'` with M0 proven by device-direct sources; Weather becomes "Weather & day"; `templateRank` added to core.
 3. **Custom Watches without a desk** (catalog adds; `'0'`–`'3'`, `solana` today show `SAMPLE_STORIES`, `boardStore.tsx:210-250`).
    - Recommendation: in Phase 5 they score from H/A/N/F only (no D), are labeled "Sample" (DESIGN.md copy rule), and land low or shelved. Keyword matching of Watch names against desk titles at ingest is a follow-up (needs `dimensions.watch`, and low cardinality must hold).
+   - **RESOLVED (R3 adopted default):** H/A/N/F only, no D term, labelled "Sample"; keyword matching deferred.
 4. **Recipe boost application.** `evaluateRecipes` returns a `boost` (≤ 0.15), but `scoreBoard` has no input for it. Phase 5 names fired recipes in Why (BOARD-03) but should not invent a scoring path. Recommend: Why-only in Phase 5, with boost wiring as a separate core decision.
+   - **RESOLVED (R3 adopted default):** fired recipes in Why only; no boost wiring in Phase 5.
 5. **Affinity in Phase 5 or 6?** The `interaction_event` table + `updateAffinity` is cheap and makes Why honest ("You opened this 6 times"). Recommend Phase 5; F = 0 is an acceptable fallback.
+   - **RESOLVED (R3 adopted default):** affinity ships in Phase 5, with F = 0 as the fallback.
 
 ## Environment Availability
 
