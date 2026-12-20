@@ -31,6 +31,12 @@ export {
   encodeTuningCode,
 } from './codec.js';
 export {
+  describeTuningProfile,
+  type TuningCard,
+  type TuningCardId,
+  type TuningDescription,
+} from './describe.js';
+export {
   applyRollback,
   diffProfiles,
   type LedgerEntryOptions,

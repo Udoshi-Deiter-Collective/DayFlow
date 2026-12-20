@@ -92,7 +92,8 @@ export { evaluateRecipes, MAX_RECIPE_BOOST } from './rules/index.js';
 // (D,H,A,V,F,N,-Q), the v1 weight profile (D-02), per-widget scoring inputs, size tiers, override
 // constants, the pure scorer (scoreBoard/scoreWidget), the component normalizers (clamp01/
 // deviationFromZ), and the user-intent + anti-filter-bubble override layer (applyOverrides/
-// affinityFloorApplies).
+// affinityFloorApplies), and the D-28 Watch adapter (watchScoringInput/watchEvidence + lens
+// windows).
 export type {
   OverrideConstants,
   OverrideKind,
@@ -101,6 +102,10 @@ export type {
   ScoreDecomposition,
   ScoreTerm,
   SizeTier,
+  WatchEvidence,
+  WatchInputContext,
+  WatchInputKind,
+  WatchScoringParams,
   WidgetScore,
   WidgetScoringInput,
 } from './salience/index.js';
@@ -108,13 +113,19 @@ export {
   affinityFloorApplies,
   applyOverrides,
   clamp01,
+  DEEP_LINK_ACTIONABILITY,
   deviationFromZ,
+  HORIZON_WINDOWS,
   OVERRIDES,
+  PROVISIONAL_MIN_DAYS,
   resolveOverride,
   SALIENCE_TERM_ORDER,
+  STORY_MAD_FLOOR,
   scoreBoard,
   scoreWidget,
   V1_GLOBAL_WEIGHTS,
+  watchEvidence,
+  watchScoringInput,
 } from './salience/index.js';
 // signals/ — the Signal envelope contract (PRD §6.3), hand-rolled validation guards, and the
 // deterministic canonical-JSON + content-hash used for idempotency and byte-identical rebuild.
@@ -147,7 +158,8 @@ export { moonPhase, sunTimes } from './time/ephemeris.js';
 export { createUlidFactory } from './time/ulid.js';
 // tuning/ — the TUNE-01 user-tuning contract: bounded ±0.08 offsets + resolver (the sole clamp
 // authority), the three plain-language L1 sliders, the immutable append-only ledger with 1-click
-// rollback, and the PII-stripped DF-TUNE-v1 shareable codec. Pure; Phase 5 drives it, 04-04/05 read it.
+// rollback, the PII-stripped DF-TUNE-v1 shareable codec, and describeTuningProfile (plain-language
+// tune cards). Pure; Phase 5 drives it, 04-04/05 read it.
 export type {
   AiAutonomyMode,
   AttentionTuning,
@@ -172,7 +184,10 @@ export type {
   ScrollFrictionMode,
   SensoryMode,
   TuningActor,
+  TuningCard,
+  TuningCardId,
   TuningChangeDiff,
+  TuningDescription,
   TuningLedgerEntry,
   TuningPresetId,
   TuningProfile,
@@ -187,6 +202,7 @@ export {
   DF_TUNE_V1_MAX_LEN,
   DF_TUNE_V1_PREFIX,
   decodeTuningCode,
+  describeTuningProfile,
   diffProfiles,
   encodeTuningCode,
   makeLedgerEntry,
