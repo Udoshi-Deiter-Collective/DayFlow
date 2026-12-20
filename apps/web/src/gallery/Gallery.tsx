@@ -18,6 +18,7 @@ import type { JSX } from 'react';
 import { FormCard } from './FormCard.js';
 import type { DataStateName, FormFixtures } from './fixtures.js';
 import { DATA_STATE_NAMES, GALLERY_FIXTURES, GALLERY_TIERS } from './fixtures.js';
+import '@dayflow/ui/forms.css';
 import './gallery.css';
 import { ThemeSwitcher } from '../sentinel/ThemeSwitcher.js';
 import { Shell } from '../ui/Shell.js';

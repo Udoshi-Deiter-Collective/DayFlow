@@ -7,6 +7,8 @@
     { "path": "./packages/tokens/tsconfig.test.json" },
     { "path": "./packages/forms/tsconfig.json" },
     { "path": "./packages/forms/tsconfig.test.json" },
+    { "path": "./packages/ui/tsconfig.json" },
+    { "path": "./packages/ui/tsconfig.test.json" },
     { "path": "./packages/store/tsconfig.json" },
     { "path": "./packages/store/tsconfig.test.json" },
     { "path": "./packages/connectors/tsconfig.json" },

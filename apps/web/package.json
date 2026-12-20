@@ -17,7 +17,8 @@
     "@dayflow/core": "workspace:*",
     "@dayflow/forms": "workspace:*",
     "@dayflow/store": "workspace:*",
-    "@dayflow/tokens": "workspace:*"
+    "@dayflow/tokens": "workspace:*",
+    "@dayflow/ui": "workspace:*"
   },
   "devDependencies": {
     "vite": "8.4.3",

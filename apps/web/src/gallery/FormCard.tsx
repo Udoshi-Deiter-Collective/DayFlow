@@ -7,12 +7,17 @@
 
 import type { DisplayState, FormTree, SizeTier } from '@dayflow/forms';
 import { computeDisplayState } from '@dayflow/forms';
+import {
+  FORM_BUILDERS,
+  FormView,
+  type GalleryTwinModel,
+  hasBuilder,
+  TableTwinView,
+  TWIN_PROJECTORS,
+} from '@dayflow/ui';
 import { type JSX, useCallback, useMemo, useState } from 'react';
-import { FORM_BUILDERS, type GalleryTwinModel, hasBuilder, TWIN_PROJECTORS } from './builders.js';
-import { FormRenderer } from './FormRenderer.js';
 import type { DataStateName, FormFixtures } from './fixtures.js';
 import { displayArgsFor } from './fixtures.js';
-import { TableTwinView } from './TableTwinView.js';
 
 export interface FormCardProps {
   readonly fixtures: FormFixtures;
@@ -120,7 +125,7 @@ export function FormCard({ fixtures, tier, state }: FormCardProps): JSX.Element 
             <span>No twin available.</span>
           )
         ) : tree !== null ? (
-          <FormRenderer tree={tree} />
+          <FormView tree={tree} />
         ) : (
           <span>
             Builder pending (Plan 02, same wave). Flip to the table twin for the full data.

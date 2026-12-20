@@ -15,11 +15,9 @@
 import type { SignalValue } from '@dayflow/core';
 import type { ArcMeterInput } from '@dayflow/forms';
 import { computeDisplayState } from '@dayflow/forms';
+import { FORM_BUILDERS, FormView, TableTwinView, TWIN_PROJECTORS } from '@dayflow/ui';
 import type { JSX } from 'react';
 import { useStoreHost } from '../inspector/useStoreHost.js';
-import { FORM_BUILDERS, TWIN_PROJECTORS } from './builders.js';
-import { FormRenderer } from './FormRenderer.js';
-import { TableTwinView } from './TableTwinView.js';
 
 /** The offline-always stream this additive section binds (D-02). */
 const LIVE_STREAM_KEY = 'sky.daylight';
@@ -88,7 +86,7 @@ export function LivePreview(): JSX.Element {
     const liveTwin = TWIN_PROJECTORS.arcMeter?.(input, display);
     body =
       tree !== null ? (
-        <FormRenderer tree={tree} />
+        <FormView tree={tree} />
       ) : liveTwin !== undefined ? (
         <TableTwinView model={liveTwin} />
       ) : (

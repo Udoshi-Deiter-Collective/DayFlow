@@ -1,9 +1,13 @@
 /**
- * FormRenderer — the thin React→SVG binding for the nine-form grammar (D-05 consumer side).
+ * FormView — the thin React→SVG binding for the nine-form grammar (D-05 consumer side).
  *
  * `packages/forms` is pure TS with zero React/DOM: it produces a serializable `FormTree` of SVG
  * primitives whose colours are design-token NAMES (`--df-*`), never raw hex. This renderer walks
  * `tree.root` and emits React SVG elements resolving every token name via `var(...)`.
+ *
+ * Shared by the gallery and the workspace (moved from apps/web/src/gallery in 05-02). The paired
+ * typography, including the hero `:not([font-size])` cascade fix, lives in `forms.css`; import
+ * `@dayflow/ui/forms.css` wherever a FormView renders (research Pitfall 9).
  */
 
 import type {
@@ -156,11 +160,11 @@ function renderNode(node: FormNode, key: number): JSX.Element {
   }
 }
 
-export interface FormRendererProps {
+export interface FormViewProps {
   readonly tree: FormTree;
 }
 
-export function FormRenderer({ tree }: FormRendererProps): JSX.Element {
+export function FormView({ tree }: FormViewProps): JSX.Element {
   return (
     <svg
       className="df-form-svg"
