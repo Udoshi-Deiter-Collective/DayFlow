@@ -120,6 +120,7 @@ export type PollOutcome =
   | { readonly sourceId: string; readonly result: 'skipped-backoff' }
   | { readonly sourceId: string; readonly result: 'skipped-paused' }
   | { readonly sourceId: string; readonly result: 'skipped-removed' }
+  | { readonly sourceId: string; readonly result: 'skipped-external' }
   | { readonly sourceId: string; readonly result: 'not-due' }
   | { readonly sourceId: string; readonly result: 'stalled'; readonly reason: string };
 
@@ -136,6 +137,12 @@ export const createScheduler = (deps: SchedulerDeps): Scheduler => {
     if (source.status === 'paused') return { sourceId: source.id, result: 'skipped-paused' };
     // A tombstoned default (WR-06): the row survives as a re-seed marker but is never polled.
     if (source.status === 'removed') return { sourceId: source.id, result: 'skipped-removed' };
+    // An EXTERNAL source (the news-desk provenance row, 05-08) is fed by a payload the workspace
+    // already fetched; polling it would be a second network request for the same data. The config
+    // flag survives a status flip (e.g. an inspector resume), so it is never polled either way.
+    if (source.status === 'external' || source.config?.['external'] === true) {
+      return { sourceId: source.id, result: 'skipped-external' };
+    }
     if (!breaker.shouldAttempt(source.id, nowMs)) {
       return { sourceId: source.id, result: 'skipped-backoff' };
     }

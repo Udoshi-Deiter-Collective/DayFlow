@@ -25,6 +25,7 @@ import {
   normalizeOpenMeteo,
   normalizeRss,
   normalizeSolarLunar,
+  storyMarkersFromFeedItems,
 } from '@dayflow/connectors';
 import type { Clock, Rng, Signal } from '@dayflow/core';
 import { contentHash, createUlidFactory } from '@dayflow/core';
@@ -40,6 +41,22 @@ const NORMALIZERS: Record<string, Normalizer> = {
   holidays: normalizeHolidays,
   ics: normalizeIcs,
   'solar-lunar': normalizeSolarLunar,
+};
+
+/**
+ * RSS sources (by their curated `config.defaultKey`) whose items ALSO count toward a desk's story
+ * volume. Each item is mirrored as a text-free `feed.story` marker (fetchedVia 'derived') so the
+ * desk's volume survives the 7-day text GC for the 28-day baseline — the device-direct proof behind
+ * the Space & science sample Watch (D-31). User-added feeds carry no defaultKey and get no markers.
+ */
+export const RSS_SOURCE_DESKS: Readonly<Record<string, string>> = { 'default:rss:nasa': 'space' };
+
+/** The desk an rss source's items feed, or undefined when it has none. */
+const rssDeskOf = (source: SourceRow): string | undefined => {
+  const key = source.config?.['defaultKey'];
+  return typeof key === 'string' && Object.hasOwn(RSS_SOURCE_DESKS, key)
+    ? RSS_SOURCE_DESKS[key]
+    : undefined;
 };
 
 /** The minimum of a DbClient `ingestPayload` needs — kept narrow so tests pass a tiny fake. */
@@ -76,7 +93,13 @@ export const ingestPayload = async (
       ? buildSolarLunarInput(source, nowMs)
       : parsePayload(source.connector, payload);
 
-  const signals: Signal[] = normalizer(input, ctx);
+  const normalized: Signal[] = normalizer(input, ctx);
+  const desk = source.connector === 'rss' ? rssDeskOf(source) : undefined;
+  // Items and their markers go to the store in ONE insert per poll.
+  const signals =
+    desk === undefined
+      ? normalized
+      : [...normalized, ...storyMarkersFromFeedItems(normalized, desk, ctx)];
   if (signals.length === 0) return { inserted: 0 };
   const { inserted } = await dbClient.insert(signals);
   return { inserted };
