@@ -1700,3 +1700,173 @@ test('Split Glass Auth Showcase (#login / #request-account) and Bento Watches/Sa
   await expect(page.locator('.bento-subview h1')).toHaveText('Saved bookmarks');
   await assertAxe();
 });
+
+test('Glance Gemini Personal Assistant: SSE streaming, citations, drafts, undo, tasks, agenda, memory facts, threads, and WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.install({ time: new Date('2026-12-20T15:00:00Z') });
+
+  let capturedStreamBody: Record<string, unknown> | null = null;
+  await page.route('**/*', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    if (reqUrl.pathname === '/alpha/news') return route.fulfill({ json: [] });
+    if (reqUrl.pathname === '/v1/integrations/google/status') {
+      return route.fulfill({
+        json: { configured: true, connected: false, email: null, calendar: false, gmail: false },
+      });
+    }
+    if (reqUrl.pathname === '/v1/assistant/status') {
+      return route.fulfill({
+        json: {
+          enabled: true,
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+          proModel: 'gemini-2.5-pro',
+          streaming: true,
+          localSetupAllowed: true,
+          localOverrideActive: false,
+          capabilities: {
+            liveVoice: true,
+            stt: true,
+            vision: true,
+            searchGrounding: true,
+            deepMode: true,
+            functionCalling: true,
+          },
+          tts: {
+            enabled: true,
+            provider: 'gemini',
+            voice: 'Kore',
+            voices: [
+              { id: 'Kore', label: 'Kore · Firm & clear (FRIDAY)' },
+              { id: 'Aoede', label: 'Aoede · Warm & conversational' },
+            ],
+          },
+        },
+      });
+    }
+    if (reqUrl.pathname === '/v1/assistant/chat/stream') {
+      capturedStreamBody = JSON.parse(route.request().postData() ?? '{}');
+      const sse = [
+        `event: delta\ndata: ${JSON.stringify({ text: '### Executive Plan\n- Added **Renew passport**\n' })}\n\n`,
+        `event: done\ndata: ${JSON.stringify({
+          reply:
+            '### Executive Plan\n- Added **Renew passport** to Tasks\n- Scheduled **Deep Work** on your Agenda\n- Remembered your preference',
+          spoken: 'Added your task and scheduled Deep Work.',
+          provider: 'gemini',
+          model: 'gemini-2.5-pro',
+          grounded: true,
+          actions: [
+            { type: 'add_task', target: 'Renew passport | tomorrow 9am | high | Travel | none' },
+            { type: 'add_agenda_event', target: 'Deep Work | tomorrow 2pm | 90 | Home office' },
+            { type: 'save_fact', target: 'Travel | Prefers aisle seats on flights' },
+          ],
+          citations: [
+            {
+              title: 'U.S. Passport Renewal Guide',
+              url: 'https://travel.state.gov/passport',
+              domain: 'travel.state.gov',
+            },
+          ],
+          drafts: [
+            {
+              kind: 'email',
+              subject: 'Passport & Travel Prep',
+              body: 'Hi Alex,\n\nI am renewing my passport tomorrow morning.',
+            },
+          ],
+          followUps: ['Review my agenda', 'Check high priority tasks'],
+        })}\n\n`,
+      ].join('');
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream; charset=utf-8',
+        body: sse,
+      });
+    }
+    if (reqUrl.pathname === '/v1/assistant/tts') {
+      return route.fulfill({ status: 503, json: { error: { code: 'TEST_SKIP' } } });
+    }
+    if (reqUrl.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+
+  await page.goto('/alpha/index.html');
+  const assertAxe = async () => {
+    const res = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      res.violations
+        .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+        .map((v) => [v.id, v.nodes[0]?.target]),
+    ).toEqual([]);
+  };
+
+  await page.locator('.glance-trigger').click();
+  const bubble = page.locator('#glance-bubble');
+  await expect(bubble).toBeVisible();
+
+  // 1. Toggle Gemini Pro (deep) mode + Web Search On
+  const modeBtn = bubble.locator('[data-glance="toggle-mode"]');
+  const searchBtn = bubble.locator('[data-glance="cycle-search"]');
+  await expect(modeBtn).toBeEnabled();
+  await modeBtn.click();
+  await expect(modeBtn).toHaveAttribute('aria-pressed', 'true');
+  await searchBtn.click();
+  await expect(searchBtn).toContainText('Web On');
+
+  // 2. Send a complex personal assistant request -> verify Markdown, Draft card, Citations, Follow-ups, Undo pill
+  const input = bubble.locator('.glance-input');
+  await input.fill('Plan my Tokyo trip prep');
+  await input.press('Enter');
+
+  const messages = bubble.locator('.glance-messages');
+  await expect(messages.locator('.glance-md-h')).toContainText('Executive Plan');
+  await expect(messages.locator('.glance-cite-pill')).toContainText('travel.state.gov');
+  await expect(messages.locator('.glance-draft-card')).toContainText('Passport & Travel Prep');
+  await expect(bubble.locator('.glance-chips')).toContainText('Review my agenda');
+  expect(capturedStreamBody).toMatchObject({ mode: 'deep', webSearch: 'on' });
+  await assertAxe();
+
+  // 3. Verify Tasks tab shows the created high-priority task
+  await bubble.locator('[data-glance="tools-toggle"]').click();
+  await bubble.locator('[data-glance="tools-tab"][data-tab="tasks"]').click();
+  const tools = bubble.locator('.glance-tools');
+  await expect(tools).toContainText('Renew passport');
+  await expect(tools).toContainText('high');
+  await assertAxe();
+
+  // 4. Verify Agenda tab shows the scheduled event
+  await bubble.locator('[data-glance="tools-tab"][data-tab="agenda"]').click();
+  await expect(tools).toContainText('Deep Work');
+  await expect(tools).toContainText('Home office');
+  await assertAxe();
+
+  // 5. Verify Memory panel shows Personal Memory Facts, Gemini HD Voice selector, & Localhost Setup Helper
+  await bubble.locator('[data-glance="memory-toggle"]').click();
+  const mem = bubble.locator('.glance-memory');
+  await expect(mem).toContainText('Prefers aisle seats on flights');
+  await expect(mem.locator('#glance-gemini-voice')).toBeVisible();
+  await expect(mem.locator('[data-glance-form="local-gemini"]')).toBeVisible();
+  await assertAxe();
+
+  // 6. Verify Multi-thread drawer: create new thread, search, switch back
+  await bubble.locator('[data-glance="threads-toggle"]').click();
+  const threads = bubble.locator('.glance-threads');
+  await expect(threads).toContainText('Plan my Tokyo trip prep');
+  await threads.locator('[data-glance="new-thread"]').click();
+  await expect(bubble.locator('.glance-body')).toBeVisible();
+  await bubble.locator('[data-glance="threads-toggle"]').click();
+  await expect(threads.locator('.glance-thread-pick')).toHaveCount(2);
+  await assertAxe();
+
+  // 7. Check Dark mode WCAG 2.2 AA & 320px zero-overflow
+  await bubble.locator('[data-glance="threads-toggle"]').click();
+  await page.evaluate(() => window.orbitAppearance.select('dark'));
+  await assertAxe();
+  await page.setViewportSize({ width: 320, height: 840 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

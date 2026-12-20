@@ -21,7 +21,18 @@ describe('Glance assistant relay routes', () => {
       enabled: false,
       provider: 'none',
       model: null,
+      proModel: null,
       streaming: false,
+      localSetupAllowed: true,
+      localOverrideActive: false,
+      capabilities: {
+        liveVoice: false,
+        stt: false,
+        vision: false,
+        searchGrounding: false,
+        deepMode: false,
+        functionCalling: false,
+      },
       tts: { enabled: false, provider: 'none' },
     });
 
@@ -331,9 +342,329 @@ describe('Glance assistant relay routes', () => {
       method: 'PUT',
       url: '/v1/assistant/memory',
       headers: auth,
-      payload: { memory: { blob: 'x'.repeat(40_000) } },
+      payload: { memory: { blob: 'x'.repeat(140_000) } },
     });
     expect(tooBig.statusCode).toBe(413);
     await app.close();
+  });
+
+  it('streams true Gemini SSE with native function calling, multimodal attachments, drafts, follow-ups, and Deep Pro routing', async () => {
+    let requestedUrl = '';
+    let requestedHeaders: Record<string, string> = {};
+    let requestedBody: Record<string, unknown> = {};
+
+    const config = loadConfig(
+      makeValidTestEnv({
+        DAYFLOW_AI_PROVIDER: 'gemini',
+        GEMINI_API_KEY: 'AIza-test-secret-gemini-key-9999',
+      }),
+    );
+
+    const app = await buildServer({
+      config,
+      checkDb: async () => true,
+      checkRedis: async () => true,
+      assistantFetch: async (url, init) => {
+        requestedUrl = String(url);
+        requestedHeaders = (init?.headers ?? {}) as Record<string, string>;
+        requestedBody = JSON.parse(String(init?.body ?? '{}'));
+        const sse = [
+          `data: ${JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: 'Added your **passport** task ' },
+                    {
+                      functionCall: {
+                        name: 'manage_task',
+                        args: {
+                          operation: 'add',
+                          title: 'Renew passport',
+                          due: '2026-12-25',
+                          priority: 'high',
+                          tag: 'Travel',
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          })}\n\n`,
+          `data: ${JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      functionCall: {
+                        name: 'create_draft',
+                        args: {
+                          kind: 'email',
+                          subject: 'Trip update',
+                          body: 'Hi team, renewing my passport this week.',
+                        },
+                      },
+                    },
+                    {
+                      text: 'and drafted your email.\n<followups>["Show my tasks","Check agenda"]</followups>',
+                    },
+                  ],
+                },
+              },
+            ],
+          })}\n\n`,
+        ].join('');
+        return new Response(sse, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      },
+    });
+
+    // Status exposes all Gemini capabilities and auto-enabled Gemini HD TTS
+    const st = await app.inject({ method: 'GET', url: '/v1/assistant/status' });
+    expect(st.json()).toMatchObject({
+      enabled: true,
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      proModel: 'gemini-2.5-pro',
+      capabilities: {
+        liveVoice: true,
+        stt: true,
+        vision: true,
+        searchGrounding: true,
+        deepMode: true,
+        functionCalling: true,
+      },
+      tts: { enabled: true, provider: 'gemini', voice: 'Kore' },
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/chat/stream',
+      payload: {
+        message: 'Add a high-priority task to renew my passport and draft an email',
+        mode: 'deep',
+        attachments: [{ mimeType: 'image/png', data: 'iVBORw0KGgo=', name: 'passport.png' }],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(requestedUrl).toContain('gemini-2.5-pro:streamGenerateContent?alt=sse');
+    expect(requestedHeaders['x-goog-api-key']).toBe('AIza-test-secret-gemini-key-9999');
+    const contents = requestedBody['contents'] as Array<{ parts: Array<Record<string, unknown>> }>;
+    expect(contents[0]?.parts[0]).toEqual({
+      inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+    });
+
+    const frames = res.body
+      .split('\n\n')
+      .filter(Boolean)
+      .map((f) => ({
+        event: f.match(/^event: (.+)$/m)?.[1],
+        data: JSON.parse(f.match(/^data: (.+)$/m)?.[1] ?? 'null'),
+      }));
+    const done = frames.find((f) => f.event === 'done')?.data;
+    expect(done.reply).toBe('Added your **passport** task and drafted your email.');
+    expect(done.followUps).toEqual(['Show my tasks', 'Check agenda']);
+    expect(done.actions).toEqual([
+      { type: 'add_task', target: 'Renew passport | 2026-12-25 | high | Travel | none' },
+      {
+        type: 'create_draft',
+        target: 'email | Trip update | Hi team, renewing my passport this week.',
+      },
+    ]);
+    expect(done.drafts).toEqual([
+      { kind: 'email', subject: 'Trip update', body: 'Hi team, renewing my passport this week.' },
+    ]);
+    await app.close();
+  });
+
+  it('supports Gemini Google Search grounding with citations, Gemini Native HD TTS (PCM->WAV), STT, and Live ephemeral token', async () => {
+    const config = loadConfig(
+      makeValidTestEnv({
+        DAYFLOW_AI_PROVIDER: 'gemini',
+        DAYFLOW_TTS_PROVIDER: 'gemini',
+        DAYFLOW_TTS_VOICE: 'Aoede',
+        GEMINI_API_KEY: 'AIza-test-voice-and-search-key',
+      }),
+    );
+
+    const app = await buildServer({
+      config,
+      checkDb: async () => true,
+      checkRedis: async () => true,
+      assistantFetch: async (url, init) => {
+        const u = String(url);
+        if (u.includes('v1alpha/auth_tokens')) {
+          return new Response(JSON.stringify({ name: 'auth_tokens/ephemeral-xyz-123' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (u.includes('preview-tts:generateContent')) {
+          // 8 bytes of raw 16-bit PCM encoded as base64
+          const pcmBase64 = Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]).toString('base64');
+          return new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        inlineData: {
+                          mimeType: 'audio/L16;codec=pcm;rate=24000',
+                          data: pcmBase64,
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes(':generateContent')) {
+          // STT request
+          return new Response(
+            JSON.stringify({
+              candidates: [
+                { content: { parts: [{ text: 'Remind me to stretch in ten minutes.' }] } },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        // Search-grounded chat
+        const body = JSON.parse(String(init?.body ?? '{}')) as { tools?: unknown[] };
+        expect(body.tools).toEqual([{ google_search: {} }]);
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: { parts: [{ text: 'Artemis II is scheduled to launch soon.' }] },
+                groundingMetadata: {
+                  webSearchQueries: ['Artemis II launch date'],
+                  groundingChunks: [
+                    { web: { uri: 'https://www.nasa.gov/artemis', title: 'NASA Artemis' } },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+
+    // 1. Search-grounded chat returns citations
+    const chat = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/chat',
+      payload: { message: 'What is the latest news about Artemis II?', webSearch: 'on' },
+    });
+    expect(chat.statusCode).toBe(200);
+    expect(chat.json().grounded).toBe(true);
+    expect(chat.json().citations).toEqual([
+      { title: 'NASA Artemis', url: 'https://www.nasa.gov/artemis', domain: 'nasa.gov' },
+    ]);
+
+    // 2. Gemini Native HD TTS wraps raw 24kHz PCM into RIFF/WAVE
+    const tts = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/tts',
+      payload: { text: 'Good morning!', voice: 'Aoede', persona: 'warm' },
+    });
+    expect(tts.statusCode).toBe(200);
+    expect(tts.headers['content-type']).toBe('audio/wav');
+    expect(tts.rawPayload.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(tts.rawPayload.subarray(8, 12).toString('ascii')).toBe('WAVE');
+    expect(tts.rawPayload.byteLength).toBe(44 + 8);
+
+    // 3. Gemini Audio STT transcription
+    const stt = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/transcribe',
+      payload: {
+        audioBase64: Buffer.from('fake-audio-payload-bytes').toString('base64'),
+        mimeType: 'audio/webm;codecs=opus',
+        lang: 'en-US',
+      },
+    });
+    expect(stt.statusCode).toBe(200);
+    expect(stt.json().text).toBe('Remind me to stretch in ten minutes.');
+
+    // 4. Gemini Live API ephemeral token minting
+    const live = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/live/token',
+      payload: { voice: 'Kore', persona: 'crisp', context: 'Location: NYC' },
+    });
+    expect(live.statusCode).toBe(200);
+    expect(live.json()).toMatchObject({
+      token: 'auth_tokens/ephemeral-xyz-123',
+      voice: 'Kore',
+    });
+    expect(live.json().wsUrl).toContain(
+      'BidiGenerateContentConstrained?access_token=auth_tokens%2Fephemeral-xyz-123',
+    );
+    expect(Array.isArray(live.json().tools)).toBe(true);
+    await app.close();
+  });
+
+  it('allows localhost-only runtime Gemini setup helper and blocks it on non-loopback binds', async () => {
+    const localApp = await buildServer({
+      config: loadConfig(makeValidTestEnv({ DAYFLOW_RELAY_BIND: '127.0.0.1' })),
+      checkDb: async () => true,
+      checkRedis: async () => true,
+      assistantFetch: async () =>
+        new Response(JSON.stringify({ models: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+    const setRes = await localApp.inject({
+      method: 'POST',
+      url: '/v1/assistant/config/local',
+      payload: {
+        geminiApiKey: 'AIza-local-dev-runtime-key-123456',
+        voice: 'Zephyr',
+        verify: true,
+      },
+    });
+    expect(setRes.statusCode).toBe(200);
+    expect(setRes.json()).toMatchObject({ configured: true, provider: 'gemini', voice: 'Zephyr' });
+    const st = await localApp.inject({ method: 'GET', url: '/v1/assistant/status' });
+    expect(st.json().enabled).toBe(true);
+    expect(st.json().localOverrideActive).toBe(true);
+    expect(st.json().tts.voice).toBe('Zephyr');
+
+    // Clear restores default
+    const clearRes = await localApp.inject({
+      method: 'POST',
+      url: '/v1/assistant/config/local',
+      payload: { clear: true },
+    });
+    expect(clearRes.statusCode).toBe(200);
+    expect(
+      (await localApp.inject({ method: 'GET', url: '/v1/assistant/status' })).json().enabled,
+    ).toBe(false);
+    await localApp.close();
+
+    // Non-loopback bind MUST reject local setup
+    const publicApp = await buildServer({
+      config: loadConfig(makeValidTestEnv({ DAYFLOW_RELAY_BIND: '0.0.0.0' })),
+      checkDb: async () => true,
+      checkRedis: async () => true,
+    });
+    const denied = await publicApp.inject({
+      method: 'POST',
+      url: '/v1/assistant/config/local',
+      payload: { geminiApiKey: 'AIza-should-be-blocked-123456' },
+    });
+    expect(denied.statusCode).toBe(403);
+    await publicApp.close();
   });
 });

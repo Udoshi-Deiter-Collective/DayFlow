@@ -15,6 +15,9 @@ export interface AccountRecord {
   readonly e2eeEnabled: boolean;
   readonly deletionRequestedAt: string | null;
   readonly deletionScheduledFor: string | null;
+  readonly suspendedAt: string | null;
+  readonly suspendedReason: string | null;
+  readonly lastActiveAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -86,6 +89,14 @@ export interface PreferencesRecord {
   readonly city: string;
   readonly selectedInterests: readonly string[];
   readonly onboardingDoneAt: string | null;
+  readonly updatedAt: string;
+}
+
+export interface OAuthTokenRecord {
+  readonly accountId: string;
+  readonly provider: string;
+  readonly ciphertext: Buffer;
+  readonly scopes: readonly string[];
   readonly updatedAt: string;
 }
 
@@ -258,6 +269,18 @@ export interface RelayRepository {
     ciphertext: Buffer,
   ): Promise<{ ciphertext: Buffer; updatedAt: string }>;
 
+  // Connected integration OAuth tokens (envelope-encrypted per account + provider)
+  getOAuthToken(accountId: string, provider: string): Promise<OAuthTokenRecord | null>;
+  upsertOAuthToken(
+    accountId: string,
+    input: {
+      readonly provider: string;
+      readonly ciphertext: Buffer;
+      readonly scopes: readonly string[];
+    },
+  ): Promise<OAuthTokenRecord>;
+  deleteOAuthToken(accountId: string, provider: string): Promise<boolean>;
+
   // Audit
   appendAuditEvent(
     accountId: string,
@@ -291,6 +314,9 @@ interface PgAccountRow {
   e2ee_enabled: boolean;
   deletion_requested_at: Date | null;
   deletion_scheduled_for: Date | null;
+  suspended_at?: Date | null;
+  suspended_reason?: string | null;
+  last_active_at?: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -306,6 +332,9 @@ function mapAccount(r: PgAccountRow): AccountRecord {
     e2eeEnabled: r.e2ee_enabled,
     deletionRequestedAt: iso(r.deletion_requested_at),
     deletionScheduledFor: iso(r.deletion_scheduled_for),
+    suspendedAt: iso(r.suspended_at ?? null),
+    suspendedReason: r.suspended_reason ?? null,
+    lastActiveAt: iso(r.last_active_at ?? null),
     createdAt: isoReq(r.created_at),
     updatedAt: isoReq(r.updated_at),
   };
@@ -957,6 +986,70 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
       });
     },
 
+    async getOAuthToken(accountId, provider) {
+      return withAccountTx(pool, accountId, async (c) => {
+        const res = await c.query<{
+          account_id: string;
+          provider: string;
+          ciphertext: Buffer;
+          scopes: string[];
+          updated_at: Date;
+        }>(
+          'SELECT account_id, provider, ciphertext, scopes, updated_at FROM account_oauth_tokens WHERE account_id = $1 AND provider = $2',
+          [accountId, provider],
+        );
+        const row = res.rows[0];
+        if (!row) return null;
+        return {
+          accountId: row.account_id,
+          provider: row.provider,
+          ciphertext: Buffer.from(row.ciphertext),
+          scopes: row.scopes,
+          updatedAt: row.updated_at.toISOString(),
+        };
+      });
+    },
+
+    async upsertOAuthToken(accountId, input) {
+      return withAccountTx(pool, accountId, async (c) => {
+        const res = await c.query<{
+          account_id: string;
+          provider: string;
+          ciphertext: Buffer;
+          scopes: string[];
+          updated_at: Date;
+        }>(
+          `INSERT INTO account_oauth_tokens (account_id, provider, ciphertext, scopes, updated_at)
+           VALUES ($1, $2, $3, $4, NOW())
+           ON CONFLICT (account_id, provider) DO UPDATE SET
+             ciphertext = EXCLUDED.ciphertext,
+             scopes = EXCLUDED.scopes,
+             updated_at = NOW()
+           RETURNING account_id, provider, ciphertext, scopes, updated_at`,
+          [accountId, input.provider, input.ciphertext, [...input.scopes]],
+        );
+        const row = res.rows[0];
+        if (!row) throw new Error('Failed to save OAuth token');
+        return {
+          accountId: row.account_id,
+          provider: row.provider,
+          ciphertext: Buffer.from(row.ciphertext),
+          scopes: row.scopes,
+          updatedAt: row.updated_at.toISOString(),
+        };
+      });
+    },
+
+    async deleteOAuthToken(accountId, provider) {
+      return withAccountTx(pool, accountId, async (c) => {
+        const res = await c.query(
+          'DELETE FROM account_oauth_tokens WHERE account_id = $1 AND provider = $2',
+          [accountId, provider],
+        );
+        return (res.rowCount ?? 0) > 0;
+      });
+    },
+
     async appendAuditEvent(accountId, input) {
       await withAccountTx(pool, accountId, async (c) => {
         await c.query(
@@ -1002,20 +1095,53 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
   };
 }
 
-/** In-memory behavioral mirror of Postgres repository for deterministic unit tests. */
-export function createMemoryRepository(): RelayRepository {
-  const accounts = new Map<string, AccountRecord>();
-  const identities: OAuthIdentityRecord[] = [];
-  const passkeys = new Map<string, PasskeyRecord>();
-  const totpFactors = new Map<string, TotpFactorRecord>();
-  const devices = new Map<string, DeviceRecord>();
-  const refreshSessions = new Map<
+export interface MemoryRelayStore {
+  readonly accounts: Map<string, AccountRecord>;
+  readonly identities: OAuthIdentityRecord[];
+  readonly passkeys: Map<string, PasskeyRecord>;
+  readonly totpFactors: Map<string, TotpFactorRecord>;
+  readonly devices: Map<string, DeviceRecord>;
+  readonly refreshSessions: Map<
     string,
     RefreshSessionLookup & { readonly tokenHash: string; reuseDetectedAt: string | null }
-  >();
-  const preferences = new Map<string, PreferencesRecord>();
-  const assistantMemory = new Map<string, { ciphertext: Buffer; updatedAt: string }>();
-  const audits: AuditEventRecord[] = [];
+  >;
+  readonly preferences: Map<string, PreferencesRecord>;
+  readonly assistantMemory: Map<string, { ciphertext: Buffer; updatedAt: string }>;
+  readonly oauthTokens: Map<string, OAuthTokenRecord>;
+  readonly audits: AuditEventRecord[];
+}
+
+export function createMemoryRelayStore(): MemoryRelayStore {
+  return {
+    accounts: new Map(),
+    identities: [],
+    passkeys: new Map(),
+    totpFactors: new Map(),
+    devices: new Map(),
+    refreshSessions: new Map(),
+    preferences: new Map(),
+    assistantMemory: new Map(),
+    oauthTokens: new Map(),
+    audits: [],
+  };
+}
+
+/** In-memory behavioral mirror of Postgres repository for deterministic unit tests. */
+export function createMemoryRepository(
+  store: MemoryRelayStore = createMemoryRelayStore(),
+): RelayRepository {
+  const {
+    accounts,
+    identities,
+    passkeys,
+    totpFactors,
+    devices,
+    refreshSessions,
+    preferences,
+    assistantMemory,
+    oauthTokens,
+    audits,
+  } = store;
 
   return {
     async lookupAccountByEmail(email) {
@@ -1088,6 +1214,9 @@ export function createMemoryRepository(): RelayRepository {
         e2eeEnabled: false,
         deletionRequestedAt: null,
         deletionScheduledFor: null,
+        suspendedAt: null,
+        suspendedReason: null,
+        lastActiveAt: now,
         createdAt: now,
         updatedAt: now,
       };
@@ -1384,6 +1513,27 @@ export function createMemoryRepository(): RelayRepository {
       const next = { ciphertext: Buffer.from(ciphertext), updatedAt: new Date().toISOString() };
       assistantMemory.set(accountId, next);
       return { ciphertext: Buffer.from(next.ciphertext), updatedAt: next.updatedAt };
+    },
+
+    async getOAuthToken(accountId, provider) {
+      const rec = oauthTokens.get(`${accountId}:${provider}`);
+      return rec ? { ...rec, ciphertext: Buffer.from(rec.ciphertext) } : null;
+    },
+
+    async upsertOAuthToken(accountId, input) {
+      const next: OAuthTokenRecord = {
+        accountId,
+        provider: input.provider,
+        ciphertext: Buffer.from(input.ciphertext),
+        scopes: [...input.scopes],
+        updatedAt: new Date().toISOString(),
+      };
+      oauthTokens.set(`${accountId}:${input.provider}`, next);
+      return { ...next, ciphertext: Buffer.from(next.ciphertext) };
+    },
+
+    async deleteOAuthToken(accountId, provider) {
+      return oauthTokens.delete(`${accountId}:${provider}`);
     },
 
     async appendAuditEvent(accountId, input) {

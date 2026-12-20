@@ -25,9 +25,13 @@ export interface AiProviderConfig {
   readonly apiKey: string | null;
   readonly baseUrl: string | null;
   readonly model: string | null;
+  readonly proModel: string | null;
+  readonly liveModel: string | null;
+  readonly ttsModel: string | null;
+  readonly searchGrounding: boolean;
 }
 
-export type TtsProviderName = 'none' | 'openai' | 'elevenlabs' | 'piper';
+export type TtsProviderName = 'none' | 'gemini' | 'openai' | 'elevenlabs' | 'piper';
 
 export interface TtsProviderConfig {
   readonly provider: TtsProviderName;
@@ -53,6 +57,9 @@ export interface RelayConfig {
   readonly emailAuthEnabled: boolean;
   readonly testAdminEmail: string | null;
   readonly testAdminName: string;
+  readonly adminUsername: string;
+  readonly adminPassword: string;
+  readonly webInternalUrl: string;
   readonly masterKey: Buffer;
   readonly tokenHmacKey: Buffer;
   readonly jwtPrivateKey: KeyObject;
@@ -141,6 +148,9 @@ const rawEnvSchema = z.object({
     .union([z.literal(''), z.string().trim().email().max(254)])
     .default(''),
   DAYFLOW_TEST_ADMIN_NAME: z.string().trim().min(1).max(40).default('Ashok'),
+  DAYFLOW_ADMIN_USERNAME: z.string().trim().min(1).max(64).default('admin'),
+  DAYFLOW_ADMIN_PASSWORD: z.string().min(1).max(256).default('sysadmin'),
+  DAYFLOW_WEB_INTERNAL_URL: z.string().trim().url().default('http://127.0.0.1:4180'),
   DAYFLOW_MASTER_KEY: z.string().trim().min(1, 'DAYFLOW_MASTER_KEY is required'),
   DAYFLOW_TOKEN_HMAC_KEY: z.string().trim().min(1, 'DAYFLOW_TOKEN_HMAC_KEY is required'),
   DAYFLOW_JWT_PRIVATE_KEY: z.string().trim().min(1, 'DAYFLOW_JWT_PRIVATE_KEY is required'),
@@ -168,7 +178,11 @@ const rawEnvSchema = z.object({
   OPENAI_API_KEY: z.string().trim().optional(),
   OLLAMA_BASE_URL: z.string().trim().default('http://127.0.0.1:11434'),
   DAYFLOW_AI_MODEL: z.string().trim().optional(),
-  DAYFLOW_TTS_PROVIDER: z.enum(['none', 'openai', 'elevenlabs', 'piper']).default('none'),
+  DAYFLOW_AI_PRO_MODEL: z.string().trim().optional(),
+  DAYFLOW_GEMINI_LIVE_MODEL: z.string().trim().optional(),
+  DAYFLOW_GEMINI_TTS_MODEL: z.string().trim().optional(),
+  DAYFLOW_GEMINI_SEARCH_GROUNDING: z.enum(['0', '1']).default('1'),
+  DAYFLOW_TTS_PROVIDER: z.enum(['none', 'gemini', 'openai', 'elevenlabs', 'piper']).default('none'),
   ELEVENLABS_API_KEY: z.string().trim().optional(),
   PIPER_BASE_URL: z.string().trim().default('http://127.0.0.1:5000'),
   DAYFLOW_TTS_VOICE: z.string().trim().optional(),
@@ -288,7 +302,16 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
   }
 
   // Optional AI assistant provider for Glance. Defaults to 'none' (client runs local engine).
-  let ai: AiProviderConfig = { provider: 'none', apiKey: null, baseUrl: null, model: null };
+  let ai: AiProviderConfig = {
+    provider: 'none',
+    apiKey: null,
+    baseUrl: null,
+    model: null,
+    proModel: null,
+    liveModel: null,
+    ttsModel: null,
+    searchGrounding: false,
+  };
   if (v.DAYFLOW_AI_PROVIDER === 'anthropic') {
     if (!v.ANTHROPIC_API_KEY) {
       issues.push('DAYFLOW_AI_PROVIDER=anthropic requires ANTHROPIC_API_KEY');
@@ -298,6 +321,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
         apiKey: v.ANTHROPIC_API_KEY,
         baseUrl: 'https://api.anthropic.com',
         model: v.DAYFLOW_AI_MODEL || 'claude-3-5-sonnet-latest',
+        proModel: v.DAYFLOW_AI_PRO_MODEL || null,
+        liveModel: null,
+        ttsModel: null,
+        searchGrounding: false,
       };
     }
   } else if (v.DAYFLOW_AI_PROVIDER === 'gemini') {
@@ -309,6 +336,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
         apiKey: v.GEMINI_API_KEY,
         baseUrl: 'https://generativelanguage.googleapis.com',
         model: v.DAYFLOW_AI_MODEL || 'gemini-2.5-flash',
+        proModel: v.DAYFLOW_AI_PRO_MODEL || 'gemini-2.5-pro',
+        liveModel: v.DAYFLOW_GEMINI_LIVE_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025',
+        ttsModel: v.DAYFLOW_GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts',
+        searchGrounding: v.DAYFLOW_GEMINI_SEARCH_GROUNDING === '1',
       };
     }
   } else if (v.DAYFLOW_AI_PROVIDER === 'openai') {
@@ -320,6 +351,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
         apiKey: v.OPENAI_API_KEY,
         baseUrl: 'https://api.openai.com',
         model: v.DAYFLOW_AI_MODEL || 'gpt-4o-mini',
+        proModel: v.DAYFLOW_AI_PRO_MODEL || null,
+        liveModel: null,
+        ttsModel: null,
+        searchGrounding: false,
       };
     }
   } else if (v.DAYFLOW_AI_PROVIDER === 'ollama') {
@@ -330,6 +365,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
         apiKey: null,
         baseUrl: parsedOllama.origin,
         model: v.DAYFLOW_AI_MODEL || 'llama3.2',
+        proModel: v.DAYFLOW_AI_PRO_MODEL || null,
+        liveModel: null,
+        ttsModel: null,
+        searchGrounding: false,
       };
     } catch {
       issues.push('OLLAMA_BASE_URL must be a valid URL');
@@ -338,7 +377,18 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
 
   // Optional neural TTS provider for Glance. Defaults to 'none' (client uses Web Speech API).
   let tts: TtsProviderConfig = { provider: 'none', apiKey: null, baseUrl: null, voice: '' };
-  if (v.DAYFLOW_TTS_PROVIDER === 'openai') {
+  if (v.DAYFLOW_TTS_PROVIDER === 'gemini') {
+    if (!v.GEMINI_API_KEY) {
+      issues.push('DAYFLOW_TTS_PROVIDER=gemini requires GEMINI_API_KEY');
+    } else {
+      tts = {
+        provider: 'gemini',
+        apiKey: v.GEMINI_API_KEY,
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        voice: v.DAYFLOW_TTS_VOICE || 'Kore',
+      };
+    }
+  } else if (v.DAYFLOW_TTS_PROVIDER === 'openai') {
     if (!v.OPENAI_API_KEY) {
       issues.push('DAYFLOW_TTS_PROVIDER=openai requires OPENAI_API_KEY');
     } else {
@@ -394,6 +444,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     apple?.privateKeyPem ?? null,
     ai.apiKey,
     tts.apiKey,
+    v.DAYFLOW_ADMIN_PASSWORD,
   ]) {
     if (maybeSecret && maybeSecret.length >= 6) {
       secretValues.push(maybeSecret);
@@ -417,6 +468,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     emailAuthEnabled: v.DAYFLOW_EMAIL_AUTH_ENABLED === '1',
     testAdminEmail: v.DAYFLOW_TEST_ADMIN_EMAIL.toLowerCase() || null,
     testAdminName: v.DAYFLOW_TEST_ADMIN_NAME,
+    adminUsername: v.DAYFLOW_ADMIN_USERNAME,
+    adminPassword: v.DAYFLOW_ADMIN_PASSWORD,
+    webInternalUrl: new URL(v.DAYFLOW_WEB_INTERNAL_URL).origin,
     masterKey,
     tokenHmacKey,
     jwtPrivateKey,

@@ -1,9 +1,14 @@
 window.alphaGlance = (() => {
   const STORAGE_KEY = 'df_alpha_glance_v1';
-  const MAX_HISTORY = 48;
+  const MAX_HISTORY = 60;
+  const MAX_THREADS = 24;
   const MAX_EVENTS = 140;
   const MAX_NOTES = 60;
+  const MAX_TASKS = 80;
+  const MAX_AGENDA = 120;
+  const MAX_FACTS = 60;
   const MAX_ROUTINES = 20;
+  const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
   const DWELL_TICK_MS = 15_000;
 
   const WMO = {
@@ -31,7 +36,18 @@ window.alphaGlance = (() => {
   };
 
   const SLASH_COMMANDS = [
-    { cmd: '/brief', desc: 'Hear your daily briefing' },
+    { cmd: '/brief', desc: 'Executive daily briefing (weather, tasks, agenda, news)' },
+    { cmd: '/live', desc: 'Start Gemini Live real-time voice conversation' },
+    { cmd: '/deep ', desc: 'Ask Gemini Pro (deep reasoning mode)' },
+    { cmd: '/search ', desc: 'Live Google Search grounded answer' },
+    { cmd: '/task ', desc: 'Add task (e.g. /task Renew passport tomorrow high)' },
+    { cmd: '/tasks', desc: 'Open Tasks & Reminders' },
+    { cmd: '/schedule ', desc: 'Schedule event (e.g. /schedule Deep work 2pm)' },
+    { cmd: '/agenda', desc: 'Open Daily Agenda & Calendar' },
+    { cmd: '/remember ', desc: 'Save a long-term personal fact' },
+    { cmd: '/facts', desc: 'View your saved memory facts' },
+    { cmd: '/draft ', desc: 'Draft an email or message' },
+    { cmd: '/gmail', desc: 'Check unread Gmail summary' },
     { cmd: '/weather', desc: 'Current weather & forecast' },
     { cmd: '/markets', desc: 'Latest market snapshot' },
     { cmd: '/anomalies', desc: 'Check anything unusual' },
@@ -42,7 +58,7 @@ window.alphaGlance = (() => {
     { cmd: '/all', desc: 'Show all scenarios' },
     { cmd: '/timer ', desc: 'Set timer (e.g. /timer 10m tea)' },
     { cmd: '/note ', desc: 'Save a quick note' },
-    { cmd: '/notes', desc: 'Open notes & routines' },
+    { cmd: '/notes', desc: 'Open notes, tasks & routines' },
     { cmd: '/routine ', desc: 'Run a routine (e.g. workday)' },
     { cmd: '/watch ', desc: 'Create a watch from text' },
     { cmd: '/open ', desc: 'Open an orbit or website' },
@@ -51,6 +67,8 @@ window.alphaGlance = (() => {
     { cmd: '/ticker', desc: 'Toggle top ticker' },
     { cmd: '/dark', desc: 'Switch to dark mode' },
     { cmd: '/light', desc: 'Switch to light mode' },
+    { cmd: '/new', desc: 'Start a new conversation thread' },
+    { cmd: '/export', desc: 'Export current chat as Markdown' },
     { cmd: '/patterns', desc: 'View your usage patterns' },
     { cmd: '/help', desc: 'List capabilities' },
   ];
@@ -103,22 +121,45 @@ window.alphaGlance = (() => {
     ['zh-CN', '中文'],
   ];
 
+  const DEFAULT_GEMINI_VOICES = [
+    { id: 'Kore', label: 'Kore · Firm & clear (FRIDAY)' },
+    { id: 'Aoede', label: 'Aoede · Warm & conversational' },
+    { id: 'Zephyr', label: 'Zephyr · Bright & upbeat' },
+    { id: 'Puck', label: 'Puck · Lively & expressive' },
+    { id: 'Charon', label: 'Charon · Calm & informative' },
+    { id: 'Fenrir', label: 'Fenrir · Deep & grounded' },
+    { id: 'Leda', label: 'Leda · Friendly & youthful' },
+    { id: 'Orus', label: 'Orus · Confident & executive' },
+  ];
+
   let deps = null;
   let store = null;
   let anchorEl = null;
   let open = false;
-  let view = 'chat'; // 'chat' | 'tools' | 'memory'
-  let state = 'idle'; // 'idle' | 'listening' | 'thinking' | 'speaking'
+  let view = 'chat'; // 'chat' | 'tools' | 'memory' | 'threads'
+  let toolsTab = 'overview'; // 'overview' | 'tasks' | 'agenda'
+  let taskFilter = 'open'; // 'open' | 'high' | 'done' | 'all'
+  let threadSearch = '';
+  let state = 'idle'; // 'idle' | 'listening' | 'thinking' | 'speaking' | 'live'
   let interimText = '';
   let recognition = null;
+  let clipRecorder = null;
   let wakeRecognition = null;
+  let liveSession = null;
+  let liveCaptionUser = '';
+  let liveCaptionModel = '';
+  let liveStatusText = 'Connecting to Gemini Live…';
   let streamAbort = null;
   let currentAudio = null;
   let speechQueue = [];
   let speechActive = false;
   let speechFollowUp = false;
+  let pendingAttachments = [];
+  let lastFollowUps = [];
+  const undoRegistry = new Map();
   const timerHandles = new Map();
   let timerTickInterval = null;
+  let taskDueInterval = null;
   let dwellTimer = null;
   let blinkTimer = null;
   let moodResetTimer = null;
@@ -135,13 +176,33 @@ window.alphaGlance = (() => {
   let lastSyncAt = null;
   let sessionStartedAt = Date.now();
   let proactiveBadge = false;
+  let googleStatus = {
+    checked: false,
+    configured: false,
+    connected: false,
+    email: null,
+    calendar: false,
+    gmail: false,
+  };
+  let gmailCache = { unreadEstimate: 0, messages: [], fetchedAt: 0 };
   let relayInfo = {
     checked: false,
     enabled: false,
     provider: 'none',
     model: null,
+    proModel: null,
     streaming: false,
-    tts: { enabled: false, provider: 'none' },
+    localSetupAllowed: false,
+    localOverrideActive: false,
+    capabilities: {
+      liveVoice: false,
+      stt: false,
+      vision: false,
+      searchGrounding: false,
+      deepMode: false,
+      functionCalling: false,
+    },
+    tts: { enabled: false, provider: 'none', voice: 'Kore', voices: DEFAULT_GEMINI_VOICES },
   };
 
   const SpeechRecognitionCtor =
@@ -188,20 +249,49 @@ window.alphaGlance = (() => {
     trash:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+    attach:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+    wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>',
+    spark:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+    globe:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>',
+    threads:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4c0-1.1.9-2 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    download:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
   };
+
+  function makeThread(title = 'Current chat', messages = []) {
+    return {
+      id: `th-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      pinned: false,
+      updatedAt: Date.now(),
+      messages,
+    };
+  }
 
   function defaultStore() {
     const boardState = deps?.getState?.();
+    const initialThread = makeThread('Current chat', []);
     return {
-      v: 2,
+      v: 3,
       prefs: {
         tracking: true,
         autoSpeak: true,
         handsFree: false,
         wakeWord: false,
         autoSwitchRoutine: false,
-        voiceEngine: 'browser', // 'browser' | 'neural'
+        voiceEngine: 'auto', // 'auto' | 'browser' | 'neural'
         voiceName: '',
+        geminiVoice: 'Kore',
+        sttEngine: 'auto', // 'auto' | 'browser' | 'gemini'
+        modelMode: 'fast', // 'fast' | 'deep'
+        webSearch: 'auto', // 'auto' | 'on' | 'off'
         persona: 'warm', // 'crisp' | 'warm' | 'detailed'
         lang: 'auto',
         largeText: false,
@@ -211,8 +301,13 @@ window.alphaGlance = (() => {
         quietStart: boardState?.start || '22:00',
         quietEnd: boardState?.end || '07:00',
       },
-      messages: [],
+      activeThreadId: initialThread.id,
+      threads: [initialThread],
+      messages: initialThread.messages,
       notes: [],
+      tasks: [],
+      agenda: [],
+      facts: [],
       timers: [],
       routines: DEFAULT_ROUTINES.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s })) })),
       patterns: {
@@ -240,19 +335,67 @@ window.alphaGlance = (() => {
     return window.alphaWorkspace ? window.alphaWorkspace.key(STORAGE_KEY) : STORAGE_KEY;
   }
 
+  function getActiveThread() {
+    if (!Array.isArray(store.threads) || !store.threads.length) {
+      const th = makeThread('Current chat', Array.isArray(store.messages) ? store.messages : []);
+      store.threads = [th];
+      store.activeThreadId = th.id;
+    }
+    let found = store.threads.find((t) => t.id === store.activeThreadId);
+    if (!found) {
+      found = store.threads[0];
+      store.activeThreadId = found.id;
+    }
+    store.messages = found.messages;
+    return found;
+  }
+
   function loadStore() {
     const base = defaultStore();
     try {
       const raw = JSON.parse(localStorage.getItem(storageKey()) || 'null');
       if (!raw || typeof raw !== 'object') return base;
       base.prefs = { ...base.prefs, ...(raw.prefs || {}) };
-      if (Array.isArray(raw.messages)) {
-        base.messages = raw.messages
+      if (Array.isArray(raw.threads) && raw.threads.length) {
+        base.threads = raw.threads.slice(0, MAX_THREADS).map((t) => ({
+          id: String(t.id || makeThread().id),
+          title: String(t.title || 'Chat').slice(0, 64),
+          pinned: Boolean(t.pinned),
+          updatedAt: Number(t.updatedAt) || Date.now(),
+          messages: Array.isArray(t.messages)
+            ? t.messages
+                .slice(-MAX_HISTORY)
+                .filter((m) => m && typeof m.text === 'string' && m.text.trim())
+            : [],
+        }));
+        base.activeThreadId =
+          base.threads.find((t) => t.id === raw.activeThreadId)?.id || base.threads[0].id;
+      } else if (Array.isArray(raw.messages)) {
+        base.threads[0].messages = raw.messages
           .slice(-MAX_HISTORY)
           .filter((m) => m && typeof m.text === 'string' && m.text.trim());
       }
+      base.messages =
+        base.threads.find((t) => t.id === base.activeThreadId)?.messages ||
+        base.threads[0].messages;
+
       if (Array.isArray(raw.notes)) {
         base.notes = raw.notes.slice(0, MAX_NOTES).filter((n) => n && typeof n.text === 'string');
+      }
+      if (Array.isArray(raw.tasks)) {
+        base.tasks = raw.tasks
+          .slice(0, MAX_TASKS)
+          .filter((t) => t && typeof t.title === 'string' && t.title.trim());
+      }
+      if (Array.isArray(raw.agenda)) {
+        base.agenda = raw.agenda
+          .slice(0, MAX_AGENDA)
+          .filter((e) => e && typeof e.title === 'string' && e.start);
+      }
+      if (Array.isArray(raw.facts)) {
+        base.facts = raw.facts
+          .slice(0, MAX_FACTS)
+          .filter((f) => f && typeof f.text === 'string' && f.text.trim());
       }
       if (Array.isArray(raw.timers)) {
         base.timers = raw.timers.filter((t) => t && Number.isFinite(t.endsAt));
@@ -292,6 +435,7 @@ window.alphaGlance = (() => {
   }
 
   function saveStore() {
+    getActiveThread();
     try {
       localStorage.setItem(storageKey(), JSON.stringify(store));
     } catch {}
@@ -305,6 +449,11 @@ window.alphaGlance = (() => {
     memoryPushTimer = setTimeout(() => {
       pushMemory();
     }, 30_000);
+  }
+
+  function authHeaders() {
+    const token = window.alphaOnboarding?.getAccessToken?.();
+    return token ? { Authorization: `Bearer ${token}` } : {};
   }
 
   function todayKey() {
@@ -336,6 +485,18 @@ window.alphaGlance = (() => {
     const end = parseMin(store.prefs.quietEnd);
     if (start === end) return false;
     return start < end ? cur >= start && cur < end : cur >= start || cur < end;
+  }
+
+  function copyText(text, label = 'Copied to clipboard') {
+    if (!text) return;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => deps?.toast?.(label))
+        .catch(() => deps?.toast?.('Could not copy'));
+    } else {
+      deps?.toast?.(label);
+    }
   }
 
   // ── Expressive moods & micro-reactions ────────────────────────────────────
@@ -427,7 +588,6 @@ window.alphaGlance = (() => {
       updateBadge();
     }
     if (['node', 'jump', 'explore'].includes(act)) {
-      // 'explore' (Enter on the globe / clicking the focused orb) carries no id: credit the focused orbit.
       const orbitId = id || (act === 'explore' ? window.phoneUI?.getSelected?.()?.w?.id : null);
       if (orbitId) trackOrbitView(orbitId, act === 'explore');
       else pushRecent('action', act);
@@ -604,6 +764,27 @@ window.alphaGlance = (() => {
     return `${hr12} ${suffix}`;
   }
 
+  function formatShortDateTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return String(iso);
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (sameDay) return `Today ${timeStr}`;
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    const isTomorrow =
+      d.getFullYear() === tomorrow.getFullYear() &&
+      d.getMonth() === tomorrow.getMonth() &&
+      d.getDate() === tomorrow.getDate();
+    if (isTomorrow) return `Tomorrow ${timeStr}`;
+    return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${timeStr}`;
+  }
+
   function recommendSatellite() {
     if (isPrivacyOn()) return null;
     const pinned = new Set(
@@ -673,7 +854,12 @@ window.alphaGlance = (() => {
         : null;
 
     let nudge = '';
-    if (suggestedScenario) {
+    const overdueCount = store.tasks.filter(
+      (t) => !t.done && t.due && Date.parse(t.due) < Date.now(),
+    ).length;
+    if (overdueCount > 0) {
+      nudge = `You have ${overdueCount} overdue task${overdueCount === 1 ? '' : 's'} — want to review them?`;
+    } else if (suggestedScenario) {
       const label = suggestedScenario[0].toUpperCase() + suggestedScenario.slice(1);
       nudge = `You usually switch to ${label} around ${formatHour(Number(nowHr))}. Want me to switch?`;
     } else if (p.sessions >= 2 && p.lastBriefDay !== todayKey()) {
@@ -741,7 +927,227 @@ window.alphaGlance = (() => {
     toastEl.hidden = false;
   }
 
-  // ── Persistent timers & notifications ─────────────────────────────────────
+  // ── Tasks, Agenda, Facts, & Timers ────────────────────────────────────────
+
+  function addTask(spec) {
+    const parts = String(spec || '')
+      .split('|')
+      .map((s) => s.trim());
+    const title = (parts[0] || '').slice(0, 180);
+    if (!title) return null;
+    const dueIso = parts[1] ? window.alphaGlanceMd?.parseDateTimeHint?.(parts[1], 0) || '' : '';
+    const rawPrio = (parts[2] || 'normal').toLowerCase();
+    const priority = ['low', 'normal', 'high'].includes(rawPrio) ? rawPrio : 'normal';
+    const tag = (parts[3] || '').slice(0, 32);
+    const rawRec = (parts[4] || 'none').toLowerCase();
+    const recurrence = ['none', 'daily', 'weekdays', 'weekly'].includes(rawRec) ? rawRec : 'none';
+    const task = {
+      id: `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      title,
+      due: dueIso,
+      priority,
+      tag,
+      recurrence,
+      done: false,
+      createdAt: Date.now(),
+      notifiedAt: 0,
+    };
+    store.tasks.unshift(task);
+    if (store.tasks.length > MAX_TASKS) store.tasks.pop();
+    saveStore();
+    if (view === 'tools') renderTools();
+    return task;
+  }
+
+  function completeTask(queryOrId) {
+    const q = String(queryOrId || '')
+      .trim()
+      .toLowerCase();
+    const task = store.tasks.find(
+      (t) =>
+        t.id === queryOrId ||
+        (!t.done && (t.title.toLowerCase() === q || t.title.toLowerCase().includes(q))),
+    );
+    if (!task) return null;
+    task.done = !task.done;
+    // If completing a recurring task, automatically schedule the next occurrence.
+    if (task.done && task.recurrence && task.recurrence !== 'none') {
+      const base =
+        task.due && Number.isFinite(Date.parse(task.due)) ? new Date(task.due) : new Date();
+      if (task.recurrence === 'daily') base.setDate(base.getDate() + 1);
+      else if (task.recurrence === 'weekly') base.setDate(base.getDate() + 7);
+      else if (task.recurrence === 'weekdays') {
+        base.setDate(base.getDate() + 1);
+        while (base.getDay() === 0 || base.getDay() === 6) base.setDate(base.getDate() + 1);
+      }
+      store.tasks.unshift({
+        id: `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        title: task.title,
+        due: base.toISOString(),
+        priority: task.priority,
+        tag: task.tag,
+        recurrence: task.recurrence,
+        done: false,
+        createdAt: Date.now(),
+        notifiedAt: 0,
+      });
+    }
+    saveStore();
+    if (view === 'tools') renderTools();
+    return task;
+  }
+
+  function deleteTask(queryOrId) {
+    const q = String(queryOrId || '')
+      .trim()
+      .toLowerCase();
+    const idx = store.tasks.findIndex(
+      (t) => t.id === queryOrId || t.title.toLowerCase() === q || t.title.toLowerCase().includes(q),
+    );
+    if (idx < 0) return null;
+    const [removed] = store.tasks.splice(idx, 1);
+    saveStore();
+    if (view === 'tools') renderTools();
+    return removed;
+  }
+
+  function addAgendaEvent(spec) {
+    const parts = String(spec || '')
+      .split('|')
+      .map((s) => s.trim());
+    const title = (parts[0] || '').slice(0, 160);
+    if (!title) return null;
+    const startIso =
+      window.alphaGlanceMd?.parseDateTimeHint?.(parts[1] || 'in 1 hour', 60) ||
+      new Date(Date.now() + 3_600_000).toISOString();
+    const durationMin = Math.min(480, Math.max(15, Number(parts[2]) || 60));
+    const endIso = new Date(Date.parse(startIso) + durationMin * 60_000).toISOString();
+    const location = (parts[3] || '').slice(0, 140);
+    const ev = {
+      id: `ag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      title,
+      start: startIso,
+      end: endIso,
+      location,
+      source: 'local',
+      url: '',
+    };
+    store.agenda.push(ev);
+    store.agenda.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    if (store.agenda.length > MAX_AGENDA) store.agenda = store.agenda.slice(-MAX_AGENDA);
+    saveStore();
+    if (view === 'tools') renderTools();
+
+    // If Google Calendar is connected, mirror the new event to primary Google Calendar!
+    if (
+      googleStatus.connected &&
+      googleStatus.calendar &&
+      window.alphaOnboarding?.hasLiveSession?.()
+    ) {
+      fetch('/v1/integrations/google/calendar/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          summary: ev.title,
+          start: ev.start,
+          end: ev.end,
+          location: ev.location || undefined,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.event?.url) {
+            ev.url = data.event.url;
+            ev.source = 'google';
+            saveStore();
+            if (view === 'tools') renderTools();
+          }
+        })
+        .catch(() => {});
+    }
+    return ev;
+  }
+
+  function deleteAgendaEvent(queryOrId) {
+    const q = String(queryOrId || '')
+      .trim()
+      .toLowerCase();
+    const idx = store.agenda.findIndex(
+      (e) => e.id === queryOrId || e.title.toLowerCase() === q || e.title.toLowerCase().includes(q),
+    );
+    if (idx < 0) return null;
+    const [removed] = store.agenda.splice(idx, 1);
+    saveStore();
+    if (view === 'tools') renderTools();
+    return removed;
+  }
+
+  function saveFact(spec) {
+    const parts = String(spec || '')
+      .split('|')
+      .map((s) => s.trim());
+    const hasCat = parts.length >= 2 && parts[0].length <= 28;
+    const category = hasCat ? parts[0] : 'General';
+    const text = (hasCat ? parts.slice(1).join(' | ') : parts[0]).slice(0, 260);
+    if (!text) return null;
+    const dup = store.facts.find((f) => f.text.toLowerCase() === text.toLowerCase());
+    if (dup) return dup;
+    const fact = {
+      id: `fc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      category,
+      text,
+      createdAt: Date.now(),
+    };
+    store.facts.unshift(fact);
+    if (store.facts.length > MAX_FACTS) store.facts.pop();
+    saveStore();
+    if (view === 'memory') renderMemory();
+    return fact;
+  }
+
+  function forgetFact(queryOrId) {
+    const q = String(queryOrId || '')
+      .trim()
+      .toLowerCase();
+    const idx = store.facts.findIndex(
+      (f) => f.id === queryOrId || f.text.toLowerCase().includes(q),
+    );
+    if (idx < 0) return null;
+    const [removed] = store.facts.splice(idx, 1);
+    saveStore();
+    if (view === 'memory') renderMemory();
+    return removed;
+  }
+
+  function checkDueTasks() {
+    if (!store?.tasks?.length) return;
+    const now = Date.now();
+    let changed = false;
+    for (const t of store.tasks) {
+      if (t.done || !t.due || t.notifiedAt) continue;
+      const dueMs = Date.parse(t.due);
+      if (Number.isFinite(dueMs) && dueMs <= now && now - dueMs < 10 * 60_000) {
+        t.notifiedAt = now;
+        changed = true;
+        const msg = `Task due now: ${t.title}`;
+        deps?.toast?.(msg);
+        if (!isQuietNow()) speak(msg, false);
+        if (
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'granted' &&
+          document.visibilityState === 'hidden'
+        ) {
+          try {
+            new Notification('Glance Task Due', {
+              body: t.title,
+              icon: 'media/glance-avatar-128.webp',
+            });
+          } catch {}
+        }
+      }
+    }
+    if (changed) saveStore();
+  }
 
   function formatCountdown(ms) {
     const total = Math.max(0, Math.ceil(ms / 1000));
@@ -837,6 +1243,81 @@ window.alphaGlance = (() => {
     return removed.length;
   }
 
+  // ── Google Workspace Calendar & Gmail Integration ─────────────────────────
+
+  async function probeGoogleWorkspace(force = false) {
+    if (location.protocol === 'file:') return;
+    if (googleStatus.checked && !force) return;
+    googleStatus.checked = true;
+    try {
+      const res = await fetch('/v1/integrations/google/status', {
+        headers: authHeaders(),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      googleStatus = {
+        checked: true,
+        configured: Boolean(data.configured),
+        connected: Boolean(data.connected),
+        email: data.email || null,
+        calendar: Boolean(data.calendar),
+        gmail: Boolean(data.gmail),
+      };
+      if (googleStatus.connected && googleStatus.calendar) {
+        syncGoogleCalendar(false);
+      }
+      if (view === 'memory') renderMemory();
+      if (view === 'tools') renderTools();
+    } catch {}
+  }
+
+  async function syncGoogleCalendar(showToast = true) {
+    if (!googleStatus.connected || !googleStatus.calendar) return [];
+    try {
+      const res = await fetch('/v1/integrations/google/calendar/events?days=14', {
+        headers: authHeaders(),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) throw new Error('Calendar sync failed');
+      const data = await res.json();
+      const googleEvents = Array.isArray(data.events) ? data.events : [];
+      const nonGoogle = store.agenda.filter((e) => e.source !== 'google');
+      store.agenda = [...nonGoogle, ...googleEvents]
+        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+        .slice(-MAX_AGENDA);
+      saveStore();
+      if (view === 'tools') renderTools();
+      if (showToast) deps?.toast?.(`Synced ${googleEvents.length} Google Calendar event(s)`);
+      return googleEvents;
+    } catch {
+      if (showToast) deps?.toast?.('Could not sync Google Calendar');
+      return [];
+    }
+  }
+
+  async function fetchGmailSummary(showToast = false) {
+    if (!googleStatus.connected || !googleStatus.gmail || isPrivacyOn()) return null;
+    try {
+      const res = await fetch('/v1/integrations/google/gmail/summary', {
+        headers: authHeaders(),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) throw new Error('Gmail summary failed');
+      const data = await res.json();
+      gmailCache = {
+        unreadEstimate: Number(data.unreadEstimate) || 0,
+        messages: Array.isArray(data.messages) ? data.messages : [],
+        fetchedAt: Date.now(),
+      };
+      if (showToast) deps?.toast?.(`Gmail: ${gmailCache.unreadEstimate} unread`);
+      return gmailCache;
+    } catch {
+      if (showToast) deps?.toast?.('Could not fetch Gmail summary');
+      return null;
+    }
+  }
+
   // ── Live user context snapshot ────────────────────────────────────────────
 
   function weatherSummary() {
@@ -873,7 +1354,6 @@ window.alphaGlance = (() => {
       const k = safe.toLowerCase().replace(/\/$/, '');
       if (seen.has(k)) return;
       seen.add(k);
-      // `ref` is the canonical satellite object accepted by alphaSatellites.store (pinnable).
       out.push({ name: String(name), url: safe, ref: ref || null, source });
     };
     for (const s of window.alphaSatellites?.current?.() || []) add(s.name, s.url, s, 'satellite');
@@ -906,6 +1386,14 @@ window.alphaGlance = (() => {
     );
   }
 
+  function upcomingAgenda(limit = 6) {
+    const cutoff = Date.now() - 2 * 3_600_000;
+    return store.agenda
+      .filter((e) => Date.parse(e.start) >= cutoff)
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+      .slice(0, limit);
+  }
+
   function buildContextString() {
     const privacy = isPrivacyOn();
     const acct = window.alphaOnboarding?.getAccount?.();
@@ -917,6 +1405,9 @@ window.alphaGlance = (() => {
     const wx = weatherSummary();
     const pat = summarizePatterns();
     const anomalies = detectAnomalies();
+    const openTasks = store.tasks.filter((t) => !t.done);
+    const nextEvents = upcomingAgenda(6);
+
     const lines = [
       `Time: ${new Date().toLocaleString()}`,
       `User: ${owner}${acct?.signedIn ? ' (signed in)' : ' (local guest)'}`,
@@ -926,23 +1417,60 @@ window.alphaGlance = (() => {
       `Weather: ${wx ? wx.text : 'unavailable'}`,
       `Focused orbit: ${selected ? `${selected.w.name} (${selected.w.id})` : 'none'}`,
       `Visible orbits: ${visible.map((e) => `${e.w.name} [${e.w.id}]: ${e.story?.title || e.story?.headline || 'no update'}`).join(' | ') || 'none'}`,
-      `Saved stories: ${deps?.getState?.()?.saved?.length || 0} | Active timers: ${store.timers.length} | Open notes: ${store.notes.filter((n) => !n.done).length}`,
+      `Saved stories: ${deps?.getState?.()?.saved?.length || 0} | Active timers: ${store.timers.length} | Open tasks: ${openTasks.length} | Open notes: ${store.notes.filter((n) => !n.done).length}`,
       `Routines: ${store.routines.map((r) => r.name).join(', ')}`,
       `Patterns: ${pat.sessions} sessions across ${pat.activeDays} days, peak ${pat.peakLabel}, top orbits: ${pat.topOrbits.map((o) => o.name).join(', ') || 'none yet'}`,
     ];
     if (selected?.story) {
       const s = selected.story;
       lines.push(
-        `Focused story detail: "${s.title || s.headline || ''}" (${s.source || ''}) — ${String(s.detail || s.summary || s.dek || '').slice(0, 600)}`,
+        `Focused story detail: "${s.title || s.headline || ''}" (${s.source || ''}) — ${String(s.detail || s.summary || s.dek || '').slice(0, 700)}`,
       );
     }
     if (anomalies.length) lines.push(`Anomalies: ${anomalies.join(' ')}`);
+    if (openTasks.length) {
+      lines.push(
+        `Tasks: ${openTasks
+          .slice(0, 10)
+          .map(
+            (t) =>
+              `[${t.priority}] ${t.title}${t.due ? ` (due ${formatShortDateTime(t.due)})` : ''}${t.tag ? ` #${t.tag}` : ''}`,
+          )
+          .join('; ')}`,
+      );
+    }
+    if (nextEvents.length) {
+      lines.push(
+        `Upcoming agenda: ${nextEvents
+          .map(
+            (e) =>
+              `${formatShortDateTime(e.start)}: ${e.title}${e.location ? ` @ ${e.location}` : ''} (${e.source})`,
+          )
+          .join('; ')}`,
+      );
+    }
+    if (store.facts.length && !privacy) {
+      lines.push(
+        `Personal memory facts: ${store.facts
+          .slice(0, 15)
+          .map((f) => `[${f.category}] ${f.text}`)
+          .join('; ')}`,
+      );
+    }
     if (store.notes.length) {
       lines.push(
         `Notes: ${store.notes
           .filter((n) => !n.done)
-          .slice(0, 5)
+          .slice(0, 6)
           .map((n) => n.text)
+          .join('; ')}`,
+      );
+    }
+    if (!privacy && googleStatus.connected && gmailCache.messages.length) {
+      lines.push(
+        `Unread Gmail (${gmailCache.unreadEstimate} est): ${gmailCache.messages
+          .slice(0, 4)
+          .map((m) => `"${m.subject}" from ${m.from}`)
           .join('; ')}`,
       );
     }
@@ -960,7 +1488,7 @@ window.alphaGlance = (() => {
     return lines.join('\n');
   }
 
-  // ── Voice I/O (STT, Wake word, Push-to-talk, Sentence-queued TTS, Neural) ─
+  // ── Voice I/O (Gemini Live, Gemini HD TTS, Gemini STT, Web Speech) ────────
 
   function setState(next) {
     state = next;
@@ -980,13 +1508,20 @@ window.alphaGlance = (() => {
   }
 
   function statusText() {
+    if (state === 'live') return 'Live voice · Gemini';
     if (state === 'listening') return 'Listening…';
     if (state === 'thinking') return 'Thinking…';
     if (state === 'speaking') return 'Speaking…';
     if (isQuietNow()) return 'Quiet hours';
     if (relayInfo.enabled) {
       const label = relayInfo.provider[0].toUpperCase() + relayInfo.provider.slice(1);
-      return `Online · ${label}`;
+      const tier =
+        relayInfo.provider === 'gemini'
+          ? store?.prefs.modelMode === 'deep'
+            ? ' Pro'
+            : ' Flash'
+          : '';
+      return `Online · ${label}${tier}`;
     }
     return store.prefs.wakeWord ? 'Listening for "Hey Glance"' : 'Online · Local assistant';
   }
@@ -1031,15 +1566,23 @@ window.alphaGlance = (() => {
     return preferred || pool[0];
   }
 
+  function shouldUseNeuralTts() {
+    if (!relayInfo.tts.enabled) return false;
+    if (store.prefs.voiceEngine === 'browser') return false;
+    return store.prefs.voiceEngine === 'neural' || relayInfo.tts.provider === 'gemini';
+  }
+
   async function playNeuralSentence(sentence) {
-    const headers = { 'Content-Type': 'application/json' };
-    const token = window.alphaOnboarding?.getAccessToken?.();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const headers = { 'Content-Type': 'application/json', ...authHeaders() };
     const res = await fetch('/v1/assistant/tts', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text: sentence }),
-      signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({
+        text: sentence,
+        voice: relayInfo.tts.provider === 'gemini' ? store.prefs.geminiVoice || 'Kore' : undefined,
+        persona: store.prefs.persona,
+      }),
+      signal: AbortSignal.timeout(25_000),
     });
     if (!res.ok) throw new Error('TTS unavailable');
     const blob = await res.blob();
@@ -1086,7 +1629,7 @@ window.alphaGlance = (() => {
     while (speechQueue.length && speechActive) {
       const sentence = speechQueue.shift();
       if (!sentence) continue;
-      if (store.prefs.voiceEngine === 'neural' && relayInfo.tts.enabled) {
+      if (shouldUseNeuralTts()) {
         try {
           await playNeuralSentence(sentence);
           continue;
@@ -1098,7 +1641,12 @@ window.alphaGlance = (() => {
     speechActive = false;
     speechFollowUp = false;
     if (state === 'speaking') setState('idle');
-    if (follow && store.prefs.handsFree && open && SpeechRecognitionCtor) {
+    if (
+      follow &&
+      store.prefs.handsFree &&
+      open &&
+      (SpeechRecognitionCtor || relayInfo.capabilities.stt)
+    ) {
       startListening();
     }
   }
@@ -1106,13 +1654,13 @@ window.alphaGlance = (() => {
   function speak(text, allowFollowUp = false, force = false) {
     if (!force && (!store.prefs.autoSpeak || isQuietNow())) return;
     const clean = String(text || '')
-      .replace(/[*_`#]+/g, '')
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/[*_`#>]+/g, '')
       .replace(/https?:\/\/\S+/g, '')
       .replace(/\s+/g, ' ')
       .trim();
     if (!clean) return;
     stopAllOutput();
-    // Split into sentences for snappier interruptible playback.
     const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
     speechQueue = sentences.map((s) => s.trim()).filter(Boolean);
     speechFollowUp = allowFollowUp;
@@ -1135,6 +1683,7 @@ window.alphaGlance = (() => {
       !SpeechRecognitionCtor ||
       open ||
       state === 'listening' ||
+      state === 'live' ||
       document.visibilityState !== 'visible'
     ) {
       stopWakeWord();
@@ -1177,7 +1726,24 @@ window.alphaGlance = (() => {
     }
   }
 
-  function stopListening() {
+  async function stopListening() {
+    if (clipRecorder) {
+      const rec = clipRecorder;
+      clipRecorder = null;
+      setState('thinking');
+      try {
+        const text = await rec.stopAndTranscribe({
+          lang: effectiveLang(),
+          getAuthHeaders: authHeaders,
+        });
+        setState('idle');
+        if (text) handleUserMessage(text, true);
+      } catch {
+        setState('idle');
+        deps?.toast?.('Could not transcribe voice clip.');
+      }
+      return;
+    }
     if (recognition) {
       try {
         recognition.stop();
@@ -1203,18 +1769,34 @@ window.alphaGlance = (() => {
       return;
     }
     el.hidden = false;
-    el.innerHTML = `<span>${esc(interimText || 'Listening — say a command…')}</span><button type="button" class="glance-stop-btn" data-glance="mic">Stop</button>`;
+    el.innerHTML = `<span>${esc(interimText || (clipRecorder ? 'Recording for Gemini STT — click Stop to send…' : 'Listening — say a command…'))}</span><button type="button" class="glance-stop-btn" data-glance="mic">Stop</button>`;
   }
 
-  function startListening() {
-    if (!SpeechRecognitionCtor) {
-      deps?.toast?.('Voice input is not supported in this browser.');
-      return;
-    }
+  async function startListening() {
     stopWakeWord();
     stopAllOutput();
     if (state === 'listening') {
       stopListening();
+      return;
+    }
+    const useGeminiStt =
+      relayInfo.capabilities.stt &&
+      window.alphaGlanceVoice?.startClipRecorder &&
+      (store.prefs.sttEngine === 'gemini' || !SpeechRecognitionCtor);
+
+    if (useGeminiStt) {
+      try {
+        clipRecorder = await window.alphaGlanceVoice.startClipRecorder();
+        interimText = 'Recording voice clip for Gemini…';
+        setState('listening');
+      } catch (err) {
+        deps?.toast?.(err instanceof Error ? err.message : 'Could not access microphone.');
+      }
+      return;
+    }
+
+    if (!SpeechRecognitionCtor) {
+      deps?.toast?.('Voice input requires browser SpeechRecognition or Gemini STT.');
       return;
     }
     try {
@@ -1263,11 +1845,248 @@ window.alphaGlance = (() => {
     }
   }
 
-  // ── Action executor (allowlisted, safe) ───────────────────────────────────
+  // ── Gemini Live Bidirectional Voice HUD ───────────────────────────────────
+
+  function renderLiveHud() {
+    const hud = anchorEl?.querySelector('.glance-live-hud');
+    if (!hud) return;
+    if (!liveSession) {
+      hud.hidden = true;
+      return;
+    }
+    const muted = liveSession.isMuted?.() || false;
+    hud.hidden = false;
+    hud.innerHTML = `
+      <div class="glance-live-head">
+        <span class="glance-live-pill"><span class="glance-live-dot"></span>Gemini Live · ${esc(store.prefs.geminiVoice || 'Kore')}</span>
+        <span class="glance-live-status">${esc(liveStatusText)}</span>
+      </div>
+      <div class="glance-live-orb" aria-hidden="true">
+        <div class="glance-live-bars">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div class="glance-live-captions" aria-live="polite">
+        ${liveCaptionUser ? `<p class="glance-live-cap glance-live-cap--user"><strong>You:</strong> ${esc(liveCaptionUser)}</p>` : ''}
+        ${liveCaptionModel ? `<p class="glance-live-cap glance-live-cap--ai"><strong>Glance:</strong> ${esc(liveCaptionModel)}</p>` : ''}
+        ${!liveCaptionUser && !liveCaptionModel ? '<p class="glance-note">Speak naturally — interrupt anytime (barge-in enabled).</p>' : ''}
+      </div>
+      <div class="glance-live-controls">
+        <button type="button" class="glance-memory-btn" data-glance="live-mute" aria-pressed="${muted}">${muted ? `${SVG.micOff} Unmute` : `${SVG.mic} Mute`}</button>
+        <button type="button" class="glance-memory-btn glance-memory-btn--danger" data-glance="live-end">End voice call</button>
+      </div>
+    `;
+  }
+
+  function mapLiveToolCallToActions(call) {
+    const name = call?.name || '';
+    const args = call?.args || {};
+    if (name === 'control_dayflow' && args.type) {
+      return [{ type: String(args.type), target: args.target ? String(args.target) : undefined }];
+    }
+    if (name === 'manage_task' && args.title) {
+      const op = String(args.operation || 'add').toLowerCase();
+      if (op === 'complete') return [{ type: 'complete_task', target: String(args.title) }];
+      if (op === 'delete') return [{ type: 'delete_task', target: String(args.title) }];
+      return [
+        {
+          type: 'add_task',
+          target: [
+            args.title,
+            args.due || '',
+            args.priority || 'normal',
+            args.tag || '',
+            args.recurrence || 'none',
+          ].join(' | '),
+        },
+      ];
+    }
+    if (name === 'manage_agenda' && args.title) {
+      const op = String(args.operation || 'add').toLowerCase();
+      if (op === 'delete') return [{ type: 'delete_agenda_event', target: String(args.title) }];
+      return [
+        {
+          type: 'add_agenda_event',
+          target: [
+            args.title,
+            args.start || '',
+            String(args.durationMinutes || 60),
+            args.location || '',
+          ].join(' | '),
+        },
+      ];
+    }
+    if (name === 'manage_memory_fact' && args.fact) {
+      const op = String(args.operation || 'save').toLowerCase();
+      if (op === 'forget') return [{ type: 'forget_fact', target: String(args.fact) }];
+      return [{ type: 'save_fact', target: `${args.category || 'General'} | ${args.fact}` }];
+    }
+    if (name === 'create_draft' && args.body) {
+      return [
+        {
+          type: 'create_draft',
+          target: `${args.kind || 'note'} | ${args.subject || 'Draft'} | ${args.body}`,
+        },
+      ];
+    }
+    return [];
+  }
+
+  async function startLiveVoice() {
+    if (liveSession) {
+      stopLiveVoice();
+      return;
+    }
+    if (!relayInfo.capabilities.liveVoice || !window.alphaGlanceVoice?.startLiveSession) {
+      deps?.toast?.('Connect Gemini in Memory & Settings to use Gemini Live voice.');
+      return;
+    }
+    stopWakeWord();
+    stopAllOutput();
+    if (view !== 'chat') {
+      view = 'chat';
+      syncView();
+    }
+    liveCaptionUser = '';
+    liveCaptionModel = '';
+    liveStatusText = 'Connecting to Gemini Live…';
+    setState('live');
+    try {
+      liveSession = await window.alphaGlanceVoice.startLiveSession({
+        voice: store.prefs.geminiVoice || 'Kore',
+        persona: store.prefs.persona,
+        lang: store.prefs.lang,
+        context: buildContextString(),
+        getAuthHeaders: authHeaders,
+        onState: (s) => {
+          liveStatusText =
+            s === 'speaking'
+              ? 'Glance is speaking…'
+              : s === 'listening'
+                ? 'Listening — speak freely'
+                : 'Connecting…';
+          renderLiveHud();
+        },
+        onLevel: (lvl) => {
+          const bars = anchorEl?.querySelectorAll('.glance-live-bars span');
+          if (!bars?.length) return;
+          bars.forEach((b, idx) => {
+            const wave = Math.max(0.16, Math.min(1, lvl * (0.65 + ((idx % 3) + 1) * 0.28)));
+            b.style.transform = `scaleY(${wave.toFixed(2)})`;
+          });
+        },
+        onUserTranscript: (text) => {
+          liveCaptionUser = text;
+          renderLiveHud();
+        },
+        onModelTranscript: (text) => {
+          liveCaptionModel = text;
+          renderLiveHud();
+        },
+        onTurnComplete: ({ userText, modelText }) => {
+          if (userText) appendMessage('user', userText, []);
+          if (modelText) appendMessage('assistant', modelText, []);
+          liveCaptionUser = '';
+          liveCaptionModel = '';
+          renderLiveHud();
+        },
+        onToolCall: async (call) => {
+          const actions = mapLiveToolCallToActions(call);
+          const chips = executeActions(actions);
+          return {
+            ok: true,
+            executed: chips.map((c) => c.label),
+          };
+        },
+        onError: (msg) => {
+          deps?.toast?.(msg);
+        },
+        onClose: () => {
+          liveSession = null;
+          setState('idle');
+          renderLiveHud();
+        },
+      });
+      renderLiveHud();
+    } catch (err) {
+      liveSession = null;
+      setState('idle');
+      renderLiveHud();
+      deps?.toast?.(err instanceof Error ? err.message : 'Could not start Gemini Live voice.');
+    }
+  }
+
+  function stopLiveVoice() {
+    if (!liveSession) return;
+    const s = liveSession;
+    liveSession = null;
+    s.stop();
+    setState('idle');
+    renderLiveHud();
+  }
+
+  // ── Multimodal attachment handling ────────────────────────────────────────
+
+  function renderAttachmentsTray() {
+    const tray = anchorEl?.querySelector('.glance-attach-tray');
+    if (!tray) return;
+    if (!pendingAttachments.length) {
+      tray.hidden = true;
+      tray.innerHTML = '';
+      return;
+    }
+    tray.hidden = false;
+    tray.innerHTML = pendingAttachments
+      .map(
+        (att, idx) => `
+          <div class="glance-attach-chip">
+            ${att.mimeType.startsWith('image/') ? `<img src="data:${esc(att.mimeType)};base64,${att.data}" alt="${esc(att.name || 'Image')}" />` : ''}
+            <span>${esc(att.name || att.mimeType)}</span>
+            <button type="button" data-glance="remove-attach" data-idx="${idx}" aria-label="Remove attachment">${SVG.close}</button>
+          </div>
+        `,
+      )
+      .join('');
+  }
+
+  function addFilesToAttachments(fileList) {
+    const files = Array.from(fileList || []).slice(0, 4 - pendingAttachments.length);
+    for (const file of files) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        deps?.toast?.(`"${file.name}" exceeds 4 MB limit.`);
+        continue;
+      }
+      const mime = file.type || (file.name.endsWith('.md') ? 'text/markdown' : 'text/plain');
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const base64 = result.includes(',') ? result.split(',')[1] : '';
+        if (!base64) return;
+        pendingAttachments.push({
+          mimeType: mime,
+          data: base64,
+          name: file.name || 'Attachment',
+        });
+        renderAttachmentsTray();
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  // ── Action executor (allowlisted, safe, undoable) ─────────────────────────
+
+  function registerUndo(fn) {
+    const id = `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    undoRegistry.set(id, fn);
+    if (undoRegistry.size > 40) {
+      const oldest = undoRegistry.keys().next().value;
+      undoRegistry.delete(oldest);
+    }
+    return id;
+  }
 
   function parseTimerSpec(spec) {
     const raw = String(spec || '').trim();
-    // Clock time: "at 3:30 PM call Alex" or "15:30 standup"
     const clock = raw.match(/^(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:to\s+)?(.*))?$/i);
     if (clock && (clock[2] !== undefined || clock[3])) {
       let h = Number(clock[1]);
@@ -1357,7 +2176,6 @@ window.alphaGlance = (() => {
       original: false,
     };
     boardState.w.unshift(watch);
-    // Make the new watch visible in whichever scenario(s) are active right now.
     window.alphaScenarios?.addOrbitToActive?.(watch.id);
     deps?.persist?.();
     window.phoneUI?.focus?.(watch.id);
@@ -1395,8 +2213,6 @@ window.alphaGlance = (() => {
           break;
         }
         case 'explore_current': {
-          // Open the focused story at its source. Voice turns have no user gesture, so the
-          // browser may block the tab — the chip is a real link the user can always click.
           const sel = window.phoneUI?.getSelected?.();
           const story = sel?.story;
           const href = window.alphaBriefing?.storyHref?.(story);
@@ -1446,7 +2262,17 @@ window.alphaGlance = (() => {
         }
         case 'create_watch': {
           const created = createWatchFromSpec(target);
-          if (created) chips.push({ label: `Watch: ${created.name}` });
+          if (created) {
+            const undoId = registerUndo(() => {
+              const bs = deps?.getState?.();
+              if (bs?.w) {
+                bs.w = bs.w.filter((x) => x.id !== created.id);
+                deps?.persist?.();
+                deps?.render?.();
+              }
+            });
+            chips.push({ label: `Watch: ${created.name}`, undoId });
+          }
           break;
         }
         case 'add_note': {
@@ -1454,16 +2280,114 @@ window.alphaGlance = (() => {
             .trim()
             .slice(0, 280);
           if (text) {
-            store.notes.unshift({
-              id: `n-${Date.now().toString(36)}`,
-              text,
-              done: false,
-              createdAt: Date.now(),
-            });
+            const id = `n-${Date.now().toString(36)}`;
+            store.notes.unshift({ id, text, done: false, createdAt: Date.now() });
             if (store.notes.length > MAX_NOTES) store.notes.pop();
             saveStore();
             if (view === 'tools') renderTools();
-            chips.push({ label: 'Note saved' });
+            const undoId = registerUndo(() => {
+              store.notes = store.notes.filter((n) => n.id !== id);
+              saveStore();
+              if (view === 'tools') renderTools();
+            });
+            chips.push({ label: 'Note saved', undoId });
+          }
+          break;
+        }
+        case 'add_task': {
+          const t = addTask(target);
+          if (t) {
+            const undoId = registerUndo(() => deleteTask(t.id));
+            chips.push({ label: `Task: ${t.title.slice(0, 32)}`, undoId });
+          }
+          break;
+        }
+        case 'complete_task': {
+          const t = completeTask(target);
+          if (t)
+            chips.push({ label: `${t.done ? 'Completed' : 'Reopened'}: ${t.title.slice(0, 28)}` });
+          break;
+        }
+        case 'delete_task': {
+          const removed = deleteTask(target);
+          if (removed) {
+            const undoId = registerUndo(() => {
+              store.tasks.unshift(removed);
+              saveStore();
+              if (view === 'tools') renderTools();
+            });
+            chips.push({ label: `Deleted task`, undoId });
+          }
+          break;
+        }
+        case 'add_agenda_event': {
+          const ev = addAgendaEvent(target);
+          if (ev) {
+            const undoId = registerUndo(() => deleteAgendaEvent(ev.id));
+            chips.push({ label: `Scheduled: ${ev.title.slice(0, 28)}`, undoId });
+          }
+          break;
+        }
+        case 'delete_agenda_event': {
+          const removed = deleteAgendaEvent(target);
+          if (removed) {
+            const undoId = registerUndo(() => {
+              store.agenda.push(removed);
+              store.agenda.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+              saveStore();
+              if (view === 'tools') renderTools();
+            });
+            chips.push({ label: `Removed event`, undoId });
+          }
+          break;
+        }
+        case 'save_fact': {
+          const f = saveFact(target);
+          if (f) {
+            const undoId = registerUndo(() => forgetFact(f.id));
+            chips.push({ label: `Remembered (${f.category})`, undoId });
+          }
+          break;
+        }
+        case 'forget_fact': {
+          const removed = forgetFact(target);
+          if (removed) {
+            const undoId = registerUndo(() => {
+              store.facts.unshift(removed);
+              saveStore();
+              if (view === 'memory') renderMemory();
+            });
+            chips.push({ label: 'Forgot memory fact', undoId });
+          }
+          break;
+        }
+        case 'create_draft': {
+          // Draft cards are rendered directly on the message; emit a subtle confirmation pill.
+          const subj =
+            String(target || '')
+              .split('|')[1]
+              ?.trim() || 'Draft';
+          chips.push({ label: `Draft: ${subj.slice(0, 28)}` });
+          break;
+        }
+        case 'create_routine': {
+          const parts = String(target || '').split('|');
+          const rName = (parts[0] || '').trim().slice(0, 40);
+          const rawSteps = (parts[1] || '')
+            .split(/,| then /i)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const steps = rawSteps.flatMap((s) => localBrain(s).actions || []).slice(0, 6);
+          if (rName && steps.length) {
+            store.routines.unshift({
+              id: `r-${Date.now().toString(36)}`,
+              name: rName,
+              steps,
+              summary: rawSteps.join(' · ').slice(0, 80),
+            });
+            saveStore();
+            if (view === 'tools') renderTools();
+            chips.push({ label: `Routine saved: ${rName}` });
           }
           break;
         }
@@ -1484,15 +2408,31 @@ window.alphaGlance = (() => {
           }
           break;
         }
+        case 'sync_google_calendar': {
+          syncGoogleCalendar(true);
+          chips.push({ label: 'Syncing Google Calendar' });
+          break;
+        }
+        case 'check_gmail_inbox': {
+          fetchGmailSummary(true);
+          chips.push({ label: 'Checking Gmail metadata' });
+          break;
+        }
         case 'switch_scenario': {
           const id = String(target || '').toLowerCase();
           if (['personal', 'work', 'school', 'all'].includes(id)) {
+            const prev = window.alphaScenarios?.active?.() || 'all';
             window.alphaScenarios?.setActive?.(id);
             window.phoneUI?.refresh?.();
             document.querySelector('.instrument satellite-links')?.render?.();
             trackScenario(id);
+            const undoId =
+              prev !== id
+                ? registerUndo(() => executeActions([{ type: 'switch_scenario', target: prev }]))
+                : undefined;
             chips.push({
               label: `Scenario: ${id === 'all' ? 'ALL' : id[0].toUpperCase() + id.slice(1)}`,
+              undoId,
             });
           }
           break;
@@ -1500,8 +2440,13 @@ window.alphaGlance = (() => {
         case 'set_appearance': {
           const mode = String(target || '').toLowerCase();
           if (['mixed', 'light', 'dark'].includes(mode)) {
+            const prev = document.documentElement.dataset.appearance || 'mixed';
             window.orbitAppearance?.select?.(mode);
-            chips.push({ label: `Appearance: ${mode}` });
+            const undoId =
+              prev !== mode
+                ? registerUndo(() => window.orbitAppearance?.select?.(prev))
+                : undefined;
+            chips.push({ label: `Appearance: ${mode}`, undoId });
           }
           break;
         }
@@ -1696,27 +2641,51 @@ window.alphaGlance = (() => {
     const visible = window.phoneUI?.getVisible?.() || [];
     const pat = summarizePatterns();
     const anomalies = detectAnomalies();
-    const parts = [`${greetingWord()}${name ? `, ${name}` : ''}.`];
-    if (wx) parts.push(`${city}: ${wx.text}.`);
-    if (anomalies.length) parts.push(`Heads up: ${anomalies[0]}`);
+    const openTasks = store.tasks.filter((t) => !t.done);
+    const highTasks = openTasks.filter((t) => t.priority === 'high');
+    const events = upcomingAgenda(3);
+
+    const parts = [`**${greetingWord()}${name ? `, ${name}` : ''}.**`];
+    if (wx) parts.push(`**Weather (${city}):** ${wx.text}.`);
+    if (anomalies.length) parts.push(`**Heads up:** ${anomalies[0]}`);
+    if (events.length) {
+      parts.push(
+        `**Agenda:** ${events.map((e) => `${formatShortDateTime(e.start)} — ${e.title}`).join('; ')}.`,
+      );
+    }
+    if (openTasks.length) {
+      parts.push(
+        `**Tasks:** ${openTasks.length} open${
+          highTasks.length
+            ? ` (${highTasks.length} high priority: ${highTasks
+                .slice(0, 2)
+                .map((t) => t.title)
+                .join(', ')})`
+            : ''
+        }.`,
+      );
+    }
+    if (!isPrivacyOn() && googleStatus.connected && gmailCache.unreadEstimate > 0) {
+      parts.push(`**Inbox:** ~${gmailCache.unreadEstimate} unread Gmail messages.`);
+    }
     const limit = store.prefs.persona === 'detailed' ? 4 : store.prefs.persona === 'crisp' ? 1 : 2;
     const stories = visible
       .filter((e) => e.w.desk !== 'weather' && (e.story?.title || e.story?.headline))
       .slice(0, limit);
     if (stories.length) {
       parts.push(
-        `Top on orbit: ${stories.map((e) => `${e.w.name} — "${e.story.title || e.story.headline}"`).join('; ')}.`,
+        `**Top on orbit:** ${stories.map((e) => `${e.w.name} — "${e.story.title || e.story.headline}"`).join('; ')}.`,
       );
     }
     if (store.notes.filter((n) => !n.done).length) {
-      parts.push(`You have ${store.notes.filter((n) => !n.done).length} open note(s).`);
+      parts.push(`You also have ${store.notes.filter((n) => !n.done).length} open note(s).`);
     }
     if (pat.nudge && !isPrivacyOn() && store.prefs.persona !== 'crisp') parts.push(pat.nudge);
     store.patterns.lastBriefDay = todayKey();
     proactiveBadge = false;
     updateBadge();
     saveStore();
-    return parts.join(' ');
+    return parts.join('\n\n');
   }
 
   function normalizeSlash(raw) {
@@ -1742,13 +2711,27 @@ window.alphaGlance = (() => {
       '/patterns': 'my patterns',
       '/help': 'help',
       '/notes': 'my notes',
+      '/tasks': 'my tasks',
+      '/agenda': 'my agenda',
+      '/facts': 'my facts',
+      '/gmail': 'check gmail',
+      '/live': 'start live voice',
+      '/new': 'new thread',
+      '/export': 'export chat',
     };
-    if (map[cmd.toLowerCase()]) return map[cmd.toLowerCase()];
-    if (cmd === '/timer' && arg) return `set timer for ${arg}`;
-    if (cmd === '/note' && arg) return `note ${arg}`;
-    if (cmd === '/routine' && arg) return `run routine ${arg}`;
-    if (cmd === '/watch' && arg) return `watch for ${arg}`;
-    if (cmd === '/open' && arg) return `open ${arg}`;
+    const low = cmd.toLowerCase();
+    if (map[low]) return map[low];
+    if (low === '/timer' && arg) return `set timer for ${arg}`;
+    if (low === '/note' && arg) return `note ${arg}`;
+    if (low === '/task' && arg) return `add task ${arg}`;
+    if (low === '/schedule' && arg) return `schedule ${arg}`;
+    if (low === '/remember' && arg) return `remember that ${arg}`;
+    if (low === '/draft' && arg) return `draft ${arg}`;
+    if (low === '/routine' && arg) return `run routine ${arg}`;
+    if (low === '/watch' && arg) return `watch for ${arg}`;
+    if (low === '/open' && arg) return `open ${arg}`;
+    if (low === '/search' && arg) return arg;
+    if (low === '/deep' && arg) return arg;
     return t.slice(1);
   }
 
@@ -1757,6 +2740,30 @@ window.alphaGlance = (() => {
     const q = text.toLowerCase();
     const name = ownerFirstName();
     const privacy = isPrivacyOn();
+
+    // Thread utilities
+    if (/^(new thread|new chat|start new chat)\b/.test(q)) {
+      startNewThread();
+      return {
+        reply: 'Started a fresh conversation thread.',
+        spoken: 'New chat ready.',
+        actions: [],
+      };
+    }
+    if (/^(export chat|export thread|download chat)\b/.test(q)) {
+      exportActiveThreadMarkdown();
+      return { reply: 'Exported this thread as Markdown.', spoken: 'Exported chat.', actions: [] };
+    }
+    if (/^(start live voice|live voice|voice call|call glance)\b/.test(q)) {
+      setTimeout(() => startLiveVoice(), 30);
+      return {
+        reply: relayInfo.capabilities.liveVoice
+          ? 'Starting Gemini Live voice call…'
+          : 'Connect Gemini in Memory & Settings to launch real-time Gemini Live voice.',
+        spoken: '',
+        actions: [],
+      };
+    }
 
     // Voice mute/unmute
     if (/^(be quiet|shut up|mute voice|stop talking|quiet|silence)\b/.test(q)) {
@@ -1771,6 +2778,209 @@ window.alphaGlance = (() => {
         reply: 'Voice replies are back on.',
         spoken: 'Voice replies are back on.',
         actions: [{ type: 'set_voice', target: 'on' }],
+      };
+    }
+
+    // Long-term fact memory: "remember that ..." / "save fact ..."
+    const factMatch = text.match(/^(?:remember\s+that|save\s+fact|fact)[:\s]+(.+)$/i);
+    if (factMatch) {
+      const body = factMatch[1].trim();
+      const cat = /\b(allergy|vegetarian|diet|doctor|med|workout|sleep)\b/i.test(body)
+        ? 'Health'
+        : /\b(flight|passport|hotel|seat|trip|travel)\b/i.test(body)
+          ? 'Travel'
+          : /\b(birthday|wife|husband|partner|mom|dad|friend|kids)\b/i.test(body)
+            ? 'People'
+            : /\b(prefer|like|hate|favorite|always|never)\b/i.test(body)
+              ? 'Preferences'
+              : 'General';
+      return {
+        reply: `Saved to your long-term memory (**${cat}**): "${body}".`,
+        spoken: 'Got it, I will remember that.',
+        actions: [{ type: 'save_fact', target: `${cat} | ${body}` }],
+      };
+    }
+    if (/^(my facts|show facts|what do you remember|memory facts)\b/.test(q)) {
+      view = 'memory';
+      syncView();
+      if (!store.facts.length) {
+        return {
+          reply: 'No personal facts saved yet. Try `"remember that I prefer window seats"`.',
+          spoken: 'No personal facts saved yet.',
+          actions: [],
+        };
+      }
+      const list = store.facts
+        .slice(0, 6)
+        .map((f) => `- **${f.category}:** ${f.text}`)
+        .join('\n');
+      return {
+        reply: `Here's what I remember:\n${list}`,
+        spoken: `I have ${store.facts.length} saved facts.`,
+        actions: [],
+      };
+    }
+    const forgetMatch = text.match(/^forget(?:\s+fact)?[:\s]+(.+)$/i);
+    if (forgetMatch) {
+      return {
+        reply: `Removing "${forgetMatch[1].trim()}" from your memory facts.`,
+        spoken: 'Forgot that fact.',
+        actions: [{ type: 'forget_fact', target: forgetMatch[1].trim() }],
+      };
+    }
+
+    // Tasks & To-Dos
+    const addTaskMatch = text.match(/^(?:add\s+task|new\s+task|todo|task)[:\s]+(.+)$/i);
+    if (addTaskMatch) {
+      const body = addTaskMatch[1].trim();
+      const prio = /\b(high|urgent|asap|important)\b/i.test(body)
+        ? 'high'
+        : /\b(low|later|someday)\b/i.test(body)
+          ? 'low'
+          : 'normal';
+      const rec = /\b(every day|daily)\b/i.test(body)
+        ? 'daily'
+        : /\b(weekdays|every weekday)\b/i.test(body)
+          ? 'weekdays'
+          : /\b(weekly|every week)\b/i.test(body)
+            ? 'weekly'
+            : 'none';
+      const dueMatch = body.match(
+        /\b(tomorrow(?:\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|today(?:\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|in\s+\d+\s*(?:hours?|hrs?|mins?|minutes?|days?)|(?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)/i,
+      );
+      const due = dueMatch ? dueMatch[1] : '';
+      const cleanTitle =
+        body
+          .replace(/\b(high priority|low priority|high|urgent|low|daily|weekly|weekdays)\b/gi, '')
+          .replace(dueMatch ? dueMatch[0] : '', '')
+          .replace(/\s+(by|on|at|due)\s*$/i, '')
+          .replace(/\s+/g, ' ')
+          .trim() || body;
+      return {
+        reply: `Added task: **${cleanTitle}**${due ? ` (due ${due})` : ''}${prio !== 'normal' ? ` · ${prio} priority` : ''}.`,
+        spoken: `Added task ${cleanTitle}.`,
+        actions: [{ type: 'add_task', target: `${cleanTitle} | ${due} | ${prio} | | ${rec}` }],
+      };
+    }
+    const completeTaskMatch = text.match(/^(?:complete|finish|check off|done)\s+task[:\s]+(.+)$/i);
+    if (completeTaskMatch) {
+      return {
+        reply: `Updated task "${completeTaskMatch[1].trim()}".`,
+        spoken: 'Task updated.',
+        actions: [{ type: 'complete_task', target: completeTaskMatch[1].trim() }],
+      };
+    }
+    if (/^(my tasks|show tasks|list tasks|tasks|to-?do list)\b/.test(q)) {
+      view = 'tools';
+      toolsTab = 'tasks';
+      syncView();
+      const openTasks = store.tasks.filter((t) => !t.done);
+      const reply = openTasks.length
+        ? `You have **${openTasks.length} open task(s)**:\n${openTasks
+            .slice(0, 5)
+            .map(
+              (t) =>
+                `- [${t.priority}] ${t.title}${t.due ? ` (${formatShortDateTime(t.due)})` : ''}`,
+            )
+            .join('\n')}`
+        : 'No open tasks right now. Try `/task Review slides tomorrow high`.';
+      return {
+        reply,
+        spoken: openTasks.length ? `You have ${openTasks.length} open tasks.` : 'No open tasks.',
+        actions: [],
+      };
+    }
+
+    // Agenda & Calendar
+    const schedMatch = text.match(/^(?:schedule|block(?:\s+time)?|calendar\s+add)[:\s]+(.+)$/i);
+    if (schedMatch) {
+      const body = schedMatch[1].trim();
+      const timeMatch = body.match(
+        /\b((?:today|tomorrow|mon|tue|wed|thu|fri|sat|sun)\w*\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\d{1,2}(?::\d{2})?\s*(?:am|pm)|in\s+\d+\s*(?:hours?|hrs?|mins?|minutes?)|\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)/i,
+      );
+      const startHint = timeMatch ? timeMatch[1].replace(/\bat\s+/i, '') : 'in 1 hour';
+      const title =
+        body
+          .replace(timeMatch ? timeMatch[0] : '', '')
+          .replace(/\b(for|at|on)\s*$/i, '')
+          .replace(/\s+/g, ' ')
+          .trim() || 'Focus block';
+      return {
+        reply: `Scheduled **${title}** (${startHint}).`,
+        spoken: `Scheduled ${title}.`,
+        actions: [{ type: 'add_agenda_event', target: `${title} | ${startHint} | 60 | ` }],
+      };
+    }
+    if (
+      /^(my agenda|show agenda|my calendar|what'?s my day|schedule today|agenda|calendar)\b/.test(q)
+    ) {
+      view = 'tools';
+      toolsTab = 'agenda';
+      syncView();
+      const events = upcomingAgenda(5);
+      const reply = events.length
+        ? `**Upcoming Agenda:**\n${events
+            .map(
+              (e) =>
+                `- **${formatShortDateTime(e.start)}** — ${e.title}${e.location ? ` (${e.location})` : ''}`,
+            )
+            .join('\n')}`
+        : 'Your agenda is clear. Try `/schedule Deep work 2pm` or import an `.ics` file in the Agenda tab.';
+      return {
+        reply,
+        spoken: events.length
+          ? `You have ${events.length} upcoming events.`
+          : 'Your agenda is clear.',
+        actions: [],
+      };
+    }
+
+    // Gmail check
+    if (/^(check gmail|my gmail|unread emails|check inbox|inbox)\b/.test(q)) {
+      if (privacy) {
+        return {
+          reply: 'Privacy Curtain is active, so Gmail metadata stays hidden.',
+          spoken: 'Privacy Curtain is active.',
+          actions: [],
+        };
+      }
+      if (!googleStatus.connected || !googleStatus.gmail) {
+        return {
+          reply:
+            'Gmail is not connected yet. Open **Memory & Settings → Google Workspace** to link your Google account.',
+          spoken: 'Gmail is not connected yet.',
+          actions: [],
+        };
+      }
+      return {
+        reply: gmailCache.messages.length
+          ? `**Unread Gmail (~${gmailCache.unreadEstimate}):**\n${gmailCache.messages
+              .slice(0, 4)
+              .map((m) => `- **${m.subject}** — ${m.from}`)
+              .join('\n')}`
+          : 'Refreshing your unread Gmail summary now.',
+        spoken: 'Checking your unread Gmail summary.',
+        actions: [{ type: 'check_gmail_inbox' }],
+      };
+    }
+
+    // Draft email/message offline fallback
+    const draftMatch = text.match(
+      /^draft\s+(?:an?\s+)?(email|message|note)?\s*(?:about|to|for)?\s*(.+)$/i,
+    );
+    if (draftMatch) {
+      const kind = (draftMatch[1] || 'email').toLowerCase();
+      const topic = draftMatch[2].trim();
+      const draft = {
+        kind: kind === 'message' || kind === 'note' ? kind : 'email',
+        subject: topic.slice(0, 80),
+        body: `Hi,\n\nQuick note regarding ${topic}.\n\nBest,\n${name || 'Me'}`,
+      };
+      return {
+        reply: `Prepared a starting ${draft.kind} draft for **${draft.subject}**. Connect Gemini for tailored full-length drafting.`,
+        spoken: `Drafted a ${draft.kind} about ${draft.subject}.`,
+        actions: [],
+        drafts: [draft],
       };
     }
 
@@ -1848,7 +3058,7 @@ window.alphaGlance = (() => {
       };
     }
 
-    // Notes & scratchpad
+    // Notes & scratchpad (preserves "remember to ..." -> quick note!)
     const noteMatch = text.match(
       /^(?:note(?:\s+that)?|remember\s+to|remember|jot\s+down)[:\s]+(.+)$/i,
     );
@@ -1862,6 +3072,7 @@ window.alphaGlance = (() => {
     }
     if (/^(my notes|show notes|list notes|notes|routines|my routines)\b/.test(q)) {
       view = 'tools';
+      toolsTab = 'overview';
       syncView();
       const openNotes = store.notes.filter((n) => !n.done);
       const reply = openNotes.length
@@ -1869,7 +3080,7 @@ window.alphaGlance = (() => {
             .slice(0, 3)
             .map((n) => n.text)
             .join('; ')}.`
-        : `Opening Notes & Routines. You have ${store.routines.length} routines ready.`;
+        : `Opening Assistant Tools. You have ${store.routines.length} routines ready.`;
       return { reply, spoken: reply, actions: [] };
     }
 
@@ -1922,7 +3133,7 @@ window.alphaGlance = (() => {
 
     // Story follow-up / summarize
     if (
-      /\b(summarize|explain that|explain this|why does this matter|read the top|top headlines|tell me about this story)\b/.test(
+      /\b(summarize|explain that|explain this|why does this matter|read the top|top headlines|tell me about this story|takeaways)\b/.test(
         q,
       )
     ) {
@@ -1932,7 +3143,7 @@ window.alphaGlance = (() => {
         const items = visible
           .filter((e) => e.story?.title || e.story?.headline)
           .slice(0, 3)
-          .map((e, i) => `${i + 1}. ${e.w.name}: ${e.story.title || e.story.headline}`);
+          .map((e, i) => `${i + 1}. **${e.w.name}:** ${e.story.title || e.story.headline}`);
         const reply = items.length ? items.join('\n') : 'No headlines are loaded right now.';
         return { reply, spoken: reply, actions: [] };
       }
@@ -1950,7 +3161,7 @@ window.alphaGlance = (() => {
         .slice(0, store.prefs.persona === 'detailed' ? 4 : 2)
         .join(' ')
         .trim();
-      const reply = `"${s.title || s.headline}" (${s.source || sel.w.name}): ${brief || 'Open it at the source for the full story.'}`;
+      const reply = `**"${s.title || s.headline}"** (${s.source || sel.w.name}): ${brief || 'Open it at the source for the full story.'}`;
       return { reply, spoken: reply, actions: [] };
     }
 
@@ -2025,6 +3236,7 @@ window.alphaGlance = (() => {
             .join(', ')}.`,
         );
       }
+      if (store.facts.length) parts.push(`Saved personal facts: ${store.facts.length}.`);
       if (pat.nudge) parts.push(pat.nudge);
       const reply = parts.join(' ');
       return { reply, spoken: reply, actions: [] };
@@ -2373,9 +3585,9 @@ window.alphaGlance = (() => {
     if (/\b(help|what can you do|commands|capabilities)\b/.test(q)) {
       return {
         reply:
-          'Type / for quick commands, or ask me to brief you, summarize the focused story, check anomalies, create watches ("watch for Tokyo flights"), save notes ("note call Alex"), set persistent timers/reminders, run routines ("start my workday"), pin or open sites, switch scenarios/themes, or review your patterns. Hold Alt+G for push-to-talk.',
+          'Type `/` for commands, or ask me to deliver your **executive briefing**, manage **tasks & reminders** (`/task`), schedule your **agenda** (`/schedule` + `.ics` & Google Calendar), remember **personal facts** (`/remember`), draft emails (`/draft`), analyze attached images/PDFs, search the live web with Gemini, or start a **Gemini Live voice call** (`/live`). Hold `Alt+G` for push-to-talk.',
         spoken:
-          'I can brief you, summarize stories, create watches, keep notes and persistent timers, run routines, open sites, and track your patterns.',
+          'I can deliver briefings, manage tasks and your agenda, remember personal facts, analyze images and files, search the web, and talk live with Gemini.',
         actions: [],
       };
     }
@@ -2391,7 +3603,7 @@ window.alphaGlance = (() => {
     if (/\b(who are you|what are you|your name)\b/.test(q)) {
       return {
         reply:
-          "I'm Glance — your personal DayFlow assistant. I track your daily rhythm locally, spot anomalies, run routines, and control your board by voice or text.",
+          "I'm Glance — your personal DayFlow assistant & chief of staff. Powered by Gemini when connected, with full offline fallback for tasks, agenda, memory, routines, and board control.",
         spoken: "I'm Glance, your personal DayFlow assistant.",
         actions: [],
       };
@@ -2412,16 +3624,16 @@ window.alphaGlance = (() => {
     return {
       reply: relayInfo.enabled
         ? "I'm not sure how to handle that directly — try asking me to search your board."
-        : `I heard "${text}". Type / to see built-in commands, or set DAYFLOW_AI_PROVIDER in your relay .env for full open-ended AI chat.`,
+        : `I heard "${text}". Type \`/\` for built-in commands, or connect **Gemini** in **Memory & Settings** (or \`.env\`) for full AI reasoning, live Google Search, vision, and Gemini Live voice.`,
       spoken: 'Running in local mode. Say help to see what I can do.',
       actions: [],
     };
   }
 
-  // ── Relay LLM bridge (SSE streaming + encrypted memory sync) ──────────────
+  // ── Relay LLM bridge (true SSE streaming + encrypted memory sync) ─────────
 
-  async function probeRelay() {
-    if (relayInfo.checked || location.protocol === 'file:') return;
+  async function probeRelay(force = false) {
+    if ((relayInfo.checked && !force) || location.protocol === 'file:') return;
     relayInfo.checked = true;
     try {
       const res = await fetch('/v1/assistant/status', { signal: AbortSignal.timeout(3000) });
@@ -2433,13 +3645,30 @@ window.alphaGlance = (() => {
           enabled: Boolean(data.enabled),
           provider: data.provider,
           model: data.model || null,
+          proModel: data.proModel || null,
           streaming: Boolean(data.streaming),
+          localSetupAllowed: Boolean(data.localSetupAllowed),
+          localOverrideActive: Boolean(data.localOverrideActive),
+          capabilities: {
+            liveVoice: Boolean(data.capabilities?.liveVoice),
+            stt: Boolean(data.capabilities?.stt),
+            vision: Boolean(data.capabilities?.vision),
+            searchGrounding: Boolean(data.capabilities?.searchGrounding),
+            deepMode: Boolean(data.capabilities?.deepMode),
+            functionCalling: Boolean(data.capabilities?.functionCalling),
+          },
           tts: {
             enabled: Boolean(data.tts?.enabled),
             provider: data.tts?.provider || 'none',
+            voice: data.tts?.voice || 'Kore',
+            voices:
+              Array.isArray(data.tts?.voices) && data.tts.voices.length
+                ? data.tts.voices
+                : DEFAULT_GEMINI_VOICES,
           },
         };
         setState(state);
+        syncToolbar();
         if (view === 'memory') renderMemory();
         if (store.prefs.syncMemory && window.alphaOnboarding?.hasLiveSession?.()) {
           pullMemory();
@@ -2448,15 +3677,16 @@ window.alphaGlance = (() => {
     } catch {}
   }
 
-  async function askRelayStream(message, onDelta) {
+  async function askRelayStream(message, { mode, webSearch, attachments, onDelta }) {
     if (!relayInfo.enabled) return null;
     const controller = new AbortController();
     streamAbort = controller;
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      const token = window.alphaOnboarding?.getAccessToken?.();
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const history = store.messages.slice(-10).map((m) => ({ role: m.role, text: m.text }));
+      const headers = { 'Content-Type': 'application/json', ...authHeaders() };
+      const history = getActiveThread()
+        .messages.slice(-14)
+        .filter((m) => m.text)
+        .map((m) => ({ role: m.role, text: m.text }));
       const res = await fetch('/v1/assistant/chat/stream', {
         method: 'POST',
         headers,
@@ -2466,6 +3696,9 @@ window.alphaGlance = (() => {
           context: buildContextString(),
           persona: store.prefs.persona,
           lang: store.prefs.lang,
+          mode,
+          webSearch,
+          attachments: attachments || [],
         }),
         signal: controller.signal,
       });
@@ -2507,11 +3740,13 @@ window.alphaGlance = (() => {
   async function pushMemory() {
     if (!window.alphaOnboarding?.hasLiveSession?.()) return false;
     try {
-      const token = window.alphaOnboarding.getAccessToken();
       const payload = {
-        v: 2,
+        v: 3,
         prefs: store.prefs,
         notes: store.notes.slice(0, MAX_NOTES),
+        tasks: store.tasks.slice(0, MAX_TASKS),
+        agenda: store.agenda.filter((e) => e.source !== 'google').slice(0, MAX_AGENDA),
+        facts: store.facts.slice(0, MAX_FACTS),
         routines: store.routines.slice(0, MAX_ROUTINES),
         patterns: {
           sessions: store.patterns.sessions,
@@ -2523,10 +3758,7 @@ window.alphaGlance = (() => {
       };
       const res = await fetch('/v1/assistant/memory', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ memory: payload }),
       });
       if (!res.ok) return false;
@@ -2542,40 +3774,106 @@ window.alphaGlance = (() => {
   async function pullMemory() {
     if (!window.alphaOnboarding?.hasLiveSession?.()) return false;
     try {
-      const token = window.alphaOnboarding.getAccessToken();
-      const res = await fetch('/v1/assistant/memory', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch('/v1/assistant/memory', { headers: authHeaders() });
       if (!res.ok) return false;
       const data = await res.json();
       if (!data.memory) return false;
       const m = data.memory;
       if (m.prefs) store.prefs = { ...store.prefs, ...m.prefs };
       if (Array.isArray(m.notes)) store.notes = m.notes;
+      if (Array.isArray(m.tasks)) store.tasks = m.tasks;
+      if (Array.isArray(m.agenda)) {
+        const googleEv = store.agenda.filter((e) => e.source === 'google');
+        store.agenda = [...m.agenda, ...googleEv].sort(
+          (a, b) => Date.parse(a.start) - Date.parse(b.start),
+        );
+      }
+      if (Array.isArray(m.facts)) store.facts = m.facts;
       if (Array.isArray(m.routines) && m.routines.length) store.routines = m.routines;
       if (m.patterns) store.patterns = { ...store.patterns, ...m.patterns };
       saveStore();
       lastSyncAt = data.updatedAt;
       applyDisplayPrefs();
       if (view === 'memory') renderMemory();
+      if (view === 'tools') renderTools();
       return true;
     } catch {
       return false;
     }
   }
 
+  // ── Multi-thread conversations ────────────────────────────────────────────
+
+  function startNewThread() {
+    const th = makeThread('New chat', []);
+    store.threads.unshift(th);
+    if (store.threads.length > MAX_THREADS) store.threads.pop();
+    store.activeThreadId = th.id;
+    store.messages = th.messages;
+    lastFollowUps = [];
+    saveStore();
+    ensureGreeting();
+    view = 'chat';
+    syncView();
+  }
+
+  function switchThread(id) {
+    const found = store.threads.find((t) => t.id === id);
+    if (!found) return;
+    store.activeThreadId = found.id;
+    store.messages = found.messages;
+    lastFollowUps = [];
+    saveStore();
+    view = 'chat';
+    syncView();
+  }
+
+  function exportActiveThreadMarkdown() {
+    const th = getActiveThread();
+    const lines = [`# Glance — ${th.title}`, `Exported ${new Date().toLocaleString()}`, ''];
+    for (const m of th.messages) {
+      lines.push(`### ${m.role === 'user' ? 'You' : 'Glance'}`, '', m.text, '');
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `glance-${
+      th.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 32) || 'chat'
+    }.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   // ── Conversation flow ─────────────────────────────────────────────────────
 
-  function appendMessage(role, text, chips = []) {
+  function appendMessage(role, text, chips = [], extras = {}) {
+    const th = getActiveThread();
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       role,
       text,
       chips,
+      citations: extras.citations || [],
+      drafts: extras.drafts || [],
+      attachments: extras.attachments || [],
+      model: extras.model || null,
       t: Date.now(),
     };
-    store.messages.push(msg);
-    if (store.messages.length > MAX_HISTORY) store.messages.shift();
+    th.messages.push(msg);
+    if (th.messages.length > MAX_HISTORY) th.messages.shift();
+    th.updatedAt = Date.now();
+    if (
+      role === 'user' &&
+      (th.title === 'Current chat' || th.title === 'New chat') &&
+      text.trim()
+    ) {
+      th.title = text.trim().slice(0, 44);
+    }
+    store.messages = th.messages;
     saveStore();
     renderMessages();
     return msg;
@@ -2585,7 +3883,25 @@ window.alphaGlance = (() => {
 
   async function handleUserMessage(rawText, fromVoice = false) {
     const text = String(rawText || '').trim();
-    if (!text) return;
+    const attached = [...pendingAttachments];
+    if (!text && !attached.length) return;
+    const messageText = text || 'Analyze the attached file(s).';
+
+    // Check inline slash overrides for Deep / Search modes
+    let reqMode = store.prefs.modelMode || 'fast';
+    let reqSearch = store.prefs.webSearch || 'auto';
+    let cleanText = messageText;
+    if (/^\/deep\s+/i.test(cleanText)) {
+      reqMode = 'deep';
+      cleanText = cleanText.replace(/^\/deep\s+/i, '').trim();
+    } else if (/^\/search\s+/i.test(cleanText)) {
+      reqSearch = 'on';
+      cleanText = cleanText.replace(/^\/search\s+/i, '').trim();
+    }
+
+    pendingAttachments = [];
+    renderAttachmentsTray();
+
     const myTurn = ++turnId;
     hideCmdMenu();
     stopAllOutput();
@@ -2593,7 +3909,9 @@ window.alphaGlance = (() => {
       view = 'chat';
       syncView();
     }
-    appendMessage('user', text);
+    appendMessage('user', messageText, [], {
+      attachments: attached.map((a) => ({ name: a.name, mimeType: a.mimeType })),
+    });
     if (store.prefs.tracking) {
       store.patterns.actions.glance_chat = (store.patterns.actions.glance_chat || 0) + 1;
       store.patterns.hours[new Date().getHours()] += 1;
@@ -2609,7 +3927,9 @@ window.alphaGlance = (() => {
         `[data-msg-node="${CSS.escape(draftMsg.id)}"] .glance-msg-text`,
       );
       if (node) {
-        node.textContent = partial;
+        node.innerHTML = window.alphaGlanceMd
+          ? window.alphaGlanceMd.renderMarkdown(partial)
+          : esc(partial);
         const list = anchorEl.querySelector('.glance-messages');
         if (list) list.scrollTop = list.scrollHeight;
       }
@@ -2617,17 +3937,26 @@ window.alphaGlance = (() => {
 
     let result = null;
     if (relayInfo.enabled) {
-      result = await askRelayStream(text, updateDraft);
+      const promptForRelay = /^\/brief\b/i.test(messageText)
+        ? 'Give me a crisp executive briefing covering weather, anomalies, top orbit headlines, my open/high-priority tasks, upcoming agenda, and unread emails (if available and privacy is off).'
+        : cleanText;
+      result = await askRelayStream(promptForRelay, {
+        mode: reqMode,
+        webSearch: reqSearch,
+        attachments: attached,
+        onDelta: updateDraft,
+      });
     }
-    // A newer message superseded this one while the relay was streaming: drop it silently.
     if (myTurn !== turnId) {
-      store.messages = store.messages.filter((m) => m.id !== draftMsg.id || m.text);
+      const th = getActiveThread();
+      th.messages = th.messages.filter((m) => m.id !== draftMsg.id || m.text);
+      store.messages = th.messages;
       saveStore();
       renderMessages();
       return;
     }
     if (!result) {
-      result = localBrain(text);
+      result = localBrain(messageText);
     }
 
     setState('idle');
@@ -2635,6 +3964,10 @@ window.alphaGlance = (() => {
     const replyText = result.reply || 'Done.';
     draftMsg.text = replyText;
     draftMsg.chips = chips;
+    draftMsg.citations = Array.isArray(result.citations) ? result.citations : [];
+    draftMsg.drafts = Array.isArray(result.drafts) ? result.drafts : [];
+    draftMsg.model = result.model || null;
+    lastFollowUps = Array.isArray(result.followUps) ? result.followUps : [];
     saveStore();
     renderMessages();
     renderChips();
@@ -2645,12 +3978,13 @@ window.alphaGlance = (() => {
   }
 
   function ensureGreeting() {
-    if (store.messages.length > 0) return;
+    const th = getActiveThread();
+    if (th.messages.length > 0) return;
     const name = ownerFirstName();
     const pat = summarizePatterns();
     const line =
       pat.nudge ||
-      `${greetingWord()}${name ? `, ${name}` : ''}. I'm Glance — ask me to brief you, run a routine, save a note, create a watch, or control your board. Type / for commands.`;
+      `${greetingWord()}${name ? `, ${name}` : ''}. I'm Glance — your personal assistant for briefings, tasks, agenda, memory, research, and DayFlow control. Type \`/\` for commands${relayInfo.capabilities.liveVoice ? ' or tap **Live** to talk' : ''}.`;
     appendMessage('assistant', line, []);
   }
 
@@ -2718,6 +4052,37 @@ window.alphaGlance = (() => {
     if (el) el.hidden = !proactiveBadge || open;
   }
 
+  function syncToolbar() {
+    if (!anchorEl) return;
+    const modeBtn = anchorEl.querySelector('[data-glance="toggle-mode"]');
+    if (modeBtn) {
+      const isDeep = store.prefs.modelMode === 'deep';
+      modeBtn.setAttribute('aria-pressed', String(isDeep));
+      modeBtn.disabled = !relayInfo.capabilities.deepMode;
+      modeBtn.innerHTML = `${SVG.spark}<span>${isDeep ? 'Pro' : 'Flash'}</span>`;
+    }
+    const searchBtn = anchorEl.querySelector('[data-glance="cycle-search"]');
+    if (searchBtn) {
+      const ws = store.prefs.webSearch || 'auto';
+      searchBtn.setAttribute('aria-pressed', String(ws === 'on'));
+      searchBtn.disabled = !relayInfo.capabilities.searchGrounding;
+      searchBtn.innerHTML = `${SVG.globe}<span>${ws === 'on' ? 'Web On' : ws === 'off' ? 'Web Off' : 'Web Auto'}</span>`;
+    }
+    const liveBtn = anchorEl.querySelector('[data-glance="live-toggle"]');
+    if (liveBtn) {
+      const active = Boolean(liveSession);
+      liveBtn.setAttribute('aria-pressed', String(active));
+      liveBtn.disabled = !relayInfo.capabilities.liveVoice && !active;
+      liveBtn.innerHTML = `${SVG.wave}<span>${active ? 'End Live' : 'Live'}</span>`;
+    }
+    const attachBtn = anchorEl.querySelector('[data-glance="attach"]');
+    if (attachBtn) {
+      attachBtn.title = relayInfo.capabilities.vision
+        ? 'Attach image, screenshot, PDF or file'
+        : 'Attach file (requires Gemini for vision/PDF analysis)';
+    }
+  }
+
   function syncHeaderControls() {
     if (!anchorEl) return;
     const volBtn = anchorEl.querySelector('[data-glance="voice-toggle"]');
@@ -2729,12 +4094,20 @@ window.alphaGlance = (() => {
       );
       volBtn.innerHTML = store.prefs.autoSpeak ? SVG.volOn : SVG.volOff;
     }
+    const threadsBtn = anchorEl.querySelector('[data-glance="threads-toggle"]');
+    if (threadsBtn) {
+      threadsBtn.setAttribute('aria-pressed', String(view === 'threads'));
+      threadsBtn.setAttribute(
+        'aria-label',
+        view === 'threads' ? 'Back to chat' : 'Conversation threads',
+      );
+    }
     const toolsBtn = anchorEl.querySelector('[data-glance="tools-toggle"]');
     if (toolsBtn) {
       toolsBtn.setAttribute('aria-pressed', String(view === 'tools'));
       toolsBtn.setAttribute(
         'aria-label',
-        view === 'tools' ? 'Back to chat' : 'Notes, timers and routines',
+        view === 'tools' ? 'Back to chat' : 'Tasks, agenda, timers and notes',
       );
     }
     const memBtn = anchorEl.querySelector('[data-glance="memory-toggle"]');
@@ -2751,6 +4124,7 @@ window.alphaGlance = (() => {
       dockBtn.setAttribute('title', label);
       dockBtn.innerHTML = store.prefs.docked ? SVG.collapse : SVG.expand;
     }
+    syncToolbar();
   }
 
   function syncView() {
@@ -2758,35 +4132,98 @@ window.alphaGlance = (() => {
     anchorEl.querySelector('.glance-body').hidden = view !== 'chat';
     anchorEl.querySelector('.glance-tools').hidden = view !== 'tools';
     anchorEl.querySelector('.glance-memory').hidden = view !== 'memory';
+    anchorEl.querySelector('.glance-threads').hidden = view !== 'threads';
     syncHeaderControls();
     if (view === 'memory') renderMemory();
     else if (view === 'tools') renderTools();
+    else if (view === 'threads') renderThreads();
     else renderMessages();
   }
 
   function renderMessages() {
     const list = anchorEl?.querySelector('.glance-messages');
     if (!list) return;
-    list.innerHTML = store.messages
+    const msgs = getActiveThread().messages;
+    list.innerHTML = msgs
       .map((m) => {
         if (m.role === 'assistant' && !m.text) {
-          return `<div class="glance-msg glance-msg--assistant" data-msg-node="${esc(m.id)}" aria-label="Glance is thinking"><p class="glance-msg-text"><span class="glance-typing"><span></span><span></span><span></span></span></p></div>`;
+          return `<div class="glance-msg glance-msg--assistant" data-msg-node="${esc(m.id)}" aria-label="Glance is thinking"><div class="glance-msg-text"><span class="glance-typing"><span></span><span></span><span></span></span></div></div>`;
         }
+        const bodyHtml =
+          m.role === 'assistant' && window.alphaGlanceMd
+            ? window.alphaGlanceMd.renderMarkdown(m.text)
+            : `<p class="glance-md-p">${esc(m.text)}</p>`;
+
+        const attRow = (m.attachments || []).length
+          ? `<div class="glance-actions-row">${m.attachments
+              .map(
+                (a) =>
+                  `<span class="glance-action-pill">${SVG.attach}${esc(a.name || a.mimeType)}</span>`,
+              )
+              .join('')}</div>`
+          : '';
+
         const pills = (m.chips || [])
-          .map((c) =>
-            c.href
-              ? `<a class="glance-action-pill" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}${SVG.ext}</a>`
-              : `<span class="glance-action-pill">${SVG.check}${esc(c.label)}</span>`,
-          )
+          .map((c) => {
+            const undoBtn =
+              c.undoId && undoRegistry.has(c.undoId)
+                ? `<button type="button" class="glance-undo-btn" data-glance="undo" data-undo-id="${esc(c.undoId)}" aria-label="Undo ${esc(c.label)}">${SVG.undo}Undo</button>`
+                : '';
+            if (c.href) {
+              return `<a class="glance-action-pill" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}${SVG.ext}</a>`;
+            }
+            return `<span class="glance-action-pill">${SVG.check}${esc(c.label)}${undoBtn}</span>`;
+          })
           .join('');
-        const replay =
-          m.role === 'assistant' && 'speechSynthesis' in window
-            ? `<button type="button" class="glance-replay" data-glance="replay" data-msg-id="${esc(m.id)}" aria-label="Read reply aloud" title="Read aloud">${SVG.volOn}</button>`
+
+        const citationsHtml = (m.citations || []).length
+          ? `<div class="glance-citations" aria-label="Sources">${m.citations
+              .map(
+                (c) =>
+                  `<a class="glance-cite-pill" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(c.domain)}</span> · ${esc(c.title)}${SVG.ext}</a>`,
+              )
+              .join('')}</div>`
+          : '';
+
+        const draftsHtml = (m.drafts || []).length
+          ? m.drafts
+              .map(
+                (d, idx) => `<div class="glance-draft-card">
+                  <div class="glance-draft-head">
+                    <span class="glance-draft-kind">${esc(d.kind.toUpperCase())}</span>
+                    <strong>${esc(d.subject)}</strong>
+                  </div>
+                  <pre class="glance-draft-body">${esc(d.body)}</pre>
+                  <div class="glance-draft-actions">
+                    <button type="button" class="glance-memory-btn" data-glance="copy-draft" data-msg-id="${esc(m.id)}" data-idx="${idx}">${SVG.copy} Copy</button>
+                    <button type="button" class="glance-memory-btn" data-glance="save-draft-note" data-msg-id="${esc(m.id)}" data-idx="${idx}">Save note</button>
+                  </div>
+                </div>`,
+              )
+              .join('')
+          : '';
+
+        const metaControls =
+          m.role === 'assistant'
+            ? `<div class="glance-msg-meta">
+                ${m.model ? `<span class="glance-model-tag">${esc(m.model.replace(/^gemini-/, 'Gemini '))}</span>` : ''}
+                <button type="button" class="glance-replay" data-glance="copy-msg" data-msg-id="${esc(m.id)}" aria-label="Copy reply" title="Copy">${SVG.copy}</button>
+                <button type="button" class="glance-replay" data-glance="msg-to-task" data-msg-id="${esc(m.id)}" aria-label="Save as task" title="Save as task">${SVG.plus}</button>
+                ${
+                  'speechSynthesis' in window || relayInfo.tts.enabled
+                    ? `<button type="button" class="glance-replay" data-glance="replay" data-msg-id="${esc(m.id)}" aria-label="Read reply aloud" title="Read aloud">${SVG.volOn}</button>`
+                    : ''
+                }
+              </div>`
             : '';
+
         return `<div class="glance-msg glance-msg--${m.role}" data-msg-node="${esc(m.id)}">
-          <p class="glance-msg-text">${esc(m.text)}</p>
+          ${attRow}
+          <div class="glance-msg-text">${bodyHtml}</div>
+          ${draftsHtml}
+          ${citationsHtml}
           ${pills ? `<div class="glance-actions-row">${pills}</div>` : ''}
-          ${replay ? `<div class="glance-msg-meta">${replay}</div>` : ''}
+          ${metaControls}
         </div>`;
       })
       .join('');
@@ -2796,19 +4233,22 @@ window.alphaGlance = (() => {
   function renderChips() {
     const row = anchorEl?.querySelector('.glance-chips');
     if (!row) return;
-    const pat = summarizePatterns();
-    const rec = recommendSatellite();
-    const suggestions = ['Brief me', 'Summarize story'];
-    if (pat.suggestedScenario) {
-      const lbl = pat.suggestedScenario[0].toUpperCase() + pat.suggestedScenario.slice(1);
-      suggestions.push(`Switch to ${lbl}`);
+    let suggestions = [];
+    if (lastFollowUps.length) {
+      suggestions = [...lastFollowUps];
     } else {
-      const activeSc = window.alphaScenarios?.active?.() || 'all';
-      suggestions.push(activeSc !== 'work' ? 'Switch to Work' : 'Switch to Personal');
+      const pat = summarizePatterns();
+      const rec = recommendSatellite();
+      suggestions = ['Brief me', 'My tasks', 'My agenda', 'Summarize story'];
+      if (pat.suggestedScenario) {
+        const lbl = pat.suggestedScenario[0].toUpperCase() + pat.suggestedScenario.slice(1);
+        suggestions.splice(2, 0, `Switch to ${lbl}`);
+      } else if (rec) {
+        suggestions.push(`Pin ${rec.site.name}`);
+      } else {
+        suggestions.push('My patterns');
+      }
     }
-    if (rec) suggestions.push(`Pin ${rec.site.name}`);
-    else suggestions.push('Start my workday');
-    suggestions.push('My patterns');
     row.innerHTML = suggestions
       .slice(0, 5)
       .map(
@@ -2818,10 +4258,170 @@ window.alphaGlance = (() => {
       .join('');
   }
 
+  function renderThreads() {
+    const el = anchorEl?.querySelector('.glance-threads');
+    if (!el) return;
+    const q = threadSearch.trim().toLowerCase();
+    const sorted = [...store.threads]
+      .filter((t) => {
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.messages.some((m) => m.text.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+
+    el.innerHTML = `
+      <div class="glance-threads-top">
+        <input type="search" class="glance-thread-search" aria-label="Search conversations" placeholder="Search threads & history…" value="${esc(threadSearch)}" />
+        <button type="button" class="glance-memory-btn" data-glance="new-thread">${SVG.plus} New</button>
+      </div>
+      <div class="glance-list">
+        ${
+          sorted.length
+            ? sorted
+                .map(
+                  (
+                    t,
+                  ) => `<div class="glance-row-card${t.id === store.activeThreadId ? ' is-active' : ''}">
+                    <button type="button" class="glance-thread-pick" data-glance="pick-thread" data-id="${esc(t.id)}">
+                      <span class="glance-row-title">${t.pinned ? '📌 ' : ''}${esc(t.title)}</span>
+                      <span class="glance-row-sub">${t.messages.length} msgs · ${esc(formatShortDateTime(new Date(t.updatedAt).toISOString()))}</span>
+                    </button>
+                    <div class="glance-head-actions">
+                      <button type="button" class="glance-icon-btn" data-glance="pin-thread" data-id="${esc(t.id)}" aria-label="${t.pinned ? 'Unpin thread' : 'Pin thread'}">${SVG.pin}</button>
+                      ${store.threads.length > 1 ? `<button type="button" class="glance-icon-btn" data-glance="del-thread" data-id="${esc(t.id)}" aria-label="Delete thread">${SVG.trash}</button>` : ''}
+                    </div>
+                  </div>`,
+                )
+                .join('')
+            : '<p class="glance-note">No matching conversations.</p>'
+        }
+      </div>
+      <div class="glance-memory-footer">
+        <button type="button" class="glance-memory-btn" data-glance="export-thread">${SVG.download} Export active (.md)</button>
+      </div>
+    `;
+  }
+
   function renderTools() {
     const el = anchorEl?.querySelector('.glance-tools');
     if (!el) return;
     const now = Date.now();
+    const openTasksCount = store.tasks.filter((t) => !t.done).length;
+    const upcomingCount = upcomingAgenda(20).length;
+
+    const subTabsHtml = `
+      <div class="glance-subtabs" role="tablist" aria-label="Assistant productivity sections">
+        <button type="button" role="tab" aria-selected="${toolsTab === 'overview'}" data-glance="tools-tab" data-tab="overview">Overview</button>
+        <button type="button" role="tab" aria-selected="${toolsTab === 'tasks'}" data-glance="tools-tab" data-tab="tasks">Tasks (${openTasksCount})</button>
+        <button type="button" role="tab" aria-selected="${toolsTab === 'agenda'}" data-glance="tools-tab" data-tab="agenda">Agenda (${upcomingCount})</button>
+      </div>
+    `;
+
+    if (toolsTab === 'tasks') {
+      const filtered = store.tasks.filter((t) => {
+        if (taskFilter === 'open') return !t.done;
+        if (taskFilter === 'high') return !t.done && t.priority === 'high';
+        if (taskFilter === 'done') return t.done;
+        return true;
+      });
+      const tasksHtml = filtered.length
+        ? filtered
+            .map((t) => {
+              const overdue = !t.done && t.due && Date.parse(t.due) < now;
+              return `<div class="glance-row-card${overdue ? ' is-overdue' : ''}">
+                <button type="button" class="glance-note-check" data-glance="toggle-task" data-id="${esc(t.id)}" aria-pressed="${t.done}">
+                  ${t.done ? SVG.check : '○'}
+                  <span class="glance-task-body">
+                    <span>${esc(t.title)}</span>
+                    <span class="glance-row-sub">
+                      <span class="glance-prio glance-prio--${esc(t.priority)}">${esc(t.priority)}</span>
+                      ${t.due ? ` · ${esc(formatShortDateTime(t.due))}` : ''}
+                      ${t.recurrence && t.recurrence !== 'none' ? ` · ↻ ${esc(t.recurrence)}` : ''}
+                      ${t.tag ? ` · #${esc(t.tag)}` : ''}
+                    </span>
+                  </span>
+                </button>
+                <button type="button" class="glance-icon-btn" data-glance="del-task" data-id="${esc(t.id)}" aria-label="Delete task">${SVG.trash}</button>
+              </div>`;
+            })
+            .join('')
+        : '<p class="glance-note">No tasks match this filter. Add one below or say "/task …".</p>';
+
+      el.innerHTML = `
+        ${subTabsHtml}
+        <div class="glance-seg" role="group" aria-label="Filter tasks">
+          ${[
+            ['open', 'Open'],
+            ['high', 'High'],
+            ['done', 'Done'],
+            ['all', 'All'],
+          ]
+            .map(
+              ([k, lbl]) =>
+                `<button type="button" data-glance="task-filter" data-val="${k}" aria-pressed="${taskFilter === k}">${lbl}</button>`,
+            )
+            .join('')}
+        </div>
+        <div class="glance-list">${tasksHtml}</div>
+        <form class="glance-task-form" data-glance-form="task">
+          <input type="text" name="title" aria-label="New task title" placeholder="Add a task…" maxlength="180" required />
+          <div class="glance-task-form-row">
+            <input type="text" name="due" aria-label="Due time" placeholder="Due (e.g. tomorrow 9am)" maxlength="60" />
+            <select name="priority" aria-label="Task priority">
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
+            <button type="submit" class="glance-memory-btn">Add</button>
+          </div>
+        </form>
+      `;
+      return;
+    }
+
+    if (toolsTab === 'agenda') {
+      const events = upcomingAgenda(25);
+      const eventsHtml = events.length
+        ? events
+            .map(
+              (e) => `<div class="glance-row-card">
+                <div class="glance-row-main">
+                  <span class="glance-row-title">${esc(e.title)}</span>
+                  <span class="glance-row-sub">${esc(formatShortDateTime(e.start))}${e.location ? ` · ${esc(e.location)}` : ''} · <em>${esc(e.source)}</em></span>
+                </div>
+                <div class="glance-head-actions">
+                  ${e.url ? `<a class="glance-icon-btn" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open event">${SVG.ext}</a>` : ''}
+                  <button type="button" class="glance-icon-btn" data-glance="del-agenda" data-id="${esc(e.id)}" aria-label="Delete event">${SVG.trash}</button>
+                </div>
+              </div>`,
+            )
+            .join('')
+        : '<p class="glance-note">No upcoming events. Schedule one below, import an .ics calendar, or connect Google Calendar.</p>';
+
+      el.innerHTML = `
+        ${subTabsHtml}
+        <div class="glance-agenda-bar">
+          <label class="glance-memory-btn glance-file-label">Import .ics<input type="file" accept=".ics,text/calendar" data-glance-file="ics" hidden /></label>
+          <button type="button" class="glance-memory-btn" data-glance="export-ics">${SVG.download} Export .ics</button>
+          ${googleStatus.connected && googleStatus.calendar ? '<button type="button" class="glance-memory-btn" data-glance="sync-gcal">Sync Google</button>' : ''}
+        </div>
+        <div class="glance-list">${eventsHtml}</div>
+        <form class="glance-task-form" data-glance-form="agenda">
+          <input type="text" name="title" aria-label="Event title" placeholder="Schedule event or focus block…" maxlength="160" required />
+          <div class="glance-task-form-row">
+            <input type="text" name="start" aria-label="Event start" placeholder="When (e.g. tomorrow 2pm)" maxlength="60" />
+            <input type="number" name="duration" aria-label="Duration minutes" value="60" min="15" max="480" step="15" />
+            <button type="submit" class="glance-memory-btn">Schedule</button>
+          </div>
+        </form>
+      `;
+      return;
+    }
+
+    // Default Overview tab (preserves timers, routines, and quick notes visibly for immediate utility & E2E parity)
     const timersHtml = store.timers.length
       ? store.timers
           .map(
@@ -2832,6 +4432,18 @@ window.alphaGlance = (() => {
           )
           .join('')
       : '<p class="glance-note">No active timers. Try "/timer 10m stretch".</p>';
+
+    const topTasks = store.tasks.filter((t) => !t.done).slice(0, 3);
+    const tasksPreviewHtml = topTasks.length
+      ? topTasks
+          .map(
+            (t) => `<div class="glance-row-card">
+              <button type="button" class="glance-note-check" data-glance="toggle-task" data-id="${esc(t.id)}" aria-pressed="${t.done}">○<span>${esc(t.title)}</span></button>
+              <span class="glance-prio glance-prio--${esc(t.priority)}">${esc(t.priority)}</span>
+            </div>`,
+          )
+          .join('')
+      : '<p class="glance-note">No open tasks. Switch to Tasks or say "/task …".</p>';
 
     const routinesHtml = store.routines
       .map(
@@ -2857,7 +4469,9 @@ window.alphaGlance = (() => {
       : '<p class="glance-note">No notes yet. Say "remember to…" or add one below.</p>';
 
     el.innerHTML = `
+      ${subTabsHtml}
       <div><h3 class="glance-section-title">Active timers</h3><div class="glance-list">${timersHtml}</div></div>
+      <div><h3 class="glance-section-title">Top tasks</h3><div class="glance-list">${tasksPreviewHtml}</div></div>
       <div>
         <h3 class="glance-section-title">Routines</h3>
         <div class="glance-list">${routinesHtml}</div>
@@ -2901,6 +4515,14 @@ window.alphaGlance = (() => {
         ),
     ].join('');
 
+    const geminiVoices = relayInfo.tts.voices || DEFAULT_GEMINI_VOICES;
+    const geminiVoiceOpts = geminiVoices
+      .map(
+        (v) =>
+          `<option value="${esc(v.id)}"${v.id === (store.prefs.geminiVoice || 'Kore') ? ' selected' : ''}>${esc(v.label)}</option>`,
+      )
+      .join('');
+
     const langOpts = LANGUAGES.map(
       ([code, label]) =>
         `<option value="${esc(code)}"${code === store.prefs.lang ? ' selected' : ''}>${esc(label)}</option>`,
@@ -2908,16 +4530,68 @@ window.alphaGlance = (() => {
 
     const signedIn = Boolean(window.alphaOnboarding?.hasLiveSession?.());
     const engineLabel = relayInfo.enabled
-      ? `${relayInfo.provider} (${relayInfo.model || 'default'})`
+      ? `${relayInfo.provider} (${relayInfo.model || 'default'}${relayInfo.proModel ? ` / ${relayInfo.proModel}` : ''})`
       : 'Local engine (offline)';
     const notifPerm = typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+
+    const factsHtml = store.facts.length
+      ? store.facts
+          .map(
+            (f) => `<div class="glance-row-card">
+              <div class="glance-row-main">
+                <span class="glance-row-title">${esc(f.text)}</span>
+                <span class="glance-row-sub">${esc(f.category)}</span>
+              </div>
+              <button type="button" class="glance-icon-btn" data-glance="del-fact" data-id="${esc(f.id)}" aria-label="Forget fact">${SVG.trash}</button>
+            </div>`,
+          )
+          .join('')
+      : '<p class="glance-note">No saved facts yet. Say "remember that…" or add one below.</p>';
+
+    const localGeminiSetupHtml = relayInfo.localSetupAllowed
+      ? `<div>
+          <h3 class="glance-section-title">Gemini connection (localhost helper)</h3>
+          <form class="glance-task-form" data-glance-form="local-gemini">
+            <input type="password" name="apiKey" aria-label="Gemini API key" placeholder="${relayInfo.enabled && relayInfo.provider === 'gemini' ? 'Gemini connected — enter new key to update…' : 'Paste GEMINI_API_KEY (stored in local relay RAM only)…'}" autocomplete="off" />
+            <div class="glance-task-form-row">
+              <button type="submit" class="glance-memory-btn">Connect Gemini</button>
+              ${relayInfo.localOverrideActive ? '<button type="button" class="glance-memory-btn" data-glance="clear-local-gemini">Reset</button>' : ''}
+            </div>
+          </form>
+        </div>`
+      : '';
+
+    const googleCardHtml = `
+      <div>
+        <h3 class="glance-section-title">Google Workspace (Calendar & Gmail)</h3>
+        ${
+          googleStatus.connected
+            ? `<div class="glance-row-card">
+                <div class="glance-row-main">
+                  <span class="glance-row-title">Connected${googleStatus.email ? `: ${esc(googleStatus.email)}` : ''}</span>
+                  <span class="glance-row-sub">${googleStatus.calendar ? 'Calendar ✓' : ''} ${googleStatus.gmail ? '· Gmail metadata ✓' : ''}</span>
+                </div>
+                <div class="glance-head-actions">
+                  <button type="button" class="glance-memory-btn" data-glance="sync-gcal">Sync</button>
+                  <button type="button" class="glance-memory-btn glance-memory-btn--danger" data-glance="disconnect-google">Disconnect</button>
+                </div>
+              </div>`
+            : signedIn && googleStatus.configured
+              ? `<div class="glance-row-card">
+                  <span class="glance-row-sub">Link Google Calendar & Gmail metadata for live briefings and scheduling.</span>
+                  <button type="button" class="glance-memory-btn" data-glance="connect-google">Connect Google</button>
+                </div>`
+              : `<p class="glance-note">${signedIn ? 'Set GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in relay .env to enable Google Calendar & Gmail sync.' : 'Sign in to DayFlow to link Google Calendar & Gmail (or use .ics import/export in the Agenda tab anytime).'}</p>`
+        }
+      </div>
+    `;
 
     mem.innerHTML = `
       <div class="glance-stat-grid">
         <div class="glance-stat"><span class="glance-stat-label">Sessions</span><span class="glance-stat-val">${pat.sessions} (${pat.activeDays}d)</span></div>
         <div class="glance-stat"><span class="glance-stat-label">Peak time</span><span class="glance-stat-val">${esc(pat.peakLabel)}</span></div>
         <div class="glance-stat"><span class="glance-stat-label">Top orbit</span><span class="glance-stat-val">${esc(pat.topOrbits[0]?.name || 'Learning…')}</span></div>
-        <div class="glance-stat"><span class="glance-stat-label">Top link</span><span class="glance-stat-val">${esc(isPrivacyOn() ? 'Hidden' : pat.topSatellites[0]?.name || 'None yet')}</span></div>
+        <div class="glance-stat"><span class="glance-stat-label">Memory facts</span><span class="glance-stat-val">${store.facts.length}</span></div>
       </div>
       ${anomalies.length ? `<div class="glance-anomaly-card"><strong>Unusual right now:</strong> ${esc(anomalies.join(' '))}</div>` : ''}
       ${
@@ -2925,6 +4599,16 @@ window.alphaGlance = (() => {
           ? `<div class="glance-row-card"><span class="glance-row-sub">Pin frequently asked site: <strong>${esc(rec.site.name)}</strong></span><button type="button" class="glance-memory-btn" data-glance="pin-rec" data-id="${esc(rec.site.name)}">${SVG.pin} Pin</button></div>`
           : ''
       }
+      <div>
+        <h3 class="glance-section-title">Personal memory facts</h3>
+        <div class="glance-list">${factsHtml}</div>
+        <form class="glance-inline-form" data-glance-form="fact">
+          <input type="text" aria-label="New personal fact" placeholder="Remember a personal fact…" maxlength="260" />
+          <button type="submit" class="glance-memory-btn">Save</button>
+        </form>
+      </div>
+      ${localGeminiSetupHtml}
+      ${googleCardHtml}
       <div>
         <h3 class="glance-section-title">Daily activity rhythm</h3>
         <div class="glance-rhythm" role="img" aria-label="24-hour usage rhythm, peak around ${esc(pat.peakLabel)}">${bars}</div>
@@ -2953,12 +4637,22 @@ window.alphaGlance = (() => {
         </div>
         ${
           relayInfo.tts.enabled
-            ? `<div class="glance-pref-row"><label for="glance-tts-engine">Voice engine</label><select id="glance-tts-engine"><option value="browser"${store.prefs.voiceEngine === 'browser' ? ' selected' : ''}>Browser</option><option value="neural"${store.prefs.voiceEngine === 'neural' ? ' selected' : ''}>Neural (${esc(relayInfo.tts.provider)})</option></select></div>`
+            ? `<div class="glance-pref-row"><label for="glance-tts-engine">Voice engine</label><select id="glance-tts-engine"><option value="auto"${store.prefs.voiceEngine === 'auto' ? ' selected' : ''}>Auto (${esc(relayInfo.tts.provider)})</option><option value="neural"${store.prefs.voiceEngine === 'neural' ? ' selected' : ''}>Neural (${esc(relayInfo.tts.provider)})</option><option value="browser"${store.prefs.voiceEngine === 'browser' ? ' selected' : ''}>Browser</option></select></div>`
+            : ''
+        }
+        ${
+          relayInfo.tts.provider === 'gemini' || relayInfo.capabilities.liveVoice
+            ? `<div class="glance-pref-row"><label for="glance-gemini-voice">Gemini HD voice</label><select id="glance-gemini-voice">${geminiVoiceOpts}</select></div>`
+            : ''
+        }
+        ${
+          relayInfo.capabilities.stt
+            ? `<div class="glance-pref-row"><label for="glance-stt-engine">Voice input (STT)</label><select id="glance-stt-engine"><option value="auto"${store.prefs.sttEngine === 'auto' ? ' selected' : ''}>Auto</option><option value="browser"${store.prefs.sttEngine === 'browser' ? ' selected' : ''}>Browser Web Speech</option><option value="gemini"${store.prefs.sttEngine === 'gemini' ? ' selected' : ''}>Gemini Audio STT</option></select></div>`
             : ''
         }
         ${
           'speechSynthesis' in window
-            ? `<div class="glance-pref-row"><label for="glance-voice-select">Voice</label><select id="glance-voice-select">${voiceOpts}</select></div>`
+            ? `<div class="glance-pref-row"><label for="glance-voice-select">Browser voice</label><select id="glance-voice-select">${voiceOpts}</select></div>`
             : ''
         }
         <div class="glance-pref-row">
@@ -3000,11 +4694,11 @@ window.alphaGlance = (() => {
         }
         ${
           notifPerm === 'default'
-            ? `<div class="glance-pref-row"><span>Timer notifications</span><button type="button" class="glance-memory-btn" data-glance="req-notif">Enable</button></div>`
+            ? `<div class="glance-pref-row"><span>Task & timer notifications</span><button type="button" class="glance-memory-btn" data-glance="req-notif">Enable</button></div>`
             : ''
         }
       </div>
-      <p class="glance-note"><strong>AI:</strong> ${esc(engineLabel)} · <strong>TTS:</strong> ${esc(relayInfo.tts.enabled ? relayInfo.tts.provider : 'browser')}${lastSyncAt ? ` · Synced ${new Date(lastSyncAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</p>
+      <p class="glance-note"><strong>AI:</strong> ${esc(engineLabel)} · <strong>TTS:</strong> ${esc(relayInfo.tts.enabled ? relayInfo.tts.provider : 'browser')}${relayInfo.capabilities.liveVoice ? ' · <strong>Live:</strong> Ready' : ''}${lastSyncAt ? ` · Synced ${new Date(lastSyncAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</p>
       <div class="glance-memory-footer">
         <button type="button" class="glance-memory-btn" data-glance="clear-chat">Clear chat</button>
         <button type="button" class="glance-memory-btn glance-memory-btn--danger" data-glance="reset-patterns">Reset patterns</button>
@@ -3080,31 +4774,62 @@ window.alphaGlance = (() => {
           </div>
           <div class="glance-head-actions">
             <button type="button" class="glance-icon-btn" data-glance="voice-toggle" aria-pressed="${store.prefs.autoSpeak}" aria-label="Mute voice replies" title="Voice replies">${store.prefs.autoSpeak ? SVG.volOn : SVG.volOff}</button>
-            <button type="button" class="glance-icon-btn" data-glance="tools-toggle" aria-pressed="false" aria-label="Notes, timers and routines" title="Notes & routines">${SVG.list}</button>
+            <button type="button" class="glance-icon-btn" data-glance="threads-toggle" aria-pressed="false" aria-label="Conversation threads" title="Threads & history">${SVG.threads}</button>
+            <button type="button" class="glance-icon-btn" data-glance="tools-toggle" aria-pressed="false" aria-label="Tasks, agenda, timers and notes" title="Tasks, agenda & notes">${SVG.list}</button>
             <button type="button" class="glance-icon-btn" data-glance="memory-toggle" aria-pressed="false" aria-label="Memory and settings" title="Memory & settings">${SVG.brain}</button>
             <button type="button" class="glance-icon-btn" data-glance="dock-toggle" aria-pressed="${Boolean(store.prefs.docked)}" aria-label="${store.prefs.docked ? 'Collapse to chat bubble' : 'Expand to center panel'}" title="${store.prefs.docked ? 'Collapse to chat bubble' : 'Expand to center panel'}">${store.prefs.docked ? SVG.collapse : SVG.expand}</button>
             <button type="button" class="glance-icon-btn" data-glance="close" aria-label="Close Glance" title="Close">${SVG.close}</button>
           </div>
         </div>
         <div class="glance-body">
+          <div class="glance-live-hud" hidden></div>
           <div class="glance-messages" aria-live="polite" aria-relevant="additions"></div>
           <div class="glance-chips" aria-label="Suggested prompts"></div>
           <div class="glance-interim" hidden><span></span></div>
+          <div class="glance-attach-tray" hidden></div>
+          <div class="glance-toolbar" aria-label="Assistant mode controls">
+            <button type="button" class="glance-tool-pill" data-glance="toggle-mode" aria-pressed="false" disabled>${SVG.spark}<span>Flash</span></button>
+            <button type="button" class="glance-tool-pill" data-glance="cycle-search" aria-pressed="false" disabled>${SVG.globe}<span>Web Auto</span></button>
+            <button type="button" class="glance-tool-pill glance-tool-pill--live" data-glance="live-toggle" aria-pressed="false" disabled>${SVG.wave}<span>Live</span></button>
+          </div>
           <div class="glance-composer-wrap">
             <div class="glance-cmd-menu" role="listbox" aria-label="Slash commands" hidden></div>
             <form class="glance-form" autocomplete="off">
-              <button type="button" class="glance-mic" data-glance="mic" aria-pressed="false" aria-label="Speak to Glance" title="${SpeechRecognitionCtor ? 'Speak (or hold Alt+G)' : 'Voice input unsupported'}"${SpeechRecognitionCtor ? '' : ' disabled'}>${SVG.mic}</button>
-              <input type="text" class="glance-input" aria-label="Message Glance" placeholder="Ask Glance or type / for commands…" maxlength="1000" />
+              <button type="button" class="glance-mic" data-glance="mic" aria-pressed="false" aria-label="Speak to Glance" title="${SpeechRecognitionCtor ? 'Speak (or hold Alt+G)' : 'Voice input'}">${SVG.mic}</button>
+              <button type="button" class="glance-attach-btn" data-glance="attach" aria-label="Attach image or file" title="Attach image, screenshot, PDF or file">${SVG.attach}</button>
+              <input type="file" class="glance-file-input" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple hidden />
+              <input type="text" class="glance-input" aria-label="Message Glance" placeholder="Ask Glance, drop a file, or type /…" maxlength="2000" />
               <button type="submit" class="glance-send" aria-label="Send message" title="Send">${SVG.send}</button>
             </form>
           </div>
         </div>
+        <div class="glance-threads" hidden></div>
         <div class="glance-tools" hidden></div>
         <div class="glance-memory" hidden></div>
       </section>
     `;
 
     wireDrag(el);
+
+    const bubble = el.querySelector('.glance-bubble');
+    bubble.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      bubble.classList.add('is-dragover');
+    });
+    bubble.addEventListener('dragleave', () => bubble.classList.remove('is-dragover'));
+    bubble.addEventListener('drop', (event) => {
+      event.preventDefault();
+      bubble.classList.remove('is-dragover');
+      if (event.dataTransfer?.files?.length) {
+        addFilesToAttachments(event.dataTransfer.files);
+      }
+    });
+
+    const fileInput = el.querySelector('.glance-file-input');
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files?.length) addFilesToAttachments(fileInput.files);
+      fileInput.value = '';
+    });
 
     el.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-glance]');
@@ -3113,8 +4838,30 @@ window.alphaGlance = (() => {
       if (act === 'toggle') toggle();
       else if (act === 'close') closeBubble(true);
       else if (act === 'mic') startListening();
-      else if (act === 'stop') stopAllOutput();
-      else if (act === 'toast-dismiss') {
+      else if (act === 'attach') fileInput.click();
+      else if (act === 'remove-attach') {
+        pendingAttachments.splice(Number(btn.dataset.idx), 1);
+        renderAttachmentsTray();
+      } else if (act === 'stop') stopAllOutput();
+      else if (act === 'toggle-mode') {
+        store.prefs.modelMode = store.prefs.modelMode === 'deep' ? 'fast' : 'deep';
+        saveStore();
+        setState(state);
+        syncToolbar();
+      } else if (act === 'cycle-search') {
+        const order = ['auto', 'on', 'off'];
+        const cur = order.indexOf(store.prefs.webSearch || 'auto');
+        store.prefs.webSearch = order[(cur + 1) % order.length];
+        saveStore();
+        syncToolbar();
+      } else if (act === 'live-toggle') {
+        startLiveVoice();
+      } else if (act === 'live-mute' && liveSession) {
+        liveSession.setMuted(!liveSession.isMuted());
+        renderLiveHud();
+      } else if (act === 'live-end') {
+        stopLiveVoice();
+      } else if (act === 'toast-dismiss') {
         toastDismissed = true;
         el.querySelector('.glance-toast').hidden = true;
       } else if (act === 'toast-go') {
@@ -3130,9 +4877,18 @@ window.alphaGlance = (() => {
         saveStore();
         syncHeaderControls();
         if (view === 'memory') renderMemory();
+      } else if (act === 'threads-toggle') {
+        view = view === 'threads' ? 'chat' : 'threads';
+        syncView();
       } else if (act === 'tools-toggle') {
         view = view === 'tools' ? 'chat' : 'tools';
         syncView();
+      } else if (act === 'tools-tab') {
+        toolsTab = btn.dataset.tab || 'overview';
+        renderTools();
+      } else if (act === 'task-filter') {
+        taskFilter = btn.dataset.val || 'open';
+        renderTools();
       } else if (act === 'memory-toggle') {
         view = view === 'memory' ? 'chat' : 'memory';
         syncView();
@@ -3146,9 +4902,116 @@ window.alphaGlance = (() => {
         if (list) list.scrollTop = list.scrollHeight;
       } else if (act === 'prompt') {
         handleUserMessage(btn.dataset.prompt || '', false);
+      } else if (act === 'undo') {
+        const fn = undoRegistry.get(btn.dataset.undoId);
+        if (fn) {
+          undoRegistry.delete(btn.dataset.undoId);
+          fn();
+          renderMessages();
+          deps?.toast?.('Undone');
+        }
+      } else if (act === 'copy-code') {
+        const pre = btn.closest('.glance-code-block')?.querySelector('pre code');
+        if (pre) copyText(pre.textContent || '', 'Code copied');
+      } else if (act === 'copy-msg') {
+        const msg = getActiveThread().messages.find((m) => m.id === btn.dataset.msgId);
+        if (msg) copyText(msg.text, 'Reply copied');
+      } else if (act === 'msg-to-task') {
+        const msg = getActiveThread().messages.find((m) => m.id === btn.dataset.msgId);
+        if (msg) {
+          const title = msg.text
+            .replace(/[#*_`]/g, '')
+            .split('\n')[0]
+            .slice(0, 140);
+          addTask(title);
+          deps?.toast?.('Saved reply as task');
+        }
+      } else if (act === 'copy-draft') {
+        const msg = getActiveThread().messages.find((m) => m.id === btn.dataset.msgId);
+        const draft = msg?.drafts?.[Number(btn.dataset.idx)];
+        if (draft) copyText(`Subject: ${draft.subject}\n\n${draft.body}`, 'Draft copied');
+      } else if (act === 'save-draft-note') {
+        const msg = getActiveThread().messages.find((m) => m.id === btn.dataset.msgId);
+        const draft = msg?.drafts?.[Number(btn.dataset.idx)];
+        if (draft) {
+          executeActions([{ type: 'add_note', target: `${draft.subject}: ${draft.body}` }]);
+          deps?.toast?.('Draft saved to notes');
+        }
       } else if (act === 'replay') {
-        const msg = store.messages.find((m) => m.id === btn.dataset.msgId);
+        const msg = getActiveThread().messages.find((m) => m.id === btn.dataset.msgId);
         if (msg) speak(msg.text, false, true);
+      } else if (act === 'new-thread') {
+        startNewThread();
+      } else if (act === 'pick-thread') {
+        switchThread(btn.dataset.id);
+      } else if (act === 'pin-thread') {
+        const th = store.threads.find((t) => t.id === btn.dataset.id);
+        if (th) {
+          th.pinned = !th.pinned;
+          saveStore();
+          renderThreads();
+        }
+      } else if (act === 'del-thread') {
+        if (store.threads.length > 1) {
+          store.threads = store.threads.filter((t) => t.id !== btn.dataset.id);
+          if (store.activeThreadId === btn.dataset.id) {
+            store.activeThreadId = store.threads[0].id;
+            store.messages = store.threads[0].messages;
+          }
+          saveStore();
+          renderThreads();
+        }
+      } else if (act === 'export-thread') {
+        exportActiveThreadMarkdown();
+      } else if (act === 'export-ics') {
+        const ics = window.alphaGlanceMd?.exportIcs?.(store.agenda) || '';
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'dayflow-agenda.ics';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else if (act === 'sync-gcal') {
+        syncGoogleCalendar(true);
+      } else if (act === 'connect-google') {
+        fetch('/v1/integrations/google/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ calendar: true, gmail: true }),
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            if (data.authUrl) location.href = data.authUrl;
+            else deps?.toast?.(data?.error?.message || 'Could not start Google connect.');
+          })
+          .catch(() => deps?.toast?.('Could not reach relay for Google connect.'));
+      } else if (act === 'disconnect-google') {
+        fetch('/v1/integrations/google/disconnect', { method: 'DELETE', headers: authHeaders() })
+          .then(() => {
+            googleStatus = {
+              ...googleStatus,
+              connected: false,
+              email: null,
+              calendar: false,
+              gmail: false,
+            };
+            store.agenda = store.agenda.filter((e) => e.source !== 'google');
+            gmailCache = { unreadEstimate: 0, messages: [], fetchedAt: 0 };
+            saveStore();
+            renderMemory();
+            deps?.toast?.('Disconnected Google Workspace');
+          })
+          .catch(() => {});
+      } else if (act === 'clear-local-gemini') {
+        fetch('/v1/assistant/config/local', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clear: true }),
+        })
+          .then(() => probeRelay(true))
+          .then(() => deps?.toast?.('Cleared local Gemini override'))
+          .catch(() => {});
       } else if (act === 'persona') {
         store.prefs.persona = btn.dataset.val || 'warm';
         saveStore();
@@ -3219,16 +5082,32 @@ window.alphaGlance = (() => {
         store.notes = store.notes.filter((x) => x.id !== btn.dataset.id);
         saveStore();
         renderTools();
+      } else if (act === 'toggle-task') {
+        completeTask(btn.dataset.id);
+      } else if (act === 'del-task') {
+        deleteTask(btn.dataset.id);
+      } else if (act === 'del-agenda') {
+        deleteAgendaEvent(btn.dataset.id);
+      } else if (act === 'del-fact') {
+        forgetFact(btn.dataset.id);
       } else if (act === 'clear-chat') {
-        store.messages = [];
+        const th = getActiveThread();
+        th.messages = [];
+        store.messages = th.messages;
+        lastFollowUps = [];
         saveStore();
         ensureGreeting();
         deps?.toast?.('Glance chat cleared');
       } else if (act === 'reset-patterns') {
         const keep = {
           prefs: { ...store.prefs },
-          messages: [...store.messages],
+          activeThreadId: store.activeThreadId,
+          threads: store.threads,
+          messages: store.messages,
           notes: [...store.notes],
+          tasks: [...store.tasks],
+          agenda: [...store.agenda],
+          facts: [...store.facts],
           timers: [...store.timers],
           routines: [...store.routines],
         };
@@ -3239,36 +5118,131 @@ window.alphaGlance = (() => {
       }
     });
 
+    el.addEventListener('input', (event) => {
+      if (event.target?.matches?.('.glance-thread-search')) {
+        threadSearch = event.target.value;
+        renderThreads();
+      }
+    });
+
     el.addEventListener('change', (event) => {
-      const id = event.target?.id;
-      if (id === 'glance-voice-select') store.prefs.voiceName = event.target.value;
+      const target = event.target;
+      if (target?.dataset?.glanceFile === 'ics') {
+        const file = target.files?.[0];
+        if (file) {
+          file.text().then((txt) => {
+            const imported = window.alphaGlanceMd?.parseIcs?.(txt) || [];
+            if (imported.length) {
+              store.agenda = [...store.agenda, ...imported]
+                .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+                .slice(-MAX_AGENDA);
+              saveStore();
+              renderTools();
+              deps?.toast?.(`Imported ${imported.length} event(s)`);
+            } else {
+              deps?.toast?.('No valid events found in .ics file.');
+            }
+          });
+        }
+        target.value = '';
+        return;
+      }
+      const id = target?.id;
+      if (id === 'glance-voice-select') store.prefs.voiceName = target.value;
+      else if (id === 'glance-gemini-voice') store.prefs.geminiVoice = target.value;
+      else if (id === 'glance-stt-engine') store.prefs.sttEngine = target.value;
       else if (id === 'glance-lang-select') {
-        store.prefs.lang = event.target.value;
+        store.prefs.lang = target.value;
         store.prefs.voiceName = '';
         renderMemory();
-      } else if (id === 'glance-tts-engine') store.prefs.voiceEngine = event.target.value;
+      } else if (id === 'glance-tts-engine') store.prefs.voiceEngine = target.value;
       else if (id === 'glance-q-start') {
-        store.prefs.quietStart = event.target.value;
+        store.prefs.quietStart = target.value;
         refreshQuietMood();
       } else if (id === 'glance-q-end') {
-        store.prefs.quietEnd = event.target.value;
+        store.prefs.quietEnd = target.value;
         refreshQuietMood();
       }
       saveStore();
     });
 
     el.addEventListener('submit', (event) => {
-      if (event.target?.matches?.('[data-glance-form="note"]')) {
+      const form = event.target;
+      if (form?.matches?.('[data-glance-form="note"]')) {
         event.preventDefault();
-        const inp = event.target.querySelector('input');
+        const inp = form.querySelector('input');
         const val = inp.value.trim();
         if (!val) return;
         inp.value = '';
         executeActions([{ type: 'add_note', target: val }]);
+      } else if (form?.matches?.('[data-glance-form="task"]')) {
+        event.preventDefault();
+        const fd = new FormData(form);
+        const title = String(fd.get('title') || '').trim();
+        const due = String(fd.get('due') || '').trim();
+        const priority = String(fd.get('priority') || 'normal');
+        if (!title) return;
+        form.reset();
+        addTask(`${title} | ${due} | ${priority}`);
+        deps?.toast?.('Task added');
+      } else if (form?.matches?.('[data-glance-form="agenda"]')) {
+        event.preventDefault();
+        const fd = new FormData(form);
+        const title = String(fd.get('title') || '').trim();
+        const start = String(fd.get('start') || '').trim();
+        const dur = String(fd.get('duration') || '60');
+        if (!title) return;
+        form.reset();
+        addAgendaEvent(`${title} | ${start} | ${dur}`);
+        deps?.toast?.('Event scheduled');
+      } else if (form?.matches?.('[data-glance-form="fact"]')) {
+        event.preventDefault();
+        const inp = form.querySelector('input');
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = '';
+        saveFact(val);
+        deps?.toast?.('Saved to memory');
+      } else if (form?.matches?.('[data-glance-form="local-gemini"]')) {
+        event.preventDefault();
+        const fd = new FormData(form);
+        const apiKey = String(fd.get('apiKey') || '').trim();
+        if (!apiKey) return;
+        fetch('/v1/assistant/config/local', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            geminiApiKey: apiKey,
+            voice: store.prefs.geminiVoice || 'Kore',
+            verify: true,
+          }),
+        })
+          .then(async (r) => {
+            const data = await r.json();
+            if (!r.ok) throw new Error(data?.error?.message || 'Could not verify Gemini key');
+            form.reset();
+            await probeRelay(true);
+            deps?.toast?.('Gemini connected! Streaming, Search, HD TTS & Live Voice are active.');
+          })
+          .catch((err) => {
+            deps?.toast?.(err instanceof Error ? err.message : 'Gemini connection failed.');
+          });
       }
     });
 
     const input = el.querySelector('.glance-input');
+    input.addEventListener('paste', (event) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      const files = [];
+      for (const item of items) {
+        if (item.kind === 'file') {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length) addFilesToAttachments(files);
+    });
     input.addEventListener('input', () => updateCmdMenu(input.value));
     input.addEventListener('keydown', (event) => {
       if (!cmdMatches.length) return;
@@ -3292,7 +5266,7 @@ window.alphaGlance = (() => {
     el.querySelector('.glance-form').addEventListener('submit', (event) => {
       event.preventDefault();
       const val = input.value;
-      if (!val.trim()) return;
+      if (!val.trim() && !pendingAttachments.length) return;
       input.value = '';
       handleUserMessage(val, false);
     });
@@ -3315,6 +5289,7 @@ window.alphaGlance = (() => {
     anchorEl.querySelector('.glance-bubble').hidden = false;
     anchorEl.dataset.open = 'true';
     probeRelay();
+    probeGoogleWorkspace();
     setTimeout(() => {
       if (view === 'chat') anchorEl.querySelector('.glance-input')?.focus({ preventScroll: true });
     }, 20);
@@ -3324,12 +5299,12 @@ window.alphaGlance = (() => {
     if (!anchorEl || !open) return;
     open = false;
     hideCmdMenu();
+    stopLiveVoice();
     stopListening();
     stopAllOutput();
     const trigger = anchorEl.querySelector('.glance-trigger');
     trigger.setAttribute('aria-expanded', 'false');
     anchorEl.querySelector('.glance-bubble').hidden = true;
-    // Reveal the launcher again (hidden while expanded) before focus returns to it.
     anchorEl.dataset.open = 'false';
     updateBadge();
     syncWakeWord();
@@ -3350,6 +5325,7 @@ window.alphaGlance = (() => {
     applyDisplayPrefs();
     updateBadge();
     updateTimerPill();
+    syncToolbar();
     if (open && view === 'chat') renderChips();
   }
 
@@ -3394,13 +5370,23 @@ window.alphaGlance = (() => {
     if (pat.nudge && pat.sessions >= 2) proactiveBadge = true;
 
     if (!dwellTimer) dwellTimer = setInterval(() => flushDwell(), DWELL_TICK_MS);
+    if (!taskDueInterval) taskDueInterval = setInterval(() => checkDueTasks(), 30_000);
     scheduleBlink();
+
+    // Handle redirect back from Google Workspace OAuth connect
+    if (typeof location !== 'undefined' && location.hash.includes('google=ok')) {
+      setTimeout(() => {
+        probeGoogleWorkspace(true);
+        deps?.toast?.('Google Calendar & Gmail connected to Glance!');
+      }, 600);
+    }
 
     setTimeout(() => {
       updateBaselines();
       maybeAutoSwitchRoutine();
       maybeShowProactiveToast();
       syncWakeWord();
+      checkDueTasks();
     }, 1800);
 
     document.addEventListener('visibilitychange', () => {
@@ -3428,7 +5414,7 @@ window.alphaGlance = (() => {
     document.addEventListener('keyup', (event) => {
       if (pttActive && (event.key.toLowerCase() === 'g' || event.key === 'Alt')) {
         pttActive = false;
-        if (state === 'listening' && recognition) stopListening();
+        if (state === 'listening' && (recognition || clipRecorder)) stopListening();
       }
     });
 
@@ -3439,7 +5425,6 @@ window.alphaGlance = (() => {
         if (satLink) {
           trackSatellite(satLink.getAttribute('aria-label') || satLink.textContent, satLink.href);
         }
-        // Reading a story at its source is the strongest interest signal — credit the focused orbit.
         const storyLink = event.target.closest?.('.lead a.explore, .lead a.desk-headline');
         if (storyLink) {
           const sel = window.phoneUI?.getSelected?.();
@@ -3460,6 +5445,7 @@ window.alphaGlance = (() => {
     });
 
     probeRelay();
+    probeGoogleWorkspace();
   }
 
   return {

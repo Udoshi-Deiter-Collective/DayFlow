@@ -45,6 +45,8 @@ for (const script of [
   'satellites.js',
   'catalog.js',
   'scenarios.js',
+  'glance-md.js',
+  'glance-voice.js',
   'glance.js',
   'login-video.js',
   'board.js',

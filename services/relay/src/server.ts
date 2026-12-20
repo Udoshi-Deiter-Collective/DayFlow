@@ -4,19 +4,35 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
+import { type AdminContext, registerAdminAuthRoutes } from './admin/auth.js';
+import { registerAdminRoutes } from './admin/routes.js';
+import {
+  attachTelemetryHooks,
+  registerTelemetryIngestRoutes,
+  TelemetryHub,
+} from './admin/telemetry.js';
 import { registerEmailAndSessionRoutes } from './auth/email.js';
 import { type OAuthTransport, registerOAuthRoutes } from './auth/oauth.js';
 import { registerPasskeyRoutes } from './auth/passkey.js';
 import type { AuthContext } from './auth/sessions.js';
 import { registerTotpRoutes } from './auth/totp.js';
 import type { RelayConfig } from './config.js';
-import { createMemoryRepository, type RelayRepository } from './db/repository.js';
+import { type AdminRepository, createMemoryAdminRepository } from './db/admin-repository.js';
+import {
+  createMemoryRelayStore,
+  createMemoryRepository,
+  type RelayRepository,
+} from './db/repository.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
 import { registerDeviceRoutes } from './routes/devices.js';
+import {
+  type GoogleWorkspaceFetch,
+  registerGoogleWorkspaceRoutes,
+} from './routes/google-workspace.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerPreferencesRoutes } from './routes/preferences.js';
 
@@ -25,11 +41,15 @@ export interface BuildServerOptions {
   readonly checkDb: () => Promise<boolean>;
   readonly checkRedis: () => Promise<boolean>;
   readonly repo?: RelayRepository;
+  readonly adminRepo?: AdminRepository;
   readonly challenges?: ChallengeStore;
   readonly mailer?: Mailer;
   readonly oauthTransport?: OAuthTransport;
   readonly assistantFetch?: AssistantFetch;
+  readonly googleWorkspaceFetch?: GoogleWorkspaceFetch;
+  readonly internalFetch?: typeof fetch;
   readonly rateLimitRedis?: Redis;
+  readonly enableTelemetryTimers?: boolean;
   readonly logDestination?: NodeJS.WritableStream;
 }
 
@@ -66,7 +86,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   await app.register(fastifyCors, {
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Session', 'X-DayFlow-Internal'],
     origin(origin, cb) {
       // Allow non-browser callers (curl, healthchecks) with no Origin header.
       if (!origin) return cb(null, true);
@@ -114,17 +134,54 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     });
   });
 
+  const sharedMemoryStore =
+    !options.repo || !options.adminRepo ? createMemoryRelayStore() : undefined;
+  const repo = options.repo ?? createMemoryRepository(sharedMemoryStore);
+  const adminRepo = options.adminRepo ?? createMemoryAdminRepository(sharedMemoryStore);
+  const challenges = options.challenges ?? createMemoryChallengeStore();
+
+  const telemetry = new TelemetryHub({
+    config,
+    adminRepo,
+    checkDb: options.checkDb,
+    checkRedis: options.checkRedis,
+    ...(options.rateLimitRedis ? { redis: options.rateLimitRedis } : {}),
+    enableBackgroundTimers: options.enableTelemetryTimers ?? false,
+  });
+
+  attachTelemetryHooks(app, config, telemetry, adminRepo);
+  app.addHook('onClose', async () => {
+    await telemetry.stop();
+  });
+
   const authCtx: AuthContext = {
     config,
-    repo: options.repo ?? createMemoryRepository(),
-    challenges: options.challenges ?? createMemoryChallengeStore(),
+    repo,
+    challenges,
     mailer: options.mailer ?? createMemoryMailer(),
+    adminRepo,
+    telemetry,
+  };
+
+  const adminCtx: AdminContext = {
+    config,
+    adminRepo,
+    challenges,
+    telemetry,
   };
 
   registerHealthRoutes(app, {
     config,
     checkDb: options.checkDb,
     checkRedis: options.checkRedis,
+    telemetry,
+  });
+  registerTelemetryIngestRoutes(app, config, telemetry, adminRepo);
+  registerAdminAuthRoutes(app, adminCtx);
+  registerAdminRoutes(app, {
+    ...adminCtx,
+    ...(options.rateLimitRedis ? { redis: options.rateLimitRedis } : {}),
+    ...(options.internalFetch ? { internalFetch: options.internalFetch } : {}),
   });
   registerEmailAndSessionRoutes(app, authCtx);
   registerPasskeyRoutes(app, authCtx);
@@ -134,6 +191,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerAccountRoutes(app, authCtx);
   registerPreferencesRoutes(app, authCtx);
   registerAssistantRoutes(app, authCtx, options.assistantFetch);
+  registerGoogleWorkspaceRoutes(app, authCtx, options.googleWorkspaceFetch);
 
   return app;
 }

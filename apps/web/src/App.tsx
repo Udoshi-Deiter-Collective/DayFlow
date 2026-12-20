@@ -8,10 +8,15 @@ const Gallery = lazy(() => import('./gallery/Gallery').then((m) => ({ default: m
 const Inspector = lazy(() =>
   import('./inspector/Inspector').then((m) => ({ default: m.Inspector })),
 );
+const AdminApp = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })));
 
-function readView(): 'inspector' | 'sentinel' | 'gallery' {
+function readView(): 'inspector' | 'sentinel' | 'gallery' | 'admin' {
   if (typeof window === 'undefined') return 'sentinel';
+  if (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')) {
+    return 'admin';
+  }
   const view = new URLSearchParams(window.location.search).get('view');
+  if (view === 'admin') return 'admin';
   if (view === 'inspector') return 'inspector';
   if (view === 'gallery') return 'gallery';
   return 'sentinel';
@@ -27,6 +32,13 @@ function ViewFallback({ view }: { view: 'inspector' | 'gallery' }): JSX.Element 
 
 function Surface(): JSX.Element {
   const view = readView();
+  if (view === 'admin') {
+    return (
+      <Suspense fallback={<div style={{ padding: 24 }}>Loading DayFlow Administration…</div>}>
+        <AdminApp />
+      </Suspense>
+    );
+  }
   if (view === 'inspector') {
     return (
       <Suspense fallback={<ViewFallback view="inspector" />}>

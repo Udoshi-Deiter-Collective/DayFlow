@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -10,9 +10,77 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const DIST_DIR = resolve(HERE, 'dist');
 const BIND_HOST = process.env['DAYFLOW_WEB_BIND'] ?? '127.0.0.1';
 const PORT = Number(process.env['DAYFLOW_WEB_PORT'] ?? '4180');
+const RELAY_INTERNAL_URL = (
+  process.env['DAYFLOW_RELAY_INTERNAL_URL'] ?? 'http://127.0.0.1:8787'
+).replace(/\/$/, '');
 
 const publishersPath = join(DIST_DIR, 'alpha', 'publishers.json');
 const publishers = JSON.parse(readFileSync(publishersPath, 'utf8'));
+
+// Per-publisher live health tracking & non-blocking telemetry forwarder to relay.
+const feedHealthMap = new Map();
+const pendingWebRequests = [];
+const pendingFeedLogs = [];
+
+function hostOf(rawUrl) {
+  try {
+    return new URL(String(rawUrl)).host;
+  } catch {
+    return 'unknown';
+  }
+}
+
+async function flushTelemetryToRelay() {
+  if (pendingWebRequests.length === 0 && pendingFeedLogs.length === 0) return;
+  const requests = pendingWebRequests.splice(0, 80);
+  const feeds = pendingFeedLogs.splice(0, 80);
+  try {
+    await fetch(`${RELAY_INTERNAL_URL}/v1/telemetry/web`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests, feeds }),
+      signal: AbortSignal.timeout(2500),
+    });
+  } catch {
+    // Non-blocking: drop silently if relay is restarting or unavailable
+  }
+}
+
+const telemetryTimer = setInterval(() => {
+  void flushTelemetryToRelay();
+}, 10_000);
+telemetryTimer.unref();
+
+function recordFeedOutcome(topic, source, url, status, durationMs, entryCount, errorMessage) {
+  const checkedAt = new Date().toISOString();
+  const urlHost = hostOf(url);
+  const roundedMs = Math.round(durationMs * 100) / 100;
+  feedHealthMap.set(source, {
+    topic,
+    source,
+    urlHost,
+    lastStatus: status,
+    lastDurationMs: roundedMs,
+    lastEntryCount: entryCount,
+    lastCheckedAt: checkedAt,
+    lastError: errorMessage,
+  });
+  pendingFeedLogs.push({
+    topic,
+    source,
+    urlHost,
+    status,
+    durationMs: roundedMs,
+    entryCount,
+    errorMessage,
+  });
+  if (pendingFeedLogs.length > 200) pendingFeedLogs.splice(0, pendingFeedLogs.length - 200);
+}
+
+function isLoopbackReq(req) {
+  const addr = req.socket?.remoteAddress ?? '';
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -307,12 +375,8 @@ function sendFile(res, filePath, method, cacheControl, reqHeaders = {}) {
 }
 
 const server = createServer(async (req, res) => {
+  const reqStart = performance.now();
   const method = req.method ?? 'GET';
-  if (method !== 'GET' && method !== 'HEAD') {
-    res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Method Not Allowed');
-    return;
-  }
 
   let parsed;
   try {
@@ -324,6 +388,160 @@ const server = createServer(async (req, res) => {
   }
 
   const pathname = parsed.pathname;
+
+  // Proxy /v1/* directly to local dayflow-relay when accessed without Apache in front.
+  if (pathname.startsWith('/v1/')) {
+    const relayUrl = new URL(req.url ?? '/', RELAY_INTERNAL_URL);
+    const proxyReq = httpRequest(
+      relayUrl,
+      {
+        method,
+        headers: {
+          ...req.headers,
+          host: relayUrl.host,
+        },
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
+        proxyRes.pipe(res);
+      },
+    );
+    proxyReq.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      }
+      res.end(JSON.stringify({ error: { code: 'RELAY_UNREACHABLE', message: 'Relay unreachable.' } }));
+    });
+    req.pipe(proxyReq);
+    return;
+  }
+
+  // Loopback-only internal admin diagnostics & RSS controls (used by dayflow-relay Admin Console).
+  if (pathname.startsWith('/internal/')) {
+    if (!isLoopbackReq(req)) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Forbidden' }));
+      return;
+    }
+    if (pathname === '/internal/rss-status' && method === 'GET') {
+      const now = Date.now();
+      const list = publishers.map(([topic, source, beat, url, local]) => {
+        const cached = feedCache.get(String(url));
+        const isCached = Boolean(cached && cached.expires > now);
+        const health = feedHealthMap.get(String(source));
+        return {
+          topic: String(topic),
+          source: String(source),
+          beat: String(beat),
+          urlHost: hostOf(url),
+          local: local ? String(local) : null,
+          cached: isCached,
+          lastStatus: health?.lastStatus ?? (isCached ? 'cached' : 'idle'),
+          lastDurationMs: health?.lastDurationMs ?? 0,
+          lastEntryCount: health?.lastEntryCount ?? 0,
+          lastCheckedAt: health?.lastCheckedAt ?? null,
+          lastError: health?.lastError ?? null,
+        };
+      });
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(
+        JSON.stringify({
+          cacheSize: feedCache.size,
+          totalPublishers: publishers.length,
+          publishers: list,
+        }),
+      );
+      return;
+    }
+    if (pathname === '/internal/rss-flush' && method === 'POST') {
+      const cleared = feedCache.size;
+      feedCache.clear();
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ ok: true, cleared }));
+      return;
+    }
+    if (pathname === '/internal/rss-probe' && method === 'POST') {
+      const results = await Promise.all(
+        publishers.map(async ([topic, source, , url]) => {
+          const t0 = performance.now();
+          const urlStr = String(url);
+          try {
+            const items = await entries(urlStr);
+            const dur = performance.now() - t0;
+            feedCache.set(urlStr, {
+              expires: Date.now() + 10 * 60_000,
+              value: Promise.resolve(items),
+            });
+            recordFeedOutcome(String(topic), String(source), urlStr, 'ok', dur, items.length, null);
+            return {
+              topic: String(topic),
+              source: String(source),
+              urlHost: hostOf(urlStr),
+              status: 'ok',
+              durationMs: Math.round(dur * 100) / 100,
+              entryCount: items.length,
+              errorMessage: null,
+            };
+          } catch (err) {
+            const dur = performance.now() - t0;
+            const msg = err instanceof Error ? err.message : 'Fetch failed';
+            recordFeedOutcome(String(topic), String(source), urlStr, 'error', dur, 0, msg);
+            return {
+              topic: String(topic),
+              source: String(source),
+              urlHost: hostOf(urlStr),
+              status: 'error',
+              durationMs: Math.round(dur * 100) / 100,
+              entryCount: 0,
+              errorMessage: msg,
+            };
+          }
+        }),
+      );
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ ok: true, results }));
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Not Found' }));
+    return;
+  }
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Method Not Allowed');
+    return;
+  }
+
+  res.on('finish', () => {
+    if (pathname === '/healthz') return;
+    // Skip noisy static asset chunks so logs focus on page & API traffic
+    if (
+      pathname.startsWith('/assets/') ||
+      /\.(?:mp4|png|webp|ico|woff2?|css|js|svg|jpe?g|map)$/i.test(pathname)
+    ) {
+      return;
+    }
+    pendingWebRequests.push({
+      method,
+      route: pathname.slice(0, 160),
+      statusCode: res.statusCode,
+      durationMs: Math.round((performance.now() - reqStart) * 100) / 100,
+      userAgent: String(req.headers['user-agent'] ?? '').slice(0, 240),
+      resBytes: Number(res.getHeader('content-length') ?? 0) || 0,
+    });
+    if (pendingWebRequests.length > 200)
+      pendingWebRequests.splice(0, pendingWebRequests.length - 200);
+  });
 
   if (pathname === '/login' || pathname === '/request-account') {
     res.writeHead(302, {
@@ -363,8 +581,14 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Design System Sentinel, Gallery & Inspector remain accessible at /sentinel.
-  if (pathname === '/sentinel' || pathname === '/sentinel/') {
+  // System Administration Console & Design System Sentinel/Gallery/Inspector SPA routes.
+  if (
+    pathname === '/admin' ||
+    pathname === '/admin/' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/sentinel' ||
+    pathname === '/sentinel/'
+  ) {
     if (!sendFile(res, join(DIST_DIR, 'index.html'), method, 'no-cache', req.headers)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
@@ -385,9 +609,31 @@ const server = createServer(async (req, res) => {
     }
     const feeds = await Promise.all(
       selected.map(async ([topic, source, beat, url]) => {
+        const urlStr = String(url);
+        const wasCached = Boolean(feedCache.get(urlStr)?.expires > Date.now());
+        const t0 = performance.now();
         try {
-          return { topic, source, beat, entries: await cachedEntries(String(url)) };
-        } catch {
+          const items = await cachedEntries(urlStr);
+          recordFeedOutcome(
+            String(topic),
+            String(source),
+            urlStr,
+            wasCached ? 'cached' : 'ok',
+            performance.now() - t0,
+            items.length,
+            null,
+          );
+          return { topic, source, beat, entries: items };
+        } catch (err) {
+          recordFeedOutcome(
+            String(topic),
+            String(source),
+            urlStr,
+            'error',
+            performance.now() - t0,
+            0,
+            err instanceof Error ? err.message : 'Fetch error',
+          );
           return { topic, source, beat, entries: [] };
         }
       }),

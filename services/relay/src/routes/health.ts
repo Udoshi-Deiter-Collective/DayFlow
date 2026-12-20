@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
+import type { TelemetryHub } from '../admin/telemetry.js';
 import type { RelayConfig } from '../config.js';
 
 export interface HealthDeps {
   readonly config: RelayConfig;
   readonly checkDb: () => Promise<boolean>;
   readonly checkRedis: () => Promise<boolean>;
+  readonly telemetry?: TelemetryHub;
 }
 
 /**
@@ -72,17 +74,19 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
   });
 
   app.get('/v1/auth/providers', async (_request, reply) => {
+    const runtime = deps.telemetry ? await deps.telemetry.getSettings() : null;
+    const ac = runtime?.authControls;
     return reply.code(200).send({
       localGuestSupported: true,
-      email: deps.config.emailAuthEnabled,
+      email: deps.config.emailAuthEnabled && (ac?.emailAuthEnabled ?? true),
       passkey: true,
       totpFallback: true,
       sms2faSupported: false,
       oauth: {
-        google: deps.config.oauth.google !== null,
-        apple: deps.config.oauth.apple !== null,
-        github: deps.config.oauth.github !== null,
-        microsoft: deps.config.oauth.microsoft !== null,
+        google: deps.config.oauth.google !== null && (ac?.oauthGoogle ?? true),
+        apple: deps.config.oauth.apple !== null && (ac?.oauthApple ?? true),
+        github: deps.config.oauth.github !== null && (ac?.oauthGithub ?? true),
+        microsoft: deps.config.oauth.microsoft !== null && (ac?.oauthMicrosoft ?? true),
       },
     });
   });

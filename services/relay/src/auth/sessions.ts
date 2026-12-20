@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { TelemetryHub } from '../admin/telemetry.js';
 import type { RelayConfig } from '../config.js';
 import { constantTimeEqualHex, generateDek, hmacDigest, wrapDek } from '../crypto/envelope.js';
 import {
@@ -11,6 +12,7 @@ import {
   verifyAccessToken,
 } from '../crypto/tokens.js';
 import { newUlid } from '../crypto/ulid.js';
+import type { AdminRepository } from '../db/admin-repository.js';
 import type {
   AccountRecord,
   DevicePlatform,
@@ -31,6 +33,8 @@ export interface AuthContext {
   readonly repo: RelayRepository;
   readonly challenges: ChallengeStore;
   readonly mailer: Mailer;
+  readonly adminRepo?: AdminRepository;
+  readonly telemetry?: TelemetryHub;
 }
 
 export interface AuthenticatedPrincipal {
@@ -388,10 +392,23 @@ export async function authenticateRequest(
   }
 
   // Enforce immediate T-6 remote revocation & live DF-141 approval status on every call.
-  const device = await ctx.repo.getDevice(claims.accountId, claims.deviceId);
+  const [device, account] = await Promise.all([
+    ctx.repo.getDevice(claims.accountId, claims.deviceId),
+    ctx.repo.getAccount(claims.accountId),
+  ]);
   if (!device || device.approvalStatus === 'revoked') {
     reply.code(401).send({
       error: { code: 'DEVICE_REVOKED', message: 'This device session has been revoked.' },
+    });
+    return null;
+  }
+
+  if (account?.suspendedAt) {
+    reply.code(403).send({
+      error: {
+        code: 'ACCOUNT_SUSPENDED',
+        message: account.suspendedReason || 'This account has been suspended by an administrator.',
+      },
     });
     return null;
   }
@@ -406,6 +423,9 @@ export async function authenticateRequest(
     });
     return null;
   }
+
+  request._dfAccountId = claims.accountId;
+  request._dfDeviceId = claims.deviceId;
 
   return {
     accountId: claims.accountId,
@@ -479,7 +499,21 @@ export async function rotateRefreshSession(
     return;
   }
 
-  const device = await ctx.repo.getDevice(existing.accountId, existing.deviceId);
+  const [device, accountCheck] = await Promise.all([
+    ctx.repo.getDevice(existing.accountId, existing.deviceId),
+    ctx.repo.getAccount(existing.accountId),
+  ]);
+  if (accountCheck?.suspendedAt) {
+    clearRefreshCookie(reply, ctx.config);
+    reply.code(403).send({
+      error: {
+        code: 'ACCOUNT_SUSPENDED',
+        message:
+          accountCheck.suspendedReason || 'This account has been suspended by an administrator.',
+      },
+    });
+    return;
+  }
   if (!device || device.approvalStatus === 'revoked') {
     clearRefreshCookie(reply, ctx.config);
     reply.code(401).send({

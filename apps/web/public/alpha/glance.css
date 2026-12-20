@@ -266,7 +266,8 @@
 
 .glance-anchor[data-expanded="true"] .glance-messages,
 .glance-anchor[data-expanded="true"] .glance-tools,
-.glance-anchor[data-expanded="true"] .glance-memory {
+.glance-anchor[data-expanded="true"] .glance-memory,
+.glance-anchor[data-expanded="true"] .glance-threads {
   padding: 18px 22px;
 }
 
@@ -1485,9 +1486,662 @@
   .glance-anchor[data-mood="sleepy"] .glance-trigger,
   .glance-anchor[data-mood="alert"] .glance-trigger,
   .glance-typing span,
+  .glance-live-dot,
+  .glance-live-bars span,
   .glance-bubble *,
   .glance-chip {
     animation: none;
     transition: none;
+  }
+}
+
+/* ── Gemini toolbar, multimodal attachments & Live Voice HUD ─────────────── */
+
+.glance-bubble.is-dragover {
+  outline: 2px dashed var(--df-ui-primary);
+  outline-offset: -3px;
+}
+
+.glance-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 2px;
+  flex-wrap: wrap;
+}
+
+.glance-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ui-on-surface-variant);
+  font: var(--df-font-caption);
+  cursor: pointer;
+  transition:
+    background var(--df-layout-press) var(--df-layout-ease),
+    border-color var(--df-layout-press) var(--df-layout-ease),
+    color var(--df-layout-press) var(--df-layout-ease);
+}
+
+.glance-tool-pill svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.glance-tool-pill:hover:not(:disabled) {
+  border-color: var(--df-ui-primary);
+  color: var(--df-ui-on-surface);
+}
+
+.glance-tool-pill[aria-pressed="true"] {
+  background: var(--df-ui-primary-container);
+  border-color: var(--df-ui-primary);
+  color: var(--df-ui-on-primary-container);
+  font-weight: 600;
+}
+
+.glance-tool-pill--live[aria-pressed="true"] {
+  background: var(--df-ui-error-container);
+  border-color: var(--df-ui-error);
+  color: var(--df-ui-on-error-container);
+}
+
+.glance-tool-pill:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.glance-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ui-on-surface-variant);
+  cursor: pointer;
+  flex: none;
+}
+
+.glance-attach-btn:hover {
+  background: var(--df-ui-surface-container-high);
+  color: var(--df-ui-on-surface);
+}
+
+.glance-attach-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.glance-attach-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px 2px;
+}
+
+.glance-attach-tray[hidden] {
+  display: none;
+}
+
+.glance-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 3px 6px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container);
+  font: var(--df-font-caption);
+  color: var(--df-ui-on-surface);
+}
+
+.glance-attach-chip img {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: var(--df-shape-sm);
+}
+
+.glance-attach-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glance-attach-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ui-on-surface-variant);
+  cursor: pointer;
+}
+
+.glance-attach-chip button svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ── Gemini Live Voice HUD ───────────────────────────────────────────────── */
+
+.glance-live-hud {
+  margin: 10px 12px 4px;
+  padding: 12px;
+  border-radius: var(--df-shape-xl);
+  border: 1px solid var(--df-ui-primary);
+  background: var(--df-ui-surface-container);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+}
+
+.glance-live-hud[hidden] {
+  display: none;
+}
+
+.glance-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.glance-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ui-primary-strong);
+}
+
+.glance-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary);
+  animation: glance-status-breathe 1.3s ease-in-out infinite;
+}
+
+.glance-live-status {
+  font: var(--df-font-caption);
+  color: var(--df-ui-on-surface-variant);
+}
+
+.glance-live-orb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+}
+
+.glance-live-bars {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+}
+
+.glance-live-bars span {
+  display: block;
+  width: 5px;
+  height: 100%;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary);
+  transform: scaleY(0.24);
+  transition: transform 90ms linear;
+}
+
+.glance-live-captions {
+  max-height: 84px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.glance-live-cap {
+  margin: 0;
+  font: var(--df-font-caption);
+  color: var(--df-ui-on-surface);
+  line-height: 1.4;
+}
+
+.glance-live-cap--user {
+  color: var(--df-ui-on-surface-variant);
+}
+
+.glance-live-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.glance-live-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.glance-live-controls svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── Rich Markdown, Citations, Draft Cards & Undo Pills ──────────────────── */
+
+.glance-md-p {
+  margin: 0 0 6px;
+  line-height: 1.48;
+}
+
+.glance-md-p:last-child {
+  margin-bottom: 0;
+}
+
+.glance-md-h {
+  margin: 8px 0 4px;
+  font: var(--df-font-label-md);
+  color: var(--df-ui-on-surface);
+}
+
+.glance-md-list {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.glance-md-quote {
+  margin: 6px 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--df-ui-primary);
+  color: var(--df-ui-on-surface-variant);
+}
+
+.glance-md-code {
+  padding: 1px 5px;
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-surface-container-high);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+
+.glance-md-link {
+  color: var(--df-ui-primary-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.glance-code-block {
+  margin: 6px 0;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container-low);
+  overflow: hidden;
+}
+
+.glance-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--df-ui-outline-variant);
+  font: var(--df-font-caption);
+  color: var(--df-ui-on-surface-variant);
+}
+
+.glance-code-copy {
+  padding: 2px 7px;
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-surface);
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-caption);
+  cursor: pointer;
+}
+
+.glance-code-block pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.glance-md-table-wrap {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+
+.glance-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--df-font-caption);
+}
+
+.glance-md-table th,
+.glance-md-table td {
+  padding: 4px 8px;
+  border: 1px solid var(--df-ui-outline-variant);
+  text-align: left;
+}
+
+.glance-md-table th {
+  background: var(--df-ui-surface-container-high);
+  font-weight: 600;
+}
+
+.glance-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.glance-cite-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-caption);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glance-cite-pill span {
+  font-weight: 600;
+  color: var(--df-ui-primary-strong);
+}
+
+.glance-cite-pill svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.glance-cite-pill:hover {
+  border-color: var(--df-ui-primary);
+}
+
+.glance-draft-card {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container-low);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.glance-draft-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ui-on-surface);
+}
+
+.glance-draft-kind {
+  padding: 1px 6px;
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  font: var(--df-font-caption);
+  font-weight: 600;
+}
+
+.glance-draft-body {
+  margin: 0;
+  white-space: pre-wrap;
+  font: var(--df-font-body-sm);
+  color: var(--df-ui-on-surface);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.glance-draft-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.glance-draft-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.glance-draft-actions svg {
+  width: 13px;
+  height: 13px;
+}
+
+.glance-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface);
+  color: var(--df-ui-primary-strong);
+  font: var(--df-font-caption);
+  cursor: pointer;
+}
+
+.glance-undo-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.glance-model-tag {
+  margin-right: auto;
+  font: var(--df-font-caption);
+  color: var(--df-ui-on-surface-variant);
+}
+
+/* ── Threads panel, Tools subtabs, Tasks & Agenda ────────────────────────── */
+
+.glance-threads {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glance-threads[hidden] {
+  display: none;
+}
+
+.glance-threads-top {
+  display: flex;
+  gap: 6px;
+}
+
+.glance-thread-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-caption);
+}
+
+.glance-thread-pick {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.glance-row-card.is-active {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-primary-container);
+}
+
+.glance-row-card.is-active .glance-row-title,
+.glance-row-card.is-active .glance-row-sub {
+  color: var(--df-ui-on-primary-container);
+}
+
+.glance-row-card.is-overdue {
+  border-color: var(--df-ui-error);
+}
+
+.glance-subtabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-outline-variant);
+}
+
+.glance-subtabs button {
+  flex: 1 1 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--df-shape-md);
+  background: transparent;
+  color: var(--df-ui-on-surface-variant);
+  font: var(--df-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.glance-subtabs button[aria-selected="true"] {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+}
+
+.glance-task-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.glance-prio {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: var(--df-shape-sm);
+  font: var(--df-font-caption);
+  text-transform: capitalize;
+  background: var(--df-ui-surface-container-high);
+  color: var(--df-ui-on-surface-variant);
+}
+
+.glance-prio--high {
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+  font-weight: 600;
+}
+
+.glance-prio--low {
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ui-on-surface-variant);
+}
+
+.glance-task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.glance-task-form input,
+.glance-task-form select {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-caption);
+  min-width: 0;
+}
+
+.glance-task-form-row {
+  display: flex;
+  gap: 6px;
+}
+
+.glance-task-form-row > input:first-child {
+  flex: 1 1 auto;
+}
+
+.glance-task-form-row > input[type="number"] {
+  width: 66px;
+}
+
+.glance-agenda-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glance-file-label {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Narrow mobile header fit (zero horizontal overflow at 320px) */
+@media (max-width: 390px) {
+  .glance-head {
+    padding: 8px 8px;
+    gap: 4px;
+  }
+
+  .glance-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .glance-icon-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .glance-id img {
+    width: 24px;
+    height: 24px;
   }
 }

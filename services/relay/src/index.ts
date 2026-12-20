@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
+import { createPostgresAdminRepository } from './db/admin-repository.js';
 import { checkDbHealth, createDbPool } from './db/pool.js';
 import { createPostgresRepository } from './db/repository.js';
 import { createSmtpMailer } from './mail/mailer.js';
@@ -39,9 +40,17 @@ export {
   verifyTotpCode,
 } from './crypto/totp.js';
 export { newUlid } from './crypto/ulid.js';
+export {
+  type AdminRepository,
+  createMemoryAdminRepository,
+  createPostgresAdminRepository,
+  DEFAULT_SYSTEM_SETTINGS,
+  type RuntimeSystemSettings,
+} from './db/admin-repository.js';
 export { type MigrationResult, runMigrations } from './db/migrate.js';
 export { checkDbHealth, createDbPool, withAccountTx } from './db/pool.js';
 export {
+  createMemoryRelayStore,
   createMemoryRepository,
   createPostgresRepository,
   DEFAULT_TUNING_CODE,
@@ -74,9 +83,11 @@ async function main(): Promise<void> {
     checkDb: () => checkDbHealth(pool),
     checkRedis: () => checkRedisHealth(redis),
     repo: createPostgresRepository(pool),
+    adminRepo: createPostgresAdminRepository(pool),
     challenges: createRedisChallengeStore(redis),
     mailer: createSmtpMailer(config.smtpUrl, config.smtpFrom),
     rateLimitRedis: redis,
+    enableTelemetryTimers: true,
   });
 
   const shutdown = async (signal: string): Promise<void> => {

@@ -1,0 +1,1120 @@
+/*
+ * DayFlow System Administration Console — Cool Abyssal Liquid Glass & Frosted Pearl Light
+ * Built strictly with --df-* tokens from packages/tokens/generated/themes.css.
+ */
+
+.adm-root {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 520px at 8% -4%, var(--df-ui-ambient-a), transparent 70%),
+    radial-gradient(760px 480px at 94% 4%, var(--df-ui-ambient-b), transparent 68%),
+    var(--df-ui-background);
+  color: var(--df-ink-primary);
+  font-family: "Source Sans 3", system-ui, -apple-system, sans-serif;
+}
+
+.adm-num,
+.adm-kpi-card__value,
+.adm-gauge__val,
+.adm-ranked-row__val,
+.adm-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+/* ── Superuser Login Wall ─────────────────────────────────────────────────── */
+
+.adm-login-wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  position: relative;
+}
+
+.adm-login-theme-btn {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+}
+
+.adm-login-card {
+  width: min(430px, 100%);
+  padding: 32px;
+  border-radius: var(--df-shape-2xl);
+  background: var(--df-ui-glass-elevated);
+  backdrop-filter: blur(var(--df-layout-glass-blur-strong))
+    saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur-strong))
+    saturate(var(--df-layout-glass-saturate));
+  border: 1px solid var(--df-ui-glass-border-specular);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-overlay-shadow);
+}
+
+.adm-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.adm-login-brand img {
+  border-radius: var(--df-shape-md);
+}
+
+.adm-login-brand h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.adm-login-brand p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--df-ink-secondary);
+}
+
+.adm-login-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 20px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border: 1px solid var(--df-ui-glass-border);
+  font-size: 13px;
+}
+
+.adm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.adm-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--df-ink-primary);
+}
+
+.adm-input,
+.adm-select,
+.adm-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-outline);
+  background: var(--df-ui-surface);
+  color: var(--df-ink-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.adm-textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.adm-input:focus-visible,
+.adm-select:focus-visible,
+.adm-textarea:focus-visible,
+.adm-nav-btn:focus-visible,
+.adm-kpi-card--clickable:focus-visible,
+.adm-ranked-row__btn:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+.adm-pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.adm-pass-wrap .adm-input {
+  padding-right: 64px;
+}
+
+.adm-pass-toggle {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: transparent;
+  color: var(--df-ui-primary-strong);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: var(--df-shape-sm);
+  cursor: pointer;
+}
+
+.adm-login-submit {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.adm-login-foot {
+  margin-top: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--df-ink-secondary);
+}
+
+.adm-login-foot a {
+  color: var(--df-ui-primary-strong);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+/* ── Main Admin App Shell ─────────────────────────────────────────────────── */
+
+.adm-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.adm-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 14px;
+  background: var(--df-ui-glass-surface);
+  backdrop-filter: blur(var(--df-layout-glass-blur-strong))
+    saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur-strong))
+    saturate(var(--df-layout-glass-saturate));
+  border-right: 1px solid var(--df-ui-glass-border);
+  box-sizing: border-box;
+}
+
+.adm-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 10px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.adm-sidebar__brand img {
+  border-radius: var(--df-shape-sm);
+}
+
+.adm-sidebar__title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.adm-sidebar__sub {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--df-ui-primary-strong);
+}
+
+.adm-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-nav-group__label {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--df-ink-muted);
+}
+
+.adm-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--df-ink-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.adm-nav-btn:hover {
+  background: var(--df-ui-glass-hover);
+  color: var(--df-ink-primary);
+}
+
+.adm-nav-btn[aria-current="page"] {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border-color: var(--df-ui-primary-strong);
+  box-shadow: inset 0 1px 0 var(--df-ui-glass-rim-top);
+}
+
+.adm-nav-btn__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.adm-sidebar__footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-admin-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+  font-size: 12px;
+}
+
+/* ── Main Content & Sticky Command Bar ────────────────────────────────────── */
+
+.adm-main-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.adm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  background: var(--df-ui-glass-elevated);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.adm-topbar__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.adm-topbar__title-wrap h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.adm-topbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-seg {
+  display: inline-flex;
+  margin: 0;
+  padding: 3px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+  gap: 2px;
+}
+
+.adm-seg button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--df-ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.adm-seg button[aria-pressed="true"] {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border-color: var(--df-ui-primary-strong);
+}
+
+.adm-content {
+  padding: 22px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1640px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ── Alerts & Toasts ──────────────────────────────────────────────────────── */
+
+.adm-alert-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border);
+  font-size: 13px;
+}
+
+.adm-alert--critical {
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+  border-color: var(--df-ui-error);
+}
+
+.adm-alert--warning {
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+  border-color: var(--df-ui-warning);
+}
+
+.adm-alert--info {
+  background: var(--df-ui-tertiary-container);
+  color: var(--df-ui-on-tertiary-container);
+  border-color: var(--df-ui-tertiary);
+}
+
+.adm-alert--success {
+  background: var(--df-ui-success-container);
+  color: var(--df-ui-on-success-container);
+  border-color: var(--df-ui-success);
+}
+
+.adm-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 24px;
+  z-index: 60;
+  padding: 11px 18px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-inverse-surface);
+  color: var(--df-ui-inverse-on-surface);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  box-shadow: var(--df-layout-overlay-shadow);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ── Glass Panels & Bento Grids ───────────────────────────────────────────── */
+
+.adm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.adm-kpi-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1120px) {
+  .adm-kpi-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .adm-kpi-grid--3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.adm-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.adm-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.adm-grid-asymmetric {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.adm-panel,
+.adm-kpi-card {
+  border-radius: var(--df-shape-xl);
+  background: var(--df-ui-glass-surface);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
+  border: 1px solid var(--df-ui-glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
+}
+
+.adm-panel {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.adm-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.adm-panel__head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm-panel__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--df-ink-primary);
+}
+
+.adm-panel__sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--df-ink-secondary);
+}
+
+/* ── KPI Sparkline Card ───────────────────────────────────────────────────── */
+
+.adm-kpi-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.adm-kpi-card--clickable {
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    border-color 140ms ease;
+}
+
+.adm-kpi-card--clickable:hover {
+  transform: translateY(-1px);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.adm-kpi-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-kpi-card__label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--df-ink-secondary);
+}
+
+.adm-kpi-card__mid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-kpi-card__value {
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--df-ink-primary);
+}
+
+.adm-kpi-card__spark {
+  flex: none;
+}
+
+.adm-kpi-card__sub {
+  font-size: 12px;
+  color: var(--df-ink-secondary);
+}
+
+/* ── Status Pills & Semantic Dots ─────────────────────────────────────────── */
+
+.adm-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--df-shape-full);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--df-ui-glass-border);
+  white-space: nowrap;
+}
+
+.adm-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.adm-status-pill--good {
+  background: var(--df-ui-success-container);
+  color: var(--df-ui-on-success-container);
+}
+.adm-status-pill--good .adm-status-dot {
+  background: var(--df-status-good);
+}
+
+.adm-status-pill--warning {
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+}
+.adm-status-pill--warning .adm-status-dot {
+  background: var(--df-status-warning);
+}
+
+.adm-status-pill--critical {
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+}
+.adm-status-pill--critical .adm-status-dot {
+  background: var(--df-status-critical);
+}
+
+.adm-status-pill--neutral {
+  background: var(--df-ui-surface-container-high);
+  color: var(--df-ink-secondary);
+}
+.adm-status-pill--neutral .adm-status-dot {
+  background: var(--df-ui-outline);
+}
+
+/* ── Charts, Heatmaps, Ranked Bars & Gauges ───────────────────────────────── */
+
+.adm-chart-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-svg-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.adm-axis-label {
+  fill: var(--df-ink-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--df-ink-secondary);
+}
+
+.adm-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+  flex: none;
+}
+
+.adm-scrub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 7px 12px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  font-size: 12px;
+}
+
+.adm-scrub-bar--subtle {
+  color: var(--df-ink-secondary);
+}
+
+.adm-scrub-bar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.adm-heatmap-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--df-ink-secondary);
+}
+
+.adm-heatmap-scale__chip {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.adm-ranked-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.adm-ranked-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.adm-ranked-row__btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: var(--df-shape-sm);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.adm-ranked-row__btn:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.adm-ranked-row__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.adm-ranked-row__label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-ranked-row__val {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.adm-ranked-row__meta {
+  font-weight: 400;
+  color: var(--df-ink-secondary);
+}
+
+.adm-ranked-row__track {
+  height: 7px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-high);
+  overflow: hidden;
+}
+
+.adm-ranked-row__fill {
+  height: 100%;
+  border-radius: var(--df-shape-full);
+  transition: width 240ms ease;
+}
+
+.adm-gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.adm-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-gauge__head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.adm-gauge__label {
+  font-weight: 600;
+}
+
+.adm-gauge__val {
+  color: var(--df-ink-secondary);
+  font-weight: 600;
+}
+
+.adm-gauge__track {
+  height: 9px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-high);
+  overflow: hidden;
+}
+
+.adm-gauge__fill {
+  height: 100%;
+  border-radius: var(--df-shape-full);
+}
+
+.adm-gauge__fill--good {
+  background: var(--df-status-good);
+}
+.adm-gauge__fill--warning {
+  background: var(--df-status-warning);
+}
+.adm-gauge__fill--critical {
+  background: var(--df-status-critical);
+}
+
+.adm-gauge__sub {
+  font-size: 11px;
+  color: var(--df-ink-secondary);
+}
+
+/* ── Tables, Filters & Toolbars ───────────────────────────────────────────── */
+
+.adm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-toolbar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+}
+
+.adm-table-wrap--compact {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.adm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.adm-table th,
+.adm-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  vertical-align: middle;
+}
+
+.adm-table th {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--df-ink-secondary);
+  background: var(--df-ui-surface-container);
+  white-space: nowrap;
+}
+
+.adm-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.adm-table tbody tr.adm-row-click {
+  cursor: pointer;
+}
+
+.adm-table tbody tr.adm-row-click:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.adm-table td.adm-num,
+.adm-table th.adm-num {
+  text-align: right;
+}
+
+.adm-empty {
+  margin: 0;
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--df-ink-secondary);
+}
+
+/* ── Live Log Stream Terminal ─────────────────────────────────────────────── */
+
+.adm-log-stream {
+  max-height: 460px;
+  overflow-y: auto;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.adm-log-line {
+  display: grid;
+  grid-template-columns: 78px 66px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: var(--df-shape-xs);
+  border-left: 3px solid transparent;
+}
+
+.adm-log-line--info {
+  border-left-color: var(--df-cat-1);
+}
+.adm-log-line--warn {
+  border-left-color: var(--df-status-warning);
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+}
+.adm-log-line--error {
+  border-left-color: var(--df-status-critical);
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+}
+
+/* ── Controls, Switches & Key-Value Specs ─────────────────────────────────── */
+
+.adm-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 16px;
+}
+
+.adm-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.adm-kv__k {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--df-ink-secondary);
+}
+
+.adm-kv__v {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.adm-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.adm-switch-row strong {
+  display: block;
+  font-size: 14px;
+}
+
+.adm-switch-row span {
+  display: block;
+  font-size: 12px;
+  color: var(--df-ink-secondary);
+}
+
+.adm-check {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--df-ui-primary);
+  cursor: pointer;
+}
+
+.adm-iframe-wrap {
+  border-radius: var(--df-shape-lg);
+  overflow: hidden;
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface);
+  height: 74vh;
+  min-height: 520px;
+}
+
+.adm-iframe-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+.adm-pre {
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  overflow: auto;
+  max-height: 480px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.adm-mobile-menu-btn {
+  display: none;
+}
+
+@media (max-width: 1040px) {
+  .adm-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 260px;
+    z-index: 45;
+    transform: translateX(-105%);
+    transition: transform 200ms ease;
+  }
+
+  .adm-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .adm-mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .adm-grid-2,
+  .adm-grid-3,
+  .adm-grid-asymmetric {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-kpi-card--clickable,
+  .adm-nav-btn,
+  .adm-ranked-row__fill,
+  .adm-sidebar {
+    transition: none;
+  }
+}

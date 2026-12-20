@@ -6,7 +6,7 @@
       if (
         location.pathname === "/" &&
         !params.has("theme") &&
-        !["sentinel", "inspector", "gallery"].includes(params.get("view"))
+        !["sentinel", "inspector", "gallery", "admin"].includes(params.get("view"))
       ) {
         params.set("entry", "home");
         location.replace("/alpha/index.html?" + params + "#login");

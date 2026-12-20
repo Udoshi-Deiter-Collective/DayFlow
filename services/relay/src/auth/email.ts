@@ -77,7 +77,11 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
     '/v1/auth/email/start',
     { config: { rateLimit: { max: 15, timeWindow: '1 hour' } } },
     async (request, reply) => {
-      if (!ctx.config.emailAuthEnabled) {
+      const runtimeSettings = ctx.telemetry ? await ctx.telemetry.getSettings() : null;
+      if (
+        !ctx.config.emailAuthEnabled ||
+        runtimeSettings?.authControls.emailAuthEnabled === false
+      ) {
         return reply.code(503).send({
           error: {
             code: 'EMAIL_AUTH_UNAVAILABLE',
@@ -158,7 +162,11 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
     '/v1/auth/email/verify',
     { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } },
     async (request, reply) => {
-      if (!ctx.config.emailAuthEnabled) {
+      const runtimeSettings = ctx.telemetry ? await ctx.telemetry.getSettings() : null;
+      if (
+        !ctx.config.emailAuthEnabled ||
+        runtimeSettings?.authControls.emailAuthEnabled === false
+      ) {
         return reply.code(503).send({
           error: {
             code: 'EMAIL_AUTH_UNAVAILABLE',
@@ -256,13 +264,36 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
         }
       }
 
-      if (stored.intent === 'sign-in' && !(await ctx.repo.lookupAccountByEmail(stored.email))) {
+      const existingCheck = await ctx.repo.lookupAccountByEmail(stored.email);
+      if (stored.intent === 'sign-in' && !existingCheck) {
         return reply.code(404).send({
           error: {
             code: 'ACCOUNT_NOT_FOUND',
             message: 'Request a DayFlow account to get started.',
           },
         });
+      }
+      const runtimeSettingsVerify = ctx.telemetry ? await ctx.telemetry.getSettings() : null;
+      if (!existingCheck && runtimeSettingsVerify?.authControls.registrationOpen === false) {
+        return reply.code(403).send({
+          error: {
+            code: 'REGISTRATION_CLOSED',
+            message: 'New account registrations are currently paused by the administrator.',
+          },
+        });
+      }
+      if (existingCheck) {
+        const existingAcct = await ctx.repo.getAccount(existingCheck.accountId);
+        if (existingAcct?.suspendedAt) {
+          return reply.code(403).send({
+            error: {
+              code: 'ACCOUNT_SUSPENDED',
+              message:
+                existingAcct.suspendedReason ||
+                'This account has been suspended by an administrator.',
+            },
+          });
+        }
       }
       const ipHash = hashClientIp(ctx.config, request.ip);
       const { account, isNew } = await upsertAccountForVerifiedEmail(
