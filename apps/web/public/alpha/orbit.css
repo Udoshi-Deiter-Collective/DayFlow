@@ -582,12 +582,11 @@ header > .wrap {
 }
 
 .brand-logo {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex: none;
-  border-radius: var(--df-shape-sm);
-  background: url("../dayflow-logo.png") center / cover;
-  box-shadow: 0 2px 8px var(--df-ui-scrim);
+  background: url("../dayflow-logo.png") center / contain no-repeat;
+  filter: drop-shadow(0 2px 6px var(--df-ui-scrim));
 }
 
 /* Segmented View Switcher Capsules (Overview, Orbit, Watches, Saved) */

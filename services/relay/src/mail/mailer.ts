@@ -56,7 +56,7 @@ function brandedEmail({
       <tr><td align="center" style="padding:32px 16px;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;background:#ffffff;border:1px solid #e7d9d0;border-radius:20px;">
           <tr><td style="padding:28px 28px 22px;background:#30110e;border-radius:20px 20px 0 0;color:#fff4eb;font-size:20px;font-weight:bold;">
-            <img src="${escapeHtml(webOrigin)}/dayflow-logo.png" alt="" width="44" height="44" style="vertical-align:middle;border-radius:10px;margin-right:12px;">DayFlow
+            <img src="${escapeHtml(webOrigin)}/dayflow-logo.png" alt="" width="44" height="44" style="vertical-align:middle;margin-right:12px;">DayFlow
           </td></tr>
           <tr><td style="padding:32px 28px;">
             <h1 style="margin:0 0 16px;font-size:28px;line-height:1.2;">${escapeHtml(heading)}</h1>

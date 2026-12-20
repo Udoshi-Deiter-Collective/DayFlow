@@ -65,7 +65,8 @@
 }
 
 .adm-login-brand img {
-  border-radius: var(--df-shape-md);
+  object-fit: contain;
+  filter: drop-shadow(0 3px 8px var(--df-ui-scrim));
 }
 
 .adm-login-brand h1 {
@@ -216,7 +217,8 @@
 }
 
 .adm-sidebar__brand img {
-  border-radius: var(--df-shape-sm);
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px var(--df-ui-scrim));
 }
 
 .adm-sidebar__title {

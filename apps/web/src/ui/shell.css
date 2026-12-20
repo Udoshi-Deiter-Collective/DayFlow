@@ -64,7 +64,7 @@
 }
 
 .df-brand-logo {
-  border-radius: var(--df-shape-sm);
+  object-fit: contain;
   flex: none;
 }
 
