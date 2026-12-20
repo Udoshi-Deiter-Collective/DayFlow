@@ -2,8 +2,9 @@
  * @dayflow/ui — the package barrel. Named exports only (no default exports).
  *
  * Holds the pure, app-independent pieces the web workspace and the gallery share: the typed action
- * registry and its fuzzy matcher (D-18), and the shared form renderer (Pitfall 9). Workspace React
- * surfaces stay in apps/web/src/workspace.
+ * registry and its fuzzy matcher (D-18), the shared form renderer (Pitfall 9), the Why copy and
+ * overlay state machine (BOARD-03/04, D-14/D-15), and the Privacy Curtain's structural redaction
+ * (TUNE-04). Workspace React surfaces stay in apps/web/src/workspace.
  */
 
 export { fuzzyScore, rankActions } from './actions/fuzzy.js';
@@ -36,3 +37,24 @@ export {
   type TwinProjectorRegistry,
 } from './forms/formRegistry.js';
 export { TableTwinView, type TableTwinViewProps } from './forms/TableTwinView.js';
+export {
+  MASK,
+  type RedactedFormInput,
+  redactAnyFormInput,
+  redactText,
+  redactTwinModel,
+} from './privacy/redact.js';
+export {
+  describePlacement,
+  type HoldState,
+  type PlacementExplanation,
+  type PlacementInput,
+  type SalienceDecomposition,
+  TERM_LABELS,
+} from './why/describePlacement.js';
+export {
+  INITIAL_WHY_OVERLAY,
+  type WhyOverlayEvent,
+  type WhyOverlayState,
+  whyOverlayReducer,
+} from './why/overlay.js';
