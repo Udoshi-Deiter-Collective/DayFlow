@@ -14,7 +14,9 @@
  *                 else 1 under Keep-still (`sensoryStill`) and 3 otherwise.
  *   [2 Damp]    — per widget: hysteresis (δ=0.06) → dwell (2/10 ticks) → move budget. A widget in
  *                 `intentIds` (the user just pinned/snoozed/shelved/muted it) commits its proposed
- *                 tier immediately, uncharged. A budget-denied dwell commit keeps its dwell counter at
+ *                 tier immediately, uncharged. A widget with NO committed tier yet (fresh board or
+ *                 newly added) commits its band tier immediately and uncharged too: it is already
+ *                 drawn at that tier, so the budget — which meters VISIBLE movement — is untouched. A budget-denied dwell commit keeps its dwell counter at
  *                 `dwellNeeded - 1` so it retries next tick instead of re-dwelling (IN-04).
  *   [3 Lock]    — focus lock with no intents: return the PRIOR rendered layout verbatim. Focus lock
  *                 WITH intents: re-place only the intent widgets; every other widget keeps its prior
@@ -150,6 +152,15 @@ const dampTiers = (
       continue;
     }
 
+    if (currentTier === undefined) {
+      // First sight: the widget is already drawn at its band tier (`withCommittedTiers`), so
+      // committing it moves nothing visible. Free like T0 and intents — no dwell, no budget — and
+      // NOT `changed`: seeding a tier never buys a free reorder. A newly added widget is movable in
+      // [4 Order] anyway because it is absent from the prior order (`mergeHeldOrder`).
+      working = withTier(withDwell(working, id, 0), id, proposed);
+      continue;
+    }
+
     const t0Flag = ctx.t0.has(id);
     const dwellResult = applyDwell(working, id, proposed, currentTier, t0Flag, ctx.dwellNeeded);
     working = dwellResult.state;
@@ -189,6 +200,13 @@ const lockedIntentTick = (
   intents: ReadonlySet<string>,
 ): TickResult => {
   const tierByWidget = new Map(state.tierByWidget);
+  // Seed every newly rendered widget at the band tier it is drawn at (free, moves nothing) so the
+  // next unlocked tick damps it from there instead of re-tiering it as a "first" commit.
+  for (const w of inputs.scored) {
+    if (!tierByWidget.has(w.widgetId)) {
+      tierByWidget.set(w.widgetId, w.tier);
+    }
+  }
   for (const id of intents) {
     const tier = damped.tierByWidget.get(id);
     if (tier !== undefined) {

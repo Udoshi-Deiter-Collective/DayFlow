@@ -46,12 +46,14 @@ describe('tick — composed pipeline (ENG-01)', () => {
   });
 
   it('threads the EngineState: committed tiers accumulate across ticks', () => {
-    // Dwell is 2 ticks by default; a tier change commits only after it holds twice.
+    // The first tick seeds every widget's band tier (free); the second carries it forward.
     const inputs = inputsFor();
     const first = tick(EMPTY_ENGINE_STATE, inputs);
+    expect(first.state.tierByWidget.size).toBe(60);
     const second = tick(first.state, inputs);
-    // After two identical ticks, at least the hero's tier is committed.
-    expect(second.state.tierByWidget.size).toBeGreaterThan(0);
+    expect([...second.state.tierByWidget.entries()]).toEqual([
+      ...first.state.tierByWidget.entries(),
+    ]);
   });
 
   it('uses inputs.now for the budget window, never an ambient clock', () => {
@@ -89,11 +91,11 @@ describe('tick — focus-lock gate (ENG-04 integration)', () => {
     const locked = tick(EMPTY_ENGINE_STATE, { ...inputs, focusLocked: true });
     expect(locked.state.tierByWidget.size).toBe(0);
     expect(locked.state.pendingReflow).toBe(true);
-    // Unlock: now the pipeline runs and begins committing (dwell permitting).
+    // Unlock: the pipeline runs and seeds every band tier on the first unlocked tick (05-FIX).
     const unlocked = tick(locked.state, inputs);
-    // After the first unlocked tick the dwell counters advance; a second commits.
+    expect(unlocked.state.tierByWidget.size).toBe(60);
     const settled = tick(unlocked.state, inputs);
-    expect(settled.state.tierByWidget.size).toBeGreaterThan(0);
+    expect(settled.state.tierByWidget.size).toBe(60);
   });
 
   it('CR-02: a changed scored board under lock returns the byte-identical PRIOR layout, not B’s', () => {
@@ -130,16 +132,19 @@ describe('tick — focus-lock gate (ENG-04 integration)', () => {
 
 describe('tick — calm mode lengthens dwell (ENG-03)', () => {
   it('sensoryStill requires 10 ticks of dwell before a change commits', () => {
-    const inputs = inputsFor({ sensoryStill: true });
-    let state = EMPTY_ENGINE_STATE;
+    // The seed commit is free and immediate (05-FIX); dwell governs every LATER tier change.
+    const seed = [ws('H', 0.95, 'hero'), ws('A', 0.4, 'standard')];
+    const promoted = [ws('H', 0.95, 'hero'), ws('A', 0.7, 'primary')];
+    let state = tick(EMPTY_ENGINE_STATE, smallInputs(seed, { sensoryStill: true })).state;
+    expect(state.tierByWidget.get('A')).toBe('standard');
     // 9 ticks of holding the same proposed change should NOT commit yet (needs 10).
     for (let i = 0; i < 9; i += 1) {
-      state = tick(state, inputs).state;
+      state = tick(state, smallInputs(promoted, { sensoryStill: true })).state;
     }
-    expect(state.tierByWidget.size).toBe(0);
+    expect(state.tierByWidget.get('A')).toBe('standard');
     // The 10th tick commits.
-    state = tick(state, inputs).state;
-    expect(state.tierByWidget.size).toBeGreaterThan(0);
+    state = tick(state, smallInputs(promoted, { sensoryStill: true })).state;
+    expect(state.tierByWidget.get('A')).toBe('primary');
   });
 });
 
@@ -476,12 +481,14 @@ describe('tick — first tier commit is free (05-FIX)', () => {
     ...fresh.slice(4, 8),
     ...fresh.slice(9),
   ];
-  /** C1 spikes from compact into primary (clears 0.58 + δ): a real tier promotion. */
+  /**
+   * P1 spikes from primary into hero (clears 0.82 + δ) while staying below H, so the salience order
+   * is unchanged: a pure tier promotion, isolated from the (separately budgeted) order damping.
+   */
   const tierSpike: readonly WidgetScore[] = [
-    ...fresh.slice(0, 2),
-    ws('C1', 0.68, 'primary'),
-    ...fresh.slice(2, 9),
-    ...fresh.slice(10),
+    fresh[0] as WidgetScore,
+    ws('P1', 0.89, 'hero'),
+    ...fresh.slice(2),
   ];
 
   /** Tick `scored` `n` times from `state`, one minute apart starting at `start`. */
@@ -533,14 +540,14 @@ describe('tick — first tier commit is free (05-FIX)', () => {
         // One tick short of the dwell: still compact, a reflow owed, nothing charged.
         if (dwell > 1) {
           const early = run(seeded.state, tierSpike, dwell - 1, NOW + MINUTE, extra);
-          expect(early.state.tierByWidget.get('C1')).toBe('compact');
+          expect(early.state.tierByWidget.get('P1')).toBe('primary');
           expect(early.state.pendingReflow).toBe(true);
           expect(early.state.moveTimestamps).toEqual([]);
         }
         const r = run(seeded.state, tierSpike, dwell, NOW + MINUTE, extra);
-        expect(r.state.tierByWidget.get('C1')).toBe('primary');
+        expect(r.state.tierByWidget.get('P1')).toBe('hero');
         expect(r.state.moveTimestamps).toHaveLength(1);
-        expect(r.layout.order.indexOf('C1')).toBeLessThan(r.layout.order.indexOf('P2'));
+        expect(r.state.pendingReflow).toBe(false);
       });
     });
   }
