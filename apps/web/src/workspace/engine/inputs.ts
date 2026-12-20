@@ -172,7 +172,8 @@ const INTERACTION_KINDS: ReadonlySet<string> = new Set<InteractionKind>([
   'hero_down',
 ]);
 
-const isInteractionKind = (kind: string): kind is InteractionKind => INTERACTION_KINDS.has(kind);
+export const isInteractionKind = (kind: string): kind is InteractionKind =>
+  INTERACTION_KINDS.has(kind);
 
 /** Stored rows → core events: unknown kinds dropped, ordered by time (then id) for a stable fold. */
 const toInteractionEvents = (
