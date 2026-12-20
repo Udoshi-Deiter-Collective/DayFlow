@@ -238,6 +238,63 @@ describe('scheduler createScheduler (cadence + breaker + refresh-on-open, D-10)'
     expect(outcomes).toEqual([{ sourceId: 'src-1', result: 'skipped-removed' }]);
   });
 
+  it('an external source (status external) is never polled — no fetch, no ingest (05-08)', async () => {
+    const registry = makeRegistry([
+      makeSource({
+        id: 'news-desk',
+        connector: 'news-desk',
+        status: 'external',
+        endpoint: '/alpha/news',
+      }),
+    ]);
+    const transport = vi.fn(async () => okResult('data'));
+    const ingest = vi.fn<IngestFn>(async () => ({ inserted: 1 }));
+    const scheduler = createScheduler({
+      breaker: createCircuitBreaker({ rng: seededRng(1) }),
+      transport,
+      clock: fixedClock(1_000_000),
+      registry,
+      ingest,
+    });
+
+    expect(await scheduler.pollAllDue()).toEqual([
+      { sourceId: 'news-desk', result: 'skipped-external' },
+    ]);
+    expect(await scheduler.pollSource('news-desk', { force: true })).toEqual({
+      sourceId: 'news-desk',
+      result: 'skipped-external',
+    });
+    expect(transport).not.toHaveBeenCalled();
+    expect(ingest).not.toHaveBeenCalled();
+    expect(registry.pollCalls).toEqual([]);
+  });
+
+  it('a source flagged external in config is skipped even after a status flip to active', async () => {
+    const registry = makeRegistry([
+      makeSource({
+        id: 'news-desk',
+        connector: 'news-desk',
+        status: 'active',
+        endpoint: '/alpha/news',
+        config: { external: true },
+      }),
+    ]);
+    const transport = vi.fn(async () => okResult('data'));
+    const ingest = vi.fn<IngestFn>(async () => ({ inserted: 1 }));
+    const scheduler = createScheduler({
+      breaker: createCircuitBreaker({ rng: seededRng(1) }),
+      transport,
+      clock: fixedClock(1_000_000),
+      registry,
+      ingest,
+    });
+
+    expect(await scheduler.refreshOnOpen()).toEqual([
+      { sourceId: 'news-desk', result: 'skipped-external' },
+    ]);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it('refreshOnOpen polls all due sources once', async () => {
     const sources = [
       makeSource({ id: 'a', endpoint: 'https://a.example/feed' }),

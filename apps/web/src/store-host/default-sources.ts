@@ -28,10 +28,10 @@ const DEFAULT_CITY = { name: 'London', latitude: 51.5074, longitude: -0.1278, co
 const DEFAULT_COUNTRY = 'GB';
 
 /** UTC year of an epoch-ms instant — the holidays endpoint is year-scoped (WR-11). */
-const utcYearOf = (nowMs: number): number => new Date(nowMs).getUTCFullYear();
+export const utcYearOf = (nowMs: number): number => new Date(nowMs).getUTCFullYear();
 
 /** Compose the Open-Meteo forecast URL for a lat/lon (the connector then normalizes the payload). */
-const openMeteoForecastUrl = (lat: number, lon: number): string =>
+export const openMeteoForecastUrl = (lat: number, lon: number): string =>
   `${OPEN_METEO_MANIFEST.defaultEndpoints[0]}?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&hourly=temperature_2m&timezone=UTC`;
 
 /**
@@ -39,7 +39,7 @@ const openMeteoForecastUrl = (lat: number, lon: number): string =>
  * `https://date.nager.at/api/v3/PublicHolidays` (from HOLIDAYS_MANIFEST.defaultEndpoints[0]) — the
  * only browser-CORS-readable public-holiday source verified 2026-12-15 (ACAO:* + 304; PERISHABLE).
  */
-const holidaysUrl = (year: number, country: string): string =>
+export const holidaysUrl = (year: number, country: string): string =>
   `${HOLIDAYS_MANIFEST.defaultEndpoints[0]}/${year}/${country}`;
 
 /**

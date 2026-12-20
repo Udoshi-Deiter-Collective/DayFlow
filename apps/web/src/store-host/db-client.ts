@@ -7,8 +7,16 @@
  * and registry call these promise-returning methods, never the worker directly.
  */
 
-import type { Signal } from '@dayflow/core';
-import type { RetentionResult, SignalHistoryExport } from '@dayflow/store';
+import type { Signal, TuningLedgerEntry, TuningProfile } from '@dayflow/core';
+import type {
+  BoardActionEntry,
+  MutedTopic,
+  PublisherMixRow,
+  RetentionResult,
+  SignalHistoryExport,
+  StoredInteractionEvent,
+  TopicVolumeRow,
+} from '@dayflow/store';
 
 /** The promise-returning surface the host (scheduler, registry, ingest) depends on. */
 export interface DbClient {
@@ -33,6 +41,41 @@ export interface DbClient {
     sql: string,
     params: readonly (string | number | null)[],
   ): Promise<Record<string, string | number | null>[]>;
+  // --- Board/tuning ops (05-08): typed, validated in the worker by board-ops.ts. No raw SQL. ---
+  /** Append a board ledger entry (append-only, scoped). */
+  appendBoardAction(e: BoardActionEntry): Promise<void>;
+  /** Newest-first board ledger entries for `scope` (limit clamped to 500 in the worker). */
+  readBoardActions(scope: string, limit: number): Promise<readonly BoardActionEntry[]>;
+  /** Append a local interaction event (affinity F term). */
+  appendInteraction(e: StoredInteractionEvent): Promise<void>;
+  /** `scope`'s interaction events at or after `sinceMs`, ascending (newest 500 at most). */
+  readInteractions(scope: string, sinceMs: number): Promise<readonly StoredInteractionEvent[]>;
+  /** Read a scoped flag, or null when absent. */
+  readKv(scope: string, key: string): Promise<string | null>;
+  /** Upsert a scoped flag. */
+  writeKv(scope: string, key: string, value: string, updatedAtIso: string): Promise<void>;
+  /** Hourly per-desk story counts (streamKey allowlisted to `feed.story` in the worker). */
+  topicVolume(streamKey: string, fromMs: number): Promise<readonly TopicVolumeRow[]>;
+  /** Publisher mix for one desk (streamKey allowlisted to `feed.story` in the worker). */
+  publisherMix(
+    streamKey: string,
+    desk: string,
+    fromMs: number,
+  ): Promise<readonly PublisherMixRow[]>;
+  /** The user's first launch (earliest source row), epoch ms, or null on an empty store. */
+  firstLaunchAt(): Promise<number | null>;
+  /** Read the tuning profile, or null when absent. */
+  readTuningProfile(profileId: string): Promise<TuningProfile | null>;
+  /** Upsert the tuning profile. */
+  writeTuningProfile(p: TuningProfile): Promise<void>;
+  /** Append a tuning ledger entry (append-only). */
+  appendTuningLedger(e: TuningLedgerEntry): Promise<void>;
+  /** Newest-first tuning ledger entries (limit clamped to 500 in the worker). */
+  readTuningLedger(limit: number): Promise<readonly TuningLedgerEntry[]>;
+  /** Upsert a per-topic mute. */
+  upsertMute(m: MutedTopic): Promise<void>;
+  /** Mutes still active at `nowIso`. */
+  readActiveMutes(nowIso: string): Promise<readonly MutedTopic[]>;
   /** Terminate the worker (host teardown). */
   close(): void;
 }
@@ -105,6 +148,38 @@ export const createDbClient = (worker?: Worker): DbClient => {
       }>('source-query', { sql, params });
       return rows;
     },
+    appendBoardAction: async (e) => {
+      await request('board-append', e);
+    },
+    readBoardActions: (scope, limit) =>
+      request<readonly BoardActionEntry[]>('board-read', { scope, limit }),
+    appendInteraction: async (e) => {
+      await request('interaction-append', e);
+    },
+    readInteractions: (scope, sinceMs) =>
+      request<readonly StoredInteractionEvent[]>('interaction-read', { scope, sinceMs }),
+    readKv: (scope, key) => request<string | null>('kv-read', { scope, key }),
+    writeKv: async (scope, key, value, updatedAtIso) => {
+      await request('kv-write', { scope, key, value, updatedAtIso });
+    },
+    topicVolume: (streamKey, fromMs) =>
+      request<readonly TopicVolumeRow[]>('topic-volume', { streamKey, fromMs }),
+    publisherMix: (streamKey, desk, fromMs) =>
+      request<readonly PublisherMixRow[]>('publisher-mix', { streamKey, desk, fromMs }),
+    firstLaunchAt: () => request<number | null>('first-launch'),
+    readTuningProfile: (profileId) => request<TuningProfile | null>('tuning-read', { profileId }),
+    writeTuningProfile: async (p) => {
+      await request('tuning-write', p);
+    },
+    appendTuningLedger: async (e) => {
+      await request('tuning-ledger-append', e);
+    },
+    readTuningLedger: (limit) =>
+      request<readonly TuningLedgerEntry[]>('tuning-ledger-read', { limit }),
+    upsertMute: async (m) => {
+      await request('mute-upsert', m);
+    },
+    readActiveMutes: (nowIso) => request<readonly MutedTopic[]>('mutes-active', { nowIso }),
     close: () => w.terminate(),
   };
 };
