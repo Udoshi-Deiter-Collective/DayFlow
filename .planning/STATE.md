@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: active
-stopped_at: Phase 5 audit 2026-12-20. The alpha shipped out-of-band but does not run the engine, so SC1–SC5 are unmet. Deciding how to complete Phase 5 before Phase 6.
-last_updated: "2026-12-20T14:00:00.000Z"
+stopped_at: Phase 5.1 Wave 0–1 complete (2026-12-20). Inserted Phase 5.1 tracks the incremental Alpha → React 19 + Vite migration under /next/* with engine-stubbable BoardEnginePort so Phase 5 salience wiring plugs in without rework.
+last_updated: "2026-12-20T14:35:00.000Z"
 last_activity: 2026-12-20
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 4
-  total_plans: 38
-  completed_plans: 32
-  percent: 50
+  total_plans: 46
+  completed_plans: 33
+  percent: 72
 ---
 
 # Project State
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 05 — board-ui-control-surface (disposition pending)
+**Current focus:** Phase 05.1 — alpha-react-migration (Wave 0–1 complete; Wave 2 Login/Auth pilot next)
 
 ## Current Position
 
-Phase: 05
-Plan: none executed. The 05-0x plans target an unbuilt React @dayflow/ui and are stale relative to the alpha.
-Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5 audit 2026-12-20: the alpha covers most of SC6 tuning but has no engine wiring, salience order, Why built from engine scores, pin/snooze/shelve, ⌘K palette, ?/W overlay, J/K/S/X keys, 30 s undo toast, reflow narration or 200% zoom.
+Phase: 05.1 (INSERTED before Phase 5 convergence)
+Plan: 05.1-01 complete (Waves 0–1: dual-run /next/* routing, lazy WorkspaceApp, storage/appearance bridge, RelayClient, TelemetryClient, portal UI primitives, engine-stubbable BoardEnginePort). Next: 05.1-02 (Login/Auth/Onboarding pilot).
+Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5.1 inserted 2026-12-20 to migrate vanilla Alpha into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable ranking props/store and `orbit-a11y.spec.ts` regression gating before completing Phase 5 SC1–SC5 engine wiring.
 Last activity: 2026-12-20
 
 Progress: [████████░░] 82%

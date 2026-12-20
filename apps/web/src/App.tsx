@@ -9,13 +9,22 @@ const Inspector = lazy(() =>
   import('./inspector/Inspector').then((m) => ({ default: m.Inspector })),
 );
 const AdminApp = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })));
+const WorkspaceApp = lazy(() =>
+  import('./workspace/WorkspaceApp').then((m) => ({ default: m.WorkspaceApp })),
+);
 
-function readView(): 'inspector' | 'sentinel' | 'gallery' | 'admin' {
+function readView(): 'inspector' | 'sentinel' | 'gallery' | 'admin' | 'workspace' {
   if (typeof window === 'undefined') return 'sentinel';
-  if (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')) {
+  const { pathname, search } = window.location;
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return 'admin';
   }
-  const view = new URLSearchParams(window.location.search).get('view');
+  if (pathname === '/next' || pathname.startsWith('/next/')) {
+    return 'workspace';
+  }
+  const params = new URLSearchParams(search);
+  if (params.get('ui') === 'next') return 'workspace';
+  const view = params.get('view');
   if (view === 'admin') return 'admin';
   if (view === 'inspector') return 'inspector';
   if (view === 'gallery') return 'gallery';
@@ -32,6 +41,13 @@ function ViewFallback({ view }: { view: 'inspector' | 'gallery' }): JSX.Element 
 
 function Surface(): JSX.Element {
   const view = readView();
+  if (view === 'workspace') {
+    return (
+      <Suspense fallback={<div className="df-page__lede">Loading DayFlow…</div>}>
+        <WorkspaceApp />
+      </Suspense>
+    );
+  }
   if (view === 'admin') {
     return (
       <Suspense fallback={<div style={{ padding: 24 }}>Loading DayFlow Administration…</div>}>

@@ -129,16 +129,16 @@ test('Unified Liquid Glass Top Bar: view capsules, utility tools, keyboard menu 
     ).toEqual([]);
   };
 
-  // 1. Unified single-row Top Glass Bar with View capsules, Quick tools, and Account Menu
+  // 1. Unified single-row Top Glass Bar with View capsules and consolidated Account Menu
   await expect(viewCapsules).toHaveCount(4);
   await expect(viewCapsules.first()).toHaveAttribute('aria-current', 'page');
-  await expect(utilityIcons).toHaveCount(3);
+  await expect(utilityIcons).toHaveCount(0);
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(panel).toBeHidden();
   expect((await page.locator('header').boundingBox())?.height ?? 999).toBeLessThanOrEqual(68);
   await expect(page.locator('#top')).not.toContainText('Choose interests');
 
-  // 2. Opens with grouped items; "Interests" replaces "Choose interests"
+  // 2. Opens with grouped items (including moved quick tools + Kiosk mode)
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(panel).toBeVisible();
@@ -146,6 +146,9 @@ test('Unified Liquid Glass Top Bar: view capsules, utility tools, keyboard menu 
     'Interests',
     'Saved',
     'Search',
+    'Glance assistant',
+    'Privacy curtain: Off',
+    'Kiosk mode',
     'Tune board',
     'Set up your board',
     'More settings',
@@ -1639,14 +1642,15 @@ test('Split Glass Auth Showcase (#login / #request-account) and Bento Watches/Sa
     ).toEqual([]);
   };
 
-  // 1. Split Glass Auth Showcase (#login) with Sign Up / Sign In segmented toggle + live 3D Orbit preview
+  // 1. Split Glass Auth Showcase (#login) with Sign Up / Sign In segmented toggle + hero logo showcase
   await page.goto('/alpha/index.html#login');
   await expect(page.locator('.glass-auth-card h1')).toHaveText('Welcome back!');
   await expect(page.locator('.auth-mode-capsule .auth-mode-pill')).toHaveText([
     'Sign Up',
     'Sign In',
   ]);
-  await expect(page.locator('.account-orbit-preview .globe')).toBeVisible();
+  await expect(page.locator('.showcase-wordmark')).toBeVisible();
+  await expect(page.locator('.showcase-logo-hero .showcase-logo-img')).toBeVisible();
   await assertAxe();
 
   // Toggle to Sign Up (#request-account)
@@ -1681,14 +1685,14 @@ test('Split Glass Auth Showcase (#login / #request-account) and Bento Watches/Sa
   await expect(page.locator('#bento-markets')).toContainText('+5.82%');
   await assertAxe();
 
-  // Fullscreen Orbit floating Halvo HUD callout syncs on topic change and passes axe
+  // Fullscreen Orbit omits the old floating HUD callout, keeps a single All interests pill,
+  // advances focus via Next, and passes axe
   await page.locator('.view-capsules [data-action="view:Orbit"]').click();
-  await expect(page.locator('#orbit-hud-callout')).toBeVisible();
-  const initialHudTopic = await page.locator('#orbit-hud-callout .orbit-hud__topic').innerText();
+  await expect(page.locator('#orbit-hud-callout')).toHaveCount(0);
+  await expect(page.locator('.bento-orbit-fullscreen [data-action="index"]')).toHaveCount(1);
+  const initialFocus = await page.locator('.composition--fullscreen .lead').innerText();
   await page.locator('.bento-orbit-fullscreen [data-action="turn:1"]').click();
-  await expect(page.locator('#orbit-hud-callout .orbit-hud__topic')).not.toHaveText(
-    initialHudTopic,
-  );
+  await expect(page.locator('.composition--fullscreen .lead')).not.toHaveText(initialFocus);
   await assertAxe();
 
   // Switch to Watches and Saved Bento views from Top Glass Bar capsules

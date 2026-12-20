@@ -410,7 +410,9 @@ const server = createServer(async (req, res) => {
       if (!res.headersSent) {
         res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
       }
-      res.end(JSON.stringify({ error: { code: 'RELAY_UNREACHABLE', message: 'Relay unreachable.' } }));
+      res.end(
+        JSON.stringify({ error: { code: 'RELAY_UNREACHABLE', message: 'Relay unreachable.' } }),
+      );
     });
     req.pipe(proxyReq);
     return;
@@ -581,13 +583,17 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // System Administration Console & Design System Sentinel/Gallery/Inspector SPA routes.
+  // System Administration Console, Design System Sentinel/Gallery/Inspector, and React 19
+  // dual-run workspace preview (/next/*) SPA routes.
   if (
     pathname === '/admin' ||
     pathname === '/admin/' ||
     pathname.startsWith('/admin/') ||
     pathname === '/sentinel' ||
-    pathname === '/sentinel/'
+    pathname === '/sentinel/' ||
+    pathname === '/next' ||
+    pathname === '/next/' ||
+    pathname.startsWith('/next/')
   ) {
     if (!sendFile(res, join(DIST_DIR, 'index.html'), method, 'no-cache', req.headers)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

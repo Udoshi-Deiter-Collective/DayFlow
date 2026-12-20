@@ -21,6 +21,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly (completed 2026-12-16)
 - [x] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines (completed 2026-12-16)
 - [ ] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board
+- [ ] **Phase 5.1: Alpha → React 19 + Vite Migration (INSERTED)** - Strangler migration of `apps/web/public/alpha/` into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable contracts so Phase 5 salience wiring plugs in without rework
 - [ ] **Phase 6: Interruption & Measurement** - The product earns every interruption and measures whether the board was right
 - [ ] **Phase 7: Money & Import Connectors** - The user watches their own money and brings their own platform exports, device-direct
 - [ ] **Phase 8: Widget Catalog & First Run** - Twenty widgets across life areas, reachable in 120 seconds, none of which advise or flatter
@@ -154,6 +155,25 @@ Plans:
 - [ ] 05-06-PLAN.md — Integration: orbit at / from live signals through the engine worker (ENG-10 cold start = M0 exit), orbit↔grid toggle, focus-lock, first-reflow narration, 200%-zoom + axe + orphaned-action CI gates, human-verify checkpoint (wave 6, has checkpoint)
 
 **Parallelizable**: Wave 1 is single-plan 05-01 — it owns every shared-file write (root tsconfig references, root vitest projects glob already covers the new project, apps/web/package.json, packages/core barrels), so later waves stay conflict-free. Wave 2 is single-plan 05-02 (grid + shared spread, owns packages/ui/src/board+spread+render+why), the sole Wave-2 writer of the packages/ui/src/index.ts barrel; it also ports FormView/TableTwinView into ui, which 05-03 imports. Wave 3 is single-plan 05-03 (orbit, owns packages/ui/src/orbit+satellites), sequenced AFTER 05-02 because OrbitBoard imports 05-02's FormView for the hero figure and because 05-03 appends its orbit exports to the same packages/ui/src/index.ts barrel 05-02 wrote — keeping one barrel writer per wave (05-02 in Wave 2, 05-03 in Wave 3); 05-03 also defines the NodeRect/onNodeRects geometry contract the board-wide Why overlay needs to badge moving orbit nodes. Wave 4 is single-plan 05-04 (controls, owns packages/ui/src/controls+palette+privacy+why-overlay) and is the sole Wave-4 writer of the barrel; its BoardWhyOverlay consumes 05-03's NodeRect contract for orbit badges and exposes a generic useOverrides.pushUndo so tuning changes can reuse the 30s undo path. Wave 5 is single-plan 05-05 (tuning, owns packages/ui/src/tune + the bundle-composition script), sequenced after 05-04 so the barrel has a single writer per wave and so its TuneDrawer/TuneStudio onProfileChange can route through pushUndo (BOARD-05); it also creates the BoardApp.tsx Suspense stub. Wave 6 is single-plan 05-06, the convergence plan that expands the BoardApp stub, mounts every component against live data, threads OrbitBoard's onNodeRects into the Why overlay's orbitRects, injects pushUndo into the lazy Tune drawers, and turns on the CI gates. Each of the six waves is now single-plan: the barrel (packages/ui/src/index.ts) has exactly one writer per wave, appended in wave order 05-01 → 05-02 → 05-03 → 05-04 → 05-05 (05-06 does not write the ui barrel).
+
+### Phase 5.1: Alpha → React 19 + Vite Migration (INSERTED)
+**Goal**: Incrementally migrate the 27,592-line vanilla Alpha UI (`apps/web/public/alpha/`) into the existing React 19.3.1 + Vite 8.4.3 app (`apps/web/src/workspace/`) behind dual-run `/next/*` routes — preserving byte-identical storage/auth, 60fps imperative animation islands, `web-main-bundle-gzip ≤ 180 KB`, `orbit-a11y.spec.ts` tested behaviour (tuning, presets, `P` masking, `T` shortcut), and engine-stubbable `BoardEnginePort` contracts so Phase 5's `@dayflow/core` salience engine plugs in without component rework.
+**Depends on**: Phase 1, Phase 3, Phase 4 (prepares React surface for Phase 5 engine convergence)
+**Success Criteria**:
+  1. Every wave passes `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm tokens:check`, `pnpm validate:palette`, `pnpm boundaries`, `pnpm build`, `pnpm test:perf` (`main-*.js ≤ 180 KB` gzip), `pnpm test:bundle`, and `apps/web/e2e/orbit-a11y.spec.ts` regression coverage
+  2. Board views consume `RankedBoardSnapshot` (ranked order, `heroId`, `whySummary`, optional `ScoreDecomposition` + `FiredRecipe[]`, pin/snooze/shelve) via `BoardEnginePort` — never hardcoded catalog order
+  3. All 9 Alpha storage keys and 35 `/v1/*` Relay endpoints preserve zero-loss session and data compatibility
+  4. `globe-earth.js`, `satellites.js`, and `login-video.js` remain isolated `useRef` + `useEffect` 60fps imperative islands
+
+**Plans**: 8 plans in 8 waves
+- [x] 05.1-01-PLAN.md — Waves 0–1: Dual-run `/next/*` routing, lazy `WorkspaceApp` root, byte-identical `WorkspaceStorage`, `appearanceBridge`, single-flight `RelayClient`, `TelemetryClient`, portal UI primitives (`Icon`, `BrandWordmark`, `Popover`, `Dialog`, `Toast`), and engine-stubbable `BoardEnginePort`
+- [ ] 05.1-02-PLAN.md — Wave 2 (Pilot Cutover): Auth, Login Showcase (`LoginSwirl` island), Request Account, Onboarding Wizard, Passkeys/TOTP/Devices (`onboarding.js`)
+- [ ] 05.1-03-PLAN.md — Wave 3: Full Workspace Shell, Decluttered Topbar, Portal NavMenu, Kiosk Fullscreen Mode, Ticker & Keyboard Shortcuts (`orbit.js`)
+- [ ] 05.1-04-PLAN.md — Wave 4: Board Store (`board.js`), Overview Bento Deck, Inspector, Headlines, Watches, Saved, Search, Tune Dialog (consuming `BoardEnginePort`)
+- [ ] 05.1-05-PLAN.md — Wave 5: Spatial Orbit (`OrbitCard`, `OrbitFullscreenView`) + Imperative `GlobeEarthIsland` & `SatelliteLinksIsland` (`globe-earth.js`, `satellites.js`, lazy `world-atlas`)
+- [ ] 05.1-06-PLAN.md — Wave 6: Catalog (`catalog.js` + TS data generator), Scenarios (`scenarios.js`), Daily Briefing (`briefing.js`)
+- [ ] 05.1-07-PLAN.md — Wave 7: Glance AI Assistant lazy chunk (Streaming Chat, Safe Markdown, Voice/TTS, Google Calendar/Gmail integrations)
+- [ ] 05.1-08-PLAN.md — Wave 8: Production Cutover (`/` → SPA), Alpha retirement, `emit-tokens` / `design-check` / E2E switchover
 
 ### Phase 6: Interruption & Measurement
 **Goal**: The product interrupts rarely and only for things that survive a budget — and every interruption, hero placement, and background tuning proposal reports back whether it was worth it
