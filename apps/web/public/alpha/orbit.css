@@ -3267,6 +3267,7 @@ body:has(> .login-backdrop) {
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
+  contain: strict;
   transition: opacity 420ms ease;
 }
 
@@ -3274,156 +3275,66 @@ body:has(> .login-backdrop) {
   opacity: 1;
 }
 
-.login-swirl-svg {
-  width: 100%;
-  height: 100%;
+.login-swirl-layer {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
   display: block;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
-.swirl-layer {
-  transform-box: view-box;
-  transform-origin: 800px 500px;
-  will-change: transform, opacity;
+.swirl-layer--base {
+  animation: df-swirl-base 44s ease-in-out infinite alternate;
 }
 
-.swirl-layer--nebula-a {
-  animation: df-swirl-drift-a 38s ease-in-out infinite alternate;
+.swirl-layer--silk-a {
+  animation: df-swirl-silk-a 34s ease-in-out infinite alternate;
 }
 
-.swirl-layer--nebula-b {
-  animation: df-swirl-drift-b 46s ease-in-out infinite alternate;
+.swirl-layer--silk-b {
+  animation: df-swirl-silk-b 42s ease-in-out infinite alternate;
 }
 
-.swirl-layer--mist {
-  animation: df-swirl-mist 34s ease-in-out infinite alternate;
-}
-
-.swirl-layer--ribbons-a {
-  animation: df-swirl-ribbon-a 29s ease-in-out infinite alternate;
-}
-
-.swirl-layer--ribbons-b {
-  animation: df-swirl-ribbon-b 36s ease-in-out infinite alternate;
-}
-
-.swirl-layer--filaments-a {
-  animation: df-swirl-filament-a 32s ease-in-out infinite alternate;
-}
-
-.swirl-layer--filaments-b {
-  animation: df-swirl-filament-b 40s ease-in-out infinite alternate;
-}
-
-.swirl-layer--orbit {
-  animation: df-swirl-orbit 64s linear infinite;
-}
-
-.swirl-layer--motes {
-  animation: df-swirl-motes 26s ease-in-out infinite alternate;
-}
-
-.login-backdrop.is-paused .swirl-layer {
+.login-backdrop.is-paused .login-swirl-layer {
   animation-play-state: paused;
 }
 
-@keyframes df-swirl-drift-a {
+@keyframes df-swirl-base {
   0% {
-    transform: translate3d(-28px, -18px, 0) rotate(-3deg) scale(1.03);
+    transform: translate3d(-1.5%, -1%, 0) rotate(-1.5deg) scale(1.02);
   }
   50% {
-    transform: translate3d(24px, 16px, 0) rotate(2deg) scale(1.08);
+    transform: translate3d(1.5%, 1%, 0) rotate(1.5deg) scale(1.05);
   }
   100% {
-    transform: translate3d(-14px, 26px, 0) rotate(5deg) scale(1.04);
+    transform: translate3d(-0.8%, 1.6%, 0) rotate(2.5deg) scale(1.03);
   }
 }
 
-@keyframes df-swirl-drift-b {
+@keyframes df-swirl-silk-a {
   0% {
-    transform: translate3d(26px, 20px, 0) rotate(4deg) scale(1.05);
-  }
-  50% {
-    transform: translate3d(-22px, -16px, 0) rotate(-2deg) scale(1.02);
+    transform: translate3d(-1.8%, 1%, 0) rotate(-1.4deg) scale(1.01);
   }
   100% {
-    transform: translate3d(18px, -24px, 0) rotate(-5deg) scale(1.09);
+    transform: translate3d(2%, -1.4%, 0) rotate(2deg) scale(1.05);
   }
 }
 
-@keyframes df-swirl-mist {
+@keyframes df-swirl-silk-b {
   0% {
-    transform: translate3d(-32px, 14px, 0) scale(1.04) rotate(-2deg);
-    opacity: 0.58;
-  }
-  50% {
-    transform: translate3d(22px, -18px, 0) scale(1.1) rotate(2.5deg);
-    opacity: 0.76;
+    transform: translate3d(1.8%, -1.2%, 0) rotate(1.6deg) scale(1.04);
   }
   100% {
-    transform: translate3d(-12px, -10px, 0) scale(1.06) rotate(-1.5deg);
-    opacity: 0.64;
-  }
-}
-
-@keyframes df-swirl-ribbon-a {
-  0% {
-    transform: translate3d(-24px, 12px, 0) rotate(-1.8deg) scale(1.02);
-  }
-  100% {
-    transform: translate3d(28px, -20px, 0) rotate(2.4deg) scale(1.07);
-  }
-}
-
-@keyframes df-swirl-ribbon-b {
-  0% {
-    transform: translate3d(24px, -16px, 0) rotate(2deg) scale(1.05);
-  }
-  100% {
-    transform: translate3d(-28px, 18px, 0) rotate(-2.2deg) scale(1.01);
-  }
-}
-
-@keyframes df-swirl-filament-a {
-  0% {
-    transform: translate3d(-18px, 10px, 0) rotate(-1.2deg) scale(1.01);
-  }
-  100% {
-    transform: translate3d(22px, -14px, 0) rotate(1.6deg) scale(1.05);
-  }
-}
-
-@keyframes df-swirl-filament-b {
-  0% {
-    transform: translate3d(20px, -12px, 0) rotate(1.5deg) scale(1.04);
-  }
-  100% {
-    transform: translate3d(-22px, 14px, 0) rotate(-1.4deg) scale(1.0);
-  }
-}
-
-@keyframes df-swirl-orbit {
-  0% {
-    transform: rotate(0deg) scale(1.02);
-  }
-  50% {
-    transform: rotate(180deg) scale(1.06);
-  }
-  100% {
-    transform: rotate(360deg) scale(1.02);
-  }
-}
-
-@keyframes df-swirl-motes {
-  0% {
-    transform: translate3d(-14px, 18px, 0);
-  }
-  100% {
-    transform: translate3d(18px, -22px, 0);
+    transform: translate3d(-2%, 1.4%, 0) rotate(-1.8deg) scale(1.01);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .swirl-layer {
+  .login-swirl-layer {
     animation: none;
   }
 }
