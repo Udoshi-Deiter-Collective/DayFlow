@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: active
-stopped_at: Phase 5.1 COMPLETE (2026-12-20). Wave 8A production cutover live on `/` (React 19 + Vite 8 SPA default with unified `DAYFLOW_LEGACY_ALPHA=1` rollback across web + relay, guest telemetry privacy fix, strict canonical routing & callback scrubbing, 52/52 Playwright a11y/cutover tests, 120/120 web + 54/54 relay unit tests, 49.1% main bundle ceiling). Phase 5 salience engine convergence is now unblocked.
-last_updated: "2026-12-20T20:32:00.000Z"
-last_activity: 2026-12-20
+status: executing
+stopped_at: Completed 03-13-PLAN.md — all 343 baselines re-blessed in container (bd5b861), human-verify approved, A11Y-01 SR pass recorded; Phase 3 ready for final re-verification. Phase-5 uncommitted body still awaiting its own disposition.
+last_updated: "2026-12-20T21:44:46.712Z"
+last_activity: 2026-12-20 -- Phase 5 planning complete
 progress:
   total_phases: 9
   completed_phases: 5
-  total_plans: 46
+  total_plans: 67
   completed_plans: 40
-  percent: 87
+  percent: 60
 ---
 
 # Project State
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 Phase: 05.1 COMPLETE (Waves 0–8A shipped & deployed on `/`; evidence-gated Alpha deletion tracked as post-soak 8B)
 Plan: 05.1-08 complete (Wave 8A Production Cutover, guest telemetry privacy fix, Relay landing switch, 52/52 Playwright E2E/a11y green). Next: Phase 5 salience engine wiring (`BoardEnginePort` -> `@dayflow/core`).
-Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5.1 inserted 2026-12-20 to migrate vanilla Alpha into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable ranking props/store and `orbit-a11y.spec.ts` regression gating before completing Phase 5 SC1–SC5 engine wiring.
-Last activity: 2026-12-20
+Status: Ready to execute
+Last activity: 2026-12-20 -- Phase 5 planning complete
 
 Progress: [████████░░] 82%
 
