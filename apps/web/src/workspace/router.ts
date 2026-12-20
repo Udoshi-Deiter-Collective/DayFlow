@@ -56,22 +56,40 @@ export function parseWorkspaceRoute(pathname: string, hash: string): WorkspaceRo
   return 'overview';
 }
 
-export interface GoogleCallbackSignal {
+export interface ProviderCallbackSignal {
   readonly status: 'ok' | 'cancelled';
+}
+
+function parseProviderCallback(
+  paramName: string,
+  search: string,
+  hash: string,
+): ProviderCallbackSignal | null {
+  const searchParams = new URLSearchParams(search);
+  const hashQ = hash.indexOf('?');
+  const hashParams = hashQ !== -1 ? new URLSearchParams(hash.slice(hashQ + 1)) : null;
+  const raw = searchParams.get(paramName) ?? hashParams?.get(paramName);
+  if (raw === 'ok' || raw === 'cancelled') {
+    return { status: raw };
+  }
+  return null;
 }
 
 /**
  * Extracts Google Workspace OAuth return signals from either `#glance?google=...` or `?google=...`.
  */
-export function parseGoogleCallback(search: string, hash: string): GoogleCallbackSignal | null {
-  const searchParams = new URLSearchParams(search);
-  const hashQ = hash.indexOf('?');
-  const hashParams = hashQ !== -1 ? new URLSearchParams(hash.slice(hashQ + 1)) : null;
-  const raw = searchParams.get('google') ?? hashParams?.get('google');
-  if (raw === 'ok' || raw === 'cancelled') {
-    return { status: raw };
-  }
-  return null;
+export function parseGoogleCallback(search: string, hash: string): ProviderCallbackSignal | null {
+  return parseProviderCallback('google', search, hash);
+}
+
+/**
+ * Extracts Microsoft 365 OAuth return signals from either `#hub?microsoft=...` or `?microsoft=...`.
+ */
+export function parseMicrosoftCallback(
+  search: string,
+  hash: string,
+): ProviderCallbackSignal | null {
+  return parseProviderCallback('microsoft', search, hash);
 }
 
 export function buildWorkspacePath(route: WorkspaceRoute, basePath = ''): string {

@@ -10,6 +10,26 @@ export interface GoogleHubStatus {
   readonly classroom: boolean;
 }
 
+export interface MicrosoftHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly email: string | null;
+  readonly mail: boolean;
+  readonly calendar: boolean;
+  readonly drive: boolean;
+  readonly teams: boolean;
+}
+
+export interface HubTeamsChat {
+  readonly id: string;
+  readonly title: string;
+  readonly preview: string;
+  readonly sender: string;
+  readonly updatedAt: string;
+  readonly url: string;
+  readonly source: 'teams';
+}
+
 export interface HubEmailItem {
   readonly id: string;
   readonly from: string;
@@ -67,6 +87,16 @@ export const EMPTY_GOOGLE_HUB_STATUS: GoogleHubStatus = {
   gmail: false,
   drive: false,
   classroom: false,
+};
+
+export const EMPTY_MICROSOFT_HUB_STATUS: MicrosoftHubStatus = {
+  configured: false,
+  connected: false,
+  email: null,
+  mail: false,
+  calendar: false,
+  drive: false,
+  teams: false,
 };
 
 export function validateIcsSubscriptionUrl(raw: string): string | null {
@@ -364,5 +394,168 @@ export async function fetchIcsFeedEvents(
     return data.events ?? [];
   } catch {
     return [];
+  }
+}
+
+export async function fetchMicrosoftHubStatus(token: string | null): Promise<MicrosoftHubStatus> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/status', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return EMPTY_MICROSOFT_HUB_STATUS;
+    const data = (await res.json()) as Record<string, unknown>;
+    return {
+      configured: Boolean(data['configured']),
+      connected: Boolean(data['connected']),
+      email: typeof data['email'] === 'string' ? data['email'] : null,
+      mail: Boolean(data['mail']),
+      calendar: Boolean(data['calendar']),
+      drive: Boolean(data['drive']),
+      teams: Boolean(data['teams']),
+    };
+  } catch {
+    return EMPTY_MICROSOFT_HUB_STATUS;
+  }
+}
+
+export async function startMicrosoftConnect(
+  token: string | null,
+  opts: { mail: boolean; calendar: boolean; drive: boolean; teams: boolean },
+): Promise<{ authUrl?: string; error?: string }> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(opts),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      authUrl?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.authUrl) {
+      return { error: data.error?.message ?? 'Could not start Microsoft 365 sign-in.' };
+    }
+    return { authUrl: data.authUrl };
+  } catch {
+    return { error: 'Relay unreachable.' };
+  }
+}
+
+export async function disconnectMicrosoft(token: string | null): Promise<boolean> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/disconnect', {
+      method: 'DELETE',
+      headers: authHeaders(token),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchMicrosoftMailSummary(
+  token: string | null,
+): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/mail/summary', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { unreadEstimate: 0, messages: [] };
+    const data = (await res.json()) as {
+      unreadEstimate?: number;
+      messages?: Array<{
+        id: string;
+        from: string;
+        subject: string;
+        date: string;
+        snippet: string;
+        url: string;
+      }>;
+    };
+    return {
+      unreadEstimate: data.unreadEstimate ?? 0,
+      messages: (data.messages ?? []).map((m) => ({ ...m, source: 'outlook' as const })),
+    };
+  } catch {
+    return { unreadEstimate: 0, messages: [] };
+  }
+}
+
+export async function fetchMicrosoftCalendarEvents(
+  token: string | null,
+): Promise<readonly HubCalendarEvent[]> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/calendar/events?days=14', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { events?: HubCalendarEvent[] };
+    return data.events ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createMicrosoftCalendarEvent(
+  token: string | null,
+  input: {
+    summary: string;
+    start: string;
+    end: string;
+    location?: string;
+    isOnlineMeeting?: boolean;
+  },
+): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/calendar/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(input),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      event?: HubCalendarEvent;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.event) {
+      return { ok: false, error: data.error?.message ?? 'Could not create Outlook event.' };
+    }
+    return { ok: true, event: data.event };
+  } catch {
+    return { ok: false, error: 'Relay unreachable.' };
+  }
+}
+
+export async function fetchMicrosoftDriveRecent(
+  token: string | null,
+): Promise<readonly HubDriveFile[]> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/drive/recent', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { files?: HubDriveFile[] };
+    return data.files ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchMicrosoftTeamsSummary(
+  token: string | null,
+): Promise<{ available: boolean; chats: readonly HubTeamsChat[] }> {
+  try {
+    const res = await fetch('/v1/integrations/microsoft/teams/summary', {
+      headers: authHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { available: false, chats: [] };
+    const data = (await res.json()) as { available?: boolean; chats?: HubTeamsChat[] };
+    return { available: Boolean(data.available), chats: data.chats ?? [] };
+  } catch {
+    return { available: false, chats: [] };
   }
 }

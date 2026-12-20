@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseMicrosoftCallback } from '../router';
 import {
   findUpNextEvent,
   type HubCalendarEvent,
@@ -7,7 +8,7 @@ import {
 } from './hubApi';
 import { filterHubShortcuts } from './hubData';
 
-describe('Hub Suite helpers (Phase 5.2 Wave S1)', () => {
+describe('Hub Suite helpers (Phase 5.2 Waves S1–S2)', () => {
   it('validates HTTPS-only ICS subscription URLs and rejects unsafe schemes', () => {
     expect(validateIcsSubscriptionUrl('https://canvas.university.edu/feeds/user.ics')).toBe(
       'https://canvas.university.edu/feeds/user.ics',
@@ -19,7 +20,7 @@ describe('Hub Suite helpers (Phase 5.2 Wave S1)', () => {
     expect(validateIcsSubscriptionUrl('javascript:alert(1)')).toBeNull();
   });
 
-  it('merges, deduplicates, sorts calendar events and selects the next active/upcoming event', () => {
+  it('merges, deduplicates, sorts Google + Microsoft + ICS calendar events and selects up next', () => {
     const now = Date.parse('2026-12-20T15:00:00Z');
     const a: HubCalendarEvent = {
       id: 'past',
@@ -31,6 +32,17 @@ describe('Hub Suite helpers (Phase 5.2 Wave S1)', () => {
       url: '',
       meetingUrl: '',
       source: 'google',
+    };
+    const ms: HubCalendarEvent = {
+      id: 'teams-sync',
+      title: 'Architecture Review',
+      start: '2026-12-20T15:30:00Z',
+      end: '2026-12-20T16:00:00Z',
+      allDay: false,
+      location: 'Microsoft Teams',
+      url: 'https://outlook.office.com/calendar/item/1',
+      meetingUrl: 'https://teams.microsoft.com/l/meetup-join/123',
+      source: 'microsoft',
     };
     const b: HubCalendarEvent = {
       id: 'next',
@@ -44,9 +56,18 @@ describe('Hub Suite helpers (Phase 5.2 Wave S1)', () => {
       source: 'ics',
       feedLabel: 'Canvas',
     };
-    const merged = mergeAndSortCalendarEvents([[b, a], [b]]);
-    expect(merged.map((e) => e.id)).toEqual(['past', 'next']);
-    expect(findUpNextEvent(merged, now)?.id).toBe('next');
+    const merged = mergeAndSortCalendarEvents([[b, a], [ms], [b]]);
+    expect(merged.map((e) => e.id)).toEqual(['past', 'teams-sync', 'next']);
+    expect(findUpNextEvent(merged, now)?.id).toBe('teams-sync');
+  });
+
+  it('parses Microsoft 365 OAuth callback status from hash or query', () => {
+    expect(parseMicrosoftCallback('', '#hub?microsoft=ok')).toEqual({ status: 'ok' });
+    expect(parseMicrosoftCallback('', '#hub?microsoft=cancelled')).toEqual({
+      status: 'cancelled',
+    });
+    expect(parseMicrosoftCallback('?microsoft=ok', '')).toEqual({ status: 'ok' });
+    expect(parseMicrosoftCallback('', '#hub')).toBeNull();
   });
 
   it('filters Business & School App Dock shortcuts cleanly by active scenario', () => {

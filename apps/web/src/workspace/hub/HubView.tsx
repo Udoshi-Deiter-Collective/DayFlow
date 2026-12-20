@@ -7,13 +7,20 @@ import { showToast } from '../ui/Toast';
 import { ConnectionsDialog } from './ConnectionsDialog';
 import {
   createGoogleCalendarEvent,
+  createMicrosoftCalendarEvent,
   EMPTY_GOOGLE_HUB_STATUS,
+  EMPTY_MICROSOFT_HUB_STATUS,
   fetchGoogleCalendarEvents,
   fetchGoogleClassroomUpcoming,
   fetchGoogleDriveRecent,
   fetchGoogleGmailSummary,
   fetchGoogleHubStatus,
   fetchIcsFeedEvents,
+  fetchMicrosoftCalendarEvents,
+  fetchMicrosoftDriveRecent,
+  fetchMicrosoftHubStatus,
+  fetchMicrosoftMailSummary,
+  fetchMicrosoftTeamsSummary,
   findUpNextEvent,
   formatEventTime,
   type GoogleHubStatus,
@@ -21,8 +28,10 @@ import {
   type HubCalendarEvent,
   type HubDriveFile,
   type HubEmailItem,
+  type HubTeamsChat,
   type IcsSubscription,
   loadIcsSubscriptions,
+  type MicrosoftHubStatus,
   mergeAndSortCalendarEvents,
   saveIcsSubscriptions,
 } from './hubApi';
@@ -44,10 +53,20 @@ const DOCK_CATEGORY_ORDER: readonly HubToolCategory[] = [
   'Payroll & HR',
 ];
 
+function formatCalendarSource(ev: HubCalendarEvent): string {
+  if (ev.feedLabel) return ev.feedLabel;
+  if (ev.source === 'microsoft') return 'Outlook';
+  if (ev.source === 'google') return 'Google';
+  return 'ICS';
+}
+
 /**
- * Business & School Application Access Suite (`/hub`) — Phase 5.2 Wave S1.
+ * Business & School Application Access Suite (`/hub`) — Phase 5.2 Waves S1–S2.
  * Four clean Bento pillars auto-scoped to the active Scenario (Personal | Work | School | ALL):
- * 1. Email & Triage  2. Calendar & Up Next  3. Messaging & Mentions  4. Collaborative Corp/Edu Tools & LMS
+ * 1. Email & Triage (Gmail + Outlook)
+ * 2. Calendar & Up Next (Google + Outlook + Teams Join + ICS)
+ * 3. Messaging & Mentions (Teams chats + quick jump)
+ * 4. Collaborative Corp/Edu Tools & LMS (Drive + OneDrive + Classroom + App Dock)
  */
 export function HubView({
   onOpenGlancePrompt,
@@ -59,21 +78,33 @@ export function HubView({
   const { state: scenarioState } = useScenarios();
 
   const [googleStatus, setGoogleStatus] = useState<GoogleHubStatus>(EMPTY_GOOGLE_HUB_STATUS);
-  const [emails, setEmails] = useState<readonly HubEmailItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [microsoftStatus, setMicrosoftStatus] = useState<MicrosoftHubStatus>(
+    EMPTY_MICROSOFT_HUB_STATUS,
+  );
+  const [gmailEmails, setGmailEmails] = useState<readonly HubEmailItem[]>([]);
+  const [outlookEmails, setOutlookEmails] = useState<readonly HubEmailItem[]>([]);
+  const [gmailUnread, setGmailUnread] = useState(0);
+  const [outlookUnread, setOutlookUnread] = useState(0);
+  const [mailFilter, setMailFilter] = useState<'all' | 'gmail' | 'outlook'>('all');
+
   const [googleEvents, setGoogleEvents] = useState<readonly HubCalendarEvent[]>([]);
+  const [microsoftEvents, setMicrosoftEvents] = useState<readonly HubCalendarEvent[]>([]);
   const [icsSubscriptions, setIcsSubscriptions] = useState<readonly IcsSubscription[]>(() =>
     loadIcsSubscriptions(),
   );
   const [icsEvents, setIcsEvents] = useState<readonly HubCalendarEvent[]>([]);
-  const [driveFiles, setDriveFiles] = useState<readonly HubDriveFile[]>([]);
+  const [googleDriveFiles, setGoogleDriveFiles] = useState<readonly HubDriveFile[]>([]);
+  const [oneDriveFiles, setOneDriveFiles] = useState<readonly HubDriveFile[]>([]);
   const [assignments, setAssignments] = useState<readonly HubAssignment[]>([]);
+  const [teamsChats, setTeamsChats] = useState<readonly HubTeamsChat[]>([]);
+  const [teamsAvailable, setTeamsAvailable] = useState(true);
   const [loading, setLoading] = useState(false);
 
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [newEventOpen, setNewEventOpen] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventStart, setNewEventStart] = useState('');
+  const [newEventProvider, setNewEventProvider] = useState<'google' | 'microsoft'>('google');
   const [collabTab, setCollabTab] = useState<'activity' | 'dock'>('dock');
 
   const masked = boardState.tuning.privacy;
@@ -90,38 +121,78 @@ export function HubView({
   const refreshHub = useCallback(async (): Promise<void> => {
     setLoading(true);
     const token = hasLiveSession ? getAccessToken() : null;
-    const status = await fetchGoogleHubStatus(token);
-    setGoogleStatus(status);
+    const [gStatus, mStatus] = await Promise.all([
+      fetchGoogleHubStatus(token),
+      fetchMicrosoftHubStatus(token),
+    ]);
+    setGoogleStatus(gStatus);
+    setMicrosoftStatus(mStatus);
 
     const tasks: Promise<void>[] = [];
-    if (status.connected && status.gmail) {
+    if (gStatus.connected && gStatus.gmail) {
       tasks.push(
         fetchGoogleGmailSummary(token).then((g) => {
-          setUnreadCount(g.unreadEstimate);
-          setEmails(g.messages);
+          setGmailUnread(g.unreadEstimate);
+          setGmailEmails(g.messages);
         }),
       );
     } else {
-      setUnreadCount(0);
-      setEmails([]);
+      setGmailUnread(0);
+      setGmailEmails([]);
     }
 
-    if (status.connected && status.calendar) {
+    if (mStatus.connected && mStatus.mail) {
+      tasks.push(
+        fetchMicrosoftMailSummary(token).then((m) => {
+          setOutlookUnread(m.unreadEstimate);
+          setOutlookEmails(m.messages);
+        }),
+      );
+    } else {
+      setOutlookUnread(0);
+      setOutlookEmails([]);
+    }
+
+    if (gStatus.connected && gStatus.calendar) {
       tasks.push(fetchGoogleCalendarEvents(token).then(setGoogleEvents));
     } else {
       setGoogleEvents([]);
     }
 
-    if (status.connected && status.drive) {
-      tasks.push(fetchGoogleDriveRecent(token).then(setDriveFiles));
+    if (mStatus.connected && mStatus.calendar) {
+      tasks.push(fetchMicrosoftCalendarEvents(token).then(setMicrosoftEvents));
     } else {
-      setDriveFiles([]);
+      setMicrosoftEvents([]);
     }
 
-    if (status.connected && status.classroom) {
+    if (gStatus.connected && gStatus.drive) {
+      tasks.push(fetchGoogleDriveRecent(token).then(setGoogleDriveFiles));
+    } else {
+      setGoogleDriveFiles([]);
+    }
+
+    if (mStatus.connected && mStatus.drive) {
+      tasks.push(fetchMicrosoftDriveRecent(token).then(setOneDriveFiles));
+    } else {
+      setOneDriveFiles([]);
+    }
+
+    if (gStatus.connected && gStatus.classroom) {
       tasks.push(fetchGoogleClassroomUpcoming(token).then(setAssignments));
     } else {
       setAssignments([]);
+    }
+
+    if (mStatus.connected && mStatus.teams) {
+      tasks.push(
+        fetchMicrosoftTeamsSummary(token).then((t) => {
+          setTeamsAvailable(t.available);
+          setTeamsChats(t.chats);
+        }),
+      );
+    } else {
+      setTeamsAvailable(true);
+      setTeamsChats([]);
     }
 
     const scopedSubs = activeScenarios.includes('all')
@@ -146,15 +217,57 @@ export function HubView({
     void refreshHub();
   }, [refreshHub]);
 
+  const allDriveFiles = useMemo(() => {
+    const combined = [...googleDriveFiles, ...oneDriveFiles];
+    combined.sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+    return combined;
+  }, [googleDriveFiles, oneDriveFiles]);
+
   useEffect(() => {
-    if (driveFiles.length > 0 || assignments.length > 0) {
+    if (allDriveFiles.length > 0 || assignments.length > 0) {
       setCollabTab('activity');
     }
-  }, [assignments.length, driveFiles.length]);
+  }, [assignments.length, allDriveFiles.length]);
+
+  const allEmails = useMemo(() => {
+    const combined = [...gmailEmails, ...outlookEmails];
+    combined.sort((a, b) => {
+      const ta = Date.parse(a.date);
+      const tb = Date.parse(b.date);
+      if (Number.isFinite(ta) && Number.isFinite(tb)) return tb - ta;
+      return b.date.localeCompare(a.date);
+    });
+    return combined;
+  }, [gmailEmails, outlookEmails]);
+
+  const filteredEmails = useMemo(
+    () => (mailFilter === 'all' ? allEmails : allEmails.filter((m) => m.source === mailFilter)),
+    [allEmails, mailFilter],
+  );
+
+  const hasAnyMailConnected =
+    (googleStatus.connected && googleStatus.gmail) ||
+    (microsoftStatus.connected && microsoftStatus.mail);
+  const hasBothMailConnected =
+    googleStatus.connected &&
+    googleStatus.gmail &&
+    microsoftStatus.connected &&
+    microsoftStatus.mail;
+  const unreadCount = gmailUnread + outlookUnread;
+
+  const canCreateGoogle = googleStatus.connected && googleStatus.calendar;
+  const canCreateMicrosoft = microsoftStatus.connected && microsoftStatus.calendar;
+  const canCreateCalendarEvent = canCreateGoogle || canCreateMicrosoft;
+  const effectiveEventProvider: 'google' | 'microsoft' =
+    canCreateGoogle && canCreateMicrosoft
+      ? newEventProvider
+      : canCreateMicrosoft
+        ? 'microsoft'
+        : 'google';
 
   const allCalendarEvents = useMemo(
-    () => mergeAndSortCalendarEvents([googleEvents, icsEvents]),
-    [googleEvents, icsEvents],
+    () => mergeAndSortCalendarEvents([googleEvents, microsoftEvents, icsEvents]),
+    [googleEvents, microsoftEvents, icsEvents],
   );
   const upNext = useMemo(() => findUpNextEvent(allCalendarEvents), [allCalendarEvents]);
 
@@ -182,11 +295,19 @@ export function HubView({
       return;
     }
     const endDate = new Date(startDate.getTime() + 45 * 60_000);
-    const res = await createGoogleCalendarEvent(getAccessToken(), {
-      summary: title,
-      start: startDate.toISOString(),
-      end: endDate.toISOString(),
-    });
+    const res =
+      effectiveEventProvider === 'microsoft'
+        ? await createMicrosoftCalendarEvent(getAccessToken(), {
+            summary: title,
+            start: startDate.toISOString(),
+            end: endDate.toISOString(),
+            isOnlineMeeting: true,
+          })
+        : await createGoogleCalendarEvent(getAccessToken(), {
+            summary: title,
+            start: startDate.toISOString(),
+            end: endDate.toISOString(),
+          });
     if (!res.ok) {
       showToast(res.error);
       return;
@@ -194,7 +315,9 @@ export function HubView({
     setNewEventTitle('');
     setNewEventStart('');
     setNewEventOpen(false);
-    showToast(`Scheduled "${res.event.title}" on Google Calendar`);
+    const providerLabel =
+      effectiveEventProvider === 'microsoft' ? 'Outlook Calendar' : 'Google Calendar';
+    showToast(`Scheduled "${res.event.title}" on ${providerLabel}`);
     void refreshHub();
   };
 
@@ -216,6 +339,11 @@ export function HubView({
             {googleStatus.connected
               ? `Google · ${googleStatus.email ?? 'Connected'}`
               : 'Google · Disconnected'}
+          </span>
+          <span className="df-ws-badge">
+            {microsoftStatus.connected
+              ? `M365 · ${microsoftStatus.email ?? 'Connected'}`
+              : 'M365 · Disconnected'}
           </span>
           <span className="df-ws-badge df-ws-tabular">
             {icsSubscriptions.length} ICS {icsSubscriptions.length === 1 ? 'feed' : 'feeds'}
@@ -268,14 +396,32 @@ export function HubView({
             </div>
           </div>
 
-          {googleStatus.connected && googleStatus.gmail ? (
-            emails.length > 0 ? (
+          {hasBothMailConnected ? (
+            <fieldset className="df-hub-tabs" aria-label="Filter mailbox provider">
+              {(['all', 'gmail', 'outlook'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className="df-cat-chip"
+                  aria-pressed={mailFilter === tab}
+                  onClick={() => setMailFilter(tab)}
+                >
+                  {tab === 'all' ? 'All mail' : tab === 'gmail' ? 'Gmail' : 'Outlook'}
+                </button>
+              ))}
+            </fieldset>
+          ) : null}
+
+          {hasAnyMailConnected ? (
+            filteredEmails.length > 0 ? (
               <div className="df-hub-list">
-                {emails.map((msg) => (
-                  <div key={msg.id} className="df-hub-item">
+                {filteredEmails.map((msg) => (
+                  <div key={`${msg.source}-${msg.id}`} className="df-hub-item">
                     <div className="df-hub-item__top">
                       <span className="df-hub-item__meta">{masked ? '••••' : msg.from}</span>
-                      <span className="df-ws-badge">Gmail</span>
+                      <span className="df-ws-badge">
+                        {msg.source === 'outlook' ? 'Outlook' : 'Gmail'}
+                      </span>
                     </div>
                     <h3 className="df-hub-item__title">{masked ? '••••' : msg.subject}</h3>
                     <p className="df-hub-item__snippet">
@@ -283,7 +429,7 @@ export function HubView({
                     </p>
                     <div className="df-hub-item__actions">
                       <a
-                        className="df-ws-action-btn"
+                        className="df-bento-pill-btn"
                         href={msg.url}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -293,10 +439,10 @@ export function HubView({
                       </a>
                       <button
                         type="button"
-                        className="df-ws-action-btn"
+                        className="df-bento-pill-btn"
                         onClick={() =>
                           toggleBookmark({
-                            id: `email-${msg.id}`,
+                            id: `email-${msg.source}-${msg.id}`,
                             parentId: 'hub-email',
                             watchName: 'Email triage',
                             kind: 'Tech & work',
@@ -314,7 +460,7 @@ export function HubView({
                       </button>
                       <button
                         type="button"
-                        className="df-ws-action-btn"
+                        className="df-bento-pill-btn"
                         onClick={() =>
                           onOpenGlancePrompt(
                             `Draft a concise, polite reply to "${msg.subject}" from ${msg.from}.`,
@@ -335,8 +481,8 @@ export function HubView({
           ) : (
             <div className="df-hub-item">
               <p className="df-hub-item__snippet">
-                Connect Google Workspace (or Microsoft 365 in Wave S2) to triage unread headers &
-                snippets right inside DayFlow without storing mail bodies on any server.
+                Connect Google Workspace or Microsoft 365 to triage unread headers & snippets right
+                inside DayFlow without storing mail bodies on any server.
               </p>
               <div className="df-hub-item__actions">
                 <button
@@ -359,7 +505,7 @@ export function HubView({
               <span className="df-ws-badge df-ws-tabular">{allCalendarEvents.length} events</span>
             </div>
             <div className="df-bento-head-actions">
-              {googleStatus.connected && googleStatus.calendar ? (
+              {canCreateCalendarEvent ? (
                 <button
                   type="button"
                   className="df-bento-pill-btn"
@@ -400,9 +546,29 @@ export function HubView({
                   onChange={(e) => setNewEventStart(e.target.value)}
                 />
               </label>
-              <button type="submit" className="df-ws-action-btn df-ws-action-btn--primary">
+              <button type="submit" className="df-bento-cta">
                 Schedule
               </button>
+              {canCreateGoogle && canCreateMicrosoft ? (
+                <fieldset className="df-hub-tabs" aria-label="Calendar provider">
+                  <button
+                    type="button"
+                    className="df-cat-chip"
+                    aria-pressed={newEventProvider === 'google'}
+                    onClick={() => setNewEventProvider('google')}
+                  >
+                    Google
+                  </button>
+                  <button
+                    type="button"
+                    className="df-cat-chip"
+                    aria-pressed={newEventProvider === 'microsoft'}
+                    onClick={() => setNewEventProvider('microsoft')}
+                  >
+                    Outlook + Teams
+                  </button>
+                </fieldset>
+              ) : null}
             </form>
           ) : null}
 
@@ -421,7 +587,7 @@ export function HubView({
               <div className="df-hub-item__actions">
                 {upNext.meetingUrl ? (
                   <a
-                    className="df-ws-action-btn df-ws-action-btn--primary"
+                    className="df-bento-cta"
                     href={upNext.meetingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -432,7 +598,7 @@ export function HubView({
                 ) : null}
                 {upNext.url ? (
                   <a
-                    className="df-ws-action-btn"
+                    className="df-bento-pill-btn"
                     href={upNext.url}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -451,7 +617,7 @@ export function HubView({
                 <div key={`${ev.source}-${ev.id}-${ev.start}`} className="df-hub-item">
                   <div className="df-hub-item__top">
                     <strong>{masked ? '••••' : ev.title}</strong>
-                    <span className="df-ws-badge">{ev.feedLabel ?? ev.source}</span>
+                    <span className="df-ws-badge">{formatCalendarSource(ev)}</span>
                   </div>
                   <span className="df-hub-item__meta">{formatEventTime(ev.start, ev.allDay)}</span>
                 </div>
@@ -460,8 +626,9 @@ export function HubView({
           ) : (
             <div className="df-hub-item">
               <p className="df-hub-item__snippet">
-                Connect Google Calendar or paste any Canvas, Blackboard, or Outlook ICS calendar URL
-                to see upcoming classes, deadlines, and 1-click meeting join links here.
+                Connect Google Calendar, Outlook Calendar, or paste any Canvas, Blackboard, or
+                Outlook ICS calendar URL to see upcoming classes, deadlines, and 1-click meeting
+                join links here.
               </p>
             </div>
           )}
@@ -471,8 +638,50 @@ export function HubView({
         <article className="df-bento-card df-hub-pillar" aria-label="Messaging and video">
           <div className="df-bento-card__head">
             <h2 className="df-bento-title">Messaging & video</h2>
-            <span className="df-ws-badge">Quick jump</span>
+            <span className="df-ws-badge df-ws-tabular">
+              {teamsChats.length > 0 ? `${teamsChats.length} Teams chats` : 'Quick jump'}
+            </span>
           </div>
+          {microsoftStatus.connected && microsoftStatus.teams ? (
+            teamsChats.length > 0 ? (
+              <div className="df-hub-list">
+                {teamsChats.map((chat) => (
+                  <div key={chat.id} className="df-hub-item">
+                    <div className="df-hub-item__top">
+                      <span className="df-hub-item__meta">
+                        {masked ? '••••' : chat.sender || 'Teams'}
+                      </span>
+                      <span className="df-ws-badge">Teams</span>
+                    </div>
+                    <h3 className="df-hub-item__title">{masked ? '••••' : chat.title}</h3>
+                    {chat.preview ? (
+                      <p className="df-hub-item__snippet">
+                        {masked ? 'Masked by Privacy Curtain' : chat.preview}
+                      </p>
+                    ) : null}
+                    <div className="df-hub-item__actions">
+                      <a
+                        className="df-bento-pill-btn"
+                        href={chat.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span>Open in Teams</span>
+                        <Icon name="arrow-up-right" size={13} />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : !teamsAvailable ? (
+              <div className="df-hub-item">
+                <p className="df-hub-item__snippet">
+                  Microsoft Teams live chat triage requires organization IT consent for Chat.Read.
+                  Teams meeting join links and quick launch below still work immediately.
+                </p>
+              </div>
+            ) : null
+          ) : null}
           <div className="df-hub-dock-grid">
             {messagingShortcuts.map((app) => (
               <a
@@ -487,12 +696,14 @@ export function HubView({
               </a>
             ))}
           </div>
-          <div className="df-hub-item">
-            <p className="df-hub-item__snippet">
-              Live Slack unread mentions and Microsoft Teams chat triage arrive in Waves S2–S3 while
-              keeping DayFlow calm and notification-budgeted.
-            </p>
-          </div>
+          {!microsoftStatus.connected ? (
+            <div className="df-hub-item">
+              <p className="df-hub-item__snippet">
+                Connect Microsoft 365 for Teams chat triage today; live Slack unread mentions arrive
+                in Wave S3 while keeping DayFlow calm and notification-budgeted.
+              </p>
+            </div>
+          ) : null}
         </article>
 
         {/* Pillar 4: Collaborative Corp/Edu Tools & LMS */}
@@ -514,7 +725,7 @@ export function HubView({
                 aria-pressed={collabTab === 'activity'}
                 onClick={() => setCollabTab('activity')}
               >
-                Live Activity ({driveFiles.length + assignments.length})
+                Live Activity ({allDriveFiles.length + assignments.length})
               </button>
             </fieldset>
           </div>
@@ -533,7 +744,7 @@ export function HubView({
                   {cw.url ? (
                     <div className="df-hub-item__actions">
                       <a
-                        className="df-ws-action-btn"
+                        className="df-bento-pill-btn"
                         href={cw.url}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -545,16 +756,18 @@ export function HubView({
                   ) : null}
                 </div>
               ))}
-              {driveFiles.map((file) => (
-                <div key={file.id} className="df-hub-item">
+              {allDriveFiles.map((file) => (
+                <div key={`${file.source}-${file.id}`} className="df-hub-item">
                   <div className="df-hub-item__top">
                     <strong>{masked ? '••••' : file.name}</strong>
-                    <span className="df-ws-badge">Drive</span>
+                    <span className="df-ws-badge">
+                      {file.source === 'onedrive' ? 'OneDrive' : 'Google Drive'}
+                    </span>
                   </div>
                   <div className="df-hub-item__actions">
                     {file.url ? (
                       <a
-                        className="df-ws-action-btn"
+                        className="df-bento-pill-btn"
                         href={file.url}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -566,11 +779,11 @@ export function HubView({
                   </div>
                 </div>
               ))}
-              {assignments.length === 0 && driveFiles.length === 0 ? (
+              {assignments.length === 0 && allDriveFiles.length === 0 ? (
                 <div className="df-hub-item">
                   <p className="df-hub-item__snippet">
-                    Connect Google Drive & Classroom in Manage Connections to see recent documents
-                    and upcoming coursework here.
+                    Connect Google Drive, OneDrive, or Google Classroom in Manage Connections to see
+                    recent documents and upcoming coursework here.
                   </p>
                 </div>
               ) : null}
@@ -630,6 +843,7 @@ export function HubView({
         open={connectionsOpen}
         onClose={() => setConnectionsOpen(false)}
         googleStatus={googleStatus}
+        microsoftStatus={microsoftStatus}
         icsSubscriptions={icsSubscriptions}
         onSaveIcsSubscriptions={(next) => {
           saveIcsSubscriptions(next);

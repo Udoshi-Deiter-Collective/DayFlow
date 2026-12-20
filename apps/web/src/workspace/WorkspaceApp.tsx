@@ -13,7 +13,12 @@ import { workspaceTelemetry } from './api/telemetry';
 import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
-import { parseGoogleCallback, useWorkspaceRoute, type WorkspaceRoute } from './router';
+import {
+  parseGoogleCallback,
+  parseMicrosoftCallback,
+  useWorkspaceRoute,
+  type WorkspaceRoute,
+} from './router';
 import { ScenarioSwitcher } from './scenarios/ScenarioSwitcher';
 import { ScenariosProvider } from './scenarios/scenariosStore';
 import { useKioskMode } from './shell/KioskController';
@@ -130,34 +135,46 @@ function WorkspaceInner(): JSX.Element {
     workspaceTelemetry.track('view.open', { route: `${prefix}/${route}` });
   }, [basePath, route]);
 
-  // Consume Google Workspace OAuth callback (`#glance?google=ok|cancelled` or `?google=...`)
-  // on initial load and same-document hash changes, scrubbing the flag immediately.
+  // Consume Google Workspace & Microsoft 365 OAuth callbacks on initial load and
+  // same-document hash changes, scrubbing callback flags immediately.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const consume = (): void => {
-      const signal = parseGoogleCallback(window.location.search, window.location.hash);
-      if (!signal) return;
+      const googleSignal = parseGoogleCallback(window.location.search, window.location.hash);
+      const msSignal = parseMicrosoftCallback(window.location.search, window.location.hash);
+      if (!googleSignal && !msSignal) return;
       try {
         const cleanSearch = new URLSearchParams(window.location.search);
         cleanSearch.delete('google');
+        cleanSearch.delete('microsoft');
         const nextSearch = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
         window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}`);
       } catch {
         /* Ignore restricted history */
       }
-      setGlanceOpen(true);
-      showToast(
-        signal.status === 'ok'
-          ? 'Google Calendar & Gmail connected'
-          : 'Google Workspace connection cancelled',
-      );
+      if (googleSignal) {
+        setGlanceOpen(true);
+        showToast(
+          googleSignal.status === 'ok'
+            ? 'Google Workspace connected'
+            : 'Google Workspace connection cancelled',
+        );
+      }
+      if (msSignal) {
+        navigate('hub');
+        showToast(
+          msSignal.status === 'ok'
+            ? 'Microsoft 365 connected'
+            : 'Microsoft 365 connection cancelled',
+        );
+      }
     };
     consume();
     window.addEventListener('hashchange', consume);
     return () => {
       window.removeEventListener('hashchange', consume);
     };
-  }, []);
+  }, [navigate]);
 
   const isAuthRoute = route === 'login' || route === 'request-account';
   const anyDialogOpen =

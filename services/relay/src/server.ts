@@ -35,6 +35,10 @@ import {
 } from './routes/google-workspace.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { type IcsFetch, registerIcsProxyRoutes } from './routes/ics-proxy.js';
+import {
+  type MicrosoftWorkspaceFetch,
+  registerMicrosoftWorkspaceRoutes,
+} from './routes/microsoft-workspace.js';
 import { registerPreferencesRoutes } from './routes/preferences.js';
 
 export interface BuildServerOptions {
@@ -48,6 +52,7 @@ export interface BuildServerOptions {
   readonly oauthTransport?: OAuthTransport;
   readonly assistantFetch?: AssistantFetch;
   readonly googleWorkspaceFetch?: GoogleWorkspaceFetch;
+  readonly microsoftWorkspaceFetch?: MicrosoftWorkspaceFetch;
   readonly icsFetch?: IcsFetch;
   readonly internalFetch?: typeof fetch;
   readonly rateLimitRedis?: Redis;
@@ -194,6 +199,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerPreferencesRoutes(app, authCtx);
   registerAssistantRoutes(app, authCtx, options.assistantFetch);
   registerGoogleWorkspaceRoutes(app, authCtx, options.googleWorkspaceFetch);
+  registerMicrosoftWorkspaceRoutes(app, authCtx, options.microsoftWorkspaceFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
 
   return app;

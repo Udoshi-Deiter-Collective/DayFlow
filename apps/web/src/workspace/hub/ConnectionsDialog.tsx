@@ -5,9 +5,12 @@ import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import {
   disconnectGoogle,
+  disconnectMicrosoft,
   type GoogleHubStatus,
   type IcsSubscription,
+  type MicrosoftHubStatus,
   startGoogleConnect,
+  startMicrosoftConnect,
   validateIcsSubscriptionUrl,
 } from './hubApi';
 import './hub.css';
@@ -16,6 +19,7 @@ export interface ConnectionsDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly googleStatus: GoogleHubStatus;
+  readonly microsoftStatus: MicrosoftHubStatus;
   readonly icsSubscriptions: readonly IcsSubscription[];
   readonly onSaveIcsSubscriptions: (next: readonly IcsSubscription[]) => void;
   readonly onRefresh: () => void;
@@ -26,6 +30,7 @@ export function ConnectionsDialog({
   open,
   onClose,
   googleStatus,
+  microsoftStatus,
   icsSubscriptions,
   onSaveIcsSubscriptions,
   onRefresh,
@@ -34,6 +39,8 @@ export function ConnectionsDialog({
   const { hasLiveSession, getAccessToken } = useAuth();
   const [wantDrive, setWantDrive] = useState(true);
   const [wantClassroom, setWantClassroom] = useState(true);
+  const [wantMsDrive, setWantMsDrive] = useState(true);
+  const [wantMsTeams, setWantMsTeams] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const [icsLabel, setIcsLabel] = useState('');
@@ -67,6 +74,35 @@ export function ConnectionsDialog({
     const ok = await disconnectGoogle(getAccessToken());
     setBusy(false);
     showToast(ok ? 'Disconnected Google Workspace' : 'Could not disconnect Google Workspace');
+    if (ok) onRefresh();
+  };
+
+  const handleConnectMicrosoft = async (): Promise<void> => {
+    if (!hasLiveSession) {
+      onClose();
+      onNavigateLogin();
+      return;
+    }
+    setBusy(true);
+    const res = await startMicrosoftConnect(getAccessToken(), {
+      mail: true,
+      calendar: true,
+      drive: wantMsDrive,
+      teams: wantMsTeams,
+    });
+    setBusy(false);
+    if (res.authUrl) {
+      window.location.assign(res.authUrl);
+      return;
+    }
+    showToast(res.error ?? 'Could not connect Microsoft 365');
+  };
+
+  const handleDisconnectMicrosoft = async (): Promise<void> => {
+    setBusy(true);
+    const ok = await disconnectMicrosoft(getAccessToken());
+    setBusy(false);
+    showToast(ok ? 'Disconnected Microsoft 365' : 'Could not disconnect Microsoft 365');
     if (ok) onRefresh();
   };
 
@@ -162,6 +198,69 @@ export function ConnectionsDialog({
       <section className="df-hub-conn-card">
         <div className="df-hub-conn-head">
           <div>
+            <h3>Microsoft 365 (Outlook · Calendar · OneDrive · Teams)</h3>
+            <span className="df-hub-item__meta">
+              {microsoftStatus.connected
+                ? `Connected as ${microsoftStatus.email ?? 'Microsoft account'}`
+                : microsoftStatus.configured
+                  ? hasLiveSession
+                    ? 'Works with personal, corporate Entra ID & .edu M365 accounts'
+                    : 'Sign in to your DayFlow account to connect Microsoft 365'
+                  : 'Set MICROSOFT_CLIENT_ID & MICROSOFT_CLIENT_SECRET on Relay to enable'}
+            </span>
+          </div>
+          {microsoftStatus.connected ? (
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              disabled={busy}
+              onClick={() => void handleDisconnectMicrosoft()}
+            >
+              Disconnect
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="df-bento-cta"
+              disabled={busy || !microsoftStatus.configured}
+              onClick={() => void handleConnectMicrosoft()}
+            >
+              {hasLiveSession ? 'Connect Microsoft' : 'Sign in first'}
+            </button>
+          )}
+        </div>
+        {!microsoftStatus.connected ? (
+          <div className="df-sc-chips">
+            <button
+              type="button"
+              className="df-cat-chip"
+              aria-pressed={wantMsDrive}
+              onClick={() => setWantMsDrive((p) => !p)}
+            >
+              Include OneDrive recent files
+            </button>
+            <button
+              type="button"
+              className="df-cat-chip"
+              aria-pressed={wantMsTeams}
+              onClick={() => setWantMsTeams((p) => !p)}
+            >
+              Include Teams chats (when org permits)
+            </button>
+          </div>
+        ) : (
+          <div className="df-sc-chips">
+            {microsoftStatus.mail ? <span className="df-ws-badge">Outlook Mail</span> : null}
+            {microsoftStatus.calendar ? <span className="df-ws-badge">Calendar</span> : null}
+            {microsoftStatus.drive ? <span className="df-ws-badge">OneDrive</span> : null}
+            {microsoftStatus.teams ? <span className="df-ws-badge">Teams</span> : null}
+          </div>
+        )}
+      </section>
+
+      <section className="df-hub-conn-card">
+        <div className="df-hub-conn-head">
+          <div>
             <h3>Course & Team ICS Calendar Feeds (Zero IT Approval)</h3>
             <span className="df-hub-item__meta">
               Paste any Canvas, Blackboard, Moodle, Outlook, or iCloud https://...ics calendar URL.
@@ -234,10 +333,10 @@ export function ConnectionsDialog({
       <section className="df-hub-conn-card">
         <div className="df-hub-conn-head">
           <div>
-            <h3>Upcoming Native Connectors (Waves S2–S3)</h3>
+            <h3>Upcoming Native Connectors (Wave S3)</h3>
             <span className="df-hub-item__meta">
-              Microsoft 365 Graph (Outlook · Calendar · Teams · OneDrive), Canvas LMS REST API,
-              Slack mentions, and GitHub PR reviews plug directly into this panel next.
+              Canvas LMS REST API, Slack mentions, and GitHub PR reviews plug directly into this
+              panel next.
             </span>
           </div>
         </div>
