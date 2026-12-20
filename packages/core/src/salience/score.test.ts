@@ -374,7 +374,10 @@ describe('scoreBoard — templateRank tiebreak (D-33)', () => {
   });
 
   it('score still dominates templateRank', () => {
-    const hi: WidgetScoringInput = { ...tied('hi', 9), components: { ...tied('x').components, D: 1 } };
+    const hi: WidgetScoringInput = {
+      ...tied('hi', 9),
+      components: { ...tied('x').components, D: 1 },
+    };
     const scored = scoreBoard([tied('lo', 0), hi], profile, NOW);
     expect(scored.map((s) => s.widgetId)).toEqual(['hi', 'lo']);
   });

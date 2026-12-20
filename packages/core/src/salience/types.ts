@@ -29,6 +29,9 @@ export const SALIENCE_TERM_ORDER = ['D', 'H', 'A', 'V', 'F', 'N', 'Q'] as const;
 /** The five size tiers, highest-salience-first. `shelved` is the calm bottom shelf. */
 export type SizeTier = 'hero' | 'primary' | 'standard' | 'compact' | 'shelved';
 
+/** The ENG-07 user-intent overrides that can change a widget's score after scoring (WR-02). */
+export type OverrideKind = 'snooze' | 'mute' | 'pin';
+
 /**
  * One term's contribution to a widget's score. `contribution` is already signed: for the six
  * positive terms it is `weight * value`; for Q it is `-weight * value` (the sign is baked in so the
@@ -51,6 +54,11 @@ export interface WidgetScore {
   readonly score: number;
   readonly decomposition: readonly ScoreDecomposition[];
   readonly tier: SizeTier;
+  /**
+   * Present only when an ENG-07 override changed the score; the decomposition still sums to the
+   * pre-override raw, WR-02. The Why overlay uses it to explain the gap between the two.
+   */
+  readonly overrideApplied?: OverrideKind;
 }
 
 /**
@@ -103,6 +111,8 @@ export interface WidgetScoringInput {
   readonly pinnedTier?: SizeTier;
   readonly deviationSigma: number;
   readonly alertTier?: 'T0' | 'T1' | 'T2' | 'T3';
+  /** Cold-start template position, lower first; a deterministic tiebreak only, D-33. */
+  readonly templateRank?: number;
 }
 
 /**

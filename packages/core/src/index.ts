@@ -93,6 +93,8 @@ export { evaluateRecipes, MAX_RECIPE_BOOST } from './rules/index.js';
 // affinityFloorApplies).
 export type {
   OverrideConstants,
+  OverrideKind,
+  OverrideResolution,
   SalienceProfile,
   ScoreDecomposition,
   ScoreTerm,
@@ -106,6 +108,7 @@ export {
   clamp01,
   deviationFromZ,
   OVERRIDES,
+  resolveOverride,
   SALIENCE_TERM_ORDER,
   scoreBoard,
   scoreWidget,

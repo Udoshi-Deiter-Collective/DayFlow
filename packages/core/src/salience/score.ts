@@ -19,12 +19,13 @@
  *     is unaffected. The predicate lives in `overrides.ts#affinityFloorApplies`.
  *
  * Determinism (DF-014 / ENG-06): no ambient clock or entropy. `scoreBoard`'s sort uses a total-order
- * comparator (score DESC, then `widgetId.localeCompare`) — never an rng tiebreak.
+ * comparator (score DESC, then cold-start template rank ASC, then `widgetId.localeCompare`) — never
+ * an rng tiebreak.
  */
 
 import { TIER_SPECS } from '../layout/types.js';
 import { clamp01 } from './components.js';
-import { affinityFloorApplies, applyOverrides } from './overrides.js';
+import { affinityFloorApplies, resolveOverride } from './overrides.js';
 import type {
   SalienceProfile,
   ScoreDecomposition,
@@ -94,18 +95,49 @@ export const scoreWidget = (input: WidgetScoringInput, profile: SalienceProfile)
   return { widgetId: input.widgetId, score, decomposition, tier: tierForScore(score) };
 };
 
+/** A scored widget paired with the input-side template rank it sorts by (never put on WidgetScore). */
+interface RankedScore {
+  readonly score: WidgetScore;
+  readonly templateRank: number | undefined;
+}
+
+/**
+ * Compare two template ranks ascending, treating an absent rank as after every present rank (D-33).
+ * Explicit branches — never `Infinity - Infinity`, which is NaN and would break the total order.
+ */
+const compareTemplateRank = (a: number | undefined, b: number | undefined): number => {
+  if (a === undefined) {
+    return b === undefined ? 0 : 1;
+  }
+  if (b === undefined) {
+    return -1;
+  }
+  return a - b;
+};
+
+/**
+ * The salience total order: score DESC, then cold-start template rank ASC (absent last, D-33), then
+ * `widgetId.localeCompare` ASC. Widgets without a template rank keep the pre-D-33 order exactly.
+ */
+const compareSalience = (a: RankedScore, b: RankedScore): number =>
+  b.score.score - a.score.score ||
+  compareTemplateRank(a.templateRank, b.templateRank) ||
+  a.score.widgetId.localeCompare(b.score.widgetId);
+
 /**
  * Score a whole board, apply the ENG-07 user-intent overrides, and return the widgets in salience
- * order: score DESC, ties broken by `widgetId.localeCompare` ascending.
+ * order: score DESC, ties broken by cold-start `templateRank` ascending (absent last, D-33), then by
+ * `widgetId.localeCompare` ascending.
  *
  * `now` is the INJECTED epoch-ms (never `Date.now` — DF-014 / ENG-06) and is REQUIRED so no caller
  * can silently drop override application: a missing `now` is a type error (T-04-24). It is threaded
- * to `applyOverrides`, which — AFTER scoring — applies pin floor / mute ceiling / snooze-to-zero to
+ * to `resolveOverride`, which — AFTER scoring — applies pin floor / mute ceiling / snooze-to-zero to
  * each widget's score (precedence: snooze > mute > pin). When an override changes a widget's score,
  * its tier is RE-DERIVED from the overridden score via the same `tierForScore` band classifier used
- * during scoring, so a muted would-be hero correctly reports `tier: 'shelved'`. The anti-filter-bubble
- * Affinity floor (ENG-08) is NOT applied here — it acts on the Affinity contribution DURING scoring
- * inside `scoreWidget`, so the anomaly is already protected by the time this function runs.
+ * during scoring, so a muted would-be hero correctly reports `tier: 'shelved'`, and the widget is
+ * marked with `overrideApplied` so the Why overlay can explain why the score differs from the
+ * decomposition's raw sum (WR-02). The anti-filter-bubble Affinity floor (ENG-08) is NOT applied
+ * here — it acts on the Affinity contribution DURING scoring inside `scoreWidget`.
  *
  * The comparator is a total order with an explicit deterministic tiebreak (RESEARCH Pattern 2) —
  * identical input always yields the same order, which is the precondition for the byte-identical
@@ -118,12 +150,15 @@ export const scoreBoard = (
   now: number,
 ): readonly WidgetScore[] => {
   return inputs
-    .map((input) => {
+    .map((input): RankedScore => {
       const base = scoreWidget(input, profile);
-      const overridden = applyOverrides(base.score, input, now);
-      return overridden === base.score
-        ? base
-        : { ...base, score: overridden, tier: tierForScore(overridden) };
+      const r = resolveOverride(base.score, input, now);
+      const score: WidgetScore =
+        r.applied !== undefined
+          ? { ...base, score: r.score, tier: tierForScore(r.score), overrideApplied: r.applied }
+          : base;
+      return { score, templateRank: input.templateRank };
     })
-    .sort((a, b) => b.score - a.score || a.widgetId.localeCompare(b.widgetId));
+    .sort(compareSalience)
+    .map((ranked) => ranked.score);
 };

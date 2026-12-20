@@ -215,7 +215,10 @@ describe('resolveOverride — which override fired (WR-02)', () => {
 
   it('mute reports applied mute only when the ceiling lowered the score', () => {
     const input = buildInput({ muted: true });
-    expect(resolveOverride(0.7, input, 0)).toEqual({ score: OVERRIDES.SHELF_CEILING, applied: 'mute' });
+    expect(resolveOverride(0.7, input, 0)).toEqual({
+      score: OVERRIDES.SHELF_CEILING,
+      applied: 'mute',
+    });
     const below = resolveOverride(0.1, input, 0);
     expect(below).toEqual({ score: 0.1 });
     expect('applied' in below).toBe(false);
