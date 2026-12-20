@@ -82,7 +82,55 @@
     back.onclick = () => runAction(action);
     sheet.firstElementChild.prepend(back);
   }
+  let kioskMode = false;
+
+  function syncKioskUI() {
+    document.body.classList.toggle('kiosk-mode', kioskMode);
+    let exitBtn = $('#kiosk-exit-btn');
+    if (kioskMode) {
+      if (!exitBtn) {
+        exitBtn = document.createElement('button');
+        exitBtn.id = 'kiosk-exit-btn';
+        exitBtn.type = 'button';
+        exitBtn.className = 'kiosk-exit-btn';
+        exitBtn.dataset.action = 'kiosk';
+        exitBtn.setAttribute('aria-label', 'Exit kiosk mode');
+        exitBtn.innerHTML = `${I('minimize-2')}<span>Exit kiosk</span>`;
+        document.body.append(exitBtn);
+      }
+    } else {
+      exitBtn?.remove();
+    }
+    const menuKiosk = document.querySelector('#nav-menu-panel [data-action="kiosk"]');
+    if (menuKiosk) {
+      menuKiosk.innerHTML = `${I(kioskMode ? 'minimize-2' : 'maximize-2')}${esc(kioskMode ? 'Exit kiosk' : 'Kiosk mode')}`;
+    }
+  }
+
+  function setKioskMode(next) {
+    kioskMode = Boolean(next);
+    syncKioskUI();
+    if (kioskMode) {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && kioskMode) {
+      kioskMode = false;
+      syncKioskUI();
+    }
+  });
+
   function handleOrbitAction(act, id, control) {
+    if (act === 'kiosk') {
+      setKioskMode(!kioskMode);
+      return true;
+    }
     if (act === 'view') {
       navigateWorkspace(id || 'Overview');
       return true;
@@ -1230,7 +1278,6 @@
               ${button('index', 'All interests · ' + visible.length, 'glass-chip-btn')}
             </div>
             <div class="bento-head-actions">
-              ${button('choose', 'Interests', 'glass-chip-btn')}
               ${button('view:Orbit', I('maximize-2'), 'icon glass-corner-btn', 'Expand Orbit fullscreen')}
             </div>
           </div>
@@ -1284,14 +1331,12 @@
         <div class="bento-card__head bento-orbit-head">
           <div class="bento-title-group">
             <span class="bento-eyebrow"><i class="status-dot status-dot--ice" aria-hidden="true"></i>Fullscreen Orbit</span>
-            ${button('index', 'All interests · ' + visible.length, 'glass-chip-btn')}
           </div>
           <div class="bento-head-actions">
             ${button('view:Overview', I('minimize-2') + 'Overview', 'glass-chip-btn')}
           </div>
         </div>
         <div class="sat-stage">${diagram(visible, selected)}<satellite-links></satellite-links></div>
-        <div id="orbit-hud-callout" class="orbit-hud-callout" aria-live="polite">${renderOrbitHudInner()}</div>
         <div class="transport glass-transport">${button('turn:-1', I('arrow-left') + 'Previous', 'glass-pill-btn')}${button('index', 'All interests · ' + visible.length, 'glass-chip-btn')}${button('turn:1', 'Next' + I('arrow-right'), 'glass-pill-btn')}</div>
       </div>
       <article class="lead bento-card" aria-live="polite">${inspector()}</article>
@@ -1541,8 +1586,6 @@
     }
     const focusPill = $('#transport-focus-pill');
     if (focusPill) focusPill.innerHTML = renderTransportFocusInner();
-    const hudCallout = $('#orbit-hud-callout');
-    if (hudCallout) hudCallout.innerHTML = renderOrbitHudInner();
     if (mode === 'Overview') {
       const kpiEl = $('#bento-kpis');
       if (kpiEl) kpiEl.innerHTML = renderSignalKpisInner();
@@ -1642,15 +1685,16 @@
       savedBadge.textContent = savedLen ? String(savedLen) : '';
       savedBadge.hidden = !savedLen;
     }
-    const privBtn = document.querySelector('.utility-icons [data-action="privacy"]');
-    if (privBtn) {
+    const privItem = document.querySelector('#nav-menu-panel [data-action="privacy"]');
+    if (privItem) {
       const pOn = Boolean(tuning?.privacy);
-      privBtn.classList.toggle('active', pOn);
-      privBtn.setAttribute(
-        'aria-label',
-        pOn ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on',
-      );
-      privBtn.innerHTML = I(pOn ? 'eye-off' : 'eye');
+      privItem.classList.toggle('active', pOn);
+      privItem.setAttribute('aria-pressed', String(pOn));
+      privItem.innerHTML = `${I(pOn ? 'eye-off' : 'eye')}${esc(pOn ? 'Privacy curtain: On' : 'Privacy curtain: Off')}`;
+    }
+    const kioskItem = document.querySelector('#nav-menu-panel [data-action="kiosk"]');
+    if (kioskItem) {
+      kioskItem.innerHTML = `${I(kioskMode ? 'minimize-2' : 'maximize-2')}${esc(kioskMode ? 'Exit kiosk' : 'Kiosk mode')}`;
     }
 
     const scenarioSlot = $('#scenario-slot');
@@ -1751,6 +1795,7 @@
       : name
         ? `<strong>${esc(name)}</strong> · stored in this browser`
         : 'Guest · stored in this browser';
+    const pOn = Boolean(window.alphaTuning?.get?.().privacy);
     return `<div class="nav-menu">
       <button type="button" class="nav-menu-trigger" id="nav-menu-trigger" aria-label="${esc(triggerLabel)}" aria-expanded="false" aria-controls="nav-menu-panel">${trigger}<span class="nav-chevron" aria-hidden="true">${I('chevron-right')}</span></button>
       <div class="nav-menu-panel" id="nav-menu-panel" hidden>
@@ -1758,6 +1803,9 @@
         ${navMenuItem('choose', 'compass', 'Interests')}
         ${navMenuItem('phone:Saved', 'bookmark', 'Saved')}
         ${navMenuItem('search', 'search', 'Search')}
+        ${navMenuItem('glance-toggle', 'sparkles', 'Glance assistant')}
+        ${navMenuItem('privacy', pOn ? 'eye-off' : 'eye', pOn ? 'Privacy curtain: On' : 'Privacy curtain: Off')}
+        ${navMenuItem('kiosk', kioskMode ? 'minimize-2' : 'maximize-2', kioskMode ? 'Exit kiosk' : 'Kiosk mode')}
         ${navMenuItem('tune', 'sliders-horizontal', 'Tune board')}
         <hr class="nav-menu-sep" />
         ${navMenuItem('welcome', 'badge-check', name ? 'Account & setup' : 'Set up your board')}
@@ -1844,7 +1892,6 @@
     if (draft && $('#interests')) return;
     if (!$('#interests')) draft = null;
     const mode = currentWorkspaceView();
-    const pOn = Boolean(window.alphaTuning?.get?.().privacy);
     const savedLen = bookmarks().length;
     $('#top').innerHTML = `<div class="mast">
       <div class="mast-left">
@@ -1859,11 +1906,6 @@
       <div id="scenario-slot" class="mast-center">${window.alphaScenarios?.renderSwitcher?.() || ''}</div>
       <div class="utility">
         <div id="context" class="mast-context"></div>
-        <div class="utility-icons" role="group" aria-label="Quick tools">
-          ${icon('search', 'search', 'Search', 'glass-circle-btn')}
-          ${button('glance-toggle', I('sparkles'), 'icon glass-circle-btn', 'Glance assistant')}
-          ${icon('privacy', pOn ? 'eye-off' : 'eye', pOn ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on', 'glass-circle-btn' + (pOn ? ' active' : ''))}
-        </div>
         ${navMenuMarkup()}
       </div></div>
       <div id="ticker-slot" class="ticker-slot" hidden></div>`;
@@ -1877,6 +1919,7 @@
       if (navMenuOpen()) closeNavMenu(true);
       else if (window.alphaGlance?.isOpen?.()) window.alphaGlance.close(true);
       else if (draft) closeEditor();
+      else if (kioskMode) setKioskMode(false);
       else if (currentWorkspaceView() === 'Orbit') navigateWorkspace('Overview');
       return;
     }

@@ -4769,6 +4769,72 @@ body:has(> .login-backdrop) {
   }
 }
 
+/* ── Kiosk Fullscreen Mode ────────────────────────────────────────────────── */
+
+body.kiosk-mode {
+  --top-chrome: 0px;
+}
+
+body.kiosk-mode #top,
+body.kiosk-mode #ticker-slot {
+  display: none !important;
+}
+
+body.kiosk-mode .wrap {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 12px 16px;
+}
+
+body.kiosk-mode .composition--fullscreen {
+  padding: 0;
+  min-height: calc(100svh - 24px);
+}
+
+body.kiosk-mode .bento-deck {
+  padding-top: 0;
+}
+
+.kiosk-exit-btn {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--df-shape-full);
+  background: var(--panel-elevated);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  color: var(--paper);
+  font: var(--df-font-label-sm);
+  backdrop-filter: blur(var(--df-layout-glass-blur-strong))
+    saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur-strong))
+    saturate(var(--df-layout-glass-saturate));
+  box-shadow: var(--df-layout-overlay-shadow);
+  opacity: 0.35;
+  transition: opacity var(--df-layout-state) var(--df-layout-ease);
+}
+
+.kiosk-exit-btn:hover,
+.kiosk-exit-btn:focus-visible {
+  opacity: 1;
+}
+
+.kiosk-exit-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.nav-menu-item.active {
+  color: var(--paper);
+  background: var(--df-ui-glass-pill-active);
+}
+
 /* ── Accessibility, Touch & Forced Colors ────────────────────────────────── */
 
 @media (pointer: coarse) {
