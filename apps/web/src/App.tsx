@@ -1,10 +1,13 @@
-import type { JSX } from 'react';
-import { Gallery } from './gallery/Gallery';
-import { Inspector } from './inspector/Inspector';
+import { type JSX, lazy, Suspense } from 'react';
 import { ThemeSwitcher } from './sentinel/ThemeSwitcher';
 import { TokenSheet } from './sentinel/TokenSheet';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { Shell } from './ui/Shell';
+
+const Gallery = lazy(() => import('./gallery/Gallery').then((m) => ({ default: m.Gallery })));
+const Inspector = lazy(() =>
+  import('./inspector/Inspector').then((m) => ({ default: m.Inspector })),
+);
 
 function readView(): 'inspector' | 'sentinel' | 'gallery' {
   if (typeof window === 'undefined') return 'sentinel';
@@ -14,13 +17,29 @@ function readView(): 'inspector' | 'sentinel' | 'gallery' {
   return 'sentinel';
 }
 
+function ViewFallback({ view }: { view: 'inspector' | 'gallery' }): JSX.Element {
+  return (
+    <Shell activeView={view}>
+      <p className="df-page__lede">Loading…</p>
+    </Shell>
+  );
+}
+
 function Surface(): JSX.Element {
   const view = readView();
   if (view === 'inspector') {
-    return <Inspector />;
+    return (
+      <Suspense fallback={<ViewFallback view="inspector" />}>
+        <Inspector />
+      </Suspense>
+    );
   }
   if (view === 'gallery') {
-    return <Gallery />;
+    return (
+      <Suspense fallback={<ViewFallback view="gallery" />}>
+        <Gallery />
+      </Suspense>
+    );
   }
 
   return (

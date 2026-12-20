@@ -868,11 +868,15 @@ const quotes = [
     'A sample Yes quote for a cut at the next meeting. The price is distinct from the decision and from contract settlement.',
   ],
 ];
-function plot(series) {
-  const low = Math.min(...series);
-  const range = Math.max(...series) - low || 1;
-  const pts = series.map((n, i) => [
-    (i * 96) / Math.max(1, series.length - 1),
+function plot(series, rangeMode = '24h') {
+  const activeSeries =
+    rangeMode === '7d'
+      ? series.map((n, i) => Number((n * 1.18 + Math.sin(i * 0.45) * 1.6 + i * 0.14).toFixed(2)))
+      : series;
+  const low = Math.min(...activeSeries);
+  const range = Math.max(...activeSeries) - low || 1;
+  const pts = activeSeries.map((n, i) => [
+    (i * 96) / Math.max(1, activeSeries.length - 1),
     26 - (21 * (n - low)) / range,
   ]);
   let path = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
@@ -891,7 +895,9 @@ function plot(series) {
         `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="29" stroke="currentColor" stroke-opacity=".16" stroke-width=".8"/>`,
     )
     .join('');
-  return `<svg class="plot" aria-hidden="true" viewBox="0 0 96 30"><path fill="currentColor" opacity=".13" d="${area}"/>${stems}<path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="${path}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2" fill="currentColor"/></svg>`;
+  const coordsAttr = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(';');
+  const valsAttr = activeSeries.join(',');
+  return `<svg class="plot" aria-hidden="true" viewBox="0 0 96 30" data-coords="${coordsAttr}" data-vals="${valsAttr}"><path fill="currentColor" opacity=".13" d="${area}"/>${stems}<path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="${path}"/><line class="plot-scrub-line" x1="${last[0].toFixed(1)}" y1="${last[1].toFixed(1)}" x2="${last[0].toFixed(1)}" y2="29" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2 2"/><circle class="plot-scrub-dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.1" fill="currentColor"/><circle class="plot-end-dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2" fill="currentColor"/></svg>`;
 }
 function markets() {
   const masked = Boolean(state.tuning?.privacy);

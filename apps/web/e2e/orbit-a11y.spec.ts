@@ -1661,6 +1661,36 @@ test('Split Glass Auth Showcase (#login / #request-account) and Bento Watches/Sa
   await expect(page.locator('#bento-kpis')).toBeVisible();
   await assertAxe();
 
+  // Interactive Weather 6H/24H toggle + tick scrubbing
+  await page.locator('#bento-weather [data-action="weather-horizon:24h"]').click();
+  await expect(page.locator('#bento-weather [data-action="weather-horizon:24h"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const thirdTick = page.locator('#bento-weather .weather-tick').nth(2);
+  await thirdTick.click();
+  await expect(thirdTick).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#weather-scrub-pill')).toContainText('+8h');
+
+  // Interactive Market Pulse 24H/7D toggle
+  await page.locator('#bento-markets [data-action="market-range:7d"]').click();
+  await expect(page.locator('#bento-markets [data-action="market-range:7d"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('#bento-markets')).toContainText('+5.82%');
+  await assertAxe();
+
+  // Fullscreen Orbit floating Halvo HUD callout syncs on topic change and passes axe
+  await page.locator('.view-capsules [data-action="view:Orbit"]').click();
+  await expect(page.locator('#orbit-hud-callout')).toBeVisible();
+  const initialHudTopic = await page.locator('#orbit-hud-callout .orbit-hud__topic').innerText();
+  await page.locator('.bento-orbit-fullscreen [data-action="turn:1"]').click();
+  await expect(page.locator('#orbit-hud-callout .orbit-hud__topic')).not.toHaveText(
+    initialHudTopic,
+  );
+  await assertAxe();
+
   // Switch to Watches and Saved Bento views from Top Glass Bar capsules
   await page.locator('.view-capsules [data-action="view:Watches"]').click();
   await expect(page.locator('.bento-subview h1')).toHaveText('Watches & alert rules');

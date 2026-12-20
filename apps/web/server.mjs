@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
@@ -166,7 +167,37 @@ function dynamicLocalFeed(rawQuery, rawCc) {
   return ['local', `${cityLabel} Local News`, `Local headlines · ${cleanQ}`, url];
 }
 
-function sendFile(res, filePath, method, cacheControl, rangeHeader) {
+const etagCache = new Map();
+const MAX_ETAG_CACHE = 400;
+
+function computeFileEtag(filePath, stat, preloadedBuffer) {
+  const cached = etagCache.get(filePath);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached.etag;
+  }
+  const tag = preloadedBuffer
+    ? `"${createHash('sha256').update(preloadedBuffer).digest('base64url').slice(0, 22)}"`
+    : `"${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}"`;
+  if (etagCache.size >= MAX_ETAG_CACHE) {
+    const oldest = etagCache.keys().next().value;
+    if (oldest) etagCache.delete(oldest);
+  }
+  etagCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, etag: tag });
+  return tag;
+}
+
+function etagMatches(ifNoneMatch, etag) {
+  if (!ifNoneMatch) return false;
+  const raw = String(ifNoneMatch).trim();
+  if (raw === '*') return true;
+  const target = etag.replace(/^W\//, '');
+  return raw
+    .split(',')
+    .map((part) => part.trim().replace(/^W\//, ''))
+    .includes(target);
+}
+
+function sendFile(res, filePath, method, cacheControl, reqHeaders = {}) {
   let stat;
   try {
     stat = statSync(filePath);
@@ -175,15 +206,35 @@ function sendFile(res, filePath, method, cacheControl, rangeHeader) {
   }
   if (!stat.isFile()) return false;
   const ext = extname(filePath).toLowerCase();
-  const headers = {
+  const rangeHeader = reqHeaders['if-range'] ? undefined : reqHeaders.range;
+  const lastModified = stat.mtime.toUTCString();
+  const baseHeaders = {
     'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
-    'Content-Length': stat.size,
     'Cache-Control': cacheControl,
+    'Last-Modified': lastModified,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
   };
+
   if (ext === '.mp4') {
-    headers['Accept-Ranges'] = 'bytes';
+    const etag = computeFileEtag(filePath, stat, null);
+    const headers = {
+      ...baseHeaders,
+      ETag: etag,
+      'Content-Length': stat.size,
+      'Accept-Ranges': 'bytes',
+    };
+    if (!rangeHeader && etagMatches(reqHeaders['if-none-match'], etag)) {
+      res.writeHead(304, {
+        ETag: etag,
+        'Cache-Control': cacheControl,
+        'Last-Modified': lastModified,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      });
+      res.end();
+      return true;
+    }
     // Video players request an initial byte range and more ranges when seeking.
     const range = method === 'GET' && /^bytes=(\d*)-(\d*)$/.exec(rangeHeader ?? '');
     let slice;
@@ -208,12 +259,50 @@ function sendFile(res, filePath, method, cacheControl, rangeHeader) {
     else pipeline(createReadStream(filePath, slice), res, () => {});
     return true;
   }
-  res.writeHead(200, headers);
+
+  // Fast 304 path when ETag is already cached for this exact file mtime + size.
+  const cached = etagCache.get(filePath);
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.size === stat.size &&
+    etagMatches(reqHeaders['if-none-match'], cached.etag)
+  ) {
+    res.writeHead(304, {
+      ETag: cached.etag,
+      'Cache-Control': cacheControl,
+      'Last-Modified': lastModified,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end();
+    return true;
+  }
+
+  const body = readFileSync(filePath);
+  const etag = computeFileEtag(filePath, stat, body);
+  if (etagMatches(reqHeaders['if-none-match'], etag)) {
+    res.writeHead(304, {
+      ETag: etag,
+      'Cache-Control': cacheControl,
+      'Last-Modified': lastModified,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end();
+    return true;
+  }
+
+  res.writeHead(200, {
+    ...baseHeaders,
+    ETag: etag,
+    'Content-Length': body.byteLength,
+  });
   if (method === 'HEAD') {
     res.end();
     return true;
   }
-  res.end(readFileSync(filePath));
+  res.end(body);
   return true;
 }
 
@@ -276,7 +365,7 @@ const server = createServer(async (req, res) => {
 
   // Design System Sentinel, Gallery & Inspector remain accessible at /sentinel.
   if (pathname === '/sentinel' || pathname === '/sentinel/') {
-    if (!sendFile(res, join(DIST_DIR, 'index.html'), method, 'no-cache')) {
+    if (!sendFile(res, join(DIST_DIR, 'index.html'), method, 'no-cache', req.headers)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
     }
@@ -344,16 +433,7 @@ const server = createServer(async (req, res) => {
       ? 'public, max-age=86400'
       : 'no-cache';
 
-  if (
-    sendFile(
-      res,
-      candidate,
-      method,
-      cacheControl,
-      req.headers['if-range'] ? undefined : req.headers.range,
-    )
-  )
-    return;
+  if (sendFile(res, candidate, method, cacheControl, req.headers)) return;
 
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not Found');

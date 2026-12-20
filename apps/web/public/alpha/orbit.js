@@ -16,6 +16,12 @@
   let quietEssentialCount = 0;
   let sphereDragging = false;
   let tickerPaused = false;
+  let weatherHorizon = '6h';
+  let weatherScrubIdx = 0;
+  let marketRange = '24h';
+  const prefersReducedMotion = () =>
+    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    Boolean(window.alphaTuning?.get?.().reducedMotion);
 
   function currentWorkspaceView() {
     const h = location.hash.split('?')[0];
@@ -28,6 +34,7 @@
   function navigateWorkspace(target) {
     if (sheet.open) sheet.close();
     draft = null;
+    const prevMode = currentWorkspaceView();
     const isMobileAttr = document.documentElement.hasAttribute('data-mobile');
     const nextHash =
       target === 'Orbit'
@@ -39,10 +46,24 @@
             : isMobileAttr
               ? 'mobile'
               : 'overview';
-    if (location.hash.replace(/^#/, '') === nextHash) {
-      draw();
+    const commit = () => {
+      if (location.hash.replace(/^#/, '') === nextHash) {
+        draw();
+      } else {
+        location.hash = nextHash;
+      }
+    };
+    const isSpatialSwap =
+      (prevMode === 'Overview' && target === 'Orbit') ||
+      (prevMode === 'Orbit' && target === 'Overview');
+    if (
+      isSpatialSwap &&
+      typeof document.startViewTransition === 'function' &&
+      !prefersReducedMotion()
+    ) {
+      document.startViewTransition(commit);
     } else {
-      location.hash = nextHash;
+      commit();
     }
   }
 
@@ -167,6 +188,25 @@
         tickerPaused = !tickerPaused;
         renderTicker();
         return true;
+      case 'weather-horizon': {
+        const next = id === '24h' ? '24h' : '6h';
+        if (weatherHorizon !== next) {
+          weatherHorizon = next;
+          weatherScrubIdx = 0;
+          const el = $('#bento-weather');
+          if (el) el.innerHTML = renderWeatherBentoInner();
+        }
+        return true;
+      }
+      case 'market-range': {
+        const next = id === '7d' ? '7d' : '24h';
+        if (marketRange !== next) {
+          marketRange = next;
+          const el = $('#bento-markets');
+          if (el) el.innerHTML = renderMarketsBentoInner();
+        }
+        return true;
+      }
       case 'menu': {
         const privacyOn = Boolean(window.alphaTuning?.get?.().privacy);
         const tickerOn = Boolean(window.alphaTuning?.get?.().tickerEnabled);
@@ -799,7 +839,7 @@
       </div>`;
   }
 
-  function renderWeatherSplineSvg(points) {
+  function renderWeatherSplineSvg(points, activeIdx = 0) {
     const nums = points.map((p) => p.rawTemp ?? p.temp);
     const low = Math.min(...nums);
     const span = Math.max(...nums) - low;
@@ -818,20 +858,22 @@
     }
     const last = coords[coords.length - 1];
     const first = coords[0];
+    const active = coords[Math.max(0, Math.min(coords.length - 1, activeIdx))] || first;
     const area = `${path} L ${last[0].toFixed(1)} ${H - 6} L ${first[0].toFixed(1)} ${H - 6} Z`;
     const stems = coords
       .map(
-        ([x, y]) =>
-          `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${H - 6}" stroke="currentColor" stroke-opacity=".2" stroke-width="1"/>`,
+        ([x, y], i) =>
+          `<line class="weather-stem${i === activeIdx ? ' is-active' : ''}" data-idx="${i}" x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${H - 6}" stroke="currentColor" stroke-opacity="${i === activeIdx ? '.75' : '.2'}" stroke-width="${i === activeIdx ? '1.6' : '1'}"/>`,
       )
       .join('');
-    return `<svg class="bento-weather-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    const coordsAttr = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(';');
+    return `<svg class="bento-weather-svg" viewBox="0 0 ${W} ${H}" data-coords="${coordsAttr}" aria-hidden="true">
       <line x1="8" y1="${H - 6}" x2="${W - 8}" y2="${H - 6}" stroke="currentColor" stroke-opacity=".14" stroke-dasharray="2 3"/>
       <path d="${area}" fill="currentColor" opacity=".14"/>
       ${stems}
       <path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="${first[0].toFixed(1)}" cy="${first[1].toFixed(1)}" r="3.2" fill="currentColor"/>
-      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.4" fill="currentColor" opacity=".75"/>
+      <circle class="weather-focus-halo" cx="${active[0].toFixed(1)}" cy="${active[1].toFixed(1)}" r="7" fill="currentColor" opacity=".22"/>
+      <circle class="weather-focus-dot" cx="${active[0].toFixed(1)}" cy="${active[1].toFixed(1)}" r="3.5" fill="currentColor"/>
     </svg>`;
   }
 
@@ -865,13 +907,22 @@
     const isMetric = effectiveUnits() === 'metric';
     const unitSym = isMetric ? '°C' : '°F';
     const wData = briefing.weather;
+    const is24h = weatherHorizon === '24h';
     let heroTemp = isMetric ? '12°C' : '54°F';
     let subLabel = 'Cool evening outlook';
     let originBadge = liveBadge('Sample');
-    let points = (isMetric ? [12, 12, 11, 9, 8, 6] : [54, 53, 51, 48, 45, 42]).map((temp, idx) => ({
-      label: idx === 0 ? 'Now' : `+${idx}h`,
+    const sampleTemps = is24h
+      ? isMetric
+        ? [12, 9, 7, 10, 15, 13]
+        : [54, 48, 44, 50, 59, 55]
+      : isMetric
+        ? [12, 12, 11, 9, 8, 6]
+        : [54, 53, 51, 48, 45, 42];
+    let points = sampleTemps.map((temp, idx) => ({
+      label: idx === 0 ? 'Now' : is24h ? `+${idx * 4}h` : `+${idx}h`,
       temp,
-      rain: idx >= 3 ? 35 : 10,
+      rawTemp: temp,
+      rain: is24h ? [10, 15, 30, 20, 10, 15][idx] : idx >= 3 ? 35 : 10,
     }));
 
     if (wData?.current) {
@@ -888,11 +939,17 @@
       subLabel = feels;
       const upcoming = [];
       if (wData.hourly?.time?.length) {
-        for (let i = 0; i < wData.hourly.time.length && upcoming.length < 6; i++) {
+        const futureIndices = [];
+        for (let i = 0; i < wData.hourly.time.length; i++) {
+          if (wData.hourly.time[i] >= wData.current.time - 1800) futureIndices.push(i);
+        }
+        const step = is24h ? 4 : 1;
+        for (let k = 0; k < 6; k++) {
+          const i = futureIndices[k * step];
+          if (i === undefined) break;
           const ts = wData.hourly.time[i];
-          if (ts < wData.current.time - 1800) continue;
           const hrLabel =
-            upcoming.length === 0
+            k === 0
               ? 'Now'
               : new Date(ts * 1000).toLocaleTimeString('en-US', {
                   timeZone: wData.timezone,
@@ -909,6 +966,10 @@
       if (upcoming.length >= 3) points = upcoming;
     }
 
+    const activeIdx = Math.max(0, Math.min(points.length - 1, weatherScrubIdx));
+    const activePt = points[activeIdx] || points[0];
+    const calloutText = `${activePt.label} · ${activePt.temp}${unitSym} · ${activePt.rain}% precip`;
+
     return `<div class="bento-card__head">
         <h2 class="bento-title">Local weather</h2>
         ${button('cityPicker', I('map-pin') + esc(briefing.locale.name), 'glass-chip-btn')}
@@ -918,15 +979,22 @@
           <div class="weather-hero-temp">${esc(heroTemp)}</div>
           <p class="weather-hero-sub">${esc(subLabel)}</p>
         </div>
-        ${originBadge}
+        <div class="weather-hero-right">
+          ${originBadge}
+          <div class="mini-seg" role="group" aria-label="Forecast range">
+            <button type="button" data-action="weather-horizon:6h" class="mini-seg-btn${!is24h ? ' active' : ''}" aria-pressed="${!is24h}">6H</button>
+            <button type="button" data-action="weather-horizon:24h" class="mini-seg-btn${is24h ? ' active' : ''}" aria-pressed="${is24h}">24H</button>
+          </div>
+        </div>
       </div>
-      <div class="weather-chart-wrap">
-        ${renderWeatherSplineSvg(points)}
+      <div class="weather-chart-wrap" data-unit="${esc(unitSym)}">
+        <div id="weather-scrub-pill" class="chart-scrub-pill tabular">${esc(calloutText)}</div>
+        ${renderWeatherSplineSvg(points, activeIdx)}
         <div class="weather-axis">
           ${points
             .map(
-              (pt) =>
-                `<div class="weather-tick"><small>${esc(pt.label)}</small><strong class="tabular">${pt.temp}°</strong></div>`,
+              (pt, idx) =>
+                `<button type="button" class="weather-tick${idx === activeIdx ? ' active' : ''}" data-weather-idx="${idx}" data-label="${esc(pt.label)}" data-temp="${pt.temp}" data-rain="${pt.rain}" aria-pressed="${idx === activeIdx}"><small>${esc(pt.label)}</small><strong class="tabular">${pt.temp}°</strong></button>`,
             )
             .join('')}
         </div>
@@ -935,6 +1003,8 @@
 
   function renderMarketsBentoInner() {
     const masked = Boolean(state.tuning?.privacy);
+    const is7d = marketRange === '7d';
+    const deltas7d = ['+5.82%', '+8.40%', '−9 bp', '+9¢'];
     const liveSnap = briefing.market?.quotes || [];
     const liveStrip = liveSnap.length
       ? `<div class="bento-live-tickers">${liveSnap
@@ -955,24 +1025,28 @@
     return `<div class="bento-card__head">
         <div class="bento-title-group">
           <h2 class="bento-title">Market pulse</h2>
-          <span class="glass-tag">24H</span>
+          <div class="mini-seg" role="group" aria-label="Market range">
+            <button type="button" data-action="market-range:24h" class="mini-seg-btn${!is7d ? ' active' : ''}" aria-pressed="${!is7d}">24H</button>
+            <button type="button" data-action="market-range:7d" class="mini-seg-btn${is7d ? ' active' : ''}" aria-pressed="${is7d}">7D</button>
+          </div>
         </div>
         ${button('phone:markets', I('arrow-up-right'), 'icon glass-corner-btn', 'Open market snapshot')}
       </div>
       ${liveStrip}
       <div class="bento-quote-list">
         ${quotes
-          .map(([ticker, name, value, change, series], i) =>
-            button(
+          .map(([ticker, name, value, change, series], i) => {
+            const shownChange = is7d ? deltas7d[i] || change : change;
+            return button(
               'quote:' + i,
-              `<span class="quote-meta"><strong>${esc(ticker)}</strong><small>${esc(name)}</small></span>${plot(series)}<span class="quote-reading">${
+              `<span class="quote-meta"><strong>${esc(ticker)}</strong><small>${esc(name)}</small></span>${plot(series, marketRange)}<span class="quote-reading" data-default-val="${esc(value)}" data-default-chg="${esc(shownChange)}">${
                 masked
                   ? '<b aria-label="Masked while Privacy Curtain is active">••••</b><small>Masked</small>'
-                  : `<b class="tabular">${esc(value)}</b><small class="tabular">${esc(change)}</small>`
+                  : `<b class="tabular">${esc(value)}</b><small class="tabular">${esc(shownChange)}</small>`
               }</span>`,
-              'quote ' + (change.startsWith('+') ? 'up' : 'down'),
-            ),
-          )
+              'quote ' + (shownChange.startsWith('+') ? 'up' : 'down'),
+            );
+          })
           .join('')}
       </div>`;
   }
@@ -1166,6 +1240,31 @@
     </section>`;
   }
 
+  function renderOrbitHudInner() {
+    if (!selected) return '';
+    const { w, items, story } = selected;
+    const topicColor = identity(w);
+    const maxItems = Math.max(1, ...visible.map((entry) => entry.items.length || 1));
+    const fillPct = Math.max(18, Math.min(100, Math.round(((items.length || 1) / maxItems) * 100)));
+    const primaryStat =
+      fact(selected) || `${items.length} ${items.length === 1 ? 'update' : 'updates'}`;
+    const headline = story ? title(story) : 'Quiet watch — no new updates yet.';
+    const sourceMeta = story
+      ? `${story.source || 'Watch'} · ${storyTime(story)}`
+      : `${w.mode || 'Board only'}`;
+    return `<div class="orbit-hud__head">
+        <span class="orbit-hud__topic"><i class="topic-dot" style="--topic:${topicColor}" aria-hidden="true"></i>${esc(w.name)}</span>
+        ${button('explore', I('arrow-up-right'), 'icon orbit-hud__open', 'Open focused story')}
+      </div>
+      <div class="orbit-hud__stat tabular">${esc(primaryStat)}</div>
+      <div class="orbit-hud__meter" aria-hidden="true"><span style="width:${fillPct}%;--topic:${topicColor}"></span></div>
+      <p class="orbit-hud__headline">${esc(headline)}</p>
+      <div class="orbit-hud__foot">
+        <small>${esc(sourceMeta)}</small>
+        ${icon('mute-topic:' + w.id, 'bell-off', 'Mute ' + w.name + ' for 24 hours', 'orbit-hud__mute')}
+      </div>`;
+  }
+
   function renderFullscreenOrbit() {
     if (!state.w.length || !selected) return emptyStateMarkup();
     return `<section class="composition composition--fullscreen">
@@ -1181,6 +1280,7 @@
           </div>
         </div>
         <div class="sat-stage">${diagram(visible, selected)}<satellite-links></satellite-links></div>
+        <div id="orbit-hud-callout" class="orbit-hud-callout" aria-live="polite">${renderOrbitHudInner()}</div>
         <div class="transport glass-transport">${button('turn:-1', I('arrow-left') + 'Previous', 'glass-pill-btn')}${button('index', 'All interests · ' + visible.length, 'glass-chip-btn')}${button('turn:1', 'Next' + I('arrow-right'), 'glass-pill-btn')}</div>
       </div>
       <article class="lead bento-card" aria-live="polite">${inspector()}</article>
@@ -1430,6 +1530,8 @@
     }
     const focusPill = $('#transport-focus-pill');
     if (focusPill) focusPill.innerHTML = renderTransportFocusInner();
+    const hudCallout = $('#orbit-hud-callout');
+    if (hudCallout) hudCallout.innerHTML = renderOrbitHudInner();
     if (mode === 'Overview') {
       const kpiEl = $('#bento-kpis');
       if (kpiEl) kpiEl.innerHTML = renderSignalKpisInner();
@@ -1798,6 +1900,150 @@
       event.preventDefault();
       runAction('explore');
     }
+  });
+
+  function applyWeatherScrub(wrap, idx) {
+    const ticks = [...wrap.querySelectorAll('.weather-tick')];
+    if (!ticks.length) return;
+    const clamped = Math.max(0, Math.min(ticks.length - 1, idx));
+    weatherScrubIdx = clamped;
+    const unit = wrap.dataset.unit || '°F';
+    const activeTick = ticks[clamped];
+    for (let i = 0; i < ticks.length; i++) {
+      const isAct = i === clamped;
+      ticks[i].classList.toggle('active', isAct);
+      ticks[i].setAttribute('aria-pressed', String(isAct));
+    }
+    const pill = wrap.querySelector('#weather-scrub-pill');
+    if (pill && activeTick) {
+      pill.textContent = `${activeTick.dataset.label} · ${activeTick.dataset.temp}${unit} · ${activeTick.dataset.rain}% precip`;
+    }
+    const svg = wrap.querySelector('.bento-weather-svg');
+    if (!svg) return;
+    const pairs = (svg.dataset.coords || '').split(';').map((s) => s.split(',').map(Number));
+    const pt = pairs[clamped];
+    if (pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+      const halo = svg.querySelector('.weather-focus-halo');
+      const dot = svg.querySelector('.weather-focus-dot');
+      if (halo) {
+        halo.setAttribute('cx', pt[0].toFixed(1));
+        halo.setAttribute('cy', pt[1].toFixed(1));
+      }
+      if (dot) {
+        dot.setAttribute('cx', pt[0].toFixed(1));
+        dot.setAttribute('cy', pt[1].toFixed(1));
+      }
+    }
+    for (const stem of svg.querySelectorAll('.weather-stem')) {
+      const isAct = Number(stem.dataset.idx) === clamped;
+      stem.classList.toggle('is-active', isAct);
+      stem.setAttribute('stroke-opacity', isAct ? '.75' : '.2');
+      stem.setAttribute('stroke-width', isAct ? '1.6' : '1');
+    }
+  }
+
+  function scrubMarketQuote(quoteEl, clientX) {
+    const svg = quoteEl.querySelector('.plot');
+    if (!svg) return;
+    const pairs = (svg.dataset.coords || '').split(';').map((s) => s.split(',').map(Number));
+    const vals = (svg.dataset.vals || '').split(',').map(Number);
+    if (!pairs.length) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const t = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const idx = Math.round(t * (pairs.length - 1));
+    const pt = pairs[idx];
+    if (!pt) return;
+    quoteEl.classList.add('is-scrubbing');
+    const line = svg.querySelector('.plot-scrub-line');
+    const dot = svg.querySelector('.plot-scrub-dot');
+    if (line) {
+      line.setAttribute('x1', pt[0].toFixed(1));
+      line.setAttribute('x2', pt[0].toFixed(1));
+      line.setAttribute('y1', pt[1].toFixed(1));
+    }
+    if (dot) {
+      dot.setAttribute('cx', pt[0].toFixed(1));
+      dot.setAttribute('cy', pt[1].toFixed(1));
+    }
+    if (state.tuning?.privacy) return;
+    const reading = quoteEl.querySelector('.quote-reading');
+    const smallEl = reading?.querySelector('small');
+    if (smallEl && Number.isFinite(vals[idx]) && Number.isFinite(vals[0])) {
+      const rel = vals[idx] - vals[0];
+      const stepLabel =
+        idx === pairs.length - 1
+          ? reading.dataset.defaultChg || ''
+          : `${rel >= 0 ? '+' : ''}${rel.toFixed(1)} pts · T-${pairs.length - 1 - idx}`;
+      smallEl.textContent = stepLabel;
+    }
+  }
+
+  function resetMarketQuote(quoteEl) {
+    if (!quoteEl?.classList.contains('is-scrubbing')) return;
+    quoteEl.classList.remove('is-scrubbing');
+    if (state.tuning?.privacy) return;
+    const reading = quoteEl.querySelector('.quote-reading');
+    const smallEl = reading?.querySelector('small');
+    if (smallEl && reading?.dataset.defaultChg) {
+      smallEl.textContent = reading.dataset.defaultChg;
+    }
+  }
+
+  let lastScrubbedQuote = null;
+  document.addEventListener('pointermove', (event) => {
+    if (!document.body.matches('.mobile, .orbit-desktop')) return;
+    // Weather chart live horizontal scrubbing
+    const weatherSvg = event.target.closest?.('.bento-weather-svg');
+    if (weatherSvg) {
+      const wrap = weatherSvg.closest('.weather-chart-wrap');
+      if (wrap) {
+        const rect = weatherSvg.getBoundingClientRect();
+        const ticks = wrap.querySelectorAll('.weather-tick').length;
+        if (rect.width && ticks > 1) {
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+          applyWeatherScrub(wrap, Math.round(ratio * (ticks - 1)));
+        }
+      }
+    }
+    // Market sparkline live horizontal scrubbing
+    const quoteEl = event.target.closest?.('.bento-quote-list .quote');
+    if (quoteEl !== lastScrubbedQuote) {
+      if (lastScrubbedQuote) resetMarketQuote(lastScrubbedQuote);
+      lastScrubbedQuote = quoteEl || null;
+    }
+    if (quoteEl) scrubMarketQuote(quoteEl, event.clientX);
+
+    // Subtle pointer-reactive specular glass rim sheen (desktop fine pointer + motion allowed)
+    if (event.pointerType === 'mouse' && !prefersReducedMotion()) {
+      const cardEl = event.target.closest?.('.bento-card');
+      if (cardEl) {
+        const rect = cardEl.getBoundingClientRect();
+        cardEl.style.setProperty('--mx', `${(event.clientX - rect.left).toFixed(0)}px`);
+        cardEl.style.setProperty('--my', `${(event.clientY - rect.top).toFixed(0)}px`);
+      }
+    }
+  });
+
+  document.addEventListener('pointerleave', () => {
+    if (lastScrubbedQuote) {
+      resetMarketQuote(lastScrubbedQuote);
+      lastScrubbedQuote = null;
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    const tick = event.target.closest?.('.weather-tick[data-weather-idx]');
+    if (!tick) return;
+    const wrap = tick.closest('.weather-chart-wrap');
+    if (wrap) applyWeatherScrub(wrap, Number(tick.dataset.weatherIdx));
+  });
+
+  document.addEventListener('focusin', (event) => {
+    const tick = event.target.closest?.('.weather-tick[data-weather-idx]');
+    if (!tick) return;
+    const wrap = tick.closest('.weather-chart-wrap');
+    if (wrap) applyWeatherScrub(wrap, Number(tick.dataset.weatherIdx));
   });
 
   document.addEventListener(
