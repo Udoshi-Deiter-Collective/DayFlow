@@ -1,7 +1,8 @@
-import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { workspaceTelemetry } from './api/telemetry';
 import { useWorkspaceRoute, type WorkspaceRoute } from './router';
 import { useAppearanceBridge } from './state/appearanceBridge';
+import { AuthProvider, useAuth } from './state/authStore';
 import {
   alphaStubBoardEngine,
   type BoardEnginePort,
@@ -14,6 +15,16 @@ import { Icon } from './ui/Icon';
 import { Popover } from './ui/Popover';
 import { showToast, ToastViewport } from './ui/Toast';
 import './workspace.css';
+
+const AuthShowcase = lazy(() =>
+  import('./auth/AuthShowcase').then((m) => ({ default: m.AuthShowcase })),
+);
+const AccountSecurityDialog = lazy(() =>
+  import('./auth/AccountSecurityDialog').then((m) => ({ default: m.AccountSecurityDialog })),
+);
+const PrivacyManifestDialog = lazy(() =>
+  import('./auth/PrivacyManifestDialog').then((m) => ({ default: m.PrivacyManifestDialog })),
+);
 
 export interface WorkspaceAppProps {
   /** Injectable ranking engine: defaults to `alphaStubBoardEngine` until Phase 5 wires `@dayflow/core`. */
@@ -64,15 +75,15 @@ function readInitialPrivacy(): boolean {
   return Boolean(tuning.privacy);
 }
 
-/**
- * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Wave 0–1).
- * Serves `/next/*` while legacy Alpha remains untouched at `/alpha/*`.
- */
-export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
+function WorkspaceInner({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
   const { route, navigate } = useWorkspaceRoute('/next');
   const { appearance, toggleAppearance } = useAppearanceBridge();
+  const { account, hasLiveSession, signOut } = useAuth();
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [manifestOpen, setManifestOpen] = useState(false);
   const [privacyOn, setPrivacyOn] = useState<boolean>(readInitialPrivacy);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const routeRef = useRef<WorkspaceRoute>(route);
@@ -99,7 +110,10 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
     });
   }, []);
 
+  const isAuthRoute = route === 'login' || route === 'request-account';
+
   useEffect(() => {
+    if (isAuthRoute) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
@@ -115,7 +129,7 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [togglePrivacy]);
+  }, [isAuthRoute, togglePrivacy]);
 
   const ranked = useMemo(() => engine.rank(PREVIEW_CANDIDATES), [engine]);
 
@@ -125,6 +139,26 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
       menuTriggerRef.current?.focus({ preventScroll: true });
     }
   }, []);
+
+  if (isAuthRoute) {
+    return (
+      <>
+        <Suspense fallback={<div className="df-page__lede">Loading DayFlow sign-in…</div>}>
+          <AuthShowcase mode={route} onNavigate={navigate} />
+        </Suspense>
+        <ToastViewport />
+      </>
+    );
+  }
+
+  const displayName = account.signedIn ? account.displayName || 'Local' : '';
+  const initial = displayName ? displayName.trim().charAt(0).toUpperCase() : '';
+  const menuTriggerLabel = displayName ? `${displayName} menu` : 'Menu';
+  const menuStatus = hasLiveSession
+    ? `Signed in as ${displayName || 'you'}`
+    : displayName
+      ? `${displayName} · stored in this browser`
+      : 'Guest · stored in this browser';
 
   return (
     <div className="df-ws-root">
@@ -162,20 +196,26 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
           <div className="df-ws-topbar__right">
             <span className="df-ws-badge">
               <span className="df-ws-dot" aria-hidden="true" />
-              React 19 Preview · Wave 1
+              React 19 Preview · Wave 2
             </span>
             <button
               ref={menuTriggerRef}
               id="df-ws-menu-trigger"
               type="button"
               className="df-ws-menu-trigger"
-              aria-label="Menu"
+              aria-label={menuTriggerLabel}
               aria-expanded={menuOpen}
               aria-controls="df-ws-menu-panel"
               onClick={() => setMenuOpen((prev) => !prev)}
             >
-              <Icon name="layers" size={16} />
-              <span>Menu</span>
+              {initial ? (
+                <span className="df-ws-avatar" aria-hidden="true">
+                  {initial}
+                </span>
+              ) : (
+                <Icon name="layers" size={16} />
+              )}
+              <span>{displayName || 'Menu'}</span>
               <span className="df-ws-chevron" aria-hidden="true">
                 <Icon name="chevron-right" size={15} />
               </span>
@@ -191,7 +231,7 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
         anchorRef={menuTriggerRef}
         ariaLabel="Workspace menu"
       >
-        <p className="df-ws-menu-status">Phase 5.1 dual-run shell · shared storage</p>
+        <p className="df-ws-menu-status">{menuStatus}</p>
         <button
           type="button"
           role="menuitem"
@@ -229,6 +269,49 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
           <span>Switch to {appearance === 'dark' ? 'light' : 'dark'} mode</span>
         </button>
         <hr className="df-ws-menu-sep" />
+        <button
+          type="button"
+          role="menuitem"
+          className="df-ws-menu-item"
+          onClick={() => {
+            closeMenu(true);
+            setAccountOpen(true);
+          }}
+        >
+          <Icon name="shield-check" size={16} />
+          <span>Account &amp; devices</span>
+        </button>
+        {hasLiveSession ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="df-ws-menu-item"
+            onClick={() => {
+              closeMenu(true);
+              void signOut().then((ok) => {
+                showToast(ok ? 'Signed out' : 'Could not sign out');
+                if (ok) navigate('login');
+              });
+            }}
+          >
+            <Icon name="arrow-left" size={16} />
+            <span>Sign out</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            role="menuitem"
+            className="df-ws-menu-item"
+            onClick={() => {
+              closeMenu(false);
+              navigate('login');
+            }}
+          >
+            <Icon name="user" size={16} />
+            <span>Sign in</span>
+          </button>
+        )}
+        <hr className="df-ws-menu-sep" />
         <a className="df-ws-menu-item" role="menuitem" href="/alpha/index.html#overview">
           <Icon name="arrow-up-right" size={16} />
           <span>Open current Alpha board</span>
@@ -242,16 +325,22 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
               <span className="df-ws-dot" aria-hidden="true" />
               Active route: /next/{route}
             </span>
-            <a className="df-ws-link-btn" href="/alpha/index.html#overview">
-              <span>Alpha board</span>
-              <Icon name="arrow-up-right" size={14} />
-            </a>
+            <div className="df-ws-topbar__right">
+              <button type="button" className="df-ws-link-btn" onClick={() => navigate('login')}>
+                <Icon name="user" size={14} />
+                <span>Sign-in showcase</span>
+              </button>
+              <a className="df-ws-link-btn" href="/alpha/index.html#overview">
+                <span>Alpha board</span>
+                <Icon name="arrow-up-right" size={14} />
+              </a>
+            </div>
           </div>
-          <h1 className="df-ws-heading">React 19 + Vite 8 Workspace Foundation</h1>
+          <h1 className="df-ws-heading">React 19 + Vite 8 Workspace (Wave 2 Auth Pilot)</h1>
           <p className="df-ws-copy">
-            Phase 5.1 Wave 0–1 is live: dual-run routing, portal menu &amp; dialog primitives,
-            byte-identical Alpha storage keys, single-flight Relay API client, privacy-preserving
-            telemetry, and an engine-stubbable ranking port ready for Phase 5 salience wiring.
+            Auth Showcase (<code>/next/login</code> &amp; <code>/next/request-account</code>),
+            filter-free <code>LoginSwirl</code>, Relay OTP/Passkey/OAuth/DF-141 device approval, and
+            the Account &amp; Devices security modal are now live as lazy chunks.
           </p>
         </section>
 
@@ -305,7 +394,35 @@ export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProp
         </div>
       </Dialog>
 
+      {accountOpen ? (
+        <Suspense fallback={null}>
+          <AccountSecurityDialog
+            open={accountOpen}
+            onClose={() => setAccountOpen(false)}
+            onOpenPrivacyManifest={() => setManifestOpen(true)}
+            onNavigateLogin={() => navigate('login')}
+          />
+        </Suspense>
+      ) : null}
+
+      {manifestOpen ? (
+        <Suspense fallback={null}>
+          <PrivacyManifestDialog open={manifestOpen} onClose={() => setManifestOpen(false)} />
+        </Suspense>
+      ) : null}
+
       <ToastViewport />
     </div>
+  );
+}
+
+/**
+ * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–2).
+ */
+export function WorkspaceApp(props: WorkspaceAppProps): JSX.Element {
+  return (
+    <AuthProvider>
+      <WorkspaceInner {...props} />
+    </AuthProvider>
   );
 }

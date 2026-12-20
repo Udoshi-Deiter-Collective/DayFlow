@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: active
-stopped_at: Phase 5.1 Wave 0–1 complete (2026-12-20). Inserted Phase 5.1 tracks the incremental Alpha → React 19 + Vite migration under /next/* with engine-stubbable BoardEnginePort so Phase 5 salience wiring plugs in without rework.
-last_updated: "2026-12-20T14:35:00.000Z"
+stopped_at: Phase 5.1 Wave 2 complete (2026-12-20). Auth Showcase (/next/login, /next/request-account), filter-free LoginSwirl, Relay authStore, and Account & Devices security dialog are live and verified (16/16 orbit-a11y, 0 axe violations, 49.1% bundle ceiling).
+last_updated: "2026-12-20T18:16:00.000Z"
 last_activity: 2026-12-20
 progress:
   total_phases: 9
   completed_phases: 4
   total_plans: 46
-  completed_plans: 33
-  percent: 72
+  completed_plans: 34
+  percent: 74
 ---
 
 # Project State
@@ -21,12 +21,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 05.1 — alpha-react-migration (Wave 0–1 complete; Wave 2 Login/Auth pilot next)
+**Current focus:** Phase 05.1 — alpha-react-migration (Wave 2 complete; Wave 3 Shell/NavMenu/Kiosk next)
 
 ## Current Position
 
 Phase: 05.1 (INSERTED before Phase 5 convergence)
-Plan: 05.1-01 complete (Waves 0–1: dual-run /next/* routing, lazy WorkspaceApp, storage/appearance bridge, RelayClient, TelemetryClient, portal UI primitives, engine-stubbable BoardEnginePort). Next: 05.1-02 (Login/Auth/Onboarding pilot).
+Plan: 05.1-02 complete (Wave 2 Pilot: Auth Showcase, LoginSwirl, Relay authStore, Account & Devices modal, Privacy Manifest, optional DAYFLOW_REACT_AUTH=1 toggle). Next: 05.1-03 (Workspace Shell, Portal NavMenu, Kiosk Mode & Ticker).
 Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5.1 inserted 2026-12-20 to migrate vanilla Alpha into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable ranking props/store and `orbit-a11y.spec.ts` regression gating before completing Phase 5 SC1–SC5 engine wiring.
 Last activity: 2026-12-20
 

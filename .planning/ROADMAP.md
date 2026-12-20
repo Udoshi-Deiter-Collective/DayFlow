@@ -167,7 +167,7 @@ Plans:
 
 **Plans**: 8 plans in 8 waves
 - [x] 05.1-01-PLAN.md — Waves 0–1: Dual-run `/next/*` routing, lazy `WorkspaceApp` root, byte-identical `WorkspaceStorage`, `appearanceBridge`, single-flight `RelayClient`, `TelemetryClient`, portal UI primitives (`Icon`, `BrandWordmark`, `Popover`, `Dialog`, `Toast`), and engine-stubbable `BoardEnginePort`
-- [ ] 05.1-02-PLAN.md — Wave 2 (Pilot Cutover): Auth, Login Showcase (`LoginSwirl` island), Request Account, Onboarding Wizard, Passkeys/TOTP/Devices (`onboarding.js`)
+- [x] 05.1-02-PLAN.md — Wave 2 (Pilot Cutover): Auth, Login Showcase (`LoginSwirl` island), Request Account, Onboarding Wizard, Passkeys/TOTP/Devices (`onboarding.js`)
 - [ ] 05.1-03-PLAN.md — Wave 3: Full Workspace Shell, Decluttered Topbar, Portal NavMenu, Kiosk Fullscreen Mode, Ticker & Keyboard Shortcuts (`orbit.js`)
 - [ ] 05.1-04-PLAN.md — Wave 4: Board Store (`board.js`), Overview Bento Deck, Inspector, Headlines, Watches, Saved, Search, Tune Dialog (consuming `BoardEnginePort`)
 - [ ] 05.1-05-PLAN.md — Wave 5: Spatial Orbit (`OrbitCard`, `OrbitFullscreenView`) + Imperative `GlobeEarthIsland` & `SatelliteLinksIsland` (`globe-earth.js`, `satellites.js`, lazy `world-atlas`)

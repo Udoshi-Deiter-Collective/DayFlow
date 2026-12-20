@@ -546,8 +546,9 @@ const server = createServer(async (req, res) => {
   });
 
   if (pathname === '/login' || pathname === '/request-account') {
+    const reactAuth = process.env['DAYFLOW_REACT_AUTH'] === '1';
     res.writeHead(302, {
-      Location: `/alpha/index.html#${pathname.slice(1)}`,
+      Location: reactAuth ? `/next${pathname}` : `/alpha/index.html#${pathname.slice(1)}`,
       'Cache-Control': 'no-store',
     });
     res.end();

@@ -185,6 +185,18 @@
   background: var(--df-ui-glass-hover);
 }
 
+.df-ws-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  font: var(--df-font-caption);
+  font-weight: 700;
+}
+
 .df-ws-chevron {
   display: inline-flex;
   transition: transform var(--df-layout-state) var(--df-layout-ease);
