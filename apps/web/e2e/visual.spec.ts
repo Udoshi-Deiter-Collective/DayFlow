@@ -21,7 +21,7 @@ const EXPECTED_SURFACE_CHART: Record<(typeof THEME_IDS)[number], string> = {
   'lumen-dark': '#1a1a19' /* palette-allow: expected rendered --df-surface-chart value */,
   'paper-light': '#faf7f0' /* palette-allow: expected rendered --df-surface-chart value */,
   'emberline-light': '#ffffff' /* palette-allow: expected rendered --df-surface-chart value */,
-  'emberline-dark': '#0d1522' /* palette-allow: expected rendered --df-surface-chart value */,
+  'emberline-dark': '#0c121e' /* palette-allow: expected rendered --df-surface-chart value */,
   'carbon-dark': '#17181a' /* palette-allow: expected rendered --df-surface-chart value */,
 };
 

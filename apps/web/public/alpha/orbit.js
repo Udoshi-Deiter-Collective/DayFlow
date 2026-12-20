@@ -561,6 +561,8 @@
         ctx.stroke();
       }
       ctx.lineCap = 'butt';
+      const stageSize = sphere.clientWidth || 400;
+      const stageScale = stageSize / 400;
       const projected = points
         .map((point, i) => ({ i, xyz: screen(point) }))
         .sort((a, b) => b.xyz[2] - a.xyz[2]);
@@ -577,7 +579,9 @@
           (other) => Math.hypot(x - other.x, y - other.y) < (size + other.size) * 0.36,
         );
         if (!occluded) occupied.push({ x, y, size });
-        el.style.transform = `translate(${x - 38}px,${y - 38}px) scale(${size / 100})`;
+        const px = Math.round(x * stageScale - 38);
+        const py = Math.round(y * stageScale - 38);
+        el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
         el.style.zIndex = String(Math.round(100 + z * 95));
         el.classList.toggle('rear', z < -0.1);
         el.classList.toggle('front', i === index);
@@ -778,6 +782,12 @@
       glide(start);
     }
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(() => paint());
+      resizeObserver.observe(sphere);
+    }
+
     if (!isPreview) {
       earthTimer = setInterval(() => {
         if (document.visibilityState === 'visible' && !sphereDragging) paint();
@@ -792,6 +802,7 @@
       ids: nodes.map((node) => node.w.id).join(','),
       dispose() {
         sphereDragging = false;
+        resizeObserver?.disconnect();
         clearInterval(earthTimer);
         cancelAnimationFrame(frame);
       },

@@ -554,7 +554,7 @@ window.alphaSatellites = (() => {
           return result;
         });
         separate(positions, w, h, bounds);
-        for (const { el, x, y, z, scale, leader, point } of positions) {
+        for (const { el, x, y, z, leader, point } of positions) {
           // The short leader joins a displaced label to its actual point on the far arc.
           if (z < 0) {
             leader.setAttribute('x1', point.x * 1000);
@@ -568,14 +568,15 @@ window.alphaSatellites = (() => {
           el.style.zIndex = String(
             el === this.hovered || el === focus ? 48 : 32 + Math.round(z * 20),
           );
-          el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;
-          el.style.setProperty('--scale', scale.toFixed(3));
+          const rx = Math.round(w / 2 + x - el.offsetWidth / 2);
+          const ry = Math.round(h / 2 + y - el.offsetHeight / 2);
+          el.style.transform = `translate3d(${rx}px,${ry}px,0)`;
           if (el === focus || el === this.hovered) {
             const margin = Math.min(100, w * 0.32);
             const center = w / 2 + x;
             el.style.setProperty(
               '--label-shift',
-              `${Math.max(margin - center, Math.min(0, w - margin - center))}px`,
+              `${Math.round(Math.max(margin - center, Math.min(0, w - margin - center)))}px`,
             );
             el.classList.toggle('above', y > h * 0.3);
           }
