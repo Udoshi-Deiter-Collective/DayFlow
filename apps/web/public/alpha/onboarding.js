@@ -2304,12 +2304,7 @@ window.alphaOnboarding = (() => {
         <div id="onb-panel" class="onb-panel account-panel glass-auth-card">${renderAccountPageBody(page)}</div>
         <aside class="account-showcase glass-showcase-card" aria-label="DayFlow brand showcase">
           <div class="showcase-head">
-            <div class="showcase-brand-pill">
-              <span class="brand-logo" aria-hidden="true"></span>
-              <strong>DayFlow</strong>
-              <span class="glass-tag">Liquid Glass</span>
-            </div>
-            <span class="showcase-status"><i class="status-dot status-dot--live" aria-hidden="true"></i>State-ordered</span>
+            <div class="showcase-wordmark" aria-label="DayFlow"><span class="showcase-wordmark__day">Day</span><span class="showcase-wordmark__flow">Flow</span></div>
           </div>
           <div class="showcase-logo-stage">
             <div class="showcase-logo-hero">

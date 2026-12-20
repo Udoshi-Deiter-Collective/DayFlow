@@ -3501,23 +3501,39 @@ body:has(> .login-backdrop) {
 .showcase-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
+  padding-top: 6px;
 }
 
-.showcase-brand-pill {
+.showcase-wordmark {
   display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font: var(--df-font-title-md);
+  align-items: baseline;
+  font-family:
+    "Space Grotesk", "Outfit", "Avenir Next", "Century Gothic", "SF Pro Display", "Segoe UI",
+    system-ui, sans-serif;
+  font-size: clamp(2.4rem, 4.2vw, 3.25rem);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  user-select: none;
 }
 
-.showcase-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font: var(--df-font-label-sm);
-  color: var(--secondary);
+.showcase-wordmark__day {
+  color: var(--paper);
+}
+
+.showcase-wordmark__flow {
+  font-weight: 300;
+  letter-spacing: -0.025em;
+  background: linear-gradient(
+    135deg,
+    var(--df-ui-on-background) 0%,
+    var(--df-ui-tertiary) 45%,
+    var(--df-ui-primary) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .showcase-logo-stage {
