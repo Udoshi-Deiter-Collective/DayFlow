@@ -23,7 +23,6 @@ import { AuthProvider, useAuth } from './state/authStore';
 import { alphaStubBoardEngine, type BoardEnginePort } from './state/boardEnginePort';
 import { BoardProvider, useBoard } from './state/boardStore';
 import { Dialog } from './ui/Dialog';
-import { Icon } from './ui/Icon';
 import { showToast, ToastViewport } from './ui/Toast';
 import './workspace.css';
 
@@ -39,6 +38,9 @@ const PrivacyManifestDialog = lazy(() =>
 const TuneBoardDialog = lazy(() =>
   import('./overview/TuneBoardDialog').then((m) => ({ default: m.TuneBoardDialog })),
 );
+const OrbitFullscreenView = lazy(() =>
+  import('./orbit/OrbitFullscreenView').then((m) => ({ default: m.OrbitFullscreenView })),
+);
 
 export interface WorkspaceAppProps {
   /** Injectable ranking engine: defaults to `alphaStubBoardEngine` until Phase 5 wires `@dayflow/core`. */
@@ -53,14 +55,12 @@ function WorkspaceInner(): JSX.Element {
   const {
     state,
     entries,
-    focusedEntry,
     bookmarks,
     weather,
     feedStatus,
     mutedCount,
     essentialHiddenCount,
     focusWatch,
-    stepFocus,
     refreshFeeds,
     togglePrivacy,
     applyPreset,
@@ -276,51 +276,15 @@ function WorkspaceInner(): JSX.Element {
         ) : route === 'saved' ? (
           <SavedView onNavigate={navigate} />
         ) : route === 'orbit' ? (
-          <section className="df-bento-card" aria-label="Fullscreen Orbit preview">
-            <div className="df-bento-card__head">
-              <div className="df-bento-title-group">
-                <span className="df-ws-eyebrow">
-                  <span className="df-ws-dot" aria-hidden="true" />
-                  Fullscreen Orbit
-                </span>
-              </div>
-              <button
-                type="button"
-                className="df-bento-pill-btn"
-                onClick={() => navigate('overview')}
-              >
-                <Icon name="minimize-2" size={14} />
-                <span>Overview</span>
-              </button>
-            </div>
-            <div className="df-orbit-stage-preview">
-              <div className="df-orbit-ring df-orbit-ring--outer" aria-hidden="true" />
-              <div className="df-orbit-ring df-orbit-ring--inner" aria-hidden="true" />
-              <div className="df-orbit-center-pill">
-                <span className="df-orbit-center-pill__tier">
-                  {focusedEntry
-                    ? `${focusedEntry.rankItem.tier.toUpperCase()} · #${focusedEntry.rankItem.rank + 1}`
-                    : 'ORBIT'}
-                </span>
-                <strong>{focusedEntry?.watch.name ?? 'Quiet watch'}</strong>
-                <small>{focusedEntry?.leadStory?.headline ?? 'Standing by'}</small>
-              </div>
-              <p className="df-orbit-stage-note">
-                Interactive 3D Globe &amp; Satellite Links islands connect here in Wave 5
-              </p>
-            </div>
-            <div className="df-orbit-transport">
-              <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(-1)}>
-                <Icon name="arrow-left" size={14} />
-                <span>Previous</span>
-              </button>
-              <span className="df-ws-badge df-ws-tabular">All interests · {entries.length}</span>
-              <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
-                <span>Next</span>
-                <Icon name="arrow-right" size={14} />
-              </button>
-            </div>
-          </section>
+          <Suspense
+            fallback={
+              <section className="df-bento-card" aria-label="Loading Fullscreen Orbit">
+                <p className="df-bento-muted">Loading Fullscreen Spatial Orbit…</p>
+              </section>
+            }
+          >
+            <OrbitFullscreenView onExitFullscreen={() => navigate('overview')} />
+          </Suspense>
         ) : (
           <OverviewDeck onNavigate={navigate} onOpenTune={() => setTuneOpen(true)} />
         )}

@@ -1273,19 +1273,18 @@
       <div class="bento-col bento-col--center">
         <div class="instrument bento-card bento-orbit-hero">
           <div class="bento-card__head bento-orbit-head">
-            <div class="bento-title-group">
-              <span class="bento-eyebrow"><i class="status-dot status-dot--ice" aria-hidden="true"></i>Spatial Orbit</span>
-              ${button('index', 'All interests · ' + visible.length, 'glass-chip-btn')}
-            </div>
             <div class="bento-head-actions">
               ${button('view:Orbit', I('maximize-2'), 'icon glass-corner-btn', 'Expand Orbit fullscreen')}
             </div>
           </div>
           <div class="sat-stage">${diagram(visible, selected)}<satellite-links></satellite-links></div>
-          <div class="transport glass-transport">
-            ${button('turn:-1', I('arrow-left') + '<span>Previous</span>', 'glass-pill-btn')}
-            <button type="button" data-action="index" id="transport-focus-pill" class="transport-focus-pill">${renderTransportFocusInner()}</button>
-            ${button('turn:1', '<span>Next</span>' + I('arrow-right'), 'glass-pill-btn')}
+          <div class="orbit-panel-foot">
+            <span class="bento-eyebrow orbit-panel-indicator"><i class="status-dot status-dot--ice" aria-hidden="true"></i>Spatial Orbit</span>
+            <div class="transport glass-transport">
+              ${button('turn:-1', I('arrow-left') + '<span>Previous</span>', 'glass-pill-btn')}
+              <button type="button" data-action="index" id="transport-focus-pill" class="transport-focus-pill">${renderTransportFocusInner()}</button>
+              ${button('turn:1', '<span>Next</span>' + I('arrow-right'), 'glass-pill-btn')}
+            </div>
           </div>
         </div>
         <section id="bento-feed" class="bento-card bento-feed feed">${renderPriorityFeedInner(false)}</section>
@@ -1329,14 +1328,12 @@
       <aside class="interest-list bento-card" aria-label="Interest headlines">${headlines()}</aside>
       <div class="instrument bento-card bento-orbit-fullscreen">
         <div class="bento-card__head bento-orbit-head">
-          <div class="bento-title-group">
-            <span class="bento-eyebrow"><i class="status-dot status-dot--ice" aria-hidden="true"></i>Fullscreen Orbit</span>
-          </div>
           <div class="bento-head-actions">
             ${button('view:Overview', I('minimize-2') + 'Overview', 'glass-chip-btn')}
           </div>
         </div>
         <div class="sat-stage">${diagram(visible, selected)}<satellite-links></satellite-links></div>
+        <span class="bento-eyebrow orbit-panel-indicator"><i class="status-dot status-dot--ice" aria-hidden="true"></i>Fullscreen Orbit</span>
         <div class="transport glass-transport">${button('turn:-1', I('arrow-left') + 'Previous', 'glass-pill-btn')}${button('index', 'All interests · ' + visible.length, 'glass-chip-btn')}${button('turn:1', 'Next' + I('arrow-right'), 'glass-pill-btn')}</div>
       </div>
       <article class="lead bento-card" aria-live="polite">${inspector()}</article>

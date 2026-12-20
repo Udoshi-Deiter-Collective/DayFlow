@@ -1,8 +1,10 @@
-import { type JSX, useMemo, useState } from 'react';
+import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
 import type { WorkspaceRoute } from '../router';
-import { type RankedWatchEntry, useBoard } from '../state/boardStore';
+import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
 import './overview.css';
+
+const OrbitCard = lazy(() => import('../orbit/OrbitCard').then((m) => ({ default: m.OrbitCard })));
 
 export interface OverviewDeckProps {
   readonly onNavigate: (route: WorkspaceRoute) => void;
@@ -60,78 +62,6 @@ function sparklinePoints(values: readonly number[]): string {
     .join(' ');
 }
 
-function OrbitSummaryHero({
-  focused,
-  totalCount,
-  onStep,
-  onExpand,
-}: {
-  readonly focused: RankedWatchEntry | null;
-  readonly totalCount: number;
-  readonly onStep: (delta: -1 | 1) => void;
-  readonly onExpand: () => void;
-}): JSX.Element {
-  return (
-    <section className="df-bento-card df-orbit-hero" aria-label="Spatial Orbit summary">
-      <div className="df-bento-card__head">
-        <div className="df-bento-title-group">
-          <span className="df-ws-eyebrow">
-            <span className="df-ws-dot" aria-hidden="true" />
-            Spatial Orbit
-          </span>
-          <span className="df-ws-badge df-ws-tabular">All interests · {totalCount}</span>
-        </div>
-        <div className="df-bento-head-actions">
-          <button
-            type="button"
-            className="df-ws-icon-btn"
-            aria-label="Expand Orbit fullscreen"
-            title="Expand Orbit fullscreen"
-            onClick={onExpand}
-          >
-            <Icon name="maximize-2" size={15} />
-          </button>
-        </div>
-      </div>
-
-      <div className="df-orbit-stage-preview">
-        <div className="df-orbit-ring df-orbit-ring--outer" aria-hidden="true" />
-        <div className="df-orbit-ring df-orbit-ring--inner" aria-hidden="true" />
-        <div className="df-orbit-center-pill">
-          <span className="df-orbit-center-pill__tier">
-            {focused
-              ? `${focused.rankItem.tier.toUpperCase()} · #${focused.rankItem.rank + 1}`
-              : 'ORBIT'}
-          </span>
-          <strong>{focused?.watch.name ?? 'Quiet watch'}</strong>
-          <small>{focused?.rankItem.whySummary ?? 'Standing by'}</small>
-        </div>
-        <p className="df-orbit-stage-note">
-          3D Globe &amp; Satellite Links island docks here in Wave 5
-        </p>
-      </div>
-
-      <div className="df-orbit-transport">
-        <button type="button" className="df-bento-pill-btn" onClick={() => onStep(-1)}>
-          <Icon name="arrow-left" size={14} />
-          <span>Previous</span>
-        </button>
-        <div className="df-orbit-transport__focus">
-          <span className="df-ws-dot" aria-hidden="true" />
-          <strong>{focused?.watch.name ?? '—'}</strong>
-          <small className="df-ws-tabular">
-            {focused ? `${focused.stories.length} updates` : ''}
-          </small>
-        </div>
-        <button type="button" className="df-bento-pill-btn" onClick={() => onStep(1)}>
-          <span>Next</span>
-          <Icon name="arrow-right" size={14} />
-        </button>
-      </div>
-    </section>
-  );
-}
-
 /**
  * 3-Column Overview Bento Control Deck driven entirely by `BoardEnginePort` ranking.
  */
@@ -146,7 +76,6 @@ export function OverviewDeck({ onNavigate, onOpenTune }: OverviewDeckProps): JSX
     inBriefCount,
     filteredTotal,
     focusWatch,
-    stepFocus,
     toggleBookmark,
     isBookmarked,
     togglePinWatch,
@@ -393,12 +322,15 @@ export function OverviewDeck({ onNavigate, onOpenTune }: OverviewDeckProps): JSX
 
       {/* Center Column: Spatial Orbit Hero + Priority Updates */}
       <div className="df-bento-col">
-        <OrbitSummaryHero
-          focused={focusedEntry}
-          totalCount={entries.length}
-          onStep={stepFocus}
-          onExpand={() => onNavigate('orbit')}
-        />
+        <Suspense
+          fallback={
+            <section className="df-bento-card" aria-label="Loading Spatial Orbit">
+              <p className="df-bento-muted">Loading 3D Spatial Orbit…</p>
+            </section>
+          }
+        >
+          <OrbitCard onExpand={() => onNavigate('orbit')} />
+        </Suspense>
 
         <section className="df-bento-card" aria-label="Priority updates">
           <div className="df-bento-card__head">

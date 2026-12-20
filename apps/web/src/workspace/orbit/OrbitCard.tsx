@@ -1,0 +1,78 @@
+import { type JSX, useMemo } from 'react';
+import { useBoard } from '../state/boardStore';
+import { loadSatellites } from '../state/satellitesStore';
+import { Icon } from '../ui/Icon';
+import { OrbitStageIsland } from './OrbitStageIsland';
+
+export interface OrbitCardProps {
+  readonly onExpand: () => void;
+}
+
+/**
+ * Overview Spatial Orbit hero card (Wave 5).
+ * Layout matches user's declutter spec:
+ * - Top left: ONE unified `Satellites · N` pill
+ * - Top right: single Expand button (no redundant Interests pill)
+ * - Bottom left: `Spatial Orbit` indicator
+ * - Bottom center: Previous / Focused topic / Next transport bar
+ */
+export function OrbitCard({ onExpand }: OrbitCardProps): JSX.Element {
+  const { state, entries, focusedEntry, focusWatch, stepFocus } = useBoard();
+  const satellites = useMemo(() => loadSatellites(), []);
+
+  const handleOpenFocused = (): void => {
+    const url = focusedEntry?.leadStory?.url;
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <section className="df-bento-card df-orbit-panel" aria-label="Spatial Orbit">
+      <div className="df-orbit-panel__head">
+        <button
+          type="button"
+          className="df-ws-icon-btn"
+          aria-label="Expand Orbit fullscreen"
+          title="Expand Orbit fullscreen"
+          onClick={onExpand}
+        >
+          <Icon name="maximize-2" size={15} />
+        </button>
+      </div>
+
+      <OrbitStageIsland
+        entries={entries}
+        focusedId={focusedEntry?.watch.id ?? null}
+        locale={state.locale}
+        satellites={satellites}
+        stillMotion={state.tuning.stillMotion}
+        onSelectWatch={focusWatch}
+        onOpenFocused={handleOpenFocused}
+      />
+
+      <div className="df-orbit-panel__foot">
+        <span className="df-ws-eyebrow df-orbit-indicator">
+          <span className="df-ws-dot" aria-hidden="true" />
+          Spatial Orbit
+        </span>
+
+        <div className="df-orbit-transport">
+          <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(-1)}>
+            <Icon name="arrow-left" size={14} />
+            <span>Previous</span>
+          </button>
+          <div className="df-orbit-transport__focus">
+            <span className="df-ws-dot" aria-hidden="true" />
+            <strong>{focusedEntry?.watch.name ?? '—'}</strong>
+            <small className="df-ws-tabular">
+              {focusedEntry ? `${focusedEntry.stories.length} updates` : ''}
+            </small>
+          </div>
+          <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
+            <span>Next</span>
+            <Icon name="arrow-right" size={14} />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

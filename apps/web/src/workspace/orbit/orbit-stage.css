@@ -1,0 +1,322 @@
+/*
+ * DayFlow React 19 Spatial Orbit Stage, 3D Earth Canvas & Satellite Links Styles (Wave 5).
+ * Uses strictly --df-* design tokens from packages/tokens/generated/themes.css.
+ */
+
+.df-orbit-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.df-orbit-panel--full {
+  min-height: calc(100svh - 110px);
+}
+
+.df-orbit-panel__head {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 32px;
+  pointer-events: none;
+}
+
+.df-orbit-panel__head > button {
+  pointer-events: auto;
+}
+
+.df-orbit-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(410px, 50svh, 520px);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.df-orbit-stage:active {
+  cursor: grabbing;
+}
+
+.df-orbit-stage--full {
+  flex: 1 1 auto;
+  height: max(480px, calc(100svh - 210px));
+}
+
+/* ONE unified satellite count pill at top left of the Orbit panel */
+.df-sat-all-pill {
+  position: absolute;
+  top: -38px;
+  left: 0;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+}
+
+.df-sat-all-pill:hover,
+.df-sat-all-pill[aria-pressed="true"] {
+  color: var(--df-ink-primary);
+  background: var(--df-ui-glass-hover);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.df-orbit-tracks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.df-orbit-track {
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0.28;
+}
+
+.df-orbit-track--1 {
+  stroke: var(--df-cat-1);
+}
+
+.df-orbit-track--2 {
+  stroke: var(--df-cat-5);
+  stroke-dasharray: 10 8;
+}
+
+.df-orbit-track--3 {
+  stroke: var(--df-cat-3);
+}
+
+.df-orbit-earth-canvas {
+  width: min(74%, 340px);
+  height: auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 40px var(--df-ui-scrim));
+}
+
+.df-orbit-stage--full .df-orbit-earth-canvas {
+  width: min(68%, 430px);
+}
+
+/* Orbiting satellite link pills */
+.df-sat-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.df-sat-link {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 15;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: var(--df-layout-card-shadow);
+  will-change: transform;
+}
+
+.df-sat-link:hover {
+  z-index: 35;
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-surface-container-high);
+}
+
+.df-sat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--df-shape-full);
+  flex: none;
+}
+
+.df-sat--cat-1 .df-sat-dot {
+  background: var(--df-cat-1);
+}
+
+.df-sat--cat-3 .df-sat-dot {
+  background: var(--df-cat-3);
+}
+
+.df-sat--cat-4 .df-sat-dot {
+  background: var(--df-cat-4);
+}
+
+.df-sat--cat-5 .df-sat-dot {
+  background: var(--df-cat-5);
+}
+
+/* Ranked interest nodes on the globe */
+.df-orbit-nodes {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+
+.df-orb-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--df-ink-primary);
+  cursor: pointer;
+}
+
+.df-orb-node__disc {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-high);
+  border: 1.5px solid var(--df-ui-glass-border-specular);
+  color: var(--df-ink-primary);
+  box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-orb-node--front {
+  z-index: 30;
+}
+
+.df-orb-node--front .df-orb-node__disc {
+  width: 44px;
+  height: 44px;
+  background: var(--df-ui-primary);
+  border-color: var(--df-ui-on-primary);
+  color: var(--df-ui-on-primary);
+  box-shadow: var(--df-layout-overlay-shadow);
+}
+
+.df-orb-node__label {
+  padding: 2px 9px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-caption);
+  color: var(--df-ink-primary);
+  white-space: nowrap;
+}
+
+.df-orb-node--front .df-orb-node__label {
+  border-color: var(--df-ui-primary);
+  font-weight: 600;
+}
+
+.df-orb-node__meta {
+  font-size: 11px;
+  color: var(--df-ink-secondary);
+  padding: 1px 7px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-orb--cat-1 .df-orb-node__disc {
+  border-color: var(--df-cat-1);
+}
+.df-orb--cat-2 .df-orb-node__disc {
+  border-color: var(--df-cat-2);
+}
+.df-orb--cat-3 .df-orb-node__disc {
+  border-color: var(--df-cat-3);
+}
+.df-orb--cat-4 .df-orb-node__disc {
+  border-color: var(--df-cat-4);
+}
+.df-orb--cat-5 .df-orb-node__disc {
+  border-color: var(--df-cat-5);
+}
+.df-orb--cat-6 .df-orb-node__disc {
+  border-color: var(--df-cat-6);
+}
+.df-orb--cat-7 .df-orb-node__disc {
+  border-color: var(--df-cat-7);
+}
+.df-orb--cat-8 .df-orb-node__disc {
+  border-color: var(--df-cat-8);
+}
+
+/* Footer row: Spatial Orbit / Fullscreen Orbit indicator pinned bottom-left + centered transport */
+.df-orbit-panel__foot {
+  position: relative;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.df-orbit-indicator {
+  justify-self: start;
+}
+
+/* Fullscreen 3-column layout */
+.df-orbit-fs-layout {
+  display: grid;
+  grid-template-columns: clamp(248px, 19vw, 312px) minmax(0, 1fr) clamp(320px, 25vw, 420px);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.df-orbit-fs-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.df-headlines-scroll--tall {
+  max-height: calc(100svh - 210px);
+}
+
+@media (max-width: 1120px) {
+  .df-orbit-fs-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .df-orbit-panel__foot {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .df-orbit-indicator {
+    justify-self: start;
+  }
+}

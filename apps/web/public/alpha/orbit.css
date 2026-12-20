@@ -1516,9 +1516,57 @@ header > .wrap {
 }
 
 .bento-orbit-head {
+  justify-content: flex-end;
   margin-bottom: 4px;
   padding-right: 64px;
   z-index: 25;
+}
+
+.bento-orbit-fullscreen .sat-all {
+  top: 6px;
+  left: 4px;
+}
+
+.orbit-panel-foot {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.orbit-panel-foot .orbit-panel-indicator {
+  position: static;
+  flex: none;
+  white-space: nowrap;
+}
+
+.orbit-panel-foot .glass-transport {
+  flex: 1 1 auto;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.orbit-panel-indicator {
+  position: absolute;
+  left: 16px;
+  bottom: 20px;
+  z-index: 25;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .orbit-panel-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .orbit-panel-indicator {
+    position: static;
+    align-self: flex-start;
+    margin-left: 4px;
+  }
 }
 
 .composition {

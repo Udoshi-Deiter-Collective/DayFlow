@@ -600,7 +600,7 @@ window.alphaSatellites = (() => {
           .join('');
         this.innerHTML = links.length
           ? arcs +
-            `<button type="button" class="sat-all" aria-pressed="false">${I('orbit')}<span>All ${links.length}</span></button>` +
+            `<button type="button" class="sat-all" aria-pressed="false">${I('orbit')}<span>Satellites · ${links.length}</span></button>` +
             links
               .map((site) => {
                 const plane = planeFor(site);
@@ -623,15 +623,19 @@ window.alphaSatellites = (() => {
         const all = this.querySelector('button');
         this.all = all;
         if (all) {
-          all.setAttribute('aria-label', `All ${links.length} satellites`);
+          all.setAttribute('aria-label', `Satellites · ${links.length} — arrange in ring`);
           all.onclick = () => {
             this.spread = !this.spread;
             all.setAttribute('aria-pressed', String(this.spread));
             all.setAttribute(
               'aria-label',
-              this.spread ? 'Orbit satellites' : `All ${links.length} satellites`,
+              this.spread
+                ? `Orbit · ${links.length} — resume orbit`
+                : `Satellites · ${links.length} — arrange in ring`,
             );
-            all.querySelector('span').textContent = this.spread ? 'Orbit' : `All ${links.length}`;
+            all.querySelector('span').textContent = this.spread
+              ? `Orbit · ${links.length}`
+              : `Satellites · ${links.length}`;
 
             this.sync();
           };

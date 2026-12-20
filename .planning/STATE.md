@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: active
-stopped_at: Phase 5.1 Wave 4 complete (2026-12-20). Engine-driven BoardStore, live /alpha/news + Open-Meteo feeds, 3-column Overview Bento Deck, Inspector, Headlines, Watches, Saved, and lazy DF-TUNE-v1 Tune Dialog are live and verified (16/16 orbit-a11y, 109/109 web unit tests, 49.1% bundle ceiling).
-last_updated: "2026-12-20T19:06:00.000Z"
+stopped_at: Phase 5.1 Wave 5 complete (2026-12-20). Imperative 60fps OrbitStageIsland (3D Natural Earth globe, lazy worldAtlasData chunk, two-ring orbiting satellites), OrbitCard, OrbitFullscreenView (/next/orbit), and Alpha+React Orbit indicator/satellite pill refinements are live and verified (16/16 orbit-a11y, 111/111 web unit tests, 0 axe violations, 49.1% bundle ceiling).
+last_updated: "2026-12-20T19:36:00.000Z"
 last_activity: 2026-12-20
 progress:
   total_phases: 9
   completed_phases: 4
   total_plans: 46
-  completed_plans: 36
-  percent: 78
+  completed_plans: 37
+  percent: 80
 ---
 
 # Project State
@@ -21,12 +21,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 05.1 — alpha-react-migration (Wave 4 complete; Wave 5 Spatial Orbit 3D Globe & Satellite Islands next)
+**Current focus:** Phase 05.1 — alpha-react-migration (Wave 5 complete; Wave 6 Catalog, Scenarios & Daily Briefing next)
 
 ## Current Position
 
 Phase: 05.1 (INSERTED before Phase 5 convergence)
-Plan: 05.1-04 complete (Wave 4: BoardStore, live RSS/Open-Meteo feeds, 3-column Overview Bento Deck, Inspector, Headlines, Watches, Saved & lazy DF-TUNE-v1 Tune Dialog). Next: 05.1-05 (Spatial Orbit + imperative GlobeEarth & SatelliteLinks islands).
+Plan: 05.1-05 complete (Wave 5: Spatial Orbit 3D Natural Earth globe island, lazy worldAtlasData chunk, orbiting satellites, OrbitCard, OrbitFullscreenView at /next/orbit, plus Alpha+React bottom-left indicator and unified top-left Satellites pill). Next: 05.1-06 (Catalog, Scenarios & Daily Briefing).
 Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5.1 inserted 2026-12-20 to migrate vanilla Alpha into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable ranking props/store and `orbit-a11y.spec.ts` regression gating before completing Phase 5 SC1–SC5 engine wiring.
 Last activity: 2026-12-20
 
