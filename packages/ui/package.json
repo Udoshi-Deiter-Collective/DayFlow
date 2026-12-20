@@ -1,0 +1,32 @@
+{
+  "name": "@dayflow/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./forms.css": "./src/forms/forms.css"
+  },
+  "files": [
+    "dist",
+    "src/forms/forms.css"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run --project ui"
+  },
+  "dependencies": {
+    "@dayflow/core": "workspace:*",
+    "@dayflow/forms": "workspace:*",
+    "@dayflow/tokens": "workspace:*"
+  },
+  "devDependencies": {},
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "optionalDependencies": {}
+}
