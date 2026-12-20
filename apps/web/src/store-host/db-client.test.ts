@@ -116,28 +116,31 @@ describe('createDbClient board/tuning ops (05-08)', () => {
     ['readTuningProfile', 'tuning-read', { profileId: 'p' }, null],
     ['readTuningLedger', 'tuning-ledger-read', { limit: 5 }, []],
     ['readActiveMutes', 'mutes-active', { nowIso: '2026-12-20T00:00:00.000Z' }, []],
-  ] as const)('%s posts %s and resolves with the worker result', async (method, type, payload, result) => {
-    const { stub, posted } = makeWorkerStub();
-    const client = createDbClient(stub as unknown as Worker);
-    const args: Record<string, () => Promise<unknown>> = {
-      readBoardActions: () => client.readBoardActions('guest', 10),
-      readInteractions: () => client.readInteractions('guest', 5),
-      readKv: () => client.readKv('guest', 'k'),
-      topicVolume: () => client.topicVolume('feed.story', 1),
-      publisherMix: () => client.publisherMix('feed.story', 'world', 1),
-      firstLaunchAt: () => client.firstLaunchAt(),
-      readTuningProfile: () => client.readTuningProfile('p'),
-      readTuningLedger: () => client.readTuningLedger(5),
-      readActiveMutes: () => client.readActiveMutes('2026-12-20T00:00:00.000Z'),
-    };
-    const call = args[method];
-    if (call === undefined) throw new Error('no call for ' + method);
-    const p = call();
-    const msg = answerLast(stub, posted, result);
-    expect(msg.type).toBe(type);
-    expect(msg.payload).toEqual(payload);
-    await expect(p).resolves.toEqual(result);
-  });
+  ] as const)(
+    '%s posts %s and resolves with the worker result',
+    async (method, type, payload, result) => {
+      const { stub, posted } = makeWorkerStub();
+      const client = createDbClient(stub as unknown as Worker);
+      const args: Record<string, () => Promise<unknown>> = {
+        readBoardActions: () => client.readBoardActions('guest', 10),
+        readInteractions: () => client.readInteractions('guest', 5),
+        readKv: () => client.readKv('guest', 'k'),
+        topicVolume: () => client.topicVolume('feed.story', 1),
+        publisherMix: () => client.publisherMix('feed.story', 'world', 1),
+        firstLaunchAt: () => client.firstLaunchAt(),
+        readTuningProfile: () => client.readTuningProfile('p'),
+        readTuningLedger: () => client.readTuningLedger(5),
+        readActiveMutes: () => client.readActiveMutes('2026-12-20T00:00:00.000Z'),
+      };
+      const call = args[method];
+      if (call === undefined) throw new Error('no call for ' + method);
+      const p = call();
+      const msg = answerLast(stub, posted, result);
+      expect(msg.type).toBe(type);
+      expect(msg.payload).toEqual(payload);
+      await expect(p).resolves.toEqual(result);
+    },
+  );
 
   it('write methods post their op type and resolve to undefined', async () => {
     const { stub, posted } = makeWorkerStub();

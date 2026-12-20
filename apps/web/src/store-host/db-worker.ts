@@ -42,6 +42,7 @@ import sqlite3InitModule, {
   type OpfsSAHPoolDatabase,
   type SAHPoolUtil,
 } from '@sqlite.org/sqlite-wasm';
+import { type BoardOpType, handleBoardOp, isBoardOpType } from './board-ops.js';
 import { assertSourceSql } from './source-sql-guard.js';
 
 const DB_FILENAME = '/dayflow.db';
@@ -142,7 +143,8 @@ interface WorkerRequest {
     | 'import-backup'
     | 'simulate-migration-failure'
     | 'source-exec'
-    | 'source-query';
+    | 'source-query'
+    | BoardOpType;
   readonly payload?: unknown;
 }
 
@@ -217,6 +219,8 @@ const handle = async (req: WorkerRequest): Promise<unknown> => {
       return { rows: db.prepare(sql).all(...params) };
     }
     default: {
+      // Board/tuning ops (05-08): typed, payload-validated repo calls — never raw SQL (T-05-08-02).
+      if (isBoardOpType(req.type)) return handleBoardOp(db, req.type, req.payload);
       throw new Error(`unknown worker request type: ${String(req.type)}`);
     }
   }

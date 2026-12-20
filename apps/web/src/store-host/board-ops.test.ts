@@ -136,7 +136,11 @@ describe('board ledger ops', () => {
 describe('interaction ops', () => {
   it('interaction-append then interaction-read round-trips (scoped, since)', () => {
     handleBoardOp(db, 'interaction-append', interaction());
-    handleBoardOp(db, 'interaction-append', interaction({ id: 'i-2', kind: 'dwell', atMs: 2_000, dwellMs: 1500 }));
+    handleBoardOp(
+      db,
+      'interaction-append',
+      interaction({ id: 'i-2', kind: 'dwell', atMs: 2_000, dwellMs: 1500 }),
+    );
     expect(handleBoardOp(db, 'interaction-read', { scope: 'guest', sinceMs: 1_500 })).toEqual([
       interaction({ id: 'i-2', kind: 'dwell', atMs: 2_000, dwellMs: 1500 }),
     ]);
@@ -243,9 +247,9 @@ describe('tuning ops (v3 repo)', () => {
   });
 
   it('tuning-write rejects a malformed profile', () => {
-    expect(() =>
-      handleBoardOp(db, 'tuning-write', { ...profile, schemaVersion: 2 }),
-    ).toThrowError(TypeError);
+    expect(() => handleBoardOp(db, 'tuning-write', { ...profile, schemaVersion: 2 })).toThrowError(
+      TypeError,
+    );
     expect(() =>
       handleBoardOp(db, 'tuning-write', { ...profile, activePreset: 'chaos' }),
     ).toThrowError(TypeError);

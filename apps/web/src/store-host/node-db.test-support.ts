@@ -9,7 +9,14 @@
  */
 
 import type { Signal } from '@dayflow/core';
-import { type Db, insertSignals, MIGRATIONS, migrate, type Row, type SqlParam } from '@dayflow/store';
+import {
+  type Db,
+  insertSignals,
+  MIGRATIONS,
+  migrate,
+  type Row,
+  type SqlParam,
+} from '@dayflow/store';
 import type { DbClient } from './db-client.js';
 import { assertSourceSql } from './source-sql-guard.js';
 
@@ -75,9 +82,7 @@ export const openMigratedTestDb = async (): Promise<Db> => {
  * types — INCLUDING the source-sql guard, so any registry/ingest statement that the worker would
  * refuse fails here too.
  */
-export const dbClientOver = (
-  db: Db,
-): Pick<DbClient, 'insert' | 'sourceExec' | 'sourceQuery'> => ({
+export const dbClientOver = (db: Db): Pick<DbClient, 'insert' | 'sourceExec' | 'sourceQuery'> => ({
   insert: async (signals: readonly Signal[]) => ({ inserted: insertSignals(db, signals) }),
   sourceExec: async (sql, params) => {
     assertSourceSql(sql);
