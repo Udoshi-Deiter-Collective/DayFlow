@@ -149,11 +149,11 @@ Plans:
 **Replan (2026-12-20)**: Plans rewritten against the 5.1 React workspace (`apps/web/src/workspace/`, CONTEXT R2/R3). The six earlier 05-0x plans are superseded (see `superseded/`). `apps/web/public/alpha/**` stays frozen as the rollback path.
 
 Plans:
-- [ ] 05-01-PLAN.md — Core corrections: override resolution (WR-01/02), templateRank tiebreak (D-33), Keep-still move budget, intent bypass, board-level hero clamp, one deliberate golden regeneration (wave 1)
-- [ ] 05-02-PLAN.md — @dayflow/ui scaffold: grouped typed action registry + fuzzy matcher (D-18), form renderer/twin/builders moved from the gallery; single writer of shared config (wave 1)
-- [ ] 05-03-PLAN.md — Store v4: board_action_ledger, interaction_event, app_kv + typed repo (topic volume, publisher mix, first launch) (wave 1)
-- [ ] 05-04-PLAN.md — feed.story stream key, certified news-desk normalizer (fetchedVia 'relay', D-31), RSS story markers (wave 1)
-- [ ] 05-05-PLAN.md — Wave-0 safety net: Playwright fixtures, workspace regression spec, ADR-0014 motion exemption + DESIGN.md note, workspace chunk budget (wave 1)
+- [x] 05-01-PLAN.md — Core corrections: override resolution (WR-01/02), templateRank tiebreak (D-33), Keep-still move budget, intent bypass, board-level hero clamp, one deliberate golden regeneration (wave 1)
+- [x] 05-02-PLAN.md — @dayflow/ui scaffold: grouped typed action registry + fuzzy matcher (D-18), form renderer/twin/builders moved from the gallery; single writer of shared config (wave 1)
+- [x] 05-03-PLAN.md — Store v4: board_action_ledger, interaction_event, app_kv + typed repo (topic volume, publisher mix, first launch) (wave 1)
+- [x] 05-04-PLAN.md — feed.story stream key, certified news-desk normalizer (fetchedVia 'relay', D-31), RSS story markers (wave 1)
+- [x] 05-05-PLAN.md — Wave-0 safety net: Playwright fixtures, workspace regression spec, ADR-0014 motion exemption + DESIGN.md note, workspace chunk budget (wave 1)
 - [ ] 05-06-PLAN.md — TDD: Watch → WidgetScoringInput adapter with Time-Horizon Lens and faucets (D-28), describeTuningProfile (wave 2)
 - [ ] 05-07-PLAN.md — TDD: describePlacement Why copy, ?/W overlay reducer, structural redaction (wave 2)
 - [ ] 05-08-PLAN.md — Store host: typed board/tuning worker ops, news-desk ingest without a second poll, NASA markers, locale sync (wave 2)
