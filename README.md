@@ -120,4 +120,4 @@ Full policy: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) §1. If you found Da
 
 Apache 2.0 for the core, forms, tokens, store, sync, connectors, SDK, clients, and relay. Hosted sync, hosted relay, hosted AI, and premium themes are proprietary. Bundled datasets carry separate attribution — see [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
 
-© Acumenus Data Sciences / Wellstack.ai
+© Udoshi Deiter Collective

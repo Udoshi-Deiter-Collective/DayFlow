@@ -96,4 +96,4 @@ A board that rearranges itself could trivially become a screen-reader nightmare 
 
 ## Reporting a barrier
 
-**accessibility@acumenus.net.** We treat accessibility barriers as defects with the same severity process as functional bugs, and we will tell you the target release rather than closing the report with a workaround.
+**accessibility@dayflow.my.** We treat accessibility barriers as defects with the same severity process as functional bugs, and we will tell you the target release rather than closing the report with a workaround.

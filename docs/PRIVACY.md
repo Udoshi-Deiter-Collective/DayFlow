@@ -98,4 +98,4 @@ Seven at GA, deliberately: cloud host, object store (backups), transactional ema
 
 GDPR/UK GDPR (contract basis for core, consent for optional; self-service DSAR; DPIA completed before GA). CCPA/CPRA (no sale or share). PSD2 via Plaid as the regulated AISP — **DayFlow is not an AISP**. **HIPAA does not apply**: we are not a covered entity or business associate, and health data is device-sourced consumer wellness only. 13+ (16+ where local law requires).
 
-Questions: **privacy@acumenus.net**
+Questions: **privacy@dayflow.my**

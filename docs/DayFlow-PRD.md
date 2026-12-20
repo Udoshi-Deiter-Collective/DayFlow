@@ -8,8 +8,8 @@
 | Version | 1.1 (Draft for review — Amendment A1 applied) |
 | Status | Proposed — pending stakeholder sign-off |
 | Date | 2026-12-14 |
-| Author | Dr. Sanjay M. Udoshi, MD — Founder & CMIO, Acumenus Data Sciences |
-| Organization | Acumenus Data Sciences / Wellstack.ai |
+| Author | Dr. Sanjay M. Udoshi, MD — Udoshi Deiter Collective |
+| Organization | Udoshi Deiter Collective |
 | Target platforms | Web (PWA), Desktop (macOS / Windows / Linux), Mobile (iOS / Android) |
 | License posture | Open-core — Apache 2.0 core + commercial cloud tier |
 | Supersedes | — |
@@ -1115,7 +1115,7 @@ Third-party widget code runs in a **locked-down Web Worker** (desktop/web) or a 
 | **Signing** | Every published bundle is content-addressed and signed; clients verify before execution |
 | **Scope changes** | A version that widens scopes requires explicit re-consent; it does not auto-update |
 | **Reproducible builds** | Required for verified publishers; the published bundle must be rebuildable from the tagged source |
-| **Revenue** | Free and paid widgets; 85/15 developer split; Acumenus takes 0% on widgets from registered nonprofits |
+| **Revenue** | Free and paid widgets; 85/15 developer split; Udoshi Deiter Collective takes 0% on widgets from registered nonprofits |
 | **Kill switch** | A signed revocation list disables a malicious widget on next launch, with a clear user-facing explanation of what was disabled and why |
 | **Curation** | Staff-reviewed collections by life area; ranked by *retained* installs (installed and still active at 30 days), never by raw installs or recency — ranking by installs rewards launch marketing, ranking by retention rewards usefulness |
 | **Transparency** | Every listing shows: scopes, whether data leaves the device, retention, bundle size, median CPU per tick, publisher identity, and the full source link for open-source widgets |

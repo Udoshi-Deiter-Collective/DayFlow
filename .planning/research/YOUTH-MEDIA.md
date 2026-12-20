@@ -292,7 +292,7 @@ Every live-API-reachable number on these platforms is a social-validation metric
 
 **5. A registered business entity is required almost everywhere.**
 Meta Advanced Access → Business Verification, mandatory. TikTok higher-volume production → Business Center onboarding + business verification (*"verification can take days"*). YouTube quota extension → compliance audit naming a legal entity. TikTok Data Portability → privacy and security review. Google Data Portability → annual re-verification, plus a security assessment for restricted scopes.
-*Implication:* Acumenus Data Sciences must be the registered developer entity for all of these, and the **annual** re-verification obligations (Google OAuth, Google DPA) join Gmail CASA as recurring compliance cost in §24.3 — three annual reviews, not one.
+*Implication:* Udoshi Deiter Collective must be the registered developer entity for all of these, and the **annual** re-verification obligations (Google OAuth, Google DPA) join Gmail CASA as recurring compliance cost in §24.3 — three annual reviews, not one.
 
 **6. Google Data Portability API excludes anyone under 18 — and most of the planet.**
 *"The Data Portability API does not support access by accounts of users under 18."* Availability is **EEA + UK + Switzerland only** (Google runs the UK leg voluntarily); the supported-country list is the EU member states. Not the US.

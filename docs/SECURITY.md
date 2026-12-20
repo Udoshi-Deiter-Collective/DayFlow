@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-**security@acumenus.net** — PGP key at `/.well-known/security.txt`. Please do not open a public issue.
+**security@dayflow.my** — PGP key at `/.well-known/security.txt`. Please do not open a public issue.
 
 We acknowledge within 2 working days, trade an assessment within 10, and operate a 90-day coordinated-disclosure standard (shorter if the issue is under active exploitation, longer by mutual agreement). A bug bounty opens at GA. We credit reporters unless asked not to.
 
@@ -111,4 +111,4 @@ exception is visible in the diff.
 
 ## Scope
 
-In scope: the clients, the relay, the sync service, the AI service, the SDK sandbox, published container images, and the marketplace pipeline. Out of scope: third-party provider APIs, user-misconfigured self-hosted deployments, and social engineering of Acumenus staff.
+In scope: the clients, the relay, the sync service, the AI service, the SDK sandbox, published container images, and the marketplace pipeline. Out of scope: third-party provider APIs, user-misconfigured self-hosted deployments, and social engineering of Udoshi Deiter Collective staff.

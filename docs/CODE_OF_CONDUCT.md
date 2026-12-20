@@ -16,7 +16,7 @@ DayFlow handles people's financial, health, and calendar data, and the project m
 
 ## Reporting
 
-**conduct@acumenus.net** — read by two maintainers. If your report concerns one of them, say so and it goes only to the other.
+**conduct@dayflow.my** — read by two maintainers. If your report concerns one of them, say so and it goes only to the other.
 
 We acknowledge within 2 working days. Reports are kept confidential; we will not share your identity with the person reported without your agreement, and we will tell you what action was taken.
 

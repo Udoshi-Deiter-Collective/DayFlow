@@ -55,6 +55,6 @@ If you are in immediate danger, contact your local emergency number.
 
 ## Reporting misuse
 
-If you believe DayFlow has been built or configured in a way that enables surveillance of a person, tell us: **safety@acumenus.net**. We treat it as a security issue.
+If you believe DayFlow has been built or configured in a way that enables surveillance of a person, tell us: **safety@dayflow.my**. We treat it as a security issue.
 
 Our commitments on this are not discretionary — they are written into what the project will not merge, before the build instructions, in [`CONTRIBUTING.md`](CONTRIBUTING.md) §1.
