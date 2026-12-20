@@ -23,3 +23,16 @@ export {
   isActionId,
 } from './actions/registry.js';
 export type { ActionDescriptor, ActionGroup } from './actions/types.js';
+export { FormView, type FormViewProps } from './forms/FormView.js';
+export {
+  FORM_BUILDERS,
+  type FormBuilder,
+  type FormBuilderRegistry,
+  type GalleryTwinCell,
+  type GalleryTwinModel,
+  hasBuilder,
+  TWIN_PROJECTORS,
+  type TwinProjector,
+  type TwinProjectorRegistry,
+} from './forms/formRegistry.js';
+export { TableTwinView, type TableTwinViewProps } from './forms/TableTwinView.js';

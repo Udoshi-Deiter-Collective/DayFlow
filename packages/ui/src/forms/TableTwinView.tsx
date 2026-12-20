@@ -6,11 +6,11 @@
  * headers, data rows, and the staleness/confidence/provisional state note in words. This is the
  * a11y backbone — every value the SVG encodes is present here as text, so no value is reachable only
  * through a chart, colour, or tooltip (ACCESSIBILITY.md). `tabular-nums` lives on the numeric cells
- * (the ONE place vertical alignment matters) via the `gallery-twin` class in gallery.css.
+ * (the ONE place vertical alignment matters) via the `gallery-twin` class in forms.css.
  */
 
 import type { JSX } from 'react';
-import type { GalleryTwinModel } from './builders.js';
+import type { GalleryTwinModel } from './formRegistry.js';
 
 export interface TableTwinViewProps {
   readonly model: GalleryTwinModel;
