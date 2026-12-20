@@ -45,6 +45,7 @@ export type ForwardedMessage =
   | { readonly type: 'profile'; readonly profile: TuningProfile }
   | {
       readonly type: 'restore';
+      readonly boardKey: string;
       readonly order: readonly string[];
       readonly tiers: Readonly<Record<string, SizeTier>>;
     }
@@ -222,7 +223,7 @@ export const isForwardedMessage = (v: unknown): v is ForwardedMessage => {
     case 'profile':
       return isTuningProfile(v['profile']);
     case 'restore':
-      return isStringArray(v['order']) && isTierRecord(v['tiers']);
+      return isString(v['boardKey']) && isStringArray(v['order']) && isTierRecord(v['tiers']);
     case 'candidates':
       return (
         isString(v['boardKey']) &&

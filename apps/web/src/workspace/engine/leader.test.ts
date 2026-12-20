@@ -228,7 +228,11 @@ describe('electLeader', () => {
       { kind: 'forward', message: { type: 'interaction', widgetId: 'w', kind: 'teleport' } },
       { kind: 'forward', message: { type: 'locale', locale: { latitude: 'x', longitude: 0 } } },
       { kind: 'forward', message: { type: 'profile', profile: { schemaVersion: 2 } } },
-      { kind: 'forward', message: { type: 'restore', order: ['a'], tiers: { a: 'giant' } } },
+      {
+        kind: 'forward',
+        message: { type: 'restore', boardKey: 'all', order: ['a'], tiers: { a: 'giant' } },
+      },
+      { kind: 'forward', message: { type: 'restore', order: ['a'], tiers: { a: 'hero' } } },
       { kind: 'forward', message: { type: 'candidates', candidates: [{ id: 1 }], boardKey: 'b' } },
       { kind: 'snapshot', boardKey: 'all', snapshot: { version: 'x' } },
       { kind: 'snapshot', boardKey: 7, snapshot: SNAP },

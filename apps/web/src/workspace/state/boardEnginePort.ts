@@ -89,6 +89,8 @@ export interface LiveBoardEnginePort extends BoardEnginePort {
   getVersion(): number;
   getSnapshot(): EngineSnapshot | null;
   status(): EngineStatus;
+  /** Why the port is `failed` (null otherwise), so the UI can say so instead of failing silently. */
+  failureReason(): string | null;
   submit(candidates: readonly EngineCandidate[], boardKey: string): void;
   intent(widgetIds: readonly string[]): void;
   restoreLayout(order: readonly string[], tiers: Readonly<Record<string, SizeTier>>): void;
