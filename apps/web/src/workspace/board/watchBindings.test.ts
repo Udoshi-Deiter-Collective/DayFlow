@@ -1,11 +1,6 @@
 import { NEWS_DESKS } from '@dayflow/connectors';
 import { describe, expect, it } from 'vitest';
-import {
-  bindingFor,
-  DEFAULT_WATCH_ORDER,
-  WATCH_BINDINGS,
-  WEATHER_DAY_NAME,
-} from './watchBindings';
+import { bindingFor, DEFAULT_WATCH_ORDER, WATCH_BINDINGS, WEATHER_DAY_NAME } from './watchBindings';
 
 describe('watch bindings (D-28 / D-32 / D-33)', () => {
   it('presents the Weather Watch as "Weather & day" with rank 1 and no desk', () => {
