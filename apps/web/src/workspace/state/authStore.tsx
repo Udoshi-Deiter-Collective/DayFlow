@@ -45,6 +45,7 @@ export interface RelayProbeState {
 export interface AuthContextValue {
   readonly account: StoredAccount;
   readonly hasLiveSession: boolean;
+  readonly getAccessToken: () => string | null;
   readonly deviceStatus: DeviceApprovalStatus | null;
   readonly currentDevice: AuthDeviceSummary | null;
   readonly pendingVerificationCode: string | null;
@@ -565,6 +566,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
     () => ({
       account,
       hasLiveSession,
+      getAccessToken: () => accessTokenRef.current,
       deviceStatus,
       currentDevice,
       pendingVerificationCode,

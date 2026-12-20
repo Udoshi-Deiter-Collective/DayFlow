@@ -1,4 +1,5 @@
 import { type JSX, useMemo, useState } from 'react';
+import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
@@ -8,6 +9,9 @@ import { OrbitStageIsland } from './OrbitStageIsland';
 export interface OrbitFullscreenViewProps {
   readonly onExitFullscreen: () => void;
   readonly onOpenBrief?: () => void;
+  readonly glanceOpen?: boolean;
+  readonly onToggleGlance?: () => void;
+  readonly onRunGlancePrompt?: (prompt: string) => void;
 }
 
 /**
@@ -25,6 +29,9 @@ export interface OrbitFullscreenViewProps {
 export function OrbitFullscreenView({
   onExitFullscreen,
   onOpenBrief,
+  glanceOpen = false,
+  onToggleGlance,
+  onRunGlancePrompt,
 }: OrbitFullscreenViewProps): JSX.Element {
   const {
     state,
@@ -97,6 +104,14 @@ export function OrbitFullscreenView({
 
       {/* Center: Fullscreen Orbit stage */}
       <div className="df-bento-card df-orbit-panel df-orbit-panel--full">
+        {onToggleGlance ? (
+          <GlanceLauncher
+            open={glanceOpen}
+            onToggle={onToggleGlance}
+            {...(onRunGlancePrompt ? { onRunPrompt: onRunGlancePrompt } : {})}
+          />
+        ) : null}
+
         <div className="df-orbit-panel__head">
           <button type="button" className="df-bento-pill-btn" onClick={onExitFullscreen}>
             <Icon name="minimize-2" size={14} />

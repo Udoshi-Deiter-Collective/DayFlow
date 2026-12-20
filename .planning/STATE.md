@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: active
-stopped_at: Phase 5.1 Wave 6 complete (2026-12-20). Lazy 47-area Interests Catalog, df_alpha_scenarios_v1 Scenarios switcher & editor (Personal/Work/School/ALL), Daily Briefing with Markdown export, Location Picker with Open-Meteo geocoding, plus Alpha Satellites pill alignment & downward Glance summary bubble are live and verified (16/16 orbit-a11y, 115/115 web unit tests, 0 axe violations, 49.1% bundle ceiling).
-last_updated: "2026-12-20T19:56:00.000Z"
+stopped_at: Phase 5.1 Wave 7 complete (2026-12-20). Lazy Glance AI Assistant chunk (df_alpha_glance_v1 v3 parity, pure-React SafeMarkdown, live Relay SSE streaming with gemini-2.5-flash, slash commands, Routines/Tasks/Agenda/Memory/Threads, voice input & TTS) is live and verified (16/16 orbit-a11y, 119/119 web unit tests, 0 axe violations, 49.1% bundle ceiling).
+last_updated: "2026-12-20T20:13:00.000Z"
 last_activity: 2026-12-20
 progress:
   total_phases: 9
   completed_phases: 4
   total_plans: 46
-  completed_plans: 38
-  percent: 83
+  completed_plans: 39
+  percent: 85
 ---
 
 # Project State
@@ -21,12 +21,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** A user opens DayFlow, looks at it for eleven seconds, learns something they did not know, closes it, and does not feel they missed anything — operationalized as hero-widget precision ≥ 0.70.
-**Current focus:** Phase 05.1 — alpha-react-migration (Wave 6 complete; Wave 7 Glance AI Assistant lazy chunk next)
+**Current focus:** Phase 05.1 — alpha-react-migration (Wave 7 complete; Wave 8 Production Cutover & Alpha Retirement next)
 
 ## Current Position
 
 Phase: 05.1 (INSERTED before Phase 5 convergence)
-Plan: 05.1-06 complete (Wave 6: Interests Catalog, Scenarios switcher/editor, Daily Briefing & Location Picker, plus Alpha Satellites pill alignment and downward Glance summary bubble). Next: 05.1-07 (Glance AI Assistant lazy chunk).
+Plan: 05.1-07 complete (Wave 7: Lazy Glance AI Assistant chunk with Relay SSE streaming, pure-React SafeMarkdown, voice I/O, slash commands, Tools/Memory/Threads). Next: 05.1-08 (Production Cutover & Alpha retirement).
 Status: Phases 3 and 4 verified as passed (2026-12-16). Phase 5.1 inserted 2026-12-20 to migrate vanilla Alpha into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable ranking props/store and `orbit-a11y.spec.ts` regression gating before completing Phase 5 SC1–SC5 engine wiring.
 Last activity: 2026-12-20
 

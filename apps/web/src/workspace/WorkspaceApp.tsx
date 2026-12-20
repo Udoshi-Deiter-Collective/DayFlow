@@ -55,6 +55,9 @@ const DailyBriefDialog = lazy(() =>
 const LocationPickerDialog = lazy(() =>
   import('./briefing/LocationPickerDialog').then((m) => ({ default: m.LocationPickerDialog })),
 );
+const GlanceDrawer = lazy(() =>
+  import('./glance/GlanceDrawer').then((m) => ({ default: m.GlanceDrawer })),
+);
 
 export interface WorkspaceAppProps {
   /** Injectable ranking engine: defaults to `alphaStubBoardEngine` until Phase 5 wires `@dayflow/core`. */
@@ -91,6 +94,8 @@ function WorkspaceInner(): JSX.Element {
   const [scenariosOpen, setScenariosOpen] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [glanceOpen, setGlanceOpen] = useState(false);
+  const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
 
   const navigate = useCallback(
     (next: WorkspaceRoute): void => {
@@ -124,7 +129,8 @@ function WorkspaceInner(): JSX.Element {
     catalogOpen ||
     scenariosOpen ||
     briefOpen ||
-    locationOpen;
+    locationOpen ||
+    glanceOpen;
 
   const handleShortcutAction = useCallback(
     (action: WorkspaceShortcutAction): void => {
@@ -141,6 +147,7 @@ function WorkspaceInner(): JSX.Element {
           setScenariosOpen(false);
           setBriefOpen(false);
           setLocationOpen(false);
+          setGlanceOpen(false);
           break;
         case 'exit-kiosk':
           setKioskMode(false);
@@ -155,7 +162,7 @@ function WorkspaceInner(): JSX.Element {
           togglePrivacy();
           break;
         case 'toggle-glance':
-          showToast('Glance assistant arrives in Wave 7 (available now on Alpha)');
+          setGlanceOpen((prev) => !prev);
           break;
         case 'open-search':
           setSearchOpen(true);
@@ -288,7 +295,7 @@ function WorkspaceInner(): JSX.Element {
         stillMotion={state.tuning.stillMotion}
         onInterests={() => setCatalogOpen(true)}
         onSearch={() => setSearchOpen(true)}
-        onGlance={() => showToast('Glance assistant arrives in Wave 7 (available now on Alpha)')}
+        onGlance={() => setGlanceOpen((prev) => !prev)}
         onTogglePrivacy={togglePrivacy}
         onToggleKiosk={toggleKiosk}
         onTune={() => setTuneOpen(true)}
@@ -317,6 +324,12 @@ function WorkspaceInner(): JSX.Element {
             <OrbitFullscreenView
               onExitFullscreen={() => navigate('overview')}
               onOpenBrief={() => setBriefOpen(true)}
+              glanceOpen={glanceOpen}
+              onToggleGlance={() => setGlanceOpen((prev) => !prev)}
+              onRunGlancePrompt={(prompt) => {
+                setGlanceCommand(prompt);
+                setGlanceOpen(true);
+              }}
             />
           </Suspense>
         ) : (
@@ -325,6 +338,12 @@ function WorkspaceInner(): JSX.Element {
             onOpenTune={() => setTuneOpen(true)}
             onOpenBrief={() => setBriefOpen(true)}
             onOpenLocation={() => setLocationOpen(true)}
+            glanceOpen={glanceOpen}
+            onToggleGlance={() => setGlanceOpen((prev) => !prev)}
+            onRunGlancePrompt={(prompt) => {
+              setGlanceCommand(prompt);
+              setGlanceOpen(true);
+            }}
           />
         )}
       </WorkspaceShell>
@@ -429,13 +448,26 @@ function WorkspaceInner(): JSX.Element {
         </Suspense>
       ) : null}
 
+      {glanceOpen ? (
+        <Suspense fallback={null}>
+          <GlanceDrawer
+            open={glanceOpen}
+            initialCommand={glanceCommand}
+            onConsumeInitialCommand={() => setGlanceCommand(null)}
+            onClose={() => setGlanceOpen(false)}
+            appearance={appearance}
+            onToggleAppearance={toggleAppearance}
+          />
+        </Suspense>
+      ) : null}
+
       <ToastViewport />
     </>
   );
 }
 
 /**
- * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–6).
+ * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–7).
  */
 export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
   return (

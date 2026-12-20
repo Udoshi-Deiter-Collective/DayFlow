@@ -1,4 +1,5 @@
 import { type JSX, useMemo } from 'react';
+import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
@@ -7,6 +8,9 @@ import { OrbitStageIsland } from './OrbitStageIsland';
 
 export interface OrbitCardProps {
   readonly onExpand: () => void;
+  readonly glanceOpen?: boolean;
+  readonly onToggleGlance?: () => void;
+  readonly onRunGlancePrompt?: (prompt: string) => void;
 }
 
 /**
@@ -17,7 +21,12 @@ export interface OrbitCardProps {
  * - Bottom left: `Spatial Orbit` indicator
  * - Bottom center: Previous / Focused topic / Next transport bar
  */
-export function OrbitCard({ onExpand }: OrbitCardProps): JSX.Element {
+export function OrbitCard({
+  onExpand,
+  glanceOpen = false,
+  onToggleGlance,
+  onRunGlancePrompt,
+}: OrbitCardProps): JSX.Element {
   const { state, entries, focusedEntry, focusWatch, stepFocus } = useBoard();
   const { filterEntries, activeSatellites } = useScenarios();
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
@@ -34,6 +43,14 @@ export function OrbitCard({ onExpand }: OrbitCardProps): JSX.Element {
 
   return (
     <section className="df-bento-card df-orbit-panel" aria-label="Spatial Orbit">
+      {onToggleGlance ? (
+        <GlanceLauncher
+          open={glanceOpen}
+          onToggle={onToggleGlance}
+          {...(onRunGlancePrompt ? { onRunPrompt: onRunGlancePrompt } : {})}
+        />
+      ) : null}
+
       <div className="df-orbit-panel__head">
         <button
           type="button"

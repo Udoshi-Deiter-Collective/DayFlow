@@ -12,6 +12,9 @@ export interface OverviewDeckProps {
   readonly onOpenTune: () => void;
   readonly onOpenBrief: () => void;
   readonly onOpenLocation: () => void;
+  readonly glanceOpen: boolean;
+  readonly onToggleGlance: () => void;
+  readonly onRunGlancePrompt: (prompt: string) => void;
 }
 
 interface ReferenceQuote {
@@ -73,6 +76,9 @@ export function OverviewDeck({
   onOpenTune,
   onOpenBrief,
   onOpenLocation,
+  glanceOpen,
+  onToggleGlance,
+  onRunGlancePrompt,
 }: OverviewDeckProps): JSX.Element {
   const {
     state,
@@ -339,7 +345,12 @@ export function OverviewDeck({
             </section>
           }
         >
-          <OrbitCard onExpand={() => onNavigate('orbit')} />
+          <OrbitCard
+            onExpand={() => onNavigate('orbit')}
+            glanceOpen={glanceOpen}
+            onToggleGlance={onToggleGlance}
+            onRunGlancePrompt={onRunGlancePrompt}
+          />
         </Suspense>
 
         <section className="df-bento-card" aria-label="Priority updates">

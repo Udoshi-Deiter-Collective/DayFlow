@@ -172,7 +172,7 @@ Plans:
 - [x] 05.1-04-PLAN.md — Wave 4: Board Store (`board.js`), Overview Bento Deck, Inspector, Headlines, Watches, Saved, Search, Tune Dialog (consuming `BoardEnginePort`)
 - [x] 05.1-05-PLAN.md — Wave 5: Spatial Orbit (`OrbitCard`, `OrbitFullscreenView`) + Imperative `GlobeEarthIsland` & `SatelliteLinksIsland` (`globe-earth.js`, `satellites.js`, lazy `world-atlas`)
 - [x] 05.1-06-PLAN.md — Wave 6: Catalog (`catalog.js` + TS data generator), Scenarios (`scenarios.js`), Daily Briefing (`briefing.js`)
-- [ ] 05.1-07-PLAN.md — Wave 7: Glance AI Assistant lazy chunk (Streaming Chat, Safe Markdown, Voice/TTS, Google Calendar/Gmail integrations)
+- [x] 05.1-07-PLAN.md — Wave 7: Glance AI Assistant lazy chunk (Streaming Chat, Safe Markdown, Voice/TTS, Google Calendar/Gmail integrations)
 - [ ] 05.1-08-PLAN.md — Wave 8: Production Cutover (`/` → SPA), Alpha retirement, `emit-tokens` / `design-check` / E2E switchover
 
 ### Phase 6: Interruption & Measurement
