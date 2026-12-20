@@ -1848,7 +1848,7 @@
     const savedLen = bookmarks().length;
     $('#top').innerHTML = `<div class="mast">
       <div class="mast-left">
-        ${button('view:Overview', '<span class="brand-logo" aria-hidden="true"></span><span>DayFlow</span>', 'brand', 'DayFlow')}
+        ${button('view:Overview', '<span class="brand-logo" aria-hidden="true"></span><span class="brand-wordmark"><span class="showcase-wordmark__day">Day</span><span class="showcase-wordmark__flow">Flow</span></span>', 'brand', 'DayFlow')}
         <nav class="view-capsules" aria-label="Workspace views">
           <button type="button" data-action="view:Overview" class="view-pill"${mode === 'Overview' ? ' aria-current="page"' : ''}>Overview</button>
           <button type="button" data-action="view:Orbit" class="view-pill"${mode === 'Orbit' ? ' aria-current="page"' : ''}>Orbit</button>

@@ -172,7 +172,10 @@ export function AdminApp(): JSX.Element {
         <div className="adm-sidebar__brand">
           <img src="/dayflow-logo.png" alt="" width={32} height={32} />
           <div>
-            <div className="adm-sidebar__title">DayFlow</div>
+            <div className="adm-sidebar__title">
+              <span>Day</span>
+              <span className="adm-sidebar__title-flow">Flow</span>
+            </div>
             <div className="adm-sidebar__sub">System Admin</div>
           </div>
         </div>

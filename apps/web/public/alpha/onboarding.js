@@ -654,7 +654,7 @@ window.alphaOnboarding = (() => {
 
     document.querySelector('#top').innerHTML = `<div class="mast onb-mast">
       <div class="onb-brand-wrap">
-        ${button('view:Overview', '<span class="brand-logo" aria-hidden="true"></span><span>DayFlow</span>', 'brand', 'DayFlow')}
+        ${button('view:Overview', '<span class="brand-logo" aria-hidden="true"></span><span class="brand-wordmark"><span class="showcase-wordmark__day">Day</span><span class="showcase-wordmark__flow">Flow</span></span>', 'brand', 'DayFlow')}
         <span class="tag">Setup</span>
       </div>
       <nav class="onb-stepper" aria-label="Onboarding steps">${stepper}</nav>

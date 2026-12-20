@@ -560,14 +560,27 @@ header > .wrap {
 
 .brand {
   white-space: nowrap;
-  font-size: 19px;
+  font-family:
+    "Space Grotesk", "Outfit", "Avenir Next", "Century Gothic", "SF Pro Display", "Segoe UI",
+    system-ui, sans-serif;
+  font-size: 20px;
   line-height: 24px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
   gap: 9px;
   padding: 4px 6px;
   min-height: 36px;
   color: var(--paper);
   flex: none;
+}
+
+.brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  font-family:
+    "Space Grotesk", "Outfit", "Avenir Next", "Century Gothic", "SF Pro Display", "Segoe UI",
+    system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.035em;
 }
 
 .brand:hover {
