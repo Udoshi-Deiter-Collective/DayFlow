@@ -444,3 +444,166 @@ describe('tick — determinism with the new inputs (ENG-06)', () => {
     expect(run()).toEqual(run());
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// 05-FIX: a widget's FIRST tier commit (no committed tier → the tier it is already drawn at) is
+// free — no dwell, no budget charge — exactly like T0 and user intents. The budget meters VISIBLE
+// movement; seeding a fresh board moves nothing, so it must not starve a real spike.
+// ---------------------------------------------------------------------------------------------
+
+describe('tick — first tier commit is free (05-FIX)', () => {
+  const MINUTE = 60_000;
+  /** A fresh 13-widget board spanning hero / primary / standard / compact bands. */
+  const fresh: readonly WidgetScore[] = [
+    ws('H', 0.9, 'hero'),
+    ws('P1', 0.7, 'primary'),
+    ws('P2', 0.66, 'primary'),
+    ws('P3', 0.62, 'primary'),
+    ws('S1', 0.5, 'standard'),
+    ws('S2', 0.47, 'standard'),
+    ws('S3', 0.44, 'standard'),
+    ws('S4', 0.41, 'standard'),
+    ws('S5', 0.38, 'standard'),
+    ws('C1', 0.3, 'compact'),
+    ws('C2', 0.26, 'compact'),
+    ws('C3', 0.22, 'compact'),
+    ws('C4', 0.18, 'compact'),
+  ];
+  /** S5 spikes above S1 but stays inside the standard band: a pure within-tier reorder. */
+  const reorderSpike: readonly WidgetScore[] = [
+    ...fresh.slice(0, 4),
+    ws('S5', 0.52, 'standard'),
+    ...fresh.slice(4, 8),
+    ...fresh.slice(9),
+  ];
+  /** C1 spikes from compact into primary (clears 0.58 + δ): a real tier promotion. */
+  const tierSpike: readonly WidgetScore[] = [
+    ...fresh.slice(0, 2),
+    ws('C1', 0.68, 'primary'),
+    ...fresh.slice(2, 9),
+    ...fresh.slice(10),
+  ];
+
+  /** Tick `scored` `n` times from `state`, one minute apart starting at `start`. */
+  const run = (
+    state: EngineState,
+    scored: readonly WidgetScore[],
+    n: number,
+    start: number,
+    extra: Partial<TickInputs> = {},
+  ) => {
+    let s = state;
+    let last = tick(s, smallInputs(scored, { now: start, ...extra }));
+    s = last.state;
+    for (let i = 1; i < n; i += 1) {
+      last = tick(s, smallInputs(scored, { now: start + i * MINUTE, ...extra }));
+      s = last.state;
+    }
+    return last;
+  };
+
+  for (const [label, extra] of [
+    ['standard (3 moves/h)', {}],
+    ['Keep-still (1 move/h)', { sensoryStill: true }],
+  ] as const) {
+    describe(label, () => {
+      it('the first tick commits every tier at its band, uncharged, with nothing owed', () => {
+        const r = tick(EMPTY_ENGINE_STATE, smallInputs(fresh, extra));
+        expect([...r.state.tierByWidget.entries()]).toEqual(fresh.map((w) => [w.widgetId, w.tier]));
+        expect(r.state.moveTimestamps).toEqual([]);
+        expect(r.state.pendingReflow).toBe(false);
+        expect(r.layout.order).toEqual(fresh.map((w) => w.widgetId));
+      });
+
+      it('a within-tier spike right after the seed tick moves, charged exactly one move', () => {
+        // Seed, then hold steady past the longest dwell (10 ticks) so a dwell-gated seed would
+        // have committed — and drained the budget — before the spike arrives.
+        const settled = run(EMPTY_ENGINE_STATE, fresh, 11, NOW, extra);
+        expect(settled.state.moveTimestamps).toEqual([]);
+        const spikeAt = NOW + 11 * MINUTE;
+        const r = tick(settled.state, smallInputs(reorderSpike, { now: spikeAt, ...extra }));
+        expect(r.layout.order.indexOf('S5')).toBeLessThan(r.layout.order.indexOf('S1'));
+        expect(r.state.moveTimestamps).toEqual([spikeAt]);
+        expect(r.state.pendingReflow).toBe(false);
+      });
+
+      it('a tier-crossing spike commits after its dwell, within budget', () => {
+        const seeded = tick(EMPTY_ENGINE_STATE, smallInputs(fresh, { now: NOW, ...extra }));
+        const dwell = 'sensoryStill' in extra ? 10 : 2;
+        // One tick short of the dwell: still compact, a reflow owed, nothing charged.
+        if (dwell > 1) {
+          const early = run(seeded.state, tierSpike, dwell - 1, NOW + MINUTE, extra);
+          expect(early.state.tierByWidget.get('C1')).toBe('compact');
+          expect(early.state.pendingReflow).toBe(true);
+          expect(early.state.moveTimestamps).toEqual([]);
+        }
+        const r = run(seeded.state, tierSpike, dwell, NOW + MINUTE, extra);
+        expect(r.state.tierByWidget.get('C1')).toBe('primary');
+        expect(r.state.moveTimestamps).toHaveLength(1);
+        expect(r.layout.order.indexOf('C1')).toBeLessThan(r.layout.order.indexOf('P2'));
+      });
+    });
+  }
+
+  it('a widget added to a settled, budget-spent board commits free; the rest stay in order', () => {
+    const before = [ws('H', 0.95, 'hero'), ws('A', 0.5, 'standard'), ws('B', 0.45, 'standard')];
+    const added = [
+      ws('H', 0.95, 'hero'),
+      ws('N', 0.7, 'primary'),
+      ws('A', 0.5, 'standard'),
+      ws('B', 0.45, 'standard'),
+    ];
+    const state = settledState(before, { moveTimestamps: [...SPENT] });
+    const r = tick(state, smallInputs(added));
+    expect(r.state.tierByWidget.get('N')).toBe('primary');
+    // Appearing is not moving: N takes its proposed slot, A and B keep their relative order.
+    expect(r.layout.order).toEqual(['H', 'N', 'A', 'B']);
+    expect(r.state.moveTimestamps).toEqual([...SPENT]);
+    expect(r.state.pendingReflow).toBe(false);
+  });
+
+  it('a first commit does not buy a free reorder for a widget already on the rendered board', () => {
+    // N was rendered (prior layout) without a committed tier; now it out-scores A. Seeding its tier
+    // is free, but jumping ahead of A is a real move and the budget is spent, so it is held.
+    const rendered = [ws('H', 0.95, 'hero'), ws('A', 0.5, 'standard'), ws('N', 0.45, 'standard')];
+    const state: EngineState = {
+      ...EMPTY_ENGINE_STATE,
+      tierByWidget: new Map([
+        ['H', 'hero'],
+        ['A', 'standard'],
+      ]),
+      lastLayout: solveLayout(rendered),
+      moveTimestamps: [...SPENT],
+    };
+    const r = tick(
+      state,
+      smallInputs([ws('H', 0.95, 'hero'), ws('N', 0.52, 'standard'), ws('A', 0.5, 'standard')]),
+    );
+    expect(r.state.tierByWidget.get('N')).toBe('standard');
+    expect(r.layout.order).toEqual(['H', 'A', 'N']);
+    expect(r.state.moveTimestamps).toEqual([...SPENT]);
+    expect(r.state.pendingReflow).toBe(true);
+  });
+
+  it('under focus lock with intents, a newly rendered widget is seeded at the tier it is drawn at', () => {
+    const before = [ws('H', 0.95, 'hero'), ws('X', 0.5, 'standard')];
+    const state = settledState(before);
+    const lockedBoard = [
+      ws('H', 0.95, 'hero'),
+      ws('N', 0.3, 'compact'),
+      ws('X', 0, 'shelved', 'snooze'),
+    ];
+    const locked = tick(
+      state,
+      smallInputs(lockedBoard, { focusLocked: true, intentIds: new Set(['X']) }),
+    );
+    expect(locked.state.tierByWidget.get('N')).toBe('compact');
+    // Unlocked, N's score rose into the standard band (not past hysteresis): it stays compact
+    // rather than silently re-tiering on a "first" commit.
+    const unlocked = tick(
+      locked.state,
+      smallInputs([ws('H', 0.95, 'hero'), ws('N', 0.37, 'standard'), ws('X', 0, 'shelved')]),
+    );
+    expect(unlocked.state.tierByWidget.get('N')).toBe('compact');
+  });
+});
