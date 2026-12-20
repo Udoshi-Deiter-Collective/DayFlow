@@ -50,6 +50,7 @@ import {
   saveIcsSubscriptions,
 } from './hubApi';
 import { filterHubShortcuts, type HubToolCategory } from './hubData';
+import { evaluateHubSalience } from './hubSalience';
 import './hub.css';
 
 export interface HubViewProps {
@@ -88,7 +89,7 @@ export function HubView({
   onNavigateLogin,
 }: HubViewProps): JSX.Element {
   const { hasLiveSession, getAccessToken } = useAuth();
-  const { state: boardState, toggleBookmark } = useBoard();
+  const { state: boardState, toggleBookmark, setHubSignals } = useBoard();
   const { state: scenarioState } = useScenarios();
 
   const [googleStatus, setGoogleStatus] = useState<GoogleHubStatus>(EMPTY_GOOGLE_HUB_STATUS);
@@ -332,6 +333,19 @@ export function HubView({
     [googleEvents, microsoftEvents, icsEvents],
   );
   const upNext = useMemo(() => findUpNextEvent(allCalendarEvents), [allCalendarEvents]);
+
+  // Promote genuine high-salience Hub deviations into BoardEnginePort (calm when idle)
+  useEffect(() => {
+    setHubSignals(
+      evaluateHubSalience({
+        emails: allEmails,
+        unreadCount,
+        calendarEvents: allCalendarEvents,
+        assignments,
+        githubItems,
+      }),
+    );
+  }, [allCalendarEvents, allEmails, assignments, githubItems, setHubSignals, unreadCount]);
 
   const shortcuts = useMemo(() => filterHubShortcuts(activeScenarios), [activeScenarios]);
   const messagingShortcuts = useMemo(

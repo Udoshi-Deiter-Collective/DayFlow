@@ -17,6 +17,11 @@ import {
   streamGlanceChat,
 } from './glanceApi';
 import {
+  formatHubContextForGlance,
+  matchHubSlashCommand,
+  runGlanceHubCommand,
+} from './glanceHubCommands';
+import {
   createGlanceThread,
   exportThreadMarkdown,
   type GlanceMessage,
@@ -42,6 +47,10 @@ type GlanceView = 'chat' | 'tools' | 'memory' | 'threads';
 
 const SLASH_COMMANDS = [
   { cmd: '/brief', desc: 'Ranked daily briefing across your active watches' },
+  { cmd: '/inbox', desc: 'Triage live unread Gmail & Outlook email headers' },
+  { cmd: '/next', desc: 'Show up-next meeting, Join link & 14-day schedule' },
+  { cmd: '/due', desc: 'List upcoming Canvas LMS & Google Classroom deadlines' },
+  { cmd: '/prs', desc: 'Inspect GitHub PR review requests & notifications' },
   { cmd: '/weather', desc: 'Current local weather & forecast' },
   { cmd: '/markets', desc: 'Reference market snapshot' },
   { cmd: '/work', desc: 'Switch to Work scenario' },
@@ -93,6 +102,7 @@ export function GlanceDrawer({
     state: boardState,
     entries,
     focusedEntry,
+    hubSignals,
     weather,
     applyPreset,
     togglePrivacy,
@@ -193,19 +203,23 @@ export function GlanceDrawer({
       .slice(0, 6)
       .map((f) => `- ${f.text}`)
       .join('\n');
+    const hubText = formatHubContextForGlance(hubSignals, boardState.tuning.privacy);
     return [
       `Location: ${boardState.locale.name}`,
       `Weather: ${weather.temp}${weather.unitSymbol} ${weather.condition}`,
       `Scenario: ${scenarioState.active.join(', ')}`,
       `Focused topic: ${focusedEntry?.watch.name ?? 'None'}`,
       `Ranked board:\n${top}`,
+      hubText,
       factsText ? `Saved user facts:\n${factsText}` : '',
     ]
       .filter(Boolean)
       .join('\n');
   }, [
     boardState.locale.name,
+    boardState.tuning.privacy,
     focusedEntry?.watch.name,
+    hubSignals,
     scenarioState.active,
     scopedEntries,
     store.facts,
@@ -413,6 +427,32 @@ export function GlanceDrawer({
         timestamp: Date.now(),
       };
 
+      const hubCmd = matchHubSlashCommand(text);
+      if (hubCmd) {
+        const assistantId = makeGlanceId('a');
+        appendMessages(
+          [
+            userMsg,
+            {
+              id: assistantId,
+              role: 'assistant',
+              text: `Checking ${hubCmd}…`,
+              timestamp: Date.now(),
+            },
+          ],
+          text,
+        );
+        setStreaming(true);
+        const reply = await runGlanceHubCommand(hubCmd, {
+          accessToken: getAccessToken(),
+          masked: boardState.tuning.privacy,
+        });
+        setStreaming(false);
+        updateAssistantMessage(assistantId, reply, 'hub-live');
+        if (store.prefs.autoSpeak) speakBrowserText(reply);
+        return;
+      }
+
       const localReply = tryLocalCommand(text);
       if (localReply !== null) {
         const assistantMsg: GlanceMessage = {
@@ -481,6 +521,7 @@ export function GlanceDrawer({
       activeThread?.messages,
       appendMessages,
       boardState.locale.name,
+      boardState.tuning.privacy,
       buildBoardContext,
       relay.enabled,
       relay.model,

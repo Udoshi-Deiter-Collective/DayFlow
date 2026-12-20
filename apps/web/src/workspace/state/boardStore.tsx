@@ -19,6 +19,7 @@ import {
   type WeatherUnits,
   type WorkspaceLocale,
 } from '../api/newsApi';
+import type { PromotedHubSignal } from '../hub/hubSalience';
 import { showToast } from '../ui/Toast';
 import {
   alphaStubBoardEngine,
@@ -328,6 +329,8 @@ export interface BoardContextValue {
   readonly filteredTotal: number;
   readonly mutedCount: number;
   readonly essentialHiddenCount: number;
+  readonly hubSignals: readonly PromotedHubSignal[];
+  readonly setHubSignals: (signals: readonly PromotedHubSignal[]) => void;
   readonly focusWatch: (id: string) => void;
   readonly stepFocus: (delta: -1 | 1) => void;
   readonly refreshFeeds: () => Promise<void>;
@@ -370,6 +373,7 @@ export function BoardProvider({
     fallbackWeather(state.locale, state.units),
   );
   const [feedStatus, setFeedStatus] = useState<'live' | 'syncing' | 'sample'>('syncing');
+  const [hubSignals, setHubSignals] = useState<readonly PromotedHubSignal[]>([]);
   const fetchIdRef = useRef(0);
 
   const persistState = useCallback((next: PersistedBoardState): void => {
@@ -533,14 +537,57 @@ export function BoardProvider({
       });
     }
 
-    const snapshot = engine.rank(candidates);
     const watchById = new Map(state.w.map((w) => [w.id, w]));
+    const hubStoriesById = new Map<string, readonly WorkspaceStory[]>();
+    const masked = state.tuning.privacy;
+
+    for (const sig of hubSignals) {
+      if (mutedIds.has(sig.id)) continue;
+      if (state.tuning.essentialOnly && !sig.urgent) {
+        hiddenEssential += 1;
+        continue;
+      }
+      candidates.push({
+        id: sig.id,
+        name: sig.name,
+        urgent: sig.urgent,
+        updateCount: sig.updateCount,
+        latestAt: sig.latestAt,
+        whyHint: masked ? 'Masked by Privacy Curtain' : sig.whyHint,
+      });
+      watchById.set(sig.id, {
+        id: sig.id,
+        name: sig.name,
+        kind: sig.kind,
+        source: sig.source,
+        mode: sig.mode,
+      });
+      hubStoriesById.set(sig.id, [
+        {
+          id: `${sig.id}-live`,
+          parentId: sig.id,
+          watchName: sig.name,
+          kind: sig.kind,
+          source: sig.source,
+          mode: sig.mode,
+          headline: masked ? '••••' : sig.headline,
+          dek: masked ? 'Masked by Privacy Curtain' : sig.dek,
+          age: sig.age,
+          timestamp: sig.latestAt,
+          ...(sig.url ? { url: sig.url } : {}),
+          urgent: sig.urgent,
+          isLive: true,
+        },
+      ]);
+    }
+
+    const snapshot = engine.rank(candidates);
     const builtEntries: RankedWatchEntry[] = [];
 
     for (const rankItem of snapshot.items) {
       const watch = watchById.get(rankItem.id);
       if (!watch) continue;
-      const stories = storiesByWatch.get(watch.id) ?? [];
+      const stories = hubStoriesById.get(watch.id) ?? storiesByWatch.get(watch.id) ?? [];
       const filteredCount = SAMPLE_STORIES[watch.id]?.filtered ?? Math.max(4, stories.length * 2);
       builtEntries.push({
         watch,
@@ -556,7 +603,15 @@ export function BoardProvider({
       entries: builtEntries,
       essentialHiddenCount: hiddenEssential,
     };
-  }, [engine, mutedIds, state.tuning.essentialOnly, state.w, storiesByWatch]);
+  }, [
+    engine,
+    hubSignals,
+    mutedIds,
+    state.tuning.essentialOnly,
+    state.tuning.privacy,
+    state.w,
+    storiesByWatch,
+  ]);
 
   const focusedEntry = useMemo(() => {
     if (entries.length === 0) return null;
@@ -900,6 +955,8 @@ export function BoardProvider({
       filteredTotal,
       mutedCount: mutedIds.size,
       essentialHiddenCount,
+      hubSignals,
+      setHubSignals,
       focusWatch,
       stepFocus,
       refreshFeeds,
@@ -935,6 +992,7 @@ export function BoardProvider({
       filteredTotal,
       mutedIds.size,
       essentialHiddenCount,
+      hubSignals,
       focusWatch,
       stepFocus,
       refreshFeeds,

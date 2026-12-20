@@ -87,6 +87,7 @@ function WorkspaceInner(): JSX.Element {
     essentialHiddenCount,
     focusWatch,
     refreshFeeds,
+    setHubSignals,
     togglePrivacy,
     applyPreset,
   } = useBoard();
@@ -121,8 +122,32 @@ function WorkspaceInner(): JSX.Element {
     workspaceTelemetry.configureAuth(getAccessToken);
     if (!hasLiveSession) {
       workspaceTelemetry.clearQueue();
+      setHubSignals([]);
     }
-  }, [getAccessToken, hasLiveSession]);
+  }, [getAccessToken, hasLiveSession, setHubSignals]);
+
+  // Lazily sync high-salience Business & School Suite deviations into BoardEnginePort
+  // for signed-in accounts only (0 Relay calls in guest mode, 0 B added to main bundle).
+  useEffect(() => {
+    if (!hasLiveSession) return;
+    let cancelled = false;
+    const run = async (): Promise<void> => {
+      try {
+        const { syncHubSalienceSignals } = await import('./hub/hubSalienceSync');
+        const next = await syncHubSalienceSignals(getAccessToken());
+        if (!cancelled) setHubSignals(next);
+      } catch {
+        /* Fail calm if offline or unconfigured */
+      }
+    };
+    const timer = window.setTimeout(() => void run(), 1500);
+    const interval = window.setInterval(() => void run(), 5 * 60_000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
+  }, [getAccessToken, hasLiveSession, setHubSignals]);
 
   useEffect(() => {
     const prefix = basePath || '';
@@ -186,9 +211,7 @@ function WorkspaceInner(): JSX.Element {
       }
       if (slackSignal) {
         navigate('hub');
-        showToast(
-          slackSignal.status === 'ok' ? 'Slack connected' : 'Slack connection cancelled',
-        );
+        showToast(slackSignal.status === 'ok' ? 'Slack connected' : 'Slack connection cancelled');
       }
       if (githubSignal) {
         navigate('hub');
