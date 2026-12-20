@@ -142,19 +142,42 @@ Plans:
   4. Quiet widgets collapse into a visible calm shelf with a count — nothing is ever silently removed — and every action in the product (including all tuning actions and Privacy Curtain `P`) is reachable from the `⌘K` palette, with CI failing on any orphaned action
   5. All motion respects `prefers-reduced-motion`, "Keep my layout still" / Sensory Governor extends dwell to 10 ticks, the first reflow a user ever sees is narrated in place with `[Why?]` and `[Keep it still]`, and the whole board is 100% keyboard operable (`J/K/S/X` rapid triage + `P` Privacy Curtain structural redaction) at 200% text zoom with no loss of content or function
   6. L0 quick tuning controls (Presets *Orient/Focus/Essential-Only*, Bandwidth *30s/2m/10m*, Time-Horizon Lens, Source Faucets, Drop Cap) and `React.lazy()` code-split L1 Tuning Drawer / L2 Tuning Studio (plain sliders, Chronotype schedules, Saved Digest export, `DF-TUNE-v1` codec) render strictly in Lumen `--df-*` tokens with ~0 KB main-bundle impact on `web-main-bundle-gzip`
-**Plans**: 6 plans in 6 waves
+**Plans**: 27 plans in 14 waves
 **UI hint**: yes
 **Audit (2026-12-20)**: The UI that shipped is the vanilla-JS alpha (`apps/web/public/alpha/`, served at `/`), built outside these plans in d77c4a8..7f701b8. It does not run `packages/core`, so there is no salience order, no Why built from engine scores and no ENG-10 cold start. SC6 tuning is largely present: presets, depth, half-life, Drop Cap, DF-TUNE-v1, digest, history. SC1–SC5 are absent or partial. The 05-0x plans target a React `@dayflow/ui` that was never built. How to complete the phase is still to be decided.
 
-Plans:
-- [ ] 05-01-PLAN.md — Foundation: scaffold @dayflow/ui, typed action registry (⌘K + orphaned-action SSOT), describePlacement Why-copy + describeTuningProfile (core), engine-worker host, ADR-0014 orbit-motion exemption (wave 1, single-writer for shared config)
-- [ ] 05-02-PLAN.md — Grid board (BOARD-01/02 DOM order = salience order, centered canvas) + one shared WidgetSpread (form + larger lossless twin + Why popover/section + action cluster) with FormView/TableTwinView ported to ui (wave 2)
-- [ ] 05-03-PLAN.md — Orbit primary surface: ranked nodes (hero docked center-front), freeze-aware ambient-rotation hook (six ADR-0014 switches), node focus opens the shared spread, validated satellite link rings (wave 3, depends on 05-02)
-- [ ] 05-04-PLAN.md — Control surface: pin/mute/snooze/shelve + reasoned 30s undo + calm shelf, in-house ⌘K palette + fuzzy match, J/K/S/X triage, ?/W board-wide Why overlay, Privacy Curtain P structural redaction (wave 4)
-- [ ] 05-05-PLAN.md — Tuning UI: L0 quick-controls popover (describeTuningProfile Simple cards) + React.lazy code-split L1 Drawer / L2 Studio with a bundle-composition gate proving ~0 KB main impact, unified reasoned History card; every tuning change reuses the override 30s undo path (BOARD-05) (wave 5, depends on 05-04)
-- [ ] 05-06-PLAN.md — Integration: orbit at / from live signals through the engine worker (ENG-10 cold start = M0 exit), orbit↔grid toggle, focus-lock, first-reflow narration, 200%-zoom + axe + orphaned-action CI gates, human-verify checkpoint (wave 6, has checkpoint)
+**Replan (2026-12-20)**: Plans rewritten against the 5.1 React workspace (`apps/web/src/workspace/`, CONTEXT R2/R3). The six earlier 05-0x plans are superseded (see `superseded/`). `apps/web/public/alpha/**` stays frozen as the rollback path.
 
-**Parallelizable**: Wave 1 is single-plan 05-01 — it owns every shared-file write (root tsconfig references, root vitest projects glob already covers the new project, apps/web/package.json, packages/core barrels), so later waves stay conflict-free. Wave 2 is single-plan 05-02 (grid + shared spread, owns packages/ui/src/board+spread+render+why), the sole Wave-2 writer of the packages/ui/src/index.ts barrel; it also ports FormView/TableTwinView into ui, which 05-03 imports. Wave 3 is single-plan 05-03 (orbit, owns packages/ui/src/orbit+satellites), sequenced AFTER 05-02 because OrbitBoard imports 05-02's FormView for the hero figure and because 05-03 appends its orbit exports to the same packages/ui/src/index.ts barrel 05-02 wrote — keeping one barrel writer per wave (05-02 in Wave 2, 05-03 in Wave 3); 05-03 also defines the NodeRect/onNodeRects geometry contract the board-wide Why overlay needs to badge moving orbit nodes. Wave 4 is single-plan 05-04 (controls, owns packages/ui/src/controls+palette+privacy+why-overlay) and is the sole Wave-4 writer of the barrel; its BoardWhyOverlay consumes 05-03's NodeRect contract for orbit badges and exposes a generic useOverrides.pushUndo so tuning changes can reuse the 30s undo path. Wave 5 is single-plan 05-05 (tuning, owns packages/ui/src/tune + the bundle-composition script), sequenced after 05-04 so the barrel has a single writer per wave and so its TuneDrawer/TuneStudio onProfileChange can route through pushUndo (BOARD-05); it also creates the BoardApp.tsx Suspense stub. Wave 6 is single-plan 05-06, the convergence plan that expands the BoardApp stub, mounts every component against live data, threads OrbitBoard's onNodeRects into the Why overlay's orbitRects, injects pushUndo into the lazy Tune drawers, and turns on the CI gates. Each of the six waves is now single-plan: the barrel (packages/ui/src/index.ts) has exactly one writer per wave, appended in wave order 05-01 → 05-02 → 05-03 → 05-04 → 05-05 (05-06 does not write the ui barrel).
+Plans:
+- [ ] 05-01-PLAN.md — Core corrections: override resolution (WR-01/02), templateRank tiebreak (D-33), Keep-still move budget, intent bypass, board-level hero clamp, one deliberate golden regeneration (wave 1)
+- [ ] 05-02-PLAN.md — @dayflow/ui scaffold: grouped typed action registry + fuzzy matcher (D-18), form renderer/twin/builders moved from the gallery; single writer of shared config (wave 1)
+- [ ] 05-03-PLAN.md — Store v4: board_action_ledger, interaction_event, app_kv + typed repo (topic volume, publisher mix, first launch) (wave 1)
+- [ ] 05-04-PLAN.md — feed.story stream key, certified news-desk normalizer (fetchedVia 'relay', D-31), RSS story markers (wave 1)
+- [ ] 05-05-PLAN.md — Wave-0 safety net: Playwright fixtures, workspace regression spec, ADR-0014 motion exemption + DESIGN.md note, workspace chunk budget (wave 1)
+- [ ] 05-06-PLAN.md — TDD: Watch → WidgetScoringInput adapter with Time-Horizon Lens and faucets (D-28), describeTuningProfile (wave 2)
+- [ ] 05-07-PLAN.md — TDD: describePlacement Why copy, ?/W overlay reducer, structural redaction (wave 2)
+- [ ] 05-08-PLAN.md — Store host: typed board/tuning worker ops, news-desk ingest without a second poll, NASA markers, locale sync (wave 2)
+- [ ] 05-09-PLAN.md — TDD: Watch bindings (kinds, desks, template ranks, Weather & day) and card/hero/spread form bindings covering all ten forms (wave 2)
+- [ ] 05-10-PLAN.md — Engine worker: pure engine core (scenario boards, layout restore), typed protocol, never-hanging client (wave 3)
+- [ ] 05-11-PLAN.md — Engine inputs: store-built tick requests with affinity, focus-lock tracker, tick cadence, debounced feed bridge (wave 3)
+- [ ] 05-12-PLAN.md — Live BoardEnginePort: sync projection, Web Locks single owner + BroadcastChannel, lazy orchestrator with stub fallback (wave 4)
+- [ ] 05-13-PLAN.md — Mount the engine in the workspace: every Watch accounted for, scenarios as boards, status chip, Weather & day rename, Sample label (wave 5)
+- [ ] 05-14-PLAN.md — Overrides: pin/mute/snooze/shelve/private with ledger, dual-write and a 3-deep 30 s undo toast queue (wave 6)
+- [ ] 05-15-PLAN.md — Orbit as an engine view: hero docked, nodes before satellites in DOM, tier sizes, calm-shelf ring, ADR-0014 freeze store + motion audit (wave 6)
+- [ ] 05-16-PLAN.md — Action pipeline: handler groups, typed dispatcher, all call sites rewired, orphaned-action CI gate (wave 7)
+- [ ] 05-17-PLAN.md — ⌘K command palette (lazy) + J/K/S/X/M/Z triage with a single-key toggle (wave 8)
+- [ ] 05-18-PLAN.md — Tuning bridge: 5.1 tuning onto the core TuningProfile, one-time import, dual-format codes, depth/lens/drop-cap/faucet actions (wave 8)
+- [ ] 05-19-PLAN.md — Salience grid with real forms + Orbit ⇄ Grid toggle on the Orbit card and /orbit, centered canvas (D-30, D-11) (wave 9)
+- [ ] 05-20-PLAN.md — Action cluster on cards, Calm shelf strip with mindful paging, one shelf count chip (wave 10)
+- [ ] 05-21-PLAN.md — Shared widget spread with Why, larger twin, history and provenance; M0 device-direct proof (wave 11)
+- [ ] 05-22-PLAN.md — Why popover + ? hold / W latch overlay in both views (wave 12)
+- [ ] 05-23-PLAN.md — First-reflow narration, Board updated chip with layout undo, reflow ledger, real Keep-still (wave 12)
+- [ ] 05-24-PLAN.md — L0 quick-tune popover, lazy L1 Drawer / L2 Studio split, Simple/Advanced switch side-effect free (wave 12)
+- [ ] 05-25-PLAN.md — Privacy Curtain: structural + ARIA redaction across forms, twins and every text surface; blur-only masking removed (wave 13)
+- [ ] 05-26-PLAN.md — L2 Studio: chronotype, Sensory Governor, sliders, codes, digest, triage switch, unified History card; lazy-chunk CI check (wave 13)
+- [ ] 05-27-PLAN.md — Convergence: 200% zoom / 640 px / keyboard reachability, multi-tab ownership, full gate suite, validation map, human verification (wave 14, checkpoint)
+
+**Parallelizable**: Wave 1 runs five independent plans; 05-02 is the only writer of shared config (root tsconfig, apps/web package and tsconfig, lockfile). The action registry is split into eight group files, and each later plan edits only its own group and handler file, so plans in the same wave never touch the same file. Waves 2, 3, 6, 8, 12 and 13 run two to four plans in parallel; no file appears in two plans of the same wave.
 
 ### Phase 5.1: Alpha → React 19 + Vite Migration (INSERTED)
 **Goal**: Incrementally migrate the 27,592-line vanilla Alpha UI (`apps/web/public/alpha/`) into the existing React 19.3.1 + Vite 8.4.3 app (`apps/web/src/workspace/`) behind dual-run `/next/*` routes — preserving byte-identical storage/auth, 60fps imperative animation islands, `web-main-bundle-gzip ≤ 180 KB`, `orbit-a11y.spec.ts` tested behaviour (tuning, presets, `P` masking, `T` shortcut), and engine-stubbable `BoardEnginePort` contracts so Phase 5's `@dayflow/core` salience engine plugs in without component rework.
@@ -258,7 +281,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
 | 3. The Nine Forms | 13/13 | Complete | 2026-12-16 |
 | 4. Salience Engine | 8/8 | Complete | 2026-12-16 |
-| 5. Board UI & Control Surface | 0/6 | Partial out-of-band (alpha) — audit 2026-12-20: SC6 tuning largely present; SC1–SC5 engine/ranking/control layer absent; disposition pending | - |
+| 5. Board UI & Control Surface | 0/27 | Planned 2026-12-20 against the 5.1 React workspace (27 plans, 14 waves) | - |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |
 | 8. Widget Catalog & First Run | 0/5 | Not started | - |
