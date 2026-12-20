@@ -19,6 +19,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0011](#adr-0011) | Tritanopia exemption for categorical slots 4–5 | Accepted | Phase-01 plan-04 checkpoint |
 | [0012](#adr-0012) | Official @sqlite.org/sqlite-wasm + opfs-sahpool VFS for the web store, deviating from PRD §14.1's wa-sqlite | Accepted | Phase-02 research + D-12 |
 | [0013](#adr-0013) | Emberline foundations and shared design tokens for an independently packaged Orbit demo | Accepted | Product owner, 2026-12-16 |
+| [0014](#adr-0014) | Orbit ambient-motion exemption to DESIGN.md's no-unprompted-spinning rule | Accepted | Phase 5 D-02, 2026-12-20 |
 
 ---
 
@@ -147,3 +148,32 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 4. **Editing.** Maintain token values in `packages/tokens`. Generate the token reference in [root DESIGN.md](../../DESIGN.md) and the runtime assets from that registry. Authors edit the guide’s design rules directly. The guide is the single design reference.
 
 **Scope amendment.** Effective immediately, this decision supersedes the prohibition on shared palettes and build-time token generation. Alpha consumes generated local assets. Validate alpha CSS, JavaScript canvas colors and markup alongside the product. Preserve the product validator, publisher safeguards and standalone runtime boundary.
+
+<a id="adr-0014"></a>
+### ADR-0014 — Orbit ambient-motion exemption
+
+**Accepted 2026-12-20** (Phase 5, decision D-02). Amends the motion rules in the [canonical design guide](../../DESIGN.md); [ADR-0013](#adr-0013) is otherwise unchanged.
+
+**Context.** [DESIGN.md §6](../../DESIGN.md#6-depth--elevation) asks to "keep the sphere calm while unattended" and [§7](../../DESIGN.md#7-dos-and-donts) says "Avoid unprompted continuous spinning, bouncing controls and animated counters." The shipped 5.1 React workspace nevertheless loops: the Orbit globe yaws on its own and the satellite rings drift whenever reduced motion is off. That slow drift is part of the Orbit's identity (D-01/D-02) and signals that the board is live, so the choice is between deleting it and bounding it. An unbounded exception would let any future surface loop and cite the Orbit as precedent; this record names exactly what may loop and when it must stop.
+
+**Decision.** The rule stays in force everywhere. The following looping surfaces, and only these, are exempt, at the rates listed:
+
+1. **Orbit globe auto-yaw** — `OrbitStageIsland` (`apps/web/src/workspace/orbit/OrbitStageIsland.tsx`) advances `drag.yaw += drag.vyaw * dt + 0.055 * dt`, i.e. 0.055 rad/s (≈ one revolution per 114 s), plus the decaying coast after a drag.
+2. **Satellite ring drift** — the same RAF loop moves the satellite pills around two concentric ellipses at 0.045 rad/s (outer ring) and 0.065 rad/s (inner ring); drift stops while the satellites are arranged (`Satellites · N` pill pressed).
+3. **`LoginSwirl` backdrop** — the three-layer SVG swirl behind the auth screen (`apps/web/src/workspace/auth/LoginSwirl.tsx`, `auth.css` keyframes `df-ws-swirl-base` 44 s, `df-ws-swirl-silk-a` 34 s, `df-ws-swirl-silk-b` 42 s, `infinite alternate`). Shown only on `/login` and `/request-account`, never over the board.
+4. **Ticker marquee** — the live ticker (`apps/web/src/workspace/shell/Ticker.tsx`, `shell-workspace.css` `df-ws-ticker-scroll`, `linear infinite`). It is **opt-in**: off by default, switched on by the user in Tune. It is therefore user-prompted, not ambient, and is recorded here for completeness so the animation audit can allow-list it.
+
+**Freeze triggers (each mandatory).** Every exempt surface must hold still (no transform change between frames, CSS animations paused or removed) while any of the following holds:
+
+- `prefers-reduced-motion: reduce`;
+- the Sensory Governor is `still`, or the user has chosen "Keep my layout still" (today: Tune → *Still motion*);
+- the pointer or keyboard focus is within the Orbit stage (the ticker: hover or focus within the ticker);
+- any spread, Why popover, Why overlay, command palette or dialog is open;
+- the Privacy Curtain is active;
+- the document is hidden (`document.hidden`).
+
+As of acceptance the shipped code honours reduced motion and *Still motion* on every surface, hover/focus on the ticker, and `document.hidden` on `LoginSwirl`. The remaining triggers are requirements on Phase 5 work, not descriptions of shipped behaviour; they are verified by the audit below.
+
+**Rejected.** *Remove ambient drift entirely* — satisfies the letter of §7 but loses the Orbit identity D-01/D-02 protect, and makes a live board indistinguishable from a frozen one. *A blanket "decorative motion is fine" carve-out* — unenforceable, and it invites every new surface to loop.
+
+**Consequence.** A Playwright motion audit (plan 05-15) samples Orbit node and satellite transforms 500 ms apart under `prefers-reduced-motion: reduce` and asserts they are equal, and asserts that `document.getAnimations()` contains no infinite animation outside this allow-list. Adding any other looping surface, or raising a listed rate, requires amending this ADR; removing a freeze trigger requires a new ADR. Code that implements a freeze trigger cites ADR-0014 in a comment so the allow-list stays discoverable from the source.

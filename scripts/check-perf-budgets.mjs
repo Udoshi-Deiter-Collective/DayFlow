@@ -9,9 +9,11 @@
  *      silently deleted.
  *   2. Doc parity — every metric name in the docs/PERFORMANCE.md Budgets table appears as a
  *      manifest row. A budget added to the doc without a manifest row (or vice-versa) fails here.
- *   3. The one hard gate measurable today — the gzipped size of apps/web/dist/assets/main-*.js
- *      against web-main-bundle-gzip.ceiling_bytes. A breach EXITS 1. (The word "warning" never
- *      appears in a failure path — a budget breach fails the build, it does not warn.)
+ *   3. The hard gates measurable today — the gzipped size of apps/web/dist/assets/main-*.js
+ *      against web-main-bundle-gzip.ceiling_bytes, and of the lazy chunk-WorkspaceApp-*.js against
+ *      web-workspace-chunk-gzip.ceiling_bytes (05-05, TUNE-03). A breach EXITS 1. (The word
+ *      "warning" never appears in a failure path — a budget breach fails the build, it does not
+ *      warn.)
  *
  * `--json` prints a machine-readable report for plan 06 to upload as a CI artifact.
  */
@@ -144,47 +146,70 @@ try {
 }
 
 // ---------------------------------------------------------------------------
-// 4. The hard gate measurable today — gzip size of the web main bundle.
+// 4. The hard gates measurable today — gzip size of single, deterministically named chunks.
 // ---------------------------------------------------------------------------
-const bundleBudget = budgets.find((b) => b.id === 'web-main-bundle-gzip');
-let bundleMeasurement = null;
-
-if (!bundleBudget) {
-  errors.push('manifest has no web-main-bundle-gzip budget to enforce.');
-} else if (bundleBudget.enforcement !== 'enforced') {
-  errors.push('web-main-bundle-gzip must be enforcement="enforced" in Phase 1.');
-} else {
-  let mainFiles = [];
-  try {
-    mainFiles = readdirSync(DIST_ASSETS).filter((f) => /^main-.*\.js$/.test(f));
-  } catch (cause) {
-    errors.push(`cannot read ${DIST_ASSETS} — run \`pnpm build\` first (${cause.message}).`);
-  }
-
-  if (mainFiles.length === 0) {
-    errors.push(`no apps/web/dist/assets/main-*.js found — did \`pnpm build\` run?`);
-  } else if (mainFiles.length > 1) {
-    errors.push(
-      `expected exactly one main-*.js chunk, found ${mainFiles.length}: ${mainFiles.join(', ')}.`,
-    );
-  } else {
-    const file = join(DIST_ASSETS, mainFiles[0]);
-    const gzipped = gzipSync(readFileSync(file)).length;
-    const ceiling = bundleBudget.ceiling_bytes;
-    const pct = ((gzipped / ceiling) * 100).toFixed(1);
-    bundleMeasurement = {
-      file: mainFiles[0],
-      gzip_bytes: gzipped,
-      ceiling_bytes: ceiling,
-      percent_of_ceiling: Number(pct),
-    };
-    if (gzipped > ceiling) {
-      errors.push(
-        `web-main-bundle-gzip BREACH: ${gzipped} B gzip exceeds the ${ceiling} B ceiling (${pct}% of ceiling) in ${mainFiles[0]}.`,
-      );
-    }
-  }
+let distAssets = null;
+try {
+  distAssets = readdirSync(DIST_ASSETS);
+} catch (cause) {
+  errors.push(`cannot read ${DIST_ASSETS} — run \`pnpm build\` first (${cause.message}).`);
 }
+
+/**
+ * Gate one enforced gzip budget against exactly one chunk matching `pattern` in dist/assets.
+ * Zero or several matches are errors (a renamed or split chunk must not silently escape the
+ * gate); a size over the ceiling is a BREACH that exits 1. Returns the measurement or null.
+ */
+function gateChunkGzip(budgetId, pattern, globLabel) {
+  const budget = budgets.find((b) => b.id === budgetId);
+  if (!budget) {
+    errors.push(`manifest has no ${budgetId} budget to enforce.`);
+    return null;
+  }
+  if (budget.enforcement !== 'enforced') {
+    errors.push(`${budgetId} must be enforcement="enforced".`);
+    return null;
+  }
+  if (distAssets === null) return null;
+  const files = distAssets.filter((f) => pattern.test(f));
+  if (files.length === 0) {
+    errors.push(`no apps/web/dist/assets/${globLabel} found — did \`pnpm build\` run?`);
+    return null;
+  }
+  if (files.length > 1) {
+    errors.push(
+      `expected exactly one ${globLabel} chunk, found ${files.length}: ${files.join(', ')}.`,
+    );
+    return null;
+  }
+  const gzipped = gzipSync(readFileSync(join(DIST_ASSETS, files[0]))).length;
+  const ceiling = budget.ceiling_bytes;
+  const pct = ((gzipped / ceiling) * 100).toFixed(1);
+  if (gzipped > ceiling) {
+    errors.push(
+      `${budgetId} BREACH: ${gzipped} B gzip exceeds the ${ceiling} B ceiling (${pct}% of ceiling) in ${files[0]}.`,
+    );
+  }
+  return {
+    file: files[0],
+    gzip_bytes: gzipped,
+    ceiling_bytes: ceiling,
+    percent_of_ceiling: Number(pct),
+  };
+}
+
+const bundleMeasurement = gateChunkGzip('web-main-bundle-gzip', /^main-.*\.js$/, 'main-*.js');
+// The React workspace is lazy (its own chunk), so the main-bundle ceiling cannot see it; TUNE-03's
+// ~0 KB main-bundle intent is measured here instead.
+const workspaceMeasurement = gateChunkGzip(
+  'web-workspace-chunk-gzip',
+  /^chunk-WorkspaceApp-.*\.js$/,
+  'chunk-WorkspaceApp-*.js',
+);
+const chunkMeasurements = {
+  'web-main-bundle-gzip': bundleMeasurement,
+  'web-workspace-chunk-gzip': workspaceMeasurement,
+};
 
 // ---------------------------------------------------------------------------
 // 5. Report.
@@ -196,6 +221,7 @@ if (wantJson) {
         ok: errors.length === 0,
         doc_parity: docParityMode,
         bundle: bundleMeasurement,
+        workspace_chunk: workspaceMeasurement,
         enforced: budgets.filter((b) => b.enforcement === 'enforced').map((b) => b.id),
         deferred: budgets
           .filter((b) => b.enforcement === 'deferred')
@@ -212,10 +238,11 @@ if (wantJson) {
   console.log('');
   console.log('  Enforced today:');
   for (const b of budgets.filter((x) => x.enforcement === 'enforced')) {
-    if (b.id === 'web-main-bundle-gzip' && bundleMeasurement) {
+    const m = chunkMeasurements[b.id];
+    if (m) {
       console.log(
-        `    ${b.id}: ${bundleMeasurement.gzip_bytes} B gzip of ${bundleMeasurement.ceiling_bytes} B ` +
-          `(${bundleMeasurement.percent_of_ceiling}% of the ${b.ceiling_human} ceiling) [${bundleMeasurement.file}]`,
+        `    ${b.id}: ${m.gzip_bytes} B gzip of ${m.ceiling_bytes} B ` +
+          `(${m.percent_of_ceiling}% of the ${b.ceiling_human} ceiling) [${m.file}]`,
       );
     } else {
       console.log(`    ${b.id}: ${b.metric}`);
