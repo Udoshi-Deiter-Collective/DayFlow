@@ -55,7 +55,7 @@ const PROFILE: TuningProfile = {
 
 /** Let promise chains (boot, tick, forwards) settle. */
 const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) await new Promise<void>((r) => setImmediate(r));
+  for (let i = 0; i < 5; i += 1) await new Promise<void>((r) => setTimeout(r, 0));
 };
 
 const snapshotFor = (req: EngineTickRequest, version: number): EngineSnapshot => {
@@ -175,7 +175,7 @@ const createFakeStore = () => {
   const mod = {
     createStoreHost: vi.fn(() => host),
     seedDefaultSources: vi.fn(async () => []),
-    ingestNewsGroups: vi.fn(async () => ({ inserted: 3 })),
+    ingestNewsGroups: vi.fn(async (_deps: unknown, _groups: unknown) => ({ inserted: 3 })),
     syncLocaleSources: vi.fn(async () => ({ updated: 1 })),
   } satisfies StoreHostModule;
   return { mod, host, dbClient, scheduler, registry, appended };
