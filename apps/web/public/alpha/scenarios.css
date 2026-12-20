@@ -17,17 +17,19 @@
 .scenario-switcher {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
-  background: var(--df-ui-surface-container);
-  border: 1px solid var(--df-ui-outline-variant);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+  box-shadow: inset 0 1px 0 var(--df-ui-glass-rim-top);
   border-radius: var(--df-shape-full);
 }
 
 .scenario-btn {
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 30px;
+  padding: 0 11px;
   border-radius: var(--df-shape-full);
+  border: 1px solid transparent;
   font: var(--df-font-label-sm);
   color: var(--df-ui-on-surface-variant);
   white-space: nowrap;
@@ -35,22 +37,26 @@
 }
 
 .scenario-btn:hover:not(.active) {
-  background: var(--df-ui-surface-container-high);
+  background: var(--df-ui-glass-hover);
   color: var(--df-ui-on-surface);
   text-decoration: none;
 }
 
 .scenario-btn.active,
 .scenario-btn[aria-pressed="true"] {
-  background: var(--df-ui-primary);
-  color: var(--df-ui-on-primary);
+  background: var(--df-ui-glass-pill-active);
+  color: var(--df-ui-on-surface);
+  border-color: var(--df-ui-glass-border-specular);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    0 2px 8px -2px var(--df-ui-scrim);
   text-decoration: none;
 }
 
 .scenario-btn.active:hover,
 .scenario-btn[aria-pressed="true"]:hover {
-  background: var(--df-ui-primary-hover);
-  color: var(--df-ui-on-primary);
+  background: var(--df-ui-glass-pill-active);
+  color: var(--df-ui-on-surface);
 }
 
 .scenario-config-btn {
@@ -58,11 +64,14 @@
   min-width: 34px;
   min-height: 34px;
   border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
   color: var(--secondary);
 }
 
 .scenario-config-btn:hover {
-  background: var(--panel-hover);
+  background: var(--df-ui-glass-hover);
+  border-color: var(--df-ui-glass-border-specular);
   color: var(--paper);
   text-decoration: none;
 }

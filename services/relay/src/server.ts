@@ -15,6 +15,7 @@ import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
 import { registerAccountRoutes } from './routes/account.js';
+import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
 import { registerDeviceRoutes } from './routes/devices.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerPreferencesRoutes } from './routes/preferences.js';
@@ -27,6 +28,7 @@ export interface BuildServerOptions {
   readonly challenges?: ChallengeStore;
   readonly mailer?: Mailer;
   readonly oauthTransport?: OAuthTransport;
+  readonly assistantFetch?: AssistantFetch;
   readonly rateLimitRedis?: Redis;
   readonly logDestination?: NodeJS.WritableStream;
 }
@@ -131,6 +133,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerDeviceRoutes(app, authCtx);
   registerAccountRoutes(app, authCtx);
   registerPreferencesRoutes(app, authCtx);
+  registerAssistantRoutes(app, authCtx, options.assistantFetch);
 
   return app;
 }

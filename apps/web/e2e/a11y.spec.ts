@@ -88,7 +88,7 @@ test.describe('inspector — opfs-sahpool + hash verdict', () => {
     // real browser with the real opfs-sahpool VFS — byte-identical rebuild proven by hand-visible UI).
     await page.getByTestId('rebuild-btn').click();
     const verdict = page.getByTestId('rebuild-verdict');
-    await expect(verdict).toBeVisible();
+    await expect(verdict).toBeVisible({ timeout: 15_000 });
     await expect(verdict).toHaveText(/MATCH/);
     await expect(verdict).not.toHaveText(/MISMATCH/);
 

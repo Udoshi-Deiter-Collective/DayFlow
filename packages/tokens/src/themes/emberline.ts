@@ -17,6 +17,6 @@ export function emberline(mode: ThemeMode): Theme {
       muted: c['on-surface-disabled'],
     },
     chrome: { gridline: c['outline-variant'], baseline: c['surface-container-high'] },
-    radiusPx: Number.parseInt(rounded.lg, 10),
+    radiusPx: Number.parseInt(rounded.xl, 10),
   };
 }

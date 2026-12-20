@@ -1,5 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+/** Interests now lives in the top-right dropdown menu. */
+async function openInterests(page: Page) {
+  await page.locator('#nav-menu-trigger').click();
+  await page.locator('#nav-menu-panel [data-action="choose"]').click();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -24,7 +30,7 @@ test.beforeEach(async ({ page }) => {
     return url.hostname === '127.0.0.1' ? route.continue() : route.abort();
   });
   await page.goto('/alpha/index.html');
-  await page.locator('[data-action=choose]').click();
+  await openInterests(page);
 });
 test('Catalog preview, cancellation, publisher selection and temporary satellite events', async ({
   page,
@@ -44,7 +50,7 @@ test('Catalog preview, cancellation, publisher selection and temporary satellite
   await page.click('[data-action=cancel-choices]');
   await expect(page.locator('#sphere .orb')).toHaveCount(15);
   await expect(page.locator('satellite-links a')).toHaveCount(23);
-  await page.click('[data-action=choose]');
+  await openInterests(page);
   await tab('Satellites');
   await expect(page.locator('[data-domain]')).toHaveCount(287);
   await expect(page.locator('[data-domain="fidelity.com"]')).toHaveCount(0);
@@ -108,7 +114,7 @@ test('Catalog shortcuts persist through the Tune editor and stay within the limi
   await page.click('.sat-save');
   await page.reload();
   await expect(page.locator('satellite-links a[href="https://github.com"]')).toHaveCount(1);
-  await page.click('[data-action=choose]');
+  await openInterests(page);
   await page.click('[data-tab="1"]');
   for (let i = 0; i < 7; i++)
     await page.locator('[data-domain][aria-pressed=false]').first().click();

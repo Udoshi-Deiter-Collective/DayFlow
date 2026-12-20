@@ -59,9 +59,10 @@ export function TokenSheet(): JSX.Element {
   return (
     <>
       <section className="section" aria-labelledby="emberline-ui-heading">
-        <h2 id="emberline-ui-heading">Emberline interface roles</h2>
+        <h2 id="emberline-ui-heading">Cool Abyssal Liquid Glass roles</h2>
         <p className="section__lede">
-          Warm tonal surfaces and restrained Ember Orange actions from <code>packages/tokens</code>.
+          Translucent abyssal-slate surfaces, specular rims, and luminous ice-azure actions from{' '}
+          <code>packages/tokens</code>.
         </p>
         <ul className="swatch-grid">
           {EMBERLINE_UI_ROLES.map((entry) => (

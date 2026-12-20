@@ -603,9 +603,9 @@ window.alphaSatellites = (() => {
             links
               .map((site) => {
                 const plane = planeFor(site);
-                return `<a href="${esc(site.url)}" target="_blank" rel="noopener noreferrer" data-plane="${plane.name}" aria-label="${esc(site.name)} (opens in new tab)" style="--tint:${plane.color};--brand:${site.color || plane.color}">
-          <span class="sat-pill"><i>${mark(site)}</i><b>${esc(site.name)}</b></span>
-          <span class="sat-caption"><strong>${esc(site.name)}</strong>${plane.name} ↗</span></a>`;
+                return `<a href="${esc(site.url)}" target="_blank" rel="noopener noreferrer" data-plane="${plane.name}" aria-label="${esc(site.name)} · ${esc(plane.name)} (opens in new tab)" style="--tint:${plane.color};--brand:${site.color || plane.color}">
+          <span class="sat-pill"><i aria-hidden="true">${mark(site)}</i><b>${esc(site.name)}</b></span>
+          <span class="sat-caption" aria-hidden="true"><strong>${esc(site.name)}</strong> ${esc(plane.name)}</span></a>`;
               })
               .join('')
           : '';
@@ -773,6 +773,7 @@ window.alphaSatellites = (() => {
     picker,
     store,
     current: () => links.slice(),
+    limit,
     directory,
     preset,
     presets,

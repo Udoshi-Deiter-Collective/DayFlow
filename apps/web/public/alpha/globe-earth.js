@@ -364,10 +364,10 @@ window.orbitEarth = (() => {
     const lightX = CX + (isPreview ? -64 : sunCam[0] * 78);
     const lightY = CY + (isPreview ? -84 : sunCam[1] * 78);
     const ocean = ctx.createRadialGradient(lightX, lightY, 10, CX, CY, LIMB_R + 14);
-    ocean.addColorStop(0, '#274d82');
-    ocean.addColorStop(0.52, '#17315a');
+    ocean.addColorStop(0, palette.oceanBright);
+    ocean.addColorStop(0.52, palette.oceanMid);
     ocean.addColorStop(0.92, palette.globe);
-    ocean.addColorStop(1, '#0d1930');
+    ocean.addColorStop(1, palette.oceanDeep);
     ctx.fillStyle = ocean;
     ctx.fillRect(CX - LIMB_R - 2, CY - LIMB_R - 2, LIMB_R * 2 + 4, LIMB_R * 2 + 4);
 
@@ -397,7 +397,7 @@ window.orbitEarth = (() => {
       const cl = Math.cos(lon * DEG);
       drawGraticule(
         (t) => [Math.cos(t) * sl, Math.sin(t), Math.cos(t) * cl],
-        'rgba(147, 189, 243, 0.16)',
+        palette.graticule,
         0.5,
       );
     }
@@ -406,7 +406,7 @@ window.orbitEarth = (() => {
       const clat = Math.cos(lat * DEG);
       drawGraticule(
         (t) => [clat * Math.sin(t), slat, clat * Math.cos(t)],
-        lat === 0 ? 'rgba(147, 189, 243, 0.34)' : 'rgba(147, 189, 243, 0.16)',
+        lat === 0 ? palette.equatorLine : palette.graticule,
         lat === 0 ? 0.95 : 0.5,
       );
     }
@@ -421,13 +421,13 @@ window.orbitEarth = (() => {
     for (const poly of landPolys) traceLandPoly(landFill, coastStroke, poly, basis);
 
     const landGrad = ctx.createRadialGradient(lightX, lightY, 12, CX, CY, LIMB_R + 12);
-    landGrad.addColorStop(0, '#3a7b6c');
-    landGrad.addColorStop(0.55, '#2b5f5c');
-    landGrad.addColorStop(1, '#1c4048');
+    landGrad.addColorStop(0, palette.landBright);
+    landGrad.addColorStop(0.55, palette.landMid);
+    landGrad.addColorStop(1, palette.landDeep);
     ctx.fillStyle = landGrad;
     ctx.fill(landFill);
 
-    ctx.strokeStyle = 'rgba(155, 214, 218, 0.62)';
+    ctx.strokeStyle = palette.coast;
     ctx.lineWidth = 0.72;
     ctx.lineJoin = 'round';
     ctx.stroke(coastStroke);
@@ -436,17 +436,19 @@ window.orbitEarth = (() => {
     if (!isPreview) {
       const borderPath = new Path2D();
       for (const line of borderLines) tracePolyline(borderPath, line, basis);
-      ctx.strokeStyle = 'rgba(179, 224, 235, 0.22)';
+      ctx.strokeStyle = palette.border;
       ctx.lineWidth = 0.42;
       ctx.stroke(borderPath);
     }
 
     // 5. Live two-band solar day/night terminator shadow + twilight band.
     if (!isPreview) {
-      drawTerminatorBand(ctx, sunCam, 0.06, 'rgba(6, 13, 28, 0.22)', 'rgba(255, 168, 96, 0.22)');
-      drawTerminatorBand(ctx, sunCam, -0.08, 'rgba(4, 10, 22, 0.36)', null);
+      drawTerminatorBand(ctx, sunCam, 0.06, palette.twilightShadow, palette.twilightGlow);
+      drawTerminatorBand(ctx, sunCam, -0.08, palette.nightShadow, null);
 
-      // 6. Subtle warm city lights on the night hemisphere.
+      // 6. Subtle cool ice-cyan city lights on the night hemisphere.
+      ctx.save();
+      ctx.fillStyle = palette.cityLight;
       for (const city of cityVectors) {
         const c = earthToCam(city, basis);
         if (c[2] < HORIZON + 0.02) continue;
@@ -454,11 +456,12 @@ window.orbitEarth = (() => {
         if (insolation > 0.04) continue;
         const darkness = Math.min(1, (0.04 - insolation) / 0.24);
         const [px, py] = projectCam(c[0], c[1], c[2]);
-        ctx.fillStyle = `rgba(255, 210, 128, ${(0.22 + 0.52 * darkness).toFixed(2)})`;
+        ctx.globalAlpha = 0.22 + 0.52 * darkness;
         ctx.beginPath();
         ctx.arc(px, py, 1.35, 0, TAU);
         ctx.fill();
       }
+      ctx.restore();
     }
 
     // 7. Live user-location beacon at (locale.latitude, locale.longitude).
@@ -471,26 +474,26 @@ window.orbitEarth = (() => {
         const haloR = (9 + ringBoost) * (1 + 0.14 * Math.sin(pulse));
 
         const glow = ctx.createRadialGradient(px, py, 1, px, py, haloR + 6);
-        glow.addColorStop(0, 'rgba(255, 92, 22, 0.52)');
-        glow.addColorStop(0.65, 'rgba(255, 92, 22, 0.16)');
-        glow.addColorStop(1, 'rgba(255, 92, 22, 0)');
+        glow.addColorStop(0, palette.beaconGlowInner);
+        glow.addColorStop(0.65, palette.beaconGlowMid);
+        glow.addColorStop(1, palette.beaconGlowOuter);
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(px, py, haloR + 6, 0, TAU);
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(255, 138, 80, 0.85)';
+        ctx.strokeStyle = palette.beaconRing;
         ctx.lineWidth = distFromCenter < 22 ? 1.15 : 1.35;
         ctx.beginPath();
         ctx.arc(px, py, distFromCenter < 22 ? 23 : 7.5, 0, TAU);
         ctx.stroke();
 
-        ctx.fillStyle = '#ff5c16';
+        ctx.fillStyle = palette.beaconCore;
         ctx.beginPath();
         ctx.arc(px, py, 3.8, 0, TAU);
         ctx.fill();
 
-        ctx.fillStyle = '#fff5ee';
+        ctx.fillStyle = palette.beaconCenter;
         ctx.beginPath();
         ctx.arc(px, py, 1.8, 0, TAU);
         ctx.fill();
@@ -499,9 +502,9 @@ window.orbitEarth = (() => {
 
     // 8. Atmospheric Fresnel rim glow.
     const limb = ctx.createRadialGradient(CX, CY, LIMB_R - 18, CX, CY, LIMB_R);
-    limb.addColorStop(0, 'rgba(147, 189, 243, 0)');
-    limb.addColorStop(0.75, 'rgba(147, 189, 243, 0.14)');
-    limb.addColorStop(1, 'rgba(147, 189, 243, 0.42)');
+    limb.addColorStop(0, palette.limbInner);
+    limb.addColorStop(0.75, palette.limbMid);
+    limb.addColorStop(1, palette.limbOuter);
     ctx.fillStyle = limb;
     ctx.beginPath();
     ctx.arc(CX, CY, LIMB_R, 0, TAU);

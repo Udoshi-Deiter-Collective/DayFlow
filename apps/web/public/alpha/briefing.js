@@ -415,6 +415,19 @@ window.alphaBriefing = (() => {
     }
   }
 
+  // Stories open at their original source in a new tab — DayFlow never interposes a reader view.
+  function storyHref(story) {
+    return story ? httpsUrl(story.link) : '';
+  }
+
+  // A real link (middle-click, copy-link and screen readers all work) or '' when there is no source.
+  function sourceLink(story, inner, className = '') {
+    const href = storyHref(story);
+    if (!href) return '';
+    const cls = className ? ` class="${className}"` : '';
+    return `<a${cls} href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
+  }
+
   function storyKey(value) {
     let hash = 2166136261;
     for (const char of value) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
@@ -1303,7 +1316,7 @@ window.alphaBriefing = (() => {
     return `<article class="desk-item">
     <div class="desk-item-copy">
       <div class="desk-byline">${liveBadge(label)}<span>${esc(story.source)}</span>${time ? `<time>${esc(time)}</time>` : ''}</div>
-      <h3>${button('read:' + story.id, esc(title(story)), 'desk-headline')}</h3>
+      <h3>${sourceLink(story, esc(title(story)) + I('arrow-up-right'), 'desk-headline') || button('read:' + story.id, esc(title(story)), 'desk-headline')}</h3>
       <p>${esc(summary(story))}</p>
     </div>
     ${icon('save:' + story.id, 'bookmark', saved(story) ? 'Unsave' : 'Save', saved(story) ? 'saved' : '')}
@@ -1413,6 +1426,8 @@ window.alphaBriefing = (() => {
     deskWatches,
     deskStories,
     httpsUrl,
+    storyHref,
+    sourceLink,
     storyLabel,
     storyTime,
     refreshBriefing,

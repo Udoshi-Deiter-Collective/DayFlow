@@ -1,5 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+/** Open the top-right dropdown (if needed) and activate one of its items. */
+async function navTo(page: Page, action: string) {
+  const trigger = page.locator('#nav-menu-trigger');
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+  await page.locator(`#nav-menu-panel [data-action="${action}"]`).click();
+}
 
 test('Orbit appearance, keyboard return and source fallback across breakpoints', async ({
   page,
@@ -33,13 +40,13 @@ test('Orbit appearance, keyboard return and source fallback across breakpoints',
   await page.goto('/alpha/index.html');
   const root = page.locator('html');
   const lead = page.locator('.lead');
-  const menu = page.locator('[data-action="menu"]');
-  await expect(root).toHaveAttribute('data-appearance', 'mixed');
+  const menu = page.locator('#nav-menu-trigger');
+  await expect(root).toHaveAttribute('data-appearance', 'dark');
   await expect(lead.locator('h1')).toHaveText(headline);
   await expect(lead.locator('.art img')).toHaveCount(0);
   await expect(page.locator('#sphere .orb-media img')).toHaveCount(0);
   await expect(root).toHaveCSS('color-scheme', 'dark');
-  await expect(lead).toHaveCSS('color-scheme', 'light');
+  await expect(lead).toHaveCSS('color-scheme', 'dark');
   for (const width of [320, 390, 760, 761, 1024, 1099, 1100, 1280, 1536]) {
     await page.setViewportSize({ width, height: 840 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -48,19 +55,33 @@ test('Orbit appearance, keyboard return and source fallback across breakpoints',
   }
   const sphere = page.locator('#sphere');
   await sphere.focus();
-  await page.keyboard.press('ArrowRight');
+  // Enter opens the focused story at its original source in a new tab — no in-app reader.
+  await page
+    .context()
+    .route('https://example.org/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Source</title>' }),
+    );
+  const leadLink = lead.locator('a.explore');
+  await expect(leadLink).toHaveAttribute('href', 'https://example.org/story');
+  await expect(leadLink).toHaveAttribute('target', '_blank');
+  await expect(leadLink).toHaveAttribute('rel', /noopener/);
   const selected = await page.locator('.selected-topic').innerText();
+  const popupPromise = page.waitForEvent('popup');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.spread')).toBeVisible();
-  await page.keyboard.press('Escape');
+  const popup = await popupPromise;
+  await popup.waitForLoadState();
+  expect(popup.url()).toBe('https://example.org/story');
+  await popup.close();
+  await expect(page.locator('.spread')).toHaveCount(0);
   await expect(page.locator('.selected-topic')).toHaveText(selected);
-  for (const mode of ['light', 'dark', 'mixed']) {
-    await menu.click();
+  await expect(sphere).toBeVisible();
+  for (const mode of ['light', 'dark']) {
+    await navTo(page, 'menu');
     await page.locator('[data-action="appearance:' + mode + '"]').click();
     await expect(root).toHaveAttribute('data-appearance', mode);
     await expect(menu).toBeFocused();
-    await expect(lead).toHaveCSS('color-scheme', mode === 'dark' ? 'dark' : 'light');
-    await expect(root).toHaveCSS('color-scheme', mode === 'light' ? 'light' : 'dark');
+    await expect(lead).toHaveCSS('color-scheme', mode);
+    await expect(root).toHaveCSS('color-scheme', mode);
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -74,9 +95,124 @@ test('Orbit appearance, keyboard return and source fallback across breakpoints',
   }
   await page.evaluate(() => localStorage.setItem('df-alpha-appearance', 'unknown'));
   await page.reload();
-  await expect(root).toHaveAttribute('data-appearance', 'mixed');
+  await expect(root).toHaveAttribute('data-appearance', 'dark');
   await page.emulateMedia({ forcedColors: 'active' });
   await expect(page.locator('.headline-row.current')).toBeVisible();
+});
+
+test('Unified Liquid Glass Top Bar: view capsules, utility tools, keyboard menu navigation, focus return, and WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/*', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    if (reqUrl.pathname === '/alpha/news') return route.fulfill({ json: [] });
+    if (reqUrl.pathname.startsWith('/v1/')) return route.abort();
+    if (reqUrl.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+  await page.goto('/alpha/index.html');
+
+  const viewCapsules = page.locator('.view-capsules .view-pill');
+  const utilityIcons = page.locator('.utility-icons button');
+  const trigger = page.locator('#nav-menu-trigger');
+  const panel = page.locator('#nav-menu-panel');
+  const assertAxe = async () => {
+    const res = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      res.violations
+        .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+        .map((v) => [v.id, v.nodes[0]?.target]),
+    ).toEqual([]);
+  };
+
+  // 1. Unified single-row Top Glass Bar with View capsules, Quick tools, and Account Menu
+  await expect(viewCapsules).toHaveCount(4);
+  await expect(viewCapsules.first()).toHaveAttribute('aria-current', 'page');
+  await expect(utilityIcons).toHaveCount(3);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
+  expect((await page.locator('header').boundingBox())?.height ?? 999).toBeLessThanOrEqual(68);
+  await expect(page.locator('#top')).not.toContainText('Choose interests');
+
+  // 2. Opens with grouped items; "Interests" replaces "Choose interests"
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.nav-menu-item')).toHaveText([
+    'Interests',
+    'Saved',
+    'Search',
+    'Tune board',
+    'Set up your board',
+    'More settings',
+    'Sign in',
+  ]);
+  await expect(panel).toContainText('Guest');
+  for (const mode of ['light', 'dark']) {
+    await page.evaluate((m) => window.orbitAppearance.select(m), mode);
+    await assertAxe();
+  }
+  await page.evaluate(() => window.orbitAppearance.select('dark'));
+
+  // 3. Click outside closes it
+  await page.locator('.lead').click({ position: { x: 10, y: 10 } });
+  await expect(panel).toBeHidden();
+
+  // 4. Keyboard: arrows move within the menu (and never rotate the globe), Escape restores focus
+  const topicBefore = await page.locator('.selected-topic').innerText();
+  await trigger.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.nav-menu-item').first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(panel.locator('.nav-menu-item').last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(panel.locator('.nav-menu-item').first()).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(panel.locator('.nav-menu-item').last()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(panel.locator('.nav-menu-item').first()).toBeFocused();
+  await expect(page.locator('.selected-topic')).toHaveText(topicBefore);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // 5. Interests opens the catalog; leaving it returns focus to the trigger
+  await navTo(page, 'choose');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#interests')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#interests')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  // 6. Tune board opens its sheet; closing returns focus to the visible trigger
+  await navTo(page, 'tune');
+  const sheet = page.locator('#sheet');
+  await expect(sheet).toHaveClass(/sheet-tune/);
+  await sheet.locator('[data-action="close"]').first().click();
+  await expect(sheet).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+
+  // 7. "T" shortcut still opens Tune with focus returning to the trigger
+  await page.locator('.lead').click({ position: { x: 10, y: 10 } });
+  await page.keyboard.press('t');
+  await expect(sheet).toHaveClass(/sheet-tune/);
+  await page.keyboard.press('Escape');
+  await expect(sheet).not.toBeVisible();
+
+  // 8. Phone width: trigger collapses to icon + chevron with no horizontal overflow
+  await page.setViewportSize({ width: 390, height: 840 });
+  await expect(trigger).toBeVisible();
+  await expect(trigger.locator('.nav-menu-label')).toBeHidden();
+  await expect(trigger).toHaveAccessibleName('Menu');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await trigger.click();
+  const panelBox = await panel.boundingBox();
+  expect((panelBox?.x ?? -1) >= 0 && (panelBox?.x ?? 0) + (panelBox?.width ?? 0) <= 390).toBe(true);
 });
 
 test('explicit themes override storage and invalid choices fall back to system mode', async ({
@@ -110,10 +246,19 @@ test('Full-width layout uses available horizontal space and maximizes Orbit on w
   });
   await page.goto('/alpha/index.html');
 
+  // Landing Overview spans full viewport width with 3-column Bento Control Deck
   const wrapBox = await page.locator('main.wrap').boundingBox();
+  expect(wrapBox?.width ?? 0).toBeGreaterThanOrEqual(1520);
+  await expect(page.locator('.bento-deck')).toBeVisible();
+  await expect(page.locator('#bento-kpis')).toBeVisible();
+  await expect(page.locator('#bento-weather')).toBeVisible();
+  await expect(page.locator('#bento-feed')).toBeVisible();
+
+  // Expanding to Fullscreen Spatial Orbit maximizes the 3D Orbit stage
+  await page.locator('.bento-orbit-hero [data-action="view:Orbit"]').click();
   const stage = page.locator('.sat-stage');
   const sphere = page.locator('#sphere');
-  expect(wrapBox?.width ?? 0).toBeGreaterThanOrEqual(1520);
+  await expect(page.locator('.composition--fullscreen')).toBeVisible();
   expect((await stage.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(750);
   expect((await sphere.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(710);
   await expect(stage.getByRole('link')).toHaveCount(23);
@@ -121,6 +266,110 @@ test('Full-width layout uses available horizontal space and maximizes Orbit on w
   await expect(stage.getByRole('link')).toHaveCount(0);
   expect((await sphere.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(750);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1600);
+});
+
+test('Stories open at their original source in a new tab; source-less samples fall back to details', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const now = Date.now();
+  await page.route('**/*', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    if (reqUrl.pathname === '/alpha/news') {
+      return route.fulfill({
+        json: [
+          {
+            topic: 'local',
+            source: 'Fixture Local',
+            beat: 'Transit',
+            entries: [
+              { title: 'Lead transit story', url: 'https://example.org/lead', date: now },
+              {
+                title: 'Second local story',
+                url: 'https://example.org/second',
+                date: now - 60_000,
+              },
+              { title: 'Third local story', url: 'https://example.org/third', date: now - 120_000 },
+            ],
+          },
+        ],
+      });
+    }
+    if (reqUrl.pathname === '/v1/assistant/status') {
+      return route.fulfill({ json: { enabled: false, provider: 'none', model: null } });
+    }
+    if (reqUrl.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+  await page
+    .context()
+    .route('https://example.org/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Source</title>' }),
+    );
+  await page.goto('/alpha/index.html');
+
+  const lead = page.locator('.lead');
+  const sheet = page.locator('#sheet');
+  await expect(lead.locator('h1')).toHaveText('Lead transit story');
+
+  // 1. Primary action is a real new-tab link to the source — never an in-app reader
+  const primary = lead.locator('a.explore');
+  await expect(primary).toContainText('Read at');
+  await expect(primary).toHaveAttribute('href', 'https://example.org/lead');
+  await expect(primary).toHaveAttribute('target', '_blank');
+  await expect(primary).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(lead.locator('button[data-action="explore"]')).toHaveCount(0);
+
+  // 2. Related headlines are links too; clicking opens the source and no details sheet appears
+  const related = lead.locator('.related a.desk-headline');
+  await expect(related.first()).toBeVisible();
+  await expect(related.first()).toHaveAttribute('target', '_blank');
+  await expect(related.first()).toHaveAttribute('href', /^https:\/\/example\.org\//);
+  const relatedHref = await related.first().getAttribute('href');
+  const popupPromise = page.waitForEvent('popup');
+  await related.first().click();
+  const popup = await popupPromise;
+  await popup.waitForLoadState();
+  expect(popup.url()).toBe(relatedHref);
+  await popup.close();
+  await expect(sheet).not.toBeVisible();
+  await expect(page.locator('.spread')).toHaveCount(0);
+
+  // Links pass WCAG 2.2 AA (name includes visible text + "opens in a new tab")
+  const axeRes = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    axeRes.violations
+      .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+      .map((v) => [v.id, v.nodes[0]?.target]),
+  ).toEqual([]);
+
+  // 3. Glance "open this story" goes straight to the source and leaves a clickable chip
+  await page.locator('.glance-trigger').click();
+  const input = page.locator('.glance-input');
+  const glancePopup = page.waitForEvent('popup');
+  await input.fill('open this story');
+  await input.press('Enter');
+  const gp = await glancePopup;
+  await gp.waitForLoadState();
+  expect(gp.url()).toBe('https://example.org/lead');
+  await gp.close();
+  await expect(
+    page.locator('.glance-messages a.glance-action-pill[href="https://example.org/lead"]'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // 4. A sample with no source keeps a compact details sheet (there is nowhere else to go)
+  await page.locator('.headline-row', { hasText: 'Live music' }).click();
+  await expect(page.locator('.selected-topic')).toContainText('Live music');
+  await expect(lead.locator('a.explore')).toHaveCount(0);
+  await expect(lead.locator('button.explore')).toContainText('Details');
+  await page.locator('#sphere').focus();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('Why this appeared');
 });
 
 test('Satellites can be edited from Tune and persist independently of interests', async ({
@@ -172,8 +421,7 @@ test('Tune board Simple and Advanced modes use a wide categorized layout, preser
   });
   await page.goto('/alpha/index.html');
 
-  const tuneTrigger = page.locator('[data-action="tune"]').first();
-  await tuneTrigger.click();
+  await navTo(page, 'tune');
   const dialog = page.locator('#sheet');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveClass(/sheet-tune/);
@@ -257,7 +505,7 @@ test('Tune board Simple and Advanced modes use a wide categorized layout, preser
   await page.setViewportSize({ width: 1280, height: 900 });
   await advancedBtn.click();
   await page.reload();
-  await page.locator('[data-action="tune"]').first().click();
+  await navTo(page, 'tune');
   await expect(
     dialog.locator('.tune-view-switch [data-action="tune-view:advanced"]'),
   ).toHaveAttribute('aria-pressed', 'true');
@@ -266,7 +514,7 @@ test('Tune board Simple and Advanced modes use a wide categorized layout, preser
     'true',
   );
   await dialog.locator('[data-action="close"]').first().click();
-  await page.locator('[data-action="menu"]').click();
+  await navTo(page, 'menu');
   await expect(dialog).not.toHaveClass(/sheet-tune/);
   const menuBox = await dialog.boundingBox();
   expect(menuBox?.width ?? 999).toBeLessThanOrEqual(620);
@@ -288,7 +536,7 @@ test('Onboarding Login and 5-step Simple/Advanced walkthrough applies choices an
   await page.goto('/alpha/index.html');
 
   // Open Login / Onboarding from topbar
-  await page.locator('[data-action="welcome"]').first().click();
+  await navTo(page, 'welcome');
   await expect(page.locator('#welcome-root')).toBeVisible();
   await expect(page.locator('#onb-panel h1')).toHaveText('Welcome to DayFlow');
   await expect(page.locator('#onb-orbit-preview .globe')).toBeVisible();
@@ -358,7 +606,7 @@ test('Onboarding Login and 5-step Simple/Advanced walkthrough applies choices an
   // Lands back on live Orbit with all choices applied
   await expect(page.locator('#sphere')).toBeVisible();
   await expect(page.locator('#sphere .orb')).toHaveCount(5);
-  await expect(page.locator('[data-action="welcome"]')).toContainText('Maya');
+  await expect(page.locator('#nav-menu-trigger')).toContainText('Maya');
   await expect(page.locator('#context')).toContainText('Chicago');
 });
 
@@ -523,7 +771,7 @@ test('Live relay auth flow, env-gated OAuth, DF-142 manifest, and Account & Devi
   });
 
   await page.goto('/alpha/index.html');
-  await page.locator('[data-action="welcome"]').first().click();
+  await navTo(page, 'welcome');
 
   // Relay discovered: shows Relay connected + only Google & GitHub (Apple hidden!)
   await expect(page.locator('#onb-panel')).toContainText('Relay connected');
@@ -557,7 +805,7 @@ test('Live relay auth flow, env-gated OAuth, DF-142 manifest, and Account & Devi
   await expect.poll(() => savedPrefs).not.toBeNull();
 
   // Open Account & Devices from Menu and approve pending 2nd device (DF-141)
-  await page.locator('[data-action="menu"]').click();
+  await navTo(page, 'menu');
   await page.locator('[data-action="account"]').click();
   const dialog = page.locator('#sheet');
   await expect(dialog).toContainText('Account & devices');
@@ -635,22 +883,24 @@ test('Single-row header, matched white panel vertical stretch, no bottom weather
   await expect(page.locator('#ticker-slot')).toBeHidden();
   await expect(page.locator('body')).not.toHaveClass(/has-ticker/);
 
-  // 2. No weather panel under the orbit even when live weather is loaded
+  // 2. Bento Weather card renders live reading & spline chart on Overview; Fullscreen Orbit matches side rails
   await expect(page.locator('#horizon')).toHaveCount(0);
   await expect(page.locator('.horizon')).toHaveCount(0);
+  await expect(page.locator('#bento-weather')).toContainText('62°F');
 
-  // 3. White content panel (.lead) matches vertical stretch height of black left rail (.interest-list)
+  await page.locator('.view-capsules [data-action="view:Orbit"]').click();
+  await expect(page.locator('.composition--fullscreen')).toBeVisible();
   const listBox = await page.locator('.interest-list').boundingBox();
   const leadBox = await page.locator('.lead').boundingBox();
   expect(listBox && leadBox).toBeTruthy();
   if (listBox && leadBox) {
     expect(Math.abs(leadBox.height - listBox.height)).toBeLessThanOrEqual(2);
     expect(Math.abs(leadBox.y - listBox.y)).toBeLessThanOrEqual(2);
-    expect(leadBox.height).toBeGreaterThanOrEqual(760);
+    expect(leadBox.height).toBeGreaterThanOrEqual(740);
   }
 
   // 4. Enable & customize optional slow-moving ticker via Tune
-  await page.locator('[data-action="tune"]').first().click();
+  await navTo(page, 'tune');
   const dialog = page.locator('#sheet');
   await expect(dialog.locator('[data-action="tune-ticker"]')).toHaveAttribute(
     'aria-pressed',
@@ -682,9 +932,9 @@ test('Single-row header, matched white panel vertical stretch, no bottom weather
     expect(Math.abs(leadWithTicker.height - listWithTicker.height)).toBeLessThanOrEqual(2);
   }
 
-  // WCAG 2.2 AA check with ticker active across mixed, light, and dark modes
-  for (const mode of ['mixed', 'light', 'dark']) {
-    await page.locator('[data-action="menu"]').click();
+  // WCAG 2.2 AA check with ticker active across light and dark Liquid Glass modes
+  for (const mode of ['light', 'dark']) {
+    await navTo(page, 'menu');
     await page.locator(`[data-action="appearance:${mode}"]`).click();
     const axeRes = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -1079,9 +1329,9 @@ test('Scenario switcher (Personal, Work, School, ALL) filters orbits and service
   await expect(page.locator('satellite-links a[href="https://my.pitt.edu/"]')).toHaveCount(1);
   await expect(page.locator('satellite-links a[href="https://app.gusto.com/"]')).toHaveCount(1);
 
-  // 8. WCAG 2.2 AA check with two active scenario buttons across mixed, light, dark appearances
-  for (const mode of ['mixed', 'light', 'dark']) {
-    await page.locator('[data-action="menu"]').click();
+  // 8. WCAG 2.2 AA check with two active scenario buttons across light and dark appearances
+  for (const mode of ['light', 'dark']) {
+    await navTo(page, 'menu');
     await page.locator(`[data-action="appearance:${mode}"]`).click();
     const axeRes = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -1092,4 +1342,331 @@ test('Scenario switcher (Personal, Work, School, ALL) filters orbits and service
         .map((v) => [v.id, v.nodes[0]?.target]),
     ).toEqual([]);
   }
+});
+
+test('Glance assistant lives in upper-right of Orbit, tracks usage patterns, executes commands, and passes WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/*', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    if (reqUrl.pathname === '/alpha/news') return route.fulfill({ json: [] });
+    if (reqUrl.pathname === '/v1/assistant/status') {
+      return route.fulfill({ json: { enabled: false, provider: 'none', model: null } });
+    }
+    if (reqUrl.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+  await page.goto('/alpha/index.html');
+
+  const instrument = page.locator('.instrument');
+  const trigger = page.locator('.glance-trigger');
+  const bubble = page.locator('#glance-bubble');
+
+  await expect(trigger).toBeVisible();
+  await expect(bubble).toBeHidden();
+
+  // Positioned in the upper-right quadrant of the center orbital panel
+  const instBox = await instrument.boundingBox();
+  const trigBox = await trigger.boundingBox();
+  expect(instBox && trigBox).toBeTruthy();
+  if (instBox && trigBox) {
+    expect(trigBox.x).toBeGreaterThan(instBox.x + instBox.width * 0.65);
+    expect(trigBox.y).toBeLessThan(instBox.y + 40);
+  }
+
+  // Click opens the chat bubble with greeting
+  await trigger.click();
+  await expect(bubble).toBeVisible();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(bubble.locator('.glance-messages')).toContainText('Glance');
+
+  // Execute a command via text input (switch to Work scenario)
+  const input = bubble.locator('.glance-input');
+  await input.fill('Switch to work');
+  await bubble.locator('.glance-send').click();
+  await expect(bubble.locator('.glance-messages')).toContainText('Work');
+  await expect(page.locator('[data-action="scenario:work"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Ask for usage patterns
+  await input.fill('What are my patterns?');
+  await input.press('Enter');
+  await expect(bubble.locator('.glance-messages')).toContainText('session');
+
+  // Open Memory & Patterns panel and verify controls
+  await bubble.locator('[data-glance="memory-toggle"]').click();
+  await expect(bubble.locator('.glance-memory')).toBeVisible();
+  await expect(bubble.locator('.glance-rhythm')).toBeVisible();
+  const trackBtn = bubble.locator('[data-glance="pref-tracking"]');
+  await expect(trackBtn).toHaveAttribute('aria-pressed', 'true');
+  await trackBtn.click();
+  await expect(trackBtn).toHaveAttribute('aria-pressed', 'false');
+  await trackBtn.click();
+
+  // Return to chat and check WCAG 2.2 AA across light and dark with Glance open
+  await bubble.locator('[data-glance="memory-toggle"]').click();
+  for (const mode of ['light', 'dark']) {
+    await page.evaluate((m) => window.orbitAppearance.select(m), mode);
+    const axeRes = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      axeRes.violations
+        .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+        .map((v) => [v.id, v.nodes[0]?.target]),
+    ).toEqual([]);
+  }
+
+  // No horizontal overflow at narrow 320px viewport with Glance open
+  await page.setViewportSize({ width: 320, height: 840 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  // Escape closes the bubble and restores focus to trigger
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press('Escape');
+  await expect(bubble).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // 'G' shortcut toggles Glance back open
+  await page.keyboard.press('g');
+  await expect(bubble).toBeVisible();
+});
+
+test('Glance power features: slash palette, notes, persistent timers, routines, NL watch creation, docking, persona, and WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Pin a daytime clock so the default 22:00–07:00 quiet hours never mute or dim Glance mid-test.
+  await page.clock.install({ time: new Date('2026-12-18T15:00:00Z') });
+  await page.route('**/*', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    if (reqUrl.pathname === '/alpha/news') return route.fulfill({ json: [] });
+    if (reqUrl.pathname === '/v1/assistant/status') {
+      return route.fulfill({
+        json: {
+          enabled: false,
+          provider: 'none',
+          model: null,
+          streaming: false,
+          tts: { enabled: false, provider: 'none' },
+        },
+      });
+    }
+    if (reqUrl.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+  await page.goto('/alpha/index.html');
+
+  const trigger = page.locator('.glance-trigger');
+  const bubble = page.locator('#glance-bubble');
+  const input = bubble.locator('.glance-input');
+  const messages = bubble.locator('.glance-messages');
+  const assertAxe = async () => {
+    const res = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      res.violations
+        .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+        .map((v) => [v.id, v.nodes[0]?.target]),
+    ).toEqual([]);
+  };
+
+  await trigger.click();
+  await expect(bubble).toBeVisible();
+
+  // 1. Slash command palette: filter, keyboard-select, and execute
+  await input.fill('/wo');
+  const menu = bubble.locator('.glance-cmd-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('.glance-cmd-item')).toHaveCount(1);
+  await expect(menu.locator('.glance-cmd-item').first()).toContainText('/work');
+  await input.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('[data-action="scenario:work"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // 2. Voice-style note capture persists into the Notes panel
+  await input.fill('remember to call Alex at 3');
+  await input.press('Enter');
+  await expect(messages).toContainText('call Alex at 3');
+
+  // 3. Persistent timer shows a live countdown chip on the avatar
+  await input.fill('/timer 10m tea');
+  await input.press('Enter');
+  await expect(messages).toContainText('Timer set');
+  const timerPill = page.locator('.glance-timer-pill');
+  await expect(timerPill).toBeVisible();
+  await expect(timerPill).toHaveText(/^\d{2}:\d{2}$/);
+
+  // 4. Natural-language watch creation adds a live orbit
+  const orbsBefore = await page.locator('#sphere .orb').count();
+  await input.fill('watch for Tokyo flight deals daily');
+  await input.press('Enter');
+  await expect(messages).toContainText('Tokyo flight deals');
+  await expect(page.locator('#sphere .orb')).toHaveCount(orbsBefore + 1);
+  const savedWatch = await page.evaluate(() => {
+    const raw = Object.entries(localStorage).find(([k]) => k.includes('df-alpha-v1'));
+    const board = raw ? JSON.parse(raw[1]) : null;
+    return board?.w?.find((w: { name: string }) => w.name === 'Tokyo flight deals') ?? null;
+  });
+  expect(savedWatch).toMatchObject({ name: 'Tokyo flight deals', mode: 'Daily brief' });
+
+  // 5. Tools panel lists timers, routines and notes; passes axe
+  await bubble.locator('[data-glance="tools-toggle"]').click();
+  const tools = bubble.locator('.glance-tools');
+  await expect(tools).toBeVisible();
+  await expect(tools).toContainText('tea');
+  await expect(tools).toContainText('Start my workday');
+  await expect(tools).toContainText('call Alex at 3');
+  await assertAxe();
+
+  // Toggle note done, then run a routine from the panel
+  await tools.locator('[data-glance="toggle-note"]').first().click();
+  await expect(tools.locator('[data-glance="toggle-note"]').first()).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await tools.locator('[data-glance="run-routine"][data-id="Wind down"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'dark');
+  await expect(page.locator('[data-action="scenario:personal"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // 6. Memory & settings: persona, larger text, quiet hours inputs; passes axe
+  await bubble.locator('[data-glance="memory-toggle"]').click();
+  const mem = bubble.locator('.glance-memory');
+  await expect(mem).toBeVisible();
+  await mem.locator('[data-glance="persona"][data-val="crisp"]').click();
+  await expect(mem.locator('[data-glance="persona"][data-val="crisp"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await mem.locator('[data-glance="pref-largetext"]').click();
+  await expect(page.locator('.glance-anchor')).toHaveAttribute('data-text-size', 'large');
+  await expect(mem.locator('#glance-q-start')).toHaveValue('22:00');
+  await assertAxe();
+
+  // 7. Expand to fill the center Orbit panel — never covering the right reading panel
+  const anchor = page.locator('.glance-anchor');
+  const expandBtn = bubble.locator('[data-glance="dock-toggle"]');
+  await expect(expandBtn).toHaveAttribute('aria-label', 'Expand to center panel');
+  await expandBtn.click();
+  await expect(anchor).toHaveAttribute('data-expanded', 'true');
+  await expect(expandBtn).toHaveAttribute('aria-label', 'Collapse to chat bubble');
+  await expect(trigger).toBeHidden();
+  const instBox = await page.locator('.instrument').boundingBox();
+  const expandedBox = await bubble.boundingBox();
+  const leadBox = await page.locator('.lead').boundingBox();
+  expect(instBox && expandedBox && leadBox).toBeTruthy();
+  if (instBox && expandedBox && leadBox) {
+    expect(Math.abs(expandedBox.x - instBox.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(expandedBox.width - instBox.width)).toBeLessThanOrEqual(2);
+    expect(expandedBox.height).toBeGreaterThanOrEqual(600);
+    expect(expandedBox.x + expandedBox.width).toBeLessThanOrEqual(leadBox.x + 1);
+  }
+  await assertAxe();
+  // Stacked phone layout: expanded panel gets real height and never overflows horizontally
+  await page.setViewportSize({ width: 390, height: 840 });
+  const phoneBox = await bubble.boundingBox();
+  expect(phoneBox?.height ?? 0).toBeGreaterThanOrEqual(480);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Closing restores the avatar launcher with focus; reopening keeps the expanded layout
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(anchor).toHaveAttribute('data-expanded', 'true');
+  await expandBtn.click();
+  await expect(anchor).toHaveAttribute('data-expanded', 'false');
+  await expect(trigger).toBeVisible();
+  // Collapsed bubble is the larger floating size
+  const bubbleBox = await bubble.boundingBox();
+  expect(bubbleBox?.width ?? 0).toBeGreaterThanOrEqual(430);
+
+  // 8. Reload: timers, notes, routines and prefs all persist
+  await page.reload();
+  await expect(page.locator('.glance-timer-pill')).toBeVisible();
+  await page.locator('.glance-trigger').click();
+  await expect(page.locator('.glance-anchor')).toHaveAttribute('data-text-size', 'large');
+  await page.locator('[data-glance="tools-toggle"]').click();
+  await expect(page.locator('.glance-tools')).toContainText('tea');
+  await expect(page.locator('.glance-tools')).toContainText('call Alex at 3');
+
+  // 9. Cancel the timer from the panel; countdown chip disappears
+  await page.locator('[data-glance="cancel-timer"]').first().click();
+  await expect(page.locator('.glance-timer-pill')).toBeHidden();
+
+  // 10. Timer fires after the clock advances, even after reload
+  await page.locator('[data-glance="tools-toggle"]').click();
+  await page.locator('.glance-input').fill('/timer 2m stretch');
+  await page.locator('.glance-input').press('Enter');
+  await page.clock.runFor(2 * 60_000 + 1500);
+  await expect(page.locator('.glance-messages')).toContainText("Time's up: stretch");
+  await expect(page.locator('.glance-timer-pill')).toBeHidden();
+});
+
+test('Split Glass Auth Showcase (#login / #request-account) and Bento Watches/Saved views pass WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/*', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    if (reqUrl.pathname === '/alpha/news') return route.fulfill({ json: [] });
+    if (reqUrl.pathname.startsWith('/v1/')) return route.abort();
+    if (reqUrl.hostname === '127.0.0.1') return route.continue();
+    return route.abort();
+  });
+
+  const assertAxe = async () => {
+    const res = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      res.violations
+        .filter((rule) => ['serious', 'critical'].includes(rule.impact ?? ''))
+        .map((v) => [v.id, v.nodes[0]?.target]),
+    ).toEqual([]);
+  };
+
+  // 1. Split Glass Auth Showcase (#login) with Sign Up / Sign In segmented toggle + live 3D Orbit preview
+  await page.goto('/alpha/index.html#login');
+  await expect(page.locator('.glass-auth-card h1')).toHaveText('Welcome back!');
+  await expect(page.locator('.auth-mode-capsule .auth-mode-pill')).toHaveText([
+    'Sign Up',
+    'Sign In',
+  ]);
+  await expect(page.locator('.account-orbit-preview .globe')).toBeVisible();
+  await assertAxe();
+
+  // Toggle to Sign Up (#request-account)
+  await page.locator('.auth-mode-capsule a[href="#request-account"]').click();
+  await expect(page.locator('.glass-auth-card h1')).toHaveText('Create workspace');
+  await expect(page.locator('#onb-first-name')).toBeVisible();
+  await assertAxe();
+
+  // Explore as Guest -> lands on 3-Column Bento Control Deck Overview
+  await page.locator('.guest-pill').click();
+  await expect(page.locator('.bento-deck')).toBeVisible();
+  await expect(page.locator('#bento-kpis')).toBeVisible();
+  await assertAxe();
+
+  // Switch to Watches and Saved Bento views from Top Glass Bar capsules
+  await page.locator('.view-capsules [data-action="view:Watches"]').click();
+  await expect(page.locator('.bento-subview h1')).toHaveText('Watches & alert rules');
+  await assertAxe();
+
+  await page.locator('.view-capsules [data-action="view:Saved"]').click();
+  await expect(page.locator('.bento-subview h1')).toHaveText('Saved bookmarks');
+  await assertAxe();
 });

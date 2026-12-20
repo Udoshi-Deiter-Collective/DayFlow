@@ -20,6 +20,7 @@ import type { DataStateName, FormFixtures } from './fixtures.js';
 import { DATA_STATE_NAMES, GALLERY_FIXTURES, GALLERY_TIERS } from './fixtures.js';
 import './gallery.css';
 import { ThemeSwitcher } from '../sentinel/ThemeSwitcher.js';
+import { Shell } from '../ui/Shell.js';
 import { LivePreview } from './LivePreview.js';
 
 /** Human-readable section titles per form (the <h2> text). */
@@ -76,30 +77,25 @@ function FormSection({ formId }: { readonly formId: FormId }): JSX.Element | nul
 
 export function Gallery(): JSX.Element {
   return (
-    <main className="gallery" data-testid="gallery">
-      <h1>
-        <img className="df-brand-logo" src="/dayflow-logo.png" alt="" width={26} height={26} />
-        DayFlow — forms gallery
-      </h1>
-      <p className="gallery__lede">
-        The permanent specimen sheet for the nine-form grammar: every form across its size tiers and
-        every data state (normal, forecast, stale, error, provisional). What CI screenshots is what
-        a human inspects. Every colour is a <code>--df-*</code> token; the forms render from the
-        platform-agnostic <code>@dayflow/forms</code> tree through the thin React→SVG renderer.
-      </p>
-
-      <div className="gallery-header">
-        <nav className="gallery-nav">
-          <a href="?view=sentinel">← Token sheet (sentinel)</a>
-        </nav>
-        <ThemeSwitcher />
+    <Shell activeView="gallery" mainClassName="gallery" mainTestId="gallery">
+      <div className="df-page__header">
+        <div className="df-page__intro">
+          <h1>DayFlow — forms gallery</h1>
+          <p className="df-page__lede">
+            The permanent specimen sheet for the nine-form grammar: every form across its size tiers
+            and every data state (normal, forecast, stale, error, provisional). Every colour is a{' '}
+            <code>--df-*</code> token rendered from <code>@dayflow/forms</code>.
+          </p>
+        </div>
       </div>
+
+      <ThemeSwitcher />
 
       <LivePreview />
 
       {FORM_IDS.map((formId) => (
         <FormSection key={formId} formId={formId} />
       ))}
-    </main>
+    </Shell>
   );
 }

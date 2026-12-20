@@ -1,26 +1,26 @@
 # 1. Visual Theme & Atmosphere
 
-This is the canonical DayFlow design guide. Emberline defines the interface, Lumen defines data visualization, and Orbit defines spatial navigation. The product serves a broad audience through progressive disclosure. The demo helps people aged 17–27 decide what deserves their time across news, creators, culture, technology, weather and money. The first impression should feel central, focused and important. Think of a newsroom assignment desk arranged around a working planetarium globe. A visitor can scan the whole room and bring one subject close without losing their bearings.
+This is the canonical DayFlow design guide. Cool Abyssal Liquid Glass defines the iOS 26 spatial interface, Lumen defines quantitative visualization, and Orbit defines 3D spatial navigation. The product serves a broad audience through maximal human-factors engineering and progressive disclosure. The landing experience opens on an Asymmetric 3-Column Bento Control Deck where telemetry tiles, market sparklines, live weather, priority updates, focused story evidence, and an interactive 3D Orbit hero glass card coexist in single-glance harmony—and where the 3D Orbit expands smoothly into fullscreen spatial mode on demand.
 
-Open the demo on a populated, rotatable 3D sphere with a current topic in front. Keep the surrounding interests, their leading changes and the selected topic’s evidence visible together. A single oversized story with decorative rings, a wall of interchangeable cards and an infinite social feed all fail this brief.
+Frame surfaces as translucent, layered Liquid Glass cards floating above an abyssal obsidian-slate atmosphere with subtle sapphire and ice-cyan refraction. Every card carries a 1px specular border, an inner top highlight edge, and backdrop blur with gentle saturation so hierarchy comes from optical depth rather than visual clutter.
 
-Use the Lumen grammar in section 4 to decide how to display information. The sphere handles navigation. Its depth indicates the visitor’s focus. Give urgency its own icon, explicit wording and time. A visitor should be able to bring music forward without losing sight of a transit disruption. Preserve spatial memory during updates.
+Use the Lumen grammar in section 4 to decide how to display quantitative information. Give urgency its own semantic status dot (emerald, amber, rose), explicit wording, and timestamp. Preserve spatial memory and focus-lock stability during background updates.
 
 # 2. Color Palette & Roles
 
-Emberline supplies the warm surfaces and action colors. The initial demo pairs dark navigation with a warm light reader. Menu → Appearance also offers light and dark across the whole workspace. The product shell follows device preference until the user selects a theme. Preserve stored selections.
+Cool Abyssal Glass supplies cohesive dark obsidian-slate translucent surfaces by default (`dark`), paired with an optional Frosted Pearl Light Glass mode (`light`) in Appearance settings. Store and honor explicit user selections.
 
-Use primary for one main action, selected controls and focused interaction. Put on-primary text on orange fills. Use primary-strong for links and focus outlines on light surfaces. Keep orange below roughly one tenth of the screen. Use the paired container roles for selection. A topic’s color and symbol travel together from index to globe to reading panel. Keep photography natural. Render rain probabilities with a single blue bar and a percentage.
+Use luminous ice-azure (`primary`) and ocean-blue specular gradients (`cta-top` → `cta-bottom`) for the primary call to action, active controls, and focused interaction. Use translucent pill capsules (`glass-pill`, `glass-pill-active`) with specular rims (`glass-border-specular`) for view switching and scenario filtering. A topic’s categorical color and symbol travel together from index to globe to focused detail panel. Keep photography natural inside rounded glass frames.
 
 ## Data color and accessibility
 
-Use independent light and dark palettes. The data accent remains categorical slot one. Ember Orange is a UI action color. Assign slots to entities in fixed order and retain assignments across filtering or sorting. Never use rank or magnitude to color nominal categories. Use one sequential hue for magnitude and warm and cool diverging poles around a neutral gray midpoint for polarity. For one series of interest, emphasize it and mute its peers. Values, axis labels and legends always use ink. Put an identity mark beside them.
+Use independent light and dark palettes. The data accent remains categorical slot one. Assign slots to entities in fixed order and retain assignments across filtering or sorting. Never use rank or magnitude to color nominal categories. Use one sequential hue for magnitude and warm and cool diverging poles around a neutral gray midpoint for polarity. For one series of interest, emphasize it and mute its peers. Values, axis labels and legends always use ink. Put an identity mark beside them.
 
 Adjacent series may use up to eight slots with direct labels from the fourth. Limit nonadjacent or small-multiple comparisons to three simultaneous series. Facet, combine tails into Other or use a table when more are needed. For print, forced colors and accessibility preferences provide 45° or 135° directional texture, direct labels and icons. Use system CanvasText and Highlight in forced colors.
 
-Give UI feedback an icon and descriptive text. Use success, error, warning and information according to the result of an action. Reserve good, warning, serious and critical for data status, always paired with an icon and explicit label. A signed price change alone establishes neither benefit nor harm. Never use brand orange for warnings.
+Give UI feedback an icon and descriptive text. Use success (emerald), error (rose), warning (amber) and information (ice-cyan) according to the result of an action. Reserve good, warning, serious and critical for data status, always paired with an icon and explicit label. A signed price change alone establishes neither benefit nor harm.
 
-Every theme, including user themes, passes the palette validator. Require WCAG 2.2 AA, at least 4.5:1 for normal text and 3:1 for large text and essential non-text marks. Test on the actual adjacent background. Orange on warm paper needs a contrasting edge or another visible cue. The categorical gate enforces lightness, chroma and adjacent separation in OKLab × 100 of at least 15 for normal vision and 8 in each color vision simulation. The sole [ADR-0011](docs/adr/README.md#adr-0011) exception covers slots four and five under tritanopia at 7.50 light and 6.06 dark. Keep labels, alternate textures and the existing regression floors. Record a new decision before changing exemptions. Never lower a gate to publish a theme.
+Every theme, including user themes, passes the palette validator. Require WCAG 2.2 AA, at least 4.5:1 for normal text and 3:1 for large text and essential non-text marks. Test against solid surface equivalents so translucent Liquid Glass layers never drop below legibility floors. The categorical gate enforces lightness, chroma and adjacent separation in OKLab × 100 of at least 15 for normal vision and 8 in each color vision simulation. The sole [ADR-0011](docs/adr/README.md#adr-0011) exception covers slots four and five under tritanopia at 7.50 light and 6.06 dark. Keep labels, alternate textures and the existing regression floors. Record a new decision before changing exemptions. Never lower a gate to publish a theme.
 
 ## Generated token reference
 
@@ -32,49 +32,65 @@ _Generated by pnpm tokens:emit. Edit the typed registry in packages/tokens/src._
 
 | UI role | Light | Dark |
 | --- | --- | --- |
-| primary | #ff5c16 | #ff5c16 |
-| primary-hover | #ee5410 | #ff7a3d |
-| primary-active | #d94b0d | #ee5410 |
-| on-primary | #1a0800 | #1a0800 |
-| primary-strong | #b83f0a | #ff5c16 |
-| primary-container | #ffe8dc | #4a1c06 |
-| on-primary-container | #7a2a05 | #ffd7c2 |
-| inverse-primary | #ff8a50 | #b83f0a |
-| secondary | #26211e | #f3f1ee |
-| secondary-hover | #38322e | #d9d4cf |
-| on-secondary | #f7f5f3 | #1a1816 |
-| tertiary | #1d4ed8 | #8ab4ff |
-| on-tertiary | #ffffff | #14213d |
-| tertiary-container | #e0e8ff | #14213d |
-| on-tertiary-container | #1e3a8a | #8ab4ff |
-| neutral | #f7f5f3 | #121110 |
-| background | #f7f5f3 | #121110 |
-| on-background | #1a1714 | #f3f1ee |
-| surface | #ffffff | #1a1816 |
-| surface-container-low | #faf9f7 | #121110 |
-| surface-container | #f4f2ef | #221f1d |
-| surface-container-high | #ece9e5 | #2b2825 |
-| on-surface | #1a1714 | #f3f1ee |
-| on-surface-variant | #57514b | #b5ada6 |
-| on-surface-disabled | #6b645e | #9c958f |
-| outline | #857e77 | #8c857e |
-| outline-variant | #e3dfda | #3a3633 |
-| inverse-surface | #26211e | #f3f1ee |
-| inverse-on-surface | #f7f5f3 | #1a1714 |
-| scrim | rgba(20, 16, 12, 0.56) | rgba(0, 0, 0, 0.64) |
-| error | #b91c1c | #ff8a8a |
-| error-hover | #a61b1b | #ffa3a3 |
-| on-error | #ffffff | #3a1414 |
-| error-container | #fde8e8 | #3a1414 |
-| on-error-container | #8a1414 | #ff8a8a |
-| success | #157f3d | #4ade80 |
-| on-success | #ffffff | #0e2a18 |
-| success-container | #e3f5ea | #0e2a18 |
-| on-success-container | #0e5a2b | #4ade80 |
-| warning-container | #fef3c7 | #2e2104 |
-| on-warning-container | #7a3e00 | #fbbf24 |
+| primary | #0f5bb5 | #56b4ff |
+| primary-hover | #0c4b96 | #78c5ff |
+| primary-active | #093b78 | #3da1f5 |
+| on-primary | #ffffff | #031326 |
+| primary-strong | #0c4b96 | #56b4ff |
+| primary-container | #dbeafe | #0f2b4c |
+| on-primary-container | #0a366b | #cce7ff |
+| inverse-primary | #78c5ff | #0f5bb5 |
+| secondary | #162235 | #e2eaf4 |
+| secondary-hover | #22334d | #cbd7e6 |
+| on-secondary | #f8fafc | #0b1320 |
+| tertiary | #0369a1 | #7dd3fc |
+| on-tertiary | #ffffff | #062033 |
+| tertiary-container | #e0f2fe | #0b2942 |
+| on-tertiary-container | #0c4a6e | #bae6fd |
+| neutral | #eef3f9 | #070b12 |
+| background | #eef3f9 | #070b12 |
+| on-background | #0b1320 | #f1f5f9 |
+| surface | #ffffff | #0d1522 |
+| surface-container-low | #f6f9fc | #0a101b |
+| surface-container | #eaeff7 | #131e30 |
+| surface-container-high | #e2e8f0 | #172336 |
+| on-surface | #0b1320 | #f1f5f9 |
+| on-surface-variant | #3e4e63 | #9fb0c7 |
+| on-surface-disabled | #475569 | #8fa3bf |
+| outline | #64748b | #52657d |
+| outline-variant | #cbd5e1 | #1e2d42 |
+| inverse-surface | #0f1724 | #f1f5f9 |
+| inverse-on-surface | #f1f5f9 | #0b1320 |
+| scrim | rgba(11, 19, 32, 0.48) | rgba(2, 6, 14, 0.72) |
+| error | #be123c | #fb7185 |
+| error-hover | #9f1239 | #fda4af |
+| on-error | #ffffff | #2b060e |
+| error-container | #ffe4e6 | #380b17 |
+| on-error-container | #881337 | #fecdd3 |
+| success | #047857 | #34d399 |
+| on-success | #ffffff | #032215 |
+| success-container | #d1fae5 | #062e1e |
+| on-success-container | #064e3b | #a7f3d0 |
+| warning | #b45309 | #fbbf24 |
+| warning-container | #fef3c7 | #332104 |
+| on-warning-container | #78350f | #fde68a |
+| glass-surface | rgba(255, 255, 255, 0.72) | rgba(14, 23, 38, 0.62) |
+| glass-elevated | rgba(255, 255, 255, 0.86) | rgba(19, 31, 50, 0.78) |
+| glass-subtle | rgba(241, 246, 252, 0.58) | rgba(11, 18, 30, 0.46) |
+| glass-hover | rgba(15, 23, 42, 0.055) | rgba(255, 255, 255, 0.075) |
+| glass-pill | rgba(15, 23, 42, 0.045) | rgba(255, 255, 255, 0.055) |
+| glass-pill-active | rgba(255, 255, 255, 0.95) | rgba(255, 255, 255, 0.14) |
+| glass-border | rgba(15, 23, 42, 0.09) | rgba(255, 255, 255, 0.09) |
+| glass-border-specular | rgba(255, 255, 255, 0.92) | rgba(255, 255, 255, 0.22) |
+| glass-rim-top | rgba(255, 255, 255, 0.96) | rgba(255, 255, 255, 0.17) |
+| glass-glow | rgba(15, 91, 181, 0.12) | rgba(86, 180, 255, 0.16) |
+| cta-top | #1a5fb0 | #1f6fd1 |
+| cta-bottom | #0c3266 | #0c2d59 |
+| on-cta | #ffffff | #ffffff |
+| ambient-a | rgba(56, 138, 240, 0.16) | rgba(34, 96, 178, 0.24) |
+| ambient-b | rgba(14, 165, 233, 0.11) | rgba(20, 148, 178, 0.14) |
 
-**Orbit** — globe #17284a · dots #426caa · near #6388bd · far #2b4269 · equator #93bdf3 · local #3987e5 · weather #c98500 · world #199e70 · culture #d55181 · fintech #9085e9 · social #d95926 · tech #e66767
+**Orbit** — globe #0c1c38 · dots #426caa · near #6a96cc · far #243a5e · equator #93bdf3 · oceanBright #1e467a · oceanMid #122b52 · oceanDeep #081224 · graticule rgba(138, 196, 255, 0.16) · equatorLine rgba(138, 196, 255, 0.36) · landBright #296b6e · landMid #1d4f58 · landDeep #123340 · coast rgba(136, 224, 238, 0.58) · border rgba(165, 224, 240, 0.20) · twilightShadow rgba(4, 10, 22, 0.24) · twilightGlow rgba(86, 180, 255, 0.22) · nightShadow rgba(3, 7, 16, 0.40) · cityLight #bae6fd · beaconCore #56b4ff · beaconCenter #f0f9ff · beaconRing rgba(125, 211, 252, 0.88) · beaconGlowInner rgba(86, 180, 255, 0.52) · beaconGlowMid rgba(86, 180, 255, 0.16) · beaconGlowOuter rgba(86, 180, 255, 0) · limbInner rgba(125, 211, 252, 0) · limbMid rgba(125, 211, 252, 0.15) · limbOuter rgba(125, 211, 252, 0.44) · local #3987e5 · weather #c98500 · world #199e70 · culture #d55181 · fintech #9085e9 · social #d95926 · tech #e66767
 
 | Data slot | Light | Dark |
 | --- | --- | --- |
@@ -97,14 +113,14 @@ _Generated by pnpm tokens:emit. Edit the typed registry in packages/tokens/src._
 | lumen-dark | #1a1a19 | #0d0d0d | #ffffff | #c3c2b7 | #898781 | #2c2c2a | #383835 | #383835 | 12px |
 | paper-light | #faf7f0 | #f4f0e6 | #121008 | #54503f | #8a8577 | #e6e0d0 | #c8c2ae | #f0efec | 10px |
 | carbon-dark | #17181a | #0a0b0c | #f7f8f8 | #b9bcc0 | #85888c | #2a2c2f | #3a3d41 | #383835 | 14px |
-| emberline-light | #ffffff | #f7f5f3 | #1a1714 | #57514b | #6b645e | #e3dfda | #ece9e5 | #f0efec | 8px |
-| emberline-dark | #1a1816 | #121110 | #f3f1ee | #b5ada6 | #9c958f | #3a3633 | #2b2825 | #383835 | 8px |
+| emberline-light | #ffffff | #eef3f9 | #0b1320 | #3e4e63 | #475569 | #cbd5e1 | #e2e8f0 | #f0efec | 18px |
+| emberline-dark | #0d1522 | #070b12 | #f1f5f9 | #9fb0c7 | #8fa3bf | #1e2d42 | #172336 | #383835 | 18px |
 
 **Spacing** — none 0px · 3xs 2px · 2xs 4px · xs 6px · sm 8px · md 12px · lg 16px · xl 24px · 2xl 32px · 3xl 48px · 4xl 64px · gutter 24px · margin-mobile 16px · margin-desktop 32px · columns 12 · container-max 100%
 
-**Radii** — none 0px · xs 2px · sm 4px · md 6px · lg 8px · xl 12px · 2xl 16px · full 9999px
+**Radii** — none 0px · xs 4px · sm 6px · md 10px · lg 14px · xl 18px · 2xl 22px · 3xl 28px · full 9999px
 
-**Layout and motion** — orbit-phone 760px · orbit-columns 1100px · shell-sm 640px · shell-md 768px · shell-lg 1024px · shell-xl 1280px · shell-2xl 1536px · target 44px · focus-width 2px · focus-offset 2px · press 120ms · popover 200ms · modal 240ms · state 150ms · layout 220ms · settle 320ms · ease cubic-bezier(0.2, 0, 0, 1) · overlay-shadow 0 16px 40px -8px rgba(26,23,20,0.16), 0 4px 12px -4px rgba(26,23,20,0.08)
+**Layout and motion** — orbit-phone 760px · orbit-columns 1100px · shell-sm 640px · shell-md 768px · shell-lg 1024px · shell-xl 1280px · shell-2xl 1536px · target 44px · focus-width 2px · focus-offset 2px · press 120ms · popover 200ms · modal 240ms · state 150ms · layout 220ms · settle 320ms · ease cubic-bezier(0.2, 0, 0, 1) · glass-blur 28px · glass-blur-strong 40px · glass-saturate 165% · overlay-shadow 0 24px 56px -12px rgba(2, 6, 14, 0.62), 0 6px 20px -4px rgba(2, 6, 14, 0.36) · card-shadow 0 14px 36px -10px rgba(2, 6, 14, 0.44), 0 2px 8px -2px rgba(2, 6, 14, 0.24)
 
 | Source Sans 3 role | Size / line | Weight | Tracking |
 | --- | --- | --- | --- |
@@ -284,81 +300,72 @@ The interest index is navigation. A topic’s update count opens its contents an
 
 ## Controls and feedback
 
-**Main button.** Use Ember Orange, a 6px radius, dark semibold text, 16px horizontal padding and a minimum height of 48px for “Explore orbit”. Open the selected interest’s reading view. Keep “Choose interests” underlined and secondary.
+**Main button.** Use the Liquid Glass ocean-blue specular gradient (`cta-top` to `cta-bottom`) or luminous `primary` capsule, crisp high-contrast ink, 16px horizontal padding, and a comfortable 40–48px hit target for primary actions such as opening a story at its original source or signing in.
 
-**Interest form.** Pair a searchable checkbox list with a live 3D preview and selection count. Use square checkboxes and visible labels. “Apply interests” becomes the primary action. Save locally. Cancel restores the previous choices and returns keyboard focus to the opener.
+**Top Glass Bar.** Provide a single unified floating Liquid Glass bar holding Brand, View switcher capsules (`Overview`, `Orbit`, `Watches`, `Saved`), centered Scenario pills (`Personal`, `Work`, `School`, `ALL`), a live status/locale pill, and circular glass utility buttons (`Search`, `Glance AI`, `Privacy Curtain`, and `Account / Menu`).
 
-**Actions.** Use a secondary fill for an important alternative, outline for cancel, ghost for low emphasis and error colors for destructive actions. Label icon buttons accessibly. Default buttons are 40px tall and small buttons 32px with an expanded hit area. Provide hover, pressed, keyboard focus, disabled, pending and error behavior. Disable repeated submission during work. Use sentence case and underline links in prose.
+**Split Glass Auth Showcase.** Pair a floating frosted Sign-In / Sign-Up glass card (segmented `Sign Up` / `Sign In` capsule, icon-prefixed translucent inputs, specular ocean-blue CTA, Passkey/Guest pills) over a ribbed atmospheric/video backdrop beside a live interactive 3D Orbit preview card.
 
-**Forms.** Use visible labels, 40px inputs with 12px horizontal padding and 6px corners, 18px checkboxes with a visible check and 4px corners, native radio groups and named switches. Give text areas at least 96px height. Distinguish required, disabled and read-only states. Validate on blur and submission, link each error to its field, mark it invalid and focus the first error. Keep unfinished values across resizing.
+**Interest form.** Pair a searchable checkbox list with a live 3D preview and selection count inside Liquid Glass sheets. “Apply interests” becomes the primary action. Save locally. Cancel restores the previous choices and returns keyboard focus to the opener.
 
-**Navigation and tables.** Expose the current page and selected tab programmatically. Support arrows in composite controls. Use a 24px outline icon grid, 16px or 20px for compact controls. Tables use sticky 40px headers, 48px rows or 36px compact rows, end-aligned numeric columns and accessible sorting. Paginate beyond 50 rows. Scroll the table locally on small screens and retain the first column. Provide complete truncated values on keyboard focus.
+**Actions.** Use frosted glass pills for secondary actions, subtle translucent outlines for cancel, ghost capsules for low emphasis, and rose error tokens for destructive actions. Label icon buttons accessibly. Default buttons are 40px tall and compact pills 32–36px with accessible hit areas. Provide hover, pressed, keyboard focus, disabled, pending and error behavior.
 
-**Dialogs.** Use named native modal dialogs, a visible close control and a 12px radius. Default to 480px width, 640px for longer forms, up to 1360px for wide multi-category workspaces such as Tune Board, and at least 16px margins. Trap focus only while modal, lock background scrolling, and restore focus on close. Escape dismisses. Require explicit confirmation for destructive actions. Provide a stable reset when a dialog changes steps.
+**Forms.** Use visible labels, 42px translucent glass inputs with 12–14px horizontal padding and 10–12px corners, 18px checkboxes, native radio groups and named switches. Validate on blur and submission, link each error to its field, mark it invalid and focus the first error.
 
-**Feedback.** Use short labeled badges and inline status regions. Announce errors immediately, keep them until resolved and make retry reachable. Temporary success messages may dismiss after five seconds, paused on hover or focus. Provide tooltips on hover and focus after 300ms with Escape dismissal. Use static surface placeholders for pending data and a clear explanation and one action when empty.
+**Navigation and tables.** Expose the current page and selected tab programmatically. Support arrows in composite controls. Use a 24px outline icon grid, 16px or 20px for compact controls. Tables use sticky 40px headers, 48px rows or 36px compact rows, end-aligned numeric columns and accessible sorting.
 
-**Person behind the business.** When approved material exists, place a real documentary portrait beside a first-person account. Put the name and role beneath the portrait.
+**Dialogs.** Use named native modal dialogs framed in elevated Liquid Glass (`glass-elevated`, `backdrop-filter: blur(40px)`) with a 1px specular border, visible close control, and 22px radius. Trap focus only while modal, lock background scrolling, and restore focus on close. Escape dismisses.
 
-**Testimonials.** Use a verified quotation in upright body text with attribution and one rule. Omit both human sections from the demo until approved material exists.
+**Feedback.** Use compact frosted status pills with semantic dots and inline status regions. Announce errors immediately, keep them until resolved and make retry reachable.
 
 # 5. Layout Principles
 
-Use the full-width 12-column Emberline shell across all available horizontal space (`container-max: 100%`, no narrow desktop container cap), with light 16–32px edge margins, 24px page gutters, and compact 12px internal gaps. Keep long-form reading prose constrained to 60–80 characters per line inside wide surfaces, and keep forms single column up to 560px. Use 8px, 16px and 24px internal widget padding by tier. Comfortable is the default. Compact reduces padding by a quarter and type by one step. Ambient emphasizes the hero and two supporting facts. Use a sidebar only for tasks that need a persistent navigation hierarchy.
+Use a full-width Liquid Glass Bento shell (`container-max: 100%`) with 16–28px outer margins and 14–18px Bento grid gaps. Keep reading prose constrained to 60–76 characters per line, and keep forms single column up to 560px.
 
-Each screen has one strong visual anchor and several readable supporting facts. Give adjacent sections different compositions. Use a 4px spacing unit, 12px gutters and 8–24px padding according to importance. Tighten whitespace before shrinking text.
-
-1. **Overview.** Span the full viewport width. Put search, saved items and interest controls in the masthead. Below it, keep city, current weather, market comparisons and freshness in a narrow strip. Hold a compact interest index on the left and a comfortable, readable focused detail column on the right so the interactive 3D Orbit expands across all remaining horizontal and vertical space to be as large as the viewport permits. Place a time-aligned weather horizon below the sphere. At desktop size, visitors should see several distinct headlines before scrolling.
-2. **Focus in place.** A topic selection synchronizes the sphere, index and detail column. Show the strongest matching update, supporting facts and up to four related items, favoring distinct sources. Keep unrelated interests reachable. Use a wide source photograph above the headline on paper. Show related headlines with sources and ages. Reserve their summaries for the reading view. Allow the visitor to expand the full collection and filter by publisher.
-3. **Reading view.** Give the selected story two thirds of the width and related material the remaining third. Use an attributed editorial image when available. Provide a clear return to the previous orientation, selection and scroll position.
-4. **Editing.** Use a compact form beside a broad working preview. If approved human material is later added, follow with a portrait-led composition and then a full-width quotation.
-
-Start with local context or the current forecast on a fresh profile. A user’s explicit selection takes precedence. Apply Lumen’s focus lock to background changes. Hold positions steady during dragging, keyboard focus, editing, reading and recent scrolling. Update facts in place. Queue any automatic reordering until idle.
+1. **Bento Control Deck (`Overview` landing).** Arrange an Asymmetric 3-Column Control Deck:
+   - **Left telemetry column:** Signal summary KPIs (Active, In Brief, Filtered with semantic status dots), Local Weather & 6-hour horizon card, Market Pulse sparklines card, and Alert Budget / Quiet Hours card.
+   - **Center hero column:** Interactive 3D Orbit Hero Glass Card (with floating Focus Callout glass pill, transport controls, and top-right `↗` Fullscreen Orbit trigger) stacked above the Priority Updates feed card with category filter pills.
+   - **Right intelligence column:** Synchronized Focused Story & Evidence card (headline, source, takeaway, primary source link, bookmark, and related updates) stacked above Active Watches quick triage.
+2. **Fullscreen Spatial Orbit (`Orbit` mode).** Expanding from the hero card or top `Orbit` capsule dedicates the full viewport height to the 3D Earth & satellite stage flanked by floating translucent `In orbit` index and `Focused Story` glass panels.
+3. **Watches & Saved decks.** Dedicated Bento views accessible from the Top Glass Bar without losing context or spatial state.
+4. **Focus lock.** Hold positions steady during dragging, keyboard focus, editing, and recent scrolling. Queue automatic reordering until idle.
 
 # 6. Depth & Elevation
 
-Keep the board and editorial rows flat. Use 6px corners on controls, 8px on contained reading panels, and 12px on dialogs. Separate dark layers with tonal steps and a hairline. Reserve a soft warm shadow for a light overlay. Use the strong primary focus outline at 2px with a 2px offset and retain borders in forced colors. Controls respond in 120ms, menus in 200ms and dialogs in 240ms. Reduced motion keeps direct manipulation and at most a brief fade.
+Depth is optical and functional. Layer translucent Liquid Glass panels (`glass-surface`, `glass-elevated`) over the abyssal canvas using `backdrop-filter: blur(28px) saturate(165%)`, 1px outer borders (`glass-border`), and top-edge specular highlights (`glass-rim-top`). Use 10–14px corners on inputs, 18–22px on Bento glass cards and dialogs, and full pill radii (`9999px`) on segmented navigation capsules and badges. Retain crisp borders in forced-colors mode and a 2px `primary-strong` focus ring with 2px offset.
 
-Depth is functional. Rotate the underlying 3D coordinates around both axes. Project position and size from depth, draw closer objects above distant ones and keep text upright. Suppress occluded labels and their hit targets. All topics remain in the index. A flat pair of ellipses or a carousel that only advances on release fails the interaction.
-
-Track a drag continuously and allow a short decelerating coast before settling. A tap brings the chosen topic to the front. Stop movement on renewed contact. Keep the sphere at rest while unattended. Use Lumen’s 150ms state, 220ms layout and 320ms board timings with cubic-bezier(0.2, 0, 0, 1). Reduced motion follows direct manipulation and settles immediately.
-
-Keep reading surfaces flat, with hairlines and spacing for separation. For quantitative plots use 2px lines, round joins, endpoint markers at least 8px across and a 2px surface gap. Keep gridlines solid. Label forecasts explicitly. Never draw a second value axis.
+Rotate the underlying 3D coordinates of the Orbit sphere around both axes. Project position and size from depth, draw closer nodes above distant ones, and keep text upright. Track drag continuously with smooth decelerating coast; keep the sphere calm while unattended. Use 120ms press, 150ms state, 200ms popover, and 240ms modal transitions with `cubic-bezier(0.2, 0, 0, 1)`. Honor `prefers-reduced-motion: reduce`.
 
 # 7. Do's and Don'ts
 
 **How the page looks**
 
-- Start with meaningful content. Omit small labels and numbers above headings.
-- Avoid huge all-caps headlines and big numbers used as decoration.
-- Avoid rows of identical cards, oversized pill-shaped panels and traditional dashboard grids.
-- Avoid white text on pure black, gradients, glassmorphism, neon, glows and decorative shadows.
-- Exclude generated photos of people, stock photography, decorative avatars and emoji.
-- Never replace the working sphere with a flat illustration or reduce the overview to a single feature story.
+- Lead with clear signal hierarchy, tabular metrics, semantic status dots, and calm negative space.
+- Use translucent Liquid Glass refraction and 1px specular borders purposefully to separate elevation tiers—never garish neon clutter or low-contrast text.
+- Keep cohesive Abyssal Dark Glass across all panels by default (or cohesive Frosted Light Glass when selected), avoiding jarring half-dark/half-white panel splits.
+- Exclude generated photos of people, stock photography, and decorative emoji.
+- Never replace the working 3D sphere with a flat illustration.
 - Never use donut charts, pie charts, dual axes or an orbit’s depth to encode a numerical value.
 
 **How it moves**
 
-- Avoid automatic spinning, looping motion, bouncing controls and animated counters.
-- Never move a reading target under the pointer or reset orientation on refresh.
-- Avoid infinite scrolling, autoplay and automatic jumps to incoming stories.
+- Avoid unprompted continuous spinning, bouncing controls and animated counters.
+- Never move a target under the pointer or reset orientation on refresh.
+- Avoid infinite scrolling, autoplay feeds and automatic jumps to incoming stories.
 
 **How the copy sounds**
 
-- Write complete, specific thoughts. Avoid two short phrases set against each other.
-- Omit italic one-liners between sections.
+- Write complete, specific thoughts with direct sentence-case labels.
 - Avoid engagement bait, manufactured urgency and unsupported claims of popularity.
-- Give changes a source and a reference. Never imply a forecast or sample is an observed fact.
+- Give changes a source and a reference. Label synthetic information “Sample” and never imply a forecast is an observed fact.
 
 # 8. Responsive Behavior
 
-**Desktop, 1100px and wider.** Span the full viewport width with light edge margins and keep all three regions in view. Hold the left index rail compact and the right detail column at a readable measure so the center Orbit expands to use all remaining horizontal space and grow as large as the viewport height permits. Allow the index and focused details to scroll independently. Support drag, click and arrow keys. Enter opens the focused interest and Escape returns.
+**Desktop, 1100px and wider.** Render the Asymmetric 3-Column Bento Control Deck in `Overview` and the 3-region floating glass deck in fullscreen `Orbit`. Support mouse drag, touch, click, and arrow keys (`Enter` opens the focused story, `Escape` closes popovers or returns from fullscreen modes).
 
-**Tablet, 761–1099px.** Shift the index into a full-width horizontal strip. Give the Orbit priority beside the focused details so the sphere stays as large as the column allows. Stack expanded reading content when space runs out.
+**Tablet, 761–1099px.** Reflow the Bento Control Deck into a balanced 2-column grid keeping the 3D Orbit Hero Card and Focused Story prominent at the top, with telemetry and updates cleanly paired below.
 
-**Phone, 760px and narrower.** Keep a compact context line, horizontally browsable headlines, a full-width two-axis draggable sphere and the focused story in that order. Keep the six-hour forecast near the sphere where available. Omit the repeated photograph above the focused headline on phones. Keep it in the expanded story. Allow vertical page scrolling outside the globe. Give every topic an equivalent 44px or larger target in the index. Preserve orientation and unfinished edits across resizing.
-
-The product shell uses 16px margins below 640px, 24px in between and 32px from 1024px. Orbit uses the thresholds above to retain the full instrument. Support 200% zoom, 320px reflow without page-level horizontal scrolling, 44px touch targets and a skip link. Honor motion, contrast and input preferences.
+**Phone, 760px and narrower.** Stack into a single fluid mobile Liquid Glass column: compact top glass bar, scrollable topic capsules, touch-draggable 3D Orbit hero card, focused story card, and telemetry/updates below. Maintain 44px minimum touch targets, zero horizontal page overflow down to 320px, and 200% zoom legibility.
 
 ## Degradation ladder
 
@@ -376,12 +383,8 @@ Keep the comparator, age and route to full detail at every size. Use the next le
 
 # 9. Agent Prompt Guide
 
-Use this file as the single design guide. Product requirements and interactions live in [PRD §§8–9](docs/DayFlow-PRD.md). [ADR-0013](docs/adr/README.md#adr-0013) records the scope decision. Edit values only in `packages/tokens/src`. Run `pnpm typecheck`, `pnpm tokens:emit`, `pnpm tokens:check` and `pnpm validate:palette`. Never hand-edit generated reference blocks, styles or manifests. Supply a paired mode and tests for each new role. Keep existing theme IDs and avoid inventing colors.
+Use this file as the single design guide. Product requirements and interactions live in [PRD §§8–9](docs/DayFlow-PRD.md). [ADR-0013](docs/adr/README.md#adr-0013) records the scope decision. Edit values only in `packages/tokens/src`. Run `pnpm typecheck`, `pnpm tokens:emit`, `pnpm tokens:check` and `pnpm validate:palette`. Never hand-edit generated reference blocks, styles or manifests. Supply a paired mode and tests for each new role. Keep existing theme IDs and avoid raw color literals outside token sources.
 
-Keep Orbit in standalone HTML, CSS and JavaScript. Generate its scoped CSS and canvas roles at build time. Keep runtime package imports out of alpha. Escape publisher strings with `esc()`, validate external links and images with `httpsUrl()`, and honor privacy controls. Package both exports with licensed fonts and their notices. Verify offline startup before loading live feeds.
+Keep Orbit and the Bento Control Deck in standalone HTML, CSS and JavaScript under `apps/web/public/alpha/`. Generate its scoped CSS and canvas roles at build time. Escape publisher strings with `esc()`, validate external links and images with `httpsUrl()`, and honor privacy controls. Package standalone exports with licensed fonts and their notices. Verify offline startup before loading live feeds.
 
-Exercise the gallery and token sheet in all six themes with `pnpm test:forms` and `pnpm test:a11y`. Check the [visual matrix](docs/forms-matrix-policy.md). Run `node scripts/package-web-alpha.mjs` and `node scripts/check-mobile-alpha.mjs`. Verify stored and invalid modes, forced colors, visual and keyboard focus and the light reader on the dark workspace.
-
-Preserve the meaning of the supplied copy, section order and every button destination. Keep onboarding, sign-up, downloads and waitlists outside the demo. Match real images to their source stories, update them together and fall back to a factual reading or symbol. Label synthetic information “Sample”. Show source and publication or observation time. At twice the expected refresh interval, expose age and stale state. On error retain the last known reading, label the last successful update and offer retry.
-
-Verify that a visitor can scan multiple changes, rotate in two axes, choose any interest, read it, return to the same view, filter sources and save choices. Test mouse, touch, keyboard, reduced motion, refresh during interaction, missing imagery, slow sources, long titles and narrow widths. Finish by checking the rendered page against every item in section 7 and correcting violations.
+Exercise the gallery and token sheet in all six themes with `pnpm test:forms` and `pnpm test:a11y`. Check the [visual matrix](docs/forms-matrix-policy.md). Run `node scripts/package-web-alpha.mjs` and `node scripts/check-mobile-alpha.mjs`. Verify stored and invalid appearance modes, forced colors, visual and keyboard focus, and WCAG 2.2 AA contrast across dark and light Liquid Glass.

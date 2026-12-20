@@ -10,7 +10,7 @@
       return true;
     },
   };
-  const modes = { mixed: 'Dark orbit, light reader', light: 'Light', dark: 'Dark' };
+  const modes = { dark: 'Abyssal Dark', light: 'Frosted Light' };
   const key = 'df-alpha-appearance';
   const root = document.documentElement;
   function load() {
@@ -20,7 +20,7 @@
     } catch {
       /* Restricted storage. */
     }
-    root.dataset.appearance = Object.hasOwn(modes, initial) ? initial : 'mixed';
+    root.dataset.appearance = Object.hasOwn(modes, initial) ? initial : 'dark';
   }
   load();
   window.orbitAppearance = {

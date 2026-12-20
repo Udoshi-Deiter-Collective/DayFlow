@@ -251,6 +251,13 @@ export interface RelayRepository {
     input: Omit<PreferencesRecord, 'accountId' | 'updatedAt'>,
   ): Promise<PreferencesRecord>;
 
+  // Assistant memory (envelope-encrypted blob per account)
+  getAssistantMemory(accountId: string): Promise<{ ciphertext: Buffer; updatedAt: string } | null>;
+  upsertAssistantMemory(
+    accountId: string,
+    ciphertext: Buffer,
+  ): Promise<{ ciphertext: Buffer; updatedAt: string }>;
+
   // Audit
   appendAuditEvent(
     accountId: string,
@@ -915,6 +922,41 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
       });
     },
 
+    async getAssistantMemory(accountId) {
+      return withAccountTx(pool, accountId, async (c) => {
+        const res = await c.query<{ ciphertext: Buffer; updated_at: Date }>(
+          'SELECT ciphertext, updated_at FROM account_assistant_memory WHERE account_id = $1',
+          [accountId],
+        );
+        const row = res.rows[0];
+        if (!row) return null;
+        return {
+          ciphertext: Buffer.from(row.ciphertext),
+          updatedAt: row.updated_at.toISOString(),
+        };
+      });
+    },
+
+    async upsertAssistantMemory(accountId, ciphertext) {
+      return withAccountTx(pool, accountId, async (c) => {
+        const res = await c.query<{ ciphertext: Buffer; updated_at: Date }>(
+          `INSERT INTO account_assistant_memory (account_id, ciphertext, updated_at)
+           VALUES ($1, $2, NOW())
+           ON CONFLICT (account_id) DO UPDATE SET
+             ciphertext = EXCLUDED.ciphertext,
+             updated_at = NOW()
+           RETURNING ciphertext, updated_at`,
+          [accountId, ciphertext],
+        );
+        const row = res.rows[0];
+        if (!row) throw new Error('Failed to save assistant memory');
+        return {
+          ciphertext: Buffer.from(row.ciphertext),
+          updatedAt: row.updated_at.toISOString(),
+        };
+      });
+    },
+
     async appendAuditEvent(accountId, input) {
       await withAccountTx(pool, accountId, async (c) => {
         await c.query(
@@ -972,6 +1014,7 @@ export function createMemoryRepository(): RelayRepository {
     RefreshSessionLookup & { readonly tokenHash: string; reuseDetectedAt: string | null }
   >();
   const preferences = new Map<string, PreferencesRecord>();
+  const assistantMemory = new Map<string, { ciphertext: Buffer; updatedAt: string }>();
   const audits: AuditEventRecord[] = [];
 
   return {
@@ -1330,6 +1373,17 @@ export function createMemoryRepository(): RelayRepository {
       };
       preferences.set(accountId, next);
       return next;
+    },
+
+    async getAssistantMemory(accountId) {
+      const rec = assistantMemory.get(accountId);
+      return rec ? { ciphertext: Buffer.from(rec.ciphertext), updatedAt: rec.updatedAt } : null;
+    },
+
+    async upsertAssistantMemory(accountId, ciphertext) {
+      const next = { ciphertext: Buffer.from(ciphertext), updatedAt: new Date().toISOString() };
+      assistantMemory.set(accountId, next);
+      return { ciphertext: Buffer.from(next.ciphertext), updatedAt: next.updatedAt };
     },
 
     async appendAuditEvent(accountId, input) {

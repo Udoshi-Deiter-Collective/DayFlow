@@ -5,7 +5,14 @@ const src = new URL('../apps/web/public/alpha/', import.meta.url);
 const out = new URL('../out/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, src), 'utf8');
 let html = read('index.html');
-for (const file of ['generated/theme.css', 'orbit.css', 'satellites.css', 'catalog.css']) {
+for (const file of [
+  'generated/theme.css',
+  'orbit.css',
+  'satellites.css',
+  'catalog.css',
+  'scenarios.css',
+  'glance.css',
+]) {
   html = html.replace(
     `<link rel="stylesheet" href="${file}" />`,
     () => `<style>${read(file)}</style>`,
@@ -19,20 +26,26 @@ for (const [path, mime] of [
   ['../favicon.ico', 'image/x-icon'],
   ['../dayflow-logo.png', 'image/png'],
   ['../dayflow-account.webp', 'image/webp'],
+  ['media/glance-avatar-128.webp', 'image/webp'],
+  ['media/glance-avatar.webp', 'image/webp'],
 ]) {
   const data = readFileSync(new URL(path, src)).toString('base64');
   html = html.replaceAll(path, `data:${mime};base64,${data}`);
 }
 for (const script of [
   'generated/instrument.js',
-  'catalog-data.js',
-  'catalog.js',
   'appearance.js',
   'icons.js',
-  'orbit.js',
   'briefing.js',
+  'world-atlas.js',
+  'globe-earth.js',
+  'orbit.js',
   'onboarding.js',
+  'catalog-data.js',
   'satellites.js',
+  'catalog.js',
+  'scenarios.js',
+  'glance.js',
   'login-video.js',
   'board.js',
 ]) {

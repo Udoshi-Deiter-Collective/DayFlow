@@ -7,6 +7,7 @@
   margin: auto;
   container-type: size;
   isolation: isolate;
+  overflow: hidden;
 }
 .sat-stage #sphere {
   position: absolute;
@@ -188,6 +189,9 @@ satellite-links a {
   border: 1px solid var(--tint);
   border-radius: 10px;
   box-shadow: 0 4px 12px var(--df-ui-scrim);
+}
+.sat-caption::after {
+  content: " ↗";
 }
 .sat-caption strong {
   display: none;

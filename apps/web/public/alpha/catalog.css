@@ -11,10 +11,29 @@
   min-width: 0;
 }
 #interests {
-  padding: clamp(14px, 1.6vw, 26px);
-  border: 1px solid var(--grid);
-  border-radius: var(--df-shape-xl);
+  padding: clamp(16px, 1.8vw, 26px);
+  border: 1px solid var(--df-ui-glass-border);
+  border-radius: var(--df-shape-2xl);
   background: var(--panel);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
+}
+#cat-preview {
+  padding: clamp(16px, 1.8vw, 24px);
+  border: 1px solid var(--df-ui-glass-border);
+  border-radius: var(--df-shape-2xl);
+  background:
+    radial-gradient(circle at 50% 44%, var(--df-ui-ambient-a), transparent 68%), var(--panel);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
 }
 #interests h1 {
   font: var(--df-font-headline-lg);

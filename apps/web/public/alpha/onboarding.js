@@ -8,7 +8,7 @@ window.alphaOnboarding = (() => {
   }
 
   function orbitPage() {
-    return document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'orbit';
+    return document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'overview';
   }
 
   const ALERT_PRESETS = {
@@ -654,7 +654,7 @@ window.alphaOnboarding = (() => {
 
     document.querySelector('#top').innerHTML = `<div class="mast onb-mast">
       <div class="onb-brand-wrap">
-        ${button('orbit', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand')}
+        ${button('view:Overview', '<span class="brand-logo" aria-hidden="true"></span><span>DayFlow</span>', 'brand', 'DayFlow')}
         <span class="tag">Setup</span>
       </div>
       <nav class="onb-stepper" aria-label="Onboarding steps">${stepper}</nav>
@@ -663,7 +663,7 @@ window.alphaOnboarding = (() => {
           <button type="button" data-action="onb-mode:simple" class="mode${!isAdv ? ' active' : ''}" aria-pressed="${!isAdv}">Simple</button>
           <button type="button" data-action="onb-mode:advanced" class="mode${isAdv ? ' active' : ''}" aria-pressed="${isAdv}">Advanced</button>
         </div>
-        ${button('orbit', 'Skip to Orbit' + I('arrow-right'), 'soft')}
+        ${button('view:Overview', 'Skip to Overview' + I('arrow-right'), 'soft')}
         ${memoryAccessToken ? button('logout', 'Sign out', 'soft') : ''}
       </div>
     </div>`;
@@ -700,7 +700,7 @@ window.alphaOnboarding = (() => {
     const { button, esc, I } = deps;
     const requestAccount = page === 'request-account';
     const live = relayState.reachable;
-    const emailAvailable = live ? relayState.providers.email : !page;
+    const emailAvailable = live ? Boolean(relayState.providers?.email) : true;
     const oauthCfg = relayState.providers?.oauth || {
       google: true,
       microsoft: true,
@@ -723,9 +723,6 @@ window.alphaOnboarding = (() => {
             ['github', 'GitHub'],
           ];
 
-    if (page && !live) {
-      return `<p class="onb-card-copy" role="status">${relayState.probed ? 'Account access is temporarily unavailable. You can still explore as a guest.' : 'Connecting to DayFlow…'}</p>`;
-    }
     if (live && d.pendingDevice) {
       return renderPendingApprovalBox(d);
     }
@@ -748,20 +745,26 @@ window.alphaOnboarding = (() => {
         ${
           requestAccount
             ? `<label for="onb-first-name">First name</label>
-        <input id="onb-first-name" name="firstName" type="text" autocomplete="given-name" maxlength="40" value="${esc(d.firstName)}">`
+        <div class="glass-input-wrap">
+          <span class="glass-input-icon" aria-hidden="true">${I('user')}</span>
+          <input id="onb-first-name" name="firstName" type="text" autocomplete="given-name" maxlength="40" placeholder="First name" value="${esc(d.firstName)}">
+        </div>`
             : ''
         }
         <label for="onb-email">Email address</label>
-        <input id="onb-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(d.email)}">
+        <div class="glass-input-wrap">
+          <span class="glass-input-icon" aria-hidden="true">${I('mail')}</span>
+          <input id="onb-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(d.email)}">
+        </div>
         <div id="onb-email-err" class="onb-field-err" role="alert">${esc(d.authError || '')}</div>
         <div class="onb-login-btns">
-          <button type="submit" class="${page ? 'primary' : 'soft'}">${requestAccount ? 'Send verification email' : live ? 'Send sign-in code' : 'Sign in with Email'}</button>
-          ${requestAccount ? '' : button('onb-passkey', I('shield-check') + 'Use Passkey', 'soft')}
+          <button type="submit" class="primary auth-submit-btn">${requestAccount ? 'Create workspace' : live ? 'Send sign-in code' : 'Sign in'}</button>
+          ${requestAccount ? '' : button('onb-passkey', I('key-round') + 'Use Passkey', 'soft')}
         </div>
       </form>
       ${
         enabledProviders.length
-          ? `<div class="onb-divider"><span>${live ? 'Or continue with' : 'Or preview with a provider'}</span></div>
+          ? `<div class="onb-divider"><span>${live ? 'Or continue with' : 'Or preview with'}</span></div>
              <div class="onb-providers" style="--onb-provider-cols:${enabledProviders.length === 4 ? 2 : Math.min(enabledProviders.length, 3)}">
                ${enabledProviders.map(([id, label]) => button('onb-provider:' + id, label, 'mode')).join('')}
              </div>`
@@ -779,6 +782,7 @@ window.alphaOnboarding = (() => {
     const d = ensureDraft();
     const requestAccount = page === 'request-account';
     const signedIn = memoryAccessToken && liveDeviceStatus === 'approved';
+    const live = relayState.reachable;
     const heading = signedIn
       ? `Welcome back, ${account.displayName}`
       : d.pendingDevice
@@ -786,49 +790,54 @@ window.alphaOnboarding = (() => {
         : d.otpChallengeId
           ? 'Check your inbox'
           : requestAccount
-            ? 'Request an account'
-            : 'Sign in to DayFlow';
-    return `<div class="onb-step-head">
-        <h1>${esc(heading)}</h1>
+            ? 'Create workspace'
+            : 'Welcome back!';
+    return `<div class="auth-card-top">
+        <div class="auth-brand-mark">
+          <span class="brand-logo auth-brand-logo" aria-hidden="true"></span>
+        </div>
+        ${
+          !signedIn && !d.pendingDevice
+            ? `<nav class="auth-mode-capsule" aria-label="Account mode">
+                <a href="#request-account" class="auth-mode-pill${requestAccount ? ' active' : ''}"${requestAccount ? ' aria-current="page"' : ''}>Sign Up</a>
+                <a href="#login" class="auth-mode-pill${!requestAccount ? ' active' : ''}"${!requestAccount ? ' aria-current="page"' : ''}>Sign In</a>
+              </nav>`
+            : ''
+        }
+      </div>
+      <div class="onb-step-head auth-step-head">
+        <div class="between">
+          <h1>${esc(heading)}</h1>
+          <span class="glass-tag"><i class="status-dot ${live ? 'status-dot--live' : 'status-dot--ice'}" aria-hidden="true"></i>${live ? 'Relay sync' : 'Local-first'}</span>
+        </div>
         <p class="onb-lede">${
           signedIn
             ? esc(account.email)
             : d.pendingDevice || d.otpChallengeId
               ? ''
               : requestAccount
-                ? 'Create a personal workspace. We’ll email you a link and code to verify your address.'
-                : 'Enter your email for a one-time code, or use your passkey.'
+                ? 'Start your encrypted workspace or configure your local-first board.'
+                : 'Enter your email for a one-time code, use a passkey, or explore locally.'
         }</p>
       </div>
       ${
         signedIn
-          ? `<div class="actions">${button('orbit', 'Open DayFlow' + I('arrow-right'), 'primary')}${button('welcome', 'Run setup', 'soft')}</div>`
+          ? `<div class="actions">${button('view:Overview', 'Open DayFlow' + I('arrow-right'), 'primary')}${button('welcome', 'Run setup', 'soft')}</div>`
           : renderAuthForm(d, page)
       }
-      ${
-        !signedIn && !d.pendingDevice
-          ? `<p class="account-switch">${
-              requestAccount
-                ? 'Already have an account? <a href="#login">Sign in</a>'
-                : 'New to DayFlow? <a href="#request-account">Request an account</a>'
-            }</p>`
-          : ''
-      }
-      ${
-        page === 'login'
-          ? `<div class="account-panel-actions">
-            ${
-              signedIn
-                ? button('logout', 'Sign out', 'soft')
-                : !memoryAccessToken && !d.pendingDevice
-                  ? button('orbit', 'Explore as a Guest' + I('arrow-right'), 'soft')
-                  : ''
-            }
-              ${button('onb-privacy-manifest', 'What DayFlow collects', 'text')}
-              ${window.alphaLoginVideo ? button('login-video-toggle', window.alphaLoginVideo.label(), 'text') : ''}
-          </div>`
-          : button('onb-privacy-manifest', 'What DayFlow collects', 'text')
-      }`;
+      <div class="account-panel-actions">
+        ${
+          signedIn
+            ? button('logout', 'Sign out', 'soft')
+            : !memoryAccessToken && !d.pendingDevice
+              ? button('view:Overview', 'Explore as a Guest' + I('arrow-right'), 'soft guest-pill')
+              : ''
+        }
+        <div class="auth-links-row">
+          ${button('onb-privacy-manifest', 'What DayFlow collects', 'text')}
+          ${window.alphaLoginVideo ? button('login-video-toggle', window.alphaLoginVideo.label(), 'text') : ''}
+        </div>
+      </div>`;
   }
 
   function renderStep1() {
@@ -1443,11 +1452,35 @@ window.alphaOnboarding = (() => {
         }
 
         // Offline local preview fallback
-        if (!d.displayName) d.displayName = inferNameFromEmail(email);
+        const chosenName = firstName?.value.trim() || d.displayName || inferNameFromEmail(email);
+        d.displayName = chosenName;
         d.signedIn = true;
         d.authMethod = 'email';
         d.syncRequested = true;
-        d.authNote = `Signed in locally as ${d.displayName} (${email}) — simulated alpha preview.`;
+        d.authNote = `Signed in locally as ${chosenName} (${email}) — simulated alpha preview.`;
+        if (page === 'login') {
+          account = normalizeAccount({
+            ...account,
+            signedIn: true,
+            relayConnected: false,
+            authMethod: 'email',
+            displayName: chosenName,
+            email,
+            syncRequested: true,
+            completedAt: account.completedAt || new Date().toISOString(),
+          });
+          saveAccount();
+          draft = null;
+          location.hash = orbitPage();
+          deps.toast(`Welcome back, ${chosenName}`);
+          return;
+        }
+        if (page === 'request-account') {
+          d.step = 2;
+          d.maxVisited = Math.max(d.maxVisited, 2);
+          location.hash = 'welcome';
+          return;
+        }
         advanceStep(2);
       };
     }
@@ -2268,22 +2301,32 @@ window.alphaOnboarding = (() => {
     if (page && root && root.dataset.page !== page) draft = null;
     ensureDraft();
     if (page) {
-      const { button, I } = deps;
-      document.querySelector('#top').innerHTML =
-        page === 'login'
-          ? ''
-          : `<div class="mast onb-mast account-mast">
-        ${button('orbit', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand')}
-        ${
-          memoryAccessToken
-            ? button('logout', 'Sign out', 'soft')
-            : button('orbit', 'Explore as a guest' + I('arrow-right'), 'soft')
-        }
-      </div>`;
+      document.querySelector('#top').innerHTML = '';
       document.querySelector('#board').innerHTML =
         `<section id="welcome-root" data-page="${page}" class="account-shell">
-        <div id="onb-panel" class="onb-panel account-panel">${renderAccountPageBody(page)}</div>
-        <div class="account-art" aria-hidden="true"></div>
+        <div id="onb-panel" class="onb-panel account-panel glass-auth-card">${renderAccountPageBody(page)}</div>
+        <aside class="account-showcase glass-showcase-card" aria-label="Live DayFlow spatial preview">
+          <div class="showcase-head">
+            <div class="showcase-brand-pill">
+              <span class="brand-logo" aria-hidden="true"></span>
+              <strong>DayFlow</strong>
+              <span class="glass-tag">Liquid Glass</span>
+            </div>
+            <span class="showcase-status"><i class="status-dot status-dot--live" aria-hidden="true"></i>State-ordered</span>
+          </div>
+          <div id="onb-orbit-preview" class="onb-orbit-preview account-orbit-preview"></div>
+          <div class="showcase-footer">
+            <div class="showcase-copy">
+              <h2>Eleven seconds to clarity.</h2>
+              <p>A living control deck and 3D Orbit that promotes what deviates from your baseline—and quiets the rest.</p>
+            </div>
+            <div class="showcase-pills">
+              <span class="glass-tag"><i class="status-dot status-dot--live" aria-hidden="true"></i>Local-first</span>
+              <span class="glass-tag"><i class="status-dot status-dot--ice" aria-hidden="true"></i>E2EE layout sync</span>
+              <span class="glass-tag"><i class="status-dot status-dot--warn" aria-hidden="true"></i>Zero feeds</span>
+            </div>
+          </div>
+        </aside>
       </section>`;
     } else {
       renderTopBar();
@@ -2444,7 +2487,7 @@ window.alphaOnboarding = (() => {
     }
 
     draft = null;
-    location.hash = document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'orbit';
+    location.hash = orbitPage();
     if (localeChanged) {
       window.alphaBriefing.briefing.units = st.units;
       deps.setBriefingLocale(st.locale, false);
@@ -2664,6 +2707,22 @@ window.alphaOnboarding = (() => {
         d.syncRequested = true;
         if (!d.displayName) d.displayName = 'Guest';
         d.authNote = `Signed in locally with ${label} — simulated alpha preview.`;
+        if (accountPage()) {
+          account = normalizeAccount({
+            ...account,
+            signedIn: true,
+            relayConnected: false,
+            authMethod: id,
+            displayName: d.displayName,
+            syncRequested: true,
+            completedAt: account.completedAt || new Date().toISOString(),
+          });
+          saveAccount();
+          draft = null;
+          location.hash = orbitPage();
+          deps.toast(`Signed in locally with ${label}`);
+          return true;
+        }
         advanceStep(2);
         return true;
       }
@@ -2805,6 +2864,7 @@ window.alphaOnboarding = (() => {
       } catch {}
     },
     getAccount: () => account,
+    getAccessToken: () => memoryAccessToken,
     accountPage,
     hasLiveSession: () => Boolean(memoryAccessToken && liveDeviceStatus === 'approved'),
     ownerName: () => account.displayName,

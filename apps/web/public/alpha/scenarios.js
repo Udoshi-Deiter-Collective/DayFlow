@@ -882,6 +882,21 @@ window.alphaScenarios = (() => {
     if (changed) save();
   }
 
+  function addOrbitToActive(watchId) {
+    if (!watchId || isAll()) return false;
+    let changed = false;
+    for (const sid of data.active) {
+      const cfg = data.scenarios[sid];
+      if (cfg && !cfg.orbits.includes(watchId)) {
+        cfg.orbits.push(watchId);
+        changed = true;
+      }
+    }
+    data.dismissedOrbits = data.dismissedOrbits.filter((id) => id !== watchId);
+    if (changed) save();
+    return changed;
+  }
+
   function counts(scenarioId, sourceData = data, watches = null) {
     const list = watches || deps?.getState?.()?.w || [];
     const activeIds = new Set(list.filter((w) => !w.paused).map((w) => w.id));
@@ -1524,6 +1539,7 @@ window.alphaScenarios = (() => {
     activeSatellites,
     onGlobalSatellitesChanged,
     onWatchDeleted,
+    addOrbitToActive,
     counts,
     renderSwitcher,
     edit,

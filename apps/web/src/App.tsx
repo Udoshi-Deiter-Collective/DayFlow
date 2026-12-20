@@ -4,6 +4,7 @@ import { Inspector } from './inspector/Inspector';
 import { ThemeSwitcher } from './sentinel/ThemeSwitcher';
 import { TokenSheet } from './sentinel/TokenSheet';
 import { ThemeProvider } from './theme/ThemeProvider';
+import { Shell } from './ui/Shell';
 
 function readView(): 'inspector' | 'sentinel' | 'gallery' {
   if (typeof window === 'undefined') return 'sentinel';
@@ -23,17 +24,19 @@ function Surface(): JSX.Element {
   }
 
   return (
-    <main className="sheet">
-      <h1>
-        <img className="df-brand-logo" src="/dayflow-logo.png" alt="" width={26} height={26} />
-        DayFlow design system
-      </h1>
-      <p className="sheet__lede">
-        Compare the six themes and inspect the colors used by the nine data forms.
-      </p>
+    <Shell activeView="sentinel" mainClassName="sheet">
+      <div className="df-page__header">
+        <div className="df-page__intro">
+          <h1>DayFlow design system</h1>
+          <p className="df-page__lede">
+            Compare the six validated surfaces and inspect Cool Abyssal Liquid Glass roles alongside
+            the nine Lumen data forms.
+          </p>
+        </div>
+      </div>
       <ThemeSwitcher />
       <TokenSheet />
-    </main>
+    </Shell>
   );
 }
 

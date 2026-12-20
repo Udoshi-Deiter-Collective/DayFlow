@@ -18,6 +18,24 @@ export interface OAuthProviderConfig {
   } | null;
 }
 
+export type AiProviderName = 'none' | 'anthropic' | 'gemini' | 'openai' | 'ollama';
+
+export interface AiProviderConfig {
+  readonly provider: AiProviderName;
+  readonly apiKey: string | null;
+  readonly baseUrl: string | null;
+  readonly model: string | null;
+}
+
+export type TtsProviderName = 'none' | 'openai' | 'elevenlabs' | 'piper';
+
+export interface TtsProviderConfig {
+  readonly provider: TtsProviderName;
+  readonly apiKey: string | null;
+  readonly baseUrl: string | null;
+  readonly voice: string;
+}
+
 export interface RelayConfig {
   readonly bind: string;
   readonly port: number;
@@ -39,6 +57,8 @@ export interface RelayConfig {
   readonly tokenHmacKey: Buffer;
   readonly jwtPrivateKey: KeyObject;
   readonly oauth: OAuthProviderConfig;
+  readonly ai: AiProviderConfig;
+  readonly tts: TtsProviderConfig;
   readonly secretValuesForRedaction: readonly string[];
 }
 
@@ -142,6 +162,16 @@ const rawEnvSchema = z.object({
   APPLE_TEAM_ID: z.string().trim().optional(),
   APPLE_KEY_ID: z.string().trim().optional(),
   APPLE_PRIVATE_KEY: z.string().trim().optional(),
+  DAYFLOW_AI_PROVIDER: z.enum(['none', 'anthropic', 'gemini', 'openai', 'ollama']).default('none'),
+  ANTHROPIC_API_KEY: z.string().trim().optional(),
+  GEMINI_API_KEY: z.string().trim().optional(),
+  OPENAI_API_KEY: z.string().trim().optional(),
+  OLLAMA_BASE_URL: z.string().trim().default('http://127.0.0.1:11434'),
+  DAYFLOW_AI_MODEL: z.string().trim().optional(),
+  DAYFLOW_TTS_PROVIDER: z.enum(['none', 'openai', 'elevenlabs', 'piper']).default('none'),
+  ELEVENLABS_API_KEY: z.string().trim().optional(),
+  PIPER_BASE_URL: z.string().trim().default('http://127.0.0.1:5000'),
+  DAYFLOW_TTS_VOICE: z.string().trim().optional(),
 });
 
 function extractUrlPassword(rawUrl: string): string | null {
@@ -257,6 +287,93 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     }
   }
 
+  // Optional AI assistant provider for Glance. Defaults to 'none' (client runs local engine).
+  let ai: AiProviderConfig = { provider: 'none', apiKey: null, baseUrl: null, model: null };
+  if (v.DAYFLOW_AI_PROVIDER === 'anthropic') {
+    if (!v.ANTHROPIC_API_KEY) {
+      issues.push('DAYFLOW_AI_PROVIDER=anthropic requires ANTHROPIC_API_KEY');
+    } else {
+      ai = {
+        provider: 'anthropic',
+        apiKey: v.ANTHROPIC_API_KEY,
+        baseUrl: 'https://api.anthropic.com',
+        model: v.DAYFLOW_AI_MODEL || 'claude-3-5-sonnet-latest',
+      };
+    }
+  } else if (v.DAYFLOW_AI_PROVIDER === 'gemini') {
+    if (!v.GEMINI_API_KEY) {
+      issues.push('DAYFLOW_AI_PROVIDER=gemini requires GEMINI_API_KEY');
+    } else {
+      ai = {
+        provider: 'gemini',
+        apiKey: v.GEMINI_API_KEY,
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        model: v.DAYFLOW_AI_MODEL || 'gemini-2.5-flash',
+      };
+    }
+  } else if (v.DAYFLOW_AI_PROVIDER === 'openai') {
+    if (!v.OPENAI_API_KEY) {
+      issues.push('DAYFLOW_AI_PROVIDER=openai requires OPENAI_API_KEY');
+    } else {
+      ai = {
+        provider: 'openai',
+        apiKey: v.OPENAI_API_KEY,
+        baseUrl: 'https://api.openai.com',
+        model: v.DAYFLOW_AI_MODEL || 'gpt-4o-mini',
+      };
+    }
+  } else if (v.DAYFLOW_AI_PROVIDER === 'ollama') {
+    try {
+      const parsedOllama = new URL(v.OLLAMA_BASE_URL);
+      ai = {
+        provider: 'ollama',
+        apiKey: null,
+        baseUrl: parsedOllama.origin,
+        model: v.DAYFLOW_AI_MODEL || 'llama3.2',
+      };
+    } catch {
+      issues.push('OLLAMA_BASE_URL must be a valid URL');
+    }
+  }
+
+  // Optional neural TTS provider for Glance. Defaults to 'none' (client uses Web Speech API).
+  let tts: TtsProviderConfig = { provider: 'none', apiKey: null, baseUrl: null, voice: '' };
+  if (v.DAYFLOW_TTS_PROVIDER === 'openai') {
+    if (!v.OPENAI_API_KEY) {
+      issues.push('DAYFLOW_TTS_PROVIDER=openai requires OPENAI_API_KEY');
+    } else {
+      tts = {
+        provider: 'openai',
+        apiKey: v.OPENAI_API_KEY,
+        baseUrl: 'https://api.openai.com',
+        voice: v.DAYFLOW_TTS_VOICE || 'alloy',
+      };
+    }
+  } else if (v.DAYFLOW_TTS_PROVIDER === 'elevenlabs') {
+    if (!v.ELEVENLABS_API_KEY) {
+      issues.push('DAYFLOW_TTS_PROVIDER=elevenlabs requires ELEVENLABS_API_KEY');
+    } else {
+      tts = {
+        provider: 'elevenlabs',
+        apiKey: v.ELEVENLABS_API_KEY,
+        baseUrl: 'https://api.elevenlabs.io',
+        voice: v.DAYFLOW_TTS_VOICE || 'EXAVITQu4vr4xnSDxMaL',
+      };
+    }
+  } else if (v.DAYFLOW_TTS_PROVIDER === 'piper') {
+    try {
+      const parsedPiper = new URL(v.PIPER_BASE_URL);
+      tts = {
+        provider: 'piper',
+        apiKey: null,
+        baseUrl: parsedPiper.origin,
+        voice: v.DAYFLOW_TTS_VOICE || 'default',
+      };
+    } catch {
+      issues.push('PIPER_BASE_URL must be a valid URL');
+    }
+  }
+
   if (issues.length > 0 || !masterKey || !tokenHmacKey || !jwtPrivateKey) {
     throw new ConfigError(issues);
   }
@@ -275,6 +392,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     github?.clientSecret ?? null,
     microsoft?.clientSecret ?? null,
     apple?.privateKeyPem ?? null,
+    ai.apiKey,
+    tts.apiKey,
   ]) {
     if (maybeSecret && maybeSecret.length >= 6) {
       secretValues.push(maybeSecret);
@@ -302,6 +421,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     tokenHmacKey,
     jwtPrivateKey,
     oauth: { google, github, microsoft, apple },
+    ai,
+    tts,
     secretValuesForRedaction: [...new Set(secretValues)],
   };
 }

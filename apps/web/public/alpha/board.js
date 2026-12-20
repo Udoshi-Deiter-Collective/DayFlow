@@ -5,6 +5,7 @@ const {
   deskWatches,
   deskStories,
   httpsUrl,
+  sourceLink,
   storyLabel,
   storyTime,
   refreshBriefing,
@@ -599,6 +600,7 @@ function selectWorkspace(accountId) {
   if (!window.alphaWorkspace.select(accountId)) return false;
   if (sheet.open) sheet.close();
   window.alphaScenarios?.reload?.();
+  window.alphaGlance?.reload?.();
   state = loadBoard();
   page = 'Board';
   chip = 'All';
@@ -642,8 +644,7 @@ function activeMutedIds() {
 
 function syncTuningBody() {
   const t = state.tuning;
-  const inOrbit =
-    location.hash !== '#board' &&
+  const inWorkspace =
     location.hash !== '#welcome' &&
     !location.hash.startsWith('#welcome?') &&
     !window.alphaOnboarding.accountPage();
@@ -652,7 +653,7 @@ function syncTuningBody() {
   document.body.classList.toggle('tune-still', Boolean(t.stillMotion));
   document.body.classList.toggle('tune-privacy', Boolean(t.privacy));
   document.body.classList.toggle('tune-essential', Boolean(t.essentialOnly));
-  document.body.classList.toggle('has-ticker', Boolean(t.tickerEnabled) && inOrbit);
+  document.body.classList.toggle('has-ticker', Boolean(t.tickerEnabled) && inWorkspace);
 }
 
 function snapshotTuning(t) {
@@ -813,7 +814,9 @@ function modal(heading, body, cls = '') {
 const saved = (w) => state.saved.includes(w.id);
 function card(w) {
   if (w.desk) return deskItem(w);
-  return `<article class="item">${button('read:' + w.id, `<div class="content"><div class="source"><span>${I(w.source === 'GitHub' ? 'layers' : kinds[w.kind][0])}</span>${esc(w.source)} <span class="category">${w.kind}</span>${liveBadge('Sample')}<time>${esc(w.age ?? (solana(w) ? '3h ago' : kinds[w.kind][1]))}</time>${delivered(w) ? '<span class="tag hot">Alerted</span>' : ''}</div><h3>${esc(title(w))}</h3><p>${esc(summary(w))}</p></div>`, 'more')}${icon('save:' + w.id, 'bookmark', saved(w) ? 'Unsave' : 'Save', saved(w) ? 'saved' : '')}</article>`;
+  const content = `<div class="content"><div class="source"><span>${I(w.source === 'GitHub' ? 'layers' : kinds[w.kind][0])}</span>${esc(w.source)} <span class="category">${w.kind}</span>${liveBadge('Sample')}<time>${esc(w.age ?? (solana(w) ? '3h ago' : kinds[w.kind][1]))}</time>${delivered(w) ? '<span class="tag hot">Alerted</span>' : ''}</div><h3>${esc(title(w))}</h3><p>${esc(summary(w))}</p></div>`;
+  // Linked items open at their source; only source-less samples fall back to the details sheet.
+  return `<article class="item">${sourceLink(w, content, 'more') || button('read:' + w.id, content, 'more')}${icon('save:' + w.id, 'bookmark', saved(w) ? 'Unsave' : 'Save', saved(w) ? 'saved' : '')}</article>`;
 }
 function watches() {
   return (
@@ -866,17 +869,43 @@ const quotes = [
   ],
 ];
 function plot(series) {
-  const low = Math.min(...series),
-    range = Math.max(...series) - low;
-  const line = series
-    .map((n, i) => `${(i * 96) / (series.length - 1)},${27 - (24 * (n - low)) / range}`)
-    .join(' ');
-  return `<svg class="plot" aria-hidden="true" viewBox="0 0 96 30"><polygon fill="currentColor" opacity=".1" points="0,30 ${line} 96,30"/><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${line}"/></svg>`;
+  const low = Math.min(...series);
+  const range = Math.max(...series) - low || 1;
+  const pts = series.map((n, i) => [
+    (i * 96) / Math.max(1, series.length - 1),
+    26 - (21 * (n - low)) / range,
+  ]);
+  let path = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const cx = ((x0 + x1) / 2).toFixed(1);
+    path += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  const last = pts[pts.length - 1];
+  const area = `${path} L 96 30 L 0 30 Z`;
+  const stems = pts
+    .filter((_, idx) => idx % 3 === 0 || idx === pts.length - 1)
+    .map(
+      ([x, y]) =>
+        `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="29" stroke="currentColor" stroke-opacity=".16" stroke-width=".8"/>`,
+    )
+    .join('');
+  return `<svg class="plot" aria-hidden="true" viewBox="0 0 96 30"><path fill="currentColor" opacity=".13" d="${area}"/>${stems}<path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="${path}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2" fill="currentColor"/></svg>`;
 }
 function markets() {
   const masked = Boolean(state.tuning?.privacy);
-  return `<section class="panel"><div class="between cap"><h2>Markets</h2><small>24H · SAMPLE</small></div>${quotes.map(([ticker, name, value, change, series], i) => button('quote:' + i, `<span><strong>${ticker}</strong><small>${name}</small></span>${plot(series)}<span>${masked ? '<b aria-label="Masked while Privacy Curtain is active">••••</b><small>Masked</small>' : `<b>${value}</b><small>${change}</small>`}</span>`, 'quote ' + (change.startsWith('+') ? 'up' : 'down'))).join('')}</section>`;
+  return `<section class="panel"><div class="between cap"><h2>Markets</h2><small>24H · SAMPLE</small></div>${quotes.map(([ticker, name, value, change, series], i) => button('quote:' + i, `<span><strong>${ticker}</strong><small>${name}</small></span>${plot(series)}<span>${masked ? '<b aria-label="Masked while Privacy Curtain is active">••••</b><small>Masked</small>' : `<b class="tabular">${value}</b><small class="tabular">${change}</small>`}</span>`, 'quote ' + (change.startsWith('+') ? 'up' : 'down'))).join('')}</section>`;
 }
+window.alphaBoard = {
+  getPage: () => page,
+  getChip: () => chip,
+  watches,
+  time,
+  markets,
+  marketQuotes,
+  refreshControl,
+};
 function render() {
   syncTuningBody();
   cleanExpiredMutes();
@@ -884,61 +913,45 @@ function render() {
   const accountPage = window.alphaOnboarding.accountPage();
   const welcome =
     accountPage || location.hash === '#welcome' || location.hash.startsWith('#welcome?');
-  const orbit = !welcome && location.hash !== '#board';
+  const workspace = !welcome;
   const mobile =
-    orbit &&
+    workspace &&
     (location.hash === '#mobile' ||
       document.documentElement.hasAttribute('data-mobile') ||
       orbitCompact.matches);
-  document.body.classList.toggle('welcome-mode', welcome);
-  document.body.classList.toggle('mobile', mobile);
-  document.body.classList.toggle('orbit-desktop', orbit && !mobile);
+  const hashClean = location.hash.split('?')[0];
+  const viewMode =
+    hashClean === '#orbit'
+      ? 'Orbit'
+      : hashClean === '#watches'
+        ? 'Watches'
+        : hashClean === '#saved'
+          ? 'Saved'
+          : 'Overview';
+  document.body.classList.toggle('welcome-mode', Boolean(welcome));
+  document.body.classList.toggle('mobile', Boolean(mobile));
+  document.body.classList.toggle('orbit-desktop', Boolean(workspace && !mobile));
+  document.body.classList.toggle('view-overview', Boolean(workspace && viewMode === 'Overview'));
+  document.body.classList.toggle('view-orbit-full', Boolean(workspace && viewMode === 'Orbit'));
+  document.body.classList.toggle('view-watches', Boolean(workspace && viewMode === 'Watches'));
+  document.body.classList.toggle('view-saved', Boolean(workspace && viewMode === 'Saved'));
   const owner = window.alphaOnboarding?.ownerName?.();
   if (accountPage) {
     document.title = accountPage === 'login' ? 'Sign in · DayFlow' : 'Request an account · DayFlow';
   } else {
     document.title = welcome
       ? 'DayFlow · Welcome & setup'
-      : orbit
-        ? `DayFlow · ${owner ? `${owner}’s orbit` : 'Your orbit'}`
-        : 'DayFlow · Your board';
+      : viewMode === 'Orbit'
+        ? `DayFlow · ${owner ? `${owner}’s orbit` : 'Spatial orbit'}`
+        : viewMode === 'Watches'
+          ? 'DayFlow · Watches'
+          : viewMode === 'Saved'
+            ? 'DayFlow · Saved'
+            : `DayFlow · ${owner ? `${owner}’s overview` : 'Overview'}`;
   }
   if (welcome && window.alphaOnboarding) return window.alphaOnboarding.render();
-  const now = new Date(),
-    all = updates().filter(active),
-    running = state.w.filter((w) => !w.paused),
-    count = all.filter((w) => w.mode !== 'Board only').length,
-    checked = running.reduce((a, w) => a + checkedCount(w), 0);
-  if (orbit) return window.phoneUI.render(all, !mobile);
-  const signedIn = window.alphaOnboarding.hasLiveSession();
-  $('#top').innerHTML =
-    button('Board', '<span class="brand-logo" aria-hidden="true"></span>DayFlow', 'brand') +
-    `<nav>${['Board', 'Watches', 'Saved'].map((p, i) => button(p, I(['layout-grid', 'radio', 'bookmark'][i]) + p, page === p ? 'active' : '')).join('')}${button('orbit', I('orbit') + 'Orbit')}</nav><div class="tools">${refreshControl()}${button('tune', I('sliders-horizontal') + 'Tune', 'soft', 'Tune board')}${button('welcome', I('badge-check') + 'Setup', 'soft')}${button(signedIn ? 'logout' : 'login', signedIn ? 'Sign out' : 'Sign in', 'soft session-trigger')}${icon('privacy', state.tuning.privacy ? 'eye-off' : 'eye', state.tuning.privacy ? 'Privacy curtain on — show figures' : 'Turn privacy curtain on', state.tuning.privacy ? 'active' : '')}${icon('search', 'search', 'Search') + icon('alerts', 'bell', 'Alert history', state.history.length && !state.seen ? 'dot' : '') + button('profile', esc(owner || 'Guest'), 'avatar', 'Profile')}</div>`;
-  const budget = `<section class="panel budget"><div class="between cap"><h2>Alert budget</h2>${icon('settings', 'settings-2', 'Alert settings')}</div><div class="usage"><b>${used()}</b> of ${state.limit} used today</div><div class="segments">${Array.from({ length: state.limit }, (_, i) => '<i class="' + (i < used() ? 'used' : '') + '"></i>').join('')}</div>${button('quiet', I('moon') + `<span>Quiet hours<small>${time(state.start)} – ${time(state.end)}</small></span><i class="toggle ${state.quiet ? 'on' : ''}"></i>`, 'quiet')}</section>`;
-  const list = `<section class="panel"><div class="between cap"><h2>My watches</h2>${page === 'Watches' ? '' : button('Watches', 'Manage', 'text')}</div>${watches()}</section>`;
-  const live = `<section class="panel live"><div class="between cap"><h2>Go Ethereum</h2><small>GITHUB</small></div>${button('fetch', I('refresh-cw') + ' Check live release', 'text')}</section>`;
-  const audit = `<section class="panel"><div class="between cap"><h2>Filtered out</h2>${button('filtered', 'Review', 'text')}</div>${
-    running
-      .sort((a, b) => filteredCount(b) - filteredCount(a))
-      .map((w) => {
-        const n = filteredCount(w);
-        return button(
-          'edit:' + w.id,
-          `<span>${esc(w.name)}</span><i><em style="width:${(100 * n) / 42}%"></em></i><b>${n}</b>`,
-          'barrow',
-        );
-      })
-      .join('') || '<p>No active watches</p>'
-  }</section>`;
-  const items = (page === 'Saved' ? bookmarks() : all).filter(
-    (w) =>
-      (chip === 'All' || chip === w.kind) &&
-      (filter === 'Everything' || (filter === 'Alerts only' ? delivered(w) : w.mode === filter)),
-  );
-  const feed = `<section class="panel feed"><div class="between cap"><h2>${page === 'Saved' ? 'Bookmarks' : 'Your updates'} <small>${items.length}</small></h2>${button('filter', I('sliders-horizontal') + (filter === 'Everything' ? 'Filter' : filter), 'filter')}</div><div class="chipset">${['All', ...new Set(state.w.map((w) => w.kind))].map((k) => button('chip:' + k, k, k === chip ? 'active' : '')).join('')}</div>${items.map(card).join('') || `<div class="empty"><h3>${page === 'Saved' ? 'No bookmarks here' : 'Nothing matches yet'}</h3><p>${page === 'Saved' ? 'Use the bookmark icon to keep an update.' : 'Try another category or edit your watches.'}</p>${button(page === 'Saved' ? 'Board' : 'resetFilters', page === 'Saved' ? 'Go to board' : 'Clear filters', 'soft')}</div>`}</section>`;
-  $('#board').innerHTML =
-    `<div class="intro between"><div><div class="date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div><h1>${page === 'Board' ? (owner ? `${esc(owner)}’s board` : 'Your board') : page}</h1></div><div class="stats"><span><b>${checked}</b> checked</span>${button('filtered', '<b>' + (checked - all.length) + '</b> filtered out', 'audit') + button('digest', '<b>' + count + '</b> in brief', 'audit')}</div><div class="row">${button('digest', I('newspaper') + 'Daily brief', 'soft') + button('new', I('plus') + 'New watch', 'primary', 'New watch')}</div></div><div class="grid"><div class="stack middle">${page === 'Watches' ? list : feed}</div><aside aria-label="Watch and alert controls" class="stack left">${page === 'Watches' ? '' : list}${budget}</aside><aside aria-label="Markets and source activity" class="stack right">${marketQuotes()}${markets()}${audit}${live}</aside></div>`;
-  $('.quiet').setAttribute('aria-pressed', String(state.quiet));
+  const all = updates().filter(active);
+  return window.phoneUI.render(all, !mobile);
 }
 const select = (key, label, values, current) =>
   `<label for="${key}">${label}</label><select name="${key}" id="${key}">${values.map((v) => `<option ${v === current ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
@@ -1536,6 +1549,7 @@ function runAction(action, el) {
         updates().find((x) => x.id === id) ??
         state.savedStories[id])
       : watch(id);
+  window.alphaGlance?.trackAction?.(act, id);
   if (window.phoneUI.handle(act, id, el)) return;
   if (['welcome', 'account', 'login'].includes(act) && sheet.open) sheet.close();
   if (window.alphaOnboarding?.handle?.(act, id, el)) return;
@@ -1831,6 +1845,7 @@ function runAction(action, el) {
       );
     case 'restore':
       window.alphaScenarios?.reset?.();
+      window.alphaGlance?.reset?.();
       state = initial();
       window.alphaScenarios?.ensureSeededWatches?.(state.w);
       if (!window.alphaOnboarding?.hasLiveSession()) window.alphaOnboarding?.reset?.();
@@ -1931,7 +1946,7 @@ function runAction(action, el) {
 }
 const orbitCompact = matchMedia('(max-width: 900px)');
 orbitCompact.addEventListener('change', () => {
-  if (location.hash !== '#board' && location.hash !== '#mobile') render();
+  if (location.hash !== '#mobile') render();
 });
 window.addEventListener('hashchange', () => {
   sheet.close();
@@ -1983,7 +1998,7 @@ document.addEventListener('keydown', (event) => {
       location.hash.startsWith('#welcome?')) &&
     !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
   ) {
-    location.hash = document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'orbit';
+    location.hash = document.documentElement.hasAttribute('data-mobile') ? 'mobile' : 'overview';
   }
 });
 window.alphaCatalog.expire();
@@ -2017,6 +2032,16 @@ window.alphaOnboarding?.init?.({
   icon,
   esc,
   I,
+  kinds,
+  channels,
+});
+window.alphaGlance?.init?.({
+  getState: () => state,
+  persist,
+  render,
+  runAction,
+  toast,
+  esc,
   kinds,
   channels,
 });

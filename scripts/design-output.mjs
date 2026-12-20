@@ -35,10 +35,7 @@ export function alphaCss() {
   return (
     header +
     block(':root', { ui: ui.dark, space: spacing, shape: rounded, font: fonts, layout }) +
-    block(
-      ':root[data-appearance="light"], :root:not([data-appearance="dark"]) :is(.lead, .reading-grid > article)',
-      { ui: ui.light },
-    )
+    block(':root[data-appearance="light"]', { ui: ui.light })
   );
 }
 
