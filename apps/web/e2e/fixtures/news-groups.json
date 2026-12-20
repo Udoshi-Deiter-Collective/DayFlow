@@ -1,0 +1,209 @@
+[
+  {
+    "topic": "local",
+    "source": "Local desk wire",
+    "beat": "Local headlines",
+    "entries": [
+      {
+        "title": "Local story 1",
+        "url": "https://example.org/local/story-1",
+        "date": 1781523900000
+      },
+      {
+        "title": "Local story 2",
+        "url": "https://example.org/local/story-2",
+        "date": 1781523000000
+      },
+      {
+        "title": "Local story 3",
+        "url": "https://example.org/local/story-3",
+        "date": 1781522100000
+      },
+      {
+        "title": "Local story 4",
+        "url": "https://example.org/local/story-4",
+        "date": 1781521200000
+      },
+      {
+        "title": "Local story 5",
+        "url": "https://example.org/local/story-5",
+        "date": 1781520300000
+      }
+    ]
+  },
+  {
+    "topic": "world",
+    "source": "World desk wire",
+    "beat": "World headlines",
+    "entries": [
+      {
+        "title": "World story 1",
+        "url": "https://example.org/world/story-1",
+        "date": 1781523900000
+      },
+      {
+        "title": "World story 2",
+        "url": "https://example.org/world/story-2",
+        "date": 1781523000000
+      },
+      {
+        "title": "World story 3",
+        "url": "https://example.org/world/story-3",
+        "date": 1781522100000
+      },
+      {
+        "title": "World story 4",
+        "url": "https://example.org/world/story-4",
+        "date": 1781521200000
+      },
+      {
+        "title": "World story 5",
+        "url": "https://example.org/world/story-5",
+        "date": 1781520300000
+      },
+      {
+        "title": "World story 6",
+        "url": "https://example.org/world/story-6",
+        "date": 1781519400000
+      }
+    ]
+  },
+  {
+    "topic": "culture",
+    "source": "Culture desk wire",
+    "beat": "Culture & arts",
+    "entries": [
+      {
+        "title": "Culture story 1",
+        "url": "https://example.org/culture/story-1",
+        "date": 1781523900000
+      },
+      {
+        "title": "Culture story 2",
+        "url": "https://example.org/culture/story-2",
+        "date": 1781523000000
+      },
+      {
+        "title": "Culture story 3",
+        "url": "https://example.org/culture/story-3",
+        "date": 1781522100000
+      },
+      {
+        "title": "Culture story 4",
+        "url": "https://example.org/culture/story-4",
+        "date": 1781521200000
+      }
+    ]
+  },
+  {
+    "topic": "fintech",
+    "source": "Markets desk wire",
+    "beat": "Markets & fintech",
+    "entries": [
+      {
+        "title": "Fintech story 1",
+        "url": "https://example.org/fintech/story-1",
+        "date": 1781523900000
+      },
+      {
+        "title": "Fintech story 2",
+        "url": "https://example.org/fintech/story-2",
+        "date": 1781523000000
+      },
+      {
+        "title": "Fintech story 3",
+        "url": "https://example.org/fintech/story-3",
+        "date": 1781522100000
+      },
+      {
+        "title": "Fintech story 4",
+        "url": "https://example.org/fintech/story-4",
+        "date": 1781521200000
+      },
+      {
+        "title": "Fintech story 5",
+        "url": "https://example.org/fintech/story-5",
+        "date": 1781520300000
+      },
+      {
+        "title": "Fintech story 6",
+        "url": "https://example.org/fintech/story-6",
+        "date": 1781519400000
+      },
+      {
+        "title": "Fintech story 7",
+        "url": "https://example.org/fintech/story-7",
+        "date": 1781518500000
+      },
+      {
+        "title": "Fintech story 8",
+        "url": "https://example.org/fintech/story-8",
+        "date": 1781517600000
+      }
+    ]
+  },
+  {
+    "topic": "social",
+    "source": "Social desk wire",
+    "beat": "Community & social",
+    "entries": [
+      {
+        "title": "Social story 1",
+        "url": "https://example.org/social/story-1",
+        "date": 1781523900000
+      },
+      {
+        "title": "Social story 2",
+        "url": "https://example.org/social/story-2",
+        "date": 1781523000000
+      },
+      {
+        "title": "Social story 3",
+        "url": "https://example.org/social/story-3",
+        "date": 1781522100000
+      }
+    ]
+  },
+  {
+    "topic": "tech",
+    "source": "Tech desk wire",
+    "beat": "Technology",
+    "entries": [
+      {
+        "title": "Tech story 1",
+        "url": "https://example.org/tech/story-1",
+        "date": 1781523900000
+      },
+      {
+        "title": "Tech story 2",
+        "url": "https://example.org/tech/story-2",
+        "date": 1781523000000
+      },
+      {
+        "title": "Tech story 3",
+        "url": "https://example.org/tech/story-3",
+        "date": 1781522100000
+      },
+      {
+        "title": "Tech story 4",
+        "url": "https://example.org/tech/story-4",
+        "date": 1781521200000
+      },
+      {
+        "title": "Tech story 5",
+        "url": "https://example.org/tech/story-5",
+        "date": 1781520300000
+      },
+      {
+        "title": "Tech story 6",
+        "url": "https://example.org/tech/story-6",
+        "date": 1781519400000
+      },
+      {
+        "title": "Tech story 7",
+        "url": "https://example.org/tech/story-7",
+        "date": 1781518500000
+      }
+    ]
+  }
+]

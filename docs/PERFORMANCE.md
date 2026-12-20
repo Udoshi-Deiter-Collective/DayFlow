@@ -36,6 +36,7 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Steady-state RSS | < 160 MB | < 220 MB | < 180 MB | < 200 MB |
 | Battery, 8 h ambient open | < 4%/h | < 7%/h | — | — |
 | Web main bundle (gzip) | **< 180 KB** | — | — | — |
+| Web workspace chunk (gzip) | **< 60 KB** | — | — | — |
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 
@@ -46,6 +47,11 @@ marked `deferred` with the phase and reference hardware that activates them, bec
 GitHub-hosted runner is neither R1 nor R4 and a timing assertion there would be flake, not a gate.
 `scripts/check-perf-budgets.mjs` fails the build if any row lacks either enforcement or an
 activating phase, so **a budget can be deferred but never silently dropped.**
+
+**Web workspace chunk.** The React workspace loads lazily as its own `chunk-WorkspaceApp-*.js`, so
+the main-bundle ceiling cannot see it. Its gzip size is gated separately at 60 KB: it is the lazy
+React workspace, and L1/L2 tuning and the command palette must stay out of it (their own lazy
+chunks), which is where TUNE-03's ~0 KB main-bundle intent actually bites.
 
 ---
 

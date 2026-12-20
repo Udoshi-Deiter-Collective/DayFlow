@@ -11,6 +11,15 @@
       "measured_by": "scripts/check-perf-budgets.mjs"
     },
     {
+      "id": "web-workspace-chunk-gzip",
+      "metric": "Web workspace chunk (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 61440,
+      "ceiling_human": "60 KB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
       "id": "web-per-widget-incremental-gzip",
       "metric": "Per-widget incremental bundle",
       "reference_hardware": "R1",
