@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { alphaStubBoardEngine, type BoardRankCandidate } from './boardEnginePort';
+import {
+  alphaStubBoardEngine,
+  type BoardRankCandidate,
+  isLivePort,
+  type LiveBoardEnginePort,
+} from './boardEnginePort';
 
 describe('alphaStubBoardEngine (BoardEnginePort)', () => {
   it('ranks pinned and urgent candidates ahead of passive items and assigns hero + Why text', () => {
@@ -32,5 +37,16 @@ describe('alphaStubBoardEngine (BoardEnginePort)', () => {
     const snap = alphaStubBoardEngine.rank(candidates, { now: 5_000 });
     expect(snap.items.map((i) => i.id)).toEqual(['expired-snooze']);
     expect(snap.heroId).toBe('expired-snooze');
+  });
+});
+
+describe('isLivePort', () => {
+  it('is false for the stub and true for a port with the live surface', () => {
+    expect(isLivePort(alphaStubBoardEngine)).toBe(false);
+    const live = {
+      ...alphaStubBoardEngine,
+      subscribe: () => () => {},
+    } as unknown as LiveBoardEnginePort;
+    expect(isLivePort(live)).toBe(true);
   });
 });

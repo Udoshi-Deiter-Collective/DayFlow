@@ -14,7 +14,7 @@
  * action sets `error` and the inspector renders it, rather than a silent no-op.
  */
 
-import type { Clock, Rng, Signal } from '@dayflow/core';
+import type { Signal } from '@dayflow/core';
 import type { RetentionResult, SignalHistoryExport } from '@dayflow/store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,6 +25,7 @@ import {
   type StoreHost,
   seedDefaultSources,
 } from '../store-host/index.js';
+import { browserClock, browserRng } from '../workspace/engine/browserDeps.js';
 import { type RebuildVerdict, rebuildVerdict } from './verdict.js';
 
 /** One row of the streams table (D-03) — an aggregate over all signals sharing a `streamKey`. */
@@ -64,18 +65,6 @@ export interface StoreHostHook {
   exportHistory(): Promise<SignalHistoryExport>;
   simulateMigrationFailure(): Promise<MigrationVerdict>;
 }
-
-/** Real browser clock — apps/web is allowed ambient time (the determinism rule binds core only). */
-const browserClock: Clock = { now: () => Date.now() };
-
-/** Crypto-backed entropy for ULID generation in the browser (real randomness, not a replay seed). */
-const browserRng: Rng = {
-  next: () => {
-    const buf = new Uint32Array(1);
-    crypto.getRandomValues(buf);
-    return (buf[0] ?? 0) / 0x1_0000_0000;
-  },
-};
 
 /** Aggregate a flat signal list into per-stream summaries, sorted by streamKey (stable table order). */
 const summariseStreams = (signals: readonly Signal[]): StreamSummary[] => {

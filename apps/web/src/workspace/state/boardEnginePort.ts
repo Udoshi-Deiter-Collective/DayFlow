@@ -1,4 +1,14 @@
-import type { FiredRecipe, ScoreDecomposition, SizeTier } from '@dayflow/core';
+import type {
+  FiredRecipe,
+  InteractionKind,
+  SizeTier,
+  TuningProfile,
+  WatchEvidence,
+} from '@dayflow/core';
+import type { SalienceDecomposition } from '@dayflow/ui';
+import type { LocaleTarget } from '../../store-host/locale-sync';
+import type { EngineCandidate } from '../engine/inputs';
+import type { EngineReason, EngineSnapshot } from '../engine/protocol';
 
 /**
  * Minimal input a workspace watch/widget passes to the ranking layer.
@@ -30,8 +40,11 @@ export interface RankedBoardItem {
   readonly salienceScore: number;
   readonly isHero: boolean;
   readonly whySummary: string;
-  readonly decomposition?: ScoreDecomposition;
+  /** The engine's full seven-term decomposition for this Watch (live engine only). */
+  readonly decomposition?: SalienceDecomposition;
   readonly firedRecipes?: readonly FiredRecipe[];
+  /** Plain-language evidence behind the placement (live engine only). */
+  readonly evidence?: WatchEvidence;
   readonly pinned: boolean;
   readonly snoozedUntil: number | null;
   readonly shelved: boolean;
@@ -42,11 +55,55 @@ export interface RankedBoardSnapshot {
   readonly computedAt: number;
   readonly heroId: string | null;
   readonly items: readonly RankedBoardItem[];
+  /** The live-engine fields below are absent on the stub snapshot. */
+  readonly version?: number;
+  /** Salience order = DOM/a11y traversal order (C2), shelved ids included. */
+  readonly order?: readonly string[];
+  readonly shelvedIds?: readonly string[];
+  readonly byBreakpoint?: EngineSnapshot['byBreakpoint'];
+  readonly reason?: EngineReason;
+  readonly movedIds?: readonly string[];
+  readonly pendingReflow?: boolean;
+  readonly coldStartDay?: number;
 }
 
 export interface BoardEnginePort {
   rank(candidates: readonly BoardRankCandidate[], opts?: BoardRankOptions): RankedBoardSnapshot;
 }
+
+/**
+ * Where the live port is: `stub` (no engine wired), `starting` (booting the store and worker),
+ * `live` (this tab owns the engine), `follower` (another tab owns it and broadcasts snapshots), or
+ * `failed` (the worker, store or lock failed; `rank()` serves the stub so the board always renders).
+ */
+export type EngineStatus = 'stub' | 'starting' | 'live' | 'follower' | 'failed';
+
+/**
+ * The live engine behind the same seam (D-27, research Pattern 2). `rank()` stays synchronous: it is
+ * a projection of the last worker snapshot onto the current candidates, so React render never waits
+ * on the worker. Everything else is non-blocking and feeds the next snapshot; `subscribe` and
+ * `getVersion` make the port a `useSyncExternalStore` source.
+ */
+export interface LiveBoardEnginePort extends BoardEnginePort {
+  subscribe(listener: () => void): () => void;
+  getVersion(): number;
+  getSnapshot(): EngineSnapshot | null;
+  status(): EngineStatus;
+  /** Why the port is `failed` (null otherwise), so the UI can say so instead of failing silently. */
+  failureReason(): string | null;
+  submit(candidates: readonly EngineCandidate[], boardKey: string): void;
+  intent(widgetIds: readonly string[]): void;
+  restoreLayout(order: readonly string[], tiers: Readonly<Record<string, SizeTier>>): void;
+  setProfile(profile: TuningProfile): void;
+  pushFeeds(groups: unknown): void;
+  syncLocale(locale: LocaleTarget): void;
+  attachRoot(root: HTMLElement | null): void;
+  setExpanded(expanded: boolean): void;
+  recordInteraction(widgetId: string, kind: InteractionKind, dwellMs?: number): void;
+  dispose(): void;
+}
+
+export const isLivePort = (p: BoardEnginePort): p is LiveBoardEnginePort => 'subscribe' in p;
 
 function defaultWhyText(candidate: BoardRankCandidate, isHero: boolean): string {
   if (candidate.whyHint) return candidate.whyHint;

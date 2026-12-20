@@ -21,34 +21,14 @@
  * before day 7 (R3). Events stay on the device — read with the user's own scope only (T-05-11-03).
  */
 
-import type {
-  HorizonLens,
-  InteractionEvent,
-  InteractionKind,
-  Signal,
-  WatchInputContext,
-} from '@dayflow/core';
+import type { HorizonLens, InteractionEvent, InteractionKind, Signal } from '@dayflow/core';
 import { HORIZON_WINDOWS, STREAM_KEYS, updateAffinity } from '@dayflow/core';
 import type { StoredInteractionEvent, TopicVolumeRow } from '@dayflow/store';
 import type { DbClient } from '../../store-host/db-client';
 import { bindingFor } from '../board/watchBindings';
+import type { EngineTickRequest, WireWatchContext } from './protocol';
 
-/**
- * Wire shapes — a structural mirror of `protocol.ts` (05-10, built in parallel). 05-12 replaces
- * these two declarations with `import type { EngineTickRequest, WireWatchContext } from './protocol'`.
- */
-export type WireWatchContext = Omit<WatchInputContext, 'hourlyCounts'> & {
-  readonly hourlyCounts: readonly (readonly [number, number])[];
-};
-
-export interface EngineTickRequest {
-  readonly boardKey: string;
-  readonly now: number;
-  readonly day: number;
-  readonly tickIntervalMs: number;
-  readonly focusLocked: boolean;
-  readonly watches: readonly WireWatchContext[];
-}
+export type { EngineTickRequest, WireWatchContext } from './protocol';
 
 /** One Watch as the board presents it to the engine (consumed by 05-12 / 05-13). */
 export interface EngineCandidate {
@@ -192,7 +172,8 @@ const INTERACTION_KINDS: ReadonlySet<string> = new Set<InteractionKind>([
   'hero_down',
 ]);
 
-const isInteractionKind = (kind: string): kind is InteractionKind => INTERACTION_KINDS.has(kind);
+export const isInteractionKind = (kind: string): kind is InteractionKind =>
+  INTERACTION_KINDS.has(kind);
 
 /** Stored rows → core events: unknown kinds dropped, ordered by time (then id) for a stable fold. */
 const toInteractionEvents = (
@@ -287,6 +268,7 @@ export const buildEngineTickRequest = async (
       muted: c.muted,
       shelved: c.shelved,
       faucetClosed: desk !== null && opts.faucetClosedDesks.has(desk),
+      desk: binding.desk,
       ...(c.snoozedUntil !== undefined ? { snoozedUntil: c.snoozedUntil } : {}),
       ...(binding.templateRank !== undefined ? { templateRank: binding.templateRank } : {}),
     };

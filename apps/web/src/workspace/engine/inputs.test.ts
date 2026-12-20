@@ -237,6 +237,26 @@ describe('buildEngineTickRequest', () => {
     expect(byId(req.watches, 'local').faucetClosed).toBe(false);
   });
 
+  it('carries each Watch desk from its binding so the core can apply desk:<desk> faucets', async () => {
+    const { deps } = fakeDb();
+    const req = await buildEngineTickRequest(
+      deps,
+      [
+        candidate('world'),
+        candidate('4'),
+        candidate('weather'),
+        candidate('solana'),
+        candidate('x'),
+      ],
+      OPTS,
+    );
+    expect(byId(req.watches, 'world').desk).toBe('world');
+    expect(byId(req.watches, '4').desk).toBe('space');
+    expect(byId(req.watches, 'weather').desk).toBeNull();
+    expect(byId(req.watches, 'solana').desk).toBeNull();
+    expect(byId(req.watches, 'x').desk).toBeNull();
+  });
+
   it('builds a sample Watch with no history, zero horizon and kind sample', async () => {
     const rows: TopicVolumeRow[] = [
       { desk: 'local', hour: NOW_HOUR, n: 3, lastIngestedAt: NOW - MIN },
