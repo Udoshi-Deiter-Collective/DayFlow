@@ -80,7 +80,7 @@ describe('projectSnapshot', () => {
     const out = projectSnapshot(SNAPSHOT, [cand('world'), cand('local'), cand('tech')]);
     const world = out.items[0];
     expect(world?.tier).toBe('hero');
-    expect(world?.decomposition).toBe(SNAPSHOT.decompositions.world);
+    expect(world?.decomposition).toBe(SNAPSHOT.decompositions['world']);
     expect(world?.firedRecipes).toEqual([]);
     expect(world?.evidence).toEqual(EVIDENCE);
     expect(world?.salienceScore).toBe(0.812);
