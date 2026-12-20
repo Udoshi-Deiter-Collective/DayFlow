@@ -25,12 +25,19 @@ export interface SignalParts {
   readonly ttlSeconds: number | null;
   readonly connector: string;
   readonly connectorVersion: string;
+  /**
+   * Transport provenance override. Omitted ⇒ `'device'` (the keyless device-direct connectors).
+   * Server-aggregated payloads declare `'relay'` and signals computed from other signals declare
+   * `'derived'`, so provenance never over-claims device-direct (D-31).
+   */
+  readonly fetchedVia?: 'device' | 'relay' | 'derived';
 }
 
 /**
  * Build a fully-formed `Signal`. `ingestedAt` is `ctx.nowMs` (when we learned it); `observedAt` is
- * the caller's fact-true-time (when it was true). `fetchedVia` is always `'device'` for these
- * device-direct keyless connectors.
+ * the caller's fact-true-time (when it was true). `fetchedVia` defaults to `'device'` (the
+ * device-direct keyless connectors); `parts.fetchedVia` overrides it for relay-aggregated payloads
+ * and derived markers.
  */
 export const buildSignal = (parts: SignalParts, ctx: NormalizeCtx): Signal => ({
   id: ctx.ulid(),
@@ -44,7 +51,7 @@ export const buildSignal = (parts: SignalParts, ctx: NormalizeCtx): Signal => ({
   provenance: {
     connector: parts.connector,
     connectorVersion: parts.connectorVersion,
-    fetchedVia: 'device',
+    fetchedVia: parts.fetchedVia ?? 'device',
     upstreamId: parts.upstreamId,
   },
   confidence: parts.confidence,
