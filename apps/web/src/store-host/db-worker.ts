@@ -43,6 +43,7 @@ import sqlite3InitModule, {
   type SAHPoolUtil,
 } from '@sqlite.org/sqlite-wasm';
 import { type BoardOpType, handleBoardOp, isBoardOpType } from './board-ops.js';
+import { openSahPool } from './opfs-open.js';
 import { assertSourceSql } from './source-sql-guard.js';
 
 const DB_FILENAME = '/dayflow.db';
@@ -120,9 +121,25 @@ const workerClock: Clock = { now: () => Date.now() };
 
 let dbPromise: Promise<{ db: Db; defs?: readonly MetricDef[] }> | null = null;
 
+/** Real time for the open retry; the worker is the browser edge, not the deterministic core. */
+const openRetryDeps = {
+  now: () => performance.now(),
+  sleep: (ms: number) =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, ms);
+    }),
+};
+
 const boot = async (): Promise<{ db: Db }> => {
   const sqlite3 = await sqlite3InitModule();
-  const pool = await sqlite3.installOpfsSAHPoolVfs({ name: VFS_NAME });
+  // On a reload the previous document's DB worker can still hold the pool's access handles for a
+  // moment after this tab won the leader lock; wait for them instead of failing the session
+  // (05-FIX-opfs-reload-handle). A failed attempt preserves the pool's files.
+  const pool = await openSahPool(
+    (options) => sqlite3.installOpfsSAHPoolVfs(options),
+    VFS_NAME,
+    openRetryDeps,
+  );
   const db = wrapAsDb(pool);
   await migrate(db, MIGRATIONS);
   return { db };
