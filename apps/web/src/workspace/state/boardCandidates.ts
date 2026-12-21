@@ -2,8 +2,8 @@
  * Board candidates (BOARD-06, research Pattern 4 / Pitfall 7): turn the Watch list into one engine
  * board's candidates without silently dropping anything.
  *
- * - Every Watch on the active scenario board becomes a candidate, including muted, snoozed, paused
- *   and essential-only-hidden ones. Those carry a `ShelfReason` and reach the engine flagged
+ * - Every Watch on the active scenario board becomes a candidate, including muted, snoozed,
+ *   user-shelved, paused and essential-only-hidden ones. Those carry a `ShelfReason` and reach the engine flagged
  *   (`muted` / `shelved` / `snoozedUntil`), so the engine returns them as shelved, never absent.
  * - Watches outside the active scenario are not candidates at all: a scenario is its own board
  *   with its own hero and damping. They are counted in `outsideIds` so the header can say so.
@@ -20,7 +20,11 @@ import type { PromotedHubSignal } from '../hub/hubSalience';
 import type { BoardRankCandidate, RankedBoardItem, RankedBoardSnapshot } from './boardEnginePort';
 import type { WorkspaceStory, WorkspaceWatch } from './boardModel';
 
-export type ShelfReason = 'muted' | 'snoozed' | 'paused' | 'essential-only' | 'engine';
+/**
+ * Why an entry is off the board: `shelved` is the user's own Shelve action (05-14); `engine` is
+ * the engine's calm shelf (or a candidate the snapshot omitted).
+ */
+export type ShelfReason = 'muted' | 'snoozed' | 'shelved' | 'paused' | 'essential-only' | 'engine';
 
 /** Essential-only keeps these Watches on the board (the 5.1 rule). */
 export const ESSENTIAL_WATCH_IDS: ReadonlySet<string> = new Set(['weather', 'local']);
@@ -76,6 +80,7 @@ const watchShelfReason = (watch: WorkspaceWatch, args: BoardCandidateArgs): Shel
   // is shown as muted (core never shelves a pin, so the mute must be explicit here).
   if (isMuted(watch.id, args.mutedUntil, args.now)) return 'muted';
   if (typeof watch.snoozedUntil === 'number' && watch.snoozedUntil > args.now) return 'snoozed';
+  if (watch.shelved) return 'shelved';
   if (watch.paused) return 'paused';
   if (args.essentialOnly && !ESSENTIAL_WATCH_IDS.has(watch.id)) return 'essential-only';
   return null;
@@ -97,7 +102,7 @@ const toEngine = (
   id,
   pinned,
   muted: reason === 'muted',
-  shelved: reason === 'paused' || reason === 'essential-only',
+  shelved: reason === 'shelved' || reason === 'paused' || reason === 'essential-only',
   hasDeepLink,
   ...(snoozedUntil !== null ? { snoozedUntil } : {}),
 });

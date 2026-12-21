@@ -19,6 +19,7 @@
 
 import type { InteractionKind, SizeTier, TuningProfile } from '@dayflow/core';
 import { HORIZON_WINDOWS } from '@dayflow/core';
+import type { BoardActionEntry, MutedTopic } from '@dayflow/store';
 import type { LocaleTarget } from '../../store-host/locale-sync';
 import { type EngineCandidate, isInteractionKind } from './inputs';
 import type { EngineReason, EngineSnapshot } from './protocol';
@@ -53,7 +54,11 @@ export type ForwardedMessage =
       readonly type: 'candidates';
       readonly candidates: readonly EngineCandidate[];
       readonly boardKey: string;
-    };
+    }
+  /** 05-14: a board-ledger row the follower's user caused; the leader owns the store. */
+  | { readonly type: 'board-action'; readonly entry: BoardActionEntry }
+  /** 05-14: a per-topic mute (or an expired one, for unmute) to upsert. */
+  | { readonly type: 'mute'; readonly mute: MutedTopic };
 
 export type LockRequester = Pick<LockManager, 'request'>;
 
@@ -205,6 +210,28 @@ const isEngineCandidate = (v: unknown): v is EngineCandidate =>
   (v['horizon'] === undefined || isFiniteNumber(v['horizon'])) &&
   (v['lastNewAt'] === undefined || isFiniteNumber(v['lastNewAt']));
 
+/**
+ * Shape checks for forwarded store writes. The DB worker's board-ops guard re-validates every field
+ * (length caps, op/actor allowlists, JSON size) before it writes, so this only drops junk early.
+ */
+const isBoardActionEntry = (v: unknown): v is BoardActionEntry =>
+  isRecord(v) &&
+  isString(v['id']) &&
+  isString(v['createdAt']) &&
+  (v['actor'] === 'user' || v['actor'] === 'system') &&
+  isString(v['reason']) &&
+  isString(v['widgetId']) &&
+  isString(v['op']) &&
+  isString(v['scope']) &&
+  (v['revertedByEntryId'] === undefined || isString(v['revertedByEntryId']));
+
+const isMutedTopic = (v: unknown): v is MutedTopic =>
+  isRecord(v) &&
+  isString(v['topic']) &&
+  isString(v['scope']) &&
+  isString(v['createdAt']) &&
+  (v['expiresAt'] === null || isString(v['expiresAt']));
+
 export const isForwardedMessage = (v: unknown): v is ForwardedMessage => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
@@ -233,6 +260,10 @@ export const isForwardedMessage = (v: unknown): v is ForwardedMessage => {
         v['candidates'].length <= MAX_FORWARDED_ITEMS &&
         v['candidates'].every(isEngineCandidate)
       );
+    case 'board-action':
+      return isBoardActionEntry(v['entry']);
+    case 'mute':
+      return isMutedTopic(v['mute']);
     default:
       return false;
   }

@@ -100,6 +100,35 @@ describe('buildBoardCandidates (BOARD-06)', () => {
     expect(set.shelfReasons['tech']).toBe('muted');
   });
 
+  it('shelves a user-shelved Watch with reason shelved, flagged shelved for the engine (05-14)', () => {
+    const watches = DEFAULTS.map((w) =>
+      w.id === 'culture'
+        ? { ...w, shelved: true }
+        : w.id === 'tech'
+          ? { ...w, shelved: true, paused: true }
+          : w,
+    );
+    const set = buildBoardCandidates(args({ watches, mutedUntil: { social: NOW + HOUR } }));
+    expect(set.shelfReasons['culture']).toBe('shelved');
+    // Precedence: muted > snoozed > shelved > paused > essential-only.
+    expect(set.shelfReasons['tech']).toBe('shelved');
+    const culture = set.engine.find((c) => c.id === 'culture');
+    expect(culture?.shelved).toBe(true);
+    expect(culture?.muted).toBe(false);
+    const part = partitionRanked(set, alphaStubBoardEngine.rank(set.rank, { now: NOW }));
+    expect(part.shelved.map((i) => i.id)).toContain('culture');
+    expect(part.reasons['culture']).toBe('shelved');
+    expect(part.visible.map((i) => i.id)).not.toContain('culture');
+
+    const both = buildBoardCandidates(
+      args({
+        watches: DEFAULTS.map((w) => (w.id === 'culture' ? { ...w, shelved: true } : w)),
+        mutedUntil: { culture: NOW + HOUR },
+      }),
+    );
+    expect(both.shelfReasons['culture']).toBe('muted');
+  });
+
   it('treats an expired mute as no mute', () => {
     const set = buildBoardCandidates(args({ mutedUntil: { tech: NOW - 1 } }));
     expect(set.shelfReasons['tech']).toBeUndefined();
@@ -239,6 +268,7 @@ const watchSetArb = fc
           paused: fc.boolean(),
           pinned: fc.boolean(),
           muted: fc.boolean(),
+          shelved: fc.boolean(),
           snoozed: fc.constantFrom<'none' | 'live' | 'lapsed'>('none', 'live', 'lapsed'),
           inScenario: fc.boolean(),
         }),
@@ -264,6 +294,7 @@ describe('accounting invariant (fast-check)', () => {
             watch(id, {
               paused: f.paused,
               pinned: f.pinned,
+              shelved: f.shelved,
               snoozedUntil:
                 f.snoozed === 'live' ? NOW + HOUR : f.snoozed === 'lapsed' ? NOW - HOUR : null,
             }),
