@@ -75,6 +75,9 @@ const LocationPickerDialog = lazy(() =>
 const GlanceDrawer = lazy(() =>
   import('./glance/GlanceDrawer').then((m) => ({ default: m.GlanceDrawer })),
 );
+const CommandPalette = lazy(() =>
+  import('./palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+);
 const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.HubView })));
 
 export interface WorkspaceAppProps {
@@ -174,6 +177,7 @@ function WorkspaceInner(): JSX.Element {
     coldStartDay,
     engineVersion,
     attachBoardRoot,
+    focusedEntry,
     focusWatch,
     setHubSignals,
   } = useBoard();
@@ -615,6 +619,16 @@ function WorkspaceInner(): JSX.Element {
           />
         )}
       </WorkspaceShell>
+
+      {paletteOpen ? (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            focusedId={focusedEntry?.watch.id ?? null}
+          />
+        </Suspense>
+      ) : null}
 
       {tuneOpen ? (
         <Suspense fallback={null}>
