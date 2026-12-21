@@ -1,9 +1,11 @@
-import type { JSX, ReactNode, Ref } from 'react';
+import { type JSX, type ReactNode, type Ref, useRef } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import '../palette/palette.css';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import type { EngineStatus } from '../state/boardEnginePort';
+import { useQuickTuneOpen } from '../tune/quickTuneStore';
+import { QUICK_TUNE_PANEL_ID, TuneQuickPopover } from '../tune/TuneQuickPopover';
 import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
 import { KioskExitButton } from './KioskController';
@@ -132,6 +134,9 @@ export function WorkspaceShell({
     context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
   const dispatch = useDispatch();
   const paletteKeys = isApplePlatform() ? '⌘K' : 'Ctrl K';
+  // D-09/D-10: the header's Tune entry opens the L0 quick popover; the board is one click on.
+  const quickTuneOpen = useQuickTuneOpen();
+  const tuneButtonRef = useRef<HTMLButtonElement | null>(null);
 
   return (
     <div className={kioskMode ? 'df-ws-root df-ws-root--kiosk' : 'df-ws-root'}>
@@ -246,6 +251,22 @@ export function WorkspaceShell({
                 </button>
               ) : null}
             </div>
+
+            <button
+              ref={tuneButtonRef}
+              type="button"
+              className="df-ws-tune-btn"
+              data-action="tune:quick"
+              aria-haspopup="dialog"
+              aria-expanded={quickTuneOpen}
+              aria-controls={quickTuneOpen ? QUICK_TUNE_PANEL_ID : undefined}
+              title="Quick tune"
+              onClick={() => dispatch('tune:quick', { source: 'button' })}
+            >
+              <Icon name="sliders-horizontal" size={14} />
+              <span>Tune</span>
+            </button>
+            <TuneQuickPopover open={quickTuneOpen} anchorRef={tuneButtonRef} />
 
             <button
               type="button"

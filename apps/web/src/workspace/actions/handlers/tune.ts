@@ -3,6 +3,7 @@ import type { TuneActionId } from '@dayflow/ui';
 import { bindingFor } from '../../board/watchBindings';
 import { useBoard } from '../../state/boardStore';
 import type { DropCap, ReadingDepth } from '../../state/tuningCodec';
+import { quickTune } from '../../tune/quickTuneStore';
 import { showToast } from '../../ui/Toast';
 import type { ActionContext, ActionHandler, WorkspaceUiCommands } from '../types';
 
@@ -93,7 +94,12 @@ export function useTuneHandlers(ui: WorkspaceUiCommands): Record<TuneActionId, A
   };
 
   return {
-    'tune:open': () => ui.openTune(),
+    // The board replaces the quick popover: one tuning surface at a time.
+    'tune:open': () => {
+      quickTune.close();
+      ui.openTune();
+    },
+    'tune:quick': () => quickTune.toggle(),
     'tune:preset-orient': () => applyPreset('orient'),
     'tune:preset-focus': () => applyPreset('focus'),
     'tune:preset-essential': () => applyPreset('essential'),
