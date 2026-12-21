@@ -18,6 +18,7 @@ import type { WorkspaceUiCommands } from './actions/types';
 import { workspaceTelemetry } from './api/telemetry';
 import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
+import { isSampleWatch } from './board/watchBindings';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
@@ -52,6 +53,14 @@ import { useKeyboardPrefs } from './state/keyboardPrefs';
 import { type StageView, useStageView } from './state/viewPrefs';
 import { Dialog } from './ui/Dialog';
 import { showToast, ToastViewport } from './ui/Toast';
+import {
+  useWhyOverlay,
+  useWhyPopoverTarget,
+  whyExpandHold,
+  whyOverlayStore,
+  whyPopoverStore,
+  whyRowsFor,
+} from './why/whyOverlayStore';
 import './workspace.css';
 
 const AuthShowcase = lazy(() =>
@@ -91,6 +100,47 @@ const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.Hub
 const WidgetSpread = lazy(() =>
   import('./board/WidgetSpread').then((m) => ({ default: m.WidgetSpread })),
 );
+const WhyOverlay = lazy(() => import('./why/WhyOverlay').then((m) => ({ default: m.WhyOverlay })));
+const WhyPopover = lazy(() => import('./why/WhyPopover').then((m) => ({ default: m.WhyPopover })));
+
+/**
+ * The Why overlay and popover (05-22, BOARD-03/04): hand the overlay the board's rows in salience
+ * order, bind the live engine for the focus lock, mirror the Privacy Curtain, and put the shared
+ * engine hold back after the spread (which sets the same flag) closes.
+ */
+function useWhyWiring(
+  board: readonly RankedWatchEntry[],
+  enginePort: BoardEnginePort,
+  spreadOpen: boolean,
+  privacy: boolean,
+  anyDialogOpen: boolean,
+): void {
+  const rows = useMemo(() => whyRowsFor(board, { isSample: isSampleWatch }), [board]);
+  useEffect(() => {
+    whyOverlayStore.setRows(rows);
+  }, [rows]);
+  useEffect(() => {
+    whyOverlayStore.bindEngine(isLivePort(enginePort) ? enginePort : null);
+    return () => whyOverlayStore.bindEngine(null);
+  }, [enginePort]);
+  useEffect(() => {
+    if (!spreadOpen) whyExpandHold.reassert();
+  }, [spreadOpen]);
+  useEffect(() => {
+    whyOverlayStore.setPrivacy(privacy);
+  }, [privacy]);
+  // The board's overlay does not float over a dialog, a palette or the Glance panel.
+  useEffect(() => {
+    if (anyDialogOpen) whyOverlayStore.close();
+  }, [anyDialogOpen]);
+  useEffect(
+    () => () => {
+      whyOverlayStore.close();
+      whyPopoverStore.close();
+    },
+    [],
+  );
+}
 
 /** The board's engine port, for the spread (focus lock, History) and its 'expand' interaction. */
 const EnginePortContext = createContext<BoardEnginePort>(alphaStubBoardEngine);
@@ -294,6 +344,8 @@ function WorkspaceInner(): JSX.Element {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { singleKeyShortcuts } = useKeyboardPrefs();
   const enginePort = useContext(EnginePortContext);
+  const whyOverlayOpen = useWhyOverlay().state.open;
+  const whyPopoverTarget = useWhyPopoverTarget();
 
   // The widget spread (05-21, D-13): one Watch at a time; focus returns to whatever opened it.
   const [spreadId, setSpreadId] = useState<string | null>(null);
@@ -465,7 +517,16 @@ function WorkspaceInner(): JSX.Element {
     briefOpen ||
     locationOpen;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
-  const anyDialogOpen = modalOpen || glanceOpen || paletteOpen || spreadId !== null;
+  // The Why popover is a small dialog: no single keys act on the board under it.
+  const anyDialogOpen =
+    modalOpen || glanceOpen || paletteOpen || spreadId !== null || whyPopoverTarget !== null;
+  useWhyWiring(
+    shelf.board,
+    enginePort,
+    spreadId !== null,
+    state.tuning.privacy,
+    modalOpen || glanceOpen || paletteOpen || spreadId !== null,
+  );
 
   // ADR-0014: an open modal dialog or the Privacy Curtain holds the Orbit's ambient motion. The
   // Glance drawer is a side panel beside the board, so it does not.
@@ -533,7 +594,21 @@ function WorkspaceInner(): JSX.Element {
           setLocationOpen(false);
           setGlanceOpen(false);
           setPaletteOpen(false);
+          whyPopoverStore.close();
           closeSpread();
+          break;
+        // BOARD-04: `?` held shows the overlay until it is let go; W latches it (a registry action).
+        case 'why-hold':
+          whyOverlayStore.hold();
+          break;
+        case 'why-release':
+          whyOverlayStore.release();
+          break;
+        case 'why-latch':
+          dispatch('why:overlay-latch', { source: 'shortcut' });
+          break;
+        case 'why-close':
+          dispatch('why:overlay-close', { source: 'shortcut' });
           break;
         case 'exit-kiosk':
           setKioskMode(false);
@@ -587,6 +662,7 @@ function WorkspaceInner(): JSX.Element {
     kioskMode,
     route,
     singleKeyEnabled: singleKeyShortcuts,
+    whyOpen: whyOverlayOpen,
     onAction: handleShortcutAction,
   });
 
@@ -778,6 +854,18 @@ function WorkspaceInner(): JSX.Element {
       {spreadId !== null ? (
         <Suspense fallback={null}>
           <WidgetSpread key={spreadId} watchId={spreadId} port={enginePort} onClose={closeSpread} />
+        </Suspense>
+      ) : null}
+
+      {whyOverlayOpen ? (
+        <Suspense fallback={null}>
+          <WhyOverlay />
+        </Suspense>
+      ) : null}
+
+      {whyPopoverTarget !== null ? (
+        <Suspense fallback={null}>
+          <WhyPopover />
         </Suspense>
       ) : null}
 
