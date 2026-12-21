@@ -101,6 +101,64 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
   });
 });
 
+describe('resolveWorkspaceShortcut: the Why overlay (BOARD-04, DF-042)', () => {
+  it('? holds the overlay on keydown and releases it on keyup; W latches it', () => {
+    expect(resolveWorkspaceShortcut(ctx({ key: '?' }))).toBe('why-hold');
+    expect(resolveWorkspaceShortcut(ctx({ key: '?', phase: 'up' }))).toBe('why-release');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'w' }))).toBe('why-latch');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'W' }))).toBe('why-latch');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'w', route: 'orbit' }))).toBe('why-latch');
+  });
+
+  it("keeps '/' as search on keydown (no regression) and lets its keyup release a held ?", () => {
+    expect(resolveWorkspaceShortcut(ctx({ key: '/' }))).toBe('open-search');
+    // Shift let go before '/': the keyup reports '/', and a held overlay must still close.
+    expect(resolveWorkspaceShortcut(ctx({ key: '/', phase: 'up' }))).toBe('why-release');
+  });
+
+  it('produces nothing else on keyup', () => {
+    for (const key of ['w', 't', 'j', 'Escape', 'k']) {
+      expect(resolveWorkspaceShortcut(ctx({ key, phase: 'up' }))).toBeNull();
+    }
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, phase: 'up' }))).toBeNull();
+  });
+
+  it('a keyup release always resolves, so a held overlay can never stick open', () => {
+    for (const extra of [
+      { singleKeyEnabled: false },
+      { dialogOpen: true },
+      { isEditableTarget: true },
+    ]) {
+      expect(resolveWorkspaceShortcut(ctx({ key: '?', phase: 'up', ...extra }))).toBe(
+        'why-release',
+      );
+    }
+  });
+
+  it('? and W follow the single-key gate (WCAG 2.1.4), the editing guard and the dialog guard', () => {
+    for (const key of ['?', 'w', 'W']) {
+      expect(resolveWorkspaceShortcut(ctx({ key, singleKeyEnabled: false }))).toBeNull();
+      expect(resolveWorkspaceShortcut(ctx({ key, isEditableTarget: true }))).toBeNull();
+      expect(resolveWorkspaceShortcut(ctx({ key, dialogOpen: true }))).toBeNull();
+      expect(resolveWorkspaceShortcut(ctx({ key, metaKey: true }))).toBeNull();
+    }
+  });
+
+  it('Escape layering: menu → dialog → Why overlay → kiosk → orbit', () => {
+    const all = { key: 'Escape', whyOpen: true, kioskMode: true, route: 'orbit' as const };
+    expect(resolveWorkspaceShortcut(ctx({ ...all, menuOpen: true, dialogOpen: true }))).toBe(
+      'close-menu',
+    );
+    expect(resolveWorkspaceShortcut(ctx({ ...all, dialogOpen: true }))).toBe('close-dialog');
+    expect(resolveWorkspaceShortcut(ctx(all))).toBe('why-close');
+    expect(resolveWorkspaceShortcut(ctx({ ...all, whyOpen: false }))).toBe('exit-kiosk');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'Escape', whyOpen: true }))).toBe('why-close');
+    expect(
+      resolveWorkspaceShortcut(ctx({ key: 'Escape', whyOpen: true, singleKeyEnabled: false })),
+    ).toBe('why-close');
+  });
+});
+
 describe('computeTickerDurationSeconds', () => {
   it('scales ticker speed cleanly within [28, 180] bounds', () => {
     const items = [
