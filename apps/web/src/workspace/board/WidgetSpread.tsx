@@ -14,6 +14,10 @@
  * lock holds reflow (`setExpanded`). The store is read only on the leader tab: in a follower tab,
  * while the engine boots or on the stub, the forms and History say so calmly instead of failing.
  * Store and feed text reaches the DOM only as React text nodes (T-05-21-02).
+ *
+ * Privacy Curtain (TUNE-04, 05-25): for a curtained Watch the title reads "Hidden watch", the forms
+ * and twins are masked structurally, story headlines and History details read MASK, and every
+ * control is named after "Hidden watch". The body carries `data-masked`.
  */
 
 import '@dayflow/ui/forms.css';
@@ -23,6 +27,8 @@ import type { AnyFormInput } from '@dayflow/forms';
 import { FormView, TableTwinView } from '@dayflow/ui';
 import { type JSX, useEffect, useId, useMemo, useState } from 'react';
 import { motionFreeze } from '../orbit/motionFreeze';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
 import { type BoardEnginePort, isLivePort } from '../state/boardEnginePort';
 import type { RankedWatchEntry, WorkspaceStory } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
@@ -61,18 +67,27 @@ export interface WidgetSpreadProps {
   readonly onClose: () => void;
 }
 
-function SpreadForms({ forms }: { readonly forms: readonly AnyFormInput[] }): JSX.Element {
-  const rendered = useMemo(() => forms.map((f) => formParts(f, 'primary')), [forms]);
+function SpreadForms({
+  forms,
+  masked,
+}: {
+  readonly forms: readonly AnyFormInput[];
+  readonly masked: boolean;
+}): JSX.Element {
+  const rendered = useMemo(
+    () => forms.map((f) => formParts(f, 'primary', masked)),
+    [forms, masked],
+  );
   return (
     <div className="df-spread__forms">
       {rendered.map((part, i) => (
         // Forms come from a pure binding in a fixed order; the index is a stable key.
         // biome-ignore lint/suspicious/noArrayIndexKey: fixed-order binding output
         <figure className="df-spread__form" key={i}>
-          {part.tree !== null ? <FormView tree={part.tree} /> : null}
+          {part.tree !== null ? <FormView tree={part.tree} masked={masked} /> : null}
           {part.twin !== null ? (
             <div className="df-spread__twin">
-              <TableTwinView model={part.twin} />
+              <TableTwinView model={part.twin} masked={masked} />
             </div>
           ) : null}
         </figure>
@@ -85,10 +100,12 @@ function SpreadData({
   entry,
   version,
   now,
+  masked,
 }: {
   readonly entry: RankedWatchEntry;
   readonly version: number;
   readonly now: number;
+  readonly masked: boolean;
 }): JSX.Element {
   const { coreTuning } = useBoard();
   const { data, status } = useCardDataState({
@@ -99,7 +116,7 @@ function SpreadData({
     lens: coreTuning.attention.horizonLens,
   });
   const forms = useMemo(() => (data === null ? null : spreadFormsFor(data)), [data]);
-  if (forms !== null) return <SpreadForms forms={forms} />;
+  if (forms !== null) return <SpreadForms forms={forms} masked={masked} />;
   const label =
     status === 'error'
       ? 'Could not read this watch from your device'
@@ -109,7 +126,13 @@ function SpreadData({
   return <p className="df-spread__placeholder">{label}</p>;
 }
 
-function SpreadStories({ stories }: { readonly stories: readonly WorkspaceStory[] }): JSX.Element {
+function SpreadStories({
+  stories,
+  masked,
+}: {
+  readonly stories: readonly WorkspaceStory[];
+  readonly masked: boolean;
+}): JSX.Element {
   const [pages, setPages] = useState(1);
   const shown = pageSlice(stories, pages);
   const more = showMoreLabel(remaining(stories.length, pages));
@@ -123,11 +146,13 @@ function SpreadStories({ stories }: { readonly stories: readonly WorkspaceStory[
             <li key={story.id} className="df-spread__story">
               {href !== null ? (
                 <a href={href} target="_blank" rel="noopener noreferrer">
-                  {story.headline}
+                  <MaskedText text={story.headline} masked={masked} />
                   <span className="df-spread__sr"> (opens in a new tab)</span>
                 </a>
               ) : (
-                <span>{story.headline}</span>
+                <span>
+                  <MaskedText text={story.headline} masked={masked} />
+                </span>
               )}
               <small className="df-spread__meta">
                 {story.source} · {story.age}
@@ -183,7 +208,13 @@ function useWatchHistory(port: BoardEnginePort, watchId: string, revision: strin
   return state;
 }
 
-function SpreadHistory({ state }: { readonly state: HistoryState }): JSX.Element {
+function SpreadHistory({
+  state,
+  masked,
+}: {
+  readonly state: HistoryState;
+  readonly masked: boolean;
+}): JSX.Element {
   if (state.status !== 'ready') {
     const text =
       state.status === 'loading'
@@ -202,7 +233,11 @@ function SpreadHistory({ state }: { readonly state: HistoryState }): JSX.Element
             {row.label}
             {row.undone ? <span className="df-spread__undone"> (undone)</span> : null}
           </span>
-          {row.detail !== null ? <span className="df-spread__meta">{row.detail}</span> : null}
+          {row.detail !== null ? (
+            <span className="df-spread__meta">
+              <MaskedText text={row.detail} masked={masked} />
+            </span>
+          ) : null}
           {row.atMs !== null ? (
             <time className="df-spread__meta" dateTime={new Date(row.atMs).toISOString()}>
               {HISTORY_TIME.format(row.atMs)}
@@ -244,8 +279,9 @@ const findEntry = (
   null;
 
 export function WidgetSpread({ watchId, port, onClose }: WidgetSpreadProps): JSX.Element {
-  const { entries, shelvedEntries, ranked, coreTuning, engineVersion } = useBoard();
+  const { entries, shelvedEntries, ranked, coreTuning, engineVersion, state } = useBoard();
   const entry = findEntry(entries, shelvedEntries, watchId);
+  const masked = entry !== null && isCurtained(entry.watch, state.tuning.privacy);
 
   // ADR-0014: an open spread holds the Orbit still; the focus lock holds reflow (research §328).
   useEffect(() => {
@@ -281,22 +317,33 @@ export function WidgetSpread({ watchId, port, onClose }: WidgetSpreadProps): JSX
   const hubBody = hub ? hubForms(entry) : null;
 
   return (
-    <Dialog open onClose={onClose} title={entry.watch.name} className="df-spread">
+    <Dialog
+      open
+      onClose={onClose}
+      title={masked ? HIDDEN_WATCH : entry.watch.name}
+      className="df-spread"
+    >
       <div
         className="df-spread__body"
         data-spread-id={watchId}
         data-private={entry.watch.private ? 'true' : undefined}
+        data-masked={masked ? 'true' : undefined}
       >
         {isSampleWatch(watchId) ? <span className="df-ws-badge">Sample</span> : null}
         <SpreadSection title="Now" className="df-spread__now">
           {hubBody !== null ? (
             hubBody.length > 0 ? (
-              <SpreadForms forms={hubBody} />
+              <SpreadForms forms={hubBody} masked={masked} />
             ) : (
               <p className="df-spread__empty">No update yet.</p>
             )
           ) : (
-            <SpreadData entry={entry} version={ranked.version ?? 0} now={ranked.computedAt} />
+            <SpreadData
+              entry={entry}
+              version={ranked.version ?? 0}
+              now={ranked.computedAt}
+              masked={masked}
+            />
           )}
         </SpreadSection>
 
@@ -320,7 +367,7 @@ export function WidgetSpread({ watchId, port, onClose }: WidgetSpreadProps): JSX
         <SpreadSection title="Actions" className="df-spread__actions">
           <ActionCluster
             watchId={watchId}
-            watchName={entry.watch.name}
+            watchName={masked ? HIDDEN_WATCH : entry.watch.name}
             pinned={entry.rankItem.pinned}
             snoozed={snoozed}
             isPrivate={entry.watch.private === true}
@@ -331,11 +378,11 @@ export function WidgetSpread({ watchId, port, onClose }: WidgetSpreadProps): JSX
         </SpreadSection>
 
         <SpreadSection title="Stories" className="df-spread__stories-section">
-          <SpreadStories key={watchId} stories={entry.stories} />
+          <SpreadStories key={watchId} stories={entry.stories} masked={masked} />
         </SpreadSection>
 
         <SpreadSection title="History" className="df-spread__history-section">
-          <SpreadHistory state={history} />
+          <SpreadHistory state={history} masked={masked} />
         </SpreadSection>
 
         <footer className="df-spread__provenance">

@@ -1,5 +1,11 @@
 import { type JSX, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  getCurtainedNames,
+  HIDDEN_WATCH,
+  maskCurtainedNames,
+  subscribeCurtainedNames,
+} from '../privacy/curtain';
 import { createToastQueue, type QueuedToast } from './toastQueue';
 
 export interface ToastAction {
@@ -58,13 +64,21 @@ export function undoLatest(): boolean {
   return false;
 }
 
+const NO_NAMES: readonly string[] = Object.freeze([]);
+
 /**
  * The toast stack. The live region is the container only (polite); each toast is a list item so a
  * screen reader can count and step through the pending undos.
+ *
+ * TUNE-04: toast text is composed when the action runs ("Muted World news"), so the names of
+ * curtained Watches are masked here, at render, in the text and in the Undo button's name. Turning
+ * the curtain on masks toasts already on screen too.
  */
 export function ToastViewport(): JSX.Element | null {
   const toasts = useSyncExternalStore(queue.subscribe, queue.getSnapshot, () => EMPTY);
+  const hidden = useSyncExternalStore(subscribeCurtainedNames, getCurtainedNames, () => NO_NAMES);
   if (typeof document === 'undefined') return null;
+  const mask = (text: string): string => maskCurtainedNames(text, hidden);
 
   return createPortal(
     <div className="df-ws-toast-region" aria-live="polite">
@@ -72,13 +86,15 @@ export function ToastViewport(): JSX.Element | null {
         <ol className="df-ws-toast-stack" aria-label="Notifications">
           {toasts.map((toast) => (
             <li key={toast.id} className="df-ws-toast">
-              <span className="df-ws-toast__text">{toast.text}</span>
-              {toast.reason ? <span className="df-ws-toast__reason">{toast.reason}</span> : null}
+              <span className="df-ws-toast__text">{mask(toast.text)}</span>
+              {toast.reason ? (
+                <span className="df-ws-toast__reason">{mask(toast.reason)}</span>
+              ) : null}
               {toast.action ? (
                 <button
                   type="button"
                   className="df-ws-toast__action"
-                  aria-label={`${toast.action.label}: ${toast.text}`}
+                  aria-label={`${toast.action.label}: ${maskCurtainedNames(toast.text, hidden, HIDDEN_WATCH)}`}
                   onClick={() => queue.undo(toast.id)}
                 >
                   {toast.action.label}

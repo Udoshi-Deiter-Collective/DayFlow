@@ -32,6 +32,11 @@ async function expectEngineLive(page: Page): Promise<void> {
 
 const inOrbitRows = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' }).locator('.df-headline-row');
+/** Rows not muted. Since 05-25 the list also shows the calm shelf, muted rows included (D-16). */
+const unmutedRows = (page: Page): Locator =>
+  page
+    .getByRole('complementary', { name: 'In orbit ranked list' })
+    .locator('.df-headline-row:not([data-shelf-reason="muted"])');
 const toasts = (page: Page): Locator =>
   page.getByRole('list', { name: 'Notifications' }).getByRole('listitem');
 const toast = (page: Page, text: string): Locator => toasts(page).filter({ hasText: text });
@@ -85,7 +90,7 @@ test('two mutes stack two toasts; undoing the first leaves the second muted', as
 
   await expect(toasts(page)).toHaveCount(2);
   await expect(mutedOnShelf(page)).toHaveCount(2);
-  await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 2);
+  await expect(unmutedRows(page)).toHaveCount(TOTAL_WATCHES - 2);
 
   await toast(page, 'Muted Culture for 24 hours')
     .getByRole('button', { name: 'Undo: Muted Culture for 24 hours' })
@@ -94,9 +99,9 @@ test('two mutes stack two toasts; undoing the first leaves the second muted', as
   await expect(toasts(page)).toHaveCount(1);
   await expect(toast(page, 'Muted Social for 24 hours')).toBeVisible();
   await expect(mutedOnShelf(page)).toHaveCount(1);
-  await expect(inOrbitRows(page).filter({ hasText: 'Culture' })).toHaveCount(1);
-  await expect(inOrbitRows(page).filter({ hasText: 'Social' })).toHaveCount(0);
-  await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 1);
+  await expect(unmutedRows(page).filter({ hasText: 'Culture' })).toHaveCount(1);
+  await expect(unmutedRows(page).filter({ hasText: 'Social' })).toHaveCount(0);
+  await expect(unmutedRows(page)).toHaveCount(TOTAL_WATCHES - 1);
 });
 
 test('undo toasts expire 30 s after their action', async ({ page }) => {
@@ -125,8 +130,8 @@ test('a mute survives a reload and stays shelved as muted', async ({ page }) => 
   await page.reload({ waitUntil: 'networkidle' });
   await expectEngineLive(page);
   await expect(mutedOnShelf(page)).toHaveCount(1);
-  await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 1);
-  await expect(inOrbitRows(page).filter({ hasText: 'Culture' })).toHaveCount(0);
+  await expect(unmutedRows(page)).toHaveCount(TOTAL_WATCHES - 1);
+  await expect(unmutedRows(page).filter({ hasText: 'Culture' })).toHaveCount(0);
   // A fresh page has no undo left to offer.
   await expect(toasts(page)).toHaveCount(0);
 

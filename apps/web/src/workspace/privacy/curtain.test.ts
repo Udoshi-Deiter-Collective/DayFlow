@@ -4,6 +4,7 @@ import {
   curtainedNamesFor,
   FINANCIAL_WATCH_IDS,
   getCurtainedNames,
+  HIDDEN_WATCH,
   isCurtained,
   maskCurtainedNames,
   setCurtainedNames,
@@ -60,6 +61,7 @@ describe('curtained names (toast masking)', () => {
     expect(maskCurtainedNames('Pinned Culture', names)).toBe('Pinned Culture');
     expect(maskCurtainedNames('World news, then World news', names)).toBe(`${MASK}, then ${MASK}`);
     expect(maskCurtainedNames('Anything', [])).toBe('Anything');
+    expect(maskCurtainedNames('Muted World news', names, HIDDEN_WATCH)).toBe('Muted Hidden watch');
   });
 
   it('ignores empty names', () => {

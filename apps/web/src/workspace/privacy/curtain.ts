@@ -73,10 +73,17 @@ export const subscribeCurtainedNames = (listener: () => void): (() => void) => {
   };
 };
 
-/** Replace every curtained name in `text` with MASK; longer names first so none half-match. */
-export const maskCurtainedNames = (text: string, hidden: readonly string[] = names): string => {
+/**
+ * Replace every curtained name in `text` with `replacement` (MASK for visible text, HIDDEN_WATCH
+ * for an accessible name); longer names first so none half-matches.
+ */
+export const maskCurtainedNames = (
+  text: string,
+  hidden: readonly string[] = names,
+  replacement: string = MASK,
+): string => {
   let out = text;
   const byLength = hidden.filter((n) => n.length > 0).sort((a, b) => b.length - a.length);
-  for (const name of byLength) out = out.split(name).join(MASK);
+  for (const name of byLength) out = out.split(name).join(replacement);
   return out;
 };

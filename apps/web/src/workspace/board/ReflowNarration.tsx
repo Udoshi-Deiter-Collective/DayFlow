@@ -1,7 +1,9 @@
 import './narration.css';
+import { MASK } from '@dayflow/ui';
 import { type JSX, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { getCalmState } from '../engine/calmState';
+import { curtainedNamesFor, isCurtained, maskCurtainedNames } from '../privacy/curtain';
 import type { LiveBoardEnginePort } from '../state/boardEnginePort';
 import { useBoard } from '../state/boardStore';
 import { createReflowTracker, type NarrationModel, type ReflowTracker } from './reflowNarration';
@@ -37,18 +39,32 @@ const noModel = (): NarrationModel => null;
  * Deliberately not a live region: ticks must not be announced. It renders in the stage's head row,
  * before the stage in the DOM, so keyboard and screen-reader users reach it first on their way into
  * the board, and it never covers a node, a satellite or a tile.
+ *
+ * Privacy Curtain (TUNE-04, 05-25): a curtained Watch is named MASK in new sentences, and a sentence
+ * written before the curtain went on is masked again at render.
  */
 export function ReflowNarration(): JSX.Element | null {
-  const { livePort, entries, shelvedEntries, coreTuning } = useBoard();
+  const { livePort, entries, shelvedEntries, coreTuning, state } = useBoard();
+  const curtainOn = state.tuning.privacy;
   const alreadyStill = coreTuning.attention.sensory === 'still';
   const dispatch = useDispatch();
   const tracker = livePort === null ? null : reflowTrackerFor(livePort);
 
   const names = useMemo(() => {
     const byId = new Map<string, string>();
-    for (const e of [...entries, ...shelvedEntries]) byId.set(e.watch.id, e.watch.name);
+    for (const e of [...entries, ...shelvedEntries]) {
+      byId.set(e.watch.id, isCurtained(e.watch, curtainOn) ? MASK : e.watch.name);
+    }
     return (id: string): string => byId.get(id) ?? 'A Watch';
-  }, [entries, shelvedEntries]);
+  }, [entries, shelvedEntries, curtainOn]);
+  const hiddenNames = useMemo(
+    () =>
+      curtainedNamesFor(
+        [...entries, ...shelvedEntries].map((e) => e.watch),
+        curtainOn,
+      ),
+    [entries, shelvedEntries, curtainOn],
+  );
   useEffect(() => {
     tracker?.setNames(names);
   }, [tracker, names]);
@@ -70,7 +86,7 @@ export function ReflowNarration(): JSX.Element | null {
           title="Undo the last board reorder"
           onClick={() => dispatch('board:undo-reflow', { source: 'button' })}
         >
-          {model.text} · Undo
+          {maskCurtainedNames(model.text, hiddenNames)} · Undo
         </button>
       </div>
     );
@@ -80,7 +96,7 @@ export function ReflowNarration(): JSX.Element | null {
   return (
     <div className="df-narration-slot">
       <div className="df-narration" role="note" aria-label="Your board reordered itself">
-        <p className="df-narration__text">{model.text}</p>
+        <p className="df-narration__text">{maskCurtainedNames(model.text, hiddenNames)}</p>
         <div className="df-narration__actions">
           <button
             type="button"

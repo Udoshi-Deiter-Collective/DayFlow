@@ -3,6 +3,8 @@ import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { ReflowNarration } from '../board/ReflowNarration';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { RankedWatchEntry } from '../state/boardStore';
 import { useBoard } from '../state/boardStore';
@@ -76,11 +78,16 @@ export function OrbitFullscreenView({
     [activeSatellites, fallbackSatellites],
   );
 
+  // TUNE-04: curtained Watches show MASK for names, headlines and deks (05-25).
+  const curtainOn = state.tuning.privacy;
+  const focusedMasked = focusedEntry ? isCurtained(focusedEntry.watch, curtainOn) : false;
+  const focusedName = focusedMasked ? HIDDEN_WATCH : (focusedEntry?.watch.name ?? '');
   const lead = focusedEntry?.leadStory ?? null;
-  const leadHasImage = Boolean(lead?.image && !imageFailed[lead.id]);
+  const leadHasImage = Boolean(lead?.image && !imageFailed[lead.id]) && !focusedMasked;
 
   const renderRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
     const isCurrent = focusedEntry?.watch.id === entry.watch.id;
+    const rowMasked = isCurtained(entry.watch, curtainOn);
     const className = [
       'df-headline-row',
       isCurrent ? 'current' : null,
@@ -95,6 +102,7 @@ export function OrbitFullscreenView({
         className={className}
         aria-current={isCurrent ? 'true' : undefined}
         data-watch-id={entry.watch.id}
+        data-masked={rowMasked ? 'true' : undefined}
         data-action="widget:open"
         onClick={() => {
           // The row focuses its Watch and opens the same spread as its Orbit node (D-13).
@@ -105,7 +113,7 @@ export function OrbitFullscreenView({
         <span className="df-headline-row__top">
           <strong>
             {entry.rankItem.pinned ? '★ ' : ''}
-            {entry.watch.name}
+            <MaskedText text={entry.watch.name} masked={rowMasked} />
           </strong>
           {shelfLabel !== null ? (
             <small className="df-ws-badge">{shelfLabel}</small>
@@ -114,7 +122,9 @@ export function OrbitFullscreenView({
           )}
         </span>
         {entry.leadStory ? (
-          <span className="df-headline-row__sub">{entry.leadStory.headline}</span>
+          <span className="df-headline-row__sub">
+            <MaskedText text={entry.leadStory.headline} masked={rowMasked} />
+          </span>
         ) : null}
       </button>
     );
@@ -241,7 +251,9 @@ export function OrbitFullscreenView({
             <div className="df-bento-card__head">
               <div className="df-bento-title-group">
                 <span className="df-ws-dot" aria-hidden="true" />
-                <h2 className="df-bento-title">{focusedEntry.watch.name}</h2>
+                <h2 className="df-bento-title">
+                  <MaskedText text={focusedEntry.watch.name} masked={focusedMasked} />
+                </h2>
               </div>
               <div className="df-bento-head-actions">
                 <button
@@ -251,8 +263,8 @@ export function OrbitFullscreenView({
                   }
                   aria-label={
                     focusedEntry.rankItem.pinned
-                      ? `Unpin ${focusedEntry.watch.name}`
-                      : `Pin ${focusedEntry.watch.name} as hero`
+                      ? `Unpin ${focusedName}`
+                      : `Pin ${focusedName} as hero`
                   }
                   data-action="widget:pin"
                   onClick={() =>
@@ -264,7 +276,7 @@ export function OrbitFullscreenView({
                 <button
                   type="button"
                   className="df-ws-icon-btn"
-                  aria-label={`Mute ${focusedEntry.watch.name} for 24 hours`}
+                  aria-label={`Mute ${focusedName} for 24 hours`}
                   data-action="topic:mute24h"
                   onClick={() =>
                     dispatch('topic:mute24h', { targetId: focusedEntry.watch.id, source: 'button' })
@@ -292,11 +304,15 @@ export function OrbitFullscreenView({
                     onError={() => setImageFailed((prev) => ({ ...prev, [lead.id]: true }))}
                   />
                 ) : null}
-                <h3 className="df-inspector-headline">{lead.headline}</h3>
+                <h3 className="df-inspector-headline">
+                  <MaskedText text={lead.headline} masked={focusedMasked} />
+                </h3>
                 <p className="df-bento-muted">
                   {lead.source} · {lead.age}
                 </p>
-                <p className="df-inspector-dek">{lead.dek}</p>
+                <p className="df-inspector-dek">
+                  <MaskedText text={lead.dek} masked={focusedMasked} />
+                </p>
                 <div className="df-inspector-cta">
                   {lead.url ? (
                     <a

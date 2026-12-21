@@ -514,8 +514,9 @@
   background: var(--df-ui-glass-hover);
 }
 
-.df-ws-masked {
-  filter: blur(6px);
+/* TUNE-04: the Privacy Curtain's mask is real text (MASK) in the DOM, never a CSS blur. */
+.df-ws-mask {
+  letter-spacing: 0.08em;
   user-select: none;
 }
 

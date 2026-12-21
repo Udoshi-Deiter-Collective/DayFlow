@@ -13,6 +13,11 @@
  * (05-21, D-13). Its header carries the D-12 action cluster, revealed on hover or focus inside the
  * tile (05-20). While the board-wide Why overlay is open (05-22, BOARD-04) the header shows a small
  * visual badge, "rank · dominant term", from the same rows the overlay panel lists.
+ *
+ * Privacy Curtain (TUNE-04, 05-25): a curtained Watch (financial, or marked private) masks its
+ * name, every form glyph and every twin cell in the DOM. The forms are built from the original input
+ * so the card keeps its exact shape; the twin is projected from the redacted input, whose caption is
+ * the label. The tile carries `data-masked`, and its controls are named "Hidden watch".
  */
 
 import '../why/why.css';
@@ -24,6 +29,7 @@ import {
   type FormBuilder,
   FormView,
   type GalleryTwinModel,
+  redactAnyFormInput,
   TableTwinView,
   TWIN_PROJECTORS,
   type TwinProjector,
@@ -38,6 +44,8 @@ import {
   useMemo,
 } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
 import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { useWhyOverlay } from '../why/whyOverlayStore';
@@ -74,8 +82,20 @@ const parts = <T,>(
   twin: project === undefined ? null : project(input, CURRENT),
 });
 
-/** One bound form input → its SVG tree and lossless twin at a tier (the spread reuses it). */
-export const formParts = (input: AnyFormInput, tier: SizeTier): FormParts => {
+/**
+ * One bound form input → its SVG tree and lossless twin at a tier (the spread reuses it). Masked:
+ * the tree is built from the original input (some layouts depend on label length, so geometry must
+ * not move) and FormView masks its glyphs; the twin comes from the redacted input.
+ */
+export const formParts = (input: AnyFormInput, tier: SizeTier, masked = false): FormParts => {
+  if (!masked) return unmaskedParts(input, tier);
+  return {
+    tree: unmaskedParts(input, tier).tree,
+    twin: unmaskedParts(redactAnyFormInput(input), tier).twin,
+  };
+};
+
+const unmaskedParts = (input: AnyFormInput, tier: SizeTier): FormParts => {
   const b = FORM_BUILDERS;
   const p = TWIN_PROJECTORS;
   switch (input.form) {
@@ -131,21 +151,26 @@ export const hubForms = (entry: RankedWatchEntry): readonly AnyFormInput[] => {
 function TileForms({
   forms,
   tier,
+  masked,
 }: {
   readonly forms: readonly AnyFormInput[];
   readonly tier: CardTier;
+  readonly masked: boolean;
 }): JSX.Element {
-  const rendered = useMemo(() => forms.map((f) => formParts(f, tier)), [forms, tier]);
+  const rendered = useMemo(
+    () => forms.map((f) => formParts(f, tier, masked)),
+    [forms, tier, masked],
+  );
   return (
     <div className="df-tile__forms">
       {rendered.map((part, i) => (
         // Forms come from a pure binding in a fixed order per tier; the index is a stable key.
         // biome-ignore lint/suspicious/noArrayIndexKey: fixed-order binding output
         <div className="df-tile__form" key={i}>
-          {part.tree !== null ? <FormView tree={part.tree} /> : null}
+          {part.tree !== null ? <FormView tree={part.tree} masked={masked} /> : null}
           {part.twin !== null ? (
             <div className="df-tile__twin">
-              <TableTwinView model={part.twin} />
+              <TableTwinView model={part.twin} masked={masked} />
             </div>
           ) : null}
         </div>
@@ -173,12 +198,14 @@ function DataTileBody({
   version,
   now,
   lens,
+  masked,
 }: {
   readonly entry: RankedWatchEntry;
   readonly tier: CardTier;
   readonly version: number;
   readonly now: number;
   readonly lens: HorizonLens;
+  readonly masked: boolean;
 }): JSX.Element {
   const { data, status } = useCardDataState({
     watchId: entry.watch.id,
@@ -188,7 +215,7 @@ function DataTileBody({
     lens,
   });
   const forms = useMemo(() => (data === null ? null : formsFor(data, tier)), [data, tier]);
-  if (forms !== null) return <TileForms forms={forms} tier={tier} />;
+  if (forms !== null) return <TileForms forms={forms} tier={tier} masked={masked} />;
   const label =
     status === 'error'
       ? 'Could not read this watch from your device'
@@ -213,7 +240,8 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
   const style: CSSProperties = { gridColumn: item.gridColumn, gridRow: item.gridRow };
   const hub = isHubSignalId(entry.watch.id);
   const hubBody = useMemo(() => (hub ? hubForms(entry) : null), [hub, entry]);
-  const { coreTuning } = useBoard();
+  const { coreTuning, state } = useBoard();
+  const masked = isCurtained(entry.watch, state.tuning.privacy);
   const desk = hub ? null : bindingFor(entry.watch.id).desk;
   const sourceClosed =
     desk === null
@@ -254,6 +282,7 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       data-tier={item.tier}
       data-hero={isHero ? 'true' : 'false'}
       data-private={entry.watch.private ? 'true' : undefined}
+      data-masked={masked ? 'true' : undefined}
       aria-labelledby={headingId}
       data-action="widget:open"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard stop in salience order (see above)
@@ -264,7 +293,7 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       <header className="df-tile__head">
         <h3 className="df-tile__name" id={headingId}>
           {entry.rankItem.pinned ? '★ ' : ''}
-          {entry.watch.name}
+          <MaskedText text={entry.watch.name} masked={masked} />
         </h3>
         {isSampleWatch(entry.watch.id) ? <span className="df-ws-badge">Sample</span> : null}
         {isHero ? <span className="df-ws-badge df-tile__hero-badge">Top of your board</span> : null}
@@ -275,7 +304,7 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
         ) : null}
         <ActionCluster
           watchId={entry.watch.id}
-          watchName={entry.watch.name}
+          watchName={masked ? HIDDEN_WATCH : entry.watch.name}
           pinned={entry.rankItem.pinned}
           snoozed={snoozed}
           isPrivate={entry.watch.private === true}
@@ -286,12 +315,19 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       </header>
       {hubBody !== null ? (
         hubBody.length > 0 ? (
-          <TileForms forms={hubBody} tier={tier} />
+          <TileForms forms={hubBody} tier={tier} masked={masked} />
         ) : (
           <TilePlaceholder label="No update yet" />
         )
       ) : (
-        <DataTileBody entry={entry} tier={tier} version={version} now={now} lens={lens} />
+        <DataTileBody
+          entry={entry}
+          tier={tier}
+          version={version}
+          now={now}
+          lens={lens}
+          masked={masked}
+        />
       )}
     </article>
   );

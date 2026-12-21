@@ -3,6 +3,8 @@ import { type JSX, lazy, Suspense, useMemo } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { ReflowNarration } from '../board/ReflowNarration';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
+import { isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
@@ -107,7 +109,16 @@ export function OrbitCard({
           </button>
           <div className="df-orbit-transport__focus">
             <span className="df-ws-dot" aria-hidden="true" />
-            <strong>{focusedEntry?.watch.name ?? '—'}</strong>
+            <strong>
+              {focusedEntry ? (
+                <MaskedText
+                  text={focusedEntry.watch.name}
+                  masked={isCurtained(focusedEntry.watch, state.tuning.privacy)}
+                />
+              ) : (
+                '—'
+              )}
+            </strong>
             <small className="df-ws-tabular">
               {focusedEntry ? `${focusedEntry.stories.length} updates` : ''}
             </small>

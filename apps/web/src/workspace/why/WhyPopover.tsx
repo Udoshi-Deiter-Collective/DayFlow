@@ -12,7 +12,8 @@
  * While open: ADR-0014 'why-popover' freezes the Orbit and the engine's focus lock holds reflow
  * (both through `whyPopoverStore`). Escape closes only the popover and returns focus to its opener;
  * inside the spread the shared Popover portals into the dialog, so it is reachable there.
- * `data-private` rides on the body for 05-25's masking.
+ * Privacy Curtain (TUNE-04, 05-25): a curtained Watch's popover is named after "Hidden watch" and
+ * its body carries `data-masked`; the Why copy itself never names the Watch or shows its values.
  */
 
 import '../board/spread.css';
@@ -22,6 +23,7 @@ import { useDispatch } from '../actions/ActionDispatchProvider';
 import { holdStateFor } from '../board/spreadModel';
 import { WhyContent } from '../board/WhyContent';
 import { bindingFor, isHubSignalId } from '../board/watchBindings';
+import { curtainedName, isCurtained } from '../privacy/curtain';
 import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { Popover } from '../ui/Popover';
@@ -68,8 +70,9 @@ function WhyPopoverBody({
   readonly entry: RankedWatchEntry;
   readonly onClose: () => void;
 }): JSX.Element {
-  const { ranked, coreTuning } = useBoard();
+  const { ranked, coreTuning, state } = useBoard();
   const watchId = entry.watch.id;
+  const masked = isCurtained(entry.watch, state.tuning.privacy);
   const hub = isHubSignalId(watchId);
   const desk = hub ? null : bindingFor(watchId).desk;
   const sourceClosed =
@@ -80,6 +83,7 @@ function WhyPopoverBody({
       className="df-why-popover__body"
       data-why-popover-id={watchId}
       data-private={entry.watch.private ? 'true' : undefined}
+      data-masked={masked ? 'true' : undefined}
     >
       <WhyContent
         item={entry.rankItem}
@@ -105,7 +109,7 @@ function WhyPopoverBody({
 export function WhyPopover(): JSX.Element | null {
   const target = useWhyPopoverTarget();
   const dispatch = useDispatch();
-  const { entries, shelvedEntries } = useBoard();
+  const { entries, shelvedEntries, state } = useBoard();
   const anchorRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [shownFor, setShownFor] = useState<string | null>(null);
@@ -181,7 +185,7 @@ export function WhyPopover(): JSX.Element | null {
       onClose={close}
       anchorRef={anchorRef}
       role="dialog"
-      ariaLabel={`Why ${entry.watch.name} is here`}
+      ariaLabel={`Why ${curtainedName(entry.watch, state.tuning.privacy)} is here`}
       className="df-why-popover"
     >
       <WhyPopoverBody entry={entry} onClose={() => close(true)} />

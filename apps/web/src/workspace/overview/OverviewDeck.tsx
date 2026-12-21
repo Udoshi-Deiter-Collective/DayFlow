@@ -1,8 +1,12 @@
 import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { isSampleWatch } from '../board/watchBindings';
+import { shelfLabelFor, splitOrbitEntries } from '../orbit/orbitLayout';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
 import type { WorkspaceRoute } from '../router';
 import { useScenarios } from '../scenarios/scenariosStore';
+import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
 import './overview.css';
@@ -72,6 +76,10 @@ function sparklinePoints(values: readonly number[]): string {
 
 /**
  * 3-Column Overview Bento Control Deck driven entirely by `BoardEnginePort` ranking.
+ *
+ * Privacy Curtain (TUNE-04, 05-25): Market pulse figures, and the names, headlines and deks of
+ * curtained Watches (financial, or marked private), are MASK in the DOM wherever this deck shows
+ * them: the priority feed, the inspector and the In-orbit list. Never CSS blur.
  */
 export function OverviewDeck({
   onNavigate,
@@ -85,6 +93,7 @@ export function OverviewDeck({
   const {
     state,
     entries,
+    shelvedEntries,
     focusedEntry,
     allStories,
     weather,
@@ -98,7 +107,11 @@ export function OverviewDeck({
   } = useBoard();
   const dispatch = useDispatch();
   const { filterEntries } = useScenarios();
-  const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
+  // The same split the Orbit ring, the calm-shelf strip and the header chip use (D-16).
+  const orbit = useMemo(
+    () => splitOrbitEntries(filterEntries(entries), filterEntries(shelvedEntries)),
+    [entries, shelvedEntries, filterEntries],
+  );
 
   const [weatherHorizon, setWeatherHorizon] = useState<'6h' | '24h'>('6h');
   const [marketRange, setMarketRange] = useState<'24h' | '7d'>('24h');
@@ -106,6 +119,12 @@ export function OverviewDeck({
   const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
 
   const masked = state.tuning.privacy;
+  const hiddenWatchIds = useMemo(
+    () => new Set(state.w.filter((w) => isCurtained(w, masked)).map((w) => w.id)),
+    [state.w, masked],
+  );
+  const focusedMasked = focusedEntry ? hiddenWatchIds.has(focusedEntry.watch.id) : false;
+  const focusedName = focusedMasked ? HIDDEN_WATCH : (focusedEntry?.watch.name ?? '');
   const slots = weatherHorizon === '24h' ? weather.hourly24 : weather.hourly6;
 
   const categories = useMemo(
@@ -127,6 +146,53 @@ export function OverviewDeck({
     state.limit,
     entries.filter((e) => e.watch.mode === 'Alert me').length,
   );
+
+  // One In-orbit row: J/K move `aria-current` here (D-19); a shelved row says why it is shelved.
+  const renderRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
+    const isCurrent = focusedEntry?.watch.id === entry.watch.id;
+    const rowMasked = hiddenWatchIds.has(entry.watch.id);
+    const className = [
+      'df-headline-row',
+      isCurrent ? 'current' : null,
+      shelfLabel !== null ? 'df-headline-row--shelved' : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return (
+      <button
+        key={entry.watch.id}
+        type="button"
+        className={className}
+        aria-current={isCurrent ? 'true' : undefined}
+        data-hero={entry.rankItem.isHero ? 'true' : undefined}
+        data-tier={entry.rankItem.tier}
+        data-watch-id={entry.watch.id}
+        data-shelf-reason={shelfLabel !== null ? (entry.shelfReason ?? 'engine') : undefined}
+        data-masked={rowMasked ? 'true' : undefined}
+        onClick={() => focusWatch(entry.watch.id)}
+      >
+        <span className="df-headline-row__top">
+          <strong>
+            {entry.rankItem.pinned ? '★ ' : ''}
+            <MaskedText text={entry.watch.name} masked={rowMasked} />
+          </strong>
+          <small className="df-ws-tabular">
+            {isSampleWatch(entry.watch.id) ? <span className="df-ws-badge">Sample</span> : null}{' '}
+            {shelfLabel !== null ? (
+              <span className="df-ws-badge">{shelfLabel}</span>
+            ) : (
+              `${entry.stories.length} ${entry.stories.length === 1 ? 'update' : 'updates'}`
+            )}
+          </small>
+        </span>
+        {entry.leadStory ? (
+          <span className="df-headline-row__sub">
+            <MaskedText text={entry.leadStory.headline} masked={rowMasked} />
+          </span>
+        ) : null}
+      </button>
+    );
+  };
 
   return (
     <section className="df-bento-deck" aria-label="Overview control deck">
@@ -274,7 +340,9 @@ export function OverviewDeck({
                   <div className="df-quote-reading">
                     {masked ? (
                       <>
-                        <b title="Masked while Privacy Curtain is active">••••</b>
+                        <b>
+                          <MaskedText text={q.value} masked />
+                        </b>
                         <small>Masked</small>
                       </>
                     ) : (
@@ -383,6 +451,7 @@ export function OverviewDeck({
             {visibleFeed.length > 0 ? (
               visibleFeed.map((story) => {
                 const saved = isBookmarked(story.id);
+                const storyMasked = hiddenWatchIds.has(story.parentId);
                 return (
                   <article key={story.id} className="df-feed-item">
                     <div className="df-feed-item__meta">
@@ -392,8 +461,12 @@ export function OverviewDeck({
                     </div>
                     <div className="df-feed-item__row">
                       <div className="df-feed-item__text">
-                        <h3>{story.headline}</h3>
-                        <p>{story.dek}</p>
+                        <h3>
+                          <MaskedText text={story.headline} masked={storyMasked} />
+                        </h3>
+                        <p>
+                          <MaskedText text={story.dek} masked={storyMasked} />
+                        </p>
                       </div>
                       <div className="df-feed-item__actions">
                         <button
@@ -436,7 +509,9 @@ export function OverviewDeck({
               <div className="df-bento-card__head">
                 <div className="df-bento-title-group">
                   <span className="df-ws-dot" aria-hidden="true" />
-                  <h2 className="df-bento-title">{focusedEntry.watch.name}</h2>
+                  <h2 className="df-bento-title">
+                    <MaskedText text={focusedEntry.watch.name} masked={focusedMasked} />
+                  </h2>
                 </div>
                 <div className="df-bento-head-actions">
                   <button
@@ -446,8 +521,8 @@ export function OverviewDeck({
                     }
                     aria-label={
                       focusedEntry.rankItem.pinned
-                        ? `Unpin ${focusedEntry.watch.name}`
-                        : `Pin ${focusedEntry.watch.name} as hero`
+                        ? `Unpin ${focusedName}`
+                        : `Pin ${focusedName} as hero`
                     }
                     title={focusedEntry.rankItem.pinned ? 'Unpin' : 'Pin as hero'}
                     data-action="widget:pin"
@@ -460,7 +535,7 @@ export function OverviewDeck({
                   <button
                     type="button"
                     className="df-ws-icon-btn"
-                    aria-label={`Mute ${focusedEntry.watch.name} for 24 hours`}
+                    aria-label={`Mute ${focusedName} for 24 hours`}
                     title="Mute topic for 24h"
                     data-action="topic:mute24h"
                     onClick={() =>
@@ -484,7 +559,7 @@ export function OverviewDeck({
 
               {lead ? (
                 <div className="df-inspector-story">
-                  {leadHasImage && lead.image ? (
+                  {leadHasImage && lead.image && !focusedMasked ? (
                     <img
                       className="df-inspector-art"
                       src={lead.image}
@@ -492,11 +567,15 @@ export function OverviewDeck({
                       onError={() => setImageFailed((prev) => ({ ...prev, [lead.id]: true }))}
                     />
                   ) : null}
-                  <h3 className="df-inspector-headline">{lead.headline}</h3>
+                  <h3 className="df-inspector-headline">
+                    <MaskedText text={lead.headline} masked={focusedMasked} />
+                  </h3>
                   <p className="df-bento-muted">
                     {lead.source} · {lead.age}
                   </p>
-                  <p className="df-inspector-dek">{lead.dek}</p>
+                  <p className="df-inspector-dek">
+                    <MaskedText text={lead.dek} masked={focusedMasked} />
+                  </p>
                   <div className="df-inspector-cta">
                     {lead.url ? (
                       <a
@@ -537,35 +616,15 @@ export function OverviewDeck({
             </button>
           </div>
           <div className="df-headlines-scroll">
-            {scopedEntries.map((entry) => {
-              const isCurrent = focusedEntry?.watch.id === entry.watch.id;
-              return (
-                <button
-                  key={entry.watch.id}
-                  type="button"
-                  className={isCurrent ? 'df-headline-row current' : 'df-headline-row'}
-                  data-hero={entry.rankItem.isHero ? 'true' : undefined}
-                  data-tier={entry.rankItem.tier}
-                  onClick={() => focusWatch(entry.watch.id)}
-                >
-                  <span className="df-headline-row__top">
-                    <strong>
-                      {entry.rankItem.pinned ? '★ ' : ''}
-                      {entry.watch.name}
-                    </strong>
-                    <small className="df-ws-tabular">
-                      {isSampleWatch(entry.watch.id) ? (
-                        <span className="df-ws-badge">Sample</span>
-                      ) : null}{' '}
-                      {entry.stories.length} {entry.stories.length === 1 ? 'update' : 'updates'}
-                    </small>
-                  </span>
-                  {entry.leadStory ? (
-                    <span className="df-headline-row__sub">{entry.leadStory.headline}</span>
-                  ) : null}
-                </button>
-              );
-            })}
+            {orbit.board.map((entry) => renderRow(entry, null))}
+            {orbit.shelf.length > 0 ? (
+              <>
+                <h3 className="df-orbit-shelf-heading df-ws-tabular">
+                  Calm shelf · {orbit.shelf.length}
+                </h3>
+                {orbit.shelf.map((entry) => renderRow(entry, shelfLabelFor(entry)))}
+              </>
+            ) : null}
           </div>
         </aside>
       </div>

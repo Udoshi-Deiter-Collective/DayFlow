@@ -24,6 +24,11 @@ const boardRoot = (page: Page): Locator => page.locator('main#df-ws-main');
 const inOrbitRows = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' }).locator('.df-headline-row');
 const inOrbitNames = (page: Page): Locator => inOrbitRows(page).locator('strong');
+/** Rows not muted. Since 05-25 the list also shows the calm shelf, muted rows included (D-16). */
+const unmutedRows = (page: Page): Locator =>
+  page
+    .getByRole('complementary', { name: 'In orbit ranked list' })
+    .locator('.df-headline-row:not([data-shelf-reason="muted"])');
 /**
  * The hero row of the In-orbit list. Scoped since 05-15: the Orbit's docked node also carries
  * `data-hero="true"`, so "one hero" is asserted per surface (workspace-orbit.a11y.spec.ts checks
@@ -94,8 +99,13 @@ test('every Watch is accounted for after a mute', async ({ page }) => {
   // One "Calm shelf · N" chip for the whole shelf (05-20, D-16); Culture is on the ring as Muted.
   const ring = page.getByRole('group', { name: 'Interests in orbit' });
   await expect(ring.locator('button[aria-label$="shelved: Muted"]')).toHaveCount(1);
-  await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 1);
-  expect(await names(inOrbitNames(page))).not.toContain('Culture');
+  await expect(unmutedRows(page)).toHaveCount(TOTAL_WATCHES - 1);
+  expect(await names(unmutedRows(page).locator('strong'))).not.toContain('Culture');
+  // Nothing leaves the list silently: the muted Watch is on its calm shelf, labelled Muted.
+  await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES);
+  await expect(
+    inOrbitRows(page).filter({ hasText: 'Culture' }).getByText('Muted', { exact: true }),
+  ).toBeVisible();
 
   // Read the Orbit and the header together so no engine snapshot lands between the reads.
   const counts = await page.evaluate(() => {
