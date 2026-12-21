@@ -126,6 +126,10 @@ test('the hero is docked front-center and focusing another node does not move it
   const other = nodesGroup(page).locator('button[data-hero="false"]:not(.df-orb--dimmed)').first();
   const otherId = await other.getAttribute('data-widget-id');
   await other.click();
+  // 05-21 (D-04): activating a node also opens its spread; close it to look at the stage.
+  await expect(page.locator('dialog.df-spread')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.df-spread')).toHaveCount(0);
   await expect(orbitNode(page, otherId ?? '')).toHaveAttribute('aria-current', 'true');
   await expect(orbitNode(page, otherId ?? '')).toHaveClass(/is-focused/);
 
@@ -164,6 +168,10 @@ test('a muted Watch moves to the dimmed calm-shelf ring with its reason', async 
   const rail = page.getByRole('complementary', { name: 'In orbit ranked list' });
 
   await rail.locator('.df-headline-row').filter({ hasText: 'Culture' }).first().click();
+  // 05-21 (D-13): the row focuses Culture and opens its spread; the Inspector is behind it.
+  await expect(page.locator('dialog.df-spread')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.df-spread')).toHaveCount(0);
   await page.getByRole('button', { name: 'Mute Culture for 24 hours' }).click();
 
   const culture = orbitNode(page, 'culture');
