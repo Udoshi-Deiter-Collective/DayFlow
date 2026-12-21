@@ -1,6 +1,7 @@
 import '../board/board.css';
 import { type JSX, lazy, Suspense, useMemo } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { ReflowNarration } from '../board/ReflowNarration';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
@@ -48,11 +49,6 @@ export function OrbitCard({
     [activeSatellites, fallbackSatellites],
   );
 
-  const handleOpenFocused = (): void => {
-    const url = focusedEntry?.leadStory?.url;
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
   return (
     <section className="df-bento-card df-orbit-panel" aria-label="Spatial Orbit">
       {onToggleGlance ? (
@@ -64,6 +60,8 @@ export function OrbitCard({
       ) : null}
 
       <div className="df-orbit-panel__head">
+        {/* BOARD-09: in the head row, before the stage in DOM order, on both faces. */}
+        <ReflowNarration />
         <button
           type="button"
           className="df-ws-icon-btn"
@@ -88,7 +86,6 @@ export function OrbitCard({
           satellites={satellites}
           stillMotion={state.tuning.stillMotion}
           onSelectWatch={focusWatch}
-          onOpenFocused={handleOpenFocused}
         />
       )}
 

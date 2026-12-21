@@ -8,7 +8,11 @@
  *   → `refreshOnOpen`), the engine worker client (`init(seed, profile)`), the debounced feed bridge,
  *   the focus-lock tracker and the tick cadence whose `run` builds one `EngineTickRequest` per board
  *   from the store and ticks the worker;
- * - a 1 s debounced locale sync that retargets the device-direct sources.
+ * - a 1 s debounced locale sync that retargets the device-direct sources;
+ * - the calm guarantees' store side (05-23): every engine reorder becomes a system `reflow` row in
+ *   the board ledger with its before/after layout, a layout restore becomes a `restore-layout` row,
+ *   and the once-per-profile first-reflow flag lives in `app_kv` (`getCalmState`);
+ * - the core tuning profile and ledger writes, routed like the board writes (05-23).
  *
  * `rank()` never waits: it projects the last snapshot onto the current candidates, and serves
  * `alphaStubBoardEngine` while starting, before any snapshot, or after a failure. Every async
@@ -18,7 +22,14 @@
  * through `status()` and `failureReason()`.
  */
 
-import type { Clock, InteractionKind, Rng, SizeTier, TuningProfile } from '@dayflow/core';
+import type {
+  Clock,
+  InteractionKind,
+  Rng,
+  SizeTier,
+  TuningLedgerEntry,
+  TuningProfile,
+} from '@dayflow/core';
 import { createUlidFactory } from '@dayflow/core';
 import type { BoardActionEntry, MutedTopic, StoredInteractionEvent } from '@dayflow/store';
 import type { DbClient } from '../../store-host/db-client';
@@ -38,6 +49,7 @@ import {
   type TickCadence,
   type TickCadenceDeps,
 } from './cadence';
+import { type CalmState, registerCalmState } from './calmState';
 import { createEngineClient, type EngineClient } from './engine-client';
 import { createFeedBridge, type FeedBridge } from './feedBridge';
 import {
@@ -49,6 +61,7 @@ import {
 import { buildEngineTickRequest, type EngineCandidate, type InputsDeps } from './inputs';
 import { createNullChannel, electLeader, type ForwardedMessage, type Leadership } from './leader';
 import type { EngineSnapshot } from './protocol';
+import { biggestMove, clip, isSystemReorder, reflowReason } from './reorder';
 import { projectSnapshot } from './salienceBoardEngine';
 
 /** Locale changes settle for this long before the sources are retargeted. */
@@ -62,6 +75,14 @@ const MAX_QUEUED_INTERACTIONS = 100;
 /** Ledger/mute writes buffered while the store is still booting (05-14). */
 const MAX_QUEUED_WRITES = 100;
 const FAUCET_PREFIX = 'desk:';
+/** Newest tuning ledger rows the leader reads once to skip entries the store already holds. */
+const TUNING_DEDUPE_ROWS = 500;
+/** Last snapshot per board kept for the reflow rows' `before` (local board plus remote boards). */
+const MAX_LEDGERED_BOARDS = MAX_REMOTE_BOARDS + 1;
+/** The once-per-profile first-reflow narration flag in `app_kv` (BOARD-09). */
+export const FIRST_REFLOW_KV_KEY = 'first-reflow-narrated';
+const RESTORE_REASON = 'Restored the previous board layout';
+const UNKNOWN_REFLOW_REASON = 'Moved by the board';
 /** Input that counts as "the user is here" for the cadence's idle detection. */
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
@@ -76,6 +97,11 @@ export interface LiveStoreHost {
       | 'upsertMute'
       | 'publisherMix'
       | 'readBoardActions'
+      | 'readKv'
+      | 'writeKv'
+      | 'writeTuningProfile'
+      | 'appendTuningLedger'
+      | 'readTuningLedger'
       | 'close'
     >;
   readonly registry: Registry;
@@ -142,19 +168,32 @@ const defaultElect = (): Promise<Leadership> =>
       typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : createNullChannel(),
   });
 
-/** A user-caused store write (05-14): a board-ledger row or a per-topic mute. */
+/**
+ * A store write routed through the leader: a board-ledger row or a per-topic mute (05-14), or the
+ * core tuning profile or one tuning ledger entry (05-23).
+ */
 type StoreWrite =
   | { readonly type: 'board-action'; readonly entry: BoardActionEntry }
-  | { readonly type: 'mute'; readonly mute: MutedTopic };
+  | { readonly type: 'mute'; readonly mute: MutedTopic }
+  | { readonly type: 'tuning-profile'; readonly profile: TuningProfile }
+  | { readonly type: 'tuning-ledger'; readonly entry: TuningLedgerEntry };
+
+/** The first-reflow flag of a live port (05-23); its registry lives in `./calmState`. */
+export { type CalmState, getCalmState } from './calmState';
+
+/** A layout as the ledger stores it. */
+const layoutOf = (
+  snap: EngineSnapshot,
+): { order: readonly string[]; tiers: EngineSnapshot['tiers'] } => ({
+  order: snap.order,
+  tiers: snap.tiers,
+});
 
 interface QueuedWrite {
   readonly write: StoreWrite;
   readonly resolve: () => void;
   readonly reject: (err: Error) => void;
 }
-
-const runWrite = (h: LiveStoreHost, w: StoreWrite): Promise<void> =>
-  w.type === 'board-action' ? h.dbClient.appendBoardAction(w.entry) : h.dbClient.upsertMute(w.mute);
 
 const ingestedSomething = (outcomes: readonly PollOutcome[]): boolean =>
   outcomes.some((o) => o.result === 'ingested' && o.inserted > 0);
@@ -205,6 +244,14 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
   let pendingLocale: LocaleTarget | null = null;
   let pendingRestore: Extract<ForwardedMessage, { type: 'restore' }> | null = null;
 
+  // 05-23 calm state: 'unknown' until the leader's store has answered.
+  let firstReflow: 'unknown' | 'seen' | 'unseen' = 'unknown';
+  let pendingFirstReflowMark = false;
+  /** The leader's last snapshot per board, the `before` of the next reflow row. */
+  const ledgeredBoards = new Map<string, EngineSnapshot>();
+  /** Tuning ledger ids the store already holds, read once per leader session. */
+  let knownTuningIds: Promise<Set<string>> | null = null;
+
   const remoteBoards = new Map<string, readonly EngineCandidate[]>();
   const followerSnapshots = new Map<string, EngineSnapshot>();
 
@@ -240,6 +287,8 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
       host = null;
     }
     mod = null;
+    knownTuningIds = null;
+    ledgeredBoards.clear();
     if (localeTimer !== null) timers.clear(localeTimer);
     localeTimer = null;
     for (const unsub of unsubs.splice(0)) unsub();
@@ -292,6 +341,94 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     h.dbClient.appendInteraction(e).catch((err: unknown) => fail(messageOf(err)));
   };
 
+  const appendTuning = async (h: LiveStoreHost, entry: TuningLedgerEntry): Promise<void> => {
+    if (knownTuningIds === null) {
+      knownTuningIds = h.dbClient
+        .readTuningLedger(TUNING_DEDUPE_ROWS)
+        .then((rows) => new Set(rows.map((e) => e.id)));
+      // A failed read is retried by the next append instead of poisoning every later one.
+      knownTuningIds.catch(() => {
+        knownTuningIds = null;
+      });
+    }
+    const known = await knownTuningIds;
+    if (known.has(entry.id)) return;
+    known.add(entry.id);
+    try {
+      await h.dbClient.appendTuningLedger(entry);
+    } catch (err) {
+      known.delete(entry.id);
+      throw err;
+    }
+  };
+
+  const runWrite = (h: LiveStoreHost, w: StoreWrite): Promise<void> => {
+    switch (w.type) {
+      case 'board-action':
+        return h.dbClient.appendBoardAction(w.entry);
+      case 'mute':
+        return h.dbClient.upsertMute(w.mute);
+      case 'tuning-profile':
+        return h.dbClient.writeTuningProfile(w.profile);
+      case 'tuning-ledger':
+        return appendTuning(h, w.entry);
+    }
+  };
+
+  const writeFirstReflowSeen = (h: LiveStoreHost): void => {
+    h.dbClient
+      .writeKv(deps.scope, FIRST_REFLOW_KV_KEY, '1', new Date(clock.now()).toISOString())
+      // The flag is a courtesy: if it cannot be saved the narration may show once more.
+      .catch(() => {});
+  };
+
+  /** Read the first-reflow flag before the first tick, so narration never runs on a guess. */
+  const loadCalm = async (h: LiveStoreHost): Promise<void> => {
+    if (pendingFirstReflowMark) {
+      pendingFirstReflowMark = false;
+      firstReflow = 'seen';
+      writeFirstReflowSeen(h);
+      return;
+    }
+    try {
+      const value = await h.dbClient.readKv(deps.scope, FIRST_REFLOW_KV_KEY);
+      if (firstReflow === 'unknown') firstReflow = value === null ? 'unseen' : 'seen';
+    } catch {
+      // Unreadable: do not risk narrating twice.
+      firstReflow = 'seen';
+    }
+  };
+
+  /**
+   * DF-047 layout history: one system `reflow` row per engine reorder of a board, with the layout
+   * before and after. Fire-and-forget: a refused row never takes the engine down.
+   */
+  const ledgerReflow = (key: string, snap: EngineSnapshot): void => {
+    const prev = ledgeredBoards.get(key) ?? null;
+    ledgeredBoards.delete(key);
+    ledgeredBoards.set(key, snap);
+    if (ledgeredBoards.size > MAX_LEDGERED_BOARDS) {
+      const oldest = ledgeredBoards.keys().next().value;
+      if (oldest !== undefined) ledgeredBoards.delete(oldest);
+    }
+    if (!isSystemReorder(snap.reason) || snap.movedIds.length === 0) return;
+    const move = prev === null ? null : biggestMove(prev.order, snap.order, snap.movedIds);
+    const widgetId = move?.id ?? snap.movedIds[0];
+    if (widgetId === undefined) return;
+    const entry: BoardActionEntry = {
+      id: ulid(),
+      createdAt: new Date(snap.computedAt).toISOString(),
+      actor: 'system',
+      reason: move === null ? UNKNOWN_REFLOW_REASON : reflowReason(move, snap, prev),
+      widgetId,
+      op: 'reflow',
+      before: prev === null ? null : layoutOf(prev),
+      after: layoutOf(snap),
+      scope: deps.scope,
+    };
+    doWrite({ type: 'board-action', entry }).catch(() => {});
+  };
+
   const applyLocale = (m: StoreHostModule, h: LiveStoreHost, locale: LocaleTarget): void => {
     m.syncLocaleSources(h.registry, locale, clock.now()).then(
       ({ updated }) => {
@@ -334,6 +471,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
         );
         const snap = await c.tick(req);
         if (isDead()) break;
+        ledgerReflow(board.key, snap);
         leadership?.publish(snap, board.key);
         if (board.local && board.key === boardKey) accept(snap);
       }
@@ -395,6 +533,8 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
       mod = m;
       host = h;
       await m.seedDefaultSources(h.registry, clock.now());
+      if (isDead()) return;
+      await loadCalm(h);
       if (isDead()) return;
       const c = createClient();
       client = c;
@@ -543,6 +683,8 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
         return;
       case 'board-action':
       case 'mute':
+      case 'tuning-profile':
+      case 'tuning-ledger':
         // The follower already applied the change to its own state; a row the store refuses here
         // cannot be reported back to that tab and must not take the leader's engine down.
         doWrite(message).catch(() => {});
@@ -606,7 +748,38 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
 
   void boot();
 
-  return {
+  const calm: CalmState = {
+    firstReflowSeen: () => firstReflow !== 'unseen',
+    markFirstReflowSeen: () => {
+      if (isDead() || isFollower()) return;
+      if (firstReflow === 'seen') return;
+      firstReflow = 'seen';
+      if (host !== null) writeFirstReflowSeen(host);
+      else pendingFirstReflowMark = true;
+    },
+  };
+
+  /** Layout undo is a user action in the ledger (BOARD-05), routed like any board write. */
+  const ledgerRestore = (order: readonly string[], tiers: EngineSnapshot['tiers']): void => {
+    const current = snapshot;
+    const move = current === null ? null : biggestMove(current.order, order, order);
+    const widgetId = move?.id ?? order[0];
+    if (widgetId === undefined) return;
+    const entry: BoardActionEntry = {
+      id: ulid(),
+      createdAt: new Date(clock.now()).toISOString(),
+      actor: 'user',
+      reason: clip(RESTORE_REASON),
+      widgetId,
+      op: 'restore-layout',
+      before: current === null ? null : layoutOf(current),
+      after: { order, tiers },
+      scope: deps.scope,
+    };
+    write({ type: 'board-action', entry }).catch(() => {});
+  };
+
+  const port: LiveBoardEnginePort = {
     rank: (cands, opts) =>
       snapshot === null || isDead()
         ? alphaStubBoardEngine.rank(cands, opts)
@@ -649,6 +822,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     restoreLayout: (order, tiers: Readonly<Record<string, SizeTier>>) => {
       if (isDead() || boardKey === null) return;
       const message = { type: 'restore', boardKey, order, tiers } as const;
+      ledgerRestore(order, tiers);
       const l = leadership;
       if (l !== null && l.role() === 'follower') l.forward(message);
       else doRestore(message);
@@ -710,6 +884,8 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     },
     appendBoardAction: (entry) => write({ type: 'board-action', entry }),
     upsertMute: (mute) => write({ type: 'mute', mute }),
+    writeTuningProfile: (profile) => write({ type: 'tuning-profile', profile }),
+    appendTuningLedger: (entry) => write({ type: 'tuning-ledger', entry }),
     scope: () => deps.scope,
     cardReads: () => (host === null || isDead() || isFollower() ? null : host.dbClient),
     readBoardHistory: (limit) =>
@@ -732,4 +908,6 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
       listeners.clear();
     },
   };
+  registerCalmState(port, calm);
+  return port;
 };

@@ -80,6 +80,12 @@ interface BoardRecord {
   readonly prevOrder: readonly string[] | null;
   /** Set by `restore`/`setProfile`; the next tick of this board reports `profile`. */
   readonly profileChanged: boolean;
+  /**
+   * Set by `restore` (05-23 layout undo): the next tick charges the board's whole move budget and
+   * stamps the hero clamp at its own `now`, so the restored layout holds for the trailing hour
+   * instead of the engine re-applying the reorder the user just undid. User intents still bypass.
+   */
+  readonly holdRestored?: boolean;
 }
 
 const EMPTY_BOARD: BoardRecord = {
@@ -87,6 +93,13 @@ const EMPTY_BOARD: BoardRecord = {
   prevOrder: null,
   profileChanged: false,
 };
+
+/** Spend the trailing hour's move budget and the hero window at `now` (see `holdRestored`). */
+const holdRestoredLayout = (state: EngineState, now: number, budget: number): EngineState => ({
+  ...state,
+  moveTimestamps: [...state.moveTimestamps, ...Array.from({ length: budget }, () => now)],
+  lastHeroChangeAt: now,
+});
 
 const FAUCET_PREFIX = 'desk:';
 
@@ -249,14 +262,17 @@ export const createEngineCore = (seed: number, initialProfile: TuningProfile): E
     version += 1;
 
     const sensoryStill = profile.attention.sensory === 'still';
-    const result = tick(board.state, {
+    const budget = sensoryStill ? STILL_MOVE_BUDGET_PER_HOUR : resolved.moveBudgetPerHour;
+    const startState =
+      board.holdRestored === true ? holdRestoredLayout(board.state, req.now, budget) : board.state;
+    const result = tick(startState, {
       scored: s.scored,
       focusLocked: req.focusLocked,
       now: req.now,
       rng: seededRng(seed + version),
       sensoryStill,
       essentialOnly: profile.attention.essentialOnlyActive,
-      moveBudgetPerHour: sensoryStill ? STILL_MOVE_BUDGET_PER_HOUR : resolved.moveBudgetPerHour,
+      moveBudgetPerHour: budget,
       ...(intentIds.size > 0 ? { intentIds } : {}),
     });
 
@@ -339,6 +355,7 @@ export const createEngineCore = (seed: number, initialProfile: TuningProfile): E
         },
         prevOrder: [...order],
         profileChanged: true,
+        holdRestored: true,
       });
     },
     setProfile: (p) => {

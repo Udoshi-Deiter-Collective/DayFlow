@@ -1,8 +1,12 @@
-import type { SizeTier, TuningProfile } from '@dayflow/core';
+import type { SizeTier, TuningLedgerEntry, TuningProfile } from '@dayflow/core';
 import type { BoardActionEntry, MutedTopic, StoredInteractionEvent } from '@dayflow/store';
 import { describe, expect, it, vi } from 'vitest';
 import type { LocaleTarget } from '../../store-host/locale-sync';
-import { alphaStubBoardEngine, type BoardRankCandidate } from '../state/boardEnginePort';
+import {
+  alphaStubBoardEngine,
+  type BoardRankCandidate,
+  portTuningDb,
+} from '../state/boardEnginePort';
 import type { TickCadence, TickCadenceDeps } from './cadence';
 import type { EngineClient, EngineClientStatus } from './engine-client';
 import type { FocusLockDeps, FocusLockTracker } from './focus-lock';
@@ -10,6 +14,8 @@ import type { EngineCandidate } from './inputs';
 import type { ForwardedMessage, LeaderRole, Leadership } from './leader';
 import {
   createLiveBoardEngine,
+  FIRST_REFLOW_KV_KEY,
+  getCalmState,
   type LiveEngineDeps,
   type LiveStoreHost,
   LOCALE_SYNC_DEBOUNCE_MS,
@@ -81,7 +87,11 @@ const snapshotFor = (req: EngineTickRequest, version: number): EngineSnapshot =>
   };
 };
 
-const createFakeClient = (opts: { tickError?: Error; initError?: Error } = {}) => {
+type SnapshotMap = (base: EngineSnapshot, version: number) => EngineSnapshot;
+
+const createFakeClient = (
+  opts: { tickError?: Error; initError?: Error; mapSnapshot?: SnapshotMap } = {},
+) => {
   let version = 0;
   let statusListener: ((s: EngineClientStatus) => void) | null = null;
   const ticks: EngineTickRequest[] = [];
@@ -94,7 +104,8 @@ const createFakeClient = (opts: { tickError?: Error; initError?: Error } = {}) =
       ticks.push(req);
       if (opts.tickError) throw opts.tickError;
       version += 1;
-      return snapshotFor(req, version);
+      const base = snapshotFor(req, version);
+      return opts.mapSnapshot ? opts.mapSnapshot(base, version) : base;
     }),
     intent: vi.fn(async () => {}),
     setProfile: vi.fn(async () => {}),
@@ -154,7 +165,22 @@ const createFakeStore = () => {
   const appended: StoredInteractionEvent[] = [];
   const ledger: BoardActionEntry[] = [];
   const mutes: MutedTopic[] = [];
+  const kv = new Map<string, string>();
+  const tuningLedger: TuningLedgerEntry[] = [];
+  const tuningProfiles: TuningProfile[] = [];
   const dbClient = {
+    readKv: vi.fn(async (scope: string, key: string) => kv.get(`${scope}|${key}`) ?? null),
+    writeKv: vi.fn(async (scope: string, key: string, value: string, _iso: string) => {
+      kv.set(`${scope}|${key}`, value);
+    }),
+    writeTuningProfile: vi.fn(async (p: TuningProfile) => {
+      tuningProfiles.push(p);
+    }),
+    appendTuningLedger: vi.fn(async (e: TuningLedgerEntry) => {
+      if (tuningLedger.some((x) => x.id === e.id)) throw new Error('UNIQUE constraint failed');
+      tuningLedger.push(e);
+    }),
+    readTuningLedger: vi.fn(async (_limit: number) => [...tuningLedger].reverse()),
     appendBoardAction: vi.fn(async (e: BoardActionEntry) => {
       ledger.push(e);
     }),
@@ -187,7 +213,19 @@ const createFakeStore = () => {
     ingestNewsGroups: vi.fn(async (_deps: unknown, _groups: unknown) => ({ inserted: 3 })),
     syncLocaleSources: vi.fn(async () => ({ updated: 1 })),
   } satisfies StoreHostModule;
-  return { mod, host, dbClient, scheduler, registry, appended, ledger, mutes };
+  return {
+    mod,
+    host,
+    dbClient,
+    scheduler,
+    registry,
+    appended,
+    ledger,
+    mutes,
+    kv,
+    tuningLedger,
+    tuningProfiles,
+  };
 };
 
 const createFakeTimers = (clock: { t: number }) => {
@@ -245,12 +283,13 @@ interface SetupOptions {
   readonly electError?: Error;
   readonly profile?: TuningProfile;
   readonly withTracker?: boolean;
+  readonly store?: ReturnType<typeof createFakeStore>;
 }
 
 const setup = (opts: SetupOptions = {}) => {
   const clock = { t: T0 };
   const fakeTimers = createFakeTimers(clock);
-  const store = createFakeStore();
+  const store = opts.store ?? createFakeStore();
   const fakeClient = opts.client ?? createFakeClient();
   const lead = createFakeLeadership(opts.role ?? 'leader');
   const cadence = createFakeCadence();
@@ -487,7 +526,16 @@ describe('createLiveBoardEngine', () => {
     port.pushFeeds({ world: [] });
     port.restoreLayout(['local', 'world'], { local: 'hero', world: 'standard' });
     const types = lead.leadership.forward.mock.calls.map((c) => (c[0] as ForwardedMessage).type);
-    expect(types).toEqual(['candidates', 'intent', 'interaction', 'profile', 'feeds', 'restore']);
+    // 05-23: the layout restore is ledgered (forwarded as a board-action row) before it applies.
+    expect(types).toEqual([
+      'candidates',
+      'intent',
+      'interaction',
+      'profile',
+      'feeds',
+      'board-action',
+      'restore',
+    ]);
     expect(createClient).not.toHaveBeenCalled();
     port.dispose();
   });
@@ -780,5 +828,273 @@ describe('createLiveBoardEngine', () => {
     await settle();
     expect(lead.leadership.release).toHaveBeenCalled();
     expect(store.mod.createStoreHost).not.toHaveBeenCalled();
+  });
+});
+
+describe('calm guarantees (05-23)', () => {
+  /** Ticks 1 and 2 on board 'all': tick 2 moves 'world' to the top (an engine reorder). */
+  const reorderOnSecondTick: SnapshotMap = (base, version) =>
+    version < 2
+      ? { ...base, order: ['local', 'world'], heroId: 'local' }
+      : {
+          ...base,
+          order: ['world', 'local'],
+          heroId: 'world',
+          tiers: { world: 'hero', local: 'standard' },
+          movedIds: ['world', 'local'],
+          decompositions: {
+            world: {
+              widgetId: 'world',
+              score: 0.8,
+              tier: 'hero',
+              decomposition: [{ term: 'D', weight: 1, value: 0.5, contribution: 0.5 }],
+              firedRecipes: [],
+            },
+          },
+          evidence: { world: { usualRatio: 3, hoursSinceNew: 1, historyDays: 10 } },
+        };
+
+  it('ledgers each engine reorder as one system reflow row with before/after', async () => {
+    const client = createFakeClient({ mapSnapshot: reorderOnSecondTick });
+    const { port, store, cadence } = setup({ client });
+    port.submit(ENGINE_CANDS, 'all');
+    await settle();
+    await cadence.run();
+    await settle();
+    expect(store.ledger).toEqual([]);
+    await cadence.run();
+    await settle();
+    expect(store.ledger).toHaveLength(1);
+    const row = store.ledger[0];
+    expect(row).toMatchObject({
+      actor: 'system',
+      op: 'reflow',
+      widgetId: 'world',
+      scope: 'user-1',
+      before: { order: ['local', 'world'], tiers: { local: 'standard', world: 'hero' } },
+      after: { order: ['world', 'local'], tiers: { world: 'hero', local: 'standard' } },
+    });
+    expect(row?.reason).toBe(
+      "Moved up 1 place because it's busier than usual, and 1 other shifted to make room",
+    );
+    expect(row?.reason.length).toBeLessThanOrEqual(140);
+    expect(row?.createdAt).toBe(new Date(T0).toISOString());
+    port.dispose();
+  });
+
+  it('does not ledger moves the user caused, or snapshots without moves', async () => {
+    const client = createFakeClient({
+      mapSnapshot: (base, v) => ({
+        ...base,
+        reason: v === 2 ? 'intent' : v === 3 ? 'profile' : 'tick',
+        movedIds: v >= 2 ? ['world'] : [],
+      }),
+    });
+    const { port, store, cadence } = setup({ client });
+    port.submit(ENGINE_CANDS, 'all');
+    await settle();
+    for (let i = 0; i < 3; i += 1) await cadence.run();
+    await settle();
+    expect(store.ledger).toEqual([]);
+    port.dispose();
+  });
+
+  it('a reorder with no earlier snapshot of its board still gets a row', async () => {
+    const client = createFakeClient({
+      mapSnapshot: (base) => ({ ...base, movedIds: ['world'] }),
+    });
+    const { port, store, cadence } = setup({ client });
+    port.submit(ENGINE_CANDS, 'all');
+    await settle();
+    await cadence.run();
+    await settle();
+    expect(store.ledger).toHaveLength(1);
+    expect(store.ledger[0]).toMatchObject({
+      actor: 'system',
+      op: 'reflow',
+      widgetId: 'world',
+      before: null,
+      reason: 'Moved by the board',
+    });
+    port.dispose();
+  });
+
+  it('a refused reflow row never takes the engine down', async () => {
+    const client = createFakeClient({ mapSnapshot: reorderOnSecondTick });
+    const { port, store, cadence } = setup({ client });
+    store.dbClient.appendBoardAction.mockRejectedValue(new Error('disk full'));
+    port.submit(ENGINE_CANDS, 'all');
+    await settle();
+    await cadence.run();
+    await cadence.run();
+    await settle();
+    expect(port.status()).toBe('live');
+    port.dispose();
+  });
+
+  it('restoreLayout() records a restore-layout row (layout undo)', async () => {
+    const client = createFakeClient({ mapSnapshot: reorderOnSecondTick });
+    const { port, store, cadence } = setup({ client });
+    port.submit(ENGINE_CANDS, 'all');
+    await settle();
+    await cadence.run();
+    await cadence.run();
+    await settle();
+    store.ledger.length = 0;
+    const tiers: Record<string, SizeTier> = { local: 'hero', world: 'standard' };
+    port.restoreLayout(['local', 'world'], tiers);
+    await settle();
+    expect(store.ledger).toHaveLength(1);
+    expect(store.ledger[0]).toMatchObject({
+      actor: 'user',
+      op: 'restore-layout',
+      widgetId: 'local',
+      before: { order: ['world', 'local'] },
+      after: { order: ['local', 'world'], tiers },
+      reason: 'Restored the previous board layout',
+    });
+    port.dispose();
+  });
+
+  it('getCalmState() is null for the stub and reads the first-reflow flag from app_kv', async () => {
+    expect(getCalmState(alphaStubBoardEngine)).toBeNull();
+    const { port, store } = setup();
+    const calm = getCalmState(port);
+    expect(calm).not.toBeNull();
+    // Unknown until the store has answered: never narrate on a guess.
+    expect(calm?.firstReflowSeen()).toBe(true);
+    await settle();
+    expect(store.dbClient.readKv).toHaveBeenCalledWith('user-1', FIRST_REFLOW_KV_KEY);
+    expect(calm?.firstReflowSeen()).toBe(false);
+    calm?.markFirstReflowSeen();
+    expect(calm?.firstReflowSeen()).toBe(true);
+    await settle();
+    expect(store.kv.get(`user-1|${FIRST_REFLOW_KV_KEY}`)).toBe('1');
+    port.dispose();
+
+    // A later session of the same scope remembers it.
+    const again = setup({ store });
+    await settle();
+    expect(getCalmState(again.port)?.firstReflowSeen()).toBe(true);
+    again.port.dispose();
+  });
+
+  it('a mark made while the store boots is written once it is ready', async () => {
+    const { port, store } = setup();
+    getCalmState(port)?.markFirstReflowSeen();
+    await settle();
+    expect(store.kv.get(`user-1|${FIRST_REFLOW_KV_KEY}`)).toBe('1');
+    expect(getCalmState(port)?.firstReflowSeen()).toBe(true);
+    port.dispose();
+  });
+
+  it('an unreadable flag counts as seen and the engine stays live', async () => {
+    const store = createFakeStore();
+    store.dbClient.readKv.mockRejectedValueOnce(new Error('locked'));
+    store.dbClient.writeKv.mockRejectedValueOnce(new Error('locked'));
+    const { port, cadence } = setup({ store });
+    port.submit(ENGINE_CANDS, 'all');
+    await settle();
+    expect(getCalmState(port)?.firstReflowSeen()).toBe(true);
+    getCalmState(port)?.markFirstReflowSeen();
+    await cadence.run();
+    await settle();
+    expect(port.status()).toBe('live');
+    port.dispose();
+  });
+
+  it('a follower never narrates and never writes the flag', async () => {
+    const { port, store } = setup({ role: 'follower' });
+    await settle();
+    const calm = getCalmState(port);
+    expect(calm?.firstReflowSeen()).toBe(true);
+    calm?.markFirstReflowSeen();
+    await settle();
+    expect(store.dbClient.readKv).not.toHaveBeenCalled();
+    expect(store.dbClient.writeKv).not.toHaveBeenCalled();
+    port.dispose();
+  });
+});
+
+describe('tuning persistence through the port (05-18 open item)', () => {
+  const ENTRY: TuningLedgerEntry = {
+    id: 't-1',
+    createdAt: '2026-06-15T12:00:00.000Z',
+    actor: 'user',
+    reason: 'Keep my layout still',
+    diffs: [{ path: 'attention.sensory', before: 'standard', after: 'still' }],
+  };
+
+  it('the leader writes the profile and appends each ledger entry once', async () => {
+    const { port, store } = setup();
+    // Queued while the store boots.
+    const early = port.appendTuningLedger(ENTRY);
+    await settle();
+    await expect(early).resolves.toBeUndefined();
+    await port.writeTuningProfile(PROFILE);
+    await port.appendTuningLedger(ENTRY);
+    await port.appendTuningLedger({ ...ENTRY, id: 't-2' });
+    expect(store.tuningProfiles).toEqual([PROFILE]);
+    expect(store.tuningLedger.map((e) => e.id)).toEqual(['t-1', 't-2']);
+    expect(store.dbClient.readTuningLedger).toHaveBeenCalledTimes(1);
+    port.dispose();
+  });
+
+  it('skips entries the store already holds from an earlier session', async () => {
+    const store = createFakeStore();
+    store.tuningLedger.push(ENTRY);
+    const { port } = setup({ store });
+    await settle();
+    await port.appendTuningLedger(ENTRY);
+    expect(store.tuningLedger).toHaveLength(1);
+    port.dispose();
+  });
+
+  it('a refused append rejects to the caller and can be retried', async () => {
+    const { port, store } = setup();
+    await settle();
+    store.dbClient.appendTuningLedger.mockRejectedValueOnce(new Error('disk full'));
+    await expect(port.appendTuningLedger(ENTRY)).rejects.toThrow('disk full');
+    expect(port.status()).not.toBe('failed');
+    await port.appendTuningLedger(ENTRY);
+    expect(store.tuningLedger.map((e) => e.id)).toEqual(['t-1']);
+    port.dispose();
+  });
+
+  it('a follower forwards tuning writes; the leader writes forwarded ones', async () => {
+    const follower = setup({ role: 'follower' });
+    await settle();
+    await follower.port.writeTuningProfile(PROFILE);
+    await follower.port.appendTuningLedger(ENTRY);
+    const sent = follower.lead.leadership.forward.mock.calls.map((c) => c[0] as ForwardedMessage);
+    expect(sent).toEqual([
+      { type: 'tuning-profile', profile: PROFILE },
+      { type: 'tuning-ledger', entry: ENTRY },
+    ]);
+    follower.port.dispose();
+
+    const leader = setup();
+    await settle();
+    leader.store.dbClient.writeTuningProfile.mockRejectedValueOnce(new Error('refused'));
+    leader.lead.emitForward({ type: 'tuning-profile', profile: PROFILE });
+    leader.lead.emitForward({ type: 'tuning-ledger', entry: ENTRY });
+    leader.lead.emitForward({ type: 'tuning-ledger', entry: ENTRY });
+    await settle();
+    expect(leader.store.tuningLedger).toEqual([ENTRY]);
+    expect(leader.port.status()).not.toBe('failed');
+    leader.port.dispose();
+  });
+
+  it('portTuningDb adapts the port for coreTuningStore.attachDb', async () => {
+    const { port, store } = setup();
+    await settle();
+    const db = portTuningDb(port);
+    await expect(db.readTuningLedger(500)).resolves.toEqual([]);
+    await expect(db.readTuningProfile('p-test')).resolves.toBeNull();
+    await db.writeTuningProfile(PROFILE);
+    await db.appendTuningLedger(ENTRY);
+    expect(store.tuningProfiles).toEqual([PROFILE]);
+    expect(store.tuningLedger).toEqual([ENTRY]);
+    port.dispose();
   });
 });

@@ -2,6 +2,7 @@ import type {
   FiredRecipe,
   InteractionKind,
   SizeTier,
+  TuningLedgerEntry,
   TuningProfile,
   WatchEvidence,
 } from '@dayflow/core';
@@ -11,6 +12,7 @@ import type { DbClient } from '../../store-host/db-client';
 import type { LocaleTarget } from '../../store-host/locale-sync';
 import type { EngineCandidate } from '../engine/inputs';
 import type { EngineReason, EngineSnapshot } from '../engine/protocol';
+import type { TuningDb } from './coreTuningStore';
 
 /**
  * Minimal input a workspace watch/widget passes to the ranking layer.
@@ -126,10 +128,32 @@ export interface LiveBoardEnginePort extends BoardEnginePort {
    * only when the store refuses the read.
    */
   readBoardHistory(limit: number): Promise<readonly BoardActionEntry[] | null>;
+  /**
+   * 05-23: the core tuning profile for the store's `tuning_profile`, routed like
+   * `appendBoardAction` (leader writes, follower forwards, a booting leader queues).
+   */
+  writeTuningProfile(profile: TuningProfile): Promise<void>;
+  /**
+   * 05-23: one core tuning ledger entry, routed like `appendBoardAction`. The leader skips ids the
+   * store already holds, so every tab may replay its queued entries without duplicating them.
+   */
+  appendTuningLedger(entry: TuningLedgerEntry): Promise<void>;
   dispose(): void;
 }
 
 export const isLivePort = (p: BoardEnginePort): p is LiveBoardEnginePort => 'subscribe' in p;
+
+/**
+ * The live port as the core tuning store's DB (`coreTuningStore.attachDb`). Writes go through the
+ * port's routing; the reads answer empty because the leader dedupes ledger entries itself and the
+ * profile on this device is already authoritative (the localStorage mirror is read first).
+ */
+export const portTuningDb = (port: LiveBoardEnginePort): TuningDb => ({
+  readTuningProfile: async () => null,
+  readTuningLedger: async () => [],
+  writeTuningProfile: (profile) => port.writeTuningProfile(profile),
+  appendTuningLedger: (entry) => port.appendTuningLedger(entry),
+});
 
 function defaultWhyText(candidate: BoardRankCandidate, isHero: boolean): string {
   if (candidate.whyHint) return candidate.whyHint;

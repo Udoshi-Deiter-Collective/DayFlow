@@ -31,6 +31,8 @@ import {
   type BoardEnginePort,
   type EngineStatus,
   isLivePort,
+  type LiveBoardEnginePort,
+  portTuningDb,
   type RankedBoardSnapshot,
 } from './boardEnginePort';
 import {
@@ -94,6 +96,8 @@ export interface BoardContextValue {
   readonly coldStartDay: number | null;
   /** The engine's port revision; changes whenever a new snapshot or status lands. */
   readonly engineVersion: number;
+  /** 05-23: the live engine port (reflow narration, layout undo), or null on the stub. */
+  readonly livePort: LiveBoardEnginePort | null;
   /** Attach the board root for the engine's focus lock (pointer/focus inside holds reflow). */
   readonly attachBoardRoot: (root: HTMLElement | null) => void;
   readonly hubSignals: readonly PromotedHubSignal[];
@@ -210,6 +214,11 @@ export function BoardProvider({
   useEffect(() => {
     if (isLivePort(engine)) engine.setProfile(coreTuning);
   }, [engine, coreTuning]);
+
+  // 05-23: the core profile and ledger reach the store's tuning tables through the engine port.
+  useEffect(() => {
+    if (isLivePort(engine)) void coreTuningStore.attachDb(portTuningDb(engine));
+  }, [engine, coreTuningStore]);
 
   const persistState = useCallback((next: PersistedBoardState): void => {
     workspaceStorage.setJson(STORAGE_KEYS.board, next);
@@ -693,6 +702,7 @@ export function BoardProvider({
       engineFailure,
       coldStartDay,
       engineVersion: rankedVersion,
+      livePort: live,
       attachBoardRoot,
       hubSignals,
       setHubSignals,
@@ -742,6 +752,7 @@ export function BoardProvider({
       engineFailure,
       coldStartDay,
       rankedVersion,
+      live,
       attachBoardRoot,
       hubSignals,
       focusWatch,

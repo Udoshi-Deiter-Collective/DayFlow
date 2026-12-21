@@ -2,7 +2,8 @@ import type { ActionDescriptor } from '../types.js';
 
 /**
  * Whole-board actions. J/K and Z are the D-19 triage keys (wired by 05-17). `board:shelf-show` is
- * the header's calm shelf chip (D-16, 05-20).
+ * the header's calm shelf chip (D-16, 05-20). `board:undo-reflow` is the "Board updated · Undo"
+ * chip after an engine reorder (05-23, BOARD-05 layout undo).
  */
 export const BOARD_ACTIONS = [
   {
@@ -33,6 +34,13 @@ export const BOARD_ACTIONS = [
     keys: 'Z',
     needsTarget: false,
     keywords: ['revert'],
+  },
+  {
+    id: 'board:undo-reflow',
+    label: 'Undo the last board reorder',
+    group: 'board',
+    needsTarget: false,
+    keywords: ['reorder', 'layout', 'restore', 'moved'],
   },
   {
     id: 'board:shelf-show',

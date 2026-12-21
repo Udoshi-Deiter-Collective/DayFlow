@@ -1,0 +1,77 @@
+/*
+ * First-reflow narration and the quiet "Board updated · Undo" chip (05-23, BOARD-09, PRD §12.3).
+ * Both sit in the stage's head row, in flow, so they never cover an Orbit node, a satellite pill
+ * or a grid tile. The chip fits the row's 32 px; the one-time narration grows the row while it is
+ * shown. No transition or animation: the narration exists to calm movement, not to add it.
+ * Every colour, radius, space and font is a --df-* token.
+ */
+
+.df-narration-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/*
+ * Keep the head row's own buttons at the top while the narration makes the row taller, and keep
+ * the row's bottom band free: the stage's "Satellites · all" pill sits 38 px above the stage, inside
+ * that band, and would otherwise cover the narration's buttons.
+ */
+.df-orbit-panel__head:has(.df-narration) {
+  align-items: flex-start;
+  padding-bottom: 32px;
+}
+
+.df-narration,
+.df-narration-chip {
+  pointer-events: auto;
+}
+
+.df-narration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--df-space-xs);
+  max-width: 560px;
+  margin: 0;
+  padding: var(--df-space-sm) var(--df-space-md);
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-elevated);
+  color: var(--df-ink-primary);
+}
+
+.df-narration__text {
+  margin: 0;
+  font: var(--df-font-body-md);
+}
+
+.df-narration__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-xs);
+}
+
+.df-narration-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--df-space-sm);
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-elevated);
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+}
+
+.df-narration-chip:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-narration button:focus-visible,
+.df-narration-chip:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
