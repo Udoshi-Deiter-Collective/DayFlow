@@ -42,9 +42,7 @@ describe('validateWindow', () => {
   });
 
   it('rejects empty and over-long labels', () => {
-    expect(validateWindow(win('a', 7, 9, { label: '   ' })).map((i) => i.field)).toEqual([
-      'label',
-    ]);
+    expect(validateWindow(win('a', 7, 9, { label: '   ' })).map((i) => i.field)).toEqual(['label']);
     const long = 'x'.repeat(MAX_LABEL_CHARS + 1);
     const issues = validateWindow(win('a', 7, 9, { label: long }));
     expect(issues).toHaveLength(1);
@@ -91,7 +89,11 @@ describe('validateSchedule', () => {
 describe('add / remove / update (immutability)', () => {
   it('addWindow returns a new array with an injected id and never mutates', () => {
     const before = Object.freeze([win('a', 7, 9)]);
-    const next = addWindow(before, { label: 'Evening', startHourLocal: 18, endHourLocal: 22, presetId: 'essential' }, () => 'new-id');
+    const next = addWindow(
+      before,
+      { label: 'Evening', startHourLocal: 18, endHourLocal: 22, presetId: 'essential' },
+      () => 'new-id',
+    );
     expect(next).not.toBe(before);
     expect(before).toHaveLength(1);
     expect(next.map((w) => w.id)).toEqual(['a', 'new-id']);

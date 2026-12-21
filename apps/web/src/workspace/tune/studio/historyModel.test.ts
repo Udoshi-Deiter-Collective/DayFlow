@@ -180,10 +180,19 @@ describe('mergeHistory', () => {
     expect(rows[2]?.at).toBeNull();
 
     const many = Array.from({ length: 150 }, (_, i) =>
-      tuning(`t${String(i).padStart(3, '0')}`, new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), 'x'),
+      tuning(
+        `t${String(i).padStart(3, '0')}`,
+        new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+        'x',
+      ),
     );
     const boards = Array.from({ length: 150 }, (_, i) =>
-      board(`b${String(i).padStart(3, '0')}`, new Date(Date.UTC(2026, 0, 2, 0, i)).toISOString(), 'pin', 'y'),
+      board(
+        `b${String(i).padStart(3, '0')}`,
+        new Date(Date.UTC(2026, 0, 2, 0, i)).toISOString(),
+        'pin',
+        'y',
+      ),
     );
     const capped = mergeHistory(many, boards, names);
     expect(capped).toHaveLength(HISTORY_MAX_ROWS);
