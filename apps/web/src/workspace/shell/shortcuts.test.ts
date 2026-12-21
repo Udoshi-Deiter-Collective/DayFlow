@@ -58,13 +58,11 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
     expect(resolveWorkspaceShortcut(ctx({ key: 'k', metaKey: true }))).toBe('open-palette');
     expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true }))).toBe('open-palette');
     expect(resolveWorkspaceShortcut(ctx({ key: 'K', ctrlKey: true }))).toBe('open-palette');
-    expect(
-      resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, isEditableTarget: true })),
-    ).toBe('open-palette');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, isEditableTarget: true }))).toBe(
+      'open-palette',
+    );
     expect(resolveWorkspaceShortcut(ctx({ key: 'k', metaKey: true, dialogOpen: true }))).toBeNull();
-    expect(
-      resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, altKey: true })),
-    ).toBeNull();
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, altKey: true }))).toBeNull();
   });
 
   it('maps J/K/S/X/M/Z to focus, snooze, shelve, mute and undo', () => {
@@ -82,7 +80,8 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
       expect(resolveWorkspaceShortcut(ctx({ key, isEditableTarget: true }))).toBeNull();
       expect(resolveWorkspaceShortcut(ctx({ key, dialogOpen: true }))).toBeNull();
       expect(resolveWorkspaceShortcut(ctx({ key, altKey: true }))).toBeNull();
-      expect(resolveWorkspaceShortcut(ctx({ key, metaKey: true }))).toBeNull();
+      // ⌘K is the palette chord; every other ⌘ chord is the browser's.
+      if (key !== 'k') expect(resolveWorkspaceShortcut(ctx({ key, metaKey: true }))).toBeNull();
     }
     // Ctrl+S / Ctrl+Z stay the browser's.
     expect(resolveWorkspaceShortcut(ctx({ key: 's', ctrlKey: true }))).toBeNull();
@@ -93,9 +92,9 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
     for (const key of ['t', 'p', 'g', '/', 'j', 'k', 's', 'x', 'm', 'z', 'T', 'S']) {
       expect(resolveWorkspaceShortcut(ctx({ key, singleKeyEnabled: false }))).toBeNull();
     }
-    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, singleKeyEnabled: false }))).toBe(
-      'open-palette',
-    );
+    expect(
+      resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, singleKeyEnabled: false })),
+    ).toBe('open-palette');
     expect(
       resolveWorkspaceShortcut(ctx({ key: 'Escape', dialogOpen: true, singleKeyEnabled: false })),
     ).toBe('close-dialog');

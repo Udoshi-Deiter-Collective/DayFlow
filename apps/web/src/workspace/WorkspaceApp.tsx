@@ -40,6 +40,7 @@ import {
   type LiveBoardEnginePort,
 } from './state/boardEnginePort';
 import { BoardProvider, useBoard } from './state/boardStore';
+import { useKeyboardPrefs } from './state/keyboardPrefs';
 import { Dialog } from './ui/Dialog';
 import { showToast, ToastViewport } from './ui/Toast';
 import './workspace.css';
@@ -190,6 +191,8 @@ function WorkspaceInner(): JSX.Element {
   const [locationOpen, setLocationOpen] = useState(false);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const { singleKeyShortcuts } = useKeyboardPrefs();
 
   const navigate = useCallback(
     (next: WorkspaceRoute): void => {
@@ -312,7 +315,8 @@ function WorkspaceInner(): JSX.Element {
     scenariosOpen ||
     briefOpen ||
     locationOpen;
-  const anyDialogOpen = modalOpen || glanceOpen;
+  // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
+  const anyDialogOpen = modalOpen || glanceOpen || paletteOpen;
 
   // ADR-0014: an open modal dialog or the Privacy Curtain holds the Orbit's ambient motion. The
   // Glance drawer is a side panel beside the board, so it does not.
@@ -352,6 +356,10 @@ function WorkspaceInner(): JSX.Element {
         });
       },
       importTuneCode: () => setTuneOpen(true),
+      openPalette: () => {
+        setMenuOpen(false);
+        setPaletteOpen(true);
+      },
     }),
     [navigate, signOut, toggleAppearance, toggleKiosk],
   );
@@ -374,6 +382,7 @@ function WorkspaceInner(): JSX.Element {
           setBriefOpen(false);
           setLocationOpen(false);
           setGlanceOpen(false);
+          setPaletteOpen(false);
           break;
         case 'exit-kiosk':
           setKioskMode(false);
@@ -393,6 +402,28 @@ function WorkspaceInner(): JSX.Element {
         case 'open-search':
           dispatch('search:open', { source: 'shortcut' });
           break;
+        case 'open-palette':
+          dispatch('palette:open', { source: 'shortcut' });
+          break;
+        // D-19 rapid triage: the same handlers as the buttons, on the focused Watch.
+        case 'focus-next':
+          dispatch('board:focus-next', { source: 'shortcut' });
+          break;
+        case 'focus-prev':
+          dispatch('board:focus-prev', { source: 'shortcut' });
+          break;
+        case 'snooze':
+          dispatch('widget:snooze', { source: 'shortcut' });
+          break;
+        case 'shelve':
+          dispatch('widget:shelve', { source: 'shortcut' });
+          break;
+        case 'mute':
+          dispatch('topic:mute24h', { source: 'shortcut' });
+          break;
+        case 'undo':
+          dispatch('board:undo-last', { source: 'shortcut' });
+          break;
       }
     },
     [dispatch, navigate, setKioskMode],
@@ -404,6 +435,7 @@ function WorkspaceInner(): JSX.Element {
     dialogOpen: anyDialogOpen,
     kioskMode,
     route,
+    singleKeyEnabled: singleKeyShortcuts,
     onAction: handleShortcutAction,
   });
 

@@ -15,6 +15,8 @@ export const STORAGE_KEYS = {
   glance: 'df_alpha_glance_v1',
   hubIcsFeeds: 'df_hub_ics_feeds_v1',
   telemetrySession: 'df_telemetry_sid_v1',
+  /** Device-wide keyboard preferences (WCAG 2.1.4 single-key switch); stored unscoped. */
+  keyboard: 'df_keyboard_prefs_v1',
 } as const;
 
 export interface StorageLike {

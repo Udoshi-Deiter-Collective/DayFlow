@@ -9,7 +9,14 @@ export type WorkspaceShortcutAction =
   | 'open-tune'
   | 'toggle-privacy'
   | 'toggle-glance'
-  | 'open-search';
+  | 'open-search'
+  | 'open-palette'
+  | 'focus-next'
+  | 'focus-prev'
+  | 'snooze'
+  | 'shelve'
+  | 'mute'
+  | 'undo';
 
 export interface ShortcutContext {
   readonly key: string;
@@ -21,12 +28,31 @@ export interface ShortcutContext {
   readonly dialogOpen: boolean;
   readonly kioskMode: boolean;
   readonly route: WorkspaceRoute;
+  /** WCAG 2.1.4: false turns off every single-character shortcut (⌘K and Escape still work). */
+  readonly singleKeyEnabled: boolean;
 }
+
+/** Single-character shortcuts. Each runs a registry action through the dispatcher (D-18, D-19). */
+const SINGLE_KEYS: Readonly<Record<string, WorkspaceShortcutAction>> = {
+  t: 'open-tune',
+  p: 'toggle-privacy',
+  g: 'toggle-glance',
+  '/': 'open-search',
+  j: 'focus-next',
+  k: 'focus-prev',
+  s: 'snooze',
+  x: 'shelve',
+  m: 'mute',
+  z: 'undo',
+};
 
 /**
  * Pure shortcut resolver preserving Alpha's exact layered Escape and hotkey priority:
  * Escape: Menu → Dialog → Kiosk → Fullscreen Orbit → Overview.
- * Hotkeys (when not editing text and no dialog is open): T (Tune), P (Privacy), G (Glance), / (Search).
+ * ⌘K / Ctrl+K opens the command palette whenever no dialog is open, including from a text field.
+ * Single keys (when enabled, not editing text, no modifier and no dialog open): T (Tune),
+ * P (Privacy), G (Glance), / (Search), and the D-19 triage keys J/K (focus next/previous in
+ * salience order), S (snooze), X (shelve), M (mute 24 h), Z (undo).
  */
 export function resolveWorkspaceShortcut(ctx: ShortcutContext): WorkspaceShortcutAction | null {
   if (ctx.key === 'Escape') {
@@ -37,16 +63,22 @@ export function resolveWorkspaceShortcut(ctx: ShortcutContext): WorkspaceShortcu
     return null;
   }
 
+  const lower = ctx.key.toLowerCase();
+  // Before the modifier bail-out: the one chord the workspace owns.
+  if (lower === 'k' && (ctx.metaKey || ctx.ctrlKey) && !ctx.altKey) {
+    return ctx.dialogOpen ? null : 'open-palette';
+  }
+
   if (ctx.dialogOpen || ctx.isEditableTarget || ctx.altKey || ctx.ctrlKey || ctx.metaKey) {
     return null;
   }
+  if (!ctx.singleKeyEnabled) return null;
+  return Object.hasOwn(SINGLE_KEYS, lower) ? (SINGLE_KEYS[lower] ?? null) : null;
+}
 
-  const lower = ctx.key.toLowerCase();
-  if (lower === 't') return 'open-tune';
-  if (lower === 'p') return 'toggle-privacy';
-  if (lower === 'g') return 'toggle-glance';
-  if (ctx.key === '/') return 'open-search';
-  return null;
+/** Apple platforms show ⌘K; everyone else sees Ctrl K. */
+export function isApplePlatform(): boolean {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -62,11 +94,12 @@ export interface WorkspaceShortcutsConfig {
   readonly dialogOpen: boolean;
   readonly kioskMode: boolean;
   readonly route: WorkspaceRoute;
+  readonly singleKeyEnabled: boolean;
   readonly onAction: (action: WorkspaceShortcutAction) => void;
 }
 
 export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
-  const { enabled, menuOpen, dialogOpen, kioskMode, route, onAction } = config;
+  const { enabled, menuOpen, dialogOpen, kioskMode, route, singleKeyEnabled, onAction } = config;
 
   useEffect(() => {
     if (!enabled || typeof document === 'undefined') return;
@@ -81,6 +114,7 @@ export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
         dialogOpen,
         kioskMode,
         route,
+        singleKeyEnabled,
       });
       if (!action) return;
       event.preventDefault();
@@ -89,5 +123,5 @@ export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [enabled, menuOpen, dialogOpen, kioskMode, route, onAction]);
+  }, [enabled, menuOpen, dialogOpen, kioskMode, route, singleKeyEnabled, onAction]);
 }

@@ -3,7 +3,7 @@ import type { ActionDescriptor } from '../types.js';
 /**
  * Actions on the focused Watch (needsTarget). 05-16 adds snooze/shelve/private and their
  * inverses; 05-21 adds `widget:open`. Pin has no single key: PRD §9.7's `P` belongs to the Privacy
- * Curtain (TUNE-04). `S` and `X` are the D-19 triage keys (wired by 05-17).
+ * Curtain (TUNE-04). `S`, `X` and `M` are the D-19 triage keys (wired by 05-17).
  */
 export const WIDGET_ACTIONS = [
   { id: 'widget:pin', label: 'Pin or unpin focused watch', group: 'widget', needsTarget: true },
@@ -11,6 +11,7 @@ export const WIDGET_ACTIONS = [
     id: 'topic:mute24h',
     label: 'Mute focused topic for 24 hours',
     group: 'widget',
+    keys: 'M',
     needsTarget: true,
   },
   { id: 'topic:unmute', label: 'Unmute focused topic', group: 'widget', needsTarget: true },
