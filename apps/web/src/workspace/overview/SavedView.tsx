@@ -1,8 +1,8 @@
 import { type JSX, useMemo, useState } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { WorkspaceRoute } from '../router';
 import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
-import { showToast } from '../ui/Toast';
 
 export interface SavedViewProps {
   readonly onNavigate: (route: WorkspaceRoute) => void;
@@ -10,6 +10,7 @@ export interface SavedViewProps {
 
 export function SavedView({ onNavigate }: SavedViewProps): JSX.Element {
   const { bookmarks, toggleBookmark } = useBoard();
+  const dispatch = useDispatch();
   const [chip, setChip] = useState('All');
 
   const categories = useMemo(
@@ -21,27 +22,6 @@ export function SavedView({ onNavigate }: SavedViewProps): JSX.Element {
     () => (chip === 'All' ? bookmarks : bookmarks.filter((b) => b.kind === chip)),
     [bookmarks, chip],
   );
-
-  const handleExportDigest = (): void => {
-    if (bookmarks.length === 0) return;
-    const lines = [
-      '# DayFlow Saved Digest',
-      `Exported: ${new Date().toISOString()}`,
-      '',
-      ...bookmarks.map(
-        (b) =>
-          `- **${b.headline}** (${b.source} · ${b.kind})${b.url ? ` — ${b.url}` : ''}\n  ${b.dek}`,
-      ),
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'dayflow-saved-digest.md';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast('Exported dayflow-saved-digest.md');
-  };
 
   return (
     <section className="df-subview" aria-label="Saved bookmarks">
@@ -57,7 +37,8 @@ export function SavedView({ onNavigate }: SavedViewProps): JSX.Element {
             type="button"
             className="df-bento-pill-btn"
             disabled={bookmarks.length === 0}
-            onClick={handleExportDigest}
+            data-action="digest:export"
+            onClick={() => dispatch('digest:export', { source: 'button' })}
           >
             <Icon name="newspaper" size={14} />
             <span>Export digest (.md)</span>

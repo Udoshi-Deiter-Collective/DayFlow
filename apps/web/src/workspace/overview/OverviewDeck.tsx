@@ -1,4 +1,5 @@
 import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import { isSampleWatch } from '../board/watchBindings';
 import type { WorkspaceRoute } from '../router';
 import { useScenarios } from '../scenarios/scenariosStore';
@@ -93,10 +94,9 @@ export function OverviewDeck({
     focusWatch,
     toggleBookmark,
     isBookmarked,
-    togglePinWatch,
-    muteTopic24h,
     toggleQuietHours,
   } = useBoard();
+  const dispatch = useDispatch();
   const { filterEntries } = useScenarios();
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
 
@@ -450,7 +450,10 @@ export function OverviewDeck({
                         : `Pin ${focusedEntry.watch.name} as hero`
                     }
                     title={focusedEntry.rankItem.pinned ? 'Unpin' : 'Pin as hero'}
-                    onClick={() => togglePinWatch(focusedEntry.watch.id)}
+                    data-action="widget:pin"
+                    onClick={() =>
+                      dispatch('widget:pin', { targetId: focusedEntry.watch.id, source: 'button' })
+                    }
                   >
                     <Icon name="sparkles" size={14} />
                   </button>
@@ -459,7 +462,13 @@ export function OverviewDeck({
                     className="df-ws-icon-btn"
                     aria-label={`Mute ${focusedEntry.watch.name} for 24 hours`}
                     title="Mute topic for 24h"
-                    onClick={() => muteTopic24h(focusedEntry.watch.id)}
+                    data-action="topic:mute24h"
+                    onClick={() =>
+                      dispatch('topic:mute24h', {
+                        targetId: focusedEntry.watch.id,
+                        source: 'button',
+                      })
+                    }
                   >
                     <Icon name="bell-off" size={14} />
                   </button>

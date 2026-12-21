@@ -10,7 +10,10 @@ import {
   useState,
   useTransition,
 } from 'react';
+import { ActionDispatchProvider, useActionPipeline } from './actions/ActionDispatchProvider';
+import type { WorkspaceUiCommands } from './actions/types';
 import { workspaceTelemetry } from './api/telemetry';
+import { motionFreeze } from './orbit/motionFreeze';
 import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
@@ -171,10 +174,7 @@ function WorkspaceInner(): JSX.Element {
     engineVersion,
     attachBoardRoot,
     focusWatch,
-    refreshFeeds,
     setHubSignals,
-    togglePrivacy,
-    applyPreset,
   } = useBoard();
   const { kioskMode, setKioskMode, toggleKiosk } = useKioskMode();
 
@@ -294,16 +294,6 @@ function WorkspaceInner(): JSX.Element {
           githubSignal.status === 'ok' ? 'GitHub connected' : 'GitHub connection cancelled',
         );
       }
-      if (slackSignal) {
-        navigate('hub');
-        showToast(slackSignal.status === 'ok' ? 'Slack connected' : 'Slack connection cancelled');
-      }
-      if (githubSignal) {
-        navigate('hub');
-        showToast(
-          githubSignal.status === 'ok' ? 'GitHub connected' : 'GitHub connection cancelled',
-        );
-      }
     };
     consume();
     window.addEventListener('hashchange', consume);
@@ -313,7 +303,7 @@ function WorkspaceInner(): JSX.Element {
   }, [navigate]);
 
   const isAuthRoute = route === 'login' || route === 'request-account';
-  const anyDialogOpen =
+  const modalOpen =
     tuneOpen ||
     searchOpen ||
     accountOpen ||
@@ -321,8 +311,52 @@ function WorkspaceInner(): JSX.Element {
     catalogOpen ||
     scenariosOpen ||
     briefOpen ||
-    locationOpen ||
-    glanceOpen;
+    locationOpen;
+  const anyDialogOpen = modalOpen || glanceOpen;
+
+  // ADR-0014: an open modal dialog or the Privacy Curtain holds the Orbit's ambient motion. The
+  // Glance drawer is a side panel beside the board, so it does not.
+  useEffect(() => {
+    motionFreeze.set('dialog', modalOpen);
+  }, [modalOpen]);
+  useEffect(() => {
+    motionFreeze.set('privacy', state.tuning.privacy);
+  }, [state.tuning.privacy]);
+  useEffect(
+    () => () => {
+      motionFreeze.set('dialog', false);
+      motionFreeze.set('privacy', false);
+    },
+    [],
+  );
+
+  // Shell commands the action handlers call (D-18): only this component owns this state.
+  const uiCommands = useMemo<WorkspaceUiCommands>(
+    () => ({
+      openTune: () => setTuneOpen(true),
+      openSearch: () => setSearchOpen(true),
+      openCatalog: () => setCatalogOpen(true),
+      openScenarios: () => setScenariosOpen(true),
+      openBrief: () => setBriefOpen(true),
+      openLocation: () => setLocationOpen(true),
+      openAccount: () => setAccountOpen(true),
+      toggleGlance: () => setGlanceOpen((prev) => !prev),
+      toggleKiosk,
+      navigate,
+      toggleAppearance,
+      signIn: () => navigate('login'),
+      signOut: () => {
+        void signOut().then((ok) => {
+          showToast(ok ? 'Signed out' : 'Could not sign out');
+          if (ok) navigate('login');
+        });
+      },
+      importTuneCode: () => setTuneOpen(true),
+    }),
+    [navigate, signOut, toggleAppearance, toggleKiosk],
+  );
+  const actions = useActionPipeline(uiCommands);
+  const { dispatch } = actions;
 
   const handleShortcutAction = useCallback(
     (action: WorkspaceShortcutAction): void => {
@@ -348,20 +382,20 @@ function WorkspaceInner(): JSX.Element {
           navigate('overview');
           break;
         case 'open-tune':
-          setTuneOpen(true);
+          dispatch('tune:open', { source: 'shortcut' });
           break;
         case 'toggle-privacy':
-          togglePrivacy();
+          dispatch('privacy:curtain', { source: 'shortcut' });
           break;
         case 'toggle-glance':
-          setGlanceOpen((prev) => !prev);
+          dispatch('glance:toggle', { source: 'shortcut' });
           break;
         case 'open-search':
-          setSearchOpen(true);
+          dispatch('search:open', { source: 'shortcut' });
           break;
       }
     },
-    [navigate, setKioskMode, togglePrivacy],
+    [dispatch, navigate, setKioskMode],
   );
 
   useWorkspaceShortcuts({
@@ -450,12 +484,14 @@ function WorkspaceInner(): JSX.Element {
   const displayName = account.signedIn ? account.displayName || 'Local' : '';
 
   return (
-    <>
+    <ActionDispatchProvider pipeline={actions}>
       <WorkspaceShell
         route={route}
         onNavigate={navigate}
         savedCount={bookmarks.length}
-        scenarioSlot={<ScenarioSwitcher onOpenEditor={() => setScenariosOpen(true)} />}
+        scenarioSlot={
+          <ScenarioSwitcher onOpenEditor={() => dispatch('scenarios:open', { source: 'button' })} />
+        }
         context={{
           status: feedStatus,
           cityName: state.locale.name,
@@ -466,17 +502,15 @@ function WorkspaceInner(): JSX.Element {
           engineStatus,
           coldStartDay,
           ...(engineFailure ? { engineDetail: `Simple ordering: ${engineFailure}` } : {}),
-          onOutsideClick: () => setScenariosOpen(true),
-          onCityClick: () => setLocationOpen(true),
+          onOutsideClick: () => dispatch('scenarios:open', { source: 'button' }),
+          onCityClick: () => dispatch('location:open', { source: 'button' }),
           onWeatherClick: () => {
             focusWatch('weather');
             navigate('overview');
           },
-          onRestoreEssential: () => applyPreset('orient'),
-          onMutedClick: () => setTuneOpen(true),
-          onRefresh: () => {
-            void refreshFeeds().then(() => showToast('Refreshed live feeds'));
-          },
+          onRestoreEssential: () => dispatch('tune:preset-orient', { source: 'button' }),
+          onMutedClick: () => dispatch('tune:open', { source: 'button' }),
+          onRefresh: () => dispatch('feeds:refresh', { source: 'button' }),
         }}
         boardRootRef={attachBoardRoot}
         engineVersion={engineVersion}
@@ -492,21 +526,7 @@ function WorkspaceInner(): JSX.Element {
         tickerItems={tickerItems}
         tickerSpeed={state.tuning.tickerSpeed}
         stillMotion={state.tuning.stillMotion}
-        onInterests={() => setCatalogOpen(true)}
-        onSearch={() => setSearchOpen(true)}
-        onGlance={() => setGlanceOpen((prev) => !prev)}
-        onTogglePrivacy={togglePrivacy}
-        onToggleKiosk={toggleKiosk}
-        onTune={() => setTuneOpen(true)}
-        onAccount={() => setAccountOpen(true)}
-        onToggleAppearance={toggleAppearance}
-        onSignIn={() => navigate('login')}
-        onSignOut={() => {
-          void signOut().then((ok) => {
-            showToast(ok ? 'Signed out' : 'Could not sign out');
-            if (ok) navigate('login');
-          });
-        }}
+        onTune={() => dispatch('tune:open', { source: 'button' })}
       >
         {route === 'watches' ? (
           <WatchesView />
@@ -525,8 +545,8 @@ function WorkspaceInner(): JSX.Element {
                 setGlanceCommand(prompt);
                 setGlanceOpen(true);
               }}
-              onOpenScenarios={() => setScenariosOpen(true)}
-              onNavigateLogin={() => navigate('login')}
+              onOpenScenarios={() => dispatch('scenarios:open', { source: 'button' })}
+              onNavigateLogin={() => dispatch('auth:sign-in', { source: 'button' })}
             />
           </Suspense>
         ) : route === 'orbit' ? (
@@ -538,10 +558,10 @@ function WorkspaceInner(): JSX.Element {
             }
           >
             <OrbitFullscreenView
-              onExitFullscreen={() => navigate('overview')}
-              onOpenBrief={() => setBriefOpen(true)}
+              onExitFullscreen={() => dispatch('view:overview', { source: 'button' })}
+              onOpenBrief={() => dispatch('brief:open', { source: 'button' })}
               glanceOpen={glanceOpen}
-              onToggleGlance={() => setGlanceOpen((prev) => !prev)}
+              onToggleGlance={() => dispatch('glance:toggle', { source: 'button' })}
               onRunGlancePrompt={(prompt) => {
                 setGlanceCommand(prompt);
                 setGlanceOpen(true);
@@ -551,11 +571,11 @@ function WorkspaceInner(): JSX.Element {
         ) : (
           <OverviewDeck
             onNavigate={navigate}
-            onOpenTune={() => setTuneOpen(true)}
-            onOpenBrief={() => setBriefOpen(true)}
-            onOpenLocation={() => setLocationOpen(true)}
+            onOpenTune={() => dispatch('tune:open', { source: 'button' })}
+            onOpenBrief={() => dispatch('brief:open', { source: 'button' })}
+            onOpenLocation={() => dispatch('location:open', { source: 'button' })}
             glanceOpen={glanceOpen}
-            onToggleGlance={() => setGlanceOpen((prev) => !prev)}
+            onToggleGlance={() => dispatch('glance:toggle', { source: 'button' })}
             onRunGlancePrompt={(prompt) => {
               setGlanceCommand(prompt);
               setGlanceOpen(true);
@@ -678,7 +698,7 @@ function WorkspaceInner(): JSX.Element {
       ) : null}
 
       <ToastViewport />
-    </>
+    </ActionDispatchProvider>
   );
 }
 

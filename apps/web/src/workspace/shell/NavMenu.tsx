@@ -1,4 +1,6 @@
+import type { ActionId } from '@dayflow/ui';
 import { type JSX, type KeyboardEvent, useCallback, useRef } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { Icon } from '../ui/Icon';
 import { Popover } from '../ui/Popover';
@@ -11,23 +13,13 @@ export interface NavMenuProps {
   readonly privacyOn: boolean;
   readonly kioskMode: boolean;
   readonly appearance: AppearanceMode;
-  readonly onInterests: () => void;
-  readonly onSaved: () => void;
-  readonly onSearch: () => void;
-  readonly onGlance: () => void;
-  readonly onTogglePrivacy: () => void;
-  readonly onToggleKiosk: () => void;
-  readonly onTune: () => void;
-  readonly onAccount: () => void;
-  readonly onToggleAppearance: () => void;
-  readonly onSignIn: () => void;
-  readonly onSignOut: () => void;
 }
 
 /**
  * Consolidated workspace dropdown menu rendered via portal `Popover`.
  * Houses the decluttered quick tools (Search, Glance assistant, Privacy curtain, Kiosk mode)
- * alongside workspace navigation and account actions.
+ * alongside workspace navigation and account actions. Every item dispatches its registry action
+ * (D-18) and names it in `data-action`.
  */
 export function NavMenu({
   open,
@@ -37,18 +29,8 @@ export function NavMenu({
   privacyOn,
   kioskMode,
   appearance,
-  onInterests,
-  onSaved,
-  onSearch,
-  onGlance,
-  onTogglePrivacy,
-  onToggleKiosk,
-  onTune,
-  onAccount,
-  onToggleAppearance,
-  onSignIn,
-  onSignOut,
 }: NavMenuProps): JSX.Element {
+  const dispatch = useDispatch();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const initial = displayName ? displayName.trim().charAt(0).toUpperCase() : '';
@@ -69,9 +51,9 @@ export function NavMenu({
     [onOpenChange],
   );
 
-  const runItem = (fn: () => void, restoreFocus = true): void => {
+  const runItem = (id: ActionId, restoreFocus = true): void => {
     close(restoreFocus);
-    fn();
+    dispatch(id, { source: 'menu' });
   };
 
   const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -126,7 +108,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onInterests)}
+          data-action="catalog:open"
+          onClick={() => runItem('catalog:open')}
         >
           <Icon name="compass" size={16} />
           <span>Interests</span>
@@ -136,7 +119,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onSaved, false)}
+          data-action="view:saved"
+          onClick={() => runItem('view:saved', false)}
         >
           <Icon name="bookmark" size={16} />
           <span>Saved</span>
@@ -146,7 +130,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onSearch)}
+          data-action="search:open"
+          onClick={() => runItem('search:open')}
         >
           <Icon name="search" size={16} />
           <span>Search</span>
@@ -156,7 +141,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onGlance)}
+          data-action="glance:toggle"
+          onClick={() => runItem('glance:toggle')}
         >
           <Icon name="sparkles" size={16} />
           <span>Glance assistant</span>
@@ -167,7 +153,8 @@ export function NavMenu({
           role="menuitemcheckbox"
           aria-checked={privacyOn}
           className={privacyOn ? 'df-ws-menu-item df-ws-menu-item--active' : 'df-ws-menu-item'}
-          onClick={() => runItem(onTogglePrivacy)}
+          data-action="privacy:curtain"
+          onClick={() => runItem('privacy:curtain')}
         >
           <Icon name={privacyOn ? 'eye-off' : 'eye'} size={16} />
           <span>{privacyOn ? 'Privacy curtain: On' : 'Privacy curtain: Off'}</span>
@@ -177,7 +164,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className={kioskMode ? 'df-ws-menu-item df-ws-menu-item--active' : 'df-ws-menu-item'}
-          onClick={() => runItem(onToggleKiosk, false)}
+          data-action="kiosk:toggle"
+          onClick={() => runItem('kiosk:toggle', false)}
         >
           <Icon name={kioskMode ? 'minimize-2' : 'maximize-2'} size={16} />
           <span>{kioskMode ? 'Exit kiosk' : 'Kiosk mode'}</span>
@@ -187,7 +175,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onTune)}
+          data-action="tune:open"
+          onClick={() => runItem('tune:open')}
         >
           <Icon name="sliders-horizontal" size={16} />
           <span>Tune board</span>
@@ -199,7 +188,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onAccount)}
+          data-action="account:open"
+          onClick={() => runItem('account:open')}
         >
           <Icon name="shield-check" size={16} />
           <span>Account &amp; devices</span>
@@ -209,7 +199,8 @@ export function NavMenu({
           type="button"
           role="menuitem"
           className="df-ws-menu-item"
-          onClick={() => runItem(onToggleAppearance)}
+          data-action="appearance:toggle"
+          onClick={() => runItem('appearance:toggle')}
         >
           <Icon name={appearance === 'dark' ? 'sun' : 'moon'} size={16} />
           <span>Switch to {appearance === 'dark' ? 'light' : 'dark'} mode</span>
@@ -220,7 +211,8 @@ export function NavMenu({
             type="button"
             role="menuitem"
             className="df-ws-menu-item"
-            onClick={() => runItem(onSignOut, false)}
+            data-action="auth:sign-out"
+            onClick={() => runItem('auth:sign-out', false)}
           >
             <Icon name="arrow-left" size={16} />
             <span>Sign out</span>
@@ -230,7 +222,8 @@ export function NavMenu({
             type="button"
             role="menuitem"
             className="df-ws-menu-item"
-            onClick={() => runItem(onSignIn, false)}
+            data-action="auth:sign-in"
+            onClick={() => runItem('auth:sign-in', false)}
           >
             <Icon name="user" size={16} />
             <span>Sign in</span>

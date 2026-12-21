@@ -1,4 +1,5 @@
 import { type JSX, useMemo } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
@@ -27,7 +28,8 @@ export function OrbitCard({
   onToggleGlance,
   onRunGlancePrompt,
 }: OrbitCardProps): JSX.Element {
-  const { state, entries, shelvedEntries, focusedEntry, focusWatch, stepFocus } = useBoard();
+  const { state, entries, shelvedEntries, focusedEntry, focusWatch } = useBoard();
+  const dispatch = useDispatch();
   const { filterEntries, activeSatellites } = useScenarios();
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
@@ -85,7 +87,12 @@ export function OrbitCard({
         </span>
 
         <div className="df-orbit-transport">
-          <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(-1)}>
+          <button
+            type="button"
+            className="df-bento-pill-btn"
+            data-action="board:focus-prev"
+            onClick={() => dispatch('board:focus-prev', { source: 'button' })}
+          >
             <Icon name="arrow-left" size={14} />
             <span>Previous</span>
           </button>
@@ -96,7 +103,12 @@ export function OrbitCard({
               {focusedEntry ? `${focusedEntry.stories.length} updates` : ''}
             </small>
           </div>
-          <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
+          <button
+            type="button"
+            className="df-bento-pill-btn"
+            data-action="board:focus-next"
+            onClick={() => dispatch('board:focus-next', { source: 'button' })}
+          >
             <span>Next</span>
             <Icon name="arrow-right" size={14} />
           </button>

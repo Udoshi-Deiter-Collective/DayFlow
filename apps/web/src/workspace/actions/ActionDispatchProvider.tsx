@@ -24,26 +24,23 @@ import type { ActionHandler, DispatchContext, WorkspaceUiCommands } from './type
 /** `dispatch(id, ctx?)`: run a registered action; false when it was a no-op or failed. */
 export type DispatchFn = (id: ActionId, ctx?: DispatchContext) => boolean;
 
-interface DispatchContextValue {
+/** The pipeline's two entry points; both keep one identity for the owner's lifetime. */
+export interface ActionPipeline {
   readonly dispatch: DispatchFn;
   readonly dispatchUnknown: (id: string, ctx?: DispatchContext) => boolean;
 }
 
-const ActionDispatchContext = createContext<DispatchContextValue | null>(null);
+const ActionDispatchContext = createContext<ActionPipeline | null>(null);
 
 const BUTTON: DispatchContext = { source: 'button' };
 
-export interface ActionDispatchProviderProps {
-  readonly ui: WorkspaceUiCommands;
-  readonly children: ReactNode;
-}
-
 /**
  * The single action pipeline (D-18, BOARD-07). Merges the eight group handler hooks into one map
- * whose type proves every registry id is handled, and exposes a stable `dispatch` to every button,
- * menu item, shortcut, Glance step and (05-17) the ⌘K palette.
+ * whose type proves every registry id is handled, and returns a stable `dispatch` for every button,
+ * menu item, shortcut, Glance step and (05-17) the ⌘K palette. `WorkspaceApp` owns it (its shortcut
+ * switch dispatches too) and shares it through `ActionDispatchProvider`.
  */
-export function ActionDispatchProvider({ ui, children }: ActionDispatchProviderProps): JSX.Element {
+export function useActionPipeline(ui: WorkspaceUiCommands): ActionPipeline {
   const { focusedEntry } = useBoard();
   const nav = useNavHandlers(ui);
   const widget = useWidgetHandlers();
@@ -93,12 +90,25 @@ export function ActionDispatchProvider({ ui, children }: ActionDispatchProviderP
     (id: string, ctx: DispatchContext = BUTTON) => dispatcher.dispatchUnknown(id, ctx),
     [dispatcher],
   );
-  const value = useMemo(() => ({ dispatch, dispatchUnknown }), [dispatch, dispatchUnknown]);
-
-  return <ActionDispatchContext.Provider value={value}>{children}</ActionDispatchContext.Provider>;
+  return useMemo(() => ({ dispatch, dispatchUnknown }), [dispatch, dispatchUnknown]);
 }
 
-const useDispatchContext = (): DispatchContextValue => {
+export interface ActionDispatchProviderProps {
+  readonly pipeline: ActionPipeline;
+  readonly children: ReactNode;
+}
+
+/** Shares the pipeline with every surface below it; `useDispatch()` reads it. */
+export function ActionDispatchProvider({
+  pipeline,
+  children,
+}: ActionDispatchProviderProps): JSX.Element {
+  return (
+    <ActionDispatchContext.Provider value={pipeline}>{children}</ActionDispatchContext.Provider>
+  );
+}
+
+const useDispatchContext = (): ActionPipeline => {
   const ctx = useContext(ActionDispatchContext);
   if (!ctx) throw new Error('useDispatch must be used within ActionDispatchProvider');
   return ctx;

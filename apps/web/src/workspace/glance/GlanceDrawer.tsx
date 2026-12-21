@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDispatch, useDispatchUnknown } from '../actions/ActionDispatchProvider';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { useAuth } from '../state/authStore';
@@ -98,15 +99,11 @@ export function GlanceDrawer({
   onToggleAppearance,
 }: GlanceDrawerProps): JSX.Element | null {
   const { getAccessToken } = useAuth();
-  const {
-    state: boardState,
-    entries,
-    focusedEntry,
-    hubSignals,
-    weather,
-    applyPreset,
-    togglePrivacy,
-  } = useBoard();
+  const { state: boardState, entries, focusedEntry, hubSignals, weather } = useBoard();
+  // Glance steps run registry actions through the same handlers as a click (D-18). Routine targets
+  // are stored strings, so presets go through the isActionId guard (T-05-16-01).
+  const dispatch = useDispatch();
+  const dispatchUnknown = useDispatchUnknown();
   const { state: scenarioState, toggleScenario, filterEntries } = useScenarios();
 
   const [store, setStore] = useState<GlancePersistedStore>(() => loadGlanceStore());
@@ -234,9 +231,9 @@ export function GlanceDrawer({
         if (step.type === 'switch_scenario') {
           toggleScenario(step.target as 'personal' | 'work' | 'school' | 'all');
         } else if (step.type === 'set_preset') {
-          applyPreset(step.target as 'orient' | 'focus' | 'essential');
+          dispatchUnknown(`tune:preset-${step.target}`, { source: 'glance' });
         } else if (step.type === 'toggle_privacy' && !boardState.tuning.privacy) {
-          togglePrivacy();
+          dispatch('privacy:curtain', { source: 'glance' });
         } else if (step.type === 'set_appearance' && appearance !== step.target) {
           onToggleAppearance();
         }
@@ -246,10 +243,10 @@ export function GlanceDrawer({
     },
     [
       appearance,
-      applyPreset,
       boardState.tuning.privacy,
+      dispatch,
+      dispatchUnknown,
       onToggleAppearance,
-      togglePrivacy,
       toggleScenario,
     ],
   );
@@ -309,12 +306,12 @@ export function GlanceDrawer({
       }
 
       if (lower === '/focus') {
-        applyPreset('focus');
+        dispatch('tune:preset-focus', { source: 'glance' });
         return 'Applied **Focus** preset across your board.';
       }
 
       if (lower === '/privacy') {
-        togglePrivacy();
+        dispatch('privacy:curtain', { source: 'glance' });
         return `Toggled **Privacy Curtain** (${boardState.tuning.privacy ? 'Off' : 'On'}).`;
       }
 
@@ -395,13 +392,12 @@ export function GlanceDrawer({
       return null;
     },
     [
-      applyPreset,
       boardState.locale.name,
       boardState.tuning.privacy,
       commit,
+      dispatch,
       scopedEntries,
       store.tasks,
-      togglePrivacy,
       toggleScenario,
       weather,
     ],

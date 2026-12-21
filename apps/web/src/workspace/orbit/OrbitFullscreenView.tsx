@@ -1,4 +1,5 @@
 import { type JSX, useMemo, useState } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { RankedWatchEntry } from '../state/boardStore';
@@ -38,18 +39,9 @@ export function OrbitFullscreenView({
   onToggleGlance,
   onRunGlancePrompt,
 }: OrbitFullscreenViewProps): JSX.Element {
-  const {
-    state,
-    entries,
-    shelvedEntries,
-    focusedEntry,
-    focusWatch,
-    stepFocus,
-    toggleBookmark,
-    isBookmarked,
-    togglePinWatch,
-    muteTopic24h,
-  } = useBoard();
+  const { state, entries, shelvedEntries, focusedEntry, focusWatch, toggleBookmark, isBookmarked } =
+    useBoard();
+  const dispatch = useDispatch();
   const { filterEntries, activeSatellites } = useScenarios();
   const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
@@ -174,12 +166,22 @@ export function OrbitFullscreenView({
           </span>
 
           <div className="df-orbit-transport">
-            <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(-1)}>
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              data-action="board:focus-prev"
+              onClick={() => dispatch('board:focus-prev', { source: 'button' })}
+            >
               <Icon name="arrow-left" size={14} />
               <span>Previous</span>
             </button>
             <span className="df-ws-badge df-ws-tabular">All interests · {orbitTotal}</span>
-            <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              data-action="board:focus-next"
+              onClick={() => dispatch('board:focus-next', { source: 'button' })}
+            >
               <span>Next</span>
               <Icon name="arrow-right" size={14} />
             </button>
@@ -207,7 +209,10 @@ export function OrbitFullscreenView({
                       ? `Unpin ${focusedEntry.watch.name}`
                       : `Pin ${focusedEntry.watch.name} as hero`
                   }
-                  onClick={() => togglePinWatch(focusedEntry.watch.id)}
+                  data-action="widget:pin"
+                  onClick={() =>
+                    dispatch('widget:pin', { targetId: focusedEntry.watch.id, source: 'button' })
+                  }
                 >
                   <Icon name="sparkles" size={14} />
                 </button>
@@ -215,7 +220,10 @@ export function OrbitFullscreenView({
                   type="button"
                   className="df-ws-icon-btn"
                   aria-label={`Mute ${focusedEntry.watch.name} for 24 hours`}
-                  onClick={() => muteTopic24h(focusedEntry.watch.id)}
+                  data-action="topic:mute24h"
+                  onClick={() =>
+                    dispatch('topic:mute24h', { targetId: focusedEntry.watch.id, source: 'button' })
+                  }
                 >
                   <Icon name="bell-off" size={14} />
                 </button>

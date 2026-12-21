@@ -53,16 +53,8 @@ export interface WorkspaceShellProps {
   readonly tickerItems: readonly TickerItem[];
   readonly tickerSpeed?: TickerSpeed;
   readonly stillMotion?: boolean;
-  readonly onInterests: () => void;
-  readonly onSearch: () => void;
-  readonly onGlance: () => void;
-  readonly onTogglePrivacy: () => void;
-  readonly onToggleKiosk: () => void;
+  /** The ticker's Customize link. NavMenu items dispatch their own registry actions (D-18). */
   readonly onTune: () => void;
-  readonly onAccount: () => void;
-  readonly onToggleAppearance: () => void;
-  readonly onSignIn: () => void;
-  readonly onSignOut: () => void;
   readonly children: ReactNode;
 }
 
@@ -120,16 +112,7 @@ export function WorkspaceShell({
   tickerItems,
   tickerSpeed = 'slow',
   stillMotion = false,
-  onInterests,
-  onSearch,
-  onGlance,
-  onTogglePrivacy,
-  onToggleKiosk,
   onTune,
-  onAccount,
-  onToggleAppearance,
-  onSignIn,
-  onSignOut,
   children,
 }: WorkspaceShellProps): JSX.Element {
   const statusDotClass =
@@ -270,17 +253,6 @@ export function WorkspaceShell({
               privacyOn={privacyOn}
               kioskMode={kioskMode}
               appearance={appearance}
-              onInterests={onInterests}
-              onSaved={() => onNavigate('saved')}
-              onSearch={onSearch}
-              onGlance={onGlance}
-              onTogglePrivacy={onTogglePrivacy}
-              onToggleKiosk={onToggleKiosk}
-              onTune={onTune}
-              onAccount={onAccount}
-              onToggleAppearance={onToggleAppearance}
-              onSignIn={onSignIn}
-              onSignOut={onSignOut}
             />
           </div>
         </div>

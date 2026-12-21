@@ -1,4 +1,6 @@
+import type { TuneActionId } from '@dayflow/ui';
 import { type FormEvent, type JSX, useState } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import { PRESET_LOCALES, type WeatherUnits } from '../api/newsApi';
 import type { TickerSpeed } from '../shell/Ticker';
 import type { AppearanceMode } from '../state/appearanceBridge';
@@ -9,10 +11,10 @@ import {
   TICKER_STREAM_IDS,
   type TickerStreamId,
   TUNING_PRESETS,
+  type TuningPresetId,
 } from '../state/tuningCodec';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
-import { showToast } from '../ui/Toast';
 
 export interface TuneBoardDialogProps {
   readonly open: boolean;
@@ -20,6 +22,13 @@ export interface TuneBoardDialogProps {
   readonly appearance: AppearanceMode;
   readonly onToggleAppearance: () => void;
 }
+
+/** Each preset button runs its registry action (D-18). */
+const PRESET_ACTIONS: Readonly<Record<Exclude<TuningPresetId, 'custom'>, TuneActionId>> = {
+  orient: 'tune:preset-orient',
+  focus: 'tune:preset-focus',
+  essential: 'tune:preset-essential',
+};
 
 const DEPTHS: readonly (readonly [ReadingDepth, string])[] = [
   ['orient', '30s Orient'],
@@ -51,32 +60,14 @@ export function TuneBoardDialog({
   appearance,
   onToggleAppearance,
 }: TuneBoardDialogProps): JSX.Element {
-  const {
-    state,
-    updateTuning,
-    applyPreset,
-    importTuningCode,
-    togglePrivacy,
-    unmuteTopic,
-    setLocaleById,
-    setUnits,
-  } = useBoard();
+  const { state, updateTuning, importTuningCode, setLocaleById, setUnits } = useBoard();
+  const dispatch = useDispatch();
 
   const [codeInput, setCodeInput] = useState('');
   const t = state.tuning;
   const isAdv = t.uiMode === 'advanced';
   const currentCode = encodeTuningCode(t);
   const mutedIds = Object.keys(t.mutedTopics);
-
-  const handleCopyCode = (): void => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(currentCode).then(() => {
-        showToast('Copied DF-TUNE-v1 profile code');
-      });
-    } else {
-      showToast(currentCode);
-    }
-  };
 
   const handleImport = (event: FormEvent): void => {
     event.preventDefault();
@@ -140,7 +131,8 @@ export function TuneBoardDialog({
                 type="button"
                 className={t.preset === preset.id ? 'df-chip active' : 'df-chip'}
                 aria-pressed={t.preset === preset.id}
-                onClick={() => applyPreset(preset.id)}
+                data-action={PRESET_ACTIONS[preset.id]}
+                onClick={() => dispatch(PRESET_ACTIONS[preset.id], { source: 'button' })}
               >
                 {preset.label}
               </button>
@@ -162,7 +154,8 @@ export function TuneBoardDialog({
                 type="button"
                 className={t.privacy ? 'df-chip active' : 'df-chip'}
                 aria-pressed={t.privacy}
-                onClick={togglePrivacy}
+                data-action="privacy:curtain"
+                onClick={() => dispatch('privacy:curtain', { source: 'button' })}
               >
                 <Icon name={t.privacy ? 'eye-off' : 'eye'} size={14} />
                 <span>{t.privacy ? 'Privacy curtain: On (P)' : 'Privacy curtain: Off (P)'}</span>
@@ -171,12 +164,8 @@ export function TuneBoardDialog({
                 type="button"
                 className={t.stillMotion ? 'df-chip active' : 'df-chip'}
                 aria-pressed={t.stillMotion}
-                onClick={() =>
-                  updateTuning(
-                    { preset: 'custom', stillMotion: !t.stillMotion },
-                    'Toggled still motion',
-                  )
-                }
+                data-action="board:keep-still"
+                onClick={() => dispatch('board:keep-still', { source: 'button' })}
               >
                 <span>{t.stillMotion ? 'Still motion: On' : 'Still motion: Off'}</span>
               </button>
@@ -363,7 +352,8 @@ export function TuneBoardDialog({
                     key={id}
                     type="button"
                     className="df-chip"
-                    onClick={() => unmuteTopic(id)}
+                    data-action="topic:unmute"
+                    onClick={() => dispatch('topic:unmute', { targetId: id, source: 'button' })}
                   >
                     <span>Unmute {name}</span>
                     <Icon name="x" size={12} />
@@ -378,7 +368,12 @@ export function TuneBoardDialog({
         <section className="df-tune-section">
           <div className="df-tune-section__head">
             <h3>Portable profile code</h3>
-            <button type="button" className="df-bento-pill-btn" onClick={handleCopyCode}>
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              data-action="tune:export-code"
+              onClick={() => dispatch('tune:export-code', { source: 'button' })}
+            >
               Copy code
             </button>
           </div>
