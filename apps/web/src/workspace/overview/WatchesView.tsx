@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useState } from 'react';
+import { isSampleWatch } from '../board/watchBindings';
 import { useBoard, type WatchChannel } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
 
@@ -110,6 +111,12 @@ export function WatchesView(): JSX.Element {
                   </strong>
                   <small>
                     {watch.kind} · {watch.source}
+                    {isSampleWatch(watch.id) ? (
+                      <>
+                        {' '}
+                        <span className="df-ws-badge">Sample</span>
+                      </>
+                    ) : null}
                   </small>
                 </div>
                 <div className="df-watch-row__controls">

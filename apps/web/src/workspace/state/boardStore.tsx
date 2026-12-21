@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import {
   fallbackWeather,
@@ -20,18 +21,30 @@ import {
   type WorkspaceLocale,
 } from '../api/newsApi';
 import type { PromotedHubSignal } from '../hub/hubSalience';
+import { useOptionalScenarios } from '../scenarios/scenariosStore';
 import { showToast } from '../ui/Toast';
+import { buildBoardCandidates, partitionRanked, type ShelfReason } from './boardCandidates';
 import {
   alphaStubBoardEngine,
   type BoardEnginePort,
-  type BoardRankCandidate,
-  type RankedBoardItem,
+  type EngineStatus,
+  isLivePort,
   type RankedBoardSnapshot,
 } from './boardEnginePort';
+import {
+  assembleEntries,
+  buildHubEntries,
+  buildStoriesByWatch,
+  loadPersistedBoard,
+  type PersistedBoardState,
+  type RankedWatchEntry,
+  type WatchChannel,
+  type WorkspaceStory,
+  type WorkspaceWatch,
+} from './boardModel';
 import { STORAGE_KEYS, workspaceStorage } from './storage';
 import {
   decodeTuningCode,
-  defaultTuning,
   encodeTuningCode,
   normalizeTuning,
   TUNING_PRESETS,
@@ -39,286 +52,21 @@ import {
   type TuningPresetId,
 } from './tuningCodec';
 
-export type WatchChannel = 'Board only' | 'Daily brief' | 'Alert me';
-
-export interface WorkspaceWatch {
-  readonly id: string;
-  readonly name: string;
-  readonly kind: string;
-  readonly source: string;
-  readonly mode: WatchChannel;
-  readonly skip?: string;
-  readonly paused?: boolean;
-  readonly pinned?: boolean;
-  readonly snoozedUntil?: number | null;
-  readonly desk?: string;
-  readonly original?: boolean;
-}
-
-export interface WorkspaceStory {
-  readonly id: string;
-  readonly parentId: string;
-  readonly watchName: string;
-  readonly kind: string;
-  readonly source: string;
-  readonly mode: WatchChannel;
-  readonly headline: string;
-  readonly dek: string;
-  readonly age: string;
-  readonly timestamp: number;
-  readonly url?: string;
-  readonly image?: string;
-  readonly urgent?: boolean;
-  readonly isLive?: boolean;
-}
-
-export interface RankedWatchEntry {
-  readonly watch: WorkspaceWatch;
-  readonly rankItem: RankedBoardItem;
-  readonly stories: readonly WorkspaceStory[];
-  readonly leadStory: WorkspaceStory | null;
-  readonly filteredCount: number;
-}
-
-interface PersistedBoardState {
-  readonly city: string;
-  readonly locale: WorkspaceLocale;
-  readonly units: WeatherUnits;
-  readonly w: readonly WorkspaceWatch[];
-  readonly saved: readonly string[];
-  readonly savedStories: Readonly<Record<string, WorkspaceStory>>;
-  readonly limit: number;
-  readonly start: string;
-  readonly end: string;
-  readonly quiet: boolean;
-  readonly tuning: TuningConfig;
-}
-
-const DEFAULT_WATCHES: readonly WorkspaceWatch[] = [
-  {
-    id: 'local',
-    name: 'Around town',
-    kind: 'Around town',
-    source: 'Local desk',
-    mode: 'Alert me',
-    desk: 'local',
-    original: true,
-  },
-  {
-    id: 'weather',
-    name: 'Weather',
-    kind: 'Weather',
-    source: 'Open-Meteo',
-    mode: 'Daily brief',
-    desk: 'weather',
-    original: true,
-  },
-  {
-    id: 'world',
-    name: 'World news',
-    kind: 'World news',
-    source: 'World desk',
-    mode: 'Daily brief',
-    desk: 'world',
-    original: true,
-  },
-  {
-    id: 'culture',
-    name: 'Culture',
-    kind: 'Culture',
-    source: 'Culture desk',
-    mode: 'Daily brief',
-    desk: 'culture',
-    original: true,
-  },
-  {
-    id: 'fintech',
-    name: 'Fintech & money',
-    kind: 'Fintech',
-    source: 'Markets desk',
-    mode: 'Daily brief',
-    desk: 'fintech',
-    original: true,
-  },
-  {
-    id: 'social',
-    name: 'Social',
-    kind: 'Social',
-    source: 'Social desk',
-    mode: 'Board only',
-    desk: 'social',
-    original: true,
-  },
-  {
-    id: 'tech',
-    name: 'Tech & work',
-    kind: 'Tech & work',
-    source: 'Tech desk',
-    mode: 'Daily brief',
-    desk: 'tech',
-    original: true,
-  },
-  {
-    id: '0',
-    name: 'Live music',
-    kind: 'Music',
-    source: 'Instagram',
-    mode: 'Alert me',
-    original: true,
-  },
-  {
-    id: '1',
-    name: 'Ethereum',
-    kind: 'Fintech',
-    source: 'GitHub',
-    mode: 'Daily brief',
-    original: true,
-  },
-  {
-    id: '2',
-    name: 'Prediction markets',
-    kind: 'Markets',
-    source: 'Market desk',
-    mode: 'Daily brief',
-    original: true,
-  },
-  {
-    id: '3',
-    name: 'Music production',
-    kind: 'Creators',
-    source: 'YouTube',
-    mode: 'Daily brief',
-    original: true,
-  },
-  {
-    id: '4',
-    name: 'Space & science',
-    kind: 'Space',
-    source: 'NASA',
-    mode: 'Daily brief',
-    original: true,
-  },
-  {
-    id: 'solana',
-    name: 'Solana',
-    kind: 'Fintech',
-    source: 'GitHub',
-    mode: 'Daily brief',
-    original: true,
-  },
-];
-
-const SAMPLE_STORIES: Readonly<
-  Record<string, { headline: string; dek: string; age: string; urgent?: boolean; filtered: number }>
-> = {
-  '0': {
-    headline: 'Nova Nights moved to 8:30 PM',
-    dek: 'Doors open one hour later at The Echo. Original tickets still apply.',
-    age: '12m ago',
-    urgent: true,
-    filtered: 42,
-  },
-  '1': {
-    headline: 'New Ethereum client release',
-    dek: 'Geth publishes a new stable build with node synchronization fixes.',
-    age: '38m ago',
-    filtered: 26,
-  },
-  '2': {
-    headline: 'Fed decision market changes its cutoff',
-    dek: 'The contract now closes 30 minutes earlier; settlement source unchanged.',
-    age: '1h ago',
-    filtered: 35,
-  },
-  '3': {
-    headline: 'Inside Maya’s home studio',
-    dek: 'A 24-minute breakdown of her latest beat, from sample to mix.',
-    age: '2h ago',
-    filtered: 17,
-  },
-  '4': {
-    headline: 'A new launch window opens Friday',
-    dek: 'The next Earth observation mission has a revised schedule subject to weather.',
-    age: '3h ago',
-    filtered: 8,
-  },
-  solana: {
-    headline: 'Validator software release improves snapshot recovery',
-    dek: 'Release notes detail faster restart checkpoints for mainnet operators.',
-    age: '4h ago',
-    filtered: 14,
-  },
-};
-
-function formatRelativeAge(timestamp: number | null, now = Date.now()): string {
-  if (!timestamp || !Number.isFinite(timestamp)) return 'Today';
-  const diffMin = Math.max(1, Math.round((now - timestamp) / 60_000));
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.round(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.round(diffHr / 24);
-  return `${diffDay}d ago`;
-}
-
-function defaultPersistedBoard(): PersistedBoardState {
-  const locale = normalizeLocale('nyc');
-  return {
-    city: locale.id,
-    locale,
-    units: 'auto',
-    w: [...DEFAULT_WATCHES],
-    saved: [],
-    savedStories: {},
-    limit: 3,
-    start: '22:00',
-    end: '07:00',
-    quiet: true,
-    tuning: defaultTuning(),
-  };
-}
-
-function loadPersistedBoard(): PersistedBoardState {
-  const base = defaultPersistedBoard();
-  const stored = workspaceStorage.getJson<Record<string, unknown> | null>(STORAGE_KEYS.board, null);
-  const standaloneTuning = workspaceStorage.getJson<unknown>(STORAGE_KEYS.tuning, null);
-
-  if (!stored || typeof stored !== 'object') {
-    return {
-      ...base,
-      tuning: normalizeTuning(standaloneTuning),
-    };
-  }
-
-  const locale = normalizeLocale(stored['locale'] ?? stored['city']);
-  const rawWatches = Array.isArray(stored['w'])
-    ? (stored['w'] as WorkspaceWatch[]).filter((item) => item && typeof item.id === 'string')
-    : base.w;
-  const rawUnits = stored['units'];
-  const units: WeatherUnits =
-    rawUnits === 'imperial' || rawUnits === 'metric' || rawUnits === 'auto' ? rawUnits : 'auto';
-
-  return {
-    city: locale.presetKey ?? locale.id,
-    locale,
-    units,
-    w: rawWatches.length > 0 ? rawWatches : base.w,
-    saved: Array.isArray(stored['saved']) ? (stored['saved'] as string[]) : [],
-    savedStories:
-      stored['savedStories'] && typeof stored['savedStories'] === 'object'
-        ? (stored['savedStories'] as Record<string, WorkspaceStory>)
-        : {},
-    limit: Math.max(1, Math.min(10, Number(stored['limit']) || base.limit)),
-    start: typeof stored['start'] === 'string' ? stored['start'] : base.start,
-    end: typeof stored['end'] === 'string' ? stored['end'] : base.end,
-    quiet: stored['quiet'] === undefined ? base.quiet : Boolean(stored['quiet']),
-    tuning: normalizeTuning(stored['tuning'] ?? standaloneTuning),
-  };
-}
+export type {
+  PersistedBoardState,
+  RankedWatchEntry,
+  WatchChannel,
+  WorkspaceStory,
+  WorkspaceWatch,
+} from './boardModel';
 
 export interface BoardContextValue {
   readonly state: PersistedBoardState;
   readonly ranked: RankedBoardSnapshot;
+  /** On the active board, in engine order (BOARD-02). */
   readonly entries: readonly RankedWatchEntry[];
+  /** Shelved by the user or never ranked, each with its `shelfReason` (BOARD-06). */
+  readonly shelvedEntries: readonly RankedWatchEntry[];
   readonly focusedEntry: RankedWatchEntry | null;
   readonly allStories: readonly WorkspaceStory[];
   readonly bookmarks: readonly WorkspaceStory[];
@@ -329,6 +77,18 @@ export interface BoardContextValue {
   readonly filteredTotal: number;
   readonly mutedCount: number;
   readonly essentialHiddenCount: number;
+  /** Watches outside the active scenario board (research Pattern 4). */
+  readonly outsideCount: number;
+  readonly boardKey: string;
+  readonly engineStatus: EngineStatus;
+  /** Why the engine fell back to simple ordering, when it did. */
+  readonly engineFailure: string | null;
+  /** Days since first launch from the live engine; null on the stub. */
+  readonly coldStartDay: number | null;
+  /** The engine's port revision; changes whenever a new snapshot or status lands. */
+  readonly engineVersion: number;
+  /** Attach the board root for the engine's focus lock (pointer/focus inside holds reflow). */
+  readonly attachBoardRoot: (root: HTMLElement | null) => void;
   readonly hubSignals: readonly PromotedHubSignal[];
   readonly setHubSignals: (signals: readonly PromotedHubSignal[]) => void;
   readonly focusWatch: (id: string) => void;
@@ -359,11 +119,22 @@ const BoardContext = createContext<BoardContextValue | null>(null);
 
 export interface BoardProviderProps {
   readonly engine?: BoardEnginePort;
+  /**
+   * Status to report while `engine` is not a live port: `starting` while the live engine module
+   * loads, `failed` if it could not load, `stub` when the stub was chosen (`?engine=stub`, tests).
+   */
+  readonly pendingStatus?: EngineStatus;
   readonly children: ReactNode;
 }
 
+const noSubscribe = (): (() => void) => () => {};
+const zeroVersion = (): number => 0;
+const countReason = (entries: readonly RankedWatchEntry[], reason: ShelfReason): number =>
+  entries.filter((e) => e.shelfReason === reason).length;
+
 export function BoardProvider({
   engine = alphaStubBoardEngine,
+  pendingStatus = 'stub',
   children,
 }: BoardProviderProps): JSX.Element {
   const [state, setState] = useState<PersistedBoardState>(loadPersistedBoard);
@@ -375,6 +146,15 @@ export function BoardProvider({
   const [feedStatus, setFeedStatus] = useState<'live' | 'syncing' | 'sample'>('syncing');
   const [hubSignals, setHubSignals] = useState<readonly PromotedHubSignal[]>([]);
   const fetchIdRef = useRef(0);
+  const scenarios = useOptionalScenarios();
+  const scenarioIds = scenarios?.watchIds ?? null;
+  const scenarioBoardKey = scenarios?.boardKey ?? 'all';
+  const live = isLivePort(engine) ? engine : null;
+  const engineVersion = useSyncExternalStore(
+    live ? live.subscribe : noSubscribe,
+    live ? live.getVersion : zeroVersion,
+    zeroVersion,
+  );
 
   const persistState = useCallback((next: PersistedBoardState): void => {
     workspaceStorage.setJson(STORAGE_KEYS.board, next);
@@ -426,192 +206,93 @@ export function BoardProvider({
     void refreshFeeds();
   }, [refreshFeeds]);
 
-  const storiesByWatch = useMemo(() => {
-    const map = new Map<string, WorkspaceStory[]>();
-    const now = Date.now();
+  // The desk payload this provider already fetched is the engine's only news input: no second
+  // fetch. Re-pushing to a newly mounted engine is safe because the store ingest is idempotent.
+  useEffect(() => {
+    if (live && liveFeeds.length > 0) live.pushFeeds(liveFeeds);
+  }, [live, liveFeeds]);
 
-    for (const watch of state.w) {
-      const list: WorkspaceStory[] = [];
-      if (watch.id === 'weather') {
-        list.push({
-          id: 'weather-current',
-          parentId: watch.id,
-          watchName: watch.name,
-          kind: watch.kind,
-          source: weather.isLive ? 'Open-Meteo' : 'Sample',
-          mode: watch.mode,
-          headline: `${weather.temp}${weather.unitSymbol} · ${weather.condition}`,
-          dek: `Feels like ${weather.feelsLike}${weather.unitSymbol} in ${state.locale.name}. ${weather.precipPct}% precip chance.`,
-          age: weather.isLive ? 'Live' : 'Sample',
-          timestamp: now,
-          isLive: weather.isLive,
-        });
-      } else if (watch.desk) {
-        const matching = liveFeeds.filter((g) => g.topic === watch.desk);
-        for (const group of matching) {
-          for (const [idx, entry] of group.entries.entries()) {
-            const ts = entry.date ?? now - idx * 600_000;
-            list.push({
-              id: `${watch.id}-${group.source}-${idx}`,
-              parentId: watch.id,
-              watchName: watch.name,
-              kind: watch.kind,
-              source: group.source,
-              mode: watch.mode,
-              headline: entry.title,
-              dek: entry.excerpt ?? `${group.beat} update from ${group.source}.`,
-              age: formatRelativeAge(entry.date, now),
-              timestamp: ts,
-              url: entry.url,
-              ...(entry.image ? { image: entry.image } : {}),
-              isLive: true,
-            });
-          }
-        }
-      }
+  // The user's city drives the device-direct sources (Open-Meteo, solar/lunar, holidays).
+  useEffect(() => {
+    if (!live) return;
+    const { latitude, longitude, countryCode, name } = state.locale;
+    live.syncLocale({
+      latitude,
+      longitude,
+      name,
+      ...(countryCode ? { country: countryCode } : {}),
+    });
+  }, [live, state.locale]);
 
-      if (list.length === 0) {
-        const sample = SAMPLE_STORIES[watch.id];
-        if (sample) {
-          list.push({
-            id: `${watch.id}-sample`,
-            parentId: watch.id,
-            watchName: watch.name,
-            kind: watch.kind,
-            source: watch.source,
-            mode: watch.mode,
-            headline: sample.headline,
-            dek: sample.dek,
-            age: sample.age,
-            timestamp: now - 1_800_000,
-            ...(sample.urgent ? { urgent: true } : {}),
-          });
-        } else {
-          list.push({
-            id: `${watch.id}-watch`,
-            parentId: watch.id,
-            watchName: watch.name,
-            kind: watch.kind,
-            source: watch.source,
-            mode: watch.mode,
-            headline: `${watch.name} watch active`,
-            dek: `Monitoring ${watch.source} in ${watch.mode} mode.`,
-            age: 'Standing by',
-            timestamp: now - 3_600_000,
-          });
-        }
-      }
-
-      list.sort((a, b) => b.timestamp - a.timestamp);
-      map.set(watch.id, list);
-    }
-    return map;
-  }, [liveFeeds, state.locale.name, state.w, weather]);
-
-  const mutedIds = useMemo(
-    () => new Set(Object.keys(state.tuning.mutedTopics)),
-    [state.tuning.mutedTopics],
+  const storiesByWatch = useMemo(
+    () =>
+      buildStoriesByWatch({
+        watches: state.w,
+        liveFeeds,
+        weather,
+        localeName: state.locale.name,
+        now: Date.now(),
+      }),
+    [liveFeeds, state.locale.name, state.w, weather],
   );
 
-  const { ranked, entries, essentialHiddenCount } = useMemo(() => {
-    let hiddenEssential = 0;
-    const candidates: BoardRankCandidate[] = [];
+  const candidateSet = useMemo(
+    () =>
+      buildBoardCandidates({
+        watches: state.w,
+        storiesByWatch,
+        mutedUntil: state.tuning.mutedTopics,
+        essentialOnly: state.tuning.essentialOnly,
+        scenarioWatchIds: scenarioIds,
+        boardKey: scenarioBoardKey,
+        now: Date.now(),
+        hubSignals,
+        masked: state.tuning.privacy,
+      }),
+    [
+      hubSignals,
+      scenarioBoardKey,
+      scenarioIds,
+      state.tuning.essentialOnly,
+      state.tuning.mutedTopics,
+      state.tuning.privacy,
+      state.w,
+      storiesByWatch,
+    ],
+  );
 
-    for (const watch of state.w) {
-      if (watch.paused || mutedIds.has(watch.id)) continue;
-      if (state.tuning.essentialOnly && watch.id !== 'weather' && watch.id !== 'local') {
-        hiddenEssential += 1;
-        continue;
-      }
-      const list = storiesByWatch.get(watch.id) ?? [];
-      const lead = list[0];
-      candidates.push({
-        id: watch.id,
-        name: watch.name,
-        urgent: Boolean(lead?.urgent || watch.mode === 'Alert me'),
-        updateCount: list.length,
-        latestAt: lead?.timestamp ?? null,
-        paused: Boolean(watch.paused),
-        pinned: Boolean(watch.pinned),
-        snoozedUntil: watch.snoozedUntil ?? null,
-      });
-    }
+  useEffect(() => {
+    live?.submit(candidateSet.engine, candidateSet.boardKey);
+  }, [live, candidateSet]);
 
-    const watchById = new Map(state.w.map((w) => [w.id, w]));
-    const hubStoriesById = new Map<string, readonly WorkspaceStory[]>();
-    const masked = state.tuning.privacy;
-
-    for (const sig of hubSignals) {
-      if (mutedIds.has(sig.id)) continue;
-      if (state.tuning.essentialOnly && !sig.urgent) {
-        hiddenEssential += 1;
-        continue;
-      }
-      candidates.push({
-        id: sig.id,
-        name: sig.name,
-        urgent: sig.urgent,
-        updateCount: sig.updateCount,
-        latestAt: sig.latestAt,
-        whyHint: masked ? 'Masked by Privacy Curtain' : sig.whyHint,
-      });
-      watchById.set(sig.id, {
-        id: sig.id,
-        name: sig.name,
-        kind: sig.kind,
-        source: sig.source,
-        mode: sig.mode,
-      });
-      hubStoriesById.set(sig.id, [
-        {
-          id: `${sig.id}-live`,
-          parentId: sig.id,
-          watchName: sig.name,
-          kind: sig.kind,
-          source: sig.source,
-          mode: sig.mode,
-          headline: masked ? '••••' : sig.headline,
-          dek: masked ? 'Masked by Privacy Curtain' : sig.dek,
-          age: sig.age,
-          timestamp: sig.latestAt,
-          ...(sig.url ? { url: sig.url } : {}),
-          urgent: sig.urgent,
-          isLive: true,
-        },
-      ]);
-    }
-
-    const snapshot = engine.rank(candidates);
-    const builtEntries: RankedWatchEntry[] = [];
-
-    for (const rankItem of snapshot.items) {
-      const watch = watchById.get(rankItem.id);
-      if (!watch) continue;
-      const stories = hubStoriesById.get(watch.id) ?? storiesByWatch.get(watch.id) ?? [];
-      const filteredCount = SAMPLE_STORIES[watch.id]?.filtered ?? Math.max(4, stories.length * 2);
-      builtEntries.push({
-        watch,
-        rankItem,
-        stories,
-        leadStory: stories[0] ?? null,
-        filteredCount,
-      });
-    }
-
-    return {
-      ranked: snapshot,
-      entries: builtEntries,
-      essentialHiddenCount: hiddenEssential,
-    };
+  const { ranked, entries, shelvedEntries, rankedVersion } = useMemo(() => {
+    // `engineVersion` is read so every new snapshot re-projects; `rank()` itself is synchronous.
+    const snapshot = engine.rank(candidateSet.rank, { now: Date.now() });
+    const partition = partitionRanked(candidateSet, snapshot);
+    const hub = buildHubEntries(hubSignals, state.tuning.privacy);
+    const assembled = assembleEntries(partition, state.w, storiesByWatch, hub);
+    return { ranked: snapshot, ...assembled, rankedVersion: engineVersion };
   }, [
+    candidateSet,
     engine,
+    engineVersion,
     hubSignals,
-    mutedIds,
-    state.tuning.essentialOnly,
     state.tuning.privacy,
     state.w,
     storiesByWatch,
   ]);
+
+  const engineStatus: EngineStatus = live ? live.status() : pendingStatus;
+  const engineFailure = live ? live.failureReason() : null;
+  const coldStartDay =
+    live && ranked.source === 'salience-engine' ? (ranked.coldStartDay ?? null) : null;
+
+  const attachBoardRoot = useCallback(
+    (root: HTMLElement | null): void => {
+      live?.attachRoot(root);
+    },
+    [live],
+  );
 
   const focusedEntry = useMemo(() => {
     if (entries.length === 0) return null;
@@ -945,6 +626,7 @@ export function BoardProvider({
       state,
       ranked,
       entries,
+      shelvedEntries,
       focusedEntry,
       allStories,
       bookmarks,
@@ -953,8 +635,15 @@ export function BoardProvider({
       activeCount: entries.length,
       inBriefCount: allStories.length,
       filteredTotal,
-      mutedCount: mutedIds.size,
-      essentialHiddenCount,
+      mutedCount: countReason(shelvedEntries, 'muted'),
+      essentialHiddenCount: countReason(shelvedEntries, 'essential-only'),
+      outsideCount: candidateSet.outsideIds.length,
+      boardKey: candidateSet.boardKey,
+      engineStatus,
+      engineFailure,
+      coldStartDay,
+      engineVersion: rankedVersion,
+      attachBoardRoot,
       hubSignals,
       setHubSignals,
       focusWatch,
@@ -984,14 +673,19 @@ export function BoardProvider({
       state,
       ranked,
       entries,
+      shelvedEntries,
       focusedEntry,
       allStories,
       bookmarks,
       weather,
       feedStatus,
       filteredTotal,
-      mutedIds.size,
-      essentialHiddenCount,
+      candidateSet,
+      engineStatus,
+      engineFailure,
+      coldStartDay,
+      rankedVersion,
+      attachBoardRoot,
       hubSignals,
       focusWatch,
       stepFocus,

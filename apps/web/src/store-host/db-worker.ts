@@ -63,10 +63,14 @@ const wrapAsDb = (pool: SAHPoolUtil): Db => {
     // SqlParam (string | number | null) is a subset of sqlite-wasm's BindableValue; the readonly
     // array satisfies BindingSpec's positional form. The spread is copied into a fresh array so the
     // bind call owns a mutable BindableValue[].
-    const bind = (params: SqlParam[]): BindableValue[] => [...params];
+    // sqlite-wasm rejects ANY bind (even `[]`) on a statement with no `?` placeholders ("This
+    // statement has no bindable parameters"), so a parameterless statement gets no bind at all.
+    const bind = (params: SqlParam[]): BindableValue[] | undefined =>
+      params.length === 0 ? undefined : [...params];
     return {
       run(...params: SqlParam[]): { changes: number } {
-        sqliteDb.exec({ sql, bind: bind(params) });
+        const b = bind(params);
+        sqliteDb.exec(b === undefined ? { sql } : { sql, bind: b });
         const changes = sqliteDb.changes();
         return { changes: typeof changes === 'number' ? changes : Number(changes) };
       },

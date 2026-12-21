@@ -1,6 +1,13 @@
 import { NEWS_DESKS } from '@dayflow/connectors';
 import { describe, expect, it } from 'vitest';
-import { bindingFor, DEFAULT_WATCH_ORDER, WATCH_BINDINGS, WEATHER_DAY_NAME } from './watchBindings';
+import {
+  bindingFor,
+  DEFAULT_WATCH_ORDER,
+  isHubSignalId,
+  isSampleWatch,
+  WATCH_BINDINGS,
+  WEATHER_DAY_NAME,
+} from './watchBindings';
 
 describe('watch bindings (D-28 / D-32 / D-33)', () => {
   it('presents the Weather Watch as "Weather & day" with rank 1 and no desk', () => {
@@ -60,5 +67,19 @@ describe('watch bindings (D-28 / D-32 / D-33)', () => {
     expect(DEFAULT_WATCH_ORDER).not.toContain('day');
     const weatherDay = DEFAULT_WATCH_ORDER.filter((id) => bindingFor(id).kind === 'weather-day');
     expect(weatherDay).toEqual(['weather']);
+  });
+
+  it('binds promoted Hub signals as live, desk-less, unranked and never "Sample" (Phase 5.2)', () => {
+    for (const id of ['hub-meeting-up-next', 'hub-assignment-due', 'hub-pr-reviews']) {
+      expect(isHubSignalId(id)).toBe(true);
+      expect(bindingFor(id)).toEqual({ kind: 'sample', desk: null, origin: 'hub' });
+      expect(isSampleWatch(id)).toBe(false);
+    }
+    expect(isHubSignalId('custom-hub')).toBe(false);
+  });
+
+  it('labels RSS-less defaults and custom Watches as samples, desks and Weather & day as live', () => {
+    expect(['0', '1', '2', '3', 'solana', 'custom-1'].every(isSampleWatch)).toBe(true);
+    expect(['local', 'weather', 'world', '4'].some(isSampleWatch)).toBe(false);
   });
 });

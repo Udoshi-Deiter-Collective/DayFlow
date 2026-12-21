@@ -1,6 +1,7 @@
-import type { JSX, ReactNode } from 'react';
+import type { JSX, ReactNode, Ref } from 'react';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
+import type { EngineStatus } from '../state/boardEnginePort';
 import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
 import { KioskExitButton } from './KioskController';
@@ -14,6 +15,15 @@ export interface WorkspaceContextInfo {
   readonly weatherSummary?: string;
   readonly mutedCount?: number;
   readonly essentialCount?: number;
+  /** Watches outside the active scenario board. */
+  readonly outsideCount?: number;
+  /** Where the board engine is; drives the engine chip and `data-engine-status`. */
+  readonly engineStatus?: EngineStatus;
+  /** Days since first launch while the live engine learns the user's usual; null otherwise. */
+  readonly coldStartDay?: number | null;
+  /** Longer explanation for the engine chip (e.g. why it fell back). */
+  readonly engineDetail?: string;
+  readonly onOutsideClick?: () => void;
   readonly onCityClick?: () => void;
   readonly onWeatherClick?: () => void;
   readonly onRefresh?: () => void;
@@ -27,6 +37,10 @@ export interface WorkspaceShellProps {
   readonly savedCount?: number;
   readonly scenarioSlot?: ReactNode;
   readonly context: WorkspaceContextInfo;
+  /** The board root: the engine's focus lock watches pointer and focus inside it. */
+  readonly boardRootRef?: Ref<HTMLElement>;
+  /** The engine's port revision, exposed for tests and diagnostics. */
+  readonly engineVersion?: number;
   readonly menuOpen: boolean;
   readonly onMenuOpenChange: (open: boolean) => void;
   readonly displayName: string;
@@ -52,6 +66,27 @@ export interface WorkspaceShellProps {
   readonly children: ReactNode;
 }
 
+/** The header chip's words for where the engine is (honest status, never a silent fallback). */
+export const engineStatusLabel = (
+  status: EngineStatus | undefined,
+  coldStartDay: number | null | undefined,
+): string | null => {
+  switch (status) {
+    case undefined:
+    case 'stub':
+      return null;
+    case 'starting':
+      return 'Starting…';
+    case 'failed':
+      return 'Simple ordering';
+    case 'live':
+    case 'follower':
+      return coldStartDay !== null && coldStartDay !== undefined && coldStartDay < 7
+        ? `Learning your usual · day ${coldStartDay + 1} of 7`
+        : 'Live';
+  }
+};
+
 const VIEW_TABS: readonly { readonly id: WorkspaceRoute; readonly label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'orbit', label: 'Orbit' },
@@ -71,6 +106,8 @@ export function WorkspaceShell({
   savedCount = 0,
   scenarioSlot,
   context,
+  boardRootRef,
+  engineVersion,
   menuOpen,
   onMenuOpenChange,
   displayName,
@@ -101,6 +138,7 @@ export function WorkspaceShell({
       : context.status === 'live'
         ? 'df-ws-dot df-ws-dot--live'
         : 'df-ws-dot';
+  const engineLabel = engineStatusLabel(context.engineStatus, context.coldStartDay);
   const statusLabel =
     context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
 
@@ -166,6 +204,27 @@ export function WorkspaceShell({
                   onClick={context.onWeatherClick}
                 >
                   {context.weatherSummary}
+                </button>
+              ) : null}
+
+              {engineLabel ? (
+                <span
+                  className="df-ws-context-chip df-ws-context-chip--engine"
+                  data-engine-status={context.engineStatus}
+                  title={context.engineDetail ?? 'Board ordering'}
+                >
+                  {engineLabel}
+                </span>
+              ) : null}
+
+              {context.outsideCount && context.outsideCount > 0 ? (
+                <button
+                  type="button"
+                  className="df-ws-context-chip"
+                  data-outside-count={context.outsideCount}
+                  onClick={context.onOutsideClick}
+                >
+                  {context.outsideCount} outside this scenario
                 </button>
               ) : null}
 
@@ -235,7 +294,14 @@ export function WorkspaceShell({
         />
       </header>
 
-      <main id="df-ws-main" className="df-ws-main" tabIndex={-1}>
+      <main
+        id="df-ws-main"
+        className="df-ws-main"
+        tabIndex={-1}
+        ref={boardRootRef}
+        data-engine-status={context.engineStatus}
+        data-engine-version={engineVersion}
+      >
         {children}
       </main>
 

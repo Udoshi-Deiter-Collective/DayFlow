@@ -1,6 +1,7 @@
 import {
   type JSX,
   lazy,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -28,8 +29,13 @@ import { useWorkspaceShortcuts, type WorkspaceShortcutAction } from './shell/sho
 import type { TickerItem } from './shell/Ticker';
 import { WorkspaceShell } from './shell/WorkspaceShell';
 import { useAppearanceBridge } from './state/appearanceBridge';
-import { AuthProvider, useAuth } from './state/authStore';
-import { alphaStubBoardEngine, type BoardEnginePort } from './state/boardEnginePort';
+import { AuthProvider, type StoredAccount, useAuth } from './state/authStore';
+import {
+  alphaStubBoardEngine,
+  type BoardEnginePort,
+  type EngineStatus,
+  type LiveBoardEnginePort,
+} from './state/boardEnginePort';
 import { BoardProvider, useBoard } from './state/boardStore';
 import { Dialog } from './ui/Dialog';
 import { showToast, ToastViewport } from './ui/Toast';
@@ -68,8 +74,81 @@ const GlanceDrawer = lazy(() =>
 const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.HubView })));
 
 export interface WorkspaceAppProps {
-  /** Injectable ranking engine: defaults to `alphaStubBoardEngine` until Phase 5 wires `@dayflow/core`. */
+  /** Injectable ranking engine (tests). Omitted: the live salience engine, with the stub as fallback. */
   readonly engine?: BoardEnginePort;
+}
+
+/** Interaction-log scope: the account, or `guest`; guest data never mixes with an account (T-05-13-04). */
+const MAX_SCOPE_LEN = 128;
+const engineScopeFor = (account: StoredAccount): string =>
+  account.signedIn && account.email
+    ? `account:${account.email.trim().toLowerCase()}`.slice(0, MAX_SCOPE_LEN)
+    : 'guest';
+
+const forcedStub = (): boolean =>
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('engine') === 'stub';
+
+interface WorkspaceEngine {
+  readonly port: BoardEnginePort;
+  readonly pendingStatus: EngineStatus;
+}
+
+/**
+ * One live engine per mount and scope (D-27). It is created lazily from its own chunk so the
+ * engine and `@dayflow/core` stay out of the main bundle; the stub serves while it loads, if
+ * `?engine=stub` asks for it, or if the chunk cannot load.
+ */
+function useWorkspaceEngine(injected: BoardEnginePort | undefined, scope: string): WorkspaceEngine {
+  const [engine, setEngine] = useState<WorkspaceEngine>(() => ({
+    port: injected ?? alphaStubBoardEngine,
+    pendingStatus: injected || forcedStub() ? 'stub' : 'starting',
+  }));
+
+  useEffect(() => {
+    if (injected || forcedStub()) {
+      setEngine({ port: injected ?? alphaStubBoardEngine, pendingStatus: 'stub' });
+      return;
+    }
+    let cancelled = false;
+    let created: LiveBoardEnginePort | null = null;
+    setEngine({ port: alphaStubBoardEngine, pendingStatus: 'starting' });
+    Promise.all([import('./engine/liveEngine'), import('./engine/workspaceProfile')]).then(
+      ([liveModule, profileModule]) => {
+        if (cancelled) return;
+        created = liveModule.createLiveBoardEngine({
+          scope,
+          initialProfile: profileModule.WORKSPACE_ENGINE_PROFILE,
+        });
+        setEngine({ port: created, pendingStatus: 'starting' });
+      },
+      () => {
+        if (!cancelled) setEngine({ port: alphaStubBoardEngine, pendingStatus: 'failed' });
+      },
+    );
+    return () => {
+      cancelled = true;
+      created?.dispose();
+    };
+  }, [injected, scope]);
+
+  return engine;
+}
+
+function EngineBoardProvider({
+  engine,
+  children,
+}: {
+  readonly engine: BoardEnginePort | undefined;
+  readonly children: ReactNode;
+}): JSX.Element {
+  const { account } = useAuth();
+  const { port, pendingStatus } = useWorkspaceEngine(engine, engineScopeFor(account));
+  return (
+    <BoardProvider engine={port} pendingStatus={pendingStatus}>
+      {children}
+    </BoardProvider>
+  );
 }
 
 function WorkspaceInner(): JSX.Element {
@@ -85,6 +164,12 @@ function WorkspaceInner(): JSX.Element {
     feedStatus,
     mutedCount,
     essentialHiddenCount,
+    outsideCount,
+    engineStatus,
+    engineFailure,
+    coldStartDay,
+    engineVersion,
+    attachBoardRoot,
     focusWatch,
     refreshFeeds,
     setHubSignals,
@@ -377,6 +462,11 @@ function WorkspaceInner(): JSX.Element {
           weatherSummary: `${weather.temp}${weather.unitSymbol}`,
           mutedCount,
           essentialCount: essentialHiddenCount,
+          outsideCount,
+          engineStatus,
+          coldStartDay,
+          ...(engineFailure ? { engineDetail: `Simple ordering: ${engineFailure}` } : {}),
+          onOutsideClick: () => setScenariosOpen(true),
           onCityClick: () => setLocationOpen(true),
           onWeatherClick: () => {
             focusWatch('weather');
@@ -388,6 +478,8 @@ function WorkspaceInner(): JSX.Element {
             void refreshFeeds().then(() => showToast('Refreshed live feeds'));
           },
         }}
+        boardRootRef={attachBoardRoot}
+        engineVersion={engineVersion}
         menuOpen={menuOpen}
         onMenuOpenChange={setMenuOpen}
         displayName={displayName}
@@ -593,14 +685,15 @@ function WorkspaceInner(): JSX.Element {
 /**
  * React 19 + Vite 8 dual-run workspace root (Phase 5.1 Waves 0–7).
  */
-export function WorkspaceApp({ engine = alphaStubBoardEngine }: WorkspaceAppProps): JSX.Element {
+export function WorkspaceApp({ engine }: WorkspaceAppProps): JSX.Element {
+  // Scenarios wrap the board: each scenario selection is its own engine board (Pattern 4).
   return (
     <AuthProvider>
-      <BoardProvider engine={engine}>
-        <ScenariosProvider>
+      <ScenariosProvider>
+        <EngineBoardProvider engine={engine}>
           <WorkspaceInner />
-        </ScenariosProvider>
-      </BoardProvider>
+        </EngineBoardProvider>
+      </ScenariosProvider>
     </AuthProvider>
   );
 }

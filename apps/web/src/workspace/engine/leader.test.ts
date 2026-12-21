@@ -234,6 +234,23 @@ describe('electLeader', () => {
       },
       { kind: 'forward', message: { type: 'restore', order: ['a'], tiers: { a: 'hero' } } },
       { kind: 'forward', message: { type: 'candidates', candidates: [{ id: 1 }], boardKey: 'b' } },
+      {
+        kind: 'forward',
+        message: {
+          type: 'candidates',
+          boardKey: 'b',
+          candidates: [
+            {
+              id: 'hub-x',
+              pinned: false,
+              muted: false,
+              shelved: false,
+              hasDeepLink: false,
+              horizon: 'soon',
+            },
+          ],
+        },
+      },
       { kind: 'snapshot', boardKey: 'all', snapshot: { version: 'x' } },
       { kind: 'snapshot', boardKey: 7, snapshot: SNAP },
       { kind: 'snapshot', boardKey: 'all', snapshot: { ...SNAP, tiers: { world: 'giant' } } },

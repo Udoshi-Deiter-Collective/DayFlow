@@ -1,4 +1,5 @@
 import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
+import { isSampleWatch } from '../board/watchBindings';
 import type { WorkspaceRoute } from '../router';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
@@ -534,6 +535,8 @@ export function OverviewDeck({
                   key={entry.watch.id}
                   type="button"
                   className={isCurrent ? 'df-headline-row current' : 'df-headline-row'}
+                  data-hero={entry.rankItem.isHero ? 'true' : undefined}
+                  data-tier={entry.rankItem.tier}
                   onClick={() => focusWatch(entry.watch.id)}
                 >
                   <span className="df-headline-row__top">
@@ -542,6 +545,9 @@ export function OverviewDeck({
                       {entry.watch.name}
                     </strong>
                     <small className="df-ws-tabular">
+                      {isSampleWatch(entry.watch.id) ? (
+                        <span className="df-ws-badge">Sample</span>
+                      ) : null}{' '}
                       {entry.stories.length} {entry.stories.length === 1 ? 'update' : 'updates'}
                     </small>
                   </span>

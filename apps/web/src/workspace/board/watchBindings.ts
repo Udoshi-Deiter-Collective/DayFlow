@@ -21,6 +21,11 @@ export interface WatchBinding {
   readonly desk: string | null;
   readonly templateRank?: number;
   readonly displayName?: string;
+  /**
+   * `hub`: a promoted Business & School Suite deviation (Phase 5.2), not a Watch. It has no desk
+   * history, so it scores like a sample, but it is live data and is never labelled "Sample".
+   */
+  readonly origin?: 'hub';
 }
 
 export const WEATHER_DAY_NAME = 'Weather & day';
@@ -63,8 +68,28 @@ export const WATCH_BINDINGS: Readonly<Record<DefaultWatchId, WatchBinding>> = {
 /** Custom Watches have no retained signal and no template rank (no D term, R3). */
 const CUSTOM_BINDING: WatchBinding = { kind: 'sample', desk: null };
 
+/** Promoted Hub signal ids (`hub-meeting-up-next`, `hub-pr-reviews`, …) from `hubSalience.ts`. */
+export const HUB_SIGNAL_PREFIX = 'hub-';
+
+/**
+ * Hub signals carry their urgency to the engine as Horizon and their freshness as Novelty (see
+ * `boardCandidates.ts`); with no desk volume they would otherwise score near zero and land on the
+ * shelf on day 0, which would hide a meeting that starts in five minutes.
+ */
+const HUB_BINDING: WatchBinding = { kind: 'sample', desk: null, origin: 'hub' };
+
 const isDefaultWatchId = (watchId: string): watchId is DefaultWatchId =>
   Object.hasOwn(WATCH_BINDINGS, watchId);
 
-export const bindingFor = (watchId: string): WatchBinding =>
-  isDefaultWatchId(watchId) ? WATCH_BINDINGS[watchId] : CUSTOM_BINDING;
+export const isHubSignalId = (watchId: string): boolean => watchId.startsWith(HUB_SIGNAL_PREFIX);
+
+export const bindingFor = (watchId: string): WatchBinding => {
+  if (isDefaultWatchId(watchId)) return WATCH_BINDINGS[watchId];
+  return isHubSignalId(watchId) ? HUB_BINDING : CUSTOM_BINDING;
+};
+
+/** R3: a Watch with no retained signal renders as an honest, labelled sample. Hub signals are live. */
+export const isSampleWatch = (watchId: string): boolean => {
+  const binding = bindingFor(watchId);
+  return binding.kind === 'sample' && binding.origin !== 'hub';
+};

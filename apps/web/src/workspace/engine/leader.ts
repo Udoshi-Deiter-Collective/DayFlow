@@ -201,7 +201,9 @@ const isEngineCandidate = (v: unknown): v is EngineCandidate =>
   isBoolean(v['muted']) &&
   isBoolean(v['shelved']) &&
   isBoolean(v['hasDeepLink']) &&
-  (v['snoozedUntil'] === undefined || isFiniteNumber(v['snoozedUntil']));
+  (v['snoozedUntil'] === undefined || isFiniteNumber(v['snoozedUntil'])) &&
+  (v['horizon'] === undefined || isFiniteNumber(v['horizon'])) &&
+  (v['lastNewAt'] === undefined || isFiniteNumber(v['lastNewAt']));
 
 export const isForwardedMessage = (v: unknown): v is ForwardedMessage => {
   if (!isRecord(v)) return false;

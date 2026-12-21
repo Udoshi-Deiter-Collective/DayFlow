@@ -235,7 +235,21 @@
   box-shadow: var(--df-layout-overlay-shadow);
 }
 
+/*
+ * The label and meta hang below the disc OUT OF FLOW, so a node's hit box (and the box WCAG 2.5.8
+ * target-size measures) is its disc. In flow, a long name ("Weather & day", a custom Watch) widened
+ * the whole button until it squeezed a neighbour's target below 24 px. Clicks on the label still
+ * reach the button (it is a descendant).
+ */
+.df-orb-node__label,
+.df-orb-node__meta {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .df-orb-node__label {
+  top: calc(100% + 4px);
   padding: 2px 9px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-surface-container);
@@ -251,6 +265,9 @@
 }
 
 .df-orb-node__meta {
+  /* Below the label: 4 px gap + 22 px label + 4 px gap. */
+  top: calc(100% + 30px);
+  white-space: nowrap;
   font-size: 11px;
   color: var(--df-ink-secondary);
   padding: 1px 7px;
