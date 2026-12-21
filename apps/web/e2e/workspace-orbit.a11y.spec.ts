@@ -1,4 +1,6 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { satelliteSlotPeriodMs } from '../src/workspace/orbit/orbitLayout.js';
 import { expectCleanAxe } from './fixtures/axe.js';
 import { installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
@@ -276,26 +278,75 @@ test('ambient yaw runs, and freezes on Keep-still and on pointer within the stag
   await expectCleanAxe(page, '/ (keep still)');
 });
 
-test('drifting satellites never cover an interest node', async ({ page }) => {
-  await open(page, '/orbit', 'no-preference');
-  await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
+/** Discs × pills whose boxes intersect right now, as `${widget id}×${pill text}`. */
+const satelliteOverlaps = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const discs = [...document.querySelectorAll('.df-orb-node')].map((b) => ({
+      id: b.getAttribute('data-widget-id'),
+      r: b.getBoundingClientRect(),
+    }));
+    const pills = [...document.querySelectorAll('.df-sat-link')].map((a) => ({
+      id: a.textContent,
+      r: a.getBoundingClientRect(),
+    }));
+    const hit = (a: DOMRect, b: DOMRect): boolean =>
+      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return discs.flatMap((d) => pills.filter((p) => hit(d.r, p.r)).map((p) => `${d.id}×${p.id}`));
+  });
 
-  for (let i = 0; i < 6; i += 1) {
-    const overlaps = await page.evaluate(() => {
-      const discs = [...document.querySelectorAll('.df-orb-node')].map((b) => ({
-        id: b.getAttribute('data-widget-id'),
-        r: b.getBoundingClientRect(),
-      }));
-      const pills = [...document.querySelectorAll('.df-sat-link')].map((a) => ({
-        id: a.textContent,
-        r: a.getBoundingClientRect(),
-      }));
-      const hit = (a: DOMRect, b: DOMRect): boolean =>
-        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      return discs.flatMap((d) => pills.filter((p) => hit(d.r, p.r)).map((p) => `${d.id}×${p.id}`));
-    });
+/** Sweep step, ms of fake time: the faster ring's pills move ~5 px per step. */
+const DRIFT_STEP_MS = 250;
+/** Every this many ms of the sweep, axe checks that no pill crowds another target (2.5.8). */
+const DRIFT_AXE_EVERY_MS = 3000;
+
+/**
+ * axe target-size at the current phase. axe schedules its own timers, so the fake clock runs while
+ * it does and pauses again after.
+ */
+async function targetSizeViolations(page: Page): Promise<string[]> {
+  await page.clock.resume();
+  const results = await new AxeBuilder({ page }).withRules(['target-size']).analyze();
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + DRIFT_STEP_MS);
+  return results.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
+}
+
+// The drift phase is the stage's accumulated unfrozen time since mount, so real-time sampling only
+// saw whatever phases the boot happened to land on. Pause the fake clock and step it through one
+// slot period: every pill moves onto its neighbour's starting slot, so between them the pills pass
+// over every angle of both ellipses, deterministically. (Every pill at every phase is the
+// property test in orbitLayout.test.ts; a full 140 s turn here repaints the globe ~8 400 times.)
+for (const path of ['/orbit', '/'] as const) {
+  test(`drifting satellites never cover an interest node (${path}, swept drift)`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await open(page, path, 'no-preference');
+    await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
+    await expect(page.locator('.df-sat-link').first()).toBeAttached();
+    const count = await page.locator('.df-sat-link').count();
+    const sweepMs = satelliteSlotPeriodMs(count);
+
+    const start = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(start + DRIFT_STEP_MS);
+    const y0 = await yaw(page);
+    const overlaps: string[] = [];
+    const crowded: string[] = [];
+    for (let t = 0; t <= sweepMs + DRIFT_STEP_MS; t += DRIFT_STEP_MS) {
+      for (const hit of await satelliteOverlaps(page)) overlaps.push(`${t}ms ${hit}`);
+      if (t % DRIFT_AXE_EVERY_MS === 0) {
+        for (const v of await targetSizeViolations(page)) crowded.push(`${t}ms ${v}`);
+      }
+      await page.clock.runFor(DRIFT_STEP_MS);
+    }
+    // The sweep really drove the drift (nothing froze it part-way).
+    await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
+    expect(await yaw(page)).not.toBe(y0);
     expect(overlaps).toEqual([]);
-    await page.waitForTimeout(250);
-  }
-  await expectCleanAxe(page, '/orbit (drifting)');
-});
+    // Clearing the nodes must not crowd the two satellite rings into each other.
+    expect(crowded).toEqual([]);
+    // axe schedules its own timers; a paused fake clock would starve it.
+    await page.clock.resume();
+    await expectCleanAxe(page, `${path} (drifting)`);
+  });
+}

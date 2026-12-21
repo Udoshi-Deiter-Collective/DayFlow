@@ -11,7 +11,14 @@ import {
   rotateBasis,
 } from './earthRenderer';
 import { motionFreeze, useMotionFrozen } from './motionFreeze';
-import { type OrbitNodeSize, placeOrbitNodes, SHELF_RING, splitOrbitEntries } from './orbitLayout';
+import {
+  type OrbitBox,
+  type OrbitNodeSize,
+  placeOrbitNodes,
+  satellitePoint,
+  satelliteRings,
+  splitOrbitEntries,
+} from './orbitLayout';
 import './orbit-stage.css';
 
 export interface OrbitStageIslandProps {
@@ -63,11 +70,6 @@ const SAT_PLANE_TONE: Readonly<Record<SatelliteLink['plane'], string>> = {
 };
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-/** Half the widest satellite pill (48) + half a shelved disc (14) + 2 px air. */
-const SAT_CLEAR_X = 64;
-/** Half a satellite pill (13) + half a shelved disc (14) + 3 px air. */
-const SAT_CLEAR_Y = 30;
 
 const ICON_SIZE: Readonly<Record<OrbitNodeSize, number>> = { xl: 20, lg: 16, md: 14, sm: 12 };
 
@@ -185,47 +187,47 @@ export function OrbitStageIsland({
       const palette = readEarthPalette();
       paintEarthFrame(ctx, rotated, atlas, palette, localeRef.current, elapsed * 2.2);
 
-      // Update orbiting satellite link coordinates imperatively on the DOM layer.
-      // Distribute across two staggered concentric ellipses so pills stay well-separated
-      // and always satisfy WCAG 2.2 AA target-size clearance.
+      // Update orbiting satellite link coordinates imperatively on the DOM layer: every read
+      // first, then every write, so the frame forces no extra layout.
       const satLayer = satLayerRef.current;
-      if (satLayer) {
+      const stage = stageRef.current;
+      if (satLayer && stage) {
         const pills = satLayer.querySelectorAll<HTMLAnchorElement>('.df-sat-link');
-        const count = pills.length;
         const rect = satLayer.getBoundingClientRect();
         const cx = rect.width / 2;
         const cy = rect.height / 2;
-        // Both satellite ellipses stay outside the calm-shelf ring (D-16), whatever the stage
-        // size: no pill may cover a shelved node's disc (WCAG 2.5.8).
-        const minRx = (rect.width * SHELF_RING.rxPct) / 100 + SAT_CLEAR_X;
-        const minRy = (rect.height * SHELF_RING.ryPct) / 100 + SAT_CLEAR_Y;
-        const rxOuter = Math.max(minRx, Math.min(rect.width * 0.44, fullscreen ? 365 : 300));
-        const ryOuter = Math.max(minRy, Math.min(rect.height * 0.44, fullscreen ? 255 : 204));
-        const useTwoRings = count > 12;
-        const outerTotal = useTwoRings ? Math.ceil(count / 2) : count;
-        const innerTotal = useTwoRings ? Math.max(1, Math.floor(count / 2)) : 1;
-
-        for (let i = 0; i < count; i += 1) {
-          const el = pills[i];
-          if (!el) continue;
-          const isOuter = !useTwoRings || i % 2 === 0;
-          const slotIdx = useTwoRings ? Math.floor(i / 2) : i;
-          const ringTotal = isOuter ? outerTotal : innerTotal;
-          const ringOffset = isOuter ? 0 : Math.PI / Math.max(1, ringTotal);
-          const rx = isOuter
-            ? rxOuter * (arrangedRef.current ? 1.03 : 1.0)
-            : Math.max(minRx, rxOuter * (arrangedRef.current ? 0.79 : 0.77));
-          const ry = isOuter
-            ? ryOuter * (arrangedRef.current ? 1.03 : 1.0)
-            : Math.max(minRy, ryOuter * (arrangedRef.current ? 0.77 : 0.75));
-          const speed = arrangedRef.current || reduced ? 0 : isOuter ? 0.045 : 0.065;
-          const baseAngle =
-            (slotIdx / Math.max(1, ringTotal)) * Math.PI * 2 - Math.PI / 2 + ringOffset;
-          const angle = baseAngle + elapsed * speed;
-          const x = cx + Math.cos(angle) * rx;
-          const y = cy + Math.sin(angle) * ry;
-          el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        // Every node's clickable box is its disc (05-13), measured where it actually renders, so
+        // the clearance holds for any stage size, tier mix and shelf (WCAG 2.5.8 / 2.4.11).
+        const nodes: OrbitBox[] = [];
+        for (const node of stage.querySelectorAll<HTMLElement>('.df-orb-node')) {
+          const r = node.getBoundingClientRect();
+          nodes.push({
+            cx: r.left + r.width / 2 - rect.left - cx,
+            cy: r.top + r.height / 2 - rect.top - cy,
+            halfWidth: r.width / 2,
+            halfHeight: r.height / 2,
+          });
         }
+        // Layout size, untouched by the drift transform; the widest pill bounds them all.
+        let pillHalfWidth = 0;
+        let pillHalfHeight = 0;
+        for (const pill of pills) {
+          pillHalfWidth = Math.max(pillHalfWidth, pill.offsetWidth / 2);
+          pillHalfHeight = Math.max(pillHalfHeight, pill.offsetHeight / 2);
+        }
+        const rings = satelliteRings({
+          stage: { width: rect.width, height: rect.height },
+          nodes,
+          pill: { halfWidth: pillHalfWidth, halfHeight: pillHalfHeight },
+          count: pills.length,
+          fullscreen,
+          arranged: arrangedRef.current,
+        });
+        const moving = !arrangedRef.current && !reduced;
+        pills.forEach((el, i) => {
+          const p = satellitePoint(i, pills.length, elapsed, rings, moving);
+          el.style.transform = `translate3d(${(cx + p.x).toFixed(1)}px, ${(cy + p.y).toFixed(1)}px, 0) translate(-50%, -50%)`;
+        });
       }
 
       rafId = requestAnimationFrame(tick);
