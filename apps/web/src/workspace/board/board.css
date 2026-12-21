@@ -17,6 +17,8 @@
 
 /* Fullscreen face: a centered max-width canvas, never full-bleed (D-11, Tune Board 1360 px). */
 .df-grid-canvas {
+  /* Fill the panel's stage slot so the grid starts at the top instead of floating mid-panel. */
+  flex: 1 1 auto;
   width: 100%;
   max-width: 1360px;
   margin-inline: auto;
