@@ -162,6 +162,7 @@ const createFakeStore = () => {
       mutes.push(m);
     }),
     topicVolume: vi.fn(async () => []),
+    readBoardActions: vi.fn(async (_scope: string, _limit: number) => [...ledger].reverse()),
     readInteractions: vi.fn(async () => []),
     firstLaunchAt: vi.fn(async () => null),
     queryObserved: vi.fn(async () => ({ signals: [] })),
@@ -695,6 +696,23 @@ describe('createLiveBoardEngine', () => {
     const follower = setup({ role: 'follower' });
     await settle();
     expect(follower.port.cardReads()).toBeNull();
+    follower.port.dispose();
+  });
+
+  it('readBoardHistory() reads the scoped ledger on the leader and resolves null elsewhere', async () => {
+    const { port, store } = setup();
+    await expect(port.readBoardHistory(10)).resolves.toBeNull();
+    await settle();
+    await port.appendBoardAction(LEDGER_ROW);
+    await expect(port.readBoardHistory(10)).resolves.toEqual([LEDGER_ROW]);
+    expect(store.dbClient.readBoardActions).toHaveBeenCalledWith(port.scope(), 10);
+    port.dispose();
+    await expect(port.readBoardHistory(10)).resolves.toBeNull();
+
+    const follower = setup({ role: 'follower' });
+    await settle();
+    await expect(follower.port.readBoardHistory(10)).resolves.toBeNull();
+    expect(follower.store.dbClient.readBoardActions).not.toHaveBeenCalled();
     follower.port.dispose();
   });
 

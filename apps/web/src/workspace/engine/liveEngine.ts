@@ -71,7 +71,12 @@ export interface LiveStoreHost {
     NewsIngestDeps['db'] &
     Pick<
       DbClient,
-      'appendInteraction' | 'appendBoardAction' | 'upsertMute' | 'publisherMix' | 'close'
+      | 'appendInteraction'
+      | 'appendBoardAction'
+      | 'upsertMute'
+      | 'publisherMix'
+      | 'readBoardActions'
+      | 'close'
     >;
   readonly registry: Registry;
   readonly scheduler: Pick<Scheduler, 'refreshOnOpen' | 'pollAllDue' | 'stop'>;
@@ -707,6 +712,10 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     upsertMute: (mute) => write({ type: 'mute', mute }),
     scope: () => deps.scope,
     cardReads: () => (host === null || isDead() || isFollower() ? null : host.dbClient),
+    readBoardHistory: (limit) =>
+      host === null || isDead() || isFollower()
+        ? Promise.resolve(null)
+        : host.dbClient.readBoardActions(deps.scope, limit),
     dispose: () => {
       if (disposed) return;
       disposed = true;

@@ -8,9 +8,10 @@
  * hidden, so a screen reader gets every value as text (ACCESSIBILITY.md table-twin rule). Text from
  * the store reaches the DOM only as React text nodes (T-05-19-01).
  *
- * The tile is a focusable region so Tab and J/K reach it in salience order. Enter is reserved for
- * the 05-21 spread; no key handler is attached yet. Its header carries the D-12 action cluster,
- * revealed on hover or focus inside the tile (05-20).
+ * The tile is a focusable region so Tab and J/K reach it in salience order. Enter on the tile, or a
+ * click anywhere on it outside its controls, dispatches `widget:open` and opens the shared spread
+ * (05-21, D-13). Its header carries the D-12 action cluster, revealed on hover or focus inside the
+ * tile (05-20).
  */
 
 import type { HorizonLens } from '@dayflow/core';
@@ -25,7 +26,16 @@ import {
   TWIN_PROJECTORS,
   type TwinProjector,
 } from '@dayflow/ui';
-import { type CSSProperties, type JSX, useId, useMemo } from 'react';
+import {
+  type CSSProperties,
+  type JSX,
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useId,
+  useMemo,
+} from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { ActionCluster } from './ActionCluster';
@@ -61,8 +71,8 @@ const parts = <T,>(
   twin: project === undefined ? null : project(input, CURRENT),
 });
 
-/** One bound form input → its SVG tree and lossless twin at a tier. */
-const formParts = (input: AnyFormInput, tier: SizeTier): FormParts => {
+/** One bound form input → its SVG tree and lossless twin at a tier (the spread reuses it). */
+export const formParts = (input: AnyFormInput, tier: SizeTier): FormParts => {
   const b = FORM_BUILDERS;
   const p = TWIN_PROJECTORS;
   switch (input.form) {
@@ -89,13 +99,16 @@ const formParts = (input: AnyFormInput, tier: SizeTier): FormParts => {
   }
 };
 
+/** Clicks on these, inside the tile, run the control instead of opening the spread. */
+const TILE_CONTROLS = 'button, a, input, select, textarea, [role="menu"], [role="menuitem"]';
+
 const cardTierOf = (tier: SizeTier): CardTier => (tier === 'shelved' ? 'compact' : tier);
 
 const formsFor = (data: WatchCardData, tier: CardTier): readonly AnyFormInput[] =>
   tier === 'hero' ? [bindHeroForm(data)] : bindCardForms(data, tier);
 
 /** A promoted Hub signal is live text, not a measured series: its headline as a status row. */
-const hubForms = (entry: RankedWatchEntry): readonly AnyFormInput[] => {
+export const hubForms = (entry: RankedWatchEntry): readonly AnyFormInput[] => {
   const lead = entry.leadStory;
   if (lead === null) return [];
   return [
@@ -204,9 +217,31 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       ? null
       : coreTuning.intake.intentionalGate.gatedSourceIds.includes(`${FAUCET_PREFIX}${desk}`);
   const snoozed = (entry.watch.snoozedUntil ?? 0) > now;
+  const dispatch = useDispatch();
+  const watchId = entry.watch.id;
+
+  const openSpread = useCallback((): void => {
+    dispatch('widget:open', { targetId: watchId, source: 'button' });
+  }, [dispatch, watchId]);
+
+  const onClick = (event: MouseEvent<HTMLElement>): void => {
+    const target = event.target;
+    // The ⋯ menu is portaled: its clicks bubble through React but are not inside the tile.
+    if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+    const control = target.closest(TILE_CONTROLS);
+    if (control !== null && event.currentTarget.contains(control)) return;
+    openSpread();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    // Only the tile itself: Enter on a cluster button runs that button.
+    if (event.key !== 'Enter' || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    openSpread();
+  };
 
   return (
-    // The tile is a keyboard stop in salience order (BOARD-02, D-19); 05-21 makes Enter open it.
+    // The tile is a keyboard stop in salience order (BOARD-02, D-19); Enter opens its spread.
     <article
       className={`df-tile df-tile--${tier}`}
       style={style}
@@ -215,8 +250,11 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       data-hero={isHero ? 'true' : 'false'}
       data-private={entry.watch.private ? 'true' : undefined}
       aria-labelledby={headingId}
+      data-action="widget:open"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard stop in salience order (see above)
       tabIndex={0}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
     >
       <header className="df-tile__head">
         <h3 className="df-tile__name" id={headingId}>

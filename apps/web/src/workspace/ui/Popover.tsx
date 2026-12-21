@@ -107,7 +107,12 @@ export function Popover({
     if (items.length === 0) return;
 
     const currentIndex = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'Escape') {
+      // Close only this popover: a dialog around its anchor (the widget spread) stays open.
+      event.preventDefault();
+      event.stopPropagation();
+      onClose(true);
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       items[(currentIndex + 1 + items.length) % items.length]?.focus();
     } else if (event.key === 'ArrowUp') {
@@ -154,5 +159,8 @@ export function Popover({
       </div>
     );
 
-  return createPortal(content, document.body);
+  // Inside a modal <dialog> everything outside it is inert, so the panel joins the anchor's dialog
+  // (it is position: fixed, and the dialog sets no transform, so its placement is unchanged).
+  const host = anchorRef.current?.closest('dialog') ?? document.body;
+  return createPortal(content, host);
 }
