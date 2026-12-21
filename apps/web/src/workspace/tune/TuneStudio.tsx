@@ -184,32 +184,31 @@ export function TuneStudio(): JSX.Element {
       </section>
 
       {/* Core tuning ledger: every change, each undoable through applyRollback */}
-      {history.length > 0 ? (
-        <section className="df-tune-section">
-          <h3>Recent tuning history</h3>
-          <ul className="df-ledger-list" data-tune-history-count={history.length}>
-            {history.slice(0, 5).map((entry) => (
-              <li key={entry.id} className="df-ledger-row">
-                <span>{entry.reason}</span>
-                {reverted.has(entry.id) ? (
-                  <span className="df-bento-muted">Undone</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    aria-label={`Undo: ${entry.reason}`}
-                    onClick={() => {
-                      if (!coreTuningStore.rollback(entry.id)) showToast('Nothing to undo');
-                    }}
-                  >
-                    Undo
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <section className="df-tune-section">
+        <h3>Recent tuning history</h3>
+        {history.length === 0 ? <p className="df-bento-muted">No tuning changes yet.</p> : null}
+        <ul className="df-ledger-list" data-tune-history-count={history.length}>
+          {history.slice(0, 5).map((entry) => (
+            <li key={entry.id} className="df-ledger-row">
+              <span>{entry.reason}</span>
+              {reverted.has(entry.id) ? (
+                <span className="df-bento-muted">Undone</span>
+              ) : (
+                <button
+                  type="button"
+                  className="df-bento-pill-btn"
+                  aria-label={`Undo: ${entry.reason}`}
+                  onClick={() => {
+                    if (!coreTuningStore.rollback(entry.id)) showToast('Nothing to undo');
+                  }}
+                >
+                  Undo
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
