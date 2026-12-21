@@ -12,7 +12,7 @@ import {
   partitionRanked,
 } from './boardCandidates';
 import { alphaStubBoardEngine, type RankedBoardSnapshot } from './boardEnginePort';
-import type { WorkspaceStory, WorkspaceWatch } from './boardStore';
+import type { WorkspaceStory, WorkspaceWatch } from './boardModel';
 
 const NOW = 1_781_524_800_000;
 const HOUR = 3_600_000;

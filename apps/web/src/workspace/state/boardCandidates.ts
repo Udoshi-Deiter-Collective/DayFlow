@@ -18,7 +18,7 @@ import { bindingFor } from '../board/watchBindings';
 import type { EngineCandidate } from '../engine/inputs';
 import type { PromotedHubSignal } from '../hub/hubSalience';
 import type { BoardRankCandidate, RankedBoardItem, RankedBoardSnapshot } from './boardEnginePort';
-import type { WorkspaceStory, WorkspaceWatch } from './boardStore';
+import type { WorkspaceStory, WorkspaceWatch } from './boardModel';
 
 export type ShelfReason = 'muted' | 'snoozed' | 'paused' | 'essential-only' | 'engine';
 

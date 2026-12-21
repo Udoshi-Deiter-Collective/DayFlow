@@ -90,6 +90,10 @@
   cursor: pointer;
 }
 
+.df-ws-context-chip--engine {
+  cursor: default;
+}
+
 .df-ws-context-refresh {
   display: inline-flex;
   align-items: center;

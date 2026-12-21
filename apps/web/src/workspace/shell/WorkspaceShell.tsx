@@ -1,4 +1,4 @@
-import type { JSX, ReactNode } from 'react';
+import type { JSX, ReactNode, Ref } from 'react';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { BrandWordmark } from '../ui/BrandWordmark';
@@ -14,6 +14,15 @@ export interface WorkspaceContextInfo {
   readonly weatherSummary?: string;
   readonly mutedCount?: number;
   readonly essentialCount?: number;
+  /** Watches outside the active scenario board. */
+  readonly outsideCount?: number;
+  /** Where the board engine is (`EngineStatus`); drives `data-engine-status`. */
+  readonly engineStatus?: string;
+  /** The engine chip's words; null hides the chip (the stub was chosen). */
+  readonly engineStatusLabel?: string | null;
+  /** Longer explanation for the engine chip (e.g. why it fell back). */
+  readonly engineDetail?: string;
+  readonly onOutsideClick?: () => void;
   readonly onCityClick?: () => void;
   readonly onWeatherClick?: () => void;
   readonly onRefresh?: () => void;
@@ -27,6 +36,10 @@ export interface WorkspaceShellProps {
   readonly savedCount?: number;
   readonly scenarioSlot?: ReactNode;
   readonly context: WorkspaceContextInfo;
+  /** The board root: the engine's focus lock watches pointer and focus inside it. */
+  readonly boardRootRef?: Ref<HTMLElement>;
+  /** The engine's port revision, exposed for tests and diagnostics. */
+  readonly engineVersion?: number;
   readonly menuOpen: boolean;
   readonly onMenuOpenChange: (open: boolean) => void;
   readonly displayName: string;
@@ -71,6 +84,8 @@ export function WorkspaceShell({
   savedCount = 0,
   scenarioSlot,
   context,
+  boardRootRef,
+  engineVersion,
   menuOpen,
   onMenuOpenChange,
   displayName,
@@ -169,6 +184,27 @@ export function WorkspaceShell({
                 </button>
               ) : null}
 
+              {context.engineStatusLabel ? (
+                <span
+                  className="df-ws-context-chip df-ws-context-chip--engine"
+                  data-engine-status={context.engineStatus}
+                  title={context.engineDetail ?? 'Board ordering'}
+                >
+                  {context.engineStatusLabel}
+                </span>
+              ) : null}
+
+              {context.outsideCount && context.outsideCount > 0 ? (
+                <button
+                  type="button"
+                  className="df-ws-context-chip"
+                  data-outside-count={context.outsideCount}
+                  onClick={context.onOutsideClick}
+                >
+                  {context.outsideCount} outside this scenario
+                </button>
+              ) : null}
+
               {context.essentialCount && context.essentialCount > 0 ? (
                 <button
                   type="button"
@@ -235,7 +271,14 @@ export function WorkspaceShell({
         />
       </header>
 
-      <main id="df-ws-main" className="df-ws-main" tabIndex={-1}>
+      <main
+        id="df-ws-main"
+        className="df-ws-main"
+        tabIndex={-1}
+        ref={boardRootRef}
+        data-engine-status={context.engineStatus}
+        data-engine-version={engineVersion}
+      >
         {children}
       </main>
 
