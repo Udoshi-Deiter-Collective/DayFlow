@@ -1,0 +1,102 @@
+/* L0 quick tune popover (D-10) and the L1 drawer / L2 studio panels (TUNE-03). */
+
+.df-ws-popover.df-tune-quick {
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  gap: 10px;
+  padding: 12px;
+}
+
+.df-tune-quick__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.df-tune-quick__row legend,
+.df-tune-card__label {
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 0;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-tune-quick__more {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+/* Header entry beside the ⌘K hint. */
+.df-ws-tune-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--df-ui-glass-border);
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+}
+
+.df-ws-tune-btn:hover,
+.df-ws-tune-btn[aria-expanded="true"] {
+  color: var(--df-ink-primary);
+  background: var(--df-ui-glass-hover);
+}
+
+/* The Tune board is the wide category panel (Phase 4 D-11: up to 1360 px). */
+.df-ws-dialog.df-tune-dialog {
+  max-width: min(1360px, calc(100vw - 32px));
+  width: 100%;
+}
+
+.df-tune-summary {
+  margin: 0;
+  font: var(--df-font-body-md);
+  color: var(--df-ink-primary);
+}
+
+/* Simple: 2 x 2 wide cards; Advanced: 3 x 2 at >= 1280 px. Both collapse to 1 column. */
+.df-tune-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.df-tune-cards--studio {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1279px) {
+  .df-tune-cards--studio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .df-tune-cards,
+  .df-tune-cards--studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.df-tune-card__body {
+  margin: 0;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-tune-loading {
+  margin: 0;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}

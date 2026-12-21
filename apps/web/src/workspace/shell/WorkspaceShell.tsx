@@ -1,9 +1,11 @@
-import type { JSX, ReactNode, Ref } from 'react';
+import { type JSX, lazy, type ReactNode, type Ref, Suspense, useRef } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import '../palette/palette.css';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import type { EngineStatus } from '../state/boardEnginePort';
+import { QUICK_TUNE_PANEL_ID, useQuickTuneOpen } from '../tune/quickTuneStore';
+import '../tune/tune.css';
 import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
 import { KioskExitButton } from './KioskController';
@@ -11,6 +13,12 @@ import { NavMenu } from './NavMenu';
 import { isApplePlatform } from './shortcuts';
 import './shell-workspace.css';
 import { Ticker, type TickerItem, type TickerSpeed } from './Ticker';
+
+// The L0 panel loads on first open, so the header's Tune entry costs the workspace chunk only its
+// button (TUNE-03 ~0 KB).
+const TuneQuickPopover = lazy(() =>
+  import('../tune/TuneQuickPopover').then((m) => ({ default: m.TuneQuickPopover })),
+);
 
 export interface WorkspaceContextInfo {
   readonly status: 'live' | 'syncing' | 'sample';
@@ -132,6 +140,9 @@ export function WorkspaceShell({
     context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
   const dispatch = useDispatch();
   const paletteKeys = isApplePlatform() ? '⌘K' : 'Ctrl K';
+  // D-09/D-10: the header's Tune entry opens the L0 quick popover; the board is one click on.
+  const quickTuneOpen = useQuickTuneOpen();
+  const tuneButtonRef = useRef<HTMLButtonElement | null>(null);
 
   return (
     <div className={kioskMode ? 'df-ws-root df-ws-root--kiosk' : 'df-ws-root'}>
@@ -246,6 +257,26 @@ export function WorkspaceShell({
                 </button>
               ) : null}
             </div>
+
+            <button
+              ref={tuneButtonRef}
+              type="button"
+              className="df-ws-tune-btn"
+              data-action="tune:quick"
+              aria-haspopup="dialog"
+              aria-expanded={quickTuneOpen}
+              aria-controls={quickTuneOpen ? QUICK_TUNE_PANEL_ID : undefined}
+              title="Quick tune"
+              onClick={() => dispatch('tune:quick', { source: 'button' })}
+            >
+              <Icon name="sliders-horizontal" size={14} />
+              <span>Tune</span>
+            </button>
+            {quickTuneOpen ? (
+              <Suspense fallback={null}>
+                <TuneQuickPopover open anchorRef={tuneButtonRef} />
+              </Suspense>
+            ) : null}
 
             <button
               type="button"

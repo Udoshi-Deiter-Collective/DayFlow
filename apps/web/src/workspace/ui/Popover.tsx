@@ -1,4 +1,5 @@
 import {
+  type FocusEvent,
   type JSX,
   type KeyboardEvent,
   type ReactNode,
@@ -124,9 +125,21 @@ export function Popover({
     } else if (event.key === 'End') {
       event.preventDefault();
       items[items.length - 1]?.focus();
-    } else if (event.key === 'Tab') {
+    } else if (event.key === 'Tab' && role === 'menu') {
       onClose(false);
     }
+    // A dialog popover holds controls the user tabs through and types into: its keys stay inside
+    // it, so the workspace's single-key shortcuts (T, P, /, J/K…) never fire behind it.
+    if (role === 'dialog') event.stopPropagation();
+  };
+
+  // Focus moving to something outside the panel and its anchor closes a dialog popover (Tab past
+  // its last control, or a shortcut that opened a modal); a menu already closes on Tab.
+  const handleBlur = (event: FocusEvent<HTMLDivElement>): void => {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node)) return;
+    if (panelRef.current?.contains(next) || anchorRef.current?.contains(next)) return;
+    onClose(false);
   };
 
   const panelClass = className ? `df-ws-popover ${className}` : 'df-ws-popover';
@@ -142,6 +155,7 @@ export function Popover({
         className={panelClass}
         style={style}
         onKeyDown={handleKeyDown}
+        onBlur={handleBlur}
       >
         {children}
       </div>

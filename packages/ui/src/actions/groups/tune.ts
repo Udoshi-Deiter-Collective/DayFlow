@@ -2,11 +2,18 @@ import type { ActionDescriptor } from '../types.js';
 
 /**
  * Tune actions. 05-18 adds the TUNE-03 knobs that change engine inputs: reading depth, the
- * Time-Horizon Lens, Drop Cap, per-desk Source Faucets and Essential only. 05-24 / 05-26 add the
- * drawer and the studio.
+ * Time-Horizon Lens, Drop Cap, per-desk Source Faucets and Essential only. 05-24 adds the L0 quick
+ * popover (`tune:quick`, D-10) beside the L1 drawer and L2 studio; 05-26 extends the studio.
  */
 export const TUNE_ACTIONS = [
   { id: 'tune:open', label: 'Open Tune board', group: 'tune', keys: 'T', needsTarget: false },
+  {
+    id: 'tune:quick',
+    label: 'Quick tune',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'preset', 'depth', 'lens', 'faucet', 'drop cap', 'popover'],
+  },
   {
     id: 'tune:preset-orient',
     label: 'Preset: Orient',

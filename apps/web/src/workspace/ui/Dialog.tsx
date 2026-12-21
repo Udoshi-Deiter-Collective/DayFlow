@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect, useId, useRef } from 'react';
+import { type JSX, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
@@ -26,22 +26,30 @@ export function Dialog({
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  // Focus goes back to whatever had it when the dialog opened (WCAG 2.4.3). This has to live in
+  // the open effect's cleanup: the component renders nothing once closed (and most callers unmount
+  // it), so a `!open` branch would find no element and never run. A layout effect captures the
+  // opener before a child's mount effect moves focus inside. The restore is deferred one task so
+  // the dialog has left the DOM, and it yields when something else has already taken focus: the
+  // next dialog, or a caller with its own restore (the palette, the widget spread).
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const el = dialogRef.current;
-    if (!el) return;
-
-    if (open) {
-      previousFocusRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (!el.open && typeof el.showModal === 'function') {
-        el.showModal();
-      }
-    } else if (el.open) {
-      el.close();
-      previousFocusRef.current?.focus({ preventScroll: true });
+    if (el && !el.open && typeof el.showModal === 'function') {
+      el.showModal();
     }
+    return () => {
+      if (el?.open) el.close();
+      window.setTimeout(() => {
+        const current = document.activeElement;
+        const lost = current === null || current === document.body || !current.isConnected;
+        if (lost && opener?.isConnected && opener !== document.body) {
+          opener.focus({ preventScroll: true });
+        }
+      }, 0);
+    };
   }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
