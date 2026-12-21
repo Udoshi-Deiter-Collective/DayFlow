@@ -27,10 +27,14 @@ export function OrbitCard({
   onToggleGlance,
   onRunGlancePrompt,
 }: OrbitCardProps): JSX.Element {
-  const { state, entries, focusedEntry, focusWatch, stepFocus } = useBoard();
+  const { state, entries, shelvedEntries, focusedEntry, focusWatch, stepFocus } = useBoard();
   const { filterEntries, activeSatellites } = useScenarios();
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
+  const scopedShelved = useMemo(
+    () => filterEntries(shelvedEntries),
+    [shelvedEntries, filterEntries],
+  );
   const satellites = useMemo(
     () => activeSatellites(fallbackSatellites),
     [activeSatellites, fallbackSatellites],
@@ -65,6 +69,7 @@ export function OrbitCard({
 
       <OrbitStageIsland
         entries={scopedEntries}
+        shelvedEntries={scopedShelved}
         focusedId={focusedEntry?.watch.id ?? null}
         locale={state.locale}
         satellites={satellites}

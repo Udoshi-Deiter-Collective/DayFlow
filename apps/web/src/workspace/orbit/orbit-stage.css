@@ -116,7 +116,11 @@
   width: min(68%, 430px);
 }
 
-/* Orbiting satellite link pills */
+/*
+ * Orbiting satellite link pills. The satellite layer comes AFTER the interest nodes in the DOM
+ * (salience order first, BOARD-02); neither `.df-sat-layer` nor `.df-orbit-nodes` sets a z-index,
+ * so pills (15) paint under nodes (20) and over them only on hover (35) by z-index alone.
+ */
 .df-sat-layer {
   position: absolute;
   inset: 0;
@@ -222,13 +226,36 @@
   box-shadow: var(--df-layout-card-shadow);
 }
 
+/*
+ * Node size follows the engine tier (D-03): hero xl > primary lg > standard md > compact/shelved sm.
+ * The smallest disc stays above the WCAG 2.5.8 24 px target minimum.
+ */
+.df-orb--xl .df-orb-node__disc {
+  width: var(--df-space-3xl);
+  height: var(--df-space-3xl);
+}
+
+.df-orb--lg .df-orb-node__disc {
+  width: calc(var(--df-space-2xl) + var(--df-space-sm));
+  height: calc(var(--df-space-2xl) + var(--df-space-sm));
+}
+
+.df-orb--md .df-orb-node__disc {
+  width: var(--df-space-2xl);
+  height: var(--df-space-2xl);
+}
+
+.df-orb--sm .df-orb-node__disc {
+  width: calc(var(--df-space-xl) + var(--df-space-2xs));
+  height: calc(var(--df-space-xl) + var(--df-space-2xs));
+}
+
+/* Docked hero, front-center (D-03). */
 .df-orb-node--front {
   z-index: 30;
 }
 
 .df-orb-node--front .df-orb-node__disc {
-  width: 44px;
-  height: 44px;
   background: var(--df-ui-primary);
   border-color: var(--df-ui-on-primary);
   color: var(--df-ui-on-primary);
@@ -300,6 +327,49 @@
   border-color: var(--df-cat-8);
 }
 
+.df-orb-node.is-focused .df-orb-node__disc {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary);
+  outline-offset: var(--df-space-3xs);
+}
+
+.df-orb-node.is-focused .df-orb-node__label {
+  border-color: var(--df-ui-primary);
+}
+
+/*
+ * Calm shelf ring (D-16): shelved Watches recede to symbols (DESIGN.md §3D orbit, "rear nodes recede
+ * to symbols") but stay present, focusable and named: the accessible name carries the name and
+ * shelf reason, and the label shows on hover, keyboard focus or selection. Only the disc is dimmed;
+ * a shown label keeps a legible ink on a solid surface (WCAG 1.4.3).
+ */
+.df-orb--dimmed {
+  z-index: 18;
+}
+
+.df-orb-node.df-orb--dimmed .df-orb-node__disc {
+  opacity: 0.55;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.df-orb-node.df-orb--dimmed .df-orb-node__label {
+  visibility: hidden;
+  color: var(--df-ink-secondary);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-orb-node.df-orb--dimmed:hover .df-orb-node__label,
+.df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__label,
+.df-orb-node.df-orb--dimmed.is-focused .df-orb-node__label {
+  visibility: visible;
+}
+
+.df-orb-node.df-orb--dimmed:hover .df-orb-node__disc,
+.df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__disc,
+.df-orb-node.df-orb--dimmed.is-focused .df-orb-node__disc {
+  opacity: 1;
+}
+
 /* Footer row: Spatial Orbit / Fullscreen Orbit indicator pinned bottom-left + centered transport */
 .df-orbit-panel__foot {
   position: relative;
@@ -330,6 +400,18 @@
 
 .df-headlines-scroll--tall {
   max-height: calc(100svh - 210px);
+}
+
+/* Fullscreen In-orbit list: the calm shelf after the board, in Orbit node order (D-16). */
+.df-orbit-shelf-heading {
+  margin: var(--df-space-md) 0 var(--df-space-2xs);
+  padding: 0 var(--df-space-2xs);
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-headline-row--shelved strong {
+  color: var(--df-ink-secondary);
 }
 
 @media (max-width: 1120px) {

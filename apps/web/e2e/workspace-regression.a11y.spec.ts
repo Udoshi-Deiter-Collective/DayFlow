@@ -353,6 +353,24 @@ test('Locale picker opens from the city pill and closes with Escape', async ({ p
   await expectCleanAxe(page, '/ after locale picker');
 });
 
+/**
+ * The ranked list and the orbit labels, read in ONE evaluate. Two separate reads could straddle an
+ * engine snapshot (stub order first, then engine order) and compare two different commits; both
+ * surfaces render from the same entries in one React commit, so one read is the real invariant.
+ */
+async function rankedAndOrbit(page: Page): Promise<{ ranked: string[]; nodes: string[] }> {
+  return page.evaluate(() => ({
+    ranked: [
+      ...document.querySelectorAll(
+        '[aria-label="In orbit ranked list"] .df-headline-row__top strong',
+      ),
+    ].map((el) => (el.textContent ?? '').replace(/^★\s*/, '').trim()),
+    nodes: [
+      ...document.querySelectorAll('fieldset[aria-label="Interests in orbit"] .df-orb-node__label'),
+    ].map((el) => (el.textContent ?? '').trim()),
+  }));
+}
+
 test('In-orbit list order equals the Orbit node DOM order', async ({ page }) => {
   await installClock(page);
   await stubNetwork(page);
@@ -367,16 +385,14 @@ test('In-orbit list order equals the Orbit node DOM order', async ({ page }) => 
   await expect(rankedRows.first()).toBeVisible();
   await expect(orbitNodes.first()).toBeAttached();
 
-  const ranked = (await rankedRows.allInnerTexts()).map((t) => t.replace(/^★\s*/, '').trim());
-  const nodes = (await orbitNodes.allTextContents()).map((t) => t.trim());
-  expect(ranked.length).toBeGreaterThan(1);
-  expect(nodes).toEqual(ranked);
+  const all = await rankedAndOrbit(page);
+  expect(all.ranked.length).toBeGreaterThan(1);
+  expect(all.nodes).toEqual(all.ranked);
 
   // The invariant holds under a scenario filter too (both surfaces read the same scoped entries).
   await scenarioButton(page, 'Work').click();
   await expect(scenarioButton(page, 'Work')).toHaveAttribute('aria-pressed', 'true');
-  const rankedWork = (await rankedRows.allInnerTexts()).map((t) => t.replace(/^★\s*/, '').trim());
-  const nodesWork = (await orbitNodes.allTextContents()).map((t) => t.trim());
-  expect(nodesWork).toEqual(rankedWork);
+  const work = await rankedAndOrbit(page);
+  expect(work.nodes).toEqual(work.ranked);
   await expectCleanAxe(page, '/ (orbit order)');
 });

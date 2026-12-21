@@ -24,6 +24,13 @@ const boardRoot = (page: Page): Locator => page.locator('main#df-ws-main');
 const inOrbitRows = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' }).locator('.df-headline-row');
 const inOrbitNames = (page: Page): Locator => inOrbitRows(page).locator('strong');
+/**
+ * The hero row of the In-orbit list. Scoped since 05-15: the Orbit's docked node also carries
+ * `data-hero="true"`, so "one hero" is asserted per surface (workspace-orbit.a11y.spec.ts checks
+ * the Orbit's own dock).
+ */
+const listHero = (page: Page): Locator =>
+  page.getByRole('complementary', { name: 'In orbit ranked list' }).locator('[data-hero="true"]');
 const orbitNodeNames = (page: Page): Locator =>
   page.getByRole('group', { name: 'Interests in orbit' }).locator('.df-orb-node__label');
 const scenarioButton = (page: Page, label: string): Locator =>
@@ -64,7 +71,7 @@ test('engine goes live and the In-orbit list follows engine order', async ({ pag
   // Fresh profile: cold start, day 1 of 7.
   await expect(engineChip(page)).toHaveText('Learning your usual · day 1 of 7');
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES);
-  await expect(page.locator('[data-hero="true"]')).toHaveCount(1);
+  await expect(listHero(page)).toHaveCount(1);
 
   const ranked = await names(inOrbitNames(page));
   const nodes = (await orbitNodeNames(page).allTextContents()).map((t) => t.trim());
@@ -99,7 +106,7 @@ test('every Watch is accounted for after a mute', async ({ page }) => {
   const muted = await chipCount(page, /^\d+ muted$/);
   const outside = await chipCount(page, /^\d+ outside this scenario$/);
   expect(visible + muted + outside).toBe(TOTAL_WATCHES);
-  await expect(page.locator('[data-hero="true"]')).toHaveCount(1);
+  await expect(listHero(page)).toHaveCount(1);
   await expectCleanAxe(page, '/ (after mute)');
 });
 
@@ -115,7 +122,7 @@ test('scenario Work is its own board with one hero and an outside count', async 
   const outsideChip = page.getByRole('button', { name: '6 outside this scenario' });
   await expect(outsideChip).toBeVisible();
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 6);
-  await expect(page.locator('[data-hero="true"]')).toHaveCount(1, { timeout: 20_000 });
+  await expect(listHero(page)).toHaveCount(1, { timeout: 20_000 });
 
   const ranked = await names(inOrbitNames(page));
   const nodes = (await orbitNodeNames(page).allTextContents()).map((t) => t.trim());
@@ -149,7 +156,7 @@ test('?engine=stub forces the stub and keeps the 5.1 order', async ({ page }) =>
   expect(ranked).toHaveLength(TOTAL_WATCHES);
   const nodes = (await orbitNodeNames(page).allTextContents()).map((t) => t.trim());
   expect(nodes).toEqual(ranked);
-  await expect(page.locator('[data-hero="true"]')).toHaveCount(1);
+  await expect(listHero(page)).toHaveCount(1);
   await expectCleanAxe(page, '/?engine=stub');
 });
 
@@ -166,6 +173,6 @@ test('engine failure falls back to simple ordering and the board still renders',
   await expect(engineChip(page)).toHaveText('Simple ordering', { timeout: 20_000 });
   await expect(engineChip(page)).toHaveAttribute('data-engine-status', 'failed');
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES);
-  await expect(page.locator('[data-hero="true"]')).toHaveCount(1);
+  await expect(listHero(page)).toHaveCount(1);
   await expectCleanAxe(page, '/ (engine failed)');
 });

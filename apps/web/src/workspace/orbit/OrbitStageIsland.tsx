@@ -10,10 +10,15 @@ import {
   readEarthPalette,
   rotateBasis,
 } from './earthRenderer';
+import { motionFreeze, useMotionFrozen } from './motionFreeze';
+import { type OrbitNodeSize, placeOrbitNodes, SHELF_RING, splitOrbitEntries } from './orbitLayout';
 import './orbit-stage.css';
 
 export interface OrbitStageIslandProps {
+  /** On-board entries in engine (salience) order; engine-shelved ones included. */
   readonly entries: readonly RankedWatchEntry[];
+  /** User-shelved entries (muted, snoozed, paused, essential-only): the calm-shelf ring (D-16). */
+  readonly shelvedEntries?: readonly RankedWatchEntry[];
   readonly focusedId: string | null;
   readonly locale: WorkspaceLocale;
   readonly satellites: readonly SatelliteLink[];
@@ -57,10 +62,29 @@ const SAT_PLANE_TONE: Readonly<Record<SatelliteLink['plane'], string>> = {
   'Work & tools': 'df-sat--cat-1',
 };
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** Half the widest satellite pill (48) + half a shelved disc (14) + 2 px air. */
+const SAT_CLEAR_X = 64;
+/** Half a satellite pill (13) + half a shelved disc (14) + 3 px air. */
+const SAT_CLEAR_Y = 30;
+
+const ICON_SIZE: Readonly<Record<OrbitNodeSize, number>> = { xl: 20, lg: 16, md: 14, sm: 12 };
+
+function reducedMotionQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  return window.matchMedia(REDUCED_MOTION_QUERY);
 }
+
+function prefersReducedMotion(): boolean {
+  return reducedMotionQuery()?.matches ?? false;
+}
+
+/** Freeze reasons that only mean "the user is attending to the stage" (ADR-0014). */
+const isAttentionOnly = (reasons: readonly string[]): boolean =>
+  reasons.length > 0 && reasons.every((r) => r === 'pointer' || r === 'focus');
+
+const updatesText = (count: number): string => `${count} ${count === 1 ? 'update' : 'updates'}`;
 
 /**
  * Strict imperative 60fps Spatial Orbit island (`useRef` + `useEffect`).
@@ -69,6 +93,7 @@ function prefersReducedMotion(): boolean {
  */
 export function OrbitStageIsland({
   entries,
+  shelvedEntries,
   focusedId,
   locale,
   satellites,
@@ -77,9 +102,11 @@ export function OrbitStageIsland({
   onSelectWatch,
   onOpenFocused,
 }: OrbitStageIslandProps): JSX.Element {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const satLayerRef = useRef<HTMLDivElement | null>(null);
   const [arranged, setArranged] = useState(false);
+  const frozen = useMotionFrozen();
 
   // Imperative refs so parent React updates never restart the RAF loop.
   const localeRef = useRef(locale);
@@ -127,20 +154,29 @@ export function OrbitStageIsland({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      const reduced = stillRef.current || prefersReducedMotion();
+      // ADR-0014: ambient yaw and satellite drift hold still while any freeze reason holds.
+      const reduced = motionFreeze.isFrozen() || stillRef.current || prefersReducedMotion();
+      // The coast after a drag is the user's own gesture settling, not ambient motion: while the
+      // only reasons are pointer/focus on the stage it may decay; every other reason stops it.
+      const coastAllowed =
+        !stillRef.current && !prefersReducedMotion() && isAttentionOnly(motionFreeze.reasons());
       const drag = dragRef.current;
 
       if (!drag.active) {
-        if (reduced) {
+        if (reduced && !coastAllowed) {
           drag.vyaw = 0;
           drag.vpitch = 0;
         } else {
-          drag.yaw += drag.vyaw * dt + 0.055 * dt;
+          drag.yaw += drag.vyaw * dt + (reduced ? 0 : 0.055 * dt);
           drag.pitch = Math.max(-0.55, Math.min(0.55, drag.pitch + drag.vpitch * dt));
           drag.vyaw *= 0.92;
           drag.vpitch *= 0.92;
         }
       }
+
+      // Exposed for the motion audit (workspace-orbit.a11y.spec.ts); written only on change.
+      const yawText = drag.yaw.toFixed(4);
+      if (canvas.getAttribute('data-yaw') !== yawText) canvas.setAttribute('data-yaw', yawText);
 
       if (!reduced) elapsed += dt;
 
@@ -159,8 +195,12 @@ export function OrbitStageIsland({
         const rect = satLayer.getBoundingClientRect();
         const cx = rect.width / 2;
         const cy = rect.height / 2;
-        const rxOuter = Math.min(rect.width * 0.44, fullscreen ? 365 : 300);
-        const ryOuter = Math.min(rect.height * 0.44, fullscreen ? 255 : 204);
+        // Both satellite ellipses stay outside the calm-shelf ring (D-16), whatever the stage
+        // size: no pill may cover a shelved node's disc (WCAG 2.5.8).
+        const minRx = (rect.width * SHELF_RING.rxPct) / 100 + SAT_CLEAR_X;
+        const minRy = (rect.height * SHELF_RING.ryPct) / 100 + SAT_CLEAR_Y;
+        const rxOuter = Math.max(minRx, Math.min(rect.width * 0.44, fullscreen ? 365 : 300));
+        const ryOuter = Math.max(minRy, Math.min(rect.height * 0.44, fullscreen ? 255 : 204));
         const useTwoRings = count > 12;
         const outerTotal = useTwoRings ? Math.ceil(count / 2) : count;
         const innerTotal = useTwoRings ? Math.max(1, Math.floor(count / 2)) : 1;
@@ -172,12 +212,12 @@ export function OrbitStageIsland({
           const slotIdx = useTwoRings ? Math.floor(i / 2) : i;
           const ringTotal = isOuter ? outerTotal : innerTotal;
           const ringOffset = isOuter ? 0 : Math.PI / Math.max(1, ringTotal);
-          const rx =
-            rxOuter *
-            (isOuter ? (arrangedRef.current ? 1.03 : 1.0) : arrangedRef.current ? 0.79 : 0.77);
-          const ry =
-            ryOuter *
-            (isOuter ? (arrangedRef.current ? 1.03 : 1.0) : arrangedRef.current ? 0.77 : 0.75);
+          const rx = isOuter
+            ? rxOuter * (arrangedRef.current ? 1.03 : 1.0)
+            : Math.max(minRx, rxOuter * (arrangedRef.current ? 0.79 : 0.77));
+          const ry = isOuter
+            ? ryOuter * (arrangedRef.current ? 1.03 : 1.0)
+            : Math.max(minRy, ryOuter * (arrangedRef.current ? 0.77 : 0.75));
           const speed = arrangedRef.current || reduced ? 0 : isOuter ? 0.045 : 0.065;
           const baseAngle =
             (slotIdx / Math.max(1, ringTotal)) * Math.PI * 2 - Math.PI / 2 + ringOffset;
@@ -199,38 +239,73 @@ export function OrbitStageIsland({
     };
   }, [fullscreen]);
 
-  // Deterministic placement of ranked interest nodes around the globe (focused node center-front).
-  const placedNodes = useMemo(() => {
-    const nonFocused = entries.filter((e) => e.watch.id !== focusedId);
-    const total = Math.max(1, nonFocused.length);
-    return entries.map((entry, idx) => {
-      const isFocused = entry.watch.id === focusedId || (!focusedId && idx === 0);
-      if (isFocused) {
-        return {
-          entry,
-          isFocused: true,
-          leftPct: 50,
-          topPct: 50,
-          accentClass: NODE_ACCENT_CLASSES[idx % NODE_ACCENT_CLASSES.length] ?? 'df-orb--cat-1',
-        };
+  // ADR-0014 freeze sources owned by the stage: pointer or focus within it, reduced motion, a
+  // hidden document. Spreads, popovers, the palette, dialogs and the Privacy Curtain set their own
+  // reasons where they open. Every reason set here is cleared on unmount.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const query = reducedMotionQuery();
+    const syncReduced = (): void => motionFreeze.set('reduced-motion', query?.matches ?? false);
+    const syncHidden = (): void => motionFreeze.set('hidden', document.hidden);
+    const onPointerEnter = (): void => motionFreeze.set('pointer', true);
+    const onPointerLeave = (): void => motionFreeze.set('pointer', false);
+    const onFocusIn = (): void => motionFreeze.set('focus', true);
+    const onFocusOut = (ev: FocusEvent): void => {
+      const next = ev.relatedTarget;
+      if (!(next instanceof Node && stage.contains(next))) motionFreeze.set('focus', false);
+    };
+
+    syncReduced();
+    syncHidden();
+    motionFreeze.set('focus', stage.contains(document.activeElement));
+    query?.addEventListener('change', syncReduced);
+    document.addEventListener('visibilitychange', syncHidden);
+    stage.addEventListener('pointerenter', onPointerEnter);
+    stage.addEventListener('pointerleave', onPointerLeave);
+    stage.addEventListener('focusin', onFocusIn);
+    stage.addEventListener('focusout', onFocusOut);
+
+    return () => {
+      query?.removeEventListener('change', syncReduced);
+      document.removeEventListener('visibilitychange', syncHidden);
+      stage.removeEventListener('pointerenter', onPointerEnter);
+      stage.removeEventListener('pointerleave', onPointerLeave);
+      stage.removeEventListener('focusin', onFocusIn);
+      stage.removeEventListener('focusout', onFocusOut);
+      for (const reason of ['reduced-motion', 'hidden', 'pointer', 'focus'] as const) {
+        motionFreeze.set(reason, false);
       }
-      const posIdx = nonFocused.indexOf(entry);
-      const angle = (posIdx / total) * Math.PI * 2 - Math.PI / 2;
-      const radiusX = posIdx % 2 === 0 ? 18 : 11;
-      const radiusY = posIdx % 2 === 0 ? 20 : 12;
-      return {
-        entry,
-        isFocused: false,
-        leftPct: 50 + Math.cos(angle) * radiusX,
-        topPct: 50 + Math.sin(angle) * radiusY,
+    };
+  }, []);
+
+  // ADR-0014: Tune → Still motion ("Keep my layout still").
+  useEffect(() => {
+    motionFreeze.set('keep-still', stillMotion);
+    return () => motionFreeze.set('keep-still', false);
+  }, [stillMotion]);
+
+  // Engine order in, engine order out (BOARD-02): the board, then the calm shelf (D-16).
+  const orbitEntries = useMemo(() => {
+    const { board, shelf } = splitOrbitEntries(entries, shelvedEntries);
+    return [...board, ...shelf];
+  }, [entries, shelvedEntries]);
+
+  const placedNodes = useMemo(
+    () =>
+      placeOrbitNodes(orbitEntries, { focusedId }).map((node, idx) => ({
+        node,
+        entry: orbitEntries[idx] as RankedWatchEntry,
         accentClass: NODE_ACCENT_CLASSES[idx % NODE_ACCENT_CLASSES.length] ?? 'df-orb--cat-1',
-      };
-    });
-  }, [entries, focusedId]);
+      })),
+    [orbitEntries, focusedId],
+  );
 
   return (
     <div
+      ref={stageRef}
       className={fullscreen ? 'df-orbit-stage df-orbit-stage--full' : 'df-orbit-stage'}
+      data-motion={frozen ? 'frozen' : 'ambient'}
       onPointerDown={(ev) => {
         if ((ev.target as HTMLElement).closest('button, a')) return;
         dragRef.current.active = true;
@@ -256,19 +331,6 @@ export function OrbitStageIsland({
         dragRef.current.active = false;
       }}
     >
-      {/* ONE unified satellite count pill at top left of the Orbit panel */}
-      {satellites.length > 0 ? (
-        <button
-          type="button"
-          className="df-sat-all-pill"
-          aria-pressed={arranged}
-          onClick={() => setArranged((prev) => !prev)}
-        >
-          <Icon name="orbit" size={15} />
-          <span className="df-ws-tabular">Satellites · {satellites.length}</span>
-        </button>
-      ) : null}
-
       {/* Decorative elliptical orbital track SVG */}
       <svg
         className="df-orbit-tracks"
@@ -305,6 +367,77 @@ export function OrbitStageIsland({
       {/* Imperative Natural Earth 3D Canvas */}
       <canvas ref={canvasRef} className="df-orbit-earth-canvas" />
 
+      {/*
+        Interactive ranked interest nodes. In the DOM BEFORE the satellites so keyboard and screen
+        reader order is salience order first (BOARD-02, Pitfall 6); nodes still paint above the
+        satellite pills through z-index (orbit-stage.css), not through DOM order.
+      */}
+      <fieldset className="df-orbit-nodes" aria-label="Interests in orbit">
+        {placedNodes.map(({ node, entry, accentClass }, idx) => {
+          const iconName = NODE_ICONS[entry.watch.id] ?? 'radio';
+          const name = entry.watch.name;
+          const accessibleName = [
+            `${idx + 1}. ${name}`,
+            node.docked ? 'hero' : null,
+            node.docked ? updatesText(entry.stories.length) : null,
+            node.dimmed ? `shelved: ${node.shelfLabel}` : null,
+          ]
+            .filter((part): part is string => part !== null)
+            .join(', ');
+          const className = [
+            'df-orb-node',
+            `df-orb--${node.size}`,
+            accentClass,
+            node.docked ? 'df-orb-node--front' : null,
+            node.focused ? 'is-focused' : null,
+            node.dimmed ? 'df-orb--dimmed' : null,
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return (
+            <button
+              key={entry.watch.id}
+              type="button"
+              className={className}
+              style={{ left: `${node.leftPct}%`, top: `${node.topPct}%` }}
+              data-widget-id={entry.watch.id}
+              data-tier={entry.rankItem.tier}
+              data-hero={node.docked ? 'true' : 'false'}
+              aria-label={accessibleName}
+              title={node.dimmed ? `${name} · ${node.shelfLabel}` : undefined}
+              aria-current={node.focused ? 'true' : undefined}
+              onClick={() => {
+                if (node.focused) onOpenFocused?.();
+                else onSelectWatch(entry.watch.id);
+              }}
+            >
+              <span className="df-orb-node__disc">
+                <Icon name={iconName} size={ICON_SIZE[node.size]} />
+              </span>
+              <span className="df-orb-node__label">{name}</span>
+              {node.docked ? (
+                <span className="df-orb-node__meta df-ws-tabular">
+                  {updatesText(entry.stories.length)}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </fieldset>
+
+      {/* ONE unified satellite count pill at top left of the Orbit panel */}
+      {satellites.length > 0 ? (
+        <button
+          type="button"
+          className="df-sat-all-pill"
+          aria-pressed={arranged}
+          onClick={() => setArranged((prev) => !prev)}
+        >
+          <Icon name="orbit" size={15} />
+          <span className="df-ws-tabular">Satellites · {satellites.length}</span>
+        </button>
+      ) : null}
+
       {/* Orbiting external satellite links */}
       <div ref={satLayerRef} className={arranged ? 'df-sat-layer is-arranged' : 'df-sat-layer'}>
         {satellites.map((site) => (
@@ -321,40 +454,6 @@ export function OrbitStageIsland({
           </a>
         ))}
       </div>
-
-      {/* Interactive Ranked Interest Nodes */}
-      <fieldset className="df-orbit-nodes" aria-label="Interests in orbit">
-        {placedNodes.map(({ entry, isFocused, leftPct, topPct, accentClass }) => {
-          const iconName = NODE_ICONS[entry.watch.id] ?? 'radio';
-          return (
-            <button
-              key={entry.watch.id}
-              type="button"
-              className={
-                isFocused
-                  ? `df-orb-node df-orb-node--front ${accentClass}`
-                  : `df-orb-node ${accentClass}`
-              }
-              style={{ left: `${leftPct.toFixed(1)}%`, top: `${topPct.toFixed(1)}%` }}
-              aria-current={isFocused ? 'true' : undefined}
-              onClick={() => {
-                if (isFocused) onOpenFocused?.();
-                else onSelectWatch(entry.watch.id);
-              }}
-            >
-              <span className="df-orb-node__disc">
-                <Icon name={iconName} size={isFocused ? 18 : 14} />
-              </span>
-              <span className="df-orb-node__label">{entry.watch.name}</span>
-              {isFocused ? (
-                <span className="df-orb-node__meta df-ws-tabular">
-                  {entry.stories.length} {entry.stories.length === 1 ? 'update' : 'updates'}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </fieldset>
     </div>
   );
 }
