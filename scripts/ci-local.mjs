@@ -39,6 +39,9 @@ const CI_JOBS = [
     cmds: [
       ['pnpm', 'run', 'boundaries'],
       ['pnpm', 'run', 'boundaries:core-purity'],
+      ['pnpm', 'run', 'typecheck'],
+      ['pnpm', 'run', 'check:actions'],
+      ['pnpm', 'run', 'test:check-actions'],
       ['pnpm', 'exec', 'vitest', 'run', '--project', 'boundaries'],
     ],
   },

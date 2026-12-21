@@ -32,6 +32,8 @@
     "test:bundle": "node scripts/check-bundle-composition.mjs",
     "boundaries": "depcruise packages apps services --config .dependency-cruiser.cjs --output-type err",
     "boundaries:core-purity": "node scripts/check-core-purity.mjs",
+    "check:actions": "node scripts/check-orphaned-actions.mjs",
+    "test:check-actions": "node --test scripts/check-orphaned-actions.test.mjs",
     "boundaries:fixtures": "depcruise tools/boundary-fixtures --config .dependency-cruiser.fixtures.cjs --output-type err",
     "tokens:emit": "node scripts/emit-tokens.mjs",
     "tokens:check": "node scripts/emit-tokens.mjs --check && node --test scripts/design-check.test.mjs",

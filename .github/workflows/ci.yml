@@ -79,6 +79,14 @@ jobs:
         run: pnpm boundaries
       - name: Core zero-runtime-deps manifest assertion
         run: pnpm boundaries:core-purity
+      # BOARD-07 orphaned-action gate. The script reads the BUILT registry
+      # (packages/ui/dist/actions/registry.js); tsc -b builds @dayflow/ui with its references.
+      - name: Build project references (gate reads packages/ui/dist)
+        run: pnpm typecheck
+      - name: Orphaned-action gate (BOARD-07)
+        run: pnpm check:actions
+      - name: Orphaned-action gate self-test
+        run: pnpm test:check-actions
       - name: Boundary-rule firing meta-test
         run: pnpm exec vitest run --project boundaries
 
