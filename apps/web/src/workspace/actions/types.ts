@@ -43,4 +43,6 @@ export interface WorkspaceUiCommands {
   signOut(): void;
   /** The import field lives in Tune; a code cannot be passed through an action. */
   importTuneCode(): void;
+  /** Open the ⌘K command palette (05-17). */
+  openPalette(): void;
 }

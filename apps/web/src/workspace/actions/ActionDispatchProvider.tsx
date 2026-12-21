@@ -46,7 +46,7 @@ export function useActionPipeline(ui: WorkspaceUiCommands): ActionPipeline {
   const widget = useWidgetHandlers();
   const board = useBoardHandlers();
   const stage = useStageHandlers();
-  const palette = usePaletteHandlers();
+  const palette = usePaletteHandlers(ui);
   const why = useWhyHandlers();
   const tune = useTuneHandlers(ui);
   const privacy = usePrivacyHandlers();

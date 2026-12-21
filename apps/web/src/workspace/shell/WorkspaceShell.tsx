@@ -1,4 +1,6 @@
 import type { JSX, ReactNode, Ref } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
+import '../palette/palette.css';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import type { EngineStatus } from '../state/boardEnginePort';
@@ -6,6 +8,7 @@ import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
 import { KioskExitButton } from './KioskController';
 import { NavMenu } from './NavMenu';
+import { isApplePlatform } from './shortcuts';
 import './shell-workspace.css';
 import { Ticker, type TickerItem, type TickerSpeed } from './Ticker';
 
@@ -124,6 +127,8 @@ export function WorkspaceShell({
   const engineLabel = engineStatusLabel(context.engineStatus, context.coldStartDay);
   const statusLabel =
     context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
+  const dispatch = useDispatch();
+  const paletteKeys = isApplePlatform() ? '⌘K' : 'Ctrl K';
 
   return (
     <div className={kioskMode ? 'df-ws-root df-ws-root--kiosk' : 'df-ws-root'}>
@@ -244,6 +249,18 @@ export function WorkspaceShell({
                 </button>
               ) : null}
             </div>
+
+            <button
+              type="button"
+              className="df-ws-kbd-hint"
+              data-action="palette:open"
+              aria-label="Open command palette (Ctrl K or Command K)"
+              aria-keyshortcuts="Control+K Meta+K"
+              title="Command palette"
+              onClick={() => dispatch('palette:open', { source: 'button' })}
+            >
+              <kbd>{paletteKeys}</kbd>
+            </button>
 
             <NavMenu
               open={menuOpen}

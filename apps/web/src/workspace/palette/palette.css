@@ -1,0 +1,103 @@
+/* ⌘K command palette (D-18) and its header hint. Existing --df-* tokens only (ADR-0013). */
+
+.df-ws-dialog.df-ws-palette {
+  max-width: min(600px, calc(100vw - 32px));
+  margin-top: min(12vh, 120px);
+}
+
+.df-ws-palette__status {
+  margin: 8px 2px 6px;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-ws-palette__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(52vh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.df-ws-palette__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--df-shape-xl);
+  border: 1px solid transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+  cursor: pointer;
+}
+
+.df-ws-palette__option[aria-selected="true"] {
+  background: var(--df-ui-glass-pill-active);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.df-ws-palette__option[aria-disabled="true"] {
+  color: var(--df-ink-secondary);
+  cursor: not-allowed;
+}
+
+.df-ws-palette__label {
+  min-width: 0;
+}
+
+.df-ws-palette__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-ws-palette__kbd,
+.df-ws-kbd-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0 6px;
+  justify-content: center;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  font-family: inherit;
+}
+
+/* Header hint: a compact chip that opens the palette (D-09). */
+.df-ws-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+}
+
+.df-ws-kbd-hint:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+@media (max-width: 760px) {
+  .df-ws-kbd-hint {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .df-ws-palette__option[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+}
