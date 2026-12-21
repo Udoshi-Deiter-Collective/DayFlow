@@ -1,6 +1,10 @@
 import type { ActionDescriptor } from '../types.js';
 
-/** Tune actions that exist today. 05-18 / 05-24 / 05-26 add drawer, studio, bandwidth, horizon. */
+/**
+ * Tune actions. 05-18 adds the TUNE-03 knobs that change engine inputs: reading depth, the
+ * Time-Horizon Lens, Drop Cap, per-desk Source Faucets and Essential only. 05-24 / 05-26 add the
+ * drawer and the studio.
+ */
 export const TUNE_ACTIONS = [
   { id: 'tune:open', label: 'Open Tune board', group: 'tune', keys: 'T', needsTarget: false },
   {
@@ -37,6 +41,90 @@ export const TUNE_ACTIONS = [
     group: 'tune',
     needsTarget: false,
     keywords: ['tune', 'paste'],
+  },
+  {
+    id: 'tune:depth-30s',
+    label: 'Reading depth: 30 seconds',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'bandwidth', 'orient', 'quick'],
+  },
+  {
+    id: 'tune:depth-2m',
+    label: 'Reading depth: 2 minutes',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'bandwidth', 'brief'],
+  },
+  {
+    id: 'tune:depth-10m',
+    label: 'Reading depth: 10 minutes',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'bandwidth', 'deep'],
+  },
+  {
+    id: 'tune:horizon-intraday',
+    label: 'Time lens: today vs past week',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'horizon', 'intraday', 'compare'],
+  },
+  {
+    id: 'tune:horizon-30d',
+    label: 'Time lens: vs last month',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'horizon', 'baseline', 'compare'],
+  },
+  {
+    id: 'tune:horizon-long',
+    label: 'Time lens: last three months',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'horizon', 'long', 'compare'],
+  },
+  {
+    id: 'tune:dropcap-3',
+    label: 'Show up to 3 items',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'drop cap', 'limit'],
+  },
+  {
+    id: 'tune:dropcap-5',
+    label: 'Show up to 5 items',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'drop cap', 'limit'],
+  },
+  {
+    id: 'tune:dropcap-10',
+    label: 'Show up to 10 items',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'drop cap', 'limit'],
+  },
+  {
+    id: 'tune:dropcap-all',
+    label: 'Show every item',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'drop cap', 'all'],
+  },
+  {
+    id: 'tune:faucet-toggle',
+    label: 'Open or close this source',
+    group: 'tune',
+    needsTarget: true,
+    keywords: ['tune', 'faucet', 'source', 'pause', 'desk'],
+  },
+  {
+    id: 'tune:essential-toggle',
+    label: 'Essential only on/off',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'essential', 'quiet'],
   },
 ] as const satisfies readonly ActionDescriptor[];
 

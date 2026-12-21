@@ -3,16 +3,18 @@ import {
   decodeTuningCode,
   defaultTuning,
   encodeTuningCode,
+  normalizeDropCap,
   normalizeTuning,
   TUNING_PRESETS,
 } from './tuningCodec';
 
 describe('DF-TUNE-v1 tuning codec', () => {
-  it('encodes and decodes default and custom configurations byte-identically with Alpha', () => {
+  it('encodes and decodes default and custom configurations in the Alpha token grammar', () => {
     const base = defaultTuning();
     const encoded = encodeTuningCode(base);
+    // The default cap moved from the 5.1 step 4 to the core step 5 (D-23).
     expect(encoded).toBe(
-      'DF-TUNE-v1::PRE-ORIENT::DEP-BRIEF::HL-72H::DIV-50::CAP-4::MG-0::ESS-0::STL-0',
+      'DF-TUNE-v1::PRE-ORIENT::DEP-BRIEF::HL-72H::DIV-50::CAP-5::MG-0::ESS-0::STL-0',
     );
 
     const withTicker = normalizeTuning({
@@ -55,5 +57,26 @@ describe('DF-TUNE-v1 tuning codec', () => {
     expect(normalized.halfLife).toBe(168);
     expect(normalized.diversity).toBe(0);
     expect(normalized.mutedTopics).toEqual({ active: 9000 });
+  });
+
+  it('reads 5.1 drop caps onto the core steps (4 → 5, 99 → all)', () => {
+    expect(normalizeTuning({ dropCap: 4 }).dropCap).toBe(5);
+    expect(normalizeTuning({ dropCap: 99 }).dropCap).toBe('all');
+    expect(normalizeTuning({ dropCap: 3 }).dropCap).toBe(3);
+    expect(normalizeTuning({ dropCap: 10 }).dropCap).toBe(10);
+    expect(normalizeTuning({ dropCap: 'all' }).dropCap).toBe('all');
+    expect(normalizeTuning({ dropCap: 7 }).dropCap).toBe(5);
+    expect(normalizeDropCap('nope', 3)).toBe(3);
+    expect(TUNING_PRESETS.orient.dropCap).toBe(5);
+  });
+
+  it('reads legacy CAP-4 / CAP-ALL codes and round-trips CAP-10', () => {
+    expect(decodeTuningCode('DF-TUNE-v1::CAP-4')).toMatchObject({ dropCap: 5 });
+    expect(decodeTuningCode('DF-TUNE-v1::CAP-ALL')).toMatchObject({ dropCap: 'all' });
+    const ten = normalizeTuning({ dropCap: 10 });
+    expect(encodeTuningCode(ten)).toContain('::CAP-10::');
+    expect(decodeTuningCode(encodeTuningCode(ten))).toMatchObject({ dropCap: 10 });
+    const all = normalizeTuning({ dropCap: 'all' });
+    expect(encodeTuningCode(all)).toContain('::CAP-ALL::');
   });
 });

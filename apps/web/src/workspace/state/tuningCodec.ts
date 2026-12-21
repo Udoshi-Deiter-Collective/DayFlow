@@ -4,6 +4,11 @@ export type TuningUiMode = 'simple' | 'advanced';
 export type TuningPresetId = 'orient' | 'focus' | 'essential' | 'custom';
 export type ReadingDepth = 'orient' | 'brief' | 'deep';
 export type TickerStreamId = 'markets' | 'weather' | 'headlines';
+/**
+ * Max visible rows per list, on the core `IntakeTuning.dropCap` steps (D-23). The 5.1 values 4 and
+ * 99 are read as 5 and 'all' so a stored or pasted 5.1 tuning keeps working.
+ */
+export type DropCap = 3 | 5 | 10 | 'all';
 
 export interface TuningLedgerEntry {
   readonly at: string;
@@ -18,7 +23,7 @@ export interface TuningConfig {
   readonly depth: ReadingDepth;
   readonly halfLife: number;
   readonly diversity: number;
-  readonly dropCap: 3 | 4 | 5 | 99;
+  readonly dropCap: DropCap;
   readonly mindfulGate: boolean;
   readonly essentialOnly: boolean;
   readonly stillMotion: boolean;
@@ -37,7 +42,7 @@ export interface TuningPresetSpec {
   readonly depth: ReadingDepth;
   readonly halfLife: number;
   readonly diversity: number;
-  readonly dropCap: 3 | 4 | 5 | 99;
+  readonly dropCap: DropCap;
   readonly mindfulGate: boolean;
   readonly essentialOnly: boolean;
   readonly stillMotion: boolean;
@@ -53,7 +58,7 @@ export const TUNING_PRESETS: Record<Exclude<TuningPresetId, 'custom'>, TuningPre
     depth: 'brief',
     halfLife: 72,
     diversity: 50,
-    dropCap: 4,
+    dropCap: 5,
     mindfulGate: false,
     essentialOnly: false,
     stillMotion: false,
@@ -91,7 +96,7 @@ export function defaultTuning(): TuningConfig {
     depth: 'brief',
     halfLife: 72,
     diversity: 50,
-    dropCap: 4,
+    dropCap: 5,
     mindfulGate: false,
     essentialOnly: false,
     stillMotion: false,
@@ -102,6 +107,16 @@ export function defaultTuning(): TuningConfig {
     mutedTopics: {},
     ledger: [],
   };
+}
+
+/** Read any stored or decoded drop cap onto the core steps: 4 → 5 and 99 → 'all' (5.1 values). */
+export function normalizeDropCap(raw: unknown, fallback: DropCap): DropCap {
+  if (raw === 'all' || raw === 'ALL' || raw === 99 || raw === '99') return 'all';
+  const n = Number(raw);
+  if (n === 3) return 3;
+  if (n === 4 || n === 5) return 5;
+  if (n === 10) return 10;
+  return fallback;
 }
 
 export function normalizeTuning(raw: unknown, now = Date.now()): TuningConfig {
@@ -131,9 +146,7 @@ export function normalizeTuning(raw: unknown, now = Date.now()): TuningConfig {
     Math.min(50, Math.round(Number.isFinite(rawDiv) ? rawDiv : base.diversity)),
   );
 
-  const rawCap = Number(obj['dropCap']);
-  const dropCap: 3 | 4 | 5 | 99 =
-    rawCap === 3 || rawCap === 4 || rawCap === 5 || rawCap === 99 ? rawCap : base.dropCap;
+  const dropCap = normalizeDropCap(obj['dropCap'], base.dropCap);
 
   const rawSpeed = obj['tickerSpeed'];
   const tickerSpeed: TickerSpeed =
@@ -179,10 +192,12 @@ export function normalizeTuning(raw: unknown, now = Date.now()): TuningConfig {
 }
 
 /**
- * Byte-identical `DF-TUNE-v1::...` encoder matching `apps/web/public/alpha/board.js`.
+ * The 5.1 `DF-TUNE-v1::...` token encoder (alpha `board.js` grammar). It writes the core drop-cap
+ * steps (`CAP-5`, `CAP-10`, `CAP-ALL`); the shareable export is the core `DF-TUNE-v1:{json}` code
+ * (tuningBridge), and this format survives for 5.1 history entries and old pasted codes.
  */
 export function encodeTuningCode(t: TuningConfig): string {
-  const cap = t.dropCap >= 99 ? 'ALL' : String(t.dropCap);
+  const cap = t.dropCap === 'all' ? 'ALL' : String(t.dropCap);
   const tokens = [
     'DF-TUNE-v1',
     `PRE-${t.preset.toUpperCase()}`,
@@ -203,7 +218,8 @@ export function encodeTuningCode(t: TuningConfig): string {
 }
 
 /**
- * Byte-identical `DF-TUNE-v1::...` decoder matching `apps/web/public/alpha/board.js`.
+ * The 5.1 `DF-TUNE-v1::...` token decoder (alpha `board.js` grammar), widened to read `CAP-10`;
+ * `CAP-4` reads as 5 and `CAP-ALL` as 'all'.
  */
 export function decodeTuningCode(raw: string): Partial<TuningConfig> | null {
   const str = String(raw || '')
@@ -240,9 +256,9 @@ export function decodeTuningCode(raw: string): Partial<TuningConfig> | null {
       recognized += 1;
       continue;
     }
-    const cap = /^CAP-(3|4|5|ALL)$/.exec(tok);
+    const cap = /^CAP-(3|4|5|10|ALL)$/.exec(tok);
     if (cap?.[1]) {
-      patch['dropCap'] = cap[1] === 'ALL' ? 99 : Number(cap[1]);
+      patch['dropCap'] = normalizeDropCap(cap[1], 5);
       recognized += 1;
       continue;
     }

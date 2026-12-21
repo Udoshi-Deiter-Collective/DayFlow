@@ -726,6 +726,13 @@
   max-width: min(760px, calc(100vw - 32px));
 }
 
+/* Advanced Tune is taller than a laptop viewport: scroll inside the modal instead of clipping its
+   code field and history (WCAG 1.4.10). The base dialog is overflow: visible, hence the pair. */
+.df-ws-dialog.df-tune-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
 .df-tune-stack {
   display: grid;
   gap: 14px;
