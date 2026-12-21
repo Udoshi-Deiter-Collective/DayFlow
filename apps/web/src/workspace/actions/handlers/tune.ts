@@ -1,11 +1,16 @@
-import type { HorizonLens, TuningProfile } from '@dayflow/core';
+import type { HorizonLens, SensoryMode, TuningProfile } from '@dayflow/core';
 import type { TuneActionId } from '@dayflow/ui';
 import { bindingFor } from '../../board/watchBindings';
+import { motionFreeze } from '../../orbit/motionFreeze';
 import { useBoard } from '../../state/boardStore';
+import { loadKeyboardPrefs, saveKeyboardPrefs } from '../../state/keyboardPrefs';
 import type { DropCap, ReadingDepth } from '../../state/tuningCodec';
 import { quickTune } from '../../tune/quickTuneStore';
-import { showToast } from '../../ui/Toast';
+import { historyRequest } from '../../tune/studio/historyRequest';
+import { saveTuneDisclosure } from '../../tune/tuneDisclosure';
+import { showToast, showUndoToast } from '../../ui/Toast';
 import type { ActionContext, ActionHandler, WorkspaceUiCommands } from '../types';
+import { KEEP_STILL_REASON, RELEASE_STILL_REASON } from './board';
 
 /** The faucet convention the engine reads (05-10/05-12): a closed desk is `desk:<desk>`. */
 const FAUCET_PREFIX = 'desk:';
@@ -36,6 +41,37 @@ const LENS_REASON: Readonly<Record<HorizonLens, string>> = {
 
 const capReason = (cap: DropCap): string =>
   cap === 'all' ? 'Show every item' : `Show up to ${cap} items`;
+
+export const TRIAGE_ON_REASON = 'Rapid keyboard triage: on';
+export const TRIAGE_OFF_REASON = 'Rapid keyboard triage: off';
+
+/**
+ * The ledger reason for a Sensory Governor change. Still and leaving Still use the board's own
+ * "Keep my layout still" reasons (05-23), so the History reads the same from either surface.
+ */
+export const sensoryReason = (from: SensoryMode, to: SensoryMode): string => {
+  if (to === 'still') return KEEP_STILL_REASON;
+  if (from === 'still' && to === 'standard') return RELEASE_STILL_REASON;
+  return to === 'texture_first' ? 'Sensory: texture first' : 'Sensory: standard';
+};
+
+/** A new profile with the Sensory Governor mode set. */
+export const withSensory = (profile: TuningProfile, sensory: SensoryMode): TuningProfile => ({
+  ...profile,
+  attention: { ...profile.attention, sensory },
+});
+
+/** A new profile with the core rapid-triage flag set (the mirror of the single-key preference). */
+export const withTriage = (profile: TuningProfile, on: boolean): TuningProfile => ({
+  ...profile,
+  attention: { ...profile.attention, rapidKeyboardTriage: on },
+});
+
+const SENSORY_TOAST: Readonly<Record<SensoryMode, readonly [string, string]>> = {
+  standard: ['Layout can move again', 'The board can reorder as things change'],
+  still: ['Layout held still', 'The board now moves at most once an hour'],
+  texture_first: ['Texture first', 'Fewer animations, more texture'],
+};
 
 /** Toggle one desk in the faucet list, returning a new profile. */
 export const toggleFaucet = (profile: TuningProfile, desk: string): TuningProfile => {
@@ -75,6 +111,37 @@ export function useTuneHandlers(ui: WorkspaceUiCommands): Record<TuneActionId, A
         LENS_REASON[l],
       );
     };
+  // The Sensory Governor (TUNE-03). Still is BOARD-08's layout latch: the core 10-tick dwell plus
+  // the ADR-0014 motion freeze, exactly as `board:keep-still` sets them; the 5.1 `stillMotion`
+  // view follows the core profile in boardStore.
+  const sensory =
+    (mode: SensoryMode): ActionHandler =>
+    () => {
+      const from = coreTuningStore.getProfile().attention.sensory;
+      if (!coreTuningStore.update((p) => withSensory(p, mode), sensoryReason(from, mode))) return;
+      motionFreeze.set('keep-still', mode === 'still');
+      const entry = coreTuningStore.getLedger()[0];
+      if (entry === undefined) return;
+      const [text, detail] = SENSORY_TOAST[mode];
+      showUndoToast(text, detail, () => {
+        if (coreTuningStore.rollback(entry.id)) motionFreeze.set('keep-still', from === 'still');
+      });
+    };
+  // Rapid keyboard triage IS the single-key preference (J/K/S/X/M/Z are single keys): the switch
+  // writes the device preference the shortcuts read, and mirrors it on the core profile.
+  const triage = (): void => {
+    const on = !loadKeyboardPrefs().singleKeyShortcuts;
+    if (!saveKeyboardPrefs({ singleKeyShortcuts: on })) {
+      showToast('Could not save your keyboard setting on this device');
+      return;
+    }
+    coreTuningStore.update((p) => withTriage(p, on), on ? TRIAGE_ON_REASON : TRIAGE_OFF_REASON);
+    showToast(
+      on
+        ? 'Rapid keyboard triage is on: J, K, S, X, M and Z work'
+        : 'Rapid keyboard triage is off. Ctrl K or ⌘K still opens commands',
+    );
+  };
   const faucet = (ctx: ActionContext): void => {
     if (ctx.targetId === undefined) return;
     const desk = bindingFor(ctx.targetId).desk;
@@ -117,6 +184,17 @@ export function useTuneHandlers(ui: WorkspaceUiCommands): Record<TuneActionId, A
     'tune:dropcap-10': cap(10),
     'tune:dropcap-all': cap('all'),
     'tune:faucet-toggle': faucet,
+    'tune:sensory-standard': sensory('standard'),
+    'tune:sensory-still': sensory('still'),
+    'tune:sensory-texture': sensory('texture_first'),
+    'tune:triage-toggle': triage,
+    // History lives in one place: the Advanced Studio's History card (D-17).
+    'tune:history-open': () => {
+      quickTune.close();
+      saveTuneDisclosure('advanced');
+      historyRequest.request();
+      ui.openTune();
+    },
     'tune:essential-toggle': () =>
       updateTuning(
         { preset: 'custom', essentialOnly: !tuning.essentialOnly },

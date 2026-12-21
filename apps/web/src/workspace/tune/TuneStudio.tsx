@@ -1,9 +1,18 @@
-import { describeTuningProfile } from '@dayflow/core';
-import { type FormEvent, type JSX, useState } from 'react';
+import {
+  compileBreakingEvergreen,
+  compileQuietComplete,
+  compileSurprisesDeadlines,
+  describeTuningProfile,
+  type TuningProfile,
+} from '@dayflow/core';
+import { type FormEvent, type JSX, useEffect, useId, useRef, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { useBoard } from '../state/boardStore';
+import { useKeyboardPrefs } from '../state/keyboardPrefs';
 import type { ReadingDepth } from '../state/tuningCodec';
-import { showToast } from '../ui/Toast';
+import { ChronotypeSchedule } from './studio/ChronotypeSchedule';
+import { HistoryCard } from './studio/HistoryCard';
+import { SensoryGovernor } from './studio/SensoryGovernor';
 import {
   CapControls,
   DepthControls,
@@ -25,14 +34,223 @@ const DEPTH_LABELS: Readonly<Record<ReadingDepth, string>> = {
   deep: '10m Deep',
 };
 
+/** A continuous dial writes one ledger entry once it settles (D-18: dials are not actions). */
+const SETTLE_MS = 300;
+
+const clampUnit = (x: number): number => Math.max(-1, Math.min(1, x));
+const quarter = (x: number): number => Math.round(clampUnit(x) * 4) / 4 + 0;
+
+/** Where the Surprises ↔ Deadlines dial sits for a profile's D/H offsets (inverse of the compiler). */
+const surprisesDeadlinesOf = (p: TuningProfile): number =>
+  quarter((p.salienceOffsets.wH - p.salienceOffsets.wD) / 0.12);
+/** The Quiet ↔ Complete dial runs Quiet on the left, so its value is `-q`. */
+const quietCompleteOf = (p: TuningProfile): number => quarter(p.salienceOffsets.wQ / 0.06);
+
+const lean = (v: number, left: string, right: string): string => {
+  if (v === 0) return 'Balanced';
+  const strength = Math.abs(v) >= 1 ? 'Strongly toward' : 'Toward';
+  return `${strength} ${v < 0 ? left : right}`;
+};
+
 /**
- * L2 Tuning Studio, the Tune board's Advanced mode (Phase 4 D-11, TUNE-03). Everything the 5.1
- * Advanced view had (presets, protection, ticker, location, depth and cap, the ranking sliders, the
- * portable code and the history), plus the Time-Horizon Lens and Source Faucets as chips. 05-26 adds
- * chronotype, the Sensory Governor, digest export and the unified History card. Lazy-loaded.
+ * A dial's value while it moves, and a commit that waits until it settles. A pending value is
+ * committed on unmount, so closing the board mid-drag still saves it.
+ */
+function useSettledDial(value: number, commit: (v: number) => void): [number, (v: number) => void] {
+  const [draft, setDraft] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<number | null>(null);
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+      const last = pending.current;
+      pending.current = null;
+      if (last !== null) commitRef.current(last);
+    },
+    [],
+  );
+
+  const change = (v: number): void => {
+    setDraft(v);
+    pending.current = v;
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      const last = pending.current;
+      pending.current = null;
+      setDraft(null);
+      if (last !== null) commitRef.current(last);
+    }, SETTLE_MS);
+  };
+  return [draft ?? value, change];
+}
+
+interface DialProps {
+  readonly label: string;
+  readonly ends: readonly [string, string];
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly value: number;
+  readonly valueText: string;
+  readonly onChange: (v: number) => void;
+}
+
+function Dial({ label, ends, min, max, step, value, valueText, onChange }: DialProps): JSX.Element {
+  const id = useId();
+  return (
+    <div className="df-slider-row">
+      <label htmlFor={id}>
+        {label}: <strong>{valueText}</strong>
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={valueText}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <span className="df-tune-dial__ends" aria-hidden="true">
+        <span>{ends[0]}</span>
+        <span>{ends[1]}</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The three plain-language dials (D-06, plan §5.1), compiled by core into bounded salience offsets,
+ * plus the 5.1 distinct-source floor. No raw weight names are shown (P4: explainable before clever).
+ */
+function PlainDials(): JSX.Element {
+  const { state, updateTuning, coreTuning, coreTuningStore } = useBoard();
+
+  const [sd, setSd] = useSettledDial(surprisesDeadlinesOf(coreTuning), (s) => {
+    coreTuningStore.update(
+      (p) => ({
+        ...p,
+        activePreset: 'custom',
+        salienceOffsets: { ...p.salienceOffsets, ...compileSurprisesDeadlines(s) },
+      }),
+      `Surprises or deadlines: ${lean(s, 'surprises', 'deadlines').toLowerCase()}`,
+    );
+  });
+  const [be, setBe] = useSettledDial(coreTuning.intake.halfLifeHours, (h) => {
+    const compiled = compileBreakingEvergreen(h);
+    coreTuningStore.update(
+      (p) => ({
+        ...p,
+        activePreset: 'custom',
+        intake: { ...p.intake, halfLifeHours: compiled.halfLifeHours },
+        salienceOffsets: { ...p.salienceOffsets, wN: compiled.wN },
+      }),
+      `Stories fade after about ${h} hours`,
+    );
+  });
+  // Left is Quiet (q = +1), right is Complete (q = -1).
+  const [qc, setQc] = useSettledDial(quietCompleteOf(coreTuning), (v) => {
+    coreTuningStore.update(
+      (p) => ({
+        ...p,
+        activePreset: 'custom',
+        salienceOffsets: { ...p.salienceOffsets, wQ: compileQuietComplete(-v).wQ },
+      }),
+      `Quiet or complete: ${lean(v, 'quiet', 'complete').toLowerCase()}`,
+    );
+  });
+  const [floor, setFloor] = useSettledDial(state.tuning.diversity, (d) =>
+    updateTuning({ preset: 'custom', diversity: d }, `Source diversity ${d}%`),
+  );
+
+  return (
+    <section className="df-tune-section">
+      <h3>Balance &amp; freshness</h3>
+      <Dial
+        label="Surprises or deadlines"
+        ends={['Surprises', 'Deadlines']}
+        min={-1}
+        max={1}
+        step={0.25}
+        value={sd}
+        valueText={lean(sd, 'surprises', 'deadlines')}
+        onChange={setSd}
+      />
+      <Dial
+        label="Breaking or evergreen"
+        ends={['Breaking', 'Evergreen']}
+        min={24}
+        max={168}
+        step={12}
+        value={be}
+        valueText={`Stories fade after about ${be} hours`}
+        onChange={setBe}
+      />
+      <Dial
+        label="Quiet or complete"
+        ends={['Quiet', 'Complete']}
+        min={-1}
+        max={1}
+        step={0.25}
+        value={qc}
+        valueText={lean(qc, 'quiet', 'complete')}
+        onChange={setQc}
+      />
+      <Dial
+        label="Distinct source floor"
+        ends={['Any', '50%']}
+        min={0}
+        max={50}
+        step={10}
+        value={floor}
+        valueText={`${floor}% distinct sources`}
+        onChange={setFloor}
+      />
+    </section>
+  );
+}
+
+/** Rapid keyboard triage (D-19) is the single-key preference: one switch, one source of truth. */
+function TriageSwitch(): JSX.Element {
+  const { singleKeyShortcuts } = useKeyboardPrefs();
+  const dispatch = useDispatch();
+  const descId = useId();
+  return (
+    <div className="df-tune-switch-row">
+      <button
+        type="button"
+        role="switch"
+        className="df-tune-switch"
+        aria-checked={singleKeyShortcuts}
+        aria-describedby={descId}
+        data-action="tune:triage-toggle"
+        onClick={() => dispatch('tune:triage-toggle', { source: 'button' })}
+      >
+        <span className="df-tune-switch__track" aria-hidden="true">
+          <span className="df-tune-switch__thumb" />
+        </span>
+        <span>Rapid keyboard triage</span>
+      </button>
+      <p id={descId} className="df-tune-card__body">
+        J and K move through your board in order; S, X, M and Z snooze, shelve, mute and undo. Off
+        turns every single-key shortcut off; Ctrl K or ⌘K still opens commands.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * L2 Tuning Studio, the Tune board's Advanced mode (Phase 4 D-11, TUNE-03). Presets, depth and cap,
+ * the plain dials, Time lens and Source faucets, protection with the Sensory Governor, ticker,
+ * location, the chronotype schedule, rapid keyboard triage, digest export, the portable core code
+ * and the unified History card (D-17). Lazy-loaded; nothing here reaches the main bundle.
  *
- * The two continuous sliders keep `updateTuning` (dials are not discrete actions, D-18). The import
- * form and history Undo call the store directly because they need a payload (05-18 handoff).
+ * The import form calls the store directly because a code cannot travel through an action (05-18).
  */
 export function TuneStudio(): JSX.Element {
   const { state, updateTuning, importTuningCode, coreTuningStore, coreTuning } = useBoard();
@@ -42,10 +260,6 @@ export function TuneStudio(): JSX.Element {
   const description = describeTuningProfile(coreTuning);
   // The shareable code is the core format (D-23); the import field also reads 5.1 codes.
   const currentCode = coreTuningStore.exportCode();
-  const history = coreTuningStore.getLedger();
-  const reverted = new Set(
-    history.flatMap((e) => (e.revertedByEntryId ? [e.revertedByEntryId] : [])),
-  );
 
   const handleImport = (event: FormEvent): void => {
     event.preventDefault();
@@ -55,7 +269,7 @@ export function TuneStudio(): JSX.Element {
   };
 
   return (
-    <div className="df-tune-stack" data-tune-panel="studio">
+    <section className="df-tune-stack" data-tune-panel="studio" aria-label="Tuning Studio">
       <section className="df-tune-section" aria-label="What your tuning does">
         <div className="df-tune-section__head">
           <h3>Mode preset</h3>
@@ -94,45 +308,7 @@ export function TuneStudio(): JSX.Element {
           </label>
         </section>
 
-        <section className="df-tune-section">
-          <h3>Ranking &amp; freshness</h3>
-          <label className="df-slider-row">
-            <span>
-              Half-life: <strong className="df-ws-tabular">{t.halfLife}h</strong>
-            </span>
-            <input
-              type="range"
-              min={24}
-              max={168}
-              step={12}
-              value={t.halfLife}
-              onChange={(e) =>
-                updateTuning(
-                  { preset: 'custom', halfLife: Number(e.target.value) },
-                  `Half-life ${e.target.value}h`,
-                )
-              }
-            />
-          </label>
-          <label className="df-slider-row">
-            <span>
-              Distinct source floor: <strong className="df-ws-tabular">{t.diversity}%</strong>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={50}
-              step={10}
-              value={t.diversity}
-              onChange={(e) =>
-                updateTuning(
-                  { preset: 'custom', diversity: Number(e.target.value) },
-                  `Source diversity ${e.target.value}%`,
-                )
-              }
-            />
-          </label>
-        </section>
+        <PlainDials />
 
         <section className="df-tune-section">
           <h3>Time lens &amp; sources</h3>
@@ -146,10 +322,33 @@ export function TuneStudio(): JSX.Element {
         <section className="df-tune-section">
           <h3>Protection &amp; stillness</h3>
           <ProtectionControls />
+          <SensoryGovernor />
         </section>
 
         <TickerSection />
         <LocationSection />
+      </div>
+
+      <div className="df-tune-cards">
+        <section className="df-tune-section">
+          <h3>Daily schedule</h3>
+          <ChronotypeSchedule />
+        </section>
+
+        <section className="df-tune-section">
+          <h3>Keyboard &amp; export</h3>
+          <TriageSwitch />
+          <div className="df-tune-pills">
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              data-action="digest:export"
+              onClick={() => dispatch('digest:export', { source: 'button' })}
+            >
+              Export saved digest
+            </button>
+          </div>
+        </section>
       </div>
 
       <MutedTopicsSection />
@@ -183,32 +382,7 @@ export function TuneStudio(): JSX.Element {
         </form>
       </section>
 
-      {/* Core tuning ledger: every change, each undoable through applyRollback */}
-      <section className="df-tune-section">
-        <h3>Recent tuning history</h3>
-        {history.length === 0 ? <p className="df-bento-muted">No tuning changes yet.</p> : null}
-        <ul className="df-ledger-list" data-tune-history-count={history.length}>
-          {history.slice(0, 5).map((entry) => (
-            <li key={entry.id} className="df-ledger-row">
-              <span>{entry.reason}</span>
-              {reverted.has(entry.id) ? (
-                <span className="df-bento-muted">Undone</span>
-              ) : (
-                <button
-                  type="button"
-                  className="df-bento-pill-btn"
-                  aria-label={`Undo: ${entry.reason}`}
-                  onClick={() => {
-                    if (!coreTuningStore.rollback(entry.id)) showToast('Nothing to undo');
-                  }}
-                >
-                  Undo
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+      <HistoryCard />
+    </section>
   );
 }

@@ -1,4 +1,5 @@
 import type { TuningActor, TuningProfile } from '@dayflow/core';
+import type { BoardActionEntry } from '@dayflow/store';
 import {
   createContext,
   type JSX,
@@ -117,6 +118,8 @@ export interface BoardContextValue {
   readonly shelveWatch: (watchId: string) => void;
   readonly unshelveWatch: (watchId: string) => void;
   readonly setWatchPrivate: (watchId: string, value: boolean) => void;
+  /** 05-26 History card: undo one stored board-ledger row (writes a `revert` row). */
+  readonly revertBoardAction: (entry: BoardActionEntry) => boolean;
   readonly setWatchMode: (watchId: string, mode: WatchChannel) => void;
   readonly addWatch: (name: string, kind: string, mode?: WatchChannel) => void;
   readonly upsertWatch: (watch: WorkspaceWatch) => void;
@@ -720,6 +723,7 @@ export function BoardProvider({
       shelveWatch: actions.shelve,
       unshelveWatch: actions.unshelve,
       setWatchPrivate: actions.setPrivate,
+      revertBoardAction: actions.revert,
       setWatchMode,
       addWatch,
       upsertWatch,

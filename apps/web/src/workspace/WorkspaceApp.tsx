@@ -619,6 +619,9 @@ function WorkspaceInner(): JSX.Element {
         case 'open-tune':
           dispatch('tune:open', { source: 'shortcut' });
           break;
+        case 'quick-tune':
+          dispatch('tune:quick', { source: 'shortcut' });
+          break;
         case 'toggle-privacy':
           dispatch('privacy:curtain', { source: 'shortcut' });
           break;

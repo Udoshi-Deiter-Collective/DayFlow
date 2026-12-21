@@ -102,7 +102,9 @@ const describeIntake = (intake: TuningProfile['intake']): string => {
   const fade = `Stories fade after about ${intake.halfLifeHours} hours.`;
   const cap =
     intake.dropCap === 'all' ? 'Show every item.' : `Show up to ${intake.dropCap} items per list.`;
-  const gated = intake.intentionalGate.enabled ? intake.intentionalGate.gatedSourceIds.length : 0;
+  // A gated source is paused whether or not the mindful gate is on: Source Faucets close sources
+  // through `gatedSourceIds` with the gate itself off (05-18), and the engine honours the list.
+  const gated = intake.intentionalGate.gatedSourceIds.length;
   const paused = gated === 0 ? '' : ` ${gated} ${gated === 1 ? 'source' : 'sources'} paused.`;
   return `${fade} ${cap}${paused}`;
 };

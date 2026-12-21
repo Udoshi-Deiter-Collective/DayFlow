@@ -207,7 +207,8 @@ describe('describeTuningProfile — intake', () => {
     const two = gated(['src-secret-1', 'src-secret-2']);
     expect(body(two, 'intake')).toContain('2 sources paused');
     expect(JSON.stringify(describeTuningProfile(two))).not.toContain('src-secret');
-    expect(body(gated(['src-secret-1'], false), 'intake')).not.toContain('paused');
+    // Faucets close sources with the mindful gate off: they are still paused (05-26).
+    expect(body(gated(['src-secret-1'], false), 'intake')).toContain('1 source paused');
     expect(body(gated([]), 'intake')).not.toContain('paused');
   });
 });
