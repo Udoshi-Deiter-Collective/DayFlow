@@ -2,7 +2,7 @@ import type { WidgetActionId } from '@dayflow/ui';
 import { isHubSignalId } from '../../board/watchBindings';
 import { useBoard } from '../../state/boardStore';
 import { showToast, showUndoToast } from '../../ui/Toast';
-import type { ActionContext, ActionHandler } from '../types';
+import type { ActionContext, ActionHandler, WorkspaceUiCommands } from '../types';
 
 /** A handler for a target-needing action; the dispatcher has already resolved the target. */
 const onTarget =
@@ -13,9 +13,10 @@ const onTarget =
 
 /**
  * Overrides on one Watch (BOARD-05). Each goes through the 05-14 action module: ledger row, undo
- * toast, and the Hub-signal refusal for anything but mute.
+ * toast, and the Hub-signal refusal for anything but mute. `widget:open` opens the shared spread
+ * (D-13); WorkspaceApp records the 'expand' interaction through the live port when it opens.
  */
-export function useWidgetHandlers(): Record<WidgetActionId, ActionHandler> {
+export function useWidgetHandlers(ui: WorkspaceUiCommands): Record<WidgetActionId, ActionHandler> {
   const {
     togglePinWatch,
     muteTopic24h,
@@ -53,5 +54,6 @@ export function useWidgetHandlers(): Record<WidgetActionId, ActionHandler> {
     'widget:private': onTarget((id) => setWatchPrivate(id, true)),
     'widget:unprivate': onTarget((id) => setWatchPrivate(id, false)),
     'widget:resume': onTarget(resume),
+    'widget:open': onTarget((id) => ui.openSpread(id)),
   };
 }

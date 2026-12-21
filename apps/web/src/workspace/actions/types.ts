@@ -45,4 +45,6 @@ export interface WorkspaceUiCommands {
   importTuneCode(): void;
   /** Open the ⌘K command palette (05-17). */
   openPalette(): void;
+  /** Open the widget spread for one Watch (05-21, D-13); focus returns to the opener on close. */
+  openSpread(watchId: string): void;
 }

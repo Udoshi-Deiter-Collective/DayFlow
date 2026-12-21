@@ -104,6 +104,10 @@ export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
   useEffect(() => {
     if (!enabled || typeof document === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent): void => {
+      // An Escape a dialog or popover already handled (it calls preventDefault) is spent: without
+      // this, closing the spread on /orbit would also leave the fullscreen Orbit, because React
+      // re-subscribes this listener with `dialogOpen: false` before the event reaches document.
+      if (event.key === 'Escape' && event.defaultPrevented) return;
       const action = resolveWorkspaceShortcut({
         key: event.key,
         altKey: event.altKey,

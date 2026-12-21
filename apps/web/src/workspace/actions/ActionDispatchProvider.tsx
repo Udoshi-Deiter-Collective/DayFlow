@@ -43,7 +43,7 @@ const BUTTON: DispatchContext = { source: 'button' };
 export function useActionPipeline(ui: WorkspaceUiCommands): ActionPipeline {
   const { focusedEntry } = useBoard();
   const nav = useNavHandlers(ui);
-  const widget = useWidgetHandlers();
+  const widget = useWidgetHandlers(ui);
   const board = useBoardHandlers();
   const stage = useStageHandlers();
   const palette = usePaletteHandlers(ui);

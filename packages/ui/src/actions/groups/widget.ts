@@ -55,6 +55,16 @@ export const WIDGET_ACTIONS = [
     needsTarget: true,
     keywords: ['unpause', 'restore', 'shelf'],
   },
+  {
+    // Enter on a focused tile, node or In-orbit row opens the spread (D-04, D-13); the key is the
+    // element's own activation, not a global shortcut.
+    id: 'widget:open',
+    label: 'Open focused watch',
+    group: 'widget',
+    keys: 'Enter',
+    needsTarget: true,
+    keywords: ['spread', 'details', 'expand', 'why', 'history'],
+  },
 ] as const satisfies readonly ActionDescriptor[];
 
 export type WidgetActionId = (typeof WIDGET_ACTIONS)[number]['id'];

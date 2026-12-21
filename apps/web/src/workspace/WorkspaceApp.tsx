@@ -1,9 +1,11 @@
 import {
+  createContext,
   type JSX,
   lazy,
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -41,6 +43,7 @@ import {
   alphaStubBoardEngine,
   type BoardEnginePort,
   type EngineStatus,
+  isLivePort,
   type LiveBoardEnginePort,
 } from './state/boardEnginePort';
 import type { RankedWatchEntry } from './state/boardModel';
@@ -85,6 +88,25 @@ const CommandPalette = lazy(() =>
   import('./palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
 const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.HubView })));
+const WidgetSpread = lazy(() =>
+  import('./board/WidgetSpread').then((m) => ({ default: m.WidgetSpread })),
+);
+
+/** The board's engine port, for the spread (focus lock, History) and its 'expand' interaction. */
+const EnginePortContext = createContext<BoardEnginePort>(alphaStubBoardEngine);
+
+/** Where focus goes when a spread closes: its opener, else the Watch's element in the board. */
+const restoreSpreadFocus = (opener: HTMLElement | null, watchId: string): void => {
+  if (opener?.isConnected && opener.closest('dialog') === null) {
+    opener.focus({ preventScroll: true });
+    return;
+  }
+  const id = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(watchId) : watchId;
+  document
+    .getElementById('df-ws-main')
+    ?.querySelector<HTMLElement>(`[data-widget-id="${id}"], [data-watch-id="${id}"]`)
+    ?.focus({ preventScroll: true });
+};
 
 export interface WorkspaceAppProps {
   /** Injectable ranking engine (tests). Omitted: the live salience engine, with the stub as fallback. */
@@ -158,9 +180,11 @@ function EngineBoardProvider({
   const { account } = useAuth();
   const { port, pendingStatus } = useWorkspaceEngine(engine, engineScopeFor(account));
   return (
-    <BoardProvider engine={port} pendingStatus={pendingStatus}>
-      <CardDataProvider port={port}>{children}</CardDataProvider>
-    </BoardProvider>
+    <EnginePortContext.Provider value={port}>
+      <BoardProvider engine={port} pendingStatus={pendingStatus}>
+        <CardDataProvider port={port}>{children}</CardDataProvider>
+      </BoardProvider>
+    </EnginePortContext.Provider>
   );
 }
 
@@ -269,6 +293,45 @@ function WorkspaceInner(): JSX.Element {
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { singleKeyShortcuts } = useKeyboardPrefs();
+  const enginePort = useContext(EnginePortContext);
+
+  // The widget spread (05-21, D-13): one Watch at a time; focus returns to whatever opened it.
+  const [spreadId, setSpreadId] = useState<string | null>(null);
+  const spreadIdRef = useRef<string | null>(null);
+  const spreadOpenerRef = useRef<HTMLElement | null>(null);
+  const spreadFocusRef = useRef<{ opener: HTMLElement | null; id: string } | null>(null);
+
+  const openSpread = useCallback(
+    (watchId: string): void => {
+      const active = document.activeElement;
+      spreadOpenerRef.current =
+        active instanceof HTMLElement && active !== document.body ? active : null;
+      spreadIdRef.current = watchId;
+      setMenuOpen(false);
+      setSpreadId(watchId);
+      // Opening a Watch's details is a positive affinity signal (core 'expand').
+      if (isLivePort(enginePort)) enginePort.recordInteraction(watchId, 'expand');
+    },
+    [enginePort],
+  );
+
+  const closeSpread = useCallback((): void => {
+    const id = spreadIdRef.current;
+    if (id === null) return;
+    spreadIdRef.current = null;
+    spreadFocusRef.current = { opener: spreadOpenerRef.current, id };
+    spreadOpenerRef.current = null;
+    setSpreadId(null);
+  }, []);
+
+  // After the spread has left the DOM (the modal no longer makes the board inert).
+  useEffect(() => {
+    if (spreadId !== null) return;
+    const pending = spreadFocusRef.current;
+    if (pending === null) return;
+    spreadFocusRef.current = null;
+    restoreSpreadFocus(pending.opener, pending.id);
+  }, [spreadId]);
 
   const navigate = useCallback(
     (next: WorkspaceRoute): void => {
@@ -402,7 +465,7 @@ function WorkspaceInner(): JSX.Element {
     briefOpen ||
     locationOpen;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
-  const anyDialogOpen = modalOpen || glanceOpen || paletteOpen;
+  const anyDialogOpen = modalOpen || glanceOpen || paletteOpen || spreadId !== null;
 
   // ADR-0014: an open modal dialog or the Privacy Curtain holds the Orbit's ambient motion. The
   // Glance drawer is a side panel beside the board, so it does not.
@@ -446,8 +509,9 @@ function WorkspaceInner(): JSX.Element {
         setMenuOpen(false);
         setPaletteOpen(true);
       },
+      openSpread,
     }),
-    [navigate, signOut, toggleAppearance, toggleKiosk],
+    [navigate, openSpread, signOut, toggleAppearance, toggleKiosk],
   );
   const actions = useActionPipeline(uiCommands);
   const { dispatch } = actions;
@@ -469,6 +533,7 @@ function WorkspaceInner(): JSX.Element {
           setLocationOpen(false);
           setGlanceOpen(false);
           setPaletteOpen(false);
+          closeSpread();
           break;
         case 'exit-kiosk':
           setKioskMode(false);
@@ -512,7 +577,7 @@ function WorkspaceInner(): JSX.Element {
           break;
       }
     },
-    [dispatch, navigate, setKioskMode],
+    [closeSpread, dispatch, navigate, setKioskMode],
   );
 
   useWorkspaceShortcuts({
@@ -707,6 +772,12 @@ function WorkspaceInner(): JSX.Element {
             onClose={() => setPaletteOpen(false)}
             focusedId={focusedEntry?.watch.id ?? null}
           />
+        </Suspense>
+      ) : null}
+
+      {spreadId !== null ? (
+        <Suspense fallback={null}>
+          <WidgetSpread key={spreadId} watchId={spreadId} port={enginePort} onClose={closeSpread} />
         </Suspense>
       ) : null}
 

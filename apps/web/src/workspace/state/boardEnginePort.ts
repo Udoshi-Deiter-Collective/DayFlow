@@ -120,6 +120,12 @@ export interface LiveBoardEnginePort extends BoardEnginePort {
    * follower tab (only the leader may open the store) and after a failure. Reads never write.
    */
   cardReads(): CardDataReads | null;
+  /**
+   * 05-21: this scope's board ledger, newest first, read from this tab's store (the spread's
+   * History). Resolves null while the store boots, in a follower tab and after a failure; rejects
+   * only when the store refuses the read.
+   */
+  readBoardHistory(limit: number): Promise<readonly BoardActionEntry[] | null>;
   dispose(): void;
 }
 

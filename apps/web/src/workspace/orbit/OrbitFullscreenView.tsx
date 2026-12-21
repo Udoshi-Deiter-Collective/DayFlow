@@ -78,10 +78,6 @@ export function OrbitFullscreenView({
   const lead = focusedEntry?.leadStory ?? null;
   const leadHasImage = Boolean(lead?.image && !imageFailed[lead.id]);
 
-  const handleOpenFocused = (): void => {
-    if (lead?.url) window.open(lead.url, '_blank', 'noopener,noreferrer');
-  };
-
   const renderRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
     const isCurrent = focusedEntry?.watch.id === entry.watch.id;
     const className = [
@@ -98,7 +94,12 @@ export function OrbitFullscreenView({
         className={className}
         aria-current={isCurrent ? 'true' : undefined}
         data-watch-id={entry.watch.id}
-        onClick={() => focusWatch(entry.watch.id)}
+        data-action="widget:open"
+        onClick={() => {
+          // The row focuses its Watch and opens the same spread as its Orbit node (D-13).
+          focusWatch(entry.watch.id);
+          dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
+        }}
       >
         <span className="df-headline-row__top">
           <strong>
@@ -176,7 +177,6 @@ export function OrbitFullscreenView({
             stillMotion={state.tuning.stillMotion}
             fullscreen
             onSelectWatch={focusWatch}
-            onOpenFocused={handleOpenFocused}
           />
         )}
 

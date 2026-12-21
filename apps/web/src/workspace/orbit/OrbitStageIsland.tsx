@@ -1,4 +1,5 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { WorkspaceLocale } from '../api/newsApi';
 import type { RankedWatchEntry } from '../state/boardStore';
 import type { SatelliteLink } from '../state/satellitesStore';
@@ -31,7 +32,12 @@ export interface OrbitStageIslandProps {
   readonly satellites: readonly SatelliteLink[];
   readonly stillMotion: boolean;
   readonly fullscreen?: boolean;
+  /** Focus a Watch (aria-current, the transport bar). Activating a node also opens its spread. */
   readonly onSelectWatch: (id: string) => void;
+  /**
+   * @deprecated 05-21: activating a node opens the shared spread (D-04, D-13), whose Stories list
+   * carries the lead story's link. Kept optional so existing callers compile; no longer called.
+   */
   readonly onOpenFocused?: () => void;
 }
 
@@ -102,8 +108,8 @@ export function OrbitStageIsland({
   stillMotion,
   fullscreen = false,
   onSelectWatch,
-  onOpenFocused,
 }: OrbitStageIslandProps): JSX.Element {
+  const dispatch = useDispatch();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const satLayerRef = useRef<HTMLDivElement | null>(null);
@@ -408,9 +414,11 @@ export function OrbitStageIsland({
               aria-label={accessibleName}
               title={node.dimmed ? `${name} · ${node.shelfLabel}` : undefined}
               aria-current={node.focused ? 'true' : undefined}
+              data-action="widget:open"
               onClick={() => {
-                if (node.focused) onOpenFocused?.();
-                else onSelectWatch(entry.watch.id);
+                // D-04: tapping (or Enter on) a node focuses it and opens its spread.
+                onSelectWatch(entry.watch.id);
+                dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
               }}
             >
               <span className="df-orb-node__disc">
