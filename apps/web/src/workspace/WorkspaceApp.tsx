@@ -8,13 +8,16 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from 'react';
 import { ActionDispatchProvider, useActionPipeline } from './actions/ActionDispatchProvider';
 import type { WorkspaceUiCommands } from './actions/types';
 import { workspaceTelemetry } from './api/telemetry';
+import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { motionFreeze } from './orbit/motionFreeze';
+import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
@@ -27,7 +30,7 @@ import {
   type WorkspaceRoute,
 } from './router';
 import { ScenarioSwitcher } from './scenarios/ScenarioSwitcher';
-import { ScenariosProvider } from './scenarios/scenariosStore';
+import { ScenariosProvider, useOptionalScenarios } from './scenarios/scenariosStore';
 import { useKioskMode } from './shell/KioskController';
 import { useWorkspaceShortcuts, type WorkspaceShortcutAction } from './shell/shortcuts';
 import type { TickerItem } from './shell/Ticker';
@@ -40,8 +43,10 @@ import {
   type EngineStatus,
   type LiveBoardEnginePort,
 } from './state/boardEnginePort';
+import type { RankedWatchEntry } from './state/boardModel';
 import { BoardProvider, useBoard } from './state/boardStore';
 import { useKeyboardPrefs } from './state/keyboardPrefs';
+import { type StageView, useStageView } from './state/viewPrefs';
 import { Dialog } from './ui/Dialog';
 import { showToast, ToastViewport } from './ui/Toast';
 import './workspace.css';
@@ -159,6 +164,73 @@ function EngineBoardProvider({
   );
 }
 
+const SHELF_DETAIL_WORDS: Readonly<Record<string, string>> = {
+  muted: 'muted',
+  snoozed: 'snoozed',
+  shelved: 'shelved by you',
+  paused: 'paused',
+  'essential-only': 'hidden by Essential only',
+  engine: 'shelved by the board',
+};
+
+/** The chip tooltip: "1 muted · 7 shelved by the board", in a fixed reason order. */
+const shelfDetailText = (shelf: readonly RankedWatchEntry[]): string => {
+  const counts = new Map<string, number>();
+  for (const entry of shelf) {
+    const reason = entry.shelfReason ?? 'engine';
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  const parts = Object.keys(SHELF_DETAIL_WORDS)
+    .filter((reason) => (counts.get(reason) ?? 0) > 0)
+    .map((reason) => `${counts.get(reason)} ${SHELF_DETAIL_WORDS[reason]}`);
+  return parts.length > 0 ? `Calm shelf: ${parts.join(' · ')}` : 'Show the calm shelf';
+};
+
+/** Frames to wait for a lazily loaded Orbit before giving up on a shelf focus request. */
+const SHELF_FOCUS_FRAMES = 60;
+
+/**
+ * `board:shelf-show` in Orbit view (D-16): focus the first node on the dimmed shelf ring. From a
+ * view with no Orbit card, go to the Overview first. In Grid view the grid's CalmShelf takes the
+ * request itself (it expands the strip); only a navigation is needed here.
+ */
+function useShelfFocusOutsideGrid(
+  route: WorkspaceRoute,
+  view: StageView,
+  navigate: (next: WorkspaceRoute) => void,
+): void {
+  const seq = useSyncExternalStore(
+    shelfFocusRequest.subscribe,
+    shelfFocusRequest.getSnapshot,
+    shelfFocusRequest.getSnapshot,
+  );
+  useEffect(() => {
+    if (seq === 0 || !shelfFocusRequest.pending()) return;
+    if (route !== 'overview' && route !== 'orbit') {
+      navigate('overview');
+      return;
+    }
+    if (view !== 'orbit') return;
+    let frame = 0;
+    let tries = 0;
+    const attempt = (): void => {
+      const node = document
+        .getElementById('df-ws-main')
+        ?.querySelector<HTMLElement>('.df-orb-node.df-orb--dimmed');
+      if (node !== null && node !== undefined) {
+        if (shelfFocusRequest.take()) node.focus({ preventScroll: false });
+        return;
+      }
+      tries += 1;
+      if (tries < SHELF_FOCUS_FRAMES && shelfFocusRequest.pending()) {
+        frame = requestAnimationFrame(attempt);
+      }
+    };
+    attempt();
+    return () => cancelAnimationFrame(frame);
+  }, [seq, route, view, navigate]);
+}
+
 function WorkspaceInner(): JSX.Element {
   const { route, basePath, navigate: rawNavigate } = useWorkspaceRoute();
   const [, startTransition] = useTransition();
@@ -170,8 +242,7 @@ function WorkspaceInner(): JSX.Element {
     bookmarks,
     weather,
     feedStatus,
-    mutedCount,
-    essentialHiddenCount,
+    shelvedEntries,
     outsideCount,
     engineStatus,
     engineFailure,
@@ -210,6 +281,16 @@ function WorkspaceInner(): JSX.Element {
 
   const routeRef = useRef<WorkspaceRoute>(route);
   routeRef.current = route;
+
+  // The header chip counts exactly what the grid strip and the Orbit shelf ring show (D-16).
+  const scenarios = useOptionalScenarios();
+  const shelf = useMemo<OrbitSplit>(() => {
+    const scope = (list: readonly RankedWatchEntry[]): readonly RankedWatchEntry[] =>
+      scenarios === null ? list : scenarios.filterEntries(list);
+    return splitOrbitEntries(scope(entries), scope(shelvedEntries));
+  }, [scenarios, entries, shelvedEntries]);
+  const stageView = useStageView();
+  useShelfFocusOutsideGrid(route, stageView, navigate);
 
   useEffect(() => {
     workspaceTelemetry.configureAuth(getAccessToken);
@@ -533,8 +614,8 @@ function WorkspaceInner(): JSX.Element {
           status: feedStatus,
           cityName: state.locale.name,
           weatherSummary: `${weather.temp}${weather.unitSymbol}`,
-          mutedCount,
-          essentialCount: essentialHiddenCount,
+          shelfCount: shelf.shelf.length,
+          shelfDetail: shelfDetailText(shelf.shelf),
           outsideCount,
           engineStatus,
           coldStartDay,
@@ -545,8 +626,6 @@ function WorkspaceInner(): JSX.Element {
             focusWatch('weather');
             navigate('overview');
           },
-          onRestoreEssential: () => dispatch('tune:preset-orient', { source: 'button' }),
-          onMutedClick: () => dispatch('tune:open', { source: 'button' }),
           onRefresh: () => dispatch('feeds:refresh', { source: 'button' }),
         }}
         boardRootRef={attachBoardRoot}

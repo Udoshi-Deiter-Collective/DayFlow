@@ -9,7 +9,8 @@
  * the store reaches the DOM only as React text nodes (T-05-19-01).
  *
  * The tile is a focusable region so Tab and J/K reach it in salience order. Enter is reserved for
- * the 05-21 spread; no key handler is attached yet.
+ * the 05-21 spread; no key handler is attached yet. Its header carries the D-12 action cluster,
+ * revealed on hover or focus inside the tile (05-20).
  */
 
 import type { HorizonLens } from '@dayflow/core';
@@ -26,10 +27,15 @@ import {
 } from '@dayflow/ui';
 import { type CSSProperties, type JSX, useId, useMemo } from 'react';
 import type { RankedWatchEntry } from '../state/boardModel';
+import { useBoard } from '../state/boardStore';
+import { ActionCluster } from './ActionCluster';
 import { bindCardForms, bindHeroForm, type CardTier, type WatchCardData } from './cardBinding';
 import type { GridItem } from './gridLayout';
 import { useCardDataState } from './useCardData';
-import { isHubSignalId, isSampleWatch } from './watchBindings';
+import { bindingFor, isHubSignalId, isSampleWatch } from './watchBindings';
+
+/** The faucet convention the engine reads (05-10/05-12): a closed desk is `desk:<desk>`. */
+const FAUCET_PREFIX = 'desk:';
 
 /** Data read from the store at render time is current by construction (no age chip). */
 const CURRENT: DisplayState = computeDisplayState({
@@ -191,6 +197,13 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
   const style: CSSProperties = { gridColumn: item.gridColumn, gridRow: item.gridRow };
   const hub = isHubSignalId(entry.watch.id);
   const hubBody = useMemo(() => (hub ? hubForms(entry) : null), [hub, entry]);
+  const { coreTuning } = useBoard();
+  const desk = hub ? null : bindingFor(entry.watch.id).desk;
+  const sourceClosed =
+    desk === null
+      ? null
+      : coreTuning.intake.intentionalGate.gatedSourceIds.includes(`${FAUCET_PREFIX}${desk}`);
+  const snoozed = (entry.watch.snoozedUntil ?? 0) > now;
 
   return (
     // The tile is a keyboard stop in salience order (BOARD-02, D-19); 05-21 makes Enter open it.
@@ -200,6 +213,7 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       data-widget-id={entry.watch.id}
       data-tier={item.tier}
       data-hero={isHero ? 'true' : 'false'}
+      data-private={entry.watch.private ? 'true' : undefined}
       aria-labelledby={headingId}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard stop in salience order (see above)
       tabIndex={0}
@@ -211,6 +225,16 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
         </h3>
         {isSampleWatch(entry.watch.id) ? <span className="df-ws-badge">Sample</span> : null}
         {isHero ? <span className="df-ws-badge df-tile__hero-badge">Top of your board</span> : null}
+        <ActionCluster
+          watchId={entry.watch.id}
+          watchName={entry.watch.name}
+          pinned={entry.rankItem.pinned}
+          snoozed={snoozed}
+          isPrivate={entry.watch.private === true}
+          variant="tile"
+          hub={hub}
+          sourceClosed={sourceClosed}
+        />
       </header>
       {hubBody !== null ? (
         hubBody.length > 0 ? (

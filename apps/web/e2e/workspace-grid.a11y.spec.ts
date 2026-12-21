@@ -226,24 +226,24 @@ test('Tab walks every tile in salience order and reaches the view toggle; axe is
   );
   expect(ids.length).toBeGreaterThan(0);
 
+  // Each tile is followed by its action cluster (05-20: one toolbar tab stop), and the grid by the
+  // calm shelf toggle; after those come Previous, Next and the toggle's Orbit and Grid buttons.
   await tiles(page).first().focus();
   const visited: string[] = [];
-  for (let i = 0; i < ids.length; i += 1) {
-    visited.push(
-      await page.evaluate(() => document.activeElement?.getAttribute('data-widget-id') ?? ''),
-    );
-    await page.keyboard.press('Tab');
-  }
-  expect(visited).toEqual(ids);
-
-  // After the tiles: Previous, Next, then the toggle's Orbit and Grid buttons.
   let reachedToggle = false;
-  for (let i = 0; i < 6 && !reachedToggle; i += 1) {
-    reachedToggle = await page.evaluate(
-      () => document.activeElement?.closest('[aria-label="Board view"]') !== null,
-    );
+  for (let i = 0; i < ids.length * 2 + 8 && !reachedToggle; i += 1) {
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      return {
+        tile: el?.matches('.df-tile') ? (el.getAttribute('data-widget-id') ?? '') : null,
+        toggle: Boolean(el?.closest('[aria-label="Board view"]')),
+      };
+    });
+    if (stop.tile !== null) visited.push(stop.tile);
+    reachedToggle = stop.toggle;
     if (!reachedToggle) await page.keyboard.press('Tab');
   }
+  expect(visited).toEqual(ids);
   expect(reachedToggle).toBe(true);
   await expect(page.locator(':focus')).toHaveText('Orbit');
 

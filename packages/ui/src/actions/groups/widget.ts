@@ -2,7 +2,8 @@ import type { ActionDescriptor } from '../types.js';
 
 /**
  * Actions on the focused Watch (needsTarget). 05-16 adds snooze/shelve/private and their
- * inverses; 05-21 adds `widget:open`. Pin has no single key: PRD §9.7's `P` belongs to the Privacy
+ * inverses; 05-20 adds `widget:resume` (the calm shelf's way back for a paused Watch); 05-21 adds
+ * `widget:open`. Pin has no single key: PRD §9.7's `P` belongs to the Privacy
  * Curtain (TUNE-04). `S`, `X` and `M` are the D-19 triage keys (wired by 05-17).
  */
 export const WIDGET_ACTIONS = [
@@ -47,6 +48,13 @@ export const WIDGET_ACTIONS = [
     keywords: ['hide', 'redact'],
   },
   { id: 'widget:unprivate', label: 'Unmark private', group: 'widget', needsTarget: true },
+  {
+    id: 'widget:resume',
+    label: 'Resume paused watch',
+    group: 'widget',
+    needsTarget: true,
+    keywords: ['unpause', 'restore', 'shelf'],
+  },
 ] as const satisfies readonly ActionDescriptor[];
 
 export type WidgetActionId = (typeof WIDGET_ACTIONS)[number]['id'];

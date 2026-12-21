@@ -1,5 +1,7 @@
 import type { WidgetActionId } from '@dayflow/ui';
+import { isHubSignalId } from '../../board/watchBindings';
 import { useBoard } from '../../state/boardStore';
+import { showToast, showUndoToast } from '../../ui/Toast';
 import type { ActionContext, ActionHandler } from '../types';
 
 /** A handler for a target-needing action; the dispatcher has already resolved the target. */
@@ -23,7 +25,23 @@ export function useWidgetHandlers(): Record<WidgetActionId, ActionHandler> {
     shelveWatch,
     unshelveWatch,
     setWatchPrivate,
+    togglePauseWatch,
+    state,
   } = useBoard();
+
+  // Pause/Resume has no ledgered action module yet (05-16 left it outside the registry); resuming
+  // from the calm shelf is a one-step way back with its own 30 s undo, which pauses it again.
+  const resume = (watchId: string): void => {
+    if (isHubSignalId(watchId)) {
+      showToast('Hub signals cannot be paused or resumed');
+      return;
+    }
+    const watch = state.w.find((w) => w.id === watchId);
+    if (watch === undefined || watch.paused !== true) return;
+    togglePauseWatch(watchId);
+    showUndoToast(`Resumed ${watch.name}`, 'Back on your board', () => togglePauseWatch(watchId));
+  };
+
   return {
     'widget:pin': onTarget(togglePinWatch),
     'topic:mute24h': onTarget(muteTopic24h),
@@ -34,5 +52,6 @@ export function useWidgetHandlers(): Record<WidgetActionId, ActionHandler> {
     'widget:unshelve': onTarget(unshelveWatch),
     'widget:private': onTarget((id) => setWatchPrivate(id, true)),
     'widget:unprivate': onTarget((id) => setWatchPrivate(id, false)),
+    'widget:resume': onTarget(resume),
   };
 }

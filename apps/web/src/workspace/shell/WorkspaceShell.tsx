@@ -16,8 +16,13 @@ export interface WorkspaceContextInfo {
   readonly status: 'live' | 'syncing' | 'sample';
   readonly cityName: string;
   readonly weatherSummary?: string;
-  readonly mutedCount?: number;
-  readonly essentialCount?: number;
+  /**
+   * Everything on the calm shelf (muted, snoozed, shelved, paused, essential-only and the engine's
+   * own shelf): the same list the grid's strip and the Orbit's shelf ring show (D-16, 05-20).
+   */
+  readonly shelfCount?: number;
+  /** Plain-language breakdown of the shelf for the chip's tooltip, e.g. "1 muted · 7 by the board". */
+  readonly shelfDetail?: string;
   /** Watches outside the active scenario board. */
   readonly outsideCount?: number;
   /** Where the board engine is; drives the engine chip and `data-engine-status`. */
@@ -30,8 +35,6 @@ export interface WorkspaceContextInfo {
   readonly onCityClick?: () => void;
   readonly onWeatherClick?: () => void;
   readonly onRefresh?: () => void;
-  readonly onRestoreEssential?: () => void;
-  readonly onMutedClick?: () => void;
 }
 
 export interface WorkspaceShellProps {
@@ -216,24 +219,18 @@ export function WorkspaceShell({
                 </button>
               ) : null}
 
-              {context.essentialCount && context.essentialCount > 0 ? (
+              {context.shelfCount && context.shelfCount > 0 ? (
+                // One chip for the whole shelf in both views (D-16); it opens the grid's strip or
+                // focuses the Orbit's shelf ring. Restoring Essential only and unmuting live there.
                 <button
                   type="button"
-                  className="df-ws-context-chip"
-                  onClick={context.onRestoreEssential}
+                  className="df-ws-context-chip df-ws-tabular"
+                  data-action="board:shelf-show"
+                  data-shelf-count={context.shelfCount}
+                  title={context.shelfDetail ?? 'Show the calm shelf'}
+                  onClick={() => dispatch('board:shelf-show', { source: 'button' })}
                 >
-                  Essential ({context.essentialCount}) · Restore
-                </button>
-              ) : null}
-
-              {context.mutedCount && context.mutedCount > 0 ? (
-                <button
-                  type="button"
-                  className="df-ws-context-chip"
-                  aria-label="Manage muted topics"
-                  onClick={context.onMutedClick}
-                >
-                  {context.mutedCount} muted
+                  Calm shelf · {context.shelfCount}
                 </button>
               ) : null}
 
