@@ -33,6 +33,10 @@ export interface WorkspaceWatch {
   readonly paused?: boolean;
   readonly pinned?: boolean;
   readonly snoozedUntil?: number | null;
+  /** Put on the calm shelf by the user (05-14); the engine still sees it, flagged shelved. */
+  readonly shelved?: boolean;
+  /** Flagged private by the user (05-14); masked under the Privacy Curtain from 05-25. */
+  readonly private?: boolean;
   readonly desk?: string;
   readonly original?: boolean;
 }

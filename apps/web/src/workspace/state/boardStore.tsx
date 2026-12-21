@@ -22,7 +22,8 @@ import {
 } from '../api/newsApi';
 import type { PromotedHubSignal } from '../hub/hubSalience';
 import { useOptionalScenarios } from '../scenarios/scenariosStore';
-import { showToast } from '../ui/Toast';
+import { showToast, showUndoToast } from '../ui/Toast';
+import { createBoardActions } from './boardActions';
 import { buildBoardCandidates, partitionRanked, type ShelfReason } from './boardCandidates';
 import {
   alphaStubBoardEngine,
@@ -100,6 +101,12 @@ export interface BoardContextValue {
   readonly muteTopic24h: (watchId: string) => void;
   readonly unmuteTopic: (watchId: string) => void;
   readonly togglePauseWatch: (watchId: string) => void;
+  /** BOARD-05 overrides (05-14): each writes the board ledger and offers a 30 s reasoned undo. */
+  readonly snoozeWatch: (watchId: string) => void;
+  readonly unsnoozeWatch: (watchId: string) => void;
+  readonly shelveWatch: (watchId: string) => void;
+  readonly unshelveWatch: (watchId: string) => void;
+  readonly setWatchPrivate: (watchId: string, value: boolean) => void;
   readonly setWatchMode: (watchId: string, mode: WatchChannel) => void;
   readonly addWatch: (name: string, kind: string, mode?: WatchChannel) => void;
   readonly upsertWatch: (watch: WorkspaceWatch) => void;
@@ -129,6 +136,14 @@ export interface BoardProviderProps {
 
 const noSubscribe = (): (() => void) => () => {};
 const zeroVersion = (): number => 0;
+/** A time-sortable ledger id; keeps `@dayflow/core`'s ULID factory out of the main chunk. */
+const ledgerId = (): string =>
+  `${Date.now().toString(36).padStart(10, '0')}-${
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2)
+  }`;
+
 const countReason = (entries: readonly RankedWatchEntry[], reason: ShelfReason): number =>
   entries.filter((e) => e.shelfReason === reason).length;
 
@@ -155,6 +170,13 @@ export function BoardProvider({
     live ? live.getVersion : zeroVersion,
     zeroVersion,
   );
+
+  // The latest committed state for the action module, updated eagerly by its commits so two
+  // actions in one event see each other.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const hubSignalsRef = useRef(hubSignals);
+  hubSignalsRef.current = hubSignals;
 
   const persistState = useCallback((next: PersistedBoardState): void => {
     workspaceStorage.setJson(STORAGE_KEYS.board, next);
@@ -395,29 +417,6 @@ export function BoardProvider({
     [commitState, state.saved],
   );
 
-  const togglePinWatch = useCallback(
-    (watchId: string): void => {
-      const target = state.w.find((w) => w.id === watchId);
-      if (!target) return;
-      const nextPinned = !target.pinned;
-      commitState((prev) => ({
-        ...prev,
-        w: prev.w.map((w) => (w.id === watchId ? { ...w, pinned: nextPinned } : w)),
-      }));
-      showToast(nextPinned ? `Pinned ${target.name} as hero` : `Unpinned ${target.name}`, {
-        action: {
-          label: 'Undo',
-          onClick: () =>
-            commitState((prev) => ({
-              ...prev,
-              w: prev.w.map((w) => (w.id === watchId ? { ...w, pinned: !nextPinned } : w)),
-            })),
-        },
-      });
-    },
-    [commitState, state.w],
-  );
-
   const updateTuning = useCallback(
     (patch: Partial<TuningConfig>, reason: string): void => {
       commitState((prev) => {
@@ -436,34 +435,37 @@ export function BoardProvider({
     [commitState],
   );
 
-  const muteTopic24h = useCallback(
-    (watchId: string): void => {
-      const target = state.w.find((w) => w.id === watchId);
-      const until = Date.now() + 24 * 3_600_000;
-      const prevMuted = state.tuning.mutedTopics;
-      updateTuning(
-        { mutedTopics: { ...prevMuted, [watchId]: until } },
-        `Muted ${target?.name ?? watchId} for 24h`,
-      );
-      showToast(`Muted ${target?.name ?? watchId} for 24 hours`, {
-        action: {
-          label: 'Undo',
-          onClick: () =>
-            updateTuning({ mutedTopics: prevMuted }, `Unmuted ${target?.name ?? watchId}`),
+  const actions = useMemo(
+    () =>
+      createBoardActions({
+        getWatches: () => stateRef.current.w,
+        getMuted: () => stateRef.current.tuning.mutedTopics,
+        commitWatches: (next) => {
+          stateRef.current = { ...stateRef.current, w: next };
+          commitState((prev) => ({ ...prev, w: next }));
         },
-      });
-    },
-    [state.tuning.mutedTopics, state.w, updateTuning],
-  );
-
-  const unmuteTopic = useCallback(
-    (watchId: string): void => {
-      const nextMuted = { ...state.tuning.mutedTopics };
-      delete nextMuted[watchId];
-      updateTuning({ mutedTopics: nextMuted }, `Unmuted ${watchId}`);
-      showToast('Topic restored to board');
-    },
-    [state.tuning.mutedTopics, updateTuning],
+        commitMuted: (next, reason) => {
+          const cur = stateRef.current;
+          stateRef.current = { ...cur, tuning: { ...cur.tuning, mutedTopics: next } };
+          updateTuning({ mutedTopics: next }, reason);
+        },
+        nameOf: (id) => hubSignalsRef.current.find((sig) => sig.id === id)?.name,
+        // The live engine owns the store (leader election); the stub has none.
+        db: live,
+        engine: live,
+        toast: {
+          undo: (text, reason, run) => {
+            showUndoToast(text, reason, run);
+          },
+          plain: (text) => {
+            showToast(text);
+          },
+        },
+        now: () => Date.now(),
+        ulid: ledgerId,
+        scope: live?.scope() ?? 'guest',
+      }),
+    [commitState, live, updateTuning],
   );
 
   const togglePauseWatch = useCallback(
@@ -651,10 +653,15 @@ export function BoardProvider({
       refreshFeeds,
       toggleBookmark,
       isBookmarked,
-      togglePinWatch,
-      muteTopic24h,
-      unmuteTopic,
+      togglePinWatch: actions.togglePin,
+      muteTopic24h: actions.mute24h,
+      unmuteTopic: actions.unmute,
       togglePauseWatch,
+      snoozeWatch: actions.snooze,
+      unsnoozeWatch: actions.unsnooze,
+      shelveWatch: actions.shelve,
+      unshelveWatch: actions.unshelve,
+      setWatchPrivate: actions.setPrivate,
       setWatchMode,
       addWatch,
       upsertWatch,
@@ -692,9 +699,7 @@ export function BoardProvider({
       refreshFeeds,
       toggleBookmark,
       isBookmarked,
-      togglePinWatch,
-      muteTopic24h,
-      unmuteTopic,
+      actions,
       togglePauseWatch,
       setWatchMode,
       addWatch,

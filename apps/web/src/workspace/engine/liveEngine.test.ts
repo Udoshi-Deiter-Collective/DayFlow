@@ -1,5 +1,5 @@
 import type { SizeTier, TuningProfile } from '@dayflow/core';
-import type { StoredInteractionEvent } from '@dayflow/store';
+import type { BoardActionEntry, MutedTopic, StoredInteractionEvent } from '@dayflow/store';
 import { describe, expect, it, vi } from 'vitest';
 import type { LocaleTarget } from '../../store-host/locale-sync';
 import { alphaStubBoardEngine, type BoardRankCandidate } from '../state/boardEnginePort';
@@ -152,7 +152,15 @@ const createFakeLeadership = (initial: LeaderRole) => {
 
 const createFakeStore = () => {
   const appended: StoredInteractionEvent[] = [];
+  const ledger: BoardActionEntry[] = [];
+  const mutes: MutedTopic[] = [];
   const dbClient = {
+    appendBoardAction: vi.fn(async (e: BoardActionEntry) => {
+      ledger.push(e);
+    }),
+    upsertMute: vi.fn(async (m: MutedTopic) => {
+      mutes.push(m);
+    }),
     topicVolume: vi.fn(async () => []),
     readInteractions: vi.fn(async () => []),
     firstLaunchAt: vi.fn(async () => null),
@@ -178,7 +186,7 @@ const createFakeStore = () => {
     ingestNewsGroups: vi.fn(async (_deps: unknown, _groups: unknown) => ({ inserted: 3 })),
     syncLocaleSources: vi.fn(async () => ({ updated: 1 })),
   } satisfies StoreHostModule;
-  return { mod, host, dbClient, scheduler, registry, appended };
+  return { mod, host, dbClient, scheduler, registry, appended, ledger, mutes };
 };
 
 const createFakeTimers = (clock: { t: number }) => {
@@ -280,6 +288,24 @@ const ENGINE_CANDS: EngineCandidate[] = [
   { id: 'world', pinned: false, muted: false, shelved: false, hasDeepLink: true },
   { id: 'local', pinned: false, muted: false, shelved: false, hasDeepLink: true },
 ];
+
+const LEDGER_ROW: BoardActionEntry = {
+  id: 'l-1',
+  createdAt: '2026-06-15T12:00:00.000Z',
+  actor: 'user',
+  reason: 'Pinned World news',
+  widgetId: 'world',
+  op: 'pin',
+  before: { pinned: false },
+  after: { pinned: true },
+  scope: 'user-1',
+};
+const MUTE_ROW: MutedTopic = {
+  topic: 'social',
+  scope: 'user-1',
+  createdAt: '2026-06-15T12:00:00.000Z',
+  expiresAt: '2026-06-16T12:00:00.000Z',
+};
 
 describe('createLiveBoardEngine', () => {
   it('serves the stub while starting', async () => {
@@ -636,6 +662,84 @@ describe('createLiveBoardEngine', () => {
     await settle();
     expect(store.mod.ingestNewsGroups).not.toHaveBeenCalled();
     expect(port.rank(RANK_CANDS, { now: T0 }).source).toBe('alpha-stub');
+  });
+
+  it('appendBoardAction()/upsertMute() write through the leader store and expose the scope', async () => {
+    const { port, store } = setup();
+    expect(port.scope()).toBe('user-1');
+    // Before the store is ready the writes queue and settle once it boots.
+    const early = port.appendBoardAction(LEDGER_ROW);
+    await settle();
+    await expect(early).resolves.toBeUndefined();
+    await expect(port.upsertMute(MUTE_ROW)).resolves.toBeUndefined();
+    expect(store.ledger).toEqual([LEDGER_ROW]);
+    expect(store.mutes).toEqual([MUTE_ROW]);
+
+    store.dbClient.appendBoardAction.mockRejectedValueOnce(
+      new Error('invalid board-append payload'),
+    );
+    await expect(port.appendBoardAction(LEDGER_ROW)).rejects.toThrow('invalid board-append');
+    // A refused ledger row is the caller's problem, not an engine failure.
+    expect(port.status()).not.toBe('failed');
+    port.dispose();
+  });
+
+  it('a follower forwards ledger and mute writes; the leader writes forwarded ones', async () => {
+    const follower = setup({ role: 'follower' });
+    await settle();
+    const queued = follower.port.appendBoardAction(LEDGER_ROW);
+    await expect(queued).resolves.toBeUndefined();
+    await expect(follower.port.upsertMute(MUTE_ROW)).resolves.toBeUndefined();
+    const sent = follower.lead.leadership.forward.mock.calls.map((c) => c[0] as ForwardedMessage);
+    expect(sent).toEqual([
+      { type: 'board-action', entry: LEDGER_ROW },
+      { type: 'mute', mute: MUTE_ROW },
+    ]);
+    follower.port.dispose();
+
+    const leader = setup();
+    await settle();
+    leader.store.dbClient.upsertMute.mockRejectedValueOnce(new Error('refused'));
+    leader.lead.emitForward({ type: 'mute', mute: MUTE_ROW });
+    leader.lead.emitForward({ type: 'board-action', entry: LEDGER_ROW });
+    await settle();
+    expect(leader.store.ledger).toEqual([LEDGER_ROW]);
+    expect(leader.port.status()).not.toBe('failed');
+    leader.port.dispose();
+  });
+
+  it('writes queued before the role is known are forwarded once this tab is a follower', async () => {
+    const { port, lead } = setup({ role: 'follower' });
+    const early = port.upsertMute(MUTE_ROW);
+    await settle();
+    await expect(early).resolves.toBeUndefined();
+    const sent = lead.leadership.forward.mock.calls.map((c) => (c[0] as ForwardedMessage).type);
+    expect(sent).toContain('mute');
+    port.dispose();
+  });
+
+  it('rejects store writes once failed or disposed, including ones still queued', async () => {
+    const { port } = setup({ loadError: new Error('chunk load failed') });
+    const queued = expect(port.appendBoardAction(LEDGER_ROW)).rejects.toThrow('chunk load failed');
+    await settle();
+    await queued;
+    await expect(port.upsertMute(MUTE_ROW)).rejects.toThrow('chunk load failed');
+
+    const other = setup();
+    const pending = other.port.upsertMute(MUTE_ROW);
+    other.port.dispose();
+    await expect(pending).rejects.toThrow('engine stopped');
+    await expect(other.port.appendBoardAction(LEDGER_ROW)).rejects.toThrow('engine stopped');
+  });
+
+  it('bounds the boot-time write queue', async () => {
+    const { port } = setup();
+    const writes = Array.from({ length: 101 }, () => port.upsertMute(MUTE_ROW));
+    await expect(writes[100]).rejects.toThrow('store is still starting');
+    expect(writes).toHaveLength(101);
+    await settle();
+    await expect(writes[0]).resolves.toBeUndefined();
+    port.dispose();
   });
 
   it('dispose() during boot releases what boot created', async () => {

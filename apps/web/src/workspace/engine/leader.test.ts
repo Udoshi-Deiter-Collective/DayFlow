@@ -270,6 +270,57 @@ describe('electLeader', () => {
     follower.release();
   });
 
+  it('forwards well-formed ledger and mute writes and drops malformed ones (05-14)', async () => {
+    const { locks } = createFakeLocks();
+    const hub = createChannelHub();
+    const leader = await electLeader({ locks, channelFactory: hub.factory });
+    const follower = await electLeader({ locks, channelFactory: hub.factory });
+    const rogue = hub.factory(CHANNEL_NAME);
+    const forwarded: ForwardedMessage[] = [];
+    leader.onForward((m) => forwarded.push(m));
+
+    const entry = {
+      id: 'l-1',
+      createdAt: '2026-06-15T12:00:00.000Z',
+      actor: 'user' as const,
+      reason: 'Undid: Pinned World news',
+      widgetId: 'world',
+      op: 'revert' as const,
+      before: { pinned: true },
+      after: { pinned: false },
+      scope: 'guest',
+      revertedByEntryId: 'l-0',
+    };
+    const mute = {
+      topic: 'social',
+      scope: 'guest',
+      createdAt: '2026-06-15T12:00:00.000Z',
+      expiresAt: null,
+    };
+    for (const message of [
+      { type: 'board-action', entry: { ...entry, actor: 'robot' } },
+      { type: 'board-action', entry: { ...entry, id: 7 } },
+      { type: 'board-action', entry: { ...entry, revertedByEntryId: 3 } },
+      { type: 'board-action', entry: 'pin' },
+      { type: 'mute', mute: { ...mute, expiresAt: 5 } },
+      { type: 'mute', mute: { ...mute, topic: null } },
+    ]) {
+      rogue.postMessage({ kind: 'forward', message });
+    }
+    await flush();
+    expect(forwarded).toEqual([]);
+
+    follower.forward({ type: 'board-action', entry });
+    follower.forward({ type: 'mute', mute });
+    await flush();
+    expect(forwarded).toEqual([
+      { type: 'board-action', entry },
+      { type: 'mute', mute },
+    ]);
+    leader.release();
+    follower.release();
+  });
+
   it('release() frees the lock and closes the channel; a released follower never promotes', async () => {
     const { locks, held } = createFakeLocks();
     const hub = createChannelHub();

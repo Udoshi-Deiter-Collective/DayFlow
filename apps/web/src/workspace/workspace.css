@@ -333,13 +333,29 @@
   background: var(--df-ui-glass-hover);
 }
 
-/* Toast status bar */
-.df-ws-toast {
+/* Toast stack (D-17): up to three toasts, newest at the bottom. The region is the fixed live
+   region; only the toasts themselves take pointer input. */
+.df-ws-toast-region {
   position: fixed;
   left: 50%;
   bottom: 22px;
   transform: translateX(-50%);
   z-index: 220;
+  pointer-events: none;
+}
+
+.df-ws-toast-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-ws-toast {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -352,7 +368,12 @@
   box-shadow: var(--df-layout-overlay-shadow);
 }
 
+.df-ws-toast__reason {
+  color: var(--df-ink-secondary);
+}
+
 .df-ws-toast__action {
+  min-height: 24px;
   padding: 4px 10px;
   border-radius: var(--df-shape-full);
   border: 1px solid var(--df-ui-primary);

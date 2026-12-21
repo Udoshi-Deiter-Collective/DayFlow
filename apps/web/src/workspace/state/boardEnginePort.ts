@@ -5,6 +5,7 @@ import type {
   TuningProfile,
   WatchEvidence,
 } from '@dayflow/core';
+import type { BoardActionEntry, MutedTopic } from '@dayflow/store';
 import type { SalienceDecomposition } from '@dayflow/ui';
 import type { LocaleTarget } from '../../store-host/locale-sync';
 import type { EngineCandidate } from '../engine/inputs';
@@ -100,6 +101,16 @@ export interface LiveBoardEnginePort extends BoardEnginePort {
   attachRoot(root: HTMLElement | null): void;
   setExpanded(expanded: boolean): void;
   recordInteraction(widgetId: string, kind: InteractionKind, dwellMs?: number): void;
+  /**
+   * 05-14 board-ledger write, routed like interactions: the leader writes to the store, a follower
+   * forwards to the leader, and a booting leader queues. Rejects when the engine is stopped or the
+   * store refuses the row, so the caller can say the change is saved on this device only.
+   */
+  appendBoardAction(entry: BoardActionEntry): Promise<void>;
+  /** 05-14 per-topic mute upsert (`muted_topic`), routed like `appendBoardAction`. */
+  upsertMute(mute: MutedTopic): Promise<void>;
+  /** The scope this engine writes interactions, ledger rows and mutes under. */
+  scope(): string;
   dispose(): void;
 }
 

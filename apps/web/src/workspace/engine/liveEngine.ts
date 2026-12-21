@@ -20,7 +20,7 @@
 
 import type { Clock, InteractionKind, Rng, SizeTier, TuningProfile } from '@dayflow/core';
 import { createUlidFactory } from '@dayflow/core';
-import type { StoredInteractionEvent } from '@dayflow/store';
+import type { BoardActionEntry, MutedTopic, StoredInteractionEvent } from '@dayflow/store';
 import type { DbClient } from '../../store-host/db-client';
 import type { LocaleTarget } from '../../store-host/locale-sync';
 import type { NewsIngestDeps } from '../../store-host/news-ingest';
@@ -59,6 +59,8 @@ const MAX_REMOTE_BOARDS = 4;
 const MAX_FOLLOWER_BOARDS = 16;
 /** Interactions buffered while the store is still booting. */
 const MAX_QUEUED_INTERACTIONS = 100;
+/** Ledger/mute writes buffered while the store is still booting (05-14). */
+const MAX_QUEUED_WRITES = 100;
 const FAUCET_PREFIX = 'desk:';
 /** Input that counts as "the user is here" for the cadence's idle detection. */
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
@@ -67,7 +69,7 @@ const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as con
 export interface LiveStoreHost {
   readonly dbClient: InputsDeps['db'] &
     NewsIngestDeps['db'] &
-    Pick<DbClient, 'appendInteraction' | 'close'>;
+    Pick<DbClient, 'appendInteraction' | 'appendBoardAction' | 'upsertMute' | 'close'>;
   readonly registry: Registry;
   readonly scheduler: Pick<Scheduler, 'refreshOnOpen' | 'pollAllDue' | 'stop'>;
 }
@@ -132,6 +134,20 @@ const defaultElect = (): Promise<Leadership> =>
       typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : createNullChannel(),
   });
 
+/** A user-caused store write (05-14): a board-ledger row or a per-topic mute. */
+type StoreWrite =
+  | { readonly type: 'board-action'; readonly entry: BoardActionEntry }
+  | { readonly type: 'mute'; readonly mute: MutedTopic };
+
+interface QueuedWrite {
+  readonly write: StoreWrite;
+  readonly resolve: () => void;
+  readonly reject: (err: Error) => void;
+}
+
+const runWrite = (h: LiveStoreHost, w: StoreWrite): Promise<void> =>
+  w.type === 'board-action' ? h.dbClient.appendBoardAction(w.entry) : h.dbClient.upsertMute(w.mute);
+
 const ingestedSomething = (outcomes: readonly PollOutcome[]): boolean =>
   outcomes.some((o) => o.result === 'ingested' && o.inserted > 0);
 
@@ -176,6 +192,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
   // Work that arrives before this tab knows its role, or while the leader's store is booting.
   const pendingIntents = new Set<string>();
   const pendingInteractions: StoredInteractionEvent[] = [];
+  const pendingWrites: QueuedWrite[] = [];
   let pendingFeeds: { readonly groups: unknown } | null = null;
   let pendingLocale: LocaleTarget | null = null;
   let pendingRestore: Extract<ForwardedMessage, { type: 'restore' }> | null = null;
@@ -220,6 +237,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     for (const unsub of unsubs.splice(0)) unsub();
     leadership?.release();
     leadership = null;
+    for (const q of pendingWrites.splice(0)) q.reject(new Error(failure ?? 'engine stopped'));
   };
 
   const fail = (reason: string): void => {
@@ -324,6 +342,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
       pendingIntents.clear();
     }
     for (const e of pendingInteractions.splice(0)) appendInteraction(h, e);
+    for (const q of pendingWrites.splice(0)) runWrite(h, q.write).then(q.resolve, q.reject);
     if (pendingFeeds !== null) b.push(pendingFeeds.groups);
     pendingFeeds = null;
     if (pendingLocale !== null) applyLocale(m, h, pendingLocale);
@@ -344,6 +363,10 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     pendingIntents.clear();
     for (const e of pendingInteractions.splice(0)) {
       l.forward(toInteractionMessage(e.widgetId, e.kind as InteractionKind, e.dwellMs));
+    }
+    for (const q of pendingWrites.splice(0)) {
+      l.forward(q.write);
+      q.resolve();
     }
     if (pendingFeeds !== null) l.forward({ type: 'feeds', groups: pendingFeeds.groups });
     pendingFeeds = null;
@@ -432,6 +455,29 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     else if (pendingInteractions.length < MAX_QUEUED_INTERACTIONS) pendingInteractions.push(event);
   };
 
+  /** Leader side of a store write: write now, or queue (bounded) while the store boots. */
+  const doWrite = (w: StoreWrite): Promise<void> => {
+    if (host !== null) return runWrite(host, w);
+    if (pendingWrites.length >= MAX_QUEUED_WRITES) {
+      return Promise.reject(new Error('store is still starting'));
+    }
+    return new Promise<void>((resolve, reject) => {
+      pendingWrites.push({ write: w, resolve, reject });
+    });
+  };
+
+  /** Route a store write: follower → leader, otherwise this tab's store. */
+  const write = (w: StoreWrite): Promise<void> => {
+    if (isDead()) return Promise.reject(new Error(failure ?? 'engine stopped'));
+    lastActivityAt = clock.now();
+    const l = leadership;
+    if (l !== null && l.role() === 'follower') {
+      l.forward(w);
+      return Promise.resolve();
+    }
+    return doWrite(w);
+  };
+
   const doFeeds = (groups: unknown): void => {
     if (bridge !== null) bridge.push(groups);
     else pendingFeeds = { groups };
@@ -486,6 +532,12 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
         return;
       case 'candidates':
         rememberRemoteBoard(message.boardKey, message.candidates);
+        return;
+      case 'board-action':
+      case 'mute':
+        // The follower already applied the change to its own state; a row the store refuses here
+        // cannot be reported back to that tab and must not take the leader's engine down.
+        doWrite(message).catch(() => {});
         return;
     }
   };
@@ -648,6 +700,9 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
         doInteraction(widgetId, kind, dwellMs);
       }
     },
+    appendBoardAction: (entry) => write({ type: 'board-action', entry }),
+    upsertMute: (mute) => write({ type: 'mute', mute }),
+    scope: () => deps.scope,
     dispose: () => {
       if (disposed) return;
       disposed = true;
