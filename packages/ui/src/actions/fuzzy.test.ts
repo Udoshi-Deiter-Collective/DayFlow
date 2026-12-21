@@ -35,7 +35,8 @@ describe('fuzzyScore', () => {
 
 describe('rankActions', () => {
   it('returns every action in registry order for an empty query', () => {
-    const ranked = rankActions('', ALL_ACTIONS);
+    // Explicit limit: the registry outgrew the default cap of 50 (05-18's tune actions).
+    const ranked = rankActions('', ALL_ACTIONS, ALL_ACTIONS.length);
     expect(ranked.map((a) => a.id)).toEqual(ALL_ACTIONS.map((a) => a.id));
   });
 
