@@ -1,14 +1,26 @@
 import type { SizeTier } from '@dayflow/core';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { ShelfReason } from '../state/boardCandidates';
 import type { RankedWatchEntry } from '../state/boardStore';
 import {
+  clearEllipse,
   isShelvedEntry,
   MIDDLE_RING,
   ORBIT_DOCK,
+  type OrbitBox,
+  type OrbitNodeSize,
   type PlacedOrbitNode,
   placeOrbitNodes,
+  SATELLITE_DRIFT,
+  SATELLITE_NODE_MARGIN_PX,
+  SATELLITE_PERIOD_MS,
+  SATELLITE_RING_AIR_PX,
+  type SatelliteRings,
   SHELF_RING,
+  satellitePoint,
+  satelliteRings,
+  satelliteSlotPeriodMs,
   splitOrbitEntries,
 } from './orbitLayout';
 
@@ -263,5 +275,321 @@ describe('isShelvedEntry', () => {
     expect(isShelvedEntry(entry({ id: 'a', tier: 'shelved' }))).toBe(true);
     expect(isShelvedEntry(entry({ id: 'b', tier: 'compact', shelfReason: 'paused' }))).toBe(true);
     expect(isShelvedEntry(entry({ id: 'c', tier: 'compact' }))).toBe(false);
+  });
+});
+
+/** Disc diameters from orbit-stage.css (xl 3xl, lg 2xl + sm, md 2xl, sm xl + 2xs). */
+const DISC_PX: Readonly<Record<OrbitNodeSize, number>> = { xl: 48, lg: 40, md: 32, sm: 28 };
+/** A pill is 26 px tall and 44-96 px wide (orbit-stage.css min/max-width). */
+const PILL_HEIGHT = 26;
+
+interface Stage {
+  readonly width: number;
+  readonly height: number;
+}
+
+const nodeBoxes = (nodes: readonly PlacedOrbitNode[], stage: Stage): OrbitBox[] =>
+  nodes.map((n) => ({
+    cx: (n.leftPct / 100) * stage.width - stage.width / 2,
+    cy: (n.topPct / 100) * stage.height - stage.height / 2,
+    halfWidth: DISC_PX[n.size] / 2,
+    halfHeight: DISC_PX[n.size] / 2,
+  }));
+
+/** The e2e's own test: open axis-aligned boxes intersect. */
+const overlaps = (a: OrbitBox, b: OrbitBox): boolean =>
+  Math.abs(a.cx - b.cx) < a.halfWidth + b.halfWidth &&
+  Math.abs(a.cy - b.cy) < a.halfHeight + b.halfHeight;
+
+const TIERS: readonly SizeTier[] = ['primary', 'standard', 'compact', 'shelved'];
+
+/** A hero plus `rest` entries drawn from every tier, user-shelved ones included. */
+const boardOf = (tiers: readonly SizeTier[], muted: readonly boolean[]): RankedWatchEntry[] =>
+  board([
+    { id: 'hero', tier: 'hero', isHero: true },
+    ...tiers.map((tier, i) => ({
+      id: `w${i}`,
+      tier,
+      ...(muted[i] ? { shelfReason: 'muted' as const } : {}),
+    })),
+  ]);
+
+/** Pills that overlap a node at this phase, as `node×pill` indices. */
+const collisions = (
+  boxes: readonly OrbitBox[],
+  pillWidths: readonly number[],
+  rings: SatelliteRings,
+  elapsedSec: number,
+  moving = true,
+): string[] =>
+  pillWidths.flatMap((width, i) => {
+    const p = satellitePoint(i, pillWidths.length, elapsedSec, rings, moving);
+    const pill = { cx: p.x, cy: p.y, halfWidth: width / 2, halfHeight: PILL_HEIGHT / 2 };
+    return boxes.flatMap((box, n) => (overlaps(box, pill) ? [`${n}×${i}`] : []));
+  });
+
+const ringsFor = (
+  boxes: readonly OrbitBox[],
+  stage: Stage,
+  pillWidths: readonly number[],
+  fullscreen: boolean,
+  arranged = false,
+): SatelliteRings =>
+  satelliteRings({
+    stage,
+    nodes: boxes,
+    pill: { halfWidth: Math.max(...pillWidths) / 2, halfHeight: PILL_HEIGHT / 2 },
+    count: pillWidths.length,
+    fullscreen,
+    arranged,
+  });
+
+describe('clearEllipse', () => {
+  const pill = { halfWidth: 48, halfHeight: 13 };
+
+  it('keeps the preferred radii when nothing is in the way', () => {
+    expect(clearEllipse({ rx: 300, ry: 200 }, [], pill)).toEqual({ rx: 300, ry: 200 });
+    const far = [{ cx: 0, cy: 0, halfWidth: 14, halfHeight: 14 }];
+    expect(clearEllipse({ rx: 300, ry: 200 }, far, pill)).toEqual({ rx: 300, ry: 200 });
+  });
+
+  it('grows uniformly until the worst grown corner sits on the curve', () => {
+    const node = { cx: 0, cy: -186, halfWidth: 14, halfHeight: 14 };
+    const { rx, ry } = clearEllipse({ rx: 237, ry: 191 }, [node], pill);
+    expect(rx / ry).toBeCloseTo(237 / 191, 9);
+    const x = 14 + 48 + SATELLITE_NODE_MARGIN_PX;
+    const y = 186 + 14 + 13 + SATELLITE_NODE_MARGIN_PX;
+    expect(Math.hypot(x / rx, y / ry)).toBeCloseTo(1, 9);
+  });
+
+  it('leaves a zero-size stage alone instead of dividing by zero', () => {
+    const node = { cx: 0, cy: 0, halfWidth: 0, halfHeight: 0 };
+    expect(clearEllipse({ rx: 0, ry: 0 }, [node], pill)).toEqual({ rx: 0, ry: 0 });
+    const rings = satelliteRings({
+      stage: { width: 0, height: 0 },
+      nodes: [node, node],
+      pill: { halfWidth: 0, halfHeight: 0 },
+      count: 23,
+      fullscreen: false,
+      arranged: false,
+    });
+    for (const r of [rings.outer.rx, rings.outer.ry, rings.inner.rx, rings.inner.ry]) {
+      expect(Number.isFinite(r)).toBe(true);
+    }
+  });
+
+  it('never shrinks', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 20, max: 600, noNaN: true }),
+        fc.double({ min: 20, max: 600, noNaN: true }),
+        fc.array(
+          fc.record({
+            cx: fc.double({ min: -400, max: 400, noNaN: true }),
+            cy: fc.double({ min: -400, max: 400, noNaN: true }),
+            halfWidth: fc.double({ min: 0, max: 30, noNaN: true }),
+            halfHeight: fc.double({ min: 0, max: 30, noNaN: true }),
+          }),
+          { maxLength: 8 },
+        ),
+        (rx, ry, nodes) => {
+          const out = clearEllipse({ rx, ry }, nodes, pill);
+          expect(out.rx).toBeGreaterThanOrEqual(rx);
+          expect(out.ry).toBeGreaterThanOrEqual(ry);
+        },
+      ),
+    );
+  });
+});
+
+describe('satellite drift clearance (WCAG 2.5.8 / 2.4.11)', () => {
+  it('reproduces the 05-15 defect: the shelf-ring + constant bound let pills cover discs', () => {
+    // The pre-fix rule at the e2e /orbit stage (700 x 690, 23 satellites): both ellipses only
+    // kept SHELF_RING + 64 px / + 30 px, which clears a disc dead on an axis but not just off it.
+    const stage = { width: 700, height: 690 };
+    const nodes = placeOrbitNodes(boardOf(['shelved', 'shelved', 'shelved'], []), {
+      focusedId: null,
+    });
+    const boxes = nodeBoxes(nodes, stage);
+    const minRx = (stage.width * SHELF_RING.rxPct) / 100 + 64;
+    const minRy = (stage.height * SHELF_RING.ryPct) / 100 + 30;
+    const outer = { rx: Math.max(minRx, 700 * 0.44), ry: Math.max(minRy, 255) };
+    const legacy: SatelliteRings = {
+      outer,
+      inner: { rx: Math.max(minRx, outer.rx * 0.77), ry: Math.max(minRy, outer.ry * 0.75) },
+    };
+    const widths = Array.from({ length: 23 }, () => 80);
+    const hit = Array.from({ length: 200 }, (_, k) => k).some(
+      (k) => collisions(boxes, widths, legacy, (k * SATELLITE_PERIOD_MS) / 200_000).length > 0,
+    );
+    expect(hit).toBe(true);
+  });
+
+  it('a full sweep of the slower ring visits every phase', () => {
+    expect(SATELLITE_PERIOD_MS / 1000).toBeGreaterThanOrEqual(
+      (Math.PI * 2) / SATELLITE_DRIFT.outer,
+    );
+    expect(SATELLITE_DRIFT.inner).toBeGreaterThan(SATELLITE_DRIFT.outer);
+  });
+
+  it('no pill covers any node disc, for every phase, board, pill mix and stage', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom(...TIERS), { maxLength: 24 }),
+        fc.array(fc.boolean(), { maxLength: 24 }),
+        fc.array(fc.integer({ min: 44, max: 96 }), { minLength: 1, maxLength: 30 }),
+        fc.record({
+          width: fc.integer({ min: 320, max: 1600 }),
+          height: fc.integer({ min: 410, max: 1000 }),
+        }),
+        fc.double({ min: 0, max: SATELLITE_PERIOD_MS / 1000, noNaN: true }),
+        fc.boolean(),
+        fc.boolean(),
+        (tiers, muted, pillWidths, stage, elapsedSec, fullscreen, arranged) => {
+          const nodes = placeOrbitNodes(boardOf(tiers, muted), { focusedId: null });
+          const boxes = nodeBoxes(nodes, stage);
+          const rings = ringsFor(boxes, stage, pillWidths, fullscreen, arranged);
+          expect(collisions(boxes, pillWidths, rings, elapsedSec, !arranged)).toEqual([]);
+        },
+      ),
+      { numRuns: 400 },
+    );
+  });
+
+  it('holds through a dense sweep of the e2e stages', () => {
+    const stages: ReadonlyArray<readonly [Stage, boolean]> = [
+      [{ width: 700, height: 690 }, true],
+      [{ width: 672, height: 450 }, false],
+      [{ width: 560, height: 410 }, false],
+      [{ width: 1100, height: 900 }, true],
+    ];
+    const widths = [44, 81, 80, 75, 66, 61, 63, 78, 64, 64, 76, 75, 59, 76, 56, 75, 51, 66, 67, 96];
+    for (const shelved of [0, 3, 7, 12]) {
+      const tiers: SizeTier[] = [
+        'primary',
+        'primary',
+        'standard',
+        'compact',
+        'compact',
+        ...Array.from({ length: shelved }, (): SizeTier => 'shelved'),
+      ];
+      const nodes = placeOrbitNodes(boardOf(tiers, []), { focusedId: null });
+      for (const [stage, fullscreen] of stages) {
+        const boxes = nodeBoxes(nodes, stage);
+        for (const count of [5, 12, 13, 23, 30]) {
+          const pills = Array.from({ length: count }, (_, i) => widths[i % widths.length] ?? 96);
+          const rings = ringsFor(boxes, stage, pills, fullscreen);
+          for (let ms = 0; ms <= SATELLITE_PERIOD_MS; ms += 100) {
+            expect(collisions(boxes, pills, rings, ms / 1000)).toEqual([]);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps the preferred ellipses when no node is in the way', () => {
+    const stage = { width: 700, height: 690 };
+    const rings = ringsFor([], stage, [96, 80], true, false);
+    expect(rings.outer).toEqual({ rx: 308, ry: 255 });
+    const two = ringsFor(
+      [],
+      stage,
+      Array.from({ length: 23 }, () => 80),
+      true,
+      false,
+    );
+    expect(two.outer).toEqual({ rx: 308, ry: 255 });
+    expect(two.inner.rx).toBeCloseTo(308 * 0.77, 9);
+    expect(two.inner.ry).toBeCloseTo(255 * 0.75, 9);
+  });
+
+  it('keeps the designed distance between the two rings, so pills never crowd each other', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom(...TIERS), { maxLength: 24 }),
+        fc.record({
+          width: fc.integer({ min: 320, max: 1600 }),
+          height: fc.integer({ min: 410, max: 1000 }),
+        }),
+        fc.integer({ min: 13, max: 30 }),
+        fc.boolean(),
+        fc.boolean(),
+        (tiers, stage, count, fullscreen, arranged) => {
+          const boxes = nodeBoxes(placeOrbitNodes(boardOf(tiers, []), { focusedId: null }), stage);
+          const pills = Array.from({ length: count }, () => 96);
+          const free = ringsFor([], stage, pills, fullscreen, arranged);
+          const rings = ringsFor(boxes, stage, pills, fullscreen, arranged);
+          expect(rings.outer.rx - rings.inner.rx).toBeGreaterThanOrEqual(
+            free.outer.rx - free.inner.rx - 1e-9,
+          );
+          // Vertically: the designed stagger, capped at a pill height plus clear air.
+          expect(rings.outer.ry - rings.inner.ry).toBeGreaterThanOrEqual(
+            Math.min(free.outer.ry - free.inner.ry, PILL_HEIGHT + SATELLITE_RING_AIR_PX) - 1e-9,
+          );
+          expect(rings.outer.ry - rings.inner.ry).toBeGreaterThan(PILL_HEIGHT);
+          expect(rings.outer.rx).toBeGreaterThanOrEqual(free.outer.rx);
+          expect(rings.inner.ry).toBeGreaterThanOrEqual(free.inner.ry);
+        },
+      ),
+    );
+  });
+
+  it('grows along the axis the stage has room for (the e2e /orbit geometry)', () => {
+    // A tall node shelf under a wide satellite ellipse. Scaling the inner ring uniformly would push
+    // the outer ring off the stage sideways; the fit grows mostly in height, where there is room.
+    const stage = { width: 700, height: 690 };
+    const tiers: SizeTier[] = [
+      ...Array.from({ length: 5 }, (): SizeTier => 'compact'),
+      ...Array.from({ length: 7 }, (): SizeTier => 'shelved'),
+    ];
+    const boxes = nodeBoxes(placeOrbitNodes(boardOf(tiers, []), { focusedId: null }), stage);
+    const pill = { halfWidth: 48, halfHeight: PILL_HEIGHT / 2 };
+    const rings = ringsFor(
+      boxes,
+      stage,
+      Array.from({ length: 23 }, () => 96),
+      true,
+    );
+    const uniform = clearEllipse({ rx: 308 * 0.77, ry: 255 * 0.75 }, boxes, pill);
+    expect(rings.inner.rx).toBeLessThan(uniform.rx);
+    // The outer ring keeps its preferred width (already at the stage's side edges) and every pill
+    // stays within the stage's height.
+    expect(rings.outer.rx).toBe(308);
+    expect(rings.outer.ry + pill.halfHeight).toBeLessThanOrEqual(stage.height / 2 + 0.5);
+    expect(rings.inner.ry).toBeGreaterThan(uniform.ry);
+  });
+
+  it("after one slot period every pill sits on its neighbour's starting slot", () => {
+    const rings = { outer: { rx: 300, ry: 200 }, inner: { rx: 230, ry: 150 } };
+    for (const count of [1, 5, 12, 13, 23, 30]) {
+      const ms = satelliteSlotPeriodMs(count);
+      const twoRings = count > 12;
+      const ringOf = (i: number): number[] =>
+        Array.from({ length: count }, (_, k) => k).filter((k) => !twoRings || k % 2 === i % 2);
+      // For each ring, the pills that have swept a full slot cover the whole ring between them.
+      for (const i of [0, 1]) {
+        const members = ringOf(i);
+        if (members.length === 0) continue;
+        const speed = i === 0 || !twoRings ? SATELLITE_DRIFT.outer : SATELLITE_DRIFT.inner;
+        const slotSec = (Math.PI * 2) / members.length / speed;
+        expect(ms / 1000).toBeGreaterThanOrEqual(slotSec - 1e-9);
+        members.forEach((k, slot) => {
+          const next = members[(slot + 1) % members.length] ?? k;
+          const moved = satellitePoint(k, count, slotSec, rings, true);
+          const start = satellitePoint(next, count, 0, rings, true);
+          expect(moved.x).toBeCloseTo(start.x, 6);
+          expect(moved.y).toBeCloseTo(start.y, 6);
+        });
+      }
+    }
+    expect(satelliteSlotPeriodMs(1)).toBe(SATELLITE_PERIOD_MS);
+  });
+
+  it('parks every pill on its slot when not moving', () => {
+    const rings = { outer: { rx: 300, ry: 200 }, inner: { rx: 230, ry: 150 } };
+    expect(satellitePoint(3, 23, 42, rings, false)).toEqual(satellitePoint(3, 23, 0, rings, true));
+    expect(satellitePoint(0, 5, 0, rings, true)).toEqual({ x: expect.closeTo(0, 9), y: -200 });
+    // Above 12 satellites odd indices ride the inner ring.
+    expect(satellitePoint(1, 13, 0, rings, true).y).toBeGreaterThan(-200);
   });
 });
