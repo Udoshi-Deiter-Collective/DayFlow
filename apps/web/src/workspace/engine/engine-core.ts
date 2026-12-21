@@ -264,9 +264,7 @@ export const createEngineCore = (seed: number, initialProfile: TuningProfile): E
     const sensoryStill = profile.attention.sensory === 'still';
     const budget = sensoryStill ? STILL_MOVE_BUDGET_PER_HOUR : resolved.moveBudgetPerHour;
     const startState =
-      board.holdRestored === true
-        ? holdRestoredLayout(board.state, req.now, budget)
-        : board.state;
+      board.holdRestored === true ? holdRestoredLayout(board.state, req.now, budget) : board.state;
     const result = tick(startState, {
       scored: s.scored,
       focusLocked: req.focusLocked,
