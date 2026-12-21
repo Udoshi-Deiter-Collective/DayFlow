@@ -54,9 +54,8 @@ describe('historyFor', () => {
       'Muted for 24 hours',
       'Pinned',
     ]);
-    expect(out.map((r) => r.atMs)).toEqual(
-      [...out.map((r) => r.atMs)].sort((a, b) => b - a),
-    );
+    const times = out.map((r) => r.atMs ?? 0);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
     expect(out.every((r) => r.id.startsWith('e'))).toBe(true);
   });
 
@@ -207,9 +206,7 @@ describe('spread forms', () => {
 
   it('shows the NASA desk publisher as NASA, merged, and leaves other desks alone', () => {
     const named = withPublisherNames(desk);
-    expect(named.kind === 'desk' ? named.publishers : []).toEqual([
-      { publisher: 'NASA', n: 3 },
-    ]);
+    expect(named.kind === 'desk' ? named.publishers : []).toEqual([{ publisher: 'NASA', n: 3 }]);
     const world = { ...desk, desk: 'world' };
     expect(withPublisherNames(world)).toBe(world);
   });
