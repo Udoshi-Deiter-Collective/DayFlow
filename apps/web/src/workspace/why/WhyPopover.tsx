@@ -140,6 +140,22 @@ export function WhyPopover(): JSX.Element | null {
     });
   }, []);
 
+  // Escape belongs to the popover first, wherever focus is (it may still be on the Why button,
+  // inside the spread, before the Close button takes focus): caught on the window in the capture
+  // phase, it closes only the popover, never the spread's Dialog under it, and is spent for the
+  // shortcut layer (defaultPrevented).
+  useEffect(() => {
+    if (shownFor === null) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [shownFor, close]);
+
   // The Close button takes focus when the popover opens (it is a small non-modal dialog).
   useEffect(() => {
     if (shownFor === null) return;
