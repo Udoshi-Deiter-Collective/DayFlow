@@ -6,6 +6,7 @@ import type { TickerSpeed } from '../shell/Ticker';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { useBoard } from '../state/boardStore';
 import {
+  type DropCap,
   encodeTuningCode,
   type ReadingDepth,
   TICKER_STREAM_IDS,
@@ -36,11 +37,11 @@ const DEPTHS: readonly (readonly [ReadingDepth, string])[] = [
   ['deep', '10m Deep'],
 ];
 
-const CAPS: readonly (readonly [3 | 4 | 5 | 99, string])[] = [
+const CAPS: readonly (readonly [DropCap, string])[] = [
   [3, '3'],
-  [4, '4'],
   [5, '5'],
-  [99, 'All'],
+  [10, '10'],
+  ['all', 'All'],
 ];
 
 const SPEEDS: readonly (readonly [TickerSpeed, string])[] = [

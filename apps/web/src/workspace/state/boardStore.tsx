@@ -328,7 +328,8 @@ export function BoardProvider({
   const allStories = useMemo(
     () =>
       entries.flatMap((entry) =>
-        entry.stories.slice(0, state.tuning.dropCap >= 99 ? 20 : state.tuning.dropCap),
+        // 'all' still has a 20-row rendering guard.
+        entry.stories.slice(0, state.tuning.dropCap === 'all' ? 20 : state.tuning.dropCap),
       ),
     [entries, state.tuning.dropCap],
   );

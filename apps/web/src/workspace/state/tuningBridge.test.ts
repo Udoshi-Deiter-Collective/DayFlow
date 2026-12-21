@@ -110,9 +110,9 @@ describe('legacyToCore', () => {
     expect(legacyToCore(normalizeTuning({ dropCap: 99 }), CORE_BASE_PROFILE).intake.dropCap).toBe(
       'all',
     );
-    expect(legacyToCore(normalizeTuning({ depth: 'orient' }), CORE_BASE_PROFILE).attention).toMatchObject(
-      { bandwidth: 'orient_30s' },
-    );
+    expect(
+      legacyToCore(normalizeTuning({ depth: 'orient' }), CORE_BASE_PROFILE).attention,
+    ).toMatchObject({ bandwidth: 'orient_30s' });
   });
 
   it('keeps texture-first sensory, core-only knobs, faucets and hand-tuned offsets', () => {
@@ -181,9 +181,9 @@ describe('coreToLegacyView', () => {
   it('reads still sensory as still motion and texture-first as not still', () => {
     const still = { ...CORE_BASE_PROFILE.attention, sensory: 'still' as const };
     const texture = { ...CORE_BASE_PROFILE.attention, sensory: 'texture_first' as const };
-    expect(coreToLegacyView({ ...CORE_BASE_PROFILE, attention: still }, defaultTuning()).stillMotion).toBe(
-      true,
-    );
+    expect(
+      coreToLegacyView({ ...CORE_BASE_PROFILE, attention: still }, defaultTuning()).stillMotion,
+    ).toBe(true);
     expect(
       coreToLegacyView({ ...CORE_BASE_PROFILE, attention: texture }, defaultTuning()).stillMotion,
     ).toBe(false);

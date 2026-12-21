@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   decodeTuningCode,
-  normalizeDropCap,
   defaultTuning,
   encodeTuningCode,
+  normalizeDropCap,
   normalizeTuning,
   TUNING_PRESETS,
 } from './tuningCodec';
