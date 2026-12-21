@@ -31,6 +31,7 @@ import {
   type BoardEnginePort,
   type EngineStatus,
   isLivePort,
+  portTuningDb,
   type RankedBoardSnapshot,
 } from './boardEnginePort';
 import {
@@ -210,6 +211,11 @@ export function BoardProvider({
   useEffect(() => {
     if (isLivePort(engine)) engine.setProfile(coreTuning);
   }, [engine, coreTuning]);
+
+  // 05-23: the core profile and ledger reach the store's tuning tables through the engine port.
+  useEffect(() => {
+    if (isLivePort(engine)) void coreTuningStore.attachDb(portTuningDb(engine));
+  }, [engine, coreTuningStore]);
 
   const persistState = useCallback((next: PersistedBoardState): void => {
     workspaceStorage.setJson(STORAGE_KEYS.board, next);

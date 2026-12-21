@@ -17,7 +17,7 @@
  * degraded tab fails its own store open and falls back to the stub.
  */
 
-import type { InteractionKind, SizeTier, TuningProfile } from '@dayflow/core';
+import type { InteractionKind, SizeTier, TuningLedgerEntry, TuningProfile } from '@dayflow/core';
 import { HORIZON_WINDOWS } from '@dayflow/core';
 import type { BoardActionEntry, MutedTopic } from '@dayflow/store';
 import type { LocaleTarget } from '../../store-host/locale-sync';
@@ -58,7 +58,11 @@ export type ForwardedMessage =
   /** 05-14: a board-ledger row the follower's user caused; the leader owns the store. */
   | { readonly type: 'board-action'; readonly entry: BoardActionEntry }
   /** 05-14: a per-topic mute (or an expired one, for unmute) to upsert. */
-  | { readonly type: 'mute'; readonly mute: MutedTopic };
+  | { readonly type: 'mute'; readonly mute: MutedTopic }
+  /** 05-23: the follower's core tuning profile, for the store's `tuning_profile`. */
+  | { readonly type: 'tuning-profile'; readonly profile: TuningProfile }
+  /** 05-23: one core tuning ledger entry, appended once (the leader skips known ids). */
+  | { readonly type: 'tuning-ledger'; readonly entry: TuningLedgerEntry };
 
 export type LockRequester = Pick<LockManager, 'request'>;
 
@@ -232,6 +236,17 @@ const isMutedTopic = (v: unknown): v is MutedTopic =>
   isString(v['createdAt']) &&
   (v['expiresAt'] === null || isString(v['expiresAt']));
 
+/** Shape check only: the DB worker's tuning guard re-validates every field before it writes. */
+const isTuningLedgerEntry = (v: unknown): v is TuningLedgerEntry =>
+  isRecord(v) &&
+  isString(v['id']) &&
+  isString(v['createdAt']) &&
+  isString(v['actor']) &&
+  isString(v['reason']) &&
+  Array.isArray(v['diffs']) &&
+  v['diffs'].length <= MAX_FORWARDED_ITEMS &&
+  (v['revertedByEntryId'] === undefined || isString(v['revertedByEntryId']));
+
 export const isForwardedMessage = (v: unknown): v is ForwardedMessage => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
@@ -264,6 +279,10 @@ export const isForwardedMessage = (v: unknown): v is ForwardedMessage => {
       return isBoardActionEntry(v['entry']);
     case 'mute':
       return isMutedTopic(v['mute']);
+    case 'tuning-profile':
+      return isTuningProfile(v['profile']);
+    case 'tuning-ledger':
+      return isTuningLedgerEntry(v['entry']);
     default:
       return false;
   }

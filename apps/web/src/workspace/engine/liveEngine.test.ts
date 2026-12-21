@@ -526,7 +526,16 @@ describe('createLiveBoardEngine', () => {
     port.pushFeeds({ world: [] });
     port.restoreLayout(['local', 'world'], { local: 'hero', world: 'standard' });
     const types = lead.leadership.forward.mock.calls.map((c) => (c[0] as ForwardedMessage).type);
-    expect(types).toEqual(['candidates', 'intent', 'interaction', 'profile', 'feeds', 'restore']);
+    // 05-23: the layout restore is ledgered (forwarded as a board-action row) before it applies.
+    expect(types).toEqual([
+      'candidates',
+      'intent',
+      'interaction',
+      'profile',
+      'feeds',
+      'board-action',
+      'restore',
+    ]);
     expect(createClient).not.toHaveBeenCalled();
     port.dispose();
   });
