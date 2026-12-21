@@ -28,7 +28,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Discrete board mutators that must go through `dispatch` (D-18). Continuous dials are allowed. */
 const FORBIDDEN_CALL =
-  /\b(togglePinWatch|muteTopic24h|unmuteTopic|snoozeWatch|unsnoozeWatch|shelveWatch|unshelveWatch|setWatchPrivate|togglePrivacy|applyPreset|saveKeyboardPrefs)\(/g;
+  /\b(togglePinWatch|muteTopic24h|unmuteTopic|snoozeWatch|unsnoozeWatch|shelveWatch|unshelveWatch|setWatchPrivate|togglePrivacy|applyPreset|saveKeyboardPrefs|saveStageView)\(/g;
 
 /** Literal data-action values: `data-action="x"`, `data-action='x'`, `data-action={'x'}`. */
 const DATA_ACTION = /data-action=(?:"([^"]*)"|'([^']*)'|\{\s*(["'`])([^"'`]*)\3\s*\})/g;

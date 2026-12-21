@@ -7,6 +7,7 @@ import type {
 } from '@dayflow/core';
 import type { BoardActionEntry, MutedTopic } from '@dayflow/store';
 import type { SalienceDecomposition } from '@dayflow/ui';
+import type { DbClient } from '../../store-host/db-client';
 import type { LocaleTarget } from '../../store-host/locale-sync';
 import type { EngineCandidate } from '../engine/inputs';
 import type { EngineReason, EngineSnapshot } from '../engine/protocol';
@@ -85,6 +86,9 @@ export type EngineStatus = 'stub' | 'starting' | 'live' | 'follower' | 'failed';
  * on the worker. Everything else is non-blocking and feeds the next snapshot; `subscribe` and
  * `getVersion` make the port a `useSyncExternalStore` source.
  */
+/** The read-only store queries a board card needs (05-19 grid tiles, 05-21 spread). */
+export type CardDataReads = Pick<DbClient, 'topicVolume' | 'publisherMix' | 'queryObserved'>;
+
 export interface LiveBoardEnginePort extends BoardEnginePort {
   subscribe(listener: () => void): () => void;
   getVersion(): number;
@@ -111,6 +115,11 @@ export interface LiveBoardEnginePort extends BoardEnginePort {
   upsertMute(mute: MutedTopic): Promise<void>;
   /** The scope this engine writes interactions, ledger rows and mutes under. */
   scope(): string;
+  /**
+   * 05-19: read-only card queries against this tab's store, or null while the store boots, in a
+   * follower tab (only the leader may open the store) and after a failure. Reads never write.
+   */
+  cardReads(): CardDataReads | null;
   dispose(): void;
 }
 

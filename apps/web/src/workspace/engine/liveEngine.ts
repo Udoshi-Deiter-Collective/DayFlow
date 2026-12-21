@@ -69,7 +69,10 @@ const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as con
 export interface LiveStoreHost {
   readonly dbClient: InputsDeps['db'] &
     NewsIngestDeps['db'] &
-    Pick<DbClient, 'appendInteraction' | 'appendBoardAction' | 'upsertMute' | 'close'>;
+    Pick<
+      DbClient,
+      'appendInteraction' | 'appendBoardAction' | 'upsertMute' | 'publisherMix' | 'close'
+    >;
   readonly registry: Registry;
   readonly scheduler: Pick<Scheduler, 'refreshOnOpen' | 'pollAllDue' | 'stop'>;
 }
@@ -703,6 +706,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
     appendBoardAction: (entry) => write({ type: 'board-action', entry }),
     upsertMute: (mute) => write({ type: 'mute', mute }),
     scope: () => deps.scope,
+    cardReads: () => (host === null || isDead() || isFollower() ? null : host.dbClient),
     dispose: () => {
       if (disposed) return;
       disposed = true;

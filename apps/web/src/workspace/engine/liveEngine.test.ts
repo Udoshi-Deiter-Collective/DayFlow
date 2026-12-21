@@ -684,6 +684,20 @@ describe('createLiveBoardEngine', () => {
     port.dispose();
   });
 
+  it('cardReads() exposes the leader store only once booted, never to a follower or after dispose', async () => {
+    const { port, store } = setup();
+    expect(port.cardReads()).toBeNull();
+    await settle();
+    expect(port.cardReads()).toBe(store.dbClient);
+    port.dispose();
+    expect(port.cardReads()).toBeNull();
+
+    const follower = setup({ role: 'follower' });
+    await settle();
+    expect(follower.port.cardReads()).toBeNull();
+    follower.port.dispose();
+  });
+
   it('a follower forwards ledger and mute writes; the leader writes forwarded ones', async () => {
     const follower = setup({ role: 'follower' });
     await settle();
