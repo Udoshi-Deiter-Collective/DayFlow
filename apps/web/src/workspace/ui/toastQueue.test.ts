@@ -26,7 +26,11 @@ describe('createToastQueue (D-17 undo stack)', () => {
     const q = createToastQueue(realTimers);
     const runs: string[] = [];
     for (const name of ['a', 'b', 'c']) {
-      q.push({ text: name, reason: `r-${name}`, action: { label: 'Undo', run: () => runs.push(name) } });
+      q.push({
+        text: name,
+        reason: `r-${name}`,
+        action: { label: 'Undo', run: () => runs.push(name) },
+      });
     }
     expect(MAX_TOASTS).toBe(3);
     expect(texts(q.getSnapshot())).toEqual(['a', 'b', 'c']);
