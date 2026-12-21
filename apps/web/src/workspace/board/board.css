@@ -135,6 +135,72 @@
   color: var(--df-ink-secondary);
 }
 
+/*
+ * Action cluster (D-12, 05-20): pin · snooze · ⋯. Calm at rest on a tile, revealed by hover or by
+ * keyboard focus anywhere inside the tile, and while its menu is open. Always shown where there is
+ * no hover (touch), so an invisible button is never tapped by accident, and in the spread.
+ */
+.df-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--df-space-3xs);
+  margin-inline-start: auto;
+}
+
+.df-cluster--tile {
+  opacity: 0;
+  transition: opacity var(--df-layout-press) var(--df-layout-ease);
+}
+
+.df-tile:hover .df-cluster--tile,
+.df-tile:focus-within .df-cluster--tile,
+.df-cluster--tile[data-open="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .df-cluster--tile {
+    opacity: 1;
+  }
+}
+
+.df-cluster__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-primary);
+  cursor: pointer;
+}
+
+.df-cluster__btn:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-cluster__btn[aria-expanded="true"] {
+  background: var(--df-ui-glass-pill-active);
+}
+
+.df-cluster__btn:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+.df-cluster-menu {
+  min-width: 208px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-cluster--tile {
+    transition: none;
+  }
+}
+
 /* Orbit ⇄ Grid segmented toggle, lower-right of the Orbit card and of /orbit (D-30). */
 .df-stage-toggle {
   justify-self: end;
@@ -171,7 +237,8 @@
 
 @media (forced-colors: active) {
   .df-tile,
-  .df-stage-toggle {
+  .df-stage-toggle,
+  .df-cluster__btn {
     border-color: CanvasText;
   }
 
