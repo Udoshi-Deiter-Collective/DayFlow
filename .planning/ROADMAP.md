@@ -173,8 +173,8 @@ Plans:
 - [x] 05-22-PLAN.md — Why popover + ? hold / W latch overlay in both views (wave 12)
 - [x] 05-23-PLAN.md — First-reflow narration, Board updated chip with layout undo, reflow ledger, real Keep-still (wave 12)
 - [x] 05-24-PLAN.md — L0 quick-tune popover, lazy L1 Drawer / L2 Studio split, Simple/Advanced switch side-effect free (wave 12)
-- [ ] 05-25-PLAN.md — Privacy Curtain: structural + ARIA redaction across forms, twins and every text surface; blur-only masking removed (wave 13)
-- [ ] 05-26-PLAN.md — L2 Studio: chronotype, Sensory Governor, sliders, codes, digest, triage switch, unified History card; lazy-chunk CI check (wave 13)
+- [x] 05-25-PLAN.md — Privacy Curtain: structural + ARIA redaction across forms, twins and every text surface; blur-only masking removed (wave 13)
+- [x] 05-26-PLAN.md — L2 Studio: chronotype, Sensory Governor, sliders, codes, digest, triage switch, unified History card; lazy-chunk CI check (wave 13)
 - [ ] 05-27-PLAN.md — Convergence: 200% zoom / 640 px / keyboard reachability, multi-tab ownership, full gate suite, validation map, human verification (wave 14, checkpoint)
 
 **Parallelizable**: Wave 1 runs five independent plans; 05-02 is the only writer of shared config (root tsconfig, apps/web package and tsconfig, lockfile). The action registry is split into eight group files, and each later plan edits only its own group and handler file, so plans in the same wave never touch the same file. Waves 2, 3, 6, 8, 12 and 13 run two to four plans in parallel; no file appears in two plans of the same wave.
