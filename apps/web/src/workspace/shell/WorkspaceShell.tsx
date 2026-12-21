@@ -1,6 +1,7 @@
 import type { JSX, ReactNode, Ref } from 'react';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
+import type { EngineStatus } from '../state/boardEnginePort';
 import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
 import { KioskExitButton } from './KioskController';
@@ -16,10 +17,10 @@ export interface WorkspaceContextInfo {
   readonly essentialCount?: number;
   /** Watches outside the active scenario board. */
   readonly outsideCount?: number;
-  /** Where the board engine is (`EngineStatus`); drives `data-engine-status`. */
-  readonly engineStatus?: string;
-  /** The engine chip's words; null hides the chip (the stub was chosen). */
-  readonly engineStatusLabel?: string | null;
+  /** Where the board engine is; drives the engine chip and `data-engine-status`. */
+  readonly engineStatus?: EngineStatus;
+  /** Days since first launch while the live engine learns the user's usual; null otherwise. */
+  readonly coldStartDay?: number | null;
   /** Longer explanation for the engine chip (e.g. why it fell back). */
   readonly engineDetail?: string;
   readonly onOutsideClick?: () => void;
@@ -64,6 +65,27 @@ export interface WorkspaceShellProps {
   readonly onSignOut: () => void;
   readonly children: ReactNode;
 }
+
+/** The header chip's words for where the engine is (honest status, never a silent fallback). */
+export const engineStatusLabel = (
+  status: EngineStatus | undefined,
+  coldStartDay: number | null | undefined,
+): string | null => {
+  switch (status) {
+    case undefined:
+    case 'stub':
+      return null;
+    case 'starting':
+      return 'Starting…';
+    case 'failed':
+      return 'Simple ordering';
+    case 'live':
+    case 'follower':
+      return coldStartDay !== null && coldStartDay !== undefined && coldStartDay < 7
+        ? `Learning your usual · day ${coldStartDay + 1} of 7`
+        : 'Live';
+  }
+};
 
 const VIEW_TABS: readonly { readonly id: WorkspaceRoute; readonly label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -116,6 +138,7 @@ export function WorkspaceShell({
       : context.status === 'live'
         ? 'df-ws-dot df-ws-dot--live'
         : 'df-ws-dot';
+  const engineLabel = engineStatusLabel(context.engineStatus, context.coldStartDay);
   const statusLabel =
     context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
 
@@ -184,13 +207,13 @@ export function WorkspaceShell({
                 </button>
               ) : null}
 
-              {context.engineStatusLabel ? (
+              {engineLabel ? (
                 <span
                   className="df-ws-context-chip df-ws-context-chip--engine"
                   data-engine-status={context.engineStatus}
                   title={context.engineDetail ?? 'Board ordering'}
                 >
-                  {context.engineStatusLabel}
+                  {engineLabel}
                 </span>
               ) : null}
 

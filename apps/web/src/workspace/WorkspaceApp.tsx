@@ -151,23 +151,6 @@ function EngineBoardProvider({
   );
 }
 
-/** The header chip's words for where the engine is (honest status, never a silent fallback). */
-const engineStatusLabel = (status: EngineStatus, coldStartDay: number | null): string | null => {
-  switch (status) {
-    case 'stub':
-      return null;
-    case 'starting':
-      return 'Starting…';
-    case 'failed':
-      return 'Simple ordering';
-    case 'live':
-    case 'follower':
-      return coldStartDay !== null && coldStartDay < 7
-        ? `Learning your usual · day ${coldStartDay + 1} of 7`
-        : 'Live';
-  }
-};
-
 function WorkspaceInner(): JSX.Element {
   const { route, basePath, navigate: rawNavigate } = useWorkspaceRoute();
   const [, startTransition] = useTransition();
@@ -481,7 +464,7 @@ function WorkspaceInner(): JSX.Element {
           essentialCount: essentialHiddenCount,
           outsideCount,
           engineStatus,
-          engineStatusLabel: engineStatusLabel(engineStatus, coldStartDay),
+          coldStartDay,
           ...(engineFailure ? { engineDetail: `Simple ordering: ${engineFailure}` } : {}),
           onOutsideClick: () => setScenariosOpen(true),
           onCityClick: () => setLocationOpen(true),
