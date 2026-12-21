@@ -67,6 +67,12 @@ export interface BoardActions {
   shelve(id: string): void;
   unshelve(id: string): void;
   setPrivate(id: string, value: boolean): void;
+  /**
+   * 05-26 History card: undo a stored ledger row. Restores the field (or mute) to the row's
+   * `before` and appends a `revert` row pointing at it. False when the row cannot be reverted
+   * (not a field or mute op, malformed `before`, or the Watch is gone).
+   */
+  revert(entry: BoardActionEntry): boolean;
 }
 
 type WatchField = 'pinned' | 'snoozedUntil' | 'shelved' | 'private';
@@ -108,6 +114,40 @@ const replaceWatch = (
   id: string,
   update: (w: WorkspaceWatch) => WorkspaceWatch,
 ): readonly WorkspaceWatch[] => watches.map((w) => (w.id === id ? update(w) : w));
+
+/** Which Watch field each revertible op changed. Mutes are handled separately. */
+const OP_FIELD: Readonly<Partial<Record<BoardActionOp, WatchField>>> = {
+  pin: 'pinned',
+  unpin: 'pinned',
+  snooze: 'snoozedUntil',
+  unsnooze: 'snoozedUntil',
+  shelve: 'shelved',
+  unshelve: 'shelved',
+  private: 'private',
+  unprivate: 'private',
+};
+
+/** A stored `before` value for `field`, narrowed (ledger rows are untrusted stored data). */
+const storedValue = (field: WatchField, before: unknown): FieldValue | undefined => {
+  if (typeof before !== 'object' || before === null || !Object.hasOwn(before, field)) {
+    return undefined;
+  }
+  const value = (before as Record<string, unknown>)[field];
+  if (field === 'snoozedUntil') {
+    return value === null || (typeof value === 'number' && Number.isFinite(value))
+      ? value
+      : undefined;
+  }
+  return typeof value === 'boolean' ? value : undefined;
+};
+
+const storedMute = (before: unknown): number | null | undefined => {
+  if (typeof before !== 'object' || before === null) return undefined;
+  const value = (before as Record<string, unknown>)['mutedUntil'];
+  return value === null || (typeof value === 'number' && Number.isFinite(value))
+    ? value
+    : undefined;
+};
 
 const formatAgo = (ms: number): string => {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
@@ -272,7 +312,44 @@ export const createBoardActions = (deps: BoardActionDeps): BoardActions => {
       reason: 'The board decides its place again',
     }));
 
+  const undoText = (entry: BoardActionEntry): string => `Undid: ${entry.reason}`;
+
+  /** Revert a stored Watch-field row: the field goes back to `before`, a `revert` row is added. */
+  const revertField = (entry: BoardActionEntry, field: WatchField): boolean => {
+    const value = storedValue(field, entry.before);
+    const watches = deps.getWatches();
+    if (value === undefined || !watches.some((w) => w.id === entry.widgetId)) return false;
+    const text = undoText(entry);
+    // Already back at `before` (the user reversed it by hand): only the ledger records the undo.
+    const current = watches.find((w) => w.id === entry.widgetId);
+    if (current !== undefined && normalized(field, current[field]) !== value) {
+      deps.commitWatches(
+        replaceWatch(watches, entry.widgetId, (w) => withField(w, field, value)),
+        text,
+      );
+    }
+    const revert = ledgerRow(entry.widgetId, 'revert', text, entry.after, entry.before, entry.id);
+    persist((db) => db.appendBoardAction(revert));
+    return true;
+  };
+
+  const revertMute = (entry: BoardActionEntry): boolean => {
+    const prev = storedMute(entry.before);
+    if (prev === undefined) return false;
+    const text = undoText(entry);
+    deps.commitMuted(withMute(entry.widgetId, prev ?? undefined), text);
+    const revert = ledgerRow(entry.widgetId, 'revert', text, entry.after, entry.before, entry.id);
+    persist((db) => db.appendBoardAction(revert));
+    persist((db) => db.upsertMute(muteRow(entry.widgetId, prev ?? deps.now())));
+    return true;
+  };
+
   return {
+    revert: (entry) => {
+      if (entry.op === 'mute' || entry.op === 'unmute') return revertMute(entry);
+      const field = OP_FIELD[entry.op];
+      return field === undefined ? false : revertField(entry, field);
+    },
     pin,
     unpin,
     togglePin: (id) => {

@@ -270,5 +270,5 @@ test('L0, L1 and L2 are separate lazy chunks loaded only when first shown', asyn
 
   await setMode(page, 'Advanced');
   expect(seen('TuneStudio')).toBe(true);
-  await expect(board(page).getByRole('slider')).toHaveCount(2);
+  await expect(board(page).getByRole('slider')).toHaveCount(4);
 });

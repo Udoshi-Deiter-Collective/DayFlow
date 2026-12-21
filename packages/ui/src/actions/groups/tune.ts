@@ -3,7 +3,8 @@ import type { ActionDescriptor } from '../types.js';
 /**
  * Tune actions. 05-18 adds the TUNE-03 knobs that change engine inputs: reading depth, the
  * Time-Horizon Lens, Drop Cap, per-desk Source Faucets and Essential only. 05-24 adds the L0 quick
- * popover (`tune:quick`, D-10) beside the L1 drawer and L2 studio; 05-26 extends the studio.
+ * popover (`tune:quick`, D-10, Shift+T) beside the L1 drawer and L2 studio; 05-26 adds the Studio's
+ * Sensory Governor, the rapid-triage switch and the unified History card.
  */
 export const TUNE_ACTIONS = [
   { id: 'tune:open', label: 'Open Tune board', group: 'tune', keys: 'T', needsTarget: false },
@@ -11,6 +12,7 @@ export const TUNE_ACTIONS = [
     id: 'tune:quick',
     label: 'Quick tune',
     group: 'tune',
+    keys: 'Shift+T',
     needsTarget: false,
     keywords: ['tune', 'preset', 'depth', 'lens', 'faucet', 'drop cap', 'popover'],
   },
@@ -132,6 +134,42 @@ export const TUNE_ACTIONS = [
     group: 'tune',
     needsTarget: false,
     keywords: ['tune', 'essential', 'quiet'],
+  },
+  // 05-26: the L2 Studio's Sensory Governor, rapid-triage switch and the unified History card.
+  {
+    id: 'tune:sensory-standard',
+    label: 'Sensory: standard',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'sensory', 'motion', 'layout', 'move'],
+  },
+  {
+    id: 'tune:sensory-still',
+    label: 'Sensory: still',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'sensory', 'still', 'calm', 'keep layout', 'freeze'],
+  },
+  {
+    id: 'tune:sensory-texture',
+    label: 'Sensory: texture first',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'sensory', 'texture', 'fewer animations'],
+  },
+  {
+    id: 'tune:triage-toggle',
+    label: 'Rapid keyboard triage on/off',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['tune', 'keyboard', 'single key', 'shortcuts', 'j', 'k', 'triage'],
+  },
+  {
+    id: 'tune:history-open',
+    label: 'Open tuning and board history',
+    group: 'tune',
+    needsTarget: false,
+    keywords: ['history', 'ledger', 'undo', 'changes', 'reorder', 'log'],
   },
 ] as const satisfies readonly ActionDescriptor[];
 

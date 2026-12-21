@@ -7,6 +7,7 @@ export type WorkspaceShortcutAction =
   | 'exit-kiosk'
   | 'exit-orbit'
   | 'open-tune'
+  | 'quick-tune'
   | 'toggle-privacy'
   | 'toggle-glance'
   | 'open-search'
@@ -30,6 +31,8 @@ export interface ShortcutContext {
   readonly altKey: boolean;
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
+  /** Shift+T opens the quick tune popover; T alone opens the Tune board (05-26). */
+  readonly shiftKey?: boolean;
   readonly isEditableTarget: boolean;
   readonly menuOpen: boolean;
   readonly dialogOpen: boolean;
@@ -68,6 +71,7 @@ const WHY_RELEASE_KEYS: ReadonlySet<string> = new Set(['?', '/']);
  * Escape: Menu → Dialog → Why overlay → Kiosk → Fullscreen Orbit → Overview.
  * ⌘K / Ctrl+K opens the command palette whenever no dialog is open, including from a text field.
  * Single keys (when enabled, not editing text, no modifier and no dialog open): T (Tune),
+ * Shift+T (quick tune popover),
  * P (Privacy), G (Glance), / (Search), and the D-19 triage keys J/K (focus next/previous in
  * salience order), S (snooze), X (shelve), M (mute 24 h), Z (undo), and the Why overlay: `?`
  * held (keydown opens, keyup closes) and W (latch).
@@ -97,6 +101,9 @@ export function resolveWorkspaceShortcut(ctx: ShortcutContext): WorkspaceShortcu
     return null;
   }
   if (!ctx.singleKeyEnabled) return null;
+  // Shift+T is still a character key (WCAG 2.1.4), so the single-key switch governs it too. It
+  // wins over T: the L0 popover is the lighter surface; Caps Lock alone still opens the board.
+  if (lower === 't' && ctx.shiftKey === true) return 'quick-tune';
   return Object.hasOwn(SINGLE_KEYS, lower) ? (SINGLE_KEYS[lower] ?? null) : null;
 }
 
@@ -161,6 +168,7 @@ export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
       isEditableTarget: isEditableElement(event.target),
       menuOpen,
       dialogOpen,

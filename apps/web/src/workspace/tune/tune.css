@@ -100,3 +100,147 @@
   font: var(--df-font-caption);
   color: var(--df-ink-secondary);
 }
+
+/* 05-26 L2 Studio: plain dials, Sensory Governor, schedule, triage switch, unified History. */
+.df-tune-dial__ends {
+  display: flex;
+  justify-content: space-between;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-tune-radios {
+  display: grid;
+  gap: var(--df-space-xs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.df-tune-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--df-space-sm);
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.df-tune-radio input {
+  margin-top: 2px;
+  accent-color: var(--df-ui-primary);
+}
+
+.df-tune-radio__text {
+  display: grid;
+  gap: 2px;
+}
+
+.df-tune-radio__label {
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-tune-schedule {
+  display: grid;
+  gap: var(--df-space-sm);
+}
+
+.df-tune-schedule__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--df-space-sm);
+}
+
+.df-tune-schedule__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-xs);
+}
+
+.df-tune-schedule__label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.df-tune-schedule__row [aria-invalid="true"] {
+  border-color: var(--df-ui-error);
+}
+
+.df-tune-schedule__issues {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--df-font-caption);
+  color: var(--df-ui-error);
+}
+
+.df-tune-switch-row {
+  display: grid;
+  gap: var(--df-space-xs);
+}
+
+.df-tune-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--df-space-sm);
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+  justify-self: start;
+}
+
+.df-tune-switch__track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-high);
+}
+
+.df-tune-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ink-secondary);
+}
+
+.df-tune-switch[aria-checked="true"] .df-tune-switch__track {
+  background: var(--df-ui-primary);
+}
+
+.df-tune-switch[aria-checked="true"] .df-tune-switch__thumb {
+  left: 18px;
+  background: var(--df-ui-on-primary);
+}
+
+.df-history-row {
+  align-items: flex-start;
+}
+
+.df-history-row__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.df-history-row__meta {
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-tune-history__more {
+  justify-self: start;
+}

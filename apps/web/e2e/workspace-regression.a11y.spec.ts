@@ -67,7 +67,7 @@ test('Tune: T opens, Simple/Advanced switch keeps custom state, presets apply, E
   // Advanced exposes the dials; a custom change survives switching back to Simple.
   await advanced.click();
   await expect(advanced).toHaveAttribute('aria-pressed', 'true');
-  await expect(dialog.getByRole('slider')).toHaveCount(2);
+  await expect(dialog.getByRole('slider')).toHaveCount(4);
   await deep.click();
   await expect(deep).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog).toContainText('Custom dials active');

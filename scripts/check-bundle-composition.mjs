@@ -14,6 +14,10 @@
  *
  * Also enforces T-05-02 (Information Disclosure): no `localhost`/`127.0.0.1` baked into a
  * production artifact, and no `sourceMappingURL` pointing outside `assets/`.
+ *
+ * 05-26 (TUNE-03 ~0 KB): the Phase 5 lazy surfaces (Tune drawer, studio and quick popover, command
+ * palette, widget spread, grid, Why overlay and popover) must stay their own chunks, out of the main
+ * bundle and the workspace chunk.
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -99,6 +103,63 @@ for (const asset of assets) {
   }
 }
 
+// --- Phase 5 lazy surfaces (TUNE-03 ~0 KB) ------------------------------------------------------
+// The Tune drawer/studio/quick popover, the command palette, the widget spread, the grid and the Why
+// overlay/popover are React.lazy chunks: none of them may cost the boot path anything. For each
+// surface: exactly one chunk named after it exists, its marker (a class name only that component
+// renders) is in that chunk, and the marker is in neither the main bundle nor the workspace chunk.
+// The main bundle must also not carry the surfaces' own words.
+const LAZY_SURFACES = [
+  { name: 'TuneDrawer', marker: 'df-tune-grid' },
+  { name: 'TuneStudio', marker: 'df-tune-schedule__row' },
+  { name: 'TuneQuickPopover', marker: 'df-tune-quick__row' },
+  { name: 'CommandPalette', marker: 'df-ws-palette__option' },
+  { name: 'WidgetSpread', marker: 'df-spread__stories' },
+  { name: 'BoardGrid', marker: 'df-grid__empty' },
+  { name: 'WhyOverlay', marker: 'df-why-overlay__list' },
+  { name: 'WhyPopover', marker: 'df-why-popover__body' },
+];
+const MAIN_FORBIDDEN_TEXT = ['Tuning Studio', 'Command palette', 'Chronotype'];
+
+const chunkFor = (name) =>
+  assets.filter((a) => new RegExp(`^(?:chunk-)?${name}-[A-Za-z0-9_-]+\\.js$`).test(a));
+const read = (asset) => readFileSync(join(DIST_ASSETS, asset), 'utf8');
+
+const mains = assets.filter((a) => /^main-[A-Za-z0-9_-]+\.js$/.test(a));
+const workspaces = chunkFor('WorkspaceApp');
+if (mains.length !== 1) errors.push(`expected exactly one main-*.js, found ${mains.length}.`);
+if (workspaces.length !== 1) {
+  errors.push(`expected exactly one WorkspaceApp chunk, found ${workspaces.length}.`);
+}
+const bootPath = [...mains, ...workspaces].map((asset) => ({ asset, source: read(asset) }));
+let lazyChecked = 0;
+
+for (const { name, marker } of LAZY_SURFACES) {
+  const chunks = chunkFor(name);
+  if (chunks.length !== 1) {
+    errors.push(
+      `lazy surface ${name}: expected exactly one ${name}-*.js chunk, found ${chunks.length} (it was inlined into another chunk or split twice).`,
+    );
+    continue;
+  }
+  if (!read(chunks[0]).includes(marker)) {
+    errors.push(`lazy surface ${name}: its marker "${marker}" is not in ${chunks[0]}.`);
+    continue;
+  }
+  for (const { asset, source } of bootPath) {
+    if (source.includes(marker)) {
+      errors.push(`lazy surface ${name} leaked into ${asset} (marker "${marker}").`);
+    }
+  }
+  lazyChecked += 1;
+}
+
+for (const { asset, source } of bootPath.filter((b) => mains.includes(b.asset))) {
+  for (const text of MAIN_FORBIDDEN_TEXT) {
+    if (source.includes(text)) errors.push(`"${text}" leaked into the main bundle ${asset}.`);
+  }
+}
+
 if (errors.length > 0) {
   console.error(`FAIL: ${errors.length} bundle-composition problem(s):`);
   for (const e of errors) {
@@ -108,5 +169,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `Bundle composition clean: ${assets.length} asset(s) scanned, no banned library, no leaked URL, no out-of-tree sourcemap.`,
+  `Bundle composition clean: ${assets.length} asset(s) scanned, no banned library, no leaked URL, no out-of-tree sourcemap; ${lazyChecked} lazy surface(s) stay out of the main bundle and the workspace chunk.`,
 );

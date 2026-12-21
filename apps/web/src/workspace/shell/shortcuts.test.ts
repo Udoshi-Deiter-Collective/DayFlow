@@ -101,6 +101,23 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
   });
 });
 
+describe('resolveWorkspaceShortcut: Shift+T quick tune (05-26)', () => {
+  it('Shift+T opens the quick tune popover; T and Caps Lock T open the board', () => {
+    expect(resolveWorkspaceShortcut(ctx({ key: 'T', shiftKey: true }))).toBe('quick-tune');
+    expect(resolveWorkspaceShortcut(ctx({ key: 't' }))).toBe('open-tune');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'T', shiftKey: false }))).toBe('open-tune');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'T' }))).toBe('open-tune');
+  });
+
+  it('Shift+T follows the single-key, editing, dialog and modifier guards', () => {
+    const shiftT = { key: 'T', shiftKey: true } as const;
+    expect(resolveWorkspaceShortcut(ctx({ ...shiftT, singleKeyEnabled: false }))).toBeNull();
+    expect(resolveWorkspaceShortcut(ctx({ ...shiftT, isEditableTarget: true }))).toBeNull();
+    expect(resolveWorkspaceShortcut(ctx({ ...shiftT, dialogOpen: true }))).toBeNull();
+    expect(resolveWorkspaceShortcut(ctx({ ...shiftT, metaKey: true }))).toBeNull();
+  });
+});
+
 describe('resolveWorkspaceShortcut: the Why overlay (BOARD-04, DF-042)', () => {
   it('? holds the overlay on keydown and releases it on keyup; W latches it', () => {
     expect(resolveWorkspaceShortcut(ctx({ key: '?' }))).toBe('why-hold');

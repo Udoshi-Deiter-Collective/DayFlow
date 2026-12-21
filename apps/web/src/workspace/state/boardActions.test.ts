@@ -459,4 +459,72 @@ describe('createBoardActions (BOARD-05)', () => {
     expect(h.ledger[0]?.reason).toHaveLength(140);
     expect(h.ledger[0]?.reason.endsWith('…')).toBe(true);
   });
+
+  it('revert restores a stored row field and appends a revert row pointing at it (05-26)', async () => {
+    const h = harness();
+    h.actions.pin('world');
+    await settle();
+    const pinRow = h.ledger[0];
+    if (pinRow === undefined) throw new Error('no pin row');
+    expect(byId(h, 'world')?.pinned).toBe(true);
+
+    expect(h.actions.revert(pinRow)).toBe(true);
+    await settle();
+    expect(byId(h, 'world')?.pinned).toBe(false);
+    expect(h.ledger[1]).toMatchObject({
+      op: 'revert',
+      widgetId: 'world',
+      reason: 'Undid: Pinned World news',
+      revertedByEntryId: pinRow.id,
+      before: { pinned: true },
+      after: { pinned: false },
+    });
+  });
+
+  it('revert of a row already reversed by hand only writes the ledger', async () => {
+    const h = harness();
+    h.actions.shelve('tech');
+    h.actions.unshelve('tech');
+    await settle();
+    const shelveRow = h.ledger[0];
+    if (shelveRow === undefined) throw new Error('no shelve row');
+    const commits = h.commitWatches.mock.calls.length;
+    expect(h.actions.revert(shelveRow)).toBe(true);
+    await settle();
+    expect(h.commitWatches.mock.calls.length).toBe(commits);
+    expect(h.ledger.at(-1)?.op).toBe('revert');
+  });
+
+  it('revert restores a mute and refuses rows it cannot invert', async () => {
+    const h = harness();
+    h.actions.mute24h('world');
+    await settle();
+    const muteRow = h.ledger[0];
+    if (muteRow === undefined) throw new Error('no mute row');
+    expect(h.actions.revert(muteRow)).toBe(true);
+    await settle();
+    expect(h.muted()['world']).toBeUndefined();
+    expect(h.ledger[1]).toMatchObject({ op: 'revert', revertedByEntryId: muteRow.id });
+    expect(h.mutes.at(-1)?.expiresAt).toBe(new Date(NOW).toISOString());
+
+    const base = { ...muteRow, id: 'x', widgetId: 'world' };
+    expect(h.actions.revert({ ...base, op: 'reflow' })).toBe(false);
+    expect(h.actions.revert({ ...base, op: 'mute', before: { mutedUntil: 'soon' } })).toBe(false);
+    expect(h.actions.revert({ ...base, op: 'pin', before: { pinned: 'yes' } })).toBe(false);
+    expect(h.actions.revert({ ...base, op: 'pin', before: null })).toBe(false);
+    expect(
+      h.actions.revert({ ...base, op: 'snooze', before: { snoozedUntil: null }, widgetId: 'gone' }),
+    ).toBe(false);
+    expect(h.actions.revert({ ...base, op: 'mute', before: null })).toBe(false);
+  });
+
+  it('revert of a snooze puts the stored snooze value back', async () => {
+    const h = harness();
+    h.actions.snooze('culture');
+    await settle();
+    const row = h.ledger[0];
+    if (row === undefined) throw new Error('no snooze row');
+    expect(h.actions.revert(row)).toBe(true);
+    expect(byId(h, 'culture')?.snoozedUntil).toBeNull();
+  });
 });

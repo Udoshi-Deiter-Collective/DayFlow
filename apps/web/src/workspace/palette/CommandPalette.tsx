@@ -48,8 +48,11 @@ const REGISTRY = ALL_ACTIONS as readonly ActionDescriptor<ActionId>[];
 
 const optionId = (id: ActionId): string => `df-palette-opt-${id.replace(':', '--')}`;
 
-/** Single-character hints are hidden while single keys are off (WCAG 2.1.4); chords stay. */
-const isChord = (keys: string): boolean => keys.length > 1;
+/**
+ * Single-character hints are hidden while single keys are off (WCAG 2.1.4); chords stay. Shift plus
+ * a letter is still a character key, so it hides too.
+ */
+const isChord = (keys: string): boolean => keys.length > 1 && !keys.startsWith('Shift+');
 
 /**
  * The ⌘K command palette (D-18, BOARD-07): every registered action, ranked by the in-house
