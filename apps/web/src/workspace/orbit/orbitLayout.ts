@@ -63,6 +63,8 @@ const INNER_RING_CAPACITY = 4;
 const SHELF_LABELS: Readonly<Record<ShelfReason, string>> = {
   muted: 'Muted',
   snoozed: 'Snoozed',
+  // 05-14's user shelve; distinct from the engine's own calm shelf below.
+  shelved: 'Shelved by you',
   paused: 'Paused',
   'essential-only': 'Essential only',
   engine: 'Shelved',
