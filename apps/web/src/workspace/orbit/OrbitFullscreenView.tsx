@@ -1,10 +1,14 @@
 import { type JSX, useMemo, useState } from 'react';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
+import type { RankedWatchEntry } from '../state/boardStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
 import { Icon } from '../ui/Icon';
 import { OrbitStageIsland } from './OrbitStageIsland';
+import { shelfLabelFor, splitOrbitEntries } from './orbitLayout';
+
+const updatesText = (count: number): string => `${count} ${count === 1 ? 'update' : 'updates'}`;
 
 export interface OrbitFullscreenViewProps {
   readonly onExitFullscreen: () => void;
@@ -17,7 +21,8 @@ export interface OrbitFullscreenViewProps {
 /**
  * Fullscreen Spatial Orbit view (`/next/orbit`) — Wave 5.
  * Matches user's declutter spec:
- * - Left rail: Ranked `In orbit` list (DOM order = `BoardEnginePort` salience order)
+ * - Left rail: Ranked `In orbit` list (DOM order = `BoardEnginePort` salience order = Orbit node
+ *   order), the calm shelf after the board under "Calm shelf · N" (D-16)
  * - Center stage: Full-height 60fps `OrbitStageIsland`
  *   - Top left: ONE unified `Satellites · N` pill
  *   - Top right: `Overview` minimize button
@@ -36,6 +41,7 @@ export function OrbitFullscreenView({
   const {
     state,
     entries,
+    shelvedEntries,
     focusedEntry,
     focusWatch,
     stepFocus,
@@ -48,6 +54,16 @@ export function OrbitFullscreenView({
   const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
+  const scopedShelved = useMemo(
+    () => filterEntries(shelvedEntries),
+    [shelvedEntries, filterEntries],
+  );
+  // The same split the Orbit stage places, so the list reads in Orbit node order.
+  const orbit = useMemo(
+    () => splitOrbitEntries(scopedEntries, scopedShelved),
+    [scopedEntries, scopedShelved],
+  );
+  const orbitTotal = orbit.board.length + orbit.shelf.length;
   const satellites = useMemo(
     () => activeSatellites(fallbackSatellites),
     [activeSatellites, fallbackSatellites],
@@ -58,6 +74,41 @@ export function OrbitFullscreenView({
 
   const handleOpenFocused = (): void => {
     if (lead?.url) window.open(lead.url, '_blank', 'noopener,noreferrer');
+  };
+
+  const renderRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
+    const isCurrent = focusedEntry?.watch.id === entry.watch.id;
+    const className = [
+      'df-headline-row',
+      isCurrent ? 'current' : null,
+      shelfLabel !== null ? 'df-headline-row--shelved' : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return (
+      <button
+        key={entry.watch.id}
+        type="button"
+        className={className}
+        data-watch-id={entry.watch.id}
+        onClick={() => focusWatch(entry.watch.id)}
+      >
+        <span className="df-headline-row__top">
+          <strong>
+            {entry.rankItem.pinned ? '★ ' : ''}
+            {entry.watch.name}
+          </strong>
+          {shelfLabel !== null ? (
+            <small className="df-ws-badge">{shelfLabel}</small>
+          ) : (
+            <small className="df-ws-tabular">{updatesText(entry.stories.length)}</small>
+          )}
+        </span>
+        {entry.leadStory ? (
+          <span className="df-headline-row__sub">{entry.leadStory.headline}</span>
+        ) : null}
+      </button>
+    );
   };
 
   return (
@@ -71,34 +122,19 @@ export function OrbitFullscreenView({
               <span>Daily brief</span>
             </button>
           ) : (
-            <span className="df-ws-badge df-ws-tabular">{scopedEntries.length} ranked</span>
+            <span className="df-ws-badge df-ws-tabular">{orbit.board.length} ranked</span>
           )}
         </div>
         <div className="df-headlines-scroll df-headlines-scroll--tall">
-          {scopedEntries.map((entry) => {
-            const isCurrent = focusedEntry?.watch.id === entry.watch.id;
-            return (
-              <button
-                key={entry.watch.id}
-                type="button"
-                className={isCurrent ? 'df-headline-row current' : 'df-headline-row'}
-                onClick={() => focusWatch(entry.watch.id)}
-              >
-                <span className="df-headline-row__top">
-                  <strong>
-                    {entry.rankItem.pinned ? '★ ' : ''}
-                    {entry.watch.name}
-                  </strong>
-                  <small className="df-ws-tabular">
-                    {entry.stories.length} {entry.stories.length === 1 ? 'update' : 'updates'}
-                  </small>
-                </span>
-                {entry.leadStory ? (
-                  <span className="df-headline-row__sub">{entry.leadStory.headline}</span>
-                ) : null}
-              </button>
-            );
-          })}
+          {orbit.board.map((entry) => renderRow(entry, null))}
+          {orbit.shelf.length > 0 ? (
+            <>
+              <h3 className="df-orbit-shelf-heading df-ws-tabular">
+                Calm shelf · {orbit.shelf.length}
+              </h3>
+              {orbit.shelf.map((entry) => renderRow(entry, shelfLabelFor(entry)))}
+            </>
+          ) : null}
         </div>
       </aside>
 
@@ -121,6 +157,7 @@ export function OrbitFullscreenView({
 
         <OrbitStageIsland
           entries={scopedEntries}
+          shelvedEntries={scopedShelved}
           focusedId={focusedEntry?.watch.id ?? null}
           locale={state.locale}
           satellites={satellites}
@@ -141,9 +178,7 @@ export function OrbitFullscreenView({
               <Icon name="arrow-left" size={14} />
               <span>Previous</span>
             </button>
-            <span className="df-ws-badge df-ws-tabular">
-              All interests · {scopedEntries.length}
-            </span>
+            <span className="df-ws-badge df-ws-tabular">All interests · {orbitTotal}</span>
             <button type="button" className="df-bento-pill-btn" onClick={() => stepFocus(1)}>
               <span>Next</span>
               <Icon name="arrow-right" size={14} />

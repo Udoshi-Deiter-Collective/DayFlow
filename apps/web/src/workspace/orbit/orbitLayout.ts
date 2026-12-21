@@ -49,14 +49,14 @@ interface Ring {
 }
 
 /** Ranks 1-4 after the hero. */
-export const INNER_RING: Ring = { rxPct: 17, ryPct: 16, bottomGap: 0.7 };
+export const INNER_RING: Ring = { rxPct: 11, ryPct: 12, bottomGap: 0.7 };
 /** The rest of the board. */
-export const MIDDLE_RING: Ring = { rxPct: 25, ryPct: 24, bottomGap: 0.45 };
+export const MIDDLE_RING: Ring = { rxPct: 17, ryPct: 19, bottomGap: 0.45 };
 /**
- * The calm shelf: ≥ 1.4 × the middle ring on both axes, and still inside the satellite ellipse
- * (44 % of the stage) so a shelved disc never sits on a satellite pill.
+ * The calm shelf: at least 1.4 × the middle ring on both axes. The satellite ellipses are sized
+ * from this ring (OrbitStageIsland), so a shelved disc never sits on a satellite pill.
  */
-export const SHELF_RING: Ring = { rxPct: 35, ryPct: 34, bottomGap: 0 };
+export const SHELF_RING: Ring = { rxPct: 24, ryPct: 27, bottomGap: 0 };
 
 const INNER_RING_CAPACITY = 4;
 
