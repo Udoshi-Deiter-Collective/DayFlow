@@ -84,6 +84,25 @@ describe('action registry (D-18)', () => {
     expect(actionById('view:saved').needsTarget).toBe(false);
   });
 
+  it('registers the 05-16 overrides on the focused watch and undo-last', () => {
+    for (const id of [
+      'widget:snooze',
+      'widget:unsnooze',
+      'widget:shelve',
+      'widget:unshelve',
+      'widget:private',
+      'widget:unprivate',
+    ] as const) {
+      expect(actionById(id).needsTarget).toBe(true);
+    }
+    expect(actionById('widget:snooze').keys).toBe('S');
+    expect(actionById('widget:shelve').keys).toBe('X');
+    expect(actionById('board:undo-last').keys).toBe('Z');
+    expect(actionById('board:undo-last').needsTarget).toBe(false);
+    expect(actionById('board:focus-next').keys).toBe('J');
+    expect(actionById('board:focus-prev').keys).toBe('K');
+  });
+
   it('narrows untrusted strings with isActionId', () => {
     expect(isActionId('widget:pin')).toBe(true);
     expect(isActionId('widget:explode')).toBe(false);

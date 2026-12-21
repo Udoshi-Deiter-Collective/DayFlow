@@ -114,6 +114,7 @@ the same rule `perf-budgets.json` enforces for the hardware-dependent budgets.
 | performance | `perf` | now | `pnpm test:perf` + `pnpm test:bundle` — hard 180 KB gzip ceiling, undroppable budget manifest |
 | palette validator | `palette` | now | `pnpm tokens:check` + `pnpm validate:palette` — four surfaces independently |
 | boundaries | `boundaries` | now | `pnpm boundaries` + core-purity + the rule-firing meta-test |
+| Orphaned actions (BOARD-07) | `boundaries` | now | `pnpm check:actions` — every registry id has a handler naming it, every `data-action` is registered, one handler file per registry group, and no component calls a discrete board mutator directly (it dispatches). Self-test: `pnpm test:check-actions` |
 | security | `security` | now | gitleaks (pinned + checksum-verified) · `pnpm audit high --prod` · install-script ban · workflow hygiene |
 | integration | — | Phase 2 | Needs `packages/store` and `packages/connectors` — the SQLite store, migrations, and the first keyless connectors (SIG-01..05, CONN-01/02) |
 | E2E | — | Phase 5 | Needs a board a user can drive; the gate is "Top 20 journeys green", which presupposes the board UI and control surface (BOARD-01..09) |

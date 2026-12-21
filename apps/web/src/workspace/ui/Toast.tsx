@@ -43,6 +43,22 @@ export function dismissToast(id?: number): void {
 }
 
 /**
+ * Run the newest pending undo (`board:undo-last`, D-17): the most recent toast whose action is an
+ * Undo. Returns false when nothing is pending. Older undos keep their own toasts and timers.
+ */
+export function undoLatest(): boolean {
+  const toasts = queue.getSnapshot();
+  for (let i = toasts.length - 1; i >= 0; i -= 1) {
+    const toast = toasts[i];
+    if (toast?.action?.label === 'Undo') {
+      queue.undo(toast.id);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * The toast stack. The live region is the container only (polite); each toast is a list item so a
  * screen reader can count and step through the pending undos.
  */

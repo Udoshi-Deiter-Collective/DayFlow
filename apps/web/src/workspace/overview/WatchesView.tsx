@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useState } from 'react';
+import { useDispatch } from '../actions/ActionDispatchProvider';
 import { isSampleWatch } from '../board/watchBindings';
 import { useBoard, type WatchChannel } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
@@ -20,13 +21,13 @@ export function WatchesView(): JSX.Element {
     state,
     entries,
     togglePauseWatch,
-    togglePinWatch,
     setWatchMode,
     addWatch,
     removeWatch,
     toggleQuietHours,
     setAlertLimit,
   } = useBoard();
+  const dispatch = useDispatch();
 
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState(CATEGORIES[0] ?? 'Tech & work');
@@ -136,7 +137,8 @@ export function WatchesView(): JSX.Element {
                     type="button"
                     className={watch.pinned ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
                     aria-label={watch.pinned ? `Unpin ${watch.name}` : `Pin ${watch.name}`}
-                    onClick={() => togglePinWatch(watch.id)}
+                    data-action="widget:pin"
+                    onClick={() => dispatch('widget:pin', { targetId: watch.id, source: 'button' })}
                   >
                     <Icon name="sparkles" size={14} />
                   </button>
