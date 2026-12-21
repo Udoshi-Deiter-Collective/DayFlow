@@ -168,7 +168,7 @@ Plans:
 - [x] 05-17-PLAN.md — ⌘K command palette (lazy) + J/K/S/X/M/Z triage with a single-key toggle (wave 8)
 - [x] 05-18-PLAN.md — Tuning bridge: 5.1 tuning onto the core TuningProfile, one-time import, dual-format codes, depth/lens/drop-cap/faucet actions (wave 8)
 - [x] 05-19-PLAN.md — Salience grid with real forms + Orbit ⇄ Grid toggle on the Orbit card and /orbit, centered canvas (D-30, D-11) (wave 9)
-- [ ] 05-20-PLAN.md — Action cluster on cards, Calm shelf strip with mindful paging, one shelf count chip (wave 10)
+- [x] 05-20-PLAN.md — Action cluster on cards, Calm shelf strip with mindful paging, one shelf count chip (wave 10)
 - [ ] 05-21-PLAN.md — Shared widget spread with Why, larger twin, history and provenance; M0 device-direct proof (wave 11)
 - [ ] 05-22-PLAN.md — Why popover + ? hold / W latch overlay in both views (wave 12)
 - [ ] 05-23-PLAN.md — First-reflow narration, Board updated chip with layout undo, reflow ledger, real Keep-still (wave 12)
