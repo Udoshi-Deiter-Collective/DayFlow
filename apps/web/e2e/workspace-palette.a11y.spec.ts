@@ -37,6 +37,14 @@ const rail = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' });
 const rows = (page: Page): Locator => rail(page).locator('.df-headline-row');
 const currentRow = (page: Page): Locator => rail(page).locator('.df-headline-row.current');
+/**
+ * Muted Watches on the Orbit's dimmed calm-shelf ring (D-16). Since 05-20 the header has one
+ * "Calm shelf · N" chip for the whole shelf, so the muted count is read from the ring's reasons.
+ */
+const mutedOnShelf = (page: Page): Locator =>
+  page
+    .getByRole('group', { name: 'Interests in orbit' })
+    .locator('button[aria-label$="shelved: Muted"]');
 const toast = (page: Page, text: string): Locator =>
   page.getByRole('list', { name: 'Notifications' }).getByRole('listitem').filter({ hasText: text });
 
@@ -132,9 +140,9 @@ test('J/K step focus in In-orbit order; S snoozes off the list, M mutes and Z un
   const focused = await rowName(currentRow(page));
   await page.keyboard.press('m');
   await expect(toast(page, `Muted ${focused} for 24 hours`)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Manage muted topics' })).toHaveText('1 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(1);
   await page.keyboard.press('z');
-  await expect(page.getByRole('button', { name: 'Manage muted topics' })).toHaveCount(0);
+  await expect(mutedOnShelf(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(total);
 
   // Nothing left to undo is said, not silently ignored.

@@ -35,8 +35,14 @@ const inOrbitRows = (page: Page): Locator =>
 const toasts = (page: Page): Locator =>
   page.getByRole('list', { name: 'Notifications' }).getByRole('listitem');
 const toast = (page: Page, text: string): Locator => toasts(page).filter({ hasText: text });
-const mutedChip = (page: Page): Locator =>
-  page.getByRole('button', { name: 'Manage muted topics' });
+/**
+ * Muted Watches on the Orbit's dimmed calm-shelf ring (D-16). Since 05-20 the header has one
+ * "Calm shelf · N" chip for the whole shelf, so the muted count is read from the ring's reasons.
+ */
+const mutedOnShelf = (page: Page): Locator =>
+  page
+    .getByRole('group', { name: 'Interests in orbit' })
+    .locator('button[aria-label$="shelved: Muted"]');
 
 async function focusWatch(page: Page, name: string): Promise<void> {
   await inOrbitRows(page).filter({ hasText: name }).first().click();
@@ -78,7 +84,7 @@ test('two mutes stack two toasts; undoing the first leaves the second muted', as
   await muteFromInspector(page, 'Social');
 
   await expect(toasts(page)).toHaveCount(2);
-  await expect(mutedChip(page)).toHaveText('2 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(2);
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 2);
 
   await toast(page, 'Muted Culture for 24 hours')
@@ -87,7 +93,7 @@ test('two mutes stack two toasts; undoing the first leaves the second muted', as
 
   await expect(toasts(page)).toHaveCount(1);
   await expect(toast(page, 'Muted Social for 24 hours')).toBeVisible();
-  await expect(mutedChip(page)).toHaveText('1 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(1);
   await expect(inOrbitRows(page).filter({ hasText: 'Culture' })).toHaveCount(1);
   await expect(inOrbitRows(page).filter({ hasText: 'Social' })).toHaveCount(0);
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 1);
@@ -103,14 +109,14 @@ test('undo toasts expire 30 s after their action', async ({ page }) => {
   await page.clock.fastForward(2_000);
   await expect(toasts(page)).toHaveCount(0);
   // Expiry is not an undo: the mute stays.
-  await expect(mutedChip(page)).toHaveText('1 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(1);
 });
 
 test('a mute survives a reload and stays shelved as muted', async ({ page }) => {
   await start(page);
   await muteFromInspector(page, 'Culture');
   await expect(toast(page, 'Muted Culture for 24 hours')).toBeVisible();
-  await expect(mutedChip(page)).toHaveText('1 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(1);
   // The ledger row and the muted_topic upsert both went through the store: a refused or failed
   // write would raise the notice once its worker round trip settles (real time, not the page clock).
   await page.waitForTimeout(750);
@@ -118,13 +124,14 @@ test('a mute survives a reload and stays shelved as muted', async ({ page }) => 
 
   await page.reload({ waitUntil: 'networkidle' });
   await expectEngineLive(page);
-  await expect(mutedChip(page)).toHaveText('1 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(1);
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 1);
   await expect(inOrbitRows(page).filter({ hasText: 'Culture' })).toHaveCount(0);
   // A fresh page has no undo left to offer.
   await expect(toasts(page)).toHaveCount(0);
 
-  await mutedChip(page).click();
+  // Unmuting from Tune still works; the calm shelf chip leads to the shelf itself (05-20).
+  await page.keyboard.press('t');
   await expect(page.getByRole('button', { name: 'Unmute Culture' })).toBeVisible();
   await page.getByRole('button', { name: 'Unmute Culture' }).click();
   await expect(toast(page, 'Unmuted Culture')).toContainText(/Muted .+ ago/);
@@ -153,5 +160,5 @@ test('three stacked undo toasts are axe-clean and each keeps its own Undo', asyn
   await muteFromInspector(page, 'Tech & work');
   await expect(toasts(page)).toHaveCount(3);
   await expect(toast(page, 'Muted Culture for 24 hours')).toHaveCount(0);
-  await expect(mutedChip(page)).toHaveText('3 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(3);
 });

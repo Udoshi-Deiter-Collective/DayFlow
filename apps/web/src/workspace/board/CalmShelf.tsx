@@ -175,7 +175,10 @@ export function CalmShelf({ entries, now }: CalmShelfProps): JSX.Element | null 
           onClick={() => setExpanded((open) => !open)}
         >
           <span>Calm shelf · {total}</span>
-          <span className="df-calm-shelf__hint">{expanded ? 'Hide' : 'Show'}</span>
+          {/* aria-expanded already says open or closed; the hint is for sighted users. */}
+          <span className="df-calm-shelf__hint" aria-hidden="true">
+            {expanded ? 'Hide' : 'Show'}
+          </span>
         </button>
       </h2>
       <div id={listId} hidden={!expanded}>

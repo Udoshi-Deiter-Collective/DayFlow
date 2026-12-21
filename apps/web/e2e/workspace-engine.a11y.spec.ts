@@ -52,13 +52,6 @@ async function expectEngineLive(page: Page): Promise<void> {
   expect(version).toBeGreaterThanOrEqual(1);
 }
 
-/** A number from a header chip such as "1 muted" / "6 outside this scenario"; 0 when absent. */
-async function chipCount(page: Page, pattern: RegExp): Promise<number> {
-  const chip = page.locator('.df-ws-context').getByText(pattern);
-  if ((await chip.count()) === 0) return 0;
-  return Number.parseInt((await chip.innerText()).trim(), 10);
-}
-
 test('engine goes live and the In-orbit list follows engine order', async ({ page }) => {
   await installClock(page);
   await stubNetwork(page);
@@ -98,14 +91,28 @@ test('every Watch is accounted for after a mute', async ({ page }) => {
   await target.click();
   await page.getByRole('button', { name: 'Mute Culture for 24 hours' }).click();
 
-  await expect(page.getByRole('button', { name: 'Manage muted topics' })).toHaveText('1 muted');
+  // One "Calm shelf · N" chip for the whole shelf (05-20, D-16); Culture is on the ring as Muted.
+  const ring = page.getByRole('group', { name: 'Interests in orbit' });
+  await expect(ring.locator('button[aria-label$="shelved: Muted"]')).toHaveCount(1);
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES - 1);
   expect(await names(inOrbitNames(page))).not.toContain('Culture');
 
-  const visible = await inOrbitRows(page).count();
-  const muted = await chipCount(page, /^\d+ muted$/);
-  const outside = await chipCount(page, /^\d+ outside this scenario$/);
-  expect(visible + muted + outside).toBe(TOTAL_WATCHES);
+  // Read the Orbit and the header together so no engine snapshot lands between the reads.
+  const counts = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll('.df-orbit-nodes .df-orb-node')];
+    const chip = document.querySelector('[data-action="board:shelf-show"]');
+    const outside = document.querySelector('[data-outside-count]');
+    return {
+      onBoard: nodes.filter((n) => !n.classList.contains('df-orb--dimmed')).length,
+      ring: nodes.filter((n) => n.classList.contains('df-orb--dimmed')).length,
+      chip: Number(chip?.getAttribute('data-shelf-count') ?? 0),
+      chipText: (chip?.textContent ?? '').trim(),
+      outside: Number(outside?.getAttribute('data-outside-count') ?? 0),
+    };
+  });
+  expect(counts.chip).toBe(counts.ring);
+  expect(counts.chipText).toBe(`Calm shelf · ${counts.chip}`);
+  expect(counts.onBoard + counts.chip + counts.outside).toBe(TOTAL_WATCHES);
   await expect(listHero(page)).toHaveCount(1);
   await expectCleanAxe(page, '/ (after mute)');
 });

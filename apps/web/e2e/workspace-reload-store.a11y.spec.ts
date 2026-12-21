@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
 
@@ -20,7 +20,14 @@ async function expectEngineLive(page: Page): Promise<void> {
   );
 }
 
-const mutedChip = (page: Page) => page.getByRole('button', { name: 'Manage muted topics' });
+/**
+ * Muted Watches on the Orbit's dimmed calm-shelf ring (D-16). Since 05-20 the header has one
+ * "Calm shelf · N" chip for the whole shelf, so the muted count is read from the ring's reasons.
+ */
+const mutedOnShelf = (page: Page): Locator =>
+  page
+    .getByRole('group', { name: 'Interests in orbit' })
+    .locator('button[aria-label$="shelved: Muted"]');
 
 test('back-to-back reloads after a store write each come back live', async ({ page }) => {
   test.setTimeout(120_000);
@@ -38,7 +45,7 @@ test('back-to-back reloads after a store write each come back live', async ({ pa
     .first()
     .click();
   await page.getByRole('button', { name: 'Mute Culture for 24 hours' }).click();
-  await expect(mutedChip(page)).toHaveText('1 muted');
+  await expect(mutedOnShelf(page)).toHaveCount(1);
 
   for (let i = 0; i < RELOADS; i += 1) {
     // The overrides spec's 750 ms settle: at this offset the old DB worker is most often still busy
@@ -46,6 +53,6 @@ test('back-to-back reloads after a store write each come back live', async ({ pa
     await page.waitForTimeout(750);
     await page.reload({ waitUntil: 'networkidle' });
     await expectEngineLive(page);
-    await expect(mutedChip(page)).toHaveText('1 muted');
+    await expect(mutedOnShelf(page)).toHaveCount(1);
   }
 });
