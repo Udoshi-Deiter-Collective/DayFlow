@@ -375,6 +375,35 @@ describe('createEngineCore — shelf, pins, intents, focus lock, restore', () =>
     expect(core.tick(req({ now: NOW + 7 * MINUTE })).order).toEqual(a.order);
   });
 
+  it('a restored layout holds even with move budget left (05-23 layout undo)', () => {
+    const spiked = update(DEFAULTS, 'social', (w) => withSpike(w, 200, NOW_HOUR + 3));
+    const core = createEngineCore(SEED, PROFILE);
+    // Settle well past the hero clamp and the trailing budget hour, so the spike's reorder is the
+    // only move charged in the hour and budget is left after it.
+    const later = NOW + 3 * HOUR;
+    tickRange(core, NOW - 2 * HOUR, later - MINUTE, 5 * MINUTE);
+    const a = core.tick(req({ now: later }));
+    const moved = tickRange(core, later + MINUTE, later + 4 * MINUTE, MINUTE, () => ({
+      watches: spiked,
+    })).find((snap) => snap.movedIds.length > 0);
+    expect(moved?.order).not.toEqual(a.order);
+
+    // The user undoes that one reorder: the next ticks keep the restored order although the spike
+    // persists and the hour's budget is not spent.
+    core.restore('all', a.order, a.tiers);
+    const restored = core.tick(req({ now: later + 5 * MINUTE, watches: spiked }));
+    expect(restored.order).toEqual(a.order);
+    expect(restored.heroId).toBe(a.heroId);
+    for (const at of [6, 10, 30, 55]) {
+      expect(core.tick(req({ now: later + at * MINUTE, watches: spiked })).order).toEqual(a.order);
+    }
+    // After the trailing hour the board may move again.
+    const after = tickRange(core, later + 70 * MINUTE, later + 80 * MINUTE, MINUTE, () => ({
+      watches: spiked,
+    }));
+    expect(after.some((snap) => snap.movedIds.length > 0)).toBe(true);
+  });
+
   it('movedIds lists exactly the ids whose index changed', () => {
     const core = createEngineCore(SEED, PROFILE);
     const snaps = [
