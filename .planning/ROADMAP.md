@@ -20,8 +20,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Signals, Store & Keyless Data** - Real provider data lands as immutable signals that everything derived rebuilds from (completed 2026-12-16)
 - [x] **Phase 3: The Nine Forms** - Every number on screen renders through the nine-form grammar, legibly and honestly (completed 2026-12-16)
 - [x] **Phase 4: Salience Engine** - A deterministic engine ranks the board by deviation from the user's own baselines (completed 2026-12-16)
-- [ ] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board
-- [ ] **Phase 5.1: Alpha → React 19 + Vite Migration (INSERTED)** - Strangler migration of `apps/web/public/alpha/` into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable contracts so Phase 5 salience wiring plugs in without rework
+- [x] **Phase 5: Board UI & Control Surface** - The user can see, understand, and overrule the board (completed 2026-12-21)
+- [x] **Phase 5.1: Alpha → React 19 + Vite Migration (INSERTED)** - Strangler migration of `apps/web/public/alpha/` into React 19 + Vite (`apps/web/src/workspace/`) with engine-stubbable contracts so Phase 5 salience wiring plugs in without rework (completed 2026-12-20)
+- [x] **Phase 5.2: Business & School Application Access Suite (INSERTED)** - Lazy `/hub` 4-pillar suite with OAuth vault, salience promotion, and Glance commands (completed 2026-12-20)
 - [ ] **Phase 6: Interruption & Measurement** - The product earns every interruption and measures whether the board was right
 - [ ] **Phase 7: Money & Import Connectors** - The user watches their own money and brings their own platform exports, device-direct
 - [ ] **Phase 8: Widget Catalog & First Run** - Twenty widgets across life areas, reachable in 120 seconds, none of which advise or flatter
@@ -175,7 +176,7 @@ Plans:
 - [x] 05-24-PLAN.md — L0 quick-tune popover, lazy L1 Drawer / L2 Studio split, Simple/Advanced switch side-effect free (wave 12)
 - [x] 05-25-PLAN.md — Privacy Curtain: structural + ARIA redaction across forms, twins and every text surface; blur-only masking removed (wave 13)
 - [x] 05-26-PLAN.md — L2 Studio: chronotype, Sensory Governor, sliders, codes, digest, triage switch, unified History card; lazy-chunk CI check (wave 13)
-- [ ] 05-27-PLAN.md — Convergence: 200% zoom / 640 px / keyboard reachability, multi-tab ownership, full gate suite, validation map, human verification (wave 14, checkpoint)
+- [x] 05-27-PLAN.md — Convergence: 200% zoom / 640 px / keyboard reachability, multi-tab ownership, full gate suite, validation map, live cutover & verification (wave 14, checkpoint)
 
 **Parallelizable**: Wave 1 runs five independent plans; 05-02 is the only writer of shared config (root tsconfig, apps/web package and tsconfig, lockfile). The action registry is split into eight group files, and each later plan edits only its own group and handler file, so plans in the same wave never touch the same file. Waves 2, 3, 6, 8, 12 and 13 run two to four plans in parallel; no file appears in two plans of the same wave.
 
@@ -290,7 +291,9 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 2. Signals, Store & Keyless Data | 5/5 | Complete | 2026-12-16 |
 | 3. The Nine Forms | 13/13 | Complete | 2026-12-16 |
 | 4. Salience Engine | 8/8 | Complete | 2026-12-16 |
-| 5. Board UI & Control Surface | 0/27 | Planned 2026-12-20 against the 5.1 React workspace (27 plans, 14 waves) | - |
+| 5. Board UI & Control Surface | 27/27 | Complete | 2026-12-21 |
+| 5.1. Alpha → React 19 + Vite Migration | 8/8 | Complete (Wave 8A live on `/`) | 2026-12-20 |
+| 5.2. Business & School Application Access Suite | 4/4 | Complete | 2026-12-20 |
 | 6. Interruption & Measurement | 0/5 | Not started | - |
 | 7. Money & Import Connectors | 0/4 | Not started | - |
 | 8. Widget Catalog & First Run | 0/5 | Not started | - |

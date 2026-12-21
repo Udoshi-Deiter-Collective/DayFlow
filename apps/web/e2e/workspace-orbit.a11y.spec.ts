@@ -248,17 +248,19 @@ test('no infinite animation outside the ADR-0014 allow-list runs on the board', 
   }
 });
 
-test('ambient yaw runs, and freezes on Keep-still and on pointer within the stage', async ({
+test('ambient satellite drift runs while globe stays static until dragged, and freezes on Keep-still and pointer within stage', async ({
   page,
 }) => {
   await open(page, '/', 'no-preference');
 
-  // Ambient: the globe yaws while nothing holds it.
+  // Ambient: satellites drift while the globe stays static unless the user drags it.
   await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
   const y0 = await yaw(page);
-  await expect.poll(() => yaw(page)).not.toBe(y0);
+  const initial = await motionSample(page);
+  await expect.poll(() => motionSample(page)).not.toBe(initial);
+  expect(await yaw(page)).toBe(y0);
 
-  // Pointer within the stage freezes it (ADR-0014), leaving thaws it.
+  // Pointer within the stage freezes satellite drift (ADR-0014), leaving thaws it.
   const box = await stage(page).boundingBox();
   if (!box) throw new Error('no stage');
   await page.mouse.move(box.x + 8, box.y + box.height - 8);
@@ -266,6 +268,14 @@ test('ambient yaw runs, and freezes on Keep-still and on pointer within the stag
   const held = await motionSample(page);
   await page.waitForTimeout(500);
   expect(await motionSample(page)).toBe(held);
+
+  // Dragging the globe explicitly rotates it under user control.
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.36);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.36, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => yaw(page)).not.toBe(y0);
+
   await page.mouse.move(2, 2);
   await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
 
@@ -338,6 +348,7 @@ for (const path of ['/orbit', '/'] as const) {
     const start = await page.evaluate(() => Date.now());
     await page.clock.pauseAt(start + DRIFT_STEP_MS);
     const y0 = await yaw(page);
+    const satsBefore = await motionSample(page);
     const overlaps: string[] = [];
     const crowded: string[] = [];
     for (let t = 0; t <= sweepMs + DRIFT_STEP_MS; t += DRIFT_STEP_MS) {
@@ -347,9 +358,10 @@ for (const path of ['/orbit', '/'] as const) {
       }
       await page.clock.runFor(DRIFT_STEP_MS);
     }
-    // The sweep really drove the drift (nothing froze it part-way).
+    // The sweep really drove satellite drift while keeping Earth static until dragged.
     await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
-    expect(await yaw(page)).not.toBe(y0);
+    expect(await motionSample(page)).not.toBe(satsBefore);
+    expect(await yaw(page)).toBe(y0);
     expect(overlaps).toEqual([]);
     // Clearing the nodes must not crowd the two satellite rings into each other.
     expect(crowded).toEqual([]);

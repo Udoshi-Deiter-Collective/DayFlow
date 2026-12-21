@@ -36,6 +36,15 @@
   pointer-events: auto;
 }
 
+.df-orbit-stage-shell {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .df-orbit-stage {
   position: relative;
   width: 100%;
@@ -163,27 +172,26 @@
   width: min(72%, 500px);
 }
 
-/* Minimal Live Weather Satellite & Deep Scrollwheel Zoom HUD */
+/* Minimal Live Weather Satellite & Deep Scrollwheel Zoom HUD — dedicated bar clear of orbits */
 .df-earth-hud {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
+  align-self: flex-end;
   z-index: 45;
+  flex: none;
   margin: 0;
   padding: 0;
   border: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   pointer-events: auto;
 }
 
 .df-earth-hud__btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 10px;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 8px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-elevated);
   border: 1px solid var(--df-ui-glass-border);
@@ -213,8 +221,8 @@
 .df-earth-zoom {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 0 3px;
+  min-height: 26px;
+  padding: 0 2px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-elevated);
   border: 1px solid var(--df-ui-glass-border);
@@ -262,11 +270,11 @@
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 44px;
-  max-width: 112px;
-  min-height: 28px;
-  padding: 2px 9px 2px 3px;
+  max-width: 88px;
+  min-height: 25px;
+  padding: 1px 7px 1px 3px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-elevated);
   border: 1px solid color-mix(in srgb, var(--sat-tint, var(--df-cat-1)) 65%, var(--df-ink-primary));
@@ -304,8 +312,8 @@
 .df-sat-icon {
   display: inline-grid;
   place-items: center;
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   border-radius: var(--df-shape-full);
   flex: none;
   background: radial-gradient(
@@ -318,14 +326,14 @@
 }
 
 .df-sat-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
 }
 
 .df-sat-name {
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 72px;
+  max-width: 54px;
 }
 
 .df-sat--cat-1 {
@@ -398,8 +406,47 @@
   transition: transform var(--df-layout-state) var(--df-layout-ease);
 }
 
-[data-df-theme$="-light"] .df-orb--cat-4 .df-orb-node__disc {
+.df-orb-node__temp {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+/*
+ * Labels & meta hang below the disc OUT OF FLOW so each node's hit box (WCAG 2.5.8 target-size)
+ * is strictly its circular disc (28px–48px) and long names never squeeze neighbors.
+ */
+.df-orb-node__label,
+.df-orb-node__meta {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.df-orb-node__label {
+  top: calc(100% + 5px);
+  padding: 2px 9px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-elevated);
+  border: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-caption);
+  font-weight: 600;
   color: var(--df-ink-primary);
+  white-space: nowrap;
+  box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-orb-node__meta {
+  top: calc(100% + 32px);
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--df-ink-secondary);
+  padding: 1px 8px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
 }
 
 .df-orb--xl .df-orb-node__disc {
@@ -422,13 +469,6 @@
   height: 28px;
 }
 
-.df-orb-node__temp {
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-
 .df-orb-node--front {
   z-index: 34;
 }
@@ -444,16 +484,26 @@
     var(--df-layout-overlay-shadow);
 }
 
-.df-orb-node.is-focused:not(.df-orb-node--front) .df-orb-node__disc {
-  border: 2px solid var(--df-ink-primary);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--df-ui-primary) 34%, transparent),
-    var(--df-layout-card-shadow);
+.df-orb-node--front .df-orb-node__label {
+  border-color: var(--df-ui-primary);
+  padding: 3px 11px;
 }
 
-.df-orb-node.is-focused .df-orb-node__label {
-  border-color: var(--df-ui-primary);
-  opacity: 1;
+/* Secondary inner-ring watches render as clean compact glowing markers; label appears on hover/focus */
+.df-orb-node--compact {
+  z-index: 20;
+}
+
+.df-orb-node--compact .df-orb-node__disc {
+  width: 28px;
+  height: 28px;
+  opacity: 0.92;
+}
+
+.df-orb-node--compact .df-orb-node__label {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--df-layout-state) var(--df-layout-ease);
 }
 
 /* Calm shelf nodes: dimmed dashed disc, label revealed on hover/focus/selection */
@@ -475,6 +525,31 @@
   transition: opacity var(--df-layout-state) var(--df-layout-ease);
 }
 
+.df-orb-node.is-focused .df-orb-node__label {
+  border-color: var(--df-ui-primary);
+  opacity: 1;
+}
+
+[data-df-theme$="-light"] .df-orb--cat-4 .df-orb-node__disc {
+  color: var(--df-ink-primary);
+}
+
+.df-orb-node:hover .df-orb-node__disc {
+  transform: scale(1.1);
+}
+
+.df-orb-node--compact:hover .df-orb-node__label,
+.df-orb-node--compact:focus-visible .df-orb-node__label {
+  opacity: 1;
+}
+
+.df-orb-node.is-focused:not(.df-orb-node--front) .df-orb-node__disc {
+  border: 2px solid var(--df-ink-primary);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--df-ui-primary) 34%, transparent),
+    var(--df-layout-card-shadow);
+}
+
 .df-orb-node.df-orb--dimmed:hover .df-orb-node__label,
 .df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__label,
 .df-orb-node.df-orb--dimmed.is-focused .df-orb-node__label {
@@ -485,72 +560,6 @@
 .df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__disc,
 .df-orb-node.df-orb--dimmed.is-focused .df-orb-node__disc {
   opacity: 1;
-}
-
-/*
- * Labels & meta hang below the disc OUT OF FLOW so each node's hit box (WCAG 2.5.8 target-size)
- * is strictly its circular disc (24px–48px) and long names never squeeze neighbors.
- */
-.df-orb-node__label,
-.df-orb-node__meta {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.df-orb-node__label {
-  top: calc(100% + 5px);
-  padding: 2px 9px;
-  border-radius: var(--df-shape-full);
-  background: var(--df-ui-glass-elevated);
-  border: 1px solid var(--df-ui-glass-border);
-  font: var(--df-font-caption);
-  font-weight: 600;
-  color: var(--df-ink-primary);
-  white-space: nowrap;
-  box-shadow: var(--df-layout-card-shadow);
-}
-
-.df-orb-node--front .df-orb-node__label {
-  border-color: var(--df-ui-primary);
-  padding: 3px 11px;
-}
-
-/* Secondary inner-ring watches render as clean compact glowing markers; label appears on hover/focus */
-.df-orb-node--compact {
-  z-index: 20;
-}
-
-.df-orb-node--compact .df-orb-node__disc {
-  width: 28px;
-  height: 28px;
-  opacity: 0.92;
-}
-
-.df-orb-node:hover .df-orb-node__disc {
-  transform: scale(1.1);
-}
-
-.df-orb-node--compact .df-orb-node__label {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--df-layout-state) var(--df-layout-ease);
-}
-
-.df-orb-node--compact:hover .df-orb-node__label,
-.df-orb-node--compact:focus-visible .df-orb-node__label {
-  opacity: 1;
-}
-
-.df-orb-node__meta {
-  top: calc(100% + 32px);
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--df-ink-secondary);
-  padding: 1px 8px;
-  border-radius: var(--df-shape-full);
-  background: var(--df-ui-surface-container-low);
-  border: 1px solid var(--df-ui-glass-border);
 }
 
 .df-orb--cat-1 {
@@ -630,7 +639,7 @@
   display: none;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1120px), (max-height: 859px) {
   .df-orbit-fs-layout {
     grid-template-columns: minmax(0, 1fr);
     height: auto;
@@ -638,7 +647,7 @@
   }
 
   .df-orbit-stage {
-    height: clamp(400px, 56svh, 540px);
+    height: clamp(440px, 58svh, 540px);
   }
 
   .df-orbit-stage--full {

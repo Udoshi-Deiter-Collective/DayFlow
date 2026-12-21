@@ -60,6 +60,13 @@
     var(--df-layout-card-shadow);
 }
 
+@media (max-width: 1120px), (max-height: 859px) {
+  .df-ws-topbar {
+    position: static;
+    border-radius: var(--df-shape-2xl);
+  }
+}
+
 .df-ws-topbar__inner {
   max-width: var(--df-space-container-max);
   margin: 0 auto;
@@ -76,7 +83,10 @@
 .df-ws-topbar__right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .df-ws-brand-btn {
@@ -145,7 +155,11 @@
 .df-ws-capsules {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  min-inline-size: 0;
   padding: 2px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-pill);
@@ -418,7 +432,7 @@
   min-height: 0;
 }
 
-@media (min-width: 1121px) {
+@media (min-width: 1121px) and (min-height: 860px) {
   .df-ws-root:has(.df-bento-deck),
   .df-ws-root:has(.df-orbit-fs-layout) {
     height: 100dvh;
@@ -568,11 +582,6 @@
 
 .df-ws-link-btn:hover {
   background: var(--df-ui-glass-hover);
-}
-
-.df-ws-masked {
-  filter: blur(6px);
-  user-select: none;
 }
 
 .df-ws-search-input {

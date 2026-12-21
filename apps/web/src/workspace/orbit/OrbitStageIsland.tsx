@@ -19,7 +19,10 @@ import {
 import { motionFreeze, useMotionFrozen } from './motionFreeze';
 import {
   isShelvedEntry,
+  type OrbitBox,
   type OrbitNodeSize,
+  satellitePoint,
+  satelliteRings,
   shelfLabelFor,
   splitOrbitEntries,
 } from './orbitLayout';
@@ -205,113 +208,6 @@ const sizeForTier = (entry: RankedWatchEntry, docked: boolean, dimmed: boolean):
   }
 };
 
-interface PlacedSat {
-  el: HTMLAnchorElement;
-  x: number;
-  y: number;
-  z: number;
-  halfW: number;
-  halfH: number;
-}
-
-interface OrbitBlocker {
-  x: number;
-  y: number;
-  halfW: number;
-  halfH: number;
-}
-
-function separateSatellites(
-  items: PlacedSat[],
-  w: number,
-  h: number,
-  globeHalfR: number,
-  nodeBlockers: readonly OrbitBlocker[],
-): void {
-  const clamp = (val: number, min: number, max: number): number =>
-    Math.max(min, Math.min(max, val));
-  for (let pass = 0; pass < 64; pass += 1) {
-    let maxPush = 0;
-    for (let i = 0; i < items.length; i += 1) {
-      const p = items[i];
-      if (!p) continue;
-
-      // Keep satellites cleanly outside Earth's glowing atmospheric halo with generous breathing room
-      const minRx = globeHalfR + p.halfW * 0.92;
-      const minRy = Math.min(h / 2 - p.halfH - 8, globeHalfR + p.halfH * 1.0);
-      const normDist = Math.hypot(p.x / minRx, p.y / Math.max(40, minRy));
-      if (normDist < 1) {
-        const ang =
-          normDist > 0.001 ? Math.atan2(p.y / Math.max(40, minRy), p.x / minRx) : i * 2.39996;
-        p.x = Math.cos(ang) * minRx;
-        p.y = Math.sin(ang) * minRy;
-        maxPush = Math.max(maxPush, 2);
-      }
-
-      // Never overlap any visible LEO interest node disc (WCAG 2.5.8 / 2.4.11)
-      for (const b of nodeBlockers) {
-        const dx = p.halfW + b.halfW + 10 - Math.abs(p.x - b.x);
-        const dy = p.halfH + b.halfH + 10 - Math.abs(p.y - b.y);
-        if (dx <= 0 || dy <= 0) continue;
-        const ux = p.x - b.x;
-        const uy = p.y - b.y;
-        const dist = Math.hypot(ux, uy);
-        if (dist > 0.01) {
-          const push = Math.min(dx, dy) + 1;
-          p.x += (ux / dist) * push;
-          p.y += (uy / dist) * push;
-          maxPush = Math.max(maxPush, push);
-        } else {
-          p.y -= dy;
-          maxPush = Math.max(maxPush, dy);
-        }
-      }
-
-      // Keep clear of stage walls
-      const padX = p.halfW + 6;
-      const padY = p.halfH + 6;
-      p.x = clamp(p.x, -w / 2 + padX, w / 2 - padX);
-      p.y = clamp(p.y, -h / 2 + padY, h / 2 - padY);
-
-      // Keep clear of top-left `Satellites · N` pill, top-right controls & bottom-right zoom HUD
-      const topLeftRight = -w / 2 + 150 + p.halfW;
-      const topZoneBottom = -h / 2 + 46 + p.halfH;
-      if (p.x < topLeftRight && p.y < topZoneBottom) {
-        p.y = topZoneBottom;
-      }
-      const topRightLeft = w / 2 - 120 - p.halfW;
-      if (p.x > topRightLeft && p.y < topZoneBottom) {
-        p.y = topZoneBottom;
-      }
-      const bottomRightLeft = w / 2 - 220 - p.halfW;
-      const bottomZoneTop = h / 2 - 42 - p.halfH;
-      if (p.x > bottomRightLeft && p.y > bottomZoneTop) {
-        p.y = bottomZoneTop;
-      }
-
-      for (let j = 0; j < i; j += 1) {
-        const q = items[j];
-        if (!q) continue;
-        const dx = p.halfW + q.halfW + 6 - Math.abs(p.x - q.x);
-        const dy = p.halfH + q.halfH + 6 - Math.abs(p.y - q.y);
-        if (dx <= 0 || dy <= 0) continue;
-        if (dx < dy) {
-          const shift = ((p.x < q.x ? -1 : 1) * dx) / 2;
-          p.x += shift;
-          q.x -= shift;
-          maxPush = Math.max(maxPush, dx);
-        } else {
-          const shift = ((p.y < q.y ? -1 : 1) * dy) / 2;
-          p.y += shift;
-          q.y -= shift;
-          maxPush = Math.max(maxPush, dy);
-        }
-      }
-    }
-    if (maxPush < 0.3) break;
-  }
-}
-
 /**
  * Strict imperative 60fps Spatial Orbit island (`useRef` + `useEffect`).
  * Renders a photorealistic 4K NASA Blue Marble + Black Marble WebGL2 satellite globe
@@ -428,18 +324,18 @@ export function OrbitStageIsland({
 
     const slotById = new Map<string, { earthVec: Vec3; compact: boolean; accentClass: string }>();
 
+    // Hero docked front-center, slightly below midline (D-03)
     const heroEntry = orbitEntries[heroIdx];
     if (heroEntry) {
-      // Hero docked front-center, slightly below midline (D-03)
       slotById.set(heroEntry.watch.id, {
-        earthVec: toEarthFromLocal(0, 0.14, 0.99),
+        earthVec: toEarthFromLocal(0, 0.11, 0.994),
         compact: false,
         accentClass: NODE_ACCENT_BY_ID[heroEntry.watch.id] ?? 'df-orb--cat-1',
       });
     }
 
-    // Primary LEO ring (~44° from sub-locale center — balanced across Earth's curved face)
-    const primaryTheta = (44 * Math.PI) / 180;
+    // Primary LEO ring (~27° from sub-locale center — balanced across Earth's curved face)
+    const primaryTheta = (27 * Math.PI) / 180;
     const sinP = Math.sin(primaryTheta);
     const cosP = Math.cos(primaryTheta);
     primaryRing.forEach((entry, idx) => {
@@ -454,8 +350,8 @@ export function OrbitStageIsland({
       });
     });
 
-    // Secondary staggered LEO ring (~27° — keeps extra active interests clear of hero & primary ring)
-    const innerTheta = (27 * Math.PI) / 180;
+    // Secondary staggered LEO ring (~19° — keeps extra active interests clear of hero & primary ring)
+    const innerTheta = (19 * Math.PI) / 180;
     const sinI = Math.sin(innerTheta);
     const cosI = Math.cos(innerTheta);
     innerRing.forEach((entry, idx) => {
@@ -471,8 +367,8 @@ export function OrbitStageIsland({
       });
     });
 
-    // Outermost calm-shelf LEO ring (~62° — strictly outside active board rings, inside sat moat)
-    const shelfTheta = (62 * Math.PI) / 180;
+    // Outermost calm-shelf LEO ring (~38° — strictly outside active board rings, inside sat rings)
+    const shelfTheta = (38 * Math.PI) / 180;
     const sinS = Math.sin(shelfTheta);
     const cosS = Math.cos(shelfTheta);
     onShelf.forEach((entry, idx) => {
@@ -759,7 +655,7 @@ export function OrbitStageIsland({
       // Project Low Earth Orbit (LEO) interest buttons onto the 3D globe circumference
       const nodesLayer = nodesLayerRef.current;
       const currentNodes = leoNodesRef.current;
-      const nodeBlockers: OrbitBlocker[] = [];
+      const nodeBoxes: OrbitBox[] = [];
       if (nodesLayer && currentNodes.length > 0 && !isZoomedIn) {
         const btns = nodesLayer.querySelectorAll<HTMLButtonElement>('.df-orb-node');
         const rect = nodesLayer.getBoundingClientRect();
@@ -777,6 +673,7 @@ export function OrbitStageIsland({
           y: number;
           half: number;
           docked: boolean;
+          dimmed: boolean;
           isBack: boolean;
           depthScale: number;
           limbFade: number;
@@ -790,7 +687,7 @@ export function OrbitStageIsland({
           const denom = Math.max(0.25, (EARTH_CAM_DIST - camZ * leoShellR) * fovTan);
           const px = ((camX * leoShellR) / denom) * minDim;
           const py = ((camY * leoShellR) / denom) * minDim;
-          const depthScale = 0.9 + 0.1 * Math.max(0, (camZ + 1) * 0.5);
+          const depthScale = 0.95 + 0.05 * Math.max(0, (camZ + 1) * 0.5);
           const isBack = camZ < -0.06;
           const limbFade = isBack ? 0.2 : camZ < 0.14 ? 0.45 + ((camZ + 0.06) / 0.2) * 0.55 : 1;
           const baseHalf = item.docked
@@ -806,15 +703,37 @@ export function OrbitStageIsland({
             y: py,
             half: baseHalf * depthScale,
             docked: item.docked,
+            dimmed: item.dimmed,
             isBack,
             depthScale,
             limbFade,
           });
         }
 
-        // Gentle 2D de-crowding among front-hemisphere LEO nodes so no two discs ever overlap
-        const maxOrbitR = minDim * 0.415;
-        for (let pass = 0; pass < 16; pass += 1) {
+        // Gentle 2D de-crowding among front-hemisphere LEO nodes while preserving strict board < shelf ring separation
+        const boardMaxR = Math.min(w * 0.205, h * 0.205);
+        const shelfMinR = Math.min(w * 0.245, h * 0.245);
+        const shelfMaxR = Math.min(w * 0.27, h * 0.27);
+        const clampBands = (): void => {
+          for (const a of projected) {
+            if (!a || a.isBack || a.docked) continue;
+            const r = Math.hypot(a.x, a.y);
+            if (a.dimmed) {
+              if (r < shelfMinR && r > 0.01) {
+                a.x = (a.x / r) * shelfMinR;
+                a.y = (a.y / r) * shelfMinR;
+              } else if (r > shelfMaxR) {
+                a.x = (a.x / r) * shelfMaxR;
+                a.y = (a.y / r) * shelfMaxR;
+              }
+            } else if (r > boardMaxR) {
+              a.x = (a.x / r) * boardMaxR;
+              a.y = (a.y / r) * boardMaxR;
+            }
+          }
+        };
+        for (let pass = 0; pass < 24; pass += 1) {
+          clampBands();
           let moved = false;
           for (let i = 0; i < projected.length; i += 1) {
             const a = projected[i];
@@ -825,7 +744,7 @@ export function OrbitStageIsland({
               const dx = b.x - a.x;
               const dy = b.y - a.y;
               const dist = Math.hypot(dx, dy);
-              const minDist = a.half + b.half + 9;
+              const minDist = a.half + b.half + 8;
               if (dist < minDist) {
                 const ux = dist > 0.01 ? dx / dist : Math.cos((i + j) * 1.7);
                 const uy = dist > 0.01 ? dy / dist : Math.sin((i + j) * 1.7);
@@ -845,92 +764,51 @@ export function OrbitStageIsland({
                 moved = true;
               }
             }
-            if (!a.docked) {
-              const r = Math.hypot(a.x, a.y);
-              if (r > maxOrbitR) {
-                a.x = (a.x / r) * maxOrbitR;
-                a.y = (a.y / r) * maxOrbitR;
-              }
-            }
           }
           if (!moved) break;
         }
+        clampBands();
 
         for (const p of projected) {
           p.btn.style.transform = `translate3d(${(cx + p.x).toFixed(1)}px, ${(cy + p.y).toFixed(1)}px, 0) translate(-50%, -50%) scale(${p.depthScale.toFixed(3)})`;
           p.btn.style.opacity = p.limbFade.toFixed(2);
-          p.btn.dataset['hemisphere'] = p.isBack ? 'back' : 'front';
-          if (!p.isBack) {
-            nodeBlockers.push({ x: p.x, y: p.y, halfW: p.half + 2, halfH: p.half + 2 });
-          }
+          p.btn.setAttribute('data-hemisphere', p.isBack ? 'back' : 'front');
+          nodeBoxes.push({ cx: p.x, cy: p.y, halfWidth: p.half, halfHeight: p.half });
         }
       }
 
-      // Update orbiting satellites along 3D tilted planes with collision separation (when at orbital zoom)
+      // Update orbiting satellites on guaranteed zero-overlap concentric ellipses (WCAG 2.5.8)
       const satLayer = satLayerRef.current;
       const currentSats = satellitesRef.current;
       if (satLayer && currentSats.length > 0 && !isZoomedIn) {
         const pills = satLayer.querySelectorAll<HTMLAnchorElement>('.df-sat-link');
         const rect = satLayer.getBoundingClientRect();
-        const w = Math.max(260, rect.width);
-        const h = Math.max(260, rect.height);
-        const cx = w / 2;
-        const cy = h / 2;
-        const scaleX = Math.min(w * 0.98, fullscreen ? 960 : 760);
-        const scaleY = Math.min(h * 0.98, fullscreen ? 740 : 590);
+        const cx = rect.width / 2;
+        const cy = rect.height / 2;
 
-        const planeGroups = new Map<SatelliteLink['plane'], number[]>();
-        for (let i = 0; i < currentSats.length; i += 1) {
-          const sat = currentSats[i];
-          if (!sat) continue;
-          const arr = planeGroups.get(sat.plane) ?? [];
-          arr.push(i);
-          planeGroups.set(sat.plane, arr);
+        let pillHalfWidth = 0;
+        let pillHalfHeight = 0;
+        for (const pill of pills) {
+          pillHalfWidth = Math.max(pillHalfWidth, pill.offsetWidth / 2);
+          pillHalfHeight = Math.max(pillHalfHeight, pill.offsetHeight / 2);
         }
 
-        const placed: PlacedSat[] = [];
-        for (let i = 0; i < pills.length; i += 1) {
-          const el = pills[i];
-          const sat = currentSats[i];
-          if (!el || !sat) continue;
-          const plane = PLANE_BY_ID.get(sat.plane) ?? ORBITAL_PLANES[0];
-          if (!plane) continue;
-          const peers = planeGroups.get(sat.plane) ?? [i];
-          const slot = peers.indexOf(i);
-          const slotFrac = slot / Math.max(1, peers.length);
-
-          let x = 0;
-          let y = 0;
-          let z = 0.2;
-          if (arrangedRef.current) {
-            const angle = (i / Math.max(1, pills.length)) * Math.PI * 2 - Math.PI / 2;
-            const ringScale = i % 2 === 0 ? 0.45 : 0.38;
-            x = Math.cos(angle) * scaleX * ringScale;
-            y = Math.sin(angle) * scaleY * ringScale;
-            z = 0.25;
-          } else {
-            const phase =
-              (plane.phaseDeg * Math.PI) / 180 +
-              slotFrac * Math.PI * 2 +
-              (elapsed / plane.period) * Math.PI * 2;
-            const proj = projectOrbitalPlane(plane, phase);
-            x = proj.x * scaleX;
-            y = proj.y * scaleY;
-            z = proj.z;
-          }
-
-          const halfW = Math.max(40, el.offsetWidth / 2);
-          const halfH = Math.max(16, el.offsetHeight / 2);
-          placed.push({ el, x, y, z, halfW, halfH });
-        }
-
-        const globeHalfR = Math.min(w * 0.43, h * 0.41);
-        separateSatellites(placed, w, h, globeHalfR, nodeBlockers);
-
-        for (const p of placed) {
-          p.el.style.transform = `translate3d(${(cx + p.x).toFixed(1)}px, ${(cy + p.y).toFixed(1)}px, 0) translate(-50%, -50%)`;
-          p.el.dataset['depth'] = p.z < -0.05 ? 'far' : 'near';
-        }
+        const rings = satelliteRings({
+          stage: { width: rect.width, height: rect.height },
+          nodes: nodeBoxes,
+          pill: { halfWidth: pillHalfWidth, halfHeight: pillHalfHeight },
+          count: pills.length,
+          fullscreen,
+          arranged: arrangedRef.current,
+        });
+        // Keep `moving` true unless arranged — `elapsed` already pauses cleanly when frozen so
+        // hovering or Keep-still holds every satellite smoothly in place without snapping to 0.
+        const moving = !arrangedRef.current;
+        pills.forEach((el, i) => {
+          const pt = satellitePoint(i, pills.length, elapsed, rings, moving);
+          el.style.transform = `translate3d(${(cx + pt.x).toFixed(1)}px, ${(cy + pt.y).toFixed(1)}px, 0) translate(-50%, -50%)`;
+          el.setAttribute('data-depth', pt.y < 0 ? 'far' : 'near');
+        });
       }
 
       rafId = requestAnimationFrame(tick);
@@ -962,60 +840,7 @@ export function OrbitStageIsland({
           : 'WX Clouds';
 
   return (
-    <div
-      ref={stageRef}
-      data-motion={frozen ? 'frozen' : 'ambient'}
-      className={[
-        'df-orbit-stage',
-        fullscreen ? 'df-orbit-stage--full' : '',
-        isZoomed ? 'is-zoomed' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
-      onPointerDown={(ev) => {
-        if ((ev.target as HTMLElement).closest('button, a')) return;
-        cameraRef.current.active = true;
-        cameraRef.current.glideActive = false;
-        cameraRef.current.lastX = ev.clientX;
-        cameraRef.current.lastY = ev.clientY;
-        ev.currentTarget.setPointerCapture?.(ev.pointerId);
-      }}
-      onPointerMove={(ev) => {
-        if (!cameraRef.current.active) return;
-        const dx = ev.clientX - cameraRef.current.lastX;
-        const dy = ev.clientY - cameraRef.current.lastY;
-        cameraRef.current.lastX = ev.clientX;
-        cameraRef.current.lastY = ev.clientY;
-        const stageEl = stageRef.current;
-        const minDim = stageEl
-          ? Math.max(320, Math.min(stageEl.clientWidth, stageEl.clientHeight))
-          : 520;
-        // Exact 1:1 grab-Earth pan: drag right moves Earth right, drag down moves Earth down
-        const degPerPx = 112 / (minDim * Math.max(1, cameraRef.current.zoom));
-        const curLat = Math.max(
-          -82,
-          Math.min(82, localeRef.current.latitude + cameraRef.current.latOffsetDeg),
-        );
-        const cosLat = Math.max(0.22, Math.cos((curLat * Math.PI) / 180));
-        const dLon = (-dx * degPerPx) / cosLat;
-        const dLat = dy * degPerPx;
-
-        cameraRef.current.lonOffsetDeg += dLon;
-        if (cameraRef.current.lonOffsetDeg > 180) cameraRef.current.lonOffsetDeg -= 360;
-        else if (cameraRef.current.lonOffsetDeg < -180) cameraRef.current.lonOffsetDeg += 360;
-
-        const clampedLat = Math.max(-82, Math.min(82, curLat + dLat));
-        cameraRef.current.latOffsetDeg = clampedLat - localeRef.current.latitude;
-        cameraRef.current.vlonDeg = dLon * 12;
-        cameraRef.current.vlatDeg = dLat * 12;
-      }}
-      onPointerUp={() => {
-        cameraRef.current.active = false;
-      }}
-      onPointerCancel={() => {
-        cameraRef.current.active = false;
-      }}
-    >
+    <div className="df-orbit-stage-shell">
       {/* ONE unified satellite count pill at top left of the Orbit panel */}
       {satellites.length > 0 ? (
         <button
@@ -1029,166 +854,221 @@ export function OrbitStageIsland({
         </button>
       ) : null}
 
-      {/* Back half of 3D tilted orbital rings (behind globe) */}
-      <svg
-        className="df-orbit-tracks df-orbit-tracks--back"
-        viewBox="-580 -520 1160 1040"
-        preserveAspectRatio="xMidYMid meet"
-        aria-hidden="true"
+      <div
+        ref={stageRef}
+        data-motion={frozen ? 'frozen' : 'ambient'}
+        className={[
+          'df-orbit-stage',
+          fullscreen ? 'df-orbit-stage--full' : '',
+          isZoomed ? 'is-zoomed' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        onPointerDown={(ev) => {
+          if ((ev.target as HTMLElement).closest('button, a')) return;
+          cameraRef.current.active = true;
+          cameraRef.current.glideActive = false;
+          cameraRef.current.lastX = ev.clientX;
+          cameraRef.current.lastY = ev.clientY;
+          ev.currentTarget.setPointerCapture?.(ev.pointerId);
+        }}
+        onPointerMove={(ev) => {
+          if (!cameraRef.current.active) return;
+          const dx = ev.clientX - cameraRef.current.lastX;
+          const dy = ev.clientY - cameraRef.current.lastY;
+          cameraRef.current.lastX = ev.clientX;
+          cameraRef.current.lastY = ev.clientY;
+          const stageEl = stageRef.current;
+          const minDim = stageEl
+            ? Math.max(320, Math.min(stageEl.clientWidth, stageEl.clientHeight))
+            : 520;
+          // Exact 1:1 grab-Earth pan: drag right moves Earth right, drag down moves Earth down
+          const degPerPx = 112 / (minDim * Math.max(1, cameraRef.current.zoom));
+          const curLat = Math.max(
+            -82,
+            Math.min(82, localeRef.current.latitude + cameraRef.current.latOffsetDeg),
+          );
+          const cosLat = Math.max(0.22, Math.cos((curLat * Math.PI) / 180));
+          const dLon = (-dx * degPerPx) / cosLat;
+          const dLat = dy * degPerPx;
+
+          cameraRef.current.lonOffsetDeg += dLon;
+          if (cameraRef.current.lonOffsetDeg > 180) cameraRef.current.lonOffsetDeg -= 360;
+          else if (cameraRef.current.lonOffsetDeg < -180) cameraRef.current.lonOffsetDeg += 360;
+
+          const clampedLat = Math.max(-82, Math.min(82, curLat + dLat));
+          cameraRef.current.latOffsetDeg = clampedLat - localeRef.current.latitude;
+          cameraRef.current.vlonDeg = dLon * 12;
+          cameraRef.current.vlatDeg = dLat * 12;
+        }}
+        onPointerUp={() => {
+          cameraRef.current.active = false;
+        }}
+        onPointerCancel={() => {
+          cameraRef.current.active = false;
+        }}
       >
-        {trackGeometries.map((t) => (
-          <polyline
-            key={`b-${t.id}`}
-            points={t.back}
-            className={`df-orbit-track ${t.trackClass}`}
-          />
-        ))}
-      </svg>
+        {/* Back half of 3D tilted orbital rings (behind globe) */}
+        <svg
+          className="df-orbit-tracks df-orbit-tracks--back"
+          viewBox="-580 -520 1160 1040"
+          preserveAspectRatio="xMidYMid meet"
+          aria-hidden="true"
+        >
+          {trackGeometries.map((t) => (
+            <polyline
+              key={`b-${t.id}`}
+              points={t.back}
+              className={`df-orbit-track ${t.trackClass}`}
+            />
+          ))}
+        </svg>
 
-      {/* Full-stage Photorealistic WebGL2 Satellite Earth Canvas (1×–400× deep zoom) */}
-      <canvas ref={webglCanvasRef} className="df-orbit-earth-webgl" />
+        {/* Full-stage Photorealistic WebGL2 Satellite Earth Canvas (1×–400× deep zoom) */}
+        <canvas ref={webglCanvasRef} className="df-orbit-earth-webgl" />
 
-      {/* Seamless 2D Natural Earth Canvas Fallback (when WebGL2 unavailable) */}
-      <canvas
-        ref={fallbackCanvasRef}
-        className={webglActive ? 'df-orbit-earth-canvas is-hidden' : 'df-orbit-earth-canvas'}
-      />
+        {/* Seamless 2D Natural Earth Canvas Fallback (when WebGL2 unavailable) */}
+        <canvas
+          ref={fallbackCanvasRef}
+          className={webglActive ? 'df-orbit-earth-canvas is-hidden' : 'df-orbit-earth-canvas'}
+        />
 
-      {/* Front half of 3D tilted orbital rings (in front of globe) */}
-      <svg
-        className="df-orbit-tracks df-orbit-tracks--front"
-        viewBox="-580 -520 1160 1040"
-        preserveAspectRatio="xMidYMid meet"
-        aria-hidden="true"
-      >
-        {trackGeometries.map((t) => (
-          <polyline
-            key={`f-${t.id}`}
-            points={t.front}
-            className={`df-orbit-track df-orbit-track--near ${t.trackClass}`}
-          />
-        ))}
-      </svg>
+        {/* Front half of 3D tilted orbital rings (in front of globe) */}
+        <svg
+          className="df-orbit-tracks df-orbit-tracks--front"
+          viewBox="-580 -520 1160 1040"
+          preserveAspectRatio="xMidYMid meet"
+          aria-hidden="true"
+        >
+          {trackGeometries.map((t) => (
+            <polyline
+              key={`f-${t.id}`}
+              points={t.front}
+              className={`df-orbit-track df-orbit-track--near ${t.trackClass}`}
+            />
+          ))}
+        </svg>
 
-      {/*
+        {/*
         Interactive Ranked Low Earth Orbit (LEO) Interest Nodes — follow Earth's 3D circumference.
         Placed in DOM before satellites so keyboard & screen-reader order is salience order first
         (BOARD-02), while z-index handles visual layering.
       */}
-      <fieldset ref={nodesLayerRef} className="df-orbit-nodes" aria-label="Interests in orbit">
-        {leoNodes.map(
-          ({ entry, docked, dimmed, shelfLabel, isFocused, size, compact, accentClass }, idx) => {
-            const iconName = NODE_ICONS[entry.watch.id] ?? 'radio';
-            const isWeather = entry.watch.id === 'weather';
-            const whyRow = why.state.open ? why.byId.get(entry.watch.id) : undefined;
-            const masked = isCurtained(entry.watch, curtainOn);
-            const name = masked ? HIDDEN_WATCH : entry.watch.name;
-            const showWeatherTemp =
-              isWeather && Boolean(weatherTemp) && !docked && !dimmed && !masked;
-            const accessibleName = [
-              `${idx + 1}. ${showWeatherTemp && weatherTemp ? `${weatherTemp} ` : ''}${name}`,
-              docked ? 'hero' : null,
-              docked ? updatesText(entry.stories.length) : null,
-              dimmed && shelfLabel ? `shelved: ${shelfLabel}` : null,
-            ]
-              .filter((part): part is string => part !== null)
-              .join(', ');
-            const className = [
-              'df-orb-node',
-              `df-orb--${size}`,
-              accentClass,
-              docked ? 'df-orb-node--front' : null,
-              isFocused ? 'is-focused' : null,
-              compact ? 'df-orb-node--compact' : null,
-              dimmed ? 'df-orb--dimmed' : null,
-            ]
-              .filter(Boolean)
-              .join(' ');
+        <fieldset ref={nodesLayerRef} className="df-orbit-nodes" aria-label="Interests in orbit">
+          {leoNodes.map(
+            ({ entry, docked, dimmed, shelfLabel, isFocused, size, compact, accentClass }, idx) => {
+              const iconName = NODE_ICONS[entry.watch.id] ?? 'radio';
+              const isWeather = entry.watch.id === 'weather';
+              const whyRow = why.state.open ? why.byId.get(entry.watch.id) : undefined;
+              const masked = isCurtained(entry.watch, curtainOn);
+              const name = masked ? HIDDEN_WATCH : entry.watch.name;
+              const showWeatherTemp =
+                isWeather && Boolean(weatherTemp) && !docked && !dimmed && !masked;
+              const accessibleName = [
+                `${idx + 1}. ${showWeatherTemp && weatherTemp ? `${weatherTemp} ` : ''}${name}`,
+                docked ? 'hero' : null,
+                docked ? updatesText(entry.stories.length) : null,
+                dimmed && shelfLabel ? `shelved: ${shelfLabel}` : null,
+              ]
+                .filter((part): part is string => part !== null)
+                .join(', ');
+              const className = [
+                'df-orb-node',
+                `df-orb--${size}`,
+                accentClass,
+                docked ? 'df-orb-node--front' : null,
+                isFocused ? 'is-focused' : null,
+                compact ? 'df-orb-node--compact' : null,
+                dimmed ? 'df-orb--dimmed' : null,
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <button
+                  key={entry.watch.id}
+                  type="button"
+                  className={className}
+                  data-widget-id={entry.watch.id}
+                  data-tier={entry.rankItem.tier}
+                  data-hero={docked ? 'true' : 'false'}
+                  data-masked={masked ? 'true' : undefined}
+                  data-action="widget:open"
+                  aria-label={accessibleName}
+                  title={dimmed && shelfLabel ? `${name} · ${shelfLabel}` : undefined}
+                  aria-current={isFocused ? 'true' : undefined}
+                  onClick={() => {
+                    onSelectWatch(entry.watch.id);
+                    dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
+                  }}
+                >
+                  {whyRow !== undefined ? (
+                    <span className="df-why-badge df-ws-tabular" aria-hidden="true">
+                      {whyRow.rank} · {whyRow.badge}
+                    </span>
+                  ) : null}
+                  <span className="df-orb-node__disc">
+                    {showWeatherTemp && weatherTemp ? (
+                      <span className="df-orb-node__temp df-ws-tabular" aria-hidden="true">
+                        {weatherTemp}
+                      </span>
+                    ) : (
+                      <Icon name={iconName} size={ICON_SIZE[size]} />
+                    )}
+                  </span>
+                  <span className="df-orb-node__label">
+                    <MaskedText text={entry.watch.name} masked={masked} />
+                  </span>
+                  {docked ? (
+                    <span className="df-orb-node__meta df-ws-tabular">
+                      {updatesText(entry.stories.length)}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            },
+          )}
+        </fieldset>
+
+        {/* Orbiting external satellite links with real crisp icons */}
+        <nav
+          ref={satLayerRef}
+          aria-label="My satellites"
+          className={arranged ? 'df-sat-layer is-arranged' : 'df-sat-layer'}
+        >
+          {satellites.map((site) => {
+            const plane = PLANE_BY_ID.get(site.plane) ?? ORBITAL_PLANES[0];
             return (
-              <button
-                key={entry.watch.id}
-                type="button"
-                className={className}
-                data-widget-id={entry.watch.id}
-                data-tier={entry.rankItem.tier}
-                data-hero={docked ? 'true' : 'false'}
-                data-masked={masked ? 'true' : undefined}
-                data-action="widget:open"
-                aria-label={accessibleName}
-                title={dimmed && shelfLabel ? `${name} · ${shelfLabel}` : undefined}
-                aria-current={isFocused ? 'true' : undefined}
-                onClick={() => {
-                  onSelectWatch(entry.watch.id);
-                  dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
+              <a
+                key={site.url}
+                href={site.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`df-sat-link ${plane?.toneClass ?? 'df-sat--cat-1'}`}
+                aria-label={`${site.name} · ${site.plane} (opens in new tab)`}
+                onPointerEnter={() => {
+                  pausedHoverRef.current = true;
+                }}
+                onPointerLeave={() => {
+                  pausedHoverRef.current = false;
+                }}
+                onFocus={() => {
+                  pausedHoverRef.current = true;
+                }}
+                onBlur={() => {
+                  pausedHoverRef.current = false;
                 }}
               >
-                {whyRow !== undefined ? (
-                  <span className="df-why-badge df-ws-tabular" aria-hidden="true">
-                    {whyRow.rank} · {whyRow.badge}
-                  </span>
-                ) : null}
-                <span className="df-orb-node__disc">
-                  {showWeatherTemp && weatherTemp ? (
-                    <span className="df-orb-node__temp df-ws-tabular" aria-hidden="true">
-                      {weatherTemp}
-                    </span>
-                  ) : (
-                    <Icon name={iconName} size={ICON_SIZE[size]} />
-                  )}
+                <span className="df-sat-icon" aria-hidden="true">
+                  <SatelliteIcon name={site.name} />
                 </span>
-                <span className="df-orb-node__label">
-                  <MaskedText text={entry.watch.name} masked={masked} />
-                </span>
-                {docked ? (
-                  <span className="df-orb-node__meta df-ws-tabular">
-                    {updatesText(entry.stories.length)}
-                  </span>
-                ) : null}
-              </button>
+                <span className="df-sat-name">{site.name}</span>
+              </a>
             );
-          },
-        )}
-      </fieldset>
+          })}
+        </nav>
+      </div>
 
-      {/* Orbiting external satellite links with real crisp icons */}
-      <nav
-        ref={satLayerRef}
-        aria-label="My satellites"
-        className={arranged ? 'df-sat-layer is-arranged' : 'df-sat-layer'}
-      >
-        {satellites.map((site) => {
-          const plane = PLANE_BY_ID.get(site.plane) ?? ORBITAL_PLANES[0];
-          return (
-            <a
-              key={site.url}
-              href={site.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`df-sat-link ${plane?.toneClass ?? 'df-sat--cat-1'}`}
-              aria-label={`${site.name} · ${site.plane} (opens in new tab)`}
-              onPointerEnter={() => {
-                pausedHoverRef.current = true;
-              }}
-              onPointerLeave={() => {
-                pausedHoverRef.current = false;
-              }}
-              onFocus={() => {
-                pausedHoverRef.current = true;
-              }}
-              onBlur={() => {
-                pausedHoverRef.current = false;
-              }}
-            >
-              <span className="df-sat-icon" aria-hidden="true">
-                <SatelliteIcon name={site.name} />
-              </span>
-              <span className="df-sat-name">{site.name}</span>
-            </a>
-          );
-        })}
-      </nav>
-
-      {/* Minimal Live Weather Satellite & Deep Scrollwheel Zoom HUD */}
+      {/* Minimal Live Weather Satellite & Deep Scrollwheel Zoom HUD — dedicated bar clear of orbits */}
       <fieldset className="df-earth-hud" aria-label="Satellite Earth controls">
         <button
           type="button"
