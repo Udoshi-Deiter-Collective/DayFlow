@@ -235,6 +235,6 @@ completed: 2026-12-20
 - **Acceptance greps:**
   - `export const MAX_TOASTS = 3`, `export function showUndoToast` and `export function showToast` match; `let currentToast` does not.
   - `export const createBoardActions`, `SNOOZE_MS = 4 * 3_600_000`, `appendBoardAction(` and `upsertMute(` match in `boardActions.ts`.
-  - `createBoardActions(` matches in `boardStore.tsx`, and `snoozeWatch|shelveWatch|setWatchPrivate` matches 6 lines there.
+  - `createBoardActions(` matches in `boardStore.tsx`, and `grep -cE "snoozeWatch|shelveWatch|setWatchPrivate"` counts 10 lines there.
   - `wc -l boardStore.tsx` is 727.
   - `grep -c "^test(" workspace-overrides.a11y.spec.ts` is 5.
