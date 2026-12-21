@@ -1,3 +1,4 @@
+import { SALIENCE_TERM_ORDER } from '@dayflow/core';
 import type { SalienceDecomposition } from '@dayflow/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { motionFreeze } from '../orbit/motionFreeze';
@@ -260,6 +261,14 @@ describe('dominantTermOf', () => {
   it('picks the largest |contribution|, ties broken by the summation order', () => {
     expect(dominantTermOf(decomposition({ Q: -0.6, D: 0.3 }))).toBe('Q');
     expect(dominantTermOf(decomposition({ N: 0.3, H: 0.3 }))).toBe('H');
+  });
+
+  it("breaks every tie in core's SALIENCE_TERM_ORDER", () => {
+    SALIENCE_TERM_ORDER.forEach((a, i) => {
+      for (const b of SALIENCE_TERM_ORDER.slice(i + 1)) {
+        expect(dominantTermOf(decomposition({ [b]: 0.2, [a]: -0.2 }))).toBe(a);
+      }
+    });
   });
 
   it('is null below the noise floor or with no decomposition', () => {
