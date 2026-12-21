@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { isHubSignalId } from '../board/watchBindings';
 import type { RankedWatchEntry } from '../state/boardStore';
 import {
   DEFAULT_SATELLITES,
@@ -426,25 +427,49 @@ export function activeScenarioSatellites(
   return resolved.length > 0 ? resolved : fallbackSatellites;
 }
 
+/**
+ * The Watch ids the active scenario board holds, or null on the ALL board (research Pattern 4).
+ * The union of every active scenario's orbits; ids that are not Watches (e.g. `area-46`) are
+ * harmless here because candidates are built from the Watch list.
+ */
+export function scenarioWatchIds(state: ScenariosPersistedState): ReadonlySet<string> | null {
+  if (state.active.includes('all')) return null;
+  const allowed = new Set<string>();
+  for (const sid of state.active) {
+    if (sid === 'all') continue;
+    for (const id of state.scenarios[sid].orbits) allowed.add(id);
+  }
+  return allowed;
+}
+
+/** One engine board per scenario selection: `'all'`, or the sorted ids joined with `+`. */
+export function boardKeyFor(active: readonly ScenarioId[]): string {
+  if (active.length === 0 || active.includes('all')) return 'all';
+  return [...new Set(active)].sort().join('+');
+}
+
+/**
+ * Keep only the entries on the active scenario board. The board store already builds candidates
+ * per scenario, so for its entries this is order-preserving and idempotent. It never falls back to
+ * every entry: an empty scenario shows its empty state, and the header says how many Watches sit
+ * outside it. Promoted Hub signals are not Watches and are on every board.
+ */
 export function filterEntriesByScenario(
   state: ScenariosPersistedState,
   entries: readonly RankedWatchEntry[],
 ): readonly RankedWatchEntry[] {
-  if (state.active.includes('all')) return entries;
-  const allowed = new Set<string>();
-  for (const sid of state.active) {
-    if (sid === 'all') continue;
-    for (const id of state.scenarios[sid].orbits) {
-      allowed.add(id);
-    }
-  }
-  const filtered = entries.filter((entry) => allowed.has(entry.watch.id));
-  return filtered.length > 0 ? filtered : entries;
+  const allowed = scenarioWatchIds(state);
+  if (allowed === null) return entries;
+  return entries.filter((entry) => allowed.has(entry.watch.id) || isHubSignalId(entry.watch.id));
 }
 
 export interface ScenariosContextValue {
   readonly state: ScenariosPersistedState;
   readonly isAllActive: boolean;
+  /** The engine board key for the active selection (`boardKeyFor`). */
+  readonly boardKey: string;
+  /** The Watch ids on the active scenario board; null on ALL (`scenarioWatchIds`). */
+  readonly watchIds: ReadonlySet<string> | null;
   readonly toggleScenario: (id: ScenarioId) => void;
   readonly filterEntries: (entries: readonly RankedWatchEntry[]) => readonly RankedWatchEntry[];
   readonly activeSatellites: (fallback: readonly SatelliteLink[]) => readonly SatelliteLink[];
@@ -586,10 +611,15 @@ export function ScenariosProvider({ children }: { readonly children: ReactNode }
     setState(fresh);
   }, []);
 
+  const boardKey = useMemo(() => boardKeyFor(state.active), [state.active]);
+  const watchIds = useMemo(() => scenarioWatchIds(state), [state]);
+
   const value = useMemo<ScenariosContextValue>(
     () => ({
       state,
       isAllActive: state.active.includes('all'),
+      boardKey,
+      watchIds,
       toggleScenario,
       filterEntries: (entries) => filterEntriesByScenario(state, entries),
       activeSatellites: (fallback) => activeScenarioSatellites(state, fallback),
@@ -601,6 +631,8 @@ export function ScenariosProvider({ children }: { readonly children: ReactNode }
     }),
     [
       state,
+      boardKey,
+      watchIds,
       toggleScenario,
       toggleOrbitInScenario,
       toggleServiceInScenario,
@@ -617,4 +649,9 @@ export function useScenarios(): ScenariosContextValue {
   const ctx = useContext(ScenariosContext);
   if (!ctx) throw new Error('useScenarios must be used inside <ScenariosProvider>');
   return ctx;
+}
+
+/** For providers that also render without scenarios (the board store): null means the ALL board. */
+export function useOptionalScenarios(): ScenariosContextValue | null {
+  return useContext(ScenariosContext);
 }

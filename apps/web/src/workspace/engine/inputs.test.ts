@@ -398,4 +398,27 @@ describe('buildEngineTickRequest', () => {
     expect(byId(req.watches, 'tech').hasDeepLink).toBe(false);
     expect(byId(req.watches, 'local').shelved).toBe(true);
   });
+
+  it('carries a board-supplied Horizon and newest-update time for Hub signals, clamped', async () => {
+    const { deps } = fakeDb();
+    const req = await buildEngineTickRequest(
+      deps,
+      [
+        candidate('hub-meeting-up-next', { horizon: 1, lastNewAt: NOW - 60_000 }),
+        candidate('hub-pr-reviews', { horizon: 7 }),
+        candidate('hub-inbox-spike', { horizon: Number.NaN }),
+        candidate('custom-z'),
+      ],
+      OPTS,
+    );
+    const meeting = byId(req.watches, 'hub-meeting-up-next');
+    expect(meeting.kind).toBe('sample');
+    expect(meeting.desk).toBeNull();
+    expect(meeting.horizon).toBe(1);
+    expect(meeting.lastNewIngestedAt).toBe(NOW - 60_000);
+    expect(byId(req.watches, 'hub-pr-reviews').horizon).toBe(1);
+    expect(byId(req.watches, 'hub-inbox-spike').horizon).toBe(0);
+    expect(byId(req.watches, 'custom-z').horizon).toBe(0);
+    expect(byId(req.watches, 'custom-z').lastNewIngestedAt).toBeNull();
+  });
 });

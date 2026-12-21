@@ -38,6 +38,13 @@ export interface EngineCandidate {
   readonly shelved: boolean;
   readonly snoozedUntil?: number;
   readonly hasDeepLink: boolean;
+  /**
+   * Board-supplied Horizon in [0,1] for a Watch with no retained day signal (a promoted Hub
+   * deviation: a meeting minutes away). Ignored for Weather & day, which reads the store.
+   */
+  readonly horizon?: number;
+  /** Board-supplied newest-update time for a Watch with no desk volume (Novelty / Quietude). */
+  readonly lastNewAt?: number;
 }
 
 export interface InputsDeps {
@@ -87,6 +94,8 @@ const DAY_SIGNAL_LOOKAHEAD_MS = 30 * DAY_MS;
 const NEUTRAL_AFFINITY = 0.5;
 
 const utcDay = (ms: number): number => Math.floor(ms / DAY_MS);
+
+const clampUnit = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
 /** Horizon for one holiday that starts `dt` ms from now (negative = already started). */
 const holidayHorizon = (dt: number): number => {
@@ -259,10 +268,10 @@ export const buildEngineTickRequest = async (
       widgetId: c.id,
       kind: binding.kind,
       hourlyCounts: deskVolume?.hours ?? [],
-      lastNewIngestedAt: deskVolume?.lastIngestedAt ?? null,
+      lastNewIngestedAt: deskVolume?.lastIngestedAt ?? c.lastNewAt ?? null,
       hasDeepLink: c.hasDeepLink,
       actionable: isDay ? day.actionable : false,
-      horizon: isDay ? day.horizon : 0,
+      horizon: isDay ? day.horizon : clampUnit(c.horizon ?? 0),
       affinity: affinity.get(c.id) ?? NEUTRAL_AFFINITY,
       pinned: c.pinned,
       muted: c.muted,
