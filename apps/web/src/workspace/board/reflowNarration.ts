@@ -50,7 +50,7 @@ export const narrationFor = (
   if (flags.firstReflowSeen) {
     return { kind: 'chip', text: CHIP_TEXT, undo: { order: prev.order, tiers: prev.tiers } };
   }
-  const phrase = movePhrase(move, next);
+  const phrase = movePhrase(move, next, prev);
   const others = othersClause(next.movedIds.length);
   return {
     kind: 'first',
@@ -61,7 +61,10 @@ export const narrationFor = (
 
 // --- The live tracker: one per engine port, shared by every mounted view -----------------------
 
-/** How long the quiet "Board updated · Undo" chip stays (D-17's 30 s undo window). */
+/**
+ * How long the quiet "Board updated · Undo" chip stays (D-17's 30 s undo window). A later reorder
+ * replaces it; a board switch removes it.
+ */
 export const CHIP_TTL_MS = 30_000;
 
 /** The slice of the live port the tracker reads. */
@@ -128,8 +131,10 @@ export const createReflowTracker = (deps: ReflowTrackerDeps): ReflowTracker => {
     const next = narrationFor(prev, snap, { firstReflowSeen }, names);
     prev = snap;
     if (next !== null) show(next);
-    // The chip leaves with the next snapshot; the first narration waits for the user.
-    else if (model?.kind === 'chip') show(null);
+    // A quiet tick keeps the chip for its 30 s (a tick can follow a reorder within a second); a
+    // board switch or a change of Watches makes its layout stale, so it goes. The first narration
+    // waits for the user either way.
+    else if (model?.kind === 'chip' && !sameMembers(model.undo.order, snap.order)) show(null);
   };
 
   const unsubscribe = deps.source.subscribe(onPort);

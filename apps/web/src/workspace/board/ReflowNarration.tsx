@@ -34,8 +34,9 @@ const noModel = (): NarrationModel => null;
  * profile, with [Why?] and [Keep it still]. Later reorders leave a quiet "Board updated · Undo"
  * chip for 30 s (BOARD-05 layout undo).
  *
- * Deliberately not a live region: ticks must not be announced. It sits before the stage in the DOM,
- * so keyboard and screen-reader users reach it first on their way into the board.
+ * Deliberately not a live region: ticks must not be announced. It renders in the stage's head row,
+ * before the stage in the DOM, so keyboard and screen-reader users reach it first on their way into
+ * the board, and it never covers a node, a satellite or a tile.
  */
 export function ReflowNarration(): JSX.Element | null {
   const { livePort, entries, shelvedEntries, coreTuning } = useBoard();

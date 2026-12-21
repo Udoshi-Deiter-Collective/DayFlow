@@ -1,18 +1,27 @@
 /*
  * First-reflow narration and the quiet "Board updated · Undo" chip (05-23, BOARD-09, PRD §12.3).
- * Both float in place over the top of the stage so showing them never moves the board. No
- * transition or animation: the narration exists to calm movement, not to add it.
+ * Both sit in the stage's head row, in flow, so they never cover an Orbit node, a satellite pill
+ * or a grid tile. The chip fits the row's 32 px; the one-time narration grows the row while it is
+ * shown. No transition or animation: the narration exists to calm movement, not to add it.
  * Every colour, radius, space and font is a --df-* token.
  */
 
 .df-narration-slot {
-  position: absolute;
-  z-index: 31;
-  top: 48px;
-  inset-inline: var(--df-space-md);
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   justify-content: center;
   pointer-events: none;
+}
+
+/*
+ * Keep the head row's own buttons at the top while the narration makes the row taller, and keep
+ * the row's bottom band free: the stage's "Satellites · all" pill sits 38 px above the stage, inside
+ * that band, and would otherwise cover the narration's buttons.
+ */
+.df-orbit-panel__head:has(.df-narration) {
+  align-items: flex-start;
+  padding-bottom: 32px;
 }
 
 .df-narration,

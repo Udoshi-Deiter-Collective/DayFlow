@@ -60,6 +60,8 @@ export function OrbitCard({
       ) : null}
 
       <div className="df-orbit-panel__head">
+        {/* BOARD-09: in the head row, before the stage in DOM order, on both faces. */}
+        <ReflowNarration />
         <button
           type="button"
           className="df-ws-icon-btn"
@@ -70,9 +72,6 @@ export function OrbitCard({
           <Icon name="maximize-2" size={15} />
         </button>
       </div>
-
-      {/* BOARD-09: before the stage in DOM order, on both faces. */}
-      <ReflowNarration />
 
       {view === 'grid' ? (
         <Suspense fallback={<p className="df-bento-muted">Loading the grid…</p>}>

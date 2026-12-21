@@ -144,6 +144,37 @@ describe('reorder copy', () => {
     );
   });
 
+  it('names the term that changed since the previous snapshot, not one every Watch shares', () => {
+    const up = { id: 'world', from: 3, to: 0 };
+    const down = { id: 'world', from: 0, to: 3 };
+    const at = (terms: Partial<Record<ScoreTerm, number>>): EngineSnapshot => ({
+      ...NEXT,
+      decompositions: { world: decomp('world', terms) },
+    });
+    // F is the same neutral 0.06 before and after; N rose, so N is the reason.
+    expect(movePhrase(up, at({ F: 0.06, N: 0.05 }), at({ F: 0.06 }))).toBe(
+      'moved up because something new arrived',
+    );
+    expect(movePhrase(up, at({ Q: -0.01 }), at({ Q: -0.2 }))).toBe(
+      "moved up because it's active again",
+    );
+    expect(movePhrase(up, at({ F: 0.06 }), at({ F: 0.06 }))).toBe(
+      'moved up as other Watches settled',
+    );
+    expect(movePhrase(down, at({ F: 0.06 }), at({ F: 0.06, N: 0.03 }))).toBe(
+      'moved down because what was new has settled',
+    );
+    expect(movePhrase(down, at({ V: 0.0 }), at({ V: 0.1, H: 0.1 }))).toBe(
+      'moved down because what was coming up has passed',
+    );
+    expect(movePhrase(down, at({ F: 0.06 }), at({ F: 0.06 }))).toBe(
+      'moved down because other Watches need you more right now',
+    );
+    expect(movePhrase(up, at({ D: 0.3 }), at({ D: 0.1 }))).toBe(
+      "moved up because it's busier than usual",
+    );
+  });
+
   it('writes a bounded ledger reason without display names', () => {
     expect(reflowReason({ id: 'world', from: 3, to: 0 }, NEXT)).toBe(
       "Moved up 3 places because it's busier than usual",
@@ -233,19 +264,23 @@ describe('createReflowTracker', () => {
     expect(t.timers.size).toBe(0);
   });
 
-  it('the chip leaves after 30 s or with the next snapshot', () => {
+  it('the chip stays through quiet ticks for 30 s, and leaves on a board switch', () => {
     const t = setupTracker(true);
     t.push(NEXT);
+    // A quiet tick right after the reorder keeps the chip (and its undo).
+    t.push({ ...NEXT, version: 3, movedIds: [] });
+    expect(t.tracker.getModel()?.kind).toBe('chip');
     t.fireTimers();
     expect(t.tracker.getModel()).toBeNull();
 
     t.push({ ...PREV, version: 4 });
     t.push({ ...NEXT, version: 5 });
     expect(t.tracker.getModel()?.kind).toBe('chip');
-    t.push({ ...NEXT, version: 6, movedIds: [] });
+    // Another board (other Watches): the chip's layout no longer applies.
+    t.push(snap({ version: 6, order: ['local', 'tech'] }));
     expect(t.tracker.getModel()).toBeNull();
     // Same snapshot again, or none: nothing to do.
-    t.push({ ...NEXT, version: 6, movedIds: [] });
+    t.push(snap({ version: 6, order: ['local', 'tech'] }));
     t.push(null);
     expect(t.tracker.getModel()).toBeNull();
   });

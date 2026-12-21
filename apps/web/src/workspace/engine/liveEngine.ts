@@ -419,7 +419,7 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
       id: ulid(),
       createdAt: new Date(snap.computedAt).toISOString(),
       actor: 'system',
-      reason: move === null ? UNKNOWN_REFLOW_REASON : reflowReason(move, snap),
+      reason: move === null ? UNKNOWN_REFLOW_REASON : reflowReason(move, snap, prev),
       widgetId,
       op: 'reflow',
       before: prev === null ? null : layoutOf(prev),

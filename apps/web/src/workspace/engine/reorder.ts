@@ -76,17 +76,74 @@ const LIFT_PHRASES: Readonly<Record<Exclude<ScoreTerm, 'D'>, string>> = {
   V: "it's moving fast",
   F: 'you often open it',
   N: 'something new arrived',
+  Q: "it's active again",
+};
+
+const EASE_PHRASES: Readonly<Record<ScoreTerm, string>> = {
+  D: "it's back to its usual",
+  H: 'what was coming up has passed',
+  A: "there's less to act on",
+  V: 'it has calmed down',
+  F: 'you open it less often',
+  N: 'what was new has settled',
   Q: 'it has been quiet for a while',
 };
 
-/** "moved up because it's busier than usual" — the move and its reason, lower case. */
-export const movePhrase = (move: ReorderMove, snapshot: EngineSnapshot): string => {
+const contributionOf = (d: SalienceDecomposition, term: ScoreTerm): number =>
+  d.decomposition.find((t) => t.term === term)?.contribution ?? 0;
+
+/**
+ * The term whose contribution changed most in the move's direction since the previous snapshot:
+ * what actually moved the Watch, rather than a term every Watch shares (the neutral affinity).
+ */
+const biggestChange = (
+  before: SalienceDecomposition,
+  after: SalienceDecomposition,
+  direction: 1 | -1,
+): ScoreTerm | null => {
+  let best: ScoreTerm | null = null;
+  let bestDelta = 0;
+  // Ties keep the earlier term in the fixed summation order.
+  for (const term of SALIENCE_TERM_ORDER) {
+    const delta = direction * (contributionOf(after, term) - contributionOf(before, term));
+    if (delta >= MIN_CONTRIBUTION && (best === null || delta > bestDelta)) {
+      best = term;
+      bestDelta = delta;
+    }
+  }
+  return best;
+};
+
+const liftPhrase = (term: ScoreTerm, snapshot: EngineSnapshot, id: string): string =>
+  term === 'D' ? deviationPhrase(snapshot.evidence[id]) : LIFT_PHRASES[term];
+
+/**
+ * "moved up because it's busier than usual": the move and its reason, lower case. With the previous
+ * snapshot's decomposition the reason is the term that changed most; without it, the strongest
+ * term now (up) or Quietude (down).
+ */
+export const movePhrase = (
+  move: ReorderMove,
+  snapshot: EngineSnapshot,
+  prev: EngineSnapshot | null = null,
+): string => {
   const d = snapshot.decompositions[move.id];
-  if (move.to < move.from) {
+  const before = prev?.decompositions[move.id];
+  const up = move.to < move.from;
+  if (d !== undefined && before !== undefined) {
+    const term = biggestChange(before, d, up ? 1 : -1);
+    if (term !== null) {
+      return up
+        ? `moved up because ${liftPhrase(term, snapshot, move.id)}`
+        : `moved down because ${EASE_PHRASES[term]}`;
+    }
+    return up
+      ? 'moved up as other Watches settled'
+      : 'moved down because other Watches need you more right now';
+  }
+  if (up) {
     const term = strongestLift(d);
-    if (term === null) return 'moved up';
-    const why = term === 'D' ? deviationPhrase(snapshot.evidence[move.id]) : LIFT_PHRASES[term];
-    return `moved up because ${why}`;
+    return term === null ? 'moved up' : `moved up because ${liftPhrase(term, snapshot, move.id)}`;
   }
   return isQuiet(d)
     ? 'moved down because it has been quiet for a while'
@@ -106,9 +163,13 @@ export const clip = (text: string, max: number = REFLOW_REASON_MAX): string =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 /** The ledger reason for one engine reorder (≤ 140 chars), without display names. */
-export const reflowReason = (move: ReorderMove, next: EngineSnapshot): string => {
+export const reflowReason = (
+  move: ReorderMove,
+  next: EngineSnapshot,
+  prev: EngineSnapshot | null = null,
+): string => {
   const places = Math.abs(move.from - move.to);
-  const phrase = movePhrase(move, next);
+  const phrase = movePhrase(move, next, prev);
   const distance = `${places} ${places === 1 ? 'place' : 'places'}`;
   const sentence = phrase.replace(/^moved (up|down)/, (m) => `M${m.slice(1)} ${distance}`);
   return clip(`${sentence}${othersClause(next.movedIds.length)}`);
