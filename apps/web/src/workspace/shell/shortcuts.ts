@@ -16,7 +16,14 @@ export type WorkspaceShortcutAction =
   | 'snooze'
   | 'shelve'
   | 'mute'
-  | 'undo';
+  | 'undo'
+  | 'why-hold'
+  | 'why-release'
+  | 'why-latch'
+  | 'why-close';
+
+/** Which edge of the key: the Why overlay's `?` hold needs the keyup too (DF-042). */
+export type ShortcutPhase = 'down' | 'up';
 
 export interface ShortcutContext {
   readonly key: string;
@@ -30,6 +37,10 @@ export interface ShortcutContext {
   readonly route: WorkspaceRoute;
   /** WCAG 2.1.4: false turns off every single-character shortcut (⌘K and Escape still work). */
   readonly singleKeyEnabled: boolean;
+  /** The board-wide Why overlay is open (held or latched): Escape closes it after dialogs. */
+  readonly whyOpen?: boolean;
+  /** Keydown (default) or keyup. Only `?` (and the `/` under it) means anything on keyup. */
+  readonly phase?: ShortcutPhase;
 }
 
 /** Single-character shortcuts. Each runs a registry action through the dispatcher (D-18, D-19). */
@@ -44,20 +55,33 @@ const SINGLE_KEYS: Readonly<Record<string, WorkspaceShortcutAction>> = {
   x: 'shelve',
   m: 'mute',
   z: 'undo',
+  // BOARD-04 / DF-042: hold `?` for the board-wide Why overlay, `W` latches it.
+  '?': 'why-hold',
+  w: 'why-latch',
 };
+
+/** Keys whose keyup lets go of a held `?`: '/' too, when Shift is released first. */
+const WHY_RELEASE_KEYS: ReadonlySet<string> = new Set(['?', '/']);
 
 /**
  * Pure shortcut resolver preserving Alpha's exact layered Escape and hotkey priority:
- * Escape: Menu → Dialog → Kiosk → Fullscreen Orbit → Overview.
+ * Escape: Menu → Dialog → Why overlay → Kiosk → Fullscreen Orbit → Overview.
  * ⌘K / Ctrl+K opens the command palette whenever no dialog is open, including from a text field.
  * Single keys (when enabled, not editing text, no modifier and no dialog open): T (Tune),
  * P (Privacy), G (Glance), / (Search), and the D-19 triage keys J/K (focus next/previous in
- * salience order), S (snooze), X (shelve), M (mute 24 h), Z (undo).
+ * salience order), S (snooze), X (shelve), M (mute 24 h), Z (undo), and the Why overlay: `?`
+ * held (keydown opens, keyup closes) and W (latch).
+ * Keyup resolves only the `?` release, and always (whatever the gates say), so a held overlay can
+ * never stick open; release is a no-op unless the overlay is held.
  */
 export function resolveWorkspaceShortcut(ctx: ShortcutContext): WorkspaceShortcutAction | null {
+  if (ctx.phase === 'up') {
+    return WHY_RELEASE_KEYS.has(ctx.key) ? 'why-release' : null;
+  }
   if (ctx.key === 'Escape') {
     if (ctx.menuOpen) return 'close-menu';
     if (ctx.dialogOpen) return 'close-dialog';
+    if (ctx.whyOpen === true) return 'why-close';
     if (ctx.kioskMode) return 'exit-kiosk';
     if (ctx.route === 'orbit') return 'exit-orbit';
     return null;
@@ -95,11 +119,22 @@ export interface WorkspaceShortcutsConfig {
   readonly kioskMode: boolean;
   readonly route: WorkspaceRoute;
   readonly singleKeyEnabled: boolean;
+  /** The Why overlay is open (Escape layering). */
+  readonly whyOpen?: boolean;
   readonly onAction: (action: WorkspaceShortcutAction) => void;
 }
 
 export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
-  const { enabled, menuOpen, dialogOpen, kioskMode, route, singleKeyEnabled, onAction } = config;
+  const {
+    enabled,
+    menuOpen,
+    dialogOpen,
+    kioskMode,
+    route,
+    singleKeyEnabled,
+    whyOpen = false,
+    onAction,
+  } = config;
 
   useEffect(() => {
     if (!enabled || typeof document === 'undefined') return;
@@ -108,24 +143,41 @@ export function useWorkspaceShortcuts(config: WorkspaceShortcutsConfig): void {
       // this, closing the spread on /orbit would also leave the fullscreen Orbit, because React
       // re-subscribes this listener with `dialogOpen: false` before the event reaches document.
       if (event.key === 'Escape' && event.defaultPrevented) return;
-      const action = resolveWorkspaceShortcut({
-        key: event.key,
-        altKey: event.altKey,
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-        isEditableTarget: isEditableElement(event.target),
-        menuOpen,
-        dialogOpen,
-        kioskMode,
-        route,
-        singleKeyEnabled,
-      });
+      const action = resolveWorkspaceShortcut(contextFor(event, 'down'));
       if (!action) return;
       event.preventDefault();
       onAction(action);
     };
+    // One keyup listener for the held `?` (T-05-22-03: one pair, removed on unmount).
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (resolveWorkspaceShortcut(contextFor(event, 'up')) === 'why-release') {
+        onAction('why-release');
+      }
+    };
+    // Letting go of `?` in another window never reaches this document: a blur releases it too.
+    const onBlur = (): void => onAction('why-release');
+    const contextFor = (event: KeyboardEvent, phase: ShortcutPhase): ShortcutContext => ({
+      key: event.key,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      isEditableTarget: isEditableElement(event.target),
+      menuOpen,
+      dialogOpen,
+      kioskMode,
+      route,
+      singleKeyEnabled,
+      whyOpen,
+      phase,
+    });
 
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [enabled, menuOpen, dialogOpen, kioskMode, route, singleKeyEnabled, onAction]);
+    document.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [enabled, menuOpen, dialogOpen, kioskMode, route, singleKeyEnabled, whyOpen, onAction]);
 }

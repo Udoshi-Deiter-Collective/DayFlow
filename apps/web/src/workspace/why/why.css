@@ -1,0 +1,140 @@
+/*
+ * The Why popover, the board-wide Why overlay and its per-widget badges (05-22, BOARD-03/04,
+ * D-14/D-15). The popover reuses the spread's `.df-why` section styles (spread.css). Every colour,
+ * radius, space and font is a --df-* token. The overlay appears and disappears without animation:
+ * it is a reading aid shown while a key is held, and the board under it never moves.
+ */
+
+/* --- Why popover ------------------------------------------------------------------------------ */
+
+.df-ws-popover.df-why-popover {
+  width: min(380px, calc(100vw - 24px));
+  min-width: 0;
+  padding: var(--df-space-md);
+  gap: var(--df-space-sm);
+}
+
+.df-why-popover__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--df-space-sm);
+}
+
+.df-why-popover__foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* --- Board-wide overlay ----------------------------------------------------------------------- */
+
+.df-why-overlay {
+  position: fixed;
+  z-index: 150;
+  inset-block-start: 96px;
+  inset-inline-end: var(--df-space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--df-space-2xs);
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100svh - 128px);
+  padding: var(--df-space-md);
+  overflow-y: auto;
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  border-radius: var(--df-shape-2xl);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-overlay-shadow);
+  color: var(--df-ink-primary);
+}
+
+.df-why-overlay__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--df-space-sm);
+}
+
+.df-why-overlay__title {
+  margin: 0;
+  font: var(--df-font-title-md);
+}
+
+.df-why-overlay__hint {
+  margin: 0;
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-why-overlay__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--df-space-3xs);
+  margin: var(--df-space-2xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-why-overlay__row {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: var(--df-space-2xs) var(--df-space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--df-shape-md);
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.df-why-overlay__row:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-why-overlay__row[aria-current="true"] {
+  border-color: var(--df-ui-glass-border);
+  background: var(--df-ui-glass-pill-active);
+}
+
+.df-why-overlay__row:focus-visible,
+.df-why-overlay__close:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+/* --- Per-widget badges (visual; the panel carries the accessible text) ------------------------ */
+
+.df-why-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  background: var(--df-ui-surface-container-high);
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* On an Orbit node the badge floats above the disc without changing the node's box. */
+.df-orb-node .df-why-badge {
+  position: absolute;
+  inset-block-end: calc(100% + 2px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+@media (forced-colors: active) {
+  .df-why-overlay,
+  .df-why-badge {
+    border-color: CanvasText;
+  }
+
+  .df-why-overlay__row[aria-current="true"] {
+    border-color: Highlight;
+  }
+}

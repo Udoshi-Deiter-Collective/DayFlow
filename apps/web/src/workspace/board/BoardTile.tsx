@@ -11,9 +11,11 @@
  * The tile is a focusable region so Tab and J/K reach it in salience order. Enter on the tile, or a
  * click anywhere on it outside its controls, dispatches `widget:open` and opens the shared spread
  * (05-21, D-13). Its header carries the D-12 action cluster, revealed on hover or focus inside the
- * tile (05-20).
+ * tile (05-20). While the board-wide Why overlay is open (05-22, BOARD-04) the header shows a small
+ * visual badge, "rank · dominant term", from the same rows the overlay panel lists.
  */
 
+import '../why/why.css';
 import type { HorizonLens } from '@dayflow/core';
 import type { AnyFormInput, DisplayState, FormTree, SizeTier } from '@dayflow/forms';
 import { computeDisplayState } from '@dayflow/forms';
@@ -38,6 +40,7 @@ import {
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
+import { useWhyOverlay } from '../why/whyOverlayStore';
 import { ActionCluster } from './ActionCluster';
 import { bindCardForms, bindHeroForm, type CardTier, type WatchCardData } from './cardBinding';
 import type { GridItem } from './gridLayout';
@@ -219,6 +222,8 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
   const snoozed = (entry.watch.snoozedUntil ?? 0) > now;
   const dispatch = useDispatch();
   const watchId = entry.watch.id;
+  const why = useWhyOverlay();
+  const whyRow = why.state.open ? why.byId.get(watchId) : undefined;
 
   const openSpread = useCallback((): void => {
     dispatch('widget:open', { targetId: watchId, source: 'button' });
@@ -263,6 +268,11 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
         </h3>
         {isSampleWatch(entry.watch.id) ? <span className="df-ws-badge">Sample</span> : null}
         {isHero ? <span className="df-ws-badge df-tile__hero-badge">Top of your board</span> : null}
+        {whyRow !== undefined ? (
+          <span className="df-why-badge df-ws-tabular" aria-hidden="true">
+            {whyRow.rank} · {whyRow.badge}
+          </span>
+        ) : null}
         <ActionCluster
           watchId={entry.watch.id}
           watchName={entry.watch.name}

@@ -4,6 +4,8 @@ import type { WorkspaceLocale } from '../api/newsApi';
 import type { RankedWatchEntry } from '../state/boardStore';
 import type { SatelliteLink } from '../state/satellitesStore';
 import { Icon, type IconName } from '../ui/Icon';
+import { useWhyOverlay } from '../why/whyOverlayStore';
+import '../why/why.css';
 import {
   basisForLocale,
   loadWorldAtlas,
@@ -115,6 +117,8 @@ export function OrbitStageIsland({
   const satLayerRef = useRef<HTMLDivElement | null>(null);
   const [arranged, setArranged] = useState(false);
   const frozen = useMotionFrozen();
+  // BOARD-04: while the Why overlay is open each on-board node wears "rank · dominant term".
+  const why = useWhyOverlay();
 
   // Imperative refs so parent React updates never restart the RAF loop.
   const localeRef = useRef(locale);
@@ -383,6 +387,7 @@ export function OrbitStageIsland({
       <fieldset className="df-orbit-nodes" aria-label="Interests in orbit">
         {placedNodes.map(({ node, entry, accentClass }, idx) => {
           const iconName = NODE_ICONS[entry.watch.id] ?? 'radio';
+          const whyRow = why.state.open ? why.byId.get(entry.watch.id) : undefined;
           const name = entry.watch.name;
           const accessibleName = [
             `${idx + 1}. ${name}`,
@@ -421,6 +426,11 @@ export function OrbitStageIsland({
                 dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
               }}
             >
+              {whyRow !== undefined ? (
+                <span className="df-why-badge df-ws-tabular" aria-hidden="true">
+                  {whyRow.rank} · {whyRow.badge}
+                </span>
+              ) : null}
               <span className="df-orb-node__disc">
                 <Icon name={iconName} size={ICON_SIZE[node.size]} />
               </span>

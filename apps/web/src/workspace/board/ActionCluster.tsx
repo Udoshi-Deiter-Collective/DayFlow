@@ -1,12 +1,13 @@
 /**
- * The card action cluster (D-12, BOARD-05): pin · snooze · ⋯ (mute 24 h, shelve, private, and the
- * per-card source faucet). Calm at rest: on a grid tile it is revealed by hover or keyboard focus
- * inside the tile (board.css); in the spread (05-21) it is always visible. "Why?" joins in 05-22.
+ * The card action cluster (D-12, BOARD-05): pin · snooze · why · ⋯ (mute 24 h, shelve, private, and
+ * the per-card source faucet). Calm at rest: on a grid tile it is revealed by hover or keyboard
+ * focus inside the tile (board.css); in the spread (05-21) it is always visible. "Why?" (05-22,
+ * BOARD-03, D-14) opens the Why popover anchored to the button, with the spread's Why content.
  *
  * Every control runs a registry action through `dispatch` with an explicit `targetId` and carries a
  * literal `data-action` (D-18, the BOARD-07 gate). The handlers write the ledger and offer the 30 s
  * reasoned undo (05-14), and refuse Watch-field actions on Hub signals with a toast; a Hub tile
- * therefore only offers Mute.
+ * therefore only offers Why and Mute.
  *
  * Keyboard: the cluster is one `role="toolbar"` tab stop with a roving tabindex (Arrow keys, Home,
  * End). The ⋯ button opens a `role="menu"` popover (Arrow keys inside, Escape returns focus).
@@ -25,6 +26,7 @@ import {
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { Icon } from '../ui/Icon';
 import { Popover } from '../ui/Popover';
+import { useWhyPopoverTarget, whyPopoverStore } from '../why/whyOverlayStore';
 
 export interface ActionClusterProps {
   readonly watchId: string;
@@ -57,6 +59,7 @@ export function ActionCluster({
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const whyOpen = useWhyPopoverTarget() === watchId;
 
   const run = useCallback(
     (id: ActionId): void => {
@@ -107,7 +110,9 @@ export function ActionCluster({
     list[next]?.focus();
   };
 
-  const count = hub ? 1 : 3;
+  // pin · snooze · why · ⋯, or why · ⋯ on a Hub tile.
+  const count = hub ? 2 : 4;
+  const whyIndex = hub ? 0 : 2;
   const roving = (index: number): 0 | -1 => (Math.min(active, count - 1) === index ? 0 : -1);
   const onItemFocus = (index: number) => (): void => setActive(index);
 
@@ -117,7 +122,7 @@ export function ActionCluster({
       role="toolbar"
       aria-label={`Actions for ${watchName}`}
       className={`df-cluster df-cluster--${variant}`}
-      data-open={menuOpen ? 'true' : undefined}
+      data-open={menuOpen || whyOpen ? 'true' : undefined}
       onKeyDown={onToolbarKeyDown}
     >
       {hub ? null : (
@@ -166,6 +171,23 @@ export function ActionCluster({
           )}
         </>
       )}
+      <button
+        type="button"
+        className="df-cluster__btn"
+        data-cluster-item=""
+        data-action="why:explain"
+        data-why-for={watchId}
+        aria-label={`Why is ${watchName} here?`}
+        title="Why is this here?"
+        aria-haspopup="dialog"
+        aria-expanded={whyOpen}
+        tabIndex={roving(whyIndex)}
+        onFocus={onItemFocus(whyIndex)}
+        // A second press closes it (the popover ignores presses on its own anchor).
+        onClick={() => (whyOpen ? whyPopoverStore.close() : run('why:explain'))}
+      >
+        <Icon name="circle-help" size={16} />
+      </button>
       <button
         ref={moreRef}
         type="button"
