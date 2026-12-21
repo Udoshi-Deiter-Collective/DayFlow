@@ -321,6 +321,52 @@ describe('electLeader', () => {
     follower.release();
   });
 
+  it('forwards well-formed tuning writes and drops malformed ones (05-23)', async () => {
+    const { locks } = createFakeLocks();
+    const hub = createChannelHub();
+    const leader = await electLeader({ locks, channelFactory: hub.factory });
+    const follower = await electLeader({ locks, channelFactory: hub.factory });
+    const rogue = hub.factory(CHANNEL_NAME);
+    const forwarded: ForwardedMessage[] = [];
+    leader.onForward((m) => forwarded.push(m));
+
+    const entry = {
+      id: 't-1',
+      createdAt: '2026-06-15T12:00:00.000Z',
+      actor: 'user' as const,
+      reason: 'Keep my layout still',
+      diffs: [{ path: 'attention.sensory', before: 'standard', after: 'still' }],
+    };
+    const profile = {
+      schemaVersion: 1,
+      profileId: 'p',
+      salienceOffsets: { wD: 0 },
+      intake: { halfLifeHours: 72, intentionalGate: { gatedSourceIds: [] } },
+      attention: { sensory: 'still', horizonLens: 'baseline_30d' },
+    };
+    for (const message of [
+      { type: 'tuning-ledger', entry: { ...entry, id: 7 } },
+      { type: 'tuning-ledger', entry: { ...entry, diffs: 'x' } },
+      { type: 'tuning-ledger', entry: { ...entry, revertedByEntryId: 3 } },
+      { type: 'tuning-ledger', entry: null },
+      { type: 'tuning-profile', profile: { ...profile, schemaVersion: 2 } },
+    ]) {
+      rogue.postMessage({ kind: 'forward', message });
+    }
+    await flush();
+    expect(forwarded).toEqual([]);
+
+    follower.forward({ type: 'tuning-ledger', entry });
+    follower.forward({ type: 'tuning-profile', profile } as unknown as ForwardedMessage);
+    await flush();
+    expect(forwarded).toEqual([
+      { type: 'tuning-ledger', entry },
+      { type: 'tuning-profile', profile },
+    ]);
+    leader.release();
+    follower.release();
+  });
+
   it('release() frees the lock and closes the channel; a released follower never promotes', async () => {
     const { locks, held } = createFakeLocks();
     const hub = createChannelHub();
