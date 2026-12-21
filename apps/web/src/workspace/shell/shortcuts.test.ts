@@ -13,6 +13,7 @@ function ctx(overrides: Partial<ShortcutContext> = {}): ShortcutContext {
     dialogOpen: false,
     kioskMode: false,
     route: 'overview',
+    singleKeyEnabled: true,
     ...overrides,
   };
 }
@@ -49,6 +50,55 @@ describe('resolveWorkspaceShortcut', () => {
     expect(resolveWorkspaceShortcut(ctx({ key: 'p', ctrlKey: true }))).toBeNull();
     expect(resolveWorkspaceShortcut(ctx({ key: 'p', metaKey: true }))).toBeNull();
     expect(resolveWorkspaceShortcut(ctx({ key: 'g', dialogOpen: true }))).toBeNull();
+  });
+});
+
+describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
+  it('opens the palette on Cmd+K or Ctrl+K, even from a text field, but not over a dialog', () => {
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', metaKey: true }))).toBe('open-palette');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true }))).toBe('open-palette');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'K', ctrlKey: true }))).toBe('open-palette');
+    expect(
+      resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, isEditableTarget: true })),
+    ).toBe('open-palette');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', metaKey: true, dialogOpen: true }))).toBeNull();
+    expect(
+      resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, altKey: true })),
+    ).toBeNull();
+  });
+
+  it('maps J/K/S/X/M/Z to focus, snooze, shelve, mute and undo', () => {
+    expect(resolveWorkspaceShortcut(ctx({ key: 'j' }))).toBe('focus-next');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k' }))).toBe('focus-prev');
+    expect(resolveWorkspaceShortcut(ctx({ key: 's' }))).toBe('snooze');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'X' }))).toBe('shelve');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'm' }))).toBe('mute');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'z' }))).toBe('undo');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', route: 'orbit' }))).toBe('focus-prev');
+  });
+
+  it('ignores triage keys while editing, over a dialog or with a modifier', () => {
+    for (const key of ['j', 'k', 's', 'x', 'm', 'z']) {
+      expect(resolveWorkspaceShortcut(ctx({ key, isEditableTarget: true }))).toBeNull();
+      expect(resolveWorkspaceShortcut(ctx({ key, dialogOpen: true }))).toBeNull();
+      expect(resolveWorkspaceShortcut(ctx({ key, altKey: true }))).toBeNull();
+      expect(resolveWorkspaceShortcut(ctx({ key, metaKey: true }))).toBeNull();
+    }
+    // Ctrl+S / Ctrl+Z stay the browser's.
+    expect(resolveWorkspaceShortcut(ctx({ key: 's', ctrlKey: true }))).toBeNull();
+    expect(resolveWorkspaceShortcut(ctx({ key: 'z', ctrlKey: true }))).toBeNull();
+  });
+
+  it('turns every single-character shortcut off when singleKeyEnabled is false (WCAG 2.1.4)', () => {
+    for (const key of ['t', 'p', 'g', '/', 'j', 'k', 's', 'x', 'm', 'z', 'T', 'S']) {
+      expect(resolveWorkspaceShortcut(ctx({ key, singleKeyEnabled: false }))).toBeNull();
+    }
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, singleKeyEnabled: false }))).toBe(
+      'open-palette',
+    );
+    expect(
+      resolveWorkspaceShortcut(ctx({ key: 'Escape', dialogOpen: true, singleKeyEnabled: false })),
+    ).toBe('close-dialog');
   });
 });
 
