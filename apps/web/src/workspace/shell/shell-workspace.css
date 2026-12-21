@@ -41,35 +41,37 @@
 .df-ws-context {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 6px 0 11px;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0 4px 0 8px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-pill);
   border: 1px solid var(--df-ui-glass-border);
-  font: var(--df-font-label-sm);
+  font: var(--df-font-caption);
   color: var(--df-ink-secondary);
 }
 
 .df-ws-live-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--df-ink-primary);
-  padding-right: 4px;
+  font-weight: 600;
+  padding-right: 2px;
 }
 
 .df-ws-context-btn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-height: 28px;
-  padding: 0 8px;
+  gap: 2px;
+  min-height: 26px;
+  padding: 0 5px;
   border: 0;
   border-radius: var(--df-shape-full);
   background: transparent;
   color: var(--df-ink-primary);
-  font: var(--df-font-label-sm);
+  font: var(--df-font-caption);
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -80,18 +82,22 @@
 .df-ws-context-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 0 9px;
+  min-height: 24px;
+  padding: 0 7px;
   border-radius: var(--df-shape-full);
   border: 1px solid var(--df-ui-glass-border);
   background: var(--df-ui-surface-container-low);
   color: var(--df-ink-primary);
   font: var(--df-font-caption);
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .df-ws-context-chip--engine {
   cursor: default;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .df-ws-context-refresh {

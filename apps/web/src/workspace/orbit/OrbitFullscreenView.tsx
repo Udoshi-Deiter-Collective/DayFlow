@@ -1,12 +1,14 @@
 import '../board/board.css';
-import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
+import { type JSX, lazy, Suspense, useMemo } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { ReflowNarration } from '../board/ReflowNarration';
+import { isSampleWatch } from '../board/watchBindings';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
-import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { FocusedInspectorCard } from '../overview/FocusedInspectorCard';
+import { isCurtained } from '../privacy/curtain';
 import { MaskedText } from '../privacy/MaskedText';
 import { useScenarios } from '../scenarios/scenariosStore';
-import type { RankedWatchEntry } from '../state/boardStore';
+import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
 import { useStageView } from '../state/viewPrefs';
@@ -14,7 +16,6 @@ import { Icon } from '../ui/Icon';
 import { OrbitStageIsland } from './OrbitStageIsland';
 import { shelfLabelFor, splitOrbitEntries } from './orbitLayout';
 
-// The grid and its form builders load only when a user shows the grid (own chunk).
 const BoardGrid = lazy(() => import('../board/BoardGrid').then((m) => ({ default: m.BoardGrid })));
 
 const updatesText = (count: number): string => `${count} ${count === 1 ? 'update' : 'updates'}`;
@@ -28,17 +29,10 @@ export interface OrbitFullscreenViewProps {
 }
 
 /**
- * Fullscreen Spatial Orbit view (`/next/orbit`) — Wave 5.
- * Matches user's declutter spec:
- * - Left rail: Ranked `In orbit` list (DOM order = `BoardEnginePort` salience order = Orbit node
- *   order), the calm shelf after the board under "Calm shelf · N" (D-16)
- * - Center stage: Full-height 60fps `OrbitStageIsland`
- *   - Top left: ONE unified `Satellites · N` pill
- *   - Top right: `Overview` minimize button
- *   - Bottom left: `Fullscreen Orbit` indicator
- *   - Bottom center: `Previous` / `All interests · N` / `Next`
- *   - Zero floating HUD summary callout
- * - Right rail: Focused Story Inspector with engine `whySummary` + Pin/Mute/Bookmark/Read
+ * Fullscreen Spatial Orbit view (`/next/orbit`).
+ * - Left rail: Ranked `In orbit` list + Calm shelf
+ * - Center stage: Full-height photorealistic `OrbitStageIsland`
+ * - Right rail: Editorial `FocusedInspectorCard` (lead story, Related websites, stacked stories)
  */
 export function OrbitFullscreenView({
   onExitFullscreen,
@@ -53,6 +47,7 @@ export function OrbitFullscreenView({
     entries,
     shelvedEntries,
     focusedEntry,
+    weather,
     focusWatch,
     toggleBookmark,
     isBookmarked,
@@ -60,14 +55,12 @@ export function OrbitFullscreenView({
   const dispatch = useDispatch();
   const view = useStageView();
   const { filterEntries, activeSatellites } = useScenarios();
-  const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
   const scopedShelved = useMemo(
     () => filterEntries(shelvedEntries),
     [shelvedEntries, filterEntries],
   );
-  // The same split the Orbit stage places, so the list reads in Orbit node order.
   const orbit = useMemo(
     () => splitOrbitEntries(scopedEntries, scopedShelved),
     [scopedEntries, scopedShelved],
@@ -78,12 +71,7 @@ export function OrbitFullscreenView({
     [activeSatellites, fallbackSatellites],
   );
 
-  // TUNE-04: curtained Watches show MASK for names, headlines and deks (05-25).
   const curtainOn = state.tuning.privacy;
-  const focusedMasked = focusedEntry ? isCurtained(focusedEntry.watch, curtainOn) : false;
-  const focusedName = focusedMasked ? HIDDEN_WATCH : (focusedEntry?.watch.name ?? '');
-  const lead = focusedEntry?.leadStory ?? null;
-  const leadHasImage = Boolean(lead?.image && !imageFailed[lead.id]) && !focusedMasked;
 
   const renderRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
     const isCurrent = focusedEntry?.watch.id === entry.watch.id;
@@ -102,10 +90,10 @@ export function OrbitFullscreenView({
         className={className}
         aria-current={isCurrent ? 'true' : undefined}
         data-watch-id={entry.watch.id}
+        data-shelf-reason={shelfLabel !== null ? (entry.shelfReason ?? 'engine') : undefined}
         data-masked={rowMasked ? 'true' : undefined}
         data-action="widget:open"
         onClick={() => {
-          // The row focuses its Watch and opens the same spread as its Orbit node (D-13).
           focusWatch(entry.watch.id);
           dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
         }}
@@ -115,11 +103,14 @@ export function OrbitFullscreenView({
             {entry.rankItem.pinned ? '★ ' : ''}
             <MaskedText text={entry.watch.name} masked={rowMasked} />
           </strong>
-          {shelfLabel !== null ? (
-            <small className="df-ws-badge">{shelfLabel}</small>
-          ) : (
-            <small className="df-ws-tabular">{updatesText(entry.stories.length)}</small>
-          )}
+          <small className="df-ws-tabular">
+            {isSampleWatch(entry.watch.id) ? <span className="df-ws-badge">Sample</span> : null}{' '}
+            {shelfLabel !== null ? (
+              <span className="df-ws-badge">{shelfLabel}</span>
+            ) : (
+              updatesText(entry.stories.length)
+            )}
+          </small>
         </span>
         {entry.leadStory ? (
           <span className="df-headline-row__sub">
@@ -168,7 +159,6 @@ export function OrbitFullscreenView({
         ) : null}
 
         <div className="df-orbit-panel__head">
-          {/* BOARD-09: in the head row, before the stage in DOM order, on both faces. */}
           <ReflowNarration />
           <button type="button" className="df-bento-pill-btn" onClick={onExitFullscreen}>
             <Icon name="minimize-2" size={14} />
@@ -188,6 +178,7 @@ export function OrbitFullscreenView({
             locale={state.locale}
             satellites={satellites}
             stillMotion={state.tuning.stillMotion}
+            weatherTemp={`${weather.temp}${weather.unitSymbol}`}
             fullscreen
             onSelectWatch={focusWatch}
           />
@@ -244,106 +235,14 @@ export function OrbitFullscreenView({
         </div>
       </div>
 
-      {/* Right rail: Focused Story Inspector */}
-      <article className="df-bento-card df-orbit-fs-rail" aria-live="polite">
-        {focusedEntry ? (
-          <>
-            <div className="df-bento-card__head">
-              <div className="df-bento-title-group">
-                <span className="df-ws-dot" aria-hidden="true" />
-                <h2 className="df-bento-title">
-                  <MaskedText text={focusedEntry.watch.name} masked={focusedMasked} />
-                </h2>
-              </div>
-              <div className="df-bento-head-actions">
-                <button
-                  type="button"
-                  className={
-                    focusedEntry.rankItem.pinned ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'
-                  }
-                  aria-label={
-                    focusedEntry.rankItem.pinned
-                      ? `Unpin ${focusedName}`
-                      : `Pin ${focusedName} as hero`
-                  }
-                  data-action="widget:pin"
-                  onClick={() =>
-                    dispatch('widget:pin', { targetId: focusedEntry.watch.id, source: 'button' })
-                  }
-                >
-                  <Icon name="sparkles" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="df-ws-icon-btn"
-                  aria-label={`Mute ${focusedName} for 24 hours`}
-                  data-action="topic:mute24h"
-                  onClick={() =>
-                    dispatch('topic:mute24h', { targetId: focusedEntry.watch.id, source: 'button' })
-                  }
-                >
-                  <Icon name="bell-off" size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div className="df-why-banner">
-              <span className="df-ws-badge">
-                {focusedEntry.rankItem.tier} · {focusedEntry.rankItem.salienceScore.toFixed(2)}
-              </span>
-              <span>{focusedEntry.rankItem.whySummary}</span>
-            </div>
-
-            {lead ? (
-              <div className="df-inspector-story">
-                {leadHasImage && lead.image ? (
-                  <img
-                    className="df-inspector-art"
-                    src={lead.image}
-                    alt=""
-                    onError={() => setImageFailed((prev) => ({ ...prev, [lead.id]: true }))}
-                  />
-                ) : null}
-                <h3 className="df-inspector-headline">
-                  <MaskedText text={lead.headline} masked={focusedMasked} />
-                </h3>
-                <p className="df-bento-muted">
-                  {lead.source} · {lead.age}
-                </p>
-                <p className="df-inspector-dek">
-                  <MaskedText text={lead.dek} masked={focusedMasked} />
-                </p>
-                <div className="df-inspector-cta">
-                  {lead.url ? (
-                    <a
-                      className="df-bento-cta"
-                      href={lead.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span>Read at {lead.source}</span>
-                      <Icon name="arrow-up-right" size={15} />
-                    </a>
-                  ) : null}
-                  <button
-                    type="button"
-                    className={isBookmarked(lead.id) ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
-                    aria-label={isBookmarked(lead.id) ? 'Remove bookmark' : 'Save bookmark'}
-                    aria-pressed={isBookmarked(lead.id)}
-                    onClick={() => toggleBookmark(lead)}
-                  >
-                    <Icon name="bookmark" size={15} />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <p className="df-bento-muted">Quiet watch — no new updates yet.</p>
-            )}
-          </>
-        ) : (
-          <p className="df-bento-muted">No active watches selected.</p>
-        )}
-      </article>
+      {/* Right rail: Editorial Focused Story Inspector */}
+      <FocusedInspectorCard
+        entry={focusedEntry}
+        curtainOn={curtainOn}
+        isBookmarked={isBookmarked}
+        onToggleBookmark={toggleBookmark}
+        className="df-bento-card df-orbit-fs-rail df-inspector-card"
+      />
     </section>
   );
 }

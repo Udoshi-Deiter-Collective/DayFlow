@@ -22,6 +22,211 @@ const feedHealthMap = new Map();
 const pendingWebRequests = [];
 const pendingFeedLogs = [];
 
+// Live global geostationary weather satellite cloud composite cache (15-min TTL)
+const CLOUDS_TTL_MS = 15 * 60 * 1000;
+let cloudsCache = null;
+
+// Live Coinbase Exchange spot quotes cache (60s TTL) for Market Pulse BTC / ETH / SOL tiles
+const MARKET_QUOTES_TTL_MS = 60 * 1000;
+let marketQuotesCache = null;
+
+async function getLiveMarketQuotes() {
+  const now = Date.now();
+  if (marketQuotesCache && marketQuotesCache.expires > now) {
+    return marketQuotesCache;
+  }
+  const assets = ['BTC', 'ETH', 'SOL'];
+  const results = await Promise.allSettled(
+    assets.map(async (asset) => {
+      const resp = await fetch(`https://api.exchange.coinbase.com/products/${asset}-USD/stats`, {
+        headers: { 'User-Agent': 'DayFlow Market Pulse/1.0' },
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!resp.ok) throw new Error('Coinbase stats failed');
+      const stats = await resp.json();
+      const price = Number(stats?.last);
+      const open = Number(stats?.open);
+      if (!Number.isFinite(price) || !Number.isFinite(open) || price <= 0 || open <= 0) {
+        throw new Error('Invalid stats');
+      }
+      return {
+        asset,
+        price,
+        changePct: ((price - open) / open) * 100,
+      };
+    }),
+  );
+  const quotes = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  if (quotes.length > 0) {
+    marketQuotesCache = {
+      quotes,
+      source: 'coinbase-live',
+      updatedAt: new Date(now).toISOString(),
+      expires: now + MARKET_QUOTES_TTL_MS,
+    };
+    return marketQuotesCache;
+  }
+  if (marketQuotesCache) {
+    marketQuotesCache = { ...marketQuotesCache, expires: now + 30_000 };
+    return marketQuotesCache;
+  }
+  return null;
+}
+
+// Live RainViewer Doppler weather radar frame metadata cache (5-min TTL)
+const RADAR_META_TTL_MS = 5 * 60 * 1000;
+let radarMetaCache = null;
+
+// Bounded LRU cache for photorealistic satellite & live weather radar tiles
+const MAX_EARTH_TILE_CACHE = 900;
+const earthTileCache = new Map();
+
+async function getRainViewerRadarMeta() {
+  const now = Date.now();
+  if (radarMetaCache && radarMetaCache.expires > now) {
+    return radarMetaCache;
+  }
+  try {
+    const resp = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
+      headers: { 'User-Agent': 'DayFlow Weather Satellite/1.0' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!resp.ok) throw new Error('RainViewer meta failed');
+    const json = await resp.json();
+    const host =
+      typeof json?.host === 'string' && json.host.startsWith('https://')
+        ? json.host.replace(/\/$/, '')
+        : 'https://tilecache.rainviewer.com';
+    const past = Array.isArray(json?.radar?.past) ? json.radar.past : [];
+    const latest = past[past.length - 1];
+    if (
+      !latest ||
+      typeof latest.path !== 'string' ||
+      !/^\/v2\/radar\/[a-zA-Z0-9_-]+$/.test(latest.path)
+    ) {
+      throw new Error('RainViewer missing latest radar path');
+    }
+    radarMetaCache = {
+      host,
+      path: latest.path,
+      time: Number(latest.time) || Math.floor(now / 1000),
+      expires: now + RADAR_META_TTL_MS,
+    };
+    return radarMetaCache;
+  } catch {
+    if (radarMetaCache) {
+      radarMetaCache = { ...radarMetaCache, expires: now + 60_000 };
+      return radarMetaCache;
+    }
+    return null;
+  }
+}
+
+async function getEarthTile(layer, z, x, y) {
+  const now = Date.now();
+  let cacheKey = `${layer}:${z}:${x}:${y}`;
+  let upstreamUrl = '';
+  let contentType = 'image/jpeg';
+  let ttlMs = 60 * 60 * 1000;
+  let radarTime = null;
+
+  if (layer === 'sat') {
+    if (z < 2 || z > 18) return null;
+    upstreamUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    contentType = 'image/jpeg';
+    ttlMs = 60 * 60 * 1000;
+  } else if (layer === 'radar') {
+    if (z < 1 || z > 7) return null;
+    const meta = await getRainViewerRadarMeta();
+    if (!meta) return null;
+    radarTime = meta.time;
+    cacheKey = `radar:${meta.time}:${z}:${x}:${y}`;
+    upstreamUrl = `${meta.host}${meta.path}/256/${z}/${x}/${y}/6/1_1.png`;
+    contentType = 'image/png';
+    ttlMs = 5 * 60 * 1000;
+  } else {
+    return null;
+  }
+
+  const cached = earthTileCache.get(cacheKey);
+  if (cached && cached.expires > now) {
+    earthTileCache.delete(cacheKey);
+    earthTileCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  try {
+    const resp = await fetch(upstreamUrl, {
+      headers: { 'User-Agent': 'DayFlow Weather Satellite/1.0' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!resp.ok) return null;
+    const buf = Buffer.from(await resp.arrayBuffer());
+    const entry = {
+      buffer: buf,
+      contentType,
+      radarTime,
+      expires: now + ttlMs,
+    };
+    earthTileCache.set(cacheKey, entry);
+    while (earthTileCache.size > MAX_EARTH_TILE_CACHE) {
+      const oldest = earthTileCache.keys().next().value;
+      if (oldest === undefined) break;
+      earthTileCache.delete(oldest);
+    }
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+async function getLiveWeatherClouds() {
+  const now = Date.now();
+  if (cloudsCache && cloudsCache.expires > now) {
+    return cloudsCache;
+  }
+  const upstreamUrls = [
+    'https://clouds.matteason.co.uk/images/4096x2048/clouds.jpg',
+    'https://clouds.matteason.co.uk/images/2048x1024/clouds.jpg',
+  ];
+  for (const url of upstreamUrls) {
+    try {
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': 'DayFlow Weather Satellite/1.0' },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!resp.ok) continue;
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length < 50_000) continue;
+      cloudsCache = {
+        buffer: buf,
+        source: 'live-global-wx-sat',
+        updatedAt: new Date(now).toISOString(),
+        expires: now + CLOUDS_TTL_MS,
+      };
+      return cloudsCache;
+    } catch {
+      /* Try next mirror or fallback */
+    }
+  }
+  if (cloudsCache) {
+    cloudsCache = { ...cloudsCache, expires: now + 3 * 60 * 1000 };
+    return cloudsCache;
+  }
+  try {
+    const fallbackPath = join(DIST_DIR, 'textures', 'earth-clouds-fallback.jpg');
+    const buf = readFileSync(fallbackPath);
+    return {
+      buffer: buf,
+      source: 'bundled-fallback',
+      updatedAt: new Date(now).toISOString(),
+      expires: now + 60_000,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function hostOf(rawUrl) {
   try {
     return new URL(String(rawUrl)).host;
@@ -526,9 +731,10 @@ const server = createServer(async (req, res) => {
 
   res.on('finish', () => {
     if (pathname === '/healthz') return;
-    // Skip noisy static asset chunks so logs focus on page & API traffic
+    // Skip noisy static asset & tile chunks so logs focus on page & API traffic
     if (
       pathname.startsWith('/assets/') ||
+      pathname.startsWith('/api/earth/tile/') ||
       /\.(?:mp4|png|webp|ico|woff2?|css|js|svg|jpe?g|map)$/i.test(pathname)
     ) {
       return;
@@ -612,6 +818,86 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // Live Coinbase Exchange spot quotes for Market Pulse BTC / ETH / SOL summary tiles
+  if (pathname === '/api/market/quotes') {
+    const snap = await getLiveMarketQuotes();
+    const payload = snap
+      ? { quotes: snap.quotes, source: snap.source, updatedAt: snap.updatedAt }
+      : { quotes: [], source: 'unavailable', updatedAt: new Date().toISOString() };
+    const body = JSON.stringify(payload);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': String(Buffer.byteLength(body)),
+      'Cache-Control': 'public, max-age=60',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(method === 'HEAD' ? undefined : body);
+    return;
+  }
+
+  // Live global geostationary weather satellite cloud layer (15-min server cache, same-origin)
+  if (pathname === '/api/earth/clouds') {
+    const clouds = await getLiveWeatherClouds();
+    if (!clouds) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Weather satellite unavailable');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'image/jpeg',
+      'Content-Length': String(clouds.buffer.length),
+      'Cache-Control': 'public, max-age=900',
+      'X-Content-Type-Options': 'nosniff',
+      'X-DayFlow-Clouds-Source': clouds.source,
+      'X-DayFlow-Clouds-Updated': clouds.updatedAt,
+    });
+    res.end(method === 'HEAD' ? undefined : clouds.buffer);
+    return;
+  }
+
+  // Deep-zoom photorealistic satellite imagery (Esri) & live Doppler radar (RainViewer) tile proxy
+  const tileMatch = /^\/api\/earth\/tile\/(sat|radar)\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})$/.exec(
+    pathname,
+  );
+  if (tileMatch) {
+    const layer = tileMatch[1];
+    const z = Number(tileMatch[2]);
+    const x = Number(tileMatch[3]);
+    const y = Number(tileMatch[4]);
+    const maxCoord = 2 ** z;
+    if (
+      !Number.isInteger(z) ||
+      z < 1 ||
+      z > 18 ||
+      x < 0 ||
+      x >= maxCoord ||
+      y < 0 ||
+      y >= maxCoord
+    ) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Invalid tile coordinates');
+      return;
+    }
+    const tile = await getEarthTile(layer, z, x, y);
+    if (!tile) {
+      res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Tile unavailable');
+      return;
+    }
+    const headers = {
+      'Content-Type': tile.contentType,
+      'Content-Length': String(tile.buffer.length),
+      'Cache-Control': layer === 'sat' ? 'public, max-age=86400' : 'public, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (tile.radarTime) {
+      headers['X-DayFlow-Radar-Time'] = new Date(tile.radarTime * 1000).toISOString();
+    }
+    res.writeHead(200, headers);
+    res.end(method === 'HEAD' ? undefined : tile.buffer);
+    return;
+  }
+
   // Live RSS feed aggregator for Alpha Orbit.
   if (pathname === '/alpha/news') {
     const city = parsed.searchParams.get('city') ?? 'nyc';
@@ -688,12 +974,15 @@ const server = createServer(async (req, res) => {
   }
 
   const isHashedAsset = decodedPath.startsWith('/assets/');
+  const isTexture = decodedPath.startsWith('/textures/') && decodedPath.endsWith('.jpg');
   const isLoginClip = decodedPath.startsWith('/alpha/media/login/') && decodedPath.endsWith('.mp4');
   const cacheControl = isHashedAsset
     ? 'public, max-age=31536000, immutable'
-    : isLoginClip
-      ? 'public, max-age=86400'
-      : 'no-cache';
+    : isTexture
+      ? 'public, max-age=604800'
+      : isLoginClip
+        ? 'public, max-age=86400'
+        : 'no-cache';
 
   if (sendFile(res, candidate, method, cacheControl, req.headers)) return;
 

@@ -170,25 +170,28 @@ test('Theme: ?theme= override beats storage; invalid falls back', async ({ page 
 
   await page.emulateMedia({ colorScheme: 'light' });
   await openWorkspace(page);
-  await expect(root).toHaveAttribute('data-df-theme', 'emberline-light');
+  await expect(root).toHaveAttribute('data-df-theme', 'lumen-dark');
 
   // A user choice persists to storage and survives reload.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: 'Switch to dark mode' }).click();
-  await expect(root).toHaveAttribute('data-df-theme', 'emberline-dark');
+  await page.getByRole('menuitem', { name: 'Switch to light mode' }).click();
+  await expect(root).toHaveAttribute('data-df-theme', 'lumen-light');
   await page.reload({ waitUntil: 'networkidle' });
-  await expect(root).toHaveAttribute('data-df-theme', 'emberline-dark');
+  await expect(root).toHaveAttribute('data-df-theme', 'lumen-light');
 
   // An explicit valid ?theme= beats the stored choice.
   await openWorkspace(page, '/?theme=carbon-dark');
   await expect(root).toHaveAttribute('data-df-theme', 'carbon-dark');
   await expectCleanAxe(page, '/?theme=carbon-dark');
 
-  // A tampered stored value and an invalid ?theme= both fall back to the system preference.
-  await page.evaluate(() => localStorage.setItem('df-theme', 'unknown'));
+  // A tampered stored value and an invalid ?theme= both fall back to the default charcoal theme.
+  await page.evaluate(() => {
+    localStorage.setItem('df-theme', 'unknown');
+    localStorage.removeItem('df-alpha-appearance');
+  });
   await page.emulateMedia({ colorScheme: 'light' });
   await openWorkspace(page, '/?theme=invalid');
-  await expect(root).toHaveAttribute('data-df-theme', 'emberline-light');
+  await expect(root).toHaveAttribute('data-df-theme', 'lumen-dark');
   await expectCleanAxe(page, '/?theme=invalid');
 });
 
@@ -299,6 +302,7 @@ test('Menu keyboard: ArrowDown opens, items reachable, Escape returns focus to t
   await expect(menu).toContainText('Guest');
   await expect(items).toHaveText([
     'Interests',
+    'Business & School Hub',
     'Saved',
     'Search',
     'Glance assistant',

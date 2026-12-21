@@ -6,27 +6,113 @@
 .df-bento-deck {
   display: grid;
   grid-template-columns: clamp(256px, 21vw, 310px) minmax(0, 1fr) clamp(310px, 25vw, 410px);
-  gap: 16px;
-  align-items: start;
+  gap: 14px;
+  align-items: stretch;
 }
 
 .df-bento-col {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   min-width: 0;
+  min-height: 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.df-bento-col::-webkit-scrollbar {
+  display: none;
 }
 
 .df-bento-card {
-  padding: 16px 18px;
-  border-radius: var(--df-radius-card);
+  padding: 14px 16px;
+  border-radius: var(--df-shape-2xl);
   background: var(--df-ui-glass-surface);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
   border: 1px solid var(--df-ui-glass-border);
   box-shadow:
     inset 0 1px 0 var(--df-ui-glass-rim-top),
     var(--df-layout-card-shadow);
   display: grid;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+}
+
+/* Lock all desktop Overview panels cleanly inside the viewport height with invisible internal scroll */
+@media (min-width: 1121px) {
+  .df-bento-deck {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .df-bento-col--left {
+    height: 100%;
+    overflow-y: auto;
+  }
+
+  .df-bento-col--center {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .df-bento-col--center > .df-orbit-panel {
+    flex: 1 1 68%;
+    min-height: 0;
+  }
+
+  .df-bento-col--center > .df-priority-card {
+    flex: 0 1 32%;
+    min-height: 168px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .df-priority-card .df-feed-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .df-priority-card .df-feed-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .df-bento-col--right {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .df-bento-col--right > .df-inspector-card {
+    flex: 1 1 62%;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .df-bento-col--right > .df-inspector-card::-webkit-scrollbar {
+    display: none;
+  }
+
+  .df-bento-col--right > .df-in-orbit-card {
+    flex: 0 1 38%;
+    min-height: 170px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .df-in-orbit-card .df-headlines-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+  }
 }
 
 .df-bento-card__head {
@@ -64,12 +150,26 @@
 }
 
 .df-kpi-tile {
-  padding: 10px 10px 12px;
+  padding: 9px 10px 10px;
   border-radius: var(--df-shape-xl);
   background: var(--df-ui-surface-container-low);
   border: 1px solid var(--df-ui-glass-border);
   display: grid;
-  gap: 6px;
+  gap: 5px;
+  text-align: left;
+}
+
+.df-kpi-tile--btn {
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-kpi-tile--btn:hover {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-ui-glass-border-specular);
 }
 
 .df-kpi-tile__label {
@@ -85,6 +185,18 @@
   color: var(--df-ink-primary);
 }
 
+.df-ws-dot--live {
+  background: var(--df-status-good);
+}
+
+.df-ws-dot--warn {
+  background: var(--df-status-warning);
+}
+
+.df-ws-dot--rose {
+  background: var(--df-status-serious);
+}
+
 /* Weather */
 .df-weather-hero {
   display: flex;
@@ -93,31 +205,98 @@
   gap: 10px;
 }
 
+.df-weather-hero-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.df-origin-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 9px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.df-origin-pill--live {
+  background: var(--df-ui-success-container);
+  border-color: color-mix(in srgb, var(--df-ui-success) 45%, transparent);
+  color: var(--df-ui-on-success-container);
+}
+
 .df-weather-temp {
   font: var(--df-font-headline-md);
   color: var(--df-ink-primary);
   line-height: 1.05;
 }
 
+.df-weather-chart {
+  display: grid;
+  gap: 4px;
+}
+
+.df-weather-callout {
+  justify-self: start;
+  padding: 2px 9px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.df-weather-svg {
+  width: 100%;
+  height: 52px;
+  color: var(--df-accent);
+  overflow: visible;
+}
+
 .df-weather-slots {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .df-weather-slot {
-  padding: 8px 4px;
+  padding: 6px 2px;
   border-radius: var(--df-shape-lg);
   background: var(--df-ui-surface-container-low);
   border: 1px solid var(--df-ui-glass-border);
   text-align: center;
   display: grid;
-  gap: 4px;
+  gap: 3px;
+  cursor: pointer;
+  color: inherit;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-weather-slot:hover {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.df-weather-slot.active {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-accent);
+  box-shadow: inset 0 1px 0 var(--df-ui-glass-rim-top);
 }
 
 .df-weather-slot small {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--df-ink-secondary);
+  white-space: nowrap;
 }
 
 .df-weather-slot strong {
@@ -153,9 +332,45 @@
 }
 
 /* Markets */
+.df-spot-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.df-spot-tile {
+  padding: 8px 9px;
+  border-radius: var(--df-shape-xl);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.df-spot-tile__asset {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--df-ink-secondary);
+}
+
+.df-spot-tile__price {
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-spot-tile__delta {
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .df-quote-list {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 .df-quote-row {
@@ -163,10 +378,22 @@
   grid-template-columns: minmax(0, 1fr) 76px auto;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  width: 100%;
+  padding: 7px 10px;
   border-radius: var(--df-shape-xl);
   background: var(--df-ui-surface-container-low);
   border: 1px solid var(--df-ui-glass-border);
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-quote-row:hover {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-ui-glass-border-specular);
 }
 
 .df-quote-meta strong,
@@ -189,12 +416,12 @@
 
 .df-sparkline--up,
 .df-delta-up {
-  color: var(--df-status-good);
+  color: var(--df-ui-success);
 }
 
 .df-sparkline--down,
 .df-delta-down {
-  color: var(--df-status-serious);
+  color: var(--df-ui-error);
 }
 
 /* Budget */
@@ -389,13 +616,26 @@
   cursor: pointer;
 }
 
+.df-bento-pill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .df-bento-pill-btn:hover:not(:disabled) {
   background: var(--df-ui-glass-hover);
 }
 
-.df-bento-pill-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.df-bento-pill-btn--compact {
+  min-height: 28px;
+  padding: 0 10px;
+  font: var(--df-font-caption);
+  font-weight: 600;
+}
+
+.df-bento-pill-btn.active {
+  background: var(--df-ui-primary-container);
+  border-color: var(--df-ui-primary);
+  color: var(--df-ui-on-primary-container);
 }
 
 .df-bento-cta {
@@ -414,7 +654,22 @@
   cursor: pointer;
 }
 
-.df-chipset,
+.df-chipset {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0 0 2px;
+  border: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.df-chipset::-webkit-scrollbar {
+  display: none;
+}
+
 .df-tune-pills {
   display: flex;
   flex-wrap: wrap;
@@ -428,13 +683,15 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 0 12px;
+  flex: none;
+  min-height: 26px;
+  padding: 0 10px;
   border-radius: var(--df-shape-full);
   border: 1px solid var(--df-ui-glass-border);
   background: var(--df-ui-glass-pill);
   color: var(--df-ink-secondary);
   font: var(--df-font-caption);
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -458,92 +715,305 @@
 /* Priority Feed */
 .df-feed-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .df-feed-item {
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: var(--df-shape-xl);
   background: var(--df-ui-surface-container-low);
   border: 1px solid var(--df-ui-glass-border);
   display: grid;
-  gap: 6px;
+  gap: 5px;
+}
+
+.df-feed-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .df-feed-item__meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
-.df-feed-item__row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+.df-feed-source {
+  font: var(--df-font-caption);
+  font-weight: 600;
+  color: var(--df-ink-primary);
+}
+
+.df-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--df-ink-secondary);
+}
+
+.df-alert-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--df-shape-full);
+  background: color-mix(in srgb, var(--df-ui-primary) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--df-ui-primary) 42%, transparent);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--df-ink-primary);
 }
 
 .df-feed-item__text h3 {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   font: var(--df-font-label-md);
   color: var(--df-ink-primary);
+  line-height: 1.28;
+}
+
+.df-feed-item__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.df-feed-item__link:hover {
+  color: var(--df-accent);
 }
 
 .df-feed-item__text p {
   margin: 0;
-  font: var(--df-font-body-sm);
+  font: var(--df-font-caption);
   color: var(--df-ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .df-feed-item__actions {
   display: inline-flex;
-  gap: 6px;
+  gap: 5px;
   flex: none;
 }
 
-/* Inspector & Headlines */
-.df-why-banner {
+.df-ws-icon-btn--xs {
+  width: 26px;
+  height: 26px;
+}
+
+/* Editorial Inspector, Related websites & Stacked Stories */
+.df-inspector-card {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 10px;
-  border-radius: var(--df-shape-lg);
-  background: var(--df-ui-surface-container-low);
-  border: 1px solid var(--df-ui-glass-border);
-  font: var(--df-font-caption);
-  color: var(--df-ink-secondary);
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-inspector-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--df-shape-full);
+  background: var(--insp-tone, var(--df-cat-1));
+  color: var(--df-ui-on-primary);
+  flex: none;
+  box-shadow: inset 0 1px 1px var(--df-ui-glass-rim-top);
+}
+
+.df-insp-tone--1 {
+  --insp-tone: var(--df-cat-1);
+}
+.df-insp-tone--2 {
+  --insp-tone: var(--df-cat-2);
+}
+.df-insp-tone--3 {
+  --insp-tone: var(--df-cat-3);
+}
+.df-insp-tone--4 {
+  --insp-tone: var(--df-cat-4);
+}
+[data-df-theme$="-light"] .df-insp-tone--4 {
+  color: var(--df-ink-primary);
+}
+.df-insp-tone--5 {
+  --insp-tone: var(--df-cat-5);
+}
+.df-insp-tone--6 {
+  --insp-tone: var(--df-cat-6);
+}
+.df-insp-tone--7 {
+  --insp-tone: var(--df-cat-7);
+}
+.df-insp-tone--8 {
+  --insp-tone: var(--df-cat-8);
 }
 
 .df-inspector-story {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .df-inspector-art {
   width: 100%;
-  max-height: 180px;
+  max-height: 152px;
   object-fit: cover;
   border-radius: var(--df-shape-xl);
+  border: 1px solid var(--df-ui-glass-border);
 }
 
 .df-inspector-headline {
   margin: 0;
   font: var(--df-font-title-md);
   color: var(--df-ink-primary);
+  line-height: 1.24;
 }
 
 .df-inspector-dek {
   margin: 0;
   font: var(--df-font-body-sm);
   color: var(--df-ink-secondary);
+  line-height: 1.42;
 }
 
 .df-inspector-cta {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-top: 2px;
+}
+
+.df-related-sites {
+  border-top: 1px solid var(--df-ui-glass-border);
+  padding-top: 9px;
+}
+
+.df-related-sites__summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+  user-select: none;
+}
+
+.df-related-sites__summary::-webkit-details-marker {
+  display: none;
+}
+
+.df-related-sites__summary::before {
+  content: "▸";
+  font-size: 11px;
+  transition: transform var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-related-sites[open] .df-related-sites__summary::before {
+  transform: rotate(90deg);
+}
+
+.df-related-sites__summary:hover {
+  color: var(--df-ink-primary);
+}
+
+.df-related-sites__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.df-related-site-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  text-decoration: none;
+}
+
+.df-related-site-pill:hover {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.df-inspector-more {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  padding-top: 10px;
+}
+
+.df-inspector-mini {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-inspector-mini:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.df-inspector-mini__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.df-inspector-mini__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.df-inspector-mini__title {
+  margin: 0;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+  text-decoration: none;
+  line-height: 1.3;
+}
+
+a.df-inspector-mini__title:hover {
+  color: var(--df-accent);
+}
+
+.df-inspector-mini__dek {
+  margin: 0;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.df-orbit-shelf-heading {
+  margin: 6px 2px 2px;
+  font: var(--df-font-caption);
+  font-weight: 600;
+  color: var(--df-ink-secondary);
+}
+
+.df-headline-row--shelved {
+  opacity: 0.72;
 }
 
 .df-headlines-scroll {
@@ -551,6 +1021,12 @@
   gap: 6px;
   max-height: 360px;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.df-headlines-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .df-headline-row {
@@ -594,6 +1070,7 @@
 /* Subviews (Watches, Saved) */
 .df-subview {
   display: grid;
+  align-content: start;
   gap: 16px;
 }
 
@@ -712,6 +1189,7 @@
   text-align: center;
   padding: 28px 16px;
   display: grid;
+  align-content: start;
   justify-items: center;
   gap: 10px;
 }
@@ -724,13 +1202,6 @@
 /* Tune Board Dialog */
 .df-tune-dialog {
   max-width: min(760px, calc(100vw - 32px));
-}
-
-/* Advanced Tune is taller than a laptop viewport: scroll inside the modal instead of clipping its
-   code field and history (WCAG 1.4.10). The base dialog is overflow: visible, hence the pair. */
-.df-ws-dialog.df-tune-dialog {
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
 }
 
 .df-tune-stack {

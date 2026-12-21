@@ -1,3 +1,5 @@
+import { EARTH_INSTRUMENT_PALETTE } from '@dayflow/tokens';
+
 export type Vec3 = readonly [number, number, number];
 export type Basis3 = readonly [Vec3, Vec3, Vec3];
 
@@ -13,19 +15,7 @@ interface UnpackedAtlas {
   readonly cityVectors: readonly Vec3[];
 }
 
-export interface EarthPalette {
-  readonly oceanCenter: string;
-  readonly oceanEdge: string;
-  readonly graticule: string;
-  readonly landFill: string;
-  readonly landStroke: string;
-  readonly borderStroke: string;
-  readonly nightOverlay: string;
-  readonly cityLight: string;
-  readonly beaconGlow: string;
-  readonly beaconCore: string;
-  readonly rimStroke: string;
-}
+export type EarthPalette = typeof EARTH_INSTRUMENT_PALETTE;
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -129,8 +119,10 @@ function unpackRingVectors(flat: readonly number[], closed: boolean): readonly V
       }
     }
   }
-  const last = raw[raw.length - 1];
-  if (!closed && last) out.push(last);
+  if (!closed && raw.length > 0) {
+    const last = raw[raw.length - 1];
+    if (last) out.push(last);
+  }
   return out;
 }
 
@@ -151,25 +143,9 @@ export function loadWorldAtlas(): Promise<UnpackedAtlas> {
   return cachedAtlasPromise;
 }
 
-/** Resolves theme-aware canvas colors strictly from `--df-*` CSS custom properties. */
+/** Canonical DayFlow 3D Earth instrument palette directly from `@dayflow/tokens`. */
 export function readEarthPalette(): EarthPalette {
-  const cs = getComputedStyle(document.documentElement);
-  const pick = (token: string, fallbackToken: string): string =>
-    cs.getPropertyValue(token).trim() || cs.getPropertyValue(fallbackToken).trim();
-
-  return {
-    oceanCenter: pick('--df-ui-surface-container-high', '--df-ui-surface'),
-    oceanEdge: pick('--df-ui-surface-container-low', '--df-ui-background'),
-    graticule: pick('--df-ui-glass-border', '--df-chrome-gridline'),
-    landFill: pick('--df-ui-primary-container', '--df-seq-blue-200'),
-    landStroke: pick('--df-ui-primary', '--df-accent'),
-    borderStroke: pick('--df-ui-glass-border-specular', '--df-chrome-gridline'),
-    nightOverlay: pick('--df-ui-scrim', '--df-ui-background'),
-    cityLight: pick('--df-ui-tertiary', '--df-accent'),
-    beaconGlow: pick('--df-ui-primary', '--df-accent'),
-    beaconCore: pick('--df-ui-on-primary', '--df-ink-primary'),
-    rimStroke: pick('--df-ui-glass-border-specular', '--df-accent'),
-  };
+  return EARTH_INSTRUMENT_PALETTE;
 }
 
 function horizonPoint(a: Vec3, b: Vec3): { ang: number; x: number; y: number } {
@@ -296,6 +272,140 @@ function tracePolyline(path: Path2D, pts: readonly Vec3[], basis: Basis3): void 
   }
 }
 
+function drawTerminatorBand(
+  ctx: CanvasRenderingContext2D,
+  sunCam: Vec3,
+  cosOffset: number,
+  fillStyle: string,
+  strokeStyle: string | null,
+): void {
+  const [sx, sy, sz] = sunCam;
+  if (sz >= 0.996 - cosOffset) return;
+  if (sz <= -0.996 - cosOffset) {
+    ctx.fillStyle = fillStyle;
+    ctx.beginPath();
+    ctx.arc(CX, CY, LIMB_R, 0, TAU);
+    ctx.fill();
+    return;
+  }
+
+  // Orthonormal tangent basis perpendicular to sunCam
+  const ref: Vec3 = Math.abs(sy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let ux = ref[1] * sz - ref[2] * sy;
+  let uy = ref[2] * sx - ref[0] * sz;
+  let uz = ref[0] * sy - ref[1] * sx;
+  const uLen = Math.hypot(ux, uy, uz) || 1;
+  ux /= uLen;
+  uy /= uLen;
+  uz /= uLen;
+  const vx = sy * uz - sz * uy;
+  const vy = sz * ux - sx * uz;
+  const vz = sx * uy - sy * ux;
+
+  const r = Math.sqrt(Math.max(0, 1 - cosOffset * cosOffset));
+  const samples = 96;
+  const circle: Vec3[] = [];
+  for (let i = 0; i < samples; i += 1) {
+    const a = (i / samples) * TAU;
+    const ca = Math.cos(a) * r;
+    const sa = Math.sin(a) * r;
+    circle.push([
+      sx * cosOffset + ux * ca + vx * sa,
+      sy * cosOffset + uy * ca + vy * sa,
+      sz * cosOffset + uz * ca + vz * sa,
+    ]);
+  }
+
+  let entryIdx = -1;
+  for (let i = 0; i < samples; i += 1) {
+    const prev = circle[(i + samples - 1) % samples];
+    const cur = circle[i];
+    if (prev && cur && prev[2] < HORIZON && cur[2] >= HORIZON) {
+      entryIdx = i;
+      break;
+    }
+  }
+
+  const visiblePts: Array<readonly [number, number]> = [];
+  let startAng = 0;
+  let endAng = 0;
+
+  if (entryIdx !== -1) {
+    const prev = circle[(entryIdx + samples - 1) % samples];
+    const entry = circle[entryIdx];
+    if (!prev || !entry) return;
+    const hpStart = horizonPoint(prev, entry);
+    startAng = hpStart.ang;
+    visiblePts.push([hpStart.x, hpStart.y]);
+    let idx = entryIdx;
+    for (let k = 0; k < samples; k += 1) {
+      const cur = circle[idx];
+      const next = circle[(idx + 1) % samples];
+      if (!cur || !next) break;
+      visiblePts.push(projectCam(cur[0], cur[1], cur[2]));
+      if (next[2] < HORIZON) {
+        const hpEnd = horizonPoint(cur, next);
+        endAng = hpEnd.ang;
+        visiblePts.push([hpEnd.x, hpEnd.y]);
+        break;
+      }
+      idx = (idx + 1) % samples;
+    }
+  } else if ((circle[0]?.[2] ?? -1) >= HORIZON) {
+    ctx.fillStyle = fillStyle;
+    ctx.beginPath();
+    for (let i = 0; i < samples; i += 1) {
+      const pt = circle[i];
+      if (!pt) continue;
+      const [x, y] = projectCam(pt[0], pt[1], pt[2]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    if (sz > 0) {
+      ctx.arc(CX, CY, LIMB_R, 0, TAU, true);
+      ctx.fill('evenodd');
+    } else {
+      ctx.fill();
+    }
+    return;
+  } else {
+    return;
+  }
+
+  if (visiblePts.length < 2) return;
+  const cwDelta = (((startAng - endAng) % TAU) + TAU) % TAU;
+  const midCw = endAng + cwDelta / 2;
+  const limbR = Math.sqrt(1 - HORIZON * HORIZON);
+  const midVec: Vec3 = [limbR * Math.cos(midCw), limbR * Math.sin(midCw), HORIZON];
+  const cwIsNight = midVec[0] * sx + midVec[1] * sy + midVec[2] * sz < cosOffset;
+
+  const first = visiblePts[0];
+  if (!first) return;
+  ctx.fillStyle = fillStyle;
+  ctx.beginPath();
+  ctx.moveTo(first[0], first[1]);
+  for (let i = 1; i < visiblePts.length; i += 1) {
+    const pt = visiblePts[i];
+    if (pt) ctx.lineTo(pt[0], pt[1]);
+  }
+  ctx.arc(CX, CY, LIMB_R, endAng, startAng, !cwIsNight);
+  ctx.closePath();
+  ctx.fill();
+
+  if (strokeStyle) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(first[0], first[1]);
+    for (let i = 1; i < visiblePts.length; i += 1) {
+      const pt = visiblePts[i];
+      if (pt) ctx.lineTo(pt[0], pt[1]);
+    }
+    ctx.stroke();
+  }
+}
+
 export function paintEarthFrame(
   ctx: CanvasRenderingContext2D,
   basis: Basis3,
@@ -304,78 +414,102 @@ export function paintEarthFrame(
   locale: { readonly latitude: number; readonly longitude: number },
   pulse: number,
 ): void {
+  const sunCam = earthToCam(sunVector(), basis);
+  const lightX = CX + sunCam[0] * 78;
+  const lightY = CY + sunCam[1] * 78;
+
   ctx.clearRect(0, 0, 400, 400);
   ctx.save();
   ctx.beginPath();
   ctx.arc(CX, CY, LIMB_R, 0, TAU);
   ctx.clip();
 
-  // 1. Ocean spherical gradient
-  const ocean = ctx.createRadialGradient(CX - 34, CY - 42, 16, CX, CY, LIMB_R + 10);
-  ocean.addColorStop(0, palette.oceanCenter);
-  ocean.addColorStop(1, palette.oceanEdge);
+  // 1. Deep ocean sphere with solar-aware directional illumination (Alpha shader parity)
+  const ocean = ctx.createRadialGradient(lightX, lightY, 10, CX, CY, LIMB_R + 14);
+  ocean.addColorStop(0, palette.oceanBright);
+  ocean.addColorStop(0.52, palette.oceanMid);
+  ocean.addColorStop(0.92, palette.globe);
+  ocean.addColorStop(1, palette.oceanDeep);
   ctx.fillStyle = ocean;
-  ctx.fillRect(0, 0, 400, 400);
+  ctx.fillRect(CX - LIMB_R - 2, CY - LIMB_R - 2, LIMB_R * 2 + 4, LIMB_R * 2 + 4);
 
-  // 2. Subtle graticule lines
-  ctx.save();
-  ctx.strokeStyle = palette.graticule;
-  ctx.globalAlpha = 0.25;
-  ctx.lineWidth = 0.7;
-  const gratPath = new Path2D();
-  for (let lat = -60; lat <= 60; lat += 30) {
-    const ring: Vec3[] = [];
-    for (let lon = -180; lon <= 180; lon += 10) ring.push(toEarthVector(lat, lon));
-    tracePolyline(gratPath, ring, basis);
-  }
-  for (let lon = -180; lon < 180; lon += 30) {
-    const mer: Vec3[] = [];
-    for (let lat = -80; lat <= 80; lat += 10) mer.push(toEarthVector(lat, lon));
-    tracePolyline(gratPath, mer, basis);
-  }
-  ctx.stroke(gratPath);
-  ctx.restore();
-
-  // 3. Natural Earth continents & borders
-  if (atlas) {
-    const fillPath = new Path2D();
-    const strokePath = new Path2D();
-    for (const poly of atlas.landPolys) {
-      traceLandPoly(fillPath, strokePath, poly, basis);
+  // 2. Real geographic graticule (meridians & parallels every 30°, highlighted Equator)
+  const drawGraticule = (pathFn: (t: number) => Vec3, stroke: string, width: number): void => {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    let drawing = false;
+    for (let i = 0; i <= 72; i += 1) {
+      const p = earthToCam(pathFn((i * TAU) / 72), basis);
+      if (p[2] < HORIZON) {
+        drawing = false;
+        continue;
+      }
+      const [sx, sy] = projectCam(p[0], p[1], p[2]);
+      if (drawing) ctx.lineTo(sx, sy);
+      else ctx.moveTo(sx, sy);
+      drawing = true;
     }
-    ctx.save();
-    ctx.fillStyle = palette.landFill;
-    ctx.globalAlpha = 0.26;
-    ctx.fill(fillPath);
-    ctx.strokeStyle = palette.landStroke;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 0.9;
-    ctx.stroke(strokePath);
-    ctx.restore();
+    ctx.stroke();
+  };
+
+  for (let lon = 0; lon < 180; lon += 30) {
+    const sl = Math.sin(lon * DEG);
+    const cl = Math.cos(lon * DEG);
+    drawGraticule((t) => [Math.cos(t) * sl, Math.sin(t), Math.cos(t) * cl], palette.graticule, 0.5);
+  }
+  for (const lat of [-60, -30, 0, 30, 60]) {
+    const slat = Math.sin(lat * DEG);
+    const clat = Math.cos(lat * DEG);
+    drawGraticule(
+      (t) => [clat * Math.sin(t), slat, clat * Math.cos(t)],
+      lat === 0 ? palette.equatorLine : palette.graticule,
+      lat === 0 ? 0.95 : 0.5,
+    );
+  }
+
+  // 3. Natural Earth 110m continents, glowing coastlines & country borders
+  if (atlas) {
+    const landFill = new Path2D();
+    const coastStroke = new Path2D();
+    for (const poly of atlas.landPolys) {
+      traceLandPoly(landFill, coastStroke, poly, basis);
+    }
+    const landGrad = ctx.createRadialGradient(lightX, lightY, 12, CX, CY, LIMB_R + 12);
+    landGrad.addColorStop(0, palette.landBright);
+    landGrad.addColorStop(0.55, palette.landMid);
+    landGrad.addColorStop(1, palette.landDeep);
+    ctx.fillStyle = landGrad;
+    ctx.fill(landFill);
+
+    ctx.strokeStyle = palette.coast;
+    ctx.lineWidth = 0.78;
+    ctx.lineJoin = 'round';
+    ctx.stroke(coastStroke);
 
     const borderPath = new Path2D();
     for (const line of atlas.borderLines) {
       tracePolyline(borderPath, line, basis);
     }
-    ctx.save();
-    ctx.strokeStyle = palette.borderStroke;
-    ctx.globalAlpha = 0.28;
-    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 0.45;
     ctx.stroke(borderPath);
-    ctx.restore();
 
-    // 4. Night hemisphere metro city lights
-    const sunCam = earthToCam(sunVector(), basis);
+    // 4. Two-band solar day/night terminator + twilight glow
+    drawTerminatorBand(ctx, sunCam, 0.06, palette.twilightShadow, palette.twilightGlow);
+    drawTerminatorBand(ctx, sunCam, -0.08, palette.nightShadow, null);
+
+    // 5. Night hemisphere metro city lights
     ctx.save();
     ctx.fillStyle = palette.cityLight;
     for (const city of atlas.cityVectors) {
       const c = earthToCam(city, basis);
       if (c[2] < HORIZON + 0.02) continue;
       const insolation = c[0] * sunCam[0] + c[1] * sunCam[1] + c[2] * sunCam[2];
-      if (insolation > 0.05) continue;
-      const darkness = Math.min(1, (0.05 - insolation) / 0.26);
+      if (insolation > 0.04) continue;
+      const darkness = Math.min(1, (0.04 - insolation) / 0.24);
       const [px, py] = projectCam(c[0], c[1], c[2]);
-      ctx.globalAlpha = 0.24 + 0.52 * darkness;
+      ctx.globalAlpha = 0.22 + 0.52 * darkness;
       ctx.beginPath();
       ctx.arc(px, py, 1.35, 0, TAU);
       ctx.fill();
@@ -383,40 +517,56 @@ export function paintEarthFrame(
     ctx.restore();
   }
 
-  // 5. Live user-location beacon
+  // 6. Live user-location beacon
   const userCam = earthToCam(toEarthVector(locale.latitude, locale.longitude), basis);
   if (userCam[2] >= HORIZON + 0.01) {
     const [px, py] = projectCam(userCam[0], userCam[1], userCam[2]);
-    const haloR = 11 * (1 + 0.14 * Math.sin(pulse));
-    ctx.save();
-    ctx.strokeStyle = palette.beaconGlow;
-    ctx.globalAlpha = 0.7;
-    ctx.lineWidth = 1.4;
+    const distFromCenter = Math.hypot(px - CX, py - CY);
+    const ringBoost = distFromCenter < 22 ? 15 : 0;
+    const haloR = (9 + ringBoost) * (1 + 0.14 * Math.sin(pulse));
+
+    const glow = ctx.createRadialGradient(px, py, 1, px, py, haloR + 6);
+    glow.addColorStop(0, palette.beaconGlowInner);
+    glow.addColorStop(0.65, palette.beaconGlowMid);
+    glow.addColorStop(1, palette.beaconGlowOuter);
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(px, py, haloR, 0, TAU);
+    ctx.arc(px, py, haloR + 6, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = palette.beaconRing;
+    ctx.lineWidth = distFromCenter < 22 ? 1.15 : 1.35;
+    ctx.beginPath();
+    ctx.arc(px, py, distFromCenter < 22 ? 23 : 7.5, 0, TAU);
     ctx.stroke();
 
-    ctx.fillStyle = palette.beaconGlow;
-    ctx.globalAlpha = 1;
+    ctx.fillStyle = palette.beaconCore;
     ctx.beginPath();
     ctx.arc(px, py, 3.8, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = palette.beaconCore;
+    ctx.fillStyle = palette.beaconCenter;
     ctx.beginPath();
-    ctx.arc(px, py, 1.7, 0, TAU);
+    ctx.arc(px, py, 1.8, 0, TAU);
     ctx.fill();
-    ctx.restore();
   }
+
+  // 7. Fresnel atmospheric limb halo
+  const limb = ctx.createRadialGradient(CX, CY, LIMB_R - 18, CX, CY, LIMB_R);
+  limb.addColorStop(0, palette.limbInner);
+  limb.addColorStop(0.75, palette.limbMid);
+  limb.addColorStop(1, palette.limbOuter);
+  ctx.fillStyle = limb;
+  ctx.beginPath();
+  ctx.arc(CX, CY, LIMB_R, 0, TAU);
+  ctx.fill();
 
   ctx.restore();
 
-  // 6. Crisp outer atmospheric rim
-  ctx.save();
-  ctx.strokeStyle = palette.rimStroke;
-  ctx.lineWidth = 1.1;
+  // 8. Crisp outer rim stroke
+  ctx.strokeStyle = palette.near;
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.arc(CX, CY, LIMB_R, 0, TAU);
   ctx.stroke();
-  ctx.restore();
 }

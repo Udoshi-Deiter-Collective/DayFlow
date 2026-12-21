@@ -7,6 +7,7 @@ export {
 } from './palette/diverging.js';
 export { SEQUENTIAL_BLUE } from './palette/sequential.js';
 export { STATUS, type StatusToken } from './palette/status.js';
+export { instrument as EARTH_INSTRUMENT_PALETTE } from './themes/foundation.js';
 export { THEME_IDS, THEMES } from './themes/index.js';
 export type {
   CategoricalRamp,

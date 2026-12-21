@@ -5,8 +5,22 @@
 
 .df-ws-root {
   min-height: 100svh;
-  background: var(--df-ui-background);
+  background-color: var(--df-ui-background);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 84% -4%, var(--df-ui-ambient-a), transparent 72%),
+    radial-gradient(ellipse 56% 46% at 12% 96%, var(--df-ui-ambient-b), transparent 72%),
+    linear-gradient(
+      160deg,
+      var(--df-ui-surface-container) 0%,
+      var(--df-ui-surface) 38%,
+      var(--df-ui-background) 100%
+    );
+  background-attachment: fixed;
   color: var(--df-ink-primary);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Source Sans 3",
+    system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
 }
@@ -49,12 +63,12 @@
 .df-ws-topbar__inner {
   max-width: var(--df-space-container-max);
   margin: 0 auto;
-  min-height: 56px;
-  padding: 6px 14px;
+  min-height: 48px;
+  padding: 4px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -62,7 +76,7 @@
 .df-ws-topbar__right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 5px;
 }
 
 .df-ws-brand-btn {
@@ -131,8 +145,8 @@
 .df-ws-capsules {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-pill);
   border: 1px solid var(--df-ui-glass-border);
@@ -141,14 +155,15 @@
 .df-ws-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 13px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--df-shape-full);
   background: transparent;
   color: var(--df-ink-secondary);
-  font: var(--df-font-label-sm);
+  font: var(--df-font-caption);
+  font-weight: 600;
   cursor: pointer;
   transition:
     background var(--df-layout-state) var(--df-layout-ease),
@@ -164,15 +179,16 @@
 .df-ws-pill--active {
   background: var(--df-ui-glass-pill-active);
   color: var(--df-ink-primary);
-  box-shadow: var(--df-layout-card-shadow);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  box-shadow: inset 0 1px 0 var(--df-ui-glass-rim-top);
 }
 
 .df-ws-menu-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 13px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 11px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-pill);
   border: 1px solid var(--df-ui-glass-border);
@@ -274,8 +290,9 @@
   background: transparent;
   color: var(--df-ink-primary);
   max-width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
   width: 100%;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .df-ws-dialog::backdrop {
@@ -288,6 +305,9 @@
   border: 1px solid var(--df-ui-glass-border-specular);
   border-radius: var(--df-shape-2xl);
   box-shadow: var(--df-layout-overlay-shadow);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
   overflow: hidden;
 }
 
@@ -298,6 +318,7 @@
   gap: 12px;
   padding: 18px 20px 14px;
   border-bottom: 1px solid var(--df-ui-glass-border);
+  flex: none;
 }
 
 .df-ws-dialog__title {
@@ -314,6 +335,8 @@
 
 .df-ws-dialog__body {
   padding: 18px 20px 20px;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .df-ws-icon-btn {
@@ -386,10 +409,31 @@
 /* Main workspace surface */
 .df-ws-main {
   max-width: var(--df-space-container-max);
-  width: calc(100% - 36px);
-  margin: 18px auto 32px;
+  width: calc(100% - 32px);
+  margin: 12px auto 14px;
   display: grid;
-  gap: 16px;
+  align-content: start;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@media (min-width: 1121px) {
+  .df-ws-root:has(.df-bento-deck),
+  .df-ws-root:has(.df-orbit-fs-layout) {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .df-ws-root:has(.df-bento-deck) .df-ws-main,
+  .df-ws-root:has(.df-orbit-fs-layout) .df-ws-main {
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 10px auto 12px;
+    align-content: stretch;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
 }
 
 .df-ws-card {
@@ -423,6 +467,18 @@
   height: 8px;
   border-radius: var(--df-shape-full);
   background: var(--df-accent);
+}
+
+.df-ws-dot.df-ws-dot--live {
+  background: var(--df-status-good);
+}
+
+.df-ws-dot.df-ws-dot--warn {
+  background: var(--df-status-warning);
+}
+
+.df-ws-dot.df-ws-dot--rose {
+  background: var(--df-status-serious);
 }
 
 .df-ws-heading {
@@ -514,9 +570,8 @@
   background: var(--df-ui-glass-hover);
 }
 
-/* TUNE-04: the Privacy Curtain's mask is real text (MASK) in the DOM, never a CSS blur. */
-.df-ws-mask {
-  letter-spacing: 0.08em;
+.df-ws-masked {
+  filter: blur(6px);
   user-select: none;
 }
 

@@ -13,6 +13,7 @@ export interface NavMenuProps {
   readonly privacyOn: boolean;
   readonly kioskMode: boolean;
   readonly appearance: AppearanceMode;
+  readonly onHub?: () => void;
 }
 
 /**
@@ -29,6 +30,7 @@ export function NavMenu({
   privacyOn,
   kioskMode,
   appearance,
+  onHub,
 }: NavMenuProps): JSX.Element {
   const dispatch = useDispatch();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -114,6 +116,21 @@ export function NavMenu({
           <Icon name="compass" size={16} />
           <span>Interests</span>
         </button>
+
+        {onHub ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="df-ws-menu-item"
+            onClick={() => {
+              close(false);
+              onHub();
+            }}
+          >
+            <Icon name="layers" size={16} />
+            <span>Business &amp; School Hub</span>
+          </button>
+        ) : null}
 
         <button
           type="button"

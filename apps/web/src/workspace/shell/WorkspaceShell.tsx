@@ -282,7 +282,7 @@ export function WorkspaceShell({
               type="button"
               className="df-ws-kbd-hint"
               data-action="palette:open"
-              aria-label="Open command palette (Ctrl K or Command K)"
+              aria-label={`Open command palette, ${paletteKeys}`}
               aria-keyshortcuts="Control+K Meta+K"
               title="Command palette"
               onClick={() => dispatch('palette:open', { source: 'button' })}
@@ -298,6 +298,7 @@ export function WorkspaceShell({
               privacyOn={privacyOn}
               kioskMode={kioskMode}
               appearance={appearance}
+              onHub={() => onNavigate('hub')}
             />
           </div>
         </div>

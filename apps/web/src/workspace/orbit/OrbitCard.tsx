@@ -23,12 +23,13 @@ export interface OrbitCardProps {
 }
 
 /**
- * Overview Spatial Orbit hero card (Wave 5 + Wave 6 Scenario filtering).
+ * Overview Spatial Orbit hero card (Wave 5 + Wave 6 Scenario filtering + Wave 13 Grid/Shelf sync).
  * Layout matches user's declutter spec:
  * - Top left: ONE unified `Satellites · N` pill
- * - Top right: single Expand button (no redundant Interests pill)
- * - Bottom left: `Spatial Orbit` indicator
+ * - Top right: ReflowNarration + single Expand button (no redundant Interests pill)
+ * - Bottom left: `Spatial Orbit` / `Board grid` indicator
  * - Bottom center: Previous / Focused topic / Next transport bar
+ * - Bottom right: Orbit ⇄ Grid view toggle
  */
 export function OrbitCard({
   onExpand,
@@ -36,7 +37,7 @@ export function OrbitCard({
   onToggleGlance,
   onRunGlancePrompt,
 }: OrbitCardProps): JSX.Element {
-  const { state, ranked, entries, shelvedEntries, focusedEntry, focusWatch } = useBoard();
+  const { state, ranked, entries, shelvedEntries, focusedEntry, weather, focusWatch } = useBoard();
   const dispatch = useDispatch();
   const view = useStageView();
   const { filterEntries, activeSatellites } = useScenarios();
@@ -87,6 +88,7 @@ export function OrbitCard({
           locale={state.locale}
           satellites={satellites}
           stillMotion={state.tuning.stillMotion}
+          weatherTemp={`${weather.temp}${weather.unitSymbol}`}
           onSelectWatch={focusWatch}
         />
       )}

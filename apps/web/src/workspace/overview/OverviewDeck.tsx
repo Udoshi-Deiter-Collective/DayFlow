@@ -1,14 +1,14 @@
-import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
-import { useDispatch } from '../actions/ActionDispatchProvider';
+import { type JSX, lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
 import { isSampleWatch } from '../board/watchBindings';
 import { shelfLabelFor, splitOrbitEntries } from '../orbit/orbitLayout';
-import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { isCurtained } from '../privacy/curtain';
 import { MaskedText } from '../privacy/MaskedText';
 import type { WorkspaceRoute } from '../router';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
+import { FocusedInspectorCard } from './FocusedInspectorCard';
 import './overview.css';
 
 const OrbitCard = lazy(() => import('../orbit/OrbitCard').then((m) => ({ default: m.OrbitCard })));
@@ -23,33 +23,48 @@ export interface OverviewDeckProps {
   readonly onRunGlancePrompt: (prompt: string) => void;
 }
 
+interface LiveSpotTicker {
+  readonly asset: string;
+  readonly price: number;
+  readonly changePct: number;
+}
+
 interface ReferenceQuote {
   readonly ticker: string;
   readonly name: string;
   readonly value: string;
   readonly change24h: string;
   readonly change7d: string;
-  readonly points: readonly number[];
+  readonly points24h: readonly number[];
+  readonly points7d: readonly number[];
 }
 
 const BUDGET_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
+const FALLBACK_SPOT_TICKERS: readonly LiveSpotTicker[] = [
+  { asset: 'BTC', price: 45896, changePct: -2.29 },
+  { asset: 'ETH', price: 1516, changePct: -2.95 },
+  { asset: 'SOL', price: 58.85, changePct: -1.95 },
+];
+
 const REFERENCE_QUOTES: readonly ReferenceQuote[] = [
   {
     ticker: 'ETH / USD',
-    name: 'Reference spot',
+    name: 'Ethereum',
     value: '$3,248.60',
     change24h: '+2.14%',
     change7d: '+5.82%',
-    points: [38, 41, 40, 46, 52, 49, 58, 63],
+    points24h: [38, 41, 40, 46, 52, 49, 58, 63],
+    points7d: [28, 34, 32, 41, 45, 53, 56, 67],
   },
   {
     ticker: 'SOL / USD',
-    name: 'Reference spot',
+    name: 'Solana',
     value: '$146.82',
     change24h: '+3.26%',
     change7d: '+8.40%',
-    points: [30, 33, 39, 36, 48, 54, 57, 66],
+    points24h: [30, 33, 39, 36, 48, 54, 57, 66],
+    points7d: [22, 27, 25, 38, 44, 51, 60, 71],
   },
   {
     ticker: 'US 2Y',
@@ -57,29 +72,85 @@ const REFERENCE_QUOTES: readonly ReferenceQuote[] = [
     value: '4.12%',
     change24h: '-0.04%',
     change7d: '-9 bp',
-    points: [60, 58, 59, 55, 52, 53, 50, 48],
+    points24h: [60, 58, 59, 55, 52, 53, 50, 48],
+    points7d: [65, 62, 60, 57, 56, 52, 51, 46],
   },
 ];
 
-function sparklinePoints(values: readonly number[]): string {
+function formatSpotPrice(price: number): string {
+  return price.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: price >= 100 ? 0 : 2,
+  });
+}
+
+function formatSpotDelta(pct: number): string {
+  const sign = pct >= 0 ? '+' : '';
+  return `${sign}${pct.toFixed(2)}%`;
+}
+
+function buildSparkGeometry(values: readonly number[]): {
+  linePath: string;
+  areaPath: string;
+  endX: number;
+  endY: number;
+} {
+  const W = 76;
+  const H = 28;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = Math.max(1, max - min);
-  return values
-    .map((v, i) => {
-      const x = (i / Math.max(1, values.length - 1)) * 76;
-      const y = 24 - ((v - min) / span) * 20;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+  const coords = values.map((v, i): readonly [number, number] => [
+    2 + (i / Math.max(1, values.length - 1)) * (W - 6),
+    23 - ((v - min) / span) * 18,
+  ]);
+  const first = coords[0] ?? [2, 14];
+  const last = coords[coords.length - 1] ?? [W - 4, 14];
+  let linePath = `M ${first[0].toFixed(1)} ${first[1].toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const p0 = coords[i];
+    const p1 = coords[i + 1];
+    if (!p0 || !p1) continue;
+    const midX = ((p0[0] + p1[0]) * 0.5).toFixed(1);
+    linePath += ` C ${midX} ${p0[1].toFixed(1)}, ${midX} ${p1[1].toFixed(1)}, ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;
+  }
+  const areaPath = `${linePath} L ${last[0].toFixed(1)} ${H - 1} L ${first[0].toFixed(1)} ${H - 1} Z`;
+  return { linePath, areaPath, endX: last[0], endY: last[1] };
+}
+
+function buildWeatherSpline(temps: readonly number[]): {
+  coords: readonly (readonly [number, number])[];
+  linePath: string;
+  areaPath: string;
+} {
+  const W = 240;
+  const H = 56;
+  if (temps.length === 0) {
+    return { coords: [], linePath: '', areaPath: '' };
+  }
+  const low = Math.min(...temps);
+  const span = Math.max(...temps) - low;
+  const coords = temps.map((n, i): readonly [number, number] => [
+    14 + (i * (W - 28)) / Math.max(1, temps.length - 1),
+    span < 0.05 ? 26 : 41 - ((n - low) / span) * 26,
+  ]);
+  const first = coords[0] ?? [14, 26];
+  const last = coords[coords.length - 1] ?? [W - 14, 26];
+  let linePath = `M ${first[0].toFixed(1)} ${first[1].toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const p0 = coords[i];
+    const p1 = coords[i + 1];
+    if (!p0 || !p1) continue;
+    const cx = ((p0[0] + p1[0]) * 0.5).toFixed(1);
+    linePath += ` C ${cx} ${p0[1].toFixed(1)}, ${cx} ${p1[1].toFixed(1)}, ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;
+  }
+  const areaPath = `${linePath} L ${last[0].toFixed(1)} ${H - 5} L ${first[0].toFixed(1)} ${H - 5} Z`;
+  return { coords, linePath, areaPath };
 }
 
 /**
  * 3-Column Overview Bento Control Deck driven entirely by `BoardEnginePort` ranking.
- *
- * Privacy Curtain (TUNE-04, 05-25): Market pulse figures, and the names, headlines and deks of
- * curtained Watches (financial, or marked private), are MASK in the DOM wherever this deck shows
- * them: the priority feed, the inspector and the In-orbit list. Never CSS blur.
  */
 export function OverviewDeck({
   onNavigate,
@@ -105,53 +176,93 @@ export function OverviewDeck({
     isBookmarked,
     toggleQuietHours,
   } = useBoard();
-  const dispatch = useDispatch();
   const { filterEntries } = useScenarios();
-  // The same split the Orbit ring, the calm-shelf strip and the header chip use (D-16).
   const orbit = useMemo(
     () => splitOrbitEntries(filterEntries(entries), filterEntries(shelvedEntries)),
     [entries, shelvedEntries, filterEntries],
   );
 
+  const svgIdPrefix = useId().replace(/:/g, '');
   const [weatherHorizon, setWeatherHorizon] = useState<'6h' | '24h'>('6h');
+  const [weatherActiveIdx, setWeatherActiveIdx] = useState<number>(0);
   const [marketRange, setMarketRange] = useState<'24h' | '7d'>('24h');
+  const [spotTickers, setSpotTickers] = useState<readonly LiveSpotTicker[]>(FALLBACK_SPOT_TICKERS);
   const [selectedChip, setSelectedChip] = useState<string>('All');
-  const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
+  const [feedFilter, setFeedFilter] = useState<'Everything' | 'Daily brief' | 'Alerts only'>(
+    'Everything',
+  );
+
+  // Hydrate live BTC / ETH / SOL spot quotes from same-origin cached proxy
+  useEffect(() => {
+    let active = true;
+    const loadSpot = async (): Promise<void> => {
+      try {
+        const resp = await fetch('/api/market/quotes', { signal: AbortSignal.timeout(6_000) });
+        if (!resp.ok) return;
+        const json = (await resp.json()) as { quotes?: LiveSpotTicker[] };
+        if (active && Array.isArray(json.quotes) && json.quotes.length >= 3) {
+          setSpotTickers(json.quotes.slice(0, 3));
+        }
+      } catch {
+        /* Keep reference snapshot when offline or network stubbed */
+      }
+    };
+    void loadSpot();
+    const timer = window.setInterval(() => void loadSpot(), 120_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const masked = state.tuning.privacy;
-  const hiddenWatchIds = useMemo(
-    () => new Set(state.w.filter((w) => isCurtained(w, masked)).map((w) => w.id)),
-    [state.w, masked],
-  );
-  const focusedMasked = focusedEntry ? hiddenWatchIds.has(focusedEntry.watch.id) : false;
-  const focusedName = focusedMasked ? HIDDEN_WATCH : (focusedEntry?.watch.name ?? '');
   const slots = weatherHorizon === '24h' ? weather.hourly24 : weather.hourly6;
+  const clampedWeatherIdx = Math.max(0, Math.min(Math.max(0, slots.length - 1), weatherActiveIdx));
+  const activeWeatherSlot = slots[clampedWeatherIdx] ?? {
+    label: 'Now',
+    temp: weather.temp,
+    precipPct: weather.precipPct,
+  };
+  const weatherSpline = useMemo(() => buildWeatherSpline(slots.map((s) => s.temp)), [slots]);
+  const activeWeatherCoord = weatherSpline.coords[clampedWeatherIdx] ?? weatherSpline.coords[0];
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(state.w.map((w) => w.kind)))],
     [state.w],
   );
 
+  const watchById = useMemo(() => new Map(state.w.map((w) => [w.id, w])), [state.w]);
+
   const visibleFeed = useMemo(() => {
-    const filtered =
+    const byChip =
       selectedChip === 'All'
         ? allStories
         : allStories.filter((story) => story.kind === selectedChip);
-    return filtered.slice(0, state.tuning.mindfulGate ? 4 : 12);
-  }, [allStories, selectedChip, state.tuning.mindfulGate]);
+    const byMode =
+      feedFilter === 'Everything'
+        ? byChip
+        : byChip.filter((story) => {
+            if (feedFilter === 'Alerts only') return story.mode === 'Alert me';
+            return story.mode !== 'Board only';
+          });
+    return byMode.slice(0, state.tuning.mindfulGate ? 4 : 12);
+  }, [allStories, selectedChip, feedFilter, state.tuning.mindfulGate]);
 
-  const lead = focusedEntry?.leadStory ?? null;
-  const leadHasImage = Boolean(lead?.image && !imageFailed[lead.id]);
+  const cycleFeedFilter = (): void => {
+    setFeedFilter((prev) =>
+      prev === 'Everything' ? 'Daily brief' : prev === 'Daily brief' ? 'Alerts only' : 'Everything',
+    );
+  };
+
   const alertsUsed = Math.min(
     state.limit,
     entries.filter((e) => e.watch.mode === 'Alert me').length,
   );
 
-  // One In-orbit row: J/K move `aria-current` here (D-19); a shelved row says why it is shelved.
-  const renderRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
+  const renderOrbitRow = (entry: RankedWatchEntry, shelfLabel: string | null): JSX.Element => {
     const isCurrent = focusedEntry?.watch.id === entry.watch.id;
-    const rowMasked = hiddenWatchIds.has(entry.watch.id);
-    const className = [
+    const rowMasked = isCurtained(entry.watch, masked);
+    const rowClass = [
       'df-headline-row',
       isCurrent ? 'current' : null,
       shelfLabel !== null ? 'df-headline-row--shelved' : null,
@@ -162,11 +273,11 @@ export function OverviewDeck({
       <button
         key={entry.watch.id}
         type="button"
-        className={className}
+        className={rowClass}
         aria-current={isCurrent ? 'true' : undefined}
+        data-watch-id={entry.watch.id}
         data-hero={entry.rankItem.isHero ? 'true' : undefined}
         data-tier={entry.rankItem.tier}
-        data-watch-id={entry.watch.id}
         data-shelf-reason={shelfLabel !== null ? (entry.shelfReason ?? 'engine') : undefined}
         data-masked={rowMasked ? 'true' : undefined}
         onClick={() => focusWatch(entry.watch.id)}
@@ -197,7 +308,7 @@ export function OverviewDeck({
   return (
     <section className="df-bento-deck" aria-label="Overview control deck">
       {/* Left Column: Telemetry & Ambient Signals */}
-      <aside className="df-bento-col" aria-label="Telemetry and ambient signals">
+      <aside className="df-bento-col df-bento-col--left" aria-label="Telemetry and ambient signals">
         <section className="df-bento-card">
           <div className="df-bento-card__head">
             <h2 className="df-bento-title">Signal overview</h2>
@@ -218,20 +329,24 @@ export function OverviewDeck({
               </span>
               <strong className="df-ws-tabular">{activeCount}</strong>
             </div>
-            <div className="df-kpi-tile">
+            <button type="button" className="df-kpi-tile df-kpi-tile--btn" onClick={onOpenBrief}>
               <span className="df-kpi-tile__label">
                 <span className="df-ws-dot df-ws-dot--warn" aria-hidden="true" />
                 In brief
               </span>
               <strong className="df-ws-tabular">{inBriefCount}</strong>
-            </div>
-            <div className="df-kpi-tile">
+            </button>
+            <button
+              type="button"
+              className="df-kpi-tile df-kpi-tile--btn"
+              onClick={() => onNavigate('watches')}
+            >
               <span className="df-kpi-tile__label">
-                <span className="df-ws-dot" aria-hidden="true" />
+                <span className="df-ws-dot df-ws-dot--rose" aria-hidden="true" />
                 Filtered
               </span>
               <strong className="df-ws-tabular">{filteredTotal}</strong>
-            </div>
+            </button>
           </div>
         </section>
 
@@ -250,38 +365,134 @@ export function OverviewDeck({
                 {weather.unitSymbol}
               </div>
               <small className="df-bento-muted">
-                Feels {weather.feelsLike}
-                {weather.unitSymbol} · {weather.condition}
+                Feels {weather.feelsLike}° · {weather.condition}
               </small>
             </div>
-            <fieldset className="df-mini-seg" aria-label="Weather horizon">
-              <button
-                type="button"
-                className={weatherHorizon === '6h' ? 'df-mini-seg__btn active' : 'df-mini-seg__btn'}
-                aria-pressed={weatherHorizon === '6h'}
-                onClick={() => setWeatherHorizon('6h')}
-              >
-                6H
-              </button>
-              <button
-                type="button"
+            <div className="df-weather-hero-right">
+              <span
                 className={
-                  weatherHorizon === '24h' ? 'df-mini-seg__btn active' : 'df-mini-seg__btn'
+                  weather.isLive ? 'df-origin-pill df-origin-pill--live' : 'df-origin-pill'
                 }
-                aria-pressed={weatherHorizon === '24h'}
-                onClick={() => setWeatherHorizon('24h')}
               >
-                24H
-              </button>
-            </fieldset>
+                {weather.isLive ? 'Live' : 'Sample'}
+              </span>
+              <fieldset className="df-mini-seg" aria-label="Weather horizon">
+                <button
+                  type="button"
+                  className={
+                    weatherHorizon === '6h' ? 'df-mini-seg__btn active' : 'df-mini-seg__btn'
+                  }
+                  aria-pressed={weatherHorizon === '6h'}
+                  onClick={() => {
+                    setWeatherHorizon('6h');
+                    setWeatherActiveIdx(0);
+                  }}
+                >
+                  6H
+                </button>
+                <button
+                  type="button"
+                  className={
+                    weatherHorizon === '24h' ? 'df-mini-seg__btn active' : 'df-mini-seg__btn'
+                  }
+                  aria-pressed={weatherHorizon === '24h'}
+                  onClick={() => {
+                    setWeatherHorizon('24h');
+                    setWeatherActiveIdx(0);
+                  }}
+                >
+                  24H
+                </button>
+              </fieldset>
+            </div>
           </div>
+
+          <div className="df-weather-chart">
+            <div className="df-weather-callout df-ws-tabular">
+              {activeWeatherSlot.label} · {activeWeatherSlot.temp}
+              {weather.unitSymbol} · {activeWeatherSlot.precipPct}% precip
+            </div>
+            {weatherSpline.coords.length > 1 ? (
+              <svg
+                className="df-weather-svg"
+                viewBox="0 0 240 56"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id={`${svgIdPrefix}-wx-fill`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="currentColor" stopOpacity="0.01" />
+                  </linearGradient>
+                </defs>
+                <line
+                  x1="10"
+                  y1="51"
+                  x2="230"
+                  y2="51"
+                  stroke="currentColor"
+                  strokeOpacity="0.14"
+                  strokeDasharray="2 3"
+                />
+                <path d={weatherSpline.areaPath} fill={`url(#${svgIdPrefix}-wx-fill)`} />
+                {weatherSpline.coords.map(([cx, cy], idx) => (
+                  <line
+                    key={`stem-${slots[idx]?.label ?? idx}`}
+                    x1={cx.toFixed(1)}
+                    y1={cy.toFixed(1)}
+                    x2={cx.toFixed(1)}
+                    y2="51"
+                    stroke="currentColor"
+                    strokeOpacity={idx === clampedWeatherIdx ? '0.68' : '0.16'}
+                    strokeWidth={idx === clampedWeatherIdx ? '1.5' : '1'}
+                  />
+                ))}
+                <path
+                  d={weatherSpline.linePath}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                {activeWeatherCoord ? (
+                  <>
+                    <circle
+                      cx={activeWeatherCoord[0].toFixed(1)}
+                      cy={activeWeatherCoord[1].toFixed(1)}
+                      r="6.5"
+                      fill="currentColor"
+                      opacity="0.24"
+                    />
+                    <circle
+                      cx={activeWeatherCoord[0].toFixed(1)}
+                      cy={activeWeatherCoord[1].toFixed(1)}
+                      r="3.2"
+                      fill="currentColor"
+                    />
+                  </>
+                ) : null}
+              </svg>
+            ) : null}
+          </div>
+
           <div className="df-weather-slots">
-            {slots.map((slot) => (
-              <div key={slot.label} className="df-weather-slot">
-                <small>{slot.label}</small>
-                <strong className="df-ws-tabular">{slot.temp}°</strong>
-              </div>
-            ))}
+            {slots.map((slot, idx) => {
+              const isSelected = idx === clampedWeatherIdx;
+              return (
+                <button
+                  key={slot.label}
+                  type="button"
+                  className={isSelected ? 'df-weather-slot active' : 'df-weather-slot'}
+                  aria-pressed={isSelected}
+                  onMouseEnter={() => setWeatherActiveIdx(idx)}
+                  onFocus={() => setWeatherActiveIdx(idx)}
+                  onClick={() => setWeatherActiveIdx(idx)}
+                >
+                  <small>{slot.label}</small>
+                  <strong className="df-ws-tabular">{slot.temp}°</strong>
+                </button>
+              );
+            })}
           </div>
         </section>
 
@@ -308,13 +519,68 @@ export function OverviewDeck({
                 </button>
               </fieldset>
             </div>
+            <button
+              type="button"
+              className="df-ws-icon-btn"
+              aria-label="Open fintech watch"
+              onClick={() => focusWatch('fintech')}
+            >
+              <Icon name="arrow-up-right" size={14} />
+            </button>
           </div>
+
+          {/* Live BTC / ETH / SOL summary tiles */}
+          <div className="df-spot-trio">
+            {spotTickers.map((t) => {
+              const isUp = t.changePct >= 0;
+              return (
+                <div key={t.asset} className="df-spot-tile">
+                  <small className="df-spot-tile__asset">{t.asset}</small>
+                  {masked ? (
+                    <>
+                      <strong
+                        className="df-spot-tile__price df-ws-tabular"
+                        title="Masked while Privacy Curtain is active"
+                      >
+                        •••
+                      </strong>
+                      <span className="df-spot-tile__delta df-bento-muted">Hidden</span>
+                    </>
+                  ) : (
+                    <>
+                      <strong className="df-spot-tile__price df-ws-tabular">
+                        {formatSpotPrice(t.price)}
+                      </strong>
+                      <span
+                        className={
+                          isUp
+                            ? 'df-spot-tile__delta df-delta-up df-ws-tabular'
+                            : 'df-spot-tile__delta df-delta-down df-ws-tabular'
+                        }
+                      >
+                        {formatSpotDelta(t.changePct)}
+                      </span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
           <div className="df-quote-list">
-            {REFERENCE_QUOTES.map((q) => {
+            {REFERENCE_QUOTES.map((q, idx) => {
               const delta = marketRange === '7d' ? q.change7d : q.change24h;
               const isUp = delta.startsWith('+');
+              const series = marketRange === '7d' ? q.points7d : q.points24h;
+              const spark = buildSparkGeometry(series);
+              const gradId = `${svgIdPrefix}-mk-${idx}`;
               return (
-                <div key={q.ticker} className="df-quote-row">
+                <button
+                  key={q.ticker}
+                  type="button"
+                  className="df-quote-row"
+                  onClick={() => focusWatch('fintech')}
+                >
                   <div className="df-quote-meta">
                     <strong>{q.ticker}</strong>
                     <small>{q.name}</small>
@@ -328,21 +594,32 @@ export function OverviewDeck({
                     height={28}
                     aria-hidden="true"
                   >
-                    <polyline
+                    <defs>
+                      <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="currentColor" stopOpacity="0.34" />
+                        <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    <path d={spark.areaPath} fill={`url(#${gradId})`} />
+                    <path
+                      d={spark.linePath}
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth={2}
+                      strokeWidth={1.85}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      points={sparklinePoints(q.points)}
+                    />
+                    <circle
+                      cx={spark.endX.toFixed(1)}
+                      cy={spark.endY.toFixed(1)}
+                      r="2.2"
+                      fill="currentColor"
                     />
                   </svg>
                   <div className="df-quote-reading">
                     {masked ? (
                       <>
-                        <b>
-                          <MaskedText text={q.value} masked />
-                        </b>
+                        <b title="Masked while Privacy Curtain is active">••••</b>
                         <small>Masked</small>
                       </>
                     ) : (
@@ -358,7 +635,7 @@ export function OverviewDeck({
                       </>
                     )}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -406,7 +683,7 @@ export function OverviewDeck({
       </aside>
 
       {/* Center Column: Spatial Orbit Hero + Priority Updates */}
-      <div className="df-bento-col">
+      <div className="df-bento-col df-bento-col--center">
         <Suspense
           fallback={
             <section className="df-bento-card" aria-label="Loading Spatial Orbit">
@@ -422,16 +699,36 @@ export function OverviewDeck({
           />
         </Suspense>
 
-        <section className="df-bento-card" aria-label="Priority updates">
+        <section className="df-bento-card df-priority-card" aria-label="Priority updates">
           <div className="df-bento-card__head">
             <div className="df-bento-title-group">
               <h2 className="df-bento-title">Priority updates</h2>
               <span className="df-ws-badge df-ws-tabular">{visibleFeed.length}</span>
             </div>
-            <button type="button" className="df-bento-pill-btn" onClick={onOpenTune}>
-              <Icon name="sliders-horizontal" size={14} />
-              <span>Tune</span>
-            </button>
+            <div className="df-bento-head-actions">
+              <button
+                type="button"
+                className="df-bento-pill-btn df-bento-pill-btn--compact"
+                onClick={onOpenBrief}
+              >
+                <Icon name="newspaper" size={13} />
+                <span>Daily brief</span>
+              </button>
+              <button
+                type="button"
+                className={
+                  feedFilter === 'Everything'
+                    ? 'df-bento-pill-btn df-bento-pill-btn--compact'
+                    : 'df-bento-pill-btn df-bento-pill-btn--compact active'
+                }
+                aria-pressed={feedFilter !== 'Everything'}
+                title="Cycle feed filter: Everything / Daily brief / Alerts only"
+                onClick={cycleFeedFilter}
+              >
+                <Icon name="sliders-horizontal" size={13} />
+                <span>{feedFilter === 'Everything' ? 'Filter' : feedFilter}</span>
+              </button>
+            </div>
           </div>
 
           <fieldset className="df-chipset" aria-label="Category filters">
@@ -451,164 +748,86 @@ export function OverviewDeck({
             {visibleFeed.length > 0 ? (
               visibleFeed.map((story) => {
                 const saved = isBookmarked(story.id);
-                const storyMasked = hiddenWatchIds.has(story.parentId);
+                const parentWatch = watchById.get(story.parentId);
+                const storyMasked = parentWatch ? isCurtained(parentWatch, masked) : false;
+                const isAlerted = story.mode === 'Alert me';
                 return (
                   <article key={story.id} className="df-feed-item">
-                    <div className="df-feed-item__meta">
-                      <span className="df-ws-badge">{story.source}</span>
-                      <span className="df-bento-muted">{story.kind}</span>
-                      <span className="df-bento-muted">{story.age}</span>
-                    </div>
-                    <div className="df-feed-item__row">
-                      <div className="df-feed-item__text">
-                        <h3>
-                          <MaskedText text={story.headline} masked={storyMasked} />
-                        </h3>
-                        <p>
-                          <MaskedText text={story.dek} masked={storyMasked} />
-                        </p>
+                    <div className="df-feed-item__top">
+                      <div className="df-feed-item__meta">
+                        <span className="df-mini-tag">{story.kind}</span>
+                        <span className="df-feed-source">{story.source}</span>
+                        <span className="df-bento-muted">{story.age}</span>
+                        {isAlerted ? <span className="df-alert-tag">Alerted</span> : null}
                       </div>
                       <div className="df-feed-item__actions">
                         <button
                           type="button"
-                          className={saved ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
+                          className={
+                            saved
+                              ? 'df-ws-icon-btn df-ws-icon-btn--xs active'
+                              : 'df-ws-icon-btn df-ws-icon-btn--xs'
+                          }
                           aria-label={saved ? 'Remove bookmark' : 'Save bookmark'}
                           aria-pressed={saved}
                           onClick={() => toggleBookmark(story)}
                         >
-                          <Icon name="bookmark" size={14} />
+                          <Icon name="bookmark" size={13} />
                         </button>
                         {story.url ? (
                           <a
-                            className="df-ws-icon-btn"
+                            className="df-ws-icon-btn df-ws-icon-btn--xs"
                             href={story.url}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`Read at ${story.source}`}
                           >
-                            <Icon name="arrow-up-right" size={14} />
+                            <Icon name="arrow-up-right" size={13} />
                           </a>
                         ) : null}
                       </div>
+                    </div>
+                    <div className="df-feed-item__text">
+                      {story.url ? (
+                        <a
+                          className="df-feed-item__link"
+                          href={story.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <h3>
+                            <MaskedText text={story.headline} masked={storyMasked} />
+                          </h3>
+                        </a>
+                      ) : (
+                        <h3>
+                          <MaskedText text={story.headline} masked={storyMasked} />
+                        </h3>
+                      )}
+                      <p>
+                        <MaskedText text={story.dek} masked={storyMasked} />
+                      </p>
                     </div>
                   </article>
                 );
               })
             ) : (
-              <p className="df-bento-muted">No updates match this category filter.</p>
+              <p className="df-bento-muted">No updates match this filter.</p>
             )}
           </div>
         </section>
       </div>
 
-      {/* Right Column: Focused Story Inspector + Ranked In Orbit Headlines */}
-      <div className="df-bento-col">
-        <article className="df-bento-card df-inspector-card" aria-live="polite">
-          {focusedEntry ? (
-            <>
-              <div className="df-bento-card__head">
-                <div className="df-bento-title-group">
-                  <span className="df-ws-dot" aria-hidden="true" />
-                  <h2 className="df-bento-title">
-                    <MaskedText text={focusedEntry.watch.name} masked={focusedMasked} />
-                  </h2>
-                </div>
-                <div className="df-bento-head-actions">
-                  <button
-                    type="button"
-                    className={
-                      focusedEntry.rankItem.pinned ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'
-                    }
-                    aria-label={
-                      focusedEntry.rankItem.pinned
-                        ? `Unpin ${focusedName}`
-                        : `Pin ${focusedName} as hero`
-                    }
-                    title={focusedEntry.rankItem.pinned ? 'Unpin' : 'Pin as hero'}
-                    data-action="widget:pin"
-                    onClick={() =>
-                      dispatch('widget:pin', { targetId: focusedEntry.watch.id, source: 'button' })
-                    }
-                  >
-                    <Icon name="sparkles" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="df-ws-icon-btn"
-                    aria-label={`Mute ${focusedName} for 24 hours`}
-                    title="Mute topic for 24h"
-                    data-action="topic:mute24h"
-                    onClick={() =>
-                      dispatch('topic:mute24h', {
-                        targetId: focusedEntry.watch.id,
-                        source: 'button',
-                      })
-                    }
-                  >
-                    <Icon name="bell-off" size={14} />
-                  </button>
-                </div>
-              </div>
+      {/* Right Column: Editorial Focused Inspector + Ranked In Orbit Headlines */}
+      <div className="df-bento-col df-bento-col--right">
+        <FocusedInspectorCard
+          entry={focusedEntry}
+          curtainOn={masked}
+          isBookmarked={isBookmarked}
+          onToggleBookmark={toggleBookmark}
+        />
 
-              <div className="df-why-banner">
-                <span className="df-ws-badge">
-                  {focusedEntry.rankItem.tier} · {focusedEntry.rankItem.salienceScore.toFixed(2)}
-                </span>
-                <span>{focusedEntry.rankItem.whySummary}</span>
-              </div>
-
-              {lead ? (
-                <div className="df-inspector-story">
-                  {leadHasImage && lead.image && !focusedMasked ? (
-                    <img
-                      className="df-inspector-art"
-                      src={lead.image}
-                      alt=""
-                      onError={() => setImageFailed((prev) => ({ ...prev, [lead.id]: true }))}
-                    />
-                  ) : null}
-                  <h3 className="df-inspector-headline">
-                    <MaskedText text={lead.headline} masked={focusedMasked} />
-                  </h3>
-                  <p className="df-bento-muted">
-                    {lead.source} · {lead.age}
-                  </p>
-                  <p className="df-inspector-dek">
-                    <MaskedText text={lead.dek} masked={focusedMasked} />
-                  </p>
-                  <div className="df-inspector-cta">
-                    {lead.url ? (
-                      <a
-                        className="df-bento-cta"
-                        href={lead.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <span>Read at {lead.source}</span>
-                        <Icon name="arrow-up-right" size={15} />
-                      </a>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={isBookmarked(lead.id) ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
-                      aria-label={isBookmarked(lead.id) ? 'Remove bookmark' : 'Save bookmark'}
-                      aria-pressed={isBookmarked(lead.id)}
-                      onClick={() => toggleBookmark(lead)}
-                    >
-                      <Icon name="bookmark" size={15} />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <p className="df-bento-muted">Quiet watch — no new updates yet.</p>
-              )}
-            </>
-          ) : (
-            <p className="df-bento-muted">No active watches selected.</p>
-          )}
-        </article>
-
-        <aside className="df-bento-card" aria-label="In orbit ranked list">
+        <aside className="df-bento-card df-in-orbit-card" aria-label="In orbit ranked list">
           <div className="df-bento-card__head">
             <h2 className="df-bento-title">In orbit</h2>
             <button type="button" className="df-bento-pill-btn" onClick={onOpenBrief}>
@@ -616,13 +835,13 @@ export function OverviewDeck({
             </button>
           </div>
           <div className="df-headlines-scroll">
-            {orbit.board.map((entry) => renderRow(entry, null))}
+            {orbit.board.map((entry) => renderOrbitRow(entry, null))}
             {orbit.shelf.length > 0 ? (
               <>
                 <h3 className="df-orbit-shelf-heading df-ws-tabular">
                   Calm shelf · {orbit.shelf.length}
                 </h3>
-                {orbit.shelf.map((entry) => renderRow(entry, shelfLabelFor(entry)))}
+                {orbit.shelf.map((entry) => renderOrbitRow(entry, shelfLabelFor(entry)))}
               </>
             ) : null}
           </div>

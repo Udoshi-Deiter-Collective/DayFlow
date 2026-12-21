@@ -1,5 +1,5 @@
 /*
- * DayFlow React 19 Spatial Orbit Stage, 3D Earth Canvas & Satellite Links Styles (Wave 5).
+ * DayFlow React 19 Spatial Orbit Stage, 3D Earth Canvas & Satellite Links Styles (Pass 2 Parity).
  * Uses strictly --df-* design tokens from packages/tokens/generated/themes.css.
  */
 
@@ -8,12 +8,14 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   overflow: hidden;
+  min-height: 0;
 }
 
 .df-orbit-panel--full {
-  min-height: calc(100svh - 110px);
+  height: 100%;
+  min-height: 0;
 }
 
 .df-orbit-panel__head {
@@ -22,24 +24,29 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   min-height: 32px;
+  padding-left: 152px;
   padding-right: 58px;
   pointer-events: none;
 }
 
-.df-orbit-panel__head > button {
+.df-orbit-panel__head > button,
+.df-orbit-panel__head > .df-reflow-narration {
   pointer-events: auto;
 }
 
 .df-orbit-stage {
   position: relative;
   width: 100%;
-  height: clamp(410px, 50svh, 520px);
+  flex: 1 1 0;
+  min-height: 290px;
   display: grid;
   place-items: center;
   cursor: grab;
   user-select: none;
   touch-action: none;
+  isolation: isolate;
 }
 
 .df-orbit-stage:active {
@@ -47,8 +54,9 @@
 }
 
 .df-orbit-stage--full {
-  flex: 1 1 auto;
-  height: max(480px, calc(100svh - 210px));
+  flex: 1 1 0;
+  min-height: 320px;
+  height: auto;
 }
 
 /* ONE unified satellite count pill at top left of the Orbit panel */
@@ -77,50 +85,169 @@
   border-color: var(--df-ui-glass-border-specular);
 }
 
+/* 3D Multi-Plane Tilted Orbital Tracks */
 .df-orbit-tracks {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+  overflow: visible;
+}
+
+.df-orbit-tracks--back {
+  z-index: 5;
+}
+
+.df-orbit-tracks--front {
+  z-index: 16;
 }
 
 .df-orbit-track {
   fill: none;
-  stroke-width: 1.5;
-  opacity: 0.28;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.15;
+  stroke-dasharray: 3 4;
+  opacity: 0.42;
+}
+
+.df-orbit-track--near {
+  stroke-dasharray: none;
+  stroke-width: 1.3;
+  opacity: 0.64;
 }
 
 .df-orbit-track--1 {
   stroke: var(--df-cat-1);
 }
 
-.df-orbit-track--2 {
-  stroke: var(--df-cat-5);
-  stroke-dasharray: 10 8;
-}
-
 .df-orbit-track--3 {
   stroke: var(--df-cat-3);
 }
 
+.df-orbit-track--4 {
+  stroke: var(--df-cat-4);
+}
+
+.df-orbit-track--5 {
+  stroke: var(--df-cat-5);
+}
+
+/* Full-stage Photorealistic WebGL2 Satellite Earth Canvas (1×–400× deep zoom) */
+.df-orbit-earth-webgl {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--df-shape-lg);
+  pointer-events: none;
+}
+
+/* 2D Natural Earth Canvas Fallback (hidden once WebGL2 4K satellite textures load) */
 .df-orbit-earth-canvas {
-  width: min(74%, 340px);
+  position: relative;
+  z-index: 10;
+  width: min(82%, 405px);
   height: auto;
   aspect-ratio: 1;
   pointer-events: none;
-  filter: drop-shadow(0 18px 40px var(--df-ui-scrim));
+  filter: drop-shadow(0 18px 46px var(--df-ui-scrim));
+}
+
+.df-orbit-earth-canvas.is-hidden {
+  display: none;
 }
 
 .df-orbit-stage--full .df-orbit-earth-canvas {
-  width: min(68%, 430px);
+  width: min(72%, 500px);
 }
 
-/*
- * Orbiting satellite link pills. The satellite layer comes AFTER the interest nodes in the DOM
- * (salience order first, BOARD-02); neither `.df-sat-layer` nor `.df-orbit-nodes` sets a z-index,
- * so pills (15) paint under nodes (20) and over them only on hover (35) by z-index alone.
- */
+/* Minimal Live Weather Satellite & Deep Scrollwheel Zoom HUD */
+.df-earth-hud {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 45;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.df-earth-hud__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-elevated);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-earth-hud__btn:hover {
+  border-color: var(--df-ui-glass-border-specular);
+  background: var(--df-ui-surface-container-high);
+}
+
+.df-earth-hud__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ink-secondary);
+}
+
+.df-earth-hud__dot--live {
+  background: var(--df-status-good);
+}
+
+.df-earth-zoom {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 3px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-elevated);
+  border: 1px solid var(--df-ui-glass-border);
+  box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-earth-zoom__btn,
+.df-earth-zoom__readout {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.df-earth-zoom__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.df-earth-zoom__btn:hover:not(:disabled),
+.df-earth-zoom__readout:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+/* Orbiting satellite link pills with real icons & tinted glass rings */
 .df-sat-layer {
   position: absolute;
   inset: 0;
@@ -131,64 +258,93 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 15;
+  z-index: 22;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 44px;
-  max-width: 96px;
-  min-height: 26px;
-  padding: 0 8px;
+  max-width: 112px;
+  min-height: 28px;
+  padding: 2px 9px 2px 3px;
   border-radius: var(--df-shape-full);
-  background: var(--df-ui-surface-container);
-  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-elevated);
+  border: 1px solid color-mix(in srgb, var(--sat-tint, var(--df-cat-1)) 65%, var(--df-ink-primary));
   color: var(--df-ink-primary);
   font: var(--df-font-caption);
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-shadow: var(--df-layout-card-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
   will-change: transform;
+  transition: border-color var(--df-layout-state) var(--df-layout-ease);
 }
 
-.df-sat-link > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.df-sat-link[data-depth="far"] {
+  z-index: 18;
+  opacity: 0.84;
+  border-color: color-mix(
+    in srgb,
+    var(--sat-tint, var(--df-cat-1)) 46%,
+    var(--df-ui-surface-container)
+  );
+  box-shadow: none;
 }
 
-.df-sat-link:hover {
-  z-index: 35;
-  border-color: var(--df-ui-primary);
+.df-sat-link:hover,
+.df-sat-link:focus-visible {
+  z-index: 42;
+  opacity: 1;
+  border-color: var(--df-ink-primary);
   background: var(--df-ui-surface-container-high);
 }
 
-.df-sat-dot {
-  width: 7px;
-  height: 7px;
+.df-sat-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
   border-radius: var(--df-shape-full);
   flex: none;
+  background: radial-gradient(
+    circle at 32% 20%,
+    color-mix(in srgb, var(--sat-tint, var(--df-cat-1)) 24%, var(--df-ui-surface-container)),
+    var(--df-ui-surface-container-low) 78%
+  );
+  color: color-mix(in srgb, var(--df-ink-primary) 42%, var(--sat-tint, var(--df-cat-1)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sat-tint, var(--df-cat-1)) 48%, transparent);
 }
 
-.df-sat--cat-1 .df-sat-dot {
-  background: var(--df-cat-1);
+.df-sat-icon svg {
+  width: 13px;
+  height: 13px;
 }
 
-.df-sat--cat-3 .df-sat-dot {
-  background: var(--df-cat-3);
+.df-sat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 72px;
 }
 
-.df-sat--cat-4 .df-sat-dot {
-  background: var(--df-cat-4);
+.df-sat--cat-1 {
+  --sat-tint: var(--df-cat-1);
 }
 
-.df-sat--cat-5 .df-sat-dot {
-  background: var(--df-cat-5);
+.df-sat--cat-3 {
+  --sat-tint: var(--df-cat-3);
 }
 
-/* Ranked interest nodes on the globe */
+.df-sat--cat-4 {
+  --sat-tint: var(--df-cat-4);
+}
+
+.df-sat--cat-5 {
+  --sat-tint: var(--df-cat-5);
+}
+
+/* Ranked interest nodes on the globe — Alpha jewel discs with zero label overlap */
 .df-orbit-nodes {
   position: absolute;
   inset: 0;
@@ -200,73 +356,140 @@
 
 .df-orb-node {
   position: absolute;
-  transform: translate(-50%, -50%);
-  z-index: 20;
+  top: 0;
+  left: 0;
+  z-index: 25;
   pointer-events: auto;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--df-ink-primary);
   cursor: pointer;
+  will-change: transform, opacity;
+}
+
+.df-orb-node[data-hemisphere="back"] {
+  z-index: 6;
+  pointer-events: none;
+}
+
+.df-orb-node:hover,
+.df-orb-node:focus-visible {
+  z-index: 44;
 }
 
 .df-orb-node__disc {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--df-shape-full);
-  background: var(--df-ui-surface-container-high);
-  border: 1.5px solid var(--df-ui-glass-border-specular);
-  color: var(--df-ink-primary);
-  box-shadow: var(--df-layout-card-shadow);
+  background: var(--orb-color, var(--df-cat-1));
+  border: 1.5px solid
+    color-mix(in srgb, var(--orb-color, var(--df-cat-1)) 38%, var(--df-ink-primary));
+  color: var(--df-ui-on-primary);
+  box-shadow:
+    inset 0 1px 1px var(--df-ui-glass-rim-top),
+    0 0 18px color-mix(in srgb, var(--orb-color, var(--df-cat-1)) 42%, transparent);
+  transition: transform var(--df-layout-state) var(--df-layout-ease);
 }
 
-/*
- * Node size follows the engine tier (D-03): hero xl > primary lg > standard md > compact/shelved sm.
- * The smallest disc stays above the WCAG 2.5.8 24 px target minimum.
- */
+[data-df-theme$="-light"] .df-orb--cat-4 .df-orb-node__disc {
+  color: var(--df-ink-primary);
+}
+
 .df-orb--xl .df-orb-node__disc {
-  width: var(--df-space-3xl);
-  height: var(--df-space-3xl);
+  width: 48px;
+  height: 48px;
 }
 
 .df-orb--lg .df-orb-node__disc {
-  width: calc(var(--df-space-2xl) + var(--df-space-sm));
-  height: calc(var(--df-space-2xl) + var(--df-space-sm));
+  width: 38px;
+  height: 38px;
 }
 
 .df-orb--md .df-orb-node__disc {
-  width: var(--df-space-2xl);
-  height: var(--df-space-2xl);
+  width: 34px;
+  height: 34px;
 }
 
 .df-orb--sm .df-orb-node__disc {
-  width: calc(var(--df-space-xl) + var(--df-space-2xs));
-  height: calc(var(--df-space-xl) + var(--df-space-2xs));
+  width: 28px;
+  height: 28px;
 }
 
-/* Docked hero, front-center (D-03). */
+.df-orb-node__temp {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
 .df-orb-node--front {
-  z-index: 30;
+  z-index: 34;
 }
 
 .df-orb-node--front .df-orb-node__disc {
+  width: 48px;
+  height: 48px;
   background: var(--df-ui-primary);
-  border-color: var(--df-ui-on-primary);
+  border: 2px solid var(--df-ink-primary);
   color: var(--df-ui-on-primary);
-  box-shadow: var(--df-layout-overlay-shadow);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--df-ui-primary) 26%, transparent),
+    var(--df-layout-overlay-shadow);
+}
+
+.df-orb-node.is-focused:not(.df-orb-node--front) .df-orb-node__disc {
+  border: 2px solid var(--df-ink-primary);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--df-ui-primary) 34%, transparent),
+    var(--df-layout-card-shadow);
+}
+
+.df-orb-node.is-focused .df-orb-node__label {
+  border-color: var(--df-ui-primary);
+  opacity: 1;
+}
+
+/* Calm shelf nodes: dimmed dashed disc, label revealed on hover/focus/selection */
+.df-orb--dimmed {
+  z-index: 18;
+}
+
+.df-orb-node.df-orb--dimmed .df-orb-node__disc {
+  opacity: 0.58;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.df-orb-node.df-orb--dimmed .df-orb-node__label {
+  opacity: 0;
+  pointer-events: none;
+  color: var(--df-ink-secondary);
+  background: var(--df-ui-surface-container-low);
+  transition: opacity var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-orb-node.df-orb--dimmed:hover .df-orb-node__label,
+.df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__label,
+.df-orb-node.df-orb--dimmed.is-focused .df-orb-node__label {
+  opacity: 1;
+}
+
+.df-orb-node.df-orb--dimmed:hover .df-orb-node__disc,
+.df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__disc,
+.df-orb-node.df-orb--dimmed.is-focused .df-orb-node__disc {
+  opacity: 1;
 }
 
 /*
- * The label and meta hang below the disc OUT OF FLOW, so a node's hit box (and the box WCAG 2.5.8
- * target-size measures) is its disc. In flow, a long name ("Weather & day", a custom Watch) widened
- * the whole button until it squeezed a neighbour's target below 24 px. Clicks on the label still
- * reach the button (it is a descendant).
+ * Labels & meta hang below the disc OUT OF FLOW so each node's hit box (WCAG 2.5.8 target-size)
+ * is strictly its circular disc (24px–48px) and long names never squeeze neighbors.
  */
 .df-orb-node__label,
 .df-orb-node__meta {
@@ -276,98 +499,83 @@
 }
 
 .df-orb-node__label {
-  top: calc(100% + 4px);
+  top: calc(100% + 5px);
   padding: 2px 9px;
   border-radius: var(--df-shape-full);
-  background: var(--df-ui-surface-container);
+  background: var(--df-ui-glass-elevated);
   border: 1px solid var(--df-ui-glass-border);
   font: var(--df-font-caption);
+  font-weight: 600;
   color: var(--df-ink-primary);
   white-space: nowrap;
+  box-shadow: var(--df-layout-card-shadow);
 }
 
 .df-orb-node--front .df-orb-node__label {
   border-color: var(--df-ui-primary);
-  font-weight: 600;
+  padding: 3px 11px;
+}
+
+/* Secondary inner-ring watches render as clean compact glowing markers; label appears on hover/focus */
+.df-orb-node--compact {
+  z-index: 20;
+}
+
+.df-orb-node--compact .df-orb-node__disc {
+  width: 28px;
+  height: 28px;
+  opacity: 0.92;
+}
+
+.df-orb-node:hover .df-orb-node__disc {
+  transform: scale(1.1);
+}
+
+.df-orb-node--compact .df-orb-node__label {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-orb-node--compact:hover .df-orb-node__label,
+.df-orb-node--compact:focus-visible .df-orb-node__label {
+  opacity: 1;
 }
 
 .df-orb-node__meta {
-  /* Below the label: 4 px gap + 22 px label + 4 px gap. */
-  top: calc(100% + 30px);
+  top: calc(100% + 32px);
   white-space: nowrap;
   font-size: 11px;
   color: var(--df-ink-secondary);
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
 }
 
-.df-orb--cat-1 .df-orb-node__disc {
-  border-color: var(--df-cat-1);
+.df-orb--cat-1 {
+  --orb-color: var(--df-cat-1);
 }
-.df-orb--cat-2 .df-orb-node__disc {
-  border-color: var(--df-cat-2);
+.df-orb--cat-2 {
+  --orb-color: var(--df-cat-2);
 }
-.df-orb--cat-3 .df-orb-node__disc {
-  border-color: var(--df-cat-3);
+.df-orb--cat-3 {
+  --orb-color: var(--df-cat-3);
 }
-.df-orb--cat-4 .df-orb-node__disc {
-  border-color: var(--df-cat-4);
+.df-orb--cat-4 {
+  --orb-color: var(--df-cat-4);
 }
-.df-orb--cat-5 .df-orb-node__disc {
-  border-color: var(--df-cat-5);
+.df-orb--cat-5 {
+  --orb-color: var(--df-cat-5);
 }
-.df-orb--cat-6 .df-orb-node__disc {
-  border-color: var(--df-cat-6);
+.df-orb--cat-6 {
+  --orb-color: var(--df-cat-6);
 }
-.df-orb--cat-7 .df-orb-node__disc {
-  border-color: var(--df-cat-7);
+.df-orb--cat-7 {
+  --orb-color: var(--df-cat-7);
 }
-.df-orb--cat-8 .df-orb-node__disc {
-  border-color: var(--df-cat-8);
-}
-
-.df-orb-node.is-focused .df-orb-node__disc {
-  outline: var(--df-layout-focus-width) solid var(--df-ui-primary);
-  outline-offset: var(--df-space-3xs);
-}
-
-.df-orb-node.is-focused .df-orb-node__label {
-  border-color: var(--df-ui-primary);
-}
-
-/*
- * Calm shelf ring (D-16): shelved Watches recede to symbols (DESIGN.md §3D orbit, "rear nodes recede
- * to symbols") but stay present, focusable and named: the accessible name carries the name and
- * shelf reason, and the label shows on hover, keyboard focus or selection. Only the disc is dimmed;
- * a shown label keeps a legible ink on a solid surface (WCAG 1.4.3).
- */
-.df-orb--dimmed {
-  z-index: 18;
-}
-
-.df-orb-node.df-orb--dimmed .df-orb-node__disc {
-  opacity: 0.55;
-  border-style: dashed;
-  box-shadow: none;
-}
-
-.df-orb-node.df-orb--dimmed .df-orb-node__label {
-  visibility: hidden;
-  color: var(--df-ink-secondary);
-  background: var(--df-ui-surface-container-low);
-}
-
-.df-orb-node.df-orb--dimmed:hover .df-orb-node__label,
-.df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__label,
-.df-orb-node.df-orb--dimmed.is-focused .df-orb-node__label {
-  visibility: visible;
-}
-
-.df-orb-node.df-orb--dimmed:hover .df-orb-node__disc,
-.df-orb-node.df-orb--dimmed:focus-visible .df-orb-node__disc,
-.df-orb-node.df-orb--dimmed.is-focused .df-orb-node__disc {
-  opacity: 1;
+.df-orb--cat-8 {
+  --orb-color: var(--df-cat-8);
 }
 
 /* Footer row: Spatial Orbit / Fullscreen Orbit indicator pinned bottom-left + centered transport */
@@ -384,39 +592,57 @@
   justify-self: start;
 }
 
-/* Fullscreen 3-column layout */
+/* Fullscreen 3-column layout locked cleanly to desktop viewport */
 .df-orbit-fs-layout {
   display: grid;
   grid-template-columns: clamp(248px, 19vw, 312px) minmax(0, 1fr) clamp(320px, 25vw, 420px);
-  gap: 16px;
+  gap: 14px;
   align-items: stretch;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .df-orbit-fs-rail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.df-orbit-fs-rail::-webkit-scrollbar {
+  display: none;
 }
 
 .df-headlines-scroll--tall {
-  max-height: calc(100svh - 210px);
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-/* Fullscreen In-orbit list: the calm shelf after the board, in Orbit node order (D-16). */
-.df-orbit-shelf-heading {
-  margin: var(--df-space-md) 0 var(--df-space-2xs);
-  padding: 0 var(--df-space-2xs);
-  font: var(--df-font-label-sm);
-  color: var(--df-ink-secondary);
-}
-
-.df-headline-row--shelved strong {
-  color: var(--df-ink-secondary);
+.df-headlines-scroll--tall::-webkit-scrollbar {
+  display: none;
 }
 
 @media (max-width: 1120px) {
   .df-orbit-fs-layout {
     grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    overflow: visible;
+  }
+
+  .df-orbit-stage {
+    height: clamp(400px, 56svh, 540px);
+  }
+
+  .df-orbit-stage--full {
+    height: clamp(440px, 64svh, 620px);
   }
 
   .df-orbit-panel__foot {
@@ -427,4 +653,23 @@
   .df-orbit-indicator {
     justify-self: start;
   }
+}
+
+/* Smoothly fade floating nodes, rings & satellites when deeply zoomed into Earth */
+.df-orbit-stage .df-orbit-tracks,
+.df-orbit-stage .df-sat-layer,
+.df-orbit-stage .df-orbit-nodes {
+  transition: opacity var(--df-layout-layout) var(--df-layout-ease);
+}
+
+.df-orbit-stage.is-zoomed .df-orbit-tracks,
+.df-orbit-stage.is-zoomed .df-sat-layer,
+.df-orbit-stage.is-zoomed .df-orbit-nodes {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.df-orbit-stage.is-zoomed .df-sat-link,
+.df-orbit-stage.is-zoomed .df-orb-node {
+  pointer-events: none;
 }
