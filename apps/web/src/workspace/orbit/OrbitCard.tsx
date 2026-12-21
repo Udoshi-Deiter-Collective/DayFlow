@@ -1,11 +1,16 @@
-import { type JSX, useMemo } from 'react';
+import '../board/board.css';
+import { type JSX, lazy, Suspense, useMemo } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
+import { useStageView } from '../state/viewPrefs';
 import { Icon } from '../ui/Icon';
 import { OrbitStageIsland } from './OrbitStageIsland';
+
+// The grid and its form builders load only when a user shows the grid (own chunk).
+const BoardGrid = lazy(() => import('../board/BoardGrid').then((m) => ({ default: m.BoardGrid })));
 
 export interface OrbitCardProps {
   readonly onExpand: () => void;
@@ -28,8 +33,9 @@ export function OrbitCard({
   onToggleGlance,
   onRunGlancePrompt,
 }: OrbitCardProps): JSX.Element {
-  const { state, entries, shelvedEntries, focusedEntry, focusWatch } = useBoard();
+  const { state, ranked, entries, shelvedEntries, focusedEntry, focusWatch } = useBoard();
   const dispatch = useDispatch();
+  const view = useStageView();
   const { filterEntries, activeSatellites } = useScenarios();
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
@@ -69,21 +75,27 @@ export function OrbitCard({
         </button>
       </div>
 
-      <OrbitStageIsland
-        entries={scopedEntries}
-        shelvedEntries={scopedShelved}
-        focusedId={focusedEntry?.watch.id ?? null}
-        locale={state.locale}
-        satellites={satellites}
-        stillMotion={state.tuning.stillMotion}
-        onSelectWatch={focusWatch}
-        onOpenFocused={handleOpenFocused}
-      />
+      {view === 'grid' ? (
+        <Suspense fallback={<p className="df-bento-muted">Loading the grid…</p>}>
+          <BoardGrid entries={scopedEntries} snapshot={ranked} variant="card" />
+        </Suspense>
+      ) : (
+        <OrbitStageIsland
+          entries={scopedEntries}
+          shelvedEntries={scopedShelved}
+          focusedId={focusedEntry?.watch.id ?? null}
+          locale={state.locale}
+          satellites={satellites}
+          stillMotion={state.tuning.stillMotion}
+          onSelectWatch={focusWatch}
+          onOpenFocused={handleOpenFocused}
+        />
+      )}
 
       <div className="df-orbit-panel__foot">
         <span className="df-ws-eyebrow df-orbit-indicator">
           <span className="df-ws-dot" aria-hidden="true" />
-          Spatial Orbit
+          {view === 'grid' ? 'Board grid' : 'Spatial Orbit'}
         </span>
 
         <div className="df-orbit-transport">
@@ -113,6 +125,27 @@ export function OrbitCard({
             <Icon name="arrow-right" size={14} />
           </button>
         </div>
+
+        <fieldset aria-label="Board view" className="df-stage-toggle">
+          <button
+            type="button"
+            className="df-stage-toggle__btn"
+            aria-pressed={view === 'orbit'}
+            data-action="stage:show-orbit"
+            onClick={() => dispatch('stage:show-orbit', { source: 'button' })}
+          >
+            Orbit
+          </button>
+          <button
+            type="button"
+            className="df-stage-toggle__btn"
+            aria-pressed={view === 'grid'}
+            data-action="stage:show-grid"
+            onClick={() => dispatch('stage:show-grid', { source: 'button' })}
+          >
+            Grid
+          </button>
+        </fieldset>
       </div>
     </section>
   );

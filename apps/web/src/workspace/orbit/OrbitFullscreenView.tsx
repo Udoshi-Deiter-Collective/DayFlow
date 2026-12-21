@@ -1,13 +1,18 @@
-import { type JSX, useMemo, useState } from 'react';
+import '../board/board.css';
+import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { RankedWatchEntry } from '../state/boardStore';
 import { useBoard } from '../state/boardStore';
 import { loadSatellites } from '../state/satellitesStore';
+import { useStageView } from '../state/viewPrefs';
 import { Icon } from '../ui/Icon';
 import { OrbitStageIsland } from './OrbitStageIsland';
 import { shelfLabelFor, splitOrbitEntries } from './orbitLayout';
+
+// The grid and its form builders load only when a user shows the grid (own chunk).
+const BoardGrid = lazy(() => import('../board/BoardGrid').then((m) => ({ default: m.BoardGrid })));
 
 const updatesText = (count: number): string => `${count} ${count === 1 ? 'update' : 'updates'}`;
 
@@ -39,9 +44,18 @@ export function OrbitFullscreenView({
   onToggleGlance,
   onRunGlancePrompt,
 }: OrbitFullscreenViewProps): JSX.Element {
-  const { state, entries, shelvedEntries, focusedEntry, focusWatch, toggleBookmark, isBookmarked } =
-    useBoard();
+  const {
+    state,
+    ranked,
+    entries,
+    shelvedEntries,
+    focusedEntry,
+    focusWatch,
+    toggleBookmark,
+    isBookmarked,
+  } = useBoard();
   const dispatch = useDispatch();
+  const view = useStageView();
   const { filterEntries, activeSatellites } = useScenarios();
   const [imageFailed, setImageFailed] = useState<Record<string, boolean>>({});
   const fallbackSatellites = useMemo(() => loadSatellites(), []);
@@ -82,6 +96,7 @@ export function OrbitFullscreenView({
         key={entry.watch.id}
         type="button"
         className={className}
+        aria-current={isCurrent ? 'true' : undefined}
         data-watch-id={entry.watch.id}
         onClick={() => focusWatch(entry.watch.id)}
       >
@@ -147,22 +162,28 @@ export function OrbitFullscreenView({
           </button>
         </div>
 
-        <OrbitStageIsland
-          entries={scopedEntries}
-          shelvedEntries={scopedShelved}
-          focusedId={focusedEntry?.watch.id ?? null}
-          locale={state.locale}
-          satellites={satellites}
-          stillMotion={state.tuning.stillMotion}
-          fullscreen
-          onSelectWatch={focusWatch}
-          onOpenFocused={handleOpenFocused}
-        />
+        {view === 'grid' ? (
+          <Suspense fallback={<p className="df-bento-muted">Loading the grid…</p>}>
+            <BoardGrid entries={scopedEntries} snapshot={ranked} variant="fullscreen" />
+          </Suspense>
+        ) : (
+          <OrbitStageIsland
+            entries={scopedEntries}
+            shelvedEntries={scopedShelved}
+            focusedId={focusedEntry?.watch.id ?? null}
+            locale={state.locale}
+            satellites={satellites}
+            stillMotion={state.tuning.stillMotion}
+            fullscreen
+            onSelectWatch={focusWatch}
+            onOpenFocused={handleOpenFocused}
+          />
+        )}
 
         <div className="df-orbit-panel__foot">
           <span className="df-ws-eyebrow df-orbit-indicator">
             <span className="df-ws-dot" aria-hidden="true" />
-            Fullscreen Orbit
+            {view === 'grid' ? 'Fullscreen Grid' : 'Fullscreen Orbit'}
           </span>
 
           <div className="df-orbit-transport">
@@ -186,6 +207,27 @@ export function OrbitFullscreenView({
               <Icon name="arrow-right" size={14} />
             </button>
           </div>
+
+          <fieldset aria-label="Board view" className="df-stage-toggle">
+            <button
+              type="button"
+              className="df-stage-toggle__btn"
+              aria-pressed={view === 'orbit'}
+              data-action="stage:show-orbit"
+              onClick={() => dispatch('stage:show-orbit', { source: 'button' })}
+            >
+              Orbit
+            </button>
+            <button
+              type="button"
+              className="df-stage-toggle__btn"
+              aria-pressed={view === 'grid'}
+              data-action="stage:show-grid"
+              onClick={() => dispatch('stage:show-grid', { source: 'button' })}
+            >
+              Grid
+            </button>
+          </fieldset>
         </div>
       </div>
 

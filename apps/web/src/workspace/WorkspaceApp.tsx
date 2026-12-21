@@ -13,6 +13,7 @@ import {
 import { ActionDispatchProvider, useActionPipeline } from './actions/ActionDispatchProvider';
 import type { WorkspaceUiCommands } from './actions/types';
 import { workspaceTelemetry } from './api/telemetry';
+import { CardDataProvider } from './board/useCardData';
 import { motionFreeze } from './orbit/motionFreeze';
 import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
@@ -153,7 +154,7 @@ function EngineBoardProvider({
   const { port, pendingStatus } = useWorkspaceEngine(engine, engineScopeFor(account));
   return (
     <BoardProvider engine={port} pendingStatus={pendingStatus}>
-      {children}
+      <CardDataProvider port={port}>{children}</CardDataProvider>
     </BoardProvider>
   );
 }
