@@ -21,7 +21,12 @@ const liveSnapshot = (): RankedBoardSnapshot => ({
   source: 'salience-engine',
   computedAt: 0,
   heroId: 'a',
-  items: [item('a', 'hero', 0), item('b', 'primary', 1), item('c', 'compact', 2), item('z', 'shelved', 3)],
+  items: [
+    item('a', 'hero', 0),
+    item('b', 'primary', 1),
+    item('c', 'compact', 2),
+    item('z', 'shelved', 3),
+  ],
   order: ['a', 'b', 'c', 'z'],
   shelvedIds: ['z'],
   byBreakpoint: [

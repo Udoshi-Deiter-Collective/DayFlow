@@ -151,24 +151,54 @@ describe('loadCardData: Weather & day', () => {
       ),
     ],
     [STREAM_KEYS.calendarHoliday]: [
-      signal(STREAM_KEYS.calendarHoliday, today + 3 * DAY, { kind: 'bool', v: true }, { name: 'Fest' }),
-      signal(STREAM_KEYS.calendarHoliday, today + 4 * DAY, { kind: 'bool', v: false }, { name: 'No' }),
+      signal(
+        STREAM_KEYS.calendarHoliday,
+        today + 3 * DAY,
+        { kind: 'bool', v: true },
+        { name: 'Fest' },
+      ),
+      signal(
+        STREAM_KEYS.calendarHoliday,
+        today + 4 * DAY,
+        { kind: 'bool', v: false },
+        { name: 'No' },
+      ),
     ],
     [STREAM_KEYS.weatherCode]: [
-      signal(STREAM_KEYS.weatherCode, NOW - HOUR, { kind: 'enum', v: 'rain', domain: ['rain'] }, {
-        kind: 'current',
-      }),
+      signal(
+        STREAM_KEYS.weatherCode,
+        NOW - HOUR,
+        { kind: 'enum', v: 'rain', domain: ['rain'] },
+        {
+          kind: 'current',
+        },
+      ),
     ],
     [STREAM_KEYS.weatherTemperature]: [
-      signal(STREAM_KEYS.weatherTemperature, NOW - 2 * HOUR, { kind: 'scalar', n: 11 }, {
-        kind: 'current',
-      }),
-      signal(STREAM_KEYS.weatherTemperature, NOW - HOUR, { kind: 'scalar', n: 12.4 }, {
-        kind: 'current',
-      }),
-      signal(STREAM_KEYS.weatherTemperature, NOW + HOUR, { kind: 'scalar', n: 30 }, {
-        kind: 'hourly',
-      }),
+      signal(
+        STREAM_KEYS.weatherTemperature,
+        NOW - 2 * HOUR,
+        { kind: 'scalar', n: 11 },
+        {
+          kind: 'current',
+        },
+      ),
+      signal(
+        STREAM_KEYS.weatherTemperature,
+        NOW - HOUR,
+        { kind: 'scalar', n: 12.4 },
+        {
+          kind: 'current',
+        },
+      ),
+      signal(
+        STREAM_KEYS.weatherTemperature,
+        NOW + HOUR,
+        { kind: 'scalar', n: 30 },
+        {
+          kind: 'hourly',
+        },
+      ),
     ],
   };
 
