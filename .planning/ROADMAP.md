@@ -163,7 +163,7 @@ Plans:
 - [x] 05-12-PLAN.md — Live BoardEnginePort: sync projection, Web Locks single owner + BroadcastChannel, lazy orchestrator with stub fallback (wave 4)
 - [x] 05-13-PLAN.md — Mount the engine in the workspace: every Watch accounted for, scenarios as boards, status chip, Weather & day rename, Sample label (wave 5)
 - [x] 05-14-PLAN.md — Overrides: pin/mute/snooze/shelve/private with ledger, dual-write and a 3-deep 30 s undo toast queue (wave 6)
-- [ ] 05-15-PLAN.md — Orbit as an engine view: hero docked, nodes before satellites in DOM, tier sizes, calm-shelf ring, ADR-0014 freeze store + motion audit (wave 6)
+- [x] 05-15-PLAN.md — Orbit as an engine view: hero docked, nodes before satellites in DOM, tier sizes, calm-shelf ring, ADR-0014 freeze store + motion audit (wave 6)
 - [ ] 05-16-PLAN.md — Action pipeline: handler groups, typed dispatcher, all call sites rewired, orphaned-action CI gate (wave 7)
 - [ ] 05-17-PLAN.md — ⌘K command palette (lazy) + J/K/S/X/M/Z triage with a single-key toggle (wave 8)
 - [ ] 05-18-PLAN.md — Tuning bridge: 5.1 tuning onto the core TuningProfile, one-time import, dual-format codes, depth/lens/drop-cap/faucet actions (wave 8)
