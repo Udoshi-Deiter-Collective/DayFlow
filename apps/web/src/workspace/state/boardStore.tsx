@@ -1,3 +1,4 @@
+import type { TuningActor, TuningProfile } from '@dayflow/core';
 import {
   createContext,
   type JSX,
@@ -43,9 +44,14 @@ import {
   type WorkspaceStory,
   type WorkspaceWatch,
 } from './boardModel';
-import { STORAGE_KEYS, workspaceStorage } from './storage';
 import {
-  decodeTuningCode,
+  type CoreTuningStore,
+  createCoreTuningStore,
+  scopedTuningStorage,
+} from './coreTuningStore';
+import { STORAGE_KEYS, workspaceStorage } from './storage';
+import { coreToLegacyView, legacyToCore, legacyViewChanged } from './tuningBridge';
+import {
   encodeTuningCode,
   normalizeTuning,
   TUNING_PRESETS,
@@ -120,6 +126,10 @@ export interface BoardContextValue {
   readonly applyPreset: (presetId: Exclude<TuningPresetId, 'custom'>) => void;
   readonly importTuningCode: (code: string) => boolean;
   readonly togglePrivacy: () => void;
+  /** The core profile the engine consumes (D-23); `state.tuning` is its 5.1 view. */
+  readonly coreTuning: TuningProfile;
+  /** Core-only knobs (lens, faucets), rollback, ledger and the shareable code. */
+  readonly coreTuningStore: CoreTuningStore;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -177,6 +187,29 @@ export function BoardProvider({
   stateRef.current = state;
   const hubSignalsRef = useRef(hubSignals);
   hubSignalsRef.current = hubSignals;
+
+  const [coreTuningStore] = useState(() =>
+    createCoreTuningStore({
+      storage: scopedTuningStorage(workspaceStorage),
+      legacy: state.tuning,
+      hasLegacy:
+        workspaceStorage.getItem(STORAGE_KEYS.tuning) !== null ||
+        workspaceStorage.getItem(STORAGE_KEYS.board) !== null,
+      now: () => Date.now(),
+      ulid: ledgerId,
+      onPersistError: () => showToast('Tuning kept for this session; it could not be saved'),
+    }),
+  );
+  const coreTuning = useSyncExternalStore(
+    coreTuningStore.subscribe,
+    coreTuningStore.getProfile,
+    coreTuningStore.getProfile,
+  );
+
+  // The engine ranks on the core profile; every change reaches it (TUNE-03).
+  useEffect(() => {
+    if (isLivePort(engine)) engine.setProfile(coreTuning);
+  }, [engine, coreTuning]);
 
   const persistState = useCallback((next: PersistedBoardState): void => {
     workspaceStorage.setJson(STORAGE_KEYS.board, next);
@@ -418,8 +451,13 @@ export function BoardProvider({
     [commitState, state.saved],
   );
 
-  const updateTuning = useCallback(
-    (patch: Partial<TuningConfig>, reason: string): void => {
+  // Dual write (D-23): the 5.1 view for the dialog and alpha storage, the core profile for the
+  // engine and the core ledger.
+  const writeTuning = useCallback(
+    (patch: Partial<TuningConfig>, reason: string, actor: TuningActor): void => {
+      // Read and advance the eager ref so two changes in one event both reach the core profile.
+      const nextLegacy = normalizeTuning({ ...stateRef.current.tuning, ...patch });
+      stateRef.current = { ...stateRef.current, tuning: nextLegacy };
       commitState((prev) => {
         const merged = normalizeTuning({ ...prev.tuning, ...patch });
         const code = encodeTuningCode(merged);
@@ -427,14 +465,23 @@ export function BoardProvider({
           { at: new Date().toISOString(), actor: 'user' as const, reason, code },
           ...prev.tuning.ledger,
         ].slice(0, 20);
-        return {
-          ...prev,
-          tuning: { ...merged, ledger },
-        };
+        return { ...prev, tuning: { ...merged, ledger } };
       });
+      coreTuningStore.update((p) => legacyToCore(nextLegacy, p), reason, actor);
     },
-    [commitState],
+    [commitState, coreTuningStore],
   );
+
+  const updateTuning = useCallback(
+    (patch: Partial<TuningConfig>, reason: string): void => writeTuning(patch, reason, 'user'),
+    [writeTuning],
+  );
+
+  // A core-side change (rollback, code import, a core-only action) brings the 5.1 view along.
+  useEffect(() => {
+    if (!legacyViewChanged(coreTuning, stateRef.current.tuning)) return;
+    commitState((prev) => ({ ...prev, tuning: coreToLegacyView(coreTuning, prev.tuning) }));
+  }, [commitState, coreTuning]);
 
   const actions = useMemo(
     () =>
@@ -586,7 +633,7 @@ export function BoardProvider({
   const applyPreset = useCallback(
     (presetId: Exclude<TuningPresetId, 'custom'>): void => {
       const p = TUNING_PRESETS[presetId];
-      updateTuning(
+      writeTuning(
         {
           preset: presetId,
           depth: p.depth,
@@ -598,24 +645,24 @@ export function BoardProvider({
           stillMotion: p.stillMotion,
         },
         `Switched preset to ${p.label}`,
+        'preset',
       );
       showToast(`Mode preset: ${p.label}`);
     },
-    [updateTuning],
+    [writeTuning],
   );
 
   const importTuningCode = useCallback(
     (code: string): boolean => {
-      const parsed = decodeTuningCode(code);
-      if (!parsed) {
-        showToast('Invalid code — expected DF-TUNE-v1::...');
+      // Both the core `DF-TUNE-v1:{…}` and the 5.1 `DF-TUNE-v1::…` formats; the 5.1 view follows.
+      if (!coreTuningStore.importCode(code)) {
+        showToast('Invalid code — expected a DF-TUNE-v1 code');
         return false;
       }
-      updateTuning(parsed, 'Imported DF-TUNE-v1 profile');
       showToast('Applied DF-TUNE-v1 tuning profile');
       return true;
     },
-    [updateTuning],
+    [coreTuningStore],
   );
 
   const togglePrivacy = useCallback((): void => {
@@ -676,6 +723,8 @@ export function BoardProvider({
       applyPreset,
       importTuningCode,
       togglePrivacy,
+      coreTuning,
+      coreTuningStore,
     }),
     [
       state,
@@ -715,6 +764,8 @@ export function BoardProvider({
       applyPreset,
       importTuningCode,
       togglePrivacy,
+      coreTuning,
+      coreTuningStore,
     ],
   );
 

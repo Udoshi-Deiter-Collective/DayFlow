@@ -230,3 +230,19 @@ export const decodeAnyTuningCode = (raw: string, base: TuningProfile): AnyTuning
   };
   return { kind: 'core', profile: sanitizeProfile(merged) };
 };
+
+/** True when the core profile no longer matches the legacy view on any shared field. */
+export const legacyViewChanged = (core: TuningProfile, legacy: TuningConfig): boolean => {
+  const view = coreToLegacyView(core, legacy);
+  return (
+    view.preset !== legacy.preset ||
+    view.depth !== legacy.depth ||
+    view.halfLife !== legacy.halfLife ||
+    view.diversity !== legacy.diversity ||
+    view.dropCap !== legacy.dropCap ||
+    view.mindfulGate !== legacy.mindfulGate ||
+    view.essentialOnly !== legacy.essentialOnly ||
+    view.stillMotion !== legacy.stillMotion ||
+    view.privacy !== legacy.privacy
+  );
+};

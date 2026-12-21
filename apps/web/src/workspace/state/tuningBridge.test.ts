@@ -11,6 +11,7 @@ import {
   coreToLegacyView,
   decodeAnyTuningCode,
   legacyToCore,
+  legacyViewChanged,
   sanitizeProfile,
 } from './tuningBridge';
 import { defaultTuning, encodeTuningCode, normalizeTuning, type TuningConfig } from './tuningCodec';
@@ -288,5 +289,20 @@ describe('sanitizeProfile', () => {
     const clean = sanitizeProfile(hostile);
     expect(clean.intake.halfLifeHours).toBe(72);
     expect(clean.intake.intentionalGate.gatedSourceIds.length).toBeLessThanOrEqual(64);
+  });
+});
+
+describe('legacyViewChanged', () => {
+  it('is false after a legacy write and true after a core-side change to a shared field', () => {
+    const legacy = normalizeTuning({ preset: 'focus', dropCap: 3 });
+    const core = legacyToCore(legacy, CORE_BASE_PROFILE);
+    expect(legacyViewChanged(core, legacy)).toBe(false);
+    // Core-only knobs never disturb the 5.1 view.
+    const lens = { ...core, attention: { ...core.attention, horizonLens: 'intraday' as const } };
+    expect(legacyViewChanged(lens, legacy)).toBe(false);
+    const cap = { ...core, intake: { ...core.intake, dropCap: 10 as const } };
+    expect(legacyViewChanged(cap, legacy)).toBe(true);
+    const curtain = { ...core, attention: { ...core.attention, privacyCurtainActive: true } };
+    expect(legacyViewChanged(curtain, legacy)).toBe(true);
   });
 });

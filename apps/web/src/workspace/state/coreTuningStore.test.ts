@@ -11,6 +11,7 @@ import {
   IMPORT_CODE_REASON,
   IMPORT_REASON,
   REBUILT_REASON,
+  scopedTuningStorage,
   type TuningDb,
 } from './coreTuningStore';
 import type { StorageLike } from './storage';
@@ -323,5 +324,25 @@ describe('createCoreTuningStore: persistence', () => {
     });
     await expect(store.attachDb(db)).resolves.toBeUndefined();
     expect(onPersistError).toHaveBeenCalled();
+  });
+});
+
+describe('scopedTuningStorage', () => {
+  it('throws on a refused write so the store can report it', () => {
+    const map = new Map<string, string>();
+    const adapter = scopedTuningStorage({
+      getItem: (k) => map.get(k) ?? null,
+      setItem: (k, v) => {
+        if (k === 'refuse') return false;
+        map.set(k, v);
+        return true;
+      },
+      removeItem: (k) => map.delete(k),
+    });
+    adapter.setItem('a', '1');
+    expect(adapter.getItem('a')).toBe('1');
+    expect(() => adapter.setItem('refuse', '1')).toThrow();
+    adapter.removeItem('a');
+    expect(adapter.getItem('a')).toBeNull();
   });
 });

@@ -7,7 +7,6 @@ import type { AppearanceMode } from '../state/appearanceBridge';
 import { useBoard } from '../state/boardStore';
 import {
   type DropCap,
-  encodeTuningCode,
   type ReadingDepth,
   TICKER_STREAM_IDS,
   type TickerStreamId,
@@ -16,6 +15,7 @@ import {
 } from '../state/tuningCodec';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
+import { showToast } from '../ui/Toast';
 
 export interface TuneBoardDialogProps {
   readonly open: boolean;
@@ -61,13 +61,19 @@ export function TuneBoardDialog({
   appearance,
   onToggleAppearance,
 }: TuneBoardDialogProps): JSX.Element {
-  const { state, updateTuning, importTuningCode, setLocaleById, setUnits } = useBoard();
+  const { state, updateTuning, importTuningCode, setLocaleById, setUnits, coreTuningStore } =
+    useBoard();
   const dispatch = useDispatch();
 
   const [codeInput, setCodeInput] = useState('');
   const t = state.tuning;
   const isAdv = t.uiMode === 'advanced';
-  const currentCode = encodeTuningCode(t);
+  // The shareable code is the core format (D-23); the import field also reads 5.1 codes.
+  const currentCode = coreTuningStore.exportCode();
+  const history = coreTuningStore.getLedger();
+  const reverted = new Set(
+    history.flatMap((e) => (e.revertedByEntryId ? [e.revertedByEntryId] : [])),
+  );
   const mutedIds = Object.keys(t.mutedTopics);
 
   const handleImport = (event: FormEvent): void => {
@@ -384,7 +390,7 @@ export function TuneBoardDialog({
               type="text"
               className="df-ws-search-input"
               aria-label="Import DF-TUNE-v1 profile code"
-              placeholder="DF-TUNE-v1::PRE-FOCUS::..."
+              placeholder="DF-TUNE-v1:{…} or DF-TUNE-v1::PRE-FOCUS::…"
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
             />
@@ -394,21 +400,28 @@ export function TuneBoardDialog({
           </form>
         </section>
 
-        {/* Ledger */}
-        {t.ledger.length > 0 ? (
+        {/* Core tuning ledger: every change, each undoable through applyRollback */}
+        {history.length > 0 ? (
           <section className="df-tune-section">
             <h3>Recent tuning history</h3>
             <ul className="df-ledger-list">
-              {t.ledger.slice(0, 5).map((entry) => (
-                <li key={`${entry.at}-${entry.code}`} className="df-ledger-row">
+              {history.slice(0, 5).map((entry) => (
+                <li key={entry.id} className="df-ledger-row">
                   <span>{entry.reason}</span>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => importTuningCode(entry.code)}
-                  >
-                    Restore
-                  </button>
+                  {reverted.has(entry.id) ? (
+                    <span className="df-bento-muted">Undone</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="df-bento-pill-btn"
+                      aria-label={`Undo: ${entry.reason}`}
+                      onClick={() => {
+                        if (!coreTuningStore.rollback(entry.id)) showToast('Nothing to undo');
+                      }}
+                    >
+                      Undo
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
