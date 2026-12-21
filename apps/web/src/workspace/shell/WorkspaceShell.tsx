@@ -1,11 +1,11 @@
-import { type JSX, type ReactNode, type Ref, useRef } from 'react';
+import { type JSX, lazy, type ReactNode, type Ref, Suspense, useRef } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import '../palette/palette.css';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import type { EngineStatus } from '../state/boardEnginePort';
-import { useQuickTuneOpen } from '../tune/quickTuneStore';
-import { QUICK_TUNE_PANEL_ID, TuneQuickPopover } from '../tune/TuneQuickPopover';
+import { QUICK_TUNE_PANEL_ID, useQuickTuneOpen } from '../tune/quickTuneStore';
+import '../tune/tune.css';
 import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
 import { KioskExitButton } from './KioskController';
@@ -13,6 +13,12 @@ import { NavMenu } from './NavMenu';
 import { isApplePlatform } from './shortcuts';
 import './shell-workspace.css';
 import { Ticker, type TickerItem, type TickerSpeed } from './Ticker';
+
+// The L0 panel loads on first open, so the header's Tune entry costs the workspace chunk only its
+// button (TUNE-03 ~0 KB).
+const TuneQuickPopover = lazy(() =>
+  import('../tune/TuneQuickPopover').then((m) => ({ default: m.TuneQuickPopover })),
+);
 
 export interface WorkspaceContextInfo {
   readonly status: 'live' | 'syncing' | 'sample';
@@ -266,7 +272,11 @@ export function WorkspaceShell({
               <Icon name="sliders-horizontal" size={14} />
               <span>Tune</span>
             </button>
-            <TuneQuickPopover open={quickTuneOpen} anchorRef={tuneButtonRef} />
+            {quickTuneOpen ? (
+              <Suspense fallback={null}>
+                <TuneQuickPopover open anchorRef={tuneButtonRef} />
+              </Suspense>
+            ) : null}
 
             <button
               type="button"

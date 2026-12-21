@@ -2,14 +2,12 @@ import type { BandwidthDepth, HorizonLens, TuningPresetId } from '@dayflow/core'
 import type { TuneActionId } from '@dayflow/ui';
 import { type JSX, type RefObject, useCallback, useEffect } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
-import { bindingFor } from '../board/watchBindings';
 import { motionFreeze } from '../orbit/motionFreeze';
 import { useBoard } from '../state/boardStore';
 import { Popover } from '../ui/Popover';
-import { quickTune } from './quickTuneStore';
+import { deskFaucets } from './deskFaucets';
+import { QUICK_TUNE_PANEL_ID, quickTune } from './quickTuneStore';
 import './tune.css';
-
-export const QUICK_TUNE_PANEL_ID = 'df-tune-quick';
 
 type Choice<T> = readonly [value: T, label: string, action: TuneActionId];
 
@@ -37,27 +35,6 @@ const CAPS: readonly Choice<number | 'all'>[] = [
   [10, '10', 'tune:dropcap-10'],
   ['all', 'All', 'tune:dropcap-all'],
 ];
-
-/** One faucet per desk: the desk Watches on the board, first name wins for a shared desk. */
-export interface DeskFaucet {
-  readonly watchId: string;
-  readonly name: string;
-  readonly desk: string;
-}
-
-export const deskFaucets = (
-  watches: readonly { readonly id: string; readonly name: string }[],
-): readonly DeskFaucet[] => {
-  const seen = new Set<string>();
-  const out: DeskFaucet[] = [];
-  for (const w of watches) {
-    const desk = bindingFor(w.id).desk;
-    if (desk === null || seen.has(desk)) continue;
-    seen.add(desk);
-    out.push({ watchId: w.id, name: w.name, desk });
-  }
-  return out;
-};
 
 interface QuickChipProps {
   readonly label: string;

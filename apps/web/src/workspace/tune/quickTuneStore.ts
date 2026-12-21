@@ -7,6 +7,9 @@
 
 import { useSyncExternalStore } from 'react';
 
+/** The popover panel's id: the header button's `aria-controls`. */
+export const QUICK_TUNE_PANEL_ID = 'df-tune-quick';
+
 type Listener = () => void;
 
 let isOpen = false;
