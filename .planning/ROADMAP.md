@@ -161,7 +161,7 @@ Plans:
 - [x] 05-10-PLAN.md — Engine worker: pure engine core (scenario boards, layout restore), typed protocol, never-hanging client (wave 3)
 - [x] 05-11-PLAN.md — Engine inputs: store-built tick requests with affinity, focus-lock tracker, tick cadence, debounced feed bridge (wave 3)
 - [x] 05-12-PLAN.md — Live BoardEnginePort: sync projection, Web Locks single owner + BroadcastChannel, lazy orchestrator with stub fallback (wave 4)
-- [ ] 05-13-PLAN.md — Mount the engine in the workspace: every Watch accounted for, scenarios as boards, status chip, Weather & day rename, Sample label (wave 5)
+- [x] 05-13-PLAN.md — Mount the engine in the workspace: every Watch accounted for, scenarios as boards, status chip, Weather & day rename, Sample label (wave 5)
 - [ ] 05-14-PLAN.md — Overrides: pin/mute/snooze/shelve/private with ledger, dual-write and a 3-deep 30 s undo toast queue (wave 6)
 - [ ] 05-15-PLAN.md — Orbit as an engine view: hero docked, nodes before satellites in DOM, tier sizes, calm-shelf ring, ADR-0014 freeze store + motion audit (wave 6)
 - [ ] 05-16-PLAN.md — Action pipeline: handler groups, typed dispatcher, all call sites rewired, orphaned-action CI gate (wave 7)
