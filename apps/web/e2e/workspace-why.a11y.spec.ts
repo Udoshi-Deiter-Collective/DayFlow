@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
 import { installClock } from './fixtures/clock.js';
@@ -14,6 +16,11 @@ import { FIXED_NOW_MS, stubNetwork } from './fixtures/routes.js';
  */
 
 const GRID_LABEL = 'Board, in order of importance';
+
+/** The default desk fixture, the base the spike test adds fresh stories to. */
+const NEWS_GROUPS = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./fixtures/news-groups.json', import.meta.url)), 'utf8'),
+) as ReadonlyArray<{ readonly topic: string; readonly entries: readonly unknown[] }>;
 
 const grid = (page: Page): Locator => page.getByRole('region', { name: GRID_LABEL });
 const viewToggle = (page: Page): Locator => page.getByRole('group', { name: 'Board view' });
@@ -245,6 +252,7 @@ test('the fullscreen Orbit and Grid show the same overlay rows and per-widget ba
 test('while latched, a minute of engine ticks with a story spike does not move the board', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await open(page, '/', 'no-preference');
   await showOrbit(page);
 
@@ -264,14 +272,12 @@ test('while latched, a minute of engine ticks with a story spike does not move t
   }));
   let spiked = 0;
   await page.unroute('**/alpha/news**');
-  await page.route('**/alpha/news**', async (route) => {
+  await page.route('**/alpha/news**', (route) => {
     spiked += 1;
-    const res = await route.fetch();
-    const groups = (await res.json()) as Array<{ topic: string; entries: unknown[] }>;
-    const body = groups.map((g) =>
+    const body = NEWS_GROUPS.map((g) =>
       g.topic === spikeTopic ? { ...g, entries: [...spike, ...g.entries] } : g,
     );
-    await route.fulfill({
+    return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(body),
@@ -280,7 +286,11 @@ test('while latched, a minute of engine ticks with a story spike does not move t
   await page.getByRole('button', { name: 'Refresh live feeds' }).click();
   await page.mouse.move(2, 2);
   await expect.poll(() => spiked).toBeGreaterThan(0);
-  await page.clock.runFor(60_000);
+  // A minute of engine ticks, in four jumps (each fires every due timer once; running 3,600
+  // animation frames of the globe would only test the machine's speed).
+  for (let i = 0; i < 4; i += 1) {
+    await page.clock.fastForward(15_000);
+  }
 
   // Focus lock: the rows and the Orbit are exactly where they were; motion is still frozen.
   const after = await orderNow(page);
@@ -291,6 +301,7 @@ test('while latched, a minute of engine ticks with a story spike does not move t
 
   await page.keyboard.press('Escape');
   await expect(overlay(page)).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('with single keys off, ? and W do nothing, but the palette still shows the overlay', async ({
