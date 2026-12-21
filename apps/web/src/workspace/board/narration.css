@@ -1,0 +1,68 @@
+/*
+ * First-reflow narration and the quiet "Board updated · Undo" chip (05-23, BOARD-09, PRD §12.3).
+ * Both float in place over the top of the stage so showing them never moves the board. No
+ * transition or animation: the narration exists to calm movement, not to add it.
+ * Every colour, radius, space and font is a --df-* token.
+ */
+
+.df-narration-slot {
+  position: absolute;
+  z-index: 31;
+  top: 48px;
+  inset-inline: var(--df-space-md);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.df-narration,
+.df-narration-chip {
+  pointer-events: auto;
+}
+
+.df-narration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--df-space-xs);
+  max-width: 560px;
+  margin: 0;
+  padding: var(--df-space-sm) var(--df-space-md);
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-elevated);
+  color: var(--df-ink-primary);
+}
+
+.df-narration__text {
+  margin: 0;
+  font: var(--df-font-body-md);
+}
+
+.df-narration__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-xs);
+}
+
+.df-narration-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--df-space-sm);
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-elevated);
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+}
+
+.df-narration-chip:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-narration button:focus-visible,
+.df-narration-chip:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}

@@ -1,6 +1,7 @@
 import '../board/board.css';
 import { type JSX, lazy, Suspense, useMemo, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { ReflowNarration } from '../board/ReflowNarration';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { RankedWatchEntry } from '../state/boardStore';
@@ -162,6 +163,9 @@ export function OrbitFullscreenView({
             <span>Overview</span>
           </button>
         </div>
+
+        {/* BOARD-09: before the stage in DOM order, on both faces. */}
+        <ReflowNarration />
 
         {view === 'grid' ? (
           <Suspense fallback={<p className="df-bento-muted">Loading the grid…</p>}>

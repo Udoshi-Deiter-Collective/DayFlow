@@ -1,9 +1,9 @@
 import type { ScoreTerm, SizeTier } from '@dayflow/core';
 import type { SalienceDecomposition } from '@dayflow/ui';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EngineSnapshot } from '../engine/protocol';
 import { biggestMove, clip, movePhrase, othersClause, reflowReason } from '../engine/reorder';
-import { CHIP_TEXT, narrationFor } from './reflowNarration';
+import { CHIP_TEXT, CHIP_TTL_MS, createReflowTracker, narrationFor } from './reflowNarration';
 
 const NAMES: Readonly<Record<string, string>> = {
   world: 'World news',
@@ -153,5 +153,110 @@ describe('reorder copy', () => {
     );
     expect(othersClause(0)).toBe('');
     expect(clip('x'.repeat(200))).toHaveLength(140);
+  });
+});
+
+describe('createReflowTracker', () => {
+  const setupTracker = (seen: boolean, calmPresent = true) => {
+    let current: EngineSnapshot | null = PREV;
+    const listeners = new Set<() => void>();
+    const timers = new Map<number, () => void>();
+    let nextTimer = 1;
+    let flag = seen;
+    const calm = {
+      firstReflowSeen: () => flag,
+      markFirstReflowSeen: vi.fn(() => {
+        flag = true;
+      }),
+    };
+    const source = {
+      subscribe: (fn: () => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      getSnapshot: () => current,
+      restoreLayout: vi.fn(),
+    };
+    const tracker = createReflowTracker({
+      source,
+      calm: calmPresent ? calm : null,
+      setTimer: (fn, ms) => {
+        expect(ms).toBe(CHIP_TTL_MS);
+        const id = nextTimer++;
+        timers.set(id, fn);
+        return id;
+      },
+      clearTimer: (h) => {
+        timers.delete(h as number);
+      },
+    });
+    tracker.setNames(names);
+    const push = (snap: EngineSnapshot | null): void => {
+      current = snap;
+      for (const fn of [...listeners]) fn();
+    };
+    const fireTimers = (): void => {
+      for (const [id, fn] of [...timers]) {
+        timers.delete(id);
+        fn();
+      }
+    };
+    return { tracker, push, fireTimers, timers, calm, source, listeners };
+  };
+
+  it('shows the first narration until dismissed, then marks it seen', () => {
+    const t = setupTracker(false);
+    let changes = 0;
+    t.tracker.subscribe(() => {
+      changes += 1;
+    });
+    t.push(NEXT);
+    expect(t.tracker.getModel()?.kind).toBe('first');
+    // A quiet tick does not clear it: the user has not read it yet.
+    t.push({ ...NEXT, version: 3, movedIds: [] });
+    expect(t.tracker.getModel()?.kind).toBe('first');
+    t.tracker.dismiss();
+    expect(t.calm.markFirstReflowSeen).toHaveBeenCalledTimes(1);
+    expect(t.tracker.getModel()).toBeNull();
+    expect(changes).toBe(2);
+    expect(t.tracker.undo()).toBe(false);
+  });
+
+  it('later reorders show the chip; undo restores the previous layout once', () => {
+    const t = setupTracker(true);
+    t.push(NEXT);
+    expect(t.tracker.getModel()).toMatchObject({ kind: 'chip', text: CHIP_TEXT });
+    expect(t.tracker.undo()).toBe(true);
+    expect(t.source.restoreLayout).toHaveBeenCalledWith(PREV.order, PREV.tiers);
+    expect(t.tracker.getModel()).toBeNull();
+    expect(t.tracker.undo()).toBe(false);
+    expect(t.timers.size).toBe(0);
+  });
+
+  it('the chip leaves after 30 s or with the next snapshot', () => {
+    const t = setupTracker(true);
+    t.push(NEXT);
+    t.fireTimers();
+    expect(t.tracker.getModel()).toBeNull();
+
+    t.push({ ...PREV, version: 4 });
+    t.push({ ...NEXT, version: 5 });
+    expect(t.tracker.getModel()?.kind).toBe('chip');
+    t.push({ ...NEXT, version: 6, movedIds: [] });
+    expect(t.tracker.getModel()).toBeNull();
+    // Same snapshot again, or none: nothing to do.
+    t.push({ ...NEXT, version: 6, movedIds: [] });
+    t.push(null);
+    expect(t.tracker.getModel()).toBeNull();
+  });
+
+  it('without a calm state it never narrates first-time, and dismiss closes a chip', () => {
+    const t = setupTracker(false, false);
+    t.push(NEXT);
+    expect(t.tracker.getModel()?.kind).toBe('chip');
+    t.tracker.dismiss();
+    expect(t.tracker.getModel()).toBeNull();
+    t.tracker.dispose();
+    expect(t.listeners.size).toBe(0);
   });
 });

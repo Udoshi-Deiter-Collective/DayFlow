@@ -39,7 +39,6 @@ import type { Registry } from '../../store-host/registry';
 import type { PollOutcome, Scheduler } from '../../store-host/scheduler';
 import {
   alphaStubBoardEngine,
-  type BoardEnginePort,
   type EngineStatus,
   type LiveBoardEnginePort,
 } from '../state/boardEnginePort';
@@ -50,6 +49,7 @@ import {
   type TickCadence,
   type TickCadenceDeps,
 } from './cadence';
+import { type CalmState, registerCalmState } from './calmState';
 import { createEngineClient, type EngineClient } from './engine-client';
 import { createFeedBridge, type FeedBridge } from './feedBridge';
 import {
@@ -178,21 +178,8 @@ type StoreWrite =
   | { readonly type: 'tuning-profile'; readonly profile: TuningProfile }
   | { readonly type: 'tuning-ledger'; readonly entry: TuningLedgerEntry };
 
-/** The calm guarantees' per-profile state (05-23); see `getCalmState`. */
-export interface CalmState {
-  /** True once narrated, and also while unknown (store booting, follower tab, unreadable flag). */
-  firstReflowSeen(): boolean;
-  markFirstReflowSeen(): void;
-}
-
-const calmStates = new WeakMap<BoardEnginePort, CalmState>();
-
-/**
- * The first-reflow flag of a live port, or null for the stub. Kept beside the port rather than on
- * `LiveBoardEnginePort` so the port's interface is unchanged.
- */
-export const getCalmState = (port: BoardEnginePort): CalmState | null =>
-  calmStates.get(port) ?? null;
+/** The first-reflow flag of a live port (05-23); its registry lives in `./calmState`. */
+export { type CalmState, getCalmState } from './calmState';
 
 /** A layout as the ledger stores it. */
 const layoutOf = (
@@ -921,6 +908,6 @@ export const createLiveBoardEngine = (deps: LiveEngineDeps): LiveBoardEnginePort
       listeners.clear();
     },
   };
-  calmStates.set(port, calm);
+  registerCalmState(port, calm);
   return port;
 };

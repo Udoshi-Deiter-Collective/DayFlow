@@ -10,6 +10,7 @@
  */
 
 import type { SizeTier } from '@dayflow/core';
+import type { CalmState } from '../engine/calmState';
 import type { EngineSnapshot } from '../engine/protocol';
 import { biggestMove, isSystemReorder, movePhrase, othersClause } from '../engine/reorder';
 
@@ -55,5 +56,110 @@ export const narrationFor = (
     kind: 'first',
     text: `Your board reordered itself: ${names(move.id)} ${phrase}${others}.`,
     targetId: move.id,
+  };
+};
+
+// --- The live tracker: one per engine port, shared by every mounted view -----------------------
+
+/** How long the quiet "Board updated · Undo" chip stays (D-17's 30 s undo window). */
+export const CHIP_TTL_MS = 30_000;
+
+/** The slice of the live port the tracker reads. */
+export interface ReflowSource {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): EngineSnapshot | null;
+  restoreLayout(order: readonly string[], tiers: Readonly<Record<string, SizeTier>>): void;
+}
+
+export interface ReflowTrackerDeps {
+  readonly source: ReflowSource;
+  /** The port's first-reflow flag; null narrates nothing first-time (chips only). */
+  readonly calm: CalmState | null;
+  readonly setTimer: (fn: () => void, ms: number) => unknown;
+  readonly clearTimer: (handle: unknown) => void;
+}
+
+export interface ReflowTracker {
+  /** The narration on screen now; stable between changes (a `useSyncExternalStore` source). */
+  getModel(): NarrationModel;
+  subscribe(listener: () => void): () => void;
+  /** Display names for the narration text; the view keeps it current. */
+  setNames(names: (id: string) => string): void;
+  /** Close what is shown. Closing the first narration marks it seen for this profile. */
+  dismiss(): void;
+  /** Restore the layout from before the chip's reorder (BOARD-05). False when there is none. */
+  undo(): boolean;
+  dispose(): void;
+}
+
+export const createReflowTracker = (deps: ReflowTrackerDeps): ReflowTracker => {
+  const listeners = new Set<() => void>();
+  let names: (id: string) => string = (id) => id;
+  let model: NarrationModel = null;
+  let prev: EngineSnapshot | null = deps.source.getSnapshot();
+  let chipTimer: unknown = null;
+
+  const emit = (): void => {
+    for (const fn of [...listeners]) fn();
+  };
+
+  const clearChipTimer = (): void => {
+    if (chipTimer !== null) deps.clearTimer(chipTimer);
+    chipTimer = null;
+  };
+
+  const show = (next: NarrationModel): void => {
+    if (next === model) return;
+    clearChipTimer();
+    model = next;
+    if (next?.kind === 'chip') {
+      chipTimer = deps.setTimer(() => {
+        chipTimer = null;
+        if (model?.kind === 'chip') show(null);
+      }, CHIP_TTL_MS);
+    }
+    emit();
+  };
+
+  const onPort = (): void => {
+    const snap = deps.source.getSnapshot();
+    if (snap === null || snap === prev) return;
+    const firstReflowSeen = deps.calm?.firstReflowSeen() ?? true;
+    const next = narrationFor(prev, snap, { firstReflowSeen }, names);
+    prev = snap;
+    if (next !== null) show(next);
+    // The chip leaves with the next snapshot; the first narration waits for the user.
+    else if (model?.kind === 'chip') show(null);
+  };
+
+  const unsubscribe = deps.source.subscribe(onPort);
+
+  return {
+    getModel: () => model,
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    setNames: (next) => {
+      names = next;
+    },
+    dismiss: () => {
+      if (model?.kind === 'first') deps.calm?.markFirstReflowSeen();
+      show(null);
+    },
+    undo: () => {
+      if (model?.kind !== 'chip') return false;
+      const { order, tiers } = model.undo;
+      show(null);
+      deps.source.restoreLayout(order, tiers);
+      return true;
+    },
+    dispose: () => {
+      unsubscribe();
+      clearChipTimer();
+      listeners.clear();
+    },
   };
 };
