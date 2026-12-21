@@ -8,6 +8,11 @@
  * Shared by the gallery and the workspace (moved from apps/web/src/gallery in 05-02). The paired
  * typography, including the hero `:not([font-size])` cascade fix, lives in `forms.css`; import
  * `@dayflow/ui/forms.css` wherever a FormView renders (research Pitfall 9).
+ *
+ * Privacy Curtain (TUNE-04, 05-25): `masked` is the renderer half of the structural redaction
+ * contract in `privacy/redact.ts`. Every `<text>` glyph is replaced by `MASK` and hidden from the
+ * accessibility tree, and the svg's accessible name becomes "Hidden by Privacy Curtain". Geometry is
+ * untouched, so a curtained card keeps its exact shape and the board does not reflow on toggle.
  */
 
 import type {
@@ -19,6 +24,10 @@ import type {
   TokenColor,
 } from '@dayflow/forms';
 import type { JSX } from 'react';
+import { MASK } from '../privacy/redact.js';
+
+/** The accessible name of anything the Privacy Curtain hides. */
+export const CURTAIN_LABEL = 'Hidden by Privacy Curtain';
 
 /** Resolve a design-token NAME from the tree to a CSS `var(...)` reference (T-03-09). */
 function colorVar(token: TokenColor): string {
@@ -60,12 +69,12 @@ function textClass(variant: TextVariant): string {
 }
 
 /** Recursively render one {@link FormNode} to a React SVG element. */
-function renderNode(node: FormNode, key: number): JSX.Element {
+function renderNode(node: FormNode, key: number, masked: boolean): JSX.Element {
   switch (node.kind) {
     case 'group':
       return (
         <g key={key} transform={node.transform} opacity={node.opacity}>
-          {node.children.map((child, i) => renderNode(child, i))}
+          {node.children.map((child, i) => renderNode(child, i, masked))}
         </g>
       );
     case 'rect':
@@ -141,8 +150,9 @@ function renderNode(node: FormNode, key: number): JSX.Element {
           textAnchor={node.anchor}
           fontSize={node.fontSize}
           fill={node.fill !== undefined ? colorVar(node.fill) : undefined}
+          aria-hidden={masked ? 'true' : undefined}
         >
-          {node.content}
+          {masked ? MASK : node.content}
         </text>
       );
     case 'arc':
@@ -162,9 +172,11 @@ function renderNode(node: FormNode, key: number): JSX.Element {
 
 export interface FormViewProps {
   readonly tree: FormTree;
+  /** Privacy Curtain: mask every glyph and the accessible name; keep the geometry. */
+  readonly masked?: boolean;
 }
 
-export function FormView({ tree }: FormViewProps): JSX.Element {
+export function FormView({ tree, masked = false }: FormViewProps): JSX.Element {
   return (
     <svg
       className="df-form-svg"
@@ -173,10 +185,11 @@ export function FormView({ tree }: FormViewProps): JSX.Element {
       width={tree.width}
       height={tree.height}
       role="img"
-      aria-label={tree.ariaLabel}
+      aria-label={masked ? CURTAIN_LABEL : tree.ariaLabel}
+      data-masked={masked ? 'true' : undefined}
       preserveAspectRatio="xMidYMid meet"
     >
-      {renderNode(tree.root, 0)}
+      {renderNode(tree.root, 0, masked)}
     </svg>
   );
 }

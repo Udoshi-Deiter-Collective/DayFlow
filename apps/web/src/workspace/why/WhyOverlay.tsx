@@ -11,16 +11,29 @@
  * While it is open the board does not move: the store raises ADR-0014 'why-overlay' and holds the
  * engine's focus lock. Arrow keys move through the rows; a row opens that widget's Why popover.
  * Row text comes only from the engine's numbers and the fixed term labels (T-05-22-02).
+ *
+ * Privacy Curtain (TUNE-04, 05-25): a curtained Watch's row shows MASK for its name and is named
+ * after "Hidden watch".
  */
 
 import './why.css';
-import { type JSX, type KeyboardEvent, useEffect, useId, useRef } from 'react';
+import { MASK } from '@dayflow/ui';
+import { type JSX, type KeyboardEvent, useEffect, useId, useMemo, useRef } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { useBoard } from '../state/boardStore';
 import { useWhyOverlay, whyOverlayStore, whyRowText } from './whyOverlayStore';
 
 export function WhyOverlay(): JSX.Element | null {
   const { state, mode, rows } = useWhyOverlay();
   const dispatch = useDispatch();
+  const { state: board } = useBoard();
+  const curtainOn = board.tuning.privacy;
+  // Row ids are Watch ids; Hub signals are not Watches and are never curtained here.
+  const hiddenIds = useMemo(
+    () => new Set(board.w.filter((w) => isCurtained(w, curtainOn)).map((w) => w.id)),
+    [board.w, curtainOn],
+  );
   const headingId = useId();
   const listRef = useRef<HTMLOListElement | null>(null);
   const focused = Math.min(state.focusedIndex, Math.max(rows.length - 1, 0));
@@ -73,21 +86,26 @@ export function WhyOverlay(): JSX.Element | null {
       ) : (
         // Arrow keys move between the rows (one tab stop); each row is a button.
         <ol ref={listRef} className="df-why-overlay__list" onKeyDown={onKeyDown}>
-          {rows.map((row, index) => (
-            <li key={row.id}>
-              <button
-                type="button"
-                className="df-why-overlay__row df-ws-tabular"
-                data-why-row-id={row.id}
-                data-action="why:explain"
-                aria-current={index === focused ? 'true' : undefined}
-                tabIndex={index === focused ? 0 : -1}
-                onClick={() => dispatch('why:explain', { targetId: row.id, source: 'button' })}
-              >
-                {whyRowText(row)}
-              </button>
-            </li>
-          ))}
+          {rows.map((row, index) => {
+            const masked = hiddenIds.has(row.id);
+            return (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  className="df-why-overlay__row df-ws-tabular"
+                  data-why-row-id={row.id}
+                  data-action="why:explain"
+                  data-masked={masked ? 'true' : undefined}
+                  aria-label={masked ? whyRowText({ ...row, name: HIDDEN_WATCH }) : undefined}
+                  aria-current={index === focused ? 'true' : undefined}
+                  tabIndex={index === focused ? 0 : -1}
+                  onClick={() => dispatch('why:explain', { targetId: row.id, source: 'button' })}
+                >
+                  {whyRowText(masked ? { ...row, name: MASK } : row)}
+                </button>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>

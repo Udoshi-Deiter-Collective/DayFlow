@@ -10,7 +10,8 @@
  *
  * The list expands in mindful batches of five with a deliberate "Show N more" (D-20, T-05-20-03).
  * `board:shelf-show` (the header chip, ⌘K) expands it and focuses its heading through
- * `shelfFocusRequest`. Watch names render unmasked here until 05-25 adds MaskedText (T-05-20-02).
+ * `shelfFocusRequest`. Under the Privacy Curtain (05-25, T-05-20-02) a curtained Watch's name is
+ * MASK and its restore button is named after "Hidden watch".
  */
 
 import type { ActionId } from '@dayflow/ui';
@@ -25,6 +26,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
 import type { RankedWatchEntry } from '../state/boardModel';
 import { useBoard } from '../state/boardStore';
 import { pageSlice, remaining, showMoreLabel } from './mindfulPaging';
@@ -84,9 +87,14 @@ export const shelfReasonText = (
   }
 };
 
-/** The one-step way back for an entry, or null when there is none to offer (a quiet Hub signal). */
-export const restoreFor = (entry: RankedWatchEntry): Restore | null => {
-  const name = entry.watch.name;
+/**
+ * The one-step way back for an entry, or null when there is none to offer (a quiet Hub signal).
+ * `name` is what the accessible name says ("Hidden watch" under the Privacy Curtain).
+ */
+export const restoreFor = (
+  entry: RankedWatchEntry,
+  name: string = entry.watch.name,
+): Restore | null => {
   switch (entry.shelfReason) {
     case 'muted':
       return { action: 'topic:unmute', text: 'Unmute', label: `Unmute ${name}` };
@@ -114,6 +122,7 @@ export function CalmShelf({ entries, now }: CalmShelfProps): JSX.Element | null 
   const dispatch = useDispatch();
   const { state } = useBoard();
   const mutedTopics = state.tuning.mutedTopics;
+  const curtainOn = state.tuning.privacy;
   const headingId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -186,7 +195,8 @@ export function CalmShelf({ entries, now }: CalmShelfProps): JSX.Element | null 
           <>
             <ul ref={listRef} className="df-calm-shelf__list">
               {shown.map((entry, index) => {
-                const way = restoreFor(entry);
+                const masked = isCurtained(entry.watch, curtainOn);
+                const way = restoreFor(entry, masked ? HIDDEN_WATCH : entry.watch.name);
                 return (
                   <li
                     key={entry.watch.id}
@@ -194,8 +204,11 @@ export function CalmShelf({ entries, now }: CalmShelfProps): JSX.Element | null 
                     data-shelf-row=""
                     data-watch-id={entry.watch.id}
                     data-shelf-reason={entry.shelfReason ?? 'engine'}
+                    data-masked={masked ? 'true' : undefined}
                   >
-                    <span className="df-calm-shelf__name">{entry.watch.name}</span>
+                    <span className="df-calm-shelf__name">
+                      <MaskedText text={entry.watch.name} masked={masked} />
+                    </span>
                     <span className="df-calm-shelf__reason df-ws-tabular">
                       {shelfReasonText(entry, mutedTopics[entry.watch.id], now)}
                     </span>

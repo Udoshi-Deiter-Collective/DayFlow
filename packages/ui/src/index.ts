@@ -24,7 +24,7 @@ export {
   isActionId,
 } from './actions/registry.js';
 export type { ActionDescriptor, ActionGroup } from './actions/types.js';
-export { FormView, type FormViewProps } from './forms/FormView.js';
+export { CURTAIN_LABEL, FormView, type FormViewProps } from './forms/FormView.js';
 export {
   FORM_BUILDERS,
   type FormBuilder,

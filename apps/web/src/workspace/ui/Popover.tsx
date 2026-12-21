@@ -82,18 +82,22 @@ export function Popover({
       onClose(false);
     };
 
+    // Escape belongs to the open popover first, wherever focus is. Its first item takes focus a
+    // frame after opening; an Escape in that frame would otherwise reach a surrounding dialog (the
+    // widget spread) and close it. Caught on the window in the capture phase, it closes only this
+    // popover and is spent for everything under it (the approach WhyPopover takes).
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose(true);
-      }
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose(true);
     };
 
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [open, onClose, anchorRef]);
 

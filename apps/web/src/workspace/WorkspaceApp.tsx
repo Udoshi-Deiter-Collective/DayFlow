@@ -1,3 +1,4 @@
+import { CURTAIN_LABEL, MASK } from '@dayflow/ui';
 import {
   createContext,
   type JSX,
@@ -24,6 +25,7 @@ import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
 import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
+import { curtainedNamesFor, isCurtained, setCurtainedNames } from './privacy/curtain';
 import {
   parseGithubCallback,
   parseGoogleCallback,
@@ -536,6 +538,10 @@ function WorkspaceInner(): JSX.Element {
   useEffect(() => {
     motionFreeze.set('privacy', state.tuning.privacy);
   }, [state.tuning.privacy]);
+  // TUNE-04: toasts name Watches ("Muted World news"); they mask these names at render.
+  useEffect(() => {
+    setCurtainedNames(curtainedNamesFor(state.w, state.tuning.privacy));
+  }, [state.w, state.tuning.privacy]);
   useEffect(
     () => () => {
       motionFreeze.set('dialog', false);
@@ -685,19 +691,22 @@ function WorkspaceInner(): JSX.Element {
       items.push({
         id: 'tkr-eth',
         tag: 'ETH / USD',
-        body: state.tuning.privacy ? '••••' : '$3,248.60 (+2.14%)',
+        body: state.tuning.privacy ? MASK : '$3,248.60 (+2.14%)',
         tone: 'good',
-        masked: state.tuning.privacy,
+        ...(state.tuning.privacy ? { masked: true, ariaLabel: `ETH / USD: ${CURTAIN_LABEL}` } : {}),
         onSelect: () => navigate('overview'),
       });
     }
     if (streams.has('headlines')) {
       for (const entry of entries.slice(0, 5)) {
         if (!entry.leadStory || entry.watch.id === 'weather') continue;
+        // TUNE-04: a curtained Watch's name and headline never reach the DOM.
+        const hidden = isCurtained(entry.watch, state.tuning.privacy);
         items.push({
           id: `tkr-${entry.watch.id}`,
-          tag: entry.watch.name,
-          body: entry.leadStory.headline,
+          tag: hidden ? MASK : entry.watch.name,
+          body: hidden ? MASK : entry.leadStory.headline,
+          ...(hidden ? { masked: true, ariaLabel: CURTAIN_LABEL } : {}),
           tone: entry.rankItem.isHero ? 'good' : 'primary',
           onSelect: () => {
             focusWatch(entry.watch.id);

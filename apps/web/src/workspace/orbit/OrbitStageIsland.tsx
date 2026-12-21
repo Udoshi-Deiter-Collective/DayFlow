@@ -1,7 +1,9 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { WorkspaceLocale } from '../api/newsApi';
-import type { RankedWatchEntry } from '../state/boardStore';
+import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
+import { MaskedText } from '../privacy/MaskedText';
+import { type RankedWatchEntry, useBoard } from '../state/boardStore';
 import type { SatelliteLink } from '../state/satellitesStore';
 import { Icon, type IconName } from '../ui/Icon';
 import { useWhyOverlay } from '../why/whyOverlayStore';
@@ -36,11 +38,6 @@ export interface OrbitStageIslandProps {
   readonly fullscreen?: boolean;
   /** Focus a Watch (aria-current, the transport bar). Activating a node also opens its spread. */
   readonly onSelectWatch: (id: string) => void;
-  /**
-   * @deprecated 05-21: activating a node opens the shared spread (D-04, D-13), whose Stories list
-   * carries the lead story's link. Kept optional so existing callers compile; no longer called.
-   */
-  readonly onOpenFocused?: () => void;
 }
 
 const NODE_ICONS: Readonly<Record<string, IconName>> = {
@@ -119,6 +116,8 @@ export function OrbitStageIsland({
   const frozen = useMotionFrozen();
   // BOARD-04: while the Why overlay is open each on-board node wears "rank · dominant term".
   const why = useWhyOverlay();
+  // TUNE-04: a curtained Watch's node label is MASK and its accessible name "Hidden watch".
+  const curtainOn = useBoard().state.tuning.privacy;
 
   // Imperative refs so parent React updates never restart the RAF loop.
   const localeRef = useRef(locale);
@@ -388,7 +387,8 @@ export function OrbitStageIsland({
         {placedNodes.map(({ node, entry, accentClass }, idx) => {
           const iconName = NODE_ICONS[entry.watch.id] ?? 'radio';
           const whyRow = why.state.open ? why.byId.get(entry.watch.id) : undefined;
-          const name = entry.watch.name;
+          const masked = isCurtained(entry.watch, curtainOn);
+          const name = masked ? HIDDEN_WATCH : entry.watch.name;
           const accessibleName = [
             `${idx + 1}. ${name}`,
             node.docked ? 'hero' : null,
@@ -416,6 +416,7 @@ export function OrbitStageIsland({
               data-widget-id={entry.watch.id}
               data-tier={entry.rankItem.tier}
               data-hero={node.docked ? 'true' : 'false'}
+              data-masked={masked ? 'true' : undefined}
               aria-label={accessibleName}
               title={node.dimmed ? `${name} · ${node.shelfLabel}` : undefined}
               aria-current={node.focused ? 'true' : undefined}
@@ -434,7 +435,9 @@ export function OrbitStageIsland({
               <span className="df-orb-node__disc">
                 <Icon name={iconName} size={ICON_SIZE[node.size]} />
               </span>
-              <span className="df-orb-node__label">{name}</span>
+              <span className="df-orb-node__label">
+                <MaskedText text={entry.watch.name} masked={masked} />
+              </span>
               {node.docked ? (
                 <span className="df-orb-node__meta df-ws-tabular">
                   {updatesText(entry.stories.length)}

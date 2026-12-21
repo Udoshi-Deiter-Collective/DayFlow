@@ -83,7 +83,8 @@ export function Ticker({
                 >
                   <span className={dotClassFor(item.tone)} aria-hidden="true" />
                   <span className="df-ws-ticker__tag">{item.tag}</span>
-                  <span className={item.masked ? 'df-ws-masked' : undefined}>{item.body}</span>
+                  {/* TUNE-04: a masked item's body is already MASK in the DOM, never blurred. */}
+                  <span data-masked={item.masked ? 'true' : undefined}>{item.body}</span>
                 </button>
               ))}
             </div>
@@ -93,7 +94,7 @@ export function Ticker({
                   <span key={`${item.id}-clone`} className="df-ws-ticker__item">
                     <span className={dotClassFor(item.tone)} aria-hidden="true" />
                     <span className="df-ws-ticker__tag">{item.tag}</span>
-                    <span className={item.masked ? 'df-ws-masked' : undefined}>{item.body}</span>
+                    <span data-masked={item.masked ? 'true' : undefined}>{item.body}</span>
                   </span>
                 ))}
               </div>

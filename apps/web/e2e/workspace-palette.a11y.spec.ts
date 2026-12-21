@@ -35,8 +35,11 @@ const hintButton = (page: Page): Locator =>
   page.getByRole('button', { name: /^Open command palette/ });
 const rail = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' });
-const rows = (page: Page): Locator => rail(page).locator('.df-headline-row');
-const currentRow = (page: Page): Locator => rail(page).locator('.df-headline-row.current');
+/** On-board rows; the calm shelf follows them in the same list since 05-25 (D-16). */
+const rows = (page: Page): Locator =>
+  rail(page).locator('.df-headline-row:not(.df-headline-row--shelved)');
+const currentRow = (page: Page): Locator =>
+  rail(page).locator('.df-headline-row[aria-current="true"]');
 /**
  * Muted Watches on the Orbit's dimmed calm-shelf ring (D-16). Since 05-20 the header has one
  * "Calm shelf · N" chip for the whole shelf, so the muted count is read from the ring's reasons.
