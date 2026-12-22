@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
+import { createMemoryAdminRepository } from '../db/admin-repository.js';
+import { createMemoryRelayStore, createMemoryRepository } from '../db/repository.js';
 import { createMemoryMailer } from '../mail/mailer.js';
 import { buildServer } from '../server.js';
 import { makeValidTestEnv } from '../test-helpers.js';
@@ -386,5 +388,166 @@ describe('Admin superuser authentication, telemetry, governance & user managemen
     expect(purgeRes.statusCode).toBe(200);
 
     await app.close();
+  });
+
+  it('encrypts, hot-activates, persists across restarts, and clears Admin OAuth credentials without leaking secrets', async () => {
+    const store = createMemoryRelayStore();
+    const repo = createMemoryRepository(store);
+    const adminRepo = createMemoryAdminRepository(store);
+    const config = loadConfig(
+      makeValidTestEnv({
+        MICROSOFT_CLIENT_ID: 'env-ms-client-id',
+        MICROSOFT_CLIENT_SECRET: 'env-ms-secret-value',
+      }),
+    );
+
+    const app = await buildServer({
+      config,
+      repo,
+      adminRepo,
+      checkDb: async () => true,
+      checkRedis: async () => true,
+    });
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/auth/login',
+      payload: { username: 'admin', password: 'sysadmin' },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const cookieVal = extractCookie(loginRes.headers['set-cookie'], ADMIN_SESSION_COOKIE);
+    const adminCookie = `${ADMIN_SESSION_COOKIE}=${cookieVal}`;
+
+    // Initially Google is unconfigured and Microsoft comes from .env
+    const initList = await app.inject({
+      method: 'GET',
+      url: '/v1/admin/integrations/oauth',
+      headers: { cookie: adminCookie },
+    });
+    expect(initList.statusCode).toBe(200);
+    const initProviders = initList.json().providers as Array<{
+      id: string;
+      configured: boolean;
+      source: string;
+      clientId: string | null;
+    }>;
+    expect(initProviders.find((p) => p.id === 'google')).toMatchObject({
+      configured: false,
+      source: 'none',
+      clientId: null,
+    });
+    expect(initProviders.find((p) => p.id === 'microsoft')).toMatchObject({
+      configured: true,
+      source: 'env',
+      clientId: 'env-ms-client-id',
+    });
+
+    // Save Google credentials via Admin API
+    const secretVal = 'GOCSPX-super-secret-value-999';
+    const saveGoogle = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/integrations/oauth/google',
+      headers: { cookie: adminCookie },
+      payload: {
+        clientId: '123456.apps.googleusercontent.com',
+        clientSecret: secretVal,
+      },
+    });
+    expect(saveGoogle.statusCode).toBe(200);
+    expect(saveGoogle.json().provider).toMatchObject({
+      id: 'google',
+      configured: true,
+      source: 'admin',
+      adminConfigured: true,
+      clientId: '123456.apps.googleusercontent.com',
+      hasSecret: true,
+    });
+    // Secret must NEVER appear in API response or raw DB JSON
+    expect(saveGoogle.body).not.toContain(secretVal);
+    const rawSetting = await adminRepo.getRawSystemSetting('oauth_credentials');
+    expect(rawSetting).not.toBeNull();
+    expect(JSON.stringify(rawSetting?.value)).not.toContain(secretVal);
+
+    // Hub integration status & auth providers flip to configured LIVE immediately
+    const gStatus = await app.inject({ method: 'GET', url: '/v1/integrations/google/status' });
+    expect(gStatus.json().configured).toBe(true);
+    const authProvs = await app.inject({ method: 'GET', url: '/v1/auth/providers' });
+    expect(authProvs.json().oauth.google).toBe(true);
+
+    // Update Google Client ID without re-sending secret preserves existing encrypted secret
+    const updateGoogle = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/integrations/oauth/google',
+      headers: { cookie: adminCookie },
+      payload: { clientId: '987654.apps.googleusercontent.com' },
+    });
+    expect(updateGoogle.statusCode).toBe(200);
+    expect(updateGoogle.json().provider.clientId).toBe('987654.apps.googleusercontent.com');
+
+    // Override Microsoft tenant & credentials, then clear to confirm .env fallback
+    const saveMs = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/integrations/oauth/microsoft',
+      headers: { cookie: adminCookie },
+      payload: {
+        clientId: 'admin-ms-client-id',
+        clientSecret: 'admin-ms-secret-1234',
+        tenant: 'organizations',
+      },
+    });
+    expect(saveMs.statusCode).toBe(200);
+    expect(saveMs.json().provider).toMatchObject({
+      source: 'admin',
+      clientId: 'admin-ms-client-id',
+      tenant: 'organizations',
+    });
+
+    await app.close();
+
+    // Simulated server restart against the same adminRepo hydrates encrypted credentials automatically
+    const appRestarted = await buildServer({
+      config,
+      repo,
+      adminRepo,
+      checkDb: async () => true,
+      checkRedis: async () => true,
+    });
+    const gAfterRestart = await appRestarted.inject({
+      method: 'GET',
+      url: '/v1/integrations/google/status',
+    });
+    expect(gAfterRestart.json().configured).toBe(true);
+
+    // Clear Microsoft override -> falls back to .env; clear Google -> unconfigured
+    const clearMs = await appRestarted.inject({
+      method: 'DELETE',
+      url: '/v1/admin/integrations/oauth/microsoft',
+      headers: { cookie: adminCookie },
+    });
+    expect(clearMs.statusCode).toBe(200);
+    expect(clearMs.json().provider).toMatchObject({
+      source: 'env',
+      configured: true,
+      clientId: 'env-ms-client-id',
+    });
+
+    const clearGoogle = await appRestarted.inject({
+      method: 'DELETE',
+      url: '/v1/admin/integrations/oauth/google',
+      headers: { cookie: adminCookie },
+    });
+    expect(clearGoogle.statusCode).toBe(200);
+    expect(clearGoogle.json().provider).toMatchObject({
+      source: 'none',
+      configured: false,
+      clientId: null,
+    });
+    const gStatusCleared = await appRestarted.inject({
+      method: 'GET',
+      url: '/v1/integrations/google/status',
+    });
+    expect(gStatusCleared.json().configured).toBe(false);
+
+    await appRestarted.close();
   });
 });

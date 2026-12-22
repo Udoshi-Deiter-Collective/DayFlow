@@ -98,9 +98,12 @@ function OAuthSetupGuide({ provider }: { readonly provider: OAuthProviderId }): 
   return (
     <div className="df-hub-setup-box">
       <p>
-        Register an OAuth app in <strong>{info.consoleLabel}</strong>, add{' '}
-        <code className="df-hub-setup-code">{info.envVars}</code> to Relay <code>.env</code>, and
-        restart <code>dayflow-relay</code>.
+        Register an OAuth app in <strong>{info.consoleLabel}</strong>, then save{' '}
+        <code className="df-hub-setup-code">{info.envVars}</code> in{' '}
+        <a href="/admin" target="_blank" rel="noopener noreferrer">
+          Admin Console → Hub &amp; OAuth
+        </a>{' '}
+        (encrypted at rest, activates live) or Relay <code>.env</code>.
       </p>
       <div className="df-hub-setup-row">
         <code className="df-hub-setup-code">{callbackUri}</code>
@@ -108,6 +111,19 @@ function OAuthSetupGuide({ provider }: { readonly provider: OAuthProviderId }): 
           <button type="button" className="df-bento-pill-btn" onClick={() => void copyUri()}>
             Copy callback URI
           </button>
+          <a className="df-bento-pill-btn" href="/admin" target="_blank" rel="noopener noreferrer">
+            <span>Open Admin Console</span>
+            <Icon name="arrow-up-right" size={12} />
+          </a>
+          <a
+            className="df-bento-pill-btn"
+            href="/admin"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Open Admin Console</span>
+            <Icon name="arrow-up-right" size={12} />
+          </a>
           <a
             className="df-bento-pill-btn"
             href={info.consoleUrl}

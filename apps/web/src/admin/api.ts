@@ -205,6 +205,34 @@ export interface SuiteProviderHealth {
   readonly errorRatePct: number;
 }
 
+export type AdminOAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github';
+
+export interface AdminOAuthProviderSummary {
+  readonly id: AdminOAuthProviderId;
+  readonly name: string;
+  readonly category: string;
+  readonly scopesHint: string;
+  readonly configured: boolean;
+  readonly source: 'admin' | 'env' | 'none';
+  readonly envConfigured: boolean;
+  readonly adminConfigured: boolean;
+  readonly clientId: string | null;
+  readonly tenant: string | null;
+  readonly hasSecret: boolean;
+  readonly updatedAt: string | null;
+  readonly updatedBy: string | null;
+  readonly connectedAccounts: number;
+  readonly hubCallbackUri: string;
+  readonly authCallbackUri: string | null;
+  readonly consoleUrl: string;
+  readonly consoleLabel: string;
+}
+
+export interface OAuthIntegrationsResponse {
+  readonly publicUrl: string;
+  readonly providers: readonly AdminOAuthProviderSummary[];
+}
+
 export interface OverviewResponse {
   readonly range: TimeRange;
   readonly generatedAt: string;
@@ -673,6 +701,57 @@ export const adminApi = {
     requestJson<{ settings: RuntimeSystemSettings }>('/v1/admin/system/settings', {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    }),
+
+  oauthIntegrations: () => requestJson<OAuthIntegrationsResponse>('/v1/admin/integrations/oauth'),
+
+  saveOAuthIntegration: (
+    provider: AdminOAuthProviderId,
+    payload: { clientId: string; clientSecret?: string; tenant?: string },
+  ) =>
+    requestJson<{
+      ok: boolean;
+      provider: AdminOAuthProviderSummary | null;
+      providers: readonly AdminOAuthProviderSummary[];
+    }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  clearOAuthIntegration: (provider: AdminOAuthProviderId) =>
+    requestJson<{
+      ok: boolean;
+      cleared: boolean;
+      provider: AdminOAuthProviderSummary | null;
+      providers: readonly AdminOAuthProviderSummary[];
+    }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
+      method: 'DELETE',
+    }),
+
+  oauthIntegrations: () =>
+    requestJson<OAuthIntegrationsResponse>('/v1/admin/integrations/oauth'),
+
+  saveOAuthIntegration: (
+    provider: AdminOAuthProviderId,
+    payload: { clientId: string; clientSecret?: string; tenant?: string },
+  ) =>
+    requestJson<{
+      ok: boolean;
+      provider: AdminOAuthProviderSummary | null;
+      providers: readonly AdminOAuthProviderSummary[];
+    }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  clearOAuthIntegration: (provider: AdminOAuthProviderId) =>
+    requestJson<{
+      ok: boolean;
+      cleared: boolean;
+      provider: AdminOAuthProviderSummary | null;
+      providers: readonly AdminOAuthProviderSummary[];
+    }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
+      method: 'DELETE',
     }),
 
   captureSnapshot: () =>

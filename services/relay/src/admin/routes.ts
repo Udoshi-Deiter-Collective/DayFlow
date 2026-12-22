@@ -5,11 +5,13 @@ import { hashClientIp } from '../auth/sessions.js';
 import { newUlid } from '../crypto/ulid.js';
 import type { RuntimeSystemSettings } from '../db/admin-repository.js';
 import { type AdminContext, authenticateAdmin } from './auth.js';
+import type { AdminOAuthProviderId, OAuthCredentialManager } from './oauth-store.js';
 import type { LiveLogEvent } from './telemetry.js';
 
 export interface AdminRoutesDeps extends AdminContext {
   readonly redis?: Redis;
   readonly internalFetch?: typeof fetch;
+  readonly oauthManager?: OAuthCredentialManager;
 }
 
 export interface SystemAlert {
@@ -192,6 +194,23 @@ const updateSettingsBodySchema = z.object({
       p95LatencyMsWarn: z.number().min(10).max(60_000),
       failedLoginsPerHourWarn: z.number().int().min(1).max(10_000),
     })
+    .optional(),
+});
+
+const oauthProviderParamSchema = z.object({
+  provider: z.enum(['google', 'microsoft', 'slack', 'github']),
+});
+
+const saveOAuthBodySchema = z.object({
+  clientId: z.string().trim().min(4, 'Client ID must be at least 4 characters.').max(300),
+  clientSecret: z.string().trim().max(500).optional(),
+  tenant: z
+    .string()
+    .trim()
+    .regex(
+      /^[a-zA-Z0-9.-]{2,64}$/,
+      'Microsoft tenant must be common, organizations, consumers, a domain, or a tenant GUID.',
+    )
     .optional(),
 });
 
@@ -763,6 +782,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           google: deps.config.oauth.google !== null,
           microsoft: deps.config.oauth.microsoft !== null,
           github: deps.config.oauth.github !== null,
+          slack: deps.config.oauth.slack !== null,
           apple: deps.config.oauth.apple !== null,
         },
         ai: {
@@ -873,6 +893,152 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
       );
 
       return reply.code(200).send({ settings: updated });
+    },
+  );
+
+  // ── Encrypted OAuth Integration Credentials (Hub & Sign-In) ───────────────
+
+  app.get(
+    '/v1/admin/integrations/oauth',
+    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateAdmin(deps, request, reply);
+      if (!principal) return;
+      if (!deps.oauthManager) {
+        return reply.code(503).send({
+          error: {
+            code: 'OAUTH_MANAGER_UNAVAILABLE',
+            message: 'OAuth credential store unavailable.',
+          },
+        });
+      }
+      const connectedCounts = await deps.adminRepo.getIntegrationProviderCounts();
+      const providers = await deps.oauthManager.listProviders(connectedCounts);
+      return reply.code(200).send({
+        publicUrl: deps.config.publicUrl,
+        providers,
+      });
+    },
+  );
+
+  app.put(
+    '/v1/admin/integrations/oauth/:provider',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateAdmin(deps, request, reply);
+      if (!principal) return;
+      if (!deps.oauthManager) {
+        return reply.code(503).send({
+          error: {
+            code: 'OAUTH_MANAGER_UNAVAILABLE',
+            message: 'OAuth credential store unavailable.',
+          },
+        });
+      }
+
+      const paramRes = oauthProviderParamSchema.safeParse(request.params);
+      if (!paramRes.success) {
+        return reply.code(400).send({
+          error: { code: 'INVALID_PROVIDER', message: 'Unsupported OAuth provider.' },
+        });
+      }
+      const bodyRes = saveOAuthBodySchema.safeParse(request.body);
+      if (!bodyRes.success) {
+        return reply.code(400).send({
+          error: {
+            code: 'INVALID_OAUTH_CREDENTIALS',
+            message: bodyRes.error.issues[0]?.message ?? 'Invalid OAuth credentials.',
+          },
+        });
+      }
+
+      const provider: AdminOAuthProviderId = paramRes.data.provider;
+      const secretTrimmed = bodyRes.data.clientSecret?.trim() ?? '';
+      if (secretTrimmed.length > 0 && secretTrimmed.length < 8) {
+        return reply.code(400).send({
+          error: {
+            code: 'INVALID_OAUTH_CREDENTIALS',
+            message: 'Client Secret must be at least 8 characters when provided.',
+          },
+        });
+      }
+
+      try {
+        const result = await deps.oauthManager.saveProvider(
+          provider,
+          {
+            clientId: bodyRes.data.clientId,
+            ...(secretTrimmed.length > 0 ? { clientSecret: secretTrimmed } : {}),
+            ...(bodyRes.data.tenant ? { tenant: bodyRes.data.tenant } : {}),
+          },
+          principal.username,
+        );
+
+        await recordAdminAction(
+          request,
+          principal,
+          'integrations.oauth_updated',
+          'oauth_provider',
+          provider,
+          {
+            provider,
+            updatedSecret: result.updatedSecret,
+            ...(provider === 'microsoft' ? { tenant: bodyRes.data.tenant ?? 'common' } : {}),
+          },
+        );
+
+        const connectedCounts = await deps.adminRepo.getIntegrationProviderCounts();
+        const providers = await deps.oauthManager.listProviders(connectedCounts);
+        const current = providers.find((p) => p.id === provider) ?? null;
+        return reply.code(200).send({ ok: true, provider: current, providers });
+      } catch (err) {
+        return reply.code(400).send({
+          error: {
+            code: 'INVALID_OAUTH_CREDENTIALS',
+            message: err instanceof Error ? err.message : 'Could not save OAuth credentials.',
+          },
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/v1/admin/integrations/oauth/:provider',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateAdmin(deps, request, reply);
+      if (!principal) return;
+      if (!deps.oauthManager) {
+        return reply.code(503).send({
+          error: {
+            code: 'OAUTH_MANAGER_UNAVAILABLE',
+            message: 'OAuth credential store unavailable.',
+          },
+        });
+      }
+
+      const paramRes = oauthProviderParamSchema.safeParse(request.params);
+      if (!paramRes.success) {
+        return reply.code(400).send({
+          error: { code: 'INVALID_PROVIDER', message: 'Unsupported OAuth provider.' },
+        });
+      }
+      const provider: AdminOAuthProviderId = paramRes.data.provider;
+      const cleared = await deps.oauthManager.clearProvider(provider, principal.username);
+
+      await recordAdminAction(
+        request,
+        principal,
+        'integrations.oauth_cleared',
+        'oauth_provider',
+        provider,
+        { provider, cleared },
+      );
+
+      const connectedCounts = await deps.adminRepo.getIntegrationProviderCounts();
+      const providers = await deps.oauthManager.listProviders(connectedCounts);
+      const current = providers.find((p) => p.id === provider) ?? null;
+      return reply.code(200).send({ ok: true, cleared, provider: current, providers });
     },
   );
 

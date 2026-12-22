@@ -5,6 +5,7 @@ import fastifyRateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { type AdminContext, registerAdminAuthRoutes } from './admin/auth.js';
+import { createOAuthCredentialManager } from './admin/oauth-store.js';
 import { registerAdminRoutes } from './admin/routes.js';
 import {
   attachTelemetryHooks,
@@ -70,7 +71,11 @@ export interface BuildServerOptions {
 }
 
 export async function buildServer(options: BuildServerOptions): Promise<FastifyInstance> {
-  const { config } = options;
+  const baseEnvOAuth = { ...options.config.oauth };
+  const config: RelayConfig = {
+    ...options.config,
+    oauth: { ...options.config.oauth },
+  };
 
   const app = Fastify({
     trustProxy:
@@ -155,6 +160,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const repo = options.repo ?? createMemoryRepository(sharedMemoryStore);
   const adminRepo = options.adminRepo ?? createMemoryAdminRepository(sharedMemoryStore);
   const challenges = options.challenges ?? createMemoryChallengeStore();
+  const oauthManager = createOAuthCredentialManager({
+    config,
+    baseEnvOAuth,
+    adminRepo,
+  });
+  await oauthManager.hydrate();
 
   const telemetry = new TelemetryHub({
     config,
@@ -196,6 +207,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerAdminAuthRoutes(app, adminCtx);
   registerAdminRoutes(app, {
     ...adminCtx,
+    oauthManager,
     ...(options.rateLimitRedis ? { redis: options.rateLimitRedis } : {}),
     ...(options.internalFetch ? { internalFetch: options.internalFetch } : {}),
   });

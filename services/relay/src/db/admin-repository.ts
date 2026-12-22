@@ -463,6 +463,13 @@ export interface AdminRepository {
     value: RuntimeSystemSettings[K],
     updatedBy: string,
   ): Promise<RuntimeSystemSettings>;
+  getRawSystemSetting(key: string): Promise<{
+    readonly value: unknown;
+    readonly updatedAt: string;
+    readonly updatedBy: string;
+  } | null>;
+  setRawSystemSetting(key: string, value: unknown, updatedBy: string): Promise<void>;
+  deleteRawSystemSetting(key: string): Promise<void>;
 
   // HTTP request telemetry
   insertHttpRequestLogs(logs: readonly HttpRequestLogInput[]): Promise<void>;
@@ -838,6 +845,36 @@ export function createPostgresAdminRepository(pool: Pool): AdminRepository {
         [key, JSON.stringify(value), updatedBy],
       );
       return this.getSystemSettings();
+    },
+
+    async getRawSystemSetting(key) {
+      const res = await pool.query<{ value: unknown; updated_at: Date; updated_by: string }>(
+        'SELECT value, updated_at, updated_by FROM system_settings WHERE key = $1',
+        [key],
+      );
+      const row = res.rows[0];
+      if (!row) return null;
+      return {
+        value: row.value,
+        updatedAt: isoReq(row.updated_at),
+        updatedBy: row.updated_by,
+      };
+    },
+
+    async setRawSystemSetting(key, value, updatedBy) {
+      await pool.query(
+        `INSERT INTO system_settings (key, value, updated_at, updated_by)
+         VALUES ($1, $2::jsonb, NOW(), $3)
+         ON CONFLICT (key) DO UPDATE
+           SET value = EXCLUDED.value,
+               updated_at = NOW(),
+               updated_by = EXCLUDED.updated_by`,
+        [key, JSON.stringify(value), updatedBy],
+      );
+    },
+
+    async deleteRawSystemSetting(key) {
+      await pool.query('DELETE FROM system_settings WHERE key = $1', [key]);
     },
 
     async insertHttpRequestLogs(logs) {
@@ -1903,6 +1940,11 @@ export function createMemoryAdminRepository(
   const sessions = new Map<string, AdminSessionRecord>();
   const adminAudits: AdminAuditRecord[] = [];
   let settings: RuntimeSystemSettings = structuredClone(DEFAULT_SYSTEM_SETTINGS);
+  const rawSettings = new Map<string, { value: unknown; updatedAt: string; updatedBy: string }>();
+  const rawSettings = new Map<
+    string,
+    { value: unknown; updatedAt: string; updatedBy: string }
+  >();
   const httpLogs: HttpRequestLogRecord[] = [];
   const aiLogs: AiUsageLogRecord[] = [];
   const usageEvents: UsageEventRecord[] = [];
@@ -2011,6 +2053,28 @@ export function createMemoryAdminRepository(
     async setSystemSetting(key, value) {
       settings = { ...settings, [key]: structuredClone(value) };
       return structuredClone(settings);
+    },
+
+    async getRawSystemSetting(key) {
+      const entry = rawSettings.get(key);
+      if (!entry) return null;
+      return {
+        value: structuredClone(entry.value),
+        updatedAt: entry.updatedAt,
+        updatedBy: entry.updatedBy,
+      };
+    },
+
+    async setRawSystemSetting(key, value, updatedBy) {
+      rawSettings.set(key, {
+        value: structuredClone(value),
+        updatedAt: new Date().toISOString(),
+        updatedBy,
+      });
+    },
+
+    async deleteRawSystemSetting(key) {
+      rawSettings.delete(key);
     },
 
     async insertHttpRequestLogs(logs) {

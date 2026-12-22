@@ -351,9 +351,18 @@ export function OverviewPanel({
                 (aggregate only — zero user content stored)
               </p>
             </div>
-            <span className="df-badge df-badge--neutral adm-mono">
-              {suiteProviders.filter((p) => p.configured).length}/{suiteProviders.length} active
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="df-badge df-badge--neutral adm-mono">
+                {suiteProviders.filter((p) => p.configured).length}/{suiteProviders.length} active
+              </span>
+              <button
+                type="button"
+                className="df-btn df-btn--outline df-btn--sm"
+                onClick={() => onNavigate('integrations')}
+              >
+                Configure OAuth
+              </button>
+            </div>
           </div>
           <div className="adm-kpi-grid adm-kpi-grid--3">
             {suiteProviders.map((prov) => {

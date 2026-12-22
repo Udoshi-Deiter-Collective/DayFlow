@@ -10,6 +10,7 @@ import {
 } from './api';
 import { AdminLogin } from './panels/AdminLogin';
 import { AiFeedsPanel } from './panels/AiFeedsPanel';
+import { IntegrationsPanel } from './panels/IntegrationsPanel';
 import { LogsPanel } from './panels/LogsPanel';
 import { OverviewPanel } from './panels/OverviewPanel';
 import {
@@ -25,6 +26,7 @@ type NavSection =
   | 'users'
   | 'logs'
   | 'ai-feeds'
+  | 'integrations'
   | 'infrastructure'
   | 'controls'
   | 'operator-tools'
@@ -35,6 +37,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   users: 'User Intelligence & Management',
   logs: 'Live Logs & Telemetry Explorer',
   'ai-feeds': 'Glance AI & RSS Feed Governance',
+  integrations: 'Hub & OAuth Integrations',
   infrastructure: 'Infrastructure & Performance',
   controls: 'Runtime Controls & Governance',
   'operator-tools': 'Operator & Diagnostic Tools',
@@ -225,6 +228,14 @@ export function AdminApp(): JSX.Element {
           <button
             type="button"
             className="adm-nav-btn"
+            aria-current={section === 'integrations' ? 'page' : undefined}
+            onClick={() => handleNavigate('integrations')}
+          >
+            <span className="adm-nav-btn__left">Hub &amp; OAuth</span>
+          </button>
+          <button
+            type="button"
+            className="adm-nav-btn"
             aria-current={section === 'infrastructure' ? 'page' : undefined}
             onClick={() => handleNavigate('infrastructure')}
           >
@@ -368,6 +379,9 @@ export function AdminApp(): JSX.Element {
           )}
           {section === 'ai-feeds' && (
             <AiFeedsPanel range={range} onSelectUser={handleSelectUser} onToast={showToast} />
+          )}
+          {section === 'integrations' && (
+            <IntegrationsPanel onToast={showToast} onChanged={() => void loadOverview()} />
           )}
           {section === 'infrastructure' && (
             <InfrastructurePanel range={range} onToast={showToast} />
