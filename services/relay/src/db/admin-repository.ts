@@ -1941,10 +1941,6 @@ export function createMemoryAdminRepository(
   const adminAudits: AdminAuditRecord[] = [];
   let settings: RuntimeSystemSettings = structuredClone(DEFAULT_SYSTEM_SETTINGS);
   const rawSettings = new Map<string, { value: unknown; updatedAt: string; updatedBy: string }>();
-  const rawSettings = new Map<
-    string,
-    { value: unknown; updatedAt: string; updatedBy: string }
-  >();
   const httpLogs: HttpRequestLogRecord[] = [];
   const aiLogs: AiUsageLogRecord[] = [];
   const usageEvents: UsageEventRecord[] = [];

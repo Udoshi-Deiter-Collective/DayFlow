@@ -28,44 +28,6 @@ import './hub.css';
 export type ConnectionProviderSection =
   'google' | 'microsoft' | 'ics' | 'canvas' | 'slack' | 'github';
 
-type OAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github';
-
-const OAUTH_SETUP_INFO: Record<
-  OAuthProviderId,
-  {
-    readonly envVars: string;
-    readonly callbackPath: string;
-    readonly consoleLabel: string;
-    readonly consoleUrl: string;
-  }
-> = {
-  google: {
-    envVars: 'GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET',
-    callbackPath: '/v1/integrations/google/callback',
-    consoleLabel: 'Google Cloud Console',
-    consoleUrl: 'https://console.cloud.google.com/apis/credentials',
-  },
-  microsoft: {
-    envVars: 'MICROSOFT_CLIENT_ID & MICROSOFT_CLIENT_SECRET',
-    callbackPath: '/v1/integrations/microsoft/callback',
-    consoleLabel: 'Microsoft Entra ID',
-    consoleUrl:
-      'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
-  },
-  slack: {
-    envVars: 'SLACK_CLIENT_ID & SLACK_CLIENT_SECRET',
-    callbackPath: '/v1/integrations/slack/callback',
-    consoleLabel: 'Slack API Apps',
-    consoleUrl: 'https://api.slack.com/apps',
-  },
-  github: {
-    envVars: 'GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET',
-    callbackPath: '/v1/integrations/github/callback',
-    consoleLabel: 'GitHub OAuth Apps',
-    consoleUrl: 'https://github.com/settings/developers',
-  },
-};
-
 export interface ConnectionsDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
@@ -79,64 +41,6 @@ export interface ConnectionsDialogProps {
   readonly onSaveIcsSubscriptions: (next: readonly IcsSubscription[]) => void;
   readonly onRefresh: () => void;
   readonly onNavigateLogin: () => void;
-}
-
-function OAuthSetupGuide({ provider }: { readonly provider: OAuthProviderId }): JSX.Element {
-  const info = OAUTH_SETUP_INFO[provider];
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.dayflow.my';
-  const callbackUri = `${origin}${info.callbackPath}`;
-
-  const copyUri = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(callbackUri);
-      showToast('Copied OAuth callback URI');
-    } catch {
-      showToast('Select and copy the callback URI manually');
-    }
-  };
-
-  return (
-    <div className="df-hub-setup-box">
-      <p>
-        Register an OAuth app in <strong>{info.consoleLabel}</strong>, then save{' '}
-        <code className="df-hub-setup-code">{info.envVars}</code> in{' '}
-        <a href="/admin" target="_blank" rel="noopener noreferrer">
-          Admin Console → Hub &amp; OAuth
-        </a>{' '}
-        (encrypted at rest, activates live) or Relay <code>.env</code>.
-      </p>
-      <div className="df-hub-setup-row">
-        <code className="df-hub-setup-code">{callbackUri}</code>
-        <div className="df-hub-item__actions">
-          <button type="button" className="df-bento-pill-btn" onClick={() => void copyUri()}>
-            Copy callback URI
-          </button>
-          <a className="df-bento-pill-btn" href="/admin" target="_blank" rel="noopener noreferrer">
-            <span>Open Admin Console</span>
-            <Icon name="arrow-up-right" size={12} />
-          </a>
-          <a
-            className="df-bento-pill-btn"
-            href="/admin"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>Open Admin Console</span>
-            <Icon name="arrow-up-right" size={12} />
-          </a>
-          <a
-            className="df-bento-pill-btn"
-            href={info.consoleUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>{info.consoleLabel}</span>
-            <Icon name="arrow-up-right" size={12} />
-          </a>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function ConnectionsDialog({
@@ -163,7 +67,6 @@ export function ConnectionsDialog({
   const [canvasToken, setCanvasToken] = useState('');
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [openSetup, setOpenSetup] = useState<OAuthProviderId | null>(null);
 
   const [icsLabel, setIcsLabel] = useState('');
   const [icsUrl, setIcsUrl] = useState('');
@@ -175,34 +78,15 @@ export function ConnectionsDialog({
 
   useEffect(() => {
     if (!open || !initialFocus) return;
-    if (
-      (initialFocus === 'google' && !googleStatus.configured) ||
-      (initialFocus === 'microsoft' && !microsoftStatus.configured) ||
-      (initialFocus === 'slack' && !slackStatus.configured) ||
-      (initialFocus === 'github' && !githubStatus.configured)
-    ) {
-      setOpenSetup(initialFocus);
-    }
     const timer = window.setTimeout(() => {
       sectionRefs.current[initialFocus]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 40);
     return () => window.clearTimeout(timer);
-  }, [
-    open,
-    initialFocus,
-    googleStatus.configured,
-    microsoftStatus.configured,
-    slackStatus.configured,
-    githubStatus.configured,
-  ]);
+  }, [open, initialFocus]);
 
   const goSignIn = (): void => {
     onClose();
     onNavigateLogin();
-  };
-
-  const toggleSetup = (provider: OAuthProviderId): void => {
-    setOpenSetup((prev) => (prev === provider ? null : provider));
   };
 
   const handleConnectGoogle = async (): Promise<void> => {
@@ -377,7 +261,6 @@ export function ConnectionsDialog({
     initialFocus === id ? 'df-hub-conn-card df-hub-conn-card--focus' : 'df-hub-conn-card';
 
   const renderOAuthAction = (opts: {
-    provider: OAuthProviderId;
     label: string;
     configured: boolean;
     connected: boolean;
@@ -397,17 +280,7 @@ export function ConnectionsDialog({
       );
     }
     if (!opts.configured) {
-      const expanded = openSetup === opts.provider;
-      return (
-        <button
-          type="button"
-          className="df-bento-pill-btn"
-          aria-expanded={expanded}
-          onClick={() => toggleSetup(opts.provider)}
-        >
-          {expanded ? 'Hide setup' : 'OAuth setup'}
-        </button>
-      );
+      return <span className="df-ws-badge">Unavailable</span>;
     }
     if (!hasLiveSession) {
       return (
@@ -428,7 +301,7 @@ export function ConnectionsDialog({
       open={open}
       onClose={onClose}
       title="Manage suite connections"
-      description="OAuth tokens stay envelope-encrypted on Relay with zero server-side storage of your emails, events, or grades."
+      description="OAuth tokens stay envelope-encrypted with zero server-side storage of your emails, events, or grades."
     >
       {!hasLiveSession ? (
         <div className="df-hub-conn-banner">
@@ -456,13 +329,12 @@ export function ConnectionsDialog({
                 ? `Connected as ${googleStatus.email ?? 'Google account'}`
                 : googleStatus.configured
                   ? hasLiveSession
-                    ? 'Ready to connect via PKCE OAuth'
+                    ? 'Connect Gmail metadata, Calendar, Drive, and Classroom'
                     : 'Sign in to your DayFlow account to connect Google Workspace'
-                  : 'Server OAuth credentials not yet configured on Relay'}
+                  : 'Not yet enabled by your workspace administrator'}
             </span>
           </div>
           {renderOAuthAction({
-            provider: 'google',
             label: 'Connect Google',
             configured: googleStatus.configured,
             connected: googleStatus.connected,
@@ -470,7 +342,7 @@ export function ConnectionsDialog({
             onDisconnect: () => void handleDisconnectGoogle(),
           })}
         </div>
-        {!googleStatus.connected ? (
+        {!googleStatus.connected && googleStatus.configured ? (
           <div className="df-sc-chips">
             <button
               type="button"
@@ -489,16 +361,13 @@ export function ConnectionsDialog({
               Include Google Classroom (School)
             </button>
           </div>
-        ) : (
+        ) : googleStatus.connected ? (
           <div className="df-sc-chips">
             {googleStatus.gmail ? <span className="df-ws-badge">Gmail metadata</span> : null}
             {googleStatus.calendar ? <span className="df-ws-badge">Calendar</span> : null}
             {googleStatus.drive ? <span className="df-ws-badge">Drive</span> : null}
             {googleStatus.classroom ? <span className="df-ws-badge">Classroom</span> : null}
           </div>
-        )}
-        {!googleStatus.configured && openSetup === 'google' ? (
-          <OAuthSetupGuide provider="google" />
         ) : null}
       </section>
 
@@ -518,11 +387,10 @@ export function ConnectionsDialog({
                   ? hasLiveSession
                     ? 'Works with personal, corporate Entra ID & .edu M365 accounts'
                     : 'Sign in to your DayFlow account to connect Microsoft 365'
-                  : 'Server OAuth credentials not yet configured on Relay'}
+                  : 'Not yet enabled by your workspace administrator'}
             </span>
           </div>
           {renderOAuthAction({
-            provider: 'microsoft',
             label: 'Connect Microsoft',
             configured: microsoftStatus.configured,
             connected: microsoftStatus.connected,
@@ -530,7 +398,7 @@ export function ConnectionsDialog({
             onDisconnect: () => void handleDisconnectMicrosoft(),
           })}
         </div>
-        {!microsoftStatus.connected ? (
+        {!microsoftStatus.connected && microsoftStatus.configured ? (
           <div className="df-sc-chips">
             <button
               type="button"
@@ -549,16 +417,13 @@ export function ConnectionsDialog({
               Include Teams chats (when org permits)
             </button>
           </div>
-        ) : (
+        ) : microsoftStatus.connected ? (
           <div className="df-sc-chips">
             {microsoftStatus.mail ? <span className="df-ws-badge">Outlook Mail</span> : null}
             {microsoftStatus.calendar ? <span className="df-ws-badge">Calendar</span> : null}
             {microsoftStatus.drive ? <span className="df-ws-badge">OneDrive</span> : null}
             {microsoftStatus.teams ? <span className="df-ws-badge">Teams</span> : null}
           </div>
-        )}
-        {!microsoftStatus.configured && openSetup === 'microsoft' ? (
-          <OAuthSetupGuide provider="microsoft" />
         ) : null}
       </section>
 
@@ -570,7 +435,7 @@ export function ConnectionsDialog({
       >
         <div className="df-hub-conn-head">
           <div>
-            <h3>Course & Team ICS Calendar Feeds (Zero IT Approval)</h3>
+            <h3>Course &amp; Team ICS Calendar Feeds (Zero IT Approval)</h3>
             <span className="df-hub-item__meta">
               Paste any Canvas, Blackboard, Moodle, Outlook, or iCloud https://...ics calendar URL.
             </span>
@@ -723,13 +588,12 @@ export function ConnectionsDialog({
                 ? `Connected to ${slackStatus.teamName ?? 'Slack workspace'}`
                 : slackStatus.configured
                   ? hasLiveSession
-                    ? 'Calm triage for direct mentions and saved items via Slack OAuth v2'
+                    ? 'Calm triage for direct mentions and saved items via Slack OAuth'
                     : 'Sign in to your DayFlow account to connect Slack'
-                  : 'Server OAuth credentials not yet configured on Relay'}
+                  : 'Not yet enabled by your workspace administrator'}
             </span>
           </div>
           {renderOAuthAction({
-            provider: 'slack',
             label: 'Connect Slack',
             configured: slackStatus.configured,
             connected: slackStatus.connected,
@@ -737,9 +601,6 @@ export function ConnectionsDialog({
             onDisconnect: () => void handleDisconnectSlack(),
           })}
         </div>
-        {!slackStatus.configured && openSetup === 'slack' ? (
-          <OAuthSetupGuide provider="slack" />
-        ) : null}
       </section>
 
       <section
@@ -758,11 +619,10 @@ export function ConnectionsDialog({
                   ? hasLiveSession
                     ? 'Surface review-requested PRs and notifications right in Collab Live Activity'
                     : 'Sign in to your DayFlow account to connect GitHub'
-                  : 'Server OAuth credentials not yet configured on Relay'}
+                  : 'Not yet enabled by your workspace administrator'}
             </span>
           </div>
           {renderOAuthAction({
-            provider: 'github',
             label: 'Connect GitHub',
             configured: githubStatus.configured,
             connected: githubStatus.connected,
@@ -770,7 +630,7 @@ export function ConnectionsDialog({
             onDisconnect: () => void handleDisconnectGithub(),
           })}
         </div>
-        {!githubStatus.connected ? (
+        {!githubStatus.connected && githubStatus.configured ? (
           <div className="df-sc-chips">
             <button
               type="button"
@@ -781,7 +641,7 @@ export function ConnectionsDialog({
               Include private repositories (repo scope)
             </button>
           </div>
-        ) : (
+        ) : githubStatus.connected ? (
           <div className="df-sc-chips">
             <span className="df-ws-badge">Notifications</span>
             <span className="df-ws-badge">PR Reviews</span>
@@ -789,9 +649,6 @@ export function ConnectionsDialog({
               <span className="df-ws-badge">Private repos</span>
             ) : null}
           </div>
-        )}
-        {!githubStatus.configured && openSetup === 'github' ? (
-          <OAuthSetupGuide provider="github" />
         ) : null}
       </section>
     </Dialog>

@@ -77,14 +77,11 @@ export async function probeGoogleIntegration(
   accessToken: string | null,
 ): Promise<GoogleIntegrationStatus> {
   try {
-    const headers: Record<string, string> = {};
-    if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-    const res = await fetch('/v1/integrations/google/status', {
-      headers,
-      signal: AbortSignal.timeout(3000),
+    const { relayClient } = await import('../api/relayClient');
+    const data = await relayClient.get<Record<string, unknown>>('/v1/integrations/google/status', {
+      signal: AbortSignal.timeout(4000),
+      skipAuthRefresh: !accessToken,
     });
-    if (!res.ok) return { ...INITIAL_GOOGLE_STATUS, checked: true };
-    const data = (await res.json()) as Record<string, unknown>;
     return {
       checked: true,
       configured: Boolean(data['configured']),

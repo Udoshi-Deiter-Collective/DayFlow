@@ -29,7 +29,7 @@ export interface RelayClientConfig {
 }
 
 interface ErrorPayload {
-  readonly error?: string;
+  readonly error?: string | { readonly code?: string; readonly message?: string };
   readonly code?: string;
   readonly message?: string;
   readonly details?: unknown;
@@ -174,9 +174,15 @@ export class RelayClient {
       if (isJson) {
         payload = (await response.json().catch(() => null)) as ErrorPayload | null;
       }
-      const code = payload?.code ?? payload?.error ?? `HTTP_${response.status}`;
+      const nested =
+        payload?.error && typeof payload.error === 'object' ? payload.error : undefined;
+      const flatError = typeof payload?.error === 'string' ? payload.error : undefined;
+      const code = nested?.code ?? payload?.code ?? flatError ?? `HTTP_${response.status}`;
       const message =
-        payload?.message ?? payload?.error ?? `Request failed with status ${response.status}`;
+        nested?.message ??
+        payload?.message ??
+        flatError ??
+        `Request failed with status ${response.status}`;
       throw new RelayApiError(response.status, code, message, payload?.details);
     }
 

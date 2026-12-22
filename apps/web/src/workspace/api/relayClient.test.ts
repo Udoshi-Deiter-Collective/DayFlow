@@ -89,4 +89,20 @@ describe('RelayClient', () => {
     } satisfies Partial<RelayApiError>);
     expect(unauthCalled).toBe(1);
   });
+
+  it('extracts nested Relay error payloads cleanly', async () => {
+    const client = new RelayClient({
+      fetchImpl: async () =>
+        jsonResponse(
+          { error: { code: 'GOOGLE_OAUTH_NOT_CONFIGURED', message: 'Not configured' } },
+          503,
+        ),
+    });
+
+    await expect(client.post('/v1/integrations/google/start', {})).rejects.toMatchObject({
+      status: 503,
+      code: 'GOOGLE_OAUTH_NOT_CONFIGURED',
+      message: 'Not configured',
+    } satisfies Partial<RelayApiError>);
+  });
 });

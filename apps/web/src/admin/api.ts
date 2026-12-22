@@ -728,32 +728,6 @@ export const adminApi = {
       method: 'DELETE',
     }),
 
-  oauthIntegrations: () =>
-    requestJson<OAuthIntegrationsResponse>('/v1/admin/integrations/oauth'),
-
-  saveOAuthIntegration: (
-    provider: AdminOAuthProviderId,
-    payload: { clientId: string; clientSecret?: string; tenant?: string },
-  ) =>
-    requestJson<{
-      ok: boolean;
-      provider: AdminOAuthProviderSummary | null;
-      providers: readonly AdminOAuthProviderSummary[];
-    }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-
-  clearOAuthIntegration: (provider: AdminOAuthProviderId) =>
-    requestJson<{
-      ok: boolean;
-      cleared: boolean;
-      provider: AdminOAuthProviderSummary | null;
-      providers: readonly AdminOAuthProviderSummary[];
-    }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
-      method: 'DELETE',
-    }),
-
   captureSnapshot: () =>
     requestJson<{ snapshot: unknown }>('/v1/admin/system/actions/snapshot', { method: 'POST' }),
   flushRedis: () =>

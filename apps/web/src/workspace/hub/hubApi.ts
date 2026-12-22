@@ -1,3 +1,4 @@
+import { RelayApiError, relayClient } from '../api/relayClient';
 import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
 
 export interface GoogleHubStatus {
@@ -242,30 +243,69 @@ export function formatEventTime(iso: string, allDay: boolean): string {
   });
 }
 
-function authHeaders(token: string | null): Record<string, string> {
-  return token ? { Authorization: `Bearer ${token}` } : {};
+/**
+ * Sends a Hub request through `relayClient`, which automatically attaches the live Bearer token
+ * and runs a single-flight `/v1/auth/refresh` + retry if the 15-minute access token expired.
+ * If a signed-in status probe still fails with 401 (session fully expired), retries anonymously
+ * when `fallbackAnonymous` is true so `configured` stays accurate instead of falsely returning false.
+ */
+async function hubRequest<T>(
+  path: string,
+  token: string | null,
+  options: {
+    readonly method?: 'GET' | 'POST' | 'DELETE';
+    readonly body?: unknown;
+    readonly timeoutMs?: number;
+    readonly fallbackAnonymous?: boolean;
+  } = {},
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const buildOpts = (skipAuthRefresh: boolean, stripAuth = false) => ({
+    ...(options.method ? { method: options.method } : {}),
+    ...(options.body !== undefined ? { body: options.body } : {}),
+    ...(options.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
+    ...(stripAuth ? { headers: { Authorization: '' } } : {}),
+    skipAuthRefresh,
+  });
+  try {
+    const data = await relayClient.request<T>(path, buildOpts(!token));
+    return { ok: true, data };
+  } catch (err) {
+    if (options.fallbackAnonymous && err instanceof RelayApiError && err.status === 401) {
+      try {
+        const res = await fetch(
+          path,
+          options.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : undefined,
+        );
+        if (res.ok) {
+          return { ok: true, data: (await res.json()) as T };
+        }
+      } catch {
+        /* fall through */
+      }
+    }
+    if (err instanceof RelayApiError) {
+      return { ok: false, error: err.message };
+    }
+    return { ok: false, error: 'Relay unreachable.' };
+  }
 }
 
 export async function fetchGoogleHubStatus(token: string | null): Promise<GoogleHubStatus> {
-  try {
-    const res = await fetch('/v1/integrations/google/status', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) return EMPTY_GOOGLE_HUB_STATUS;
-    const data = (await res.json()) as Record<string, unknown>;
-    return {
-      configured: Boolean(data['configured']),
-      connected: Boolean(data['connected']),
-      email: typeof data['email'] === 'string' ? data['email'] : null,
-      calendar: Boolean(data['calendar']),
-      gmail: Boolean(data['gmail']),
-      drive: Boolean(data['drive']),
-      classroom: Boolean(data['classroom']),
-    };
-  } catch {
-    return EMPTY_GOOGLE_HUB_STATUS;
-  }
+  const res = await hubRequest<Record<string, unknown>>('/v1/integrations/google/status', token, {
+    timeoutMs: 5000,
+    fallbackAnonymous: true,
+  });
+  if (!res.ok) return EMPTY_GOOGLE_HUB_STATUS;
+  const data = res.data;
+  return {
+    configured: Boolean(data['configured']),
+    connected: Boolean(data['connected']),
+    email: typeof data['email'] === 'string' ? data['email'] : null,
+    calendar: Boolean(data['calendar']),
+    gmail: Boolean(data['gmail']),
+    drive: Boolean(data['drive']),
+    classroom: Boolean(data['classroom']),
+  };
 }
 
 export async function startGoogleConnect(
@@ -278,317 +318,227 @@ export async function startGoogleConnect(
     returnTo?: 'hub' | 'glance';
   },
 ): Promise<{ authUrl?: string; error?: string }> {
-  try {
-    const res = await fetch('/v1/integrations/google/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(opts),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      authUrl?: string;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.authUrl) {
-      return { error: data.error?.message ?? 'Could not start Google Workspace sign-in.' };
-    }
-    return { authUrl: data.authUrl };
-  } catch {
-    return { error: 'Relay unreachable.' };
+  const res = await hubRequest<{ authUrl?: string }>('/v1/integrations/google/start', token, {
+    method: 'POST',
+    body: opts,
+  });
+  if (!res.ok || !res.data.authUrl) {
+    return { error: res.ok ? 'Could not start Google Workspace sign-in.' : res.error };
   }
+  return { authUrl: res.data.authUrl };
 }
 
 export async function disconnectGoogle(token: string | null): Promise<boolean> {
-  try {
-    const res = await fetch('/v1/integrations/google/disconnect', {
-      method: 'DELETE',
-      headers: authHeaders(token),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await hubRequest<unknown>('/v1/integrations/google/disconnect', token, {
+    method: 'DELETE',
+  });
+  return res.ok;
 }
 
 export async function fetchGoogleGmailSummary(
   token: string | null,
 ): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
-  try {
-    const res = await fetch('/v1/integrations/google/gmail/summary', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return { unreadEstimate: 0, messages: [] };
-    const data = (await res.json()) as {
-      unreadEstimate?: number;
-      messages?: Array<{
-        id: string;
-        from: string;
-        subject: string;
-        date: string;
-        snippet: string;
-      }>;
-    };
-    return {
-      unreadEstimate: data.unreadEstimate ?? 0,
-      messages: (data.messages ?? []).map((m) => ({
-        ...m,
-        source: 'gmail' as const,
-        url: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(m.id)}`,
-      })),
-    };
-  } catch {
-    return { unreadEstimate: 0, messages: [] };
-  }
+  const res = await hubRequest<{
+    unreadEstimate?: number;
+    messages?: Array<{
+      id: string;
+      from: string;
+      subject: string;
+      date: string;
+      snippet: string;
+    }>;
+  }>('/v1/integrations/google/gmail/summary', token, { timeoutMs: 10_000 });
+  if (!res.ok) return { unreadEstimate: 0, messages: [] };
+  return {
+    unreadEstimate: res.data.unreadEstimate ?? 0,
+    messages: (res.data.messages ?? []).map((m) => ({
+      ...m,
+      source: 'gmail' as const,
+      url: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(m.id)}`,
+    })),
+  };
 }
 
 export async function fetchGoogleCalendarEvents(
   token: string | null,
 ): Promise<readonly HubCalendarEvent[]> {
-  try {
-    const res = await fetch('/v1/integrations/google/calendar/events?days=14', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      events?: Array<{
-        id: string;
-        title: string;
-        start: string;
-        end: string;
-        allDay?: boolean;
-        location?: string;
-        url?: string;
-        meetingUrl?: string;
-      }>;
-    };
-    return (data.events ?? []).map((e) => ({
-      id: e.id,
-      title: e.title,
-      start: e.start,
-      end: e.end,
-      allDay: Boolean(e.allDay),
-      location: e.location ?? '',
-      url: e.url ?? '',
-      meetingUrl: e.meetingUrl ?? '',
-      source: 'google' as const,
-    }));
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{
+    events?: Array<{
+      id: string;
+      title: string;
+      start: string;
+      end: string;
+      allDay?: boolean;
+      location?: string;
+      url?: string;
+      meetingUrl?: string;
+    }>;
+  }>('/v1/integrations/google/calendar/events?days=14', token, { timeoutMs: 10_000 });
+  if (!res.ok) return [];
+  return (res.data.events ?? []).map((e) => ({
+    id: e.id,
+    title: e.title,
+    start: e.start,
+    end: e.end,
+    allDay: Boolean(e.allDay),
+    location: e.location ?? '',
+    url: e.url ?? '',
+    meetingUrl: e.meetingUrl ?? '',
+    source: 'google' as const,
+  }));
 }
 
 export async function createGoogleCalendarEvent(
   token: string | null,
   input: { summary: string; start: string; end: string; location?: string },
 ): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/v1/integrations/google/calendar/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(input),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      event?: { id: string; title: string; start: string; end: string; url?: string };
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.event) {
-      return { ok: false, error: data.error?.message ?? 'Could not create calendar event.' };
-    }
-    return {
-      ok: true,
-      event: {
-        id: data.event.id,
-        title: data.event.title,
-        start: data.event.start,
-        end: data.event.end,
-        allDay: false,
-        location: input.location ?? '',
-        url: data.event.url ?? '',
-        meetingUrl: '',
-        source: 'google',
-      },
-    };
-  } catch {
-    return { ok: false, error: 'Relay unreachable.' };
+  const res = await hubRequest<{
+    event?: { id: string; title: string; start: string; end: string; url?: string };
+  }>('/v1/integrations/google/calendar/events', token, { method: 'POST', body: input });
+  if (!res.ok || !res.data.event) {
+    return { ok: false, error: res.ok ? 'Could not create calendar event.' : res.error };
   }
+  return {
+    ok: true,
+    event: {
+      id: res.data.event.id,
+      title: res.data.event.title,
+      start: res.data.event.start,
+      end: res.data.event.end,
+      allDay: false,
+      location: input.location ?? '',
+      url: res.data.event.url ?? '',
+      meetingUrl: '',
+      source: 'google',
+    },
+  };
 }
 
 export async function fetchGoogleDriveRecent(
   token: string | null,
 ): Promise<readonly HubDriveFile[]> {
-  try {
-    const res = await fetch('/v1/integrations/google/drive/recent', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { files?: HubDriveFile[] };
-    return data.files ?? [];
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{ files?: HubDriveFile[] }>(
+    '/v1/integrations/google/drive/recent',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  return res.ok ? (res.data.files ?? []) : [];
 }
 
 export async function fetchGoogleClassroomUpcoming(
   token: string | null,
 ): Promise<readonly HubAssignment[]> {
-  try {
-    const res = await fetch('/v1/integrations/google/classroom/upcoming', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { assignments?: HubAssignment[] };
-    return data.assignments ?? [];
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{ assignments?: HubAssignment[] }>(
+    '/v1/integrations/google/classroom/upcoming',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  return res.ok ? (res.data.assignments ?? []) : [];
 }
 
 export async function verifyIcsFeed(
   token: string | null,
   input: { url: string; label: string },
 ): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/v1/integrations/ics/fetch', {
+  const res = await hubRequest<{ events?: HubCalendarEvent[] }>(
+    '/v1/integrations/ics/fetch',
+    token,
+    {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(input),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      events?: HubCalendarEvent[];
-      error?: { message?: string };
-    };
-    if (!res.ok) {
-      return { ok: false, error: data.error?.message ?? 'Could not fetch calendar feed.' };
-    }
-    return { ok: true, count: Array.isArray(data.events) ? data.events.length : 0 };
-  } catch {
-    return { ok: false, error: 'Relay unreachable while verifying calendar feed.' };
-  }
+      body: input,
+      timeoutMs: 10_000,
+    },
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, count: Array.isArray(res.data.events) ? res.data.events.length : 0 };
 }
 
 export async function fetchIcsFeedEvents(
   token: string | null,
   sub: IcsSubscription,
 ): Promise<readonly HubCalendarEvent[]> {
-  try {
-    const res = await fetch('/v1/integrations/ics/fetch', {
+  const res = await hubRequest<{ events?: HubCalendarEvent[] }>(
+    '/v1/integrations/ics/fetch',
+    token,
+    {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify({ url: sub.url, label: sub.label }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { events?: HubCalendarEvent[] };
-    return data.events ?? [];
-  } catch {
-    return [];
-  }
+      body: { url: sub.url, label: sub.label },
+      timeoutMs: 10_000,
+    },
+  );
+  return res.ok ? (res.data.events ?? []) : [];
 }
 
 export async function fetchMicrosoftHubStatus(token: string | null): Promise<MicrosoftHubStatus> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/status', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) return EMPTY_MICROSOFT_HUB_STATUS;
-    const data = (await res.json()) as Record<string, unknown>;
-    return {
-      configured: Boolean(data['configured']),
-      connected: Boolean(data['connected']),
-      email: typeof data['email'] === 'string' ? data['email'] : null,
-      mail: Boolean(data['mail']),
-      calendar: Boolean(data['calendar']),
-      drive: Boolean(data['drive']),
-      teams: Boolean(data['teams']),
-    };
-  } catch {
-    return EMPTY_MICROSOFT_HUB_STATUS;
-  }
+  const res = await hubRequest<Record<string, unknown>>(
+    '/v1/integrations/microsoft/status',
+    token,
+    { timeoutMs: 5000, fallbackAnonymous: true },
+  );
+  if (!res.ok) return EMPTY_MICROSOFT_HUB_STATUS;
+  const data = res.data;
+  return {
+    configured: Boolean(data['configured']),
+    connected: Boolean(data['connected']),
+    email: typeof data['email'] === 'string' ? data['email'] : null,
+    mail: Boolean(data['mail']),
+    calendar: Boolean(data['calendar']),
+    drive: Boolean(data['drive']),
+    teams: Boolean(data['teams']),
+  };
 }
 
 export async function startMicrosoftConnect(
   token: string | null,
   opts: { mail: boolean; calendar: boolean; drive: boolean; teams: boolean },
 ): Promise<{ authUrl?: string; error?: string }> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(opts),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      authUrl?: string;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.authUrl) {
-      return { error: data.error?.message ?? 'Could not start Microsoft 365 sign-in.' };
-    }
-    return { authUrl: data.authUrl };
-  } catch {
-    return { error: 'Relay unreachable.' };
+  const res = await hubRequest<{ authUrl?: string }>('/v1/integrations/microsoft/start', token, {
+    method: 'POST',
+    body: opts,
+  });
+  if (!res.ok || !res.data.authUrl) {
+    return { error: res.ok ? 'Could not start Microsoft 365 sign-in.' : res.error };
   }
+  return { authUrl: res.data.authUrl };
 }
 
 export async function disconnectMicrosoft(token: string | null): Promise<boolean> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/disconnect', {
-      method: 'DELETE',
-      headers: authHeaders(token),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await hubRequest<unknown>('/v1/integrations/microsoft/disconnect', token, {
+    method: 'DELETE',
+  });
+  return res.ok;
 }
 
 export async function fetchMicrosoftMailSummary(
   token: string | null,
 ): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/mail/summary', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return { unreadEstimate: 0, messages: [] };
-    const data = (await res.json()) as {
-      unreadEstimate?: number;
-      messages?: Array<{
-        id: string;
-        from: string;
-        subject: string;
-        date: string;
-        snippet: string;
-        url: string;
-      }>;
-    };
-    return {
-      unreadEstimate: data.unreadEstimate ?? 0,
-      messages: (data.messages ?? []).map((m) => ({ ...m, source: 'outlook' as const })),
-    };
-  } catch {
-    return { unreadEstimate: 0, messages: [] };
-  }
+  const res = await hubRequest<{
+    unreadEstimate?: number;
+    messages?: Array<{
+      id: string;
+      from: string;
+      subject: string;
+      date: string;
+      snippet: string;
+      url: string;
+    }>;
+  }>('/v1/integrations/microsoft/mail/summary', token, { timeoutMs: 10_000 });
+  if (!res.ok) return { unreadEstimate: 0, messages: [] };
+  return {
+    unreadEstimate: res.data.unreadEstimate ?? 0,
+    messages: (res.data.messages ?? []).map((m) => ({ ...m, source: 'outlook' as const })),
+  };
 }
 
 export async function fetchMicrosoftCalendarEvents(
   token: string | null,
 ): Promise<readonly HubCalendarEvent[]> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/calendar/events?days=14', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { events?: HubCalendarEvent[] };
-    return data.events ?? [];
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{ events?: HubCalendarEvent[] }>(
+    '/v1/integrations/microsoft/calendar/events?days=14',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  return res.ok ? (res.data.events ?? []) : [];
 }
 
 export async function createMicrosoftCalendarEvent(
@@ -601,258 +551,173 @@ export async function createMicrosoftCalendarEvent(
     isOnlineMeeting?: boolean;
   },
 ): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/calendar/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(input),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      event?: HubCalendarEvent;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.event) {
-      return { ok: false, error: data.error?.message ?? 'Could not create Outlook event.' };
-    }
-    return { ok: true, event: data.event };
-  } catch {
-    return { ok: false, error: 'Relay unreachable.' };
+  const res = await hubRequest<{ event?: HubCalendarEvent }>(
+    '/v1/integrations/microsoft/calendar/events',
+    token,
+    { method: 'POST', body: input },
+  );
+  if (!res.ok || !res.data.event) {
+    return { ok: false, error: res.ok ? 'Could not create Outlook event.' : res.error };
   }
+  return { ok: true, event: res.data.event };
 }
 
 export async function fetchMicrosoftDriveRecent(
   token: string | null,
 ): Promise<readonly HubDriveFile[]> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/drive/recent', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { files?: HubDriveFile[] };
-    return data.files ?? [];
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{ files?: HubDriveFile[] }>(
+    '/v1/integrations/microsoft/drive/recent',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  return res.ok ? (res.data.files ?? []) : [];
 }
 
 export async function fetchMicrosoftTeamsSummary(
   token: string | null,
 ): Promise<{ available: boolean; chats: readonly HubTeamsChat[] }> {
-  try {
-    const res = await fetch('/v1/integrations/microsoft/teams/summary', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return { available: false, chats: [] };
-    const data = (await res.json()) as { available?: boolean; chats?: HubTeamsChat[] };
-    return { available: Boolean(data.available), chats: data.chats ?? [] };
-  } catch {
-    return { available: false, chats: [] };
-  }
+  const res = await hubRequest<{ available?: boolean; chats?: HubTeamsChat[] }>(
+    '/v1/integrations/microsoft/teams/summary',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  if (!res.ok) return { available: false, chats: [] };
+  return { available: Boolean(res.data.available), chats: res.data.chats ?? [] };
 }
 
 export async function fetchCanvasHubStatus(token: string | null): Promise<CanvasHubStatus> {
-  try {
-    const res = await fetch('/v1/integrations/canvas/status', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) return EMPTY_CANVAS_HUB_STATUS;
-    const data = (await res.json()) as Record<string, unknown>;
-    return {
-      configured: Boolean(data['configured'] ?? true),
-      connected: Boolean(data['connected']),
-      domain: typeof data['domain'] === 'string' ? data['domain'] : null,
-      userName: typeof data['userName'] === 'string' ? data['userName'] : null,
-    };
-  } catch {
-    return EMPTY_CANVAS_HUB_STATUS;
-  }
+  const res = await hubRequest<Record<string, unknown>>('/v1/integrations/canvas/status', token, {
+    timeoutMs: 5000,
+    fallbackAnonymous: true,
+  });
+  if (!res.ok) return EMPTY_CANVAS_HUB_STATUS;
+  const data = res.data;
+  return {
+    configured: Boolean(data['configured'] ?? true),
+    connected: Boolean(data['connected']),
+    domain: typeof data['domain'] === 'string' ? data['domain'] : null,
+    userName: typeof data['userName'] === 'string' ? data['userName'] : null,
+  };
 }
 
 export async function connectCanvas(
   token: string | null,
   input: { domain: string; accessToken: string },
 ): Promise<{ ok: true; domain: string; userName: string | null } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/v1/integrations/canvas/connect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(input),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      domain?: string;
-      userName?: string | null;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.domain) {
-      return { ok: false, error: data.error?.message ?? 'Could not connect Canvas LMS.' };
-    }
-    return { ok: true, domain: data.domain, userName: data.userName ?? null };
-  } catch {
-    return { ok: false, error: 'Relay unreachable.' };
+  const res = await hubRequest<{ domain?: string; userName?: string | null }>(
+    '/v1/integrations/canvas/connect',
+    token,
+    { method: 'POST', body: input },
+  );
+  if (!res.ok || !res.data.domain) {
+    return { ok: false, error: res.ok ? 'Could not connect Canvas LMS.' : res.error };
   }
+  return { ok: true, domain: res.data.domain, userName: res.data.userName ?? null };
 }
 
 export async function disconnectCanvas(token: string | null): Promise<boolean> {
-  try {
-    const res = await fetch('/v1/integrations/canvas/disconnect', {
-      method: 'DELETE',
-      headers: authHeaders(token),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await hubRequest<unknown>('/v1/integrations/canvas/disconnect', token, {
+    method: 'DELETE',
+  });
+  return res.ok;
 }
 
 export async function fetchCanvasUpcoming(token: string | null): Promise<readonly HubAssignment[]> {
-  try {
-    const res = await fetch('/v1/integrations/canvas/upcoming', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { assignments?: HubAssignment[] };
-    return data.assignments ?? [];
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{ assignments?: HubAssignment[] }>(
+    '/v1/integrations/canvas/upcoming',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  return res.ok ? (res.data.assignments ?? []) : [];
 }
 
 export async function fetchSlackHubStatus(token: string | null): Promise<SlackHubStatus> {
-  try {
-    const res = await fetch('/v1/integrations/slack/status', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) return EMPTY_SLACK_HUB_STATUS;
-    const data = (await res.json()) as Record<string, unknown>;
-    return {
-      configured: Boolean(data['configured']),
-      connected: Boolean(data['connected']),
-      teamName: typeof data['teamName'] === 'string' ? data['teamName'] : null,
-      userName: typeof data['userName'] === 'string' ? data['userName'] : null,
-    };
-  } catch {
-    return EMPTY_SLACK_HUB_STATUS;
-  }
+  const res = await hubRequest<Record<string, unknown>>('/v1/integrations/slack/status', token, {
+    timeoutMs: 5000,
+    fallbackAnonymous: true,
+  });
+  if (!res.ok) return EMPTY_SLACK_HUB_STATUS;
+  const data = res.data;
+  return {
+    configured: Boolean(data['configured']),
+    connected: Boolean(data['connected']),
+    teamName: typeof data['teamName'] === 'string' ? data['teamName'] : null,
+    userName: typeof data['userName'] === 'string' ? data['userName'] : null,
+  };
 }
 
 export async function startSlackConnect(
   token: string | null,
 ): Promise<{ authUrl?: string; error?: string }> {
-  try {
-    const res = await fetch('/v1/integrations/slack/start', {
-      method: 'POST',
-      headers: authHeaders(token),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      authUrl?: string;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.authUrl) {
-      return { error: data.error?.message ?? 'Could not start Slack sign-in.' };
-    }
-    return { authUrl: data.authUrl };
-  } catch {
-    return { error: 'Relay unreachable.' };
+  const res = await hubRequest<{ authUrl?: string }>('/v1/integrations/slack/start', token, {
+    method: 'POST',
+  });
+  if (!res.ok || !res.data.authUrl) {
+    return { error: res.ok ? 'Could not start Slack sign-in.' : res.error };
   }
+  return { authUrl: res.data.authUrl };
 }
 
 export async function disconnectSlack(token: string | null): Promise<boolean> {
-  try {
-    const res = await fetch('/v1/integrations/slack/disconnect', {
-      method: 'DELETE',
-      headers: authHeaders(token),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await hubRequest<unknown>('/v1/integrations/slack/disconnect', token, {
+    method: 'DELETE',
+  });
+  return res.ok;
 }
 
 export async function fetchSlackSummary(
   token: string | null,
 ): Promise<{ available: boolean; mentions: readonly HubSlackMention[] }> {
-  try {
-    const res = await fetch('/v1/integrations/slack/summary', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return { available: false, mentions: [] };
-    const data = (await res.json()) as { available?: boolean; mentions?: HubSlackMention[] };
-    return { available: Boolean(data.available), mentions: data.mentions ?? [] };
-  } catch {
-    return { available: false, mentions: [] };
-  }
+  const res = await hubRequest<{ available?: boolean; mentions?: HubSlackMention[] }>(
+    '/v1/integrations/slack/summary',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  if (!res.ok) return { available: false, mentions: [] };
+  return { available: Boolean(res.data.available), mentions: res.data.mentions ?? [] };
 }
 
 export async function fetchGithubHubStatus(token: string | null): Promise<GithubHubStatus> {
-  try {
-    const res = await fetch('/v1/integrations/github/status', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) return EMPTY_GITHUB_HUB_STATUS;
-    const data = (await res.json()) as Record<string, unknown>;
-    return {
-      configured: Boolean(data['configured']),
-      connected: Boolean(data['connected']),
-      login: typeof data['login'] === 'string' ? data['login'] : null,
-      includePrivateRepos: Boolean(data['includePrivateRepos']),
-    };
-  } catch {
-    return EMPTY_GITHUB_HUB_STATUS;
-  }
+  const res = await hubRequest<Record<string, unknown>>('/v1/integrations/github/status', token, {
+    timeoutMs: 5000,
+    fallbackAnonymous: true,
+  });
+  if (!res.ok) return EMPTY_GITHUB_HUB_STATUS;
+  const data = res.data;
+  return {
+    configured: Boolean(data['configured']),
+    connected: Boolean(data['connected']),
+    login: typeof data['login'] === 'string' ? data['login'] : null,
+    includePrivateRepos: Boolean(data['includePrivateRepos']),
+  };
 }
 
 export async function startGithubConnect(
   token: string | null,
   opts: { includePrivateRepos: boolean },
 ): Promise<{ authUrl?: string; error?: string }> {
-  try {
-    const res = await fetch('/v1/integrations/github/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      body: JSON.stringify(opts),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      authUrl?: string;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.authUrl) {
-      return { error: data.error?.message ?? 'Could not start GitHub sign-in.' };
-    }
-    return { authUrl: data.authUrl };
-  } catch {
-    return { error: 'Relay unreachable.' };
+  const res = await hubRequest<{ authUrl?: string }>('/v1/integrations/github/start', token, {
+    method: 'POST',
+    body: opts,
+  });
+  if (!res.ok || !res.data.authUrl) {
+    return { error: res.ok ? 'Could not start GitHub sign-in.' : res.error };
   }
+  return { authUrl: res.data.authUrl };
 }
 
 export async function disconnectGithub(token: string | null): Promise<boolean> {
-  try {
-    const res = await fetch('/v1/integrations/github/disconnect', {
-      method: 'DELETE',
-      headers: authHeaders(token),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await hubRequest<unknown>('/v1/integrations/github/disconnect', token, {
+    method: 'DELETE',
+  });
+  return res.ok;
 }
 
 export async function fetchGithubActivity(token: string | null): Promise<readonly HubGithubItem[]> {
-  try {
-    const res = await fetch('/v1/integrations/github/activity', {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { items?: HubGithubItem[] };
-    return data.items ?? [];
-  } catch {
-    return [];
-  }
+  const res = await hubRequest<{ items?: HubGithubItem[] }>(
+    '/v1/integrations/github/activity',
+    token,
+    { timeoutMs: 10_000 },
+  );
+  return res.ok ? (res.data.items ?? []) : [];
 }

@@ -229,42 +229,6 @@
   font: var(--df-font-title-md);
 }
 
-.df-hub-setup-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--df-shape-md);
-  border: 1px solid var(--df-ui-glass-border);
-  background: var(--df-ui-surface-container);
-}
-
-.df-hub-setup-box p {
-  margin: 0;
-  font: var(--df-font-caption);
-  color: var(--df-ink-secondary);
-}
-
-.df-hub-setup-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.df-hub-setup-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.75rem;
-  line-height: 1.4;
-  padding: 4px 8px;
-  border-radius: var(--df-shape-sm);
-  border: 1px solid var(--df-ui-glass-border);
-  background: var(--df-ui-surface-container-low);
-  color: var(--df-ink-primary);
-  word-break: break-all;
-}
-
 .df-hub-status-dot {
   width: 7px;
   height: 7px;

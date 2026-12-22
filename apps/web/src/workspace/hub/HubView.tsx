@@ -125,11 +125,6 @@ export function HubView({
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [connectionsFocus, setConnectionsFocus] = useState<ConnectionProviderSection | null>(null);
   const [newEventOpen, setNewEventOpen] = useState(false);
-
-  const openConnections = useCallback((section?: ConnectionProviderSection): void => {
-    setConnectionsFocus(section ?? null);
-    setConnectionsOpen(true);
-  }, []);
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventStart, setNewEventStart] = useState('');
   const [newEventProvider, setNewEventProvider] = useState<'google' | 'microsoft'>('google');
@@ -273,6 +268,27 @@ export function HubView({
 
   useEffect(() => {
     void refreshHub();
+  }, [refreshHub]);
+
+  const openConnections = useCallback(
+    (section?: ConnectionProviderSection): void => {
+      setConnectionsFocus(section ?? null);
+      setConnectionsOpen(true);
+      void refreshHub();
+    },
+    [refreshHub],
+  );
+
+  // Refresh live provider posture when the user returns from another tab (e.g. /admin or OAuth).
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') {
+        void refreshHub();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refreshHub]);
 
   const allDriveFiles = useMemo(() => {
@@ -435,7 +451,7 @@ export function HubView({
                 ? `Google · ${googleStatus.email ?? 'Connected'}`
                 : googleStatus.configured
                   ? 'Google · Connect'
-                  : 'Google · Setup'}
+                  : 'Google · Off'}
             </span>
           </button>
           <button
@@ -456,7 +472,7 @@ export function HubView({
                 ? `M365 · ${microsoftStatus.email ?? 'Connected'}`
                 : microsoftStatus.configured
                   ? 'M365 · Connect'
-                  : 'M365 · Setup'}
+                  : 'M365 · Off'}
             </span>
           </button>
           {canvasStatus.connected ? (

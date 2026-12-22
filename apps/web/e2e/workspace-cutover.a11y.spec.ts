@@ -89,11 +89,13 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
   await expect(page.getByRole('heading', { name: /Hub/i })).toBeVisible();
   await expectCleanAxe(page, '/hub');
 
-  // Clicking Connect mailbox opens Manage suite connections with interactive setup controls
+  // Clicking Connect mailbox opens Manage suite connections with clean end-user copy (no admin setup leaks)
   await page.getByRole('button', { name: 'Connect mailbox' }).click();
   const connDialog = page.getByRole('dialog', { name: 'Manage suite connections' });
   await expect(connDialog).toBeVisible();
-  await expect(connDialog.getByText('/v1/integrations/google/callback')).toBeVisible();
+  await expect(connDialog).not.toContainText('GOOGLE_CLIENT_ID');
+  await expect(connDialog).not.toContainText('Admin Console');
+  await expect(connDialog).not.toContainText('/v1/integrations/google/callback');
   await expectCleanAxe(page, '/hub Manage Connections dialog');
   await page.keyboard.press('Escape');
   await expect(connDialog).toHaveCount(0);
