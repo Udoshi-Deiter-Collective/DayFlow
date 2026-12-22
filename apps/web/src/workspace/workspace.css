@@ -370,6 +370,83 @@
   background: var(--df-ui-glass-hover);
 }
 
+/* Shared workspace action buttons & toggle chips (used across Hub, Glance, Scenarios, Catalog, Brief) */
+.df-ws-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.df-ws-action-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.df-ws-action-btn:hover:not(:disabled) {
+  background: var(--df-ui-glass-hover);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.df-ws-action-btn--primary {
+  border-color: var(--df-ui-primary);
+  background: linear-gradient(180deg, var(--df-ui-cta-top), var(--df-ui-cta-bottom));
+  color: var(--df-ui-on-cta);
+}
+
+.df-ws-action-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.df-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.df-cat-chip:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.df-cat-chip:hover:not(:disabled) {
+  background: var(--df-ui-glass-hover);
+  color: var(--df-ink-primary);
+}
+
+.df-cat-chip[aria-pressed="true"] {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border-color: var(--df-ui-primary);
+}
+
 /* Toast stack (D-17): up to three toasts, newest at the bottom. The region is the fixed live
    region; only the toasts themselves take pointer input. */
 .df-ws-toast-region {
