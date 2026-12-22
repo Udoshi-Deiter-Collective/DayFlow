@@ -142,7 +142,7 @@
   stroke: var(--df-cat-5);
 }
 
-/* Full-stage Photorealistic WebGL2 Satellite Earth Canvas (1×–400× deep zoom) */
+/* Full-stage Photorealistic WebGL2 Curved-Horizon Earth Canvas (1×–1000× deep zoom) */
 .df-orbit-earth-webgl {
   position: absolute;
   inset: 0;
@@ -151,6 +151,44 @@
   height: 100%;
   border-radius: var(--df-shape-lg);
   pointer-events: none;
+}
+
+/* Shared 2D Overlay Canvas: Global Yellow Major Metros & Personalized Home Reticle */
+.df-orbit-earth-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--df-shape-lg);
+  pointer-events: none;
+}
+
+/* Hairline spatial tethers linking Around town & Weather to user's home beacon */
+.df-orbit-tethers {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.df-orbit-tether {
+  fill: none;
+  stroke: var(--df-ui-primary);
+  stroke-width: 1;
+  stroke-dasharray: 2.5 4.5;
+  opacity: 0.28;
+}
+
+.df-orbit-stage--full .df-orbit-tether {
+  opacity: 0.36;
+}
+
+.df-orbit-tether--weather {
+  stroke: var(--df-cat-4);
 }
 
 /* 2D Natural Earth Canvas Fallback (hidden once WebGL2 4K satellite textures load) */
@@ -172,7 +210,7 @@
   width: min(72%, 500px);
 }
 
-/* Minimal Live Weather Satellite & Deep Scrollwheel Zoom HUD — dedicated bar clear of orbits */
+/* Minimal Live Weather Satellite, Labels & Deep Scrollwheel Zoom HUD — dedicated bar clear of orbits */
 .df-earth-hud {
   align-self: flex-end;
   z-index: 45;
@@ -181,30 +219,46 @@
   padding: 0;
   border: 0;
   display: inline-flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  max-width: 100%;
   pointer-events: auto;
 }
 
 .df-earth-hud__btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-height: 26px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: var(--df-shape-full);
   background: var(--df-ui-glass-elevated);
   border: 1px solid var(--df-ui-glass-border);
   color: var(--df-ink-primary);
   font: var(--df-font-caption);
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-earth-hud__btn[aria-pressed="true"] {
+  border-color: var(--df-ui-primary);
+  background: color-mix(in srgb, var(--df-ui-primary) 16%, var(--df-ui-glass-elevated));
 }
 
 .df-earth-hud__btn:hover {
   border-color: var(--df-ui-glass-border-specular);
   background: var(--df-ui-surface-container-high);
+}
+
+.df-earth-hud__city {
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .df-earth-hud__dot {
@@ -216,6 +270,126 @@
 
 .df-earth-hud__dot--live {
   background: var(--df-status-good);
+}
+
+.df-earth-hud__dot--home {
+  background: var(--df-ui-primary);
+}
+
+.df-earth-menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.df-earth-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  min-width: 224px;
+  padding: 10px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-glass-elevated);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  box-shadow: var(--df-layout-overlay-shadow);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-earth-menu__section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.df-earth-menu__label {
+  font: var(--df-font-caption);
+  font-weight: 600;
+  color: var(--df-ink-secondary);
+  padding: 0 2px;
+}
+
+.df-earth-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0;
+  padding: 2px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-earth-seg__btn {
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.df-earth-seg__btn:hover {
+  color: var(--df-ink-primary);
+}
+
+.df-earth-seg__btn[aria-pressed="true"] {
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+}
+
+.df-earth-menu__toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--df-ui-glass-border);
+}
+
+.df-earth-menu__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.df-earth-menu__row:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-earth-menu__row[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--df-ui-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--df-ui-primary) 14%, transparent);
+}
+
+.df-earth-menu__state {
+  color: var(--df-ink-secondary);
+  font-weight: 600;
+}
+
+.df-earth-menu__row[aria-pressed="true"] .df-earth-menu__state {
+  color: var(--df-ui-primary);
+}
+
+.df-earth-menu__foot {
+  padding-top: 6px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
 }
 
 .df-earth-zoom {
@@ -595,6 +769,8 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--df-ui-glass-border) 65%, transparent);
 }
 
 .df-orbit-indicator {
@@ -664,21 +840,32 @@
   }
 }
 
-/* Smoothly fade floating nodes, rings & satellites when deeply zoomed into Earth */
+/* Soften orbital track strokes subtly when zoomed into Regional/Metro views so geography breathes */
+.df-orbit-stage.is-regional .df-orbit-track {
+  opacity: 0.24;
+}
+
+.df-orbit-stage.is-regional .df-orbit-track--near {
+  opacity: 0.36;
+}
+
+/* Opt-in Clean Map mode: smoothly hide floating nodes, rings, tethers & satellites on demand */
 .df-orbit-stage .df-orbit-tracks,
+.df-orbit-stage .df-orbit-tethers,
 .df-orbit-stage .df-sat-layer,
 .df-orbit-stage .df-orbit-nodes {
   transition: opacity var(--df-layout-layout) var(--df-layout-ease);
 }
 
-.df-orbit-stage.is-zoomed .df-orbit-tracks,
-.df-orbit-stage.is-zoomed .df-sat-layer,
-.df-orbit-stage.is-zoomed .df-orbit-nodes {
+.df-orbit-stage.is-clean-map .df-orbit-tracks,
+.df-orbit-stage.is-clean-map .df-orbit-tethers,
+.df-orbit-stage.is-clean-map .df-sat-layer,
+.df-orbit-stage.is-clean-map .df-orbit-nodes {
   opacity: 0;
   pointer-events: none;
 }
 
-.df-orbit-stage.is-zoomed .df-sat-link,
-.df-orbit-stage.is-zoomed .df-orb-node {
+.df-orbit-stage.is-clean-map .df-sat-link,
+.df-orbit-stage.is-clean-map .df-orb-node {
   pointer-events: none;
 }
