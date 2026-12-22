@@ -463,6 +463,7 @@ function WorkspaceInner(): JSX.Element {
       const slackSignal = parseSlackCallback(window.location.search, window.location.hash);
       const githubSignal = parseGithubCallback(window.location.search, window.location.hash);
       if (!googleSignal && !msSignal && !slackSignal && !githubSignal) return;
+      const hashTarget = window.location.hash.replace(/^#/, '').split('?')[0]?.toLowerCase() ?? '';
       try {
         const cleanSearch = new URLSearchParams(window.location.search);
         cleanSearch.delete('google');
@@ -475,7 +476,11 @@ function WorkspaceInner(): JSX.Element {
         /* Ignore restricted history */
       }
       if (googleSignal) {
-        setGlanceOpen(true);
+        if (hashTarget === 'hub') {
+          navigate('hub');
+        } else {
+          setGlanceOpen(true);
+        }
         showToast(
           googleSignal.status === 'ok'
             ? 'Google Workspace connected'

@@ -270,7 +270,13 @@ export async function fetchGoogleHubStatus(token: string | null): Promise<Google
 
 export async function startGoogleConnect(
   token: string | null,
-  opts: { calendar: boolean; gmail: boolean; drive: boolean; classroom: boolean },
+  opts: {
+    calendar: boolean;
+    gmail: boolean;
+    drive: boolean;
+    classroom: boolean;
+    returnTo?: 'hub' | 'glance';
+  },
 ): Promise<{ authUrl?: string; error?: string }> {
   try {
     const res = await fetch('/v1/integrations/google/start', {
@@ -437,6 +443,30 @@ export async function fetchGoogleClassroomUpcoming(
     return data.assignments ?? [];
   } catch {
     return [];
+  }
+}
+
+export async function verifyIcsFeed(
+  token: string | null,
+  input: { url: string; label: string },
+): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/v1/integrations/ics/fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      events?: HubCalendarEvent[];
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return { ok: false, error: data.error?.message ?? 'Could not fetch calendar feed.' };
+    }
+    return { ok: true, count: Array.isArray(data.events) ? data.events.length : 0 };
+  } catch {
+    return { ok: false, error: 'Relay unreachable while verifying calendar feed.' };
   }
 }
 

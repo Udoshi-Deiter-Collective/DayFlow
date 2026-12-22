@@ -26,7 +26,15 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
   // 1. Root `/` renders React 19 Workspace directly (no redirect to /alpha/index.html)
   await page.goto('/?theme=lumen-dark', { waitUntil: 'networkidle' });
   expect(new URL(page.url()).pathname).toBe('/');
-  await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Workspace views' });
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('button')).toHaveText([
+    'Overview',
+    'Orbit',
+    'Watches',
+    'Hub',
+    'Saved',
+  ]);
   await expect(page.getByText('Spatial Orbit')).toBeVisible();
   await expectCleanAxe(page, '/ (Overview)');
 
@@ -80,6 +88,15 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
   await page.goto('/hub?theme=lumen-dark', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: /Hub/i })).toBeVisible();
   await expectCleanAxe(page, '/hub');
+
+  // Clicking Connect mailbox opens Manage suite connections with interactive setup controls
+  await page.getByRole('button', { name: 'Connect mailbox' }).click();
+  const connDialog = page.getByRole('dialog', { name: 'Manage suite connections' });
+  await expect(connDialog).toBeVisible();
+  await expect(connDialog.getByText('/v1/integrations/google/callback')).toBeVisible();
+  await expectCleanAxe(page, '/hub Manage Connections dialog');
+  await page.keyboard.press('Escape');
+  await expect(connDialog).toHaveCount(0);
 
   await page.goto('/sentinel?theme=lumen-dark', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'DayFlow design system' })).toBeVisible();

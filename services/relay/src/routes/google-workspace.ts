@@ -51,6 +51,7 @@ interface StoredConnectState {
   accountId: string;
   codeVerifier: string;
   scopes: string[];
+  returnTo?: 'hub' | 'glance';
 }
 
 const createEventSchema = z.object({
@@ -230,11 +231,13 @@ export function registerGoogleWorkspaceRoutes(
         gmail?: unknown;
         drive?: unknown;
         classroom?: unknown;
+        returnTo?: unknown;
       };
       const wantCalendar = body.calendar !== false;
       const wantGmail = body.gmail !== false;
       const wantDrive = body.drive === true;
       const wantClassroom = body.classroom === true;
+      const returnTo: 'hub' | 'glance' = body.returnTo === 'hub' ? 'hub' : 'glance';
       const scopes = ['openid', 'email'];
       if (wantCalendar) scopes.push(GOOGLE_CALENDAR_SCOPE);
       if (wantGmail) scopes.push(GOOGLE_GMAIL_METADATA_SCOPE);
@@ -251,6 +254,7 @@ export function registerGoogleWorkspaceRoutes(
         accountId: principal.accountId,
         codeVerifier,
         scopes,
+        returnTo,
       };
       await ctx.challenges.setJson(`gws_state:${state}`, stored, STATE_TTL_SECONDS);
 
@@ -302,8 +306,12 @@ export function registerGoogleWorkspaceRoutes(
       });
 
       if (oauthError) {
+        const storedErr = state
+          ? await ctx.challenges.consumeJson<StoredConnectState>(`gws_state:${state}`)
+          : null;
+        const hashTarget = storedErr?.returnTo === 'hub' ? 'hub' : 'glance';
         return reply.redirect(
-          `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#glance?google=cancelled`,
+          `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#${hashTarget}?google=cancelled`,
           302,
         );
       }
@@ -410,8 +418,9 @@ export function registerGoogleWorkspaceRoutes(
         metadata: { scopes: grantedScopes },
       });
 
+      const hashTarget = stored.returnTo === 'hub' ? 'hub' : 'glance';
       return reply.redirect(
-        `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#glance?google=ok`,
+        `${ctx.config.webOrigin}${ctx.config.webAppLandingPath}#${hashTarget}?google=ok`,
         302,
       );
     },

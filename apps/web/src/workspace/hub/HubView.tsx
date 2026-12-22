@@ -4,7 +4,7 @@ import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
-import { ConnectionsDialog } from './ConnectionsDialog';
+import { type ConnectionProviderSection, ConnectionsDialog } from './ConnectionsDialog';
 import {
   type CanvasHubStatus,
   createGoogleCalendarEvent,
@@ -123,7 +123,13 @@ export function HubView({
   const [loading, setLoading] = useState(false);
 
   const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [connectionsFocus, setConnectionsFocus] = useState<ConnectionProviderSection | null>(null);
   const [newEventOpen, setNewEventOpen] = useState(false);
+
+  const openConnections = useCallback((section?: ConnectionProviderSection): void => {
+    setConnectionsFocus(section ?? null);
+    setConnectionsOpen(true);
+  }, []);
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventStart, setNewEventStart] = useState('');
   const [newEventProvider, setNewEventProvider] = useState<'google' | 'microsoft'>('google');
@@ -411,28 +417,87 @@ export function HubView({
           </p>
         </div>
         <div className="df-hub-header__actions">
-          <span className="df-ws-badge">
-            {googleStatus.connected
-              ? `Google · ${googleStatus.email ?? 'Connected'}`
-              : 'Google · Disconnected'}
-          </span>
-          <span className="df-ws-badge">
-            {microsoftStatus.connected
-              ? `M365 · ${microsoftStatus.email ?? 'Connected'}`
-              : 'M365 · Disconnected'}
-          </span>
+          <button
+            type="button"
+            className="df-bento-pill-btn"
+            onClick={() => openConnections('google')}
+          >
+            <span
+              className={
+                googleStatus.connected
+                  ? 'df-hub-status-dot df-hub-status-dot--live'
+                  : 'df-hub-status-dot'
+              }
+              aria-hidden="true"
+            />
+            <span>
+              {googleStatus.connected
+                ? `Google · ${googleStatus.email ?? 'Connected'}`
+                : googleStatus.configured
+                  ? 'Google · Connect'
+                  : 'Google · Setup'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="df-bento-pill-btn"
+            onClick={() => openConnections('microsoft')}
+          >
+            <span
+              className={
+                microsoftStatus.connected
+                  ? 'df-hub-status-dot df-hub-status-dot--live'
+                  : 'df-hub-status-dot'
+              }
+              aria-hidden="true"
+            />
+            <span>
+              {microsoftStatus.connected
+                ? `M365 · ${microsoftStatus.email ?? 'Connected'}`
+                : microsoftStatus.configured
+                  ? 'M365 · Connect'
+                  : 'M365 · Setup'}
+            </span>
+          </button>
           {canvasStatus.connected ? (
-            <span className="df-ws-badge">Canvas · {canvasStatus.domain}</span>
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              onClick={() => openConnections('canvas')}
+            >
+              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
+              <span>Canvas · {canvasStatus.domain}</span>
+            </button>
           ) : null}
           {slackStatus.connected ? (
-            <span className="df-ws-badge">Slack · {slackStatus.teamName ?? 'Connected'}</span>
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              onClick={() => openConnections('slack')}
+            >
+              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
+              <span>Slack · {slackStatus.teamName ?? 'Connected'}</span>
+            </button>
           ) : null}
           {githubStatus.connected ? (
-            <span className="df-ws-badge">GitHub · @{githubStatus.login ?? 'Connected'}</span>
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              onClick={() => openConnections('github')}
+            >
+              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
+              <span>GitHub · @{githubStatus.login ?? 'Connected'}</span>
+            </button>
           ) : null}
-          <span className="df-ws-badge df-ws-tabular">
-            {icsSubscriptions.length} ICS {icsSubscriptions.length === 1 ? 'feed' : 'feeds'}
-          </span>
+          <button
+            type="button"
+            className="df-bento-pill-btn df-ws-tabular"
+            onClick={() => openConnections('ics')}
+          >
+            <span>
+              {icsSubscriptions.length} ICS {icsSubscriptions.length === 1 ? 'feed' : 'feeds'}
+            </span>
+          </button>
           <button
             type="button"
             className="df-bento-pill-btn"
@@ -442,7 +507,7 @@ export function HubView({
             <Icon name="refresh-cw" size={14} />
             <span>{loading ? 'Syncing…' : 'Refresh'}</span>
           </button>
-          <button type="button" className="df-bento-cta" onClick={() => setConnectionsOpen(true)}>
+          <button type="button" className="df-bento-cta" onClick={() => openConnections()}>
             <Icon name="sliders-horizontal" size={14} />
             <span>Manage Connections</span>
           </button>
@@ -573,7 +638,7 @@ export function HubView({
                 <button
                   type="button"
                   className="df-bento-cta"
-                  onClick={() => setConnectionsOpen(true)}
+                  onClick={() => openConnections('google')}
                 >
                   Connect mailbox
                 </button>
@@ -603,7 +668,7 @@ export function HubView({
               <button
                 type="button"
                 className="df-bento-pill-btn"
-                onClick={() => setConnectionsOpen(true)}
+                onClick={() => openConnections('ics')}
               >
                 <span>+ ICS feed</span>
               </button>
@@ -715,6 +780,22 @@ export function HubView({
                 Outlook ICS calendar URL to see upcoming classes, deadlines, and 1-click meeting
                 join links here.
               </p>
+              <div className="df-hub-item__actions">
+                <button
+                  type="button"
+                  className="df-bento-cta"
+                  onClick={() => openConnections('ics')}
+                >
+                  Add ICS calendar
+                </button>
+                <button
+                  type="button"
+                  className="df-bento-pill-btn"
+                  onClick={() => openConnections('google')}
+                >
+                  Connect Google / Outlook
+                </button>
+              </div>
             </div>
           )}
         </article>
@@ -817,9 +898,25 @@ export function HubView({
           {!microsoftStatus.connected && !slackStatus.connected ? (
             <div className="df-hub-item">
               <p className="df-hub-item__snippet">
-                Connect Slack or Microsoft 365 in Manage Connections for calm mention &amp; chat
-                triage without turning DayFlow into a noisy chat client.
+                Connect Slack or Microsoft 365 for calm mention &amp; chat triage without turning
+                DayFlow into a noisy chat client.
               </p>
+              <div className="df-hub-item__actions">
+                <button
+                  type="button"
+                  className="df-bento-pill-btn"
+                  onClick={() => openConnections('slack')}
+                >
+                  Connect Slack
+                </button>
+                <button
+                  type="button"
+                  className="df-bento-pill-btn"
+                  onClick={() => openConnections('microsoft')}
+                >
+                  Connect Teams (M365)
+                </button>
+              </div>
             </div>
           ) : null}
         </article>
@@ -932,9 +1029,32 @@ export function HubView({
               allDriveFiles.length === 0 ? (
                 <div className="df-hub-item">
                   <p className="df-hub-item__snippet">
-                    Connect Canvas LMS, GitHub, Google Drive, OneDrive, or Google Classroom in
-                    Manage Connections to see live coursework, PR reviews, and recent files here.
+                    Connect Canvas LMS, GitHub, Google Drive, OneDrive, or Google Classroom to see
+                    live coursework, PR reviews, and recent files here.
                   </p>
+                  <div className="df-hub-item__actions">
+                    <button
+                      type="button"
+                      className="df-bento-cta"
+                      onClick={() => openConnections('canvas')}
+                    >
+                      Connect Canvas LMS
+                    </button>
+                    <button
+                      type="button"
+                      className="df-bento-pill-btn"
+                      onClick={() => openConnections('github')}
+                    >
+                      Connect GitHub
+                    </button>
+                    <button
+                      type="button"
+                      className="df-bento-pill-btn"
+                      onClick={() => openConnections('google')}
+                    >
+                      Connect Drive / OneDrive
+                    </button>
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -991,7 +1111,11 @@ export function HubView({
 
       <ConnectionsDialog
         open={connectionsOpen}
-        onClose={() => setConnectionsOpen(false)}
+        onClose={() => {
+          setConnectionsOpen(false);
+          setConnectionsFocus(null);
+        }}
+        initialFocus={connectionsFocus}
         googleStatus={googleStatus}
         microsoftStatus={microsoftStatus}
         canvasStatus={canvasStatus}

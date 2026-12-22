@@ -660,6 +660,12 @@
   cursor: pointer;
 }
 
+.df-bento-cta:disabled,
+.df-bento-pill-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .df-chipset {
   display: flex;
   flex-wrap: nowrap;

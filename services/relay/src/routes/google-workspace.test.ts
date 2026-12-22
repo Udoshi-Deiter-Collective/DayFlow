@@ -314,4 +314,61 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
     expect(await repo.getOAuthToken(account.id, 'google_workspace')).toBeNull();
     await app.close();
   });
+
+  it('redirects Google OAuth back to #hub when started with returnTo: hub', async () => {
+    const repo = createMemoryRepository();
+    const mailer = createMemoryMailer();
+    const config = loadConfig(
+      makeValidTestEnv({
+        GOOGLE_CLIENT_ID: 'google-client-id-123',
+        GOOGLE_CLIENT_SECRET: 'google-client-secret-456',
+      }),
+    );
+
+    const app = await buildServer({
+      config,
+      checkDb: async () => true,
+      checkRedis: async () => true,
+      repo,
+      challenges: createMemoryChallengeStore(),
+      mailer,
+      googleWorkspaceFetch: async (url) => {
+        const u = String(url);
+        if (u.includes('oauth2.googleapis.com/token')) {
+          return new Response(
+            JSON.stringify({
+              access_token: 'ya29.hub-token',
+              refresh_token: '1//hub-refresh',
+              expires_in: 3600,
+              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_METADATA_SCOPE}`,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ email: 'hub@example.com' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    const { accessToken } = await authenticateTestAccount(app, mailer);
+    const start = await app.inject({
+      method: 'POST',
+      url: '/v1/integrations/google/start',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      payload: { calendar: true, gmail: true, returnTo: 'hub' },
+    });
+    expect(start.statusCode).toBe(200);
+    const state = new URL(start.json().authUrl).searchParams.get('state') ?? '';
+    const cookie = start.cookies.find((c) => c.name === 'df_gws_state');
+    const cb = await app.inject({
+      method: 'GET',
+      url: `/v1/integrations/google/callback?code=hub-code&state=${encodeURIComponent(state)}`,
+      cookies: { df_gws_state: cookie?.value ?? '' },
+    });
+    expect(cb.statusCode).toBe(302);
+    expect(cb.headers.location).toContain('#hub?google=ok');
+    await app.close();
+  });
 });
