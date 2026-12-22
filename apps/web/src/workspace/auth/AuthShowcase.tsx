@@ -1,4 +1,4 @@
-import { type FormEvent, type JSX, useActionState, useState } from 'react';
+import { type FormEvent, type JSX, useActionState, useEffect, useRef, useState } from 'react';
 import { methodLabel, type OAuthProviderId } from '../api/authApi';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
@@ -70,6 +70,15 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
   const [localError, setLocalError] = useState('');
   const [recoverCode, setRecoverCode] = useState('');
   const [recoverError, setRecoverError] = useState('');
+  const passkeyAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      passkeyAbortRef.current?.abort();
+      passkeyAbortRef.current = null;
+    },
+    [],
+  );
 
   const switchMode = (nextMode: 'login' | 'request-account'): void => {
     setOtpChallengeId(null);
@@ -140,10 +149,18 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
   };
 
   const handlePasskey = async (): Promise<void> => {
+    if (passkeyBusy) {
+      passkeyAbortRef.current?.abort();
+      return;
+    }
+    const controller = new AbortController();
+    passkeyAbortRef.current = controller;
     setPasskeyBusy(true);
     setLocalError('');
     try {
-      const res = await signInWithPasskey(email.trim() || undefined);
+      const res = await signInWithPasskey(email.trim() || undefined, {
+        signal: controller.signal,
+      });
       if (!res.pending) {
         showToast(res.mode === 'live' ? 'Passkey verified' : 'Passkey verified locally (preview)');
         onNavigate('overview');
@@ -151,6 +168,9 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Passkey verification failed.');
     } finally {
+      if (passkeyAbortRef.current === controller) {
+        passkeyAbortRef.current = null;
+      }
       setPasskeyBusy(false);
     }
   };
@@ -224,8 +244,8 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
         : 'Enter your email for a one-time code, use a passkey, or explore locally.';
 
   return (
-    <div className="df-auth-page">
-      <LoginSwirl paused={swirlPaused} />
+    <div className="df-auth-page" data-passkey-active={passkeyBusy ? 'true' : undefined}>
+      <LoginSwirl paused={swirlPaused || passkeyBusy} />
 
       <section className="df-auth-shell" aria-label="DayFlow account sign-in">
         <div className="df-auth-card">
@@ -474,11 +494,11 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
                       <button
                         type="button"
                         className="df-auth-btn df-auth-btn--soft"
-                        disabled={passkeyBusy}
+                        aria-busy={passkeyBusy || undefined}
                         onClick={() => void handlePasskey()}
                       >
                         <Icon name="key-round" size={16} />
-                        <span>{passkeyBusy ? 'Checking…' : 'Use Passkey'}</span>
+                        <span>{passkeyBusy ? 'Cancel passkey check' : 'Use Passkey'}</span>
                       </button>
                     ) : null}
                   </div>
@@ -495,11 +515,11 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
                     <button
                       type="button"
                       className="df-auth-btn df-auth-btn--soft"
-                      disabled={passkeyBusy}
+                      aria-busy={passkeyBusy || undefined}
                       onClick={() => void handlePasskey()}
                     >
                       <Icon name="shield-check" size={16} />
-                      <span>Use Passkey</span>
+                      <span>{passkeyBusy ? 'Cancel passkey check' : 'Use Passkey'}</span>
                     </button>
                   ) : null}
                 </div>

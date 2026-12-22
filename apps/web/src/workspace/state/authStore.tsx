@@ -62,7 +62,10 @@ export interface AuthContextValue {
     firstName?: string;
   }) => Promise<{ mode: 'otp'; challengeId: string } | { mode: 'local'; displayName: string }>;
   readonly verifyEmailCode: (challengeId: string, code: string) => Promise<LiveAuthPayload>;
-  readonly signInWithPasskey: (email?: string) => Promise<{
+  readonly signInWithPasskey: (
+    email?: string,
+    opts?: { readonly signal?: AbortSignal },
+  ) => Promise<{
     mode: 'live' | 'local';
     pending: boolean;
   }>;
@@ -479,7 +482,10 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
   );
 
   const signInWithPasskey = useCallback(
-    async (email?: string): Promise<{ mode: 'live' | 'local'; pending: boolean }> => {
+    async (
+      email?: string,
+      opts?: { readonly signal?: AbortSignal },
+    ): Promise<{ mode: 'live' | 'local'; pending: boolean }> => {
       setAuthError('');
       const probed = relayRef.current.probed ? relayRef.current : await probeRelay();
       if (!probed.reachable) {
@@ -499,7 +505,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
         return { mode: 'local', pending: false };
       }
 
-      const payload = await runBrowserPasskeyLogin(authApi, email);
+      const payload = await runBrowserPasskeyLogin(authApi, email, opts);
       applyLiveSuccess(payload, 'passkey');
       return { mode: 'live', pending: payload.deviceStatus === 'pending_approval' };
     },

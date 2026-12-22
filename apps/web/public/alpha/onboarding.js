@@ -1793,38 +1793,71 @@ window.alphaOnboarding = (() => {
       return;
     }
 
-    const optsRes = await relayFetch('/v1/auth/passkey/login/options', {
-      method: 'POST',
-      skipAuth: true,
-      body: d.email ? { email: d.email } : {},
-    });
-    if (!optsRes.ok || !optsRes.data?.options) {
-      d.authError = optsRes.error || 'Could not start passkey sign-in.';
-      renderStepBody();
-      return;
-    }
-
-    const { challengeId, options } = optsRes.data;
-    const publicKey = {
-      ...options,
-      challenge: b64UrlToBytes(options.challenge),
-      ...(Array.isArray(options.allowCredentials)
-        ? {
-            allowCredentials: options.allowCredentials.map((c) => ({
-              ...c,
-              id: b64UrlToBytes(c.id),
-            })),
-          }
-        : {}),
-    };
-
+    document.body.dataset.passkeyActive = 'true';
     let assertion;
+    let challengeId;
     try {
-      assertion = await navigator.credentials.get({ publicKey });
-    } catch {
-      d.authError = 'Passkey prompt was cancelled.';
-      renderStepBody();
-      return;
+      const optsRes = await relayFetch('/v1/auth/passkey/login/options', {
+        method: 'POST',
+        skipAuth: true,
+        body: d.email ? { email: d.email } : {},
+      });
+      if (!optsRes.ok || !optsRes.data?.options) {
+        d.authError = optsRes.error || 'Could not start passkey sign-in.';
+        renderStepBody();
+        return;
+      }
+
+      challengeId = optsRes.data.challengeId;
+      const options = optsRes.data.options;
+      const sanitizedAllow = Array.isArray(options.allowCredentials)
+        ? options.allowCredentials.map((c) => {
+            const transports = Array.isArray(c.transports) ? c.transports.filter(Boolean) : [];
+            return {
+              id: c.id,
+              type: c.type,
+              ...(transports.length > 0 ? { transports } : {}),
+            };
+          })
+        : undefined;
+      const publicKey =
+        typeof window.PublicKeyCredential?.parseRequestOptionsFromJSON === 'function'
+          ? window.PublicKeyCredential.parseRequestOptionsFromJSON({
+              ...options,
+              ...(sanitizedAllow ? { allowCredentials: sanitizedAllow } : {}),
+            })
+          : {
+              ...options,
+              challenge: b64UrlToBytes(options.challenge),
+              ...(sanitizedAllow
+                ? {
+                    allowCredentials: sanitizedAllow.map((c) => ({
+                      ...c,
+                      id: b64UrlToBytes(c.id),
+                    })),
+                  }
+                : {}),
+            };
+
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(), 65_000);
+      try {
+        assertion = await navigator.credentials.get({ publicKey, signal: controller.signal });
+      } catch (err) {
+        const name = err && typeof err === 'object' ? String(err.name || '') : '';
+        d.authError =
+          name === 'AbortError'
+            ? 'Passkey prompt was cancelled or timed out. Try again or use email sign-in.'
+            : name === 'SecurityError'
+              ? 'Passkey prompt was blocked for this origin. Use the canonical HTTPS address.'
+              : 'Passkey prompt was cancelled or no matching passkey was found on this device.';
+        renderStepBody();
+        return;
+      } finally {
+        clearTimeout(abortTimer);
+      }
+    } finally {
+      delete document.body.dataset.passkeyActive;
     }
     if (!assertion) return;
 

@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   b64UrlToBytes,
   bytesToB64Url,
   createAuthApi,
   inferNameFromEmail,
   methodLabel,
+  runBrowserPasskeyLogin,
 } from './authApi';
 import { RelayClient } from './relayClient';
 
@@ -83,5 +84,71 @@ describe('authApi & WebAuthn helpers', () => {
         body: undefined,
       },
     ]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('strips empty transports, attaches AbortSignal, and surfaces SecurityError in runBrowserPasskeyLogin', async () => {
+    let capturedOptions: CredentialRequestOptions | undefined;
+    const origWindow = (globalThis as { window?: unknown }).window;
+    const origCredentials = Object.getOwnPropertyDescriptor(navigator, 'credentials');
+
+    try {
+      const targetWindow = (origWindow ?? {}) as { PublicKeyCredential?: unknown };
+      const origPKC = targetWindow.PublicKeyCredential;
+      targetWindow.PublicKeyCredential = function MockPKC() {};
+      if (!origWindow) {
+        (globalThis as { window?: unknown }).window = targetWindow;
+      }
+      Object.defineProperty(navigator, 'credentials', {
+        configurable: true,
+        value: {
+          get: async (opts: CredentialRequestOptions) => {
+            capturedOptions = opts;
+            const err = new Error('Origin mismatch');
+            err.name = 'SecurityError';
+            throw err;
+          },
+        },
+      });
+
+      const client = new RelayClient({
+        fetchImpl: async () =>
+          jsonResponse({
+            challengeId: 'ch-passkey-1',
+            options: {
+              rpId: 'www.dayflow.my',
+              challenge: 'AQID',
+              timeout: 60000,
+              userVerification: 'preferred',
+              allowCredentials: [{ id: 'BAUG', type: 'public-key', transports: [] }],
+            },
+          }),
+      });
+      const api = createAuthApi(client);
+
+      await expect(runBrowserPasskeyLogin(api, 'alex@example.com')).rejects.toThrow(
+        /canonical HTTPS address/i,
+      );
+      expect(capturedOptions?.signal).toBeInstanceOf(AbortSignal);
+      const allow = capturedOptions?.publicKey?.allowCredentials;
+      expect(allow).toHaveLength(1);
+      expect(allow?.[0]).not.toHaveProperty('transports');
+
+      if (origPKC === undefined) {
+        delete targetWindow.PublicKeyCredential;
+      } else {
+        targetWindow.PublicKeyCredential = origPKC;
+      }
+    } finally {
+      if (origWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      }
+      if (origCredentials) {
+        Object.defineProperty(navigator, 'credentials', origCredentials);
+      }
+    }
   });
 });

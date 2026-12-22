@@ -298,10 +298,164 @@ export function createAuthApi(client: RelayClient = relayClient): AuthApi {
 
 export const authApi = createAuthApi();
 
+const PASSKEY_TIMEOUT_MS = 65_000;
+
+interface PublicKeyCredentialJsonParsers {
+  parseRequestOptionsFromJSON?: (options: unknown) => PublicKeyCredentialRequestOptions;
+  parseCreationOptionsFromJSON?: (options: unknown) => PublicKeyCredentialCreationOptions;
+}
+
+function sanitizeDescriptors(
+  list: readonly SerializedCredentialDescriptor[] | undefined,
+): SerializedCredentialDescriptor[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  return list.map((cred) => {
+    const transports = Array.isArray(cred.transports) ? cred.transports.filter(Boolean) : [];
+    return {
+      id: cred.id,
+      type: cred.type,
+      ...(transports.length > 0 ? { transports } : {}),
+    };
+  });
+}
+
+function toPublicKeyRequestOptions(
+  options: PasskeyLoginOptionsResponse['options'],
+): PublicKeyCredentialRequestOptions {
+  const sanitizedAllow = sanitizeDescriptors(options.allowCredentials);
+  const parser = (window.PublicKeyCredential as unknown as PublicKeyCredentialJsonParsers)
+    .parseRequestOptionsFromJSON;
+  if (typeof parser === 'function') {
+    const jsonPayload = {
+      ...options,
+      ...(sanitizedAllow ? { allowCredentials: sanitizedAllow } : {}),
+    };
+    if (!sanitizedAllow) delete (jsonPayload as { allowCredentials?: unknown }).allowCredentials;
+    return parser(jsonPayload);
+  }
+
+  const { challenge, allowCredentials: _ignored, ...restOptions } = options;
+  return {
+    ...restOptions,
+    challenge: b64UrlToBytes(challenge),
+    ...(sanitizedAllow
+      ? {
+          allowCredentials: sanitizedAllow.map(
+            (cred): PublicKeyCredentialDescriptor => ({
+              type: cred.type,
+              id: b64UrlToBytes(cred.id),
+              ...(cred.transports && cred.transports.length > 0
+                ? { transports: cred.transports }
+                : {}),
+            }),
+          ),
+        }
+      : {}),
+  };
+}
+
+function toPublicKeyCreationOptions(
+  options: PasskeyRegisterOptionsResponse['options'],
+): PublicKeyCredentialCreationOptions {
+  const sanitizedExclude = sanitizeDescriptors(options.excludeCredentials);
+  const parser = (window.PublicKeyCredential as unknown as PublicKeyCredentialJsonParsers)
+    .parseCreationOptionsFromJSON;
+  if (typeof parser === 'function') {
+    const jsonPayload = {
+      ...options,
+      ...(sanitizedExclude ? { excludeCredentials: sanitizedExclude } : {}),
+    };
+    if (!sanitizedExclude)
+      delete (jsonPayload as { excludeCredentials?: unknown }).excludeCredentials;
+    return parser(jsonPayload);
+  }
+
+  const { challenge, user, excludeCredentials: _ignored, ...restOptions } = options;
+  return {
+    ...restOptions,
+    challenge: b64UrlToBytes(challenge),
+    user: { ...user, id: b64UrlToBytes(user.id) },
+    ...(sanitizedExclude
+      ? {
+          excludeCredentials: sanitizedExclude.map(
+            (cred): PublicKeyCredentialDescriptor => ({
+              type: cred.type,
+              id: b64UrlToBytes(cred.id),
+              ...(cred.transports && cred.transports.length > 0
+                ? { transports: cred.transports }
+                : {}),
+            }),
+          ),
+        }
+      : {}),
+  };
+}
+
+function createWebAuthnAbortScope(externalSignal?: AbortSignal): {
+  readonly signal: AbortSignal;
+  readonly cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const onExternalAbort = (): void => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), PASSKEY_TIMEOUT_MS);
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
+function formatWebAuthnError(err: unknown, mode: 'login' | 'register'): Error {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'AbortError') {
+    return new Error(
+      mode === 'login'
+        ? 'Passkey prompt was cancelled or timed out. Try again or use email sign-in.'
+        : 'Passkey creation was cancelled or timed out.',
+    );
+  }
+  if (name === 'SecurityError') {
+    return new Error(
+      'Passkey prompt was blocked for this origin. Make sure you are on the canonical HTTPS address.',
+    );
+  }
+  if (name === 'InvalidStateError') {
+    return new Error(
+      mode === 'register'
+        ? 'A passkey for this account is already registered on this authenticator.'
+        : 'This authenticator could not complete passkey verification.',
+    );
+  }
+  if (name === 'NotAllowedError') {
+    return new Error(
+      mode === 'login'
+        ? 'Passkey prompt was cancelled or no matching passkey was found on this device.'
+        : 'Passkey creation was cancelled or declined.',
+    );
+  }
+  if (err instanceof Error && err.message) {
+    return new Error(
+      mode === 'login'
+        ? `Passkey prompt failed (${name || 'Error'}): ${err.message}`
+        : `Passkey creation failed (${name || 'Error'}): ${err.message}`,
+    );
+  }
+  return new Error(
+    mode === 'login' ? 'Passkey prompt was cancelled.' : 'Passkey creation cancelled.',
+  );
+}
+
 /** Browser WebAuthn assertion helper preserving Alpha's exact serialization format. */
 export async function runBrowserPasskeyLogin(
   api: AuthApi = authApi,
   email?: string,
+  opts?: { readonly signal?: AbortSignal },
 ): Promise<LiveAuthPayload> {
   if (
     typeof window === 'undefined' ||
@@ -312,28 +466,20 @@ export async function runBrowserPasskeyLogin(
   }
 
   const { challengeId, options } = await api.getPasskeyLoginOptions(email);
-  const { challenge, allowCredentials, ...restOptions } = options;
-  const publicKey: PublicKeyCredentialRequestOptions = {
-    ...restOptions,
-    challenge: b64UrlToBytes(challenge),
-    ...(Array.isArray(allowCredentials)
-      ? {
-          allowCredentials: allowCredentials.map(
-            (cred): PublicKeyCredentialDescriptor => ({
-              type: cred.type,
-              id: b64UrlToBytes(cred.id),
-              ...(cred.transports ? { transports: cred.transports } : {}),
-            }),
-          ),
-        }
-      : {}),
-  };
+  if (opts?.signal?.aborted) {
+    throw new Error('Passkey prompt was cancelled.');
+  }
+
+  const publicKey = toPublicKeyRequestOptions(options);
+  const abortScope = createWebAuthnAbortScope(opts?.signal);
 
   let credential: Credential | null;
   try {
-    credential = await navigator.credentials.get({ publicKey });
-  } catch {
-    throw new Error('Passkey prompt was cancelled.');
+    credential = await navigator.credentials.get({ publicKey, signal: abortScope.signal });
+  } catch (err) {
+    throw formatWebAuthnError(err, 'login');
+  } finally {
+    abortScope.cleanup();
   }
   if (credential?.type !== 'public-key') {
     throw new Error('Passkey prompt was cancelled.');
@@ -358,7 +504,10 @@ export async function runBrowserPasskeyLogin(
 }
 
 /** Browser WebAuthn registration helper preserving Alpha's exact serialization format. */
-export async function runBrowserPasskeyRegister(api: AuthApi = authApi): Promise<void> {
+export async function runBrowserPasskeyRegister(
+  api: AuthApi = authApi,
+  opts?: { readonly signal?: AbortSignal },
+): Promise<void> {
   if (
     typeof window === 'undefined' ||
     typeof window.PublicKeyCredential === 'undefined' ||
@@ -368,29 +517,20 @@ export async function runBrowserPasskeyRegister(api: AuthApi = authApi): Promise
   }
 
   const { options } = await api.getPasskeyRegisterOptions();
-  const { challenge, user, excludeCredentials, ...restOptions } = options;
-  const publicKey: PublicKeyCredentialCreationOptions = {
-    ...restOptions,
-    challenge: b64UrlToBytes(challenge),
-    user: { ...user, id: b64UrlToBytes(user.id) },
-    ...(Array.isArray(excludeCredentials)
-      ? {
-          excludeCredentials: excludeCredentials.map(
-            (cred): PublicKeyCredentialDescriptor => ({
-              type: cred.type,
-              id: b64UrlToBytes(cred.id),
-              ...(cred.transports ? { transports: cred.transports } : {}),
-            }),
-          ),
-        }
-      : {}),
-  };
+  if (opts?.signal?.aborted) {
+    throw new Error('Passkey creation cancelled.');
+  }
+
+  const publicKey = toPublicKeyCreationOptions(options);
+  const abortScope = createWebAuthnAbortScope(opts?.signal);
 
   let credential: Credential | null;
   try {
-    credential = await navigator.credentials.create({ publicKey });
-  } catch {
-    throw new Error('Passkey creation cancelled.');
+    credential = await navigator.credentials.create({ publicKey, signal: abortScope.signal });
+  } catch (err) {
+    throw formatWebAuthnError(err, 'register');
+  } finally {
+    abortScope.cleanup();
   }
   if (credential?.type !== 'public-key') {
     throw new Error('Passkey creation cancelled.');

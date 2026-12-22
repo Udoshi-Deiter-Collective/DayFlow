@@ -3566,6 +3566,17 @@ body:has(> .login-backdrop) {
   overflow: hidden;
 }
 
+body[data-passkey-active="true"] .login-swirl-layer {
+  animation: none;
+  will-change: auto;
+}
+
+body[data-passkey-active="true"] .glass-auth-card,
+body[data-passkey-active="true"] .glass-showcase-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .showcase-head {
   display: flex;
   align-items: center;

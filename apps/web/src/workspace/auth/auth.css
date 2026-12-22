@@ -679,3 +679,16 @@
     animation: none;
   }
 }
+
+/* Freeze GPU swirl + backdrop-filter while a native OS passkey sheet is open to prevent
+   macOS WindowServer / WebKit / Chromium compositor deadlocks. */
+.df-auth-page[data-passkey-active="true"] .df-auth-swirl-layer {
+  animation: none;
+  will-change: auto;
+}
+
+.df-auth-page[data-passkey-active="true"] .df-auth-card,
+.df-auth-page[data-passkey-active="true"] .df-auth-showcase {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

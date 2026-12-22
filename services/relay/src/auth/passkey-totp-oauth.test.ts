@@ -218,6 +218,8 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
       expect(loginOpts1.statusCode).toBe(200);
       const { challengeId: c1, options: opts1 } = loginOpts1.json();
       expect(opts1.allowCredentials).toHaveLength(1);
+      // Single-device 'internal'-only transports are omitted so remote machines can offer hybrid/QR sign-in.
+      expect(opts1.allowCredentials[0]).not.toHaveProperty('transports');
 
       const loginRes1 = await app.inject({
         method: 'POST',

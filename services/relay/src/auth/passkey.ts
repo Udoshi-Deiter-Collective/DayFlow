@@ -89,10 +89,13 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         userName: account.email,
         userDisplayName: account.displayName || account.email,
         attestationType: 'none',
-        excludeCredentials: existing.map((pk) => ({
-          id: pk.credentialId,
-          transports: pk.transports as AuthenticatorTransportFuture[],
-        })),
+        excludeCredentials: existing.map((pk) => {
+          const transports = pk.transports.filter(Boolean) as AuthenticatorTransportFuture[];
+          return {
+            id: pk.credentialId,
+            ...(transports.length > 0 ? { transports } : {}),
+          };
+        }),
         authenticatorSelection: {
           residentKey: 'preferred',
           userVerification: 'preferred',
@@ -232,10 +235,17 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         if (found) {
           const pks = await ctx.repo.listPasskeys(found.accountId);
           if (pks.length > 0) {
-            allowCredentials = pks.map((pk) => ({
-              id: pk.credentialId,
-              transports: pk.transports as AuthenticatorTransportFuture[],
-            }));
+            allowCredentials = pks.map((pk) => {
+              const transports = pk.transports.filter(Boolean) as AuthenticatorTransportFuture[];
+              // Omit empty transport lists and 'internal'-only hints so remote machines can
+              // still present synced passkeys or hybrid/QR cross-device sign-in.
+              const includeTransports =
+                transports.length > 0 && !(transports.length === 1 && transports[0] === 'internal');
+              return {
+                id: pk.credentialId,
+                ...(includeTransports ? { transports } : {}),
+              };
+            });
           }
         }
       }
