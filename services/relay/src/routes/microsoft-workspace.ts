@@ -345,10 +345,31 @@ export function registerMicrosoftWorkspaceRoutes(
         },
       );
       if (!tokenRes.ok) {
+        const errBody = (await tokenRes.json().catch(() => ({}))) as {
+          error?: string;
+          error_description?: string;
+          error_codes?: number[];
+        };
+        const msCode = errBody.error ?? `http_${tokenRes.status}`;
+        const msFirstCode = Array.isArray(errBody.error_codes) ? errBody.error_codes[0] : undefined;
+        request.log.warn(
+          {
+            msError: msCode,
+            msErrorCode: msFirstCode,
+            msDesc: errBody.error_description?.slice(0, 240),
+          },
+          'Microsoft OAuth token exchange failed',
+        );
+        const hint =
+          msCode === 'invalid_client' || msFirstCode === 7000215
+            ? 'Microsoft rejected the Client Secret — in Admin → Hub & OAuth, make sure you pasted the Secret Value (not the Secret ID).'
+            : msFirstCode === 9002325 || msFirstCode === 7000218
+              ? 'Microsoft rejected the app platform — make sure the redirect URI is registered under Web (not Single-page application) in Entra ID.'
+              : `Could not exchange Microsoft authorization code (${msCode}${msFirstCode ? ` / AADSTS${msFirstCode}` : ''}).`;
         return reply.code(502).send({
           error: {
             code: 'MICROSOFT_TOKEN_EXCHANGE_FAILED',
-            message: 'Could not exchange Microsoft authorization code.',
+            message: hint,
           },
         });
       }

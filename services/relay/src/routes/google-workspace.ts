@@ -646,7 +646,7 @@ export function registerGoogleWorkspaceRoutes(
       }
 
       const listRes = await fetchFn(
-        'https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread&maxResults=8',
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages?labelIds=INBOX&labelIds=UNREAD&maxResults=8',
         {
           headers: { Authorization: `Bearer ${tokens.accessToken}` },
           signal: AbortSignal.timeout(15_000),
