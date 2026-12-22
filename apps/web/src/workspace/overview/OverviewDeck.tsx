@@ -1,4 +1,6 @@
-import { type JSX, lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
+import { type JSX, lazy, Suspense, useId, useMemo, useState } from 'react';
+import { formatSpotDelta, formatSpotPrice, useLiveMarketQuotes } from '../api/marketApi';
+import { formatWeatherTemp } from '../api/newsApi';
 import { isSampleWatch } from '../board/watchBindings';
 import { shelfLabelFor, splitOrbitEntries } from '../orbit/orbitLayout';
 import { isCurtained } from '../privacy/curtain';
@@ -23,72 +25,7 @@ export interface OverviewDeckProps {
   readonly onRunGlancePrompt: (prompt: string) => void;
 }
 
-interface LiveSpotTicker {
-  readonly asset: string;
-  readonly price: number;
-  readonly changePct: number;
-}
-
-interface ReferenceQuote {
-  readonly ticker: string;
-  readonly name: string;
-  readonly value: string;
-  readonly change24h: string;
-  readonly change7d: string;
-  readonly points24h: readonly number[];
-  readonly points7d: readonly number[];
-}
-
 const BUDGET_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
-
-const FALLBACK_SPOT_TICKERS: readonly LiveSpotTicker[] = [
-  { asset: 'BTC', price: 45896, changePct: -2.29 },
-  { asset: 'ETH', price: 1516, changePct: -2.95 },
-  { asset: 'SOL', price: 58.85, changePct: -1.95 },
-];
-
-const REFERENCE_QUOTES: readonly ReferenceQuote[] = [
-  {
-    ticker: 'ETH / USD',
-    name: 'Ethereum',
-    value: '$3,248.60',
-    change24h: '+2.14%',
-    change7d: '+5.82%',
-    points24h: [38, 41, 40, 46, 52, 49, 58, 63],
-    points7d: [28, 34, 32, 41, 45, 53, 56, 67],
-  },
-  {
-    ticker: 'SOL / USD',
-    name: 'Solana',
-    value: '$146.82',
-    change24h: '+3.26%',
-    change7d: '+8.40%',
-    points24h: [30, 33, 39, 36, 48, 54, 57, 66],
-    points7d: [22, 27, 25, 38, 44, 51, 60, 71],
-  },
-  {
-    ticker: 'US 2Y',
-    name: 'Treasury yield',
-    value: '4.12%',
-    change24h: '-0.04%',
-    change7d: '-9 bp',
-    points24h: [60, 58, 59, 55, 52, 53, 50, 48],
-    points7d: [65, 62, 60, 57, 56, 52, 51, 46],
-  },
-];
-
-function formatSpotPrice(price: number): string {
-  return price.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: price >= 100 ? 0 : 2,
-  });
-}
-
-function formatSpotDelta(pct: number): string {
-  const sign = pct >= 0 ? '+' : '';
-  return `${sign}${pct.toFixed(2)}%`;
-}
 
 function buildSparkGeometry(values: readonly number[]): {
   linePath: string;
@@ -186,43 +123,16 @@ export function OverviewDeck({
   const [weatherHorizon, setWeatherHorizon] = useState<'6h' | '24h'>('6h');
   const [weatherActiveIdx, setWeatherActiveIdx] = useState<number>(0);
   const [marketRange, setMarketRange] = useState<'24h' | '7d'>('24h');
-  const [spotTickers, setSpotTickers] = useState<readonly LiveSpotTicker[]>(FALLBACK_SPOT_TICKERS);
+  const { snapshot: marketSnap, refresh: refreshMarkets } = useLiveMarketQuotes();
   const [selectedChip, setSelectedChip] = useState<string>('All');
   const [feedFilter, setFeedFilter] = useState<'Everything' | 'Daily brief' | 'Alerts only'>(
     'Everything',
   );
 
-  // Hydrate live BTC / ETH / SOL spot quotes from same-origin cached proxy
-  useEffect(() => {
-    let active = true;
-    const loadSpot = async (): Promise<void> => {
-      try {
-        const resp = await fetch('/api/market/quotes', { signal: AbortSignal.timeout(6_000) });
-        if (!resp.ok) return;
-        const json = (await resp.json()) as { quotes?: LiveSpotTicker[] };
-        if (active && Array.isArray(json.quotes) && json.quotes.length >= 3) {
-          setSpotTickers(json.quotes.slice(0, 3));
-        }
-      } catch {
-        /* Keep reference snapshot when offline or network stubbed */
-      }
-    };
-    void loadSpot();
-    const timer = window.setInterval(() => void loadSpot(), 120_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
   const masked = state.tuning.privacy;
   const slots = weatherHorizon === '24h' ? weather.hourly24 : weather.hourly6;
   const clampedWeatherIdx = Math.max(0, Math.min(Math.max(0, slots.length - 1), weatherActiveIdx));
-  const activeWeatherSlot = slots[clampedWeatherIdx] ?? {
-    label: 'Now',
-    temp: weather.temp,
-    precipPct: weather.precipPct,
-  };
+  const activeWeatherSlot = slots[clampedWeatherIdx] ?? null;
   const weatherSpline = useMemo(() => buildWeatherSpline(slots.map((s) => s.temp)), [slots]);
   const activeWeatherCoord = weatherSpline.coords[clampedWeatherIdx] ?? weatherSpline.coords[0];
 
@@ -360,12 +270,11 @@ export function OverviewDeck({
           </div>
           <div className="df-weather-hero">
             <div>
-              <div className="df-weather-temp df-ws-tabular">
-                {weather.temp}
-                {weather.unitSymbol}
-              </div>
+              <div className="df-weather-temp df-ws-tabular">{formatWeatherTemp(weather)}</div>
               <small className="df-bento-muted">
-                Feels {weather.feelsLike}° · {weather.condition}
+                {weather.isLive && weather.feelsLike !== null
+                  ? `Feels ${weather.feelsLike}° · ${weather.condition}`
+                  : weather.condition}
               </small>
             </div>
             <div className="df-weather-hero-right">
@@ -374,7 +283,7 @@ export function OverviewDeck({
                   weather.isLive ? 'df-origin-pill df-origin-pill--live' : 'df-origin-pill'
                 }
               >
-                {weather.isLive ? 'Live' : 'Sample'}
+                {weather.isLive ? 'Live' : weather.status === 'loading' ? 'Syncing' : 'Offline'}
               </span>
               <fieldset className="df-mini-seg" aria-label="Weather horizon">
                 <button
@@ -409,8 +318,9 @@ export function OverviewDeck({
 
           <div className="df-weather-chart">
             <div className="df-weather-callout df-ws-tabular">
-              {activeWeatherSlot.label} · {activeWeatherSlot.temp}
-              {weather.unitSymbol} · {activeWeatherSlot.precipPct}% precip
+              {activeWeatherSlot
+                ? `${activeWeatherSlot.label} · ${activeWeatherSlot.temp}${weather.unitSymbol} · ${activeWeatherSlot.precipPct}% precip`
+                : weather.condition}
             </div>
             {weatherSpline.coords.length > 1 ? (
               <svg
@@ -529,115 +439,130 @@ export function OverviewDeck({
             </button>
           </div>
 
-          {/* Live BTC / ETH / SOL summary tiles */}
-          <div className="df-spot-trio">
-            {spotTickers.map((t) => {
-              const isUp = t.changePct >= 0;
-              return (
-                <div key={t.asset} className="df-spot-tile">
-                  <small className="df-spot-tile__asset">{t.asset}</small>
-                  {masked ? (
-                    <>
-                      <strong
-                        className="df-spot-tile__price df-ws-tabular"
-                        title="Masked while Privacy Curtain is active"
-                      >
-                        •••
-                      </strong>
-                      <span className="df-spot-tile__delta df-bento-muted">Hidden</span>
-                    </>
-                  ) : (
-                    <>
-                      <strong className="df-spot-tile__price df-ws-tabular">
-                        {formatSpotPrice(t.price)}
-                      </strong>
-                      <span
-                        className={
-                          isUp
-                            ? 'df-spot-tile__delta df-delta-up df-ws-tabular'
-                            : 'df-spot-tile__delta df-delta-down df-ws-tabular'
-                        }
-                      >
-                        {formatSpotDelta(t.changePct)}
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="df-quote-list">
-            {REFERENCE_QUOTES.map((q, idx) => {
-              const delta = marketRange === '7d' ? q.change7d : q.change24h;
-              const isUp = delta.startsWith('+');
-              const series = marketRange === '7d' ? q.points7d : q.points24h;
-              const spark = buildSparkGeometry(series);
-              const gradId = `${svgIdPrefix}-mk-${idx}`;
-              return (
-                <button
-                  key={q.ticker}
-                  type="button"
-                  className="df-quote-row"
-                  onClick={() => focusWatch('fintech')}
-                >
-                  <div className="df-quote-meta">
-                    <strong>{q.ticker}</strong>
-                    <small>{q.name}</small>
-                  </div>
-                  <svg
-                    className={
-                      isUp ? 'df-sparkline df-sparkline--up' : 'df-sparkline df-sparkline--down'
-                    }
-                    viewBox="0 0 76 28"
-                    width={76}
-                    height={28}
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="currentColor" stopOpacity="0.34" />
-                        <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
-                      </linearGradient>
-                    </defs>
-                    <path d={spark.areaPath} fill={`url(#${gradId})`} />
-                    <path
-                      d={spark.linePath}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.85}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <circle
-                      cx={spark.endX.toFixed(1)}
-                      cy={spark.endY.toFixed(1)}
-                      r="2.2"
-                      fill="currentColor"
-                    />
-                  </svg>
-                  <div className="df-quote-reading">
+          {/* Live BTC / ETH / SOL summary tiles (Coinbase Exchange) */}
+          {marketSnap.quotes.length > 0 ? (
+            <div className="df-spot-trio">
+              {marketSnap.quotes.slice(0, 3).map((t) => {
+                const isUp = t.changePct >= 0;
+                return (
+                  <div key={t.asset} className="df-spot-tile">
+                    <small className="df-spot-tile__asset">{t.asset}</small>
                     {masked ? (
                       <>
-                        <b title="Masked while Privacy Curtain is active">••••</b>
-                        <small>Masked</small>
+                        <strong
+                          className="df-spot-tile__price df-ws-tabular"
+                          title="Masked while Privacy Curtain is active"
+                        >
+                          •••
+                        </strong>
+                        <span className="df-spot-tile__delta df-bento-muted">Hidden</span>
                       </>
                     ) : (
                       <>
-                        <b className="df-ws-tabular">{q.value}</b>
-                        <small
+                        <strong className="df-spot-tile__price df-ws-tabular">
+                          {formatSpotPrice(t.price)}
+                        </strong>
+                        <span
                           className={
-                            isUp ? 'df-delta-up df-ws-tabular' : 'df-delta-down df-ws-tabular'
+                            isUp
+                              ? 'df-spot-tile__delta df-delta-up df-ws-tabular'
+                              : 'df-spot-tile__delta df-delta-down df-ws-tabular'
                           }
                         >
-                          {delta}
-                        </small>
+                          {formatSpotDelta(t.changePct)}
+                        </span>
                       </>
                     )}
                   </div>
-                </button>
-              );
-            })}
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="df-quote-list">
+            {marketSnap.series.length > 0 ? (
+              marketSnap.series.map((q, idx) => {
+                const delta = marketRange === '7d' ? q.change7d : q.change24h;
+                const isUp = delta.startsWith('+');
+                const series = marketRange === '7d' ? q.points7d : q.points24h;
+                const spark = buildSparkGeometry(series);
+                const gradId = `${svgIdPrefix}-mk-${idx}`;
+                return (
+                  <button
+                    key={q.ticker}
+                    type="button"
+                    className="df-quote-row"
+                    title={`${q.name} · Live via ${q.source}`}
+                    onClick={() => focusWatch('fintech')}
+                  >
+                    <div className="df-quote-meta">
+                      <strong>{q.ticker}</strong>
+                      <small>{q.name}</small>
+                    </div>
+                    <svg
+                      className={
+                        isUp ? 'df-sparkline df-sparkline--up' : 'df-sparkline df-sparkline--down'
+                      }
+                      viewBox="0 0 76 28"
+                      width={76}
+                      height={28}
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="currentColor" stopOpacity="0.34" />
+                          <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d={spark.areaPath} fill={`url(#${gradId})`} />
+                      <path
+                        d={spark.linePath}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.85}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle
+                        cx={spark.endX.toFixed(1)}
+                        cy={spark.endY.toFixed(1)}
+                        r="2.2"
+                        fill="currentColor"
+                      />
+                    </svg>
+                    <div className="df-quote-reading">
+                      {masked ? (
+                        <>
+                          <b title="Masked while Privacy Curtain is active">••••</b>
+                          <small>Masked</small>
+                        </>
+                      ) : (
+                        <>
+                          <b className="df-ws-tabular">{q.value}</b>
+                          <small
+                            className={
+                              isUp ? 'df-delta-up df-ws-tabular' : 'df-delta-down df-ws-tabular'
+                            }
+                          >
+                            {delta}
+                          </small>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="df-bento-muted">
+                {marketSnap.status === 'loading' ? (
+                  <span>Syncing live Coinbase &amp; Federal Reserve quotes…</span>
+                ) : (
+                  <button type="button" className="df-bento-pill-btn" onClick={refreshMarkets}>
+                    Live market feed unavailable · Retry
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </section>
 

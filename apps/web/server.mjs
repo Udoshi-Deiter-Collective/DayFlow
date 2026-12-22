@@ -7,12 +7,58 @@ import { fileURLToPath } from 'node:url';
 import { XMLParser } from 'fast-xml-parser';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
+const REPO_ROOT = resolve(HERE, '..', '..');
 const DIST_DIR = resolve(HERE, 'dist');
+
+function readRootEnvKey(keys) {
+  for (const key of keys) {
+    const val = (process.env[key] ?? '').trim();
+    if (val) return val;
+  }
+  try {
+    const raw = readFileSync(join(REPO_ROOT, '.env'), 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const name = trimmed.slice(0, eq).trim();
+      if (!keys.includes(name)) continue;
+      const value = trimmed
+        .slice(eq + 1)
+        .trim()
+        .replace(/^['"]|['"]$/g, '');
+      if (value) return value;
+    }
+  } catch {
+    // No .env file present
+  }
+  return '';
+}
+
 const BIND_HOST = process.env['DAYFLOW_WEB_BIND'] ?? '127.0.0.1';
 const PORT = Number(process.env['DAYFLOW_WEB_PORT'] ?? '4180');
 const RELAY_INTERNAL_URL = (
   process.env['DAYFLOW_RELAY_INTERNAL_URL'] ?? 'http://127.0.0.1:8787'
 ).replace(/\/$/, '');
+const MAPBOX_ACCESS_TOKEN = readRootEnvKey(['MAPBOX_ACCESS_TOKEN', 'DAYFLOW_MAPBOX_TOKEN']);
+
+function getEarthConfig() {
+  if (MAPBOX_ACCESS_TOKEN) {
+    return {
+      imageryProvider: 'mapbox',
+      tileSize: 512,
+      maxZoom: 20,
+      attribution: 'Mapbox @2x · Maxar',
+    };
+  }
+  return {
+    imageryProvider: 'esri-clarity',
+    tileSize: 256,
+    maxZoom: 18,
+    attribution: 'Esri World Imagery Clarity',
+  };
+}
 
 const publishersPath = join(DIST_DIR, 'alpha', 'publishers.json');
 const publishers = JSON.parse(readFileSync(publishersPath, 'utf8'));
@@ -26,41 +72,176 @@ const pendingFeedLogs = [];
 const CLOUDS_TTL_MS = 15 * 60 * 1000;
 let cloudsCache = null;
 
-// Live Coinbase Exchange spot quotes cache (60s TTL) for Market Pulse BTC / ETH / SOL tiles
+// Live Coinbase Exchange spot quotes + 24h/7d candles + FRED US 2Y Treasury Yield cache (60s TTL)
 const MARKET_QUOTES_TTL_MS = 60 * 1000;
 let marketQuotesCache = null;
+
+function formatUsdLive(price) {
+  return price.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatPctLive(pct) {
+  const sign = pct >= 0 ? '+' : '';
+  return `${sign}${pct.toFixed(2)}%`;
+}
+
+function sampleSeries(values, maxPoints = 16) {
+  if (values.length <= maxPoints) return values;
+  const out = [];
+  for (let i = 0; i < maxPoints; i += 1) {
+    const idx = Math.round((i * (values.length - 1)) / (maxPoints - 1));
+    out.push(values[idx]);
+  }
+  return out;
+}
+
+async function fetchCoinbaseAsset(asset, displayName) {
+  const headers = { 'User-Agent': 'DayFlow Market Pulse/1.0' };
+  const [statsResp, candles24Resp, candles7dResp] = await Promise.all([
+    fetch(`https://api.exchange.coinbase.com/products/${asset}-USD/stats`, {
+      headers,
+      signal: AbortSignal.timeout(5_000),
+    }),
+    fetch(`https://api.exchange.coinbase.com/products/${asset}-USD/candles?granularity=3600`, {
+      headers,
+      signal: AbortSignal.timeout(5_000),
+    }),
+    fetch(`https://api.exchange.coinbase.com/products/${asset}-USD/candles?granularity=21600`, {
+      headers,
+      signal: AbortSignal.timeout(5_000),
+    }),
+  ]);
+  if (!statsResp.ok) throw new Error('Coinbase stats failed');
+  const stats = await statsResp.json();
+  const price = Number(stats?.last);
+  const open24 = Number(stats?.open);
+  if (!Number.isFinite(price) || !Number.isFinite(open24) || price <= 0 || open24 <= 0) {
+    throw new Error('Invalid stats');
+  }
+  const change24hPct = ((price - open24) / open24) * 100;
+
+  let points24h = [];
+  if (candles24Resp.ok) {
+    const raw = await candles24Resp.json();
+    if (Array.isArray(raw)) {
+      points24h = raw
+        .slice(0, 24)
+        .reverse()
+        .map((c) => Number(c?.[4]))
+        .filter((n) => Number.isFinite(n) && n > 0);
+    }
+  }
+  if (points24h.length < 2) points24h = [open24, price];
+  else points24h = sampleSeries([...points24h.slice(0, -1), price], 16);
+
+  let points7d = [];
+  if (candles7dResp.ok) {
+    const raw = await candles7dResp.json();
+    if (Array.isArray(raw)) {
+      points7d = raw
+        .slice(0, 28)
+        .reverse()
+        .map((c) => Number(c?.[4]))
+        .filter((n) => Number.isFinite(n) && n > 0);
+    }
+  }
+  if (points7d.length < 2) points7d = points24h;
+  else points7d = sampleSeries([...points7d.slice(0, -1), price], 16);
+
+  const open7d = points7d[0] || open24;
+  const change7dPct = open7d > 0 ? ((price - open7d) / open7d) * 100 : change24hPct;
+
+  return {
+    spot: { asset, price, changePct: change24hPct },
+    series: {
+      ticker: `${asset} / USD`,
+      name: displayName,
+      value: formatUsdLive(price),
+      change24h: formatPctLive(change24hPct),
+      change7d: formatPctLive(change7dPct),
+      change24hPct,
+      change7dPct,
+      points24h,
+      points7d,
+      source: 'Coinbase',
+    },
+  };
+}
+
+async function fetchFredUs2y() {
+  const resp = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2', {
+    headers: { 'User-Agent': 'DayFlow Market Pulse/1.0' },
+    signal: AbortSignal.timeout(6_000),
+  });
+  if (!resp.ok) throw new Error('FRED DGS2 failed');
+  const csv = await resp.text();
+  const rows = csv
+    .trim()
+    .split(/\r?\n/)
+    .slice(-45)
+    .map((line) => {
+      const [date, rawVal] = line.split(',');
+      const val = Number(rawVal);
+      return date && Number.isFinite(val) ? { date, val } : null;
+    })
+    .filter((r) => r !== null);
+  if (rows.length < 2) throw new Error('Insufficient FRED points');
+  const latest = rows[rows.length - 1].val;
+  const prev1d = rows[rows.length - 2].val;
+  const prev7d = rows[Math.max(0, rows.length - 6)].val;
+  const delta1d = latest - prev1d;
+  const delta7dBp = Math.round((latest - prev7d) * 100);
+  const points24h = rows.slice(-8).map((r) => r.val);
+  const points7d = rows.slice(-16).map((r) => r.val);
+  return {
+    ticker: 'US 2Y',
+    name: 'Treasury yield',
+    value: `${latest.toFixed(2)}%`,
+    change24h: `${delta1d >= 0 ? '+' : ''}${delta1d.toFixed(2)}%`,
+    change7d: `${delta7dBp >= 0 ? '+' : ''}${delta7dBp} bp`,
+    change24hPct: delta1d,
+    change7dPct: delta7dBp,
+    points24h,
+    points7d,
+    source: 'FRED (Federal Reserve)',
+  };
+}
 
 async function getLiveMarketQuotes() {
   const now = Date.now();
   if (marketQuotesCache && marketQuotesCache.expires > now) {
     return marketQuotesCache;
   }
-  const assets = ['BTC', 'ETH', 'SOL'];
-  const results = await Promise.allSettled(
-    assets.map(async (asset) => {
-      const resp = await fetch(`https://api.exchange.coinbase.com/products/${asset}-USD/stats`, {
-        headers: { 'User-Agent': 'DayFlow Market Pulse/1.0' },
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (!resp.ok) throw new Error('Coinbase stats failed');
-      const stats = await resp.json();
-      const price = Number(stats?.last);
-      const open = Number(stats?.open);
-      if (!Number.isFinite(price) || !Number.isFinite(open) || price <= 0 || open <= 0) {
-        throw new Error('Invalid stats');
-      }
-      return {
-        asset,
-        price,
-        changePct: ((price - open) / open) * 100,
-      };
-    }),
-  );
-  const quotes = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
-  if (quotes.length > 0) {
+  const assetDefs = [
+    ['BTC', 'Bitcoin'],
+    ['ETH', 'Ethereum'],
+    ['SOL', 'Solana'],
+  ];
+  const [assetResults, us2yResult] = await Promise.all([
+    Promise.allSettled(assetDefs.map(([sym, name]) => fetchCoinbaseAsset(sym, name))),
+    fetchFredUs2y().then(
+      (value) => ({ status: 'fulfilled', value }),
+      (reason) => ({ status: 'rejected', reason }),
+    ),
+  ]);
+  const fulfilledAssets = assetResults.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const quotes = fulfilledAssets.map((a) => a.spot);
+  const series = fulfilledAssets
+    .filter((a) => a.spot.asset === 'ETH' || a.spot.asset === 'SOL')
+    .map((a) => a.series);
+  if (us2yResult.status === 'fulfilled') {
+    series.push(us2yResult.value);
+  }
+  if (quotes.length > 0 || series.length > 0) {
     marketQuotesCache = {
       quotes,
-      source: 'coinbase-live',
+      series,
+      source: 'live',
       updatedAt: new Date(now).toISOString(),
       expires: now + MARKET_QUOTES_TTL_MS,
     };
@@ -73,13 +254,96 @@ async function getLiveMarketQuotes() {
   return null;
 }
 
+// Live Polymarket active 24h markets cache (5-min TTL) for the Prediction markets watch
+const POLYMARKET_TTL_MS = 5 * 60 * 1000;
+let polymarketCache = null;
+
+async function getLivePolymarketFeed() {
+  const now = Date.now();
+  if (polymarketCache && polymarketCache.expires > now) {
+    return polymarketCache.group;
+  }
+  try {
+    const resp = await fetch(
+      'https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=6',
+      {
+        headers: { 'User-Agent': 'DayFlow Live Markets/1.0' },
+        signal: AbortSignal.timeout(6_000),
+      },
+    );
+    if (!resp.ok) throw new Error(`Polymarket HTTP ${resp.status}`);
+    const list = await resp.json();
+    if (!Array.isArray(list)) throw new Error('Invalid Polymarket payload');
+    const items = list.slice(0, 5).flatMap((m) => {
+      const question = typeof m?.question === 'string' ? m.question.trim() : '';
+      const slug = String(m?.events?.[0]?.slug || m?.slug || '').trim();
+      if (!question || !slug) return [];
+      let oddsSummary = '';
+      try {
+        const outcomes = JSON.parse(String(m?.outcomes ?? '[]'));
+        const prices = JSON.parse(String(m?.outcomePrices ?? '[]'));
+        if (Array.isArray(outcomes) && Array.isArray(prices) && outcomes.length >= 2) {
+          const p0 = Math.round(Number(prices[0]) * 100);
+          const p1 = Math.round(Number(prices[1]) * 100);
+          if (Number.isFinite(p0) && Number.isFinite(p1)) {
+            oddsSummary = `${outcomes[0]} ${p0}% · ${outcomes[1]} ${p1}%`;
+          }
+        }
+      } catch {
+        /* Ignore malformed odds */
+      }
+      const vol = Number(m?.volume24hr ?? 0);
+      const volStr =
+        Number.isFinite(vol) && vol >= 1_000_000
+          ? `$${(vol / 1_000_000).toFixed(2)}M 24h vol`
+          : Number.isFinite(vol) && vol >= 1_000
+            ? `$${Math.round(vol / 1_000)}K 24h vol`
+            : '';
+      const excerptText =
+        [oddsSummary, volStr].filter(Boolean).join(' · ') || 'Live Polymarket contract';
+      const ts = Date.parse(String(m?.updatedAt ?? ''));
+      return [
+        {
+          title: oddsSummary ? `${question} (${oddsSummary})` : question,
+          excerpt: excerptText,
+          url: `https://polymarket.com/event/${encodeURIComponent(slug)}`,
+          date: Number.isFinite(ts) ? ts : now,
+        },
+      ];
+    });
+    const group = {
+      topic: 'markets',
+      source: 'Polymarket · Live',
+      beat: 'Active 24h prediction markets',
+      entries: items,
+    };
+    polymarketCache = { group, expires: now + POLYMARKET_TTL_MS };
+    return group;
+  } catch {
+    return polymarketCache?.group ?? null;
+  }
+}
+
 // Live RainViewer Doppler weather radar frame metadata cache (5-min TTL)
 const RADAR_META_TTL_MS = 5 * 60 * 1000;
 let radarMetaCache = null;
 
-// Bounded LRU cache for photorealistic satellite & live weather radar tiles
-const MAX_EARTH_TILE_CACHE = 900;
+// Bounded LRU cache for photorealistic satellite, translucent labels & live weather radar tiles
+const MAX_EARTH_TILE_CACHE = 1400;
+const MAX_EARTH_TILE_BYTES = 72 * 1024 * 1024;
 const earthTileCache = new Map();
+const earthTileInFlight = new Map();
+let earthTileCacheBytes = 0;
+
+function evictEarthTileCache() {
+  while (earthTileCache.size > MAX_EARTH_TILE_CACHE || earthTileCacheBytes > MAX_EARTH_TILE_BYTES) {
+    const oldestKey = earthTileCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const old = earthTileCache.get(oldestKey);
+    earthTileCache.delete(oldestKey);
+    if (old?.buffer) earthTileCacheBytes -= old.buffer.length;
+  }
+}
 
 async function getRainViewerRadarMeta() {
   const now = Date.now();
@@ -122,28 +386,48 @@ async function getRainViewerRadarMeta() {
   }
 }
 
+async function fetchTileFromUrl(url) {
+  const resp = await fetch(url, {
+    headers: { 'User-Agent': 'DayFlow Earth/1.0' },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (resp.status === 404 || resp.status === 204) {
+    return { status: 404, buffer: null };
+  }
+  if (!resp.ok) {
+    return { status: resp.status, buffer: null };
+  }
+  return { status: 200, buffer: Buffer.from(await resp.arrayBuffer()) };
+}
+
 async function getEarthTile(layer, z, x, y) {
   const now = Date.now();
-  let cacheKey = `${layer}:${z}:${x}:${y}`;
-  let upstreamUrl = '';
+  const earthCfg = getEarthConfig();
+  let cacheKey = `${layer}:${earthCfg.imageryProvider}:${z}:${x}:${y}`;
   let contentType = 'image/jpeg';
   let ttlMs = 60 * 60 * 1000;
   let radarTime = null;
+  let providerName = earthCfg.imageryProvider;
 
   if (layer === 'sat') {
-    if (z < 2 || z > 18) return null;
-    upstreamUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    if (z < 2 || z > earthCfg.maxZoom) return { status: 404 };
     contentType = 'image/jpeg';
     ttlMs = 60 * 60 * 1000;
+  } else if (layer === 'labels') {
+    if (z < 1 || z > 18) return { status: 404 };
+    cacheKey = `labels:${z}:${x}:${y}`;
+    contentType = 'image/png';
+    ttlMs = 60 * 60 * 1000;
+    providerName = 'esri-reference';
   } else if (layer === 'radar') {
-    if (z < 1 || z > 7) return null;
+    if (z < 1 || z > 7) return { status: 404 };
     const meta = await getRainViewerRadarMeta();
     if (!meta) return null;
     radarTime = meta.time;
     cacheKey = `radar:${meta.time}:${z}:${x}:${y}`;
-    upstreamUrl = `${meta.host}${meta.path}/256/${z}/${x}/${y}/6/1_1.png`;
     contentType = 'image/png';
     ttlMs = 5 * 60 * 1000;
+    providerName = 'rainviewer';
   } else {
     return null;
   }
@@ -155,29 +439,96 @@ async function getEarthTile(layer, z, x, y) {
     return cached;
   }
 
-  try {
-    const resp = await fetch(upstreamUrl, {
-      headers: { 'User-Agent': 'DayFlow Weather Satellite/1.0' },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!resp.ok) return null;
-    const buf = Buffer.from(await resp.arrayBuffer());
-    const entry = {
-      buffer: buf,
-      contentType,
-      radarTime,
-      expires: now + ttlMs,
-    };
-    earthTileCache.set(cacheKey, entry);
-    while (earthTileCache.size > MAX_EARTH_TILE_CACHE) {
-      const oldest = earthTileCache.keys().next().value;
-      if (oldest === undefined) break;
-      earthTileCache.delete(oldest);
+  const existing = earthTileInFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const pending = (async () => {
+    try {
+      let result = null;
+
+      if (layer === 'sat') {
+        if (MAPBOX_ACCESS_TOKEN) {
+          const mapboxUrl = `https://api.mapbox.com/v4/mapbox.satellite/${z}/${x}/${y}@2x.jpg90?access_token=${encodeURIComponent(MAPBOX_ACCESS_TOKEN)}`;
+          try {
+            const mb = await fetchTileFromUrl(mapboxUrl);
+            if (mb.status === 200 || mb.status === 404) {
+              result = mb;
+              providerName = 'mapbox';
+            }
+          } catch {
+            // Fall through gracefully to Esri Clarity if Mapbox is unreachable
+          }
+        }
+
+        if (!result && z <= 18) {
+          const clarityUrl = `https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false`;
+          const cl = await fetchTileFromUrl(clarityUrl);
+          if (cl.status === 200) {
+            result = cl;
+            providerName = 'esri-clarity';
+          } else if (cl.status === 404 && z >= 16) {
+            // Fall back once to latest Esri World Imagery for brand-new z=16-18 urban areas
+            const latestUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false`;
+            const latest = await fetchTileFromUrl(latestUrl);
+            result = latest;
+            providerName = 'esri-latest';
+          } else {
+            result = cl;
+            providerName = 'esri-clarity';
+          }
+        }
+      } else if (layer === 'labels') {
+        const labelsUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}?blankTile=false`;
+        result = await fetchTileFromUrl(labelsUrl);
+      } else if (layer === 'radar') {
+        const meta = await getRainViewerRadarMeta();
+        if (!meta) return null;
+        const radarUrl = `${meta.host}${meta.path}/256/${z}/${x}/${y}/6/1_1.png`;
+        result = await fetchTileFromUrl(radarUrl);
+      }
+
+      if (!result) return null;
+      if (result.status === 404) {
+        const missEntry = {
+          status: 404,
+          buffer: null,
+          contentType: 'text/plain; charset=utf-8',
+          radarTime,
+          providerName,
+          expires: now + 15 * 60 * 1000,
+        };
+        earthTileCache.set(cacheKey, missEntry);
+        evictEarthTileCache();
+        return missEntry;
+      }
+      if (result.status !== 200 || !result.buffer) {
+        // Never cache transient errors (429 / 5xx) as permanent missing tiles
+        return null;
+      }
+
+      const entry = {
+        status: 200,
+        buffer: result.buffer,
+        contentType,
+        radarTime,
+        providerName,
+        expires: now + ttlMs,
+      };
+      const prev = earthTileCache.get(cacheKey);
+      if (prev?.buffer) earthTileCacheBytes -= prev.buffer.length;
+      earthTileCache.set(cacheKey, entry);
+      earthTileCacheBytes += result.buffer.length;
+      evictEarthTileCache();
+      return entry;
+    } catch {
+      return null;
+    } finally {
+      earthTileInFlight.delete(cacheKey);
     }
-    return entry;
-  } catch {
-    return null;
-  }
+  })();
+
+  earthTileInFlight.set(cacheKey, pending);
+  return pending;
 }
 
 async function getLiveWeatherClouds() {
@@ -818,12 +1169,12 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Live Coinbase Exchange spot quotes for Market Pulse BTC / ETH / SOL summary tiles
+  // Live Coinbase Exchange spot quotes + candles + FRED US 2Y yield for Market Pulse & Ticker
   if (pathname === '/api/market/quotes') {
     const snap = await getLiveMarketQuotes();
     const payload = snap
-      ? { quotes: snap.quotes, source: snap.source, updatedAt: snap.updatedAt }
-      : { quotes: [], source: 'unavailable', updatedAt: new Date().toISOString() };
+      ? { quotes: snap.quotes, series: snap.series, source: snap.source, updatedAt: snap.updatedAt }
+      : { quotes: [], series: [], source: 'unavailable', updatedAt: new Date().toISOString() };
     const body = JSON.stringify(payload);
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -855,20 +1206,33 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Deep-zoom photorealistic satellite imagery (Esri) & live Doppler radar (RainViewer) tile proxy
-  const tileMatch = /^\/api\/earth\/tile\/(sat|radar)\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})$/.exec(
-    pathname,
-  );
+  // Active Earth satellite imagery capabilities (Mapbox @2x 512px when token configured, else Esri Clarity 256px)
+  if (pathname === '/api/earth/config') {
+    const body = JSON.stringify(getEarthConfig());
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': String(Buffer.byteLength(body)),
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(method === 'HEAD' ? undefined : body);
+    return;
+  }
+
+  // Deep-zoom photorealistic satellite imagery (Mapbox @2x / Esri Clarity), translucent labels/borders (Esri), & live Doppler radar (RainViewer) tile proxy
+  const tileMatch =
+    /^\/api\/earth\/tile\/(sat|radar|labels)\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})$/.exec(pathname);
   if (tileMatch) {
     const layer = tileMatch[1];
     const z = Number(tileMatch[2]);
     const x = Number(tileMatch[3]);
     const y = Number(tileMatch[4]);
+    const maxAllowedZ = layer === 'sat' ? getEarthConfig().maxZoom : 18;
     const maxCoord = 2 ** z;
     if (
       !Number.isInteger(z) ||
       z < 1 ||
-      z > 18 ||
+      z > maxAllowedZ ||
       x < 0 ||
       x >= maxCoord ||
       y < 0 ||
@@ -884,12 +1248,24 @@ const server = createServer(async (req, res) => {
       res.end('Tile unavailable');
       return;
     }
+    if (tile.status === 404 || !tile.buffer) {
+      res.writeHead(404, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=900',
+      });
+      res.end('Tile coverage unavailable');
+      return;
+    }
     const headers = {
       'Content-Type': tile.contentType,
       'Content-Length': String(tile.buffer.length),
-      'Cache-Control': layer === 'sat' ? 'public, max-age=86400' : 'public, max-age=300',
+      'Cache-Control':
+        layer === 'sat' || layer === 'labels' ? 'public, max-age=86400' : 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff',
     };
+    if (tile.providerName) {
+      headers['X-DayFlow-Earth-Provider'] = tile.providerName;
+    }
     if (tile.radarTime) {
       headers['X-DayFlow-Radar-Time'] = new Date(tile.radarTime * 1000).toISOString();
     }
@@ -898,7 +1274,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Live RSS feed aggregator for Alpha Orbit.
+  // Live RSS feed aggregator + Polymarket + custom topic feeds for DayFlow Workspace.
   if (pathname === '/alpha/news') {
     const city = parsed.searchParams.get('city') ?? 'nyc';
     const selected = publishers.filter(([, , , , local]) => !local || local === city);
@@ -909,37 +1285,69 @@ const server = createServer(async (req, res) => {
       const dynamic = dynamicLocalFeed(parsed.searchParams.get('q'), parsed.searchParams.get('cc'));
       if (dynamic) selected.unshift(dynamic);
     }
-    const feeds = await Promise.all(
-      selected.map(async ([topic, source, beat, url]) => {
-        const urlStr = String(url);
-        const wasCached = Boolean(feedCache.get(urlStr)?.expires > Date.now());
-        const t0 = performance.now();
-        try {
-          const items = await cachedEntries(urlStr);
-          recordFeedOutcome(
-            String(topic),
-            String(source),
-            urlStr,
-            wasCached ? 'cached' : 'ok',
-            performance.now() - t0,
-            items.length,
-            null,
-          );
-          return { topic, source, beat, entries: items };
-        } catch (err) {
-          recordFeedOutcome(
-            String(topic),
-            String(source),
-            urlStr,
-            'error',
-            performance.now() - t0,
-            0,
-            err instanceof Error ? err.message : 'Fetch error',
-          );
-          return { topic, source, beat, entries: [] };
-        }
-      }),
-    );
+    const rawCustom = parsed.searchParams.get('custom');
+    if (rawCustom) {
+      const customPairs = rawCustom
+        .split('|')
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+      for (const pair of customPairs) {
+        const sep = pair.indexOf(':');
+        if (sep <= 0) continue;
+        const id = pair
+          .slice(0, sep)
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .slice(0, 48);
+        const queryText = pair
+          .slice(sep + 1)
+          .replace(/\p{Cc}/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 80);
+        if (!id || !queryText) continue;
+        const searchUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryText)}&hl=en-US&gl=US&ceid=US:en`;
+        selected.push([id, `${queryText} · Live`, `Live search · ${queryText}`, searchUrl]);
+      }
+    }
+    const [feeds, polyGroup] = await Promise.all([
+      Promise.all(
+        selected.map(async ([topic, source, beat, url]) => {
+          const urlStr = String(url);
+          const wasCached = Boolean(feedCache.get(urlStr)?.expires > Date.now());
+          const t0 = performance.now();
+          try {
+            const items = await cachedEntries(urlStr);
+            recordFeedOutcome(
+              String(topic),
+              String(source),
+              urlStr,
+              wasCached ? 'cached' : 'ok',
+              performance.now() - t0,
+              items.length,
+              null,
+            );
+            return { topic, source, beat, entries: items };
+          } catch (err) {
+            recordFeedOutcome(
+              String(topic),
+              String(source),
+              urlStr,
+              'error',
+              performance.now() - t0,
+              0,
+              err instanceof Error ? err.message : 'Fetch error',
+            );
+            return { topic, source, beat, entries: [] };
+          }
+        }),
+      ),
+      getLivePolymarketFeed(),
+    ]);
+    if (polyGroup && polyGroup.entries.length > 0) {
+      feeds.unshift(polyGroup);
+    }
     const body = JSON.stringify(feeds);
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',

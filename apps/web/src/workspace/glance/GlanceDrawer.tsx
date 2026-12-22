@@ -1,5 +1,7 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useDispatchUnknown } from '../actions/ActionDispatchProvider';
+import { fetchLiveMarketSnapshot, formatSpotDelta, formatSpotPrice } from '../api/marketApi';
+import { formatWeatherTemp } from '../api/newsApi';
 import { useScenarios } from '../scenarios/scenariosStore';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { useAuth } from '../state/authStore';
@@ -201,9 +203,13 @@ export function GlanceDrawer({
       .map((f) => `- ${f.text}`)
       .join('\n');
     const hubText = formatHubContextForGlance(hubSignals, boardState.tuning.privacy);
+    const weatherStr =
+      weather.temp !== null
+        ? `${formatWeatherTemp(weather)} ${weather.condition}`
+        : weather.condition;
     return [
       `Location: ${boardState.locale.name}`,
-      `Weather: ${weather.temp}${weather.unitSymbol} ${weather.condition}`,
+      `Weather: ${weatherStr}`,
       `Scenario: ${scenarioState.active.join(', ')}`,
       `Focused topic: ${focusedEntry?.watch.name ?? 'None'}`,
       `Ranked board:\n${top}`,
@@ -220,9 +226,7 @@ export function GlanceDrawer({
     scenarioState.active,
     scopedEntries,
     store.facts,
-    weather.condition,
-    weather.temp,
-    weather.unitSymbol,
+    weather,
   ]);
 
   const runRoutine = useCallback(
@@ -272,31 +276,26 @@ export function GlanceDrawer({
           return `- **${e.watch.name}** (${e.rankItem.tier}): ${headline}`;
         });
         const openTasks = store.tasks.filter((t) => !t.done).length;
+        const wxLine =
+          weather.temp !== null
+            ? `${formatWeatherTemp(weather)}, ${weather.condition}`
+            : weather.condition;
         return [
           `## Daily Brief — ${boardState.locale.name}`,
-          `**Weather:** ${weather.temp}${weather.unitSymbol}, ${weather.condition} · **Open tasks:** ${openTasks}`,
+          `**Weather:** ${wxLine} · **Open tasks:** ${openTasks}`,
           ...topLines,
         ].join('\n');
       }
 
       if (lower === '/weather') {
+        if (weather.temp === null) {
+          return `**${boardState.locale.name}:** ${weather.condition}`;
+        }
         const nextSlots = weather.hourly6
           .slice(0, 4)
           .map((s) => `${s.label} ${s.temp}°`)
           .join(' · ');
-        return `**${boardState.locale.name}:** ${weather.temp}${weather.unitSymbol} (feels ${weather.feelsLike}${weather.unitSymbol}), ${weather.condition}.\n- Next hours: ${nextSlots}`;
-      }
-
-      if (lower === '/markets') {
-        if (boardState.tuning.privacy) {
-          return 'Market values are masked while **Privacy Curtain** (`P`) is active.';
-        }
-        return [
-          '### Reference Markets',
-          '- **ETH / USD:** `$3,248.60` (+2.14%)',
-          '- **SOL / USD:** `$146.82` (+3.26%)',
-          '- **US 2Y:** `4.12%` (-0.04%)',
-        ].join('\n');
+        return `**${boardState.locale.name}:** ${formatWeatherTemp(weather)} (feels ${weather.feelsLike ?? weather.temp}${weather.unitSymbol}), ${weather.condition}.${nextSlots ? `\n- Next hours: ${nextSlots}` : ''}`;
       }
 
       if (lower === '/work' || lower === '/personal' || lower === '/school' || lower === '/all') {
@@ -423,6 +422,55 @@ export function GlanceDrawer({
         timestamp: Date.now(),
       };
 
+      if (text.toLowerCase() === '/markets') {
+        if (boardState.tuning.privacy) {
+          const maskedMsg: GlanceMessage = {
+            id: makeGlanceId('a'),
+            role: 'assistant',
+            text: 'Market values are masked while **Privacy Curtain** (`P`) is active.',
+            timestamp: Date.now(),
+            model: 'market-live',
+          };
+          appendMessages([userMsg, maskedMsg], text);
+          return;
+        }
+        const assistantId = makeGlanceId('a');
+        appendMessages(
+          [
+            userMsg,
+            {
+              id: assistantId,
+              role: 'assistant',
+              text: 'Fetching live Coinbase & Federal Reserve quotes…',
+              timestamp: Date.now(),
+            },
+          ],
+          text,
+        );
+        setStreaming(true);
+        const snap = await fetchLiveMarketSnapshot(true);
+        setStreaming(false);
+        const lines: string[] = ['### Live Markets'];
+        for (const q of snap.quotes) {
+          lines.push(
+            `- **${q.asset} / USD:** \`${formatSpotPrice(q.price)}\` (${formatSpotDelta(q.changePct)})`,
+          );
+        }
+        const us2y = snap.series.find((s) => s.ticker === 'US 2Y');
+        if (us2y) {
+          lines.push(
+            `- **${us2y.ticker} (${us2y.source}):** \`${us2y.value}\` (${us2y.change24h})`,
+          );
+        }
+        const reply =
+          lines.length > 1
+            ? lines.join('\n')
+            : 'Live market feeds are temporarily unavailable. Try again shortly.';
+        updateAssistantMessage(assistantId, reply, 'market-live');
+        if (store.prefs.autoSpeak) speakBrowserText(reply);
+        return;
+      }
+
       const hubCmd = matchHubSlashCommand(text);
       if (hubCmd) {
         const assistantId = makeGlanceId('a');
@@ -502,8 +550,12 @@ export function GlanceDrawer({
 
       // Deterministic offline synthesis fallback when Relay LLM isn't configured
       const hero = scopedEntries[0];
+      const wxSummary =
+        weather.temp !== null
+          ? `${formatWeatherTemp(weather)}, ${weather.condition}`
+          : weather.condition;
       const fallback = [
-        `Here's what I see on your board for **${boardState.locale.name}** (${weather.temp}${weather.unitSymbol}, ${weather.condition}):`,
+        `Here's what I see on your board for **${boardState.locale.name}** (${wxSummary}):`,
         hero
           ? `- Leading watch: **${hero.watch.name}** — ${hero.leadStory?.headline ?? hero.rankItem.whySummary}`
           : '- No active watches yet.',
@@ -529,9 +581,7 @@ export function GlanceDrawer({
       streaming,
       tryLocalCommand,
       updateAssistantMessage,
-      weather.condition,
-      weather.temp,
-      weather.unitSymbol,
+      weather,
     ],
   );
 

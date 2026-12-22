@@ -113,14 +113,21 @@ export interface WeatherHourSlot {
 }
 
 export interface LiveWeatherSnapshot {
-  readonly temp: number;
-  readonly feelsLike: number;
+  readonly temp: number | null;
+  readonly feelsLike: number | null;
   readonly condition: string;
-  readonly precipPct: number;
+  readonly precipPct: number | null;
   readonly unitSymbol: '°F' | '°C';
   readonly hourly6: readonly WeatherHourSlot[];
   readonly hourly24: readonly WeatherHourSlot[];
   readonly isLive: boolean;
+  readonly status: 'loading' | 'live' | 'unavailable';
+}
+
+export function formatWeatherTemp(
+  weather: Pick<LiveWeatherSnapshot, 'temp' | 'unitSymbol'>,
+): string {
+  return weather.temp === null ? `--${weather.unitSymbol}` : `${weather.temp}${weather.unitSymbol}`;
 }
 
 function weatherLabelFromCode(code: number): string {
@@ -133,50 +140,46 @@ function weatherLabelFromCode(code: number): string {
   return 'Storms';
 }
 
-export function fallbackWeather(locale: WorkspaceLocale, units: WeatherUnits): LiveWeatherSnapshot {
+export function emptyWeatherSnapshot(
+  locale: WorkspaceLocale,
+  units: WeatherUnits,
+  status: 'loading' | 'unavailable' = 'loading',
+): LiveWeatherSnapshot {
   const eff = effectiveWeatherUnits(locale, units);
-  const isF = eff === 'imperial';
-  const base = isF ? 34 : 1;
-  const slots6: WeatherHourSlot[] = [
-    { label: 'Now', temp: base, precipPct: 0 },
-    { label: '+1h', temp: base + (isF ? 2 : 1), precipPct: 5 },
-    { label: '+2h', temp: base + (isF ? 4 : 2), precipPct: 10 },
-    { label: '+3h', temp: base + (isF ? 6 : 3), precipPct: 10 },
-    { label: '+4h', temp: base + (isF ? 7 : 4), precipPct: 15 },
-    { label: '+5h', temp: base + (isF ? 6 : 3), precipPct: 5 },
-  ];
-  const slots24: WeatherHourSlot[] = [
-    { label: 'Now', temp: base, precipPct: 0 },
-    { label: '+4h', temp: base + (isF ? 6 : 3), precipPct: 10 },
-    { label: '+8h', temp: base + (isF ? 3 : 2), precipPct: 15 },
-    { label: '+12h', temp: base - (isF ? 2 : 1), precipPct: 20 },
-    { label: '+16h', temp: base - (isF ? 3 : 2), precipPct: 10 },
-    { label: '+20h', temp: base + (isF ? 5 : 3), precipPct: 5 },
-  ];
   return {
-    temp: base,
-    feelsLike: base - (isF ? 6 : 3),
-    condition: 'Clear',
-    precipPct: 0,
-    unitSymbol: isF ? '°F' : '°C',
-    hourly6: slots6,
-    hourly24: slots24,
+    temp: null,
+    feelsLike: null,
+    condition: status === 'loading' ? 'Syncing live weather…' : 'Live weather unavailable',
+    precipPct: null,
+    unitSymbol: eff === 'metric' ? '°C' : '°F',
+    hourly6: [],
+    hourly24: [],
     isLive: false,
+    status,
   };
 }
 
 /**
- * Fetches live RSS groups from `/alpha/news` (served by `apps/web/server.mjs` and Vite `alphaNews`).
+ * Fetches live RSS & Polymarket groups from `/alpha/news` (served by `apps/web/server.mjs` and Vite `alphaNews`).
  */
 export async function fetchLiveNews(
   locale: WorkspaceLocale,
   signal?: AbortSignal,
+  customTopics?: ReadonlyArray<{ readonly id: string; readonly name: string }>,
 ): Promise<readonly LiveFeedGroup[]> {
   const params = new URLSearchParams();
   params.set('city', locale.presetKey ?? locale.id);
   if (!locale.presetKey) {
     params.set('q', locale.name);
     if (locale.countryCode) params.set('cc', locale.countryCode);
+  }
+  if (customTopics && customTopics.length > 0) {
+    const encoded = customTopics
+      .slice(0, 6)
+      .map((t) => `${t.id}:${t.name.replace(/\|/g, ' ').trim()}`)
+      .filter((s) => s.length > 2)
+      .join('|');
+    if (encoded) params.set('custom', encoded);
   }
   const response = await fetch(`/alpha/news?${params.toString()}`, {
     headers: { Accept: 'application/json' },
@@ -234,26 +237,52 @@ export async function fetchLiveWeather(
     return `${h12} ${hour >= 12 ? 'PM' : 'AM'}`;
   };
 
-  const hourly6: WeatherHourSlot[] = Array.from({ length: 6 }, (_, i) => ({
-    label: formatHour(times[i], i),
-    temp: Math.round(temps[i] ?? payload.current?.temperature_2m ?? 32),
-    precipPct: Math.round(precips[i] ?? 0),
-  }));
+  const currentTemp =
+    typeof payload.current?.temperature_2m === 'number' &&
+    Number.isFinite(payload.current.temperature_2m)
+      ? Math.round(payload.current.temperature_2m)
+      : typeof temps[0] === 'number' && Number.isFinite(temps[0])
+        ? Math.round(temps[0])
+        : null;
+  const feelsLike =
+    typeof payload.current?.apparent_temperature === 'number' &&
+    Number.isFinite(payload.current.apparent_temperature)
+      ? Math.round(payload.current.apparent_temperature)
+      : currentTemp;
 
-  const hourly24: WeatherHourSlot[] = [0, 4, 8, 12, 16, 20].map((idx) => ({
-    label: formatHour(times[idx], idx),
-    temp: Math.round(temps[idx] ?? payload.current?.temperature_2m ?? 32),
-    precipPct: Math.round(precips[idx] ?? 0),
-  }));
+  const hourly6: WeatherHourSlot[] = Array.from({ length: 6 }, (_, i) => {
+    const val = temps[i] ?? currentTemp;
+    return val === null || val === undefined
+      ? null
+      : {
+          label: formatHour(times[i], i),
+          temp: Math.round(val),
+          precipPct: Math.round(precips[i] ?? 0),
+        };
+  }).filter((s): s is WeatherHourSlot => s !== null);
+
+  const hourly24: WeatherHourSlot[] = [0, 4, 8, 12, 16, 20]
+    .map((idx) => {
+      const val = temps[idx] ?? currentTemp;
+      return val === null || val === undefined
+        ? null
+        : {
+            label: formatHour(times[idx], idx),
+            temp: Math.round(val),
+            precipPct: Math.round(precips[idx] ?? 0),
+          };
+    })
+    .filter((s): s is WeatherHourSlot => s !== null);
 
   return {
-    temp: Math.round(payload.current?.temperature_2m ?? hourly6[0]?.temp ?? 32),
-    feelsLike: Math.round(payload.current?.apparent_temperature ?? hourly6[0]?.temp ?? 28),
+    temp: currentTemp,
+    feelsLike,
     condition: weatherLabelFromCode(Number(payload.current?.weather_code ?? 0)),
     precipPct: Math.round(payload.current?.precipitation_probability ?? hourly6[0]?.precipPct ?? 0),
     unitSymbol: eff === 'metric' ? '°C' : '°F',
     hourly6,
     hourly24,
-    isLive: true,
+    isLive: currentTemp !== null,
+    status: currentTemp !== null ? 'live' : 'unavailable',
   };
 }

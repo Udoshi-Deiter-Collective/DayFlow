@@ -149,8 +149,8 @@ describe('provenanceFor', () => {
     }
   });
 
-  it('labels samples and custom Watches as samples, Hub signals as via the server', () => {
-    expect(provenanceFor('0')).toBe('Sample watch: no source yet');
+  it('labels custom Watches as samples, live desks and Hub signals as via the server', () => {
+    expect(provenanceFor('0')).toBe('Stories gathered by the DayFlow server from public feeds');
     expect(provenanceFor('custom-1')).toBe('Sample watch: no source yet');
     expect(provenanceFor('hub-pr-reviews')).toContain('via the DayFlow server');
   });
@@ -281,7 +281,7 @@ describe('whyKindFor and safeStoryUrl', () => {
     expect(whyKindFor('weather')).toBe('weather-day');
     expect(whyKindFor('world')).toBe('desk');
     expect(whyKindFor('4')).toBe('desk');
-    expect(whyKindFor('0')).toBe('sample');
+    expect(whyKindFor('0')).toBe('desk');
     expect(whyKindFor('custom-9')).toBe('sample');
   });
 

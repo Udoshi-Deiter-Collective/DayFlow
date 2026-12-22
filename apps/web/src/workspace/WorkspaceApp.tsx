@@ -16,6 +16,8 @@ import {
 } from 'react';
 import { ActionDispatchProvider, useActionPipeline } from './actions/ActionDispatchProvider';
 import type { WorkspaceUiCommands } from './actions/types';
+import { useLiveMarketQuotes } from './api/marketApi';
+import { formatWeatherTemp } from './api/newsApi';
 import { workspaceTelemetry } from './api/telemetry';
 import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
@@ -328,8 +330,10 @@ function WorkspaceInner(): JSX.Element {
     focusedEntry,
     focusWatch,
     setHubSignals,
+    applySyncedLocale,
   } = useBoard();
   const { kioskMode, setKioskMode, toggleKiosk } = useKioskMode();
+  const { snapshot: liveMarkets } = useLiveMarketQuotes();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -416,6 +420,78 @@ function WorkspaceInner(): JSX.Element {
       setHubSignals([]);
     }
   }, [getAccessToken, hasLiveSession, setHubSignals]);
+
+  // Lazily sync chosen location & units across approved devices for signed-in accounts.
+  const localeRef = useRef({
+    locale: state.locale,
+    units: state.units,
+    updatedAt: state.localeUpdatedAt ?? 0,
+  });
+  localeRef.current = {
+    locale: state.locale,
+    units: state.units,
+    updatedAt: state.localeUpdatedAt ?? 0,
+  };
+  const lastSyncedLocaleAtRef = useRef(0);
+  const localeHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasLiveSession || !account.email) {
+      localeHydratedRef.current = false;
+      lastSyncedLocaleAtRef.current = 0;
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const { fetchSyncedLocale, pushSyncedLocale } = await import('./state/localeSync');
+      const remote = await fetchSyncedLocale(getAccessToken());
+      if (cancelled) return;
+      const local = localeRef.current;
+      if (remote && (local.updatedAt === 0 || remote.updatedAt > local.updatedAt)) {
+        lastSyncedLocaleAtRef.current = remote.updatedAt;
+        localeHydratedRef.current = true;
+        applySyncedLocale(remote.locale, remote.units, remote.updatedAt);
+        return;
+      }
+      localeHydratedRef.current = true;
+      if (remote && remote.updatedAt === local.updatedAt) {
+        lastSyncedLocaleAtRef.current = remote.updatedAt;
+        return;
+      }
+      if (local.updatedAt > 0 || local.locale.id !== 'nyc') {
+        const stamp = local.updatedAt || Date.now();
+        lastSyncedLocaleAtRef.current = stamp;
+        await pushSyncedLocale(getAccessToken(), {
+          locale: local.locale,
+          units: local.units,
+          updatedAt: stamp,
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [account.email, applySyncedLocale, getAccessToken, hasLiveSession]);
+
+  useEffect(() => {
+    const updatedAt = state.localeUpdatedAt;
+    if (
+      !hasLiveSession ||
+      !localeHydratedRef.current ||
+      !updatedAt ||
+      updatedAt === lastSyncedLocaleAtRef.current
+    ) {
+      return;
+    }
+    lastSyncedLocaleAtRef.current = updatedAt;
+    void import('./state/localeSync').then(({ pushSyncedLocale }) =>
+      pushSyncedLocale(getAccessToken(), {
+        locale: state.locale,
+        units: state.units,
+        updatedAt,
+      }),
+    );
+  }, [getAccessToken, hasLiveSession, state.locale, state.localeUpdatedAt, state.units]);
 
   // Lazily sync high-salience Business & School Suite deviations into BoardEnginePort
   // for signed-in accounts only (0 Relay calls in guest mode, 0 B added to main bundle).
@@ -687,7 +763,10 @@ function WorkspaceInner(): JSX.Element {
       items.push({
         id: 'tkr-weather',
         tag: state.locale.name,
-        body: `${weather.temp}${weather.unitSymbol} · ${weather.condition}`,
+        body:
+          weather.temp !== null
+            ? `${formatWeatherTemp(weather)} · ${weather.condition}`
+            : weather.condition,
         tone: 'primary',
         onSelect: () => {
           focusWatch('weather');
@@ -695,15 +774,20 @@ function WorkspaceInner(): JSX.Element {
         },
       });
     }
-    if (streams.has('markets')) {
-      items.push({
-        id: 'tkr-eth',
-        tag: 'ETH / USD',
-        body: state.tuning.privacy ? MASK : '$3,248.60 (+2.14%)',
-        tone: 'good',
-        ...(state.tuning.privacy ? { masked: true, ariaLabel: `ETH / USD: ${CURTAIN_LABEL}` } : {}),
-        onSelect: () => navigate('overview'),
-      });
+    if (streams.has('markets') && liveMarkets.series.length > 0) {
+      for (const q of liveMarkets.series.slice(0, 3)) {
+        const isUp = q.change24h.startsWith('+');
+        items.push({
+          id: `tkr-${q.ticker}`,
+          tag: q.ticker,
+          body: state.tuning.privacy ? MASK : `${q.value} (${q.change24h})`,
+          tone: isUp ? 'good' : 'primary',
+          ...(state.tuning.privacy
+            ? { masked: true, ariaLabel: `${q.ticker}: ${CURTAIN_LABEL}` }
+            : {}),
+          onSelect: () => navigate('overview'),
+        });
+      }
     }
     if (streams.has('headlines')) {
       for (const entry of entries.slice(0, 5)) {
@@ -727,6 +811,7 @@ function WorkspaceInner(): JSX.Element {
   }, [
     entries,
     focusWatch,
+    liveMarkets.series,
     navigate,
     state.locale.name,
     state.tuning.privacy,
@@ -771,7 +856,7 @@ function WorkspaceInner(): JSX.Element {
         context={{
           status: feedStatus,
           cityName: state.locale.name,
-          weatherSummary: `${weather.temp}${weather.unitSymbol}`,
+          ...(weather.temp !== null ? { weatherSummary: formatWeatherTemp(weather) } : {}),
           shelfCount: shelf.shelf.length,
           shelfDetail: shelfDetailText(shelf.shelf),
           outsideCount,

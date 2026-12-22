@@ -108,7 +108,20 @@ describe('news-desk — feed.story signal shape', () => {
   });
 
   it('accepts every declared desk and nothing else', () => {
-    expect(NEWS_DESKS).toEqual(['local', 'world', 'culture', 'fintech', 'social', 'tech']);
+    expect(NEWS_DESKS).toEqual([
+      'local',
+      'world',
+      'culture',
+      'fintech',
+      'social',
+      'tech',
+      'music',
+      'ethereum',
+      'markets',
+      'creators',
+      'space',
+      'solana',
+    ]);
     const payload = [...NEWS_DESKS, 'sports', 'WORLD', ''].map((topic, i) => ({
       topic,
       source: 'Pub',
@@ -228,7 +241,7 @@ describe('news-desk — idempotency', () => {
 
 describe('news-desk — DoS bounds (T-05-04-02)', () => {
   it(`caps groups at ${MAX_GROUPS} and entries per group at ${MAX_ENTRIES_PER_GROUP}`, () => {
-    const payload = Array.from({ length: 30 }, (_, g) => ({
+    const payload = Array.from({ length: 80 }, (_, g) => ({
       topic: NEWS_DESKS[g % NEWS_DESKS.length],
       source: `Pub ${g}`,
       beat: 'Beat',
@@ -239,7 +252,7 @@ describe('news-desk — DoS bounds (T-05-04-02)', () => {
       })),
     }));
     const signals = normalizeNewsDesk(payload, makeCtx());
-    expect(MAX_GROUPS).toBe(12);
+    expect(MAX_GROUPS).toBe(64);
     expect(MAX_ENTRIES_PER_GROUP).toBe(60);
     expect(signals).toHaveLength(MAX_GROUPS * MAX_ENTRIES_PER_GROUP);
   });

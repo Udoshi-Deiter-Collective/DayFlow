@@ -6,8 +6,10 @@ import {
   useContext,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { isHubSignalId } from '../board/watchBindings';
+import { getStorageAccountId, nullAccountId, subscribeStorageAccount } from '../state/boardModel';
 import type { RankedWatchEntry } from '../state/boardStore';
 import {
   DEFAULT_SATELLITES,
@@ -487,7 +489,18 @@ export interface ScenariosContextValue {
 const ScenariosContext = createContext<ScenariosContextValue | null>(null);
 
 export function ScenariosProvider({ children }: { readonly children: ReactNode }): JSX.Element {
+  const storageAccountId = useSyncExternalStore(
+    subscribeStorageAccount,
+    getStorageAccountId,
+    nullAccountId,
+  );
+  const [trackedAccountId, setTrackedAccountId] = useState<string | null>(storageAccountId);
   const [state, setState] = useState<ScenariosPersistedState>(() => loadScenariosState());
+
+  if (storageAccountId !== trackedAccountId) {
+    setTrackedAccountId(storageAccountId);
+    setState(loadScenariosState());
+  }
 
   const update = useCallback(
     (updater: (prev: ScenariosPersistedState) => ScenariosPersistedState): void => {

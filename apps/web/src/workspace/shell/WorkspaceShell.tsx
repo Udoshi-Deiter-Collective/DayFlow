@@ -21,7 +21,7 @@ const TuneQuickPopover = lazy(() =>
 );
 
 export interface WorkspaceContextInfo {
-  readonly status: 'live' | 'syncing' | 'sample';
+  readonly status: 'live' | 'syncing' | 'offline';
   readonly cityName: string;
   readonly weatherSummary?: string;
   /**
@@ -137,7 +137,7 @@ export function WorkspaceShell({
         : 'df-ws-dot';
   const engineLabel = engineStatusLabel(context.engineStatus, context.coldStartDay);
   const statusLabel =
-    context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Sample';
+    context.status === 'syncing' ? 'Syncing' : context.status === 'live' ? 'Live' : 'Offline';
   const dispatch = useDispatch();
   const paletteKeys = isApplePlatform() ? '⌘K' : 'Ctrl K';
   // D-09/D-10: the header's Tune entry opens the L0 quick popover; the board is one click on.

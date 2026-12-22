@@ -376,6 +376,58 @@ describe('Slice 4 — DF-141 devices, T-6 revocation, account lifecycle, and pre
       expect(types).toContain('account.exported');
       expect(types).toContain('account.deletion_requested');
       expect(types).toContain('account.deletion_cancelled');
+
+      // Structured locale persistence (envelope-encrypted + mirrored to account_preferences.city)
+      const initialLocale = await app.inject({
+        method: 'GET',
+        url: '/v1/preferences/locale',
+        headers: authHeader,
+      });
+      expect(initialLocale.statusCode).toBe(200);
+      expect(initialLocale.json()).toEqual({ locale: null, units: null, updatedAt: null });
+
+      const putLocale = await app.inject({
+        method: 'PUT',
+        url: '/v1/preferences/locale',
+        headers: authHeader,
+        payload: {
+          locale: {
+            id: 'geo:30.27,-97.74',
+            presetKey: null,
+            name: 'Austin',
+            admin1: 'Texas',
+            country: 'United States',
+            countryCode: 'US',
+            latitude: 30.27,
+            longitude: -97.74,
+            timezone: 'America/Chicago',
+          },
+          units: 'imperial',
+          updatedAt: 1_780_000_000_000,
+        },
+      });
+      expect(putLocale.statusCode).toBe(200);
+      expect(putLocale.json().locale.name).toBe('Austin');
+
+      const fetchedLocale = await app.inject({
+        method: 'GET',
+        url: '/v1/preferences/locale',
+        headers: authHeader,
+      });
+      expect(fetchedLocale.statusCode).toBe(200);
+      expect(fetchedLocale.json()).toMatchObject({
+        locale: { id: 'geo:30.27,-97.74', name: 'Austin', latitude: 30.27, longitude: -97.74 },
+        units: 'imperial',
+        updatedAt: 1_780_000_000_000,
+      });
+
+      const prefsAfterLocale = await app.inject({
+        method: 'GET',
+        url: '/v1/preferences',
+        headers: authHeader,
+      });
+      expect(prefsAfterLocale.statusCode).toBe(200);
+      expect(prefsAfterLocale.json().preferences.city).toBe('Austin');
     } finally {
       await app.close();
     }

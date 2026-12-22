@@ -253,7 +253,7 @@ describe('buildEngineTickRequest', () => {
     expect(byId(req.watches, 'world').desk).toBe('world');
     expect(byId(req.watches, '4').desk).toBe('space');
     expect(byId(req.watches, 'weather').desk).toBeNull();
-    expect(byId(req.watches, 'solana').desk).toBeNull();
+    expect(byId(req.watches, 'solana').desk).toBe('solana');
     expect(byId(req.watches, 'x').desk).toBeNull();
   });
 
@@ -264,10 +264,10 @@ describe('buildEngineTickRequest', () => {
     const { deps } = fakeDb({ rows });
     const req = await buildEngineTickRequest(
       deps,
-      [candidate('solana'), candidate('custom-x')],
+      [candidate('custom-y'), candidate('custom-x')],
       OPTS,
     );
-    for (const id of ['solana', 'custom-x']) {
+    for (const id of ['custom-y', 'custom-x']) {
       const w = byId(req.watches, id);
       expect(w.kind).toBe('sample');
       expect(w.hourlyCounts).toEqual([]);

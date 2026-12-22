@@ -12,7 +12,7 @@ export interface LocationPickerDialogProps {
 }
 
 export function LocationPickerDialog({ open, onClose }: LocationPickerDialogProps): JSX.Element {
-  const { state, setLocale, setUnits } = useBoard();
+  const { state, setLocale } = useBoard();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<readonly WorkspaceLocale[]>(OFFLINE_LOCALES);
   const [searching, setSearching] = useState(false);
@@ -36,8 +36,7 @@ export function LocationPickerDialog({ open, onClose }: LocationPickerDialogProp
   }, [open, query]);
 
   const handleSelect = (loc: WorkspaceLocale): void => {
-    setLocale(loc);
-    setUnits(defaultUnitsForCountry(loc.countryCode));
+    setLocale(loc, defaultUnitsForCountry(loc.countryCode));
     showToast(`Location set to ${loc.name}`);
     onClose();
   };

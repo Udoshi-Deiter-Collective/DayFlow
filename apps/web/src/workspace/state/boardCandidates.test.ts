@@ -175,12 +175,19 @@ describe('buildBoardCandidates (BOARD-06)', () => {
       ['world', [story('world', { url: 'https://example.org/a' })]],
       ['culture', [story('culture')]],
       ['1', [story('1', { url: 'https://example.org/b' })]],
+      ['custom-1', [story('custom-1', { url: 'https://example.org/c' })]],
     ]);
-    const set = buildBoardCandidates(args({ storiesByWatch: stories }));
+    const set = buildBoardCandidates(
+      args({
+        watches: [...DEFAULTS, watch('custom-1')],
+        storiesByWatch: stories,
+      }),
+    );
     const byId = new Map(set.engine.map((c) => [c.id, c]));
     expect(byId.get('world')?.hasDeepLink).toBe(true);
     expect(byId.get('culture')?.hasDeepLink).toBe(false);
-    expect(byId.get('1')?.hasDeepLink).toBe(false);
+    expect(byId.get('1')?.hasDeepLink).toBe(true);
+    expect(byId.get('custom-1')?.hasDeepLink).toBe(false);
   });
 
   it('carries Hub signals onto every board with Horizon, freshness, masking and the same shelf rules', () => {

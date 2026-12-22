@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
-  fallbackWeather,
+  emptyWeatherSnapshot,
   fetchLiveNews,
   fetchLiveWeather,
   type LiveFeedGroup,
@@ -40,9 +40,12 @@ import {
   assembleEntries,
   buildHubEntries,
   buildStoriesByWatch,
+  getStorageAccountId,
   loadPersistedBoard,
+  nullAccountId,
   type PersistedBoardState,
   type RankedWatchEntry,
+  subscribeStorageAccount,
   type WatchChannel,
   type WorkspaceStory,
   type WorkspaceWatch,
@@ -81,7 +84,7 @@ export interface BoardContextValue {
   readonly allStories: readonly WorkspaceStory[];
   readonly bookmarks: readonly WorkspaceStory[];
   readonly weather: LiveWeatherSnapshot;
-  readonly feedStatus: 'live' | 'syncing' | 'sample';
+  readonly feedStatus: 'live' | 'syncing' | 'offline';
   readonly activeCount: number;
   readonly inBriefCount: number;
   readonly filteredTotal: number;
@@ -127,7 +130,12 @@ export interface BoardContextValue {
   readonly toggleQuietHours: () => void;
   readonly setAlertLimit: (limit: number) => void;
   readonly setLocaleById: (cityId: 'nyc' | 'chicago' | 'sf') => void;
-  readonly setLocale: (locale: WorkspaceLocale) => void;
+  readonly setLocale: (locale: WorkspaceLocale, units?: WeatherUnits) => void;
+  readonly applySyncedLocale: (
+    locale: WorkspaceLocale,
+    units: WeatherUnits,
+    updatedAt: number,
+  ) => void;
   readonly setUnits: (units: WeatherUnits) => void;
   readonly updateTuning: (patch: Partial<TuningConfig>, reason: string) => void;
   readonly applyPreset: (presetId: Exclude<TuningPresetId, 'custom'>) => void;
@@ -164,18 +172,36 @@ const ledgerId = (): string =>
 const countReason = (entries: readonly RankedWatchEntry[], reason: ShelfReason): number =>
   entries.filter((e) => e.shelfReason === reason).length;
 
+const makeCoreTuningStore = (board: PersistedBoardState): CoreTuningStore =>
+  createCoreTuningStore({
+    storage: scopedTuningStorage(workspaceStorage),
+    legacy: board.tuning,
+    hasLegacy:
+      workspaceStorage.getItem(STORAGE_KEYS.tuning) !== null ||
+      workspaceStorage.getItem(STORAGE_KEYS.board) !== null,
+    now: () => Date.now(),
+    ulid: ledgerId,
+    onPersistError: () => showToast('Tuning kept for this session; it could not be saved'),
+  });
+
 export function BoardProvider({
   engine = alphaStubBoardEngine,
   pendingStatus = 'stub',
   children,
 }: BoardProviderProps): JSX.Element {
+  const storageAccountId = useSyncExternalStore(
+    subscribeStorageAccount,
+    getStorageAccountId,
+    nullAccountId,
+  );
+  const [trackedAccountId, setTrackedAccountId] = useState<string | null>(storageAccountId);
   const [state, setState] = useState<PersistedBoardState>(loadPersistedBoard);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [liveFeeds, setLiveFeeds] = useState<readonly LiveFeedGroup[]>([]);
   const [weather, setWeather] = useState<LiveWeatherSnapshot>(() =>
-    fallbackWeather(state.locale, state.units),
+    emptyWeatherSnapshot(state.locale, state.units, 'loading'),
   );
-  const [feedStatus, setFeedStatus] = useState<'live' | 'syncing' | 'sample'>('syncing');
+  const [feedStatus, setFeedStatus] = useState<'live' | 'syncing' | 'offline'>('syncing');
   const [hubSignals, setHubSignals] = useState<readonly PromotedHubSignal[]>([]);
   const fetchIdRef = useRef(0);
   const scenarios = useOptionalScenarios();
@@ -195,18 +221,18 @@ export function BoardProvider({
   const hubSignalsRef = useRef(hubSignals);
   hubSignalsRef.current = hubSignals;
 
-  const [coreTuningStore] = useState(() =>
-    createCoreTuningStore({
-      storage: scopedTuningStorage(workspaceStorage),
-      legacy: state.tuning,
-      hasLegacy:
-        workspaceStorage.getItem(STORAGE_KEYS.tuning) !== null ||
-        workspaceStorage.getItem(STORAGE_KEYS.board) !== null,
-      now: () => Date.now(),
-      ulid: ledgerId,
-      onPersistError: () => showToast('Tuning kept for this session; it could not be saved'),
-    }),
-  );
+  const [coreTuningStore, setCoreTuningStore] = useState(() => makeCoreTuningStore(state));
+
+  // Re-hydrate account-scoped board, location, and tuning synchronously when the active storage
+  // account switches (e.g., silent session restore on reload or sign-out), before any effect writes.
+  if (storageAccountId !== trackedAccountId) {
+    const reloaded = loadPersistedBoard();
+    stateRef.current = reloaded;
+    setTrackedAccountId(storageAccountId);
+    setState(reloaded);
+    setWeather(emptyWeatherSnapshot(reloaded.locale, reloaded.units, 'loading'));
+    setCoreTuningStore(makeCoreTuningStore(reloaded));
+  }
   const coreTuning = useSyncExternalStore(
     coreTuningStore.subscribe,
     coreTuningStore.getProfile,
@@ -239,15 +265,34 @@ export function BoardProvider({
     [persistState],
   );
 
+  const customTopicsKey = useMemo(
+    () =>
+      state.w
+        .filter((w) => !w.desk && w.id !== 'weather' && !w.paused)
+        .slice(0, 6)
+        .map((w) => `${w.id}:${w.name}`)
+        .join('|'),
+    [state.w],
+  );
+
   const refreshFeeds = useCallback(async (): Promise<void> => {
     const id = ++fetchIdRef.current;
     setFeedStatus('syncing');
+    setWeather((prev) =>
+      prev.isLive ? prev : emptyWeatherSnapshot(state.locale, state.units, 'loading'),
+    );
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
+    const timer = setTimeout(() => controller.abort(), 9000);
+    const customTopics = customTopicsKey
+      ? customTopicsKey.split('|').map((pair) => {
+          const sep = pair.indexOf(':');
+          return { id: pair.slice(0, sep), name: pair.slice(sep + 1) };
+        })
+      : [];
 
     try {
       const [newsResult, weatherResult] = await Promise.allSettled([
-        fetchLiveNews(state.locale, controller.signal),
+        fetchLiveNews(state.locale, controller.signal, customTopics),
         fetchLiveWeather(state.locale, state.units, controller.signal),
       ]);
       if (id !== fetchIdRef.current) return;
@@ -261,13 +306,13 @@ export function BoardProvider({
         setWeather(weatherResult.value);
         gotLive = true;
       } else {
-        setWeather(fallbackWeather(state.locale, state.units));
+        setWeather(emptyWeatherSnapshot(state.locale, state.units, 'unavailable'));
       }
-      setFeedStatus(gotLive ? 'live' : 'sample');
+      setFeedStatus(gotLive ? 'live' : 'offline');
     } finally {
       clearTimeout(timer);
     }
-  }, [state.locale, state.units]);
+  }, [customTopicsKey, state.locale, state.units]);
 
   useEffect(() => {
     void refreshFeeds();
@@ -617,19 +662,35 @@ export function BoardProvider({
   const setLocaleById = useCallback(
     (cityId: 'nyc' | 'chicago' | 'sf'): void => {
       const locale = normalizeLocale(cityId);
-      commitState((prev) => ({ ...prev, city: cityId, locale }));
+      commitState((prev) => ({ ...prev, city: cityId, locale, localeUpdatedAt: Date.now() }));
       showToast(`Location set to ${locale.name}`);
     },
     [commitState],
   );
 
   const setLocale = useCallback(
-    (locale: WorkspaceLocale): void => {
+    (locale: WorkspaceLocale, units?: WeatherUnits): void => {
       const normalized = normalizeLocale(locale);
       commitState((prev) => ({
         ...prev,
         city: normalized.presetKey ?? normalized.id,
         locale: normalized,
+        ...(units ? { units } : {}),
+        localeUpdatedAt: Date.now(),
+      }));
+    },
+    [commitState],
+  );
+
+  const applySyncedLocale = useCallback(
+    (locale: WorkspaceLocale, units: WeatherUnits, updatedAt: number): void => {
+      const normalized = normalizeLocale(locale);
+      commitState((prev) => ({
+        ...prev,
+        city: normalized.presetKey ?? normalized.id,
+        locale: normalized,
+        units,
+        localeUpdatedAt: updatedAt,
       }));
     },
     [commitState],
@@ -637,7 +698,7 @@ export function BoardProvider({
 
   const setUnits = useCallback(
     (units: WeatherUnits): void => {
-      commitState((prev) => ({ ...prev, units }));
+      commitState((prev) => ({ ...prev, units, localeUpdatedAt: Date.now() }));
     },
     [commitState],
   );
@@ -732,6 +793,7 @@ export function BoardProvider({
       setAlertLimit,
       setLocaleById,
       setLocale,
+      applySyncedLocale,
       setUnits,
       updateTuning,
       applyPreset,
@@ -774,6 +836,7 @@ export function BoardProvider({
       setAlertLimit,
       setLocaleById,
       setLocale,
+      applySyncedLocale,
       setUnits,
       updateTuning,
       applyPreset,

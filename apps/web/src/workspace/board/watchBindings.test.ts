@@ -30,11 +30,19 @@ describe('watch bindings (D-28 / D-32 / D-33)', () => {
     expect(bindingFor('4')).toEqual({ kind: 'desk', desk: 'space', templateRank: 11 });
   });
 
-  it('binds the RSS-less default Watches to samples with their catalog rank', () => {
-    for (const id of ['0', '1', '2', '3', 'solana']) {
+  it('binds all topic default Watches to live desks with their catalog rank', () => {
+    const expected: Record<string, string> = {
+      '0': 'music',
+      '1': 'ethereum',
+      '2': 'markets',
+      '3': 'creators',
+      '4': 'space',
+      solana: 'solana',
+    };
+    for (const [id, desk] of Object.entries(expected)) {
       const binding = bindingFor(id);
-      expect(binding.kind).toBe('sample');
-      expect(binding.desk).toBeNull();
+      expect(binding.kind).toBe('desk');
+      expect(binding.desk).toBe(desk);
       expect(binding.templateRank).toBe(DEFAULT_WATCH_ORDER.indexOf(id as never));
     }
   });
@@ -78,8 +86,8 @@ describe('watch bindings (D-28 / D-32 / D-33)', () => {
     expect(isHubSignalId('custom-hub')).toBe(false);
   });
 
-  it('labels RSS-less defaults and custom Watches as samples, desks and Weather & day as live', () => {
-    expect(['0', '1', '2', '3', 'solana', 'custom-1'].every(isSampleWatch)).toBe(true);
-    expect(['local', 'weather', 'world', '4'].some(isSampleWatch)).toBe(false);
+  it('labels only custom Watches as samples, and all 13 default Watches as live', () => {
+    expect(isSampleWatch('custom-1')).toBe(true);
+    expect(DEFAULT_WATCH_ORDER.some(isSampleWatch)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { formatWeatherTemp } from '../api/newsApi';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useBoard } from '../state/boardStore';
 import { Dialog } from '../ui/Dialog';
@@ -22,7 +23,10 @@ export function DailyBriefDialog({
   const { filterEntries, state: scenarioState } = useScenarios();
 
   const scopedEntries = filterEntries(entries);
-  const weatherLine = `${weather.temp}${weather.unitSymbol} · ${weather.condition}`;
+  const weatherLine =
+    weather.temp !== null
+      ? `${formatWeatherTemp(weather)} · ${weather.condition}`
+      : weather.condition;
   const privacyOn = state.tuning.privacy;
   const activeScenarioLabel = scenarioState.active.includes('all')
     ? 'ALL scenarios'

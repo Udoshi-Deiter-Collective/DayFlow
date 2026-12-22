@@ -162,6 +162,43 @@ function dynamicLocalFeed(
   return ['local', `${cityLabel} Local News`, `Local headlines · ${cleanQ}`, url];
 }
 
+async function fetchLivePolymarketDev() {
+  try {
+    const resp = await fetch(
+      'https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=5',
+      { headers: { 'User-Agent': 'DayFlow Live Markets/1.0' }, signal: AbortSignal.timeout(6000) },
+    );
+    if (!resp.ok) return null;
+    const list = (await resp.json()) as Array<Record<string, unknown>>;
+    if (!Array.isArray(list)) return null;
+    const now = Date.now();
+    const items = list.flatMap((m) => {
+      const question = typeof m['question'] === 'string' ? m['question'].trim() : '';
+      const events = m['events'] as Array<{ slug?: string }> | undefined;
+      const slug = String(events?.[0]?.slug ?? m['slug'] ?? '').trim();
+      if (!question || !slug) return [];
+      const ts = Date.parse(String(m['updatedAt'] ?? ''));
+      return [
+        {
+          image: undefined,
+          excerpt: 'Live Polymarket contract',
+          title: question,
+          url: `https://polymarket.com/event/${encodeURIComponent(slug)}`,
+          date: Number.isFinite(ts) ? ts : now,
+        },
+      ];
+    });
+    return {
+      topic: 'markets',
+      source: 'Polymarket · Live',
+      beat: 'Active 24h prediction markets',
+      entries: items,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function publisherMiddleware(): Connect.NextHandleFunction {
   return async (request, response, next) => {
     const input = new URL(request.url ?? '/', 'http://localhost');
@@ -189,15 +226,42 @@ function publisherMiddleware(): Connect.NextHandleFunction {
       const dynamic = dynamicLocalFeed(input.searchParams.get('q'), input.searchParams.get('cc'));
       if (dynamic) selected.unshift(dynamic);
     }
-    const feeds = await Promise.all(
-      selected.map(async ([topic, source, beat, url]) => {
-        try {
-          return { topic, source, beat, entries: await cachedEntries(String(url)) };
-        } catch {
-          return { topic, source, beat, entries: [] };
-        }
-      }),
-    );
+    const rawCustom = input.searchParams.get('custom');
+    if (rawCustom) {
+      for (const pair of rawCustom.split('|').slice(0, 6)) {
+        const sep = pair.indexOf(':');
+        if (sep <= 0) continue;
+        const id = pair
+          .slice(0, sep)
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .slice(0, 48);
+        const q = pair
+          .slice(sep + 1)
+          .trim()
+          .slice(0, 80);
+        if (!id || !q) continue;
+        selected.push([
+          id,
+          `${q} · Live`,
+          `Live search · ${q}`,
+          `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`,
+        ]);
+      }
+    }
+    const [feeds, polyGroup] = await Promise.all([
+      Promise.all(
+        selected.map(async ([topic, source, beat, url]) => {
+          try {
+            return { topic, source, beat, entries: await cachedEntries(String(url)) };
+          } catch {
+            return { topic, source, beat, entries: [] };
+          }
+        }),
+      ),
+      fetchLivePolymarketDev(),
+    ]);
+    if (polyGroup && polyGroup.entries.length > 0) feeds.unshift(polyGroup);
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
     response.end(JSON.stringify(feeds));

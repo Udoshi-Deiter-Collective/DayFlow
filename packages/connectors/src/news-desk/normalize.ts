@@ -21,11 +21,24 @@ import type { NormalizeCtx, Normalizer } from '../types.js';
 import { NEWS_DESK_MANIFEST } from './manifest.js';
 
 /** The desk topics the aggregator serves — the allowlist that keeps `desk` low-cardinality. */
-export const NEWS_DESKS = ['local', 'world', 'culture', 'fintech', 'social', 'tech'] as const;
+export const NEWS_DESKS = [
+  'local',
+  'world',
+  'culture',
+  'fintech',
+  'social',
+  'tech',
+  'music',
+  'ethereum',
+  'markets',
+  'creators',
+  'space',
+  'solana',
+] as const;
 export type NewsDesk = (typeof NEWS_DESKS)[number];
 
-/** DoS bounds (T-05-04-02): the aggregator serves ≤ 6 desks; anything beyond is hostile or a bug. */
-export const MAX_GROUPS = 12;
+/** DoS bounds (T-05-04-02): bounded cap across all live desks and publishers. */
+export const MAX_GROUPS = 64;
 export const MAX_ENTRIES_PER_GROUP = 60;
 export const MAX_PUBLISHER_LEN = 80;
 /** URLs longer than this are dropped rather than hashed (browsers cap well below this anyway). */

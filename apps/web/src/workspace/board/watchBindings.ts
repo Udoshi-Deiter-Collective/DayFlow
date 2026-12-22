@@ -57,12 +57,12 @@ export const WATCH_BINDINGS: Readonly<Record<DefaultWatchId, WatchBinding>> = {
   fintech: { kind: 'desk', desk: 'fintech', templateRank: 4 },
   social: { kind: 'desk', desk: 'social', templateRank: 5 },
   tech: { kind: 'desk', desk: 'tech', templateRank: 6 },
-  '0': { kind: 'sample', desk: null, templateRank: 7 },
-  '1': { kind: 'sample', desk: null, templateRank: 8 },
-  '2': { kind: 'sample', desk: null, templateRank: 9 },
-  '3': { kind: 'sample', desk: null, templateRank: 10 },
+  '0': { kind: 'desk', desk: 'music', templateRank: 7 },
+  '1': { kind: 'desk', desk: 'ethereum', templateRank: 8 },
+  '2': { kind: 'desk', desk: 'markets', templateRank: 9 },
+  '3': { kind: 'desk', desk: 'creators', templateRank: 10 },
   '4': { kind: 'desk', desk: 'space', templateRank: 11 },
-  solana: { kind: 'sample', desk: null, templateRank: 12 },
+  solana: { kind: 'desk', desk: 'solana', templateRank: 12 },
 };
 
 /** Custom Watches have no retained signal and no template rank (no D term, R3). */

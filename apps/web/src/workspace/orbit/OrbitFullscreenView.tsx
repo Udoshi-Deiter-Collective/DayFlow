@@ -1,6 +1,7 @@
 import '../board/board.css';
 import { type JSX, lazy, Suspense, useMemo } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { formatWeatherTemp } from '../api/newsApi';
 import { ReflowNarration } from '../board/ReflowNarration';
 import { isSampleWatch } from '../board/watchBindings';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
@@ -174,7 +175,7 @@ export function OrbitFullscreenView({
             locale={state.locale}
             satellites={satellites}
             stillMotion={state.tuning.stillMotion}
-            weatherTemp={`${weather.temp}${weather.unitSymbol}`}
+            weatherTemp={formatWeatherTemp(weather)}
             fullscreen
             onSelectWatch={focusWatch}
           />

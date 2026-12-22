@@ -15,7 +15,7 @@ import { WEATHER_DAY_NAME } from '../board/watchBindings';
 import type { PromotedHubSignal } from '../hub/hubSalience';
 import type { RankedPartition, ShelfReason } from './boardCandidates';
 import type { RankedBoardItem } from './boardEnginePort';
-import { STORAGE_KEYS, workspaceStorage } from './storage';
+import { STORAGE_KEYS, type WorkspaceStorage, workspaceStorage } from './storage';
 import { defaultTuning, normalizeTuning, type TuningConfig } from './tuningCodec';
 
 /** The pre-D-32 default name of the Weather Watch. */
@@ -72,6 +72,7 @@ export interface PersistedBoardState {
   readonly city: string;
   readonly locale: WorkspaceLocale;
   readonly units: WeatherUnits;
+  readonly localeUpdatedAt?: number;
   readonly w: readonly WorkspaceWatch[];
   readonly saved: readonly string[];
   readonly savedStories: Readonly<Record<string, WorkspaceStory>>;
@@ -81,6 +82,13 @@ export interface PersistedBoardState {
   readonly quiet: boolean;
   readonly tuning: TuningConfig;
 }
+
+export const subscribeStorageAccount = (onChange: () => void): (() => void) =>
+  workspaceStorage.subscribe(onChange);
+
+export const getStorageAccountId = (): string | null => workspaceStorage.getAccountId();
+
+export const nullAccountId = (): string | null => null;
 
 export const DEFAULT_WATCHES: readonly WorkspaceWatch[] = [
   {
@@ -150,93 +158,59 @@ export const DEFAULT_WATCHES: readonly WorkspaceWatch[] = [
     id: '0',
     name: 'Live music',
     kind: 'Music',
-    source: 'Instagram',
+    source: 'BrooklynVegan · Consequence',
     mode: 'Alert me',
+    desk: 'music',
     original: true,
   },
   {
     id: '1',
     name: 'Ethereum',
     kind: 'Fintech',
-    source: 'GitHub',
+    source: 'Ethereum · GitHub',
     mode: 'Daily brief',
+    desk: 'ethereum',
     original: true,
   },
   {
     id: '2',
     name: 'Prediction markets',
     kind: 'Markets',
-    source: 'Market desk',
+    source: 'Polymarket · Live',
     mode: 'Daily brief',
+    desk: 'markets',
     original: true,
   },
   {
     id: '3',
     name: 'Music production',
     kind: 'Creators',
-    source: 'YouTube',
+    source: 'MusicRadar · Synthtopia',
     mode: 'Daily brief',
+    desk: 'creators',
     original: true,
   },
   {
     id: '4',
     name: 'Space & science',
     kind: 'Space',
-    source: 'NASA',
+    source: 'NASA · Spaceflight Now',
     mode: 'Daily brief',
+    desk: 'space',
     original: true,
   },
   {
     id: 'solana',
     name: 'Solana',
     kind: 'Fintech',
-    source: 'GitHub',
+    source: 'Agave · GitHub',
     mode: 'Daily brief',
+    desk: 'solana',
     original: true,
   },
 ];
 
-export const SAMPLE_STORIES: Readonly<
-  Record<string, { headline: string; dek: string; age: string; urgent?: boolean; filtered: number }>
-> = {
-  '0': {
-    headline: 'Nova Nights moved to 8:30 PM',
-    dek: 'Doors open one hour later at The Echo. Original tickets still apply.',
-    age: '12m ago',
-    urgent: true,
-    filtered: 42,
-  },
-  '1': {
-    headline: 'New Ethereum client release',
-    dek: 'Geth publishes a new stable build with node synchronization fixes.',
-    age: '38m ago',
-    filtered: 26,
-  },
-  '2': {
-    headline: 'Fed decision market changes its cutoff',
-    dek: 'The contract now closes 30 minutes earlier; settlement source unchanged.',
-    age: '1h ago',
-    filtered: 35,
-  },
-  '3': {
-    headline: 'Inside Maya’s home studio',
-    dek: 'A 24-minute breakdown of her latest beat, from sample to mix.',
-    age: '2h ago',
-    filtered: 17,
-  },
-  '4': {
-    headline: 'A new launch window opens Friday',
-    dek: 'The next Earth observation mission has a revised schedule subject to weather.',
-    age: '3h ago',
-    filtered: 8,
-  },
-  solana: {
-    headline: 'Validator software release improves snapshot recovery',
-    dek: 'Release notes detail faster restart checkpoints for mainnet operators.',
-    age: '4h ago',
-    filtered: 14,
-  },
-};
+const DEFAULT_WATCH_BY_ID = new Map(DEFAULT_WATCHES.map((w) => [w.id, w] as const));
 
 export function formatRelativeAge(timestamp: number | null, now = Date.now()): string {
   if (!timestamp || !Number.isFinite(timestamp)) return 'Today';
@@ -274,10 +248,24 @@ export const renameWeatherWatch = (watch: WorkspaceWatch): WorkspaceWatch =>
     ? { ...watch, name: WEATHER_DAY_NAME }
     : watch;
 
-export function loadPersistedBoard(): PersistedBoardState {
+const upgradeDefaultWatchDesk = (watch: WorkspaceWatch): WorkspaceWatch => {
+  const renamed = renameWeatherWatch(watch);
+  if (renamed.desk) return renamed;
+  const def = DEFAULT_WATCH_BY_ID.get(renamed.id);
+  if (!def?.desk) return renamed;
+  return {
+    ...renamed,
+    desk: def.desk,
+    source: def.source,
+  };
+};
+
+export function loadPersistedBoard(
+  store: WorkspaceStorage = workspaceStorage,
+): PersistedBoardState {
   const base = defaultPersistedBoard();
-  const stored = workspaceStorage.getJson<Record<string, unknown> | null>(STORAGE_KEYS.board, null);
-  const standaloneTuning = workspaceStorage.getJson<unknown>(STORAGE_KEYS.tuning, null);
+  const stored = store.getJson<Record<string, unknown> | null>(STORAGE_KEYS.board, null);
+  const standaloneTuning = store.getJson<unknown>(STORAGE_KEYS.tuning, null);
 
   if (!stored || typeof stored !== 'object') {
     return {
@@ -290,16 +278,24 @@ export function loadPersistedBoard(): PersistedBoardState {
   const rawWatches = Array.isArray(stored['w'])
     ? (stored['w'] as WorkspaceWatch[])
         .filter((item) => item && typeof item.id === 'string')
-        .map(renameWeatherWatch)
+        .map(upgradeDefaultWatchDesk)
     : base.w;
   const rawUnits = stored['units'];
   const units: WeatherUnits =
     rawUnits === 'imperial' || rawUnits === 'metric' || rawUnits === 'auto' ? rawUnits : 'auto';
+  const rawLocaleUpdatedAt = stored['localeUpdatedAt'];
+  const localeUpdatedAt =
+    typeof rawLocaleUpdatedAt === 'number' &&
+    Number.isFinite(rawLocaleUpdatedAt) &&
+    rawLocaleUpdatedAt > 0
+      ? rawLocaleUpdatedAt
+      : undefined;
 
   return {
     city: locale.presetKey ?? locale.id,
     locale,
     units,
+    ...(localeUpdatedAt !== undefined ? { localeUpdatedAt } : {}),
     w: rawWatches.length > 0 ? rawWatches : base.w,
     saved: Array.isArray(stored['saved']) ? (stored['saved'] as string[]) : [],
     savedStories:
@@ -322,7 +318,7 @@ export interface StoriesArgs {
   readonly now: number;
 }
 
-/** Each Watch's stories, newest first: live desk entries, the weather reading, or a sample. */
+/** Each Watch's stories, newest first: live desk entries, live weather, or honest syncing state. */
 export function buildStoriesByWatch({
   watches,
   liveFeeds,
@@ -335,21 +331,27 @@ export function buildStoriesByWatch({
   for (const watch of watches) {
     const list: WorkspaceStory[] = [];
     if (watch.id === 'weather') {
+      const hasReading = weather.isLive && weather.temp !== null;
       list.push({
         id: 'weather-current',
         parentId: watch.id,
         watchName: watch.name,
         kind: watch.kind,
-        source: weather.isLive ? 'Open-Meteo' : 'Sample',
+        source: 'Open-Meteo',
         mode: watch.mode,
-        headline: `${weather.temp}${weather.unitSymbol} · ${weather.condition}`,
-        dek: `Feels like ${weather.feelsLike}${weather.unitSymbol} in ${localeName}. ${weather.precipPct}% precip chance.`,
-        age: weather.isLive ? 'Live' : 'Sample',
+        headline: hasReading
+          ? `${weather.temp}${weather.unitSymbol} · ${weather.condition}`
+          : weather.condition,
+        dek: hasReading
+          ? `Feels like ${weather.feelsLike ?? weather.temp}${weather.unitSymbol} in ${localeName}. ${weather.precipPct ?? 0}% precip chance.`
+          : `Live Open-Meteo conditions for ${localeName}.`,
+        age: hasReading ? 'Live' : weather.status === 'loading' ? 'Syncing' : 'Offline',
         timestamp: now,
-        isLive: weather.isLive,
+        isLive: hasReading,
       });
-    } else if (watch.desk) {
-      const matching = liveFeeds.filter((g) => g.topic === watch.desk);
+    } else {
+      const topicKey = watch.desk ?? watch.id;
+      const matching = liveFeeds.filter((g) => g.topic === topicKey);
       for (const group of matching) {
         for (const [idx, entry] of group.entries.entries()) {
           const ts = entry.date ?? now - idx * 600_000;
@@ -373,35 +375,19 @@ export function buildStoriesByWatch({
     }
 
     if (list.length === 0) {
-      const sample = SAMPLE_STORIES[watch.id];
-      if (sample) {
-        list.push({
-          id: `${watch.id}-sample`,
-          parentId: watch.id,
-          watchName: watch.name,
-          kind: watch.kind,
-          source: watch.source,
-          mode: watch.mode,
-          headline: sample.headline,
-          dek: sample.dek,
-          age: sample.age,
-          timestamp: now - 1_800_000,
-          ...(sample.urgent ? { urgent: true } : {}),
-        });
-      } else {
-        list.push({
-          id: `${watch.id}-watch`,
-          parentId: watch.id,
-          watchName: watch.name,
-          kind: watch.kind,
-          source: watch.source,
-          mode: watch.mode,
-          headline: `${watch.name} watch active`,
-          dek: `Monitoring ${watch.source} in ${watch.mode} mode.`,
-          age: 'Standing by',
-          timestamp: now - 3_600_000,
-        });
-      }
+      list.push({
+        id: `${watch.id}-live-wait`,
+        parentId: watch.id,
+        watchName: watch.name,
+        kind: watch.kind,
+        source: watch.source,
+        mode: watch.mode,
+        headline: `Waiting for live ${watch.name.toLowerCase()} updates`,
+        dek: `Connected to live feed (${watch.source}); no recent items returned yet.`,
+        age: 'Live',
+        timestamp: now - 3_600_000,
+        isLive: false,
+      });
     }
 
     list.sort((a, b) => b.timestamp - a.timestamp);
@@ -474,7 +460,7 @@ export function assembleEntries(
       rankItem,
       stories,
       leadStory: stories[0] ?? null,
-      filteredCount: SAMPLE_STORIES[watch.id]?.filtered ?? Math.max(4, stories.length * 2),
+      filteredCount: stories.filter((s) => s.isLive).length,
       ...(reason !== undefined ? { shelfReason: reason } : {}),
     };
   };

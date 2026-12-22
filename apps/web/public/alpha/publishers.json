@@ -91,5 +91,37 @@
     "The Verge · YouTube",
     "Creator video · gear & tech",
     "https://www.youtube.com/feeds/videos.xml?channel_id=UCddiUEpeqJcYeBxX1IVBKvQ"
+  ],
+  ["music", "BrooklynVegan", "Concerts & live music", "https://www.brooklynvegan.com/feed/"],
+  ["music", "Consequence", "Tours & live shows", "https://consequence.net/feed/"],
+  ["ethereum", "Ethereum Foundation", "Protocol & ecosystem", "https://blog.ethereum.org/feed.xml"],
+  [
+    "ethereum",
+    "go-ethereum · GitHub",
+    "Geth client releases",
+    "https://github.com/ethereum/go-ethereum/releases.atom"
+  ],
+  [
+    "markets",
+    "Prediction Markets Desk",
+    "Polymarket & Kalshi",
+    "https://news.google.com/rss/search?q=Polymarket+OR+Kalshi+%22prediction+market%22&hl=en-US&gl=US&ceid=US%3Aen"
+  ],
+  ["creators", "MusicRadar", "Synths, DAWs & production", "https://www.musicradar.com/rss"],
+  ["creators", "Synthtopia", "Electronic music gear", "https://www.synthtopia.com/feed/"],
+  ["creators", "CDM", "Create Digital Music", "https://cdm.link/feed/"],
+  ["space", "NASA", "Breaking space news", "https://www.nasa.gov/rss/dyn/breaking_news.rss"],
+  ["space", "Spaceflight Now", "Launches & missions", "https://spaceflightnow.com/feed/"],
+  [
+    "solana",
+    "Agave · GitHub",
+    "Solana validator releases",
+    "https://github.com/anza-xyz/agave/releases.atom"
+  ],
+  [
+    "solana",
+    "Solana News",
+    "Ecosystem & network",
+    "https://news.google.com/rss/search?q=Solana+blockchain&hl=en-US&gl=US&ceid=US%3Aen"
   ]
 ]
