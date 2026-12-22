@@ -44,11 +44,9 @@ async function open(
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(path, { waitUntil: 'networkidle' });
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
-  await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
-    'data-engine-status',
-    'live',
-    { timeout: 20_000 },
-  );
+  await expect(page.locator('main#df-ws-main')).toHaveAttribute('data-engine-status', 'live', {
+    timeout: 20_000,
+  });
   // Keep the pointer off the board and the stage (pointer within = focus lock / freeze).
   await page.mouse.move(2, 2);
 }

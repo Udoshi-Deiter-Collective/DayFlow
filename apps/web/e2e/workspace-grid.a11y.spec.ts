@@ -33,7 +33,7 @@ async function open(page: Page, path: string, width = 1440, height = 900): Promi
 /** The engine committed a snapshot, so the order under test is the engine's, not the stub's. */
 async function waitForEngine(page: Page): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
-  await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
+  await expect(page.locator('main#df-ws-main')).toHaveAttribute(
     'data-engine-status',
     /^(live|follower)$/,
     { timeout: 20_000 },

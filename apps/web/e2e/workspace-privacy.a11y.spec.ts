@@ -48,7 +48,7 @@ async function open(page: Page, path: string): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
   // The stub engine (`?engine=stub`, which shelves nothing by itself) has no engine chip.
   if (!path.includes('engine=stub')) {
-    await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
+    await expect(page.locator('main#df-ws-main')).toHaveAttribute(
       'data-engine-status',
       /^(live|follower)$/,
       { timeout: 20_000 },

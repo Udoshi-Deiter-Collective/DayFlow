@@ -36,7 +36,7 @@ async function open(page: Page, path: string, reducedMotion: 'reduce' | 'no-pref
   await page.goto(path, { waitUntil: 'networkidle' });
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
   // Engine committed a snapshot for this board, so the order under test is the engine's.
-  await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
+  await expect(page.locator('main#df-ws-main')).toHaveAttribute(
     'data-engine-status',
     /^(live|follower)$/,
     { timeout: 20_000 },

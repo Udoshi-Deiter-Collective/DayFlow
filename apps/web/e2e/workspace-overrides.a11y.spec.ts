@@ -23,7 +23,7 @@ async function openWorkspace(page: Page): Promise<void> {
 
 /** The store-owning engine is up, so ledger and mute writes go straight to SQLite. */
 async function expectEngineLive(page: Page): Promise<void> {
-  await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
+  await expect(page.locator('main#df-ws-main')).toHaveAttribute(
     'data-engine-status',
     /^(live|follower)$/,
     { timeout: 20_000 },

@@ -19,7 +19,6 @@ async function openWorkspace(page: Page, path = '/'): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
 }
 
-const engineChip = (page: Page): Locator => page.locator('.df-ws-context-chip--engine');
 const boardRoot = (page: Page): Locator => page.locator('main#df-ws-main');
 const inOrbitRows = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' }).locator('.df-headline-row');
@@ -48,12 +47,15 @@ const names = async (locator: Locator): Promise<string[]> =>
 
 /** Wait until the engine has committed a snapshot for this board (live, or learning on day 1). */
 async function expectEngineLive(page: Page): Promise<void> {
-  const chip = engineChip(page);
-  await expect(chip).toHaveAttribute('data-engine-status', /^(live|follower)$/, {
+  const root = boardRoot(page);
+  await expect(root).toHaveAttribute('data-engine-status', /^(live|follower)$/, {
     timeout: 20_000,
   });
-  await expect(chip).toHaveText(/^(Live|Learning your usual · day [1-7] of 7)$/);
-  const version = Number(await boardRoot(page).getAttribute('data-engine-version'));
+  await expect(root).toHaveAttribute(
+    'data-engine-label',
+    /^(Live|Learning your usual · day [1-7] of 7)$/,
+  );
+  const version = Number(await root.getAttribute('data-engine-version'));
   expect(version).toBeGreaterThanOrEqual(1);
 }
 
@@ -66,8 +68,13 @@ test('engine goes live and the In-orbit list follows engine order', async ({ pag
   await expect(inOrbitRows(page).first()).toBeVisible();
   await expect(orbitNodeNames(page).first()).toBeAttached();
 
-  // Fresh profile: cold start, day 1 of 7.
-  await expect(engineChip(page)).toHaveText('Learning your usual · day 1 of 7');
+  // Internal engine/calm-shelf dev pills are not shown in the top nav bar; metadata lives on main.
+  await expect(page.locator('.df-ws-context-chip--engine')).toHaveCount(0);
+  await expect(page.locator('.df-ws-context [data-action="board:shelf-show"]')).toHaveCount(0);
+  await expect(boardRoot(page)).toHaveAttribute(
+    'data-engine-label',
+    'Learning your usual · day 1 of 7',
+  );
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES);
   await expect(listHero(page)).toHaveCount(1);
 
@@ -107,22 +114,20 @@ test('every Watch is accounted for after a mute', async ({ page }) => {
     inOrbitRows(page).filter({ hasText: 'Culture' }).getByText('Muted', { exact: true }),
   ).toBeVisible();
 
-  // Read the Orbit and the header together so no engine snapshot lands between the reads.
+  // Read the Orbit and the board root together so no engine snapshot lands between the reads.
   const counts = await page.evaluate(() => {
     const nodes = [...document.querySelectorAll('.df-orbit-nodes .df-orb-node')];
-    const chip = document.querySelector('[data-action="board:shelf-show"]');
+    const main = document.querySelector('main#df-ws-main');
     const outside = document.querySelector('[data-outside-count]');
     return {
       onBoard: nodes.filter((n) => !n.classList.contains('df-orb--dimmed')).length,
       ring: nodes.filter((n) => n.classList.contains('df-orb--dimmed')).length,
-      chip: Number(chip?.getAttribute('data-shelf-count') ?? 0),
-      chipText: (chip?.textContent ?? '').trim(),
+      shelf: Number(main?.getAttribute('data-shelf-count') ?? 0),
       outside: Number(outside?.getAttribute('data-outside-count') ?? 0),
     };
   });
-  expect(counts.chip).toBe(counts.ring);
-  expect(counts.chipText).toBe(`Calm shelf · ${counts.chip}`);
-  expect(counts.onBoard + counts.chip + counts.outside).toBe(TOTAL_WATCHES);
+  expect(counts.shelf).toBe(counts.ring);
+  expect(counts.onBoard + counts.shelf + counts.outside).toBe(TOTAL_WATCHES);
   await expect(listHero(page)).toHaveCount(1);
   await expectCleanAxe(page, '/ (after mute)');
 });
@@ -163,7 +168,7 @@ test('?engine=stub forces the stub and keeps the 5.1 order', async ({ page }) =>
   await openWorkspace(page, '/?engine=stub');
 
   await expect(boardRoot(page)).toHaveAttribute('data-engine-status', 'stub');
-  await expect(engineChip(page)).toHaveCount(0);
+  await expect(page.locator('.df-ws-context-chip--engine')).toHaveCount(0);
   await expect(page.getByText('Simple ordering')).toHaveCount(0);
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES);
 
@@ -187,8 +192,10 @@ test('engine failure falls back to simple ordering and the board still renders',
   );
   await openWorkspace(page);
 
-  await expect(engineChip(page)).toHaveText('Simple ordering', { timeout: 20_000 });
-  await expect(engineChip(page)).toHaveAttribute('data-engine-status', 'failed');
+  await expect(boardRoot(page)).toHaveAttribute('data-engine-label', 'Simple ordering', {
+    timeout: 20_000,
+  });
+  await expect(boardRoot(page)).toHaveAttribute('data-engine-status', 'failed');
   await expect(inOrbitRows(page)).toHaveCount(TOTAL_WATCHES);
   await expect(listHero(page)).toHaveCount(1);
   await expectCleanAxe(page, '/ (engine failed)');

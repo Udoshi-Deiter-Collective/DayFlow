@@ -209,16 +209,6 @@ export function WorkspaceShell({
                 </button>
               ) : null}
 
-              {engineLabel ? (
-                <span
-                  className="df-ws-context-chip df-ws-context-chip--engine"
-                  data-engine-status={context.engineStatus}
-                  title={context.engineDetail ?? 'Board ordering'}
-                >
-                  {engineLabel}
-                </span>
-              ) : null}
-
               {context.outsideCount && context.outsideCount > 0 ? (
                 <button
                   type="button"
@@ -227,21 +217,6 @@ export function WorkspaceShell({
                   onClick={context.onOutsideClick}
                 >
                   {context.outsideCount} outside this scenario
-                </button>
-              ) : null}
-
-              {context.shelfCount && context.shelfCount > 0 ? (
-                // One chip for the whole shelf in both views (D-16); it opens the grid's strip or
-                // focuses the Orbit's shelf ring. Restoring Essential only and unmuting live there.
-                <button
-                  type="button"
-                  className="df-ws-context-chip df-ws-tabular"
-                  data-action="board:shelf-show"
-                  data-shelf-count={context.shelfCount}
-                  title={context.shelfDetail ?? 'Show the calm shelf'}
-                  onClick={() => dispatch('board:shelf-show', { source: 'button' })}
-                >
-                  Calm shelf · {context.shelfCount}
                 </button>
               ) : null}
 
@@ -318,7 +293,11 @@ export function WorkspaceShell({
         tabIndex={-1}
         ref={boardRootRef}
         data-engine-status={context.engineStatus}
+        data-engine-label={engineLabel ?? undefined}
         data-engine-version={engineVersion}
+        data-shelf-count={
+          context.shelfCount && context.shelfCount > 0 ? context.shelfCount : undefined
+        }
       >
         {children}
       </main>

@@ -9,7 +9,7 @@ import { stubNetwork } from './fixtures/routes.js';
  * closing the leader promotes the follower to `live`.
  */
 
-const engineChip = (page: Page): Locator => page.locator('.df-ws-context-chip--engine');
+const engineChip = (page: Page): Locator => page.locator('main#df-ws-main');
 const inOrbitRows = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'In orbit ranked list' }).locator('.df-headline-row');
 

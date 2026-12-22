@@ -20,7 +20,7 @@ async function start(page: Page, path = '/'): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(path, { waitUntil: 'networkidle' });
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
-  await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
+  await expect(page.locator('main#df-ws-main')).toHaveAttribute(
     'data-engine-status',
     /^(live|follower)$/,
     { timeout: 20_000 },

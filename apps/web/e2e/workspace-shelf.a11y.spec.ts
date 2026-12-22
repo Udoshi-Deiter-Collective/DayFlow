@@ -20,13 +20,21 @@ const tiles = (page: Page): Locator => grid(page).locator('.df-tile');
 const tileByName = (page: Page, name: string): Locator =>
   tiles(page).filter({ has: page.locator('.df-tile__name', { hasText: name }) });
 const viewToggle = (page: Page): Locator => page.getByRole('group', { name: 'Board view' });
-const chip = (page: Page): Locator =>
-  page.locator('.df-ws-context').locator('[data-action="board:shelf-show"]');
+const boardRoot = (page: Page): Locator => page.locator('main#df-ws-main');
 const shelf = (page: Page): Locator => page.locator('section.df-calm-shelf');
 const shelfToggle = (page: Page): Locator => shelf(page).locator('button[aria-expanded]');
 const shelfRows = (page: Page): Locator => shelf(page).locator('[data-shelf-row]');
 const toasts = (page: Page): Locator =>
   page.getByRole('list', { name: 'Notifications' }).getByRole('listitem');
+
+async function openShelfViaPalette(page: Page): Promise<void> {
+  await page.keyboard.press('Control+k');
+  const pal = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(pal).toBeVisible();
+  await pal.getByRole('combobox', { name: 'Search commands' }).fill('Show the calm shelf');
+  await page.keyboard.press('Enter');
+  await expect(pal).toHaveCount(0);
+}
 
 async function open(page: Page, path: string): Promise<void> {
   await installClock(page);
@@ -40,11 +48,9 @@ async function open(page: Page, path: string): Promise<void> {
 }
 
 async function waitForEngine(page: Page): Promise<void> {
-  await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
-    'data-engine-status',
-    /^(live|follower)$/,
-    { timeout: 20_000 },
-  );
+  await expect(boardRoot(page)).toHaveAttribute('data-engine-status', /^(live|follower)$/, {
+    timeout: 20_000,
+  });
 }
 
 async function showGrid(page: Page): Promise<void> {
@@ -85,7 +91,7 @@ test('the cluster shows on keyboard focus; snooze moves the tile to the shelf an
   const total = await tiles(page).count();
   const first = tiles(page).first();
   const name = await tileName(first);
-  await expect(chip(page)).toHaveCount(0);
+  await expect(boardRoot(page)).not.toHaveAttribute('data-shelf-count');
 
   // Calm at rest; keyboard focus inside the tile reveals its cluster only.
   expect(await opacityOf(tiles(page).nth(1).getByRole('toolbar'))).toBe('0');
@@ -109,7 +115,7 @@ test('the cluster shows on keyboard focus; snooze moves the tile to the shelf an
   // Focus moved to the tile now in its place, not to <body>.
   await expect(tiles(page).first()).toBeFocused();
 
-  await expect(chip(page)).toHaveText('Calm shelf · 1');
+  await expect(boardRoot(page)).toHaveAttribute('data-shelf-count', '1');
   await expect(shelfToggle(page)).toHaveText(/^Calm shelf · 1/);
   await expect(shelfToggle(page)).toHaveAttribute('aria-expanded', 'false');
   await expandShelf(page);
@@ -120,7 +126,7 @@ test('the cluster shows on keyboard focus; snooze moves the tile to the shelf an
   await row.getByRole('button', { name: `Wake ${name}` }).click();
   await expect(tileByName(page, name)).toHaveCount(1);
   await expect(tiles(page)).toHaveCount(total);
-  await expect(chip(page)).toHaveCount(0);
+  await expect(boardRoot(page)).not.toHaveAttribute('data-shelf-count');
   await expect(shelf(page)).toHaveCount(0);
 });
 
@@ -137,7 +143,7 @@ test('⋯ → Mute for 24 hours puts the Watch on the shelf as muted, with an un
   await expect(undoToast).toBeVisible();
   await expect(undoToast.getByRole('button', { name: /^Undo: / })).toBeVisible();
 
-  await expect(chip(page)).toHaveText('Calm shelf · 1');
+  await expect(boardRoot(page)).toHaveAttribute('data-shelf-count', '1');
   await expandShelf(page);
   const row = shelfRows(page).filter({ hasText: name });
   await expect(row).toContainText(/Muted until \S+/);
@@ -146,7 +152,7 @@ test('⋯ → Mute for 24 hours puts the Watch on the shelf as muted, with an un
 
   await undoToast.getByRole('button', { name: /^Undo: / }).click();
   await expect(tileByName(page, name)).toHaveCount(1);
-  await expect(chip(page)).toHaveCount(0);
+  await expect(boardRoot(page)).not.toHaveAttribute('data-shelf-count');
 });
 
 test('⋯ → Mark private flags the tile (masking lands in 05-25) and the menu offers to unmark', async ({
@@ -160,7 +166,7 @@ test('⋯ → Mark private flags the tile (masking lands in 05-25) and the menu 
   await runMenuItem(page, name, 'Mark private');
   await expect(tileByName(page, name)).toHaveAttribute('data-private', 'true');
   // Private is not a shelf reason: the tile stays on the board.
-  await expect(chip(page)).toHaveCount(0);
+  await expect(boardRoot(page)).not.toHaveAttribute('data-shelf-count');
 
   await runMenuItem(page, name, 'Unmark private');
   await expect(tileByName(page, name)).not.toHaveAttribute('data-private', 'true');
@@ -180,7 +186,7 @@ test('seven shelved Watches page in mindful batches: five, then "Show 2 more"', 
     shelved.push(name);
   }
   await expect(tiles(page)).toHaveCount(total - 7);
-  await expect(chip(page)).toHaveText('Calm shelf · 7');
+  await expect(boardRoot(page)).toHaveAttribute('data-shelf-count', '7');
 
   await expandShelf(page);
   await expect(shelfRows(page)).toHaveCount(5);
@@ -203,7 +209,7 @@ test('seven shelved Watches page in mindful batches: five, then "Show 2 more"', 
     .first()
     .getByRole('button', { name: /^Return .+ to the board$/ })
     .click();
-  await expect(chip(page)).toHaveText('Calm shelf · 6');
+  await expect(boardRoot(page)).toHaveAttribute('data-shelf-count', '6');
   await expect(tiles(page)).toHaveCount(total - 6);
 });
 
@@ -220,27 +226,25 @@ test('live engine: visible tiles + the shelf chip + outside this scenario accoun
 
   // One evaluate, so no engine snapshot lands between the reads.
   const counts = await page.evaluate((label) => {
-    const chipEl = document.querySelector('.df-ws-context [data-action="board:shelf-show"]');
+    const main = document.querySelector('main#df-ws-main');
     const outside = document.querySelector('[data-outside-count]');
     const strip = document.querySelector('section.df-calm-shelf');
     return {
       tiles: document.querySelectorAll(`section[aria-label="${label}"] .df-tile`).length,
-      chip: Number(chipEl?.getAttribute('data-shelf-count') ?? 0),
-      chipText: (chipEl?.textContent ?? '').trim(),
+      shelf: Number(main?.getAttribute('data-shelf-count') ?? 0),
       strip: Number(strip?.getAttribute('data-shelf-count') ?? 0),
       outside: Number(outside?.getAttribute('data-outside-count') ?? 0),
     };
   }, GRID_LABEL);
-  expect(counts.chip).toBeGreaterThanOrEqual(1);
-  expect(counts.chipText).toBe(`Calm shelf · ${counts.chip}`);
-  expect(counts.strip).toBe(counts.chip);
-  expect(counts.tiles + counts.chip + counts.outside).toBe(TOTAL_WATCHES);
+  expect(counts.shelf).toBeGreaterThanOrEqual(1);
+  expect(counts.strip).toBe(counts.shelf);
+  expect(counts.tiles + counts.shelf + counts.outside).toBe(TOTAL_WATCHES);
 
   // Engine order: the board's own shelf first, user-shelved after it; page through every batch.
   await expandShelf(page);
   const more = shelf(page).getByRole('button', { name: /^Show \d+ more$/ });
   while ((await more.count()) > 0) await more.click();
-  await expect(shelfRows(page)).toHaveCount(counts.chip);
+  await expect(shelfRows(page)).toHaveCount(counts.shelf);
   const row = shelfRows(page).filter({ hasText: name });
   await expect(row).toHaveAttribute('data-shelf-reason', 'muted');
   // Every row says why it is there and offers a way back (or says when it returns).
@@ -250,37 +254,37 @@ test('live engine: visible tiles + the shelf chip + outside this scenario accoun
   }
 });
 
-test('the chip focuses the Orbit shelf ring, and in Grid opens the strip; axe is clean expanded', async ({
+test('board:shelf-show via ⌘K focuses the Orbit shelf ring, and in Grid opens the strip; axe is clean expanded', async ({
   page,
 }) => {
   await open(page, '/');
   await waitForEngine(page);
-  await expect(chip(page)).toHaveText(/^Calm shelf · \d+$/);
-  const count = Number(await chip(page).getAttribute('data-shelf-count'));
+  await expect(page.locator('.df-ws-context [data-action="board:shelf-show"]')).toHaveCount(0);
+  const count = Number(await boardRoot(page).getAttribute('data-shelf-count'));
   expect(count).toBeGreaterThan(0);
 
-  // Orbit view: the dimmed outer ring holds the same N, and the chip focuses its first node.
+  // Orbit view: the dimmed outer ring holds the same N, and ⌘K → Show the calm shelf focuses its first node.
   const ring = page
     .getByRole('group', { name: 'Interests in orbit' })
     .locator('.df-orb-node.df-orb--dimmed');
   await expect(ring).toHaveCount(count);
-  await chip(page).click();
+  await openShelfViaPalette(page);
   await expect(ring.first()).toBeFocused();
 
-  // From another view the chip comes back to the Overview first.
+  // From another view it comes back to the Overview first.
   await page
     .getByRole('navigation', { name: 'Workspace views' })
     .getByRole('button', {
       name: 'Watches',
     })
     .click();
-  await chip(page).click();
+  await openShelfViaPalette(page);
   await expect(ring.first()).toBeFocused();
 
-  // Grid view: the chip expands the strip and focuses its heading.
+  // Grid view: it expands the strip and focuses its heading.
   await showGrid(page);
   await expect(shelfToggle(page)).toHaveAttribute('aria-expanded', 'false');
-  await chip(page).click();
+  await openShelfViaPalette(page);
   await expect(shelfToggle(page)).toHaveAttribute('aria-expanded', 'true');
   await expect(shelfToggle(page)).toBeFocused();
   await expect(shelfRows(page)).toHaveCount(Math.min(count, 5));

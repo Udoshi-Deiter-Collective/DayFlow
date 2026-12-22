@@ -23,7 +23,7 @@ async function open(
   await page.goto(path, { waitUntil: 'networkidle' });
   await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
   if (path === '/' || path === '/orbit') {
-    await expect(page.locator('.df-ws-context-chip--engine')).toHaveAttribute(
+    await expect(page.locator('main#df-ws-main')).toHaveAttribute(
       'data-engine-status',
       /^(live|follower)$/,
       { timeout: 20_000 },

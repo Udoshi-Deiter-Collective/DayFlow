@@ -96,13 +96,6 @@
   cursor: pointer;
 }
 
-.df-ws-context-chip--engine {
-  cursor: default;
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .df-ws-context-refresh {
   display: inline-flex;
   align-items: center;
