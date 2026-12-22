@@ -1,15 +1,16 @@
-import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useState } from 'react';
+import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
 import { Icon } from '../ui/Icon';
-import { showToast } from '../ui/Toast';
+import { Popover } from '../ui/Popover';
+import { showToast, showUndoToast } from '../ui/Toast';
 import { CalendarStudio } from './CalendarStudio';
 import { type ConnectionProviderSection, ConnectionsDialog } from './ConnectionsDialog';
+import { HubCommandDeck } from './HubCommandDeck';
+import { HubWorkspaceTab } from './HubWorkspaceTab';
 import {
   type CanvasHubStatus,
-  createGoogleCalendarEvent,
-  createMicrosoftCalendarEvent,
   EMPTY_CANVAS_HUB_STATUS,
   EMPTY_GITHUB_HUB_STATUS,
   EMPTY_GOOGLE_HUB_STATUS,
@@ -52,19 +53,30 @@ import {
   loadIcsSubscriptions,
   type MicrosoftHubStatus,
   mergeAndSortCalendarEvents,
+  performGoogleGmailAction,
+  performImapMailAction,
+  performMicrosoftMailAction,
   type SlackHubStatus,
   saveIcsSubscriptions,
 } from './hubApi';
-import { filterHubShortcuts, type HubToolCategory } from './hubData';
+import {
+  buildAppLauncherModel,
+  emailCanonicalId,
+  type HubHiddenMap,
+  loadHubHiddenMap,
+  nextLocalMidnightMs,
+  saveHubHiddenMap,
+} from './hubCommandModel';
+import {
+  formatCompactUpNextMeta,
+  formatHubSuiteTitle,
+  summarizeHubConnections,
+} from './hubHeaderModel';
 import { evaluateHubSalience } from './hubSalience';
 import {
-  addLocalDays,
-  classifyEmail,
   formatCountdown,
-  formatRelativeEmailTime,
   isSameLocalDay,
   parseEventBounds,
-  parseSender,
   startOfLocalDay,
 } from './hubStudioUtils';
 import { type MailComposeSeed, MailStudio } from './MailStudio';
@@ -76,33 +88,13 @@ export interface HubViewProps {
   readonly onNavigateLogin: () => void;
 }
 
-type HubWorkspaceTab = 'command' | 'mail' | 'calendar' | 'workspace';
+type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'workspace';
 
-const DOCK_CATEGORY_ORDER: readonly HubToolCategory[] = [
-  'Email & calendar',
-  'Messaging & video',
-  'Docs & storage',
-  'LMS & campus',
-  'Projects & dev',
-  'Payroll & HR',
-];
-
-function formatCalendarSource(ev: HubCalendarEvent): string {
-  if (ev.feedLabel) return ev.feedLabel;
-  if (ev.source === 'microsoft') return 'Outlook';
-  if (ev.source === 'google') return 'Google';
-  return 'ICS';
-}
-
-function sourceToneClass(source: HubCalendarEvent['source']): string {
-  if (source === 'microsoft') return 'df-cal-tone--outlook';
-  if (source === 'google') return 'df-cal-tone--google';
-  return 'df-cal-tone--ics';
-}
+const ARCHIVE_UNDO_MS = 6_000;
 
 /**
- * DayFlow Application Hub (`/hub`) — Command Suite + Zero Mail & React Email Studio
- * + DayFlow Spatial Calendar Studio + Corp/Edu Collaborative Dock.
+ * DayFlow Application Hub (`/hub`) — Unified Command Bar + Salience Action Queue & Today Agenda
+ * + Zero Mail & React Email Studio + Spatial Calendar Studio + Dedicated Workspace App Dock.
  */
 export function HubView({
   onOpenGlancePrompt,
@@ -113,14 +105,11 @@ export function HubView({
   const { state: boardState, toggleBookmark, setHubSignals } = useBoard();
   const { state: scenarioState } = useScenarios();
 
-  const [hubTab, setHubTab] = useState<HubWorkspaceTab>('command');
+  const [hubTab, setHubTab] = useState<HubSurfaceTab>('command');
   const [mailFolder, setMailFolder] = useState<HubMailFolder>('inbox');
   const [focusedEmailId, setFocusedEmailId] = useState<string | null>(null);
   const [composeSeed, setComposeSeed] = useState<MailComposeSeed | null>(null);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
-  const [commandSelectedDay, setCommandSelectedDay] = useState<Date>(() =>
-    startOfLocalDay(new Date()),
-  );
 
   const [googleStatus, setGoogleStatus] = useState<GoogleHubStatus>(EMPTY_GOOGLE_HUB_STATUS);
   const [microsoftStatus, setMicrosoftStatus] = useState<MicrosoftHubStatus>(
@@ -130,6 +119,7 @@ export function HubView({
   const [canvasStatus, setCanvasStatus] = useState<CanvasHubStatus>(EMPTY_CANVAS_HUB_STATUS);
   const [slackStatus, setSlackStatus] = useState<SlackHubStatus>(EMPTY_SLACK_HUB_STATUS);
   const [githubStatus, setGithubStatus] = useState<GithubHubStatus>(EMPTY_GITHUB_HUB_STATUS);
+
   const [gmailEmails, setGmailEmails] = useState<readonly HubEmailItem[]>([]);
   const [outlookEmails, setOutlookEmails] = useState<readonly HubEmailItem[]>([]);
   const [imapEmails, setImapEmails] = useState<readonly HubEmailItem[]>([]);
@@ -137,7 +127,6 @@ export function HubView({
   const [outlookUnread, setOutlookUnread] = useState(0);
   const [imapUnread, setImapUnread] = useState(0);
   const [imapUnreadByAccount, setImapUnreadByAccount] = useState<Record<string, number>>({});
-  const [mailFilter, setMailFilter] = useState<'all' | 'gmail' | 'outlook' | 'imap'>('all');
 
   const [googleEvents, setGoogleEvents] = useState<readonly HubCalendarEvent[]>([]);
   const [microsoftEvents, setMicrosoftEvents] = useState<readonly HubCalendarEvent[]>([]);
@@ -154,26 +143,89 @@ export function HubView({
   const [teamsAvailable, setTeamsAvailable] = useState(true);
   const [slackMentions, setSlackMentions] = useState<readonly HubSlackMention[]>([]);
   const [slackAvailable, setSlackAvailable] = useState(true);
+  const [syncIssues, setSyncIssues] = useState<readonly string[]>([]);
   const [loading, setLoading] = useState(false);
 
+  // Local hide registry (for read-only Slack/Teams/GitHub/Canvas items) & optimistic archive set
+  const [hiddenMap, setHiddenMap] = useState<HubHiddenMap>(() => loadHubHiddenMap());
+  const [archivedEmailIds, setArchivedEmailIds] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingArchivesRef = useRef<Map<string, { timer: number; commit: () => Promise<void> }>>(
+    new Map(),
+  );
+
+  // Dialog & Popover states
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [connectionsFocus, setConnectionsFocus] = useState<ConnectionProviderSection | null>(null);
-  const [newEventOpen, setNewEventOpen] = useState(false);
-  const [newEventTitle, setNewEventTitle] = useState('');
-  const [newEventStart, setNewEventStart] = useState('');
-  const [newEventProvider, setNewEventProvider] = useState<'google' | 'microsoft'>('google');
-  const [collabTab, setCollabTab] = useState<'activity' | 'dock'>('dock');
+  const [connectionsMenuOpen, setConnectionsMenuOpen] = useState(false);
+  const connectionsBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const [appsMenuOpen, setAppsMenuOpen] = useState(false);
+  const [appsQuery, setAppsQuery] = useState('');
+  const [appsAllScenarios, setAppsAllScenarios] = useState(false);
+  const appsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const masked = boardState.tuning.privacy;
   const activeScenarios = scenarioState.active;
+  const suiteTitle = useMemo(() => formatHubSuiteTitle(activeScenarios), [activeScenarios]);
 
-  const suiteTitle = activeScenarios.includes('all')
-    ? 'DayFlow Hub'
-    : activeScenarios.length === 1 && activeScenarios[0] === 'work'
-      ? 'Work Suite Hub'
-      : activeScenarios.length === 1 && activeScenarios[0] === 'school'
-        ? 'School Suite Hub'
-        : 'Personal Hub';
+  const connectionsSummary = useMemo(
+    () =>
+      summarizeHubConnections({
+        googleStatus,
+        microsoftStatus,
+        imapStatus,
+        icsSubscriptions,
+        canvasStatus,
+        slackStatus,
+        githubStatus,
+        masked,
+      }),
+    [
+      canvasStatus,
+      githubStatus,
+      googleStatus,
+      icsSubscriptions,
+      imapStatus,
+      masked,
+      microsoftStatus,
+      slackStatus,
+    ],
+  );
+
+  const appLauncher = useMemo(
+    () =>
+      buildAppLauncherModel({
+        activeScenarios,
+        customServices: scenarioState.customServices,
+        query: appsQuery,
+        includeAllScenarios: appsAllScenarios,
+      }),
+    [activeScenarios, appsAllScenarios, appsQuery, scenarioState.customServices],
+  );
+
+  const closeConnectionsMenu = useCallback((restoreFocus?: boolean): void => {
+    setConnectionsMenuOpen(false);
+    if (restoreFocus) connectionsBtnRef.current?.focus();
+  }, []);
+
+  const closeAppsMenu = useCallback((restoreFocus?: boolean): void => {
+    setAppsMenuOpen(false);
+    setAppsQuery('');
+    setAppsAllScenarios(false);
+    if (restoreFocus) appsBtnRef.current?.focus();
+  }, []);
+
+  // Flush any pending delayed email archives if the user leaves Hub before the undo window ends.
+  useEffect(() => {
+    const pending = pendingArchivesRef.current;
+    return () => {
+      for (const entry of pending.values()) {
+        window.clearTimeout(entry.timer);
+        void entry.commit();
+      }
+      pending.clear();
+    };
+  }, []);
 
   const refreshHub = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -196,13 +248,18 @@ export function HubView({
     const now = new Date();
     const calTimeMin = new Date(now.getTime() - 10 * 86_400_000).toISOString();
     const calTimeMax = new Date(now.getTime() + 45 * 86_400_000).toISOString();
+    const nextIssues: string[] = [];
 
     const tasks: Promise<void>[] = [];
     if (gStatus.connected && gStatus.gmail) {
       tasks.push(
         fetchGoogleGmailSummary(token, { folder: mailFolder, max: 24 }).then((g) => {
-          setGmailUnread(g.unreadEstimate);
-          setGmailEmails(g.messages);
+          if (g.syncError) {
+            nextIssues.push('Gmail');
+          } else {
+            setGmailUnread(g.unreadEstimate);
+            setGmailEmails(g.messages);
+          }
         }),
       );
     } else {
@@ -213,8 +270,12 @@ export function HubView({
     if (mStatus.connected && mStatus.mail) {
       tasks.push(
         fetchMicrosoftMailSummary(token, { folder: mailFolder, max: 24 }).then((m) => {
-          setOutlookUnread(m.unreadEstimate);
-          setOutlookEmails(m.messages);
+          if (m.syncError) {
+            nextIssues.push('Outlook');
+          } else {
+            setOutlookUnread(m.unreadEstimate);
+            setOutlookEmails(m.messages);
+          }
         }),
       );
     } else {
@@ -225,9 +286,13 @@ export function HubView({
     if (iStatus.connected && iStatus.accounts.length > 0) {
       tasks.push(
         fetchImapMailSummary(token, { folder: mailFolder, max: 16 }).then((im) => {
-          setImapUnread(im.unreadEstimate);
-          setImapUnreadByAccount(im.unreadByAccount);
-          setImapEmails(im.messages);
+          if (im.syncError) {
+            nextIssues.push('IMAP mail');
+          } else {
+            setImapUnread(im.unreadEstimate);
+            setImapUnreadByAccount(im.unreadByAccount);
+            setImapEmails(im.messages);
+          }
         }),
       );
     } else {
@@ -325,6 +390,7 @@ export function HubView({
     }
 
     await Promise.all(tasks);
+    setSyncIssues(nextIssues);
     setLoading(false);
   }, [activeScenarios, getAccessToken, hasLiveSession, icsSubscriptions, mailFolder]);
 
@@ -369,12 +435,6 @@ export function HubView({
     return combined;
   }, [classroomAssignments, canvasAssignments]);
 
-  useEffect(() => {
-    if (allDriveFiles.length > 0 || assignments.length > 0 || githubItems.length > 0) {
-      setCollabTab('activity');
-    }
-  }, [assignments.length, allDriveFiles.length, githubItems.length]);
-
   const allEmails = useMemo(() => {
     const combined = [...gmailEmails, ...outlookEmails, ...imapEmails];
     combined.sort((a, b) => {
@@ -386,60 +446,13 @@ export function HubView({
     return combined;
   }, [gmailEmails, outlookEmails, imapEmails]);
 
-  const filteredEmails = useMemo(
-    () => (mailFilter === 'all' ? allEmails : allEmails.filter((m) => m.source === mailFilter)),
-    [allEmails, mailFilter],
-  );
-
-  const hasAnyMailConnected =
-    (googleStatus.connected && googleStatus.gmail) ||
-    (microsoftStatus.connected && microsoftStatus.mail) ||
-    imapStatus.accounts.length > 0;
-  const connectedMailProviderCount =
-    Number(googleStatus.connected && googleStatus.gmail) +
-    Number(microsoftStatus.connected && microsoftStatus.mail) +
-    Number(imapStatus.accounts.length > 0);
   const unreadCount = gmailUnread + outlookUnread + imapUnread;
-
-  const canCreateGoogle = googleStatus.connected && googleStatus.calendar;
-  const canCreateMicrosoft = microsoftStatus.connected && microsoftStatus.calendar;
-  const canCreateCalendarEvent = canCreateGoogle || canCreateMicrosoft;
-  const effectiveEventProvider: 'google' | 'microsoft' =
-    canCreateGoogle && canCreateMicrosoft
-      ? newEventProvider
-      : canCreateMicrosoft
-        ? 'microsoft'
-        : 'google';
 
   const allCalendarEvents = useMemo(
     () => mergeAndSortCalendarEvents([googleEvents, microsoftEvents, icsEvents]),
     [googleEvents, microsoftEvents, icsEvents],
   );
   const upNext = useMemo(() => findUpNextEvent(allCalendarEvents), [allCalendarEvents]);
-
-  const upcomingStripDays = useMemo(() => {
-    const base = startOfLocalDay(new Date());
-    return Array.from({ length: 7 }, (_, i) => addLocalDays(base, i));
-  }, []);
-
-  const commandDayEvents = useMemo(() => {
-    const matching = allCalendarEvents.filter((ev) => {
-      const b = parseEventBounds(ev);
-      return b ? isSameLocalDay(b.startDate, commandSelectedDay) : false;
-    });
-    if (matching.length > 0) return matching;
-    const today = startOfLocalDay(new Date());
-    if (isSameLocalDay(commandSelectedDay, today)) {
-      const nowMs = Date.now();
-      return allCalendarEvents
-        .filter((ev) => {
-          const endMs = Date.parse(ev.end || ev.start);
-          return Number.isFinite(endMs) && endMs >= nowMs - 5 * 60_000;
-        })
-        .slice(0, 8);
-    }
-    return [];
-  }, [allCalendarEvents, commandSelectedDay]);
 
   const todayEventCount = useMemo(() => {
     const today = startOfLocalDay(new Date());
@@ -461,21 +474,6 @@ export function HubView({
     );
   }, [allCalendarEvents, allEmails, assignments, githubItems, setHubSignals, unreadCount]);
 
-  const shortcuts = useMemo(() => filterHubShortcuts(activeScenarios), [activeScenarios]);
-  const messagingShortcuts = useMemo(
-    () => shortcuts.filter((s) => s.category === 'Messaging & video'),
-    [shortcuts],
-  );
-
-  const groupedDock = useMemo(() => {
-    const groups: Array<{ category: HubToolCategory; items: typeof shortcuts }> = [];
-    for (const cat of DOCK_CATEGORY_ORDER) {
-      const items = shortcuts.filter((s) => s.category === cat);
-      if (items.length > 0) groups.push({ category: cat, items });
-    }
-    return groups;
-  }, [shortcuts]);
-
   const handleSaveEmailBookmark = useCallback(
     (msg: HubEmailItem): void => {
       toggleBookmark({
@@ -495,46 +493,105 @@ export function HubView({
     [toggleBookmark],
   );
 
-  const handleCreateEvent = async (ev: FormEvent): Promise<void> => {
-    ev.preventDefault();
-    const title = newEventTitle.trim();
-    const startDate = newEventStart ? new Date(newEventStart) : null;
-    if (!title || !startDate || !Number.isFinite(startDate.getTime())) {
-      showToast('Enter an event title and valid start time');
-      return;
-    }
-    const endDate = new Date(startDate.getTime() + 45 * 60_000);
-    const res =
-      effectiveEventProvider === 'microsoft'
-        ? await createMicrosoftCalendarEvent(getAccessToken(), {
-            summary: title,
-            start: startDate.toISOString(),
-            end: endDate.toISOString(),
-            isOnlineMeeting: true,
-          })
-        : await createGoogleCalendarEvent(getAccessToken(), {
-            summary: title,
-            start: startDate.toISOString(),
-            end: endDate.toISOString(),
-            addMeet: true,
-          });
-    if (!res.ok) {
-      showToast(res.error);
-      return;
-    }
-    setNewEventTitle('');
-    setNewEventStart('');
-    setNewEventOpen(false);
-    const providerLabel =
-      effectiveEventProvider === 'microsoft' ? 'Outlook Calendar' : 'Google Calendar';
-    showToast(`Scheduled "${res.event.title}" on ${providerLabel}`);
-    void refreshHub();
-  };
+  // Real provider Archive with a 6-second undo window before sending PATCH to the mailbox.
+  const handleArchiveEmail = useCallback(
+    (msg: HubEmailItem): void => {
+      const key = emailCanonicalId(msg);
+      setArchivedEmailIds((prev) => new Set(prev).add(key));
 
-  const openMailStudioWithMessage = (msg: HubEmailItem): void => {
-    const key =
-      msg.source === 'imap' ? `imap:${msg.accountId ?? ''}:${msg.id}` : `${msg.source}:${msg.id}`;
-    setFocusedEmailId(key);
+      const commit = async (): Promise<void> => {
+        pendingArchivesRef.current.delete(key);
+        const token = hasLiveSession ? getAccessToken() : null;
+        const res =
+          msg.source === 'outlook'
+            ? await performMicrosoftMailAction(token, msg.id, 'archive')
+            : msg.source === 'imap'
+              ? await performImapMailAction(token, {
+                  accountId: msg.accountId ?? '',
+                  uid: msg.id,
+                  folder: mailFolder,
+                  action: 'archive',
+                })
+              : await performGoogleGmailAction(token, msg.id, 'archive');
+        if (!res.ok) {
+          setArchivedEmailIds((prev) => {
+            const next = new Set(prev);
+            next.delete(key);
+            return next;
+          });
+          showToast(`Could not archive: ${res.error}`);
+        }
+      };
+
+      const timer = window.setTimeout(() => {
+        void commit();
+      }, ARCHIVE_UNDO_MS);
+      pendingArchivesRef.current.set(key, { timer, commit });
+
+      const label = masked ? 'Archived message' : `Archived "${msg.subject.slice(0, 42)}"`;
+      showToast(label, {
+        durationMs: ARCHIVE_UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const pending = pendingArchivesRef.current.get(key);
+            if (pending) {
+              window.clearTimeout(pending.timer);
+              pendingArchivesRef.current.delete(key);
+            }
+            setArchivedEmailIds((prev) => {
+              const next = new Set(prev);
+              next.delete(key);
+              return next;
+            });
+          },
+        },
+      });
+    },
+    [getAccessToken, hasLiveSession, mailFolder, masked],
+  );
+
+  const handleHideItem = useCallback((id: string, fingerprint: string, label: string): void => {
+    const untilMs = nextLocalMidnightMs();
+    setHiddenMap((prev) => {
+      const next: HubHiddenMap = { ...prev, [id]: { untilMs, fingerprint } };
+      saveHubHiddenMap(next);
+      return next;
+    });
+    showUndoToast(
+      `Hidden "${label.slice(0, 36)}" until tomorrow`,
+      'Source item stays unchanged',
+      () => {
+        setHiddenMap((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          saveHubHiddenMap(next);
+          return next;
+        });
+      },
+    );
+  }, []);
+
+  const handleUnhideItem = useCallback((id: string): void => {
+    setHiddenMap((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      saveHubHiddenMap(next);
+      return next;
+    });
+  }, []);
+
+  const handleClearAllHidden = useCallback((): void => {
+    setHiddenMap({});
+    saveHubHiddenMap({});
+  }, []);
+
+  const openMailStudioWithMessage = (msg?: HubEmailItem): void => {
+    if (msg) {
+      const key =
+        msg.source === 'imap' ? `imap:${msg.accountId ?? ''}:${msg.id}` : `${msg.source}:${msg.id}`;
+      setFocusedEmailId(key);
+    }
     setHubTab('mail');
   };
 
@@ -548,501 +605,419 @@ export function HubView({
     setHubTab('calendar');
   };
 
-  const renderMessagingAndCollab = (): JSX.Element => (
-    <div className="df-hub-grid">
-      {/* Pillar 3: Messaging & Video Meetings */}
-      <article className="df-bento-card df-hub-pillar" aria-label="Messaging and video">
-        <div className="df-bento-card__head">
-          <h2 className="df-bento-title">Messaging &amp; video</h2>
-          <span className="df-ws-badge df-ws-tabular">
-            {teamsChats.length + slackMentions.length > 0
-              ? `${teamsChats.length + slackMentions.length} threads`
-              : 'Quick jump'}
-          </span>
-        </div>
-        {teamsChats.length > 0 || slackMentions.length > 0 ? (
-          <div className="df-hub-list">
-            {slackMentions.map((m) => (
-              <div key={`slack-${m.id}`} className="df-hub-item">
-                <div className="df-hub-item__top">
-                  <span className="df-hub-item__meta">
-                    {masked ? '••••' : `${m.sender} · ${m.channel}`}
-                  </span>
-                  <span className="df-ws-badge">Slack</span>
-                </div>
-                <p className="df-hub-item__snippet">
-                  {masked ? 'Masked by Privacy Curtain' : m.text}
-                </p>
-                <div className="df-hub-item__actions">
-                  <a
-                    className="df-bento-pill-btn"
-                    href={m.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span>Open in Slack</span>
-                    <Icon name="arrow-up-right" size={13} />
-                  </a>
-                </div>
-              </div>
-            ))}
-            {teamsChats.map((chat) => (
-              <div key={`teams-${chat.id}`} className="df-hub-item">
-                <div className="df-hub-item__top">
-                  <span className="df-hub-item__meta">
-                    {masked ? '••••' : chat.sender || 'Teams'}
-                  </span>
-                  <span className="df-ws-badge">Teams</span>
-                </div>
-                <h3 className="df-hub-item__title">{masked ? '••••' : chat.title}</h3>
-                {chat.preview ? (
-                  <p className="df-hub-item__snippet">
-                    {masked ? 'Masked by Privacy Curtain' : chat.preview}
-                  </p>
-                ) : null}
-                <div className="df-hub-item__actions">
-                  <a
-                    className="df-bento-pill-btn"
-                    href={chat.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span>Open in Teams</span>
-                    <Icon name="arrow-up-right" size={13} />
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {microsoftStatus.connected && microsoftStatus.teams && !teamsAvailable ? (
-          <div className="df-hub-item">
-            <p className="df-hub-item__snippet">
-              Microsoft Teams live chat triage requires organization IT consent for Chat.Read. Teams
-              meeting join links and quick launch below still work immediately.
-            </p>
-          </div>
-        ) : null}
-        {slackStatus.connected && !slackAvailable ? (
-          <div className="df-hub-item">
-            <p className="df-hub-item__snippet">
-              Your Slack workspace restricts message search scopes. Use the quick-jump tile below to
-              open Slack directly.
-            </p>
-          </div>
-        ) : null}
-        <div className="df-hub-dock-grid">
-          {messagingShortcuts.map((app) => (
-            <a
-              key={app.id}
-              href={app.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="df-hub-app-tile"
-            >
-              <strong>{app.name}</strong>
-              <small>{app.subtitle}</small>
-            </a>
-          ))}
-        </div>
-        {!microsoftStatus.connected && !slackStatus.connected ? (
-          <div className="df-hub-item">
-            <p className="df-hub-item__snippet">
-              Connect Slack or Microsoft 365 for calm mention &amp; chat triage without turning
-              DayFlow into a noisy chat client.
-            </p>
-            <div className="df-hub-item__actions">
-              <button
-                type="button"
-                className="df-bento-pill-btn"
-                onClick={() => openConnections('slack')}
-              >
-                Connect Slack
-              </button>
-              <button
-                type="button"
-                className="df-bento-pill-btn"
-                onClick={() => openConnections('microsoft')}
-              >
-                Connect Teams (M365)
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </article>
+  const upNextCountdown = upNext
+    ? upNext.allDay
+      ? 'All day'
+      : formatCountdown(upNext.start, upNext.end)
+    : '';
+  const upNextCompactMeta = upNext ? formatCompactUpNextMeta(upNext, upNextCountdown, masked) : '';
+  const upNextTooltip = upNext
+    ? `${masked ? 'Upcoming event' : upNext.title} — ${formatEventTime(upNext.start, upNext.allDay)}${upNext.location ? ` · ${masked ? '••••' : upNext.location}` : ''}`
+    : 'No immediate meetings — open Calendar Studio';
 
-      {/* Pillar 4: Collaborative Corp/Edu Tools & LMS */}
-      <article className="df-bento-card df-hub-pillar" aria-label="Collaborative tools and LMS">
-        <div className="df-bento-card__head">
-          <h2 className="df-bento-title">Collab &amp; LMS tools</h2>
-          <fieldset className="df-hub-tabs" aria-label="Collaborative tools view">
+  const isViewportFitTab = hubTab === 'command' || hubTab === 'workspace';
+
+  return (
+    <section
+      className={isViewportFitTab ? 'df-hub df-hub--viewport-fit' : 'df-hub'}
+      aria-label="DayFlow Application Hub"
+    >
+      {/* Unified Liquid Glass Command + Live Pulse Bar */}
+      <header className={upNext ? 'df-hub-bar df-hub-bar--live' : 'df-hub-bar'}>
+        <div className="df-hub-bar__lead">
+          <h1 className="df-hub-bar__title">{suiteTitle}</h1>
+          <fieldset className="df-hub-mode-bar" aria-label="Hub workspace surface">
             <button
               type="button"
-              className="df-cat-chip"
-              aria-pressed={collabTab === 'dock'}
-              onClick={() => setCollabTab('dock')}
+              className={
+                hubTab === 'command' ? 'df-hub-mode-btn df-hub-mode-btn--active' : 'df-hub-mode-btn'
+              }
+              aria-pressed={hubTab === 'command'}
+              onClick={() => setHubTab('command')}
             >
-              App Dock ({shortcuts.length})
+              <Icon name="layers" size={14} />
+              <span>Command</span>
             </button>
             <button
               type="button"
-              className="df-cat-chip"
-              aria-pressed={collabTab === 'activity'}
-              onClick={() => setCollabTab('activity')}
+              className={
+                hubTab === 'mail' ? 'df-hub-mode-btn df-hub-mode-btn--active' : 'df-hub-mode-btn'
+              }
+              aria-pressed={hubTab === 'mail'}
+              title={unreadCount > 0 ? `Mail — ${unreadCount} unread` : 'Mail Studio'}
+              onClick={() => setHubTab('mail')}
             >
-              Live Activity ({allDriveFiles.length + assignments.length + githubItems.length})
+              <Icon name="mail" size={14} />
+              <span>Mail</span>
+              {unreadCount > 0 ? (
+                <span className="df-hub-mode-badge df-ws-tabular">{unreadCount}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className={
+                hubTab === 'calendar'
+                  ? 'df-hub-mode-btn df-hub-mode-btn--active'
+                  : 'df-hub-mode-btn'
+              }
+              aria-pressed={hubTab === 'calendar'}
+              title={
+                todayEventCount > 0
+                  ? `Calendar — ${todayEventCount} ${todayEventCount === 1 ? 'event' : 'events'} today`
+                  : 'Calendar Studio'
+              }
+              onClick={() => setHubTab('calendar')}
+            >
+              <Icon name="calendar-days" size={14} />
+              <span>Calendar</span>
+              {todayEventCount > 0 ? (
+                <span className="df-hub-mode-badge df-ws-tabular">{todayEventCount}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className={
+                hubTab === 'workspace'
+                  ? 'df-hub-mode-btn df-hub-mode-btn--active'
+                  : 'df-hub-mode-btn'
+              }
+              aria-pressed={hubTab === 'workspace'}
+              title="Apps, files, and collaboration workspace"
+              onClick={() => setHubTab('workspace')}
+            >
+              <Icon name="compass" size={14} />
+              <span>Workspace</span>
             </button>
           </fieldset>
         </div>
 
-        {collabTab === 'activity' ? (
-          <div className="df-hub-list">
-            {assignments.map((cw) => (
-              <div key={`${cw.source}-${cw.id}`} className="df-hub-item df-hub-item--highlight">
-                <div className="df-hub-item__top">
-                  <span className="df-ws-badge">
-                    {cw.source === 'canvas' ? `Canvas · ${cw.courseName}` : cw.courseName}
-                  </span>
-                  <span className="df-hub-item__meta">
-                    {cw.dueAt ? `Due ${formatEventTime(cw.dueAt, false)}` : 'No due date'}
-                  </span>
-                </div>
-                <h3 className="df-hub-item__title">{masked ? '••••' : cw.title}</h3>
-                {cw.url ? (
-                  <div className="df-hub-item__actions">
-                    <a
-                      className="df-bento-pill-btn"
-                      href={cw.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span>Open assignment</span>
-                      <Icon name="arrow-up-right" size={13} />
-                    </a>
-                  </div>
+        {/* Integrated Live Day Pulse */}
+        <section
+          className={[
+            'df-hub-pulse-pill',
+            upNext ? 'df-hub-pulse-pill--live' : 'df-hub-pulse-pill--clear',
+            !upNext && hubTab !== 'command' ? 'df-hub-pulse-pill--idle' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          aria-label="Live day pulse"
+        >
+          <button
+            type="button"
+            className="df-hub-pulse-pill__main"
+            title={upNextTooltip}
+            onClick={() =>
+              upNext ? openCalendarStudioWithEvent(upNext.id) : setHubTab('calendar')
+            }
+          >
+            <span
+              className={upNext ? 'df-hub-status-dot df-hub-status-dot--live' : 'df-hub-status-dot'}
+              aria-hidden="true"
+            />
+            {upNext ? (
+              <>
+                <span className="df-hub-pulse-pill__countdown">{upNextCountdown}</span>
+                <span className="df-hub-pulse-pill__sep" aria-hidden="true">
+                  ·
+                </span>
+                <strong className="df-hub-pulse-pill__title">
+                  {masked ? '••••' : upNext.title}
+                </strong>
+                {upNextCompactMeta ? (
+                  <span className="df-hub-pulse-pill__meta">· {upNextCompactMeta}</span>
                 ) : null}
-              </div>
-            ))}
-            {githubItems.map((gh) => (
-              <div key={gh.id} className="df-hub-item">
-                <div className="df-hub-item__top">
-                  <span className="df-hub-item__meta">{masked ? '••••' : gh.repo}</span>
-                  <span className="df-ws-badge">
-                    {gh.kind === 'review'
-                      ? 'PR Review'
-                      : gh.kind === 'assigned'
-                        ? 'Assigned'
-                        : 'GitHub'}
-                  </span>
-                </div>
-                <h3 className="df-hub-item__title">
-                  {masked ? '••••' : `${gh.number ? `#${gh.number} ` : ''}${gh.title}`}
-                </h3>
-                <div className="df-hub-item__actions">
-                  <a
-                    className="df-bento-pill-btn"
-                    href={gh.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span>Open on GitHub</span>
-                    <Icon name="arrow-up-right" size={13} />
-                  </a>
-                </div>
-              </div>
-            ))}
-            {allDriveFiles.map((file) => (
-              <div key={`${file.source}-${file.id}`} className="df-hub-item">
-                <div className="df-hub-item__top">
-                  <strong>{masked ? '••••' : file.name}</strong>
-                  <span className="df-ws-badge">
-                    {file.source === 'onedrive' ? 'OneDrive' : 'Google Drive'}
-                  </span>
-                </div>
-                <div className="df-hub-item__actions">
-                  {file.url ? (
-                    <a
-                      className="df-bento-pill-btn"
-                      href={file.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span>Open file</span>
-                      <Icon name="arrow-up-right" size={13} />
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-            {assignments.length === 0 && githubItems.length === 0 && allDriveFiles.length === 0 ? (
-              <div className="df-hub-item">
-                <p className="df-hub-item__snippet">
-                  Connect Canvas LMS, GitHub, Google Drive, OneDrive, or Google Classroom to see
-                  live coursework, PR reviews, and recent files here.
-                </p>
-                <div className="df-hub-item__actions">
-                  <button
-                    type="button"
-                    className="df-bento-cta"
-                    onClick={() => openConnections('canvas')}
-                  >
-                    Connect Canvas LMS
-                  </button>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => openConnections('github')}
-                  >
-                    Connect GitHub
-                  </button>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => openConnections('google')}
-                  >
-                    Connect Drive / OneDrive
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="df-hub-dock-groups">
-            {groupedDock.map(({ category, items }) => (
-              <div key={category}>
-                <h3 className="df-hub-dock-label">{category}</h3>
-                <div className="df-hub-dock-grid">
-                  {items.map((app) => (
-                    <a
-                      key={app.id}
-                      href={app.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="df-hub-app-tile"
-                    >
-                      <strong>{app.name}</strong>
-                      <small>{app.subtitle}</small>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            ))}
-            {scenarioState.customServices.length > 0 ? (
-              <div>
-                <h3 className="df-hub-dock-label">Custom Org &amp; Campus Portals</h3>
-                <div className="df-hub-dock-grid">
-                  {scenarioState.customServices.map((portal) => (
-                    <a
-                      key={portal.id}
-                      href={portal.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="df-hub-app-tile"
-                    >
-                      <strong>{portal.name}</strong>
-                      <small>{portal.scenarioHint}</small>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div className="df-hub-item__actions">
-              <button type="button" className="df-bento-pill-btn" onClick={onOpenScenarios}>
-                <Icon name="plus" size={14} />
-                <span>Add custom corp / campus portal</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </article>
-    </div>
-  );
+              </>
+            ) : (
+              <>
+                <span className="df-hub-pulse-pill__clear">Schedule clear</span>
+                <span className="df-hub-pulse-pill__meta">· Open calendar</span>
+              </>
+            )}
+          </button>
+          {upNext?.meetingUrl ? (
+            <a
+              className="df-hub-pulse-pill__join"
+              href={upNext.meetingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="video" size={12} />
+              <span>Join</span>
+            </a>
+          ) : null}
+        </section>
 
-  return (
-    <section className="df-hub" aria-label="DayFlow Application Hub">
-      {/* Unified Liquid Glass Command Bar */}
-      <header className="df-hub-header">
-        <div className="df-hub-header__lead">
-          <div className="df-hub-header__title-row">
-            <h1 className="df-hub-header__title">{suiteTitle}</h1>
-            <fieldset className="df-hub-mode-bar" aria-label="Hub workspace surface">
-              <button
-                type="button"
-                className={
-                  hubTab === 'command'
-                    ? 'df-hub-mode-btn df-hub-mode-btn--active'
-                    : 'df-hub-mode-btn'
-                }
-                aria-pressed={hubTab === 'command'}
-                onClick={() => setHubTab('command')}
-              >
-                <Icon name="layers" size={14} />
-                <span>Command</span>
-              </button>
-              <button
-                type="button"
-                className={
-                  hubTab === 'mail' ? 'df-hub-mode-btn df-hub-mode-btn--active' : 'df-hub-mode-btn'
-                }
-                aria-pressed={hubTab === 'mail'}
-                onClick={() => setHubTab('mail')}
-              >
-                <Icon name="mail" size={14} />
-                <span>Mail</span>
-                {unreadCount > 0 ? (
-                  <span className="df-hub-mode-badge df-ws-tabular">{unreadCount}</span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={
-                  hubTab === 'calendar'
-                    ? 'df-hub-mode-btn df-hub-mode-btn--active'
-                    : 'df-hub-mode-btn'
-                }
-                aria-pressed={hubTab === 'calendar'}
-                onClick={() => setHubTab('calendar')}
-              >
-                <Icon name="calendar-days" size={14} />
-                <span>Calendar</span>
-                {todayEventCount > 0 ? (
-                  <span className="df-hub-mode-badge df-ws-tabular">{todayEventCount}</span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={
-                  hubTab === 'workspace'
-                    ? 'df-hub-mode-btn df-hub-mode-btn--active'
-                    : 'df-hub-mode-btn'
-                }
-                aria-pressed={hubTab === 'workspace'}
-                onClick={() => setHubTab('workspace')}
-              >
-                <Icon name="compass" size={14} />
-                <span>Workspace</span>
-              </button>
-            </fieldset>
-          </div>
-          <p className="df-hub-header__sub">
-            Zero-clutter unified Gmail &amp; Outlook mail, spatial calendar, and workspace tools —
-            scoped to{' '}
-            <strong>
-              {activeScenarios.includes('all') ? 'ALL scenarios' : activeScenarios.join(' + ')}
-            </strong>
-            .
-          </p>
-        </div>
+        {/* Compact Action, App Launcher & Connection Controls */}
+        <div className="df-hub-bar__actions">
+          <button
+            type="button"
+            className="df-bento-pill-btn df-hub-bar__compose"
+            onClick={() => openComposeStudio()}
+          >
+            <Icon name="send" size={13} />
+            <span>Compose</span>
+          </button>
 
-        <div className="df-hub-header__actions">
           <button
+            ref={appsBtnRef}
             type="button"
-            className="df-bento-pill-btn"
-            onClick={() => openConnections('google')}
+            className={appsMenuOpen ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
+            aria-haspopup="dialog"
+            aria-expanded={appsMenuOpen}
+            aria-label="Quick app launcher"
+            title="Quick launch apps & meetings"
+            onClick={() => {
+              setConnectionsMenuOpen(false);
+              setAppsMenuOpen((prev) => !prev);
+            }}
           >
-            <span
-              className={
-                googleStatus.connected
-                  ? 'df-hub-status-dot df-hub-status-dot--live'
-                  : 'df-hub-status-dot'
-              }
-              aria-hidden="true"
-            />
-            <span>
-              {googleStatus.connected
-                ? `Google · ${googleStatus.email ?? 'Connected'}`
-                : googleStatus.configured
-                  ? 'Google · Connect'
-                  : 'Google · Off'}
+            <Icon name="layout-grid" size={14} />
+          </button>
+
+          <button
+            ref={connectionsBtnRef}
+            type="button"
+            className={
+              connectionsSummary.connectedCount === 0
+                ? 'df-hub-conn-trigger df-hub-conn-trigger--empty'
+                : 'df-hub-conn-trigger'
+            }
+            aria-haspopup="menu"
+            aria-expanded={connectionsMenuOpen}
+            title={connectionsSummary.triggerTitle}
+            onClick={() => {
+              setAppsMenuOpen(false);
+              setConnectionsMenuOpen((prev) => !prev);
+            }}
+          >
+            {connectionsSummary.connectedCount > 0 ? (
+              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
+            ) : (
+              <Icon name="sliders-horizontal" size={13} />
+            )}
+            <span>{connectionsSummary.triggerLabel}</span>
+            <span className="df-ws-chevron" aria-hidden="true">
+              <Icon name="chevron-right" size={13} />
             </span>
           </button>
+
           <button
             type="button"
-            className="df-bento-pill-btn"
-            onClick={() => openConnections('microsoft')}
-          >
-            <span
-              className={
-                microsoftStatus.connected
-                  ? 'df-hub-status-dot df-hub-status-dot--live'
-                  : 'df-hub-status-dot'
-              }
-              aria-hidden="true"
-            />
-            <span>
-              {microsoftStatus.connected
-                ? `M365 · ${microsoftStatus.email ?? 'Connected'}`
-                : microsoftStatus.configured
-                  ? 'M365 · Connect'
-                  : 'M365 · Off'}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="df-bento-pill-btn"
-            onClick={() => openConnections('imap')}
-          >
-            <span
-              className={
-                imapStatus.accounts.length > 0
-                  ? 'df-hub-status-dot df-hub-status-dot--live'
-                  : 'df-hub-status-dot'
-              }
-              aria-hidden="true"
-            />
-            <span>
-              {imapStatus.accounts.length === 1
-                ? `${imapStatus.accounts[0]?.label} · ${imapStatus.accounts[0]?.email}`
-                : imapStatus.accounts.length > 1
-                  ? `IMAP · ${imapStatus.accounts.length} accounts`
-                  : 'IMAP / SMTP · Connect'}
-            </span>
-          </button>
-          {canvasStatus.connected ? (
-            <button
-              type="button"
-              className="df-bento-pill-btn"
-              onClick={() => openConnections('canvas')}
-            >
-              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
-              <span>Canvas · {canvasStatus.domain}</span>
-            </button>
-          ) : null}
-          {slackStatus.connected ? (
-            <button
-              type="button"
-              className="df-bento-pill-btn"
-              onClick={() => openConnections('slack')}
-            >
-              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
-              <span>Slack · {slackStatus.teamName ?? 'Connected'}</span>
-            </button>
-          ) : null}
-          {githubStatus.connected ? (
-            <button
-              type="button"
-              className="df-bento-pill-btn"
-              onClick={() => openConnections('github')}
-            >
-              <span className="df-hub-status-dot df-hub-status-dot--live" aria-hidden="true" />
-              <span>GitHub · @{githubStatus.login ?? 'Connected'}</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="df-bento-pill-btn"
+            className={
+              loading
+                ? 'df-ws-icon-btn df-hub-sync-btn df-hub-sync-btn--busy'
+                : 'df-ws-icon-btn df-hub-sync-btn'
+            }
             disabled={loading}
+            aria-label={loading ? 'Syncing hub' : 'Sync hub'}
+            title={loading ? 'Syncing…' : 'Sync connected services'}
             onClick={() => void refreshHub()}
           >
             <Icon name="refresh-cw" size={14} />
-            <span>{loading ? 'Syncing…' : 'Sync'}</span>
-          </button>
-          <button type="button" className="df-bento-cta" onClick={() => openConnections()}>
-            <Icon name="sliders-horizontal" size={14} />
-            <span>Connections</span>
           </button>
         </div>
+
+        {/* Lean Quick App Launcher Popover */}
+        <Popover
+          open={appsMenuOpen}
+          onClose={closeAppsMenu}
+          anchorRef={appsBtnRef}
+          align="end"
+          offset={8}
+          role="dialog"
+          ariaLabel="Quick app launcher"
+          className="df-hub-apps-popover"
+        >
+          <div className="df-hub-apps-popover__search">
+            <label className="df-cal-search df-ws-dock-search__field">
+              <Icon name="search" size={13} />
+              <input
+                type="search"
+                placeholder="Search apps & portals…"
+                aria-label="Search quick launcher apps"
+                value={appsQuery}
+                onChange={(e) => setAppsQuery(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {appLauncher.quickMeetings.length > 0 ? (
+            <div className="df-hub-apps-popover__section">
+              <span className="df-hub-apps-popover__label">Quick meetings</span>
+              <div className="df-hub-apps-popover__meetings">
+                {appLauncher.quickMeetings.map((app) => (
+                  <a
+                    key={app.id}
+                    href={app.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="df-bento-pill-btn df-bento-pill-btn--compact"
+                    onClick={() => closeAppsMenu(false)}
+                  >
+                    <Icon name="video" size={12} />
+                    <span>{app.name}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="df-hub-apps-popover__section">
+            <span className="df-hub-apps-popover__label">
+              {appsQuery.trim() ? 'Matching apps' : 'Scenario tools'}
+            </span>
+            {appLauncher.pinnedApps.length > 0 || appLauncher.customPortals.length > 0 ? (
+              <div className="df-hub-apps-popover__grid">
+                {appLauncher.pinnedApps.map((app) => (
+                  <a
+                    key={app.id}
+                    href={app.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="df-hub-apps-popover__tile"
+                    onClick={() => closeAppsMenu(false)}
+                  >
+                    <strong>{app.name}</strong>
+                    <small>{app.subtitle}</small>
+                  </a>
+                ))}
+                {appLauncher.customPortals.map((portal) => (
+                  <a
+                    key={portal.id}
+                    href={portal.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="df-hub-apps-popover__tile"
+                    onClick={() => closeAppsMenu(false)}
+                  >
+                    <strong>{masked ? '••••' : portal.name}</strong>
+                    <small>{portal.scenarioHint}</small>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="df-hub-apps-popover__empty">No apps match in this scenario.</p>
+            )}
+            {appLauncher.otherScenarioMatches > 0 ? (
+              <button
+                type="button"
+                className="df-cmd-quiet-link"
+                onClick={() => setAppsAllScenarios(true)}
+              >
+                Search all scenarios (+{appLauncher.otherScenarioMatches})
+              </button>
+            ) : null}
+          </div>
+
+          <hr className="df-ws-menu-sep" />
+          <button
+            type="button"
+            className="df-ws-menu-item"
+            onClick={() => {
+              closeAppsMenu(false);
+              setHubTab('workspace');
+            }}
+          >
+            <Icon name="compass" size={14} />
+            <span>Browse all in Workspace…</span>
+          </button>
+        </Popover>
+
+        {/* Suite Connections Quick Popover */}
+        <Popover
+          open={connectionsMenuOpen}
+          onClose={closeConnectionsMenu}
+          anchorRef={connectionsBtnRef}
+          align="end"
+          offset={8}
+          role="menu"
+          ariaLabel="Connected accounts"
+          className="df-hub-conn-popover"
+        >
+          <div className="df-hub-conn-popover__head">
+            <span className="df-hub-conn-popover__title">Suite connections</span>
+            <span className="df-ws-badge df-ws-tabular">
+              {connectionsSummary.connectedCount}/{connectionsSummary.items.length}
+            </span>
+          </div>
+          {connectionsSummary.items.map((item) => (
+            <button
+              key={item.section}
+              type="button"
+              role="menuitem"
+              className="df-ws-menu-item df-hub-conn-popover__row"
+              onClick={() => {
+                setConnectionsMenuOpen(false);
+                openConnections(item.section);
+              }}
+            >
+              <span
+                className={
+                  item.connected ? 'df-hub-status-dot df-hub-status-dot--live' : 'df-hub-status-dot'
+                }
+                aria-hidden="true"
+              />
+              <span className="df-hub-conn-popover__copy">
+                <strong>{item.label}</strong>
+                <small>{item.detail}</small>
+              </span>
+              <span className="df-hub-conn-popover__cta">
+                {item.connected ? 'Manage' : item.available ? 'Connect' : 'Off'}
+              </span>
+            </button>
+          ))}
+          <hr className="df-ws-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="df-ws-menu-item"
+            onClick={() => {
+              setConnectionsMenuOpen(false);
+              openConnections();
+            }}
+          >
+            <Icon name="sliders-horizontal" size={14} />
+            <span>Manage all connections…</span>
+          </button>
+        </Popover>
       </header>
+
+      {/* COMMAND COCKPIT (Viewport-Extending 2-Column Action Queue + Today Agenda) */}
+      {hubTab === 'command' ? (
+        <HubCommandDeck
+          activeScenarios={activeScenarios}
+          emails={allEmails}
+          calendarEvents={allCalendarEvents}
+          assignments={assignments}
+          githubItems={githubItems}
+          slackMentions={slackMentions}
+          teamsChats={teamsChats}
+          googleStatus={googleStatus}
+          microsoftStatus={microsoftStatus}
+          imapStatus={imapStatus}
+          icsSubscriptions={icsSubscriptions}
+          canvasStatus={canvasStatus}
+          slackStatus={slackStatus}
+          githubStatus={githubStatus}
+          hiddenMap={hiddenMap}
+          archivedEmailIds={archivedEmailIds}
+          syncIssues={syncIssues}
+          masked={masked}
+          accessToken={hasLiveSession ? getAccessToken() : null}
+          onArchiveEmail={handleArchiveEmail}
+          onHideItem={handleHideItem}
+          onUnhideItem={handleUnhideItem}
+          onClearAllHidden={handleClearAllHidden}
+          onSaveEmailBookmark={handleSaveEmailBookmark}
+          onOpenMailStudio={openMailStudioWithMessage}
+          onOpenCompose={openComposeStudio}
+          onOpenCalendarStudio={openCalendarStudioWithEvent}
+          onOpenWorkspace={() => setHubTab('workspace')}
+          onOpenConnections={openConnections}
+          onOpenGlancePrompt={onOpenGlancePrompt}
+          onRefresh={() => void refreshHub()}
+        />
+      ) : null}
 
       {/* FULL-BLEED MAIL STUDIO (Mail-0/Zero + React Email) */}
       {hubTab === 'mail' ? (
@@ -1094,487 +1069,24 @@ export function HubView({
         />
       ) : null}
 
-      {/* FOCUSED WORKSPACE & LMS DOCK */}
-      {hubTab === 'workspace' ? renderMessagingAndCollab() : null}
-
-      {/* COMMAND OVERVIEW (Executive Bento combining Zero Mail + Spatial Calendar + Workspace) */}
-      {hubTab === 'command' ? (
-        <>
-          {/* Live Pulse Hero Bar */}
-          <section className="df-hub-pulse" aria-label="Live day pulse">
-            <div className="df-hub-pulse__upnext">
-              <span className="df-hub-pulse__eyebrow">
-                <span
-                  className={
-                    upNext ? 'df-hub-status-dot df-hub-status-dot--live' : 'df-hub-status-dot'
-                  }
-                />
-                {upNext ? formatCountdown(upNext.start, upNext.end) : 'Schedule clear'}
-              </span>
-              <strong className="df-hub-pulse__title">
-                {upNext
-                  ? masked
-                    ? '••••'
-                    : upNext.title
-                  : 'No immediate meetings — deep focus window open'}
-              </strong>
-              {upNext ? (
-                <span className="df-hub-item__meta">
-                  {formatEventTime(upNext.start, upNext.allDay)}
-                  {upNext.location ? ` · ${masked ? '••••' : upNext.location}` : ''}
-                </span>
-              ) : null}
-            </div>
-
-            <div className="df-hub-pulse__stats">
-              <button type="button" className="df-hub-stat-tile" onClick={() => setHubTab('mail')}>
-                <span className="df-hub-item__meta">Unread mail</span>
-                <strong className="df-ws-tabular">{unreadCount}</strong>
-              </button>
-              <button
-                type="button"
-                className="df-hub-stat-tile"
-                onClick={() => setHubTab('calendar')}
-              >
-                <span className="df-hub-item__meta">Today&apos;s events</span>
-                <strong className="df-ws-tabular">{todayEventCount}</strong>
-              </button>
-              <button
-                type="button"
-                className="df-hub-stat-tile"
-                onClick={() => setHubTab('workspace')}
-              >
-                <span className="df-hub-item__meta">Tasks &amp; docs</span>
-                <strong className="df-ws-tabular">
-                  {assignments.length + githubItems.length + allDriveFiles.length}
-                </strong>
-              </button>
-            </div>
-
-            <div className="df-hub-pulse__actions">
-              {upNext?.meetingUrl ? (
-                <a
-                  className="df-bento-cta"
-                  href={upNext.meetingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Icon name="video" size={14} />
-                  <span>Join meeting</span>
-                </a>
-              ) : null}
-              <button
-                type="button"
-                className="df-bento-pill-btn"
-                onClick={() => openComposeStudio()}
-              >
-                <Icon name="send" size={13} />
-                <span>Compose</span>
-              </button>
-              <button
-                type="button"
-                className="df-bento-pill-btn"
-                onClick={() => setHubTab('calendar')}
-              >
-                <Icon name="calendar-days" size={13} />
-                <span>Full Calendar</span>
-              </button>
-            </div>
-          </section>
-
-          <div className="df-hub-grid">
-            {/* Pillar 1: Zero-style Unified Mail Triage */}
-            <article className="df-bento-card df-hub-pillar" aria-label="Email and triage">
-              <div className="df-bento-card__head">
-                <div className="df-bento-title-group">
-                  <h2 className="df-bento-title">Unified Inbox</h2>
-                  {unreadCount > 0 ? (
-                    <span className="df-ws-badge df-ws-tabular">{unreadCount} unread</span>
-                  ) : null}
-                </div>
-                <div className="df-bento-head-actions">
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => openComposeStudio()}
-                  >
-                    <Icon name="send" size={13} />
-                    <span>Compose</span>
-                  </button>
-                  <button type="button" className="df-bento-cta" onClick={() => setHubTab('mail')}>
-                    <Icon name="maximize-2" size={13} />
-                    <span>Mail Studio</span>
-                  </button>
-                </div>
-              </div>
-
-              {connectedMailProviderCount > 1 ? (
-                <fieldset className="df-hub-tabs" aria-label="Filter mailbox provider">
-                  <button
-                    type="button"
-                    className="df-cat-chip"
-                    aria-pressed={mailFilter === 'all'}
-                    onClick={() => setMailFilter('all')}
-                  >
-                    All mail
-                  </button>
-                  {googleStatus.connected && googleStatus.gmail ? (
-                    <button
-                      type="button"
-                      className="df-cat-chip"
-                      aria-pressed={mailFilter === 'gmail'}
-                      onClick={() => setMailFilter('gmail')}
-                    >
-                      Gmail
-                    </button>
-                  ) : null}
-                  {microsoftStatus.connected && microsoftStatus.mail ? (
-                    <button
-                      type="button"
-                      className="df-cat-chip"
-                      aria-pressed={mailFilter === 'outlook'}
-                      onClick={() => setMailFilter('outlook')}
-                    >
-                      Outlook
-                    </button>
-                  ) : null}
-                  {imapStatus.accounts.length > 0 ? (
-                    <button
-                      type="button"
-                      className="df-cat-chip"
-                      aria-pressed={mailFilter === 'imap'}
-                      onClick={() => setMailFilter('imap')}
-                    >
-                      IMAP ({imapStatus.accounts.length})
-                    </button>
-                  ) : null}
-                </fieldset>
-              ) : null}
-
-              {hasAnyMailConnected ? (
-                filteredEmails.length > 0 ? (
-                  <div className="df-hub-list">
-                    {filteredEmails.slice(0, 12).map((msg) => {
-                      const sender = parseSender(msg.from);
-                      const bucket = classifyEmail(msg);
-                      return (
-                        <div
-                          key={`${msg.source}-${msg.accountId ?? ''}-${msg.id}`}
-                          className={
-                            msg.unread
-                              ? 'df-hub-mail-card df-hub-mail-card--unread'
-                              : 'df-hub-mail-card'
-                          }
-                        >
-                          <button
-                            type="button"
-                            className="df-hub-mail-card__hit"
-                            onClick={() => openMailStudioWithMessage(msg)}
-                          >
-                            <span
-                              className={`df-mail-avatar df-mail-avatar--slot-${sender.colorSlot}`}
-                              aria-hidden="true"
-                            >
-                              {masked ? '••' : sender.initials}
-                            </span>
-                            <div className="df-hub-mail-card__body">
-                              <div className="df-hub-item__top">
-                                <span className="df-mail-row__sender">
-                                  {msg.unread ? (
-                                    <i className="df-mail-unread-dot" aria-hidden="true" />
-                                  ) : null}
-                                  {masked ? '••••' : sender.name}
-                                </span>
-                                <span className="df-hub-item__meta">
-                                  {formatRelativeEmailTime(msg.date)}
-                                </span>
-                              </div>
-                              <strong className="df-hub-mail-card__subject">
-                                {masked ? '••••' : msg.subject}
-                              </strong>
-                              <p className="df-hub-mail-card__snippet">
-                                {masked ? 'Masked by Privacy Curtain' : msg.snippet}
-                              </p>
-                              <div className="df-mail-row__badges">
-                                <span className="df-mini-tag">
-                                  {msg.source === 'outlook'
-                                    ? 'Outlook'
-                                    : msg.source === 'imap'
-                                      ? (msg.accountLabel ?? 'IMAP')
-                                      : 'Gmail'}
-                                </span>
-                                <span className="df-mini-tag">{bucket}</span>
-                              </div>
-                            </div>
-                          </button>
-                          <div className="df-hub-item__actions">
-                            <button
-                              type="button"
-                              className="df-bento-pill-btn df-bento-pill-btn--compact"
-                              onClick={() => openMailStudioWithMessage(msg)}
-                            >
-                              Read
-                            </button>
-                            <button
-                              type="button"
-                              className="df-bento-pill-btn df-bento-pill-btn--compact"
-                              onClick={() =>
-                                openComposeStudio({
-                                  to: sender.email || msg.from,
-                                  subject: /^re:/i.test(msg.subject)
-                                    ? msg.subject
-                                    : `Re: ${msg.subject}`,
-                                  provider: msg.source,
-                                  ...(msg.accountId ? { imapAccountId: msg.accountId } : {}),
-                                  ...(msg.messageIdHeader
-                                    ? { inReplyTo: msg.messageIdHeader }
-                                    : {}),
-                                  template: 'crisp-reply',
-                                  heading: '',
-                                  body: `Hi ${sender.name.split(' ')[0] ?? 'there'},\n\n`,
-                                })
-                              }
-                            >
-                              Reply
-                            </button>
-                            <button
-                              type="button"
-                              className="df-bento-pill-btn df-bento-pill-btn--compact"
-                              onClick={() => handleSaveEmailBookmark(msg)}
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              className="df-bento-pill-btn df-bento-pill-btn--compact"
-                              onClick={() =>
-                                onOpenGlancePrompt(
-                                  `Draft a concise, polite reply to "${msg.subject}" from ${msg.from}.`,
-                                )
-                              }
-                            >
-                              Glance AI
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="df-bento-muted">
-                    Inbox zero — no messages in your connected mailbox.
-                  </p>
-                )
-              ) : (
-                <div className="df-hub-item">
-                  <p className="df-hub-item__snippet">
-                    Connect Google Workspace or Microsoft 365 to experience keyboard-first unified
-                    triage and React-Email previews without storing mail bodies on any server.
-                  </p>
-                  <div className="df-hub-item__actions">
-                    <button
-                      type="button"
-                      className="df-bento-cta"
-                      onClick={() => openConnections('google')}
-                    >
-                      Connect Gmail / Outlook
-                    </button>
-                    <button
-                      type="button"
-                      className="df-bento-pill-btn"
-                      onClick={() => openConnections('imap')}
-                    >
-                      Apple Mail / Hostinger / IMAP
-                    </button>
-                  </div>
-                </div>
-              )}
-            </article>
-
-            {/* Pillar 2: Spatial Calendar Preview + 7-Day Strip */}
-            <article className="df-bento-card df-hub-pillar" aria-label="Calendar and schedule">
-              <div className="df-bento-card__head">
-                <div className="df-bento-title-group">
-                  <h2 className="df-bento-title">Spatial Calendar</h2>
-                  <span className="df-ws-badge df-ws-tabular">
-                    {allCalendarEvents.length} events
-                  </span>
-                </div>
-                <div className="df-bento-head-actions">
-                  {canCreateCalendarEvent ? (
-                    <button
-                      type="button"
-                      className="df-bento-pill-btn"
-                      onClick={() => setNewEventOpen((p) => !p)}
-                    >
-                      <Icon name="plus" size={13} />
-                      <span>Quick add</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="df-bento-cta"
-                    onClick={() => openCalendarStudioWithEvent()}
-                  >
-                    <Icon name="maximize-2" size={13} />
-                    <span>Calendar Studio</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Interactive 7-Day Mini Strip */}
-              <div className="df-hub-week-strip" role="tablist" aria-label="Next 7 days">
-                {upcomingStripDays.map((day) => {
-                  const isSelected = isSameLocalDay(day, commandSelectedDay);
-                  const count = allCalendarEvents.filter((ev) => {
-                    const b = parseEventBounds(ev);
-                    return b ? isSameLocalDay(b.startDate, day) : false;
-                  }).length;
-                  return (
-                    <button
-                      key={day.toISOString()}
-                      type="button"
-                      role="tab"
-                      aria-selected={isSelected}
-                      className={
-                        isSelected ? 'df-hub-day-pill df-hub-day-pill--active' : 'df-hub-day-pill'
-                      }
-                      onClick={() => setCommandSelectedDay(day)}
-                    >
-                      <small>{day.toLocaleDateString('en-US', { weekday: 'short' })}</small>
-                      <strong>{day.getDate()}</strong>
-                      <span className="df-hub-day-pill__dots" aria-hidden="true">
-                        {count > 0 ? <i className="df-cal-mini__dot" /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {newEventOpen ? (
-                <form className="df-hub-inline-form" onSubmit={(e) => void handleCreateEvent(e)}>
-                  <label>
-                    <span>Event title</span>
-                    <input
-                      type="text"
-                      className="df-ws-search-input"
-                      placeholder="e.g. Project Sync"
-                      value={newEventTitle}
-                      onChange={(e) => setNewEventTitle(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    <span>Start time</span>
-                    <input
-                      type="datetime-local"
-                      className="df-ws-search-input"
-                      value={newEventStart}
-                      onChange={(e) => setNewEventStart(e.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="df-bento-cta">
-                    Schedule
-                  </button>
-                  {canCreateGoogle && canCreateMicrosoft ? (
-                    <fieldset className="df-hub-tabs" aria-label="Calendar provider">
-                      <button
-                        type="button"
-                        className="df-cat-chip"
-                        aria-pressed={newEventProvider === 'google'}
-                        onClick={() => setNewEventProvider('google')}
-                      >
-                        Google + Meet
-                      </button>
-                      <button
-                        type="button"
-                        className="df-cat-chip"
-                        aria-pressed={newEventProvider === 'microsoft'}
-                        onClick={() => setNewEventProvider('microsoft')}
-                      >
-                        Outlook + Teams
-                      </button>
-                    </fieldset>
-                  ) : null}
-                </form>
-              ) : null}
-
-              {commandDayEvents.length > 0 ? (
-                <div className="df-hub-list">
-                  {commandDayEvents.map((ev) => (
-                    <div
-                      key={`${ev.source}-${ev.id}-${ev.start}`}
-                      className={`df-hub-cal-row ${sourceToneClass(ev.source)}`}
-                    >
-                      <button
-                        type="button"
-                        className="df-hub-cal-row__main"
-                        onClick={() => openCalendarStudioWithEvent(ev.id)}
-                      >
-                        <div className="df-hub-item__top">
-                          <strong>{masked ? '••••' : ev.title}</strong>
-                          <span className="df-ws-badge">{formatCalendarSource(ev)}</span>
-                        </div>
-                        <span className="df-hub-item__meta">
-                          {formatEventTime(ev.start, ev.allDay)}
-                          {ev.location ? ` · ${masked ? '••••' : ev.location}` : ''}
-                        </span>
-                      </button>
-                      {ev.meetingUrl ? (
-                        <a
-                          className="df-bento-pill-btn df-bento-pill-btn--compact"
-                          href={ev.meetingUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <Icon name="video" size={12} />
-                          <span>Join</span>
-                        </a>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="df-hub-item">
-                  <p className="df-hub-item__snippet">
-                    {allCalendarEvents.length > 0
-                      ? 'Clear schedule on this day — click Calendar Studio to browse Month, Week, or Day views.'
-                      : 'Connect Google Calendar, Outlook Calendar, or paste any Canvas/Blackboard ICS URL to unlock drag-and-drop Month, Week, Day, and Agenda views.'}
-                  </p>
-                  <div className="df-hub-item__actions">
-                    {allCalendarEvents.length > 0 ? (
-                      <button
-                        type="button"
-                        className="df-bento-cta"
-                        onClick={() => openCalendarStudioWithEvent()}
-                      >
-                        Open Calendar Studio
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="df-bento-cta"
-                          onClick={() => openConnections('google')}
-                        >
-                          Connect Google / Outlook
-                        </button>
-                        <button
-                          type="button"
-                          className="df-bento-pill-btn"
-                          onClick={() => openConnections('ics')}
-                        >
-                          Add ICS calendar
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
-            </article>
-          </div>
-
-          {renderMessagingAndCollab()}
-        </>
+      {/* DEDICATED WORKSPACE: APP DOCK, MESSAGING THREADS, FILES & ACTIVITY */}
+      {hubTab === 'workspace' ? (
+        <HubWorkspaceTab
+          activeScenarios={activeScenarios}
+          customServices={scenarioState.customServices}
+          driveFiles={allDriveFiles}
+          assignments={assignments}
+          githubItems={githubItems}
+          slackMentions={slackMentions}
+          teamsChats={teamsChats}
+          microsoftStatus={microsoftStatus}
+          slackStatus={slackStatus}
+          teamsAvailable={teamsAvailable}
+          slackAvailable={slackAvailable}
+          masked={masked}
+          onOpenConnections={openConnections}
+          onOpenScenarios={onOpenScenarios}
+        />
       ) : null}
 
       <ConnectionsDialog

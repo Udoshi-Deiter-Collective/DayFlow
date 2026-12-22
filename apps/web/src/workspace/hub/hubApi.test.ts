@@ -59,6 +59,20 @@ describe('Hub Suite helpers (Phase 5.2 Waves S1–S2)', () => {
     const merged = mergeAndSortCalendarEvents([[b, a], [ms], [b]]);
     expect(merged.map((e) => e.id)).toEqual(['past', 'teams-sync', 'next']);
     expect(findUpNextEvent(merged, now)?.id).toBe('teams-sync');
+
+    const allDay: HubCalendarEvent = {
+      id: 'sprint-week',
+      title: 'Design Sprint Week',
+      start: '2026-12-20T00:00:00Z',
+      end: '2026-12-20T23:59:00Z',
+      allDay: true,
+      location: '',
+      url: '',
+      meetingUrl: '',
+      source: 'google',
+    };
+    expect(findUpNextEvent([allDay, ms], now)?.id).toBe('teams-sync');
+    expect(findUpNextEvent([allDay], now)?.id).toBe('sprint-week');
   });
 
   it('parses Microsoft 365, Slack, and GitHub OAuth callback status from hash or query', () => {

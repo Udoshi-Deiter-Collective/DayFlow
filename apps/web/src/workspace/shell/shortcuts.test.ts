@@ -88,6 +88,18 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
     expect(resolveWorkspaceShortcut(ctx({ key: 'z', ctrlKey: true }))).toBeNull();
   });
 
+  it('suppresses off-screen board triage & Why keys while on Hub while keeping global shell hotkeys', () => {
+    for (const key of ['j', 'k', 's', 'x', 'm', 'z', '?', 'w']) {
+      expect(resolveWorkspaceShortcut(ctx({ key, route: 'hub' }))).toBeNull();
+    }
+    expect(resolveWorkspaceShortcut(ctx({ key: 't', route: 'hub' }))).toBe('open-tune');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'p', route: 'hub' }))).toBe('toggle-privacy');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'g', route: 'hub' }))).toBe('toggle-glance');
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, route: 'hub' }))).toBe(
+      'open-palette',
+    );
+  });
+
   it('turns every single-character shortcut off when singleKeyEnabled is false (WCAG 2.1.4)', () => {
     for (const key of ['t', 'p', 'g', '/', 'j', 'k', 's', 'x', 'm', 'z', 'T', 'S']) {
       expect(resolveWorkspaceShortcut(ctx({ key, singleKeyEnabled: false }))).toBeNull();

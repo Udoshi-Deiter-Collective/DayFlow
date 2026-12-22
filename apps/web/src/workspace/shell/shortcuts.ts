@@ -63,6 +63,9 @@ const SINGLE_KEYS: Readonly<Record<string, WorkspaceShortcutAction>> = {
   w: 'why-latch',
 };
 
+/** Board-only single keys (Overview / Orbit): suppressed on Hub so off-screen watches aren't triaged. */
+const BOARD_ONLY_KEYS: ReadonlySet<string> = new Set(['j', 'k', 's', 'x', 'm', 'z', '?', 'w']);
+
 /** Keys whose keyup lets go of a held `?`: '/' too, when Shift is released first. */
 const WHY_RELEASE_KEYS: ReadonlySet<string> = new Set(['?', '/']);
 
@@ -104,6 +107,7 @@ export function resolveWorkspaceShortcut(ctx: ShortcutContext): WorkspaceShortcu
   // Shift+T is still a character key (WCAG 2.1.4), so the single-key switch governs it too. It
   // wins over T: the L0 popover is the lighter surface; Caps Lock alone still opens the board.
   if (lower === 't' && ctx.shiftKey === true) return 'quick-tune';
+  if (ctx.route === 'hub' && BOARD_ONLY_KEYS.has(lower)) return null;
   return Object.hasOwn(SINGLE_KEYS, lower) ? (SINGLE_KEYS[lower] ?? null) : null;
 }
 

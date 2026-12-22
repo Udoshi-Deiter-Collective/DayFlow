@@ -511,13 +511,15 @@
 
 @media (min-width: 1121px) and (min-height: 860px) {
   .df-ws-root:has(.df-bento-deck),
-  .df-ws-root:has(.df-orbit-fs-layout) {
+  .df-ws-root:has(.df-orbit-fs-layout),
+  .df-ws-root:has(.df-hub--viewport-fit) {
     height: 100dvh;
     overflow: hidden;
   }
 
   .df-ws-root:has(.df-bento-deck) .df-ws-main,
-  .df-ws-root:has(.df-orbit-fs-layout) .df-ws-main {
+  .df-ws-root:has(.df-orbit-fs-layout) .df-ws-main,
+  .df-ws-root:has(.df-hub--viewport-fit) .df-ws-main {
     flex: 1 1 0;
     min-height: 0;
     margin: 10px auto 12px;

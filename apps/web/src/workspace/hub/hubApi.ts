@@ -389,13 +389,17 @@ export function findUpNextEvent(
   events: readonly HubCalendarEvent[],
   nowMs = Date.now(),
 ): HubCalendarEvent | null {
+  let fallbackAllDay: HubCalendarEvent | null = null;
   for (const ev of events) {
+    const status = ev.status?.toLowerCase();
+    if (status === 'cancelled' || status === 'declined') continue;
     const endMs = Date.parse(ev.end || ev.start);
     if (Number.isFinite(endMs) && endMs >= nowMs - 5 * 60_000) {
-      return ev;
+      if (!ev.allDay) return ev;
+      if (!fallbackAllDay) fallbackAllDay = ev;
     }
   }
-  return events[0] ?? null;
+  return fallbackAllDay ?? events.find((ev) => !ev.allDay) ?? events[0] ?? null;
 }
 
 export function formatEventTime(iso: string, allDay: boolean): string {
@@ -509,7 +513,7 @@ export async function disconnectGoogle(token: string | null): Promise<boolean> {
 export async function fetchGoogleGmailSummary(
   token: string | null,
   opts: { folder?: HubMailFolder; max?: number } = {},
-): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
+): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[]; syncError?: string }> {
   const qs = new URLSearchParams();
   if (opts.folder) qs.set('folder', opts.folder);
   if (opts.max) qs.set('max', String(opts.max));
@@ -531,7 +535,7 @@ export async function fetchGoogleGmailSummary(
       hasUnsubscribe?: boolean;
     }>;
   }>(`/v1/integrations/google/gmail/summary${suffix}`, token, { timeoutMs: 12_000 });
-  if (!res.ok) return { unreadEstimate: 0, messages: [] };
+  if (!res.ok) return { unreadEstimate: 0, messages: [], syncError: res.error };
   return {
     unreadEstimate: res.data.unreadEstimate ?? 0,
     messages: (res.data.messages ?? []).map((m) => ({
@@ -829,7 +833,7 @@ export async function disconnectMicrosoft(token: string | null): Promise<boolean
 export async function fetchMicrosoftMailSummary(
   token: string | null,
   opts: { folder?: HubMailFolder; max?: number } = {},
-): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
+): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[]; syncError?: string }> {
   const qs = new URLSearchParams();
   if (opts.folder) qs.set('folder', opts.folder === 'starred' ? 'flagged' : opts.folder);
   if (opts.max) qs.set('max', String(opts.max));
@@ -853,7 +857,7 @@ export async function fetchMicrosoftMailSummary(
       url: string;
     }>;
   }>(`/v1/integrations/microsoft/mail/summary${suffix}`, token, { timeoutMs: 12_000 });
-  if (!res.ok) return { unreadEstimate: 0, messages: [] };
+  if (!res.ok) return { unreadEstimate: 0, messages: [], syncError: res.error };
   return {
     unreadEstimate: res.data.unreadEstimate ?? 0,
     messages: (res.data.messages ?? []).map((m) => ({ ...m, source: 'outlook' as const })),
@@ -1273,6 +1277,7 @@ export async function fetchImapMailSummary(
   unreadEstimate: number;
   unreadByAccount: Record<string, number>;
   messages: readonly HubEmailItem[];
+  syncError?: string;
 }> {
   const qs = new URLSearchParams();
   if (opts.folder) qs.set('folder', opts.folder);
@@ -1283,7 +1288,8 @@ export async function fetchImapMailSummary(
     unreadByAccount?: Record<string, number>;
     messages?: HubEmailItem[];
   }>(`/v1/integrations/imap/mail/summary${suffix}`, token, { timeoutMs: 25_000 });
-  if (!res.ok) return { unreadEstimate: 0, unreadByAccount: {}, messages: [] };
+  if (!res.ok)
+    return { unreadEstimate: 0, unreadByAccount: {}, messages: [], syncError: res.error };
   return {
     unreadEstimate: res.data.unreadEstimate ?? 0,
     unreadByAccount: res.data.unreadByAccount ?? {},
