@@ -184,11 +184,11 @@ test('closing the World news faucet is a ledger entry, the spread says so, and t
   await expect(quick(page)).toHaveCount(0);
 
   // The spread's Why carries the faucet note.
-  const row = page
-    .getByRole('complementary', { name: 'In orbit ranked list' })
-    .locator('.df-headline-row[data-watch-id="world"]');
-  await expect(row).toHaveCount(1);
-  await row.click();
+  const worldNode = page
+    .getByRole('group', { name: 'Interests in orbit' })
+    .locator('button[data-widget-id="world"]');
+  await expect(worldNode).toHaveCount(1);
+  await worldNode.click();
   const spread = page.locator('dialog.df-spread');
   await expect(spread.locator('[data-spread-id="world"]')).toBeVisible();
   await expect(spread.locator('.df-why__note')).toHaveText(

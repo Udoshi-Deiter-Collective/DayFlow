@@ -168,9 +168,7 @@ test('a muted Watch moves to the dimmed calm-shelf ring with its reason', async 
   const rail = page.getByRole('complementary', { name: 'In orbit ranked list' });
 
   await rail.locator('.df-headline-row').filter({ hasText: 'Culture' }).first().click();
-  // 05-21 (D-13): the row focuses Culture and opens its spread; the Inspector is behind it.
-  await expect(page.locator('dialog.df-spread')).toBeVisible();
-  await page.keyboard.press('Escape');
+  // Clicking an In-orbit row focuses it in the Inspector without popping open a modal spread.
   await expect(page.locator('dialog.df-spread')).toHaveCount(0);
   await page.getByRole('button', { name: 'Mute Culture for 24 hours' }).click();
 

@@ -174,13 +174,19 @@ test("M0: Space & science opened from an Orbit node shows its story volume from 
   await closeAndExpectFocus(page, node);
 });
 
-test('World news opened from the In-orbit list says the DayFlow server gathered its stories', async ({
+test('In-orbit list on /orbit focuses without a modal; World news spread says the DayFlow server gathered its stories', async ({
   page,
 }) => {
   await open(page, '/orbit');
   const row = inOrbitRow(page, 'world');
   await expect(row).toHaveCount(1);
   await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(spread(page)).toHaveCount(0);
+
+  const node = orbitNode(page, 'world');
+  await expect(node).toHaveCount(1);
+  await node.click();
 
   await expect(spreadFor(page, 'world')).toBeVisible();
   await expect(footer(page)).toContainText('gathered by the DayFlow server');
@@ -199,7 +205,7 @@ test('World news opened from the In-orbit list says the DayFlow server gathered 
   }
   expect(await spread(page).locator('.df-spread__story').count()).toBeLessThanOrEqual(5);
 
-  await closeAndExpectFocus(page, row);
+  await closeAndExpectFocus(page, node);
 });
 
 test('the Why for a sample Watch starts with "Sample" and makes no claim about a usual', async ({
@@ -299,14 +305,19 @@ test('the spread freezes Orbit motion while open and returns focus to its opener
   );
   await closeAndExpectFocus(page, tile);
 
-  // In-orbit row on the fullscreen Orbit.
+  // Orbit node on the fullscreen Orbit (left-rail In-orbit rows focus in place without opening a modal).
   await showOrbit(page);
   await page.goto('/orbit', { waitUntil: 'networkidle' });
   const row = inOrbitRow(page, 'culture');
-  await row.focus();
+  await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(spread(page)).toHaveCount(0);
+
+  const fsNode = orbitNode(page, 'culture');
+  await fsNode.focus();
   await page.keyboard.press('Enter');
   await expect(spreadFor(page, 'culture')).toBeVisible();
   // Escape closes the spread, not the fullscreen Orbit.
-  await closeAndExpectFocus(page, row);
+  await closeAndExpectFocus(page, fsNode);
   await expect(page).toHaveURL(/\/orbit$/);
 });

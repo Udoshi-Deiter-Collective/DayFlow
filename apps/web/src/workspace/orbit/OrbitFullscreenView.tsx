@@ -92,11 +92,7 @@ export function OrbitFullscreenView({
         data-watch-id={entry.watch.id}
         data-shelf-reason={shelfLabel !== null ? (entry.shelfReason ?? 'engine') : undefined}
         data-masked={rowMasked ? 'true' : undefined}
-        data-action="widget:open"
-        onClick={() => {
-          focusWatch(entry.watch.id);
-          dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
-        }}
+        onClick={() => focusWatch(entry.watch.id)}
       >
         <span className="df-headline-row__top">
           <strong>
