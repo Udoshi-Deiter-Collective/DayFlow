@@ -81,5 +81,9 @@ Thumbs.db
 npm-debug.log*
 pnpm-debug.log*
 
-# Claude Code personal overrides
+# Claude Code personal overrides & local handoff/media scratch
 .claude/settings.local.json
+.claude/handoff/
+docs/*-HANDOFF.md
+art/
+videos/
