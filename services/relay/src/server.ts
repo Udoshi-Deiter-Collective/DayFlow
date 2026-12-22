@@ -41,6 +41,7 @@ import {
 } from './routes/google-workspace.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { type IcsFetch, registerIcsProxyRoutes } from './routes/ics-proxy.js';
+import { type ImapMailTransport, registerImapMailRoutes } from './routes/imap-mail.js';
 import {
   type MicrosoftWorkspaceFetch,
   registerMicrosoftWorkspaceRoutes,
@@ -64,6 +65,7 @@ export interface BuildServerOptions {
   readonly slackFetch?: SlackFetch;
   readonly githubWorkspaceFetch?: GithubWorkspaceFetch;
   readonly icsFetch?: IcsFetch;
+  readonly imapMailTransport?: ImapMailTransport;
   readonly internalFetch?: typeof fetch;
   readonly rateLimitRedis?: Redis;
   readonly enableTelemetryTimers?: boolean;
@@ -225,6 +227,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerSlackRoutes(app, authCtx, options.slackFetch);
   registerGithubWorkspaceRoutes(app, authCtx, options.githubWorkspaceFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
+  registerImapMailRoutes(app, authCtx, options.imapMailTransport);
 
   return app;
 }

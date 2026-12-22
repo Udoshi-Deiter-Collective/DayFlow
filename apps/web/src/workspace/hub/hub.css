@@ -1,36 +1,57 @@
 /*
- * DayFlow Business & School Application Access Hub Styles (Phase 5.2 Wave S1).
+ * DayFlow Hub Command Suite, Zero Mail + React Email Studio, and Spatial Calendar Studio.
  * Uses strictly --df-* design tokens (zero raw color literals).
  */
 
 .df-hub {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
+/* ── Command Bar Header ─────────────────────────────────────────────────── */
 .df-hub-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px;
-  border-radius: var(--df-shape-xl);
+  gap: 12px 16px;
+  padding: 14px 18px;
+  border-radius: var(--df-shape-2xl);
   background: var(--df-ui-glass-surface);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
   border: 1px solid var(--df-ui-glass-border);
-  box-shadow: var(--df-layout-card-shadow);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
+}
+
+.df-hub-header__lead {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.df-hub-header__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .df-hub-header__title {
   margin: 0;
   font: var(--df-font-headline-sm);
   color: var(--df-ink-primary);
+  letter-spacing: -0.02em;
 }
 
 .df-hub-header__sub {
-  margin: 4px 0 0;
-  font: var(--df-font-body-sm);
+  margin: 0;
+  font: var(--df-font-caption);
   color: var(--df-ink-secondary);
 }
 
@@ -38,9 +59,148 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 7px;
+}
+
+/* Liquid Glass Mode Switcher Capsule */
+.df-hub-mode-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 3px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-hub-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    color var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-hub-mode-btn:hover {
+  color: var(--df-ink-primary);
+  background: var(--df-ui-glass-hover);
+}
+
+.df-hub-mode-btn--active {
+  background: var(--df-ui-glass-pill-active);
+  color: var(--df-ink-primary);
+  border-color: var(--df-ui-glass-border-specular);
+  box-shadow: inset 0 1px 0 var(--df-ui-glass-rim-top);
+}
+
+.df-hub-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ── Live Pulse Hero Strip ──────────────────────────────────────────────── */
+.df-hub-pulse {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto auto;
+  align-items: center;
+  gap: 14px 18px;
+  padding: 14px 18px;
+  border-radius: var(--df-shape-2xl);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--df-ui-primary) 10%, var(--df-ui-glass-surface)),
+    var(--df-ui-glass-surface)
+  );
+  border: 1px solid color-mix(in srgb, var(--df-ui-primary) 34%, var(--df-ui-glass-border));
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
+}
+
+.df-hub-pulse__upnext {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.df-hub-pulse__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ui-primary);
+}
+
+.df-hub-pulse__title {
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-hub-pulse__stats {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
+.df-hub-stat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 92px;
+  padding: 8px 12px;
+  border-radius: var(--df-shape-xl);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+  cursor: pointer;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-hub-stat-tile:hover {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-ui-primary);
+}
+
+.df-hub-stat-tile strong {
+  font: var(--df-font-headline-sm);
+  line-height: 1.1;
+}
+
+.df-hub-pulse__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+/* ── Bento Grid & Cards ─────────────────────────────────────────────────── */
 .df-hub-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -114,6 +274,145 @@
   margin-top: 4px;
 }
 
+/* Command Mail Card */
+.df-hub-mail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-hub-mail-card--unread {
+  border-left: 3px solid var(--df-ui-primary);
+}
+
+.df-hub-mail-card:hover {
+  background: var(--df-ui-surface-container);
+  border-color: var(--df-ui-glass-border-specular);
+}
+
+.df-hub-mail-card__hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.df-hub-mail-card__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.df-hub-mail-card__subject {
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-hub-mail-card__snippet {
+  margin: 0;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Command 7-Day Strip & Calendar Row */
+.df-hub-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.df-hub-day-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-hub-day-pill small {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.df-hub-day-pill strong {
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+}
+
+.df-hub-day-pill__dots {
+  height: 5px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.df-hub-day-pill--active {
+  background: var(--df-ui-primary-container);
+  border-color: var(--df-ui-primary);
+  color: var(--df-ui-on-primary-container);
+}
+
+.df-hub-day-pill--active strong {
+  color: var(--df-ui-on-primary-container);
+}
+
+.df-hub-cal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  border-left: 3px solid var(--cal-tone, var(--df-ui-primary));
+}
+
+.df-hub-cal-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--df-ink-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ── App Dock & Connection Dialog ───────────────────────────────────────── */
 .df-hub-dock-groups {
   display: flex;
   flex-direction: column;
@@ -242,7 +541,1696 @@
 }
 
 .df-hub-status-dot--live {
+  background: var(--df-status-good);
+}
+
+/* Custom IMAP / SMTP Connection Form */
+.df-imap-presets {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-imap-connected-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-imap-connected-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-label-sm);
+}
+
+.df-imap-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-imap-form__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+/* ── Calendar Source Color Tones (strictly --df-cat-* tokens) ───────────── */
+.df-cal-tone--google {
+  --cal-tone: var(--df-cat-1);
+}
+
+.df-cal-tone--outlook {
+  --cal-tone: var(--df-cat-7);
+}
+
+.df-cal-tone--ics {
+  --cal-tone: var(--df-cat-3);
+}
+
+/* ── DAYFLOW SPATIAL CALENDAR STUDIO (dayflow-js/calendar inspired) ─────── */
+.df-cal-studio {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr) auto;
+  gap: 14px;
+  min-height: 700px;
+  align-items: stretch;
+}
+
+.df-cal-sidebar,
+.df-cal-main,
+.df-cal-inspector {
+  border-radius: var(--df-shape-2xl);
+  background: var(--df-ui-glass-surface);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
+  border: 1px solid var(--df-ui-glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
+}
+
+.df-cal-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+
+.df-cal-create-btn {
+  width: 100%;
+}
+
+.df-cal-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-cal-mini__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.df-cal-mini__title {
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-mini__nav {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.df-cal-mini__weekdays,
+.df-cal-mini__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+
+.df-cal-mini__weekdays span {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--df-ink-muted);
+  padding: 2px 0;
+}
+
+.df-cal-mini__day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  cursor: pointer;
+}
+
+.df-cal-mini__day:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-cal-mini__day--muted {
+  color: var(--df-ink-muted);
+  opacity: 0.55;
+}
+
+.df-cal-mini__day--today {
   background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+  font-weight: 700;
+}
+
+.df-cal-mini__day--selected:not(.df-cal-mini__day--today) {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+}
+
+.df-cal-mini__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary);
+}
+
+.df-cal-mini__day--today .df-cal-mini__dot {
+  background: var(--df-ui-on-primary);
+}
+
+.df-cal-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-cal-sources__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.df-cal-link-quiet {
+  border: 0;
+  background: transparent;
+  color: var(--df-ui-primary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+}
+
+.df-cal-source-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  cursor: pointer;
+}
+
+.df-cal-source-row input {
+  margin: 0;
+  accent-color: var(--df-ui-primary);
+}
+
+.df-cal-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--df-shape-full);
+  background: var(--cal-tone, var(--df-ui-primary));
+  flex: none;
+}
+
+.df-cal-source-row__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.df-cal-source-row__label strong {
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-source-row__label small {
+  font-size: 11px;
+  color: var(--df-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-cal-upnext {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--df-shape-xl);
+  background: color-mix(in srgb, var(--df-ui-primary) 10%, var(--df-ui-surface-container-low));
+  border: 1px solid color-mix(in srgb, var(--df-ui-primary) 35%, var(--df-ui-glass-border));
+}
+
+.df-cal-upnext__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.df-cal-upnext__countdown {
+  font: var(--df-font-label-sm);
+  color: var(--df-ui-primary);
+}
+
+.df-cal-upnext__title {
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+}
+
+/* Main Calendar Surface */
+.df-cal-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.df-cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-toolbar__left,
+.df-cal-toolbar__right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.df-cal-toolbar__arrows {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.df-cal-toolbar__heading {
+  margin: 0 0 0 4px;
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-search,
+.df-mail-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-secondary);
+}
+
+.df-cal-search input,
+.df-mail-search input {
+  border: 0;
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-sm);
+  outline: none;
+  width: 100%;
+  min-width: 140px;
+}
+
+/* Create Sheet */
+.df-cal-create-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-cal-create-sheet__head,
+.df-cal-create-sheet__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.df-cal-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.df-cal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-cal-field--wide {
+  grid-column: 1 / -1;
+}
+
+.df-cal-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-sm);
+  resize: vertical;
+}
+
+.df-cal-create-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Month View */
+.df-cal-month {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.df-cal-month__header {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-month__weekday {
+  padding: 8px 10px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.df-cal-month__cells {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(104px, 1fr));
+  flex: 1 1 auto;
+}
+
+.df-cal-month__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-right: 1px solid var(--df-ui-glass-border);
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  min-width: 0;
+}
+
+.df-cal-month__cell:nth-child(7n) {
+  border-right: 0;
+}
+
+.df-cal-month__cell--muted {
+  background: color-mix(in srgb, var(--df-ui-surface-container-low) 55%, transparent);
+  opacity: 0.65;
+}
+
+.df-cal-month__cell--today {
+  background: color-mix(in srgb, var(--df-ui-primary) 7%, transparent);
+}
+
+.df-cal-month__cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.df-cal-month__date {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-sm);
+  cursor: pointer;
+}
+
+.df-cal-month__date--today {
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+}
+
+.df-cal-month__add {
+  opacity: 0;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-primary);
+  cursor: pointer;
+}
+
+.df-cal-month__cell:hover .df-cal-month__add,
+.df-cal-month__add:focus-visible {
+  opacity: 1;
+}
+
+.df-cal-month__events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.df-cal-chip {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--cal-tone, var(--df-ui-primary)) 45%, transparent);
+  border-left: 3px solid var(--cal-tone, var(--df-ui-primary));
+  border-radius: var(--df-shape-xs);
+  background: color-mix(
+    in srgb,
+    var(--cal-tone, var(--df-ui-primary)) 14%,
+    var(--df-ui-surface-container-low)
+  );
+  color: var(--df-ink-primary);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.df-cal-chip__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-cal-chip--selected {
+  border-color: var(--df-ui-primary);
+  box-shadow: 0 0 0 1px var(--df-ui-primary);
+}
+
+.df-cal-month__more {
+  border: 0;
+  background: transparent;
+  color: var(--df-ui-primary);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+
+/* Week & Day Time Grid */
+.df-cal-timegrid-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.df-cal-timegrid-head {
+  display: grid;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-cal-timegrid-gutter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px 8px 8px 4px;
+  font-size: 10px;
+  color: var(--df-ink-muted);
+  border-right: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-dayhead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  border-right: 1px solid var(--df-ui-glass-border);
+  min-width: 0;
+}
+
+.df-cal-dayhead:last-child {
+  border-right: 0;
+}
+
+.df-cal-dayhead__top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-cal-dayhead__top strong {
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-dayhead--today .df-cal-dayhead__top strong {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+}
+
+.df-cal-allday-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.df-cal-timegrid-scroll {
+  flex: 1 1 auto;
+  max-height: 620px;
+  overflow-y: auto;
+  position: relative;
+}
+
+.df-cal-timegrid-body {
+  display: grid;
+  position: relative;
+}
+
+.df-cal-hours-col {
+  border-right: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-hour-label {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 0 8px 0 0;
+  font-size: 10px;
+  color: var(--df-ink-muted);
+  transform: translateY(-7px);
+}
+
+.df-cal-day-col {
+  position: relative;
+  border-right: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-day-col:last-child {
+  border-right: 0;
+}
+
+.df-cal-hour-slot {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--df-ui-glass-border) 68%, transparent);
+  background: transparent;
+  cursor: cell;
+}
+
+.df-cal-hour-slot:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-cal-hour-slot--drop {
+  background: color-mix(in srgb, var(--df-ui-primary) 18%, transparent);
+  outline: 1px dashed var(--df-ui-primary);
+}
+
+.df-cal-now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--df-status-critical);
+  z-index: 6;
+  pointer-events: none;
+}
+
+.df-cal-now-line__dot {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-status-critical);
+}
+
+.df-cal-block {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: var(--df-shape-sm);
+  border: 1px solid color-mix(in srgb, var(--cal-tone, var(--df-ui-primary)) 48%, transparent);
+  border-left: 3px solid var(--cal-tone, var(--df-ui-primary));
+  background: color-mix(
+    in srgb,
+    var(--cal-tone, var(--df-ui-primary)) 18%,
+    var(--df-ui-surface-container)
+  );
+  color: var(--df-ink-primary);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    transform var(--df-layout-press) var(--df-layout-ease),
+    box-shadow var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-cal-block:hover {
+  z-index: 8;
+  box-shadow: var(--df-layout-card-shadow);
+}
+
+.df-cal-block--selected {
+  z-index: 9;
+  border-color: var(--df-ui-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--df-ui-primary) 40%, transparent);
+}
+
+.df-cal-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.df-cal-block__head strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-cal-block__time,
+.df-cal-block__loc {
+  font-size: 10px;
+  color: var(--df-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Agenda View */
+.df-cal-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  max-height: 660px;
+  overflow-y: auto;
+}
+
+.df-cal-agenda__day {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.df-cal-agenda__date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-agenda__dow {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--df-ink-secondary);
+}
+
+.df-cal-agenda__date strong {
+  font: var(--df-font-headline-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-agenda__num--today {
+  color: var(--df-ui-primary);
+}
+
+.df-cal-agenda__items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-cal-agenda-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  border-left: 3px solid var(--cal-tone, var(--df-ui-primary));
+}
+
+.df-cal-agenda-card__main {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.df-cal-agenda-card__title {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-title-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Right Calendar Inspector */
+.df-cal-inspector {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.df-cal-inspector__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.df-cal-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--df-shape-full);
+  background: color-mix(
+    in srgb,
+    var(--cal-tone, var(--df-ui-primary)) 18%,
+    var(--df-ui-surface-container-low)
+  );
+  border: 1px solid color-mix(in srgb, var(--cal-tone, var(--df-ui-primary)) 45%, transparent);
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-inspector__title {
+  margin: 0;
+  font: var(--df-font-headline-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-inspector__meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-cal-inspector__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-secondary);
+}
+
+.df-cal-join-cta {
+  width: 100%;
+}
+
+.df-cal-quick-dur {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.df-cal-inspector__section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.df-cal-attendees {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.df-cal-attendee {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: var(--df-font-caption);
+  color: var(--df-ink-primary);
+}
+
+.df-cal-inspector__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--df-ui-glass-border);
+}
+
+.df-cal-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-cal-btn-danger {
+  color: var(--df-ui-error);
+  border-color: color-mix(in srgb, var(--df-ui-error) 40%, transparent);
+}
+
+/* ── ZERO MAIL + REACT EMAIL STUDIO ─────────────────────────────────────── */
+.df-mail-studio {
+  display: grid;
+  grid-template-columns: 216px minmax(280px, 340px) minmax(0, 1fr);
+  gap: 14px;
+  min-height: 700px;
+  align-items: stretch;
+}
+
+.df-mail-rail,
+.df-mail-list-pane,
+.df-mail-stage {
+  border-radius: var(--df-shape-2xl);
+  background: var(--df-ui-glass-surface);
+  backdrop-filter: blur(var(--df-layout-glass-blur)) saturate(var(--df-layout-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--df-layout-glass-blur))
+    saturate(var(--df-layout-glass-saturate));
+  border: 1px solid var(--df-ui-glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--df-ui-glass-rim-top),
+    var(--df-layout-card-shadow);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.df-mail-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+
+.df-mail-compose-btn {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.df-mail-rail__section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.df-mail-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--df-shape-md);
+  background: transparent;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.df-mail-nav-btn:hover {
+  background: var(--df-ui-glass-hover);
+  color: var(--df-ink-primary);
+}
+
+.df-mail-nav-btn--active {
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  border-color: color-mix(in srgb, var(--df-ui-primary) 42%, transparent);
+}
+
+.df-mail-nav-btn__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-mail-kbd-trigger {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-caption);
+  cursor: pointer;
+}
+
+.df-mail-kbd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--df-shape-xs);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ink-primary);
+  font-size: 10px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+/* Middle Thread List */
+.df-mail-list-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.df-mail-list-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-mail-list-pane__head .df-mail-search {
+  flex: 1 1 auto;
+}
+
+.df-mail-rows {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  max-height: 650px;
+  overflow-y: auto;
+}
+
+.df-mail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  background: transparent;
+  color: var(--df-ink-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-mail-row:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-mail-row--active {
+  background: color-mix(in srgb, var(--df-ui-primary) 13%, var(--df-ui-surface-container-low));
+  box-shadow: inset 3px 0 0 var(--df-ui-primary);
+}
+
+.df-mail-row--unread .df-mail-row__sender,
+.df-mail-row--unread .df-mail-row__subject {
+  font-weight: 700;
+}
+
+.df-mail-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--df-shape-full);
+  background: color-mix(
+    in srgb,
+    var(--avatar-tone, var(--df-cat-1)) 20%,
+    var(--df-ui-surface-container)
+  );
+  border: 1px solid color-mix(in srgb, var(--avatar-tone, var(--df-cat-1)) 46%, transparent);
+  color: var(--df-ink-primary);
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+
+.df-mail-avatar--lg {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+}
+
+.df-mail-avatar--slot-1 {
+  --avatar-tone: var(--df-cat-1);
+}
+.df-mail-avatar--slot-2 {
+  --avatar-tone: var(--df-cat-2);
+}
+.df-mail-avatar--slot-3 {
+  --avatar-tone: var(--df-cat-3);
+}
+.df-mail-avatar--slot-4 {
+  --avatar-tone: var(--df-cat-4);
+}
+.df-mail-avatar--slot-5 {
+  --avatar-tone: var(--df-cat-5);
+}
+.df-mail-avatar--slot-6 {
+  --avatar-tone: var(--df-cat-6);
+}
+.df-mail-avatar--slot-7 {
+  --avatar-tone: var(--df-cat-7);
+}
+.df-mail-avatar--slot-8 {
+  --avatar-tone: var(--df-cat-8);
+}
+
+.df-mail-row__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.df-mail-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.df-mail-row__sender {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-mail-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-primary);
+  flex: none;
+}
+
+.df-mail-row__time {
+  font-size: 11px;
+  color: var(--df-ink-muted);
+  white-space: nowrap;
+}
+
+.df-mail-row__subject {
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-mail-row__snippet {
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-mail-row__badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.df-mail-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 40px 24px;
+  height: 100%;
+  color: var(--df-ink-secondary);
+}
+
+.df-mail-empty h3 {
+  margin: 0;
+  font: var(--df-font-title-md);
+  color: var(--df-ink-primary);
+}
+
+/* Right Pane: Reader & React-Email Compose Studio */
+.df-mail-stage {
+  display: flex;
+  flex-direction: column;
+}
+
+.df-reader,
+.df-compose {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.df-reader__head,
+.df-compose__head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-compose__head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.df-reader__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.df-reader__subject {
+  margin: 0;
+  font: var(--df-font-headline-sm);
+  color: var(--df-ink-primary);
+  flex: 1 1 240px;
+}
+
+.df-reader__meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.df-reader__sender-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.df-reader__sender-name {
+  display: block;
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+}
+
+.df-reader__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-reader__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: color-mix(in srgb, var(--df-ui-surface-container-low) 65%, transparent);
+}
+
+.df-reader__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-primary-container);
+  color: var(--df-ui-on-primary-container);
+  font: var(--df-font-label-sm);
+}
+
+.df-reader__quick-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+}
+
+/* React-Email Responsive Reading & Preview Frames */
+.df-email-frame {
+  width: 100%;
+  margin: 0 auto;
+  border-radius: var(--df-shape-xl);
+  border: 1px solid var(--df-ui-glass-border);
+  padding: 18px;
+  transition: max-width var(--df-layout-layout) var(--df-layout-ease);
+}
+
+.df-email-frame--desktop {
+  max-width: 640px;
+}
+
+.df-email-frame--mobile {
+  max-width: 390px;
+}
+
+.df-email-frame--paper {
+  background: var(--df-surface-chart);
+  color: var(--df-ink-primary);
+}
+
+.df-email-frame--glass {
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+}
+
+/* Sandboxed Rich HTML Iframe Renderer */
+.df-email-iframe-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 540px;
+  flex: 1 1 auto;
+  margin: 0 auto;
+  border-radius: var(--df-shape-xl);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  background: var(--df-surface-chart);
+  overflow: hidden;
+  box-shadow: var(--df-layout-card-shadow);
+  transition: max-width var(--df-layout-layout) var(--df-layout-ease);
+}
+
+.df-email-iframe-shell--desktop {
+  max-width: 100%;
+}
+
+.df-email-iframe-shell--mobile {
+  max-width: 390px;
+}
+
+.df-email-img-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--df-ui-surface-container);
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-email-img-banner span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-email-iframe {
+  width: 100%;
+  min-height: 540px;
+  flex: 1 1 auto;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+
+.df-email-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.df-email-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--df-shape-full);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+  font: var(--df-font-caption);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.df-email-att-chip:hover:not(:disabled) {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-surface-container);
+}
+
+.df-email-att-chip:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.df-email-att-chip--draft {
+  cursor: default;
+  padding-right: 6px;
+}
+
+.df-email-att-chip__remove {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+}
+
+.df-email-att-chip__remove:hover {
+  background: var(--df-ui-glass-hover);
+  color: var(--df-ink-primary);
+}
+
+.df-email-att-chip small {
+  color: var(--df-ink-secondary);
+}
+
+.df-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.df-compose__editor--drag {
+  outline: 2px dashed var(--df-ui-primary);
+  outline-offset: -4px;
+  background: color-mix(in srgb, var(--df-ui-primary) 7%, var(--df-ui-surface-container-low));
+}
+
+.df-compose__attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-lg);
+  border: 1px dashed var(--df-ui-glass-border-specular);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-compose__attachments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-email-frame__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-email-frame__meta small {
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+}
+
+.df-email-frame__foot {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--df-ink-muted);
+}
+
+.df-email-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-email-card__heading {
+  margin: 0;
+  font: var(--df-font-headline-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-email-card__p {
+  margin: 0;
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-primary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.df-email-card__cta {
+  padding-top: 6px;
+}
+
+.df-email-card__sig {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  font: var(--df-font-caption);
+  color: var(--df-ink-secondary);
+  white-space: pre-wrap;
+}
+
+.df-email-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-success-container);
+  color: var(--df-ui-on-success-container);
+  font: var(--df-font-caption);
+}
+
+.df-email-sanitized {
+  font: var(--df-font-body-sm);
+  line-height: 1.6;
+  color: var(--df-ink-primary);
+  word-break: break-word;
+}
+
+.df-email-sanitized a {
+  color: var(--df-ui-primary);
+}
+
+.df-email-sanitized img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--df-shape-md);
+}
+
+.df-email-plain,
+.df-email-code {
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-ink-primary);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+/* Compose Studio Split */
+.df-compose__templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  border: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-compose__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.df-compose__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 16px;
+  border-right: 1px solid var(--df-ui-glass-border);
+  overflow-y: auto;
+}
+
+.df-compose__row-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-compose__cta-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.df-compose__preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: color-mix(in srgb, var(--df-ui-surface-container-low) 65%, transparent);
+}
+
+.df-compose__preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+}
+
+.df-compose__preview-canvas {
+  flex: 1 1 auto;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.df-compose__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+}
+
+/* ── Responsive Breakpoints ─────────────────────────────────────────────── */
+@media (max-width: 1240px) {
+  .df-cal-studio {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+
+  .df-cal-inspector {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .df-mail-studio {
+    grid-template-columns: 196px minmax(240px, 300px) minmax(0, 1fr);
+  }
+
+  .df-compose__split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .df-compose__editor {
+    border-right: 0;
+    border-bottom: 1px solid var(--df-ui-glass-border);
+  }
 }
 
 @media (max-width: 1040px) {
@@ -250,7 +2238,31 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .df-hub-inline-form {
+  .df-hub-pulse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .df-hub-inline-form,
+  .df-cal-create-grid,
+  .df-compose__cta-inputs,
+  .df-imap-form {
     grid-template-columns: 1fr;
+  }
+
+  .df-cal-studio,
+  .df-mail-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-hub-mode-btn,
+  .df-hub-stat-tile,
+  .df-hub-mail-card,
+  .df-hub-day-pill,
+  .df-cal-block,
+  .df-mail-row,
+  .df-email-frame {
+    transition: none;
   }
 }

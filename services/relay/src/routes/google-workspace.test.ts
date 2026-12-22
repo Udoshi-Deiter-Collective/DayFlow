@@ -10,7 +10,8 @@ import {
   GOOGLE_CLASSROOM_COURSES_SCOPE,
   GOOGLE_CLASSROOM_COURSEWORK_SCOPE,
   GOOGLE_DRIVE_METADATA_SCOPE,
-  GOOGLE_GMAIL_METADATA_SCOPE,
+  GOOGLE_GMAIL_MODIFY_SCOPE,
+  GOOGLE_GMAIL_SEND_SCOPE,
 } from './google-workspace.js';
 
 async function authenticateTestAccount(
@@ -46,6 +47,8 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
       email: null,
       calendar: false,
       gmail: false,
+      gmailFull: false,
+      gmailSend: false,
       drive: false,
       classroom: false,
     });
@@ -63,6 +66,7 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
     );
 
     let createdEventBody: Record<string, unknown> | null = null;
+    let sentRawMime = '';
     const app = await buildServer({
       config,
       checkDb: async () => true,
@@ -78,7 +82,7 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
               access_token: 'ya29.test-access-token',
               refresh_token: '1//test-refresh-token',
               expires_in: 3600,
-              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_METADATA_SCOPE} ${GOOGLE_DRIVE_METADATA_SCOPE} ${GOOGLE_CLASSROOM_COURSES_SCOPE} ${GOOGLE_CLASSROOM_COURSEWORK_SCOPE}`,
+              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_MODIFY_SCOPE} ${GOOGLE_GMAIL_SEND_SCOPE} ${GOOGLE_DRIVE_METADATA_SCOPE} ${GOOGLE_CLASSROOM_COURSES_SCOPE} ${GOOGLE_CLASSROOM_COURSEWORK_SCOPE}`,
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
@@ -88,6 +92,48 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           });
+        }
+        if (
+          u.includes('/calendar/v3/calendars/primary/events/ev-new-1') &&
+          init?.method === 'PATCH'
+        ) {
+          return new Response(
+            JSON.stringify({
+              id: 'ev-new-1',
+              summary: 'Design review (moved)',
+              htmlLink: 'https://calendar.google.com/event?eid=ev-new-1',
+              start: { dateTime: '2026-12-21T16:00:00Z' },
+              end: { dateTime: '2026-12-21T17:00:00Z' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (
+          u.includes('/calendar/v3/calendars/primary/events/ev-new-1') &&
+          init?.method === 'DELETE'
+        ) {
+          return new Response(null, { status: 204 });
+        }
+        if (
+          u.includes('/calendar/v3/calendars/primary/events/ev-new-1') &&
+          init?.method === 'PATCH'
+        ) {
+          return new Response(
+            JSON.stringify({
+              id: 'ev-new-1',
+              summary: 'Design review (moved)',
+              htmlLink: 'https://calendar.google.com/event?eid=ev-new-1',
+              start: { dateTime: '2026-12-21T16:00:00Z' },
+              end: { dateTime: '2026-12-21T17:00:00Z' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (
+          u.includes('/calendar/v3/calendars/primary/events/ev-new-1') &&
+          init?.method === 'DELETE'
+        ) {
+          return new Response(null, { status: 204 });
         }
         if (u.includes('/calendar/v3/calendars/primary/events') && init?.method === 'POST') {
           createdEventBody = JSON.parse(String(init.body));
@@ -121,6 +167,68 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
         if (u.includes('/gmail/v1/users/me/messages?')) {
           return new Response(
             JSON.stringify({ messages: [{ id: 'msg-1' }], resultSizeEstimate: 3 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('/gmail/v1/users/me/messages/msg-1/attachments/att-1')) {
+          return new Response(
+            JSON.stringify({ data: Buffer.from('PDF-BYTES', 'utf8').toString('base64url') }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('/gmail/v1/users/me/messages/send') && init?.method === 'POST') {
+          const parsedSend = JSON.parse(String(init.body)) as { raw?: string };
+          if (parsedSend.raw) {
+            sentRawMime = Buffer.from(
+              parsedSend.raw.replace(/-/g, '+').replace(/_/g, '/'),
+              'base64',
+            ).toString('utf8');
+          }
+          return new Response(JSON.stringify({ id: 'sent-1', threadId: 'thr-1' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (u.includes('/gmail/v1/users/me/messages/msg-1/modify') && init?.method === 'POST') {
+          return new Response(JSON.stringify({ id: 'msg-1', labelIds: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (u.includes('/gmail/v1/users/me/messages/msg-1?format=full')) {
+          const htmlB64 = Buffer.from(
+            '<style>.cta{color:navy}</style><div class="cta"><h1>Tokyo Boarding Pass</h1><img src="cid:logo1" /></div>',
+            'utf8',
+          ).toString('base64url');
+          const textB64 = Buffer.from('Tokyo Boarding Pass', 'utf8').toString('base64url');
+          const imgB64 = Buffer.from('PNGDATA', 'utf8').toString('base64url');
+          return new Response(
+            JSON.stringify({
+              id: 'msg-1',
+              threadId: 'thr-1',
+              snippet: 'Flight confirmation attached',
+              payload: {
+                headers: [
+                  { name: 'Subject', value: 'Your flight to Tokyo' },
+                  { name: 'Date', value: 'Sun, 20 Dec 2026 08:00:00 +0000' },
+                  { name: 'Message-ID', value: '<m1@airline.example>' },
+                ],
+                parts: [
+                  { mimeType: 'text/plain', body: { data: textB64 } },
+                  { mimeType: 'text/html', body: { data: htmlB64 } },
+                  {
+                    mimeType: 'image/png',
+                    headers: [{ name: 'Content-ID', value: '<logo1>' }],
+                    body: { data: imgB64 },
+                  },
+                  {
+                    mimeType: 'application/pdf',
+                    filename: 'boarding-pass.pdf',
+                    body: { attachmentId: 'att-1', size: 42_000 },
+                  },
+                ],
+              },
+            }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
         }
@@ -209,7 +317,8 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
     const parsedAuth = new URL(authUrl);
     const state = parsedAuth.searchParams.get('state') ?? '';
     expect(parsedAuth.searchParams.get('scope')).toContain(GOOGLE_CALENDAR_SCOPE);
-    expect(parsedAuth.searchParams.get('scope')).toContain(GOOGLE_GMAIL_METADATA_SCOPE);
+    expect(parsedAuth.searchParams.get('scope')).toContain(GOOGLE_GMAIL_MODIFY_SCOPE);
+    expect(parsedAuth.searchParams.get('scope')).toContain(GOOGLE_GMAIL_SEND_SCOPE);
 
     const setCookie = startRes.headers['set-cookie'];
     const cookieHeader = Array.isArray(setCookie)
@@ -243,6 +352,8 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
       email: 'alex@gmail.com',
       calendar: true,
       gmail: true,
+      gmailFull: true,
+      gmailSend: true,
       drive: true,
       classroom: true,
     });
@@ -271,6 +382,27 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
     expect(createEv.statusCode).toBe(201);
     expect(createdEventBody).toMatchObject({ summary: 'Design review', location: 'Room 4' });
 
+    const patchEv = await app.inject({
+      method: 'PATCH',
+      url: '/v1/integrations/google/calendar/events/ev-new-1',
+      headers: auth,
+      payload: {
+        summary: 'Design review (moved)',
+        start: '2026-12-21T16:00:00Z',
+        end: '2026-12-21T17:00:00Z',
+      },
+    });
+    expect(patchEv.statusCode).toBe(200);
+    expect(patchEv.json().event.title).toBe('Design review (moved)');
+
+    const delEv = await app.inject({
+      method: 'DELETE',
+      url: '/v1/integrations/google/calendar/events/ev-new-1',
+      headers: auth,
+    });
+    expect(delEv.statusCode).toBe(200);
+    expect(delEv.json()).toEqual({ deleted: true, id: 'ev-new-1' });
+
     // 5. Gmail unread metadata summary
     const gmail = await app.inject({
       method: 'GET',
@@ -283,6 +415,63 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
       subject: 'Your flight to Tokyo',
       from: 'Airline <alerts@airline.example>',
     });
+
+    // 5a. Full Gmail HTML body decoding, cid inline image resolution, actions & send
+    const gmailBody = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/google/gmail/messages/msg-1',
+      headers: auth,
+    });
+    expect(gmailBody.statusCode).toBe(200);
+    expect(gmailBody.json()).toMatchObject({
+      id: 'msg-1',
+      contentType: 'html',
+      hasAttachments: true,
+    });
+    expect(gmailBody.json().content).toContain('<h1>Tokyo Boarding Pass</h1>');
+    expect(gmailBody.json().content).toContain('data:image/png;base64,');
+    expect(gmailBody.json().attachments[0]).toMatchObject({ name: 'boarding-pass.pdf' });
+
+    const gmailAction = await app.inject({
+      method: 'PATCH',
+      url: '/v1/integrations/google/gmail/messages/msg-1',
+      headers: auth,
+      payload: { action: 'archive' },
+    });
+    expect(gmailAction.statusCode).toBe(200);
+    expect(gmailAction.json()).toEqual({ ok: true, id: 'msg-1', action: 'archive' });
+
+    const gmailSent = await app.inject({
+      method: 'POST',
+      url: '/v1/integrations/google/gmail/send',
+      headers: auth,
+      payload: {
+        to: 'team@dayflow.app',
+        subject: 'Hello',
+        text: 'Plain body',
+        html: '<p>Rich HTML body</p>',
+        attachments: [
+          {
+            filename: 'notes.pdf',
+            contentType: 'application/pdf',
+            contentBase64: Buffer.from('PDF-HELLO', 'utf8').toString('base64'),
+          },
+        ],
+      },
+    });
+    expect(gmailSent.statusCode).toBe(201);
+    expect(gmailSent.json()).toMatchObject({ sent: true, id: 'sent-1' });
+    expect(sentRawMime).toContain('multipart/mixed');
+    expect(sentRawMime).toContain('Content-Disposition: attachment; filename="notes.pdf"');
+
+    const gmailAtt = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/google/gmail/attachment?messageId=msg-1&attachmentId=att-1&filename=boarding-pass.pdf&mimeType=application/pdf',
+      headers: auth,
+    });
+    expect(gmailAtt.statusCode).toBe(200);
+    expect(gmailAtt.headers['content-disposition']).toContain('boarding-pass.pdf');
+    expect(gmailAtt.body).toBe('PDF-BYTES');
 
     // 5b. Google Drive recent files & Classroom upcoming assignments
     const drive = await app.inject({
@@ -340,7 +529,7 @@ describe('Google Workspace OAuth & Calendar/Gmail routes', () => {
               access_token: 'ya29.hub-token',
               refresh_token: '1//hub-refresh',
               expires_in: 3600,
-              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_METADATA_SCOPE}`,
+              scope: `openid email ${GOOGLE_CALENDAR_SCOPE} ${GOOGLE_GMAIL_MODIFY_SCOPE}`,
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );

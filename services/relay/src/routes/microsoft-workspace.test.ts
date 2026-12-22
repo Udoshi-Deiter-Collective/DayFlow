@@ -8,7 +8,8 @@ import { makeValidTestEnv } from '../test-helpers.js';
 import {
   MS_CALENDAR_SCOPE,
   MS_FILES_SCOPE,
-  MS_MAIL_SCOPE,
+  MS_MAIL_READWRITE_SCOPE,
+  MS_MAIL_SEND_SCOPE,
   MS_TEAMS_CHAT_SCOPE,
 } from './microsoft-workspace.js';
 
@@ -44,6 +45,8 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
       connected: false,
       email: null,
       mail: false,
+      mailWrite: false,
+      mailSend: false,
       calendar: false,
       drive: false,
       teams: false,
@@ -61,6 +64,7 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
       }),
     );
 
+    let lastMsSendBody: { message?: { attachments?: Array<{ name?: string }> } } | null = null;
     const app = await buildServer({
       config,
       checkDb: async () => true,
@@ -76,7 +80,7 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
               access_token: 'ms.test.access.token',
               refresh_token: 'ms.test.refresh.token',
               expires_in: 3600,
-              scope: `openid email User.Read ${MS_MAIL_SCOPE} ${MS_CALENDAR_SCOPE} ${MS_FILES_SCOPE} ${MS_TEAMS_CHAT_SCOPE}`,
+              scope: `openid email User.Read ${MS_MAIL_READWRITE_SCOPE} ${MS_MAIL_SEND_SCOPE} ${MS_CALENDAR_SCOPE} ${MS_FILES_SCOPE} ${MS_TEAMS_CHAT_SCOPE}`,
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
@@ -86,6 +90,64 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           });
+        }
+        if (u.includes('/v1.0/me/messages/ms-msg-1/attachments/ms-att-1')) {
+          return new Response(
+            JSON.stringify({
+              id: 'ms-att-1',
+              name: 'budget.xlsx',
+              contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              contentBytes: Buffer.from('XLSX-DATA', 'utf8').toString('base64'),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('/v1.0/me/sendMail') && init?.method === 'POST') {
+          lastMsSendBody = JSON.parse(String(init.body)) as {
+            message?: { attachments?: Array<{ name?: string }> };
+          };
+          return new Response(null, { status: 202 });
+        }
+        if (u.includes('/v1.0/me/messages/ms-msg-1/move') && init?.method === 'POST') {
+          return new Response(JSON.stringify({ id: 'ms-msg-1' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (u.includes('/v1.0/me/messages/ms-msg-1') && init?.method === 'PATCH') {
+          return new Response(JSON.stringify({ id: 'ms-msg-1', isRead: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (u.includes('/v1.0/me/messages/ms-msg-1')) {
+          return new Response(
+            JSON.stringify({
+              id: 'ms-msg-1',
+              subject: 'Q1 Budget Review',
+              receivedDateTime: '2026-12-20T10:00:00Z',
+              bodyPreview: 'Please review the attached spreadsheet.',
+              body: { contentType: 'html', content: '<p>Please review the Q1 budget deck.</p>' },
+              webLink: 'https://outlook.office.com/mail/id/ms-msg-1',
+              hasAttachments: false,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('/v1.0/me/events/ms-ev-new') && init?.method === 'PATCH') {
+          return new Response(
+            JSON.stringify({
+              id: 'ms-ev-new',
+              subject: 'Office Hours (extended)',
+              start: { dateTime: '2026-12-22T15:00:00Z' },
+              end: { dateTime: '2026-12-22T16:30:00Z' },
+              webLink: 'https://outlook.office.com/calendar/item/ms-ev-new',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (u.includes('/v1.0/me/events/ms-ev-new') && init?.method === 'DELETE') {
+          return new Response(null, { status: 204 });
         }
         if (u.includes('/mailFolders/inbox/messages')) {
           return new Response(
@@ -209,6 +271,8 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
       connected: true,
       email: 'taylor@contoso.edu',
       mail: true,
+      mailWrite: true,
+      mailSend: true,
       calendar: true,
       drive: true,
       teams: true,
@@ -221,6 +285,78 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
     });
     expect(mail.statusCode).toBe(200);
     expect(mail.json().messages[0]).toMatchObject({ subject: 'Q1 Budget Review' });
+
+    const mailBody = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/microsoft/mail/messages/ms-msg-1',
+      headers: auth,
+    });
+    expect(mailBody.statusCode).toBe(200);
+    expect(mailBody.json()).toMatchObject({
+      id: 'ms-msg-1',
+      contentType: 'html',
+      content: '<p>Please review the Q1 budget deck.</p>',
+    });
+
+    const mailBodyQuery = await app.inject({
+      method: 'GET',
+      url: `/v1/integrations/microsoft/mail/message?id=${encodeURIComponent('ms-msg-1')}`,
+      headers: auth,
+    });
+    expect(mailBodyQuery.statusCode).toBe(200);
+    expect(mailBodyQuery.json()).toMatchObject({
+      id: 'ms-msg-1',
+      contentType: 'html',
+      content: '<p>Please review the Q1 budget deck.</p>',
+    });
+
+    const markRead = await app.inject({
+      method: 'PATCH',
+      url: '/v1/integrations/microsoft/mail/message',
+      headers: auth,
+      payload: { id: 'ms-msg-1', action: 'markRead' },
+    });
+    expect(markRead.statusCode).toBe(200);
+
+    const archiveMs = await app.inject({
+      method: 'PATCH',
+      url: '/v1/integrations/microsoft/mail/messages/ms-msg-1',
+      headers: auth,
+      payload: { action: 'archive' },
+    });
+    expect(archiveMs.statusCode).toBe(200);
+
+    const sentMs = await app.inject({
+      method: 'POST',
+      url: '/v1/integrations/microsoft/mail/send',
+      headers: auth,
+      payload: {
+        to: 'dean@contoso.edu',
+        subject: 'Budget Approved',
+        text: 'Looks good.',
+        html: '<p><strong>Looks good.</strong></p>',
+        attachments: [
+          {
+            filename: 'signed.pdf',
+            contentType: 'application/pdf',
+            contentBase64: Buffer.from('SIGNED-PDF', 'utf8').toString('base64'),
+          },
+        ],
+      },
+    });
+    expect(sentMs.statusCode).toBe(201);
+    expect(sentMs.json()).toMatchObject({ sent: true });
+    const sentMsg = lastMsSendBody as { message?: { attachments?: Array<{ name?: string }> } } | null;
+    expect(sentMsg?.message?.attachments?.[0]?.name).toBe('signed.pdf');
+
+    const msAtt = await app.inject({
+      method: 'GET',
+      url: '/v1/integrations/microsoft/mail/attachment?messageId=ms-msg-1&attachmentId=ms-att-1',
+      headers: auth,
+    });
+    expect(msAtt.statusCode).toBe(200);
+    expect(msAtt.headers['content-disposition']).toContain('budget.xlsx');
+    expect(msAtt.body).toBe('XLSX-DATA');
 
     const cal = await app.inject({
       method: 'GET',
@@ -246,6 +382,26 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
     });
     expect(created.statusCode).toBe(201);
     expect(created.json().event.meetingUrl).toContain('teams.microsoft.com');
+
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: '/v1/integrations/microsoft/calendar/events/ms-ev-new',
+      headers: auth,
+      payload: {
+        summary: 'Office Hours (extended)',
+        end: '2026-12-22T16:30:00Z',
+      },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json().event.title).toBe('Office Hours (extended)');
+
+    const removed = await app.inject({
+      method: 'DELETE',
+      url: '/v1/integrations/microsoft/calendar/events/ms-ev-new',
+      headers: auth,
+    });
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json()).toEqual({ deleted: true, id: 'ms-ev-new' });
 
     const drive = await app.inject({
       method: 'GET',

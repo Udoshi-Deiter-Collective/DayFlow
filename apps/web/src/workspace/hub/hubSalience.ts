@@ -157,7 +157,12 @@ export function evaluateHubSalience(input: HubSalienceInput): readonly PromotedH
         id: 'hub-inbox-spike',
         name: 'Inbox triage',
         kind: 'Tech & work',
-        source: lead.source === 'outlook' ? 'Outlook' : 'Gmail',
+        source:
+          lead.source === 'outlook'
+            ? 'Outlook'
+            : lead.source === 'imap'
+              ? (lead.accountLabel ?? 'Mail')
+              : 'Gmail',
         mode: 'Daily brief',
         urgent: false,
         updateCount: input.unreadCount,

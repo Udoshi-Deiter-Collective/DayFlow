@@ -81,7 +81,7 @@ const PROVIDER_META: Record<
     name: 'Microsoft 365',
     category: 'Outlook · Calendar · OneDrive · Teams · Sign-In',
     scopesHint:
-      'Add delegated Microsoft Graph permissions: User.Read, Mail.Read, Calendars.ReadWrite, Files.Read, Chat.Read, offline_access.',
+      'Add delegated Microsoft Graph permissions: User.Read, Mail.ReadWrite, Mail.Send, Calendars.ReadWrite, Files.Read, Chat.Read, offline_access.',
     integrationKey: 'microsoft_365',
     hasAuthSignIn: true,
     consoleLabel: 'Microsoft Entra ID',

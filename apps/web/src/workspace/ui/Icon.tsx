@@ -16,20 +16,27 @@ export type IconName =
   | 'calendar-days'
   | 'chart-no-axes-combined'
   | 'check'
+  | 'chevron-left'
   | 'chevron-right'
   | 'circle-check'
   | 'circle-help'
   | 'clock-3'
   | 'cloud-sun'
+  | 'code'
   | 'compass'
+  | 'copy'
+  | 'download'
   | 'ellipsis'
   | 'eye'
   | 'eye-off'
+  | 'file-text'
   | 'globe'
   | 'graduation-cap'
   | 'headphones'
   | 'heart'
+  | 'inbox'
   | 'key-round'
+  | 'keyboard'
   | 'landmark'
   | 'layers'
   | 'link-2'
@@ -39,26 +46,33 @@ export type IconName =
   | 'maximize-2'
   | 'messages-square'
   | 'minimize-2'
+  | 'monitor'
   | 'moon'
   | 'music-2'
   | 'newspaper'
   | 'orbit'
+  | 'paperclip'
   | 'pause'
   | 'play'
   | 'plus'
   | 'radio'
   | 'refresh-cw'
+  | 'reply'
   | 'rocket'
   | 'search'
+  | 'send'
   | 'settings-2'
   | 'shield-check'
   | 'sliders-horizontal'
+  | 'smartphone'
   | 'sparkles'
+  | 'star'
   | 'sun'
   | 'trash-2'
   | 'trending-up'
   | 'undo-2'
   | 'user'
+  | 'users'
   | 'video'
   | 'wallet'
   | 'x';
@@ -167,6 +181,7 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="M20 6 9 17l-5-5" />,
+  'chevron-left': <path d="m15 18-6-6 6-6" />,
   'chevron-right': <path d="m9 18 6-6-6-6" />,
   'circle-check': (
     <>
@@ -197,10 +212,29 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" />
     </>
   ),
+  code: (
+    <>
+      <polyline points="16 18 22 12 16 6" />
+      <polyline points="8 6 2 12 8 18" />
+    </>
+  ),
   compass: (
     <>
       <circle cx="12" cy="12" r="10" />
       <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" x2="12" y1="15" y2="3" />
     </>
   ),
   ellipsis: (
@@ -224,6 +258,15 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="m2 2 20 20" />
     </>
   ),
+  'file-text': (
+    <>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M10 9H8" />
+      <path d="M16 13H8" />
+      <path d="M16 17H8" />
+    </>
+  ),
   globe: (
     <>
       <circle cx="12" cy="12" r="10" />
@@ -244,10 +287,29 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
   heart: (
     <path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />
   ),
+  inbox: (
+    <>
+      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+    </>
+  ),
   'key-round': (
     <>
       <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
       <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect width="20" height="16" x="2" y="4" rx="2" />
+      <path d="M6 8h.001" />
+      <path d="M10 8h.001" />
+      <path d="M14 8h.001" />
+      <path d="M18 8h.001" />
+      <path d="M8 12h.001" />
+      <path d="M12 12h.001" />
+      <path d="M16 12h.001" />
+      <path d="M7 16h10" />
     </>
   ),
   landmark: (
@@ -315,6 +377,13 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <line x1="3" x2="10" y1="21" y2="14" />
     </>
   ),
+  monitor: (
+    <>
+      <rect width="20" height="14" x="2" y="3" rx="2" />
+      <line x1="8" x2="16" y1="21" y2="21" />
+      <line x1="12" x2="12" y1="17" y2="21" />
+    </>
+  ),
   moon: (
     <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
   ),
@@ -340,6 +409,9 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <circle cx="19" cy="5" r="2" />
       <circle cx="5" cy="19" r="2" />
     </>
+  ),
+  paperclip: (
+    <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
   ),
   pause: (
     <>
@@ -373,6 +445,12 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="M8 16H3v5" />
     </>
   ),
+  reply: (
+    <>
+      <polyline points="9 17 4 12 9 7" />
+      <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+    </>
+  ),
   rocket: (
     <>
       <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
@@ -385,6 +463,12 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="m21 21-4.34-4.34" />
       <circle cx="11" cy="11" r="8" />
+    </>
+  ),
+  send: (
+    <>
+      <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+      <path d="m21.854 2.147-10.94 10.939" />
     </>
   ),
   'settings-2': (
@@ -414,6 +498,12 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="M8 12H3" />
     </>
   ),
+  smartphone: (
+    <>
+      <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+      <path d="M12 18h.01" />
+    </>
+  ),
   sparkles: (
     <>
       <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
@@ -421,6 +511,9 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="M22 4h-4" />
       <circle cx="4" cy="20" r="2" />
     </>
+  ),
+  star: (
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
   ),
   sun: (
     <>
@@ -460,6 +553,14 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
       <circle cx="12" cy="7" r="4" />
+    </>
+  ),
+  users: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </>
   ),
   video: (

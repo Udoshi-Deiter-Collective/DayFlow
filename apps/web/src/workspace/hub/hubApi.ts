@@ -7,6 +7,8 @@ export interface GoogleHubStatus {
   readonly email: string | null;
   readonly calendar: boolean;
   readonly gmail: boolean;
+  readonly gmailFull: boolean;
+  readonly gmailSend: boolean;
   readonly drive: boolean;
   readonly classroom: boolean;
 }
@@ -16,6 +18,8 @@ export interface MicrosoftHubStatus {
   readonly connected: boolean;
   readonly email: string | null;
   readonly mail: boolean;
+  readonly mailWrite: boolean;
+  readonly mailSend: boolean;
   readonly calendar: boolean;
   readonly drive: boolean;
   readonly teams: boolean;
@@ -72,14 +76,163 @@ export interface HubGithubItem {
   readonly url: string;
 }
 
+export type HubMailFolder = 'inbox' | 'unread' | 'starred' | 'sent';
+
 export interface HubEmailItem {
   readonly id: string;
+  readonly threadId?: string;
+  readonly accountId?: string;
+  readonly accountLabel?: string;
+  readonly accountEmail?: string;
+  readonly folder?: string;
+  readonly messageIdHeader?: string;
   readonly from: string;
+  readonly to?: string;
+  readonly cc?: string;
   readonly subject: string;
   readonly date: string;
   readonly snippet: string;
-  readonly source: 'gmail' | 'outlook';
+  readonly unread?: boolean;
+  readonly starred?: boolean;
+  readonly labels?: readonly string[];
+  readonly hasUnsubscribe?: boolean;
+  readonly importance?: string;
+  readonly hasAttachments?: boolean;
+  readonly source: 'gmail' | 'outlook' | 'imap';
   readonly url: string;
+}
+
+export interface ImapAccountSummary {
+  readonly id: string;
+  readonly label: string;
+  readonly preset: string;
+  readonly email: string;
+  readonly imapHost: string;
+  readonly imapPort: number;
+  readonly smtpHost: string;
+  readonly smtpPort: number;
+  readonly connectedAt: string;
+}
+
+export interface ImapHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly accounts: readonly ImapAccountSummary[];
+}
+
+export interface ImapPresetConfig {
+  readonly id: string;
+  readonly name: string;
+  readonly imapHost: string;
+  readonly imapPort: number;
+  readonly smtpHost: string;
+  readonly smtpPort: number;
+  readonly hint: string;
+}
+
+export const IMAP_PROVIDER_PRESETS: readonly ImapPresetConfig[] = [
+  {
+    id: 'icloud',
+    name: 'Apple iCloud Mail',
+    imapHost: 'imap.mail.me.com',
+    imapPort: 993,
+    smtpHost: 'smtp.mail.me.com',
+    smtpPort: 587,
+    hint: 'Use your Apple ID email and an App-Specific Password from account.apple.com.',
+  },
+  {
+    id: 'hostinger',
+    name: 'Hostinger',
+    imapHost: 'imap.hostinger.com',
+    imapPort: 993,
+    smtpHost: 'smtp.hostinger.com',
+    smtpPort: 465,
+    hint: 'Enter your full Hostinger custom-domain email and mailbox password.',
+  },
+  {
+    id: 'fastmail',
+    name: 'Fastmail',
+    imapHost: 'imap.fastmail.com',
+    imapPort: 993,
+    smtpHost: 'smtp.fastmail.com',
+    smtpPort: 465,
+    hint: 'Generate a Fastmail App Password with IMAP & SMTP access.',
+  },
+  {
+    id: 'zoho',
+    name: 'Zoho Mail',
+    imapHost: 'imap.zoho.com',
+    imapPort: 993,
+    smtpHost: 'smtp.zoho.com',
+    smtpPort: 465,
+    hint: 'Ensure IMAP access is enabled in Zoho Mail settings (use an App Password if 2FA is on).',
+  },
+  {
+    id: 'yahoo',
+    name: 'Yahoo Mail',
+    imapHost: 'imap.mail.yahoo.com',
+    imapPort: 993,
+    smtpHost: 'smtp.mail.yahoo.com',
+    smtpPort: 465,
+    hint: 'Create a Yahoo App Password under Account Security.',
+  },
+  {
+    id: 'namecheap',
+    name: 'PrivateEmail',
+    imapHost: 'mail.privateemail.com',
+    imapPort: 993,
+    smtpHost: 'mail.privateemail.com',
+    smtpPort: 465,
+    hint: 'Pre-configured for Namecheap PrivateEmail custom domain mailboxes.',
+  },
+  {
+    id: 'custom',
+    name: 'Custom IMAP / SMTP',
+    imapHost: '',
+    imapPort: 993,
+    smtpHost: '',
+    smtpPort: 465,
+    hint: 'Works with cPanel, Plesk, GoDaddy, Titan, Dovecot, or any TLS-enabled mail server.',
+  },
+];
+
+export interface HubEmailAttachment {
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly size: number;
+}
+
+export interface OutgoingEmailAttachment {
+  readonly id: string;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly contentBase64: string;
+  readonly size: number;
+}
+
+export interface HubEmailBody {
+  readonly id: string;
+  readonly threadId?: string;
+  readonly subject: string;
+  readonly date: string;
+  readonly messageIdHeader?: string;
+  readonly contentType: 'html' | 'text';
+  readonly content: string;
+  readonly plainText?: string;
+  readonly snippet: string;
+  readonly url: string;
+  readonly hasAttachments: boolean;
+  readonly attachments?: readonly HubEmailAttachment[];
+}
+
+export type HubMailAction = 'markRead' | 'markUnread' | 'star' | 'unstar' | 'archive' | 'trash';
+
+export interface HubCalendarAttendee {
+  readonly name: string;
+  readonly email: string;
+  readonly status: string;
+  readonly self?: boolean;
 }
 
 export interface HubCalendarEvent {
@@ -89,8 +242,14 @@ export interface HubCalendarEvent {
   readonly end: string;
   readonly allDay: boolean;
   readonly location: string;
+  readonly description?: string;
   readonly url: string;
   readonly meetingUrl: string;
+  readonly organizer?: string;
+  readonly attendees?: readonly HubCalendarAttendee[];
+  readonly colorId?: string;
+  readonly status?: string;
+  readonly showAs?: string;
   readonly source: 'google' | 'microsoft' | 'ics';
   readonly feedLabel?: string;
 }
@@ -127,6 +286,8 @@ export const EMPTY_GOOGLE_HUB_STATUS: GoogleHubStatus = {
   email: null,
   calendar: false,
   gmail: false,
+  gmailFull: false,
+  gmailSend: false,
   drive: false,
   classroom: false,
 };
@@ -136,6 +297,8 @@ export const EMPTY_MICROSOFT_HUB_STATUS: MicrosoftHubStatus = {
   connected: false,
   email: null,
   mail: false,
+  mailWrite: false,
+  mailSend: false,
   calendar: false,
   drive: false,
   teams: false,
@@ -160,6 +323,12 @@ export const EMPTY_GITHUB_HUB_STATUS: GithubHubStatus = {
   connected: false,
   login: null,
   includePrivateRepos: false,
+};
+
+export const EMPTY_IMAP_HUB_STATUS: ImapHubStatus = {
+  configured: true,
+  connected: false,
+  accounts: [],
 };
 
 export function validateIcsSubscriptionUrl(raw: string): string | null {
@@ -253,7 +422,7 @@ async function hubRequest<T>(
   path: string,
   token: string | null,
   options: {
-    readonly method?: 'GET' | 'POST' | 'DELETE';
+    readonly method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     readonly body?: unknown;
     readonly timeoutMs?: number;
     readonly fallbackAnonymous?: boolean;
@@ -303,6 +472,8 @@ export async function fetchGoogleHubStatus(token: string | null): Promise<Google
     email: typeof data['email'] === 'string' ? data['email'] : null,
     calendar: Boolean(data['calendar']),
     gmail: Boolean(data['gmail']),
+    gmailFull: Boolean(data['gmailFull']),
+    gmailSend: Boolean(data['gmailSend']),
     drive: Boolean(data['drive']),
     classroom: Boolean(data['classroom']),
   };
@@ -337,31 +508,110 @@ export async function disconnectGoogle(token: string | null): Promise<boolean> {
 
 export async function fetchGoogleGmailSummary(
   token: string | null,
+  opts: { folder?: HubMailFolder; max?: number } = {},
 ): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
+  const qs = new URLSearchParams();
+  if (opts.folder) qs.set('folder', opts.folder);
+  if (opts.max) qs.set('max', String(opts.max));
+  const suffix = qs.size > 0 ? `?${qs.toString()}` : '';
   const res = await hubRequest<{
     unreadEstimate?: number;
     messages?: Array<{
       id: string;
+      threadId?: string;
       from: string;
+      to?: string;
+      cc?: string;
       subject: string;
       date: string;
       snippet: string;
+      unread?: boolean;
+      starred?: boolean;
+      labels?: string[];
+      hasUnsubscribe?: boolean;
     }>;
-  }>('/v1/integrations/google/gmail/summary', token, { timeoutMs: 10_000 });
+  }>(`/v1/integrations/google/gmail/summary${suffix}`, token, { timeoutMs: 12_000 });
   if (!res.ok) return { unreadEstimate: 0, messages: [] };
   return {
     unreadEstimate: res.data.unreadEstimate ?? 0,
     messages: (res.data.messages ?? []).map((m) => ({
       ...m,
       source: 'gmail' as const,
-      url: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(m.id)}`,
+      url: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(m.threadId ?? m.id)}`,
     })),
   };
 }
 
+export async function fetchGoogleGmailBody(
+  token: string | null,
+  messageId: string,
+): Promise<
+  { ok: true; body: HubEmailBody } | { ok: false; error: string; scopeRequired?: boolean }
+> {
+  const res = await hubRequest<HubEmailBody>(
+    `/v1/integrations/google/gmail/messages/${encodeURIComponent(messageId)}`,
+    token,
+    { timeoutMs: 14_000 },
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error,
+      scopeRequired: res.error.toLowerCase().includes('reconnect'),
+    };
+  }
+  return { ok: true, body: res.data };
+}
+
+export async function performGoogleGmailAction(
+  token: string | null,
+  messageId: string,
+  action: HubMailAction,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await hubRequest<{ ok?: boolean }>(
+    `/v1/integrations/google/gmail/messages/${encodeURIComponent(messageId)}`,
+    token,
+    { method: 'PATCH', body: { action } },
+  );
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+export async function sendGoogleGmail(
+  token: string | null,
+  input: {
+    to: string;
+    cc?: string;
+    subject: string;
+    text: string;
+    html?: string;
+    threadId?: string;
+    inReplyTo?: string;
+    attachments?: ReadonlyArray<{
+      filename: string;
+      contentType: string;
+      contentBase64: string;
+    }>;
+  },
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const res = await hubRequest<{ sent?: boolean; id?: string }>(
+    '/v1/integrations/google/gmail/send',
+    token,
+    { method: 'POST', body: input, timeoutMs: 30_000 },
+  );
+  if (!res.ok || !res.data.sent) {
+    return { ok: false, error: res.ok ? 'Could not send email via Gmail.' : res.error };
+  }
+  return { ok: true, id: res.data.id ?? '' };
+}
+
 export async function fetchGoogleCalendarEvents(
   token: string | null,
+  opts: { days?: number; timeMin?: string; timeMax?: string } = {},
 ): Promise<readonly HubCalendarEvent[]> {
+  const qs = new URLSearchParams();
+  if (opts.timeMin) qs.set('timeMin', opts.timeMin);
+  if (opts.timeMax) qs.set('timeMax', opts.timeMax);
+  qs.set('days', String(opts.days ?? 45));
   const res = await hubRequest<{
     events?: Array<{
       id: string;
@@ -370,10 +620,15 @@ export async function fetchGoogleCalendarEvents(
       end: string;
       allDay?: boolean;
       location?: string;
+      description?: string;
       url?: string;
       meetingUrl?: string;
+      organizer?: string;
+      attendees?: HubCalendarAttendee[];
+      colorId?: string;
+      status?: string;
     }>;
-  }>('/v1/integrations/google/calendar/events?days=14', token, { timeoutMs: 10_000 });
+  }>(`/v1/integrations/google/calendar/events?${qs.toString()}`, token, { timeoutMs: 12_000 });
   if (!res.ok) return [];
   return (res.data.events ?? []).map((e) => ({
     id: e.id,
@@ -382,18 +637,42 @@ export async function fetchGoogleCalendarEvents(
     end: e.end,
     allDay: Boolean(e.allDay),
     location: e.location ?? '',
+    description: e.description ?? '',
     url: e.url ?? '',
     meetingUrl: e.meetingUrl ?? '',
+    organizer: e.organizer ?? '',
+    attendees: e.attendees ?? [],
+    colorId: e.colorId ?? '',
+    status: e.status ?? 'confirmed',
     source: 'google' as const,
   }));
 }
 
 export async function createGoogleCalendarEvent(
   token: string | null,
-  input: { summary: string; start: string; end: string; location?: string },
+  input: {
+    summary: string;
+    start: string;
+    end: string;
+    location?: string;
+    description?: string;
+    allDay?: boolean;
+    attendees?: string[];
+    addMeet?: boolean;
+  },
 ): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
   const res = await hubRequest<{
-    event?: { id: string; title: string; start: string; end: string; url?: string };
+    event?: {
+      id: string;
+      title: string;
+      start: string;
+      end: string;
+      allDay?: boolean;
+      location?: string;
+      description?: string;
+      url?: string;
+      meetingUrl?: string;
+    };
   }>('/v1/integrations/google/calendar/events', token, { method: 'POST', body: input });
   if (!res.ok || !res.data.event) {
     return { ok: false, error: res.ok ? 'Could not create calendar event.' : res.error };
@@ -405,13 +684,49 @@ export async function createGoogleCalendarEvent(
       title: res.data.event.title,
       start: res.data.event.start,
       end: res.data.event.end,
-      allDay: false,
-      location: input.location ?? '',
+      allDay: Boolean(res.data.event.allDay ?? input.allDay),
+      location: res.data.event.location ?? input.location ?? '',
+      description: res.data.event.description ?? input.description ?? '',
       url: res.data.event.url ?? '',
-      meetingUrl: '',
+      meetingUrl: res.data.event.meetingUrl ?? '',
       source: 'google',
     },
   };
+}
+
+export async function updateGoogleCalendarEvent(
+  token: string | null,
+  eventId: string,
+  input: {
+    summary?: string;
+    start?: string;
+    end?: string;
+    location?: string;
+    description?: string;
+    allDay?: boolean;
+  },
+): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
+  const res = await hubRequest<{ event?: HubCalendarEvent }>(
+    `/v1/integrations/google/calendar/events/${encodeURIComponent(eventId)}`,
+    token,
+    { method: 'PATCH', body: input },
+  );
+  if (!res.ok || !res.data.event) {
+    return { ok: false, error: res.ok ? 'Could not update Google event.' : res.error };
+  }
+  return { ok: true, event: { ...res.data.event, source: 'google' } };
+}
+
+export async function deleteGoogleCalendarEvent(
+  token: string | null,
+  eventId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await hubRequest<{ deleted?: boolean }>(
+    `/v1/integrations/google/calendar/events/${encodeURIComponent(eventId)}`,
+    token,
+    { method: 'DELETE' },
+  );
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 }
 
 export async function fetchGoogleDriveRecent(
@@ -482,6 +797,8 @@ export async function fetchMicrosoftHubStatus(token: string | null): Promise<Mic
     connected: Boolean(data['connected']),
     email: typeof data['email'] === 'string' ? data['email'] : null,
     mail: Boolean(data['mail']),
+    mailWrite: Boolean(data['mailWrite']),
+    mailSend: Boolean(data['mailSend']),
     calendar: Boolean(data['calendar']),
     drive: Boolean(data['drive']),
     teams: Boolean(data['teams']),
@@ -511,18 +828,31 @@ export async function disconnectMicrosoft(token: string | null): Promise<boolean
 
 export async function fetchMicrosoftMailSummary(
   token: string | null,
+  opts: { folder?: HubMailFolder; max?: number } = {},
 ): Promise<{ unreadEstimate: number; messages: readonly HubEmailItem[] }> {
+  const qs = new URLSearchParams();
+  if (opts.folder) qs.set('folder', opts.folder === 'starred' ? 'flagged' : opts.folder);
+  if (opts.max) qs.set('max', String(opts.max));
+  const suffix = qs.size > 0 ? `?${qs.toString()}` : '';
   const res = await hubRequest<{
     unreadEstimate?: number;
     messages?: Array<{
       id: string;
+      threadId?: string;
       from: string;
+      to?: string;
+      cc?: string;
       subject: string;
       date: string;
       snippet: string;
+      unread?: boolean;
+      starred?: boolean;
+      importance?: string;
+      hasAttachments?: boolean;
+      labels?: string[];
       url: string;
     }>;
-  }>('/v1/integrations/microsoft/mail/summary', token, { timeoutMs: 10_000 });
+  }>(`/v1/integrations/microsoft/mail/summary${suffix}`, token, { timeoutMs: 12_000 });
   if (!res.ok) return { unreadEstimate: 0, messages: [] };
   return {
     unreadEstimate: res.data.unreadEstimate ?? 0,
@@ -530,13 +860,137 @@ export async function fetchMicrosoftMailSummary(
   };
 }
 
+export async function fetchMicrosoftMailBody(
+  token: string | null,
+  messageId: string,
+): Promise<{ ok: true; body: HubEmailBody } | { ok: false; error: string }> {
+  const res = await hubRequest<HubEmailBody>(
+    `/v1/integrations/microsoft/mail/message?id=${encodeURIComponent(messageId)}`,
+    token,
+    { timeoutMs: 14_000 },
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, body: res.data };
+}
+
+export async function performMicrosoftMailAction(
+  token: string | null,
+  messageId: string,
+  action: HubMailAction,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await hubRequest<{ ok?: boolean }>('/v1/integrations/microsoft/mail/message', token, {
+    method: 'PATCH',
+    body: { id: messageId, action },
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+export async function sendMicrosoftMail(
+  token: string | null,
+  input: {
+    to: string;
+    cc?: string;
+    subject: string;
+    text: string;
+    html?: string;
+    attachments?: ReadonlyArray<{
+      filename: string;
+      contentType: string;
+      contentBase64: string;
+    }>;
+  },
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const res = await hubRequest<{ sent?: boolean; id?: string }>(
+    '/v1/integrations/microsoft/mail/send',
+    token,
+    { method: 'POST', body: input, timeoutMs: 35_000 },
+  );
+  if (!res.ok || !res.data.sent) {
+    return { ok: false, error: res.ok ? 'Could not send email via Outlook.' : res.error };
+  }
+  return { ok: true, id: res.data.id ?? '' };
+}
+
+/**
+ * Streams a Gmail or Outlook attachment directly from the relay with auth and triggers
+ * a browser file save without persisting anything server-side.
+ */
+export async function downloadEmailAttachment(
+  token: string | null,
+  input: {
+    readonly source: 'gmail' | 'outlook' | 'imap';
+    readonly messageId: string;
+    readonly attachmentId: string;
+    readonly filename: string;
+    readonly mimeType?: string;
+    readonly accountId?: string;
+    readonly folder?: string;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  let path: string;
+  if (input.source === 'imap') {
+    const qs = new URLSearchParams({
+      accountId: input.accountId ?? '',
+      uid: input.messageId,
+      folder: input.folder ?? 'INBOX',
+      attachmentId: input.attachmentId,
+    });
+    path = `/v1/integrations/imap/mail/attachment?${qs.toString()}`;
+  } else {
+    const qs = new URLSearchParams({
+      messageId: input.messageId,
+      attachmentId: input.attachmentId,
+      filename: input.filename,
+      ...(input.mimeType ? { mimeType: input.mimeType } : {}),
+    });
+    path =
+      input.source === 'gmail'
+        ? `/v1/integrations/google/gmail/attachment?${qs.toString()}`
+        : `/v1/integrations/microsoft/mail/attachment?${qs.toString()}`;
+  }
+
+  try {
+    const res = await fetch(path, {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      return {
+        ok: false,
+        error: payload?.error?.message ?? `Could not download attachment (${res.status}).`,
+      };
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = input.filename || 'attachment';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Attachment download failed.' };
+  }
+}
+
 export async function fetchMicrosoftCalendarEvents(
   token: string | null,
+  opts: { days?: number; timeMin?: string; timeMax?: string } = {},
 ): Promise<readonly HubCalendarEvent[]> {
+  const qs = new URLSearchParams();
+  if (opts.timeMin) qs.set('timeMin', opts.timeMin);
+  if (opts.timeMax) qs.set('timeMax', opts.timeMax);
+  qs.set('days', String(opts.days ?? 45));
   const res = await hubRequest<{ events?: HubCalendarEvent[] }>(
-    '/v1/integrations/microsoft/calendar/events?days=14',
+    `/v1/integrations/microsoft/calendar/events?${qs.toString()}`,
     token,
-    { timeoutMs: 10_000 },
+    { timeoutMs: 12_000 },
   );
   return res.ok ? (res.data.events ?? []) : [];
 }
@@ -548,6 +1002,9 @@ export async function createMicrosoftCalendarEvent(
     start: string;
     end: string;
     location?: string;
+    description?: string;
+    allDay?: boolean;
+    attendees?: string[];
     isOnlineMeeting?: boolean;
   },
 ): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
@@ -560,6 +1017,41 @@ export async function createMicrosoftCalendarEvent(
     return { ok: false, error: res.ok ? 'Could not create Outlook event.' : res.error };
   }
   return { ok: true, event: res.data.event };
+}
+
+export async function updateMicrosoftCalendarEvent(
+  token: string | null,
+  eventId: string,
+  input: {
+    summary?: string;
+    start?: string;
+    end?: string;
+    location?: string;
+    description?: string;
+    allDay?: boolean;
+  },
+): Promise<{ ok: true; event: HubCalendarEvent } | { ok: false; error: string }> {
+  const res = await hubRequest<{ event?: HubCalendarEvent }>(
+    '/v1/integrations/microsoft/calendar/event',
+    token,
+    { method: 'PATCH', body: { id: eventId, ...input } },
+  );
+  if (!res.ok || !res.data.event) {
+    return { ok: false, error: res.ok ? 'Could not update Outlook event.' : res.error };
+  }
+  return { ok: true, event: { ...res.data.event, source: 'microsoft' } };
+}
+
+export async function deleteMicrosoftCalendarEvent(
+  token: string | null,
+  eventId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await hubRequest<{ deleted?: boolean }>(
+    `/v1/integrations/microsoft/calendar/event?id=${encodeURIComponent(eventId)}`,
+    token,
+    { method: 'DELETE' },
+  );
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 }
 
 export async function fetchMicrosoftDriveRecent(
@@ -720,4 +1212,139 @@ export async function fetchGithubActivity(token: string | null): Promise<readonl
     { timeoutMs: 10_000 },
   );
   return res.ok ? (res.data.items ?? []) : [];
+}
+
+export async function fetchImapHubStatus(token: string | null): Promise<ImapHubStatus> {
+  const res = await hubRequest<{
+    configured?: boolean;
+    connected?: boolean;
+    accounts?: ImapAccountSummary[];
+  }>('/v1/integrations/imap/status', token, { timeoutMs: 6000, fallbackAnonymous: true });
+  if (!res.ok) return EMPTY_IMAP_HUB_STATUS;
+  const accounts = Array.isArray(res.data.accounts) ? res.data.accounts : [];
+  return {
+    configured: Boolean(res.data.configured ?? true),
+    connected: accounts.length > 0,
+    accounts,
+  };
+}
+
+export async function connectImapAccount(
+  token: string | null,
+  input: {
+    label: string;
+    preset: string;
+    email: string;
+    username?: string;
+    password: string;
+    imapHost: string;
+    imapPort: number;
+    smtpHost: string;
+    smtpPort: number;
+  },
+): Promise<{ ok: true; account: ImapAccountSummary } | { ok: false; error: string }> {
+  const res = await hubRequest<{ account?: ImapAccountSummary }>(
+    '/v1/integrations/imap/accounts',
+    token,
+    { method: 'POST', body: input, timeoutMs: 30_000 },
+  );
+  if (!res.ok || !res.data.account) {
+    return { ok: false, error: res.ok ? 'Could not verify IMAP/SMTP account.' : res.error };
+  }
+  return { ok: true, account: res.data.account };
+}
+
+export async function disconnectImapAccount(
+  token: string | null,
+  accountId: string,
+): Promise<boolean> {
+  const res = await hubRequest<unknown>(
+    `/v1/integrations/imap/accounts/${encodeURIComponent(accountId)}`,
+    token,
+    { method: 'DELETE' },
+  );
+  return res.ok;
+}
+
+export async function fetchImapMailSummary(
+  token: string | null,
+  opts: { folder?: HubMailFolder; max?: number } = {},
+): Promise<{
+  unreadEstimate: number;
+  unreadByAccount: Record<string, number>;
+  messages: readonly HubEmailItem[];
+}> {
+  const qs = new URLSearchParams();
+  if (opts.folder) qs.set('folder', opts.folder);
+  if (opts.max) qs.set('max', String(opts.max));
+  const suffix = qs.size > 0 ? `?${qs.toString()}` : '';
+  const res = await hubRequest<{
+    unreadEstimate?: number;
+    unreadByAccount?: Record<string, number>;
+    messages?: HubEmailItem[];
+  }>(`/v1/integrations/imap/mail/summary${suffix}`, token, { timeoutMs: 25_000 });
+  if (!res.ok) return { unreadEstimate: 0, unreadByAccount: {}, messages: [] };
+  return {
+    unreadEstimate: res.data.unreadEstimate ?? 0,
+    unreadByAccount: res.data.unreadByAccount ?? {},
+    messages: (res.data.messages ?? []).map((m) => ({ ...m, source: 'imap' as const })),
+  };
+}
+
+export async function fetchImapMailBody(
+  token: string | null,
+  input: { accountId: string; uid: string; folder?: string },
+): Promise<{ ok: true; body: HubEmailBody } | { ok: false; error: string }> {
+  const qs = new URLSearchParams({
+    accountId: input.accountId,
+    uid: input.uid,
+    folder: input.folder || 'INBOX',
+  });
+  const res = await hubRequest<HubEmailBody>(
+    `/v1/integrations/imap/mail/message?${qs.toString()}`,
+    token,
+    { timeoutMs: 25_000 },
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, body: res.data };
+}
+
+export async function performImapMailAction(
+  token: string | null,
+  input: { accountId: string; uid: string; folder?: string; action: HubMailAction },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await hubRequest<{ ok?: boolean }>('/v1/integrations/imap/mail/message', token, {
+    method: 'PATCH',
+    body: input,
+    timeoutMs: 18_000,
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+export async function sendImapMail(
+  token: string | null,
+  input: {
+    accountId: string;
+    to: string;
+    cc?: string;
+    subject: string;
+    text: string;
+    html?: string;
+    inReplyTo?: string;
+    attachments?: ReadonlyArray<{
+      filename: string;
+      contentType: string;
+      contentBase64: string;
+    }>;
+  },
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const res = await hubRequest<{ sent?: boolean; id?: string }>(
+    '/v1/integrations/imap/mail/send',
+    token,
+    { method: 'POST', body: input, timeoutMs: 35_000 },
+  );
+  if (!res.ok || !res.data.sent) {
+    return { ok: false, error: res.ok ? 'Could not send email via SMTP.' : res.error };
+  }
+  return { ok: true, id: res.data.id ?? '' };
 }

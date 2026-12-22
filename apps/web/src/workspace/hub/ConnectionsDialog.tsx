@@ -6,14 +6,18 @@ import { showToast } from '../ui/Toast';
 import {
   type CanvasHubStatus,
   connectCanvas,
+  connectImapAccount,
   disconnectCanvas,
   disconnectGithub,
   disconnectGoogle,
+  disconnectImapAccount,
   disconnectMicrosoft,
   disconnectSlack,
   type GithubHubStatus,
   type GoogleHubStatus,
   type IcsSubscription,
+  IMAP_PROVIDER_PRESETS,
+  type ImapHubStatus,
   type MicrosoftHubStatus,
   type SlackHubStatus,
   startGithubConnect,
@@ -26,7 +30,7 @@ import {
 import './hub.css';
 
 export type ConnectionProviderSection =
-  'google' | 'microsoft' | 'ics' | 'canvas' | 'slack' | 'github';
+  'google' | 'microsoft' | 'imap' | 'ics' | 'canvas' | 'slack' | 'github';
 
 export interface ConnectionsDialogProps {
   readonly open: boolean;
@@ -34,6 +38,7 @@ export interface ConnectionsDialogProps {
   readonly initialFocus?: ConnectionProviderSection | null;
   readonly googleStatus: GoogleHubStatus;
   readonly microsoftStatus: MicrosoftHubStatus;
+  readonly imapStatus: ImapHubStatus;
   readonly canvasStatus: CanvasHubStatus;
   readonly slackStatus: SlackHubStatus;
   readonly githubStatus: GithubHubStatus;
@@ -49,6 +54,7 @@ export function ConnectionsDialog({
   initialFocus = null,
   googleStatus,
   microsoftStatus,
+  imapStatus,
   canvasStatus,
   slackStatus,
   githubStatus,
@@ -67,6 +73,19 @@ export function ConnectionsDialog({
   const [canvasToken, setCanvasToken] = useState('');
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Custom IMAP / SMTP (Apple iCloud, Hostinger, Fastmail, Zoho, Yahoo, Custom)
+  const [imapPreset, setImapPreset] = useState('icloud');
+  const [imapLabel, setImapLabel] = useState('Apple Mail');
+  const [imapEmail, setImapEmail] = useState('');
+  const [imapUsername, setImapUsername] = useState('');
+  const [imapPassword, setImapPassword] = useState('');
+  const [imapHost, setImapHost] = useState('imap.mail.me.com');
+  const [imapPort, setImapPort] = useState(993);
+  const [smtpHost, setSmtpHost] = useState('smtp.mail.me.com');
+  const [smtpPort, setSmtpPort] = useState(587);
+  const [imapError, setImapError] = useState<string | null>(null);
+  const [imapBusy, setImapBusy] = useState(false);
 
   const [icsLabel, setIcsLabel] = useState('');
   const [icsUrl, setIcsUrl] = useState('');
@@ -228,6 +247,77 @@ export function ConnectionsDialog({
     if (ok) onRefresh();
   };
 
+  const applyImapPreset = (presetId: string): void => {
+    const preset = IMAP_PROVIDER_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setImapPreset(preset.id);
+    setImapLabel(preset.id === 'custom' ? 'Custom Mail' : preset.name);
+    setImapHost(preset.imapHost);
+    setImapPort(preset.imapPort);
+    setSmtpHost(preset.smtpHost);
+    setSmtpPort(preset.smtpPort);
+    setImapError(null);
+  };
+
+  const handleImapEmailChange = (val: string): void => {
+    setImapEmail(val);
+    if (imapPreset === 'custom' && val.includes('@')) {
+      const domain = val.split('@')[1]?.trim().toLowerCase() ?? '';
+      if (domain.includes('.')) {
+        if (!imapHost) setImapHost(`imap.${domain}`);
+        if (!smtpHost) setSmtpHost(`smtp.${domain}`);
+      }
+    }
+  };
+
+  const handleConnectImap = async (ev: FormEvent): Promise<void> => {
+    ev.preventDefault();
+    if (!hasLiveSession) {
+      goSignIn();
+      return;
+    }
+    const email = imapEmail.trim();
+    const label = imapLabel.trim() || email;
+    if (!email.includes('@') || !imapPassword || !imapHost.trim() || !smtpHost.trim()) {
+      setImapError('Enter your email, password, IMAP server, and SMTP server.');
+      return;
+    }
+    setImapBusy(true);
+    setImapError(null);
+    const res = await connectImapAccount(getAccessToken(), {
+      label,
+      preset: imapPreset,
+      email,
+      ...(imapUsername.trim() ? { username: imapUsername.trim() } : {}),
+      password: imapPassword,
+      imapHost: imapHost.trim(),
+      imapPort,
+      smtpHost: smtpHost.trim(),
+      smtpPort,
+    });
+    setImapBusy(false);
+    if (!res.ok) {
+      setImapError(res.error);
+      return;
+    }
+    setImapEmail('');
+    setImapUsername('');
+    setImapPassword('');
+    showToast(`Verified & connected ${res.account.label} (${res.account.email})`);
+    onRefresh();
+  };
+
+  const handleDisconnectImap = async (accountId: string, label: string): Promise<void> => {
+    setImapBusy(true);
+    const ok = await disconnectImapAccount(getAccessToken(), accountId);
+    setImapBusy(false);
+    showToast(ok ? `Removed ${label}` : `Could not remove ${label}`);
+    if (ok) onRefresh();
+  };
+
+  const activeImapPresetMeta =
+    IMAP_PROVIDER_PRESETS.find((p) => p.id === imapPreset) ?? IMAP_PROVIDER_PRESETS[0]!;
+
   const handleAddIcs = async (ev: FormEvent): Promise<void> => {
     ev.preventDefault();
     const cleanUrl = validateIcsSubscriptionUrl(icsUrl);
@@ -329,7 +419,7 @@ export function ConnectionsDialog({
                 ? `Connected as ${googleStatus.email ?? 'Google account'}`
                 : googleStatus.configured
                   ? hasLiveSession
-                    ? 'Connect Gmail metadata, Calendar, Drive, and Classroom'
+                    ? 'Connect rich HTML Gmail, direct send, Calendar, Drive, and Classroom'
                     : 'Sign in to your DayFlow account to connect Google Workspace'
                   : 'Not yet enabled by your workspace administrator'}
             </span>
@@ -363,7 +453,19 @@ export function ConnectionsDialog({
           </div>
         ) : googleStatus.connected ? (
           <div className="df-sc-chips">
-            {googleStatus.gmail ? <span className="df-ws-badge">Gmail metadata</span> : null}
+            {googleStatus.gmailFull ? (
+              <span className="df-ws-badge">Gmail Rich HTML</span>
+            ) : googleStatus.gmail ? (
+              <button
+                type="button"
+                className="df-cat-chip"
+                disabled={busy}
+                onClick={() => void handleConnectGoogle()}
+              >
+                Upgrade Gmail for Rich HTML &amp; Send
+              </button>
+            ) : null}
+            {googleStatus.gmailSend ? <span className="df-ws-badge">Direct Send</span> : null}
             {googleStatus.calendar ? <span className="df-ws-badge">Calendar</span> : null}
             {googleStatus.drive ? <span className="df-ws-badge">Drive</span> : null}
             {googleStatus.classroom ? <span className="df-ws-badge">Classroom</span> : null}
@@ -419,11 +521,189 @@ export function ConnectionsDialog({
           </div>
         ) : microsoftStatus.connected ? (
           <div className="df-sc-chips">
-            {microsoftStatus.mail ? <span className="df-ws-badge">Outlook Mail</span> : null}
+            {microsoftStatus.mail ? <span className="df-ws-badge">Outlook Rich HTML</span> : null}
+            {microsoftStatus.mailSend ? (
+              <span className="df-ws-badge">Direct Send</span>
+            ) : microsoftStatus.mail ? (
+              <button
+                type="button"
+                className="df-cat-chip"
+                disabled={busy}
+                onClick={() => void handleConnectMicrosoft()}
+              >
+                Upgrade Outlook for Actions &amp; Send
+              </button>
+            ) : null}
             {microsoftStatus.calendar ? <span className="df-ws-badge">Calendar</span> : null}
             {microsoftStatus.drive ? <span className="df-ws-badge">OneDrive</span> : null}
             {microsoftStatus.teams ? <span className="df-ws-badge">Teams</span> : null}
           </div>
+        ) : null}
+      </section>
+
+      <section
+        ref={(el) => {
+          sectionRefs.current.imap = el;
+        }}
+        className={cardClass('imap')}
+      >
+        <div className="df-hub-conn-head">
+          <div>
+            <h3>Apple Mail, Hostinger &amp; Custom IMAP / SMTP</h3>
+            <span className="df-hub-item__meta">
+              {imapStatus.accounts.length > 0
+                ? `${imapStatus.accounts.length} custom ${imapStatus.accounts.length === 1 ? 'mailbox' : 'mailboxes'} connected — TLS-verified & envelope-encrypted`
+                : 'Connect iCloud Mail, Hostinger, Fastmail, Zoho, Yahoo, or any custom domain email'}
+            </span>
+          </div>
+          {!hasLiveSession ? (
+            <button type="button" className="df-bento-cta" onClick={goSignIn}>
+              Sign in to connect
+            </button>
+          ) : (
+            <span className="df-ws-badge">Ready now</span>
+          )}
+        </div>
+
+        {imapStatus.accounts.length > 0 ? (
+          <div className="df-imap-connected-list">
+            {imapStatus.accounts.map((acc) => (
+              <div key={acc.id} className="df-imap-connected-row">
+                <div>
+                  <strong>{acc.label}</strong>
+                  <span className="df-hub-item__meta">
+                    {' '}
+                    · {acc.email} ({acc.imapHost}:{acc.imapPort})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="df-bento-pill-btn df-bento-pill-btn--compact"
+                  disabled={imapBusy}
+                  onClick={() => void handleDisconnectImap(acc.id, acc.label)}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {hasLiveSession ? (
+          <>
+            <fieldset className="df-sc-chips df-imap-presets" aria-label="Mail provider presets">
+              {IMAP_PROVIDER_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="df-cat-chip"
+                  aria-pressed={imapPreset === p.id}
+                  onClick={() => applyImapPreset(p.id)}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </fieldset>
+            <p className="df-hub-item__meta">{activeImapPresetMeta.hint}</p>
+
+            <form className="df-imap-form" onSubmit={(e) => void handleConnectImap(e)}>
+              <label className="df-cal-field">
+                <span>Account label</span>
+                <input
+                  type="text"
+                  className="df-ws-search-input"
+                  placeholder="e.g. Apple Mail or Work Domain"
+                  value={imapLabel}
+                  onChange={(e) => setImapLabel(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="df-cal-field">
+                <span>Email address</span>
+                <input
+                  type="email"
+                  className="df-ws-search-input"
+                  placeholder="you@icloud.com or you@yourdomain.com"
+                  value={imapEmail}
+                  onChange={(e) => handleImapEmailChange(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="df-cal-field">
+                <span>Password / App-Specific Password</span>
+                <input
+                  type="password"
+                  className="df-ws-search-input"
+                  placeholder="Encrypted with your account DEK"
+                  value={imapPassword}
+                  onChange={(e) => setImapPassword(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="df-cal-field">
+                <span>Username (optional if same as email)</span>
+                <input
+                  type="text"
+                  className="df-ws-search-input"
+                  placeholder="Leave blank to use email"
+                  value={imapUsername}
+                  onChange={(e) => setImapUsername(e.target.value)}
+                />
+              </label>
+              <label className="df-cal-field">
+                <span>IMAP server (Incoming)</span>
+                <input
+                  type="text"
+                  className="df-ws-search-input"
+                  placeholder="imap.hostinger.com"
+                  value={imapHost}
+                  onChange={(e) => setImapHost(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="df-cal-field">
+                <span>IMAP port</span>
+                <select
+                  className="df-ws-search-input"
+                  value={imapPort}
+                  onChange={(e) => setImapPort(Number(e.target.value))}
+                >
+                  <option value={993}>993 (TLS — Recommended)</option>
+                  <option value={143}>143 (STARTTLS)</option>
+                </select>
+              </label>
+              <label className="df-cal-field">
+                <span>SMTP server (Outgoing)</span>
+                <input
+                  type="text"
+                  className="df-ws-search-input"
+                  placeholder="smtp.hostinger.com"
+                  value={smtpHost}
+                  onChange={(e) => setSmtpHost(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="df-cal-field">
+                <span>SMTP port</span>
+                <select
+                  className="df-ws-search-input"
+                  value={smtpPort}
+                  onChange={(e) => setSmtpPort(Number(e.target.value))}
+                >
+                  <option value={465}>465 (SSL/TLS)</option>
+                  <option value={587}>587 (STARTTLS)</option>
+                  <option value={2525}>2525 (Alt STARTTLS)</option>
+                </select>
+              </label>
+              <div className="df-imap-form__actions">
+                <button type="submit" className="df-bento-cta" disabled={imapBusy}>
+                  <Icon name="shield-check" size={14} />
+                  <span>{imapBusy ? 'Testing IMAP & SMTP…' : 'Verify & Connect Mailbox'}</span>
+                </button>
+              </div>
+            </form>
+            {imapError ? <p className="df-sc-error">{imapError}</p> : null}
+          </>
         ) : null}
       </section>
 
