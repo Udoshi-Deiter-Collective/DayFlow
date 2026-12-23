@@ -14,8 +14,8 @@
       "id": "web-workspace-chunk-gzip",
       "metric": "Web workspace chunk (gzip)",
       "reference_hardware": "hardware-independent",
-      "ceiling_bytes": 61440,
-      "ceiling_human": "60 KB",
+      "ceiling_bytes": 73728,
+      "ceiling_human": "72 KB",
       "enforcement": "enforced",
       "measured_by": "scripts/check-perf-budgets.mjs"
     },
@@ -32,8 +32,8 @@
       "id": "web-hub-notebook-gzip",
       "metric": "Hub Notebook tab (gzip)",
       "reference_hardware": "hardware-independent",
-      "ceiling_bytes": 262144,
-      "ceiling_human": "256 KB",
+      "ceiling_bytes": 294912,
+      "ceiling_human": "288 KB",
       "enforcement": "enforced",
       "measured_by": "scripts/check-perf-budgets.mjs"
     },

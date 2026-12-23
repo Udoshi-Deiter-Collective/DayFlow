@@ -24,6 +24,7 @@ Each phase gets its own plan. Not included: Google Tasks, Microsoft To Do or Tod
 | Task list | react-aria-components 1.23.0, Apache-2.0 | Keyboard and screen reader drag and drop. 78 KB gzip. |
 | Date parsing | chrono-node 2.10.3, MIT | Runs on the device. 13 KB gzip (English). |
 | Documents | yjs 13.6.33, MIT | Required by ADR-0007 for sync. |
+| ZIP export | fflate 0.8.4, MIT | No dependencies. Loaded only when exporting files. |
 
 Rejected: BlockNote (1.4 MB gzip in an unsplit test build, its own UI, GPL or paid multi-column), `@dnd-kit/react` (0.x), and `rrule` (no release since 2023, and four repeat rules do not need it).
 
@@ -73,8 +74,9 @@ The cost is a second SQLite worker, opened when the browser is idle after the wo
 - **Links:** `[[` links to a page by id, so renaming a page does not break links.
 - **Format version:** an editor deletes content types it does not know from a shared document. Each page therefore records the newest format saved in it, and an older build shows such a page read-only, from a copy.
 - **Trash:** pages stay in the trash until restored. Permanent deletion is not in phase 2.
-- **Attachments (phase 3):** on-device files, 10 MB each.
-- **Notes from Hub items (phase 3):** copy title, people and link. Email bodies are not copied.
+- **Attachments (phase 3):** on-device files, 10 MB each, added from the toolbar, the `/` menu, paste or drop. The bytes are files in the browser's private storage, named by a random id. The page stores the id, name, type, size and, for images, a description and dimensions. Files are only ever offered as downloads, never opened as pages.
+- **Unused files:** removing a file from a page keeps the file, so Undo works. The trash view shows how much space unused files take and deletes them only after the user confirms. Files used by any page, trashed ones included, are never offered, nor are files less than a day old.
+- **Notes from Hub items (phase 3):** "Take notes" on a calendar event or email copies title, time, place, people and link. Email bodies and event descriptions are not copied. Each event occurrence or email thread has one note: asking again opens it, and restores it if it was in the trash.
 
 ## 7. Glance
 
@@ -85,11 +87,11 @@ Glance keeps its chat, timers, waiting-on items and facts. Its tasks move to the
 - **Storage blocked or unavailable:** the tab says content cannot be saved in this browser and disables editing.
 - **A write fails:** the typed text stays in the input, with a visible error and a Retry button.
 - **Eviction:** DayFlow requests persistent storage on the first write and shows a notice if refused.
-- **Export:** one click downloads all tasks (later, pages too) as JSON.
+- **Export:** one click downloads all tasks and pages as JSON. When pages contain files, the download is a ZIP with the JSON and the files. A single page exports as Markdown, or as a ZIP when it contains files.
 
 ## 9. Verification
 
 - Unit tests against real SQLite through `node:sqlite`, with injected clocks.
 - Playwright: reload persistence, two tabs, keyboard-only reordering, reminders with a fake clock, privacy masking.
 - axe: zero serious or critical findings in light and dark.
-- New enforced bundle budgets. The main and workspace chunks stay within their current limits.
+- New enforced bundle budgets. The main chunk stays within its current limit. The workspace and Notebook limits were raised to 72 KB and 288 KB before phase 3, by the owner's decision.

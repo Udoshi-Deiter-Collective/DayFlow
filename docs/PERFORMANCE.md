@@ -36,9 +36,9 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Steady-state RSS | < 160 MB | < 220 MB | < 180 MB | < 200 MB |
 | Battery, 8 h ambient open | < 4%/h | < 7%/h | — | — |
 | Web main bundle (gzip) | **< 180 KB** | — | — | — |
-| Web workspace chunk (gzip) | **< 60 KB** | — | — | — |
+| Web workspace chunk (gzip) | **< 72 KB** | — | — | — |
 | Hub Tasks tab (gzip) | **< 120 KB** | — | — | — |
-| Hub Notebook tab (gzip) | **< 256 KB** | — | — | — |
+| Hub Notebook tab (gzip) | **< 288 KB** | — | — | — |
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 
@@ -51,14 +51,18 @@ GitHub-hosted runner is neither R1 nor R4 and a timing assertion there would be 
 activating phase, so **a budget can be deferred but never silently dropped.**
 
 **Web workspace chunk.** The React workspace loads lazily as its own `chunk-WorkspaceApp-*.js`, so
-the main-bundle ceiling cannot see it. Its gzip size is gated separately at 60 KB: it is the lazy
+the main-bundle ceiling cannot see it. Its gzip size is gated separately at 72 KB: it is the lazy
 React workspace, and L1/L2 tuning and the command palette must stay out of it (their own lazy
 chunks), which is where TUNE-03's ~0 KB main-bundle intent actually bites.
 
-The Hub Tasks and Notebook tabs are gated at 120 KB and 256 KB: the lazy chunk plus every chunk it
+The Hub Tasks and Notebook tabs are gated at 120 KB and 288 KB: the lazy chunk plus every chunk it
 statically imports that the boot path has not already loaded. Moving code into a shared chunk
 therefore cannot hide it. The Notebook's size is mostly its rich-text editor, which downloads only
 when that tab opens; the Markdown converter downloads only on export.
+
+**Raised 2026-12-23, by the owner's decision.** The workspace chunk went from 60 to 72 KB and the
+Notebook from 256 to 288 KB. Both were at 99% of their limits before notebook attachments and notes
+from Hub items were added.
 
 ---
 
