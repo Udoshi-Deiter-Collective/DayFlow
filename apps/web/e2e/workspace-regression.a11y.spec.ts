@@ -154,7 +154,7 @@ test('Glance: G opens the drawer and Escape closes it', async ({ page }) => {
   await stubNetwork(page);
   await openWorkspace(page);
 
-  const glance = page.getByRole('complementary', { name: 'Glance personal assistant' });
+  const glance = page.getByRole('dialog', { name: 'Glance personal assistant' });
   await page.keyboard.press('g');
   await expect(glance).toBeVisible();
   await expectCleanAxe(page, '/ with Glance open');

@@ -1,13 +1,18 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { contentClient } from '../../content-host/content-client';
 import { useDispatch, useDispatchUnknown } from '../actions/ActionDispatchProvider';
 import { fetchLiveMarketSnapshot, formatSpotDelta, formatSpotPrice } from '../api/marketApi';
 import { formatWeatherTemp } from '../api/newsApi';
 import { findUpNextEvent, type HubCalendarEvent } from '../hub/hubApi';
+import { loadQuickAdd } from '../notebook/editor/quickAddLoader';
 import { useScenarios } from '../scenarios/scenariosStore';
+import { accountScope, GUEST_SCOPE } from '../state/accountScope';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
 import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
+import { createTaskActions } from '../tasks/taskActions';
+import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import { GlanceMessageExtras } from './GlanceCards';
@@ -60,15 +65,27 @@ import {
   type GlancePersistedStore,
   type GlanceRoutine,
   type GlanceSttMode,
+  type GlanceTask,
   type GlanceVoiceId,
   loadGlanceStore,
   makeGlanceId,
+  normalizeGlanceStore,
   saveGlanceStore,
 } from './glanceStore';
 import { buildCloudMemoryPayload, mergeCloudMemoryIntoStore } from './glanceSync';
+import { createGlanceTaskPort } from './glanceTaskPort';
+import {
+  cloudTasks,
+  commandsForEdit,
+  glanceView,
+  isGlanceTask,
+  makeGlanceTaskId,
+} from './glanceTasks';
 import type { GeminiDictationHandle, GeminiLiveSessionHandle, LiveVoiceState } from './glanceVoice';
 import { SafeMarkdown } from './safeMarkdown';
 import './glance-workspace.css';
+
+const MAX_DONE_SHOWN = 10;
 
 export interface GlanceDrawerProps {
   readonly open: boolean;
@@ -191,6 +208,41 @@ export function GlanceDrawer({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const storeRef = useRef<GlancePersistedStore>(store);
   storeRef.current = store;
+
+  // Tasks live in the shared list, so `store.tasks` is only Glance's old private copy.
+  const taskScope = accountScope(account);
+  const { status: tasksStatus, tasks: taskRecords } = useTasks(taskScope);
+  const tasks = useMemo(() => glanceView(taskRecords), [taskRecords]);
+  const tasksRef = useRef({ status: tasksStatus, records: taskRecords, view: tasks });
+  tasksRef.current = { status: tasksStatus, records: taskRecords, view: tasks };
+  const taskActions = useMemo(() => createTaskActions(tasksStoreFor(taskScope)), [taskScope]);
+  const taskPort = useMemo(
+    () =>
+      createGlanceTaskPort({
+        client: contentClient(),
+        store: tasksStoreFor(taskScope),
+        // An unapproved device is signed in but still reads the guest copy of Glance's storage.
+        legacy: () =>
+          (workspaceStorage.getAccountId() === null) === (taskScope === GUEST_SCOPE)
+            ? loadGlanceStore().tasks
+            : null,
+        loadParser: loadQuickAdd,
+      }),
+    [taskScope],
+  );
+  useEffect(() => {
+    // The list on screen says when storage is unavailable, and every later read tries again.
+    void taskPort.read().catch(() => {});
+  }, [taskPort]);
+  /** The tasks Glance's assistant may see: only the ones added in Glance. */
+  const assistantTasks = useCallback(async (): Promise<readonly GlanceTask[]> => {
+    try {
+      return glanceView((await taskPort.read()).filter(isGlanceTask));
+    } catch {
+      return tasksRef.current.view.filter(isGlanceTask);
+    }
+  }, [taskPort]);
+
   const dirtyProposalIdsRef = useRef<Set<string>>(new Set());
 
   // Monotonic generation counter to fence async callbacks across account switches and Privacy Curtain toggles.
@@ -235,12 +287,36 @@ export function GlanceDrawer({
     [boardState.tuning.privacy, getAccessToken, relay.ttsEnabled],
   );
 
-  const runCloudSync = useCallback(
+  const syncCloud = useCallback(
     async (mode: 'pull' | 'push'): Promise<void> => {
       const token = getAccessToken();
       if (!token || !storeRef.current.prefs.syncEnabled) return;
       const myAcct = accountKeyRef.current;
       setSyncStatus('Syncing…');
+
+      /** Bring in another device's copy. Its tasks go to the shared list, everything else here. */
+      const merge = async (memory: Record<string, unknown>): Promise<boolean> => {
+        const remote = normalizeGlanceStore(memory);
+        await taskPort.applyRemote(remote.tasks, remote.tombstones);
+        if (accountKeyRef.current !== myAcct) return false;
+        const local = storeRef.current;
+        const merged = { ...mergeCloudMemoryIntoStore(local, memory), tasks: local.tasks };
+        storeRef.current = merged;
+        setStore(merged);
+        saveGlanceStore(merged);
+        return true;
+      };
+      // Read from the database, never from the screen: a list that is still loading looks empty,
+      // and sending it would erase the tasks of every other device.
+      const build = async (): Promise<ReturnType<typeof buildCloudMemoryPayload>> => {
+        const own = cloudTasks(await taskPort.read());
+        const local = storeRef.current;
+        return buildCloudMemoryPayload({
+          ...local,
+          tasks: own.tasks,
+          tombstones: { ...local.tombstones, ...own.tombstones },
+        });
+      };
 
       if (mode === 'pull') {
         const fetched = await fetchCloudGlanceMemory(token);
@@ -249,19 +325,15 @@ export function GlanceDrawer({
           setSyncStatus('Offline');
           return;
         }
+        if (fetched.memory && !(await merge(fetched.memory))) return;
+        // Only once it is all saved here, or the next push would replace what was missed.
         cloudRevRef.current = fetched.revision;
-        if (fetched.memory) {
-          setStore((prev) => {
-            const merged = mergeCloudMemoryIntoStore(prev, fetched.memory);
-            saveGlanceStore(merged);
-            return merged;
-          });
-        }
         setSyncStatus('Synced');
         return;
       }
 
-      const built = buildCloudMemoryPayload(storeRef.current);
+      const built = await build();
+      if (accountKeyRef.current !== myAcct) return;
       if (!built.ok) {
         setSyncStatus(built.error);
         showToast(built.error);
@@ -280,14 +352,10 @@ export function GlanceDrawer({
       }
       if (pushed.conflict) {
         // Merge remote structured records (tombstone-safe) and retry ONCE with server revision
-        let mergedStore = storeRef.current;
-        if (pushed.memory) {
-          mergedStore = mergeCloudMemoryIntoStore(storeRef.current, pushed.memory);
-          setStore(mergedStore);
-          saveGlanceStore(mergedStore);
-        }
+        if (pushed.memory && !(await merge(pushed.memory))) return;
         cloudRevRef.current = pushed.revision;
-        const retryBuilt = buildCloudMemoryPayload(mergedStore);
+        const retryBuilt = await build();
+        if (accountKeyRef.current !== myAcct) return;
         if (!retryBuilt.ok) {
           setSyncStatus(retryBuilt.error);
           return;
@@ -308,7 +376,19 @@ export function GlanceDrawer({
       }
       setSyncStatus(pushed.error);
     },
-    [getAccessToken],
+    [getAccessToken, taskPort],
+  );
+
+  const runCloudSync = useCallback(
+    async (mode: 'pull' | 'push'): Promise<void> => {
+      const acct = accountKeyRef.current;
+      try {
+        await syncCloud(mode);
+      } catch {
+        if (accountKeyRef.current === acct) setSyncStatus('Storage unavailable — nothing was sent');
+      }
+    },
+    [syncCloud],
   );
 
   const scheduleCloudPush = useCallback((): void => {
@@ -320,20 +400,55 @@ export function GlanceDrawer({
     }, 1500);
   }, [getAccessToken, runCloudSync]);
 
+  /** Save the changes an updater made to its copy of the tasks to the shared list. */
+  const saveTaskEdits = useCallback(
+    async (before: readonly GlanceTask[], after: readonly GlanceTask[]): Promise<void> => {
+      const { records } = tasksRef.current;
+      try {
+        const parse = await loadQuickAdd();
+        for (const command of commandsForEdit(before, after, records, Date.now(), parse)) {
+          const deletes = command.op === 'patch' && command.patch.deletedAt !== undefined;
+          const reason = 'Its subtasks were deleted too, if it had any';
+          await taskActions.perform(
+            command,
+            deletes ? { text: 'Task deleted', reason } : undefined,
+          );
+        }
+      } catch {
+        showToast('That task change was not saved. Try again.');
+      }
+    },
+    [taskActions],
+  );
+
   const commit = useCallback(
     (
       updater: (prev: GlancePersistedStore) => GlancePersistedStore,
-      opts?: { readonly sync?: boolean },
+      opts?: {
+        readonly sync?: boolean;
+        /** The change comes from the assistant, which only gets the tasks added in Glance. */
+        readonly assistant?: boolean;
+      },
     ): void => {
-      setStore((prev) => {
-        const next = updater(prev);
-        saveGlanceStore(next);
-        return next;
-      });
+      const prev = storeRef.current;
+      const { view } = tasksRef.current;
+      const before = opts?.assistant ? view.filter(isGlanceTask) : view;
+      const edited = updater({ ...prev, tasks: before });
+      const next = { ...edited, tasks: prev.tasks };
+      storeRef.current = next;
+      setStore(next);
+      saveGlanceStore(next);
+      if (edited.tasks !== before) void saveTaskEdits(before, edited.tasks);
       if (opts?.sync) scheduleCloudPush();
     },
-    [scheduleCloudPush],
+    [saveTaskEdits, scheduleCloudPush],
   );
+
+  /** Load this account's store at once: an edit before the next render must not save the old one. */
+  const rehydrate = useCallback((): void => {
+    storeRef.current = loadGlanceStore();
+    setStore(storeRef.current);
+  }, []);
 
   // Account-scoped rehydration & generation fencing: A -> B -> A safely discards stale callbacks.
   const currentAccountKey = workspaceStorage.getAccountId() ?? (account.email || 'local');
@@ -347,9 +462,9 @@ export function GlanceDrawer({
       setAttachments([]);
       dirtyProposalIdsRef.current.clear();
       setGoogle(INITIAL_GOOGLE_STATUS);
-      setStore(loadGlanceStore());
+      rehydrate();
     }
-  }, [cancelInFlight, currentAccountKey]);
+  }, [cancelInFlight, currentAccountKey, rehydrate]);
 
   useEffect(() => {
     return workspaceStorage.subscribe((ev) => {
@@ -364,13 +479,13 @@ export function GlanceDrawer({
           setAttachments([]);
           dirtyProposalIdsRef.current.clear();
           setGoogle(INITIAL_GOOGLE_STATUS);
-          setStore(loadGlanceStore());
+          rehydrate();
         }
       } else if (ev.key.startsWith(STORAGE_KEYS.glance)) {
         // Ignore own writes; rehydrate external storage changes if needed.
       }
     });
-  }, [cancelInFlight]);
+  }, [cancelInFlight, rehydrate]);
 
   // Privacy Curtain hard kill: immediately abort streams, stop voice/Live/speech, clear attachments, and invalidate late callbacks.
   const privacyActive = boardState.tuning.privacy;
@@ -539,34 +654,37 @@ export function GlanceDrawer({
   const handleApproveProposal = useCallback(
     (messageId: string, proposalId: string): void => {
       let feedback = '';
-      commit((prev) => {
-        const th = prev.threads.find((t) => t.id === prev.activeThreadId);
-        const msg = th?.messages.find((m) => m.id === messageId);
-        const prop = msg?.proposals?.find((p) => p.id === proposalId);
-        if (!prop || prop.status !== 'pending') return prev;
-        const result = executeApprovedProposal(prev, prop, actionHandlers);
-        feedback = result.feedback;
-        return {
-          ...result.nextStore,
-          threads: result.nextStore.threads.map((t) =>
-            t.id !== result.nextStore.activeThreadId
-              ? t
-              : {
-                  ...t,
-                  messages: t.messages.map((m) =>
-                    m.id !== messageId || !m.proposals
-                      ? m
-                      : {
-                          ...m,
-                          proposals: m.proposals.map((p) =>
-                            p.id === proposalId ? { ...p, status: 'approved' as const } : p,
-                          ),
-                        },
-                  ),
-                },
-          ),
-        };
-      });
+      commit(
+        (prev) => {
+          const th = prev.threads.find((t) => t.id === prev.activeThreadId);
+          const msg = th?.messages.find((m) => m.id === messageId);
+          const prop = msg?.proposals?.find((p) => p.id === proposalId);
+          if (!prop || prop.status !== 'pending') return prev;
+          const result = executeApprovedProposal(prev, prop, actionHandlers);
+          feedback = result.feedback;
+          return {
+            ...result.nextStore,
+            threads: result.nextStore.threads.map((t) =>
+              t.id !== result.nextStore.activeThreadId
+                ? t
+                : {
+                    ...t,
+                    messages: t.messages.map((m) =>
+                      m.id !== messageId || !m.proposals
+                        ? m
+                        : {
+                            ...m,
+                            proposals: m.proposals.map((p) =>
+                              p.id === proposalId ? { ...p, status: 'approved' as const } : p,
+                            ),
+                          },
+                    ),
+                  },
+            ),
+          };
+        },
+        { assistant: true },
+      );
       if (feedback) showToast(feedback);
     },
     [actionHandlers, commit],
@@ -776,10 +894,12 @@ export function GlanceDrawer({
       if (isStale()) return;
 
       const latestStore = storeRef.current;
+      const ownTasks = await assistantTasks();
+      if (isStale()) return;
       const prep = await buildMeetingPrepDossier({
         event,
         hubSnapshot: snap,
-        tasks: latestStore.tasks,
+        tasks: ownTasks,
         waitingOn: latestStore.waitingOn,
         facts: latestStore.facts,
         accessToken: getAccessToken(),
@@ -824,6 +944,7 @@ export function GlanceDrawer({
       });
     },
     [
+      assistantTasks,
       appendMessages,
       boardState.tuning.privacy,
       getAccessToken,
@@ -868,34 +989,37 @@ export function GlanceDrawer({
   const handleUndoEntry = useCallback(
     (messageId: string, undoId: string): void => {
       let feedback = '';
-      commit((prev) => {
-        const th = prev.threads.find((t) => t.id === prev.activeThreadId);
-        const msg = th?.messages.find((m) => m.id === messageId);
-        const entry = msg?.undoEntries?.find((u) => u.id === undoId);
-        if (!entry || entry.undone) return prev;
-        const result = applyUndoEntry(prev, entry, actionHandlers);
-        feedback = result.feedback;
-        return {
-          ...result.nextStore,
-          threads: result.nextStore.threads.map((t) =>
-            t.id !== result.nextStore.activeThreadId
-              ? t
-              : {
-                  ...t,
-                  messages: t.messages.map((m) =>
-                    m.id !== messageId || !m.undoEntries
-                      ? m
-                      : {
-                          ...m,
-                          undoEntries: m.undoEntries.map((u) =>
-                            u.id === undoId ? { ...u, undone: true } : u,
-                          ),
-                        },
-                  ),
-                },
-          ),
-        };
-      });
+      commit(
+        (prev) => {
+          const th = prev.threads.find((t) => t.id === prev.activeThreadId);
+          const msg = th?.messages.find((m) => m.id === messageId);
+          const entry = msg?.undoEntries?.find((u) => u.id === undoId);
+          if (!entry || entry.undone) return prev;
+          const result = applyUndoEntry(prev, entry, actionHandlers);
+          feedback = result.feedback;
+          return {
+            ...result.nextStore,
+            threads: result.nextStore.threads.map((t) =>
+              t.id !== result.nextStore.activeThreadId
+                ? t
+                : {
+                    ...t,
+                    messages: t.messages.map((m) =>
+                      m.id !== messageId || !m.undoEntries
+                        ? m
+                        : {
+                            ...m,
+                            undoEntries: m.undoEntries.map((u) =>
+                              u.id === undoId ? { ...u, undone: true } : u,
+                            ),
+                          },
+                    ),
+                  },
+            ),
+          };
+        },
+        { assistant: true },
+      );
       if (feedback) showToast(feedback);
     },
     [actionHandlers, commit],
@@ -959,14 +1083,14 @@ export function GlanceDrawer({
             ...prev,
             tasks: [
               {
-                id: makeGlanceId('task'),
+                id: makeGlanceTaskId(),
                 text,
                 priority,
                 done: false,
                 createdAt: Date.now(),
               },
               ...prev.tasks,
-            ].slice(0, 80),
+            ],
           }));
           return `Added task: **${text}**${high ? ' (high priority)' : ''}.`;
         }
@@ -1279,13 +1403,15 @@ export function GlanceDrawer({
       if (hydratedSnapshot) setHubSnapshot(hydratedSnapshot);
 
       const latestStore = storeRef.current;
+      const ownTasks = await assistantTasks();
+      if (isStale()) return;
       const packet = buildGlanceContextPacket({
         localeName: boardState.locale.name,
         weatherSummary,
         scenarios: scenarioState.active,
         focusedWatchName: focusedEntry?.watch.name ?? null,
         watches: watchSummaries,
-        tasks: latestStore.tasks,
+        tasks: ownTasks,
         waitingOn: latestStore.waitingOn,
         timers: latestStore.timers,
         facts: latestStore.facts,
@@ -1331,12 +1457,15 @@ export function GlanceDrawer({
           let proposals = [] as ReturnType<typeof applyModelActions>['proposals'];
           let undoEntries = [] as ReturnType<typeof applyModelActions>['undoEntries'];
           if (streamed.completed && streamed.actions.length > 0) {
-            commit((prev) => {
-              const exec = applyModelActions(prev, streamed.actions, actionHandlers);
-              proposals = exec.proposals;
-              undoEntries = exec.undoEntries;
-              return exec.nextStore;
-            });
+            commit(
+              (prev) => {
+                const exec = applyModelActions(prev, streamed.actions, actionHandlers);
+                proposals = exec.proposals;
+                undoEntries = exec.undoEntries;
+                return exec.nextStore;
+              },
+              { assistant: true },
+            );
           }
 
           patchAssistantMessage(assistantId, {
@@ -1371,7 +1500,7 @@ export function GlanceDrawer({
             localeName: boardState.locale.name,
             weatherSummary,
             watches: watchSummaries,
-            tasks: latestStore.tasks,
+            tasks: ownTasks,
             waitingOn: latestStore.waitingOn,
             hubSnapshot: hydratedSnapshot,
             privacyCurtain: boardState.tuning.privacy,
@@ -1395,6 +1524,7 @@ export function GlanceDrawer({
       if (latestStore.prefs.autoSpeak && !boardState.tuning.privacy) speakReply(fallback);
     },
     [
+      assistantTasks,
       actionHandlers,
       activeThread?.messages,
       appendMessages,
@@ -1500,13 +1630,17 @@ export function GlanceDrawer({
     try {
       const voiceMod = await import('./glanceVoice');
       const latestStore = storeRef.current;
+      const generation = generationRef.current;
+      const ownTasks = await assistantTasks();
+      // The Privacy Curtain or an account change may have come in between.
+      if (generationRef.current !== generation) return;
       const livePacket = buildGlanceContextPacket({
         localeName: boardState.locale.name,
         weatherSummary,
         scenarios: scenarioState.active,
         focusedWatchName: focusedEntry?.watch.name ?? null,
         watches: watchSummaries,
-        tasks: latestStore.tasks,
+        tasks: ownTasks,
         waitingOn: latestStore.waitingOn,
         timers: latestStore.timers,
         facts: latestStore.facts,
@@ -1553,14 +1687,17 @@ export function GlanceDrawer({
               message: 'This action requires text confirmation in chat.',
             };
           }
-          commit((prev) => {
-            const exec = applyModelActions(
-              prev,
-              [{ type: actionType, ...(target ? { target } : {}) }],
-              actionHandlers,
-            );
-            return exec.nextStore;
-          });
+          commit(
+            (prev) => {
+              const exec = applyModelActions(
+                prev,
+                [{ type: actionType, ...(target ? { target } : {}) }],
+                actionHandlers,
+              );
+              return exec.nextStore;
+            },
+            { assistant: true },
+          );
           return { ok: true, executed: actionType };
         },
         onError: (msg) => showToast(msg),
@@ -1577,6 +1714,7 @@ export function GlanceDrawer({
       showToast(err instanceof Error ? err.message : 'Could not start Gemini Live voice.');
     }
   }, [
+    assistantTasks,
     actionHandlers,
     boardState.locale.name,
     boardState.tuning.privacy,
@@ -1695,7 +1833,9 @@ export function GlanceDrawer({
     .filter(Boolean)
     .join(' ');
 
-  const openTaskCount = store.tasks.filter((t) => !t.done).length;
+  const openTaskCount = tasks.filter((t) => !t.done).length;
+  const finished = tasks.filter((t) => t.done).slice(0, MAX_DONE_SHOWN);
+  const listedTasks = [...tasks.filter((t) => !t.done), ...finished];
   const openWaitCount = store.waitingOn.filter((w) => w.status === 'open').length;
 
   return (
@@ -2203,7 +2343,7 @@ export function GlanceDrawer({
                         ...prev,
                         tasks: [
                           {
-                            id: makeGlanceId('task'),
+                            id: makeGlanceTaskId(),
                             text: newTaskText.trim(),
                             priority: 'normal',
                             done: false,
@@ -2227,7 +2367,14 @@ export function GlanceDrawer({
                       Add
                     </button>
                   </form>
-                  {store.tasks.map((task) => (
+                  <p className="df-bento-muted">
+                    {tasksStatus === 'unavailable'
+                      ? 'Tasks cannot be read right now. Reload to try again.'
+                      : boardState.tuning.privacy
+                        ? 'Tasks are hidden while the Privacy Curtain is on.'
+                        : 'The same list as Hub Tasks. The assistant and sync only use tasks added here.'}
+                  </p>
+                  {(boardState.tuning.privacy ? [] : listedTasks).map((task) => (
                     <div key={task.id} className="df-glance-row">
                       <button
                         type="button"
@@ -2528,8 +2675,9 @@ export function GlanceDrawer({
                     <span className="df-glance-badge">{syncStatus}</span>
                   </div>
                   <p className="df-bento-muted">
-                    Syncs structured Facts, Tasks, Waiting-On, Notes & Voice prefs (AES-256-GCM with
-                    tombstone conflict resolution). Threads & pending approvals stay local.
+                    Syncs structured Facts, tasks added in Glance, Waiting-On, Notes & Voice prefs
+                    (AES-256-GCM with tombstone conflict resolution). Threads & pending approvals
+                    stay local.
                   </p>
                   <div className="df-glance-row">
                     <button
@@ -2767,7 +2915,7 @@ export function GlanceDrawer({
               snapshot={hubSnapshot}
               loading={railLoading}
               privacyCurtain={boardState.tuning.privacy}
-              tasks={store.tasks}
+              tasks={tasks}
               waitingOn={store.waitingOn}
               timers={store.timers}
               nowTick={nowTick}

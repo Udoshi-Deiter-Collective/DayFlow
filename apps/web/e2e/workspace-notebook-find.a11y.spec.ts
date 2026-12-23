@@ -205,3 +205,54 @@ test('text typed as a guest in one tab survives a move made in another', async (
   await expect(title(other)).toHaveValue('Shared');
   await expect(text(other)).toHaveText('start and the last words');
 });
+
+test('guest pages written after a first move can be moved too', async ({ page, context }) => {
+  await openNotebook(page);
+  await addPage(page, 'First');
+  const other = await context.newPage();
+  await openNotebook(other, { email: 'someone@example.com' });
+  const move = other.getByRole('button', { name: 'Move to my account' });
+  await move.click();
+  await expect(row(other, 'First')).toBeVisible();
+  await expect(move).toHaveCount(0);
+  await addPage(page, 'Second');
+  await move.click();
+  await expect(row(other, 'Second')).toBeVisible();
+});
+
+test('the tasks listed for a page follow an edit in another tab', async ({ page, context }) => {
+  await openNotebook(page);
+  await write(page, 'Shared', 'start');
+  const other = await context.newPage();
+  await openNotebook(other);
+  await expect(title(other)).toHaveValue('Shared');
+  await text(page).press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/task Call the lab');
+  await page.keyboard.press('Enter');
+  const list = other.getByRole('region', { name: 'Tasks on this page' });
+  await expect(list.getByText('Call the lab')).toBeVisible();
+});
+
+test('when storage crashes, the page stays on screen with a warning', async ({ page }) => {
+  await page.addInitScript(() => {
+    const workers: Worker[] = [];
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        workers.push(this);
+      }
+    };
+    Object.assign(window, {
+      crashWorkers: () => {
+        for (const w of workers) w.dispatchEvent(new ErrorEvent('error', { message: 'crashed' }));
+      },
+    });
+  });
+  await openNotebook(page);
+  await write(page, 'Draft', 'words to keep');
+  await page.evaluate(() => (window as unknown as { crashWorkers(): void }).crashWorkers());
+  await expect(tab(page).getByText('DayFlow lost its storage')).toBeVisible();
+  await expect(text(page)).toHaveText('words to keep');
+});

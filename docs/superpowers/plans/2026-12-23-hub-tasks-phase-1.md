@@ -382,12 +382,14 @@ export const createReminderLoop = (deps: ReminderDeps): {
 - [x] Compare the main and workspace chunk sizes with `main` and put both figures in the commit body.
 - [x] Commit: `chore(perf): enforce Tasks bundle budget`
 
-### Task 11: Glance handover (blocked)
+### Task 11: Glance handover
+
+> **As built.** The committed Glance syncs its tasks through the relay and gives them to its assistant, which it did not when this was written. Glance shows and edits the whole shared list, but sync and the assistant still get only tasks added in Glance (`glance:` ids). `glanceTasks.ts` holds the rules and `glanceTaskPort.ts` the storage. Glance notes stay in Glance.
 
 **Start only when** the Glance v4 work is committed on `main`. Rebase first with `git fetch origin && git rebase main`, then re-read the committed `glanceStore.ts` and `glanceActions.ts`, because both were changing when this plan was written.
 
-- [ ] Write failing tests for `importGlanceTasks(store, nowMs)`: maps text, priority, due date, tag, done and created time; keeps ids as `glance:<id>` so a second import adds nothing; treats an unparseable `dueAt` as no due date and appends the original text to the notes; leaves the Glance payload unchanged.
-- [ ] Implement the import, run once per scope and recorded in `content_meta` under `glance-tasks-imported`.
-- [ ] Point Glance's task list, `/task`, assistant task actions and their undo at `tasksStore`. Timers and waiting-on items stay in Glance. Glance notes stay where they are until the Notebook ships in phase 2.
-- [ ] Run `pnpm check` and the `workspace-*` Playwright specs. Expected: PASS.
-- [ ] Commit: `feat(glance): use shared tasks`
+- [x] Write failing tests for `importGlanceTasks(store, nowMs)`: maps text, priority, due date, tag, done and created time; keeps ids as `glance:<id>` so a second import adds nothing; treats an unparseable `dueAt` as no due date and appends the original text to the notes; leaves the Glance payload unchanged.
+- [x] Implement the import, run once per scope and recorded in `content_meta` under `glance-tasks-imported`.
+- [x] Point Glance's task list, `/task`, assistant task actions and their undo at `tasksStore`. Timers and waiting-on items stay in Glance. Glance notes stay where they are until the Notebook ships in phase 2.
+- [ ] Run `pnpm check` and the `workspace-*` Playwright specs. Expected: PASS. (`pnpm check` still stops at three lint errors in files outside this work, so its steps were run one by one. Nine browser tests fail as they did before this work.)
+- [x] Commit: `feat(glance): use shared tasks`

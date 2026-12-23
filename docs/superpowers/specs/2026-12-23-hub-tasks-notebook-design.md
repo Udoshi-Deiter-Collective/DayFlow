@@ -78,9 +78,7 @@ The cost is a second SQLite worker, opened when the browser is idle after the wo
 
 ## 7. Glance
 
-Glance keeps its chat, timers, waiting-on items and facts. Its tasks and notes move to the shared store: existing items are copied once and the originals are left in place. Glance's AI cannot read Notebook pages.
-
-Glance is being rewritten in the main checkout as of 2026-12-23 (store v4, due dates, undo; uncommitted). The handover is the last task of phase 1 and starts only after that work is on `main`.
+Glance keeps its chat, timers, waiting-on items and facts. Its tasks move to the shared store: existing ones are copied once per account and the originals are left in place. Glance shows and edits the whole list, but its sync and its assistant only get the tasks added in Glance. Its notes stay in Glance, and its AI cannot read Notebook pages.
 
 ## 8. Failure handling
 

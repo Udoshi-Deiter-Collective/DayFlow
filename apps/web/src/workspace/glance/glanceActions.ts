@@ -9,6 +9,7 @@ import {
   makeGlanceId,
   normalizeFactCategory,
 } from './glanceStore';
+import { makeGlanceTaskId } from './glanceTasks';
 
 export type GlanceClientActionPolicy = 'forbidden' | 'confirm' | 'auto';
 
@@ -276,7 +277,7 @@ export function applyModelActions(
       const priority: GlanceTask['priority'] =
         rawPrio === 'high' ? 'high' : rawPrio === 'low' ? 'low' : 'normal';
       const tag = parts[3] || undefined;
-      const id = makeGlanceId('task');
+      const id = makeGlanceTaskId();
       nextStore = {
         ...nextStore,
         tasks: [
@@ -290,7 +291,7 @@ export function applyModelActions(
             createdAt: now,
           },
           ...nextStore.tasks,
-        ].slice(0, 80),
+        ],
       };
       undoEntries.push({
         id: makeGlanceId('undo'),
