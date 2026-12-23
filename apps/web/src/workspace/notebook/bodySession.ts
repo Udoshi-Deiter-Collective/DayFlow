@@ -175,7 +175,11 @@ export interface BodySessions {
   flushAll(): void;
 }
 
-export const createBodySessions = (client: () => ContentClient): BodySessions => {
+/** `onState` runs whenever a session starts or finishes having unsaved text. */
+export const createBodySessions = (
+  client: () => ContentClient,
+  onState: () => void = () => {},
+): BodySessions => {
   const open = new Map<string, { readonly session: BodySession; users: number }>();
   const keyOf = (scope: string, id: string): string => `${scope}\n${id}`;
 
@@ -199,10 +203,15 @@ export const createBodySessions = (client: () => ContentClient): BodySessions =>
   return {
     acquire: (scope, id) => {
       const key = keyOf(scope, id);
-      const entry = open.get(key) ?? { session: createBodySession(client(), scope, id), users: 0 };
-      entry.users += 1;
-      open.set(key, entry);
-      return entry.session;
+      const existing = open.get(key);
+      if (existing !== undefined) {
+        existing.users += 1;
+        return existing.session;
+      }
+      const session = createBodySession(client(), scope, id);
+      session.subscribe(onState);
+      open.set(key, { session, users: 1 });
+      return session;
     },
     release: (scope, id) => {
       const key = keyOf(scope, id);

@@ -1,5 +1,6 @@
 import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toLocalDate } from '../../content-host/task-dates';
+import { usePageFocus } from '../notebook/pageFocus';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope } from '../state/accountScope';
 import { useAuth } from '../state/authStore';
@@ -88,6 +89,9 @@ import {
 import { type MailComposeSeed, MailStudio } from './MailStudio';
 import './hub.css';
 
+const HubNotebookTab = lazy(() =>
+  import('../notebook/HubNotebookTab').then((m) => ({ default: m.HubNotebookTab })),
+);
 const HubTasksTab = lazy(() =>
   import('../tasks/HubTasksTab').then((m) => ({ default: m.HubTasksTab })),
 );
@@ -98,7 +102,7 @@ export interface HubViewProps {
   readonly onNavigateLogin: () => void;
 }
 
-type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'tasks' | 'workspace';
+type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'tasks' | 'notebook' | 'workspace';
 
 const ARCHIVE_UNDO_MS = 6_000;
 
@@ -123,6 +127,10 @@ export function HubView({
   useEffect(() => {
     if (taskFocus.id !== null) setHubTab('tasks');
   }, [taskFocus]);
+  const pageFocus = usePageFocus();
+  useEffect(() => {
+    if (pageFocus.id !== null) setHubTab('notebook');
+  }, [pageFocus]);
   const [mailFolder, setMailFolder] = useState<HubMailFolder>('inbox');
   const [focusedEmailId, setFocusedEmailId] = useState<string | null>(null);
   const [composeSeed, setComposeSeed] = useState<MailComposeSeed | null>(null);
@@ -711,6 +719,20 @@ export function HubView({
             <button
               type="button"
               className={
+                hubTab === 'notebook'
+                  ? 'df-hub-mode-btn df-hub-mode-btn--active'
+                  : 'df-hub-mode-btn'
+              }
+              aria-pressed={hubTab === 'notebook'}
+              title="Notes and pages"
+              onClick={() => setHubTab('notebook')}
+            >
+              <Icon name="file-text" size={14} />
+              <span>Notebook</span>
+            </button>
+            <button
+              type="button"
+              className={
                 hubTab === 'workspace'
                   ? 'df-hub-mode-btn df-hub-mode-btn--active'
                   : 'df-hub-mode-btn'
@@ -1114,6 +1136,18 @@ export function HubView({
             scope={taskScope}
             masked={masked}
             initialTaskId={taskFocus.id}
+          />
+        </Suspense>
+      ) : null}
+
+      {/* NOTEBOOK (local-first, same database as tasks) */}
+      {hubTab === 'notebook' ? (
+        <Suspense fallback={<p className="df-hub-item__meta">Loading notebook…</p>}>
+          <HubNotebookTab
+            key={`${taskScope}:${pageFocus.seq}`}
+            scope={taskScope}
+            masked={masked}
+            initialPageId={pageFocus.id}
           />
         </Suspense>
       ) : null}

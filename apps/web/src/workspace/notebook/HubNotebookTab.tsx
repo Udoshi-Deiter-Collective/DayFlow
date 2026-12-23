@@ -1,0 +1,138 @@
+import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../ui/Icon';
+import { livePages, newPage, planMove } from './notebookModel';
+import { PageEditor } from './PageEditor';
+import { PageTree } from './PageTree';
+import { createPageActions } from './pageActions';
+import { consumePageFocus } from './pageFocus';
+import { pagesStoreFor, usePages } from './pagesStore';
+import '../tasks/tasks.css';
+import './notebook.css';
+
+export interface HubNotebookTabProps {
+  readonly scope: string;
+  readonly masked: boolean;
+  /** Open this page on arrival (from a link elsewhere in the Hub). */
+  readonly initialPageId: string | null;
+}
+
+/** Below this width the tree and the page are separate steps. */
+const ONE_PANE = '(max-width: 899px)';
+
+export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabProps): JSX.Element {
+  const { status, pages } = usePages(scope);
+  const store = pagesStoreFor(scope);
+  const actions = useMemo(() => createPageActions(store), [store]);
+  const [chosenId, setChosenId] = useState<string | null>(initialPageId);
+  const [focusTitle, setFocusTitle] = useState(false);
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  const live = livePages(pages);
+
+  useEffect(consumePageFocus, []);
+
+  const chosen = live.find((p) => p.id === chosenId);
+  // With room for both panes, show the page edited last until the user picks one.
+  const [latest] = [...live].sort((a, b) => b.updatedAt - a.updatedAt);
+  const [fallbackId, setFallbackId] = useState<string | null>(null);
+  if (fallbackId === null && latest !== undefined) setFallbackId(latest.id);
+  const opened = chosen ?? live.find((p) => p.id === fallbackId) ?? latest;
+
+  const open = (id: string): void => {
+    setChosenId(id);
+    setFocusTitle(window.matchMedia(ONE_PANE).matches);
+  };
+  const add = async (parentId: string | null): Promise<void> => {
+    const page = newPage({ parentId }, pages, crypto.randomUUID(), Date.now());
+    if (!(await actions.create(page))) return;
+    setChosenId(page.id);
+    setFocusTitle(true);
+  };
+  const focusTree = (): void => {
+    requestAnimationFrame(() => {
+      treeRef.current?.querySelector<HTMLElement>('[role="treegrid"], button')?.focus();
+    });
+  };
+  const back = (): void => {
+    setFallbackId(chosenId);
+    setChosenId(null);
+    focusTree();
+  };
+  const move = (id: string, targetId: string, position: 'before' | 'after' | 'on'): void => {
+    for (const change of planMove(pages, id, targetId, position)) {
+      void (change.id === id ? actions.move : actions.patch)(change.id, change.patch);
+    }
+  };
+
+  if (status === 'unavailable') {
+    return (
+      <section className="df-notebook" aria-label="Notebook">
+        <div className="df-bento-card df-tasks__notice" role="alert">
+          <h2 className="df-bento-title">Pages cannot be saved in this browser</h2>
+          <p>
+            DayFlow could not open its storage here. Private windows and blocked site data are the
+            usual causes. Allow site data for DayFlow, then reload.
+          </p>
+          <button type="button" className="df-bento-cta" onClick={() => window.location.reload()}>
+            Reload
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className={chosen ? 'df-notebook df-notebook--page-open' : 'df-notebook'}
+      aria-label="Notebook"
+      aria-busy={status === 'loading'}
+    >
+      <div ref={treeRef} className="df-bento-card df-notebook__nav">
+        <button
+          type="button"
+          className="df-bento-cta df-notebook__new"
+          disabled={status === 'loading'}
+          onClick={() => void add(null)}
+        >
+          <Icon name="plus" size={16} />
+          <span>New page</span>
+        </button>
+        {live.length > 0 ? (
+          <PageTree
+            pages={pages}
+            openId={opened?.id ?? null}
+            masked={masked}
+            onOpen={open}
+            onAddInside={(parentId) => void add(parentId)}
+            onMove={move}
+          />
+        ) : (
+          <p className="df-tasks__empty">
+            {status === 'loading' ? 'Loading pages…' : 'No pages yet. Add one to start writing.'}
+          </p>
+        )}
+      </div>
+      {opened === undefined ? null : masked ? (
+        <div className="df-bento-card df-notebook__page">
+          <p className="df-tasks__empty">Pages are hidden while the Privacy Curtain is drawn.</p>
+        </div>
+      ) : (
+        <PageEditor
+          key={opened.id}
+          scope={scope}
+          page={opened}
+          pages={pages}
+          actions={actions}
+          focusTitle={focusTitle}
+          onOpen={open}
+          onTrash={() => {
+            void actions.trash(opened);
+            setChosenId(null);
+            setFallbackId(null);
+            focusTree();
+          }}
+          onBack={back}
+        />
+      )}
+    </section>
+  );
+}

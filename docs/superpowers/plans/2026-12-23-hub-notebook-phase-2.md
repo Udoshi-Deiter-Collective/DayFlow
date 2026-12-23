@@ -60,13 +60,13 @@
 
 **Files:** modify `packages/store/src/content/{schema,migrations}.ts`, `packages/store/src/index.ts`; create `packages/store/src/content/pages.ts`, `pages.test.ts`; extend `migrations.test.ts`.
 
-- [ ] Tests:
+- [x] Tests:
   - a v1 database holding one task and one update migrates to v2 with both intact
   - search finds `Résumé` from `resu`, ranks a title match above a body match, and ignores other scopes and trashed pages
   - queries such as `"`, `*`, `a OR`, `NEAR(` and an empty string never throw
   - renaming a page keeps its body searchable
   - replacing links removes the old ones, and backlinks leave out trashed pages
-- [ ] Add to `schema.ts`. `n` is an explicit key because `VACUUM INTO` may renumber implicit rowids, which would detach the search rows:
+- [x] Add to `schema.ts`. `n` is an explicit key because `VACUUM INTO` may renumber implicit rowids, which would detach the search rows:
 
 ```ts
 export const CONTENT_V2_SQL = `
@@ -85,8 +85,8 @@ CREATE VIRTUAL TABLE page_fts USING fts5(
 );`;
 ```
 
-- [ ] Append `{ version: 2, up: (db) => db.exec(CONTENT_V2_SQL) }` to `CONTENT_MIGRATIONS`. Do not edit v1.
-- [ ] Create `pages.ts` and export it from `index.ts`:
+- [x] Append `{ version: 2, up: (db) => db.exec(CONTENT_V2_SQL) }` to `CONTENT_MIGRATIONS`. Do not edit v1.
+- [x] Create `pages.ts` and export it from `index.ts`:
 
 ```ts
 import type { Db } from '../db.js';
@@ -198,14 +198,14 @@ export const pagesLinkingTo = (
     .map((row) => String(row['id']));
 ```
 
-- [ ] Run `pnpm test:store`. Expected: PASS.
-- [ ] Commit: `feat(store): add notebook pages, links and search`
+- [x] Run `pnpm test:store`. Expected: PASS.
+- [x] Commit: `feat(store): add notebook pages, links and search`
 
 ### Task 2: Page details document
 
 **Files:** create `apps/web/src/content-host/{page-types,page-guards,record-doc,page-doc}.ts`, `page-doc.test.ts`; modify `task-doc.ts`.
 
-- [ ] Create `page-types.ts`:
+- [x] Create `page-types.ts`:
 
 ```ts
 /** Raise when the editor gains a node or mark that older builds would delete. */
@@ -241,25 +241,25 @@ export type PageCommand =
   | ({ readonly op: 'restore' } & PageMutationResult);
 ```
 
-- [ ] Tests for `page-doc`:
+- [x] Tests for `page-doc`:
   - two documents that edit different fields of one page merge with both edits
   - moving a page under itself or its own descendant throws and writes nothing
   - trash cascades to every depth; untrash brings back only pages trashed in the same action
   - untrash of a page whose parent is still in the trash moves it to the top level
   - undoing a move keeps a rename made after the move
   - undoing a create puts the page in the trash
-- [ ] Move `same`, the changed-fields write and the field-level revert out of `task-doc.ts` into `record-doc.ts`, as `same`, `writeFields(map, fields): boolean` and `revertOf(before, after)`. The existing task tests must pass unedited.
-- [ ] Implement `openPageDoc(updates)` with the shape of `openTaskDoc`: `{ doc, list, find, touch, apply(command, nowMs) }`. `touch(id, formatVersion, nowMs)` sets `updatedAt` only when it is over 5 minutes old, so autosave does not grow this document, and raises `formatVersion` but never lowers it.
-- [ ] Implement `isPageCommand` in `page-guards.ts` in the style of `task-guards.ts`: unknown keys rejected; title up to 300 characters and allowed to be empty; at most 20 tags of 40; ids through `isId`; restore lists capped at 5,000.
-- [ ] Commit: `feat(notebook): add page details document`
+- [x] Move `same`, the changed-fields write and the field-level revert out of `task-doc.ts` into `record-doc.ts`, as `same`, `writeFields(map, fields): boolean` and `revertOf(before, after)`. The existing task tests must pass unedited.
+- [x] Implement `openPageDoc(updates)` with the shape of `openTaskDoc`: `{ doc, list, find, touch, apply(command, nowMs) }`. `touch(id, formatVersion, nowMs)` sets `updatedAt` only when it is over 5 minutes old, so autosave does not grow this document, and raises `formatVersion` but never lowers it.
+- [x] Implement `isPageCommand` in `page-guards.ts` in the style of `task-guards.ts`: unknown keys rejected; title up to 300 characters and allowed to be empty; at most 20 tags of 40; ids through `isId`; restore lists capped at 5,000.
+- [x] Commit: `feat(notebook): add page details document`
 
 ### Task 3: Read a page body without the editor
 
 **Files:** create `apps/web/src/content-host/page-body.ts`, `page-body.test.ts`. Add the Tiptap packages to `apps/web/package.json` at exact versions.
 
-- [ ] Install `@tiptap/{core,pm,react,starter-kit,suggestion,extensions,extension-table,extension-list,extension-collaboration,markdown}` at 3.35.3, `@tiptap/y-tiptap` 3.3.3 and `y-protocols`. Run `pnpm security:deps`. Review any package it reports before adding it to `pnpm-workspace.yaml`, with a dated note.
-- [ ] Tests: compare `bodyToJson` with `yXmlFragmentToProsemirrorJSON` for a body with headings, overlapping marks, links, checklists, tables, code, a page link and a task reference. Check that text in neighbouring blocks and cells does not run together, and that links are unique.
-- [ ] Implement:
+- [x] Install `@tiptap/{core,pm,react,starter-kit,suggestion,extensions,extension-table,extension-list,extension-collaboration,markdown}` at 3.35.3, `@tiptap/y-tiptap` 3.3.3 and `y-protocols`. Run `pnpm security:deps`. Review any package it reports before adding it to `pnpm-workspace.yaml`, with a dated note.
+- [x] Tests: compare `bodyToJson` with `yXmlFragmentToProsemirrorJSON` for a body with headings, overlapping marks, links, checklists, tables, code, a page link and a task reference. Check that text in neighbouring blocks and cells does not run together, and that links are unique.
+- [x] Implement:
 
 ```ts
 import type { PageLink } from '@dayflow/store';
@@ -340,8 +340,8 @@ export const bodyLinks = (root: BodyNode): readonly PageLink[] => {
 };
 ```
 
-- [ ] Check that `content-worker-*.js` contains no ProseMirror code: add the marker `prosemirror` to the worker check in `scripts/check-bundle-composition.mjs`.
-- [ ] Commit: `feat(notebook): derive search text and links from page bodies`
+- [x] Check that `content-worker-*.js` contains no ProseMirror code: add the marker `prosemirror` to the worker check in `scripts/check-bundle-composition.mjs`.
+- [x] Commit: `feat(notebook): derive search text and links from page bodies`
 
 ### Task 4: Page operations
 
@@ -356,7 +356,7 @@ export const bodyLinks = (root: BodyNode): readonly PageLink[] => {
 | `pages-search` | `scope, query` | `PageHit[]` |
 | `page-backlinks` | `scope, kind, id` | page ids |
 
-- [ ] Tests against `openNodeDb()`:
+- [x] Tests against `openNodeDb()`:
   - a body update survives a new handler on the same database, and its text and links are found
   - the same `opId` sent twice stores one update
   - corrupt bytes, an update over 4 MB and an unknown page are rejected, and the stored body is unchanged
@@ -366,10 +366,10 @@ export const bodyLinks = (root: BodyNode): readonly PageLink[] => {
   - an update with a `formatVersion` below the page's is rejected
   - 200 updates compact to one with the same content
   - `scope-adopt` moves pages, bodies, links and search rows with tasks, and running it twice moves nothing more
-- [ ] Give `createPageOps` the shared pieces from `content-ops.ts` (`db`, `clock`, `once`, the append-and-compact helper) as arguments. Clear its open documents in the same failure path as `docs.clear()`. Keep at most 8 bodies in memory.
-- [ ] In `page-update`, apply the bytes to the worker's copy, then in one transaction: append the update, call `writePageBody`, call `touch`, and upsert the page record.
-- [ ] Extend `content-export` to `version: 2` with `pages: { record, body: BodyNode }[]`.
-- [ ] Commit: `feat(notebook): store pages through the content worker`
+- [x] Give `createPageOps` the shared pieces from `content-ops.ts` (`db`, `clock`, `once`, the append-and-compact helper) as arguments. Clear its open documents in the same failure path as `docs.clear()`. Keep at most 8 bodies in memory.
+- [x] In `page-update`, apply the bytes to the worker's copy, then in one transaction: append the update, call `writePageBody`, call `touch`, and upsert the page record.
+- [x] Extend `content-export` to `version: 2` with `pages: { record, body: BodyNode }[]`.
+- [x] Commit: `feat(notebook): store pages through the content worker`
 
 ### Task 5: Say what changed
 
@@ -377,8 +377,8 @@ Typing in a page must not make the Tasks list, the Command tab and the reminder 
 
 **Files:** modify `content-client.ts`, `content-client.test.ts`, `tasksStore.ts`, `ReminderHost.tsx`.
 
-- [ ] Tests: a body save does not trigger `tasks-list`; a task change does not trigger `pages-list`; a malformed topic from the channel is dropped; `scope-adopt` announces both.
-- [ ] Change the announcement:
+- [x] Tests: a body save does not trigger `tasks-list`; a task change does not trigger `pages-list`; a malformed topic from the channel is dropped; `scope-adopt` announces both.
+- [x] Change the announcement:
 
 ```ts
 export type ContentTopic = 'tasks' | 'pages' | 'body';
@@ -387,17 +387,17 @@ export type ContentChange =
   | 'status';
 ```
 
-- [ ] `id` is set for `body` only. Replace `changedScopes` with a function that returns these for each operation. A body save also announces `pages` when `touch` changed the record.
-- [ ] A tab left open from before this release does not know the new operations and drops them. When a page request times out, say: "Another DayFlow tab is out of date. Reload it, then try again."
-- [ ] Commit: `refactor(content): announce tasks and pages separately`
+- [x] `id` is set for `body` only. Replace `changedScopes` with a function that returns these for each operation. A body save also announces `pages` when `touch` changed the record.
+- [x] A tab left open from before this release does not know the new operations and drops them. When a page request times out, say: "Another DayFlow tab is out of date. Reload it, then try again."
+- [x] Commit: `refactor(content): announce tasks and pages separately`
 
 ### Task 6: Page store, tree model and body session
 
 **Files:** create `pagesStore.ts`, `notebookModel.ts`, `bodySession.ts`, `pageActions.ts`, `pageFocus.ts` in `apps/web/src/workspace/notebook/`, with tests for the first three.
 
-- [ ] Move the read loop shared with `createTasksStore` into `workspace/state/contentList.ts` and use it for both. The task store tests must pass unedited.
-- [ ] `notebookModel.ts`: `buildTree(pages)`, `pathTo(pages, id)`, `planMove(pages, id, target, position)`, `newPage(input, nowMs)`, `pageLabel(page)` (`Untitled` when empty). Tests: sibling order; a page whose parent is missing or trashed shows at the top level; a parent cycle, possible once two devices sync, shows every page exactly once.
-- [ ] `bodySession.ts`, tested with fake timers and a fake client:
+- [x] Move the read loop shared with `createTasksStore` into `workspace/state/contentList.ts` and use it for both. The task store tests must pass unedited.
+- [x] `notebookModel.ts`: `buildTree(pages)`, `pathTo(pages, id)`, `planMove(pages, id, target, position)`, `newPage(input, nowMs)`, `pageLabel(page)` (`Untitled` when empty). Tests: sibling order; a page whose parent is missing or trashed shows at the top level; a parent cycle, possible once two devices sync, shows every page exactly once.
+- [x] `bodySession.ts`, tested with fake timers and a fake client:
 
 ```ts
 export type SaveState = 'loading' | 'saved' | 'saving' | 'failed' | 'unavailable';
@@ -417,14 +417,14 @@ export interface BodySession {
   - `readOnly` is true when the page's `formatVersion` is above `PAGE_FORMAT`
   - switching pages flushes the old page first, and unsaved bytes outlive the component until they are saved
   - a `beforeunload` warning is registered only while something is unsaved
-- [ ] `pageActions.ts` follows `taskActions.ts`: Undo for trash and move, Retry with the same `opId`.
-- [ ] Commit: `feat(notebook): add page store and autosave session`
+- [x] `pageActions.ts` follows `taskActions.ts`: Undo for trash and move, Retry with the same `opId`.
+- [x] Commit: `feat(notebook): add page store and autosave session`
 
 ### Task 7: Notebook tab with tree and editor
 
 **Files:** create `HubNotebookTab.tsx`, `PageTree.tsx`, `PageEditor.tsx`, `notebook.css`, `editor/extensions.ts`; modify `HubView.tsx`; create `apps/web/e2e/workspace-notebook.a11y.spec.ts`.
 
-- [ ] Playwright tests:
+- [x] Playwright tests:
   - create a page, type, reload, and the text is there
   - nest and reorder pages with the keyboard only
   - two tabs edit one page and both edits appear in both
@@ -432,8 +432,8 @@ export interface BodySession {
   - the Privacy Curtain leaves no title or body text in the page
   - at 390 px wide the tree and editor are separate steps with a Back button
   - no serious axe findings in light and dark
-- [ ] Add the tab between Tasks and Workspace. Load it with `lazy`, as `HubTasksTab` is. Check the tab bar at 390, 768 and 1024 px, because it now has six buttons.
-- [ ] Extensions:
+- [x] Add the tab between Tasks and Workspace. Load it with `lazy`, as `HubTasksTab` is. Check the tab bar at 390, 768 and 1024 px, because it now has six buttons.
+- [x] Extensions:
 
 ```ts
 export const baseExtensions = (doc: Y.Doc): Extensions => [
@@ -450,11 +450,11 @@ export const baseExtensions = (doc: Y.Doc): Extensions => [
 ];
 ```
 
-- [ ] Create the editor with `injectCSS: false` and `shouldRerenderOnTransaction: false`, and put its styles in `notebook.css` using tokens only. Do not mount it until the body has loaded, so it never writes an empty paragraph over a page still loading.
-- [ ] Show the save state in words beside the title: Saving, Saved, or "Not saved" with Retry. Announce only failures to screen readers.
-- [ ] Use a labelled toolbar, not a floating one, so it is reachable by keyboard and touch.
-- [ ] While the Privacy Curtain is drawn, unmount the editor and tree labels, as Tasks does.
-- [ ] Commit: `feat(hub): add Notebook tab`
+- [x] Create the editor with `injectCSS: false` and `shouldRerenderOnTransaction: false`, and put its styles in `notebook.css` using tokens only. Do not mount it until the body has loaded, so it never writes an empty paragraph over a page still loading.
+- [x] Show the save state in words beside the title: Saving, Saved, or "Not saved" with Retry. Announce only failures to screen readers.
+- [x] Use a labelled toolbar, not a floating one, so it is reachable by keyboard and touch.
+- [x] While the Privacy Curtain is drawn, unmount the editor and tree labels, as Tasks does.
+- [x] Commit: `feat(hub): add Notebook tab`
 
 ### Task 8: Slash commands
 
