@@ -1,5 +1,5 @@
 /**
- * Content database v1 (tasks now, notebook pages later). This is a SEPARATE database from the
+ * Content database v1 (tasks). This is a SEPARATE database from the
  * signal store, with its own version counter, so a signal-store failure or restore cannot touch
  * what the user wrote.
  *
@@ -27,4 +27,23 @@ CREATE TABLE applied_op (
 );
 CREATE TABLE content_meta (
   scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (scope, key)
+);`;
+
+/**
+ * v2: notebook pages. `n` is an explicit key because `VACUUM INTO` may renumber implicit rowids, which
+ * would detach the search rows.
+ */
+export const CONTENT_V2_SQL = `
+CREATE TABLE page (
+  n INTEGER PRIMARY KEY, scope TEXT NOT NULL, id TEXT NOT NULL,
+  deleted_at INTEGER, record_json TEXT NOT NULL, UNIQUE (scope, id)
+);
+CREATE TABLE page_link (
+  scope TEXT NOT NULL, from_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('page', 'task')), to_id TEXT NOT NULL,
+  PRIMARY KEY (scope, from_id, kind, to_id)
+);
+CREATE INDEX idx_page_link_to ON page_link(scope, kind, to_id);
+CREATE VIRTUAL TABLE page_fts USING fts5(
+  title, tags, body, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
 );`;

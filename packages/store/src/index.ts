@@ -16,6 +16,18 @@
 // Core envelope types re-exported for the store's boundary dependency on core.
 export type { Signal, SignalValue } from '@dayflow/core';
 export { CONTENT_MIGRATIONS } from './content/migrations.js';
+// content/pages — notebook page projections: details, links and full-text search.
+export {
+  listPageRecords,
+  type PageHit,
+  type PageLink,
+  type PageLinkKind,
+  type PageProjection,
+  pagesLinkingTo,
+  searchPages,
+  upsertPageRecord,
+  writePageBody,
+} from './content/pages.js';
 // content/repo — the content database (tasks, notes): Yjs update log, task projection, reminder
 // claims, idempotency records and scoped flags. All parameterized statements.
 export {

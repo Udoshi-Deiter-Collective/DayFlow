@@ -2,10 +2,16 @@ import { expect, it } from 'vitest';
 import { openNodeDb } from '../db.js';
 import { migrate } from '../migrations/run.js';
 import { CONTENT_MIGRATIONS } from './migrations.js';
+import {
+  appendContentUpdate,
+  listTaskRecords,
+  readContentUpdates,
+  upsertTaskRecord,
+} from './repo.js';
 
 it('creates the content schema and round-trips bytes', async () => {
   const db = openNodeDb();
-  await expect(migrate(db, CONTENT_MIGRATIONS)).resolves.toBe(1);
+  await expect(migrate(db, CONTENT_MIGRATIONS)).resolves.toBe(2);
   db.prepare('INSERT INTO content_update (scope, doc_id, seq, data) VALUES (?, ?, ?, ?)').run(
     'guest',
     'tasks',
@@ -20,6 +26,25 @@ it('creates the content schema and round-trips bytes', async () => {
 it('is a no-op on a database that is already current', async () => {
   const db = openNodeDb();
   await migrate(db, CONTENT_MIGRATIONS);
-  await expect(migrate(db, CONTENT_MIGRATIONS)).resolves.toBe(1);
+  await expect(migrate(db, CONTENT_MIGRATIONS)).resolves.toBe(2);
+  db.close();
+});
+
+it('adds the notebook to an existing tasks database without touching the tasks', async () => {
+  const db = openNodeDb();
+  await migrate(db, CONTENT_MIGRATIONS.slice(0, 1));
+  appendContentUpdate(db, 'guest', 'tasks', new Uint8Array([1, 2]));
+  upsertTaskRecord(db, 'guest', {
+    id: 't1',
+    dueDate: null,
+    dueTime: null,
+    doneAt: null,
+    deletedAt: null,
+    rank: 1,
+    json: '{"id":"t1"}',
+  });
+  await expect(migrate(db, CONTENT_MIGRATIONS)).resolves.toBe(2);
+  expect(listTaskRecords(db, 'guest')).toEqual(['{"id":"t1"}']);
+  expect(readContentUpdates(db, 'guest', 'tasks').map((u) => [...u])).toEqual([[1, 2]]);
   db.close();
 });
