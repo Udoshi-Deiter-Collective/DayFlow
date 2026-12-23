@@ -1137,28 +1137,30 @@ export function HubCommandDeck({
                 if (row.kind === 'task') {
                   return (
                     <div key={row.id} className="df-cmd-event">
-                      <button
-                        type="button"
-                        className="df-cmd-event__hit"
-                        aria-label={
-                          masked
-                            ? `Task due at ${row.timeLabel}`
-                            : `Task: ${row.task.title}, due at ${row.timeLabel}`
-                        }
-                        onClick={() => onOpenTask(row.task.id)}
-                      >
-                        <div className="df-cmd-event__time df-ws-tabular">
-                          <strong>{row.timeLabel}</strong>
-                        </div>
-                        <div className="df-cmd-event__body">
-                          <div className="df-cmd-event__top">
-                            <strong className="df-cmd-event__title">
-                              {masked ? '••••' : row.task.title}
-                            </strong>
-                            <span className="df-mini-tag">Task</span>
+                      <div className="df-cmd-event__row">
+                        <button
+                          type="button"
+                          className="df-cmd-event__hit"
+                          aria-label={
+                            masked
+                              ? `Task due at ${row.timeLabel}`
+                              : `Task: ${row.task.title}, due at ${row.timeLabel}`
+                          }
+                          onClick={() => onOpenTask(row.task.id)}
+                        >
+                          <div className="df-cmd-event__time df-ws-tabular">
+                            <strong>{row.timeLabel}</strong>
                           </div>
-                        </div>
-                      </button>
+                          <div className="df-cmd-event__body">
+                            <div className="df-cmd-event__top">
+                              <strong className="df-cmd-event__title">
+                                {masked ? '••••' : row.task.title}
+                              </strong>
+                              <span className="df-mini-tag">Task</span>
+                            </div>
+                          </div>
+                        </button>
+                      </div>
                     </div>
                   );
                 }

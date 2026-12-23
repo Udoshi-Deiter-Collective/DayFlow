@@ -147,7 +147,8 @@ function Reminders({ scope, masked, onOpenHub }: ReminderHostProps): JSX.Element
             <Icon name="bell" size={16} />
             <div>
               <strong>{title(task)}</strong>
-              <span>{taskDueLabel(task, Date.now())?.text ?? 'Reminder'}</span>
+              {/* As of when it fired: a task is not "overdue" the moment its reminder appears. */}
+              <span>{taskDueLabel(task, fireAt)?.text ?? 'Reminder'}</span>
             </div>
             <button
               type="button"

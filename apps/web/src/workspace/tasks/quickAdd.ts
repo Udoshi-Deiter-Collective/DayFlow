@@ -20,7 +20,7 @@ export interface QuickAddResult {
 
 const QUOTED = /"[^"]*"|“[^”]*”/g;
 const PRIORITY = /(^|\s)!(low|normal|high)(?=\s|$)/i;
-/** A tag needs a letter, so "Fix #123" keeps its issue number. */
+/** A tag needs a letter, so "Fix #42" keeps its issue number. */
 const TAG = /(^|\s)#(?=[\p{N}_-]*\p{L})([\p{L}\p{N}_-]{1,40})(?=\s|$)/gu;
 const EVERY = /(^|\s)every\s+(day|weekday|week|month)(?=\s|$)/i;
 const EVERY_NAMED_DAY =

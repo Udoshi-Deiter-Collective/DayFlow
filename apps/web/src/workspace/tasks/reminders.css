@@ -61,12 +61,13 @@
 }
 
 .df-reminder__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--df-space-sm);
 }
 
 .df-reminder__actions > button {
+  justify-content: center;
   min-height: 44px;
   white-space: nowrap;
 }
