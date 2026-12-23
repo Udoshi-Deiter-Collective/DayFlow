@@ -1,7 +1,11 @@
-import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toLocalDate } from '../../content-host/task-dates';
 import { useScenarios } from '../scenarios/scenariosStore';
+import { accountScope } from '../state/accountScope';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
+import { selectTasks } from '../tasks/taskModel';
+import { useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { Popover } from '../ui/Popover';
 import { showToast, showUndoToast } from '../ui/Toast';
@@ -82,13 +86,17 @@ import {
 import { type MailComposeSeed, MailStudio } from './MailStudio';
 import './hub.css';
 
+const HubTasksTab = lazy(() =>
+  import('../tasks/HubTasksTab').then((m) => ({ default: m.HubTasksTab })),
+);
+
 export interface HubViewProps {
   readonly onOpenGlancePrompt: (prompt: string) => void;
   readonly onOpenScenarios: () => void;
   readonly onNavigateLogin: () => void;
 }
 
-type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'workspace';
+type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'tasks' | 'workspace';
 
 const ARCHIVE_UNDO_MS = 6_000;
 
@@ -101,11 +109,14 @@ export function HubView({
   onOpenScenarios,
   onNavigateLogin,
 }: HubViewProps): JSX.Element {
-  const { hasLiveSession, getAccessToken } = useAuth();
+  const { account, hasLiveSession, getAccessToken } = useAuth();
   const { state: boardState, toggleBookmark, setHubSignals } = useBoard();
   const { state: scenarioState } = useScenarios();
 
   const [hubTab, setHubTab] = useState<HubSurfaceTab>('command');
+  const taskScope = accountScope(account);
+  const { tasks } = useTasks(taskScope);
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
   const [mailFolder, setMailFolder] = useState<HubMailFolder>('inbox');
   const [focusedEmailId, setFocusedEmailId] = useState<string | null>(null);
   const [composeSeed, setComposeSeed] = useState<MailComposeSeed | null>(null);
@@ -615,6 +626,8 @@ export function HubView({
     ? `${masked ? 'Upcoming event' : upNext.title} — ${formatEventTime(upNext.start, upNext.allDay)}${upNext.location ? ` · ${masked ? '••••' : upNext.location}` : ''}`
     : 'No immediate meetings — open Calendar Studio';
 
+  const dueTaskCount = selectTasks(tasks, 'today', toLocalDate(new Date())).length;
+
   const isViewportFitTab = hubTab === 'command' || hubTab === 'workspace';
 
   return (
@@ -672,6 +685,24 @@ export function HubView({
               <span>Calendar</span>
               {todayEventCount > 0 ? (
                 <span className="df-hub-mode-badge df-ws-tabular">{todayEventCount}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className={
+                hubTab === 'tasks' ? 'df-hub-mode-btn df-hub-mode-btn--active' : 'df-hub-mode-btn'
+              }
+              aria-pressed={hubTab === 'tasks'}
+              title={dueTaskCount > 0 ? `Tasks: ${dueTaskCount} due` : 'Tasks and reminders'}
+              onClick={() => {
+                setFocusedTaskId(null);
+                setHubTab('tasks');
+              }}
+            >
+              <Icon name="circle-check" size={14} />
+              <span>Tasks</span>
+              {dueTaskCount > 0 ? (
+                <span className="df-hub-mode-badge df-ws-tabular">{dueTaskCount}</span>
               ) : null}
             </button>
             <button
@@ -1067,6 +1098,18 @@ export function HubView({
           }}
           onOpenGlancePrompt={onOpenGlancePrompt}
         />
+      ) : null}
+
+      {/* TASKS AND REMINDERS (local-first, its own database) */}
+      {hubTab === 'tasks' ? (
+        <Suspense fallback={<p className="df-hub-item__meta">Loading tasks…</p>}>
+          <HubTasksTab
+            key={taskScope}
+            scope={taskScope}
+            masked={masked}
+            initialTaskId={focusedTaskId}
+          />
+        </Suspense>
       ) : null}
 
       {/* DEDICATED WORKSPACE: APP DOCK, MESSAGING THREADS, FILES & ACTIVITY */}

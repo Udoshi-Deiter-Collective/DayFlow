@@ -42,8 +42,9 @@ import { useKioskMode } from './shell/KioskController';
 import { useWorkspaceShortcuts, type WorkspaceShortcutAction } from './shell/shortcuts';
 import type { TickerItem } from './shell/Ticker';
 import { WorkspaceShell } from './shell/WorkspaceShell';
+import { accountScope } from './state/accountScope';
 import { useAppearanceBridge } from './state/appearanceBridge';
-import { AuthProvider, type StoredAccount, useAuth } from './state/authStore';
+import { AuthProvider, useAuth } from './state/authStore';
 import {
   alphaStubBoardEngine,
   type BoardEnginePort,
@@ -167,13 +168,6 @@ export interface WorkspaceAppProps {
   readonly engine?: BoardEnginePort;
 }
 
-/** Interaction-log scope: the account, or `guest`; guest data never mixes with an account (T-05-13-04). */
-const MAX_SCOPE_LEN = 128;
-const engineScopeFor = (account: StoredAccount): string =>
-  account.signedIn && account.email
-    ? `account:${account.email.trim().toLowerCase()}`.slice(0, MAX_SCOPE_LEN)
-    : 'guest';
-
 const forcedStub = (): boolean =>
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('engine') === 'stub';
@@ -232,7 +226,7 @@ function EngineBoardProvider({
   readonly children: ReactNode;
 }): JSX.Element {
   const { account } = useAuth();
-  const { port, pendingStatus } = useWorkspaceEngine(engine, engineScopeFor(account));
+  const { port, pendingStatus } = useWorkspaceEngine(engine, accountScope(account));
   return (
     <EnginePortContext.Provider value={port}>
       <BoardProvider engine={port} pendingStatus={pendingStatus}>

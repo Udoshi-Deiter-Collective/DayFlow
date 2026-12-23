@@ -1,0 +1,330 @@
+/* Hub Tasks tab. Colour, type and spacing come from the design tokens only (DESIGN.md). */
+
+.df-tasks {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.df-tasks__pane,
+.df-tasks__editor {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.df-tasks__side {
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .df-tasks--editing {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+}
+
+/* On narrow screens the open task comes first, so it is not hidden below a long list. */
+@media (max-width: 1099px) {
+  .df-tasks__side {
+    order: -1;
+  }
+}
+
+.df-tasks__quick-add {
+  display: grid;
+  gap: var(--df-space-xs);
+}
+
+.df-tasks__quick-row,
+.df-tasks__subtask-form {
+  display: flex;
+  gap: var(--df-space-sm);
+}
+
+.df-tasks__quick-row > button,
+.df-tasks__subtask-form > button,
+.df-tasks__bar > button,
+.df-tasks__views > button,
+.df-tasks__notice button,
+.df-tasks__delete {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.df-tasks__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+}
+
+.df-tasks__quick-row > .df-tasks__input,
+.df-tasks__subtask-form > .df-tasks__input {
+  flex: 1 1 auto;
+}
+
+.df-tasks__input:disabled {
+  color: var(--df-ui-on-surface-disabled);
+}
+
+.df-tasks__input[aria-invalid="true"] {
+  border-color: var(--df-ui-error);
+}
+
+textarea.df-tasks__input {
+  resize: vertical;
+}
+
+.df-tasks__hint,
+.df-tasks__error,
+.df-tasks__empty,
+.df-tasks__notice p {
+  margin: 0;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.df-tasks__hint strong {
+  color: var(--df-ink-primary);
+}
+
+.df-tasks__error {
+  color: var(--df-ui-error);
+}
+
+.df-tasks__empty {
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.df-tasks__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--df-ui-glass-border);
+  border-radius: var(--df-shape-lg);
+}
+
+.df-tasks__notice-actions,
+.df-tasks__views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+.df-tasks__views {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-tasks__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.df-tasks__search {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+.df-tasks__list {
+  display: grid;
+  outline: none;
+}
+
+.df-task {
+  display: flex;
+  align-items: center;
+  gap: var(--df-space-2xs);
+  min-height: 48px;
+  border-bottom: 1px solid var(--df-ui-glass-border);
+  border-radius: var(--df-shape-md);
+  color: var(--df-ink-primary);
+  cursor: default;
+}
+
+.df-task > [role="gridcell"] {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--df-space-2xs);
+  min-width: 0;
+}
+
+.df-task--sub {
+  margin-inline-start: 32px;
+}
+
+.df-task[data-hovered] {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-task[data-dragging] {
+  opacity: 0.6;
+}
+
+.df-tasks__link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--df-ui-primary-strong);
+  font: var(--df-font-body-sm);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.df-task[data-focus-visible],
+.df-tasks__list[data-focus-visible],
+.df-task__check[data-focus-visible],
+.df-task__drag[data-focus-visible],
+.df-tasks__input:focus-visible,
+.df-tasks__link:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: calc(-1 * var(--df-layout-focus-offset));
+}
+
+.df-task__check,
+.df-task__drag {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--df-shape-md);
+  background: transparent;
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+}
+
+.df-task__drag {
+  width: 32px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.df-task__drag svg {
+  transform: rotate(90deg);
+}
+
+.df-task__box {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-sm);
+}
+
+.df-task--done .df-task__box {
+  border-color: var(--df-ui-primary);
+  background: var(--df-ui-primary);
+  color: var(--df-ui-on-primary);
+}
+
+.df-task__main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--df-space-3xs);
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.df-task__title {
+  font: var(--df-font-body-md);
+  overflow-wrap: anywhere;
+}
+
+.df-task--done .df-task__title {
+  color: var(--df-ink-secondary);
+  text-decoration: line-through;
+}
+
+.df-task__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+.df-task__meta:empty {
+  display: none;
+}
+
+.df-task__due--late {
+  color: var(--df-ui-error);
+}
+
+.df-tasks__list .react-aria-DropIndicator[data-drop-target] {
+  outline: 1px solid var(--df-ui-primary-strong);
+}
+
+.df-tasks__editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.df-tasks__editor-head > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.df-tasks__field {
+  display: grid;
+  gap: var(--df-space-2xs);
+  align-content: start;
+  min-width: 0;
+}
+
+.df-tasks__field > label,
+.df-tasks__subtasks > h3 {
+  margin: 0;
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-md);
+}
+
+.df-tasks__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.df-tasks__subtasks {
+  display: grid;
+  gap: var(--df-space-sm);
+}
+
+.df-tasks__subtasks > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-tasks__subtasks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.df-tasks__delete {
+  justify-self: start;
+}
