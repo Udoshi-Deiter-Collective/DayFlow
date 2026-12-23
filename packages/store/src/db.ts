@@ -27,11 +27,11 @@ export interface Stmt {
   all(...params: SqlParam[]): Row[];
 }
 
-/** A SQLite-storable scalar. `null` is a first-class value (nullable columns). */
-export type SqlParam = string | number | null;
+/** A SQLite-storable value. `null` is first-class (nullable columns); bytes bind as a BLOB. */
+export type SqlParam = string | number | null | Uint8Array;
 
-/** A result row keyed by column name. Values are the scalar types SQLite yields. */
-export type Row = Record<string, string | number | null | bigint>;
+/** A result row keyed by column name. Values are the types SQLite yields (a BLOB is bytes). */
+export type Row = Record<string, string | number | null | bigint | Uint8Array>;
 
 /**
  * The storage port. `exportFile`/`importDb` are a genuine bytes round-trip: the backup taken before

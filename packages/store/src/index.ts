@@ -15,6 +15,7 @@
 
 // Core envelope types re-exported for the store's boundary dependency on core.
 export type { Signal, SignalValue } from '@dayflow/core';
+export { CONTENT_MIGRATIONS } from './content/migrations.js';
 export type { Db, Row, SqlParam, Stmt } from './db.js';
 export type { Migration } from './migrations/list.js';
 export { MIGRATIONS } from './migrations/list.js';
