@@ -27,6 +27,7 @@ import { bodyFiles, bodyLinks, bodyText, bodyToJson } from './page-body';
 import { openPageDoc, type PageDoc } from './page-doc';
 import { isFormatVersion, isPageCommand } from './page-guards';
 import type { PageMutationResult, PageRecord } from './page-types';
+import { absorb, changedSince } from './remote-doc';
 import { isId } from './task-guards';
 
 export type SaveUpdates = (
@@ -51,14 +52,20 @@ export interface PageOps {
   /** Move every page to another scope, inside the caller's transaction; returns the live ones. */
   adopt(from: string, to: string): number;
   exportAll(scope: string): readonly ExportedPage[];
-  /** Ids of the files on any page of any scope, trashed pages included. */
-  usedFiles(): ReadonlySet<string>;
+  /** Ids of the files on any page, trashed ones included: of one scope, or of all. */
+  usedFiles(scope?: string): ReadonlySet<string>;
+  /** Apply another device's changes to the page details; true when any page changed. */
+  absorbDetails(scope: string, updates: readonly Uint8Array[]): boolean;
+  /** Apply another device's changes to a page's text; true when it changed. */
+  absorbBody(scope: string, id: string, updates: readonly Uint8Array[]): boolean;
+  /** All of a document as one update. */
+  whole(scope: string, docId: string): Uint8Array;
   /** Drop in-memory documents, so the next use reads the disk. */
   forget(): void;
 }
 
-const PAGES_DOC = 'pages';
-const BODY_PREFIX = 'page:';
+export const PAGES_DOC = 'pages';
+export const BODY_PREFIX = 'page:';
 const bodyDocId = (id: string): string => `${BODY_PREFIX}${id}`;
 const MAX_OPEN_BODIES = 8;
 /** Far above any real page, so a large paste is never refused. */
@@ -233,15 +240,44 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
       list(scope)
         .filter((p) => p.deletedAt === null)
         .map((record) => ({ record, body: bodyToJson(readBody(scope, record.id)) })),
-    usedFiles: () => {
+    usedFiles: (only) => {
       const used = new Set<string>();
       for (const { scope, docId } of listDocumentsByPrefix(db, BODY_PREFIX)) {
+        if (only !== undefined && scope !== only) continue;
         const doc = readBody(scope, docId.slice(BODY_PREFIX.length));
         for (const id of bodyFiles(bodyToJson(doc))) used.add(id);
         doc.destroy();
       }
       return used;
     },
+    absorbDetails: (scope, updates) => {
+      if (updates.length === 0) return false;
+      const target = detailsFor(scope);
+      const before = target.list();
+      saveUpdates(scope, PAGES_DOC, target.doc, absorb(target.doc, updates));
+      const changed = changedSince(before, target.list());
+      project(scope, changed);
+      // Text that arrived before its page was stored but not indexed.
+      const known = new Set(before.map((p) => p.id));
+      for (const { id } of changed) {
+        if (!known.has(id)) projectBody(scope, id, bodyFor(scope, id));
+      }
+      return changed.length > 0;
+    },
+    absorbBody: (scope, id, updates) => {
+      const doc = bodyFor(scope, id);
+      const fresh = absorb(doc, updates);
+      if (fresh.length === 0) return false;
+      saveUpdates(scope, bodyDocId(id), doc, fresh);
+      if (detailsFor(scope).has(id)) projectBody(scope, id, doc);
+      return true;
+    },
+    whole: (scope, docId) =>
+      Y.encodeStateAsUpdate(
+        docId === PAGES_DOC
+          ? detailsFor(scope).doc
+          : bodyFor(scope, docId.slice(BODY_PREFIX.length)),
+      ),
     forget: () => {
       details.clear();
       bodies.clear();

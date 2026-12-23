@@ -22,6 +22,7 @@ import {
   UNUSED_AFTER_MS,
   type UnusedFiles,
 } from './attachment-types';
+import { queueFileDeletion } from './sync-ops';
 import { isStr } from './task-guards';
 
 export type AttachmentOpType =
@@ -96,6 +97,7 @@ export const createAttachmentOps = (deps: AttachmentOpsDeps): AttachmentOps => {
           for (const { id } of rows) {
             await files.remove(id);
             deleteAttachments(db, [id]);
+            queueFileDeletion(db, scope, id);
           }
           return total(rows);
         }

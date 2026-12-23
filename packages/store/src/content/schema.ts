@@ -58,3 +58,24 @@ CREATE TABLE attachment (
   name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL
 );
 CREATE INDEX idx_attachment_scope ON attachment(scope, created_at);`;
+
+/**
+ * v4: encrypted sync. A scope with a `sync_state` row is synced, and `sync_outbox` holds what the relay
+ * has not confirmed. A trigger fills it, because a tab from before sync can still own the database and
+ * would not know to. `muted` is set while writing something the relay already has. `n` never repeats, so
+ * confirming a batch cannot drop a later change.
+ */
+export const CONTENT_V4_SQL = `
+CREATE TABLE sync_state (
+  scope TEXT PRIMARY KEY, vault_id TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE sync_outbox (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, doc_id TEXT NOT NULL, data BLOB NOT NULL
+);
+CREATE INDEX idx_sync_outbox ON sync_outbox(scope, n);
+CREATE TRIGGER sync_queue AFTER INSERT ON content_update
+  WHEN EXISTS (SELECT 1 FROM sync_state WHERE scope = NEW.scope AND muted = 0)
+BEGIN
+  INSERT INTO sync_outbox (scope, doc_id, data) VALUES (NEW.scope, NEW.doc_id, NEW.data);
+END;`;

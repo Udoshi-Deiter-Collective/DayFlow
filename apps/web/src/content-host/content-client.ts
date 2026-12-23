@@ -16,19 +16,22 @@ import {
   type ContentWorkerRequest,
   isContentOpType,
   type PageSaved,
+  type SyncApplied,
 } from './content-protocol';
 
 export const CONTENT_LOCK = 'dayflow-content';
 export const CONTENT_CHANNEL = 'dayflow-content';
 const REPLY_TIMEOUT_MS = 5_000;
+/** Sync can carry a whole notebook in one request. */
+const SYNC_TIMEOUT_MS = 30_000;
 
 export type ContentStatus = 'starting' | 'ready' | 'unavailable';
-export type ContentTopic = 'tasks' | 'pages' | 'body';
+export type ContentTopic = 'tasks' | 'pages' | 'body' | 'file';
 export interface ContentNotice {
   readonly scope: string;
   /** What to read again. Typing in a page announces `body`, so task lists are left alone. */
   readonly topic: ContentTopic;
-  /** The page, for `body`; otherwise null. */
+  /** The page, for `body`; the file, for `file`; otherwise null. */
   readonly id: string | null;
 }
 export type ContentChange = ContentNotice | 'status';
@@ -81,7 +84,7 @@ interface Pending {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-const TOPICS: ReadonlySet<unknown> = new Set<ContentTopic>(['tasks', 'pages', 'body']);
+const TOPICS: ReadonlySet<unknown> = new Set<ContentTopic>(['tasks', 'pages', 'body', 'file']);
 const STATUSES: ReadonlySet<unknown> = new Set<ContentStatus>(['starting', 'ready', 'unavailable']);
 const isStr = (v: unknown): v is string => typeof v === 'string';
 
@@ -131,6 +134,20 @@ const noticesFor = (
       if (!isStr(scope) || !isStr(id)) return [];
       return [{ scope, topic: 'body', id }, ...(recordChanged ? lists(scope, 'pages') : [])];
     }
+    case 'attachment-add': {
+      const { scope, id } = p;
+      return isStr(scope) && isStr(id) ? [{ scope, topic: 'file', id }] : [];
+    }
+    case 'sync-apply': {
+      const { scope } = p;
+      const { tasks, pages, bodies = [] } = (result ?? {}) as Partial<SyncApplied>;
+      if (!isStr(scope)) return [];
+      return [
+        ...(tasks ? lists(scope, 'tasks') : []),
+        ...(pages ? lists(scope, 'pages') : []),
+        ...bodies.map((id) => ({ scope, topic: 'body' as const, id })),
+      ];
+    }
     case 'scope-adopt':
       return [...lists(p['from'], 'tasks', 'pages'), ...lists(p['to'], 'tasks', 'pages')];
     default:
@@ -140,7 +157,7 @@ const noticesFor = (
 
 /** Owners from before the notebook drop page requests, so silence has a likely cause to name. */
 const silenceMessage = (type: ContentOpType): string =>
-  type.startsWith('page') || type.startsWith('attachment')
+  /^(page|attachment|sync)/.test(type)
     ? 'Another DayFlow tab is out of date. Reload it, then try again.'
     : 'the tab that stores your content did not answer';
 
@@ -208,7 +225,7 @@ export const createContentClient = (deps: ContentClientDeps): ContentClient => {
       if (entry.timer !== null) clearTimeout(entry.timer);
       entry.timer = setTimeout(
         () => finish(request.id, { error: silenceMessage(request.type) }),
-        REPLY_TIMEOUT_MS,
+        request.type.startsWith('sync') ? SYNC_TIMEOUT_MS : REPLY_TIMEOUT_MS,
       );
       post({ t: 'req', from: self, ...request });
     } else if (status === 'unavailable') {

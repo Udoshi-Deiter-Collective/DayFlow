@@ -59,6 +59,20 @@ export {
   writeAppliedOp,
   writeContentMeta,
 } from './content/repo.js';
+// content/sync — which scopes sync, and the changes the relay has not confirmed yet.
+export {
+  clearQueue,
+  listScopeDocuments,
+  type QueuedChange,
+  queueChange,
+  readQueue,
+  readSyncState,
+  type SyncState,
+  startSyncState,
+  stopSyncState,
+  withoutQueue,
+  writeSyncPosition,
+} from './content/sync.js';
 export type { Db, Row, SqlParam, Stmt } from './db.js';
 export type { Migration } from './migrations/list.js';
 export { MIGRATIONS } from './migrations/list.js';

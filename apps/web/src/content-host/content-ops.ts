@@ -22,6 +22,7 @@ import {
   readContentMeta,
   readContentUpdates,
   upsertTaskRecord,
+  withoutQueue,
   writeAppliedOp,
   writeContentMeta,
 } from '@dayflow/store';
@@ -31,6 +32,8 @@ import { createAttachmentOps } from './attachment-ops';
 import type { ContentExport, ContentOpType, ScopeAdopted } from './content-protocol';
 import { bodyFiles } from './page-body';
 import { createPageOps, type SaveUpdates } from './page-ops';
+import { absorb, changedSince } from './remote-doc';
+import { createSyncOps, TASKS_DOC } from './sync-ops';
 import { openTaskDoc, type TaskDoc } from './task-doc';
 import { isId, isRecord, isTaskCommand, isTime } from './task-guards';
 import type { TaskCommand, TaskMutationResult, TaskRecord } from './task-types';
@@ -41,7 +44,6 @@ export interface ContentHandler {
 }
 
 const NO_CHANGE: TaskMutationResult = { before: [], after: [], created: [] };
-const TASKS_DOC = 'tasks';
 /** Rows after which a document's updates are merged into one. */
 export const COMPACT_AT = 200;
 const DAY_MS = 86_400_000;
@@ -88,13 +90,11 @@ export const createContentHandler = (
     return doc;
   };
 
-  /** Run `work` once per operation id, atomically with its stored result. */
-  const once = <T>(opId: string, work: () => T): T => {
+  /** Run `work` completely or not at all. */
+  const transact = <T>(work: () => T): T => {
     db.exec('BEGIN IMMEDIATE');
     try {
-      const prior = readAppliedOp(db, opId);
-      const result = prior === null ? work() : (JSON.parse(prior) as T);
-      if (prior === null) writeAppliedOp(db, opId, JSON.stringify(result), clock.now());
+      const result = work();
       db.exec('COMMIT');
       return result;
     } catch (err) {
@@ -110,14 +110,61 @@ export const createContentHandler = (
     }
   };
 
+  /** Run `work` once per operation id, atomically with its stored result. */
+  const once = <T>(opId: string, work: () => T): T =>
+    transact(() => {
+      const prior = readAppliedOp(db, opId);
+      if (prior !== null) return JSON.parse(prior) as T;
+      const result = work();
+      writeAppliedOp(db, opId, JSON.stringify(result), clock.now());
+      return result;
+    });
+
   /** Store new updates of a document, merging its log into one row when it grows long. */
   const saveUpdates: SaveUpdates = (scope, docId, doc, updates) => {
     if (updates.length === 0) return;
     const count = appendContentUpdate(db, scope, docId, Y.mergeUpdates([...updates]));
-    if (count >= COMPACT_AT) compactContentUpdates(db, scope, docId, Y.encodeStateAsUpdate(doc));
+    if (count < COMPACT_AT) return;
+    // Merging adds nothing new, so there is nothing to sync.
+    withoutQueue(db, scope, () =>
+      compactContentUpdates(db, scope, docId, Y.encodeStateAsUpdate(doc)),
+    );
   };
   const pages = createPageOps({ db, clock, once, saveUpdates });
   const attachments = createAttachmentOps({ db, clock, files, usedFiles: pages.usedFiles });
+
+  const projectTasks = (scope: string, tasks: readonly TaskRecord[]): void => {
+    for (const t of tasks) {
+      upsertTaskRecord(db, scope, {
+        id: t.id,
+        dueDate: t.due?.date ?? null,
+        dueTime: t.due?.time ?? null,
+        doneAt: t.doneAt,
+        deletedAt: t.deletedAt,
+        rank: t.rank,
+        json: JSON.stringify(t),
+      });
+    }
+  };
+
+  const sync = createSyncOps({
+    db,
+    transact,
+    pages,
+    attachments,
+    tasks: {
+      absorb: (scope, updates) => {
+        if (updates.length === 0) return false;
+        const target = docFor(scope);
+        const before = target.list();
+        saveUpdates(scope, TASKS_DOC, target.doc, absorb(target.doc, updates));
+        const changed = changedSince(before, target.list());
+        projectTasks(scope, changed);
+        return changed.length > 0;
+      },
+      whole: (scope) => Y.encodeStateAsUpdate(docFor(scope).doc),
+    },
+  });
 
   const applyCommands = (
     scope: string,
@@ -132,17 +179,7 @@ export const createContentHandler = (
     try {
       const results = commands.map((command) => {
         const { before, after, created, changed } = task.apply(command, clock.now());
-        for (const t of changed) {
-          upsertTaskRecord(db, scope, {
-            id: t.id,
-            dueDate: t.due?.date ?? null,
-            dueTime: t.due?.time ?? null,
-            doneAt: t.doneAt,
-            deletedAt: t.deletedAt,
-            rank: t.rank,
-            json: JSON.stringify(t),
-          });
-        }
+        projectTasks(scope, changed);
         return { before, after, created };
       });
       saveUpdates(scope, TASKS_DOC, task.doc, updates);
@@ -257,6 +294,15 @@ export const createContentHandler = (
         case 'attachments-unused':
         case 'attachments-delete-unused':
           return attachments.handle(type, scopeOf(type, payload), payload as Rec);
+        case 'sync-read':
+        case 'sync-start':
+        case 'sync-stop':
+        case 'sync-apply':
+        case 'sync-outgoing':
+        case 'sync-sent':
+        case 'sync-whole':
+        case 'sync-files':
+          return sync.handle(type, scopeOf(type, payload), payload as Rec);
       }
     },
   };

@@ -21,9 +21,16 @@ const asTree = (tasks: readonly TaskRecord[]): readonly TaskRecord[] => {
   const present = new Set(tasks.map((t) => t.id));
   const isRoot = (t: TaskRecord): boolean => t.parentId === null || !present.has(t.parentId);
   const sorted = [...tasks].sort(byRank);
-  return sorted
-    .filter(isRoot)
-    .flatMap((root) => [root, ...sorted.filter((t) => t.parentId === root.id)]);
+  const shown = new Set<TaskRecord>();
+  const show = (task: TaskRecord): void => {
+    if (shown.has(task)) return;
+    shown.add(task);
+    for (const t of sorted) if (t.parentId === task.id) show(t);
+  };
+  sorted.filter(isRoot).forEach(show);
+  // Merging edits from two devices can leave tasks inside one another. Never hide them.
+  sorted.forEach(show);
+  return [...shown];
 };
 
 export const selectTasks = (

@@ -14,6 +14,7 @@
     "@dayflow/core": "workspace:*",
     "@dayflow/forms": "workspace:*",
     "@dayflow/store": "workspace:*",
+    "@dayflow/sync": "workspace:*",
     "@dayflow/tokens": "workspace:*",
     "@dayflow/ui": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",

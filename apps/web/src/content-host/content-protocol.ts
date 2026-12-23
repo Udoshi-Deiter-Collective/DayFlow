@@ -25,6 +25,14 @@ export const CONTENT_OP_TYPES = [
   'attachment-add',
   'attachments-unused',
   'attachments-delete-unused',
+  'sync-read',
+  'sync-start',
+  'sync-stop',
+  'sync-apply',
+  'sync-outgoing',
+  'sync-sent',
+  'sync-whole',
+  'sync-files',
 ] as const;
 export type ContentOpType = (typeof CONTENT_OP_TYPES)[number];
 
@@ -66,6 +74,34 @@ export interface ContentExport {
   readonly pages: readonly ExportedPage[];
   /** The stored files those pages use. A page names a file by id. */
   readonly files: readonly AttachmentRow[];
+}
+
+/** One Yjs update of one document. */
+export interface SyncChange {
+  readonly docId: string;
+  readonly update: Uint8Array;
+}
+/** Reply to `sync-read`: the vault this device syncs a scope with, or null. */
+export type SyncReading = { readonly vaultId: string; readonly position: number } | null;
+/** Reply to `sync-apply`: what changed here. */
+export interface SyncApplied {
+  readonly tasks: boolean;
+  readonly pages: boolean;
+  /** Pages whose text changed. */
+  readonly bodies: readonly string[];
+}
+/** Reply to `sync-outgoing`. `upTo` confirms the batch; null when nothing is waiting. */
+export interface SyncOutgoing {
+  readonly changes: readonly SyncChange[];
+  readonly deletedFiles: readonly string[];
+  readonly upTo: number | null;
+  /** The last relay position applied here. */
+  readonly position: number;
+}
+/** Reply to `sync-files`: the files a scope's pages use, stored here or not. */
+export interface SyncFiles {
+  readonly present: readonly AttachmentRow[];
+  readonly missing: readonly string[];
 }
 
 /** Worker input. */
