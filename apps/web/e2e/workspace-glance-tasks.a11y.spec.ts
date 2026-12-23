@@ -7,6 +7,9 @@ import { openNotebook, showTab } from './fixtures/notebook.js';
 const drawer = (page: Page): Locator =>
   page.getByRole('dialog', { name: 'Glance personal assistant' });
 
+/** Glance shows each task in its tools and again in its live context panel; either will do. */
+const listed = (page: Page, text: string): Locator => drawer(page).getByText(text).first();
+
 const openTools = async (page: Page): Promise<void> => {
   await page.locator(':focus').evaluateAll((els) => {
     for (const el of els) (el as HTMLElement).blur(); // A focused field would take the letter.
@@ -26,12 +29,12 @@ test('old Glance tasks appear in Hub Tasks once, and edits go both ways', async 
   await openNotebook(page);
   await showTab(page, 'Tasks');
   await openTools(page);
-  await expect(drawer(page).getByText('Renew passport')).toBeVisible();
+  await expect(listed(page, 'Renew passport')).toBeVisible();
   await drawer(page).getByRole('textbox', { name: 'New task' }).fill('Book a table');
   await page.keyboard.press('Enter');
-  await expect(drawer(page).getByText('Book a table')).toBeVisible();
+  await expect(listed(page, 'Book a table')).toBeVisible();
   await expectCleanAxe(page, 'Glance tools with shared tasks');
-  await drawer(page).getByText('Renew passport').click();
+  await listed(page, 'Renew passport').click();
   await page.reload();
 
   await showTab(page, 'Tasks');
@@ -48,7 +51,7 @@ test('the Privacy Curtain hides the shared tasks in Glance', async ({ page }) =>
   await openTools(page);
   await drawer(page).getByRole('textbox', { name: 'New task' }).fill('Secret errand');
   await page.keyboard.press('Enter');
-  await expect(drawer(page).getByText('Secret errand')).toBeVisible();
+  await expect(listed(page, 'Secret errand')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('p');
   await openTools(page);
@@ -89,11 +92,11 @@ test('sync and the assistant only get tasks added in Glance', async ({ page }) =
 
   await openTools(page);
   // Another device's task joins the shared list; this device's own list is all on screen.
-  await expect(drawer(page).getByText('From my phone')).toBeVisible();
-  await expect(drawer(page).getByText('Hub only errand')).toBeVisible();
+  await expect(listed(page, 'From my phone')).toBeVisible();
+  await expect(listed(page, 'Hub only errand')).toBeVisible();
   await drawer(page).getByRole('textbox', { name: 'New task' }).fill('Added in Glance');
   await page.keyboard.press('Enter');
-  await expect(drawer(page).getByText('Added in Glance')).toBeVisible();
+  await expect(listed(page, 'Added in Glance')).toBeVisible();
 
   await drawer(page).getByRole('button', { name: 'Memory' }).click();
   await drawer(page).getByRole('button', { name: 'Sync Now' }).click();
