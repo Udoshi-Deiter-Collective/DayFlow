@@ -23,7 +23,11 @@ let relay: TestRelay;
 test.beforeEach(async () => {
   relay = await startRelay('sync@example.com');
 });
-test.afterEach(() => relay.close());
+test.afterEach(async ({ browser }) => {
+  // The pages keep syncing for as long as they are open, so they close before the relay does.
+  await Promise.all(browser.contexts().map((context) => context.close()));
+  await relay.close();
+});
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Encrypted sync' });
 const syncButton = (page: Page, name: string) =>
