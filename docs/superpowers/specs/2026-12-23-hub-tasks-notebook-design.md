@@ -1,6 +1,6 @@
 # Hub Tasks and Notebook: design
 
-**Status:** design approved in conversation 2026-12-23. The storage change in section 3 was made afterwards and needs review.
+**Status:** design approved in conversation 2026-12-23. The separate content database in section 3 was approved the same day.
 **Governing:** PRD §14.3, ADR-0001, ADR-0007, ADR-0012, ADR-0013, `DESIGN.md`.
 
 ## 1. Goal
