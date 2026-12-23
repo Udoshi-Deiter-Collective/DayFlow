@@ -28,122 +28,28 @@ import {
   MIGRATIONS,
   type Migration,
   migrate,
-  type Row,
   rebuildDerived,
   runRetention,
   type Signal,
   type SqlParam,
-  type Stmt,
   signalsByObservedWindow,
   signalsSinceIngested,
 } from '@dayflow/store';
-import sqlite3InitModule, {
-  type BindableValue,
-  type OpfsSAHPoolDatabase,
-  type SAHPoolUtil,
-} from '@sqlite.org/sqlite-wasm';
 import { type BoardOpType, handleBoardOp, isBoardOpType } from './board-ops.js';
-import { openSahPool } from './opfs-open.js';
+import { openOpfsDb } from './opfs-db.js';
 import { assertSourceSql } from './source-sql-guard.js';
 
 const DB_FILENAME = '/dayflow.db';
 const VFS_NAME = 'dayflow-opfs';
-
-/**
- * Open `/dayflow.db` on the pool and wrap it as the store's `Db` port. The worker owns a MUTABLE
- * handle (mirroring `openNodeDb`) because `importDb` must recycle it (WR-05): the open
- * `OpfsSAHPoolDatabase`'s page cache and schema cookie belong to the pre-import image, so the
- * implementation CLOSES the handle, AWAITS the pool's byte replacement, and reopens before
- * resolving — no statement ever runs against a stale cache or a half-imported image.
- */
-const wrapAsDb = (pool: SAHPoolUtil): Db => {
-  let sqliteDb: OpfsSAHPoolDatabase = new pool.OpfsSAHPoolDb(DB_FILENAME);
-  const toStmt = (sql: string): Stmt => {
-    // The store's Stmt port is positional-bind run/get/all returning {changes}/Row. sqlite-wasm's
-    // oo1 Database exposes exec + selectObject(s) + changes(), which we compose into that port.
-    // SqlParam (string | number | null) is a subset of sqlite-wasm's BindableValue; the readonly
-    // array satisfies BindingSpec's positional form. The spread is copied into a fresh array so the
-    // bind call owns a mutable BindableValue[].
-    // sqlite-wasm rejects ANY bind (even `[]`) on a statement with no `?` placeholders ("This
-    // statement has no bindable parameters"), so a parameterless statement gets no bind at all.
-    const bind = (params: SqlParam[]): BindableValue[] | undefined =>
-      params.length === 0 ? undefined : [...params];
-    return {
-      run(...params: SqlParam[]): { changes: number } {
-        const b = bind(params);
-        sqliteDb.exec(b === undefined ? { sql } : { sql, bind: b });
-        const changes = sqliteDb.changes();
-        return { changes: typeof changes === 'number' ? changes : Number(changes) };
-      },
-      get(...params: SqlParam[]): Row | undefined {
-        const row = sqliteDb.selectObject(sql, bind(params));
-        return row === undefined ? undefined : (row as Row);
-      },
-      all(...params: SqlParam[]): Row[] {
-        return sqliteDb.selectObjects(sql, bind(params)) as Row[];
-      },
-    };
-  };
-
-  return {
-    exec(sql: string): void {
-      sqliteDb.exec(sql);
-    },
-    prepare(sql: string): Stmt {
-      return toStmt(sql);
-    },
-    pragma(name: string, value?: number): number {
-      if (value !== undefined) {
-        sqliteDb.exec(`PRAGMA ${name} = ${value}`);
-        return value;
-      }
-      const result = sqliteDb.selectValue(`PRAGMA ${name}`);
-      return typeof result === 'number' ? result : Number(result ?? 0);
-    },
-    exportFile(): Uint8Array {
-      return pool.exportFile(DB_FILENAME);
-    },
-    async importDb(bytes: Uint8Array): Promise<void> {
-      // Close the live handle FIRST (its page cache belongs to the old image), await the byte
-      // replacement, then reopen — only then is the restored DB visible to the next statement.
-      sqliteDb.close();
-      await pool.importDb(DB_FILENAME, bytes);
-      sqliteDb = new pool.OpfsSAHPoolDb(DB_FILENAME);
-    },
-    close(): void {
-      sqliteDb.close();
-    },
-  };
-};
 
 /** A fixed wall-clock for the worker; the browser supplies real time here (not a replay clock). */
 const workerClock: Clock = { now: () => Date.now() };
 
 let dbPromise: Promise<{ db: Db; defs?: readonly MetricDef[] }> | null = null;
 
-/** Real time for the open retry; the worker is the browser edge, not the deterministic core. */
-const openRetryDeps = {
-  now: () => performance.now(),
-  sleep: (ms: number) =>
-    new Promise<void>((resolve) => {
-      setTimeout(resolve, ms);
-    }),
-};
-
-const boot = async (): Promise<{ db: Db }> => {
-  const sqlite3 = await sqlite3InitModule();
-  // On a reload the previous document's DB worker can still hold the pool's access handles for a
-  // moment after this tab won the leader lock; wait for them instead of failing the session
-  // (05-FIX-opfs-reload-handle). A failed attempt preserves the pool's files.
-  const pool = await openSahPool(
-    (options) => sqlite3.installOpfsSAHPoolVfs(options),
-    VFS_NAME,
-    openRetryDeps,
-  );
-  const db = wrapAsDb(pool);
-  await migrate(db, MIGRATIONS);
-  return { db };
-};
+const boot = async (): Promise<{ db: Db }> => ({
+  db: await openOpfsDb({ vfsName: VFS_NAME, filename: DB_FILENAME, migrations: MIGRATIONS }),
+});
 
 const getDb = async (): Promise<Db> => {
   if (dbPromise === null) dbPromise = boot();

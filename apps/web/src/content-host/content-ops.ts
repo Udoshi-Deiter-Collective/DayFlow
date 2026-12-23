@@ -26,34 +26,10 @@ import {
   writeContentMeta,
 } from '@dayflow/store';
 import * as Y from 'yjs';
+import type { ContentExport, ContentOpType } from './content-protocol';
 import { openTaskDoc, type TaskDoc } from './task-doc';
 import { isId, isRecord, isTaskCommand, isTime } from './task-guards';
 import type { TaskCommand, TaskMutationResult, TaskRecord } from './task-types';
-
-export const CONTENT_OP_TYPES = [
-  'tasks-list',
-  'task-mutate',
-  'reminder-claim',
-  'scope-adopt',
-  'content-export',
-  'meta-read',
-  'meta-write',
-] as const;
-export type ContentOpType = (typeof CONTENT_OP_TYPES)[number];
-
-const OP_SET: ReadonlySet<string> = new Set(CONTENT_OP_TYPES);
-export const isContentOpType = (v: unknown): v is ContentOpType =>
-  typeof v === 'string' && OP_SET.has(v);
-
-/** Operations after which other tabs must re-read. */
-export const CONTENT_WRITES: ReadonlySet<ContentOpType> = new Set(['task-mutate', 'scope-adopt']);
-
-export interface ContentExport {
-  readonly format: 'dayflow-content';
-  readonly version: 1;
-  readonly exportedAt: number;
-  readonly tasks: readonly TaskRecord[];
-}
 
 export interface ContentHandler {
   handle(type: ContentOpType, payload: unknown): unknown;
@@ -213,9 +189,12 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
           return mutate(payload);
         case 'reminder-claim': {
           const scope = scopeOf(type, payload);
-          const { taskId, fireAt } = payload as Rec;
-          if (!isId(taskId) || !isTime(fireAt)) throw new TypeError(`invalid ${type} payload`);
-          return claimReminder(db, scope, taskId, fireAt);
+          const { opId, taskId, fireAt } = payload as Rec;
+          if (!isId(opId) || !isId(taskId) || !isTime(fireAt)) {
+            throw new TypeError(`invalid ${type} payload`);
+          }
+          // By operation id, so a claim resent after its tab closed is still granted to its sender.
+          return once(opId, () => claimReminder(db, scope, taskId, fireAt));
         }
         case 'scope-adopt':
           return adopt(payload);

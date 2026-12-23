@@ -61,10 +61,11 @@ describe('content operations', () => {
     expect(list()).toHaveLength(1);
   });
 
-  it('grants a reminder claim once', () => {
+  it('grants a reminder claim to one tab, and again to that tab when it retries', () => {
     const claim = { scope: 'guest', taskId: 't1', fireAt: 5 };
-    expect(h.handle('reminder-claim', claim)).toBe(true);
-    expect(h.handle('reminder-claim', claim)).toBe(false);
+    expect(h.handle('reminder-claim', { ...claim, opId: 'tab-a' })).toBe(true);
+    expect(h.handle('reminder-claim', { ...claim, opId: 'tab-b' })).toBe(false);
+    expect(h.handle('reminder-claim', { ...claim, opId: 'tab-a' })).toBe(true);
   });
 
   it('keeps scopes apart', () => {
