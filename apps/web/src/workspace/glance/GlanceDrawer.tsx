@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { contentClient } from '../../content-host/content-client';
 import { useDispatch, useDispatchUnknown } from '../actions/ActionDispatchProvider';
 import { fetchLiveMarketSnapshot, formatSpotDelta, formatSpotPrice } from '../api/marketApi';
@@ -527,6 +528,19 @@ export function GlanceDrawer({
 
   // Hydrate live context rail whenever expanded modal opens (skipping if Curtain is on).
   const isExpanded = store.prefs.expanded;
+  const toggleLayoutMode = useCallback((): void => {
+    commit((prev) => {
+      const nextExpanded = !prev.prefs.expanded;
+      return {
+        ...prev,
+        prefs: {
+          ...prev.prefs,
+          expanded: nextExpanded,
+          layoutMode: nextExpanded ? 'modal' : 'drawer',
+        },
+      };
+    });
+  }, [commit]);
   useEffect(() => {
     if (open && isExpanded && !privacyActive) {
       void refreshRailSnapshot(false);
@@ -976,15 +990,12 @@ export function GlanceDrawer({
           target.isContentEditable);
       if (!inField && ev.shiftKey && (ev.key === 'G' || ev.key === 'g')) {
         ev.preventDefault();
-        commit((prev) => ({
-          ...prev,
-          prefs: { ...prev.prefs, expanded: !prev.prefs.expanded },
-        }));
+        toggleLayoutMode();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [commit, handleSafeDismiss, isExpanded, open]);
+  }, [handleSafeDismiss, isExpanded, open, toggleLayoutMode]);
 
   const handleUndoEntry = useCallback(
     (messageId: string, undoId: string): void => {
@@ -1838,7 +1849,9 @@ export function GlanceDrawer({
   const listedTasks = [...tasks.filter((t) => !t.done), ...finished];
   const openWaitCount = store.waitingOn.filter((w) => w.status === 'open').length;
 
-  return (
+  const geminiDisabledTip = 'Connect Gemini API key in Admin → Integrations to enable';
+
+  const overlay = (
     <div className={isExpanded ? 'df-glance-modal-backdrop' : 'df-glance-shell'}>
       {isExpanded ? (
         <button
@@ -1853,7 +1866,7 @@ export function GlanceDrawer({
         className={drawerClass}
         role="dialog"
         aria-modal={isExpanded}
-        aria-label={isExpanded ? 'Glance Chief of Staff' : 'Glance personal assistant'}
+        aria-label="Glance personal assistant"
       >
         <header className="df-glance-head">
           <div className="df-glance-id">
@@ -1865,27 +1878,24 @@ export function GlanceDrawer({
                   ? 'Privacy Curtain active · Hub withheld'
                   : relay.enabled
                     ? `${relay.provider}${relay.model ? ` · ${store.prefs.modelMode === 'deep' && relay.proModel ? relay.proModel : relay.model}` : ''}`
-                    : 'Local board intelligence'}
+                    : 'Chief of Staff · Local mode (Connect Gemini in Admin)'}
               </small>
             </div>
           </div>
           <div className="df-glance-head-actions">
             <button
               type="button"
-              className="df-ws-icon-btn"
-              aria-label={isExpanded ? 'Return to compact drawer' : 'Expand Chief of Staff modal'}
-              aria-pressed={isExpanded}
+              className="df-glance-chip df-glance-mode-btn"
+              aria-label={isExpanded ? 'Switch to compact drawer' : 'Switch to centered modal'}
               title={
-                isExpanded ? 'Compact drawer (Shift+G)' : 'Expand Chief of Staff modal (Shift+G)'
+                isExpanded
+                  ? 'Switch to compact drawer (Shift+G)'
+                  : 'Switch to centered Chief of Staff modal (Shift+G)'
               }
-              onClick={() =>
-                commit((prev) => ({
-                  ...prev,
-                  prefs: { ...prev.prefs, expanded: !prev.prefs.expanded },
-                }))
-              }
+              onClick={toggleLayoutMode}
             >
-              <Icon name={isExpanded ? 'minimize-2' : 'maximize-2'} size={15} />
+              <Icon name={isExpanded ? 'minimize-2' : 'maximize-2'} size={14} />
+              <span>{isExpanded ? 'Compact' : 'Modal'}</span>
             </button>
             <button
               type="button"
@@ -1922,82 +1932,117 @@ export function GlanceDrawer({
           <div className="df-glance-primary">
             {view === 'chat' ? (
               <>
-                {relay.enabled ? (
-                  <div
-                    className="df-glance-toolbar"
-                    role="toolbar"
-                    aria-label="Model and search controls"
-                  >
-                    <div className="df-glance-toolbar__group">
-                      <button
-                        type="button"
-                        className="df-glance-chip"
-                        aria-pressed={store.prefs.modelMode === 'fast'}
-                        onClick={() =>
-                          commit((prev) => ({
-                            ...prev,
-                            prefs: { ...prev.prefs, modelMode: 'fast' },
-                          }))
-                        }
-                      >
-                        Fast
-                      </button>
-                      {relay.deepMode ? (
+                <div
+                  className="df-glance-toolbar"
+                  role="toolbar"
+                  aria-label="Model and search controls"
+                >
+                  <div className="df-glance-toolbar__group">
+                    <button
+                      type="button"
+                      className="df-glance-chip"
+                      aria-pressed={store.prefs.modelMode === 'fast'}
+                      disabled={!relay.enabled}
+                      title={relay.enabled ? 'Fast Gemini Flash mode' : geminiDisabledTip}
+                      onClick={() =>
+                        commit((prev) => ({
+                          ...prev,
+                          prefs: { ...prev.prefs, modelMode: 'fast' },
+                        }))
+                      }
+                    >
+                      Fast
+                    </button>
+                    <button
+                      type="button"
+                      className="df-glance-chip"
+                      aria-pressed={store.prefs.modelMode === 'deep'}
+                      disabled={!relay.enabled || !relay.deepMode}
+                      title={
+                        relay.enabled && relay.deepMode
+                          ? 'Deep reasoning Pro mode'
+                          : geminiDisabledTip
+                      }
+                      onClick={() =>
+                        commit((prev) => ({
+                          ...prev,
+                          prefs: { ...prev.prefs, modelMode: 'deep' },
+                        }))
+                      }
+                    >
+                      Deep
+                    </button>
+                  </div>
+                  <div className="df-glance-toolbar__group">
+                    <button
+                      type="button"
+                      className="df-glance-chip"
+                      disabled={
+                        boardState.tuning.privacy || !relay.enabled || !relay.searchGrounding
+                      }
+                      title={
+                        boardState.tuning.privacy
+                          ? 'Web Search is disabled while Privacy Curtain is active'
+                          : !relay.enabled || !relay.searchGrounding
+                            ? geminiDisabledTip
+                            : 'Web Search mode (Auto disables search automatically when Hub data is attached)'
+                      }
+                      onClick={() => {
+                        const next =
+                          store.prefs.webSearch === 'auto'
+                            ? 'on'
+                            : store.prefs.webSearch === 'on'
+                              ? 'off'
+                              : 'auto';
+                        commit((prev) => ({
+                          ...prev,
+                          prefs: { ...prev.prefs, webSearch: next },
+                        }));
+                      }}
+                    >
+                      Search:{' '}
+                      {boardState.tuning.privacy
+                        ? 'Off (Curtain)'
+                        : !relay.enabled
+                          ? 'Off'
+                          : store.prefs.webSearch}
+                    </button>
+                    <button
+                      type="button"
+                      className="df-glance-chip"
+                      aria-pressed={liveState !== 'closed'}
+                      disabled={boardState.tuning.privacy || !relay.enabled || !relay.liveVoice}
+                      title={
+                        boardState.tuning.privacy
+                          ? 'Live Voice is disabled while Privacy Curtain is active'
+                          : !relay.enabled || !relay.liveVoice
+                            ? geminiDisabledTip
+                            : 'Start read-only Gemini Live voice call'
+                      }
+                      onClick={() => void toggleLiveVoice()}
+                    >
+                      {liveState === 'closed' ? 'Live Call' : 'End Call'}
+                    </button>
+                    {!relay.enabled && relay.checked ? (
+                      relay.localSetupAllowed ? (
                         <button
                           type="button"
-                          className="df-glance-chip"
-                          aria-pressed={store.prefs.modelMode === 'deep'}
-                          onClick={() =>
-                            commit((prev) => ({
-                              ...prev,
-                              prefs: { ...prev.prefs, modelMode: 'deep' },
-                            }))
-                          }
+                          className="df-glance-chip df-glance-chip--accent"
+                          onClick={() => setView('memory')}
                         >
-                          Deep
+                          Connect Gemini
                         </button>
-                      ) : null}
-                    </div>
-                    {relay.searchGrounding ? (
-                      <button
-                        type="button"
-                        className="df-glance-chip"
-                        disabled={boardState.tuning.privacy}
-                        title={
-                          boardState.tuning.privacy
-                            ? 'Web Search is disabled while Privacy Curtain is active'
-                            : 'Web Search mode (Auto disables search automatically when Hub data is attached)'
-                        }
-                        onClick={() => {
-                          const next =
-                            store.prefs.webSearch === 'auto'
-                              ? 'on'
-                              : store.prefs.webSearch === 'on'
-                                ? 'off'
-                                : 'auto';
-                          commit((prev) => ({
-                            ...prev,
-                            prefs: { ...prev.prefs, webSearch: next },
-                          }));
-                        }}
-                      >
-                        Search:{' '}
-                        {boardState.tuning.privacy ? 'Off (Curtain)' : store.prefs.webSearch}
-                      </button>
-                    ) : null}
-                    {relay.liveVoice ? (
-                      <button
-                        type="button"
-                        className="df-glance-chip"
-                        aria-pressed={liveState !== 'closed'}
-                        disabled={boardState.tuning.privacy}
-                        onClick={() => void toggleLiveVoice()}
-                      >
-                        {liveState === 'closed' ? 'Live Call' : 'End Call'}
-                      </button>
+                      ) : (
+                        <a
+                          className="df-glance-chip df-glance-chip--link df-glance-chip--accent"
+                          href="/admin"
+                        >
+                          Connect Gemini →
+                        </a>
+                      )
                     ) : null}
                   </div>
-                ) : null}
+                </div>
 
                 {liveState !== 'closed' ? (
                   <div className="df-glance-live-hud" role="status">
@@ -2168,16 +2213,18 @@ export function GlanceDrawer({
                 </div>
 
                 <div className="df-glance-chips">
-                  {(['/brief', '/next', '/inbox', '/weather', '/help'] as const).map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      className="df-glance-chip"
-                      onClick={() => void sendPrompt(chip)}
-                    >
-                      {chip}
-                    </button>
-                  ))}
+                  {(['/brief', '/prep', '/next', '/inbox', '/weather', '/help'] as const).map(
+                    (chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className="df-glance-chip"
+                        onClick={() => void sendPrompt(chip)}
+                      >
+                        {chip}
+                      </button>
+                    ),
+                  )}
                 </div>
 
                 {slashMatches.length > 0 ? (
@@ -2243,18 +2290,34 @@ export function GlanceDrawer({
                       }
                     }}
                   />
-                  {relay.vision ? (
-                    <button
-                      type="button"
-                      className="df-ws-icon-btn"
-                      aria-label="Attach image, PDF, or text file"
-                      title="Attach file (or paste screenshot)"
-                      disabled={boardState.tuning.privacy || attachments.length >= 4}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Icon name="plus" size={15} />
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className="df-ws-icon-btn"
+                    aria-label="Attach image, PDF, or text file"
+                    title={
+                      relay.vision
+                        ? 'Attach file (or paste screenshot)'
+                        : 'Attach file (connect Gemini in Admin → Integrations to enable vision & documents)'
+                    }
+                    disabled={boardState.tuning.privacy || !relay.vision || attachments.length >= 4}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Icon name="plus" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="df-ws-icon-btn"
+                    aria-label="Attach image, PDF, or text file"
+                    title={
+                      relay.vision
+                        ? 'Attach file (or paste screenshot)'
+                        : 'Attach file (connect Gemini in Admin → Integrations to enable vision & documents)'
+                    }
+                    disabled={boardState.tuning.privacy || !relay.vision || attachments.length >= 4}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Icon name="plus" size={15} />
+                  </button>
                   <button
                     type="button"
                     className={listening ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
@@ -2748,6 +2811,23 @@ export function GlanceDrawer({
                       </button>
                     </form>
                   </section>
+                ) : !relay.enabled && relay.checked ? (
+                  <section className="df-glance-card">
+                    <div className="df-glance-row">
+                      <h3>Gemini AI Provider</h3>
+                      <a
+                        className="df-glance-chip df-glance-chip--link df-glance-chip--accent"
+                        href="/admin"
+                      >
+                        Open Admin →
+                      </a>
+                    </div>
+                    <p className="df-bento-muted">
+                      Connect your Gemini API key in Admin → Integrations (encrypted vault) to
+                      unlock Fast/Deep models, Web Search grounding, HD Voice, Multimodal
+                      attachments, and Live Voice calls.
+                    </p>
+                  </section>
                 ) : null}
 
                 <section className="df-glance-card">
@@ -2953,4 +3033,6 @@ export function GlanceDrawer({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(overlay, document.body) : overlay;
 }

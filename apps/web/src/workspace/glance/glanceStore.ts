@@ -4,6 +4,7 @@ export type GlancePersona = 'crisp' | 'warm' | 'detailed';
 export type GlanceModelMode = 'fast' | 'deep';
 export type GlanceWebSearchMode = 'auto' | 'on' | 'off';
 export type GlanceSttMode = 'auto' | 'gemini' | 'browser';
+export type GlanceLayoutMode = 'modal' | 'drawer';
 
 export const GEMINI_VOICE_OPTIONS = [
   { id: 'Kore', label: 'Kore · Firm & clear' },
@@ -209,6 +210,7 @@ export interface GlancePrefs {
   readonly largeText: boolean;
   readonly docked: boolean;
   readonly expanded: boolean;
+  readonly layoutMode: GlanceLayoutMode;
 }
 
 export interface GlancePersistedStore {
@@ -293,7 +295,8 @@ export function defaultGlanceStore(): GlancePersistedStore {
       syncEnabled: true,
       largeText: false,
       docked: false,
-      expanded: false,
+      expanded: true,
+      layoutMode: 'modal',
     },
     activeThreadId: initial.id,
     threads: [initial],
@@ -402,6 +405,8 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
       ? rawPrefs['sttMode']
       : 'auto';
 
+  const layoutMode: GlanceLayoutMode = rawPrefs['layoutMode'] === 'drawer' ? 'drawer' : 'modal';
+
   const prefs: GlancePrefs = {
     tracking:
       typeof rawPrefs['tracking'] === 'boolean' ? rawPrefs['tracking'] : base.prefs.tracking,
@@ -419,8 +424,8 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
     largeText:
       typeof rawPrefs['largeText'] === 'boolean' ? rawPrefs['largeText'] : base.prefs.largeText,
     docked: typeof rawPrefs['docked'] === 'boolean' ? rawPrefs['docked'] : base.prefs.docked,
-    expanded:
-      typeof rawPrefs['expanded'] === 'boolean' ? rawPrefs['expanded'] : base.prefs.expanded,
+    expanded: layoutMode === 'modal',
+    layoutMode,
   };
 
   let threads: GlanceThread[] = [];

@@ -71,6 +71,23 @@ describe('glanceStore (Wave 7 — df_alpha_glance_v1 parity)', () => {
     expect(hydrated.threads[0]?.messages[0]?.followUps).toEqual(['Check agenda']);
   });
 
+  it('defaults to centered modal and upgrades legacy expanded:false unless layoutMode is drawer', () => {
+    const fresh = normalizeGlanceStore(null);
+    expect(fresh.prefs.layoutMode).toBe('modal');
+    expect(fresh.prefs.expanded).toBe(true);
+
+    const legacy = normalizeGlanceStore({ v: 4, prefs: { expanded: false } });
+    expect(legacy.prefs.layoutMode).toBe('modal');
+    expect(legacy.prefs.expanded).toBe(true);
+
+    const explicitDrawer = normalizeGlanceStore({
+      v: 4,
+      prefs: { layoutMode: 'drawer', expanded: false },
+    });
+    expect(explicitDrawer.prefs.layoutMode).toBe('drawer');
+    expect(explicitDrawer.prefs.expanded).toBe(false);
+  });
+
   it('exports conversation thread as clean Markdown', () => {
     const thread = createGlanceThread('Sprint prep', [
       { id: '1', role: 'user', text: 'Summarize weather', timestamp: 1 },
