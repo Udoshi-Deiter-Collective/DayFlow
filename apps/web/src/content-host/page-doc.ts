@@ -16,6 +16,8 @@ export interface PageDoc {
   list(): readonly PageRecord[];
   find(id: string): PageRecord;
   apply(cmd: PageCommand, nowMs: number): PageApplyResult;
+  /** Take in another scope's pages as they are, trash included; pages already here are skipped. */
+  adopt(records: readonly PageRecord[]): void;
   /** Note that the body was edited; null when nothing needed writing. */
   touch(id: string, formatVersion: number, nowMs: number): PageRecord | null;
 }
@@ -132,6 +134,12 @@ export const openPageDoc = (updates: readonly Uint8Array[]): PageDoc => {
     doc,
     list,
     find,
+    adopt: (records) =>
+      doc.transact(() => {
+        for (const p of records) {
+          if (!pages.has(p.id)) pages.set(p.id, new Y.Map<unknown>(Object.entries(p)));
+        }
+      }),
     apply: (cmd, nowMs) => doc.transact(() => run(cmd, nowMs)),
     touch: (id, formatVersion, nowMs) => {
       const page = find(id);

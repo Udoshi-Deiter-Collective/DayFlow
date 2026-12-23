@@ -8,6 +8,7 @@ import { makeTask } from '../../content-host/task-fixtures.test-support';
 import type { TaskRecord } from '../../content-host/task-types';
 import { createTasksStore } from './tasksStore';
 
+const tasksChanged = (scope: string): ContentChange => ({ scope, topic: 'tasks', id: null });
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
@@ -52,11 +53,15 @@ describe('tasks store', () => {
     store.subscribe(() => {});
     await flush();
     f.request.mockClear();
-    f.emit({ scope: 'someone-else' });
+    f.emit(tasksChanged('someone-else'));
+    await flush();
+    expect(f.request).not.toHaveBeenCalled();
+    f.emit({ scope: 'guest', topic: 'body', id: 'p1' });
+    f.emit({ scope: 'guest', topic: 'pages', id: null });
     await flush();
     expect(f.request).not.toHaveBeenCalled();
     f.state.tasks = [];
-    f.emit({ scope: 'guest' });
+    f.emit(tasksChanged('guest'));
     await flush();
     expect(store.getSnapshot().tasks).toEqual([]);
   });
@@ -67,7 +72,7 @@ describe('tasks store', () => {
     store.subscribe(() => {});
     await flush();
     f.request.mockClear();
-    for (let i = 0; i < 5; i++) f.emit({ scope: 'guest' });
+    for (let i = 0; i < 5; i++) f.emit(tasksChanged('guest'));
     f.state.tasks = [makeTask({ title: 'latest' })];
     await flush();
     expect(f.request.mock.calls.length).toBeLessThanOrEqual(2);
@@ -80,7 +85,7 @@ describe('tasks store', () => {
     store.subscribe(() => {});
     await flush();
     f.request.mockRejectedValueOnce(new Error('slow'));
-    f.emit({ scope: 'guest' });
+    f.emit(tasksChanged('guest'));
     await flush();
     expect(store.getSnapshot()).toEqual({ status: 'ready', tasks: f.state.tasks });
     f.state.status = 'unavailable';

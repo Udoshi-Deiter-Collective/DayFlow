@@ -18,6 +18,7 @@ export type { Signal, SignalValue } from '@dayflow/core';
 export { CONTENT_MIGRATIONS } from './content/migrations.js';
 // content/pages — notebook page projections: details, links and full-text search.
 export {
+  clearScopePages,
   listPageRecords,
   type PageHit,
   type PageLink,
@@ -35,6 +36,7 @@ export {
   appendContentUpdate,
   claimReminder,
   clearScopeContent,
+  clearScopeDocuments,
   compactContentUpdates,
   listTaskRecords,
   pruneContentLog,

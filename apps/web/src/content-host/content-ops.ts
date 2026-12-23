@@ -27,6 +27,7 @@ import {
 } from '@dayflow/store';
 import * as Y from 'yjs';
 import type { ContentExport, ContentOpType } from './content-protocol';
+import { createPageOps, type SaveUpdates } from './page-ops';
 import { openTaskDoc, type TaskDoc } from './task-doc';
 import { isId, isRecord, isTaskCommand, isTime } from './task-guards';
 import type { TaskCommand, TaskMutationResult, TaskRecord } from './task-types';
@@ -85,6 +86,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
     } catch (err) {
       // Reload every document from disk: any of them may hold the edit that just failed.
       docs.clear();
+      pages.forget();
       try {
         db.exec('ROLLBACK');
       } catch {
@@ -93,6 +95,14 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
       throw err;
     }
   };
+
+  /** Store new updates of a document, merging its log into one row when it grows long. */
+  const saveUpdates: SaveUpdates = (scope, docId, doc, updates) => {
+    if (updates.length === 0) return;
+    const count = appendContentUpdate(db, scope, docId, Y.mergeUpdates([...updates]));
+    if (count >= COMPACT_AT) compactContentUpdates(db, scope, docId, Y.encodeStateAsUpdate(doc));
+  };
+  const pages = createPageOps({ db, clock, once, saveUpdates });
 
   const applyCommands = (
     scope: string,
@@ -120,12 +130,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
         }
         return { before, after, created };
       });
-      if (updates.length > 0) {
-        const count = appendContentUpdate(db, scope, TASKS_DOC, Y.mergeUpdates(updates));
-        if (count >= COMPACT_AT) {
-          compactContentUpdates(db, scope, TASKS_DOC, Y.encodeStateAsUpdate(task.doc));
-        }
-      }
+      saveUpdates(scope, TASKS_DOC, task.doc, updates);
       return results;
     } finally {
       task.doc.off('update', capture);
@@ -139,7 +144,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
     return once(opId, () => applyCommands(scope, [command])[0] ?? NO_CHANGE);
   };
 
-  const adopt = (payload: unknown): { readonly moved: number } => {
+  const adopt = (payload: unknown): { readonly moved: number; readonly pages: number } => {
     const { opId, from, to } = recordOf('scope-adopt', payload);
     if (!isId(opId) || !isId(from) || !isId(to) || from === to) {
       throw new TypeError('invalid scope-adopt payload');
@@ -162,7 +167,10 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
       adoptReminderClaims(db, from, to);
       clearScopeContent(db, from, TASKS_DOC);
       docs.delete(from);
-      return { moved: moving.filter((t) => t.deletedAt === null).length };
+      return {
+        moved: moving.filter((t) => t.deletedAt === null).length,
+        pages: pages.adopt(from, to),
+      };
     });
   };
 
@@ -200,12 +208,13 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
         case 'scope-adopt':
           return adopt(payload);
         case 'content-export': {
-          const tasks = list(scopeOf(type, payload));
+          const scope = scopeOf(type, payload);
           const out: ContentExport = {
             format: 'dayflow-content',
-            version: 1,
+            version: 2,
             exportedAt: clock.now(),
-            tasks,
+            tasks: list(scope),
+            pages: pages.exportAll(scope),
           };
           return out;
         }
@@ -218,6 +227,13 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
           writeContentMeta(db, scope, key, value as string);
           return null;
         }
+        case 'pages-list':
+        case 'page-mutate':
+        case 'page-read':
+        case 'page-update':
+        case 'pages-search':
+        case 'page-backlinks':
+          return pages.handle(type, scopeOf(type, payload), payload as Rec);
       }
     },
   };

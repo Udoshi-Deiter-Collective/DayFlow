@@ -115,3 +115,10 @@ export const pagesLinkingTo = (
     )
     .all(scope, kind, id)
     .map((row) => String(row['id']));
+
+/** Remove a scope's pages and their projections after they were moved to another scope. */
+export const clearScopePages = (db: Db, scope: string): void => {
+  db.prepare('DELETE FROM page_fts WHERE rowid IN (SELECT n FROM page WHERE scope = ?)').run(scope);
+  db.prepare('DELETE FROM page_link WHERE scope = ?').run(scope);
+  db.prepare('DELETE FROM page WHERE scope = ?').run(scope);
+};

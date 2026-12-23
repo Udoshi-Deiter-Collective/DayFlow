@@ -81,8 +81,8 @@ describe('content operations', () => {
     mutate({ op: 'create', task: makeTask({ id: 'a-sub', parentId: 't1' }) });
     mutate({ op: 'create', task: makeTask({ id: 'mine' }) }, 'acct');
     const adopt = { opId: 'adopt', from: 'guest', to: 'acct' };
-    expect(h.handle('scope-adopt', adopt)).toEqual({ moved: 2 });
-    expect(h.handle('scope-adopt', adopt)).toEqual({ moved: 2 });
+    expect(h.handle('scope-adopt', adopt)).toEqual({ moved: 2, pages: 0 });
+    expect(h.handle('scope-adopt', adopt)).toEqual({ moved: 2, pages: 0 });
     expect(list('guest')).toEqual([]);
     expect(
       list('acct')
@@ -113,9 +113,10 @@ describe('content operations', () => {
     mutate({ op: 'create', task: makeTask({ id: 'gone', deletedAt: 5 }) });
     expect(h.handle('content-export', { scope: 'guest' })).toEqual({
       format: 'dayflow-content',
-      version: 1,
+      version: 2,
       exportedAt: NOW,
       tasks: [makeTask()],
+      pages: [],
     });
     h.handle('meta-write', { scope: 'guest', key: 'seen', value: '1' });
     expect(h.handle('meta-read', { scope: 'guest', key: 'seen' })).toBe('1');

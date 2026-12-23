@@ -184,8 +184,8 @@ describe('content client', () => {
     origin.say(0, { t: 'ready' });
     const b = await tab();
     const seen: string[] = [];
-    a.subscribe((c) => c !== 'status' && seen.push(`a:${c.scope}`));
-    b.subscribe((c) => c !== 'status' && seen.push(`b:${c.scope}`));
+    a.subscribe((c) => c !== 'status' && seen.push(`a:${c.scope}:${c.topic}`));
+    b.subscribe((c) => c !== 'status' && seen.push(`b:${c.scope}:${c.topic}`));
     void b.request('task-mutate', { scope: 'guest' });
     await settle();
     origin.reply(0, {});
@@ -194,7 +194,31 @@ describe('content client', () => {
     void a.request('scope-adopt', { from: 'guest', to: 'acct' });
     origin.reply(0, {});
     await settle();
-    expect(seen.sort()).toEqual(['a:acct', 'a:guest', 'a:guest', 'b:acct', 'b:guest', 'b:guest']);
+    const adopted = ['acct:pages', 'acct:tasks', 'guest:pages', 'guest:tasks', 'guest:tasks'];
+    expect(seen.sort()).toEqual(['a', 'b'].flatMap((t) => adopted.map((c) => `${t}:${c}`)));
+  });
+
+  it('announces a body save by page, and the page list only when a record changed', async () => {
+    const a = await tab();
+    origin.say(0, { t: 'ready' });
+    const seen: unknown[] = [];
+    a.subscribe((c) => seen.push(c));
+    void a.request('page-update', { scope: 'guest', id: 'p1' });
+    origin.reply(0, { recordChanged: false });
+    expect(seen).toEqual([{ scope: 'guest', topic: 'body', id: 'p1' }]);
+    void a.request('page-update', { scope: 'guest', id: 'p1' });
+    origin.reply(0, { recordChanged: true });
+    expect(seen.at(-1)).toEqual({ scope: 'guest', topic: 'pages', id: null });
+  });
+
+  it('reads an announcement from an older tab as tasks, and drops an unknown topic', async () => {
+    const a = await tab();
+    const seen: unknown[] = [];
+    a.subscribe((c) => seen.push(c));
+    origin.broadcast(null, { t: 'changed', scope: 'guest' });
+    origin.broadcast(null, { t: 'changed', scope: 'guest', topic: 'evil', id: null });
+    await settle();
+    expect(seen).toEqual([{ scope: 'guest', topic: 'tasks', id: null }]);
   });
 
   it('reports a database that cannot open, in every tab', async () => {

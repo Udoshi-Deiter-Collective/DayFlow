@@ -15,6 +15,7 @@ import {
   type ContentWorkerMessage,
   type ContentWorkerRequest,
   isContentOpType,
+  type PageSaved,
 } from './content-protocol';
 
 export const CONTENT_LOCK = 'dayflow-content';
@@ -22,7 +23,15 @@ export const CONTENT_CHANNEL = 'dayflow-content';
 const REPLY_TIMEOUT_MS = 5_000;
 
 export type ContentStatus = 'starting' | 'ready' | 'unavailable';
-export type ContentChange = { readonly scope: string } | 'status';
+export type ContentTopic = 'tasks' | 'pages' | 'body';
+export interface ContentNotice {
+  readonly scope: string;
+  /** What to read again. Typing in a page announces `body`, so task lists are left alone. */
+  readonly topic: ContentTopic;
+  /** The page, for `body`; otherwise null. */
+  readonly id: string | null;
+}
+export type ContentChange = ContentNotice | 'status';
 
 export interface ContentClient {
   status(): ContentStatus;
@@ -62,7 +71,7 @@ type ChannelMessage =
       readonly payload: unknown;
     }
   | ({ readonly t: 'res'; readonly to: string; readonly id: string } & Reply)
-  | { readonly t: 'changed'; readonly scope: string }
+  | ({ readonly t: 'changed' } & ContentNotice)
   | { readonly t: 'status'; readonly status: ContentStatus; readonly fresh: boolean }
   | { readonly t: 'hello' };
 
@@ -72,12 +81,16 @@ interface Pending {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+const TOPICS: ReadonlySet<unknown> = new Set<ContentTopic>(['tasks', 'pages', 'body']);
 const STATUSES: ReadonlySet<unknown> = new Set<ContentStatus>(['starting', 'ready', 'unavailable']);
 const isStr = (v: unknown): v is string => typeof v === 'string';
 
 const parse = (data: unknown): ChannelMessage | null => {
   if (typeof data !== 'object' || data === null) return null;
-  const m = data as Readonly<Record<string, unknown>>;
+  const raw = data as Readonly<Record<string, unknown>>;
+  // A tab from before the notebook announces a scope only, and it can only have changed tasks.
+  const m =
+    raw['t'] === 'changed' && !('topic' in raw) ? { ...raw, topic: 'tasks', id: null } : raw;
   const ok = (): boolean => {
     switch (m['t']) {
       case 'req':
@@ -85,7 +98,7 @@ const parse = (data: unknown): ChannelMessage | null => {
       case 'res':
         return isStr(m['to']) && isStr(m['id']) && ('result' in m || isStr(m['error']));
       case 'changed':
-        return isStr(m['scope']);
+        return isStr(m['scope']) && TOPICS.has(m['topic']) && (m['id'] === null || isStr(m['id']));
       case 'status':
         return STATUSES.has(m['status']) && typeof m['fresh'] === 'boolean';
       case 'hello':
@@ -94,16 +107,41 @@ const parse = (data: unknown): ChannelMessage | null => {
         return false;
     }
   };
-  return ok() ? (data as ChannelMessage) : null;
+  return ok() ? (m as unknown as ChannelMessage) : null;
 };
 
-/** The scopes a completed request may have changed; empty for reads. */
-const changedScopes = (type: ContentOpType, payload: unknown): readonly string[] => {
+/** What a completed request may have changed; empty for reads. */
+const noticesFor = (
+  type: ContentOpType,
+  payload: unknown,
+  result: unknown,
+): readonly ContentNotice[] => {
   const p = (payload ?? {}) as Readonly<Record<string, unknown>>;
-  if (type === 'task-mutate') return [p['scope']].filter(isStr);
-  if (type === 'scope-adopt') return [p['from'], p['to']].filter(isStr);
-  return [];
+  const lists = (scope: unknown, ...topics: ContentTopic[]): readonly ContentNotice[] =>
+    isStr(scope) ? topics.map((topic) => ({ scope, topic, id: null })) : [];
+  switch (type) {
+    case 'task-mutate':
+      return lists(p['scope'], 'tasks');
+    case 'page-mutate':
+      return lists(p['scope'], 'pages');
+    case 'page-update': {
+      const { scope, id } = p;
+      if (!isStr(scope) || !isStr(id)) return [];
+      const { recordChanged } = (result ?? {}) as Partial<PageSaved>;
+      return [{ scope, topic: 'body', id }, ...(recordChanged ? lists(scope, 'pages') : [])];
+    }
+    case 'scope-adopt':
+      return [...lists(p['from'], 'tasks', 'pages'), ...lists(p['to'], 'tasks', 'pages')];
+    default:
+      return [];
+  }
 };
+
+/** Owners from before the notebook drop page requests, so silence has a likely cause to name. */
+const silenceMessage = (type: ContentOpType): string =>
+  type.startsWith('page')
+    ? 'Another DayFlow tab is out of date. Reload it, then try again.'
+    : 'the tab that stores your content did not answer';
 
 export const createContentClient = (deps: ContentClientDeps): ContentClient => {
   const self = crypto.randomUUID();
@@ -151,9 +189,9 @@ export const createContentClient = (deps: ContentClientDeps): ContentClient => {
     working.set(id, (reply) => {
       settle(reply);
       if ('error' in reply) return;
-      for (const scope of changedScopes(type, payload)) {
-        emit({ scope });
-        post({ t: 'changed', scope });
+      for (const notice of noticesFor(type, payload, reply.result)) {
+        emit(notice);
+        post({ t: 'changed', ...notice });
       }
     });
     worker.postMessage({ id, type, payload });
@@ -168,7 +206,7 @@ export const createContentClient = (deps: ContentClientDeps): ContentClient => {
     } else if (role === 'follower') {
       if (entry.timer !== null) clearTimeout(entry.timer);
       entry.timer = setTimeout(
-        () => finish(request.id, { error: 'the tab that stores your content did not answer' }),
+        () => finish(request.id, { error: silenceMessage(request.type) }),
         REPLY_TIMEOUT_MS,
       );
       post({ t: 'req', from: self, ...request });
@@ -214,7 +252,7 @@ export const createContentClient = (deps: ContentClientDeps): ContentClient => {
   channel.onmessage = (event) => {
     const m = parse(event.data);
     if (m === null || disposed) return;
-    if (m.t === 'changed') emit({ scope: m.scope });
+    if (m.t === 'changed') emit({ scope: m.scope, topic: m.topic, id: m.id });
     else if (role === 'owner') {
       if (m.t === 'hello') post({ t: 'status', status, fresh: false });
       else if (m.t === 'req') {

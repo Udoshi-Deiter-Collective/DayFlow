@@ -70,6 +70,12 @@ export const listTaskRecords = (db: Db, scope: string): readonly string[] =>
     .all(scope)
     .map((row) => String(row['record_json']));
 
+/** Remove whole documents from a scope after their content was moved to another scope. */
+export const clearScopeDocuments = (db: Db, scope: string, docIds: readonly string[]): void => {
+  const remove = db.prepare(`DELETE FROM content_update WHERE scope = ? AND doc_id = ?`);
+  for (const docId of docIds) remove.run(scope, docId);
+};
+
 /** Remove a scope's document and projection after its content was moved to another scope. */
 export const clearScopeContent = (db: Db, scope: string, docId: string): void => {
   db.prepare(`DELETE FROM content_update WHERE scope = ? AND doc_id = ?`).run(scope, docId);

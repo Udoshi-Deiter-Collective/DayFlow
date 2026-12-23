@@ -65,7 +65,7 @@ export const createTasksStore = (client: ContentClient, scope: string): TasksSto
       if (stop === null) {
         stop = client.subscribe((change) => {
           if (change !== 'status') {
-            if (change.scope === scope) void read();
+            if (change.scope === scope && change.topic === 'tasks') void read();
           } else if (client.status() === 'unavailable') set({ ...snapshot, status: 'unavailable' });
           else if (client.status() === 'ready') void read();
         });
