@@ -6,6 +6,8 @@ import { Placeholder } from '@tiptap/extensions';
 import StarterKit from '@tiptap/starter-kit';
 import type * as Y from 'yjs';
 import { BODY_FIELD } from '../../../content-host/page-body';
+import { fileDropExtension } from './attachFiles';
+import { attachmentNode } from './attachment';
 import { menuExtension } from './menuExtension';
 import { pageItems, slashItems } from './menuItems';
 import type { MenuStore } from './menuStore';
@@ -29,6 +31,8 @@ export const pageExtensions = (doc: Y.Doc, ctx: NotebookContext, menu: MenuStore
   Collaboration.configure({ document: doc, field: BODY_FIELD }),
   pageLinkNode(ctx),
   taskRefNode(ctx),
+  attachmentNode,
+  fileDropExtension(ctx),
   menuExtension(
     {
       name: 'slashMenu',

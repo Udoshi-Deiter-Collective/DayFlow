@@ -140,7 +140,7 @@ const noticesFor = (
 
 /** Owners from before the notebook drop page requests, so silence has a likely cause to name. */
 const silenceMessage = (type: ContentOpType): string =>
-  type.startsWith('page')
+  type.startsWith('page') || type.startsWith('attachment')
     ? 'Another DayFlow tab is out of date. Reload it, then try again.'
     : 'the tab that stores your content did not answer';
 

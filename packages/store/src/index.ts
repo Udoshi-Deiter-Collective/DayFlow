@@ -15,6 +15,16 @@
 
 // Core envelope types re-exported for the store's boundary dependency on core.
 export type { Signal, SignalValue } from '@dayflow/core';
+// content/attachments — files on notebook pages (the bytes live outside the database).
+export {
+  type AttachmentRow,
+  adoptAttachments,
+  deleteAttachments,
+  hasAttachment,
+  insertAttachment,
+  listAttachmentsUntil,
+  listDocumentsByPrefix,
+} from './content/attachments.js';
 export { CONTENT_MIGRATIONS } from './content/migrations.js';
 // content/pages — notebook page projections: details, links and full-text search.
 export {

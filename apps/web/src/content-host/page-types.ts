@@ -1,5 +1,5 @@
-/** Raise when the editor gains a node or mark that older builds would delete. */
-export const PAGE_FORMAT = 1;
+/** Raise when the editor gains a node or mark that older builds would delete. 2: attachments. */
+export const PAGE_FORMAT = 2;
 
 export const PAGE_TITLE_MAX = 300;
 

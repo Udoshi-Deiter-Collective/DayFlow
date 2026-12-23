@@ -26,13 +26,17 @@ import {
   writeContentMeta,
 } from '@dayflow/store';
 import * as Y from 'yjs';
+import type { FileStore } from './attachment-files';
+import { createAttachmentOps } from './attachment-ops';
 import type { ContentExport, ContentOpType, ScopeAdopted } from './content-protocol';
+import { bodyFiles } from './page-body';
 import { createPageOps, type SaveUpdates } from './page-ops';
 import { openTaskDoc, type TaskDoc } from './task-doc';
 import { isId, isRecord, isTaskCommand, isTime } from './task-guards';
 import type { TaskCommand, TaskMutationResult, TaskRecord } from './task-types';
 
 export interface ContentHandler {
+  /** File operations return a promise; every other one finishes before it returns. */
   handle(type: ContentOpType, payload: unknown): unknown;
 }
 
@@ -45,6 +49,12 @@ const KEEP_OPS_MS = 7 * DAY_MS;
 const KEEP_CLAIMS_MS = 90 * DAY_MS;
 const META_KEY = /^[a-z0-9:._-]{1,64}$/;
 const MAX_META_LEN = 4096;
+
+/** For a handler that is never asked to store files. */
+const NO_FILES: FileStore = {
+  write: () => Promise.reject(new Error('files cannot be stored here')),
+  remove: () => Promise.resolve(),
+};
 
 type Rec = Readonly<Record<string, unknown>>;
 
@@ -61,7 +71,11 @@ const scopeOf = (type: ContentOpType, payload: unknown): string => {
   return scope;
 };
 
-export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
+export const createContentHandler = (
+  db: Db,
+  clock: Clock,
+  files: FileStore = NO_FILES,
+): ContentHandler => {
   const docs = new Map<string, TaskDoc>();
   const now = clock.now();
   pruneContentLog(db, now - KEEP_OPS_MS, now - KEEP_CLAIMS_MS);
@@ -103,6 +117,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
     if (count >= COMPACT_AT) compactContentUpdates(db, scope, docId, Y.encodeStateAsUpdate(doc));
   };
   const pages = createPageOps({ db, clock, once, saveUpdates });
+  const attachments = createAttachmentOps({ db, clock, files, usedFiles: pages.usedFiles });
 
   const applyCommands = (
     scope: string,
@@ -165,6 +180,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
         moving.map((task) => ({ op: 'create', task }) as const),
       );
       adoptReminderClaims(db, from, to);
+      attachments.adopt(from, to);
       clearScopeContent(db, from, TASKS_DOC);
       docs.delete(from);
       return {
@@ -209,12 +225,15 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
           return adopt(payload);
         case 'content-export': {
           const scope = scopeOf(type, payload);
+          const exported = pages.exportAll(scope);
+          const used = new Set(exported.flatMap((p) => bodyFiles(p.body)));
           const out: ContentExport = {
             format: 'dayflow-content',
-            version: 2,
+            version: 3,
             exportedAt: clock.now(),
             tasks: list(scope),
-            pages: pages.exportAll(scope),
+            pages: exported,
+            files: attachments.details(scope, used),
           };
           return out;
         }
@@ -234,6 +253,10 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
         case 'pages-search':
         case 'page-backlinks':
           return pages.handle(type, scopeOf(type, payload), payload as Rec);
+        case 'attachment-add':
+        case 'attachments-unused':
+        case 'attachments-delete-unused':
+          return attachments.handle(type, scopeOf(type, payload), payload as Rec);
       }
     },
   };

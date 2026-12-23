@@ -1,9 +1,11 @@
 /** The Notebook's side of what an open page can do: open and create pages, and create tasks. */
 
+import { contentClient } from '../../content-host/content-client';
 import { PAGE_TITLE_MAX } from '../../content-host/page-types';
 import { newTask } from '../tasks/taskModel';
 import type { TasksStore } from '../tasks/tasksStore';
 import { showToast } from '../ui/Toast';
+import { addFile } from './addFile';
 import type { NotebookContext } from './editor/notebookContext';
 import { loadQuickAdd } from './editor/quickAddLoader';
 import { newPage } from './notebookModel';
@@ -53,6 +55,7 @@ export const createPageHost = ({ scope, pages, tasks, openPage }: PageHostDeps):
     pages: () => pages.getSnapshot().pages,
     tasks: () => tasks.getSnapshot().tasks,
     openPage,
+    addFile: (file) => addFile(contentClient(), scope, file),
     createPage: (title, parentId) =>
       createOnce(`page\n${parentId}\n${title}`, () => {
         const fields = { title: title.slice(0, PAGE_TITLE_MAX), parentId };

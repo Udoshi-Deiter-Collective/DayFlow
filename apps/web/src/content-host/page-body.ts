@@ -60,10 +60,15 @@ export const bodyToJson = (doc: Y.Doc): BodyNode => ({
 const isInline = (node: BodyNode): boolean =>
   node.type === 'text' || node.type === 'pageLink' || node.type === 'hardBreak';
 
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
 /** Plain text for search: inline runs join, blocks are separated. */
 export const bodyText = (node: BodyNode): string => {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';
+  if (node.type === 'attachment') {
+    return [node.attrs?.['name'], node.attrs?.['alt']].filter(isText).join('\n');
+  }
   const parts = node.content ?? [];
   return parts.map(bodyText).join(parts.every(isInline) ? '' : '\n');
 };
@@ -74,6 +79,31 @@ export const bodyLinks = (root: BodyNode): readonly PageLink[] => {
     const kind = node.type === 'pageLink' ? 'page' : node.type === 'taskRef' ? 'task' : null;
     const id = node.attrs?.[kind === 'page' ? 'pageId' : 'taskId'];
     if (kind !== null && typeof id === 'string') found.set(`${kind}:${id}`, { kind, id });
+    node.content?.forEach(visit);
+  };
+  visit(root);
+  return [...found.values()];
+};
+
+/**
+ * Ids of the files on a page. Any node with a `fileId` counts, whatever its type, so files used in a
+ * way only a newer version knows are not mistaken for unused ones.
+ */
+export const bodyFiles = (node: BodyNode): readonly string[] => {
+  const id = node.attrs?.['fileId'];
+  return [...(isText(id) ? [id] : []), ...(node.content ?? []).flatMap(bodyFiles)];
+};
+
+/** The files a page shows, each once, with the name it shows them under. */
+export const bodyFileList = (
+  root: BodyNode,
+): readonly { readonly id: string; readonly name: string }[] => {
+  const found = new Map<string, { readonly id: string; readonly name: string }>();
+  const visit = (node: BodyNode): void => {
+    const { fileId, name } = node.attrs ?? {};
+    if (node.type === 'attachment' && isText(fileId)) {
+      if (!found.has(fileId)) found.set(fileId, { id: fileId, name: isText(name) ? name : 'File' });
+    }
     node.content?.forEach(visit);
   };
   visit(root);

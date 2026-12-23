@@ -121,6 +121,8 @@ const LAZY_SURFACES = [
   { name: 'HubTasksTab', marker: 'df-tasks__quick-add' },
   { name: 'HubNotebookTab', marker: 'df-notebook__tree' },
   { name: 'pageMarkdown', marker: 'Missing page' },
+  { name: 'zip', marker: 'too much to put in one ZIP file' },
+  { name: 'openItemNote', marker: 'Open the event' },
   { name: 'ReminderHost', marker: 'df-reminder__actions' },
 ];
 const MAIN_FORBIDDEN_TEXT = ['Tuning Studio', 'Command palette', 'Chronotype'];

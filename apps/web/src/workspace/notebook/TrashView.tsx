@@ -3,16 +3,19 @@ import type { PageRecord } from '../../content-host/page-types';
 import { MaskedText } from '../privacy/MaskedText';
 import { Icon } from '../ui/Icon';
 import { pageLabel, trashedPages } from './notebookModel';
+import { UnusedFiles } from './UnusedFiles';
 
 export interface TrashViewProps {
+  readonly scope: string;
   readonly pages: readonly PageRecord[];
   readonly masked: boolean;
   readonly onRestore: (page: PageRecord) => void;
   readonly onClose: () => void;
 }
 
-/** Pages in the trash. They stay there until restored; nothing is deleted for good. */
-export function TrashView({ pages, masked, onRestore, onClose }: TrashViewProps): JSX.Element {
+/** Pages in the trash. They stay there until restored; only unused files can be deleted for good. */
+export function TrashView(props: TrashViewProps): JSX.Element {
+  const { scope, pages, masked, onRestore, onClose } = props;
   const trashed = trashedPages(pages);
   const back = useRef<HTMLButtonElement | null>(null);
   // The button that opened this view is gone, and keyboard focus with it.
@@ -50,6 +53,7 @@ export function TrashView({ pages, masked, onRestore, onClose }: TrashViewProps)
           );
         })}
       </ul>
+      <UnusedFiles scope={scope} />
     </section>
   );
 }

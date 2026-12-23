@@ -9,11 +9,14 @@ export async function openNotebook(
     query = '',
     width = 1440,
     email,
+    relay = {},
   }: {
     readonly query?: string;
     readonly width?: number;
     /** Open as this signed-in account instead of as a guest. */
     readonly email?: string;
+    /** More relay answers for a signed-in account, by the end of the path. */
+    readonly relay?: Readonly<Record<string, unknown>>;
   } = {},
 ): Promise<void> {
   await stubNetwork(page);
@@ -29,7 +32,7 @@ export async function openNotebook(
           }
         : pathname.endsWith('/auth/providers')
           ? { email: true }
-          : null;
+          : (Object.entries(relay).find(([end]) => pathname.endsWith(end))?.[1] ?? null);
       return route.fulfill({
         status: answer === null ? 503 : 200,
         contentType: 'application/json',
@@ -70,5 +73,8 @@ export const pressUntil = (page: Page, key: string, name: string): Promise<void>
     await expect(page.locator(':focus')).toHaveAccessibleName(name, { timeout: 100 });
   }).toPass({ timeout: 5_000, intervals: [0] });
 
-export const showTab = (page: Page, name: 'Notebook' | 'Tasks'): Promise<void> =>
+export const showTab = (
+  page: Page,
+  name: 'Notebook' | 'Tasks' | 'Mail' | 'Calendar',
+): Promise<void> =>
   page.getByRole('group', { name: 'Hub workspace surface' }).getByRole('button', { name }).click();

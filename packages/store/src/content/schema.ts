@@ -47,3 +47,14 @@ CREATE INDEX idx_page_link_to ON page_link(scope, kind, to_id);
 CREATE VIRTUAL TABLE page_fts USING fts5(
   title, tags, body, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
 );`;
+
+/**
+ * v3: files on notebook pages. The bytes are files outside the database, named by `id`. Which pages
+ * use a file is read from the pages themselves, so nothing here can go stale and cause a deletion.
+ */
+export const CONTENT_V3_SQL = `
+CREATE TABLE attachment (
+  id TEXT PRIMARY KEY, scope TEXT NOT NULL,
+  name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_attachment_scope ON attachment(scope, created_at);`;

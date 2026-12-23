@@ -205,3 +205,26 @@ describe('page operations', () => {
     ]);
   });
 });
+
+describe('a page created with text', () => {
+  const create = (id: string, body: unknown, opId = `c-${++n}`): unknown =>
+    call('page-mutate', { opId, command: { op: 'create', page: makePage({ id }) }, body });
+
+  it('is stored whole, searchable at once', () => {
+    create('p9', typist().type('ward meeting', 'p1'));
+    expect(textOf(read('p9').update)).toContain('ward meeting');
+    expect(search('ward')).toEqual(['p9']);
+    expect(backlinks('p1')).toEqual(['p9']);
+  });
+
+  it('is not stored at all when the text is unreadable', () => {
+    expect(() => create('p9', new Uint8Array([255, 255, 255]))).toThrow();
+    expect(pages().map((p) => p.id)).toEqual(['p1']);
+  });
+
+  it('refuses text with any other command', () => {
+    const body = typist().type('x');
+    const command = { op: 'patch', id: 'p1', patch: { title: 'New' } };
+    expect(() => call('page-mutate', { opId: 'x', command, body })).toThrow('invalid');
+  });
+});

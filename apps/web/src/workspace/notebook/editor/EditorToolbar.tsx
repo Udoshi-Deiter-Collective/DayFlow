@@ -3,7 +3,9 @@ import { useEditorState } from '@tiptap/react';
 import { type FormEvent, type JSX, type ReactNode, useState } from 'react';
 import { Button, ToggleButton, Toolbar } from 'react-aria-components';
 import { Icon } from '../../ui/Icon';
+import { chooseFiles } from './attachFiles';
 import { toLinkUrl } from './links';
+import type { NotebookContext } from './notebookContext';
 
 interface Toggle {
   readonly label: string;
@@ -84,7 +86,12 @@ const TABLE_ACTIONS: readonly {
   { label: 'Delete table', run: (c) => c.deleteTable() },
 ];
 
-export function EditorToolbar({ editor }: { readonly editor: Editor }): JSX.Element {
+export interface EditorToolbarProps {
+  readonly editor: Editor;
+  readonly ctx: NotebookContext;
+}
+
+export function EditorToolbar({ editor, ctx }: EditorToolbarProps): JSX.Element {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -131,6 +138,13 @@ export function EditorToolbar({ editor }: { readonly editor: Editor }): JSX.Elem
           onPress={() => run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}
         >
           Table
+        </Button>
+        <Button
+          aria-label="Add image or file"
+          className="df-notebook__tool"
+          onPress={() => chooseFiles(editor, ctx)}
+        >
+          <Icon name="paperclip" size={16} />
         </Button>
         <Button
           className="df-notebook__tool"

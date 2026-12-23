@@ -11,6 +11,7 @@ import {
   clearScopeDocuments,
   clearScopePages,
   type Db,
+  listDocumentsByPrefix,
   listPageRecords,
   pagesLinkingTo,
   readContentMeta,
@@ -22,7 +23,7 @@ import {
 } from '@dayflow/store';
 import * as Y from 'yjs';
 import type { ExportedPage, PageBodyUpdate, PageSaved } from './content-protocol';
-import { bodyLinks, bodyText, bodyToJson } from './page-body';
+import { bodyFiles, bodyLinks, bodyText, bodyToJson } from './page-body';
 import { openPageDoc, type PageDoc } from './page-doc';
 import { isFormatVersion, isPageCommand } from './page-guards';
 import type { PageMutationResult, PageRecord } from './page-types';
@@ -50,6 +51,8 @@ export interface PageOps {
   /** Move every page to another scope, inside the caller's transaction; returns the live ones. */
   adopt(from: string, to: string): number;
   exportAll(scope: string): readonly ExportedPage[];
+  /** Ids of the files on any page of any scope, trashed pages included. */
+  usedFiles(): ReadonlySet<string>;
   /** Drop in-memory documents, so the next use reads the disk. */
   forget(): void;
 }
@@ -60,6 +63,8 @@ const bodyDocId = (id: string): string => `${BODY_PREFIX}${id}`;
 const MAX_OPEN_BODIES = 8;
 /** Far above any real page, so a large paste is never refused. */
 const MAX_UPDATE_BYTES = 64 * 1024 * 1024;
+const isUpdate = (v: unknown): v is Uint8Array =>
+  v instanceof Uint8Array && v.length > 0 && v.length <= MAX_UPDATE_BYTES;
 const movedKey = (id: string): string => `moved:${id}`;
 const MAX_QUERY = 200;
 
@@ -133,16 +138,21 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
   const homeOf = (scope: string, id: string): string =>
     detailsFor(scope).has(id) ? scope : (readContentMeta(db, scope, movedKey(id)) ?? scope);
 
+  /** Store and index a change to a body, inside the caller's transaction. */
+  const writeBody = (scope: string, id: string, update: Uint8Array): void => {
+    const doc = bodyFor(scope, id);
+    Y.applyUpdate(doc, update);
+    saveUpdates(scope, bodyDocId(id), doc, [update]);
+    projectBody(scope, id, doc);
+  };
+
   const saveBody = (from: string, id: string, update: Uint8Array, format: number): PageSaved => {
     const scope = homeOf(from, id);
     // A page in the trash still accepts text: the user may be typing while another tab trashes it.
     if (format < detailsFor(scope).find(id).formatVersion) {
       throw new RangeError('this page was saved by a newer version of DayFlow');
     }
-    const doc = bodyFor(scope, id);
-    Y.applyUpdate(doc, update);
-    saveUpdates(scope, bodyDocId(id), doc, [update]);
-    projectBody(scope, id, doc);
+    writeBody(scope, id, update);
     const touched = withDetails(scope, (pages) => pages.touch(id, format, clock.now()));
     if (touched !== null) project(scope, [touched]);
     return {
@@ -153,7 +163,7 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
 
   return {
     handle: (type, scope, payload) => {
-      const { opId, id, command, update, since, formatVersion, query, kind } = payload;
+      const { opId, id, command, body, update, since, formatVersion, query, kind } = payload;
       const invalid = (): never => {
         throw new TypeError(`invalid ${type} payload`);
       };
@@ -162,11 +172,17 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
           return list(scope);
         case 'page-mutate': {
           if (!isId(opId) || !isPageCommand(command)) return invalid();
+          // Only a new page can come with text; an existing one may be open and unsaved elsewhere.
+          const text = command.op === 'create' && isUpdate(body) ? body : undefined;
+          if (body !== undefined && text === undefined) return invalid();
           return once(opId, (): PageMutationResult => {
             const { changed, ...result } = withDetails(scope, (pages) =>
               pages.apply(command, clock.now()),
             );
             project(scope, changed);
+            if (text !== undefined && command.op === 'create') {
+              writeBody(scope, command.page.id, text);
+            }
             return result;
           });
         }
@@ -177,12 +193,8 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
           return { update: missing, formatVersion: page.formatVersion } satisfies PageBodyUpdate;
         }
         case 'page-update': {
-          const ok =
-            update instanceof Uint8Array &&
-            update.length > 0 &&
-            update.length <= MAX_UPDATE_BYTES &&
-            isFormatVersion(formatVersion);
-          if (!isId(opId) || !isId(id) || !ok) return invalid();
+          if (!isId(opId) || !isId(id)) return invalid();
+          if (!isUpdate(update) || !isFormatVersion(formatVersion)) return invalid();
           return once(opId, () => saveBody(scope, id, update, formatVersion));
         }
         case 'pages-search':
@@ -221,6 +233,15 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
       list(scope)
         .filter((p) => p.deletedAt === null)
         .map((record) => ({ record, body: bodyToJson(readBody(scope, record.id)) })),
+    usedFiles: () => {
+      const used = new Set<string>();
+      for (const { scope, docId } of listDocumentsByPrefix(db, BODY_PREFIX)) {
+        const doc = readBody(scope, docId.slice(BODY_PREFIX.length));
+        for (const id of bodyFiles(bodyToJson(doc))) used.add(id);
+        doc.destroy();
+      }
+      return used;
+    },
     forget: () => {
       details.clear();
       bodies.clear();

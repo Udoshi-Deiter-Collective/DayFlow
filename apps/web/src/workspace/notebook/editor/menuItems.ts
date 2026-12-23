@@ -3,6 +3,7 @@
 import type { ChainedCommands, Editor, JSONContent, Range } from '@tiptap/core';
 import { isOpen, taskDueLabel } from '../../tasks/taskModel';
 import { livePages, pageLabel } from '../notebookModel';
+import { chooseFiles } from './attachFiles';
 import type { MenuItem } from './menuStore';
 import type { NotebookContext } from './notebookContext';
 import { loadQuickAdd, quickAddIfLoaded } from './quickAddLoader';
@@ -146,6 +147,16 @@ export const slashItems = (query: string, ctx: NotebookContext): readonly MenuIt
         keepOpen: true,
       },
       { id: 'link-page', label: 'Link to page', keywords: 'wiki', run: retype('[[') },
+      {
+        id: 'file',
+        label: 'Image or file',
+        hint: 'Up to 10 MB',
+        keywords: 'attach attachment picture photo upload pdf',
+        run: (editor, range) => {
+          editor.chain().deleteRange(range).run();
+          chooseFiles(editor, ctx);
+        },
+      },
       ...BLOCKS,
     ],
     query,

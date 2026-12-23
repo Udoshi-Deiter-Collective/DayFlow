@@ -1,5 +1,6 @@
 import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toLocalDate } from '../../content-host/task-dates';
+import type { NoteSource } from '../notebook/itemNote';
 import { consumePageFocus, focusPage, usePageFocus } from '../notebook/pageFocus';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope } from '../state/accountScope';
@@ -625,6 +626,13 @@ export function HubView({
     setHubTab('mail');
   };
 
+  const takeNotes = (source: NoteSource): void => {
+    import('../notebook/openItemNote').then(
+      (m) => m.openItemNote(taskScope, source),
+      () => showToast('The note was not opened. Check your connection, then try again.'),
+    );
+  };
+
   const openCalendarStudioWithEvent = (evId?: string): void => {
     setFocusedEventId(evId ?? null);
     setHubTab('calendar');
@@ -1100,6 +1108,7 @@ export function HubView({
           onSaveBookmark={handleSaveEmailBookmark}
           onOpenGlancePrompt={onOpenGlancePrompt}
           onOpenConnections={(sec) => openConnections(sec)}
+          onTakeNotes={(email) => takeNotes({ kind: 'email', email })}
         />
       ) : null}
 
@@ -1125,6 +1134,7 @@ export function HubView({
             });
           }}
           onOpenGlancePrompt={onOpenGlancePrompt}
+          onTakeNotes={(event) => takeNotes({ kind: 'event', event })}
         />
       ) : null}
 

@@ -76,6 +76,8 @@ export interface MailStudioProps {
   readonly onSaveBookmark: (msg: HubEmailItem) => void;
   readonly onOpenGlancePrompt: (prompt: string) => void;
   readonly onOpenConnections: (section: 'google' | 'microsoft' | 'imap') => void;
+  /** Open the Notebook page about this item, starting one if there is none. */
+  readonly onTakeNotes: (email: HubEmailItem) => void;
 }
 
 type ReaderRenderMode = 'rich' | 'reader' | 'text';
@@ -166,6 +168,7 @@ export function MailStudio({
   onSaveBookmark,
   onOpenGlancePrompt,
   onOpenConnections,
+  onTakeNotes,
 }: MailStudioProps): JSX.Element {
   const hasGmail = googleStatus.connected && googleStatus.gmail;
   const hasOutlook = microsoftStatus.connected && microsoftStatus.mail;
@@ -1631,6 +1634,14 @@ export function MailStudio({
                   >
                     <Icon name="sparkles" size={13} />
                     <span>Glance</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="df-bento-pill-btn"
+                    onClick={() => onTakeNotes(selectedMsg)}
+                  >
+                    <Icon name="file-text" size={13} />
+                    <span>Take notes</span>
                   </button>
                   <button
                     type="button"

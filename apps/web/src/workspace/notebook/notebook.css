@@ -498,6 +498,41 @@ button.df-task-ref__title {
   font: var(--df-font-body-sm);
 }
 
+.df-file {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-md);
+  white-space: normal;
+}
+
+.df-file__image {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 480px;
+  border-radius: var(--df-shape-sm);
+  object-fit: contain;
+}
+
+.df-file__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--df-space-2xs);
+  min-height: 44px;
+}
+
+.df-file__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+  overflow-wrap: anywhere;
+}
+
+.ProseMirror-selectednode > .df-file,
+.df-file button:focus-visible,
 .df-page-link.ProseMirror-selectednode,
 .ProseMirror-selectednode > .df-page-link,
 .ProseMirror-selectednode > .df-task-ref,

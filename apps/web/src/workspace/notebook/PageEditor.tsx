@@ -1,8 +1,8 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
-import { bodyToJson } from '../../content-host/page-body';
+import { bodyFileList, bodyToJson } from '../../content-host/page-body';
 import { PAGE_TITLE_MAX, type PageRecord } from '../../content-host/page-types';
-import { downloadFile, fileNameFrom } from '../state/contentFiles';
+import { downloadWithFiles, fileNameFrom } from '../state/contentFiles';
 import { parseTags } from '../state/tagText';
 import { DraftInput } from '../tasks/DraftInput';
 import { Icon } from '../ui/Icon';
@@ -151,7 +151,9 @@ const exportPage = async (
     const { title } = page;
     const body = bodyToJson(session.doc);
     const text = pageMarkdown({ title, body, pages: ctx.pages(), tasks: ctx.tasks() });
-    downloadFile(`${fileNameFrom(title)}.md`, 'text/markdown', text);
+    const name = fileNameFrom(title);
+    const main = { path: `${name}.md`, type: 'text/markdown', text };
+    await downloadWithFiles(name, main, bodyFileList(body));
   } catch {
     showToast('The page was not exported. Try again.');
   }
@@ -225,7 +227,7 @@ function LoadedBody({
           This page was edited in a newer version of DayFlow. Reload to edit it here.
         </p>
       ) : (
-        <EditorToolbar editor={editor} />
+        <EditorToolbar editor={editor} ctx={ctx} />
       )}
       <EditorContent editor={editor} />
       <SuggestionMenu editor={editor} store={menu} />

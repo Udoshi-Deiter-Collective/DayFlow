@@ -12,8 +12,8 @@ export interface PagesSnapshot {
 
 export interface PagesStore extends ContentList<PagesSnapshot> {
   readonly scope: string;
-  /** Rejects when the write was not confirmed. Retry with the same `opId`: it applies once at most. */
-  run(command: PageCommand, opId?: string): Promise<PageMutationResult>;
+  /** `body` is the first text of a page being created. Rejects when the write was not confirmed. Retry with the same `opId`: it applies once at most. */
+  run(command: PageCommand, opId?: string, body?: Uint8Array): Promise<PageMutationResult>;
 }
 
 const LOADING: PagesSnapshot = { status: 'loading', pages: [] };
@@ -30,8 +30,13 @@ export const createPagesStore = (client: ContentClient, scope: string): PagesSto
       pages: await client.request<readonly PageRecord[]>('pages-list', { scope }),
     }),
   }),
-  run: (command, opId = crypto.randomUUID()) =>
-    client.request<PageMutationResult>('page-mutate', { opId, scope, command }),
+  run: (command, opId = crypto.randomUUID(), body) =>
+    client.request<PageMutationResult>('page-mutate', {
+      opId,
+      scope,
+      command,
+      ...(body === undefined ? {} : { body }),
+    }),
 });
 
 const stores = new Map<string, PagesStore>();

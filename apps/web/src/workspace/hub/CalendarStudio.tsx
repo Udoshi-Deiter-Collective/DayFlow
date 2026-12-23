@@ -46,6 +46,8 @@ export interface CalendarStudioProps {
     readonly body: string;
   }) => void;
   readonly onOpenGlancePrompt: (prompt: string) => void;
+  /** Open the Notebook page about this item, starting one if there is none. */
+  readonly onTakeNotes: (event: HubCalendarEvent) => void;
 }
 
 const HOUR_HEIGHT = 56;
@@ -93,6 +95,7 @@ export function CalendarStudio({
   onOpenConnections,
   onEmailAttendees,
   onOpenGlancePrompt,
+  onTakeNotes,
 }: CalendarStudioProps): JSX.Element {
   const [viewMode, setViewMode] = useState<CalendarViewMode>('week');
   const [anchorDate, setAnchorDate] = useState<Date>(() => startOfLocalDay(new Date()));
@@ -1519,6 +1522,14 @@ export function CalendarStudio({
                 >
                   <Icon name="sparkles" size={13} />
                   <span>Prep with Glance</span>
+                </button>
+                <button
+                  type="button"
+                  className="df-bento-pill-btn"
+                  onClick={() => onTakeNotes(selectedEvent)}
+                >
+                  <Icon name="file-text" size={13} />
+                  <span>Take notes</span>
                 </button>
                 {selectedEvent.url ? (
                   <a

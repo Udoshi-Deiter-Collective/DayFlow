@@ -1,3 +1,4 @@
+import type { AttachmentAttrs } from '../../../content-host/attachment-types';
 import type { PageRecord } from '../../../content-host/page-types';
 import type { TaskRecord } from '../../../content-host/task-types';
 
@@ -11,4 +12,6 @@ export interface NotebookContext {
   /** Resolves to the new id once saved, or null when it was not. */
   readonly createPage: (title: string) => Promise<string | null>;
   readonly createTask: (text: string) => Promise<string | null>;
+  /** Store a file; resolves to what the page keeps about it, or null when it was not stored. */
+  readonly addFile: (file: File) => Promise<AttachmentAttrs | null>;
 }

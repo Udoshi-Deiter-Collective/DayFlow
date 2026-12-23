@@ -5,6 +5,7 @@ import type {
   ContentClient,
   ContentStatus,
 } from '../../content-host/content-client';
+import { PAGE_FORMAT } from '../../content-host/page-types';
 import { createBodySession, createBodySessions } from './bodySession';
 
 const settle = async (): Promise<void> => {
@@ -136,7 +137,7 @@ describe('body session', () => {
   });
 
   it('is read-only for a page from a newer version', async () => {
-    server.state.formatVersion = 2;
+    server.state.formatVersion = PAGE_FORMAT + 1;
     type(server.stored, 'newer');
     const s = await open();
     expect(s.getState().readOnly).toBe(true);
@@ -151,7 +152,7 @@ describe('body session', () => {
     type(server.stored, 'old ');
     const s = await open();
     const before = s.doc;
-    server.state.formatVersion = 2;
+    server.state.formatVersion = PAGE_FORMAT + 1;
     type(server.stored, 'new');
     server.emit({ scope: 'guest', topic: 'body', id: 'p1' });
     await settle();

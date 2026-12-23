@@ -1,8 +1,9 @@
 /**
  * Names and message shapes shared by the content worker, its client and the operations module. Kept
- * free of imports from the store and Yjs so the main thread does not download either.
+ * free of runtime imports from the store and Yjs so the main thread does not download either.
  */
 
+import type { AttachmentRow } from '@dayflow/store';
 import type { BodyNode } from './page-body';
 import type { PageRecord } from './page-types';
 import type { TaskRecord } from './task-types';
@@ -21,6 +22,9 @@ export const CONTENT_OP_TYPES = [
   'page-update',
   'pages-search',
   'page-backlinks',
+  'attachment-add',
+  'attachments-unused',
+  'attachments-delete-unused',
 ] as const;
 export type ContentOpType = (typeof CONTENT_OP_TYPES)[number];
 
@@ -56,10 +60,12 @@ export interface ScopeAdopted {
 
 export interface ContentExport {
   readonly format: 'dayflow-content';
-  readonly version: 2;
+  readonly version: 3;
   readonly exportedAt: number;
   readonly tasks: readonly TaskRecord[];
   readonly pages: readonly ExportedPage[];
+  /** The stored files those pages use. A page names a file by id. */
+  readonly files: readonly AttachmentRow[];
 }
 
 /** Worker input. */

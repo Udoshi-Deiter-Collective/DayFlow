@@ -113,10 +113,11 @@ describe('content operations', () => {
     mutate({ op: 'create', task: makeTask({ id: 'gone', deletedAt: 5 }) });
     expect(h.handle('content-export', { scope: 'guest' })).toEqual({
       format: 'dayflow-content',
-      version: 2,
+      version: 3,
       exportedAt: NOW,
       tasks: [makeTask()],
       pages: [],
+      files: [],
     });
     h.handle('meta-write', { scope: 'guest', key: 'seen', value: '1' });
     expect(h.handle('meta-read', { scope: 'guest', key: 'seen' })).toBe('1');

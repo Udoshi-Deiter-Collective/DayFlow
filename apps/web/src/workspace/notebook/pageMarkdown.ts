@@ -8,6 +8,7 @@ import StarterKit from '@tiptap/starter-kit';
 import type { BodyNode } from '../../content-host/page-body';
 import type { PageRecord } from '../../content-host/page-types';
 import type { TaskRecord } from '../../content-host/task-types';
+import { exportPath } from '../state/contentFiles';
 import { pageLabel } from './notebookModel';
 
 export interface MarkdownSource {
@@ -46,6 +47,19 @@ export const pageMarkdown = ({ title, body, pages, tasks }: MarkdownSource): str
       return `- [${task.doneAt === null ? ' ' : 'x'}] ${plain(task.title)}`;
     },
   });
+  const attachment = Node.create({
+    name: 'attachment',
+    group: 'block',
+    atom: true,
+    renderMarkdown: (node: JSONContent) => {
+      const { fileId, name, alt, width } = node.attrs ?? {};
+      const label = plain(String(alt ? alt : name));
+      const path = exportPath({ id: String(fileId), name: String(name) });
+      // Escapes what encodeURI leaves alone but Markdown would read as the end of the address.
+      const address = encodeURI(path).replace(/[()#?]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+      return `${typeof width === 'number' ? '!' : ''}[${label}](${address})`;
+    },
+  });
   const markdown = new MarkdownManager({
     extensions: [
       StarterKit.configure({ undoRedo: false }),
@@ -54,6 +68,7 @@ export const pageMarkdown = ({ title, body, pages, tasks }: MarkdownSource): str
       TaskItem.configure({ nested: true }),
       pageLink,
       taskRef,
+      attachment,
     ],
   });
   const content = (body.content ?? []).filter((node) => !isBlank(node));

@@ -40,6 +40,7 @@ export function NotebookNav(props: NotebookNavProps): JSX.Element {
   if (showTrash) {
     return (
       <TrashView
+        scope={scope}
         pages={pages}
         masked={masked}
         onRestore={onRestore}

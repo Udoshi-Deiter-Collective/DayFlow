@@ -68,6 +68,16 @@ describe('page as Markdown', () => {
     );
   });
 
+  it('links to the files that are exported with it', () => {
+    const fileId = 'abcdef12-0000-4000-8000-000000000000';
+    const out = convert(
+      node('attachment', [], { fileId, name: 'my scan (1).png', alt: 'Left knee', width: 4 }),
+      node('attachment', [], { fileId, name: 'labs.pdf', alt: '', width: null }),
+    );
+    expect(out).toContain('![Left knee](files/abcdef12-my%20scan%20%281%29.png)');
+    expect(out).toContain('\n[labs.pdf](files/abcdef12-labs.pdf)');
+  });
+
   it('names an empty page', () => {
     expect(pageMarkdown({ title: '', body: node('doc', []), pages: [], tasks: [] })).toBe(
       '# Untitled\n',

@@ -7,6 +7,7 @@
 
 import { CONTENT_MIGRATIONS } from '@dayflow/store';
 import { openOpfsDb } from '../store-host/opfs-db';
+import { opfsFileStore } from './attachment-files';
 import { type ContentHandler, createContentHandler } from './content-ops';
 import type { ContentWorkerMessage, ContentWorkerRequest } from './content-protocol';
 
@@ -19,7 +20,7 @@ const boot = async (): Promise<ContentHandler> => {
     filename: '/dayflow-content.db',
     migrations: CONTENT_MIGRATIONS,
   });
-  return createContentHandler(db, { now: () => Date.now() });
+  return createContentHandler(db, { now: () => Date.now() }, opfsFileStore);
 };
 
 const handler = boot();
