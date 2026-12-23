@@ -20,12 +20,55 @@ describe('glanceStore (Wave 7 — df_alpha_glance_v1 parity)', () => {
       facts: [{ id: 'f1', text: 'Prefers metric temperatures', createdAt: 1 }],
     });
 
+    expect(hydrated.v).toBe(4);
     expect(hydrated.prefs.persona).toBe('crisp');
     expect(hydrated.prefs.modelMode).toBe('deep');
     expect(hydrated.prefs.docked).toBe(true);
     expect(hydrated.threads[0]?.title).toBe('Morning check');
     expect(hydrated.tasks[0]?.priority).toBe('high');
     expect(hydrated.facts[0]?.text).toBe('Prefers metric temperatures');
+    expect(hydrated.facts[0]?.category).toBe('General');
+    expect(hydrated.waitingOn).toEqual([]);
+    expect(hydrated.timers).toEqual([]);
+  });
+
+  it('preserves v4 Waiting-On items, timers, categorized facts, and rich message cards', () => {
+    const hydrated = normalizeGlanceStore({
+      v: 4,
+      waitingOn: [{ id: 'w1', person: 'Alex', item: 'Slides', status: 'open', createdAt: 10 }],
+      timers: [{ id: 'tm1', label: 'Tea', durationSec: 300, endsAt: 999999, createdAt: 10 }],
+      facts: [
+        { id: 'f1', category: 'Standing Rule', text: 'No meetings before 10am', createdAt: 10 },
+      ],
+      threads: [
+        {
+          id: 'th-1',
+          title: 'Brief',
+          pinned: false,
+          updatedAt: 10,
+          messages: [
+            {
+              id: 'a1',
+              role: 'assistant',
+              text: 'Done.',
+              timestamp: 10,
+              citations: [
+                { title: 'NASA', url: 'https://nasa.gov', domain: 'nasa.gov' },
+                { title: 'Bad', url: 'javascript:alert(1)', domain: 'bad' },
+              ],
+              followUps: ['Check agenda'],
+            },
+          ],
+        },
+      ],
+    });
+    expect(hydrated.waitingOn[0]?.person).toBe('Alex');
+    expect(hydrated.timers[0]?.label).toBe('Tea');
+    expect(hydrated.facts[0]?.category).toBe('Standing Rule');
+    expect(hydrated.threads[0]?.messages[0]?.citations).toEqual([
+      { title: 'NASA', url: 'https://nasa.gov', domain: 'nasa.gov' },
+    ]);
+    expect(hydrated.threads[0]?.messages[0]?.followUps).toEqual(['Check agenda']);
   });
 
   it('exports conversation thread as clean Markdown', () => {

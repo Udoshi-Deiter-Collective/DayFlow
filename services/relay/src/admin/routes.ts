@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { hashClientIp } from '../auth/sessions.js';
 import { newUlid } from '../crypto/ulid.js';
 import type { RuntimeSystemSettings } from '../db/admin-repository.js';
+import type { AiCredentialManager } from './ai-store.js';
 import { type AdminContext, authenticateAdmin } from './auth.js';
 import type { AdminOAuthProviderId, OAuthCredentialManager } from './oauth-store.js';
 import type { LiveLogEvent } from './telemetry.js';
@@ -12,6 +13,8 @@ export interface AdminRoutesDeps extends AdminContext {
   readonly redis?: Redis;
   readonly internalFetch?: typeof fetch;
   readonly oauthManager?: OAuthCredentialManager;
+  readonly aiManager?: AiCredentialManager;
+  readonly assistantFetch?: typeof fetch;
 }
 
 export interface SystemAlert {
@@ -1540,6 +1543,123 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         errorCount,
       });
       return reply.code(200).send({ ok: true, probed, okCount, errorCount });
+    },
+  );
+
+  // Encrypted Admin AI Credentials Vault (Gemini-first + live hot-reload).
+  const saveAiBodySchema = z.object({
+    mode: z.enum(['gemini', 'disabled']),
+    geminiApiKey: z.string().trim().max(240).optional(),
+    model: z.string().trim().max(100).optional(),
+    proModel: z.string().trim().max(100).optional(),
+    liveModel: z.string().trim().max(120).optional(),
+    ttsModel: z.string().trim().max(120).optional(),
+    ttsVoice: z.string().trim().max(40).optional(),
+    searchGrounding: z.boolean().optional(),
+    verify: z.boolean().default(false),
+  });
+
+  app.get(
+    '/v1/admin/ai/credentials',
+    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateAdmin(deps, request, reply);
+      if (!principal) return;
+      if (!deps.aiManager) {
+        return reply.code(503).send({
+          error: { code: 'AI_VAULT_UNAVAILABLE', message: 'AI credential store unavailable.' },
+        });
+      }
+      const ai = await deps.aiManager.getSummary();
+      return reply.code(200).send({ ai });
+    },
+  );
+
+  app.put(
+    '/v1/admin/ai/credentials',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateAdmin(deps, request, reply);
+      if (!principal) return;
+      if (!deps.aiManager) {
+        return reply.code(503).send({
+          error: { code: 'AI_VAULT_UNAVAILABLE', message: 'AI credential store unavailable.' },
+        });
+      }
+      const parsed = saveAiBodySchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: {
+            code: 'INVALID_AI_CREDENTIALS',
+            message: parsed.error.issues[0]?.message ?? 'Invalid AI credential payload.',
+          },
+        });
+      }
+      try {
+        const res = await deps.aiManager.save(
+          {
+            mode: parsed.data.mode,
+            ...(parsed.data.geminiApiKey ? { geminiApiKey: parsed.data.geminiApiKey } : {}),
+            ...(parsed.data.model ? { model: parsed.data.model } : {}),
+            ...(parsed.data.proModel ? { proModel: parsed.data.proModel } : {}),
+            ...(parsed.data.liveModel ? { liveModel: parsed.data.liveModel } : {}),
+            ...(parsed.data.ttsModel ? { ttsModel: parsed.data.ttsModel } : {}),
+            ...(parsed.data.ttsVoice ? { ttsVoice: parsed.data.ttsVoice } : {}),
+            ...(parsed.data.searchGrounding !== undefined
+              ? { searchGrounding: parsed.data.searchGrounding }
+              : {}),
+            verify: parsed.data.verify,
+          },
+          principal.username,
+          deps.assistantFetch ?? fetch,
+        );
+        await recordAdminAction(
+          request,
+          principal,
+          'ai.credentials_saved',
+          'ai_credentials',
+          parsed.data.mode,
+          {
+            mode: parsed.data.mode,
+            updatedKey: res.updatedKey,
+            model: res.summary.model,
+            proModel: res.summary.proModel,
+            ttsVoice: res.summary.ttsVoice,
+          },
+        );
+        return reply.code(200).send({ ok: true, ai: res.summary });
+      } catch (err) {
+        return reply.code(400).send({
+          error: {
+            code: 'INVALID_AI_CREDENTIALS',
+            message: err instanceof Error ? err.message : 'Could not save AI credentials.',
+          },
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/v1/admin/ai/credentials',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const principal = await authenticateAdmin(deps, request, reply);
+      if (!principal) return;
+      if (!deps.aiManager) {
+        return reply.code(503).send({
+          error: { code: 'AI_VAULT_UNAVAILABLE', message: 'AI credential store unavailable.' },
+        });
+      }
+      const res = await deps.aiManager.revertToEnv();
+      await recordAdminAction(
+        request,
+        principal,
+        'ai.credentials_reverted',
+        'ai_credentials',
+        null,
+        { cleared: res.cleared, resultingSource: res.summary.source },
+      );
+      return reply.code(200).send({ ok: true, cleared: res.cleared, ai: res.summary });
     },
   );
 }

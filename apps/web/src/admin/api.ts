@@ -289,6 +289,23 @@ export interface UsageEventItem {
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
+export interface AdminAiConfigSummary {
+  readonly configured: boolean;
+  readonly provider: 'none' | 'anthropic' | 'gemini' | 'openai' | 'ollama';
+  readonly source: 'admin' | 'admin_disabled' | 'env' | 'none';
+  readonly adminOverrideActive: boolean;
+  readonly envConfigured: boolean;
+  readonly hasApiKey: boolean;
+  readonly model: string | null;
+  readonly proModel: string | null;
+  readonly liveModel: string | null;
+  readonly ttsModel: string | null;
+  readonly ttsVoice: string;
+  readonly searchGrounding: boolean;
+  readonly updatedAt: string | null;
+  readonly updatedBy: string | null;
+}
+
 export interface AiLogItem {
   readonly id: string;
   readonly createdAt: string;
@@ -727,6 +744,28 @@ export const adminApi = {
     }>(`/v1/admin/integrations/oauth/${encodeURIComponent(provider)}`, {
       method: 'DELETE',
     }),
+
+  aiCredentials: () => requestJson<{ ai: AdminAiConfigSummary }>('/v1/admin/ai/credentials'),
+
+  saveAiCredentials: (payload: {
+    mode: 'gemini' | 'disabled';
+    geminiApiKey?: string;
+    model?: string;
+    proModel?: string;
+    ttsVoice?: string;
+    searchGrounding?: boolean;
+    verify?: boolean;
+  }) =>
+    requestJson<{ ok: boolean; ai: AdminAiConfigSummary }>('/v1/admin/ai/credentials', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  revertAiCredentials: () =>
+    requestJson<{ ok: boolean; cleared: boolean; ai: AdminAiConfigSummary }>(
+      '/v1/admin/ai/credentials',
+      { method: 'DELETE' },
+    ),
 
   captureSnapshot: () =>
     requestJson<{ snapshot: unknown }>('/v1/admin/system/actions/snapshot', { method: 'POST' }),

@@ -1,5 +1,6 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useState } from 'react';
 import {
+  type AdminAiConfigSummary,
   AdminApiError,
   type AdminOAuthProviderId,
   type AdminOAuthProviderSummary,
@@ -22,6 +23,14 @@ export function IntegrationsPanel({
 }): JSX.Element {
   const [providers, setProviders] = useState<readonly AdminOAuthProviderSummary[]>([]);
   const [drafts, setDrafts] = useState<Partial<Record<AdminOAuthProviderId, ProviderDraft>>>({});
+  const [aiCfg, setAiCfg] = useState<AdminAiConfigSummary | null>(null);
+  const [aiKey, setAiKey] = useState('');
+  const [aiModel, setAiModel] = useState('gemini-2.5-flash');
+  const [aiProModel, setAiProModel] = useState('gemini-2.5-pro');
+  const [aiVoice, setAiVoice] = useState('Kore');
+  const [aiVerify, setAiVerify] = useState(true);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<AdminOAuthProviderId | null>(null);
   const [errors, setErrors] = useState<Partial<Record<AdminOAuthProviderId, string>>>({});
@@ -43,9 +52,18 @@ export function IntegrationsPanel({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.oauthIntegrations();
+      const [res, aiRes] = await Promise.all([
+        adminApi.oauthIntegrations(),
+        adminApi.aiCredentials().catch(() => null),
+      ]);
       setProviders(res.providers);
       syncDrafts(res.providers);
+      if (aiRes?.ai) {
+        setAiCfg(aiRes.ai);
+        setAiModel(aiRes.ai.model || 'gemini-2.5-flash');
+        setAiProModel(aiRes.ai.proModel || 'gemini-2.5-pro');
+        setAiVoice(aiRes.ai.ttsVoice || 'Kore');
+      }
     } catch (err) {
       onToast(
         err instanceof AdminApiError ? err.message : 'Failed to load OAuth integration settings.',
@@ -54,6 +72,66 @@ export function IntegrationsPanel({
       setLoading(false);
     }
   }, [onToast, syncDrafts]);
+
+  const handleSaveAi = async (ev: FormEvent): Promise<void> => {
+    ev.preventDefault();
+    setAiBusy(true);
+    setAiErr(null);
+    try {
+      const res = await adminApi.saveAiCredentials({
+        mode: 'gemini',
+        ...(aiKey.trim() ? { geminiApiKey: aiKey.trim() } : {}),
+        model: aiModel.trim() || 'gemini-2.5-flash',
+        proModel: aiProModel.trim() || 'gemini-2.5-pro',
+        ttsVoice: aiVoice,
+        verify: aiVerify,
+      });
+      setAiCfg(res.ai);
+      setAiKey('');
+      onToast('Glance AI (Gemini) credentials encrypted and activated live.');
+      onChanged?.();
+    } catch (err) {
+      const msg = err instanceof AdminApiError ? err.message : 'Could not save Gemini credentials.';
+      setAiErr(msg);
+      onToast(msg);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleDisableAi = async (): Promise<void> => {
+    setAiBusy(true);
+    setAiErr(null);
+    try {
+      const res = await adminApi.saveAiCredentials({ mode: 'disabled' });
+      setAiCfg(res.ai);
+      onToast('Glance AI explicitly disabled (ignoring .env fallback).');
+      onChanged?.();
+    } catch (err) {
+      const msg = err instanceof AdminApiError ? err.message : 'Could not disable Glance AI.';
+      setAiErr(msg);
+      onToast(msg);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleRevertAi = async (): Promise<void> => {
+    setAiBusy(true);
+    setAiErr(null);
+    try {
+      const res = await adminApi.revertAiCredentials();
+      setAiCfg(res.ai);
+      onToast('Reverted Glance AI to .env defaults.');
+      onChanged?.();
+    } catch (err) {
+      const msg = err instanceof AdminApiError ? err.message : 'Could not revert AI override.';
+      setAiErr(msg);
+      onToast(msg);
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -213,6 +291,112 @@ export function IntegrationsPanel({
           </a>
         </div>
       </section>
+
+      {aiCfg ? (
+        <section className="adm-panel" aria-label="Glance AI Gemini credentials">
+          <div className="adm-panel__head">
+            <div>
+              <h3 className="adm-panel__title">Glance AI · Gemini Credentials Vault</h3>
+              <p className="adm-panel__sub">
+                AES-256-GCM encrypted in PostgreSQL (write-only; never returned in API responses).{' '}
+                <strong>
+                  {aiCfg.source === 'admin'
+                    ? 'Active · Admin Vault'
+                    : aiCfg.source === 'admin_disabled'
+                      ? 'Explicitly Disabled by Admin'
+                      : aiCfg.source === 'env'
+                        ? 'Active · .env Default'
+                        : 'Not Configured'}
+                </strong>
+                {aiCfg.updatedAt ? ` · Updated ${formatRelativeTime(aiCfg.updatedAt)}` : ''}
+              </p>
+            </div>
+          </div>
+          <form className="adm-form-grid" onSubmit={(ev) => void handleSaveAi(ev)}>
+            <label className="adm-field">
+              <span>
+                Gemini API Key {aiCfg.hasApiKey ? '(stored — enter to rotate)' : '(required)'}
+              </span>
+              <input
+                type="password"
+                className="adm-input"
+                autoComplete="off"
+                placeholder={aiCfg.hasApiKey ? '••••••••••••••••' : 'AIza…'}
+                value={aiKey}
+                onChange={(e) => setAiKey(e.target.value)}
+              />
+            </label>
+            <label className="adm-field">
+              <span>Fast Model (Flash)</span>
+              <input
+                type="text"
+                className="adm-input"
+                value={aiModel}
+                onChange={(e) => setAiModel(e.target.value)}
+              />
+            </label>
+            <label className="adm-field">
+              <span>Deep Model (Pro)</span>
+              <input
+                type="text"
+                className="adm-input"
+                value={aiProModel}
+                onChange={(e) => setAiProModel(e.target.value)}
+              />
+            </label>
+            <label className="adm-field">
+              <span>Default Gemini HD Voice</span>
+              <select
+                className="adm-input"
+                value={aiVoice}
+                onChange={(e) => setAiVoice(e.target.value)}
+              >
+                {(
+                  ['Kore', 'Aoede', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Leda', 'Orus'] as const
+                ).map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="adm-field">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={aiVerify}
+                  onChange={(e) => setAiVerify(e.target.checked)}
+                />{' '}
+                Verify key against Gemini before activating
+              </span>
+            </label>
+            {aiErr ? <p className="adm-error">{aiErr}</p> : null}
+            <div className="adm-btn-row">
+              <button type="submit" className="df-btn df-btn--primary df-btn--sm" disabled={aiBusy}>
+                {aiBusy ? 'Saving…' : 'Save & Activate Live'}
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn--outline df-btn--sm"
+                disabled={aiBusy}
+                onClick={() => void handleDisableAi()}
+              >
+                Disable AI
+              </button>
+              {aiCfg.adminOverrideActive ? (
+                <button
+                  type="button"
+                  className="df-btn df-btn--outline df-btn--sm"
+                  disabled={aiBusy}
+                  onClick={() => void handleRevertAi()}
+                >
+                  Revert to .env
+                </button>
+              ) : null}
+            </div>
+          </form>
+        </section>
+      ) : null}
 
       <div className="adm-grid-2">
         {providers.map((provider) => {

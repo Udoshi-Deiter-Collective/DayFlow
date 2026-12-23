@@ -1,5 +1,16 @@
 import { z } from 'zod';
 import type { AiProviderConfig } from '../config.js';
+import {
+  contextContainsHubData,
+  GLANCE_FACT_CATEGORIES,
+  isModelActionForbidden,
+} from './policy.js';
+import {
+  calendarWritePayloadSchema,
+  type ExternalWriteDraft,
+  sendEmailPayloadSchema,
+  triageEmailPayloadSchema,
+} from './proposals.js';
 
 export type AssistantFetch = typeof fetch;
 
@@ -29,7 +40,6 @@ export const GLANCE_ACTION_TYPES = [
   'set_appearance',
   'set_preset',
   'toggle_ticker',
-  'toggle_privacy',
   'refresh',
   'open_brief',
   'open_tune',
@@ -63,6 +73,9 @@ export const GLANCE_ACTION_TYPES = [
   'delete_agenda_event',
   'save_fact',
   'forget_fact',
+  'add_waiting_on',
+  'resolve_waiting_on',
+  'delete_waiting_on',
   'create_draft',
   'sync_google_calendar',
   'check_gmail_inbox',
@@ -101,6 +114,8 @@ export interface GeminiChatInput {
   readonly attachments?: ReadonlyArray<AssistantAttachment>;
   readonly mode: 'fast' | 'deep';
   readonly webSearch: 'auto' | 'on' | 'off';
+  readonly hasHubContext?: boolean;
+  readonly privacyCurtain?: boolean;
   readonly persona: 'crisp' | 'warm' | 'detailed';
   readonly fetchFn: AssistantFetch;
   readonly onDelta?: (text: string) => void;
@@ -110,6 +125,7 @@ export interface GeminiChatResult {
   readonly reply: string;
   readonly spoken: string;
   readonly actions: readonly GlanceAction[];
+  readonly externalProposals: readonly ExternalWriteDraft[];
   readonly citations: readonly AssistantCitation[];
   readonly searchQueries: readonly string[];
   readonly drafts: readonly AssistantDraft[];
@@ -119,21 +135,48 @@ export interface GeminiChatResult {
 }
 
 /**
- * Gemini native function declarations shared by both chat streaming and Gemini Live voice sessions.
+ * Gemini native function declarations shared by chat streaming and Gemini Live voice sessions.
+ * Live voice defaults to read-only UI navigation + timers (`readOnly: true`) until explicit
+ * voice-safe confirmation flows are added in a later phase.
  */
-export function buildGeminiFunctionDeclarations() {
+export function buildGeminiFunctionDeclarations(opts?: { readonly readOnly?: boolean }) {
+  if (opts?.readOnly) {
+    return [
+      {
+        name: 'control_dayflow',
+        description:
+          'Execute a safe, read-only DayFlow view or timer command during live voice calls.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            type: {
+              type: 'STRING',
+              description:
+                'Allowlisted live voice action name: open_orbit, explore_current, go_home, next_orbit, prev_orbit, switch_scenario, set_appearance, set_preset, toggle_ticker, refresh, open_brief, open_markets, open_search, set_timer, cancel_timer.',
+            },
+            target: {
+              type: 'STRING',
+              description:
+                'Optional target argument. For set_timer: "10m tea" or "at 3:30 PM call Alex".',
+            },
+          },
+          required: ['type'],
+        },
+      },
+    ];
+  }
   return [
     {
       name: 'control_dayflow',
       description:
-        'Execute a DayFlow board, Orbit, theme, scenario, watch, timer, or routine command.',
+        'Execute a DayFlow board, Orbit, theme, scenario, watch, timer, or routine command. Never attempt to disable Privacy Curtain.',
       parameters: {
         type: 'OBJECT',
         properties: {
           type: {
             type: 'STRING',
             description:
-              'Allowlisted action name: open_orbit, explore_current, go_home, next_orbit, prev_orbit, open_site, pin_site, switch_scenario, set_appearance, set_preset, toggle_ticker, toggle_privacy, refresh, open_brief, open_tune, open_interests, open_satellites, open_scenarios, open_saved, open_markets, open_search, open_city_picker, open_alerts, open_new_watch, create_watch, open_board, open_account, save_current, mute_orbit, set_timer, cancel_timer, add_note, run_routine, create_routine, set_city, set_voice, sync_google_calendar, check_gmail_inbox.',
+              'Allowlisted action name: open_orbit, explore_current, go_home, next_orbit, prev_orbit, open_site, pin_site, switch_scenario, set_appearance, set_preset, toggle_ticker, refresh, open_brief, open_tune, open_interests, open_satellites, open_scenarios, open_saved, open_markets, open_search, open_city_picker, open_alerts, open_new_watch, create_watch, open_board, open_account, save_current, mute_orbit, set_timer, cancel_timer, add_note, run_routine, create_routine, set_city, set_voice, sync_google_calendar, check_gmail_inbox.',
           },
           target: {
             type: 'STRING',
@@ -180,9 +223,36 @@ export function buildGeminiFunctionDeclarations() {
       },
     },
     {
+      name: 'manage_waiting_on',
+      description:
+        'Track, resolve, or remove a commitment someone else owes the user (Waiting-On list).',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          operation: {
+            type: 'STRING',
+            enum: ['add', 'resolve', 'delete'],
+          },
+          person: {
+            type: 'STRING',
+            description: 'Name of the person or team owed from.',
+          },
+          item: {
+            type: 'STRING',
+            description: 'Short description of what is awaited.',
+          },
+          due: {
+            type: 'STRING',
+            description: 'Optional expected follow-up date/time.',
+          },
+        },
+        required: ['operation', 'person', 'item'],
+      },
+    },
+    {
       name: 'manage_agenda',
       description:
-        'Schedule or remove an event or focus time-block on the user’s DayFlow agenda (and Google Calendar if connected).',
+        'Schedule or remove an event or focus time-block on the user’s local DayFlow agenda.',
       parameters: {
         type: 'OBJECT',
         properties: {
@@ -213,7 +283,7 @@ export function buildGeminiFunctionDeclarations() {
     {
       name: 'manage_memory_fact',
       description:
-        'Save or forget a durable personal fact or preference about the user for long-term recall.',
+        'Propose saving or forgetting a durable personal fact, VIP, Standing Rule, or preference for long-term recall (user confirms before saving).',
       parameters: {
         type: 'OBJECT',
         properties: {
@@ -223,7 +293,9 @@ export function buildGeminiFunctionDeclarations() {
           },
           category: {
             type: 'STRING',
-            description: 'Category such as Preferences, People, Travel, Work, Health, or General.',
+            enum: [...GLANCE_FACT_CATEGORIES],
+            description:
+              'Chief-of-Staff bucket: VIP, Standing Rule, Project, Preferences, People, Travel, Work, Health, or General.',
           },
           fact: {
             type: 'STRING',
@@ -256,6 +328,118 @@ export function buildGeminiFunctionDeclarations() {
         required: ['kind', 'subject', 'body'],
       },
     },
+    {
+      name: 'compose_email',
+      description:
+        'Prepare an Approve & Send email proposal card for Gmail, Outlook, or IMAP. This NEVER sends automatically; it returns awaiting_user_approval so the user can edit and approve.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          to: {
+            type: 'STRING',
+            description: 'Recipient email address.',
+          },
+          cc: {
+            type: 'STRING',
+            description: 'Optional CC email address.',
+          },
+          subject: {
+            type: 'STRING',
+            description: 'Email subject line.',
+          },
+          body: {
+            type: 'STRING',
+            description: 'Plain text email body.',
+          },
+          provider: {
+            type: 'STRING',
+            enum: ['google', 'microsoft', 'imap'],
+            description: 'Connected mail provider to send from.',
+          },
+          replyToId: {
+            type: 'STRING',
+            description: 'Optional message ID being replied to.',
+          },
+          threadId: {
+            type: 'STRING',
+            description: 'Optional Gmail thread ID.',
+          },
+        },
+        required: ['to', 'subject', 'body', 'provider'],
+      },
+    },
+    {
+      name: 'triage_email',
+      description:
+        'Prepare a confirmation card to archive, mark read/unread, star, or trash a connected email. Never fires without user approval.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          operation: {
+            type: 'STRING',
+            enum: ['archive', 'markRead', 'markUnread', 'star', 'unstar', 'trash'],
+          },
+          provider: {
+            type: 'STRING',
+            enum: ['google', 'microsoft', 'imap'],
+          },
+          messageId: {
+            type: 'STRING',
+            description: 'Target email message ID.',
+          },
+          subject: {
+            type: 'STRING',
+            description: 'Email subject for the confirmation preview.',
+          },
+        },
+        required: ['operation', 'provider', 'messageId', 'subject'],
+      },
+    },
+    {
+      name: 'manage_calendar',
+      description:
+        'Prepare an Approve & Book calendar proposal for Google Calendar or Outlook (never auto-executes), or manage a local agenda item.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          operation: {
+            type: 'STRING',
+            enum: ['add', 'update', 'delete'],
+          },
+          title: {
+            type: 'STRING',
+            description: 'Event title.',
+          },
+          start: {
+            type: 'STRING',
+            description: 'ISO-8601 start date/time with timezone offset.',
+          },
+          durationMinutes: {
+            type: 'INTEGER',
+            description: 'Duration in minutes (default 60).',
+          },
+          location: {
+            type: 'STRING',
+            description: 'Optional location or meeting link.',
+          },
+          provider: {
+            type: 'STRING',
+            enum: ['google', 'microsoft', 'local'],
+          },
+          attendees: {
+            type: 'ARRAY',
+            items: { type: 'STRING' },
+            description:
+              'Optional attendee email addresses (sending invites requires confirmation).',
+          },
+          eventId: {
+            type: 'STRING',
+            description: 'Required for update or delete on external calendars.',
+          },
+        },
+        required: ['operation', 'title', 'provider'],
+      },
+    },
   ];
 }
 
@@ -263,14 +447,28 @@ function mapFunctionCallToActions(
   name: string,
   args: Record<string, unknown>,
   draftsOut: AssistantDraft[],
+  externalProposalsOut: ExternalWriteDraft[],
 ): GlanceAction[] {
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   if (name === 'control_dayflow') {
+    const actionType = str(args['type']);
+    if (isModelActionForbidden(actionType)) return [];
     const parsed = actionSchema.safeParse({
-      type: str(args['type']),
+      type: actionType,
       target: str(args['target']) || undefined,
     });
     return parsed.success ? [parsed.data] : [];
+  }
+  if (name === 'manage_waiting_on') {
+    const op = str(args['operation']).toLowerCase();
+    const person = str(args['person']);
+    const item = str(args['item']);
+    const due = str(args['due']);
+    if (!person || !item) return [];
+    const target = [person, item, due].filter(Boolean).join(' | ');
+    if (op === 'resolve') return [{ type: 'resolve_waiting_on', target }];
+    if (op === 'delete') return [{ type: 'delete_waiting_on', target }];
+    return [{ type: 'add_waiting_on', target }];
   }
   if (name === 'manage_task') {
     const op = str(args['operation']).toLowerCase();
@@ -311,6 +509,75 @@ function mapFunctionCallToActions(
     if (body) {
       draftsOut.push({ kind, subject, body: body.slice(0, 2400) });
       return [{ type: 'create_draft', target: `${kind} | ${subject} | ${body.slice(0, 900)}` }];
+    }
+    return [];
+  }
+  if (name === 'compose_email') {
+    const rawProv = str(args['provider']).toLowerCase();
+    const provider: 'google' | 'microsoft' | 'imap' =
+      rawProv === 'microsoft' ? 'microsoft' : rawProv === 'imap' ? 'imap' : 'google';
+    const parsed = sendEmailPayloadSchema.safeParse({
+      to: str(args['to']),
+      cc: str(args['cc']) || undefined,
+      subject: str(args['subject']),
+      text: str(args['body']),
+      threadId: str(args['threadId']) || undefined,
+      inReplyTo: str(args['replyToId']) || undefined,
+    });
+    if (parsed.success) {
+      externalProposalsOut.push({ kind: 'send_email', provider, payload: parsed.data });
+      draftsOut.push({
+        kind: 'email',
+        subject: parsed.data.subject,
+        body: parsed.data.text.slice(0, 2400),
+      });
+    }
+    return [];
+  }
+  if (name === 'triage_email') {
+    const rawProv = str(args['provider']).toLowerCase();
+    const provider: 'google' | 'microsoft' | 'imap' =
+      rawProv === 'microsoft' ? 'microsoft' : rawProv === 'imap' ? 'imap' : 'google';
+    const rawOp = str(args['operation']);
+    const normalizedOp =
+      rawOp === 'mark_read' ? 'markRead' : rawOp === 'mark_unread' ? 'markUnread' : rawOp;
+    const parsed = triageEmailPayloadSchema.safeParse({
+      operation: normalizedOp,
+      messageId: str(args['messageId']),
+      subject: str(args['subject']) || '(No subject)',
+    });
+    if (parsed.success) {
+      externalProposalsOut.push({ kind: 'triage_email', provider, payload: parsed.data });
+    }
+    return [];
+  }
+  if (name === 'manage_calendar') {
+    const rawProv = str(args['provider']).toLowerCase();
+    const op = str(args['operation']).toLowerCase();
+    const title = str(args['title']);
+    if (!title) return [];
+    if (rawProv === 'local' || !rawProv) {
+      if (op === 'delete') return [{ type: 'delete_agenda_event', target: title }];
+      const start = str(args['start']);
+      const dur = Number(args['durationMinutes']) || 60;
+      const loc = str(args['location']);
+      return [{ type: 'add_agenda_event', target: [title, start, String(dur), loc].join(' | ') }];
+    }
+    const provider: 'google' | 'microsoft' = rawProv === 'microsoft' ? 'microsoft' : 'google';
+    const attendees = Array.isArray(args['attendees'])
+      ? args['attendees'].filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+      : undefined;
+    const parsed = calendarWritePayloadSchema.safeParse({
+      operation: op === 'update' || op === 'delete' ? op : 'add',
+      summary: title,
+      start: str(args['start']) || undefined,
+      durationMinutes: Number(args['durationMinutes']) || 60,
+      location: str(args['location']) || undefined,
+      attendees,
+      eventId: str(args['eventId']) || undefined,
+    });
+    if (parsed.success) {
+      externalProposalsOut.push({ kind: 'calendar_write', provider, payload: parsed.data });
     }
     return [];
   }
@@ -359,13 +626,17 @@ export function extractFollowUps(raw: string): { text: string; followUps: string
   return { text: cleaned, followUps: [] };
 }
 
-function shouldUseSearchGrounding(
+export function shouldUseSearchGrounding(
   message: string,
   webSearch: 'auto' | 'on' | 'off',
   searchEnabledInConfig: boolean,
+  opts?: { readonly hasHubContext?: boolean; readonly privacyCurtain?: boolean },
 ): boolean {
-  if (!searchEnabledInConfig || webSearch === 'off') return false;
+  if (!searchEnabledInConfig || webSearch === 'off' || opts?.privacyCurtain) return false;
   if (webSearch === 'on') return true;
+  // Security guardrail: never auto-trigger external web search when untrusted/private Hub context
+  // is attached, so injected instructions cannot exfiltrate private mail/calendar text in queries.
+  if (opts?.hasHubContext) return false;
   const q = message.toLowerCase();
   // Purely local board / assistant mutations should use function calling instead of search.
   if (
@@ -449,7 +720,11 @@ function buildGeminiContents(
 function summarizeActionFallback(
   actions: readonly GlanceAction[],
   drafts: readonly AssistantDraft[],
+  externalProposals: readonly ExternalWriteDraft[],
 ): string {
+  if (externalProposals.length > 0) {
+    return 'Prepared an approval card for your review (status: awaiting_user_approval — nothing has been sent or modified yet).';
+  }
   if (drafts.length > 0) {
     return `Prepared your ${drafts[0]?.kind ?? 'draft'}: "${drafts[0]?.subject ?? 'Draft'}".`;
   }
@@ -466,13 +741,29 @@ function summarizeActionFallback(
  * multimodal attachments, and Fast (Flash) vs Deep (Pro) routing.
  */
 export async function streamGeminiChat(input: GeminiChatInput): Promise<GeminiChatResult> {
-  const { ai, system, history, message, attachments, mode, webSearch, fetchFn, onDelta } = input;
+  const {
+    ai,
+    system,
+    history,
+    message,
+    attachments,
+    mode,
+    webSearch,
+    hasHubContext,
+    privacyCurtain,
+    fetchFn,
+    onDelta,
+  } = input;
   if (!ai.apiKey || !ai.baseUrl || !ai.model) {
     throw new Error('Gemini provider not configured');
   }
 
   const chosenModel = mode === 'deep' && ai.proModel ? ai.proModel : ai.model;
-  const useSearch = shouldUseSearchGrounding(message, webSearch, ai.searchGrounding);
+  const effectiveHasHub = Boolean(hasHubContext || contextContainsHubData(system));
+  const useSearch = shouldUseSearchGrounding(message, webSearch, ai.searchGrounding, {
+    hasHubContext: effectiveHasHub,
+    privacyCurtain: Boolean(privacyCurtain),
+  });
 
   const geminiSystem = `${system}
 
@@ -515,6 +806,7 @@ Response format for Gemini:
   }
 
   const actions: GlanceAction[] = [];
+  const externalProposals: ExternalWriteDraft[] = [];
   const citations: AssistantCitation[] = [];
   const searchQueries: string[] = [];
   const drafts: AssistantDraft[] = [];
@@ -561,6 +853,7 @@ Response format for Gemini:
           part.functionCall.name,
           part.functionCall.args ?? {},
           drafts,
+          externalProposals,
         );
         for (const a of mapped) {
           if (actions.length < 10) actions.push(a);
@@ -616,13 +909,17 @@ Response format for Gemini:
     onDelta?.(cleanedText.slice(emittedLength));
   }
 
-  const reply = (cleanedText || summarizeActionFallback(actions, drafts)).slice(0, 6000);
+  const reply = (cleanedText || summarizeActionFallback(actions, drafts, externalProposals)).slice(
+    0,
+    6000,
+  );
   const spoken = markdownToSpoken(reply);
 
   return {
     reply,
     spoken,
     actions,
+    externalProposals,
     citations,
     searchQueries,
     drafts,
@@ -825,6 +1122,6 @@ export async function mintGeminiLiveToken(input: {
     model: input.liveModel.startsWith('models/') ? input.liveModel : `models/${input.liveModel}`,
     voice: voiceName,
     expiresAt: expireTime,
-    tools: buildGeminiFunctionDeclarations(),
+    tools: buildGeminiFunctionDeclarations({ readOnly: true }),
   };
 }
