@@ -11,7 +11,8 @@
  *      manifest row. A budget added to the doc without a manifest row (or vice-versa) fails here.
  *   3. The hard gates measurable today — the gzipped size of apps/web/dist/assets/main-*.js
  *      against web-main-bundle-gzip.ceiling_bytes, and of the lazy chunk-WorkspaceApp-*.js against
- *      web-workspace-chunk-gzip.ceiling_bytes (05-05, TUNE-03). A breach EXITS 1. (The word
+ *      web-workspace-chunk-gzip.ceiling_bytes (05-05, TUNE-03), and the Hub Tasks tab with its
+ *      static imports against web-hub-tasks-gzip.ceiling_bytes. A breach EXITS 1. (The word
  *      "warning" never appears in a failure path — a budget breach fails the build, it does not
  *      warn.)
  *
@@ -206,9 +207,53 @@ const workspaceMeasurement = gateChunkGzip(
   /^chunk-WorkspaceApp-.*\.js$/,
   'chunk-WorkspaceApp-*.js',
 );
+
+/** Every asset loaded with `entry`: itself and its static imports, followed all the way down. */
+function staticClosure(entry, seen = new Set()) {
+  if (seen.has(entry)) return seen;
+  seen.add(entry);
+  const source = readFileSync(join(DIST_ASSETS, entry), 'utf8');
+  for (const [, dep] of source.matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) {
+    staticClosure(dep, seen);
+  }
+  return seen;
+}
+
+/** Gate a lazy surface by what opening it downloads: its closure minus what boot already loaded. */
+function gateSurfaceGzip(budgetId, pattern, globLabel) {
+  const entry = gateChunkGzip(budgetId, pattern, globLabel);
+  if (!entry || !bundleMeasurement || !workspaceMeasurement) return null;
+  const boot = new Set([
+    ...staticClosure(bundleMeasurement.file),
+    ...staticClosure(workspaceMeasurement.file),
+  ]);
+  if (boot.has(entry.file)) {
+    errors.push(`${budgetId}: ${entry.file} is part of the boot path; it must stay lazy.`);
+    return null;
+  }
+  const files = [...staticClosure(entry.file)].filter((f) => !boot.has(f));
+  const total = files.reduce(
+    (sum, f) => sum + gzipSync(readFileSync(join(DIST_ASSETS, f))).length,
+    0,
+  );
+  const pct = ((total / entry.ceiling_bytes) * 100).toFixed(1);
+  if (total > entry.ceiling_bytes && entry.gzip_bytes <= entry.ceiling_bytes) {
+    errors.push(
+      `${budgetId} BREACH: ${total} B gzip exceeds the ${entry.ceiling_bytes} B ceiling (${pct}% of ceiling) across ${files.join(', ')}.`,
+    );
+  }
+  return { ...entry, file: files.join(', '), gzip_bytes: total, percent_of_ceiling: Number(pct) };
+}
+
+const tasksMeasurement = gateSurfaceGzip(
+  'web-hub-tasks-gzip',
+  /^chunk-HubTasksTab-.*\.js$/,
+  'chunk-HubTasksTab-*.js',
+);
 const chunkMeasurements = {
   'web-main-bundle-gzip': bundleMeasurement,
   'web-workspace-chunk-gzip': workspaceMeasurement,
+  'web-hub-tasks-gzip': tasksMeasurement,
 };
 
 // ---------------------------------------------------------------------------
@@ -222,6 +267,7 @@ if (wantJson) {
         doc_parity: docParityMode,
         bundle: bundleMeasurement,
         workspace_chunk: workspaceMeasurement,
+        hub_tasks: tasksMeasurement,
         enforced: budgets.filter((b) => b.enforcement === 'enforced').map((b) => b.id),
         deferred: budgets
           .filter((b) => b.enforcement === 'deferred')

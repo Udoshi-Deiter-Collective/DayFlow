@@ -20,6 +20,15 @@
       "measured_by": "scripts/check-perf-budgets.mjs"
     },
     {
+      "id": "web-hub-tasks-gzip",
+      "metric": "Hub Tasks tab (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 122880,
+      "ceiling_human": "120 KB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
       "id": "web-per-widget-incremental-gzip",
       "metric": "Per-widget incremental bundle",
       "reference_hardware": "R1",

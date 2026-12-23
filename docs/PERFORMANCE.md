@@ -37,6 +37,7 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Battery, 8 h ambient open | < 4%/h | < 7%/h | — | — |
 | Web main bundle (gzip) | **< 180 KB** | — | — | — |
 | Web workspace chunk (gzip) | **< 60 KB** | — | — | — |
+| Hub Tasks tab (gzip) | **< 120 KB** | — | — | — |
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 
@@ -52,6 +53,9 @@ activating phase, so **a budget can be deferred but never silently dropped.**
 the main-bundle ceiling cannot see it. Its gzip size is gated separately at 60 KB: it is the lazy
 React workspace, and L1/L2 tuning and the command palette must stay out of it (their own lazy
 chunks), which is where TUNE-03's ~0 KB main-bundle intent actually bites.
+
+The Hub Tasks tab is gated at 120 KB: its lazy chunk plus every chunk it statically imports that the
+boot path has not already loaded. Moving code into a shared chunk therefore cannot hide it.
 
 ---
 

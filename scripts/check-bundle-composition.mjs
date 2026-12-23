@@ -118,6 +118,8 @@ const LAZY_SURFACES = [
   { name: 'BoardGrid', marker: 'df-grid__empty' },
   { name: 'WhyOverlay', marker: 'df-why-overlay__list' },
   { name: 'WhyPopover', marker: 'df-why-popover__body' },
+  { name: 'HubTasksTab', marker: 'df-tasks__quick-add' },
+  { name: 'ReminderHost', marker: 'df-reminder__actions' },
 ];
 const MAIN_FORBIDDEN_TEXT = ['Tuning Studio', 'Command palette', 'Chronotype'];
 

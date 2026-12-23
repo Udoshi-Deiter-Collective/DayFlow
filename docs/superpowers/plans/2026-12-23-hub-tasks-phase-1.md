@@ -1,6 +1,6 @@
 # Hub Tasks (Phase 1) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [x]`) syntax.
 
 **Goal:** Ship a local-first Tasks tab in the Hub with reminders, multi-tab safety and export.
 
@@ -41,7 +41,7 @@
 
 **Files:** modify `packages/store/src/db.ts`, `packages/store/src/index.ts`; create `packages/store/src/content/{schema,migrations}.ts`; test `packages/store/src/content/migrations.test.ts`.
 
-- [ ] Write the failing test:
+- [x] Write the failing test:
 
 ```ts
 import { expect, it } from 'vitest';
@@ -61,9 +61,9 @@ it('creates the content schema and round-trips bytes', async () => {
 });
 ```
 
-- [ ] Run `pnpm test:store`. Expected: FAIL, `./migrations.js` not found.
-- [ ] In `db.ts` set `SqlParam = string | number | null | Uint8Array` and add `Uint8Array` to `Row`'s value union. Fix the type errors this raises by narrowing at the read site. Keep `DbClient.sourceExec` and `sourceQuery` limited to scalars.
-- [ ] Create `schema.ts`:
+- [x] Run `pnpm test:store`. Expected: FAIL, `./migrations.js` not found.
+- [x] In `db.ts` set `SqlParam = string | number | null | Uint8Array` and add `Uint8Array` to `Row`'s value union. Fix the type errors this raises by narrowing at the read site. Keep `DbClient.sourceExec` and `sourceQuery` limited to scalars.
+- [x] Create `schema.ts`:
 
 ```ts
 export const CONTENT_V1_SQL = `
@@ -90,7 +90,7 @@ CREATE TABLE content_meta (
 );`;
 ```
 
-- [ ] Create `migrations.ts`, then export `CONTENT_MIGRATIONS` from `index.ts`:
+- [x] Create `migrations.ts`, then export `CONTENT_MIGRATIONS` from `index.ts`:
 
 ```ts
 import type { Migration } from '../migrations/list.js';
@@ -101,14 +101,14 @@ export const CONTENT_MIGRATIONS: readonly Migration[] = [
 ];
 ```
 
-- [ ] Run `pnpm test:store`. Expected: PASS, including the existing v4 migration tests.
-- [ ] Commit: `feat(store): add content database schema`
+- [x] Run `pnpm test:store`. Expected: PASS, including the existing v4 migration tests.
+- [x] Commit: `feat(store): add content database schema`
 
 ### Task 2: Task types and date rules
 
 **Files:** create `apps/web/src/content-host/{task-types,task-dates}.ts` and `task-dates.test.ts`.
 
-- [ ] Create `task-types.ts`:
+- [x] Create `task-types.ts`:
 
 ```ts
 export type TaskPriority = 'low' | 'normal' | 'high';
@@ -151,7 +151,7 @@ export interface TaskMutationResult {
 }
 ```
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -182,8 +182,8 @@ describe('reminderAtMs', () => {
 });
 ```
 
-- [ ] Run `pnpm vitest run --project web task-dates`. Expected: FAIL.
-- [ ] Create `task-dates.ts`:
+- [x] Run `pnpm vitest run --project web task-dates`. Expected: FAIL.
+- [x] Create `task-dates.ts`:
 
 ```ts
 import type { TaskDue, TaskRecord, TaskRepeat } from './task-types';
@@ -243,15 +243,15 @@ export const reminderAtMs = (
 };
 ```
 
-- [ ] Run the tests. Expected: PASS. Repeat with `TZ=America/New_York` and `TZ=Pacific/Auckland`.
-- [ ] Commit: `feat(tasks): add task model and date rules`
+- [x] Run the tests. Expected: PASS. Repeat with `TZ=America/New_York` and `TZ=Pacific/Auckland`.
+- [x] Commit: `feat(tasks): add task model and date rules`
 
 ### Task 3: Yjs task document
 
 **Files:** add `yjs` 13.6.33 to `apps/web/package.json`; create `apps/web/src/content-host/task-doc.ts` and its test.
 
-- [ ] Write failing tests for: create then read; `patch` changes only named fields; completing a non-repeating task sets `doneAt`; completing a weekly task creates a done copy with `copyId` and advances the original; `restore` with a result undoes each command; two documents that patch different fields of one task and exchange updates end up identical with both changes.
-- [ ] Implement this interface:
+- [x] Write failing tests for: create then read; `patch` changes only named fields; completing a non-repeating task sets `doneAt`; completing a weekly task creates a done copy with `copyId` and advances the original; `restore` with a result undoes each command; two documents that patch different fields of one task and exchange updates end up identical with both changes.
+- [x] Implement this interface:
 
 ```ts
 export interface TaskDoc {
@@ -263,15 +263,15 @@ export const openTaskDoc = (updates: readonly Uint8Array[]): TaskDoc;
 ```
 
   Store `doc.getMap('tasks')` as `Y.Map<Y.Map<unknown>>`, one nested map per task and one key per field, and write only fields whose value changed. Run `apply` inside `doc.transact`. `complete` on a repeating task uses `nextDue` with `toLocalDate(new Date(nowMs))` and clears `snoozedUntil`. `restore` rewrites every `before` record and sets `deletedAt` on `created` ids. An unknown id throws `RangeError('unknown task')`.
-- [ ] Run `pnpm vitest run --project web task-doc`. Expected: PASS.
-- [ ] Commit: `feat(tasks): add Yjs task document`
+- [x] Run `pnpm vitest run --project web task-doc`. Expected: PASS.
+- [x] Commit: `feat(tasks): add Yjs task document`
 
 ### Task 4: Content operations
 
 **Files:** create `packages/store/src/content/repo.ts` and `apps/web/src/content-host/content-ops.ts`; add `openMigratedContentDb` to `node-db.test-support.ts`; tests beside each.
 
-- [ ] Write failing tests for: tasks survive building a new handler over the same database; the same `opId` twice applies once and returns the first result; a projection write that throws leaves neither an update row nor an in-memory change; `reminder-claim` returns true once and then false; scopes never see each other's rows; `scope-adopt` moves guest tasks and leaves `guest` empty; malformed payloads throw `TypeError` before any write; after 200 updates one compacted row remains with the same tasks.
-- [ ] Implement:
+- [x] Write failing tests for: tasks survive building a new handler over the same database; the same `opId` twice applies once and returns the first result; a projection write that throws leaves neither an update row nor an in-memory change; `reminder-claim` returns true once and then false; scopes never see each other's rows; `scope-adopt` moves guest tasks and leaves `guest` empty; malformed payloads throw `TypeError` before any write; after 200 updates one compacted row remains with the same tasks.
+- [x] Implement:
 
 ```ts
 export const CONTENT_OP_TYPES = [
@@ -284,15 +284,15 @@ export const createContentHandler = (db: Db, clock: Clock): {
 ```
 
   `task-mutate` takes `{ opId, scope, command }`. In one `BEGIN IMMEDIATE` transaction it returns the stored `applied_op` result if present; otherwise it applies the command, appends the update captured from the document's `update` event, upserts the changed `task` rows and records the result. On error it runs `ROLLBACK`, drops the cached document and rethrows. Payload limits: title 500 characters, notes 20,000, 20 tags of 40 characters, 500 `before` records. Follow the guard style in `store-host/board-ops.ts`. Prune `applied_op` rows older than 7 days on open.
-- [ ] Run `pnpm test:store && pnpm vitest run --project web content-ops`. Expected: PASS.
-- [ ] Commit: `feat(tasks): add transactional content operations`
+- [x] Run `pnpm test:store && pnpm vitest run --project web content-ops`. Expected: PASS.
+- [x] Commit: `feat(tasks): add transactional content operations`
 
 ### Task 5: Worker and cross-tab client
 
 **Files:** create `content-worker.ts`, `content-client.ts`, `content-client.test.ts`; extract `wrapAsDb` from `store-host/db-worker.ts` into `store-host/opfs-db.ts` with the filename as a parameter.
 
-- [ ] Write failing tests with fake locks, channel and worker for: the owner calls the worker directly; a second tab gets its reply over the channel; a pending request is resent with the same `opId` when that tab becomes the owner; a request with no reply after 5 seconds rejects; malformed messages are ignored; a write notifies every tab; a worker that fails to open sets `status()` to `unavailable`.
-- [ ] Implement:
+- [x] Write failing tests with fake locks, channel and worker for: the owner calls the worker directly; a second tab gets its reply over the channel; a pending request is resent with the same `opId` when that tab becomes the owner; a request with no reply after 5 seconds rejects; malformed messages are ignored; a write notifies every tab; a worker that fails to open sets `status()` to `unavailable`.
+- [x] Implement:
 
 ```ts
 export type ContentStatus = 'starting' | 'ready' | 'unavailable';
@@ -305,14 +305,14 @@ export interface ContentClient {
 ```
 
   Channel messages: `{ t: 'req', from, id, type, payload }`, `{ t: 'res', to, id, result | error }`, `{ t: 'changed', scope }`. The lock name, channel name and VFS name come from spec section 3. Without `navigator.locks` the tab opens the worker directly. The worker opens through `openSahPool`, then runs `migrate(db, CONTENT_MIGRATIONS)`.
-- [ ] Run `pnpm vitest run --project web`. Expected: PASS, including the existing store-host tests.
-- [ ] Commit: `feat(tasks): add content worker and cross-tab client`
+- [x] Run `pnpm vitest run --project web`. Expected: PASS, including the existing store-host tests.
+- [x] Commit: `feat(tasks): add content worker and cross-tab client`
 
 ### Task 6: Quick add
 
 **Files:** add `chrono-node` 2.10.3; create `workspace/tasks/quickAdd.ts` and its test.
 
-- [ ] Write failing tests using Wednesday 2026-12-23 10:00 as now:
+- [x] Write failing tests using Wednesday 2026-12-23 10:00 as now:
 
 | Input | Expected |
 |---|---|
@@ -322,35 +322,35 @@ export interface ContentClient {
 | `Read "May report"` | title unchanged, no due date |
 | `tomorrow` | title `tomorrow`, no due date |
 
-- [ ] Implement `parseQuickAdd(text: string, now: Date): QuickAddResult` with fields `title`, `due`, `repeat`, `priority`, `tags`. Import from `chrono-node/en` and pass `forwardDate: true`. Ignore quoted text. Accept a date only if a day or time was stated, and only if a title remains after removing it.
-- [ ] Run the test. Expected: PASS. Commit: `feat(tasks): add natural-language quick add`
+- [x] Implement `parseQuickAdd(text: string, now: Date): QuickAddResult` with fields `title`, `due`, `repeat`, `priority`, `tags`. Import from `chrono-node/en` and pass `forwardDate: true`. Ignore quoted text. Accept a date only if a day or time was stated, and only if a title remains after removing it.
+- [x] Run the test. Expected: PASS. Commit: `feat(tasks): add natural-language quick add`
 
 ### Task 7: Tasks tab
 
 **Files:** add `react-aria-components` 1.23.0; create `tasksStore.ts`, `HubTasksTab.tsx`, `TaskRow.tsx`, `TaskEditor.tsx`, `tasks.css`; modify `HubView.tsx` (tab type, one tab button, one lazy panel); test `tasksStore.test.ts` and `apps/web/e2e/workspace-tasks.a11y.spec.ts`.
 
-- [ ] Write failing unit tests for `selectTasks(tasks, view, todayIso)` (Today includes overdue; Done sorts newest first; deleted tasks never appear) and `rankBetween(before, after)` (midpoint, both open ends, `null` when the gap is below 1e-6, which triggers renumbering).
-- [ ] Write failing Playwright tests for: add a task, reload, still there; complete then undo; reorder using only the keyboard; a task added in one tab appears in a second; privacy mode hides titles; axe has no serious or critical findings in light and dark.
-- [ ] Implement `HubTasksTab` with view buttons (`aria-pressed`, as in the other Hub tabs), a quick-add form that previews the parsed date before saving, a `GridList` with `useDragAndDrop` in the All view, and an editor panel for the remaining fields. Use `showUndoToast` for undo. Use only tokens from `DESIGN.md`, 44px targets and `prefers-reduced-motion`.
-- [ ] Implement the failure states in spec section 8, the persistent storage request on first write, the Export button (`content-export` as a JSON download) and the guest move prompt after sign-in.
-- [ ] Run `pnpm vitest run --project web && pnpm build && pnpm exec playwright test --project=a11y workspace-tasks`. Expected: PASS.
-- [ ] Commit: `feat(hub): add Tasks tab`
+- [x] Write failing unit tests for `selectTasks(tasks, view, todayIso)` (Today includes overdue; Done sorts newest first; deleted tasks never appear) and `rankBetween(before, after)` (midpoint, both open ends, `null` when the gap is below 1e-6, which triggers renumbering).
+- [x] Write failing Playwright tests for: add a task, reload, still there; complete then undo; reorder using only the keyboard; a task added in one tab appears in a second; privacy mode hides titles; axe has no serious or critical findings in light and dark.
+- [x] Implement `HubTasksTab` with view buttons (`aria-pressed`, as in the other Hub tabs), a quick-add form that previews the parsed date before saving, a `GridList` with `useDragAndDrop` in the All view, and an editor panel for the remaining fields. Use `showUndoToast` for undo. Use only tokens from `DESIGN.md`, 44px targets and `prefers-reduced-motion`.
+- [x] Implement the failure states in spec section 8, the persistent storage request on first write, the Export button (`content-export` as a JSON download) and the guest move prompt after sign-in.
+- [x] Run `pnpm vitest run --project web && pnpm build && pnpm exec playwright test --project=a11y workspace-tasks`. Expected: PASS.
+- [x] Commit: `feat(hub): add Tasks tab`
 
 ### Task 8: Command tab integration
 
 **Files:** modify `hubCommandModel.ts`, `HubCommandDeck.tsx`, `HubView.tsx`; test `hubCommandModel.test.ts`.
 
-- [ ] Write failing tests for: an overdue task stays in `due_soon` however old it is; a task due in 25 hours is absent; tasks count under `work`; done and deleted tasks are absent; a timed task due on the selected day appears in the agenda without closing an open gap.
-- [ ] Add `kind: 'task'` to `CommandQueueItem` with `readonly task: TaskRecord`, a `tasks` input to `buildCommandQueue`, and a `task` row kind plus a `tasks` input to `buildTodayAgenda`. Default both inputs to `[]` so existing callers are unaffected.
-- [ ] Render Complete, Snooze and Open on task rows.
-- [ ] Run `pnpm vitest run --project web hubCommandModel`. Expected: PASS. Commit: `feat(hub): show due tasks in Command`
+- [x] Write failing tests for: an overdue task stays in `due_soon` however old it is; a task due in 25 hours is absent; tasks count under `work`; done and deleted tasks are absent; a timed task due on the selected day appears in the agenda without closing an open gap.
+- [x] Add `kind: 'task'` to `CommandQueueItem` with `readonly task: TaskRecord`, a `tasks` input to `buildCommandQueue`, and a `task` row kind plus a `tasks` input to `buildTodayAgenda`. Default both inputs to `[]` so existing callers are unaffected.
+- [x] Render Complete, Snooze and Open on task rows.
+- [x] Run `pnpm vitest run --project web hubCommandModel`. Expected: PASS. Commit: `feat(hub): show due tasks in Command`
 
 ### Task 9: Reminders
 
 **Files:** create `reminders.ts`, `reminders.test.ts`, `ReminderHost.tsx`; modify `WorkspaceApp.tsx` (one lazy mount, started when idle).
 
-- [ ] Write failing tests with a fake clock and claim function for: fires once at the due time; does not fire if the claim returns false; three reminders missed while closed give one summary; snoozing fires again at the new time; privacy mode omits the title; denied permission still shows the in-app alert; timers longer than 24 hours are re-armed instead of overflowing `setTimeout`.
-- [ ] Implement:
+- [x] Write failing tests with a fake clock and claim function for: fires once at the due time; does not fire if the claim returns false; three reminders missed while closed give one summary; snoozing fires again at the new time; privacy mode omits the title; denied permission still shows the in-app alert; timers longer than 24 hours are re-armed instead of overflowing `setTimeout`.
+- [x] Implement:
 
 ```ts
 export interface ReminderDeps {
@@ -369,18 +369,18 @@ export const createReminderLoop = (deps: ReminderDeps): {
 ```
 
   A reminder more than 5 minutes late counts as missed. Request notification permission only from the reminder control in `TaskEditor`.
-- [ ] Add a Playwright test: set a reminder with a controlled clock, open two tabs, and expect one alert in total.
-- [ ] Run both suites. Expected: PASS. Commit: `feat(tasks): add reminders`
+- [x] Add a Playwright test: set a reminder with a controlled clock, open two tabs, and expect one alert in total.
+- [x] Run both suites. Expected: PASS. Commit: `feat(tasks): add reminders`
 
 ### Task 10: Budgets and full gate
 
 **Files:** modify `perf-budgets.json`, `docs/PERFORMANCE.md`, `scripts/check-perf-budgets.mjs`, `scripts/check-bundle-composition.mjs`.
 
-- [ ] Add an enforced `web-hub-tasks-gzip` budget of 122,880 bytes (120 KB). Measure the Tasks chunk plus every chunk it statically imports that the boot path does not already load.
-- [ ] Add `{ name: 'HubTasksTab', marker: 'df-tasks__quick-add' }` to `LAZY_SURFACES`.
-- [ ] Run `pnpm check`. Expected: every gate PASS. If a budget fails, reduce the code; do not raise the limit without approval.
-- [ ] Compare the main and workspace chunk sizes with `main` and put both figures in the commit body.
-- [ ] Commit: `chore(perf): enforce Tasks bundle budget`
+- [x] Add an enforced `web-hub-tasks-gzip` budget of 122,880 bytes (120 KB). Measure the Tasks chunk plus every chunk it statically imports that the boot path does not already load.
+- [x] Add `{ name: 'HubTasksTab', marker: 'df-tasks__quick-add' }` to `LAZY_SURFACES`.
+- [x] Run `pnpm check`. Expected: every gate PASS. If a budget fails, reduce the code; do not raise the limit without approval.
+- [x] Compare the main and workspace chunk sizes with `main` and put both figures in the commit body.
+- [x] Commit: `chore(perf): enforce Tasks bundle budget`
 
 ### Task 11: Glance handover (blocked)
 
