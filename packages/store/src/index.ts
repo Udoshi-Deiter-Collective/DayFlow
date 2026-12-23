@@ -16,6 +16,24 @@
 // Core envelope types re-exported for the store's boundary dependency on core.
 export type { Signal, SignalValue } from '@dayflow/core';
 export { CONTENT_MIGRATIONS } from './content/migrations.js';
+// content/repo — the content database (tasks, notes): Yjs update log, task projection, reminder
+// claims, idempotency records and scoped flags. All parameterized statements.
+export {
+  adoptReminderClaims,
+  appendContentUpdate,
+  claimReminder,
+  clearScopeContent,
+  compactContentUpdates,
+  listTaskRecords,
+  pruneContentLog,
+  readAppliedOp,
+  readContentMeta,
+  readContentUpdates,
+  type TaskProjection,
+  upsertTaskRecord,
+  writeAppliedOp,
+  writeContentMeta,
+} from './content/repo.js';
 export type { Db, Row, SqlParam, Stmt } from './db.js';
 export type { Migration } from './migrations/list.js';
 export { MIGRATIONS } from './migrations/list.js';

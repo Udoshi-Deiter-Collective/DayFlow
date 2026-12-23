@@ -10,9 +10,11 @@
 
 import type { Signal } from '@dayflow/core';
 import {
+  CONTENT_MIGRATIONS,
   type Db,
   insertSignals,
   MIGRATIONS,
+  type Migration,
   migrate,
   type Row,
   type SqlParam,
@@ -39,8 +41,7 @@ interface NodeSqliteModule {
 // A runtime specifier keeps tsc (no Node types in this project) from resolving the module statically.
 const SQLITE_MODULE = 'node:sqlite';
 
-/** Open an in-memory store migrated to the latest schema version. */
-export const openMigratedTestDb = async (): Promise<Db> => {
+const openMigrated = async (migrations: readonly Migration[]): Promise<Db> => {
   const mod = (await import(/* @vite-ignore */ SQLITE_MODULE)) as NodeSqliteModule;
   const handle = new mod.DatabaseSync(':memory:');
   const db: Db = {
@@ -73,9 +74,15 @@ export const openMigratedTestDb = async (): Promise<Db> => {
       handle.close();
     },
   };
-  await migrate(db, MIGRATIONS);
+  await migrate(db, migrations);
   return db;
 };
+
+/** Open an in-memory signal store migrated to the latest schema version. */
+export const openMigratedTestDb = (): Promise<Db> => openMigrated(MIGRATIONS);
+
+/** Open an in-memory content database (tasks, notes) migrated to the latest schema version. */
+export const openMigratedContentDb = (): Promise<Db> => openMigrated(CONTENT_MIGRATIONS);
 
 /**
  * A DbClient slice backed by the real store, mirroring what db-worker.ts does for these message
