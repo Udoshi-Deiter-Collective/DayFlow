@@ -29,6 +29,15 @@
       "measured_by": "scripts/check-perf-budgets.mjs"
     },
     {
+      "id": "web-hub-notebook-gzip",
+      "metric": "Hub Notebook tab (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 262144,
+      "ceiling_human": "256 KB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
       "id": "web-per-widget-incremental-gzip",
       "metric": "Per-widget incremental bundle",
       "reference_hardware": "R1",

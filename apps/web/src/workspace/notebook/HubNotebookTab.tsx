@@ -2,15 +2,15 @@ import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_TITLE_MAX } from '../../content-host/page-types';
 import { useStorageNotice } from '../state/StorageNotice';
 import { GuestContentPrompt } from '../tasks/GuestContentPrompt';
-import { parseQuickAdd } from '../tasks/quickAdd';
 import { createTaskActions } from '../tasks/taskActions';
 import { newTask } from '../tasks/taskModel';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
+import { showToast } from '../ui/Toast';
+import { loadQuickAdd } from './editor/quickAddLoader';
 import { NotebookNav } from './NotebookNav';
 import { livePages, newPage, planMove } from './notebookModel';
 import { PageEditor, type PageFocusTarget } from './PageEditor';
 import { createPageActions } from './pageActions';
-import { consumePageFocus } from './pageFocus';
 import { pagesStoreFor, usePages } from './pagesStore';
 import '../tasks/tasks.css';
 import './notebook.css';
@@ -20,12 +20,19 @@ export interface HubNotebookTabProps {
   readonly masked: boolean;
   /** Open this page on arrival (from a link elsewhere in the Hub). */
   readonly initialPageId: string | null;
+  /** Called once shown, so the same page is not opened again on a later visit. Keep it stable. */
+  readonly onArrived: () => void;
 }
 
 /** Below this width the tree and the page are separate steps. */
 const ONE_PANE = '(max-width: 899px)';
 
-export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabProps): JSX.Element {
+export function HubNotebookTab({
+  scope,
+  masked,
+  initialPageId,
+  onArrived,
+}: HubNotebookTabProps): JSX.Element {
   const { status, pages } = usePages(scope);
   useTasks(scope); // Keeps the task list loaded for the menus and linked tasks.
   const store = pagesStoreFor(scope);
@@ -36,7 +43,7 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
   const treeRef = useRef<HTMLDivElement | null>(null);
   const live = livePages(pages);
 
-  useEffect(consumePageFocus, []);
+  useEffect(onArrived, [onArrived]);
 
   const chosen = live.find((p) => p.id === chosenId);
   // With room for both panes, show the page edited last until the user picks one.
@@ -83,14 +90,15 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
         return (await actions.create(page)) ? page.id : null;
       },
       createTask: async (text: string): Promise<string | null> => {
+        const parse = await loadQuickAdd().catch(() => null);
+        if (parse === null) {
+          showToast('The task was not added. Your text is still on the page.');
+          return null;
+        }
         const now = new Date();
         const tasks = tasksStoreFor(scope);
-        const task = newTask(
-          parseQuickAdd(text, now),
-          tasks.getSnapshot().tasks,
-          crypto.randomUUID(),
-          now.getTime(),
-        );
+        const known = tasks.getSnapshot().tasks;
+        const task = newTask(parse(text, now), known, crypto.randomUUID(), now.getTime());
         const saved = await createTaskActions(tasks).perform({ op: 'create', task });
         return saved ? task.id : null;
       },

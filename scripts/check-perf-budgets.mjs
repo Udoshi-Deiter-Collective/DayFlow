@@ -11,8 +11,8 @@
  *      manifest row. A budget added to the doc without a manifest row (or vice-versa) fails here.
  *   3. The hard gates measurable today — the gzipped size of apps/web/dist/assets/main-*.js
  *      against web-main-bundle-gzip.ceiling_bytes, and of the lazy chunk-WorkspaceApp-*.js against
- *      web-workspace-chunk-gzip.ceiling_bytes (05-05, TUNE-03), and the Hub Tasks tab with its
- *      static imports against web-hub-tasks-gzip.ceiling_bytes. A breach EXITS 1. (The word
+ *      web-workspace-chunk-gzip.ceiling_bytes (05-05, TUNE-03), and the Hub Tasks and
+ *      Notebook tabs with their static imports against web-hub-tasks-gzip and web-hub-notebook-gzip. A breach EXITS 1. (The word
  *      "warning" never appears in a failure path — a budget breach fails the build, it does not
  *      warn.)
  *
@@ -250,10 +250,16 @@ const tasksMeasurement = gateSurfaceGzip(
   /^chunk-HubTasksTab-.*\.js$/,
   'chunk-HubTasksTab-*.js',
 );
+const notebookMeasurement = gateSurfaceGzip(
+  'web-hub-notebook-gzip',
+  /^chunk-HubNotebookTab-.*\.js$/,
+  'chunk-HubNotebookTab-*.js',
+);
 const chunkMeasurements = {
   'web-main-bundle-gzip': bundleMeasurement,
   'web-workspace-chunk-gzip': workspaceMeasurement,
   'web-hub-tasks-gzip': tasksMeasurement,
+  'web-hub-notebook-gzip': notebookMeasurement,
 };
 
 // ---------------------------------------------------------------------------
@@ -268,6 +274,7 @@ if (wantJson) {
         bundle: bundleMeasurement,
         workspace_chunk: workspaceMeasurement,
         hub_tasks: tasksMeasurement,
+        hub_notebook: notebookMeasurement,
         enforced: budgets.filter((b) => b.enforcement === 'enforced').map((b) => b.id),
         deferred: budgets
           .filter((b) => b.enforcement === 'deferred')

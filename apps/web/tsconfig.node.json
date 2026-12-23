@@ -8,5 +8,5 @@
     "outDir": "../../.tsbuild/web-node",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["vite.config.ts", "alpha-news.ts", "public/alpha/publishers.json"]
+  "include": ["vite.config.ts", "alpha-news.ts", "english-only.ts", "public/alpha/publishers.json"]
 }

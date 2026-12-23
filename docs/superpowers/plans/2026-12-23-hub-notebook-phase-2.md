@@ -460,38 +460,38 @@ export const baseExtensions = (doc: Y.Doc): Extensions => [
 
 **Files:** create `editor/SuggestionMenu.tsx`, `editor/suggestionModel.ts`, `editor/suggestionModel.test.ts`, `editor/slashCommands.ts`.
 
-- [ ] Tests: filtering and ranking of items; arrow keys wrap; Enter and Tab choose; Escape closes and leaves the typed text; `/` inside a code block or in the middle of a word opens nothing.
-- [ ] Commands: text, headings 1 to 3, bullet list, numbered list, checklist, quote, code block, table, divider. Tasks 9 and 10 add "Link to page", "New task" and "Link a task".
-- [ ] `SuggestionMenu` is one listbox for slash, page and task menus. Focus stays in the editor, which points to the active option with `aria-activedescendant`. It repositions on scroll and stays inside the viewport.
-- [ ] Commit: `feat(notebook): add slash commands`
+- [x] Tests: filtering and ranking of items; arrow keys wrap; Enter and Tab choose; Escape closes and leaves the typed text; `/` inside a code block or in the middle of a word opens nothing.
+- [x] Commands: text, headings 1 to 3, bullet list, numbered list, checklist, quote, code block, table, divider. Tasks 9 and 10 add "Link to page", "New task" and "Link a task".
+- [x] `SuggestionMenu` is one listbox for slash, page and task menus. Focus stays in the editor, which points to the active option with `aria-activedescendant`. It repositions on scroll and stays inside the viewport.
+- [x] Commit: `feat(notebook): add slash commands`
 
 ### Task 9: Page links and backlinks
 
 **Files:** create `editor/pageLink.tsx`, `PageAside.tsx`; modify `editor/extensions.ts`, `HubNotebookTab.tsx`.
 
-- [ ] Playwright tests: `[[` finds a page and inserts a link; renaming the target updates the link text; the target lists the page under "Linked from"; a link to a trashed page says so and does not open; `[[New name` offers to create that page under the current one.
-- [ ] `pageLink` is an inline atom with a single `pageId` attribute. Its view reads the title from the pages store. It is a real link for keyboard and screen readers.
-- [ ] `PageAside` shows "Linked from" and "Tasks on this page", re-reading on `pages` and `body` announcements.
-- [ ] Commit: `feat(notebook): add page links and backlinks`
+- [x] Playwright tests: `[[` finds a page and inserts a link; renaming the target updates the link text; the target lists the page under "Linked from"; a link to a trashed page says so and does not open; `[[New name` offers to create that page under the current one.
+- [x] `pageLink` is an inline atom with a single `pageId` attribute. Its view reads the title from the pages store. It is a real link for keyboard and screen readers.
+- [x] `PageAside` shows "Linked from" and "Tasks on this page", re-reading on `pages` and `body` announcements.
+- [x] Commit: `feat(notebook): add page links and backlinks`
 
 ### Task 10: Tasks on pages
 
 **Files:** create `editor/taskRef.tsx`; modify `editor/slashCommands.ts`, `tasks/TaskEditor.tsx`, `HubView.tsx`.
 
-- [ ] Playwright tests: `/task Call the lab tomorrow 9am` creates a dated task and shows it in the page; completing it in the page completes it in the Tasks tab, and the reverse; removing it from the page leaves it in Tasks; task details list the pages it is on and open them; a deleted task shows "This task was deleted".
-- [ ] `taskRef` is a block atom with a single `taskId` attribute. Reuse `parseQuickAdd` for the text and `createTaskActions` for completing. Create the task first and insert the block only after it is saved, so a page never points to a task that does not exist.
-- [ ] A plain checklist item stays part of the page. Only `/task` makes something that appears in Tasks and reminders. The menu text says so.
-- [ ] Commit: `feat(notebook): link tasks to pages`
+- [x] Playwright tests: `/task Call the lab tomorrow 9am` creates a dated task and shows it in the page; completing it in the page completes it in the Tasks tab, and the reverse; removing it from the page leaves it in Tasks; task details list the pages it is on and open them; a deleted task shows "This task was deleted".
+- [x] `taskRef` is a block atom with a single `taskId` attribute. Reuse `parseQuickAdd` for the text and `createTaskActions` for completing. Create the task first and insert the block only after it is saved, so a page never points to a task that does not exist.
+- [x] A plain checklist item stays part of the page. Only `/task` makes something that appears in Tasks and reminders. The menu text says so.
+- [x] Commit: `feat(notebook): link tasks to pages`
 
 ### Task 11: Search, tags, trash and export
 
 **Files:** create `NotebookSearch.tsx`, `TrashView.tsx`, `exportPages.ts`, `exportPages.test.ts`; modify `GuestTasksPrompt.tsx`, `HubTasksTab.tsx`.
 
-- [ ] Tests: search shows highlighted snippets as elements, not HTML; pinned pages and tag filters; trash and restore with children; Markdown export of a page with a page link and a linked task; the export file name strips unsafe characters; the guest prompt counts pages and tasks.
-- [ ] Debounce search by 150 ms and ignore replies that arrive out of order.
-- [ ] Markdown export writes a page link as its title and a linked task as `- [ ] Title`. The full JSON export covers tasks and pages.
-- [ ] Rename `GuestTasksPrompt` to `GuestContentPrompt`, show it in both tabs, and add a browser test for the move after sign-in, which phase 1 did not cover.
-- [ ] Commit: `feat(notebook): add search, trash and export`
+- [x] Tests: search shows highlighted snippets as elements, not HTML; pinned pages and tag filters; trash and restore with children; Markdown export of a page with a page link and a linked task; the export file name strips unsafe characters; the guest prompt counts pages and tasks.
+- [x] Debounce search by 150 ms and ignore replies that arrive out of order.
+- [x] Markdown export writes a page link as its title and a linked task as `- [ ] Title`. The full JSON export covers tasks and pages.
+- [x] Rename `GuestTasksPrompt` to `GuestContentPrompt`, show it in both tabs, and add a browser test for the move after sign-in, which phase 1 did not cover.
+- [x] Commit: `feat(notebook): add search, trash and export`
 
 ### Task 12: Budgets and full verification
 

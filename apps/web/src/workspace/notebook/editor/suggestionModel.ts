@@ -13,15 +13,11 @@ const words = (text: string): readonly string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w !== '');
 
-/**
- * Items whose words start with every word typed, those whose label starts with the text first. A
- * leading space means ordinary writing ("this / that"), so nothing matches.
- */
+/** Items whose words start with every word typed, those whose label starts with the text first. */
 export const matchChoices = <T extends Choice>(
   items: readonly T[],
   query: string,
 ): readonly T[] => {
-  if (/^\s/.test(query)) return [];
   const typed = words(query);
   if (typed.length === 0) return query.trim() === '' ? items : [];
   const lead = query.trim().toLowerCase();
@@ -36,6 +32,27 @@ export const matchChoices = <T extends Choice>(
 /** The next highlighted item; the ends wrap. */
 export const step = (index: number, delta: 1 | -1, count: number): number =>
   count === 0 ? 0 : (index + delta + count) % count;
+
+/** A command longer than this is ordinary writing. */
+const MAX_QUERY = 200;
+
+/**
+ * The command being typed at the end of `line`, the text before the cursor. `char` counts at the
+ * start or right after one of `after` (null for anywhere), and never when a space follows it.
+ */
+export const findTrigger = (
+  line: string,
+  char: string,
+  after: readonly string[] | null,
+): { readonly index: number; readonly query: string } | null => {
+  for (let i = line.lastIndexOf(char); i >= 0; i = i === 0 ? -1 : line.lastIndexOf(char, i - 1)) {
+    const query = line.slice(i + char.length);
+    if (query.length > MAX_QUERY) return null;
+    const allowed = i === 0 || after === null || after.includes(line.charAt(i - 1));
+    if (allowed && !/^\s/.test(query)) return { index: i, query };
+  }
+  return null;
+};
 
 /** `task Call the lab` is the command `task` with the text `Call the lab`. */
 export const commandText = (query: string, command: string): string | null =>

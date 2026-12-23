@@ -6,6 +6,15 @@ import type { Choice } from './suggestionModel';
 export interface MenuItem extends Choice {
   readonly hint?: string;
   readonly run: (editor: Editor, range: Range) => void;
+  /** Choosing it leads to more typing in the same menu. */
+  readonly keepOpen?: boolean;
+}
+
+/** Where the typed command starts, in window coordinates. */
+export interface CursorBox {
+  readonly left: number;
+  readonly top: number;
+  readonly bottom: number;
 }
 
 export interface MenuState {
@@ -13,7 +22,7 @@ export interface MenuState {
   readonly items: readonly MenuItem[];
   readonly index: number;
   readonly choose: (item: MenuItem) => void;
-  readonly cursor: () => DOMRect | null;
+  readonly cursor: () => CursorBox | null;
 }
 
 export interface MenuStore {

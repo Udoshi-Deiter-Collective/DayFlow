@@ -63,6 +63,28 @@ test('a slash stays ordinary text where it should', async ({ page }) => {
   await expect(text(page).locator('pre')).toHaveText('/etc');
 });
 
+test('a command typed in front of existing text leaves that text alone', async ({ page }) => {
+  await openNotebook(page);
+  await addPage(page, 'Plan');
+  await text(page).click();
+  await page.keyboard.type('keep these words');
+  await page.keyboard.press('Home');
+  await page.keyboard.type('/heading 1');
+  await expect(active(page)).toHaveText(/Heading 1/);
+  await page.keyboard.press('Enter');
+  await expect(text(page).getByRole('heading', { level: 1 })).toHaveText('keep these words');
+});
+
+test('leaving the text closes the menu', async ({ page }) => {
+  await openNotebook(page);
+  await addPage(page, 'Plan');
+  await text(page).click();
+  await page.keyboard.type('/');
+  await expect(menu(page, 'Commands')).toBeVisible();
+  await title(page).click();
+  await expect(menu(page, 'Commands')).toHaveCount(0);
+});
+
 test('page links follow renames, list where they come from and survive the trash', async ({
   page,
 }) => {

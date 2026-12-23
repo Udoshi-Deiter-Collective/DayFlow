@@ -38,6 +38,7 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Web main bundle (gzip) | **< 180 KB** | — | — | — |
 | Web workspace chunk (gzip) | **< 60 KB** | — | — | — |
 | Hub Tasks tab (gzip) | **< 120 KB** | — | — | — |
+| Hub Notebook tab (gzip) | **< 256 KB** | — | — | — |
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 
@@ -54,8 +55,10 @@ the main-bundle ceiling cannot see it. Its gzip size is gated separately at 60 K
 React workspace, and L1/L2 tuning and the command palette must stay out of it (their own lazy
 chunks), which is where TUNE-03's ~0 KB main-bundle intent actually bites.
 
-The Hub Tasks tab is gated at 120 KB: its lazy chunk plus every chunk it statically imports that the
-boot path has not already loaded. Moving code into a shared chunk therefore cannot hide it.
+The Hub Tasks and Notebook tabs are gated at 120 KB and 256 KB: the lazy chunk plus every chunk it
+statically imports that the boot path has not already loaded. Moving code into a shared chunk
+therefore cannot hide it. The Notebook's size is mostly its rich-text editor, which downloads only
+when that tab opens; the Markdown converter downloads only on export.
 
 ---
 

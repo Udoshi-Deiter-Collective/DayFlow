@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commandText, matchChoices, placeMenu, step } from './suggestionModel';
+import { commandText, findTrigger, matchChoices, placeMenu, step } from './suggestionModel';
 
 const ITEMS = [
   { id: 'sub', label: 'Small heading' },
@@ -18,9 +18,30 @@ describe('menu matching', () => {
     expect(ids('bul li')).toEqual(['list']);
     expect(ids('ullet')).toEqual([]);
   });
-  it('stays out of ordinary writing', () => {
-    expect(ids(' or that')).toEqual([]);
+  it('matches nothing when only punctuation is typed', () => {
     expect(ids('/')).toEqual([]);
+  });
+});
+
+describe('finding the command being typed', () => {
+  const slash = (line: string): string | null => findTrigger(line, '/', [' '])?.query ?? null;
+
+  it('starts at the beginning or after a space', () => {
+    expect(findTrigger('see /hea', '/', [' '])).toEqual({ index: 4, query: 'hea' });
+    expect(slash('/')).toBe('');
+    expect(slash('and/or')).toBeNull();
+    expect(slash('this / that')).toBeNull();
+    expect(slash('plain')).toBeNull();
+  });
+  it('lets the command itself contain the character', () => {
+    expect(slash('/task Give 3/4 dose')).toBe('task Give 3/4 dose');
+    expect(slash('/task this / that')).toBe('task this / that');
+  });
+  it('works anywhere when any character may come before', () => {
+    expect(findTrigger('see[[Ward', '[[', null)).toEqual({ index: 3, query: 'Ward' });
+  });
+  it('gives up on a long line', () => {
+    expect(slash(`/${'x'.repeat(201)}`)).toBeNull();
   });
 });
 

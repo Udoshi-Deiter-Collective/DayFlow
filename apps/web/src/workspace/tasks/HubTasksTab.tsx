@@ -21,6 +21,8 @@ export interface HubTasksTabProps {
   readonly masked: boolean;
   /** Open this task's details on arrival (from the Command tab or a reminder). */
   readonly initialTaskId: string | null;
+  /** Show a Notebook page. Passed in so this tab's download leaves out the Hub's own code. */
+  readonly onOpenPage: (id: string) => void;
 }
 
 const VIEWS: readonly (readonly [TaskView, string])[] = [
@@ -39,7 +41,12 @@ const EMPTY: Readonly<Record<TaskView, string>> = {
 const MAX_DONE = 200;
 const DRAG_TYPE = 'application/x-dayflow-task';
 
-export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps): JSX.Element {
+export function HubTasksTab({
+  scope,
+  masked,
+  initialTaskId,
+  onOpenPage,
+}: HubTasksTabProps): JSX.Element {
   const { status, tasks } = useTasks(scope);
   const store = tasksStoreFor(scope);
   const actions = useMemo(() => createTaskActions(store), [store]);
@@ -215,6 +222,7 @@ export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps):
             tasks={tasks}
             actions={actions}
             onOpen={setOpenId}
+            onOpenPage={onOpenPage}
             onClose={closeEditor}
           />
         </div>

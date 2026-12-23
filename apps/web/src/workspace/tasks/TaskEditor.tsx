@@ -3,7 +3,6 @@ import { reminderAtMs } from '../../content-host/task-dates';
 import { isLocalDate, TASK_LIMITS } from '../../content-host/task-guards';
 import type { TaskPriority, TaskRecord, TaskRepeat } from '../../content-host/task-types';
 import { pageLabel } from '../notebook/notebookModel';
-import { focusPage } from '../notebook/pageFocus';
 import { useBacklinks } from '../notebook/useBacklinks';
 import { parseTags } from '../state/tagText';
 import { Icon } from '../ui/Icon';
@@ -18,6 +17,8 @@ export interface TaskEditorProps {
   readonly tasks: readonly TaskRecord[];
   readonly actions: TaskActions;
   readonly onOpen: (id: string) => void;
+  /** Show a Notebook page. */
+  readonly onOpenPage: (id: string) => void;
   readonly onClose: () => void;
 }
 
@@ -90,6 +91,7 @@ export function TaskEditor({
   tasks,
   actions,
   onOpen,
+  onOpenPage,
   onClose,
 }: TaskEditorProps): JSX.Element {
   const [permission, setPermission] = useState(alertPermission);
@@ -285,7 +287,11 @@ export function TaskEditor({
           <ul>
             {onPages.map((page) => (
               <li key={page.id}>
-                <button type="button" className="df-tasks__link" onClick={() => focusPage(page.id)}>
+                <button
+                  type="button"
+                  className="df-tasks__link"
+                  onClick={() => onOpenPage(page.id)}
+                >
                   {pageLabel(page)}
                 </button>
               </li>

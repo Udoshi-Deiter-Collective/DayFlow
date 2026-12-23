@@ -1,6 +1,6 @@
 import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toLocalDate } from '../../content-host/task-dates';
-import { usePageFocus } from '../notebook/pageFocus';
+import { consumePageFocus, focusPage, usePageFocus } from '../notebook/pageFocus';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope } from '../state/accountScope';
 import { useAuth } from '../state/authStore';
@@ -1136,6 +1136,7 @@ export function HubView({
             scope={taskScope}
             masked={masked}
             initialTaskId={taskFocus.id}
+            onOpenPage={focusPage}
           />
         </Suspense>
       ) : null}
@@ -1148,6 +1149,7 @@ export function HubView({
             scope={taskScope}
             masked={masked}
             initialPageId={pageFocus.id}
+            onArrived={consumePageFocus}
           />
         </Suspense>
       ) : null}

@@ -1,11 +1,11 @@
 /** What the `/` and `[[` menus offer. */
 
 import type { ChainedCommands, Editor, JSONContent, Range } from '@tiptap/core';
-import { parseQuickAdd } from '../../tasks/quickAdd';
 import { isOpen, taskDueLabel } from '../../tasks/taskModel';
 import { livePages, pageLabel } from '../notebookModel';
 import type { MenuItem } from './menuStore';
 import type { NotebookContext } from './notebookContext';
+import { loadQuickAdd, quickAddIfLoaded } from './quickAddLoader';
 import { commandText, matchChoices } from './suggestionModel';
 
 const MAX_ITEMS = 20;
@@ -85,17 +85,18 @@ const newTaskItems = (text: string, ctx: NotebookContext): readonly MenuItem[] =
         label: 'Type the task',
         hint: 'Call the lab tomorrow 9am',
         run: () => {},
+        keepOpen: true,
       },
     ];
   }
   const now = new Date();
-  const parsed = parseQuickAdd(text, now);
-  const due = taskDueLabel(parsed, now.getTime())?.text;
+  const parsed = quickAddIfLoaded()?.(text, now);
+  const due = parsed === undefined ? '' : (taskDueLabel(parsed, now.getTime())?.text ?? 'No date');
   return [
     {
       id: 'new-task',
-      label: `Add task: ${parsed.title}`,
-      hint: due ?? 'No date',
+      label: `Add task: ${parsed?.title ?? text}`,
+      hint: due,
       run: (editor, range) => void replaceWhenSaved(editor, range, ctx.createTask(text), taskBlock),
     },
   ];
@@ -116,10 +117,13 @@ const linkTaskItems = (query: string, ctx: NotebookContext): readonly MenuItem[]
   const found = matchChoices<MenuItem>(open, query).slice(0, MAX_ITEMS);
   return found.length > 0
     ? found
-    : [{ id: 'no-task', label: 'No open task matches', run: () => {} }];
+    : [{ id: 'no-task', label: 'No open task matches', run: () => {}, keepOpen: true }];
 };
 
 export const slashItems = (query: string, ctx: NotebookContext): readonly MenuItem[] => {
+  loadQuickAdd().catch(() => {
+    // Offline: the task is still offered, and adding it reports the failure.
+  });
   const linking = commandText(query, LINK_TASK);
   if (linking !== null) return linkTaskItems(linking, ctx);
   const adding = commandText(query, NEW_TASK);
@@ -132,12 +136,14 @@ export const slashItems = (query: string, ctx: NotebookContext): readonly MenuIt
         hint: 'Also shows in Tasks',
         keywords: 'todo reminder',
         run: retype(`/${NEW_TASK} `),
+        keepOpen: true,
       },
       {
         id: 'link-task',
         label: 'Link a task',
         keywords: 'existing',
         run: retype(`/${LINK_TASK} `),
+        keepOpen: true,
       },
       { id: 'link-page', label: 'Link to page', keywords: 'wiki', run: retype('[[') },
       ...BLOCKS,
