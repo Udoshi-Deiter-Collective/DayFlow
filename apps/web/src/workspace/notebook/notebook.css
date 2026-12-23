@@ -346,6 +346,97 @@
   border-block-start: 1px solid var(--df-ink-primary);
 }
 
+/* Lists in the side pane: search results, pinned, tagged and trashed pages */
+
+.df-notebook__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-notebook__row-title {
+  min-width: 0;
+  font: var(--df-font-body-md);
+  overflow-wrap: anywhere;
+}
+
+.df-notebook__row {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--df-shape-md);
+  background: none;
+  color: var(--df-ink-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.df-notebook__row:hover {
+  background: var(--df-ui-glass-hover);
+}
+
+.df-notebook__row[aria-current] .df-notebook__row-title {
+  color: var(--df-ui-primary-strong);
+  font-weight: 600;
+}
+
+.df-notebook__row:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: calc(-1 * var(--df-layout-focus-offset));
+}
+
+.df-notebook__row mark {
+  background: none;
+  color: var(--df-ink-primary);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.df-notebook__nav-head {
+  margin: 0;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-label-md);
+}
+
+.df-notebook__tags,
+.df-notebook__nav-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-notebook__trash {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+
+.df-notebook__trash > ul {
+  width: 100%;
+}
+
+.df-notebook__trash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.df-notebook__trash button,
+.df-notebook__nav-foot button,
+.df-notebook__tags button {
+  min-height: 44px;
+}
+
 /* Links to pages, and tasks inside a page */
 
 .df-page-link__open {

@@ -1,13 +1,14 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_TITLE_MAX } from '../../content-host/page-types';
+import { useStorageNotice } from '../state/StorageNotice';
+import { GuestContentPrompt } from '../tasks/GuestContentPrompt';
 import { parseQuickAdd } from '../tasks/quickAdd';
 import { createTaskActions } from '../tasks/taskActions';
 import { newTask } from '../tasks/taskModel';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
-import { Icon } from '../ui/Icon';
+import { NotebookNav } from './NotebookNav';
 import { livePages, newPage, planMove } from './notebookModel';
-import { PageEditor } from './PageEditor';
-import { PageTree } from './PageTree';
+import { PageEditor, type PageFocusTarget } from './PageEditor';
 import { createPageActions } from './pageActions';
 import { consumePageFocus } from './pageFocus';
 import { pagesStoreFor, usePages } from './pagesStore';
@@ -29,8 +30,9 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
   useTasks(scope); // Keeps the task list loaded for the menus and linked tasks.
   const store = pagesStoreFor(scope);
   const actions = useMemo(() => createPageActions(store), [store]);
+  const storage = useStorageNotice(scope);
   const [chosenId, setChosenId] = useState<string | null>(initialPageId);
-  const [focusTitle, setFocusTitle] = useState(false);
+  const [focus, setFocus] = useState<PageFocusTarget>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
   const live = livePages(pages);
 
@@ -45,17 +47,21 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
 
   const open = (id: string): void => {
     setChosenId(id);
-    setFocusTitle(window.matchMedia(ONE_PANE).matches);
+    // Not the title: that would raise a phone's keyboard over the page.
+    setFocus(window.matchMedia(ONE_PANE).matches ? 'back' : null);
   };
   const add = async (parentId: string | null): Promise<void> => {
     const page = newPage({ parentId }, pages, crypto.randomUUID(), Date.now());
     if (!(await actions.create(page))) return;
     setChosenId(page.id);
-    setFocusTitle(true);
+    setFocus('title');
+    void storage.check();
   };
   const focusTree = (): void => {
     requestAnimationFrame(() => {
-      treeRef.current?.querySelector<HTMLElement>('[role="treegrid"], button')?.focus();
+      const pane = treeRef.current;
+      const list = pane?.querySelector<HTMLElement>('[role="treegrid"]');
+      (list ?? pane?.querySelector<HTMLElement>('button'))?.focus();
     });
   };
   // The page text keeps this for as long as it is open, so it must not change with every render.
@@ -92,6 +98,7 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
     [actions, scope, store],
   );
   const back = (): void => {
+    setFocus(null);
     setFallbackId(chosenId);
     setChosenId(null);
     focusTree();
@@ -126,29 +133,23 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
       aria-busy={status === 'loading'}
     >
       <div ref={treeRef} className="df-bento-card df-notebook__nav">
-        <button
-          type="button"
-          className="df-bento-cta df-notebook__new"
-          disabled={status === 'loading'}
-          onClick={() => void add(null)}
-        >
-          <Icon name="plus" size={16} />
-          <span>New page</span>
-        </button>
-        {live.length > 0 ? (
-          <PageTree
-            pages={pages}
-            openId={opened?.id ?? null}
-            masked={masked}
-            onOpen={open}
-            onAddInside={(parentId) => void add(parentId)}
-            onMove={move}
-          />
-        ) : (
-          <p className="df-tasks__empty">
-            {status === 'loading' ? 'Loading pages…' : 'No pages yet. Add one to start writing.'}
-          </p>
-        )}
+        <GuestContentPrompt scope={scope} />
+        {storage.notice}
+        <NotebookNav
+          scope={scope}
+          pages={pages}
+          openId={opened?.id ?? null}
+          loading={status === 'loading'}
+          masked={masked}
+          onOpen={open}
+          onAdd={(parentId) => void add(parentId)}
+          onMove={move}
+          onRestore={(page) => {
+            void actions.untrash(page).then((ok) => {
+              if (ok) focusTree();
+            });
+          }}
+        />
       </div>
       {opened === undefined ? null : masked ? (
         <div className="df-bento-card df-notebook__page">
@@ -161,7 +162,7 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
           page={opened}
           pages={pages}
           actions={actions}
-          focusTitle={focusTitle}
+          focus={focus}
           onOpen={open}
           onTrash={() => {
             void actions.trash(opened);

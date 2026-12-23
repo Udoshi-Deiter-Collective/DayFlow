@@ -5,6 +5,7 @@ import type { TaskPriority, TaskRecord, TaskRepeat } from '../../content-host/ta
 import { pageLabel } from '../notebook/notebookModel';
 import { focusPage } from '../notebook/pageFocus';
 import { useBacklinks } from '../notebook/useBacklinks';
+import { parseTags } from '../state/tagText';
 import { Icon } from '../ui/Icon';
 import { DraftInput } from './DraftInput';
 import { alertPermission, requestAlertPermission } from './notificationPermission';
@@ -38,15 +39,6 @@ const PRIORITIES: readonly (readonly [TaskPriority, string])[] = [
   ['high', 'High'],
   ['normal', 'Normal'],
   ['low', 'Low'],
-];
-
-const splitTags = (text: string): readonly string[] => [
-  ...new Set(
-    text
-      .split(',')
-      .map((t) => t.trim().replace(/^#/, ''))
-      .filter((t) => t !== ''),
-  ),
 ];
 
 function Choice<T extends string>({
@@ -115,11 +107,8 @@ export function TaskEditor({
     return save({ due: { date, time: due?.time ?? null } });
   };
   const saveTags = (text: string): string | null => {
-    const tags = splitTags(text);
-    if (tags.length > TASK_LIMITS.tags) return `Use at most ${TASK_LIMITS.tags} tags`;
-    if (tags.some((t) => t.length > TASK_LIMITS.tag)) {
-      return `Keep each tag under ${TASK_LIMITS.tag + 1} characters`;
-    }
+    const tags = parseTags(text);
+    if (typeof tags === 'string') return tags;
     return save({ tags });
   };
   const saveReminder = (choice: string): void => {

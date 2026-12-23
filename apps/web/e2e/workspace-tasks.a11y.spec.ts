@@ -156,7 +156,7 @@ test('export downloads every open and completed task', async ({ page }) => {
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export' }).click(),
   ]);
-  expect(file.suggestedFilename()).toMatch(/^dayflow-tasks-\d{4}-\d\d-\d\d\.json$/);
+  expect(file.suggestedFilename()).toMatch(/^dayflow-\d{4}-\d\d-\d\d\.json$/);
   const stream = await file.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);

@@ -166,4 +166,19 @@ describe('body session', () => {
     expect(sessions.hasUnsaved()).toBe(false);
     expect(server.listeners.size).toBe(0);
   });
+
+  it('saves every open page on request, and says when it could not', async () => {
+    const server = createServer();
+    const sessions = createBodySessions(() => server.client);
+    const s = sessions.acquire('guest', 'p1');
+    await settle();
+    type(s.doc, 'last words');
+    await sessions.flushAll();
+    expect(words(server.stored)).toBe('last words');
+    expect(sessions.hasUnsaved()).toBe(false);
+    server.state.failing = true;
+    type(s.doc, 'more ');
+    await sessions.flushAll();
+    expect(sessions.hasUnsaved()).toBe(true);
+  });
 });

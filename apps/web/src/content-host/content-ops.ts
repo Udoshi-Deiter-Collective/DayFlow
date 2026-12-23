@@ -26,7 +26,7 @@ import {
   writeContentMeta,
 } from '@dayflow/store';
 import * as Y from 'yjs';
-import type { ContentExport, ContentOpType } from './content-protocol';
+import type { ContentExport, ContentOpType, ScopeAdopted } from './content-protocol';
 import { createPageOps, type SaveUpdates } from './page-ops';
 import { openTaskDoc, type TaskDoc } from './task-doc';
 import { isId, isRecord, isTaskCommand, isTime } from './task-guards';
@@ -144,7 +144,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
     return once(opId, () => applyCommands(scope, [command])[0] ?? NO_CHANGE);
   };
 
-  const adopt = (payload: unknown): { readonly moved: number; readonly pages: number } => {
+  const adopt = (payload: unknown): ScopeAdopted => {
     const { opId, from, to } = recordOf('scope-adopt', payload);
     if (!isId(opId) || !isId(from) || !isId(to) || from === to) {
       throw new TypeError('invalid scope-adopt payload');

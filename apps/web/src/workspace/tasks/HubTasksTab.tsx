@@ -1,12 +1,12 @@
 import { type JSX, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { GridList, useDragAndDrop } from 'react-aria-components';
-import { contentClient } from '../../content-host/content-client';
-import type { ContentExport } from '../../content-host/content-protocol';
 import { toLocalDate } from '../../content-host/task-dates';
 import type { TaskRecord } from '../../content-host/task-types';
+import { exportContent } from '../state/contentFiles';
+import { useStorageNotice } from '../state/StorageNotice';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
-import { GuestTasksPrompt } from './GuestTasksPrompt';
+import { GuestContentPrompt } from './GuestContentPrompt';
 import { QuickAddForm } from './QuickAddForm';
 import { TaskEditor } from './TaskEditor';
 import { TaskRow } from './TaskRow';
@@ -37,34 +37,16 @@ const EMPTY: Readonly<Record<TaskView, string>> = {
 };
 /** Done grows forever; the rest stays searchable. */
 const MAX_DONE = 200;
-const NOTICE_SEEN_KEY = 'storage-notice-seen';
 const DRAG_TYPE = 'application/x-dayflow-task';
-
-/** Ask the browser not to clear this site's data; false when it declines. */
-const keepStorage = async (): Promise<boolean> => {
-  if (!navigator.storage?.persist) return true;
-  return (await navigator.storage.persisted()) || navigator.storage.persist();
-};
-
-const download = (data: ContentExport): void => {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-  );
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `dayflow-tasks-${toLocalDate(new Date(data.exportedAt))}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-};
 
 export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps): JSX.Element {
   const { status, tasks } = useTasks(scope);
   const store = tasksStoreFor(scope);
   const actions = useMemo(() => createTaskActions(store), [store]);
+  const storage = useStorageNotice(scope);
   const [view, setView] = useState<TaskView>(initialTaskId === null ? 'today' : 'all');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(initialTaskId);
-  const [mayBeCleared, setMayBeCleared] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -85,20 +67,7 @@ export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps):
 
   const add = async (task: TaskRecord, opId: string): Promise<void> => {
     await store.run({ op: 'create', task }, opId);
-    if (await keepStorage().catch(() => false)) return;
-    const seen = contentClient().request<string | null>('meta-read', {
-      scope,
-      key: NOTICE_SEEN_KEY,
-    });
-    setMayBeCleared((await seen.catch(() => null)) === null);
-  };
-  const dismissNotice = (): void => {
-    setMayBeCleared(false);
-    void contentClient()
-      .request('meta-write', { scope, key: NOTICE_SEEN_KEY, value: '1' })
-      .catch(() => {
-        // It may show once more on a later add.
-      });
+    void storage.check();
   };
 
   const closeEditor = (): void => {
@@ -125,7 +94,7 @@ export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps):
 
   const exportAll = async (): Promise<void> => {
     try {
-      download(await contentClient().request<ContentExport>('content-export', { scope }));
+      await exportContent(scope);
     } catch {
       showToast('The export did not finish. Try again.');
     }
@@ -159,18 +128,8 @@ export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps):
       aria-busy={status === 'loading'}
     >
       <div className="df-bento-card df-tasks__pane">
-        <GuestTasksPrompt scope={scope} />
-        {mayBeCleared ? (
-          <div className="df-tasks__notice" role="status">
-            <p>
-              Your browser may clear saved tasks if the device runs low on space. Export a copy to
-              be safe.
-            </p>
-            <button type="button" className="df-bento-pill-btn" onClick={dismissNotice}>
-              Got it
-            </button>
-          </div>
-        ) : null}
+        <GuestContentPrompt scope={scope} />
+        {storage.notice}
 
         <QuickAddForm
           tasks={tasks}

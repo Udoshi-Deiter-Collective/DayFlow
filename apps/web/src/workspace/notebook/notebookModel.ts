@@ -41,6 +41,37 @@ export const buildTree = (pages: readonly PageRecord[]): readonly PageNode[] => 
   return [...roots, ...looped];
 };
 
+export interface TrashedPage {
+  readonly page: PageRecord;
+  /** How many other pages come back with it. */
+  readonly inside: number;
+}
+
+/** What can be restored, latest first. Pages trashed together with one above them count inside it. */
+export const trashedPages = (pages: readonly PageRecord[]): readonly TrashedPage[] => {
+  const byId = new Map(pages.map((p) => [p.id, p]));
+  /** The topmost page trashed at the same time; a loop left by a merge ends the walk. */
+  const topOf = (page: PageRecord): PageRecord => {
+    let top = page;
+    for (const seen = new Set([page.id]); ; ) {
+      const parent = top.parentId === null ? undefined : byId.get(top.parentId);
+      if (parent === undefined || parent.deletedAt !== page.deletedAt || seen.has(parent.id)) {
+        return top;
+      }
+      seen.add(parent.id);
+      top = parent;
+    }
+  };
+  const groups = new Map<string, TrashedPage>();
+  for (const p of pages) {
+    if (p.deletedAt === null) continue;
+    const page = topOf(p);
+    const known = groups.get(page.id);
+    groups.set(page.id, { page, inside: (known?.inside ?? -1) + 1 });
+  }
+  return [...groups.values()].sort((a, b) => (b.page.deletedAt ?? 0) - (a.page.deletedAt ?? 0));
+};
+
 /** The pages above this one, outermost first. */
 export const pathTo = (pages: readonly PageRecord[], id: string): readonly PageRecord[] => {
   const byId = new Map(livePages(pages).map((p) => [p.id, p]));

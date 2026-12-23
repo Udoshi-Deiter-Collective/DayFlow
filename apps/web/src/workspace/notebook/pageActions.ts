@@ -60,6 +60,10 @@ export const createPageActions = (store: PagesStore): PageActions => {
         { op: 'trash', id: page.id },
         { text: 'Page moved to trash', reason: 'Pages inside it went with it' },
       ),
-    untrash: (page) => perform({ op: 'untrash', id: page.id }),
+    untrash: (page) =>
+      perform(
+        { op: 'untrash', id: page.id },
+        { text: 'Page restored', reason: 'Pages trashed with it came back too' },
+      ),
   };
 };

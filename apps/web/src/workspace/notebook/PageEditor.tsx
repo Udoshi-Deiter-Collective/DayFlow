@@ -1,8 +1,12 @@
 import { EditorContent, useEditor } from '@tiptap/react';
-import { type JSX, useMemo, useState } from 'react';
+import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
+import { bodyToJson } from '../../content-host/page-body';
 import { PAGE_TITLE_MAX, type PageRecord } from '../../content-host/page-types';
+import { downloadFile, fileNameFrom } from '../state/contentFiles';
+import { parseTags } from '../state/tagText';
 import { DraftInput } from '../tasks/DraftInput';
 import { Icon } from '../ui/Icon';
+import { showToast } from '../ui/Toast';
 import type { BodySession, SaveState } from './bodySession';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { pageExtensions } from './editor/extensions';
@@ -19,20 +23,23 @@ export interface PageHost extends Omit<NotebookContext, 'pageId' | 'createPage'>
   readonly createPage: (title: string, parentId: string) => Promise<string | null>;
 }
 
+/** What to focus when a page opens; null leaves focus where it is. */
+export type PageFocusTarget = 'title' | 'back' | null;
+
 export interface PageEditorProps {
   /** Everything the page text needs from the Notebook; stable while this page is open. */
   readonly context: PageHost;
   readonly page: PageRecord;
   readonly pages: readonly PageRecord[];
   readonly actions: PageActions;
-  readonly focusTitle: boolean;
+  readonly focus: PageFocusTarget;
   readonly onOpen: (id: string) => void;
   readonly onTrash: () => void;
   readonly onBack: () => void;
 }
 
 export function PageEditor(props: PageEditorProps): JSX.Element {
-  const { context, page, pages, actions, focusTitle, onOpen, onTrash, onBack } = props;
+  const { context, page, pages, actions, focus, onOpen, onTrash, onBack } = props;
   const { scope } = context;
   const session = useBodySession(scope, page.id);
   const ctx = useMemo(
@@ -43,11 +50,20 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
     }),
     [context, page.id],
   );
+  const backButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (focus === 'back') backButton.current?.focus();
+  }, [focus]);
   const path = pathTo(pages, page.id);
   return (
     <article className="df-bento-card df-notebook__page" aria-label="Page">
       <div className="df-notebook__page-head">
-        <button type="button" className="df-bento-pill-btn df-notebook__back" onClick={onBack}>
+        <button
+          ref={backButton}
+          type="button"
+          className="df-bento-pill-btn df-notebook__back"
+          onClick={onBack}
+        >
           <Icon name="arrow-left" size={16} />
           <span>All pages</span>
         </button>
@@ -67,6 +83,23 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
         ) : null}
         <div className="df-notebook__page-actions">
           {session === null ? null : <SaveStatus session={session} />}
+          <button
+            type="button"
+            className="df-bento-pill-btn"
+            aria-pressed={page.pinned}
+            onClick={() => void actions.patch(page.id, { pinned: !page.pinned })}
+          >
+            {page.pinned ? 'Unpin' : 'Pin'}
+          </button>
+          {session === null ? null : (
+            <button
+              type="button"
+              className="df-bento-pill-btn"
+              onClick={() => void exportPage(page, session, ctx)}
+            >
+              Export page
+            </button>
+          )}
           <button type="button" className="df-bento-pill-btn" onClick={onTrash}>
             Move to trash
           </button>
@@ -78,13 +111,24 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
           value={page.title}
           saveOn="idle"
           maxLength={PAGE_TITLE_MAX}
-          autoFocus={focusTitle}
+          autoFocus={focus === 'title'}
           onCommit={(title) => {
             void actions.patch(page.id, { title });
             return null;
           }}
         />
       </div>
+      <DraftInput
+        label="Tags, separated by commas"
+        value={page.tags.join(', ')}
+        saveOn="blur"
+        onCommit={(value) => {
+          const tags = parseTags(value);
+          if (typeof tags === 'string') return tags;
+          void actions.patch(page.id, { tags });
+          return null;
+        }}
+      />
       {session === null ? null : (
         <>
           <PageBody session={session} ctx={ctx} />
@@ -94,6 +138,24 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
     </article>
   );
 }
+
+/** The page as it is on screen, saved or not. */
+const exportPage = async (
+  page: PageRecord,
+  session: BodySession,
+  ctx: NotebookContext,
+): Promise<void> => {
+  try {
+    if (!session.isLoaded()) throw new Error('the page has not loaded');
+    const { pageMarkdown } = await import('./pageMarkdown');
+    const { title } = page;
+    const body = bodyToJson(session.doc);
+    const text = pageMarkdown({ title, body, pages: ctx.pages(), tasks: ctx.tasks() });
+    downloadFile(`${fileNameFrom(title)}.md`, 'text/markdown', text);
+  } catch {
+    showToast('The page was not exported. Try again.');
+  }
+};
 
 const SAVE_TEXT: Readonly<Record<SaveState, string>> = {
   loading: 'Loading',

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { makePage } from '../../content-host/page-fixtures.test-support';
 import type { PageRecord } from '../../content-host/page-types';
-import { buildTree, newPage, type PageNode, pageLabel, pathTo, planMove } from './notebookModel';
+import {
+  buildTree,
+  newPage,
+  type PageNode,
+  pageLabel,
+  pathTo,
+  planMove,
+  trashedPages,
+} from './notebookModel';
 
 const page = (id: string, parentId: string | null, rank: number, over = {}): PageRecord =>
   makePage({ id, parentId, rank, ...over });
@@ -53,5 +61,29 @@ describe('page tree', () => {
   it('adds a page last among its siblings, and names an empty title', () => {
     expect(newPage({ parentId: 'a' }, PAGES, 'n', 9)).toMatchObject({ rank: 3, createdAt: 9 });
     expect(pageLabel({ title: ' ' })).toBe('Untitled');
+  });
+});
+
+describe('trash', () => {
+  const list = (...pages: readonly PageRecord[]): readonly string[] =>
+    trashedPages(pages).map(({ page: p, inside }) => `${p.id}+${inside}`);
+
+  it('groups pages trashed together under the topmost one, latest first', () => {
+    expect(
+      list(
+        page('a', null, 1, { deletedAt: 5 }),
+        page('b', 'a', 1, { deletedAt: 5 }),
+        page('c', 'b', 1, { deletedAt: 5 }),
+        page('d', 'a', 2, { deletedAt: 9 }),
+        page('e', null, 2),
+        page('f', 'e', 1, { deletedAt: 7 }),
+      ),
+    ).toEqual(['d+0', 'f+0', 'a+2']);
+  });
+
+  it('still lists pages that a merge left inside each other', () => {
+    expect(
+      list(page('a', 'b', 1, { deletedAt: 5 }), page('b', 'a', 1, { deletedAt: 5 })),
+    ).toHaveLength(2);
   });
 });

@@ -21,6 +21,8 @@ export interface BodySession {
   readonly doc: Y.Doc;
   getState(): BodyState;
   subscribe(fn: () => void): () => void;
+  /** Whether `doc` holds the stored page yet. */
+  isLoaded(): boolean;
   hasUnsaved(): boolean;
   /** Save now, or try again after a failure. */
   flush(): Promise<void>;
@@ -154,6 +156,7 @@ export const createBodySession = (
         listeners.delete(fn);
       };
     },
+    isLoaded: () => loaded,
     hasUnsaved,
     flush,
     dispose: () => {
@@ -172,7 +175,8 @@ export interface BodySessions {
   /** Save, then close. The session stays open for as long as its text cannot be stored. */
   release(scope: string, id: string): void;
   hasUnsaved(): boolean;
-  flushAll(): void;
+  /** Resolves once every open page was saved or failed to; ask `hasUnsaved` which. */
+  flushAll(): Promise<void>;
 }
 
 /** `onState` runs whenever a session starts or finishes having unsaved text. */
@@ -221,8 +225,9 @@ export const createBodySessions = (
       closeWhenSaved(key);
     },
     hasUnsaved: () => [...open.values()].some(({ session }) => session.hasUnsaved()),
-    flushAll: () => {
-      for (const { session } of open.values()) if (session.hasUnsaved()) void session.flush();
+    flushAll: async () => {
+      const unsaved = [...open.values()].filter(({ session }) => session.hasUnsaved());
+      await Promise.all(unsaved.map(({ session }) => session.flush()));
     },
   };
 };

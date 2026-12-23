@@ -46,6 +46,12 @@ export interface PageSaved {
   readonly recordChanged: boolean;
 }
 
+/** Reply to `scope-adopt`: how many live tasks and pages moved. */
+export interface ScopeAdopted {
+  readonly moved: number;
+  readonly pages: number;
+}
+
 export interface ContentExport {
   readonly format: 'dayflow-content';
   readonly version: 2;

@@ -5,12 +5,41 @@ import { stubNetwork } from './routes.js';
 
 export async function openNotebook(
   page: Page,
-  { query = '', width = 1440 }: { readonly query?: string; readonly width?: number } = {},
+  {
+    query = '',
+    width = 1440,
+    email,
+  }: {
+    readonly query?: string;
+    readonly width?: number;
+    /** Open as this signed-in account instead of as a guest. */
+    readonly email?: string;
+  } = {},
 ): Promise<void> {
   await stubNetwork(page);
+  if (email !== undefined) {
+    // The rest of the relay is down, not refusing: a 401 would sign the account out again.
+    await page.route('**/v1/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      const answer: unknown = pathname.endsWith('/auth/refresh')
+        ? {
+            accessToken: 'e2e-token',
+            account: { id: 'acct-e2e', email, displayName: 'Test' },
+            deviceStatus: 'approved',
+          }
+        : pathname.endsWith('/auth/providers')
+          ? { email: true }
+          : null;
+      return route.fulfill({
+        status: answer === null ? 503 : 200,
+        contentType: 'application/json',
+        body: JSON.stringify(answer ?? { error: 'unavailable' }),
+      });
+    });
+  }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(`/hub${query}`);
+  await page.goto(`/hub${email === undefined ? query : '?oauth=ok'}`);
   await showTab(page, 'Notebook');
   await expect(tab(page)).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
 }
