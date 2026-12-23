@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseGithubCallback, parseMicrosoftCallback, parseSlackCallback } from '../router';
+import {
+  parseDropboxCallback,
+  parseGithubCallback,
+  parseMicrosoftCallback,
+  parseSlackCallback,
+} from '../router';
 import {
   findUpNextEvent,
   type HubCalendarEvent,
@@ -85,6 +90,7 @@ describe('Hub Suite helpers (Phase 5.2 Waves S1–S2)', () => {
     expect(parseSlackCallback('', '#hub?slack=ok')).toEqual({ status: 'ok' });
     expect(parseSlackCallback('', '#hub?slack=cancelled')).toEqual({ status: 'cancelled' });
     expect(parseGithubCallback('', '#hub?github=ok')).toEqual({ status: 'ok' });
+    expect(parseDropboxCallback('', '#hub?dropbox=ok')).toEqual({ status: 'ok' });
     expect(parseGithubCallback('', '#hub?github=cancelled')).toEqual({ status: 'cancelled' });
   });
 

@@ -201,7 +201,7 @@ const updateSettingsBodySchema = z.object({
 });
 
 const oauthProviderParamSchema = z.object({
-  provider: z.enum(['google', 'microsoft', 'slack', 'github']),
+  provider: z.enum(['google', 'microsoft', 'slack', 'github', 'dropbox']),
 });
 
 const saveOAuthBodySchema = z.object({
@@ -344,6 +344,15 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           configured: Boolean(deps.config.oauth.github),
           connectedAccounts: integrationCounts['github_workspace'] ?? 0,
           ...routeTraffic('/v1/integrations/github/'),
+        },
+        {
+          id: 'dropbox',
+          name: 'Dropbox',
+          category: 'Recent Files',
+          mode: 'OAuth',
+          configured: Boolean(deps.config.oauth.dropbox),
+          connectedAccounts: integrationCounts['dropbox'] ?? 0,
+          ...routeTraffic('/v1/integrations/dropbox/'),
         },
         {
           id: 'ics_proxy',
@@ -786,6 +795,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           microsoft: deps.config.oauth.microsoft !== null,
           github: deps.config.oauth.github !== null,
           slack: deps.config.oauth.slack !== null,
+          dropbox: deps.config.oauth.dropbox !== null,
           apple: deps.config.oauth.apple !== null,
         },
         ai: {

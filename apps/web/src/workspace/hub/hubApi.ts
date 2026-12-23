@@ -66,6 +66,12 @@ export interface GithubHubStatus {
   readonly includePrivateRepos: boolean;
 }
 
+export interface DropboxHubStatus {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly email: string | null;
+}
+
 export interface HubGithubItem {
   readonly id: string;
   readonly kind: 'review' | 'assigned' | 'notification';
@@ -261,7 +267,7 @@ export interface HubDriveFile {
   readonly modifiedTime: string;
   readonly url: string;
   readonly owner: string;
-  readonly source: 'google-drive' | 'onedrive';
+  readonly source: 'google-drive' | 'onedrive' | 'dropbox';
 }
 
 export interface HubAssignment {
@@ -323,6 +329,12 @@ export const EMPTY_GITHUB_HUB_STATUS: GithubHubStatus = {
   connected: false,
   login: null,
   includePrivateRepos: false,
+};
+
+export const EMPTY_DROPBOX_HUB_STATUS: DropboxHubStatus = {
+  configured: false,
+  connected: false,
+  email: null,
 };
 
 export const EMPTY_IMAP_HUB_STATUS: ImapHubStatus = {
@@ -1216,6 +1228,59 @@ export async function fetchGithubActivity(token: string | null): Promise<readonl
     { timeoutMs: 10_000 },
   );
   return res.ok ? (res.data.items ?? []) : [];
+}
+
+export async function fetchDropboxHubStatus(token: string | null): Promise<DropboxHubStatus> {
+  const res = await hubRequest<Record<string, unknown>>('/v1/integrations/dropbox/status', token, {
+    timeoutMs: 5000,
+    fallbackAnonymous: true,
+  });
+  if (!res.ok) return EMPTY_DROPBOX_HUB_STATUS;
+  const data = res.data;
+  return {
+    configured: Boolean(data['configured']),
+    connected: Boolean(data['connected']),
+    email: typeof data['email'] === 'string' ? data['email'] : null,
+  };
+}
+
+export async function startDropboxConnect(
+  token: string | null,
+): Promise<{ authUrl?: string; error?: string }> {
+  const res = await hubRequest<{ authUrl?: string }>('/v1/integrations/dropbox/start', token, {
+    method: 'POST',
+    body: {},
+  });
+  if (!res.ok || !res.data.authUrl) {
+    return { error: res.ok ? 'Could not start Dropbox sign-in.' : res.error };
+  }
+  return { authUrl: res.data.authUrl };
+}
+
+export async function disconnectDropbox(token: string | null): Promise<boolean> {
+  const res = await hubRequest<unknown>('/v1/integrations/dropbox/disconnect', token, {
+    method: 'DELETE',
+  });
+  return res.ok;
+}
+
+export interface DropboxRecentResult {
+  readonly files: readonly HubDriveFile[];
+  /** False while the relay is still working through a large Dropbox; asking again carries on. */
+  readonly complete: boolean;
+}
+
+/** Null when the files could not be read, so the caller can keep what it already shows. */
+export async function fetchDropboxRecent(
+  token: string | null,
+): Promise<DropboxRecentResult | null> {
+  const res = await hubRequest<{ files?: HubDriveFile[]; complete?: boolean }>(
+    '/v1/integrations/dropbox/recent',
+    token,
+    { timeoutMs: 20_000 },
+  );
+  if (!res.ok) return null;
+  return { files: res.data.files ?? [], complete: res.data.complete !== false };
 }
 
 export async function fetchImapHubStatus(token: string | null): Promise<ImapHubStatus> {

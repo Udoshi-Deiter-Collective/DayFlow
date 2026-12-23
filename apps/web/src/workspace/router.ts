@@ -106,6 +106,13 @@ export function parseGithubCallback(search: string, hash: string): ProviderCallb
   return parseProviderCallback('github', search, hash);
 }
 
+/**
+ * Extracts Dropbox OAuth return signals from either `#hub?dropbox=...` or `?dropbox=...`.
+ */
+export function parseDropboxCallback(search: string, hash: string): ProviderCallbackSignal | null {
+  return parseProviderCallback('dropbox', search, hash);
+}
+
 export function buildWorkspacePath(route: WorkspaceRoute, basePath = ''): string {
   const normalizedBase = basePath.replace(/\/+$/, '');
   return normalizedBase ? `${normalizedBase}/${route}` : `/${route}`;

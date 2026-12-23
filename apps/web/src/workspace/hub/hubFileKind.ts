@@ -67,9 +67,9 @@ const MIME_PREFIX: ReadonlyArray<readonly [string, HubFileKind]> = [
 ];
 
 const EXTENSIONS: ReadonlyArray<readonly [HubFileKind, string]> = [
-  ['document', 'doc docx odt rtf txt md pages'],
-  ['spreadsheet', 'xls xlsx xlsm ods csv tsv numbers'],
-  ['presentation', 'ppt pptx odp key'],
+  ['document', 'doc docx odt rtf txt md pages paper gdoc'],
+  ['spreadsheet', 'xls xlsx xlsm ods csv tsv numbers gsheet'],
+  ['presentation', 'ppt pptx odp key gslides'],
   ['pdf', 'pdf'],
   ['image', 'png jpg jpeg gif webp svg heic bmp tif tiff'],
   ['video', 'mp4 mov avi mkv webm m4v'],
@@ -83,8 +83,8 @@ const BY_EXTENSION = new Map<string, HubFileKind>(
 );
 
 /**
- * The extension is tried before plain text and unknown types because OneDrive often reports
- * `application/octet-stream`, and scripts and Markdown commonly arrive as `text/plain`.
+ * The extension is tried before plain text and unknown types because Dropbox reports no type, OneDrive
+ * often reports `application/octet-stream`, and scripts and Markdown commonly arrive as `text/plain`.
  */
 export function hubFileKind(file: Pick<HubDriveFile, 'name' | 'mimeType'>): HubFileKind {
   const mime = (file.mimeType.split(';')[0] ?? '').trim().toLowerCase();

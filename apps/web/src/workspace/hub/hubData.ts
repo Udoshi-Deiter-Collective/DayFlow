@@ -112,6 +112,14 @@ export const HUB_APP_SHORTCUTS: readonly HubAppShortcut[] = [
     scenarios: ['work', 'school'],
   },
   {
+    id: 'dropbox',
+    name: 'Dropbox',
+    subtitle: 'Files & sharing',
+    url: 'https://www.dropbox.com/home',
+    category: 'Docs & storage',
+    scenarios: ['work', 'school', 'personal'],
+  },
+  {
     id: 'notion',
     name: 'Notion',
     subtitle: 'Wiki & notes',

@@ -110,3 +110,58 @@ for (const theme of ['emberline-light', 'emberline-dark']) {
     await expectCleanAxe(page, `Workspace recent files, ${theme}`);
   });
 }
+
+const openWorkspaceTab = async (page: Page): Promise<void> => {
+  await page.goto('/hub');
+  await page
+    .getByRole('group', { name: 'Hub workspace surface' })
+    .getByRole('button', { name: /^Workspace/ })
+    .click();
+};
+
+test('Dropbox files join the others, and a large Dropbox fills in by itself', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await stubNetwork(page);
+  const status = { configured: true, connected: true, email: 'box@example.com' };
+  await page.route('**/v1/integrations/dropbox/status', (route) => route.fulfill({ json: status }));
+  const untyped = 'application/octet-stream';
+  let asked = 0;
+  let finish = false;
+  await page.route('**/v1/integrations/dropbox/recent', (route) => {
+    asked += 1;
+    const files: Array<readonly [string, string]> = [['Early.xlsx', untyped]];
+    if (finish) files.unshift(['Newest plan.docx', untyped]);
+    return route.fulfill({ json: { ...listing('dropbox', files), complete: finish } });
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWorkspaceTab(page);
+  const region = page.getByRole('region', { name: 'Recent files' });
+  await expect(region.getByRole('link', { name: /Early\.xlsx.*Sheet.*Dropbox/ })).toBeVisible();
+  await expect(region.getByRole('status')).toContainText('Still looking through your Dropbox');
+  await expectCleanAxe(page, 'Workspace recent files, Dropbox still loading');
+  finish = true;
+  await expect(region.getByRole('link', { name: /Newest plan\.docx.*Document/ })).toBeVisible();
+  await expect(region.getByRole('status')).toHaveCount(0);
+  const settled = asked;
+  await page.waitForTimeout(2_000); // Longer than the pause between requests.
+  expect(asked).toBe(settled);
+});
+
+test('the Dropbox connection explains itself before it can be used', async ({ page }) => {
+  await stubNetwork(page);
+  let configured = false;
+  await page.route('**/v1/integrations/dropbox/status', (route) =>
+    route.fulfill({ json: { configured, connected: false, email: null } }),
+  );
+  const card = page.getByRole('dialog').locator('section', { hasText: 'Dropbox (Recent Files)' });
+  const openCard = async (): Promise<void> => {
+    await openWorkspaceTab(page);
+    await page.getByRole('button', { name: 'Dropbox', exact: true }).click();
+  };
+  await openCard();
+  await expect(card).toContainText('Not yet enabled by your workspace administrator');
+  configured = true;
+  await openCard();
+  await expect(card).toContainText('Sign in to your DayFlow account to connect Dropbox');
+  await expectCleanAxe(page, 'Connections dialog with Dropbox');
+});

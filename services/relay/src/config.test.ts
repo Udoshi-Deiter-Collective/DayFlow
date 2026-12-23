@@ -16,6 +16,7 @@ describe('loadConfig', () => {
       microsoft: null,
       apple: null,
       slack: null,
+      dropbox: null,
     });
     expect(cfg.secretValuesForRedaction).toContain(env['DAYFLOW_MASTER_KEY']);
     expect(cfg.secretValuesForRedaction).toContain('app-secret-pass');

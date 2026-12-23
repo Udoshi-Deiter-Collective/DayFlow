@@ -61,6 +61,12 @@ function FileGlyph({ kind }: { readonly kind: HubFileKind }): JSX.Element {
   );
 }
 
+const PROVIDER_LABEL: Readonly<Record<HubDriveFile['source'], string>> = {
+  'google-drive': 'Google Drive',
+  onedrive: 'OneDrive',
+  dropbox: 'Dropbox',
+};
+
 function FileIcon({
   file,
   masked,
@@ -69,7 +75,7 @@ function FileIcon({
   readonly masked: boolean;
 }): JSX.Element {
   const kind = masked ? 'file' : hubFileKind(file);
-  const provider = file.source === 'onedrive' ? 'OneDrive' : 'Google Drive';
+  const provider = PROVIDER_LABEL[file.source];
   const body = (
     <>
       <FileGlyph kind={kind} />
@@ -108,7 +114,7 @@ export interface HubFileGridProps {
   readonly masked: boolean;
 }
 
-/** Recent Drive and OneDrive files laid out like icons on a desktop. */
+/** Recent Drive, OneDrive and Dropbox files laid out like icons on a desktop. */
 export function HubFileGrid({ files, masked }: HubFileGridProps): JSX.Element {
   return (
     <ul className="df-hub-files">

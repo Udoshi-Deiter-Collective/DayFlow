@@ -72,6 +72,17 @@ Each provider button appears on the login page only when its credentials are set
 
 A provider email links to an existing DayFlow account only when both the provider and DayFlow have verified the address. This prevents account pre-hijacking.
 
+### Connect Dropbox
+
+Dropbox adds recent files to the Hub. It is not a sign-in provider.
+
+1. At [dropbox.com/developers/apps](https://www.dropbox.com/developers/apps), create an app with **Scoped access** and **Full Dropbox**. An app-folder app would see only its own folder.
+2. Under **Permissions**, tick `account_info.read` and `files.metadata.read`, then submit. These cover names and dates, not file contents.
+3. Under **Settings**, add the redirect URI `${DAYFLOW_PUBLIC_URL}/v1/integrations/dropbox/callback`.
+4. Enter the App key and App secret in **Admin → Integrations**, which takes effect at once, or set `DROPBOX_CLIENT_ID` and `DROPBOX_CLIENT_SECRET` and recreate the relay.
+
+A new Dropbox app links only to its owner's account until you choose **Enable additional users**. Once 50 users have linked, you have two weeks to apply for production before Dropbox stops new links.
+
 ---
 
 ## Hardening a shared instance

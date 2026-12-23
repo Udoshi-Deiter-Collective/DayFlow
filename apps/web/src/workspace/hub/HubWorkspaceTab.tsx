@@ -19,6 +19,8 @@ export interface HubWorkspaceTabProps {
   readonly activeScenarios: readonly ScenarioId[];
   readonly customServices: readonly CustomScenarioService[];
   readonly driveFiles: readonly HubDriveFile[];
+  /** A large Dropbox is still being read, so newer files may yet appear. */
+  readonly filesLoading: boolean;
   readonly assignments: readonly HubAssignment[];
   readonly githubItems: readonly HubGithubItem[];
   readonly slackMentions: readonly HubSlackMention[];
@@ -45,12 +47,13 @@ type ActivityFilter = 'all' | 'files' | 'work' | 'messaging';
 
 /**
  * Dedicated home for the App Dock, Custom Org/Campus Portals, Messaging & Video threads,
- * Drive/OneDrive recent files, Canvas/Classroom coursework, and GitHub activity.
+ * Drive/OneDrive/Dropbox recent files, Canvas/Classroom coursework, and GitHub activity.
  */
 export function HubWorkspaceTab({
   activeScenarios,
   customServices,
   driveFiles,
+  filesLoading,
   assignments,
   githubItems,
   slackMentions,
@@ -441,25 +444,30 @@ export function HubWorkspaceTab({
               </section>
             ) : null}
 
-            {showFiles && filesCount > 0 ? (
+            {showFiles && (filesCount > 0 || filesLoading) ? (
               <section className="df-cmd-group" aria-label="Recent files">
                 <div className="df-cmd-group__head">
                   <h3 className="df-cmd-group__label">Recent files</h3>
                   <span className="df-cmd-group__count df-ws-tabular">{filesCount}</span>
                 </div>
+                {filesLoading ? (
+                  <p className="df-hub-item__meta" role="status">
+                    Still looking through your Dropbox. Newer files may appear.
+                  </p>
+                ) : null}
                 <HubFileGrid files={driveFiles} masked={masked} />
               </section>
             ) : null}
 
-            {(activityTab === 'all' && totalActivityCount === 0) ||
+            {(activityTab === 'all' && totalActivityCount === 0 && !filesLoading) ||
             (activityTab === 'messaging' && messagingCount === 0) ||
-            (activityTab === 'files' && filesCount === 0) ||
+            (activityTab === 'files' && filesCount === 0 && !filesLoading) ||
             (activityTab === 'work' && workCount === 0) ? (
               <div className="df-cmd-empty">
                 <h3>Connect collaboration tools</h3>
                 <p>
-                  Connect Slack, Microsoft Teams, Google Drive, OneDrive, Canvas LMS, or GitHub to
-                  surface live threads, recent files, coursework, and PR reviews here.
+                  Connect Slack, Microsoft Teams, Google Drive, OneDrive, Dropbox, Canvas LMS, or
+                  GitHub to surface live threads, recent files, coursework, and PR reviews here.
                 </p>
                 <div className="df-hub-item__actions">
                   <button
@@ -489,6 +497,13 @@ export function HubWorkspaceTab({
                     onClick={() => onOpenConnections('google')}
                   >
                     Drive / OneDrive
+                  </button>
+                  <button
+                    type="button"
+                    className="df-bento-pill-btn"
+                    onClick={() => onOpenConnections('dropbox')}
+                  >
+                    Dropbox
                   </button>
                 </div>
               </div>

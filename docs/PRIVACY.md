@@ -43,6 +43,7 @@ The relay has no signal store. Its delivery buffer exists only to bridge the gap
 ## What we never ask for
 
 - **Message content.** Gmail uses the `metadata` scope — senders, counts, timestamps. Never bodies. Slack gives us presence and counts. Never messages.
+- **What is inside your Dropbox files.** We ask for file names, folders and dates only. The relay holds these in memory so it need not list everything again, clears them within an hour of your last visit, and never writes them to disk.
 - **Payment initiation.** Financial connections are read-only. DayFlow cannot move your money, which removes the highest-consequence failure mode from the product entirely.
 - **Health data on our servers.** Apple Health and Health Connect data is device-only and architecturally cannot reach the relay. An egress test asserts it.
 

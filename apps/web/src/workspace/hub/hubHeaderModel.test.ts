@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_CANVAS_HUB_STATUS,
+  EMPTY_DROPBOX_HUB_STATUS,
   EMPTY_GITHUB_HUB_STATUS,
   EMPTY_GOOGLE_HUB_STATUS,
   EMPTY_IMAP_HUB_STATUS,
@@ -33,11 +34,12 @@ describe('hubHeaderModel', () => {
       canvasStatus: EMPTY_CANVAS_HUB_STATUS,
       slackStatus: EMPTY_SLACK_HUB_STATUS,
       githubStatus: EMPTY_GITHUB_HUB_STATUS,
+      dropboxStatus: EMPTY_DROPBOX_HUB_STATUS,
       masked: false,
     });
     expect(empty.connectedCount).toBe(0);
     expect(empty.triggerLabel).toBe('Connect');
-    expect(empty.items).toHaveLength(7);
+    expect(empty.items).toHaveLength(8);
 
     const single = summarizeHubConnections({
       googleStatus: {
@@ -52,6 +54,7 @@ describe('hubHeaderModel', () => {
       canvasStatus: EMPTY_CANVAS_HUB_STATUS,
       slackStatus: EMPTY_SLACK_HUB_STATUS,
       githubStatus: EMPTY_GITHUB_HUB_STATUS,
+      dropboxStatus: EMPTY_DROPBOX_HUB_STATUS,
       masked: false,
     });
     expect(single.connectedCount).toBe(1);
@@ -77,6 +80,7 @@ describe('hubHeaderModel', () => {
       ],
       canvasStatus: EMPTY_CANVAS_HUB_STATUS,
       slackStatus: EMPTY_SLACK_HUB_STATUS,
+      dropboxStatus: { configured: true, connected: true, email: 'box@example.com' },
       githubStatus: {
         ...EMPTY_GITHUB_HUB_STATUS,
         configured: true,
@@ -85,10 +89,11 @@ describe('hubHeaderModel', () => {
       },
       masked: true,
     });
-    expect(maskedMulti.connectedCount).toBe(4);
-    expect(maskedMulti.triggerLabel).toBe('4 connected');
+    expect(maskedMulti.connectedCount).toBe(5);
+    expect(maskedMulti.triggerLabel).toBe('5 connected');
     expect(maskedMulti.items.find((i) => i.section === 'google')?.detail).toBe('Connected');
     expect(maskedMulti.items.find((i) => i.section === 'github')?.detail).toBe('Connected');
+    expect(maskedMulti.items.find((i) => i.section === 'dropbox')?.detail).toBe('Connected');
     expect(maskedMulti.items.find((i) => i.section === 'ics')?.detail).toBe('1 feed');
   });
 

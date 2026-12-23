@@ -34,6 +34,8 @@ import { registerAccountRoutes } from './routes/account.js';
 import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
 import { type CanvasFetch, registerCanvasRoutes } from './routes/canvas.js';
 import { registerDeviceRoutes } from './routes/devices.js';
+import type { DropboxFetch } from './routes/dropbox-recent.js';
+import { registerDropboxWorkspaceRoutes } from './routes/dropbox-workspace.js';
 import {
   type GithubWorkspaceFetch,
   registerGithubWorkspaceRoutes,
@@ -70,6 +72,7 @@ export interface BuildServerOptions {
   readonly canvasFetch?: CanvasFetch;
   readonly slackFetch?: SlackFetch;
   readonly githubWorkspaceFetch?: GithubWorkspaceFetch;
+  readonly dropboxFetch?: DropboxFetch;
   readonly icsFetch?: IcsFetch;
   readonly imapMailTransport?: ImapMailTransport;
   readonly internalFetch?: typeof fetch;
@@ -244,6 +247,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerCanvasRoutes(app, authCtx, options.canvasFetch);
   registerSlackRoutes(app, authCtx, options.slackFetch);
   registerGithubWorkspaceRoutes(app, authCtx, options.githubWorkspaceFetch);
+  registerDropboxWorkspaceRoutes(app, authCtx, options.dropboxFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
   registerImapMailRoutes(app, authCtx, options.imapMailTransport);
   registerSyncRoutes(

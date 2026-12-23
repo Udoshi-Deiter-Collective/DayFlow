@@ -205,7 +205,7 @@ export interface SuiteProviderHealth {
   readonly errorRatePct: number;
 }
 
-export type AdminOAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github';
+export type AdminOAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github' | 'dropbox';
 
 export interface AdminOAuthProviderSummary {
   readonly id: AdminOAuthProviderId;

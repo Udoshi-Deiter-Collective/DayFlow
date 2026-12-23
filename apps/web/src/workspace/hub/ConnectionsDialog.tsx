@@ -7,7 +7,9 @@ import {
   type CanvasHubStatus,
   connectCanvas,
   connectImapAccount,
+  type DropboxHubStatus,
   disconnectCanvas,
+  disconnectDropbox,
   disconnectGithub,
   disconnectGoogle,
   disconnectImapAccount,
@@ -20,6 +22,7 @@ import {
   type ImapHubStatus,
   type MicrosoftHubStatus,
   type SlackHubStatus,
+  startDropboxConnect,
   startGithubConnect,
   startGoogleConnect,
   startMicrosoftConnect,
@@ -30,7 +33,7 @@ import {
 import './hub.css';
 
 export type ConnectionProviderSection =
-  'google' | 'microsoft' | 'imap' | 'ics' | 'canvas' | 'slack' | 'github';
+  'google' | 'microsoft' | 'imap' | 'ics' | 'canvas' | 'slack' | 'github' | 'dropbox';
 
 export interface ConnectionsDialogProps {
   readonly open: boolean;
@@ -42,6 +45,7 @@ export interface ConnectionsDialogProps {
   readonly canvasStatus: CanvasHubStatus;
   readonly slackStatus: SlackHubStatus;
   readonly githubStatus: GithubHubStatus;
+  readonly dropboxStatus: DropboxHubStatus;
   readonly icsSubscriptions: readonly IcsSubscription[];
   readonly onSaveIcsSubscriptions: (next: readonly IcsSubscription[]) => void;
   readonly onRefresh: () => void;
@@ -58,6 +62,7 @@ export function ConnectionsDialog({
   canvasStatus,
   slackStatus,
   githubStatus,
+  dropboxStatus,
   icsSubscriptions,
   onSaveIcsSubscriptions,
   onRefresh,
@@ -244,6 +249,29 @@ export function ConnectionsDialog({
     const ok = await disconnectGithub(getAccessToken());
     setBusy(false);
     showToast(ok ? 'Disconnected GitHub' : 'Could not disconnect GitHub');
+    if (ok) onRefresh();
+  };
+
+  const handleConnectDropbox = async (): Promise<void> => {
+    if (!hasLiveSession) {
+      goSignIn();
+      return;
+    }
+    setBusy(true);
+    const res = await startDropboxConnect(getAccessToken());
+    setBusy(false);
+    if (res.authUrl) {
+      window.location.assign(res.authUrl);
+      return;
+    }
+    showToast(res.error ?? 'Could not connect Dropbox');
+  };
+
+  const handleDisconnectDropbox = async (): Promise<void> => {
+    setBusy(true);
+    const ok = await disconnectDropbox(getAccessToken());
+    setBusy(false);
+    showToast(ok ? 'Disconnected Dropbox' : 'Could not disconnect Dropbox');
     if (ok) onRefresh();
   };
 
@@ -930,6 +958,35 @@ export function ConnectionsDialog({
             ) : null}
           </div>
         ) : null}
+      </section>
+
+      <section
+        ref={(el) => {
+          sectionRefs.current.dropbox = el;
+        }}
+        className={cardClass('dropbox')}
+      >
+        <div className="df-hub-conn-head">
+          <div>
+            <h3>Dropbox (Recent Files)</h3>
+            <span className="df-hub-item__meta">
+              {dropboxStatus.connected
+                ? `Connected as ${dropboxStatus.email ?? 'Dropbox account'}`
+                : dropboxStatus.configured
+                  ? hasLiveSession
+                    ? 'Shows file names and dates only. DayFlow cannot open or change your files'
+                    : 'Sign in to your DayFlow account to connect Dropbox'
+                  : 'Not yet enabled by your workspace administrator'}
+            </span>
+          </div>
+          {renderOAuthAction({
+            label: 'Connect Dropbox',
+            configured: dropboxStatus.configured,
+            connected: dropboxStatus.connected,
+            onConnect: () => void handleConnectDropbox(),
+            onDisconnect: () => void handleDisconnectDropbox(),
+          })}
+        </div>
       </section>
     </Dialog>
   );

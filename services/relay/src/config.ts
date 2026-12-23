@@ -17,6 +17,7 @@ export interface OAuthProviderConfig {
     readonly privateKeyPem: string;
   } | null;
   readonly slack: { readonly clientId: string; readonly clientSecret: string } | null;
+  readonly dropbox: { readonly clientId: string; readonly clientSecret: string } | null;
 }
 
 export type AiProviderName = 'none' | 'anthropic' | 'gemini' | 'openai' | 'ollama';
@@ -179,6 +180,8 @@ const rawEnvSchema = z.object({
   APPLE_PRIVATE_KEY: z.string().trim().optional(),
   SLACK_CLIENT_ID: z.string().trim().optional(),
   SLACK_CLIENT_SECRET: z.string().trim().optional(),
+  DROPBOX_CLIENT_ID: z.string().trim().optional(),
+  DROPBOX_CLIENT_SECRET: z.string().trim().optional(),
   DAYFLOW_AI_PROVIDER: z.enum(['none', 'anthropic', 'gemini', 'openai', 'ollama']).default('none'),
   ANTHROPIC_API_KEY: z.string().trim().optional(),
   GEMINI_API_KEY: z.string().trim().optional(),
@@ -315,6 +318,15 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
       issues.push('Slack OAuth requires both SLACK_CLIENT_ID and SLACK_CLIENT_SECRET');
     } else {
       slack = { clientId: v.SLACK_CLIENT_ID, clientSecret: v.SLACK_CLIENT_SECRET };
+    }
+  }
+
+  let dropbox: OAuthProviderConfig['dropbox'] = null;
+  if (v.DROPBOX_CLIENT_ID || v.DROPBOX_CLIENT_SECRET) {
+    if (!v.DROPBOX_CLIENT_ID || !v.DROPBOX_CLIENT_SECRET) {
+      issues.push('Dropbox OAuth requires both DROPBOX_CLIENT_ID and DROPBOX_CLIENT_SECRET');
+    } else {
+      dropbox = { clientId: v.DROPBOX_CLIENT_ID, clientSecret: v.DROPBOX_CLIENT_SECRET };
     }
   }
 
@@ -460,6 +472,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     microsoft?.clientSecret ?? null,
     apple?.privateKeyPem ?? null,
     slack?.clientSecret ?? null,
+    dropbox?.clientSecret ?? null,
     ai.apiKey,
     tts.apiKey,
     v.DAYFLOW_ADMIN_PASSWORD,
@@ -494,7 +507,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     masterKey,
     tokenHmacKey,
     jwtPrivateKey,
-    oauth: { google, github, microsoft, apple, slack },
+    oauth: { google, github, microsoft, apple, slack, dropbox },
     ai,
     tts,
     secretValuesForRedaction: [...new Set(secretValues)],

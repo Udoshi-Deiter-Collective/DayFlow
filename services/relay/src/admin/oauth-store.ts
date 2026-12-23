@@ -2,13 +2,14 @@ import type { OAuthProviderConfig, RelayConfig } from '../config.js';
 import { decryptSecret, encryptSecret } from '../crypto/envelope.js';
 import type { AdminRepository } from '../db/admin-repository.js';
 
-export type AdminOAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github';
+export type AdminOAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github' | 'dropbox';
 
 export const ADMIN_OAUTH_PROVIDERS: readonly AdminOAuthProviderId[] = [
   'google',
   'microsoft',
   'slack',
   'github',
+  'dropbox',
 ];
 
 const SETTINGS_KEY = 'oauth_credentials';
@@ -108,6 +109,16 @@ const PROVIDER_META: Record<
     consoleLabel: 'GitHub OAuth Apps',
     consoleUrl: 'https://github.com/settings/developers',
   },
+  dropbox: {
+    name: 'Dropbox',
+    category: 'Recent Files',
+    scopesHint:
+      'Create a scoped app with Full Dropbox access and tick account_info.read and files.metadata.read under Permissions. The App key is the Client ID and the App secret is the Client Secret.',
+    integrationKey: 'dropbox',
+    hasAuthSignIn: false,
+    consoleLabel: 'Dropbox App Console',
+    consoleUrl: 'https://www.dropbox.com/developers/apps',
+  },
 };
 
 function encryptProviderSecret(
@@ -202,6 +213,8 @@ export function createOAuthCredentialManager(opts: {
           targetOAuth.google = { clientId: entry.clientId.trim(), clientSecret: secret };
         } else if (provider === 'slack') {
           targetOAuth.slack = { clientId: entry.clientId.trim(), clientSecret: secret };
+        } else if (provider === 'dropbox') {
+          targetOAuth.dropbox = { clientId: entry.clientId.trim(), clientSecret: secret };
         } else {
           targetOAuth.github = { clientId: entry.clientId.trim(), clientSecret: secret };
         }
@@ -216,6 +229,8 @@ export function createOAuthCredentialManager(opts: {
       targetOAuth.google = baseEnvOAuth.google ? { ...baseEnvOAuth.google } : null;
     } else if (provider === 'slack') {
       targetOAuth.slack = baseEnvOAuth.slack ? { ...baseEnvOAuth.slack } : null;
+    } else if (provider === 'dropbox') {
+      targetOAuth.dropbox = baseEnvOAuth.dropbox ? { ...baseEnvOAuth.dropbox } : null;
     } else {
       targetOAuth.github = baseEnvOAuth.github ? { ...baseEnvOAuth.github } : null;
     }

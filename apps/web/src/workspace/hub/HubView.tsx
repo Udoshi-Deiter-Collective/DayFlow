@@ -19,7 +19,10 @@ import { HubCommandDeck } from './HubCommandDeck';
 import { HubWorkspaceTab } from './HubWorkspaceTab';
 import {
   type CanvasHubStatus,
+  type DropboxHubStatus,
+  type DropboxRecentResult,
   EMPTY_CANVAS_HUB_STATUS,
+  EMPTY_DROPBOX_HUB_STATUS,
   EMPTY_GITHUB_HUB_STATUS,
   EMPTY_GOOGLE_HUB_STATUS,
   EMPTY_IMAP_HUB_STATUS,
@@ -27,6 +30,8 @@ import {
   EMPTY_SLACK_HUB_STATUS,
   fetchCanvasHubStatus,
   fetchCanvasUpcoming,
+  fetchDropboxHubStatus,
+  fetchDropboxRecent,
   fetchGithubActivity,
   fetchGithubHubStatus,
   fetchGoogleCalendarEvents,
@@ -111,6 +116,9 @@ const ARCHIVE_UNDO_MS = 6_000;
  * DayFlow Application Hub (`/hub`) — Unified Command Bar + Salience Action Queue & Today Agenda
  * + Zero Mail & React Email Studio + Spatial Calendar Studio + Dedicated Workspace App Dock.
  */
+const NO_DROPBOX_FILES: DropboxRecentResult = { files: [], complete: true };
+const DROPBOX_CONTINUE_MS = 1_500;
+
 export function HubView({
   onOpenGlancePrompt,
   onOpenScenarios,
@@ -145,6 +153,7 @@ export function HubView({
   const [canvasStatus, setCanvasStatus] = useState<CanvasHubStatus>(EMPTY_CANVAS_HUB_STATUS);
   const [slackStatus, setSlackStatus] = useState<SlackHubStatus>(EMPTY_SLACK_HUB_STATUS);
   const [githubStatus, setGithubStatus] = useState<GithubHubStatus>(EMPTY_GITHUB_HUB_STATUS);
+  const [dropboxStatus, setDropboxStatus] = useState<DropboxHubStatus>(EMPTY_DROPBOX_HUB_STATUS);
 
   const [gmailEmails, setGmailEmails] = useState<readonly HubEmailItem[]>([]);
   const [outlookEmails, setOutlookEmails] = useState<readonly HubEmailItem[]>([]);
@@ -162,6 +171,7 @@ export function HubView({
   const [icsEvents, setIcsEvents] = useState<readonly HubCalendarEvent[]>([]);
   const [googleDriveFiles, setGoogleDriveFiles] = useState<readonly HubDriveFile[]>([]);
   const [oneDriveFiles, setOneDriveFiles] = useState<readonly HubDriveFile[]>([]);
+  const [dropboxRecent, setDropboxRecent] = useState<DropboxRecentResult>(NO_DROPBOX_FILES);
   const [classroomAssignments, setClassroomAssignments] = useState<readonly HubAssignment[]>([]);
   const [canvasAssignments, setCanvasAssignments] = useState<readonly HubAssignment[]>([]);
   const [githubItems, setGithubItems] = useState<readonly HubGithubItem[]>([]);
@@ -204,10 +214,12 @@ export function HubView({
         canvasStatus,
         slackStatus,
         githubStatus,
+        dropboxStatus,
         masked,
       }),
     [
       canvasStatus,
+      dropboxStatus,
       githubStatus,
       googleStatus,
       icsSubscriptions,
@@ -256,13 +268,14 @@ export function HubView({
   const refreshHub = useCallback(async (): Promise<void> => {
     setLoading(true);
     const token = hasLiveSession ? getAccessToken() : null;
-    const [gStatus, mStatus, iStatus, cStatus, sStatus, ghStatus] = await Promise.all([
+    const [gStatus, mStatus, iStatus, cStatus, sStatus, ghStatus, dStatus] = await Promise.all([
       fetchGoogleHubStatus(token),
       fetchMicrosoftHubStatus(token),
       fetchImapHubStatus(token),
       fetchCanvasHubStatus(token),
       fetchSlackHubStatus(token),
       fetchGithubHubStatus(token),
+      fetchDropboxHubStatus(token),
     ]);
     setGoogleStatus(gStatus);
     setMicrosoftStatus(mStatus);
@@ -270,6 +283,7 @@ export function HubView({
     setCanvasStatus(cStatus);
     setSlackStatus(sStatus);
     setGithubStatus(ghStatus);
+    setDropboxStatus(dStatus);
 
     const now = new Date();
     const calTimeMin = new Date(now.getTime() - 10 * 86_400_000).toISOString();
@@ -359,6 +373,17 @@ export function HubView({
       setOneDriveFiles([]);
     }
 
+    if (dStatus.connected) {
+      tasks.push(
+        fetchDropboxRecent(token).then((recent) => {
+          if (recent) setDropboxRecent(recent);
+          else nextIssues.push('Dropbox');
+        }),
+      );
+    } else {
+      setDropboxRecent(NO_DROPBOX_FILES);
+    }
+
     if (gStatus.connected && gStatus.classroom) {
       tasks.push(fetchGoogleClassroomUpcoming(token).then(setClassroomAssignments));
     } else {
@@ -444,11 +469,26 @@ export function HubView({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refreshHub]);
 
+  // A large Dropbox takes the relay several requests to read; each one carries on from the last.
+  useEffect(() => {
+    if (dropboxRecent.complete) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void fetchDropboxRecent(hasLiveSession ? getAccessToken() : null).then((next) => {
+        if (current) setDropboxRecent((shown) => next ?? { ...shown, complete: true });
+      });
+    }, DROPBOX_CONTINUE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [dropboxRecent, getAccessToken, hasLiveSession]);
+
   const allDriveFiles = useMemo(() => {
-    const combined = [...googleDriveFiles, ...oneDriveFiles];
+    const combined = [...googleDriveFiles, ...oneDriveFiles, ...dropboxRecent.files];
     combined.sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
     return combined;
-  }, [googleDriveFiles, oneDriveFiles]);
+  }, [dropboxRecent.files, googleDriveFiles, oneDriveFiles]);
 
   const assignments = useMemo(() => {
     const combined = [...classroomAssignments, ...canvasAssignments];
@@ -1170,6 +1210,7 @@ export function HubView({
           activeScenarios={activeScenarios}
           customServices={scenarioState.customServices}
           driveFiles={allDriveFiles}
+          filesLoading={!dropboxRecent.complete}
           assignments={assignments}
           githubItems={githubItems}
           slackMentions={slackMentions}
@@ -1197,6 +1238,7 @@ export function HubView({
         canvasStatus={canvasStatus}
         slackStatus={slackStatus}
         githubStatus={githubStatus}
+        dropboxStatus={dropboxStatus}
         icsSubscriptions={icsSubscriptions}
         onSaveIcsSubscriptions={(next) => {
           saveIcsSubscriptions(next);

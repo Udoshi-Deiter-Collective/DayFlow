@@ -2,6 +2,7 @@ import type { ScenarioId } from '../scenarios/scenariosStore';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
 import type {
   CanvasHubStatus,
+  DropboxHubStatus,
   GithubHubStatus,
   GoogleHubStatus,
   HubCalendarEvent,
@@ -57,11 +58,12 @@ export interface HubConnectionsInput {
   readonly canvasStatus: CanvasHubStatus;
   readonly slackStatus: SlackHubStatus;
   readonly githubStatus: GithubHubStatus;
+  readonly dropboxStatus: DropboxHubStatus;
   readonly masked: boolean;
 }
 
 /**
- * Collapses the 7 Hub integrations into a single compact status summary for the
+ * Collapses the 8 Hub integrations into a single compact status summary for the
  * unified top bar and its Connections quick-popover.
  */
 export function summarizeHubConnections({
@@ -72,6 +74,7 @@ export function summarizeHubConnections({
   canvasStatus,
   slackStatus,
   githubStatus,
+  dropboxStatus,
   masked,
 }: HubConnectionsInput): HubConnectionsSummary {
   const imapCount = imapStatus.accounts.length;
@@ -172,6 +175,20 @@ export function summarizeHubConnections({
           ? 'Not connected'
           : 'Unavailable',
     },
+    {
+      section: 'dropbox',
+      label: 'Dropbox',
+      shortLabel: 'Dropbox',
+      connected: dropboxStatus.connected,
+      available: dropboxStatus.configured || dropboxStatus.connected,
+      detail: dropboxStatus.connected
+        ? masked
+          ? 'Connected'
+          : (dropboxStatus.email ?? 'Connected')
+        : dropboxStatus.configured
+          ? 'Not connected'
+          : 'Unavailable',
+    },
   ];
 
   const connectedItems = items.filter((item) => item.connected);
@@ -186,7 +203,7 @@ export function summarizeHubConnections({
 
   const triggerTitle =
     connectedCount === 0
-      ? 'Connect Google, Microsoft 365, IMAP, ICS, Canvas, Slack, or GitHub'
+      ? 'Connect Google, Microsoft 365, IMAP, ICS, Canvas, Slack, GitHub, or Dropbox'
       : `Connected: ${connectedItems.map((item) => item.shortLabel).join(', ')} — click to manage`;
 
   return { items, connectedCount, triggerLabel, triggerTitle };

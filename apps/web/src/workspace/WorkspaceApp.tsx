@@ -29,6 +29,7 @@ import { SavedView } from './overview/SavedView';
 import { WatchesView } from './overview/WatchesView';
 import { curtainedNamesFor, isCurtained, setCurtainedNames } from './privacy/curtain';
 import {
+  parseDropboxCallback,
   parseGithubCallback,
   parseGoogleCallback,
   parseMicrosoftCallback,
@@ -536,7 +537,8 @@ function WorkspaceInner(): JSX.Element {
       const msSignal = parseMicrosoftCallback(window.location.search, window.location.hash);
       const slackSignal = parseSlackCallback(window.location.search, window.location.hash);
       const githubSignal = parseGithubCallback(window.location.search, window.location.hash);
-      if (!googleSignal && !msSignal && !slackSignal && !githubSignal) return;
+      const dropboxSignal = parseDropboxCallback(window.location.search, window.location.hash);
+      if (!googleSignal && !msSignal && !slackSignal && !githubSignal && !dropboxSignal) return;
       const hashTarget = window.location.hash.replace(/^#/, '').split('?')[0]?.toLowerCase() ?? '';
       try {
         const cleanSearch = new URLSearchParams(window.location.search);
@@ -544,6 +546,7 @@ function WorkspaceInner(): JSX.Element {
         cleanSearch.delete('microsoft');
         cleanSearch.delete('slack');
         cleanSearch.delete('github');
+        cleanSearch.delete('dropbox');
         const nextSearch = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
         window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}`);
       } catch {
@@ -577,6 +580,12 @@ function WorkspaceInner(): JSX.Element {
         navigate('hub');
         showToast(
           githubSignal.status === 'ok' ? 'GitHub connected' : 'GitHub connection cancelled',
+        );
+      }
+      if (dropboxSignal) {
+        navigate('hub');
+        showToast(
+          dropboxSignal.status === 'ok' ? 'Dropbox connected' : 'Dropbox was not connected',
         );
       }
     };
