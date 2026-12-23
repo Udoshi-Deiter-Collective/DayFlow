@@ -10,21 +10,22 @@
     "preview": "vite preview --port 4173 --strictPort"
   },
   "dependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@dayflow/connectors": "workspace:*",
     "@dayflow/core": "workspace:*",
     "@dayflow/forms": "workspace:*",
     "@dayflow/store": "workspace:*",
     "@dayflow/tokens": "workspace:*",
-    "@dayflow/ui": "workspace:*"
+    "@dayflow/ui": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
-    "vite": "8.4.3",
-    "@vitejs/plugin-react": "6.3.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "fast-xml-parser": "5.12.1"
+    "@vitejs/plugin-react": "6.3.1",
+    "fast-xml-parser": "5.12.1",
+    "vite": "8.4.3"
   }
 }
