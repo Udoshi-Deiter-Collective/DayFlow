@@ -2,6 +2,7 @@ import { type JSX, useMemo, useState } from 'react';
 import type { CustomScenarioService, ScenarioId } from '../scenarios/scenariosStore';
 import { Icon } from '../ui/Icon';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
+import { HubFileGrid } from './HubFileGrid';
 import {
   formatEventTime,
   type HubAssignment,
@@ -446,31 +447,7 @@ export function HubWorkspaceTab({
                   <h3 className="df-cmd-group__label">Recent files</h3>
                   <span className="df-cmd-group__count df-ws-tabular">{filesCount}</span>
                 </div>
-                <div className="df-cmd-group__rows">
-                  {driveFiles.map((file) => (
-                    <div key={`${file.source}-${file.id}`} className="df-hub-item">
-                      <div className="df-hub-item__top">
-                        <strong>{masked ? '••••' : file.name}</strong>
-                        <span className="df-ws-badge">
-                          {file.source === 'onedrive' ? 'OneDrive' : 'Google Drive'}
-                        </span>
-                      </div>
-                      {file.url ? (
-                        <div className="df-hub-item__actions">
-                          <a
-                            className="df-bento-pill-btn df-bento-pill-btn--compact"
-                            href={file.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <span>Open file</span>
-                            <Icon name="arrow-up-right" size={12} />
-                          </a>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
+                <HubFileGrid files={driveFiles} masked={masked} />
               </section>
             ) : null}
 
