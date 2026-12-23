@@ -153,3 +153,20 @@ export const taskDueLabel = (t: Pick<TaskRecord, 'due'>, nowMs: number): DueLabe
   const overdue = t.due.time === null ? t.due.date < dayAt(0) : at.getTime() < nowMs;
   return { text: overdue ? `Overdue, ${day}${time}` : sentence(`${day}${time}`), overdue };
 };
+
+const MINUTE = 60_000;
+/** Snooze lengths offered wherever a task asks for attention. */
+export const SNOOZES: readonly {
+  readonly label: string;
+  readonly until: (nowMs: number) => number;
+}[] = [
+  { label: 'Snooze 10 min', until: (now) => now + 10 * MINUTE },
+  { label: 'Snooze 1 hour', until: (now) => now + 60 * MINUTE },
+  {
+    label: 'Snooze until tomorrow',
+    until: (now) => {
+      const d = new Date(now);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 9).getTime();
+    },
+  },
+];

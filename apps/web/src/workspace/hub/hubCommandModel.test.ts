@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeTask } from '../../content-host/task-fixtures.test-support';
 import type { HubAssignment, HubCalendarEvent, HubEmailItem, HubGithubItem } from './hubApi';
 import {
   buildAppLauncherModel,
@@ -214,5 +215,72 @@ describe('hubCommandModel: Today Agenda & App Launcher', () => {
     });
     expect(searchAll.pinnedApps.some((s) => s.id === 'canvas')).toBe(true);
     expect(searchAll.otherScenarioMatches).toBe(0);
+  });
+});
+
+describe('hubCommandModel: tasks', () => {
+  const nowMs = new Date(2026, 11, 23, 10, 0).getTime();
+  const due = (date: string, time: string | null = null) => ({ due: { date, time } });
+  const queueOf = (
+    tasks: readonly ReturnType<typeof makeTask>[],
+    filter: 'all' | 'mail' | 'work' = 'all',
+  ) =>
+    buildCommandQueue({
+      emails: [],
+      assignments: [],
+      githubItems: [],
+      slackMentions: [],
+      teamsChats: [],
+      hiddenMap: {},
+      tasks,
+      filter,
+      nowMs,
+    });
+  const idsOf = (q: ReturnType<typeof buildCommandQueue>) =>
+    q.groups.flatMap((g) => g.items.map((i) => `${g.id}/${i.id}`));
+
+  it('keeps overdue tasks however old, and leaves out what is not due within a day', () => {
+    const q = queueOf([
+      makeTask({ id: 'today', ...due('2026-12-23') }),
+      makeTask({ id: 'ancient', ...due('2026-01-02') }),
+      makeTask({ id: 'in-23h', ...due('2026-12-24', '09:00') }),
+      makeTask({ id: 'in-25h', ...due('2026-12-24', '11:00') }),
+      makeTask({ id: 'undated' }),
+      makeTask({ id: 'done', ...due('2026-12-23'), doneAt: 1 }),
+      makeTask({ id: 'deleted', ...due('2026-12-23'), deletedAt: 1 }),
+    ]);
+    expect(idsOf(q)).toEqual([
+      'due_soon/task:ancient',
+      'due_soon/task:today',
+      'due_soon/task:in-23h',
+    ]);
+  });
+
+  it('counts tasks as work', () => {
+    const tasks = [makeTask({ ...due('2026-12-23') })];
+    expect(queueOf(tasks).counts).toEqual({ all: 1, mail: 0, mentions: 0, work: 1 });
+    expect(queueOf(tasks, 'work').totalVisible).toBe(1);
+    expect(queueOf(tasks, 'mail').totalVisible).toBe(0);
+  });
+
+  it('leaves a snoozed task out until the snooze ends', () => {
+    const at = (snoozedUntil: number) =>
+      queueOf([makeTask({ ...due('2026-12-23'), snoozedUntil })]).totalVisible;
+    expect(at(nowMs + 1)).toBe(0);
+    expect(at(nowMs)).toBe(1);
+  });
+
+  it('shows timed tasks in the agenda without closing an open gap', () => {
+    const tasks = [
+      makeTask({ id: 'noon', ...due('2026-12-23', '12:00') }),
+      makeTask({ id: 'any-time', ...due('2026-12-23') }),
+      makeTask({ id: 'other-day', ...due('2026-12-24', '12:00') }),
+    ];
+    const base = { events: [], selectedDay: new Date(nowMs), nowMs };
+    const agenda = buildTodayAgenda({ ...base, tasks });
+    const gapsOf = (a: typeof agenda) => a.rows.filter((r) => r.kind === 'gap');
+    expect(gapsOf(agenda)).toEqual(gapsOf(buildTodayAgenda(base)));
+    expect(agenda.rows.filter((r) => r.kind === 'task').map((r) => r.id)).toEqual(['task:noon']);
+    expect(agenda.eventCount).toBe(0);
   });
 });

@@ -4,8 +4,10 @@ import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope } from '../state/accountScope';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
+import { createTaskActions } from '../tasks/taskActions';
+import { focusTask, useTaskFocus } from '../tasks/taskFocus';
 import { selectTasks } from '../tasks/taskModel';
-import { useTasks } from '../tasks/tasksStore';
+import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { Popover } from '../ui/Popover';
 import { showToast, showUndoToast } from '../ui/Toast';
@@ -116,7 +118,11 @@ export function HubView({
   const [hubTab, setHubTab] = useState<HubSurfaceTab>('command');
   const taskScope = accountScope(account);
   const { tasks } = useTasks(taskScope);
-  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const taskActions = useMemo(() => createTaskActions(tasksStoreFor(taskScope)), [taskScope]);
+  const taskFocus = useTaskFocus();
+  useEffect(() => {
+    if (taskFocus.id !== null) setHubTab('tasks');
+  }, [taskFocus]);
   const [mailFolder, setMailFolder] = useState<HubMailFolder>('inbox');
   const [focusedEmailId, setFocusedEmailId] = useState<string | null>(null);
   const [composeSeed, setComposeSeed] = useState<MailComposeSeed | null>(null);
@@ -694,10 +700,7 @@ export function HubView({
               }
               aria-pressed={hubTab === 'tasks'}
               title={dueTaskCount > 0 ? `Tasks: ${dueTaskCount} due` : 'Tasks and reminders'}
-              onClick={() => {
-                setFocusedTaskId(null);
-                setHubTab('tasks');
-              }}
+              onClick={() => setHubTab('tasks')}
             >
               <Icon name="circle-check" size={14} />
               <span>Tasks</span>
@@ -1023,6 +1026,9 @@ export function HubView({
           githubItems={githubItems}
           slackMentions={slackMentions}
           teamsChats={teamsChats}
+          tasks={tasks}
+          taskActions={taskActions}
+          onOpenTask={focusTask}
           googleStatus={googleStatus}
           microsoftStatus={microsoftStatus}
           imapStatus={imapStatus}
@@ -1104,10 +1110,10 @@ export function HubView({
       {hubTab === 'tasks' ? (
         <Suspense fallback={<p className="df-hub-item__meta">Loading tasks…</p>}>
           <HubTasksTab
-            key={taskScope}
+            key={`${taskScope}:${taskFocus.seq}`}
             scope={taskScope}
             masked={masked}
-            initialTaskId={focusedTaskId}
+            initialTaskId={taskFocus.id}
           />
         </Suspense>
       ) : null}

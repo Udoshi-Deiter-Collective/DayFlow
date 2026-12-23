@@ -1,5 +1,8 @@
 import { type FormEvent, type JSX, useEffect, useMemo, useRef, useState } from 'react';
+import type { TaskRecord } from '../../content-host/task-types';
 import type { ScenarioId } from '../scenarios/scenariosStore';
+import type { TaskActions } from '../tasks/taskActions';
+import { SNOOZES } from '../tasks/taskModel';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
@@ -47,6 +50,9 @@ export interface HubCommandDeckProps {
   readonly githubItems: readonly HubGithubItem[];
   readonly slackMentions: readonly HubSlackMention[];
   readonly teamsChats: readonly HubTeamsChat[];
+  readonly tasks: readonly TaskRecord[];
+  readonly taskActions: TaskActions;
+  readonly onOpenTask: (id: string) => void;
   readonly googleStatus: GoogleHubStatus;
   readonly microsoftStatus: MicrosoftHubStatus;
   readonly imapStatus: ImapHubStatus;
@@ -120,6 +126,9 @@ export function HubCommandDeck({
   githubItems,
   slackMentions,
   teamsChats,
+  tasks,
+  taskActions,
+  onOpenTask,
   googleStatus,
   microsoftStatus,
   imapStatus,
@@ -194,6 +203,7 @@ export function HubCommandDeck({
         githubItems,
         slackMentions,
         teamsChats,
+        tasks,
         hiddenMap,
         showHidden,
         archivedEmailIds,
@@ -210,6 +220,7 @@ export function HubCommandDeck({
       nowTick,
       showHidden,
       slackMentions,
+      tasks,
       teamsChats,
     ],
   );
@@ -244,6 +255,11 @@ export function HubCommandDeck({
     });
   };
 
+  const collapseQueue = (): void => {
+    setExpandedQueueId(null);
+    setFrozenQueue(null);
+  };
+
   const displayedQueue = expandedQueueId && frozenQueue ? frozenQueue : liveQueue;
 
   const pendingNewCount = useMemo(() => {
@@ -264,9 +280,12 @@ export function HubCommandDeck({
 
   const today = useMemo(() => startOfLocalDay(new Date(nowTick)), [nowTick]);
   const agenda = useMemo(
-    () => buildTodayAgenda({ events: calendarEvents, selectedDay, nowMs: nowTick }),
-    [calendarEvents, nowTick, selectedDay],
+    () => buildTodayAgenda({ events: calendarEvents, tasks, selectedDay, nowMs: nowTick }),
+    [calendarEvents, nowTick, selectedDay, tasks],
   );
+  // Without a calendar an "open gap" would be a guess, so only the user's own tasks show.
+  const agendaRows = hasAnyCalendar ? agenda.rows : agenda.rows.filter((r) => r.kind !== 'gap');
+  const hasAgendaTask = agendaRows.some((r) => r.kind === 'task');
   const dayHeading = useMemo(
     () => formatAgendaDayHeading(selectedDay, today),
     [selectedDay, today],
@@ -355,8 +374,8 @@ export function HubCommandDeck({
     [activeScenarios],
   );
 
-  // Calm single welcome surface when no accounts or feeds are connected yet.
-  if (!hasAnyConnectedSuite) {
+  // Calm single welcome surface when nothing is connected and none of the user's tasks are due.
+  if (!hasAnyConnectedSuite && liveQueue.counts.all === 0) {
     return (
       <div className="df-hub-welcome-wrap">
         <article className="df-bento-card df-hub-welcome" aria-label="Connect your Hub suites">
@@ -454,6 +473,12 @@ export function HubCommandDeck({
       leading = (
         <span className="df-cmd-row__glyph df-cmd-row__glyph--gh" aria-hidden="true">
           <Icon name="code" size={14} />
+        </span>
+      );
+    } else if (item.kind === 'task') {
+      leading = (
+        <span className="df-cmd-row__glyph df-cmd-row__glyph--edu" aria-hidden="true">
+          <Icon name="circle-check" size={14} />
         </span>
       );
     } else if (item.kind === 'assignment') {
@@ -581,6 +606,41 @@ export function HubCommandDeck({
                   >
                     <Icon name="sparkles" size={13} />
                     <span>Glance AI</span>
+                  </button>
+                </>
+              ) : item.kind === 'task' ? (
+                <>
+                  <button
+                    type="button"
+                    className="df-bento-cta df-cmd-action-btn"
+                    onClick={() => {
+                      collapseQueue();
+                      void taskActions.complete(item.task);
+                    }}
+                  >
+                    <Icon name="check" size={13} />
+                    <span>Complete</span>
+                  </button>
+                  {SNOOZES.slice(1).map(({ label, until }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className="df-bento-pill-btn df-bento-pill-btn--compact"
+                      onClick={() => {
+                        collapseQueue();
+                        void taskActions.snooze(item.task, until(Date.now()));
+                      }}
+                    >
+                      <Icon name="clock-3" size={13} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="df-bento-pill-btn df-bento-pill-btn--compact"
+                    onClick={() => onOpenTask(item.task.id)}
+                  >
+                    <span>Open in Tasks</span>
                   </button>
                 </>
               ) : (
@@ -1037,7 +1097,7 @@ export function HubCommandDeck({
         ) : null}
 
         <div className="df-cmd-scroll">
-          {!hasAnyCalendar ? (
+          {!hasAnyCalendar && !hasAgendaTask ? (
             <div className="df-cmd-empty">
               <Icon name="calendar-days" size={22} />
               <h3>No calendar connected</h3>
@@ -1062,15 +1122,43 @@ export function HubCommandDeck({
                 </button>
               </div>
             </div>
-          ) : agenda.rows.length > 0 ? (
+          ) : agendaRows.length > 0 ? (
             <div className="df-cmd-agenda">
-              {agenda.rows.map((row) => {
+              {agendaRows.map((row) => {
                 if (row.kind === 'now') {
                   return (
                     <div key={row.id} className="df-cmd-now">
                       <span className="df-cmd-now__dot" aria-hidden="true" />
                       <span className="df-cmd-now__label df-ws-tabular">{row.timeLabel} · Now</span>
                       <span className="df-cmd-now__rule" aria-hidden="true" />
+                    </div>
+                  );
+                }
+                if (row.kind === 'task') {
+                  return (
+                    <div key={row.id} className="df-cmd-event">
+                      <button
+                        type="button"
+                        className="df-cmd-event__hit"
+                        aria-label={
+                          masked
+                            ? `Task due at ${row.timeLabel}`
+                            : `Task: ${row.task.title}, due at ${row.timeLabel}`
+                        }
+                        onClick={() => onOpenTask(row.task.id)}
+                      >
+                        <div className="df-cmd-event__time df-ws-tabular">
+                          <strong>{row.timeLabel}</strong>
+                        </div>
+                        <div className="df-cmd-event__body">
+                          <div className="df-cmd-event__top">
+                            <strong className="df-cmd-event__title">
+                              {masked ? '••••' : row.task.title}
+                            </strong>
+                            <span className="df-mini-tag">Task</span>
+                          </div>
+                        </div>
+                      </button>
                     </div>
                   );
                 }

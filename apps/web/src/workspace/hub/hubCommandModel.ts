@@ -1,4 +1,7 @@
+import { dueAtMs, toLocalDate } from '../../content-host/task-dates';
+import type { TaskRecord } from '../../content-host/task-types';
 import type { CustomScenarioService, ScenarioId } from '../scenarios/scenariosStore';
+import { isOpen, taskDueLabel } from '../tasks/taskModel';
 import type {
   HubAssignment,
   HubCalendarEvent,
@@ -157,6 +160,20 @@ export type CommandQueueItem =
       readonly sortKey: number;
       readonly fingerprint: string;
       readonly teams: HubTeamsChat;
+    }
+  | {
+      readonly id: string;
+      readonly kind: 'task';
+      readonly group: CommandQueueGroupId;
+      readonly sourceLabel: string;
+      readonly title: string;
+      readonly subtitle: string;
+      readonly preview: string;
+      readonly timeLabel: string;
+      readonly urgent: boolean;
+      readonly sortKey: number;
+      readonly fingerprint: string;
+      readonly task: TaskRecord;
     };
 
 export interface CommandQueueGroup {
@@ -184,6 +201,7 @@ export interface BuildCommandQueueInput {
   readonly githubItems: readonly HubGithubItem[];
   readonly slackMentions: readonly HubSlackMention[];
   readonly teamsChats: readonly HubTeamsChat[];
+  readonly tasks?: readonly TaskRecord[];
   readonly hiddenMap: HubHiddenMap;
   readonly showHidden?: boolean;
   readonly archivedEmailIds?: ReadonlySet<string>;
@@ -218,11 +236,14 @@ export function emailCanonicalId(msg: HubEmailItem): string {
     : `email:${msg.source}:${msg.id}`;
 }
 
+const isWork = (item: CommandQueueItem): boolean =>
+  item.kind === 'assignment' || item.kind === 'github' || item.kind === 'task';
+
 function matchesFilter(item: CommandQueueItem, filter: CommandQueueFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'mail') return item.kind === 'email';
   if (filter === 'mentions') return item.kind === 'slack' || item.kind === 'teams';
-  return item.kind === 'assignment' || item.kind === 'github';
+  return isWork(item);
 }
 
 /**
@@ -345,6 +366,28 @@ export function buildCommandQueue(input: BuildCommandQueueInput): CommandQueueRe
     });
   }
 
+  // The user's own tasks. Unlike an assignment, an overdue one stays until it is dealt with.
+  for (const task of input.tasks ?? []) {
+    if (!isOpen(task) || task.due === null) continue;
+    if (task.snoozedUntil !== null && task.snoozedUntil > nowMs) continue;
+    const dueMs = dueAtMs(task.due, '23:59');
+    if (dueMs - nowMs > DUE_SOON_WINDOW_MS) continue;
+    allItems.push({
+      id: `task:${task.id}`,
+      kind: 'task',
+      group: 'due_soon',
+      sourceLabel: 'Task',
+      title: task.title,
+      subtitle: task.list,
+      preview: task.notes.slice(0, 220),
+      timeLabel: taskDueLabel(task, nowMs)?.text ?? '',
+      urgent: true,
+      sortKey: dueMs,
+      fingerprint: String(task.updatedAt),
+      task,
+    });
+  }
+
   const emailItems: Extract<CommandQueueItem, { kind: 'email' }>[] = [];
   for (const msg of input.emails) {
     const id = emailCanonicalId(msg);
@@ -384,7 +427,7 @@ export function buildCommandQueue(input: BuildCommandQueueInput): CommandQueueRe
     all: combined.length,
     mail: emailItems.length,
     mentions: combined.filter((i) => i.kind === 'slack' || i.kind === 'teams').length,
-    work: combined.filter((i) => i.kind === 'assignment' || i.kind === 'github').length,
+    work: combined.filter(isWork).length,
   };
 
   const filtered = combined.filter((item) => matchesFilter(item, input.filter));
@@ -445,6 +488,13 @@ export type TodayAgendaRow =
       readonly isPast: boolean;
     }
   | {
+      readonly kind: 'task';
+      readonly id: string;
+      readonly task: TaskRecord;
+      readonly startMs: number;
+      readonly timeLabel: string;
+    }
+  | {
       readonly kind: 'now';
       readonly id: 'now-line';
       readonly nowMs: number;
@@ -493,6 +543,8 @@ function isDeclinedOrCancelled(ev: HubCalendarEvent): boolean {
  */
 export function buildTodayAgenda(input: {
   readonly events: readonly HubCalendarEvent[];
+  /** Tasks with a time show at that time. They take no time up, so they never close a gap. */
+  readonly tasks?: readonly TaskRecord[];
   readonly selectedDay: Date;
   readonly nowMs?: number;
   readonly dayStartHour?: number;
@@ -592,10 +644,25 @@ export function buildTodayAgenda(input: {
     }
   }
 
-  // Interleave events, gaps, and (if today) the live "Now" marker chronologically.
-  const timedRows: Array<
-    Extract<TodayAgendaRow, { kind: 'event' }> | Extract<TodayAgendaRow, { kind: 'gap' }>
-  > = [
+  const dayKey = toLocalDate(dayStart);
+  const taskRows = (input.tasks ?? []).flatMap((task) => {
+    if (!isOpen(task) || task.due === null || task.due.time === null) return [];
+    if (task.due.date !== dayKey) return [];
+    const startMs = dueAtMs(task.due, task.due.time);
+    return [
+      {
+        kind: 'task' as const,
+        id: `task:${task.id}`,
+        task,
+        startMs,
+        timeLabel: formatShortTime(startMs),
+      },
+    ];
+  });
+
+  // Interleave events, tasks, gaps, and (if today) the live "Now" marker chronologically.
+  const order = { event: 0, task: 1, gap: 2 } as const;
+  const timedRows: Array<Exclude<TodayAgendaRow, { kind: 'now' }>> = [
     ...timed.map(({ event, startMs, endMs }) => {
       const durationMin = Math.max(15, Math.round((endMs - startMs) / 60_000));
       return {
@@ -610,8 +677,9 @@ export function buildTodayAgenda(input: {
         isPast: isToday && endMs <= nowMs,
       };
     }),
+    ...taskRows,
     ...gaps,
-  ].sort((a, b) => a.startMs - b.startMs || (a.kind === 'event' ? -1 : 1));
+  ].sort((a, b) => a.startMs - b.startMs || order[a.kind] - order[b.kind]);
 
   const rows: TodayAgendaRow[] = [];
   let nowInserted = !isToday;

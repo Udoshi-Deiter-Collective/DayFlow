@@ -11,6 +11,7 @@ import { QuickAddForm } from './QuickAddForm';
 import { TaskEditor } from './TaskEditor';
 import { TaskRow } from './TaskRow';
 import { createTaskActions } from './taskActions';
+import { consumeTaskFocus } from './taskFocus';
 import { planReorder, searchTasks, selectTasks, type TaskView } from './taskModel';
 import { tasksStoreFor, useTasks } from './tasksStore';
 import './tasks.css';
@@ -66,6 +67,8 @@ export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps):
   const [mayBeCleared, setMayBeCleared] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(consumeTaskFocus, []);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
