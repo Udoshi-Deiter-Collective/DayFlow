@@ -20,7 +20,7 @@ Each phase gets its own plan. Not included: Google Tasks, Microsoft To Do or Tod
 
 | Need | Choice | Reason |
 |---|---|---|
-| Editor | Tiptap 3.35.3, MIT | Headless, so `DESIGN.md` applies. 178 KB gzip with tables, tasks, suggestions and Markdown. |
+| Editor | Tiptap 3.35.3, MIT | Headless, so `DESIGN.md` applies. About 194 KB gzip over React and Yjs, with tables, checklists and Markdown (measured 2026-12-23). |
 | Task list | react-aria-components 1.23.0, Apache-2.0 | Keyboard and screen reader drag and drop. 78 KB gzip. |
 | Date parsing | chrono-node 2.10.3, MIT | Runs on the device. 13 KB gzip (English). |
 | Documents | yjs 13.6.33, MIT | Required by ADR-0007 for sync. |
@@ -71,6 +71,8 @@ The cost is a second SQLite worker, opened when the browser is idle after the wo
 - **Baseline:** nested notebooks and pages, rich text, checklists, tables, code blocks, slash commands, tags, pinning, full-text search, autosave, trash with restore, Markdown export.
 - **Linked tasks:** the page stores only the task id. Title, date and done state come from the task.
 - **Links:** `[[` links to a page by id, so renaming a page does not break links.
+- **Format version:** an editor deletes content types it does not know from a shared document. Each page therefore records the newest format saved in it, and an older build opens such a page read-only.
+- **Trash:** pages stay in the trash until restored. Permanent deletion is not in phase 2.
 - **Attachments (phase 3):** on-device files, 10 MB each.
 - **Notes from Hub items (phase 3):** copy title, people and link. Email bodies are not copied.
 
