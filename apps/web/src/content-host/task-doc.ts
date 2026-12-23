@@ -18,7 +18,7 @@ export interface TaskDoc {
   apply(cmd: TaskCommand, nowMs: number): TaskApplyResult;
 }
 
-const NOTHING: TaskApplyResult = { before: [], created: [], changed: [] };
+const NOTHING: TaskApplyResult = { before: [], after: [], created: [], changed: [] };
 
 /** Field values are small JSON (a due date, a tag list), so structural equality by JSON is enough. */
 const same = (a: unknown, b: unknown): boolean =>
@@ -92,14 +92,15 @@ export const openTaskDoc = (updates: readonly Uint8Array[]): TaskDoc => {
         write(task.id, { updatedAt: nowMs });
         return task;
       });
-    return { before, created: [], changed: before.map((t) => find(t.id)) };
+    const after = before.map((t) => find(t.id));
+    return { before, after, created: [], changed: after };
   };
 
   const create = (task: TaskRecord): TaskApplyResult => {
     if (tasks.has(task.id)) throw new RangeError('duplicate task');
     assertParent(task.id, task.parentId);
     insert({ ...task, repeatDay: task.repeatDay ?? dayOf(task) });
-    return { before: [], created: [task.id], changed: [find(task.id)] };
+    return { before: [], after: [], created: [task.id], changed: [find(task.id)] };
   };
 
   const patch = (id: string, fields: TaskPatch, nowMs: number): TaskApplyResult => {
@@ -143,24 +144,30 @@ export const openTaskDoc = (updates: readonly Uint8Array[]): TaskDoc => {
       updatedAt: nowMs,
     });
     return {
-      before: advanced.before,
+      ...advanced,
       created: [copyId],
       changed: [...advanced.changed, find(copyId)],
     };
   };
 
-  const restore = (
-    before: readonly TaskRecord[],
-    created: readonly string[],
-    nowMs: number,
-  ): TaskApplyResult =>
-    edit(
+  /** Revert only what the command changed; fields edited since then keep their newer value. */
+  const restore = (undo: TaskMutationResult, nowMs: number): TaskApplyResult => {
+    const afterById = new Map(undo.after.map((t) => [t.id, t]));
+    const revert = (before: TaskRecord): TaskPatch => {
+      const after: Partial<TaskRecord> = afterById.get(before.id) ?? {};
+      const changed = Object.entries(before).filter(
+        ([key, value]) => !same(value, after[key as keyof TaskRecord]),
+      );
+      return Object.fromEntries(changed) as TaskPatch;
+    };
+    return edit(
       [
-        ...before.map((task) => [find(task.id), task] as const),
-        ...created.map((id) => [find(id), { deletedAt: nowMs }] as const),
+        ...undo.before.map((task) => [find(task.id), revert(task)] as const),
+        ...undo.created.map((id) => [find(id), { deletedAt: nowMs }] as const),
       ],
       nowMs,
     );
+  };
 
   const run = (cmd: TaskCommand, nowMs: number): TaskApplyResult => {
     switch (cmd.op) {
@@ -171,7 +178,7 @@ export const openTaskDoc = (updates: readonly Uint8Array[]): TaskDoc => {
       case 'complete':
         return complete(cmd.id, cmd.copyId, nowMs);
       case 'restore':
-        return restore(cmd.before, cmd.created, nowMs);
+        return restore(cmd, nowMs);
     }
   };
 

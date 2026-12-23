@@ -35,6 +35,7 @@ export interface ContentHandler {
   handle(type: ContentOpType, payload: unknown): unknown;
 }
 
+const NO_CHANGE: TaskMutationResult = { before: [], after: [], created: [] };
 const TASKS_DOC = 'tasks';
 /** Rows after which a document's updates are merged into one. */
 export const COMPACT_AT = 200;
@@ -105,7 +106,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
     task.doc.on('update', capture);
     try {
       const results = commands.map((command) => {
-        const { before, created, changed } = task.apply(command, clock.now());
+        const { before, after, created, changed } = task.apply(command, clock.now());
         for (const t of changed) {
           upsertTaskRecord(db, scope, {
             id: t.id,
@@ -117,7 +118,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
             json: JSON.stringify(t),
           });
         }
-        return { before, created };
+        return { before, after, created };
       });
       if (updates.length > 0) {
         const count = appendContentUpdate(db, scope, TASKS_DOC, Y.mergeUpdates(updates));
@@ -135,7 +136,7 @@ export const createContentHandler = (db: Db, clock: Clock): ContentHandler => {
     const scope = scopeOf('task-mutate', payload);
     const { opId, command } = payload as Rec;
     if (!isId(opId) || !isTaskCommand(command)) throw new TypeError('invalid task-mutate payload');
-    return once(opId, () => applyCommands(scope, [command])[0] ?? { before: [], created: [] });
+    return once(opId, () => applyCommands(scope, [command])[0] ?? NO_CHANGE);
   };
 
   const adopt = (payload: unknown): { readonly moved: number } => {

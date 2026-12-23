@@ -33,13 +33,14 @@ export type TaskCommand =
   | { readonly op: 'create'; readonly task: TaskRecord }
   | { readonly op: 'patch'; readonly id: string; readonly patch: TaskPatch }
   | { readonly op: 'complete'; readonly id: string; readonly copyId: string }
-  | {
-      readonly op: 'restore';
-      readonly before: readonly TaskRecord[];
-      readonly created: readonly string[];
-    };
-/** Enough to undo a command: pass it back as a `restore`. */
+  | ({ readonly op: 'restore' } & TaskMutationResult);
+
+/**
+ * What a command changed, and enough to undo it: pass it back as a `restore`. `before` and `after`
+ * hold the same tasks, so an undo reverts only the fields the command changed and keeps later edits.
+ */
 export interface TaskMutationResult {
   readonly before: readonly TaskRecord[];
+  readonly after: readonly TaskRecord[];
   readonly created: readonly string[];
 }

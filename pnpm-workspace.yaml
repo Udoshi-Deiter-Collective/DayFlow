@@ -11,7 +11,13 @@ packages:
 #   - cookie, set-cookie-parser, pino-abstract-transport, ret, pvutils: declare author-side
 #     `prepare` scripts only (husky / tsc / ts-scripts / npm run build); zero preinstall/install/
 #     postinstall scripts.
+#
+# Reviewed 2026-12-23 (apps/web Hub Tasks: chrono-node date parsing, react-aria-components list):
+#   - chrono-node (npm run build), aria-hidden (husky install): author-side `prepare` scripts only;
+#     zero preinstall/install/postinstall scripts.
 onlyBuiltDependencies:
+  - aria-hidden
+  - chrono-node
   - cookie
   - pino-abstract-transport
   - pvutils

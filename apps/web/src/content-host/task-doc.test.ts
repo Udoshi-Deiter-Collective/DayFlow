@@ -72,7 +72,7 @@ describe('task document', () => {
     d.apply({ op: 'create', task: makeTask({ id: 'sub', parentId: 't1' }) }, NOW);
     const r = d.apply({ op: 'patch', id: 't1', patch: { deletedAt: NOW } }, NOW);
     expect(byId(d, 'sub')?.deletedAt).toBe(NOW);
-    d.apply({ op: 'restore', before: r.before, created: r.created }, NOW);
+    d.apply({ op: 'restore', ...pick(r) }, NOW);
     expect(d.list().every((t) => t.deletedAt === null)).toBe(true);
   });
 
@@ -89,6 +89,15 @@ describe('task document', () => {
     expect(byId(d, 't1')?.title).toBe('Call the lab');
     d.apply({ op: 'restore', ...pick(created) }, NOW);
     expect(byId(d, 't1')?.deletedAt).toBe(NOW);
+  });
+
+  it('undo keeps edits made after the undone action', () => {
+    const d = openTaskDoc([]);
+    d.apply({ op: 'create', task: makeTask() }, NOW);
+    const done = d.apply({ op: 'complete', id: 't1', copyId: 'c' }, NOW);
+    d.apply({ op: 'patch', id: 't1', patch: { notes: 'written later' } }, NOW + 1);
+    d.apply({ op: 'restore', ...pick(done) }, NOW + 2);
+    expect(byId(d, 't1')).toMatchObject({ doneAt: null, notes: 'written later' });
   });
 
   it('merges edits to different fields made in two documents', () => {
@@ -116,4 +125,8 @@ describe('task document', () => {
   });
 });
 
-const pick = (r: ReturnType<TaskDoc['apply']>) => ({ before: r.before, created: r.created });
+const pick = (r: ReturnType<TaskDoc['apply']>) => ({
+  before: r.before,
+  after: r.after,
+  created: r.created,
+});

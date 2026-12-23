@@ -105,7 +105,11 @@ export const isTaskCommand = (v: unknown): v is TaskCommand => {
     case 'complete':
       return isId(v['id']) && isId(v['copyId']);
     case 'restore':
-      return isList(v['before'], isTaskRecord) && isList(v['created'], isId);
+      return (
+        isList(v['before'], isTaskRecord) &&
+        isList(v['after'], isTaskRecord) &&
+        isList(v['created'], isId)
+      );
     default:
       return false;
   }
