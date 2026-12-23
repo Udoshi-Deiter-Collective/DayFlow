@@ -23,7 +23,7 @@ function Prompt({ scope }: { readonly scope: string }): JSX.Element | null {
   const { tasks } = useTasks(GUEST_SCOPE);
   /** How many guest items there were when the user said no; more than that asks again. */
   const [declined, setDeclined] = useState<number | null>(null);
-  const [opId] = useState(() => crypto.randomUUID());
+  const [opId, setOpId] = useState(() => crypto.randomUUID());
   const { pages } = usePages(GUEST_SCOPE);
   const live = livePages(pages);
   const count = tasks.length + live.length;
@@ -54,6 +54,7 @@ function Prompt({ scope }: { readonly scope: string }): JSX.Element | null {
         from: GUEST_SCOPE,
         to: scope,
       });
+      setOpId(crypto.randomUUID()); // Later guest content is a new move.
       showToast(`Moved ${contentCount(done.moved, done.pages)} to your account`);
     } catch {
       showToast('Nothing was moved. Try again.');

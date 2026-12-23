@@ -137,7 +137,28 @@ describe('body session', () => {
 
   it('is read-only for a page from a newer version', async () => {
     server.state.formatVersion = 2;
-    expect((await open()).getState().readOnly).toBe(true);
+    type(server.stored, 'newer');
+    const s = await open();
+    expect(s.getState().readOnly).toBe(true);
+    // The editor may strip what it does not know from the copy it was given; nothing is sent.
+    s.doc.getText('t').delete(0, 5);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.saves).toEqual([]);
+    expect(s.hasUnsaved()).toBe(false);
+  });
+
+  it('switches to a copy when a page becomes newer while it is open', async () => {
+    type(server.stored, 'old ');
+    const s = await open();
+    const before = s.doc;
+    server.state.formatVersion = 2;
+    type(server.stored, 'new');
+    server.emit({ scope: 'guest', topic: 'body', id: 'p1' });
+    await settle();
+    expect(s.getState().readOnly).toBe(true);
+    expect(s.doc).not.toBe(before);
+    expect(words(s.doc)).toBe('old new');
+    expect(words(before)).toBe('old ');
   });
 
   it('reports a page that did not load, and loads it on retry', async () => {

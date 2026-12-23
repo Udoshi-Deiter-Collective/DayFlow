@@ -16,12 +16,8 @@ import { SuggestionMenu } from './editor/SuggestionMenu';
 import { pageLabel, pathTo } from './notebookModel';
 import { PageAside } from './PageAside';
 import type { PageActions } from './pageActions';
+import type { PageHost } from './pageHost';
 import { useBodySession, useBodyState } from './pageSessions';
-
-/** The Notebook's side of `NotebookContext`; the page adds itself. */
-export interface PageHost extends Omit<NotebookContext, 'pageId' | 'createPage'> {
-  readonly createPage: (title: string, parentId: string) => Promise<string | null>;
-}
 
 /** What to focus when a page opens; null leaves focus where it is. */
 export type PageFocusTarget = 'title' | 'back' | null;
@@ -33,13 +29,15 @@ export interface PageEditorProps {
   readonly pages: readonly PageRecord[];
   readonly actions: PageActions;
   readonly focus: PageFocusTarget;
+  /** Called once `focus` is done, so it cannot happen again when the page is drawn anew. */
+  readonly onFocused: () => void;
   readonly onOpen: (id: string) => void;
   readonly onTrash: () => void;
   readonly onBack: () => void;
 }
 
 export function PageEditor(props: PageEditorProps): JSX.Element {
-  const { context, page, pages, actions, focus, onOpen, onTrash, onBack } = props;
+  const { context, page, pages, actions, focus, onFocused, onOpen, onTrash, onBack } = props;
   const { scope } = context;
   const session = useBodySession(scope, page.id);
   const ctx = useMemo(
@@ -52,8 +50,10 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
   );
   const backButton = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    if (focus === null) return;
     if (focus === 'back') backButton.current?.focus();
-  }, [focus]);
+    onFocused();
+  }, [focus, onFocused]);
   const path = pathTo(pages, page.id);
   return (
     <article className="df-bento-card df-notebook__page" aria-label="Page">
@@ -202,8 +202,9 @@ function LoadedBody({
   readOnly,
 }: BodyProps & { readonly readOnly: boolean }): JSX.Element {
   const [menu] = useState(createMenuStore);
+  const [doc] = useState(() => session.doc);
   const editor = useEditor({
-    extensions: pageExtensions(session.doc, ctx, menu),
+    extensions: pageExtensions(doc, ctx, menu),
     editable: !readOnly,
     injectCSS: false,
     shouldRerenderOnTransaction: false,

@@ -20,7 +20,7 @@ Each phase gets its own plan. Not included: Google Tasks, Microsoft To Do or Tod
 
 | Need | Choice | Reason |
 |---|---|---|
-| Editor | Tiptap 3.35.3, MIT | Headless, so `DESIGN.md` applies. About 194 KB gzip over React and Yjs, with tables, checklists and Markdown (measured 2026-12-23). |
+| Editor | Tiptap 3.35.3, MIT | Headless, so `DESIGN.md` applies. About 194 KB gzip over React and Yjs, with tables, checklists and Markdown (measured 2026-12-23). The `/` and `[[` menus use our own trigger: the Tiptap suggestion plugin also matched text after the cursor, and brought 10 KB of unused positioning code. |
 | Task list | react-aria-components 1.23.0, Apache-2.0 | Keyboard and screen reader drag and drop. 78 KB gzip. |
 | Date parsing | chrono-node 2.10.3, MIT | Runs on the device. 13 KB gzip (English). |
 | Documents | yjs 13.6.33, MIT | Required by ADR-0007 for sync. |
@@ -43,7 +43,7 @@ The cost is a second SQLite worker, opened when the browser is idle after the wo
 
 **Several tabs.** The tab holding the lock owns the worker. Other tabs send requests over the channel and get a reply. Every write carries an operation id, so a retry after the owner closes cannot apply twice.
 
-**Scope.** Every row carries an account id or `guest`. After sign-in, the user is offered a move of guest content into the account. It never happens silently.
+**Scope.** Every row carries an account id or `guest`. After sign-in, the user is offered a move of guest content into the account. It never happens silently. Text still being typed in another tab follows its page to the account.
 
 **Limits of protection.** Content is not encrypted on the device before phase 4. Anyone with access to the browser profile can read it.
 
@@ -71,7 +71,7 @@ The cost is a second SQLite worker, opened when the browser is idle after the wo
 - **Baseline:** nested notebooks and pages, rich text, checklists, tables, code blocks, slash commands, tags, pinning, full-text search, autosave, trash with restore, Markdown export.
 - **Linked tasks:** the page stores only the task id. Title, date and done state come from the task.
 - **Links:** `[[` links to a page by id, so renaming a page does not break links.
-- **Format version:** an editor deletes content types it does not know from a shared document. Each page therefore records the newest format saved in it, and an older build opens such a page read-only.
+- **Format version:** an editor deletes content types it does not know from a shared document. Each page therefore records the newest format saved in it, and an older build shows such a page read-only, from a copy.
 - **Trash:** pages stay in the trash until restored. Permanent deletion is not in phase 2.
 - **Attachments (phase 3):** on-device files, 10 MB each.
 - **Notes from Hub items (phase 3):** copy title, people and link. Email bodies are not copied.

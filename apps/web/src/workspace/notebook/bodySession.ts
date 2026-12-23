@@ -18,6 +18,7 @@ export interface BodyState {
 }
 
 export interface BodySession {
+  /** Replaced by a copy when the page turns out to be from a newer version; see `showCopy`. */
   readonly doc: Y.Doc;
   getState(): BodyState;
   subscribe(fn: () => void): () => void;
@@ -41,7 +42,7 @@ export const createBodySession = (
   scope: string,
   id: string,
 ): BodySession => {
-  const doc = new Y.Doc();
+  let doc = new Y.Doc();
   const listeners = new Set<() => void>();
   let state: BodyState = { save: 'loading', readOnly: false };
   let loaded = false;
@@ -75,8 +76,29 @@ export const createBodySession = (
       since,
     });
     if (disposed) return;
+    if (formatVersion > PAGE_FORMAT && !state.readOnly) {
+      await showCopy(since === null ? update : null);
+      return;
+    }
     Y.applyUpdate(doc, update, REMOTE);
-    set({ readOnly: formatVersion > PAGE_FORMAT });
+  };
+
+  /**
+   * An editor deletes content it does not know from its document, even when it is read-only. So a
+   * page from a newer version is shown from a copy whose changes go nowhere.
+   */
+  const showCopy = async (known: Uint8Array | null): Promise<void> => {
+    const update =
+      known ??
+      (await client.request<PageBodyUpdate>('page-read', { scope, id, since: null })).update;
+    if (disposed) return;
+    const copy = new Y.Doc();
+    for (const u of [update, ...(batch === null ? [] : [batch.update]), ...queued]) {
+      Y.applyUpdate(copy, u, REMOTE);
+    }
+    doc.off('update', onUpdate);
+    doc = copy;
+    set({ readOnly: true });
   };
 
   const load = async (): Promise<void> => {
@@ -124,7 +146,7 @@ export const createBodySession = (
     return sending;
   };
 
-  doc.on('update', (update: Uint8Array, origin: unknown) => {
+  function onUpdate(update: Uint8Array, origin: unknown): void {
     if (origin === REMOTE) return;
     const now = Date.now();
     if (queued.length === 0) queuedSince = now;
@@ -133,7 +155,8 @@ export const createBodySession = (
     if (sending !== null) return;
     if (state.save === 'saved') set({ save: 'saving' });
     later(Math.max(0, Math.min(IDLE_MS, queuedSince + MAX_WAIT_MS - now)));
-  });
+  }
+  doc.on('update', onUpdate);
 
   const stop = client.subscribe((change) => {
     if (change === 'status') {
@@ -148,7 +171,9 @@ export const createBodySession = (
   void load();
 
   return {
-    doc,
+    get doc() {
+      return doc;
+    },
     getState: () => state,
     subscribe: (fn) => {
       listeners.add(fn);

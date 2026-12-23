@@ -13,9 +13,11 @@ import {
   type Db,
   listPageRecords,
   pagesLinkingTo,
+  readContentMeta,
   readContentUpdates,
   searchPages,
   upsertPageRecord,
+  writeContentMeta,
   writePageBody,
 } from '@dayflow/store';
 import * as Y from 'yjs';
@@ -56,7 +58,9 @@ const PAGES_DOC = 'pages';
 const BODY_PREFIX = 'page:';
 const bodyDocId = (id: string): string => `${BODY_PREFIX}${id}`;
 const MAX_OPEN_BODIES = 8;
-const MAX_UPDATE_BYTES = 4 * 1024 * 1024;
+/** Far above any real page, so a large paste is never refused. */
+const MAX_UPDATE_BYTES = 64 * 1024 * 1024;
+const movedKey = (id: string): string => `moved:${id}`;
 const MAX_QUERY = 200;
 
 export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): PageOps => {
@@ -125,7 +129,12 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
   const list = (scope: string): readonly PageRecord[] =>
     listPageRecords(db, scope).map((json) => JSON.parse(json) as PageRecord);
 
-  const saveBody = (scope: string, id: string, update: Uint8Array, format: number): PageSaved => {
+  /** Where a page lives now. Another tab may still be typing in a page that has just moved. */
+  const homeOf = (scope: string, id: string): string =>
+    detailsFor(scope).has(id) ? scope : (readContentMeta(db, scope, movedKey(id)) ?? scope);
+
+  const saveBody = (from: string, id: string, update: Uint8Array, format: number): PageSaved => {
+    const scope = homeOf(from, id);
     // A page in the trash still accepts text: the user may be typing while another tab trashes it.
     if (format < detailsFor(scope).find(id).formatVersion) {
       throw new RangeError('this page was saved by a newer version of DayFlow');
@@ -136,7 +145,10 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
     projectBody(scope, id, doc);
     const touched = withDetails(scope, (pages) => pages.touch(id, format, clock.now()));
     if (touched !== null) project(scope, [touched]);
-    return { recordChanged: touched !== null };
+    return {
+      recordChanged: touched !== null,
+      ...(scope === from ? {} : { movedTo: scope }),
+    };
   };
 
   return {
@@ -200,6 +212,7 @@ export const createPageOps = ({ db, clock, once, saveUpdates }: PageOpsDeps): Pa
       }
       clearScopePages(db, from);
       clearScopeDocuments(db, from, [PAGES_DOC, ...moving.map((p) => bodyDocId(p.id))]);
+      for (const { id } of moving) writeContentMeta(db, from, movedKey(id), to);
       details.delete(from);
       for (const { id } of moving) bodies.delete(`${from}\n${id}`);
       return moving.filter((p) => p.deletedAt === null).length;

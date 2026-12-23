@@ -100,7 +100,7 @@ describe('page operations', () => {
   it.each<readonly [string, object]>([
     ['corrupt bytes', { update: new Uint8Array([9, 9, 9, 9]) }],
     ['no bytes', { update: new Uint8Array() }],
-    ['too many bytes', { update: new Uint8Array(4 * 1024 * 1024 + 1) }],
+    ['too many bytes', { update: new Uint8Array(64 * 1024 * 1024 + 1) }],
     ['a list instead of bytes', { update: [1, 2] }],
     ['an unknown page', { id: 'nope' }],
     ['a missing format', { formatVersion: undefined }],
@@ -182,6 +182,17 @@ describe('page operations', () => {
     expect(backlinks('kid', 'acct')).toEqual(['p1']);
     expect(textOf(read('p1', null, 'acct').update)).toContain('potassium');
     expect(rows('page:p1')).toBe(1);
+  });
+
+  it('keeps text another tab was still typing when the page moved', () => {
+    const other = typist();
+    save(other.type('before '));
+    h.handle('scope-adopt', { opId: 'adopt', from: 'guest', to: 'acct' });
+    h = createContentHandler(db, clock);
+    expect(save(other.type('after'))).toMatchObject({ movedTo: 'acct' });
+    expect(textOf(read('p1', null, 'acct').update)).toMatch(/before\s+after/);
+    expect(search('after', 'acct')).toEqual(['p1']);
+    expect(pages()).toEqual([]);
   });
 
   it('exports live pages with their content', () => {

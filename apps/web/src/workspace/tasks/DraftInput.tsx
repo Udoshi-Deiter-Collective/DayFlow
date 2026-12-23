@@ -59,6 +59,26 @@ export function DraftInput({
 
   useEffect(() => () => commitLatest.current(), []);
 
+  // Closing or leaving the browser tab does not unmount the field, so save then too.
+  const unsaved = draft !== value && error === null;
+  useEffect(() => {
+    if (!unsaved) return;
+    const onHide = (): void => {
+      if (document.visibilityState === 'hidden') commitLatest.current();
+    };
+    const onLeave = (event: BeforeUnloadEvent): void => {
+      if (!dirty.current) return;
+      commitLatest.current();
+      event.preventDefault();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onLeave);
+    };
+  }, [unsaved]);
+
   useEffect(() => {
     if (autoFocus) field.current?.focus();
   }, [autoFocus]);

@@ -44,6 +44,8 @@ export interface PageBodyUpdate {
 export interface PageSaved {
   /** The page's details changed too, so page lists are out of date. */
   readonly recordChanged: boolean;
+  /** Set when the page had moved to this scope, and the text was saved there. */
+  readonly movedTo?: string;
 }
 
 /** Reply to `scope-adopt`: how many live tasks and pages moved. */

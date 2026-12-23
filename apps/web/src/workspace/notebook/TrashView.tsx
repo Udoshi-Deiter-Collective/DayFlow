@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { type JSX, useEffect, useRef } from 'react';
 import type { PageRecord } from '../../content-host/page-types';
 import { MaskedText } from '../privacy/MaskedText';
 import { Icon } from '../ui/Icon';
@@ -14,9 +14,12 @@ export interface TrashViewProps {
 /** Pages in the trash. They stay there until restored; nothing is deleted for good. */
 export function TrashView({ pages, masked, onRestore, onClose }: TrashViewProps): JSX.Element {
   const trashed = trashedPages(pages);
+  const back = useRef<HTMLButtonElement | null>(null);
+  // The button that opened this view is gone, and keyboard focus with it.
+  useEffect(() => back.current?.focus(), []);
   return (
     <section className="df-notebook__trash" aria-label="Trash">
-      <button type="button" className="df-bento-pill-btn" onClick={onClose}>
+      <button ref={back} type="button" className="df-bento-pill-btn" onClick={onClose}>
         <Icon name="arrow-left" size={16} />
         <span>Back to pages</span>
       </button>

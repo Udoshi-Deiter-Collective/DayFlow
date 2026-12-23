@@ -1,4 +1,4 @@
-import { type JSX, useState } from 'react';
+import { type JSX, useEffect, useRef, useState } from 'react';
 import type { PageRecord } from '../../content-host/page-types';
 import { exportContent } from '../state/contentFiles';
 import { Icon } from '../ui/Icon';
@@ -29,6 +29,13 @@ export function NotebookNav(props: NotebookNavProps): JSX.Element {
   const [query, setQuery] = useState('');
   const [chosenTag, setChosenTag] = useState<string | null>(null);
   const [showTrash, setShowTrash] = useState(false);
+
+  const trashButton = useRef<HTMLButtonElement | null>(null);
+  const wasTrash = useRef(false);
+  useEffect(() => {
+    if (wasTrash.current && !showTrash) trashButton.current?.focus();
+    wasTrash.current = showTrash;
+  }, [showTrash]);
 
   if (showTrash) {
     return (
@@ -123,7 +130,12 @@ export function NotebookNav(props: NotebookNavProps): JSX.Element {
       )}
       {pages.length > 0 ? (
         <div className="df-notebook__nav-foot">
-          <button type="button" className="df-bento-pill-btn" onClick={() => setShowTrash(true)}>
+          <button
+            ref={trashButton}
+            type="button"
+            className="df-bento-pill-btn"
+            onClick={() => setShowTrash(true)}
+          >
             <Icon name="trash-2" size={14} />
             <span>Trash</span>
           </button>

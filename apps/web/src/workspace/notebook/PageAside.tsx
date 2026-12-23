@@ -14,17 +14,34 @@ export interface PageAsideProps {
   readonly onOpen: (id: string) => void;
 }
 
+const PAUSE_MS = 400;
+
 /** Pages that link here, and the tasks on this page. Hidden while there are neither. */
 export function PageAside({ scope, pageId, session, onOpen }: PageAsideProps): JSX.Element | null {
   const linkedFrom = useBacklinks(scope, 'page', pageId);
   const { tasks } = useTasks(scope);
   const { save } = useBodyState(session);
+  const loading = save === 'loading' || save === 'load-failed';
+  const { doc } = session;
   const [taskIds, setTaskIds] = useState<readonly string[]>([]);
   useEffect(() => {
-    if (save !== 'saved') return;
-    const links = bodyLinks(bodyToJson(session.doc));
-    setTaskIds(links.filter((l) => l.kind === 'task').map((l) => l.id));
-  }, [save, session]);
+    if (loading) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (): void => {
+      const links = bodyLinks(bodyToJson(doc));
+      setTaskIds(links.filter((l) => l.kind === 'task').map((l) => l.id));
+    };
+    const soon = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(read, PAUSE_MS);
+    };
+    read();
+    doc.on('update', soon);
+    return () => {
+      clearTimeout(timer);
+      doc.off('update', soon);
+    };
+  }, [doc, loading]);
   const onPage = tasks.filter((t) => taskIds.includes(t.id));
   if (linkedFrom.length === 0 && onPage.length === 0) return null;
   return (

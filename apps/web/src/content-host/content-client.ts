@@ -125,9 +125,10 @@ const noticesFor = (
     case 'page-mutate':
       return lists(p['scope'], 'pages');
     case 'page-update': {
-      const { scope, id } = p;
+      const { id } = p;
+      const { recordChanged, movedTo } = (result ?? {}) as Partial<PageSaved>;
+      const scope = movedTo ?? p['scope'];
       if (!isStr(scope) || !isStr(id)) return [];
-      const { recordChanged } = (result ?? {}) as Partial<PageSaved>;
       return [{ scope, topic: 'body', id }, ...(recordChanged ? lists(scope, 'pages') : [])];
     }
     case 'scope-adopt':

@@ -18,6 +18,10 @@ describe('menu matching', () => {
     expect(ids('bul li')).toEqual(['list']);
     expect(ids('ullet')).toEqual([]);
   });
+  it('puts an exact label ahead of longer ones', () => {
+    const pages = ['Planning', 'My plan', 'Plan'].map((label) => ({ id: label, label }));
+    expect(matchChoices(pages, 'plan').map((p) => p.id)).toEqual(['Plan', 'Planning', 'My plan']);
+  });
   it('matches nothing when only punctuation is typed', () => {
     expect(ids('/')).toEqual([]);
   });

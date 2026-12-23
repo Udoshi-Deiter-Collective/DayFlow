@@ -68,6 +68,8 @@ test('a command typed in front of existing text leaves that text alone', async (
   await addPage(page, 'Plan');
   await text(page).click();
   await page.keyboard.type('keep these words');
+  // ProseMirror ignores a jump to the page start within 200 ms of gaining focus.
+  await saved(page);
   await page.keyboard.press('Home');
   await page.keyboard.type('/heading 1');
   await expect(active(page)).toHaveText(/Heading 1/);

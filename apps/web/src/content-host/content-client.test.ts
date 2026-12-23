@@ -206,6 +206,11 @@ describe('content client', () => {
     void a.request('page-update', { scope: 'guest', id: 'p1' });
     origin.reply(0, { recordChanged: false });
     expect(seen).toEqual([{ scope: 'guest', topic: 'body', id: 'p1' }]);
+    seen.length = 0;
+    void a.request('page-update', { scope: 'guest', id: 'p1' });
+    origin.reply(0, { recordChanged: false, movedTo: 'acct' });
+    expect(seen).toEqual([{ scope: 'acct', topic: 'body', id: 'p1' }]);
+    seen.length = 0;
     void a.request('page-update', { scope: 'guest', id: 'p1' });
     origin.reply(0, { recordChanged: true });
     expect(seen.at(-1)).toEqual({ scope: 'guest', topic: 'pages', id: null });

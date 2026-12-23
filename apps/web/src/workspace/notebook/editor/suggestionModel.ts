@@ -13,7 +13,7 @@ const words = (text: string): readonly string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w !== '');
 
-/** Items whose words start with every word typed, those whose label starts with the text first. */
+/** Items whose words start with every word typed, an exact label first, then labels that start so. */
 export const matchChoices = <T extends Choice>(
   items: readonly T[],
   query: string,
@@ -25,8 +25,11 @@ export const matchChoices = <T extends Choice>(
     const own = words(`${item.label} ${item.keywords ?? ''}`);
     return typed.every((t) => own.some((w) => w.startsWith(t)));
   });
-  const leads = (item: T): boolean => item.label.toLowerCase().startsWith(lead);
-  return [...found.filter(leads), ...found.filter((item) => !leads(item))];
+  const score = ({ label }: T): number => {
+    const text = label.trim().toLowerCase();
+    return text === lead ? 0 : text.startsWith(lead) ? 1 : 2;
+  };
+  return [...found].sort((a, b) => score(a) - score(b));
 };
 
 /** The next highlighted item; the ends wrap. */

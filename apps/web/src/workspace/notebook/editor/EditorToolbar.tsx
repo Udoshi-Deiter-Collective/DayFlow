@@ -148,13 +148,18 @@ export function EditorToolbar({ editor }: { readonly editor: Editor }): JSX.Elem
         </Button>
       </Toolbar>
       {state.inTable ? (
-        <Toolbar aria-label="Table" className="df-notebook__toolbar">
-          {TABLE_ACTIONS.map((a) => (
-            <Button key={a.label} className="df-notebook__tool" onPress={() => run(a.run)}>
-              {a.label}
-            </Button>
-          ))}
-        </Toolbar>
+        <>
+          <Toolbar aria-label="Table" className="df-notebook__toolbar">
+            {TABLE_ACTIONS.map((a) => (
+              <Button key={a.label} className="df-notebook__tool" onPress={() => run(a.run)}>
+                {a.label}
+              </Button>
+            ))}
+          </Toolbar>
+          <p className="df-tasks__hint">
+            Tab moves between cells. Use the arrow keys to leave the table.
+          </p>
+        </>
       ) : null}
       {linking ? (
         <LinkForm editor={editor} href={state.href} onClose={() => setLinking(false)} />

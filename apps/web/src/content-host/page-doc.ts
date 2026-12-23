@@ -14,6 +14,7 @@ export type PageApplyResult = PageMutationResult & { readonly changed: readonly 
 export interface PageDoc {
   readonly doc: Y.Doc;
   list(): readonly PageRecord[];
+  has(id: string): boolean;
   find(id: string): PageRecord;
   apply(cmd: PageCommand, nowMs: number): PageApplyResult;
   /** Take in another scope's pages as they are, trash included; pages already here are skipped. */
@@ -133,6 +134,7 @@ export const openPageDoc = (updates: readonly Uint8Array[]): PageDoc => {
   return {
     doc,
     list,
+    has: (id) => pages.has(id),
     find,
     adopt: (records) =>
       doc.transact(() => {

@@ -1,16 +1,12 @@
-import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
-import { PAGE_TITLE_MAX } from '../../content-host/page-types';
+import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStorageNotice } from '../state/StorageNotice';
 import { GuestContentPrompt } from '../tasks/GuestContentPrompt';
-import { createTaskActions } from '../tasks/taskActions';
-import { newTask } from '../tasks/taskModel';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
-import { showToast } from '../ui/Toast';
-import { loadQuickAdd } from './editor/quickAddLoader';
 import { NotebookNav } from './NotebookNav';
 import { livePages, newPage, planMove } from './notebookModel';
 import { PageEditor, type PageFocusTarget } from './PageEditor';
 import { createPageActions } from './pageActions';
+import { createPageHost } from './pageHost';
 import { pagesStoreFor, usePages } from './pagesStore';
 import '../tasks/tasks.css';
 import './notebook.css';
@@ -39,7 +35,9 @@ export function HubNotebookTab({
   const actions = useMemo(() => createPageActions(store), [store]);
   const storage = useStorageNotice(scope);
   const [chosenId, setChosenId] = useState<string | null>(initialPageId);
-  const [focus, setFocus] = useState<PageFocusTarget>(null);
+  const [focus, setFocus] = useState<{ readonly id: string; readonly at: PageFocusTarget } | null>(
+    null,
+  );
   const treeRef = useRef<HTMLDivElement | null>(null);
   const live = livePages(pages);
 
@@ -55,13 +53,13 @@ export function HubNotebookTab({
   const open = (id: string): void => {
     setChosenId(id);
     // Not the title: that would raise a phone's keyboard over the page.
-    setFocus(window.matchMedia(ONE_PANE).matches ? 'back' : null);
+    setFocus(window.matchMedia(ONE_PANE).matches ? { id, at: 'back' } : null);
   };
   const add = async (parentId: string | null): Promise<void> => {
     const page = newPage({ parentId }, pages, crypto.randomUUID(), Date.now());
     if (!(await actions.create(page))) return;
     setChosenId(page.id);
-    setFocus('title');
+    setFocus({ id: page.id, at: 'title' });
     void storage.check();
   };
   const focusTree = (): void => {
@@ -75,36 +73,16 @@ export function HubNotebookTab({
   const latestOpen = useRef(open);
   latestOpen.current = open;
   const context = useMemo(
-    () => ({
-      scope,
-      pages: () => store.getSnapshot().pages,
-      tasks: () => tasksStoreFor(scope).getSnapshot().tasks,
-      openPage: (id: string) => latestOpen.current(id),
-      createPage: async (title: string, parentId: string): Promise<string | null> => {
-        const page = newPage(
-          { title: title.slice(0, PAGE_TITLE_MAX), parentId },
-          store.getSnapshot().pages,
-          crypto.randomUUID(),
-          Date.now(),
-        );
-        return (await actions.create(page)) ? page.id : null;
-      },
-      createTask: async (text: string): Promise<string | null> => {
-        const parse = await loadQuickAdd().catch(() => null);
-        if (parse === null) {
-          showToast('The task was not added. Your text is still on the page.');
-          return null;
-        }
-        const now = new Date();
-        const tasks = tasksStoreFor(scope);
-        const known = tasks.getSnapshot().tasks;
-        const task = newTask(parse(text, now), known, crypto.randomUUID(), now.getTime());
-        const saved = await createTaskActions(tasks).perform({ op: 'create', task });
-        return saved ? task.id : null;
-      },
-    }),
-    [actions, scope, store],
+    () =>
+      createPageHost({
+        scope,
+        pages: store,
+        tasks: tasksStoreFor(scope),
+        openPage: (id) => latestOpen.current(id),
+      }),
+    [scope, store],
   );
+  const clearFocus = useCallback(() => setFocus(null), []);
   const back = (): void => {
     setFocus(null);
     setFallbackId(chosenId);
@@ -117,7 +95,8 @@ export function HubNotebookTab({
     }
   };
 
-  if (status === 'unavailable') {
+  // With pages on screen, keep them: unsaved text may still be there to copy.
+  if (status === 'unavailable' && pages.length === 0) {
     return (
       <section className="df-notebook" aria-label="Notebook">
         <div className="df-bento-card df-tasks__notice" role="alert">
@@ -142,6 +121,14 @@ export function HubNotebookTab({
     >
       <div ref={treeRef} className="df-bento-card df-notebook__nav">
         <GuestContentPrompt scope={scope} />
+        {status === 'unavailable' ? (
+          <div className="df-tasks__notice" role="alert">
+            <p>
+              DayFlow lost its storage, so nothing new is being saved. Copy any page marked “Not
+              saved”, then reload.
+            </p>
+          </div>
+        ) : null}
         {storage.notice}
         <NotebookNav
           scope={scope}
@@ -170,10 +157,12 @@ export function HubNotebookTab({
           page={opened}
           pages={pages}
           actions={actions}
-          focus={focus}
+          focus={focus?.id === opened.id ? focus.at : null}
+          onFocused={clearFocus}
           onOpen={open}
           onTrash={() => {
             void actions.trash(opened);
+            setFocus(null);
             setChosenId(null);
             setFallbackId(null);
             focusTree();

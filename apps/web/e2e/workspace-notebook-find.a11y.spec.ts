@@ -85,11 +85,13 @@ test('trashed pages come back with the pages inside them', async ({ page }) => {
   await openNotebook(page);
   await tab(page).getByRole('button', { name: 'Trash', exact: true }).click();
   const trash = page.getByRole('region', { name: 'Trash' });
+  await expect(trash.getByRole('button', { name: 'Back to pages' })).toBeFocused();
   await expect(trash.getByRole('listitem')).toHaveText(/Clinic with 1 page inside/);
   await expectCleanAxe(page);
   await trash.getByRole('button', { name: 'Restore Clinic' }).click();
   await expect(trash).toContainText('The trash is empty.');
   await trash.getByRole('button', { name: 'Back to pages' }).click();
+  await expect(tab(page).getByRole('button', { name: 'Trash', exact: true })).toBeFocused();
   await expect(row(page, 'Inner')).toHaveAttribute('aria-level', '2');
   await row(page, 'Clinic').click();
   await expect(text(page)).toHaveText('keep these words');
@@ -164,4 +166,42 @@ test('the page list works by keyboard on a phone', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(tab(page).getByRole('button', { name: 'All pages' })).toBeFocused();
   await expect(title(page)).toHaveValue('Rounds');
+});
+
+test('a new page takes focus once, not again when the curtain lifts', async ({ page }) => {
+  await openNotebook(page);
+  await addPage(page, 'Rounds');
+  const add = tab(page).getByRole('button', { name: 'New page' });
+  await add.focus();
+  await page.keyboard.press('p');
+  await expect(title(page)).toHaveCount(0);
+  await page.keyboard.press('p');
+  await expect(title(page)).toHaveValue('Rounds');
+  await expect(add).toBeFocused();
+});
+
+test('a title typed just before leaving is kept', async ({ page }) => {
+  await openNotebook(page);
+  await addPage(page, 'Draft');
+  page.on('dialog', (dialog) => void dialog.accept());
+  await title(page).fill('Final');
+  await page.reload();
+  await openNotebook(page);
+  await expect(title(page)).toHaveValue('Final');
+});
+
+test('text typed as a guest in one tab survives a move made in another', async ({
+  page,
+  context,
+}) => {
+  await openNotebook(page);
+  await write(page, 'Shared', 'start');
+  const other = await context.newPage();
+  await openNotebook(other, { email: 'someone@example.com' });
+  await expect(other.getByRole('button', { name: 'Move to my account' })).toBeVisible();
+  await text(page).press('Control+End');
+  await page.keyboard.type(' and the last words');
+  await other.getByRole('button', { name: 'Move to my account' }).click();
+  await expect(title(other)).toHaveValue('Shared');
+  await expect(text(other)).toHaveText('start and the last words');
 });
