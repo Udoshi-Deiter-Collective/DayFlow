@@ -156,6 +156,15 @@ for (const { name, marker } of LAZY_SURFACES) {
   lazyChecked += 1;
 }
 
+// The content worker reads page bodies without the editor; an import slip would add ~190 KB to it.
+const contentWorkers = assets.filter((a) => /^content-worker-[A-Za-z0-9_-]+\.js$/.test(a));
+if (contentWorkers.length !== 1) {
+  errors.push(`expected exactly one content-worker-*.js, found ${contentWorkers.length}.`);
+}
+for (const asset of contentWorkers) {
+  if (/prosemirror|tiptap/i.test(read(asset))) errors.push(`editor code leaked into ${asset}.`);
+}
+
 for (const { asset, source } of bootPath.filter((b) => mains.includes(b.asset))) {
   for (const text of MAIN_FORBIDDEN_TEXT) {
     if (source.includes(text)) errors.push(`"${text}" leaked into the main bundle ${asset}.`);

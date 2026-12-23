@@ -15,11 +15,30 @@ packages:
 # Reviewed 2026-12-23 (apps/web Hub Tasks: chrono-node date parsing, react-aria-components list):
 #   - chrono-node (npm run build), aria-hidden (husky install): author-side `prepare` scripts only;
 #     zero preinstall/install/postinstall scripts.
+#
+# Reviewed 2026-12-23 (apps/web Hub Notebook: the Tiptap editor's ProseMirror dependencies):
+#   - prosemirror-* (pm-buildhelper), orderedmap, rope-sequence, w3c-keyname (npm run build):
+#     author-side `prepare` scripts only; zero preinstall/install/postinstall scripts.
 onlyBuiltDependencies:
   - aria-hidden
   - chrono-node
   - cookie
+  - orderedmap
   - pino-abstract-transport
+  - prosemirror-changeset
+  - prosemirror-commands
+  - prosemirror-dropcursor
+  - prosemirror-gapcursor
+  - prosemirror-history
+  - prosemirror-inputrules
+  - prosemirror-keymap
+  - prosemirror-model
+  - prosemirror-schema-list
+  - prosemirror-state
+  - prosemirror-transform
+  - prosemirror-view
   - pvutils
   - ret
+  - rope-sequence
   - set-cookie-parser
+  - w3c-keyname

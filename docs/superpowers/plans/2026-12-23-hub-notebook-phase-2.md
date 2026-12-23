@@ -359,7 +359,8 @@ export const bodyLinks = (root: BodyNode): readonly PageLink[] => {
 - [ ] Tests against `openNodeDb()`:
   - a body update survives a new handler on the same database, and its text and links are found
   - the same `opId` sent twice stores one update
-  - corrupt bytes, an update over 4 MB, an unknown page and a trashed page are rejected, and the stored body is unchanged
+  - corrupt bytes, an update over 4 MB and an unknown page are rejected, and the stored body is unchanged
+  - a trashed page still accepts text, because the user may be typing while another tab trashes it
   - an update that fails halfway leaves no search text, link or in-memory edit behind
   - `page-read` with a state vector returns only what is missing
   - an update with a `formatVersion` below the page's is rejected
