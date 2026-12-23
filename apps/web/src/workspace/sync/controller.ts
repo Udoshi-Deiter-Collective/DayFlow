@@ -9,6 +9,7 @@ import {
   createVault,
   DamagedError,
   openKeys,
+  RewoundError,
   syncChanges,
   syncFiles,
   TooLargeError,
@@ -36,11 +37,22 @@ export interface SyncControllerDeps {
   readonly onStatus: (status: SyncStatus) => void;
 }
 
+/** `replace-anyway` accepts losing what only the old copy has. */
+export type SetUpIntent = 'new' | 'replace' | 'replace-anyway';
+
+/** Replacing the synced copy now could lose something that exists only there. */
+export class LossError extends Error {
+  override readonly name = 'LossError';
+}
+
 export interface SyncController {
   /** Look again now: the tab came back, the network did, or the user asked. */
   refresh(): Promise<void>;
-  /** Turn sync on, or replace the synced copy with this device's content under a new passphrase. */
-  setUp(passphrase: string, recoveryCode: string): Promise<void>;
+  /**
+   * Turn sync on, or replace the synced copy with this device's content under a new passphrase.
+   * Rejects with `LossError` when the old copy may hold something this device could not get.
+   */
+  setUp(passphrase: string, recoveryCode: string, intent: SetUpIntent): Promise<void>;
   /** Start syncing this device. The user types the passphrase or the recovery code. */
   unlock(typed: string): Promise<void>;
   /** Stop on this device only. */
@@ -60,6 +72,10 @@ const IDLE_CHECK_MS = 60_000;
 const isStale = (err: unknown): boolean =>
   err instanceof RelayApiError && err.status === 409 && err.code === 'VAULT_CHANGED';
 
+/** Something could not be uploaded. Downloads are complete, or still possible. */
+const isUploadProblem = (err: unknown): boolean =>
+  err instanceof TooLargeError || (err instanceof RelayApiError && err.code === 'SYNC_FULL');
+
 const problemOf = (err: unknown): SyncProblem => {
   if (err instanceof DamagedError) return 'damaged';
   if (err instanceof TooLargeError) return 'too-large';
@@ -77,6 +93,7 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
   let opened: VaultKeys | null = null;
   let filesDue = true;
   let missingCheckedAt = 0;
+  let missingFiles = 0;
   let idleCheckedAt = Number.NEGATIVE_INFINITY;
   let syncedAt: number | null = null;
   let running: Promise<void> | null = null;
@@ -99,6 +116,7 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
   const forget = async (): Promise<void> => {
     opened = null;
     syncedAt = null;
+    missingFiles = 0;
     const state = await request<SyncReading>('sync-read', { scope });
     if (state !== null) await request('sync-stop', { scope, vaultId: state.vaultId });
     await keys.remove(scope);
@@ -110,22 +128,42 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
     report((await vaults.read()) === null ? { kind: 'off' } : { kind: 'locked', replaced });
   };
 
-  const syncOnce = async (held: VaultKeys): Promise<void> => {
-    await request('sync-start', { scope, vaultId: held.vaultId });
+  const syncOnce = async (held: VaultKeys, allFiles = false): Promise<void> => {
+    const at = { scope, vaultId: held.vaultId };
     const local = createLocalPort(request, scope, held.vaultId, deps.readBytes);
     const remote = vaults.open(held.vaultId);
-    await syncChanges(local, remote, held);
-    const now = deps.now();
-    if (!filesDue && now - missingCheckedAt < MISSING_FILES_MS) return;
-    // Cleared first: a page edited while files are on their way needs another look.
-    filesDue = false;
+    let failed: unknown = null;
+    const changes = async (): Promise<void> => {
+      await request('sync-start', at);
+      try {
+        await syncChanges(local, remote, held);
+      } catch (err) {
+        if (!isUploadProblem(err)) throw err;
+        failed = err;
+      }
+    };
     try {
-      const missing = await syncFiles(local, remote, held);
-      missingCheckedAt = missing > 0 ? now : Number.POSITIVE_INFINITY;
+      await changes();
     } catch (err) {
+      if (!(err instanceof RewoundError)) throw err;
+      // Starting over sends this device's whole content and reads everything the relay has.
+      await request('sync-stop', at);
       filesDue = true;
-      throw err;
+      await changes();
     }
+    const now = deps.now();
+    if (allFiles || filesDue || now - missingCheckedAt >= MISSING_FILES_MS) {
+      // Cleared first: a page edited while files are on their way needs another look.
+      filesDue = false;
+      try {
+        missingFiles = await syncFiles(local, remote, held);
+        missingCheckedAt = missingFiles > 0 ? now : Number.POSITIVE_INFINITY;
+      } catch (err) {
+        filesDue = true;
+        throw err;
+      }
+    }
+    if (failed !== null) throw failed;
   };
 
   const cycle = async (): Promise<void> => {
@@ -139,7 +177,7 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
       opened = await openKeys(vault.id, vault.secret);
       filesDue = true;
       syncedAt = null;
-      report({ kind: 'on', syncedAt, problem: null });
+      report({ kind: 'on', syncedAt, problem: null, missingFiles });
     }
     try {
       await syncOnce(opened);
@@ -150,7 +188,7 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
       return;
     }
     syncedAt = deps.now();
-    report({ kind: 'on', syncedAt, problem: null });
+    report({ kind: 'on', syncedAt, problem: null, missingFiles });
   };
 
   const refresh = async (): Promise<void> => {
@@ -159,7 +197,8 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
       .alone(cycle)
       .catch((err: unknown) => {
         // Without a key there is nothing to pause: the next look will tell.
-        if (opened !== null) report({ kind: 'on', syncedAt, problem: problemOf(err) });
+        if (opened !== null)
+          report({ kind: 'on', syncedAt, problem: problemOf(err), missingFiles });
       })
       .finally(() => {
         running = null;
@@ -180,6 +219,19 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
     await refresh();
   };
 
+  /** Before the old copy goes, get everything from it that this device lacks. */
+  const takeIn = async (vaultId: string): Promise<void> => {
+    const held = await keys.load(scope);
+    if (held?.id !== vaultId) throw new RelayApiError(409, 'VAULT_CHANGED', 'replaced meanwhile');
+    try {
+      await syncOnce(await openKeys(held.id, held.secret), true);
+    } catch (err) {
+      if (isUploadProblem(err)) return;
+      if (err instanceof DamagedError) throw new LossError();
+      throw err;
+    }
+  };
+
   const stop = content.subscribe((change) => {
     if (change === 'status' || change.scope !== scope) return;
     if (change.topic !== 'tasks') filesDue = true;
@@ -188,20 +240,21 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
 
   return {
     refresh,
-    setUp: async (passphrase, recoveryCode) => {
+    setUp: async (passphrase, recoveryCode, intent) => {
       const { record, vault } = await createVault(passphrase, recoveryCode);
-      await deps.alone(async () => {
-        const current = await vaults.read();
-        const held = await keys.load(scope);
-        if (current !== null && held?.id === current.id) {
-          // Take in what only the old copy has. If it cannot be read, replacing it is the way out.
-          await syncOnce(await openKeys(held.id, held.secret)).catch((err: unknown) => {
-            if (problemOf(err) === 'offline' || problemOf(err) === 'storage') throw err;
-          });
-        }
-        await vaults.put(record, current?.id ?? null);
-        await hold(vault);
-      });
+      try {
+        await deps.alone(async () => {
+          const current = intent === 'new' ? null : await vaults.read();
+          if (current !== null && intent === 'replace') {
+            await takeIn(current.id);
+          }
+          await vaults.put(record, current?.id ?? null);
+          await hold(vault);
+        });
+      } catch (err) {
+        // Another device was first. The dialog then shows what there is to unlock.
+        if (!isStale(err)) throw err;
+      }
       await settle();
     },
     unlock: async (typed) => {

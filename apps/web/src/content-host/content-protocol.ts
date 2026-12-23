@@ -33,6 +33,7 @@ export const CONTENT_OP_TYPES = [
   'sync-sent',
   'sync-whole',
   'sync-files',
+  'sync-deleted-files',
 ] as const;
 export type ContentOpType = (typeof CONTENT_OP_TYPES)[number];
 
@@ -90,12 +91,17 @@ export interface SyncApplied {
   /** Pages whose text changed. */
   readonly bodies: readonly string[];
 }
-/** Reply to `sync-outgoing`. `upTo` confirms the batch; null when nothing is waiting. */
+/** Reply to `sync-outgoing`. `upTo` confirms these documents; null when nothing is waiting. */
 export interface SyncOutgoing {
   readonly changes: readonly SyncChange[];
-  readonly deletedFiles: readonly string[];
   readonly upTo: number | null;
   /** The last relay position applied here. */
+  readonly position: number;
+}
+/** Reply to `sync-whole`: the document, and what it includes of the queue and of the relay. */
+export interface SyncWhole {
+  readonly update: Uint8Array;
+  readonly upTo: number;
   readonly position: number;
 }
 /** Reply to `sync-files`: the files a scope's pages use, stored here or not. */

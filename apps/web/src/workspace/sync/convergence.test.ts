@@ -6,11 +6,14 @@
 import type { Db } from '@dayflow/store';
 import {
   DamagedError,
+  MAX_CHANGE_BYTES,
   type OpenVault,
   openKeys,
+  RewoundError,
   type SyncRemote,
   syncChanges,
   syncFiles,
+  TooLargeError,
   type VaultKeys,
 } from '@dayflow/sync';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -128,7 +131,18 @@ const device = async (name: string) => {
     const update = Y.encodeStateAsUpdate(doc, since);
     await call('page-update', { opId: `${name}-${++n}`, id, update, formatVersion: 1 });
   };
+  /** Delete a page's text. */
+  const clear = async (id: string): Promise<void> => {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, (await call<PageBodyUpdate>('page-read', { id, since: null })).update);
+    const since = Y.encodeStateVector(doc);
+    const body = doc.getXmlFragment(BODY_FIELD);
+    body.delete(0, body.length);
+    const update = Y.encodeStateAsUpdate(doc, since);
+    await call('page-update', { opId: `${name}-${++n}`, id, update, formatVersion: 1 });
+  };
   return {
+    clear,
     name,
     db,
     bytes,
@@ -287,8 +301,8 @@ describe('three devices', () => {
     await a.start();
     await b.start();
     const next = async () => {
-      const { changes, upTo } = await a.local.outgoing();
-      await a.local.sent(upTo ?? 0, null);
+      const { changes, upTo } = await a.local.outgoing([]);
+      await a.local.sent(['tasks'], upTo ?? 0, null);
       return changes;
     };
     await a.run('task-mutate', { op: 'create', task: makeTask({ id: 't1', title: 'old' }) });
@@ -339,10 +353,10 @@ describe('three devices', () => {
     expect(relay.files.size).toBe(1); // No page uses the second one.
     a.wait(400 * 86_400_000);
     await a.call('attachments-delete-unused', { ids: [spare] });
-    expect((await a.local.outgoing()).deletedFiles).toEqual([spare]);
+    expect(await a.local.deletedFiles()).toEqual([spare]);
     relay.files.clear();
     await both();
-    expect((await a.local.outgoing()).upTo).toBeNull();
+    expect((await a.local.outgoing([])).upTo).toBeNull();
     expect(relay.files.size).toBe(1);
   });
 
@@ -352,7 +366,7 @@ describe('three devices', () => {
     await a.sync(relay.remote);
     const stored = relay.items().length;
     await b.sync(relay.remote);
-    expect((await b.local.outgoing()).upTo).toBeNull();
+    expect((await b.local.outgoing([])).upTo).toBeNull();
     expect(relay.items()).toHaveLength(stored);
     await a.call('sync-stop', { vaultId: VAULT.id });
     await a.run('task-mutate', { op: 'create', task: makeTask({ id: 't2' }) });
@@ -390,10 +404,92 @@ describe('three devices', () => {
     await both();
     for (let n = 0; n < COMPACT_AT; n += 1) {
       await a.run('task-mutate', { op: 'patch', id: 't1', patch: { title: `n${n}` } });
-      await a.local.sent(Number.MAX_SAFE_INTEGER, null);
+      await a.local.sent(['tasks'], Number.MAX_SAFE_INTEGER, null);
     }
-    expect((await a.local.outgoing()).upTo).toBeNull();
+    expect((await a.local.outgoing([])).upTo).toBeNull();
     await a.run('task-mutate', { op: 'patch', id: 't1', patch: { title: 'last' } });
-    expect((await a.local.outgoing()).changes).toHaveLength(1);
+    expect((await a.local.outgoing([])).changes).toHaveLength(1);
+  });
+
+  it('holds back only a document that is too large, and sends it once it is small again', async () => {
+    const { relay, a, b } = await pair();
+    await a.run('page-mutate', { op: 'create', page: makePage({ id: 'big' }) });
+    await a.write('big', 'x'.repeat(MAX_CHANGE_BYTES + 1));
+    await a.run('task-mutate', { op: 'create', task: makeTask({ id: 't1' }) });
+    await expect(a.sync(relay.remote)).rejects.toThrow(TooLargeError);
+    await b.sync(relay.remote);
+    expect(await b.tasks()).toHaveLength(1);
+    expect(await b.pages()).toHaveLength(1);
+    await a.clear('big');
+    await a.write('big', 'word');
+    await a.sync(relay.remote);
+    expect((await a.local.outgoing([])).upTo).toBeNull();
+    await b.sync(relay.remote);
+    expect(await seen(b)).toEqual(await seen(a));
+  });
+
+  it('lets a full account make room and still get its files', async () => {
+    const { relay, a, b, both } = await pair();
+    const file = new Blob(['picture'], { type: 'image/png' });
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+    await a.call('attachment-add', { id: first, name: 'a.png', type: 'image/png', file });
+    await a.run('page-mutate', { op: 'create', page: makePage({ id: 'p1' }) });
+    await a.write('p1', '', first);
+    await a.sync(relay.remote);
+    await a.syncFiles(relay.remote);
+    await b.sync(relay.remote);
+    await b.call('attachment-add', { id: second, name: 'b.png', type: 'image/png', file });
+    await b.write('p1', '', second);
+    let full = true;
+    const remote: SyncRemote = {
+      ...relay.remote,
+      push: async (items) => {
+        if (full) throw new Error('full');
+        return relay.remote.push(items);
+      },
+      putFile: async (tag, data) => {
+        if (full) throw new Error('full');
+        await relay.remote.putFile(tag, data);
+      },
+      deleteFile: async (tag) => {
+        full = false;
+        await relay.remote.deleteFile(tag);
+      },
+    };
+    await expect(b.syncFiles(remote)).rejects.toThrow('full');
+    expect(b.bytes.has(first)).toBe(true);
+    await expect(b.sync(remote)).rejects.toThrow('full');
+    // A deletion made while sync was off counts too.
+    await b.call('sync-stop', { vaultId: VAULT.id });
+    const spare = crypto.randomUUID();
+    await b.call('attachment-add', { id: spare, name: 'c.png', type: 'image/png', file });
+    b.wait(400 * 86_400_000);
+    await b.call('attachments-delete-unused', { ids: [spare] });
+    await b.start();
+    await b.sync(remote);
+    expect(full).toBe(false);
+    await both();
+    expect(await a.bytes.get(second)?.text()).toBe('picture');
+  });
+
+  it('keeps the synced copy of a deleted file that a page uses again', async () => {
+    const { a } = await pair();
+    const id = crypto.randomUUID();
+    const file = new Blob(['x'], { type: 'image/png' });
+    await a.call('attachment-add', { id, name: 'a.png', type: 'image/png', file });
+    a.wait(400 * 86_400_000);
+    await a.call('attachments-delete-unused', { ids: [id] });
+    await a.run('page-mutate', { op: 'create', page: makePage({ id: 'p1' }) });
+    await a.write('p1', '', id);
+    expect(await a.local.deletedFiles()).toEqual([]);
+  });
+
+  it('notices a relay that was set back to an older copy', async () => {
+    const { relay, a, b } = await pair();
+    await a.run('task-mutate', { op: 'create', task: makeTask({ id: 't1' }) });
+    await a.sync(relay.remote);
+    await expect(a.sync(fakeRelay().remote)).rejects.toThrow(RewoundError);
+    await b.sync(relay.remote);
+    expect(await b.tasks()).toHaveLength(1);
   });
 });

@@ -6,6 +6,7 @@
  */
 
 import {
+  DamagedError,
   type FileDetails,
   nameTag,
   openChange,
@@ -22,9 +23,7 @@ export interface DocChange {
 export interface Outgoing {
   /** One merged change per document. */
   readonly changes: readonly DocChange[];
-  /** Files whose synced copy should go. */
-  readonly deletedFiles: readonly string[];
-  /** Confirms everything in this batch. Null when nothing is waiting. */
+  /** Confirms these changes. Null when nothing is waiting. */
   readonly upTo: number | null;
   /** The last relay position applied here. */
   readonly position: number;
@@ -41,11 +40,19 @@ export interface SyncLocal {
   position(): Promise<number>;
   /** Apply changes and move the position, together or not at all. */
   apply(changes: readonly DocChange[], position: number): Promise<void>;
-  outgoing(): Promise<Outgoing>;
-  /** Drop what was sent; `position` also moves when nothing else came in between. */
-  sent(upTo: number, position: number | null): Promise<void>;
-  /** The whole document as one change; it holds everything up to `position`. */
-  whole(docId: string): Promise<{ readonly update: Uint8Array; readonly position: number }>;
+  /** The oldest waiting changes, leaving out the documents in `held`. */
+  outgoing(held: readonly string[]): Promise<Outgoing>;
+  /** Drop what was sent of these documents; `position` also moves unless null. */
+  sent(docIds: readonly string[], upTo: number, position: number | null): Promise<void>;
+  /** The whole document as one change, with everything queued until `upTo` and applied until `position`. */
+  whole(docId: string): Promise<{
+    readonly update: Uint8Array;
+    readonly upTo: number;
+    readonly position: number;
+  }>;
+  /** Files deleted here whose synced copies should go. */
+  deletedFiles(): Promise<readonly string[]>;
+  fileDeleted(id: string): Promise<void>;
   files(): Promise<LocalFiles>;
   readFile(id: string): Promise<(FileDetails & { readonly bytes: Uint8Array }) | null>;
   addFile(id: string, file: FileDetails & { readonly bytes: Uint8Array }): Promise<void>;
@@ -82,10 +89,16 @@ export class TooLargeError extends Error {
   override readonly name = 'TooLargeError';
 }
 
+/** The relay has gone back in time, as after a restored backup. Everything must be sent again. */
+export class RewoundError extends Error {
+  override readonly name = 'RewoundError';
+}
+
 const pullAll = async (local: SyncLocal, remote: SyncRemote, keys: VaultKeys): Promise<void> => {
   let position = await local.position();
   for (;;) {
     const { items, lastSeq } = await remote.pull(position);
+    if (lastSeq < position) throw new RewoundError();
     const last = items.at(-1);
     if (last === undefined) return;
     // Open every change before applying any, so one bad change leaves nothing half done.
@@ -100,28 +113,48 @@ const pullAll = async (local: SyncLocal, remote: SyncRemote, keys: VaultKeys): P
 
 const pushAll = async (local: SyncLocal, remote: SyncRemote, keys: VaultKeys): Promise<void> => {
   const crowded = new Set<string>();
+  /** Documents too large to send. They wait, and must not keep the others waiting. */
+  const held: string[] = [];
+
+  const push = async (
+    changes: readonly DocChange[],
+    upTo: number,
+    position: number,
+  ): Promise<void> => {
+    const sealed = await Promise.all(changes.map((c) => sealChange(keys, c.docId, c.update)));
+    const done = await remote.push(sealed);
+    changes.forEach(({ docId }, i) => {
+      if ((done.counts[sealed[i]?.doc ?? ''] ?? 0) >= SNAPSHOT_AT) crowded.add(docId);
+    });
+    // With nothing from other devices in between, there is no need to download our own changes.
+    const next = done.first === position + 1 ? done.last : null;
+    await local.sent(
+      changes.map((c) => c.docId),
+      upTo,
+      next,
+    );
+  };
+
   for (;;) {
-    const { changes, deletedFiles, upTo, position } = await local.outgoing();
+    const { changes, upTo, position } = await local.outgoing(held);
     if (upTo === null) break;
-    for (const id of deletedFiles) await remote.deleteFile(await nameTag(keys, 'file', id));
-    let next: number | null = null;
-    if (changes.length > 0) {
-      if (changes.some((c) => c.update.length > MAX_CHANGE_BYTES)) throw new TooLargeError();
-      const sealed = await Promise.all(changes.map((c) => sealChange(keys, c.docId, c.update)));
-      const done = await remote.push(sealed);
-      // With nothing from other devices in between, there is no need to download our own changes.
-      if (done.first === position + 1) next = done.last;
-      changes.forEach(({ docId }, i) => {
-        if ((done.counts[sealed[i]?.doc ?? ''] ?? 0) >= SNAPSHOT_AT) crowded.add(docId);
-      });
+    const large = changes.find((c) => c.update.length > MAX_CHANGE_BYTES);
+    if (large === undefined) {
+      await push(changes, upTo, position);
+      continue;
     }
-    await local.sent(upTo, next);
+    // Its history may be large while the document is not, once the text has been deleted again.
+    const { docId } = large;
+    const whole = await local.whole(docId);
+    if (whole.update.length > MAX_CHANGE_BYTES) held.push(docId);
+    else await push([{ docId, update: whole.update }], whole.upTo, whole.position);
   }
   for (const docId of crowded) {
     const { update, position } = await local.whole(docId);
     if (update.length > MAX_CHANGE_BYTES) continue;
     await remote.snapshot(await sealChange(keys, docId, update), position);
   }
+  if (held.length > 0) throw new TooLargeError();
 };
 
 export const syncChanges = async (
@@ -130,10 +163,18 @@ export const syncChanges = async (
   keys: VaultKeys,
 ): Promise<void> => {
   await pullAll(local, remote, keys);
+  // Before anything is sent: when the account is full, this is what makes room.
+  for (const id of await local.deletedFiles()) {
+    await remote.deleteFile(await nameTag(keys, 'file', id));
+    await local.fileDeleted(id);
+  }
   await pushAll(local, remote, keys);
 };
 
-/** Returns how many files this device still lacks because no other device has uploaded them. */
+/**
+ * Downloads come first, so a full account still gets its files. One damaged file does not stop the
+ * others. Returns how many files are still missing because no device has uploaded them.
+ */
 export const syncFiles = async (
   local: SyncLocal,
   remote: SyncRemote,
@@ -142,19 +183,29 @@ export const syncFiles = async (
   const { present, missing } = await local.files();
   if (present.length === 0 && missing.length === 0) return 0;
   const stored = new Set(await remote.listFiles());
+  let lacking = 0;
+  let damaged: DamagedError | null = null;
+  for (const id of missing) {
+    const tag = await nameTag(keys, 'file', id);
+    const data = stored.has(tag) ? await remote.getFile(tag) : null;
+    if (data === null) {
+      lacking += 1;
+      continue;
+    }
+    try {
+      await local.addFile(id, openFile(keys, tag, data));
+    } catch (err) {
+      if (!(err instanceof DamagedError)) throw err;
+      damaged = err;
+    }
+  }
+  if (damaged !== null) throw damaged;
   for (const id of present) {
     if (stored.has(await nameTag(keys, 'file', id))) continue;
     const file = await local.readFile(id);
     if (file === null) continue;
     const { tag, data } = await sealFile(keys, id, file, file.bytes);
     await remote.putFile(tag, data);
-  }
-  let lacking = 0;
-  for (const id of missing) {
-    const tag = await nameTag(keys, 'file', id);
-    const data = stored.has(tag) ? await remote.getFile(tag) : null;
-    if (data === null) lacking += 1;
-    else await local.addFile(id, openFile(keys, tag, data));
   }
   return lacking;
 };

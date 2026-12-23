@@ -5,6 +5,7 @@ import { createDbPool, withAccountTx } from './pool.js';
 import {
   createMemorySyncStore,
   createPostgresSyncStore,
+  ROW_BYTES,
   SyncFullError,
   type SyncStore,
   type SyncVault,
@@ -122,6 +123,16 @@ const rules = (open: () => SyncStore, account: () => Promise<string>): void => {
     await store.deleteFile(a, v, tag(1));
     expect(await store.readFile(a, v, tag(1))).toBeNull();
     await store.putFile(a, v, tag(3), ten);
+  });
+
+  it('counts every row, so many tiny ones fill the space too', async () => {
+    const { store, a, v } = await started();
+    await store.putFile(a, v, tag(1), Buffer.alloc(QUOTA - 100 * ROW_BYTES));
+    const tiny = Array.from({ length: 90 }, () => item(1, 'x'));
+    await store.appendItems(a, v, tiny);
+    await expect(store.appendItems(a, v, tiny)).rejects.toThrow(SyncFullError);
+    await store.putSnapshot(a, v, item(1, 'x'), 90);
+    await store.appendItems(a, v, tiny);
   });
 
   it('keeps accounts apart', async () => {

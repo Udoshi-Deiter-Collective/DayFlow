@@ -62,9 +62,12 @@ export {
 // content/sync — which scopes sync, and the changes the relay has not confirmed yet.
 export {
   clearQueue,
+  FILE_ROW,
+  lastQueued,
   listScopeDocuments,
   type QueuedChange,
   queueChange,
+  readDeletedFiles,
   readQueue,
   readSyncState,
   type SyncState,

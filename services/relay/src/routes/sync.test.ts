@@ -114,6 +114,14 @@ describe('/v1/sync', () => {
   it('refuses requests without a session, malformed ones and oversized ones', async () => {
     const { app, signIn } = await harness();
     expect((await app.inject({ method: 'GET', url: '/v1/sync/vault' })).statusCode).toBe(401);
+    // Refused before its body is read, so nobody can make the relay parse megabytes for free.
+    const unread = await app.inject({
+      method: 'POST',
+      url: `/v1/sync/${randomUUID()}/items`,
+      headers: { 'content-type': 'application/json' },
+      payload: '{ not json',
+    });
+    expect(unread.statusCode).toBe(401);
     const { call } = await signIn('bad@example.com', 'One');
     const v = vault();
     await call('PUT', '/sync/vault', v);

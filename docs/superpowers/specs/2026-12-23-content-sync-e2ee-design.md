@@ -33,7 +33,7 @@ On each device the vault secret is kept in IndexedDB, locked by a non-extractabl
 
 ## 3. Replacing the vault
 
-One action covers a new passphrase, a lost passphrase and a removed device. It makes a new vault with new keys, uploads this device's content, and deletes the old vault. Every other device is then asked for the new passphrase; its own content is kept and merged when it is given.
+One action covers a new passphrase, a lost passphrase and a removed device. A device that can still open the old vault first takes in everything from it, files included, and asks before continuing if anything there cannot be read. It then makes a new vault with new keys, uploads this device's content, and deletes the old vault. Every other device is then asked for the new passphrase; its own content is kept and merged when it is given.
 
 A removed device is refused by the relay at once. It keeps what it had already downloaded, and still knows the old keys until the vault is replaced. The dialog says so.
 
@@ -51,14 +51,15 @@ Migration `006`: `sync_vaults` (one per account), `sync_items`, `sync_files`, al
 | `POST /v1/sync/:vault/snapshot` | Add a whole document and delete the changes it covers |
 | `GET /v1/sync/:vault/files`, `GET`, `PUT`, `DELETE .../files/:tag` | Files |
 
-Positions are assigned while the vault row is locked, so a reader never sees a later change before an earlier one. A request naming an old vault gets 409. Each account may store 500 MB (`DAYFLOW_SYNC_QUOTA_MB`). Creating, replacing and deleting are written to the audit log; replacing and deleting also send a security email.
+Positions are assigned while the vault row is locked, so a reader never sees a later change before an earlier one. A request naming an old vault gets 409. Each account may store 500 MB (`DAYFLOW_SYNC_QUOTA_MB`), counting 512 bytes for each row besides its data. A session is checked before a request body is read. Creating, replacing and deleting are written to the audit log; replacing and deleting also send a security email.
 
 ## 5. Device
 
 - **Queue.** A database trigger copies every local change to `sync_outbox` in the same transaction. A trigger, because an older DayFlow tab can still own the database and would not know to do it. Changes from the relay are not queued again.
-- **Order.** Download and apply, then upload, then files. Rows leave the queue only after the relay has confirmed them. Sending twice is harmless.
+- **Order.** Download and apply, delete removed files, upload, then files: downloads before uploads, so a full account can still make room and still gets its files. A document over 8 MB waits alone; the others go on. Rows leave the queue only after the relay has confirmed them. Sending twice is harmless.
 - **Turning on** queues the full state of every document in the account. Guest content is never synced.
 - **Files** upload when a page uses them, and download when a page names one this device lacks. Deleting an unused file also deletes its synced copy; a device that still uses it uploads it again.
+- **A relay that went back in time,** as after a restored backup, is recognized when its last position is lower than the device's. The device then sends everything again and reads everything again. If other devices have already written past that position, it cannot be recognized; turning sync off and on does the same.
 - **One tab at a time** runs a sync, under a Web Lock.
 - **A change that fails verification** stops sync with a message. Nothing from that batch is applied.
 

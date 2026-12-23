@@ -17,6 +17,8 @@ export type SyncStatus =
       readonly kind: 'on';
       readonly syncedAt: number | null;
       readonly problem: SyncProblem | null;
+      /** Files on pages here that no device has uploaded yet. */
+      readonly missingFiles: number;
     };
 export type SyncScreen = 'status' | 'replace';
 

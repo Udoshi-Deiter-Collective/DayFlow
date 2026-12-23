@@ -2,6 +2,11 @@
 
 import type { Db } from '../db.js';
 
+/** Queue rows for deleted files carry this before the file id, and no data. */
+export const FILE_ROW = 'file:';
+const IS_DOCUMENT = `substr(doc_id, 1, ${FILE_ROW.length}) <> '${FILE_ROW}'`;
+const IS_FILE = `substr(doc_id, 1, ${FILE_ROW.length}) = '${FILE_ROW}'`;
+
 export interface SyncState {
   readonly vaultId: string;
   /** The last relay position applied here. */
@@ -19,9 +24,10 @@ export const startSyncState = (db: Db, scope: string, vaultId: string): void => 
   db.prepare('INSERT INTO sync_state (scope, vault_id) VALUES (?, ?)').run(scope, vaultId);
 };
 
+/** Queued documents go, since starting again queues them whole. File deletions exist nowhere else. */
 export const stopSyncState = (db: Db, scope: string): void => {
   db.prepare('DELETE FROM sync_state WHERE scope = ?').run(scope);
-  db.prepare('DELETE FROM sync_outbox WHERE scope = ?').run(scope);
+  db.prepare(`DELETE FROM sync_outbox WHERE scope = ? AND ${IS_DOCUMENT}`).run(scope);
 };
 
 export const writeSyncPosition = (db: Db, scope: string, position: number): void => {
@@ -63,16 +69,20 @@ export const queueChange = (db: Db, scope: string, docId: string, data: Uint8Arr
   );
 };
 
-/** The oldest waiting changes, up to about `maxBytes` and always at least one. */
+/** The oldest waiting changes of documents not in `held`, up to about `maxBytes` and at least one. */
 export const readQueue = (
   db: Db,
   scope: string,
+  held: readonly string[],
   maxRows: number,
   maxBytes: number,
 ): readonly QueuedChange[] => {
+  const from = `FROM sync_outbox WHERE scope = ? AND ${IS_DOCUMENT}
+    AND doc_id NOT IN (SELECT value FROM json_each(?))`;
+  const skip = JSON.stringify(held);
   const sizes = db
-    .prepare('SELECT n, length(data) AS size FROM sync_outbox WHERE scope = ? ORDER BY n LIMIT ?')
-    .all(scope, maxRows);
+    .prepare(`SELECT n, length(data) AS size ${from} ORDER BY n LIMIT ?`)
+    .all(scope, skip, maxRows);
   let total = 0;
   const over = sizes.findIndex((row) => {
     total += Number(row['size']);
@@ -81,8 +91,8 @@ export const readQueue = (
   const end = sizes[over === -1 ? sizes.length - 1 : Math.max(over - 1, 0)];
   if (end === undefined) return [];
   return db
-    .prepare('SELECT n, doc_id, data FROM sync_outbox WHERE scope = ? AND n <= ? ORDER BY n')
-    .all(scope, Number(end['n']))
+    .prepare(`SELECT n, doc_id, data ${from} AND n <= ? ORDER BY n`)
+    .all(scope, skip, Number(end['n']))
     .map((row) => ({
       n: Number(row['n']),
       docId: String(row['doc_id']),
@@ -90,6 +100,26 @@ export const readQueue = (
     }));
 };
 
-export const clearQueue = (db: Db, scope: string, upTo: number): void => {
-  db.prepare('DELETE FROM sync_outbox WHERE scope = ? AND n <= ?').run(scope, upTo);
+/** Ids of deleted files whose synced copies should go. */
+export const readDeletedFiles = (db: Db, scope: string): readonly string[] =>
+  db
+    .prepare(`SELECT DISTINCT doc_id FROM sync_outbox WHERE scope = ? AND ${IS_FILE}`)
+    .all(scope)
+    .map((row) => String(row['doc_id']).slice(FILE_ROW.length));
+
+/** The newest queued row, so that everything queued until now can be confirmed. */
+export const lastQueued = (db: Db, scope: string): number =>
+  Number(db.prepare('SELECT MAX(n) AS n FROM sync_outbox WHERE scope = ?').get(scope)?.['n'] ?? 0);
+
+/** Drop the rows of these documents up to and including `upTo`. */
+export const clearQueue = (
+  db: Db,
+  scope: string,
+  docIds: readonly string[],
+  upTo: number,
+): void => {
+  db.prepare(
+    `DELETE FROM sync_outbox
+       WHERE scope = ? AND n <= ? AND doc_id IN (SELECT value FROM json_each(?))`,
+  ).run(scope, upTo, JSON.stringify(docIds));
 };

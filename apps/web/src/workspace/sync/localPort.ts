@@ -5,6 +5,7 @@ import type {
   SyncFiles,
   SyncOutgoing,
   SyncReading,
+  SyncWhole,
 } from '../../content-host/content-protocol';
 
 /** This device's content, as the sync engine sees it. */
@@ -25,11 +26,15 @@ export const createLocalPort = (
     apply: async (changes, position) => {
       await request<SyncApplied>('sync-apply', { ...at, changes, position });
     },
-    outgoing: () => request<SyncOutgoing>('sync-outgoing', at),
-    sent: async (upTo, position) => {
-      await request('sync-sent', { ...at, upTo, position });
+    outgoing: (held) => request<SyncOutgoing>('sync-outgoing', { ...at, held }),
+    sent: async (docIds, upTo, position) => {
+      await request('sync-sent', { ...at, docIds, upTo, position });
     },
-    whole: (docId) => request('sync-whole', { ...at, docId }),
+    deletedFiles: () => request('sync-deleted-files', at),
+    fileDeleted: async (id) => {
+      await request('sync-deleted-files', { ...at, ids: [id] });
+    },
+    whole: (docId) => request<SyncWhole>('sync-whole', { ...at, docId }),
     files: async () => {
       const { present, missing } = await files();
       return { present: present.map((a) => a.id), missing };

@@ -8,8 +8,11 @@
 import {
   clearQueue,
   type Db,
+  FILE_ROW,
+  lastQueued,
   listScopeDocuments,
   queueChange,
+  readDeletedFiles,
   readQueue,
   readSyncState,
   startSyncState,
@@ -25,6 +28,7 @@ import type {
   SyncFiles,
   SyncOutgoing,
   SyncReading,
+  SyncWhole,
 } from './content-protocol';
 import { BODY_PREFIX, PAGES_DOC, type PageOps } from './page-ops';
 import { isId } from './task-guards';
@@ -37,7 +41,8 @@ export type SyncOpType =
   | 'sync-outgoing'
   | 'sync-sent'
   | 'sync-whole'
-  | 'sync-files';
+  | 'sync-files'
+  | 'sync-deleted-files';
 
 export interface SyncOpsDeps {
   readonly db: Db;
@@ -52,7 +57,6 @@ export interface SyncOpsDeps {
 }
 
 export const TASKS_DOC = 'tasks';
-const FILE_PREFIX = 'file:';
 /** Below what the relay takes in one request, once encrypted and in base 64. */
 const BATCH_ROWS = 200;
 const BATCH_BYTES = 6 * 1024 * 1024;
@@ -67,12 +71,15 @@ const isChange = (v: unknown): v is SyncChange => {
   return typeof c === 'object' && c !== null && isDocId(c.docId) && c.update instanceof Uint8Array;
 };
 
-/** Note that a file is gone here, so its synced copy goes too. Does nothing when sync is off. */
-export const queueFileDeletion = (db: Db, scope: string, id: string): void => {
-  if (readSyncState(db, scope) !== null) {
-    queueChange(db, scope, `${FILE_PREFIX}${id}`, new Uint8Array());
-  }
-};
+const isIdList = (v: unknown, ok: (id: unknown) => boolean): v is readonly string[] =>
+  Array.isArray(v) && v.every(ok);
+
+/**
+ * Note that a file is gone here, so its synced copy goes too. Kept even while sync is off on this
+ * device: the copy may exist all the same, and nothing else would ever remove it.
+ */
+export const queueFileDeletion = (db: Db, scope: string, id: string): void =>
+  queueChange(db, scope, `${FILE_ROW}${id}`, new Uint8Array());
 
 export const createSyncOps = ({ db, transact, tasks, pages, attachments }: SyncOpsDeps) => {
   const whole = (scope: string, docId: string): Uint8Array =>
@@ -109,21 +116,25 @@ export const createSyncOps = ({ db, transact, tasks, pages, attachments }: SyncO
     return applied;
   };
 
-  const outgoing = (scope: string, position: number): SyncOutgoing => {
-    const rows = readQueue(db, scope, BATCH_ROWS, BATCH_BYTES);
-    const isFile = (docId: string): boolean => docId.startsWith(FILE_PREFIX);
+  const outgoing = (scope: string, held: readonly string[], position: number): SyncOutgoing => {
+    const rows = readQueue(db, scope, held, BATCH_ROWS, BATCH_BYTES);
     const byDoc = new Map<string, Uint8Array[]>();
-    for (const { docId, data } of rows) {
-      if (!isFile(docId)) byDoc.set(docId, [...(byDoc.get(docId) ?? []), data]);
-    }
+    for (const { docId, data } of rows) byDoc.set(docId, [...(byDoc.get(docId) ?? []), data]);
     return {
       changes: [...byDoc].map(([docId, updates]) => ({ docId, update: Y.mergeUpdates(updates) })),
-      deletedFiles: rows
-        .filter((r) => isFile(r.docId))
-        .map((r) => r.docId.slice(FILE_PREFIX.length)),
       upTo: rows.at(-1)?.n ?? null,
       position,
     };
+  };
+
+  /** A file some page uses again since it was deleted keeps its synced copy. */
+  const deletedFiles = (scope: string): readonly string[] => {
+    const deleted = readDeletedFiles(db, scope);
+    if (deleted.length === 0) return deleted;
+    const used = pages.usedFiles(scope);
+    const back = deleted.filter((id) => used.has(id)).map((id) => `${FILE_ROW}${id}`);
+    clearQueue(db, scope, back, Number.MAX_SAFE_INTEGER);
+    return deleted.filter((id) => !used.has(id));
   };
 
   return {
@@ -136,7 +147,7 @@ export const createSyncOps = ({ db, transact, tasks, pages, attachments }: SyncO
         throw new TypeError(`invalid ${type} payload`);
       };
       if (type === 'sync-read') return readSyncState(db, scope) satisfies SyncReading;
-      const { vaultId, position, changes, upTo, docId } = payload;
+      const { vaultId, position, changes, upTo, docId, docIds, held, ids } = payload;
       if (!isId(vaultId)) return invalid();
       return transact(() => {
         if (type === 'sync-start') {
@@ -156,15 +167,29 @@ export const createSyncOps = ({ db, transact, tasks, pages, attachments }: SyncO
             }
             return apply(scope, changes, position);
           case 'sync-outgoing':
-            return outgoing(scope, state.position);
+            if (!isIdList(held, isDocId)) return invalid();
+            return outgoing(scope, held, state.position);
           case 'sync-sent':
-            if (!isPosition(upTo) || !(position === null || isPosition(position))) return invalid();
-            clearQueue(db, scope, upTo);
+            if (!isIdList(docIds, isDocId) || !isPosition(upTo)) return invalid();
+            if (!(position === null || isPosition(position))) return invalid();
+            clearQueue(db, scope, docIds, upTo);
             if (position !== null) writeSyncPosition(db, scope, position);
             return null;
           case 'sync-whole':
             if (!isDocId(docId)) return invalid();
-            return { update: whole(scope, docId), position: state.position };
+            return {
+              update: whole(scope, docId),
+              upTo: lastQueued(db, scope),
+              position: state.position,
+            } satisfies SyncWhole;
+          case 'sync-deleted-files':
+            // With `ids`, confirms that those are gone; either way, returns what is left.
+            if (ids !== undefined) {
+              if (!isIdList(ids, isId)) return invalid();
+              const done = ids.map((id) => `${FILE_ROW}${id}`);
+              clearQueue(db, scope, done, Number.MAX_SAFE_INTEGER);
+            }
+            return deletedFiles(scope);
           case 'sync-files': {
             const used = pages.usedFiles(scope);
             const present = attachments.details(used);

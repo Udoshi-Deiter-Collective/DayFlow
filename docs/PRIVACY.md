@@ -32,6 +32,8 @@ The relay has no signal store. Its delivery buffer exists only to bridge the gap
 
 **We cannot read your tasks, pages, files or their names.** The server stores opaque blobs. It *can* see how many there are, their sizes, and when they change — we state that plainly rather than glossing it. As with any web app, you also trust the server to send you the genuine DayFlow code.
 
+**One exception: Glance.** Tasks you add through Glance also stay in Glance's own memory, which its assistant uses. The server stores that memory in a form it can read, whether or not encrypted sync is on. Tasks added in the Hub are never part of it.
+
 **Recovery is honest.** Lose your passphrase without a saved recovery code and the synced data is unrecoverable. We say so at setup, require the recovery code to be saved before sync activates, and do not offer a backdoor. An E2EE product with a password-reset link is not an E2EE product.
 
 **Board settings** (layout mode, tuning code, city, topics and alert limits) also sync when you sign in, so a change on your phone shows up on your laptop. These are **not yet end-to-end encrypted**: the server stores them in a form it can read. Moving them into encrypted sync is planned.

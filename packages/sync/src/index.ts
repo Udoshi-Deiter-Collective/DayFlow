@@ -5,6 +5,7 @@ export {
   MAX_CHANGE_BYTES,
   type Outgoing,
   type RemoteChange,
+  RewoundError,
   SNAPSHOT_AT,
   type SyncLocal,
   type SyncRemote,

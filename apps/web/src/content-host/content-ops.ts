@@ -302,6 +302,7 @@ export const createContentHandler = (
         case 'sync-sent':
         case 'sync-whole':
         case 'sync-files':
+        case 'sync-deleted-files':
           return sync.handle(type, scopeOf(type, payload), payload as Rec);
       }
     },

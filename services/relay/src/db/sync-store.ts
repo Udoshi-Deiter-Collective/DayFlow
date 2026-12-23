@@ -66,8 +66,10 @@ export interface SyncStore {
 
 const PAGE_ROWS = 500;
 const PAGE_BYTES = 4 * 1024 * 1024;
+/** What a row costs beyond its data. Counted too, or many tiny rows could fill the disk for free. */
+export const ROW_BYTES = 512;
 const sizeOf = (items: readonly SyncItem[]): number =>
-  items.reduce((sum, i) => sum + i.data.length, 0);
+  items.reduce((sum, i) => sum + i.data.length + ROW_BYTES, 0);
 
 /** Items up to the page size, and always at least one. */
 const pageOf = (items: readonly StoredSyncItem[]): readonly StoredSyncItem[] => {
@@ -223,13 +225,13 @@ export function createPostgresSyncStore(pool: Pool, quotaBytes: number): SyncSto
         const freed = await client.query<{ size: string }>(
           `WITH gone AS (DELETE FROM sync_items WHERE account_id = $1 AND doc = $2 AND seq <= $3
                          RETURNING octet_length(data) AS size)
-             SELECT COALESCE(SUM(size), 0) AS size FROM gone`,
-          [accountId, item.doc, Math.min(upTo, lastSeq)],
+             SELECT COALESCE(SUM(size + $4), 0) AS size FROM gone`,
+          [accountId, item.doc, Math.min(upTo, lastSeq), ROW_BYTES],
         );
         await insertItem(client, accountId, lastSeq + 1, item);
         return {
           result: undefined,
-          grew: item.data.length - Number(freed.rows[0]?.size ?? 0),
+          grew: sizeOf([item]) - Number(freed.rows[0]?.size ?? 0),
           lastSeq: lastSeq + 1,
         };
       }),
@@ -256,7 +258,7 @@ export function createPostgresSyncStore(pool: Pool, quotaBytes: number): SyncSto
           'INSERT INTO sync_files (account_id, tag, data) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
           [accountId, tag, data],
         );
-        return { result: undefined, grew: made.rowCount === 1 ? data.length : 0 };
+        return { result: undefined, grew: made.rowCount === 1 ? data.length + ROW_BYTES : 0 };
       }),
     deleteFile: (accountId, vaultId, tag) =>
       writing(accountId, vaultId, async (client) => {
@@ -265,7 +267,8 @@ export function createPostgresSyncStore(pool: Pool, quotaBytes: number): SyncSto
              RETURNING octet_length(data) AS size`,
           [accountId, tag],
         );
-        return { result: undefined, grew: -(gone.rows[0]?.size ?? 0) };
+        const [row] = gone.rows;
+        return { result: undefined, grew: row === undefined ? 0 : -(row.size + ROW_BYTES) };
       }),
   };
 }
@@ -286,7 +289,7 @@ export function createMemorySyncStore(quotaBytes: number): SyncStore {
     return found;
   };
   const save = (accountId: string, next: MemoryVault, grew: number): void => {
-    const files = [...next.files.values()].reduce((sum, f) => sum + f.length, 0);
+    const files = [...next.files.values()].reduce((sum, f) => sum + f.length + ROW_BYTES, 0);
     if (grew > 0 && sizeOf(next.items) + files > quotaBytes) throw new SyncFullError();
     vaults.set(accountId, next);
   };

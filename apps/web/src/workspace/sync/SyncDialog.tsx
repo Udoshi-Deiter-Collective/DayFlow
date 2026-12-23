@@ -3,7 +3,7 @@ import { type FormEvent, type JSX, type ReactNode, useId, useState } from 'react
 import { RelayApiError } from '../api/relayClient';
 import { downloadFile } from '../state/contentFiles';
 import { Dialog } from '../ui/Dialog';
-import type { SyncController } from './controller';
+import { LossError, type SetUpIntent, type SyncController } from './controller';
 import type { SyncProblem, SyncStatus } from './syncStatus';
 import '../tasks/tasks.css';
 import './sync.css';
@@ -22,12 +22,15 @@ const PROBLEMS: Readonly<Record<SyncProblem, string>> = {
   damaged:
     'A change on the server failed its security check, so sync stopped before using it. Your content here is unchanged. Changing the passphrase makes a new synced copy from this device.',
   'too-large':
-    'One page is too large to sync. Split it into smaller pages. Everything stays saved on this device.',
+    'One page is too large to sync and stays on this device only. Move part of it to another page. Everything else is synced.',
   storage: 'This browser could not read or save your content. Reload DayFlow and try again.',
 };
 
 const messageOf = (err: unknown): string => {
   if (err instanceof WrongSecretError) return 'That passphrase or recovery code does not match.';
+  if (err instanceof LossError) {
+    return 'Something in the synced copy is damaged and could not be saved to this device. Your other devices may still have it. Replacing the copy now removes it from the server.';
+  }
   if (err instanceof RelayApiError) return err.message;
   return 'That did not work. Check your connection and try again.';
 };
@@ -96,16 +99,18 @@ const ErrorLine = ({ children }: { readonly children: ReactNode }): JSX.Element 
 /** Choose a passphrase, save the recovery code, prove it was saved, then turn sync on. */
 function SetUp({
   controller,
-  replacing,
+  intent,
   onDone,
   onCancel,
 }: {
   readonly controller: SyncController;
-  readonly replacing: boolean;
+  readonly intent: SetUpIntent;
   readonly onDone: () => void;
   readonly onCancel: () => void;
 }): JSX.Element {
   const { busy, error, setError, run } = useAction();
+  const replacing = intent !== 'new';
+  const [lossy, setLossy] = useState(false);
   const [passphrase, setPassphrase] = useState('');
   const [again, setAgain] = useState('');
   const [code, setCode] = useState<string | null>(null);
@@ -122,14 +127,26 @@ function SetUp({
       setCode(newRecoveryCode());
     }
   };
-  const finish = async (e: FormEvent): Promise<void> => {
+  const turnOn = async (how: SetUpIntent): Promise<void> => {
+    if (code === null) return;
+    const work = async (): Promise<void> => {
+      try {
+        await controller.setUp(passphrase, code, how);
+      } catch (err) {
+        setLossy(err instanceof LossError);
+        throw err;
+      }
+    };
+    if (await run(work)) onDone();
+  };
+  const finish = (e: FormEvent): void => {
     e.preventDefault();
     if (code === null) return;
     if (typed.trim().toUpperCase() !== code.slice(-5)) {
       setError('That is not the last group of your recovery code.');
       return;
     }
-    if (await run(() => controller.setUp(passphrase, code))) onDone();
+    void turnOn(intent);
   };
 
   if (code === null) {
@@ -138,7 +155,7 @@ function SetUp({
         <p>
           {replacing
             ? 'This replaces the synced copy with a new one made from this device. Your other devices will ask for the new passphrase; what is saved on them stays and is merged in.'
-            : 'Your tasks, pages and files are encrypted on this device before they are sent. The server stores them but cannot read them. It can see how much you store and when it changes.'}
+            : 'Your tasks, pages and files are encrypted on this device before they are sent. The server stores them but cannot read them. It can see how much you store and when it changes. Tasks added through Glance are the exception: its assistant keeps its own readable copy.'}
         </p>
         <Field
           label="New sync passphrase"
@@ -168,7 +185,7 @@ function SetUp({
     );
   }
   return (
-    <form className="df-sync" onSubmit={(e) => void finish(e)}>
+    <form className="df-sync" onSubmit={finish}>
       <p>
         Save this recovery code somewhere safe, away from this device. It opens your synced copy if
         you forget the passphrase. If you lose both, nobody can recover the synced copy, including
@@ -205,6 +222,16 @@ function SetUp({
         <button type="submit" className="df-bento-cta" disabled={busy}>
           {busy ? 'Encrypting…' : replacing ? 'Change passphrase' : 'Turn on sync'}
         </button>
+        {lossy ? (
+          <button
+            type="button"
+            className="df-bento-pill-btn"
+            disabled={busy}
+            onClick={() => void turnOn('replace-anyway')}
+          >
+            Replace it anyway
+          </button>
+        ) : null}
         <button type="button" className="df-bento-pill-btn" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
@@ -275,7 +302,7 @@ function Running({
 }): JSX.Element {
   const { busy, error, run } = useAction();
   const [confirming, setConfirming] = useState(false);
-  const { problem, syncedAt } = status;
+  const { problem, syncedAt, missingFiles } = status;
   return (
     <div className="df-sync">
       <p role="status">
@@ -283,7 +310,7 @@ function Running({
           ? PROBLEMS[problem]
           : syncedAt === null
             ? 'Syncing for the first time. You can close this and keep working.'
-            : `Everything is synced. Last checked at ${new Date(syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
+            : `${missingFiles === 0 ? 'Everything is synced.' : `Pages and tasks are synced. ${missingFiles === 1 ? 'One file is' : `${missingFiles} files are`} not here yet: open DayFlow on the device that added ${missingFiles === 1 ? 'it' : 'them'}.`} Last checked at ${new Date(syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
       </p>
       <ErrorLine>{error}</ErrorLine>
       <div className="df-sync__actions">
@@ -354,24 +381,36 @@ export function SyncDialog({
   startReplacing,
   onClose,
 }: SyncDialogProps): JSX.Element {
-  const [replacing, setReplacing] = useState(startReplacing);
+  /** Fixed when the user chooses it: what they agreed to must not change under them. */
+  const [replacing, setReplacing] = useState<SetUpIntent | null>(startReplacing ? 'replace' : null);
   const body = (): JSX.Element => {
-    if (replacing || status.kind === 'off') {
+    if (replacing !== null || status.kind === 'off') {
       return (
         <SetUp
           controller={controller}
-          replacing={replacing && status.kind !== 'off'}
-          onDone={() => setReplacing(false)}
-          onCancel={() => (replacing && !startReplacing ? setReplacing(false) : onClose())}
+          intent={replacing ?? 'new'}
+          onDone={() => setReplacing(null)}
+          onCancel={() => (replacing !== null && !startReplacing ? setReplacing(null) : onClose())}
         />
       );
     }
-    const onReplace = (): void => setReplacing(true);
     switch (status.kind) {
       case 'locked':
-        return <Unlock controller={controller} replaced={status.replaced} onReplace={onReplace} />;
+        return (
+          <Unlock
+            controller={controller}
+            replaced={status.replaced}
+            onReplace={() => setReplacing('replace-anyway')}
+          />
+        );
       case 'on':
-        return <Running controller={controller} status={status} onReplace={onReplace} />;
+        return (
+          <Running
+            controller={controller}
+            status={status}
+            onReplace={() => setReplacing('replace')}
+          />
+        );
       default:
         return <p>Checking…</p>;
     }
