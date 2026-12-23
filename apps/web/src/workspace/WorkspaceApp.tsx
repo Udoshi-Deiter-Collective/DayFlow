@@ -105,6 +105,7 @@ const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.Hub
 const ReminderHost = lazy(() =>
   import('./tasks/ReminderHost').then((m) => ({ default: m.ReminderHost })),
 );
+const SyncHost = lazy(() => import('./sync/SyncHost').then((m) => ({ default: m.SyncHost })));
 const WidgetSpread = lazy(() =>
   import('./board/WidgetSpread').then((m) => ({ default: m.WidgetSpread })),
 );
@@ -1088,6 +1089,12 @@ function WorkspaceInner(): JSX.Element {
           onOpenHub={() => navigate('hub')}
         />
       </Suspense>
+
+      {hasLiveSession && account.signedIn ? (
+        <Suspense fallback={null}>
+          <SyncHost scope={accountScope(account)} />
+        </Suspense>
+      ) : null}
 
       <ToastViewport />
     </ActionDispatchProvider>

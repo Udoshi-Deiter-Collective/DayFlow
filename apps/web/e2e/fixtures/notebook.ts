@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { TestRelay } from './relay.js';
 import { stubNetwork } from './routes.js';
 
 /** Drives the Hub Notebook tab against the real worker and OPFS database. */
@@ -10,6 +11,7 @@ export async function openNotebook(
     width = 1440,
     email,
     relay = {},
+    connect,
   }: {
     readonly query?: string;
     readonly width?: number;
@@ -17,10 +19,13 @@ export async function openNotebook(
     readonly email?: string;
     /** More relay answers for a signed-in account, by the end of the path. */
     readonly relay?: Readonly<Record<string, unknown>>;
+    /** Sign in through a running relay instead. */
+    readonly connect?: Pick<TestRelay, 'signIn'>;
   } = {},
 ): Promise<void> {
   await stubNetwork(page);
-  if (email !== undefined) {
+  if (connect !== undefined) await connect.signIn(page);
+  else if (email !== undefined) {
     // The rest of the relay is down, not refusing: a 401 would sign the account out again.
     await page.route('**/v1/**', (route) => {
       const { pathname } = new URL(route.request().url());
@@ -42,7 +47,7 @@ export async function openNotebook(
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(`/hub${email === undefined ? query : '?oauth=ok'}`);
+  await page.goto(`/hub${email === undefined && connect === undefined ? query : '?oauth=ok'}`);
   await showTab(page, 'Notebook');
   await expect(tab(page)).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
 }

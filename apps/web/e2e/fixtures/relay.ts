@@ -1,0 +1,122 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import type { Page } from '@playwright/test';
+
+/**
+ * The real relay on a free local port, with its data in memory. Playwright hands it the browser's sync
+ * requests, so what is tested is the code that runs in production, without a database.
+ */
+
+// Loaded from its build by path: an app may not import a service as a module.
+const RELAY = new URL('../../../../services/relay/dist/index.js', import.meta.url).href;
+
+interface RelayModule {
+  loadConfig(env: Record<string, string>): unknown;
+  createMemoryRepository(): unknown;
+  createMemoryChallengeStore(): unknown;
+  createMemoryMailer(): { readonly sent: readonly { readonly code?: string }[] };
+  buildServer(options: object): Promise<{
+    listen(options: { readonly host: string; readonly port: number }): Promise<string>;
+    close(): Promise<void>;
+  }>;
+}
+
+export interface TestRelay {
+  /** Sign a page in as a new, approved device of the account. Call before opening the app. */
+  signIn(page: Page): Promise<void>;
+  /** Every byte any page has sent to sync. */
+  readonly sent: () => Buffer;
+  /** Cut or restore the connection of all pages. */
+  setOnline(online: boolean): void;
+  close(): Promise<void>;
+}
+
+export const startRelay = async (email: string): Promise<TestRelay> => {
+  const relay = (await import(RELAY)) as RelayModule;
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const key = (): string => randomBytes(32).toString('base64');
+  const mailer = relay.createMemoryMailer();
+  const app = await relay.buildServer({
+    config: relay.loadConfig({
+      DAYFLOW_PUBLIC_URL: 'http://127.0.0.1:8787',
+      DAYFLOW_WEB_ORIGIN: 'http://127.0.0.1:4173',
+      DAYFLOW_ALLOW_ORIGINS: 'http://127.0.0.1:4173',
+      LOG_LEVEL: 'silent',
+      DATABASE_URL: 'postgres://nobody:unused@127.0.0.1:1/none',
+      REDIS_URL: 'redis://127.0.0.1:1',
+      SMTP_URL: 'smtp://127.0.0.1:1',
+      SMTP_FROM: 'DayFlow <no-reply@dayflow.local>',
+      DAYFLOW_MASTER_KEY: key(),
+      DAYFLOW_TOKEN_HMAC_KEY: key(),
+      DAYFLOW_JWT_PRIVATE_KEY: Buffer.from(
+        privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+      ).toString('base64'),
+    }),
+    checkDb: async () => true,
+    checkRedis: async () => true,
+    repo: relay.createMemoryRepository(),
+    challenges: relay.createMemoryChallengeStore(),
+    mailer,
+  });
+  const origin = await app.listen({ host: '127.0.0.1', port: 0 });
+  const post = async (url: string, payload: object, token?: string) =>
+    (await (
+      await fetch(origin + url, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: {
+          'content-type': 'application/json',
+          ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+        },
+      })
+    ).json()) as Record<string, unknown>;
+
+  let firstToken: string | null = null;
+  let online = true;
+  const sent: Buffer[] = [];
+
+  return {
+    signIn: async (page) => {
+      const { challengeId } = await post('/v1/auth/email/start', { email });
+      const code = mailer.sent.flatMap((m) => m.code ?? []).at(-1);
+      const session = await post('/v1/auth/email/verify', { challengeId, code });
+      const token = String(session['accessToken']);
+      if (firstToken !== null) {
+        const { id: deviceId } = session['device'] as { readonly id: string };
+        const { verificationCode } = session;
+        await post('/v1/devices/approve', { deviceId, verificationCode }, firstToken);
+      }
+      firstToken ??= token;
+      await page.route('**/v1/**', async (route) => {
+        const request = route.request();
+        const { pathname, search } = new URL(request.url());
+        const json = (status: number, body: unknown): Promise<void> =>
+          route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (!online) return route.abort('internetdisconnected');
+        if (pathname.endsWith('/auth/refresh')) {
+          const account = { id: 'acct-e2e', email, displayName: 'Test' };
+          return json(200, { accessToken: token, account, deviceStatus: 'approved' });
+        }
+        if (pathname.endsWith('/auth/providers')) return json(200, { email: true });
+        if (!pathname.startsWith('/v1/sync/')) return json(503, { error: 'unavailable' });
+        const body = request.postDataBuffer();
+        if (body !== null) sent.push(body);
+        const { authorization = '', 'content-type': type } = request.headers();
+        const reply = await fetch(origin + pathname + search, {
+          method: request.method(),
+          headers: { authorization, ...(type === undefined ? {} : { 'content-type': type }) },
+          ...(body === null ? {} : { body: new Uint8Array(body) }),
+        });
+        return route.fulfill({
+          status: reply.status,
+          contentType: reply.headers.get('content-type') ?? 'application/json',
+          body: Buffer.from(await reply.arrayBuffer()),
+        });
+      });
+    },
+    sent: () => Buffer.concat(sent),
+    setOnline: (next) => {
+      online = next;
+    },
+    close: () => app.close(),
+  };
+};

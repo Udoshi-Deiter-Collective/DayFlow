@@ -53,6 +53,11 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
           why: 'So your preferences match across your approved devices.',
         },
         {
+          category: 'Encrypted tasks, pages and files',
+          what: 'Only if you turn on sync: a scrambled copy that this server cannot read. It can see how much you store and when it changes.',
+          why: 'So your tasks and notebook match across your devices.',
+        },
+        {
           category: 'Security log',
           what: 'Times when you signed in, added a passkey, or approved or removed a device.',
           why: 'So we can warn you right away if something looks wrong.',

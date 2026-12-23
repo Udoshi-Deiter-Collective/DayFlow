@@ -20,7 +20,7 @@ DayFlow holds calendar, financial, health, location, and message-metadata signal
 | T-4 | SSRF via user-supplied URL | Generic REST + webhook connectors | Full suite — see below |
 | T-5 | Shoulder-surfing / screen capture | Ambient surfaces on shared screens | Privacy mode: value redaction, auto-trigger on lock, idle, screen-share, mirroring |
 | T-6 | Device theft | Unlocked device | SQLCipher at rest; biometric gate (default on for Money and Health boards); remote device revocation |
-| T-7 | Sync server compromise | Cloud breach | Zero-knowledge E2EE — the server holds opaque blobs and has no key material |
+| T-7 | Sync server compromise | Cloud breach | Zero-knowledge E2EE for tasks, pages and files — the server holds opaque blobs and has no key material. Board preferences are not covered yet. Design: `docs/superpowers/specs/2026-12-23-content-sync-e2ee-design.md` |
 | T-8 | Account takeover | Credential stuffing, phishing | Passkeys primary, TOTP fallback, **no SMS 2FA** (SIM-swap is realistic against an account holding bank connections), breach-password rejection, enrollment confirmation on an existing device |
 | T-9 | Coercive / intimate-partner misuse | Someone installs on another's device | No covert mode, persistent collection indicators, no remote viewing, unauthenticated "what is this collecting about me?" screen, [`SAFETY.md`](SAFETY.md) |
 | T-10 | Telemetry inference attack | Aggregate de-anonymization | Opt-in, local differential privacy, k ≥ 50 floor, no raw values transmitted |

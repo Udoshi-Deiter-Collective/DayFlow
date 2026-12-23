@@ -9,6 +9,7 @@ import {
   type TotpEnrollmentResponse,
 } from '../api/authApi';
 import { useAuth } from '../state/authStore';
+import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
@@ -39,6 +40,8 @@ export function AccountSecurityDialog({
   const [totpVerifyCode, setTotpVerifyCode] = useState('');
   const [totpDisableOpen, setTotpDisableOpen] = useState(false);
   const [totpDisableCode, setTotpDisableCode] = useState('');
+  const sync = useSyncState().status;
+  const [removedOne, setRemovedOne] = useState(false);
   const [approveCodes, setApproveCodes] = useState<Record<string, string>>({});
 
   const loadData = useCallback(async (): Promise<void> => {
@@ -175,6 +178,7 @@ export function AccountSecurityDialog({
         return;
       }
       showToast('Device revoked immediately');
+      setRemovedOne(true);
       await loadData();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not revoke device');
@@ -453,6 +457,24 @@ export function AccountSecurityDialog({
                 New devices stay pending until you confirm their 6-digit code here. Revoking any
                 device kills its session immediately.
               </p>
+              {removedOne && sync.kind === 'on' ? (
+                <div className="df-auth-stack" role="status">
+                  <p className="df-auth-muted">
+                    That device can no longer sync. Change your sync passphrase as well, so the keys
+                    it had no longer open your synced copy.
+                  </p>
+                  <button
+                    type="button"
+                    className="df-auth-btn df-auth-btn--primary"
+                    onClick={() => {
+                      onClose();
+                      openSyncDialog('replace');
+                    }}
+                  >
+                    Change sync passphrase
+                  </button>
+                </div>
+              ) : null}
               <div className="df-acct-list">
                 {devices.map((dev) => (
                   <div key={dev.id} className="df-acct-row df-acct-row--stack">

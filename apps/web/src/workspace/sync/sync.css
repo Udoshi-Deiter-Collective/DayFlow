@@ -1,0 +1,53 @@
+/* Sync dialog. Colour, type and spacing come from the design tokens only (DESIGN.md). */
+
+.df-sync {
+  display: grid;
+  gap: 16px;
+}
+
+.df-sync p {
+  margin: 0;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-md);
+}
+
+.df-sync h3 {
+  margin: 0;
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-md);
+}
+
+.df-sync p.df-tasks__error {
+  color: var(--df-ui-error);
+}
+
+.df-sync__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+.df-sync__actions > button {
+  min-height: 44px;
+}
+
+.df-sync__code {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: var(--df-space-sm);
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-md);
+  color: var(--df-ink-primary);
+  font: var(--df-font-title-md);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.df-sync__more {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--df-ui-glass-border);
+}

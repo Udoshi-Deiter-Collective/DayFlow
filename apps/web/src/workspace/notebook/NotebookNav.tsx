@@ -1,6 +1,7 @@
 import { type JSX, useEffect, useRef, useState } from 'react';
 import type { PageRecord } from '../../content-host/page-types';
 import { exportContent } from '../state/contentFiles';
+import { SyncButton } from '../sync/SyncButton';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import { NotebookSearch } from './NotebookSearch';
@@ -129,23 +130,26 @@ export function NotebookNav(props: NotebookNavProps): JSX.Element {
           )}
         </>
       )}
-      {pages.length > 0 ? (
-        <div className="df-notebook__nav-foot">
-          <button
-            ref={trashButton}
-            type="button"
-            className="df-bento-pill-btn"
-            onClick={() => setShowTrash(true)}
-          >
-            <Icon name="trash-2" size={14} />
-            <span>Trash</span>
-          </button>
-          <button type="button" className="df-bento-pill-btn" onClick={exportAll}>
-            <Icon name="download" size={14} />
-            <span>Export all</span>
-          </button>
-        </div>
-      ) : null}
+      <div className="df-notebook__nav-foot">
+        {pages.length > 0 ? (
+          <>
+            <button
+              ref={trashButton}
+              type="button"
+              className="df-bento-pill-btn"
+              onClick={() => setShowTrash(true)}
+            >
+              <Icon name="trash-2" size={14} />
+              <span>Trash</span>
+            </button>
+            <button type="button" className="df-bento-pill-btn" onClick={exportAll}>
+              <Icon name="download" size={14} />
+              <span>Export all</span>
+            </button>
+          </>
+        ) : null}
+        <SyncButton />
+      </div>
     </>
   );
 }

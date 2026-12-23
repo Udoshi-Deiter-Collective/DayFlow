@@ -133,13 +133,14 @@ export const syncChanges = async (
   await pushAll(local, remote, keys);
 };
 
+/** Returns how many files this device still lacks because no other device has uploaded them. */
 export const syncFiles = async (
   local: SyncLocal,
   remote: SyncRemote,
   keys: VaultKeys,
-): Promise<void> => {
+): Promise<number> => {
   const { present, missing } = await local.files();
-  if (present.length === 0 && missing.length === 0) return;
+  if (present.length === 0 && missing.length === 0) return 0;
   const stored = new Set(await remote.listFiles());
   for (const id of present) {
     if (stored.has(await nameTag(keys, 'file', id))) continue;
@@ -148,9 +149,12 @@ export const syncFiles = async (
     const { tag, data } = await sealFile(keys, id, file, file.bytes);
     await remote.putFile(tag, data);
   }
+  let lacking = 0;
   for (const id of missing) {
     const tag = await nameTag(keys, 'file', id);
     const data = stored.has(tag) ? await remote.getFile(tag) : null;
-    if (data !== null) await local.addFile(id, openFile(keys, tag, data));
+    if (data === null) lacking += 1;
+    else await local.addFile(id, openFile(keys, tag, data));
   }
+  return lacking;
 };

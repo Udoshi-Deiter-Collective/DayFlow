@@ -3,6 +3,7 @@ import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tip
 import { type JSX, useEffect, useState } from 'react';
 import { readAttachment } from '../../../content-host/attachment-files';
 import { FILE_ALT_MAX, fileSizeText } from '../../../content-host/attachment-types';
+import { contentClient } from '../../../content-host/content-client';
 import { downloadFile } from '../../state/contentFiles';
 import { DraftInput } from '../../tasks/DraftInput';
 import { Icon } from '../../ui/Icon';
@@ -52,12 +53,20 @@ const useStoredFile = (id: unknown): File | null | undefined => {
   const [file, setFile] = useState<File | null | undefined>(undefined);
   useEffect(() => {
     let current = true;
-    readAttachment(String(id)).then(
-      (found) => current && setFile(found),
-      () => current && setFile(null),
-    );
+    const read = (): void => {
+      readAttachment(String(id)).then(
+        (found) => current && setFile(found),
+        () => current && setFile(null),
+      );
+    };
+    read();
+    // Sync can bring the file in while the page is open.
+    const stop = contentClient().subscribe((change) => {
+      if (change !== 'status' && change.topic === 'file' && change.id === id) read();
+    });
     return () => {
       current = false;
+      stop();
     };
   }, [id]);
   return file;

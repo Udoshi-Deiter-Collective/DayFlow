@@ -6,7 +6,7 @@ Written in plain language, because a privacy policy nobody can read is not conse
 
 ## The one-sentence version
 
-**Your numbers stay on your device. Your layout syncs, encrypted so we cannot read it.**
+**Your numbers stay on your device. Your tasks and pages sync only if you choose, encrypted so we cannot read them.**
 
 That is an architectural fact, not a promise of restraint. The sections below name the mechanism behind each claim.
 
@@ -24,16 +24,19 @@ The relay has no signal store. Its delivery buffer exists only to bridge the gap
 
 ## What syncs, and why you can trust it
 
-Boards, widget configuration, pins, mutes, thresholds, preferences, themes, and briefs sync across your devices so a pin made on your phone survives on your laptop.
+**Tasks, notebook pages and their files** sync only if you turn on encrypted sync. They are **end-to-end encrypted**:
 
-All of it is **end-to-end encrypted**:
-- A root key derived from your passphrase with Argon2id, never transmitted
-- Per-device X25519 keypairs, enrolled via a 6-word phrase or QR scan with mutual confirmation
-- Updates encrypted with XChaCha20-Poly1305 before they leave the device
+- A random secret made on your device encrypts everything with XChaCha20-Poly1305 before it leaves
+- Your passphrase (through Argon2id) and your recovery code each lock that secret; neither is ever transmitted
+- A new device needs your approval, and then the passphrase or the recovery code
 
-**We cannot read your boards, your configuration, or your briefs.** The server stores opaque blobs. It *can* see update sizes and timing — we state that plainly rather than glossing it.
+**We cannot read your tasks, pages, files or their names.** The server stores opaque blobs. It *can* see how many there are, their sizes, and when they change — we state that plainly rather than glossing it. As with any web app, you also trust the server to send you the genuine DayFlow code.
 
 **Recovery is honest.** Lose your passphrase without a saved recovery code and the synced data is unrecoverable. We say so at setup, require the recovery code to be saved before sync activates, and do not offer a backdoor. An E2EE product with a password-reset link is not an E2EE product.
+
+**Board settings** (layout mode, tuning code, city, topics and alert limits) also sync when you sign in, so a change on your phone shows up on your laptop. These are **not yet end-to-end encrypted**: the server stores them in a form it can read. Moving them into encrypted sync is planned.
+
+**On your device,** DayFlow's content is not encrypted, and it stays after you sign out. Anyone who can use your browser profile can read it.
 
 ## What we never ask for
 
@@ -72,7 +75,8 @@ The **replay corpus** — consented signal histories used to test the engine —
 | **Export everything** | One click. SQLite + JSON + rendered snapshots. Your data in a form you can actually use. |
 | **Delete everything** | One click, self-service, 30-day grace window, then irreversible. |
 | **Disconnect one source** | Disconnects, revokes upstream where the provider's API allows, and **purges that source's signals immediately** — not on a retention schedule. |
-| **Revoke a device** | Immediate; the device loses access to all subsequent sync updates. |
+| **Revoke a device** | Immediate; the server refuses it from then on. It keeps what it had already downloaded, so DayFlow suggests changing your sync passphrase too. |
+| **Delete the synced copy** | One click, any time. Content on your devices stays. |
 | **Turn off AI** | Completely, with no loss of core function and no nagging to re-enable. |
 | **Privacy mode** | `⌘⇧P` — values become shape-only on every surface including Lock Screen widgets. |
 

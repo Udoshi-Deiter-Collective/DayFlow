@@ -4,6 +4,7 @@ import { toLocalDate } from '../../content-host/task-dates';
 import type { TaskRecord } from '../../content-host/task-types';
 import { exportContent } from '../state/contentFiles';
 import { useStorageNotice } from '../state/StorageNotice';
+import { SyncButton } from '../sync/SyncButton';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import { GuestContentPrompt } from './GuestContentPrompt';
@@ -172,6 +173,7 @@ export function HubTasksTab({
             <Icon name="download" size={14} />
             <span>Export</span>
           </button>
+          <SyncButton />
         </div>
 
         <div ref={listRef}>

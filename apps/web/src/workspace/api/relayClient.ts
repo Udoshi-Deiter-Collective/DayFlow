@@ -134,11 +134,15 @@ export class RelayClient {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
 
-    let serializedBody: string | undefined;
+    let serializedBody: string | Uint8Array<ArrayBuffer> | undefined;
     if (options.body !== undefined) {
       headers['Content-Type'] ??= 'application/json';
       serializedBody =
-        typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+        typeof options.body === 'string'
+          ? options.body
+          : options.body instanceof Uint8Array
+            ? (options.body as Uint8Array<ArrayBuffer>)
+            : JSON.stringify(options.body);
     }
 
     const init: RequestInit = {
@@ -192,6 +196,10 @@ export class RelayClient {
 
     if (isJson) {
       return (await response.json()) as T;
+    }
+
+    if (contentType.includes('application/octet-stream')) {
+      return (await response.arrayBuffer()) as T;
     }
 
     return (await response.text()) as T;

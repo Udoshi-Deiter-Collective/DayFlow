@@ -139,6 +139,9 @@ export const AUDIT_LABELS: Record<string, string> = {
   'account.deletion_requested': 'Scheduled account deletion (30-day grace)',
   'account.deletion_cancelled': 'Cancelled scheduled account deletion',
   'preferences.updated': 'Synced board preferences',
+  'sync.started': 'Turned on encrypted sync',
+  'sync.replaced': 'Changed the sync passphrase',
+  'sync.deleted': 'Deleted the synced copy',
 };
 
 /** Decode base64url string into Uint8Array for WebAuthn challenges and credential IDs. */
