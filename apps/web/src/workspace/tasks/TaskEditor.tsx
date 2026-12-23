@@ -2,6 +2,9 @@ import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
 import { reminderAtMs } from '../../content-host/task-dates';
 import { isLocalDate, TASK_LIMITS } from '../../content-host/task-guards';
 import type { TaskPriority, TaskRecord, TaskRepeat } from '../../content-host/task-types';
+import { pageLabel } from '../notebook/notebookModel';
+import { focusPage } from '../notebook/pageFocus';
+import { useBacklinks } from '../notebook/useBacklinks';
 import { Icon } from '../ui/Icon';
 import { DraftInput } from './DraftInput';
 import { alertPermission, requestAlertPermission } from './notificationPermission';
@@ -9,6 +12,7 @@ import type { TaskActions } from './taskActions';
 import { DEFAULT_LIST, isOpen, newTask } from './taskModel';
 
 export interface TaskEditorProps {
+  readonly scope: string;
   readonly task: TaskRecord;
   readonly tasks: readonly TaskRecord[];
   readonly actions: TaskActions;
@@ -89,6 +93,7 @@ function Choice<T extends string>({
 
 /** Edits save as you go; there is no Save button to forget. */
 export function TaskEditor({
+  scope,
   task,
   tasks,
   actions,
@@ -148,6 +153,7 @@ export function TaskEditor({
               ? 'Tasks without a time count from 9:00 AM'
               : undefined;
 
+  const onPages = useBacklinks(scope, 'task', id);
   const subtasks = tasks.filter((t) => t.parentId === id && t.deletedAt === null);
   const addSubtask = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -281,6 +287,21 @@ export function TaskEditor({
               Add
             </button>
           </form>
+        </section>
+      ) : null}
+
+      {onPages.length > 0 ? (
+        <section className="df-tasks__subtasks" aria-label="On pages">
+          <h3>On pages</h3>
+          <ul>
+            {onPages.map((page) => (
+              <li key={page.id}>
+                <button type="button" className="df-tasks__link" onClick={() => focusPage(page.id)}>
+                  {pageLabel(page)}
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 

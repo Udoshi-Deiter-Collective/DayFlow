@@ -1,4 +1,9 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from 'react';
+import { PAGE_TITLE_MAX } from '../../content-host/page-types';
+import { parseQuickAdd } from '../tasks/quickAdd';
+import { createTaskActions } from '../tasks/taskActions';
+import { newTask } from '../tasks/taskModel';
+import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { livePages, newPage, planMove } from './notebookModel';
 import { PageEditor } from './PageEditor';
@@ -21,6 +26,7 @@ const ONE_PANE = '(max-width: 899px)';
 
 export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabProps): JSX.Element {
   const { status, pages } = usePages(scope);
+  useTasks(scope); // Keeps the task list loaded for the menus and linked tasks.
   const store = pagesStoreFor(scope);
   const actions = useMemo(() => createPageActions(store), [store]);
   const [chosenId, setChosenId] = useState<string | null>(initialPageId);
@@ -52,6 +58,39 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
       treeRef.current?.querySelector<HTMLElement>('[role="treegrid"], button')?.focus();
     });
   };
+  // The page text keeps this for as long as it is open, so it must not change with every render.
+  const latestOpen = useRef(open);
+  latestOpen.current = open;
+  const context = useMemo(
+    () => ({
+      scope,
+      pages: () => store.getSnapshot().pages,
+      tasks: () => tasksStoreFor(scope).getSnapshot().tasks,
+      openPage: (id: string) => latestOpen.current(id),
+      createPage: async (title: string, parentId: string): Promise<string | null> => {
+        const page = newPage(
+          { title: title.slice(0, PAGE_TITLE_MAX), parentId },
+          store.getSnapshot().pages,
+          crypto.randomUUID(),
+          Date.now(),
+        );
+        return (await actions.create(page)) ? page.id : null;
+      },
+      createTask: async (text: string): Promise<string | null> => {
+        const now = new Date();
+        const tasks = tasksStoreFor(scope);
+        const task = newTask(
+          parseQuickAdd(text, now),
+          tasks.getSnapshot().tasks,
+          crypto.randomUUID(),
+          now.getTime(),
+        );
+        const saved = await createTaskActions(tasks).perform({ op: 'create', task });
+        return saved ? task.id : null;
+      },
+    }),
+    [actions, scope, store],
+  );
   const back = (): void => {
     setFallbackId(chosenId);
     setChosenId(null);
@@ -118,7 +157,7 @@ export function HubNotebookTab({ scope, masked, initialPageId }: HubNotebookTabP
       ) : (
         <PageEditor
           key={opened.id}
-          scope={scope}
+          context={context}
           page={opened}
           pages={pages}
           actions={actions}

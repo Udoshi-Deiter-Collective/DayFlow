@@ -1,17 +1,27 @@
 import { EditorContent, useEditor } from '@tiptap/react';
-import type { JSX } from 'react';
-import type { PageRecord } from '../../content-host/page-types';
+import { type JSX, useMemo, useState } from 'react';
+import { PAGE_TITLE_MAX, type PageRecord } from '../../content-host/page-types';
 import { DraftInput } from '../tasks/DraftInput';
 import { Icon } from '../ui/Icon';
 import type { BodySession, SaveState } from './bodySession';
 import { EditorToolbar } from './editor/EditorToolbar';
-import { baseExtensions } from './editor/extensions';
+import { pageExtensions } from './editor/extensions';
+import { createMenuStore } from './editor/menuStore';
+import type { NotebookContext } from './editor/notebookContext';
+import { SuggestionMenu } from './editor/SuggestionMenu';
 import { pageLabel, pathTo } from './notebookModel';
+import { PageAside } from './PageAside';
 import type { PageActions } from './pageActions';
 import { useBodySession, useBodyState } from './pageSessions';
 
+/** The Notebook's side of `NotebookContext`; the page adds itself. */
+export interface PageHost extends Omit<NotebookContext, 'pageId' | 'createPage'> {
+  readonly createPage: (title: string, parentId: string) => Promise<string | null>;
+}
+
 export interface PageEditorProps {
-  readonly scope: string;
+  /** Everything the page text needs from the Notebook; stable while this page is open. */
+  readonly context: PageHost;
   readonly page: PageRecord;
   readonly pages: readonly PageRecord[];
   readonly actions: PageActions;
@@ -22,8 +32,17 @@ export interface PageEditorProps {
 }
 
 export function PageEditor(props: PageEditorProps): JSX.Element {
-  const { scope, page, pages, actions, focusTitle, onOpen, onTrash, onBack } = props;
+  const { context, page, pages, actions, focusTitle, onOpen, onTrash, onBack } = props;
+  const { scope } = context;
   const session = useBodySession(scope, page.id);
+  const ctx = useMemo(
+    (): NotebookContext => ({
+      ...context,
+      pageId: page.id,
+      createPage: (title) => context.createPage(title, page.id),
+    }),
+    [context, page.id],
+  );
   const path = pathTo(pages, page.id);
   return (
     <article className="df-bento-card df-notebook__page" aria-label="Page">
@@ -58,7 +77,7 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
           label="Page title"
           value={page.title}
           saveOn="idle"
-          maxLength={300}
+          maxLength={PAGE_TITLE_MAX}
           autoFocus={focusTitle}
           onCommit={(title) => {
             void actions.patch(page.id, { title });
@@ -66,7 +85,12 @@ export function PageEditor(props: PageEditorProps): JSX.Element {
           }}
         />
       </div>
-      {session === null ? null : <PageBody session={session} />}
+      {session === null ? null : (
+        <>
+          <PageBody session={session} ctx={ctx} />
+          <PageAside scope={scope} pageId={page.id} session={session} onOpen={onOpen} />
+        </>
+      )}
     </article>
   );
 }
@@ -95,25 +119,29 @@ function SaveStatus({ session }: { readonly session: BodySession }): JSX.Element
   );
 }
 
-function PageBody({ session }: { readonly session: BodySession }): JSX.Element {
+interface BodyProps {
+  readonly session: BodySession;
+  readonly ctx: NotebookContext;
+}
+
+function PageBody({ session, ctx }: BodyProps): JSX.Element {
   const { save, readOnly } = useBodyState(session);
   if (save === 'loading') return <p className="df-tasks__hint">Loading page…</p>;
   if (save === 'load-failed') {
     return <p className="df-tasks__hint">This page did not load. Your text is still stored.</p>;
   }
-  return <LoadedBody key={String(readOnly)} session={session} readOnly={readOnly} />;
+  return <LoadedBody key={String(readOnly)} session={session} ctx={ctx} readOnly={readOnly} />;
 }
 
 /** Mounted only once the stored text is in the document, so it never edits a page still loading. */
 function LoadedBody({
   session,
+  ctx,
   readOnly,
-}: {
-  readonly session: BodySession;
-  readonly readOnly: boolean;
-}): JSX.Element {
+}: BodyProps & { readonly readOnly: boolean }): JSX.Element {
+  const [menu] = useState(createMenuStore);
   const editor = useEditor({
-    extensions: baseExtensions(session.doc),
+    extensions: pageExtensions(session.doc, ctx, menu),
     editable: !readOnly,
     injectCSS: false,
     shouldRerenderOnTransaction: false,
@@ -137,6 +165,7 @@ function LoadedBody({
         <EditorToolbar editor={editor} />
       )}
       <EditorContent editor={editor} />
+      <SuggestionMenu editor={editor} store={menu} />
     </>
   );
 }

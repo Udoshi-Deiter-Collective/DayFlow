@@ -251,6 +251,7 @@ export function HubTasksTab({ scope, masked, initialTaskId }: HubTasksTabProps):
         <div className="df-tasks__side" onKeyDown={onEditorKey}>
           <TaskEditor
             key={opened.id}
+            scope={scope}
             task={opened}
             tasks={tasks}
             actions={actions}

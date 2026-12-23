@@ -1,16 +1,16 @@
 /** Runtime guards for page payloads, checked before any write. See `task-guards.ts`. */
 
-import type { PageCommand, PagePatch, PageRecord } from './page-types';
+import { PAGE_TITLE_MAX, type PageCommand, type PagePatch, type PageRecord } from './page-types';
 import { fieldsPass, type Guard, isId, isRecord, isStr, isTime, nullable } from './task-guards';
 
-const LIMITS = { title: 300, tags: 20, tag: 40, restore: 5_000 } as const;
+const LIMITS = { tags: 20, tag: 40, restore: 5_000 } as const;
 
 export const isFormatVersion = (v: unknown): v is number =>
   Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1_000;
 
 const EDITABLE: Readonly<Record<keyof Required<PagePatch>, Guard>> = {
   // Empty is allowed: a new page has no title until the user writes one.
-  title: (v) => typeof v === 'string' && v.length <= LIMITS.title,
+  title: (v) => typeof v === 'string' && v.length <= PAGE_TITLE_MAX,
   parentId: nullable(isId),
   rank: (v) => typeof v === 'number' && Number.isFinite(v),
   tags: (v) =>

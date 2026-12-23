@@ -1,48 +1,18 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
-import { stubNetwork } from './fixtures/routes.js';
+import {
+  addPage,
+  openNotebook,
+  pressUntil,
+  row,
+  saved,
+  tab,
+  text,
+  title,
+  tree,
+} from './fixtures/notebook.js';
 
 /** Hub Notebook tab against the real worker and OPFS database (docs/superpowers specs 2026-12-23). */
-
-async function openNotebook(
-  page: Page,
-  { query = '', width = 1440 }: { readonly query?: string; readonly width?: number } = {},
-): Promise<void> {
-  await stubNetwork(page);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize({ width, height: 900 });
-  await page.goto(`/hub${query}`);
-  await page
-    .getByRole('group', { name: 'Hub workspace surface' })
-    .getByRole('button', { name: 'Notebook' })
-    .click();
-  await expect(tab(page)).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
-}
-
-const tab = (page: Page): Locator => page.getByRole('region', { name: 'Notebook', exact: true });
-const tree = (page: Page): Locator => page.getByRole('treegrid', { name: 'Pages' });
-const row = (page: Page, name: string): Locator => tree(page).getByRole('row', { name });
-const title = (page: Page): Locator => page.getByRole('textbox', { name: 'Page title' });
-const text = (page: Page): Locator => page.getByRole('textbox', { name: 'Page text' });
-const saved = (page: Page): Promise<void> =>
-  expect(tab(page).getByText('Saved', { exact: true })).toBeVisible();
-
-async function addPage(page: Page, name: string): Promise<void> {
-  const before = await tree(page).getByRole('row').count();
-  await tab(page).getByRole('button', { name: 'New page' }).click();
-  await expect(tree(page).getByRole('row')).toHaveCount(before + 1);
-  await expect(title(page)).toBeFocused();
-  await expect(title(page)).toHaveValue('');
-  await title(page).fill(name);
-  await expect(row(page, name)).toBeVisible();
-}
-
-/** Press a key until focus reaches the element with this name. */
-const pressUntil = (page: Page, key: string, name: string): Promise<void> =>
-  expect(async () => {
-    await page.keyboard.press(key);
-    await expect(page.locator(':focus')).toHaveAccessibleName(name, { timeout: 100 });
-  }).toPass({ timeout: 5_000, intervals: [0] });
 
 test('a page keeps its title, text and formatting after a reload', async ({ page }) => {
   await openNotebook(page);

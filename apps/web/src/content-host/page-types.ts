@@ -1,6 +1,8 @@
 /** Raise when the editor gains a node or mark that older builds would delete. */
 export const PAGE_FORMAT = 1;
 
+export const PAGE_TITLE_MAX = 300;
+
 export interface PageRecord {
   readonly id: string;
   readonly title: string;
