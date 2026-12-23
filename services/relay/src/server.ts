@@ -4,6 +4,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
+import { createAiCredentialManager } from './admin/ai-store.js';
 import { type AdminContext, registerAdminAuthRoutes } from './admin/auth.js';
 import { createOAuthCredentialManager } from './admin/oauth-store.js';
 import { registerAdminRoutes } from './admin/routes.js';
@@ -12,6 +13,7 @@ import {
   registerTelemetryIngestRoutes,
   TelemetryHub,
 } from './admin/telemetry.js';
+import type { ProposalDispatcher } from './assistant/proposals.js';
 import { registerEmailAndSessionRoutes } from './auth/email.js';
 import { type OAuthTransport, registerOAuthRoutes } from './auth/oauth.js';
 import { registerPasskeyRoutes } from './auth/passkey.js';
@@ -59,6 +61,7 @@ export interface BuildServerOptions {
   readonly mailer?: Mailer;
   readonly oauthTransport?: OAuthTransport;
   readonly assistantFetch?: AssistantFetch;
+  readonly proposalDispatcher?: ProposalDispatcher;
   readonly googleWorkspaceFetch?: GoogleWorkspaceFetch;
   readonly microsoftWorkspaceFetch?: MicrosoftWorkspaceFetch;
   readonly canvasFetch?: CanvasFetch;
@@ -162,12 +165,21 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const repo = options.repo ?? createMemoryRepository(sharedMemoryStore);
   const adminRepo = options.adminRepo ?? createMemoryAdminRepository(sharedMemoryStore);
   const challenges = options.challenges ?? createMemoryChallengeStore();
+  const baseEnvAi = { ...config.ai };
+  const baseEnvTts = { ...config.tts };
   const oauthManager = createOAuthCredentialManager({
     config,
     baseEnvOAuth,
     adminRepo,
   });
   await oauthManager.hydrate();
+  const aiManager = createAiCredentialManager({
+    config,
+    baseEnvAi,
+    baseEnvTts,
+    adminRepo,
+  });
+  await aiManager.hydrate();
 
   const telemetry = new TelemetryHub({
     config,
@@ -210,6 +222,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerAdminRoutes(app, {
     ...adminCtx,
     oauthManager,
+    aiManager,
+    ...(options.assistantFetch ? { assistantFetch: options.assistantFetch } : {}),
     ...(options.rateLimitRedis ? { redis: options.rateLimitRedis } : {}),
     ...(options.internalFetch ? { internalFetch: options.internalFetch } : {}),
   });
@@ -220,7 +234,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerDeviceRoutes(app, authCtx);
   registerAccountRoutes(app, authCtx);
   registerPreferencesRoutes(app, authCtx);
-  registerAssistantRoutes(app, authCtx, options.assistantFetch);
+  registerAssistantRoutes(app, authCtx, options.assistantFetch, options.proposalDispatcher);
   registerGoogleWorkspaceRoutes(app, authCtx, options.googleWorkspaceFetch);
   registerMicrosoftWorkspaceRoutes(app, authCtx, options.microsoftWorkspaceFetch);
   registerCanvasRoutes(app, authCtx, options.canvasFetch);
