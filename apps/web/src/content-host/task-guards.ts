@@ -19,7 +19,7 @@ export const TASK_LIMITS = {
 } as const;
 
 type Rec = Readonly<Record<string, unknown>>;
-type Guard = (v: unknown) => boolean;
+export type Guard = (v: unknown) => boolean;
 
 export const isRecord = (v: unknown): v is Rec =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -29,7 +29,7 @@ export const isId = (v: unknown): v is string => isStr(v, TASK_LIMITS.id);
 export const isTime = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-const nullable =
+export const nullable =
   (g: Guard): Guard =>
   (v) =>
     v === null || g(v);
@@ -85,7 +85,7 @@ const RECORD: Readonly<Record<keyof TaskRecord, Guard>> = {
   updatedAt: isTime,
 };
 
-const fieldsPass = (v: Rec, guards: Readonly<Record<string, Guard>>): boolean =>
+export const fieldsPass = (v: Rec, guards: Readonly<Record<string, Guard>>): boolean =>
   Object.entries(v).every(([key, value]) => Object.hasOwn(guards, key) && guards[key]?.(value));
 
 export const isTaskPatch = (v: unknown): v is TaskPatch => isRecord(v) && fieldsPass(v, EDITABLE);

@@ -7,6 +7,7 @@
  */
 
 import * as Y from 'yjs';
+import { revertOf, same, writeFields } from './record-doc';
 import { nextDue, toLocalDate } from './task-dates';
 import type { TaskCommand, TaskMutationResult, TaskPatch, TaskRecord } from './task-types';
 
@@ -19,10 +20,6 @@ export interface TaskDoc {
 }
 
 const NOTHING: TaskApplyResult = { before: [], after: [], created: [], changed: [] };
-
-/** Field values are small JSON (a due date, a tag list), so structural equality by JSON is enough. */
-const same = (a: unknown, b: unknown): boolean =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
 
 const toRecord = (m: Y.Map<unknown>): TaskRecord => m.toJSON() as TaskRecord;
 
@@ -72,13 +69,7 @@ export const openTaskDoc = (updates: readonly Uint8Array[]): TaskDoc => {
   const write = (id: string, fields: Partial<TaskRecord>): boolean => {
     const m = tasks.get(id);
     if (m === undefined) throw new RangeError('unknown task');
-    let wrote = false;
-    for (const [key, value] of Object.entries(fields)) {
-      if (same(m.get(key), value)) continue;
-      m.set(key, value);
-      wrote = true;
-    }
-    return wrote;
+    return writeFields(m, fields);
   };
 
   /** Apply edits, keeping the prior record of each task that really changed. */
@@ -153,16 +144,11 @@ export const openTaskDoc = (updates: readonly Uint8Array[]): TaskDoc => {
   /** Revert only what the command changed; fields edited since then keep their newer value. */
   const restore = (undo: TaskMutationResult, nowMs: number): TaskApplyResult => {
     const afterById = new Map(undo.after.map((t) => [t.id, t]));
-    const revert = (before: TaskRecord): TaskPatch => {
-      const after: Partial<TaskRecord> = afterById.get(before.id) ?? {};
-      const changed = Object.entries(before).filter(
-        ([key, value]) => !same(value, after[key as keyof TaskRecord]),
-      );
-      return Object.fromEntries(changed) as TaskPatch;
-    };
     return edit(
       [
-        ...undo.before.map((task) => [find(task.id), revert(task)] as const),
+        ...undo.before.map(
+          (task) => [find(task.id), revertOf(task, afterById.get(task.id)) as TaskPatch] as const,
+        ),
         ...undo.created.map((id) => [find(id), { deletedAt: nowMs }] as const),
       ],
       nowMs,
