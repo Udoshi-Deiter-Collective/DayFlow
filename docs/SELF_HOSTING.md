@@ -44,6 +44,7 @@ Full reference in `.env.example`, one inline comment per variable. The ones that
 | `DAYFLOW_EMAIL_AUTH_ENABLED` | | Set to `0` while public email delivery is unavailable. Defaults to `1`. |
 | `DAYFLOW_PUBLIC_URL` | ● if webhooks | Providers post here; must be reachable and TLS-terminated |
 | `DAYFLOW_ALLOW_ORIGINS` | ● | Your client origins only |
+| `DAYFLOW_SYNC_QUOTA_MB` | | Encrypted sync space per account, in megabytes (default 500) |
 | `DAYFLOW_TRUST_PROXY` | | Proxy hop count — set it to match your reverse proxy exactly |
 | `DAYFLOW_AI_PROVIDER` | | `anthropic` \| `ollama` \| `none` |
 | Sign-in providers | | `GOOGLE_*`, `MICROSOFT_*`, `APPLE_*`, `GITHUB_*` — see [Sign in with Google, Microsoft and Apple](#sign-in-with-google-microsoft-and-apple) |

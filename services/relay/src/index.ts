@@ -3,6 +3,7 @@ import { loadConfig } from './config.js';
 import { createPostgresAdminRepository } from './db/admin-repository.js';
 import { checkDbHealth, createDbPool } from './db/pool.js';
 import { createPostgresRepository } from './db/repository.js';
+import { createPostgresSyncStore } from './db/sync-store.js';
 import { createSmtpMailer } from './mail/mailer.js';
 import { checkRedisHealth, createRedisClient } from './redis/client.js';
 import { createRedisChallengeStore } from './redis/stores.js';
@@ -56,6 +57,7 @@ export {
   DEFAULT_TUNING_CODE,
   type RelayRepository,
 } from './db/repository.js';
+export { createMemorySyncStore, createPostgresSyncStore, type SyncStore } from './db/sync-store.js';
 export { createLoggerOptions, createRedactingStream, REDACT_PATHS } from './logger.js';
 export {
   createMemoryMailer,
@@ -84,6 +86,7 @@ async function main(): Promise<void> {
     checkRedis: () => checkRedisHealth(redis),
     repo: createPostgresRepository(pool),
     adminRepo: createPostgresAdminRepository(pool),
+    syncStore: createPostgresSyncStore(pool, config.syncQuotaBytes),
     challenges: createRedisChallengeStore(redis),
     mailer: createSmtpMailer(config.smtpUrl, config.smtpFrom),
     rateLimitRedis: redis,

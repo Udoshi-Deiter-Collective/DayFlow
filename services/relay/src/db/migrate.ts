@@ -9,6 +9,9 @@ export interface MigrationResult {
   readonly skipped: readonly string[];
 }
 
+/** Any fixed number, the same in every relay. */
+const MIGRATION_LOCK = 7_140_061;
+
 function resolveMigrationsDir(): string {
   const local = fileURLToPath(new URL('./migrations', import.meta.url));
   if (existsSync(local)) return local;
@@ -31,6 +34,19 @@ export async function runMigrations(
   pool: Pool,
   migrationsDir: string = resolveMigrationsDir(),
 ): Promise<MigrationResult> {
+  // One migrator at a time. The lock belongs to this connection and ends with it.
+  const holder = await pool.connect();
+  try {
+    await holder.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK]);
+    return await applyMigrations(pool, migrationsDir);
+  } finally {
+    await holder
+      .query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK])
+      .finally(() => holder.release());
+  }
+}
+
+async function applyMigrations(pool: Pool, migrationsDir: string): Promise<MigrationResult> {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version    TEXT PRIMARY KEY,

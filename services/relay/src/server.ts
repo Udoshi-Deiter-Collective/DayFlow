@@ -26,6 +26,7 @@ import {
   createMemoryRepository,
   type RelayRepository,
 } from './db/repository.js';
+import { createMemorySyncStore, type SyncStore } from './db/sync-store.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
@@ -50,6 +51,7 @@ import {
 } from './routes/microsoft-workspace.js';
 import { registerPreferencesRoutes } from './routes/preferences.js';
 import { registerSlackRoutes, type SlackFetch } from './routes/slack.js';
+import { registerSyncRoutes } from './routes/sync.js';
 
 export interface BuildServerOptions {
   readonly config: RelayConfig;
@@ -57,6 +59,7 @@ export interface BuildServerOptions {
   readonly checkRedis: () => Promise<boolean>;
   readonly repo?: RelayRepository;
   readonly adminRepo?: AdminRepository;
+  readonly syncStore?: SyncStore;
   readonly challenges?: ChallengeStore;
   readonly mailer?: Mailer;
   readonly oauthTransport?: OAuthTransport;
@@ -242,6 +245,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerGithubWorkspaceRoutes(app, authCtx, options.githubWorkspaceFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
   registerImapMailRoutes(app, authCtx, options.imapMailTransport);
+  registerSyncRoutes(
+    app,
+    authCtx,
+    options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
+  );
 
   return app;
 }

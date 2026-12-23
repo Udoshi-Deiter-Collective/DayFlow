@@ -50,6 +50,8 @@ export interface RelayConfig {
   readonly webAppLandingPath: string;
   readonly allowOrigins: readonly string[];
   readonly trustProxy: number;
+  /** Ciphertext one account may store for sync. */
+  readonly syncQuotaBytes: number;
   readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   readonly databaseUrl: string;
   readonly databaseMigrateUrl: string | null;
@@ -139,6 +141,7 @@ const rawEnvSchema = z.object({
     .trim()
     .min(1, 'DAYFLOW_ALLOW_ORIGINS is required (comma-separated origins)'),
   DAYFLOW_TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+  DAYFLOW_SYNC_QUOTA_MB: z.coerce.number().int().min(1).max(100_000).default(500),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required'),
   DATABASE_MIGRATE_URL: z.string().trim().optional(),
@@ -475,6 +478,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     webAppLandingPath: v.DAYFLOW_LEGACY_ALPHA === '1' ? '/alpha/index.html' : '/',
     allowOrigins,
     trustProxy: v.DAYFLOW_TRUST_PROXY,
+    syncQuotaBytes: v.DAYFLOW_SYNC_QUOTA_MB * 1024 * 1024,
     logLevel: v.LOG_LEVEL,
     databaseUrl: v.DATABASE_URL,
     databaseMigrateUrl: v.DATABASE_MIGRATE_URL || null,
