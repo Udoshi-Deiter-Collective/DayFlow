@@ -1,0 +1,96 @@
+/* Reminder alerts. They stay until dealt with, so they sit clear of the toasts at the bottom. */
+
+.df-reminders {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 215;
+  display: grid;
+  gap: var(--df-space-sm);
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.df-reminder {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+  pointer-events: auto;
+}
+
+.df-reminder__head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.df-reminder__head > svg {
+  flex: none;
+}
+
+.df-reminder__head > div {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.df-reminder__head > button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.df-reminder__head span,
+.df-reminder > p {
+  margin: 0;
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+.df-reminder__head strong span {
+  color: inherit;
+  font: inherit;
+}
+
+.df-reminder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+.df-reminder__actions > button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.df-reminder__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-reminder__list button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--df-ui-primary-strong);
+  font: var(--df-font-body-md);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.df-reminder__list button:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: calc(-1 * var(--df-layout-focus-offset));
+}

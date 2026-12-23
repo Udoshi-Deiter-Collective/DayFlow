@@ -102,6 +102,9 @@ const CommandPalette = lazy(() =>
   import('./palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
 const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.HubView })));
+const ReminderHost = lazy(() =>
+  import('./tasks/ReminderHost').then((m) => ({ default: m.ReminderHost })),
+);
 const WidgetSpread = lazy(() =>
   import('./board/WidgetSpread').then((m) => ({ default: m.WidgetSpread })),
 );
@@ -1077,6 +1080,14 @@ function WorkspaceInner(): JSX.Element {
           />
         </Suspense>
       ) : null}
+
+      <Suspense fallback={null}>
+        <ReminderHost
+          scope={accountScope(account)}
+          masked={state.tuning.privacy}
+          onOpenHub={() => navigate('hub')}
+        />
+      </Suspense>
 
       <ToastViewport />
     </ActionDispatchProvider>

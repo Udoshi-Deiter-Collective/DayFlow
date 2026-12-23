@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
+import { reminderAtMs } from '../../content-host/task-dates';
 import { isLocalDate, TASK_LIMITS } from '../../content-host/task-guards';
 import type { TaskPriority, TaskRecord, TaskRepeat } from '../../content-host/task-types';
 import { Icon } from '../ui/Icon';
@@ -126,6 +127,7 @@ export function TaskEditor({
   };
 
   const reminder = task.remindBeforeMin;
+  const fireAt = reminderAtMs(task);
   const reminders: (readonly [string, string])[] = [
     [NO_REMINDER, 'No reminder'],
     ...REMINDERS.map(([min, text]) => [String(min), text] as const),
@@ -136,11 +138,15 @@ export function TaskEditor({
   const reminderHint =
     due === null
       ? 'Set a due date first'
-      : reminder !== null && permission !== 'granted'
-        ? 'Browser notifications are off. Reminders still show inside DayFlow while it is open.'
-        : due.time === null && reminder !== null
-          ? 'Tasks without a time count from 9:00 AM'
-          : undefined;
+      : task.snoozedUntil !== null && task.snoozedUntil > Date.now()
+        ? `Snoozed until ${new Date(task.snoozedUntil).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+        : fireAt !== null && fireAt <= task.updatedAt
+          ? 'That time has already passed, so this reminder will not show'
+          : reminder !== null && permission !== 'granted'
+            ? 'Browser notifications are off. Reminders still show inside DayFlow while it is open.'
+            : due.time === null && reminder !== null
+              ? 'Tasks without a time count from 9:00 AM'
+              : undefined;
 
   const subtasks = tasks.filter((t) => t.parentId === id && t.deletedAt === null);
   const addSubtask = async (e: FormEvent): Promise<void> => {
