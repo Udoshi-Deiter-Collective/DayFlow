@@ -47,6 +47,14 @@ const email = (over: Partial<HubEmailItem> = {}): NoteSource => ({
     ...over,
   },
 });
+/** IMAP messages have no thread, and are numbered per folder. */
+const unthreaded = (folder: string): NoteSource => {
+  const { email: item } = email({ source: 'imap', accountId: 'a', folder }) as {
+    email: HubEmailItem;
+  };
+  const { threadId: _, ...rest } = item;
+  return { kind: 'email', email: rest };
+};
 const textOf = (source: NoteSource): string => {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, noteBody(noteStart(source)));
@@ -105,6 +113,8 @@ describe('one note per item', () => {
         email({ threadId: 't2' }),
         email({ source: 'imap', accountId: 'a' }),
         email({ source: 'imap', accountId: 'b' }),
+        unthreaded('INBOX'),
+        unthreaded('Sent'),
       ].map(idOf),
     );
     expect(new Set(ids).size).toBe(ids.length);

@@ -228,3 +228,21 @@ describe('a page created with text', () => {
     expect(() => call('page-mutate', { opId: 'x', command, body })).toThrow('invalid');
   });
 });
+
+it('joins two notes about one item when guest pages move, and keeps both texts', () => {
+  const create = (scope: string, words: string, over: object): unknown => {
+    const page = makePage({ id: 'note-1', ...over });
+    const body = typist().type(words);
+    return call('page-mutate', { opId: `j-${++n}`, command: { op: 'create', page }, body }, scope);
+  };
+  create('acct', 'account words', { tags: ['a'] });
+  mutate({ op: 'trash', id: 'note-1' }, 'acct');
+  create('guest', 'guest words', { tags: ['b'], pinned: true });
+  call('scope-adopt', { opId: 'join', from: 'guest', to: 'acct' });
+  const joined = pages('acct').find((p) => p.id === 'note-1');
+  expect(joined).toMatchObject({ deletedAt: null, tags: ['a', 'b'], pinned: true });
+  const words = textOf(read('note-1', null, 'acct').update);
+  expect(words).toContain('account words');
+  expect(words).toContain('guest words');
+  expect(search('guest', 'acct')).toEqual(['note-1']);
+});

@@ -233,7 +233,7 @@ export const createContentHandler = (
             exportedAt: clock.now(),
             tasks: list(scope),
             pages: exported,
-            files: attachments.details(scope, used),
+            files: attachments.details(used),
           };
           return out;
         }

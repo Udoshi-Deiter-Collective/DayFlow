@@ -40,6 +40,15 @@ export const listAttachmentsUntil = (
     .all(scope, atMs)
     .map(toRow);
 
+/** The rows that exist among `ids`, in any scope. */
+export const readAttachments = (db: Db, ids: readonly string[]): readonly AttachmentRow[] => {
+  const read = db.prepare('SELECT id, name, type, size FROM attachment WHERE id = ?');
+  return ids.flatMap((id) => {
+    const row = read.get(id);
+    return row === undefined ? [] : [toRow(row)];
+  });
+};
+
 export const deleteAttachments = (db: Db, ids: readonly string[]): void => {
   const remove = db.prepare('DELETE FROM attachment WHERE id = ?');
   for (const id of ids) remove.run(id);

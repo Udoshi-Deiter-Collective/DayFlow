@@ -1,9 +1,15 @@
 /** Runtime guards for page payloads, checked before any write. See `task-guards.ts`. */
 
-import { PAGE_TITLE_MAX, type PageCommand, type PagePatch, type PageRecord } from './page-types';
+import {
+  PAGE_TAGS_MAX,
+  PAGE_TITLE_MAX,
+  type PageCommand,
+  type PagePatch,
+  type PageRecord,
+} from './page-types';
 import { fieldsPass, type Guard, isId, isRecord, isStr, isTime, nullable } from './task-guards';
 
-const LIMITS = { tags: 20, tag: 40, restore: 5_000 } as const;
+const LIMITS = { tags: PAGE_TAGS_MAX, tag: 40, restore: 5_000 } as const;
 
 export const isFormatVersion = (v: unknown): v is number =>
   Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1_000;

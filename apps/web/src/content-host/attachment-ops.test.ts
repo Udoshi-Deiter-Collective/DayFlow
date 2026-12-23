@@ -38,6 +38,8 @@ const add = (id: string, over: object = {}, scope = 'guest'): Promise<unknown> =
     { id, name: 'scan.png', type: 'image/png', file: new Blob(['abc']), ...over },
     scope,
   );
+const remove = (scope = 'guest', ids = [FILE_A, FILE_B]): Promise<unknown> =>
+  call('attachments-delete-unused', { ids }, scope);
 const rows = (scope = 'guest'): readonly string[] =>
   listAttachmentsUntil(db, scope, Number.MAX_SAFE_INTEGER).map((a) => a.id);
 
@@ -105,10 +107,10 @@ describe('unused files', () => {
     await add(FILE_B);
     addPage('p1', bodyWith(FILE_A));
     later();
-    expect(await call('attachments-unused')).toEqual({ count: 1, bytes: 3 });
+    expect(await call('attachments-unused')).toEqual({ ids: [FILE_B], bytes: 3 });
     // A page in another account uses the second one.
     addPage('p2', bodyWith(FILE_B), 'acct');
-    expect(await call('attachments-unused')).toEqual({ count: 0, bytes: 0 });
+    expect(await call('attachments-unused')).toEqual({ ids: [], bytes: 0 });
   });
 
   it('keeps files on trashed pages and in content only a newer version knows', async () => {
@@ -118,25 +120,34 @@ describe('unused files', () => {
     addPage('p2', bodyWith(FILE_B, 'galleryFromTheFuture'));
     call('page-mutate', { opId: 't', command: { op: 'trash', id: 'p1' } });
     later();
-    expect(await call('attachments-delete-unused')).toEqual({ count: 0, bytes: 0 });
+    expect(await remove()).toEqual({ ids: [], bytes: 0 });
     expect([...stored.keys()]).toEqual([FILE_A, FILE_B]);
   });
 
   it('leaves recent files alone', async () => {
     await add(FILE_A);
     nowMs = NOW + UNUSED_AFTER_MS - 1;
-    expect(await call('attachments-delete-unused')).toEqual({ count: 0, bytes: 0 });
+    expect(await remove()).toEqual({ ids: [], bytes: 0 });
     expect(stored.has(FILE_A)).toBe(true);
+  });
+
+  it('deletes only what the user agreed to', async () => {
+    await add(FILE_A);
+    await add(FILE_B);
+    later();
+    expect(await remove('guest', [FILE_A])).toEqual({ ids: [FILE_A], bytes: 3 });
+    expect([...stored.keys()]).toEqual([FILE_B]);
+    await expect(remove('guest', ['../x'])).rejects.toThrow('invalid');
   });
 
   it('checks again before deleting, and deletes only from the scope asked', async () => {
     await add(FILE_A);
     await add(FILE_B, {}, 'acct');
     later();
-    expect(await call('attachments-unused')).toEqual({ count: 1, bytes: 3 });
+    expect(await call('attachments-unused')).toEqual({ ids: [FILE_A], bytes: 3 });
     addPage('p1', bodyWith(FILE_A));
-    expect(await call('attachments-delete-unused')).toEqual({ count: 0, bytes: 0 });
-    expect(await call('attachments-delete-unused', {}, 'acct')).toEqual({ count: 1, bytes: 3 });
+    expect(await remove()).toEqual({ ids: [], bytes: 0 });
+    expect(await remove('acct')).toEqual({ ids: [FILE_B], bytes: 3 });
     expect([...stored.keys()]).toEqual([FILE_A]);
     expect(rows('acct')).toEqual([]);
   });
@@ -149,6 +160,10 @@ it('moves files with guest content, and exports the ones pages use', async () =>
   call('scope-adopt', { opId: 'adopt', from: 'guest', to: 'acct' });
   expect(rows()).toEqual([]);
   expect(rows('acct')).toEqual([FILE_A, FILE_B]);
+  // Stored by a tab that had not yet heard of the move.
+  const late = '00000000-0000-4000-8000-00000000000c';
+  await add(late);
+  addPage('p2', bodyWith(late), 'acct');
   const out = call<ContentExport>('content-export', {}, 'acct');
-  expect(out.files).toEqual([{ id: FILE_A, name: 'scan.png', type: 'image/png', size: 3 }]);
+  expect(out.files.map((f) => f.id)).toEqual([FILE_A, late]);
 });

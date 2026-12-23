@@ -2,6 +2,11 @@
 
 import { type Editor, Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import {
+  absolutePositionToRelativePosition,
+  relativePositionToAbsolutePosition,
+  ySyncPluginKey,
+} from '@tiptap/y-tiptap';
 import { showToast } from '../../ui/Toast';
 import type { NotebookContext } from './notebookContext';
 
@@ -24,6 +29,27 @@ const continueAfter = (editor: Editor, fileId: string): number | null => {
   return after + 1;
 };
 
+/**
+ * Remember a place in the page while something else happens. A change from another tab replaces the
+ * whole document in the editor, so an ordinary position would be lost; the shared document knows
+ * where it went.
+ */
+const holdPlace = (editor: Editor, at: number): (() => number) => {
+  const sync = ySyncPluginKey.getState(editor.state);
+  const held =
+    sync === undefined
+      ? null
+      : absolutePositionToRelativePosition(at, sync.type, sync.binding.mapping);
+  return () => {
+    const now = ySyncPluginKey.getState(editor.state);
+    const place =
+      now === undefined || held === null
+        ? null
+        : relativePositionToAbsolutePosition(now.doc, now.type, held, now.binding.mapping);
+    return Math.min(place ?? at, editor.state.doc.content.size);
+  };
+};
+
 /** Store the files, then put each at `at`, wherever editing has moved that place meanwhile. */
 export const attachFiles = async (
   editor: Editor,
@@ -32,31 +58,19 @@ export const attachFiles = async (
   at: number = editor.state.selection.to,
 ): Promise<void> => {
   let place = at;
-  const follow = ({
-    transaction,
-  }: {
-    readonly transaction: { readonly mapping: { map(pos: number): number } };
-  }): void => {
-    place = transaction.mapping.map(place);
-  };
-  editor.on('transaction', follow);
-  try {
-    for (const file of files) {
-      const attrs = await ctx.addFile(file);
-      if (editor.isDestroyed) {
-        showToast('The page closed before the file was added. Add it again.');
-        return;
-      }
-      if (attrs === null) continue;
-      const added = editor.commands.insertContentAt(
-        Math.min(place, editor.state.doc.content.size),
-        { type: 'attachment', attrs },
-        { updateSelection: false },
-      );
-      if (added) place = continueAfter(editor, attrs.fileId) ?? place;
+  for (const file of files) {
+    const current = holdPlace(editor, place);
+    const attrs = await ctx.addFile(file);
+    if (editor.isDestroyed) {
+      showToast('The page closed before the file was added. Add it again.');
+      return;
     }
-  } finally {
-    editor.off('transaction', follow);
+    place = current();
+    if (attrs === null) continue;
+    const node = { type: 'attachment', attrs };
+    if (editor.commands.insertContentAt(place, node, { updateSelection: false })) {
+      place = continueAfter(editor, attrs.fileId) ?? place;
+    }
   }
 };
 

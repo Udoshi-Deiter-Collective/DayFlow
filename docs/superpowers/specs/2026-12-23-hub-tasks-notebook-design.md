@@ -75,8 +75,8 @@ The cost is a second SQLite worker, opened when the browser is idle after the wo
 - **Format version:** an editor deletes content types it does not know from a shared document. Each page therefore records the newest format saved in it, and an older build shows such a page read-only, from a copy.
 - **Trash:** pages stay in the trash until restored. Permanent deletion is not in phase 2.
 - **Attachments (phase 3):** on-device files, 10 MB each, added from the toolbar, the `/` menu, paste or drop. The bytes are files in the browser's private storage, named by a random id. The page stores the id, name, type, size and, for images, a description and dimensions. Files are only ever offered as downloads, never opened as pages.
-- **Unused files:** removing a file from a page keeps the file, so Undo works. The trash view shows how much space unused files take and deletes them only after the user confirms. Files used by any page, trashed ones included, are never offered, nor are files less than a day old.
-- **Notes from Hub items (phase 3):** "Take notes" on a calendar event or email copies title, time, place, people and link. Email bodies and event descriptions are not copied. Each event occurrence or email thread has one note: asking again opens it, and restores it if it was in the trash.
+- **Unused files:** removing a file from a page keeps the file, so Undo works. The trash view shows how much space unused files take and deletes exactly the files it named, and only after the user confirms. Files used by any page, trashed ones included, are never offered, nor are files less than a day old.
+- **Notes from Hub items (phase 3):** "Take notes" on a calendar event or email copies title, time, place, people and link. Email bodies and event descriptions are not copied. Each event occurrence or email thread has one note: asking again opens it, and restores it if it was in the trash. If a guest and an account both have a note about the same item, moving guest content joins them into one page with both texts.
 
 ## 7. Glance
 

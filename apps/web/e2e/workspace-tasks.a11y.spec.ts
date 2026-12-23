@@ -161,7 +161,7 @@ test('export downloads every open and completed task', async ({ page }) => {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);
   const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  expect(data).toMatchObject({ format: 'dayflow-content', version: 2 });
+  expect(data).toMatchObject({ format: 'dayflow-content', version: 3 });
   expect(data.tasks.map((t: { title: string }) => t.title)).toEqual(['Keep me']);
 });
 

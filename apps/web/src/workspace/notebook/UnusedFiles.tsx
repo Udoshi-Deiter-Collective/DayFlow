@@ -1,17 +1,34 @@
-import { type JSX, useEffect, useState } from 'react';
+import { type JSX, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { type UnusedFiles as Found, fileSizeText } from '../../content-host/attachment-types';
 import { contentClient } from '../../content-host/content-client';
 import { flushOpenText } from '../state/openText';
 import { showToast } from '../ui/Toast';
 
-const filesText = ({ count, bytes }: Found): string =>
-  `${count} ${count === 1 ? 'file' : 'files'} (${fileSizeText(bytes)})`;
+const filesText = ({ ids, bytes }: Found): string =>
+  `${ids.length} ${ids.length === 1 ? 'file' : 'files'} (${fileSizeText(bytes)})`;
 
 /** Files no page uses any more. Deleting them is the user's choice, and is asked twice. */
-export function UnusedFiles({ scope }: { readonly scope: string }): JSX.Element | null {
+export interface UnusedFilesProps {
+  readonly scope: string;
+  /** Called when this has nothing left to show, so focus can go somewhere useful. */
+  readonly onGone: () => void;
+}
+
+export function UnusedFiles({ scope, onGone }: UnusedFilesProps): JSX.Element | null {
   const [found, setFound] = useState<Found | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const askButton = useRef<HTMLButtonElement | null>(null);
+  const keepButton = useRef<HTMLButtonElement | null>(null);
+  /** Each button replaces the one just pressed, which takes keyboard focus with it. */
+  const show = (next: boolean): void => {
+    flushSync(() => {
+      setBusy(false);
+      setAsking(next);
+    });
+    (next ? keepButton : askButton).current?.focus();
+  };
 
   useEffect(() => {
     let current = true;
@@ -28,20 +45,36 @@ export function UnusedFiles({ scope }: { readonly scope: string }): JSX.Element 
     };
   }, [scope]);
 
-  if (found === null || found.count === 0) return null;
+  if (found === null || found.ids.length === 0) return null;
+
+  /** Look again first: pages may have changed since this view opened. */
+  const ask = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      await flushOpenText();
+      const now = await contentClient().request<Found>('attachments-unused', { scope });
+      setFound(now);
+      if (now.ids.length === 0) onGone();
+      else show(true);
+    } catch {
+      showToast('Unused files could not be checked. Try again.');
+      show(false);
+    }
+  };
 
   const remove = async (): Promise<void> => {
     setBusy(true);
     try {
       // A page may have a file back through Undo that is not saved yet.
       await flushOpenText();
-      const gone = await contentClient().request<Found>('attachments-delete-unused', { scope });
-      showToast(`Deleted ${filesText(gone)}`);
+      const { ids } = found;
+      const request = contentClient().request<Found>('attachments-delete-unused', { scope, ids });
+      showToast(`Deleted ${filesText(await request)}`);
       setFound(null);
+      onGone();
     } catch {
       showToast('The files were not deleted. Try again.');
-      setBusy(false);
-      setAsking(false);
+      show(false);
     }
   };
 
@@ -59,9 +92,8 @@ export function UnusedFiles({ scope }: { readonly scope: string }): JSX.Element 
               type="button"
               className="df-bento-pill-btn"
               disabled={busy}
-              // biome-ignore lint/a11y/noAutofocus: the button just pressed was replaced by this one
-              autoFocus
-              onClick={() => setAsking(false)}
+              ref={keepButton}
+              onClick={() => show(false)}
             >
               Keep them
             </button>
@@ -75,7 +107,13 @@ export function UnusedFiles({ scope }: { readonly scope: string }): JSX.Element 
             </button>
           </>
         ) : (
-          <button type="button" className="df-bento-pill-btn" onClick={() => setAsking(true)}>
+          <button
+            ref={askButton}
+            type="button"
+            className="df-bento-pill-btn"
+            disabled={busy}
+            onClick={() => void ask()}
+          >
             Delete unused files
           </button>
         )}

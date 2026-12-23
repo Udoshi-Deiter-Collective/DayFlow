@@ -6,7 +6,13 @@
  */
 
 import * as Y from 'yjs';
-import type { PageCommand, PageMutationResult, PagePatch, PageRecord } from './page-types';
+import {
+  PAGE_TAGS_MAX,
+  type PageCommand,
+  type PageMutationResult,
+  type PagePatch,
+  type PageRecord,
+} from './page-types';
 import { revertOf, writeFields } from './record-doc';
 
 export type PageApplyResult = PageMutationResult & { readonly changed: readonly PageRecord[] };
@@ -17,7 +23,10 @@ export interface PageDoc {
   has(id: string): boolean;
   find(id: string): PageRecord;
   apply(cmd: PageCommand, nowMs: number): PageApplyResult;
-  /** Take in another scope's pages as they are, trash included; pages already here are skipped. */
+  /**
+   * Take in another scope's pages as they are, trash included. Both scopes can hold the note about one
+   * calendar event or email; those become one page, which is live if either was.
+   */
   adopt(records: readonly PageRecord[]): void;
   /** Note that the body was edited; null when nothing needed writing. */
   touch(id: string, formatVersion: number, nowMs: number): PageRecord | null;
@@ -139,7 +148,20 @@ export const openPageDoc = (updates: readonly Uint8Array[]): PageDoc => {
     adopt: (records) =>
       doc.transact(() => {
         for (const p of records) {
-          if (!pages.has(p.id)) pages.set(p.id, new Y.Map<unknown>(Object.entries(p)));
+          if (!pages.has(p.id)) {
+            pages.set(p.id, new Y.Map<unknown>(Object.entries(p)));
+            continue;
+          }
+          const here = find(p.id);
+          const live = here.deletedAt === null || p.deletedAt === null;
+          writeFields(mapOf(p.id), {
+            title: here.title.trim() === '' ? p.title : here.title,
+            tags: [...new Set([...here.tags, ...p.tags])].slice(0, PAGE_TAGS_MAX),
+            pinned: here.pinned || p.pinned,
+            formatVersion: Math.max(here.formatVersion, p.formatVersion),
+            updatedAt: Math.max(here.updatedAt, p.updatedAt),
+            deletedAt: live ? null : here.deletedAt,
+          });
         }
       }),
     apply: (cmd, nowMs) => doc.transact(() => run(cmd, nowMs)),

@@ -53,7 +53,7 @@ export function TrashView(props: TrashViewProps): JSX.Element {
           );
         })}
       </ul>
-      <UnusedFiles scope={scope} />
+      <UnusedFiles scope={scope} onGone={() => back.current?.focus()} />
     </section>
   );
 }

@@ -44,11 +44,18 @@
 
 ## Tasks
 
-- [ ] **1. Storage.** Tests: v3 migrates a v2 database and keeps its pages; adding stores the bytes before the row; a retry stores one file; over 10 MB, a bad id or a non-file is refused; a failed write leaves no row; scope adoption takes the rows along. Then implement.
-- [ ] **2. Page body.** Tests: names and descriptions are searchable; `bodyFiles` finds ids in any node; a page created with a body is stored whole or not at all, and a body is refused on other commands. Then implement and raise `PAGE_FORMAT` to 2.
-- [ ] **3. Unused files.** Tests: files on live pages, trashed pages and pages of another scope are kept; files under a day old are kept; the delete call checks again rather than trusting the ids it was sent. Then implement.
-- [ ] **4. Editor.** Node and view, toolbar button, `/` item, paste, drop, image description.
-- [ ] **5. Export.** Tests: Markdown links to the files; ZIP contents read back byte for byte; long names keep their extension; missing files are reported. Then implement.
-- [ ] **6. Notes from Hub items.** Tests: what is copied and what is not; unsafe links are dropped; the same item gives the same id, different items do not. Then implement.
-- [ ] **7. Browser tests.** Image and file survive a reload; paste and drop; second tab adds a file; too-large file; description; removal, Undo and unused files; ZIP download; notes from an event and an email, reopened and restored; axe in light and dark.
-- [ ] **8. Final checks.** Full unit and browser suites, budgets, an independent review, screenshots at 390 and 1440.
+- [x] **1. Storage.** Tests: v3 migrates a v2 database and keeps its pages; adding stores the bytes before the row; a retry stores one file; over 10 MB, a bad id or a non-file is refused; a failed write leaves no row; scope adoption takes the rows along. Then implement.
+- [x] **2. Page body.** Tests: names and descriptions are searchable; `bodyFiles` finds ids in any node; a page created with a body is stored whole or not at all, and a body is refused on other commands. Then implement and raise `PAGE_FORMAT` to 2.
+- [x] **3. Unused files.** Tests: files on live pages, trashed pages and pages of another scope are kept; files under a day old are kept; the delete call checks again rather than trusting the ids it was sent. Then implement.
+- [x] **4. Editor.** Node and view, toolbar button, `/` item, paste, drop, image description.
+- [x] **5. Export.** Tests: Markdown links to the files; ZIP contents read back byte for byte; long names keep their extension; missing files are reported. Then implement.
+- [x] **6. Notes from Hub items.** Tests: what is copied and what is not; unsafe links are dropped; the same item gives the same id, different items do not. Then implement.
+- [x] **7. Browser tests.** Image and file survive a reload; paste and drop; second tab adds a file; too-large file; description; removal, Undo and unused files; ZIP download; notes from an event and an email, reopened and restored; axe in light and dark.
+- [x] **8. Final checks.** Full unit and browser suites, budgets, an independent review, screenshots at 390 and 1440.
+
+## Changed after review
+
+- Unused files are looked up again when the user presses the button, and only the files named in the question are deleted. The worker still checks that no page uses them.
+- When a guest and an account both have a note about one item, moving guest content joins them into one page. It is live if either note was, and keeps both texts and all tags.
+- IMAP emails are told apart by their Message-ID, or by folder and number when they have none.
+- A file is added where the user put it even if another tab edits the page meanwhile, and typing continues below it.

@@ -123,6 +123,52 @@ test('typing goes on below an added file, and the text around it stays', async (
   await expect(text(page).getByRole('img')).toHaveCount(3);
 });
 
+test('a file lands where it was dropped, though another tab types meanwhile', async ({
+  page,
+  context,
+}) => {
+  // Hold the image until the other tab has typed.
+  await page.addInitScript(() => {
+    const decode = window.createImageBitmap.bind(window) as (file: Blob) => Promise<ImageBitmap>;
+    const held = window as unknown as { release?: () => void };
+    window.createImageBitmap = (async (file: Blob) => {
+      await new Promise<void>((resolve) => {
+        held.release = resolve;
+      });
+      return decode(file);
+    }) as typeof window.createImageBitmap;
+  });
+  await openNotebook(page);
+  await addPage(page, 'Shared');
+  await text(page).click();
+  for (const line of ['first', 'middle', 'last']) {
+    await page.keyboard.type(line);
+    if (line !== 'last') await page.keyboard.press('Enter');
+  }
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  await saved(page);
+  const other = await context.newPage();
+  await openNotebook(other);
+  await expect(text(other)).toContainText('last');
+  await attach(page, png('held.png'));
+  await page.waitForFunction(() => 'release' in window);
+  await text(other).click();
+  await other.keyboard.press('Control+Home');
+  await saved(other);
+  await other.keyboard.press('Control+Home');
+  await other.keyboard.type('from the other tab ');
+  await expect(text(page)).toContainText('from the other tab');
+  await page.evaluate(() => (window as unknown as { release: () => void }).release());
+  await shown(picture(page, 'held.png'));
+  const order = await text(page).evaluate((el) =>
+    [...el.querySelectorAll('p, img')]
+      .map((node) => (node instanceof HTMLImageElement ? 'image' : (node.textContent ?? '')))
+      .filter((line) => ['image', 'middle', 'last'].includes(line)),
+  );
+  expect(order).toEqual(['middle', 'image', 'last']);
+});
+
 test('a file that is too large is refused and the rest are added', async ({ page }) => {
   await openNotebook(page);
   await addPage(page, 'Big');
@@ -198,8 +244,12 @@ test('unused files are offered after a day, and the ones in use stay', async ({ 
   await page.getByRole('button', { name: 'Delete unused files' }).click();
   await expect(page.getByRole('button', { name: 'Keep them' })).toBeFocused();
   await expectCleanAxe(page, 'unused files question');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Delete unused files' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Delete for good' }).click();
   await expect(page.getByText(/^Deleted 1 file/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to pages' })).toBeFocused();
   expect(await stored()).toBe(1);
   await tab(page).getByRole('button', { name: 'Back to pages' }).click();
   await row(page, 'Knee').click();

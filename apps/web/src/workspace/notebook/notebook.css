@@ -523,6 +523,10 @@ button.df-task-ref__title {
   min-height: 44px;
 }
 
+.df-file__bar > svg {
+  flex: none;
+}
+
 .df-file__name {
   flex: 1 1 auto;
   min-width: 0;

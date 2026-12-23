@@ -24,7 +24,7 @@ export interface AttachmentAttrs {
 }
 
 export interface UnusedFiles {
-  readonly count: number;
+  readonly ids: readonly string[];
   readonly bytes: number;
 }
 

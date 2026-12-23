@@ -80,8 +80,10 @@ export const noteStart = (source: NoteSource): NoteStart => {
   }
   const { email } = source;
   const sent = new Date(email.date);
+  // IMAP numbers messages per folder, so the number alone could name two different emails.
+  const message = email.messageIdHeader || `${email.folder ?? ''} ${email.id}`;
   return {
-    key: ['email', email.source, email.accountId ?? '', email.threadId ?? `message ${email.id}`],
+    key: ['email', email.source, email.accountId ?? '', email.threadId ?? `message ${message}`],
     title: email.subject,
     lines: filled([
       { label: 'From', text: email.from },

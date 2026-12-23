@@ -12,6 +12,7 @@ import {
   hasAttachment,
   insertAttachment,
   listAttachmentsUntil,
+  readAttachments,
 } from '@dayflow/store';
 import type { FileStore } from './attachment-files';
 import {
@@ -42,7 +43,7 @@ export interface AttachmentOps {
   ): Promise<unknown>;
   adopt(from: string, to: string): void;
   /** Details of the stored files among `ids`. */
-  details(scope: string, ids: ReadonlySet<string>): readonly AttachmentRow[];
+  details(ids: ReadonlySet<string>): readonly AttachmentRow[];
 }
 
 export const createAttachmentOps = (deps: AttachmentOpsDeps): AttachmentOps => {
@@ -72,7 +73,7 @@ export const createAttachmentOps = (deps: AttachmentOpsDeps): AttachmentOps => {
     return old.filter((a) => !used.has(a.id));
   };
   const total = (rows: readonly AttachmentRow[]): UnusedFiles => ({
-    count: rows.length,
+    ids: rows.map((a) => a.id),
     bytes: rows.reduce((sum, a) => sum + a.size, 0),
   });
 
@@ -84,8 +85,13 @@ export const createAttachmentOps = (deps: AttachmentOpsDeps): AttachmentOps => {
         case 'attachments-unused':
           return total(unused(scope));
         case 'attachments-delete-unused': {
-          // Worked out again here: a page may have started using a file since the user was asked.
-          const rows = unused(scope);
+          const { ids } = payload;
+          if (!Array.isArray(ids) || !ids.every(isFileId)) {
+            throw new TypeError(`invalid ${type} payload`);
+          }
+          // Only what the user agreed to, and only if no page has started using it since.
+          const agreed = new Set(ids);
+          const rows = unused(scope).filter((a) => agreed.has(a.id));
           // The file goes first: if that fails, its row remains and it is offered again.
           for (const { id } of rows) {
             await files.remove(id);
@@ -96,9 +102,7 @@ export const createAttachmentOps = (deps: AttachmentOpsDeps): AttachmentOps => {
       }
     },
     adopt: (from, to) => adoptAttachments(db, from, to),
-    details: (scope, ids) =>
-      ids.size === 0
-        ? []
-        : listAttachmentsUntil(db, scope, Number.MAX_SAFE_INTEGER).filter((a) => ids.has(a.id)),
+    // Whatever the scope: a file can be stored just after its page moved to an account.
+    details: (ids) => readAttachments(db, [...ids]),
   };
 };

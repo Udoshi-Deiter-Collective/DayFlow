@@ -24,6 +24,7 @@ export {
   insertAttachment,
   listAttachmentsUntil,
   listDocumentsByPrefix,
+  readAttachments,
 } from './content/attachments.js';
 export { CONTENT_MIGRATIONS } from './content/migrations.js';
 // content/pages — notebook page projections: details, links and full-text search.

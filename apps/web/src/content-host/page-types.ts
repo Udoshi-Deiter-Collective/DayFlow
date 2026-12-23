@@ -2,6 +2,7 @@
 export const PAGE_FORMAT = 2;
 
 export const PAGE_TITLE_MAX = 300;
+export const PAGE_TAGS_MAX = 20;
 
 export interface PageRecord {
   readonly id: string;
