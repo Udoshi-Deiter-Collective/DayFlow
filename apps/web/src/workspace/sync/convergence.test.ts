@@ -14,6 +14,7 @@ import {
   syncChanges,
   syncFiles,
   TooLargeError,
+  takeReadable,
   type VaultKeys,
 } from '@dayflow/sync';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -396,6 +397,10 @@ describe('three devices', () => {
     await expect(b.sync(bad)).rejects.toThrow(DamagedError);
     expect(await b.tasks()).toEqual([]);
     expect(await b.local.position()).toBe(0);
+    // Before the copy is replaced, everything else is taken in, and the damage is still noticed.
+    await takeReadable(b.local, bad, keys);
+    expect(await b.tasks()).toHaveLength(1);
+    await expect(b.sync(bad)).rejects.toThrow(DamagedError);
   });
 
   it('merges a long history without sending it again', async () => {
@@ -470,6 +475,31 @@ describe('three devices', () => {
     expect(full).toBe(false);
     await both();
     expect(await a.bytes.get(second)?.text()).toBe('picture');
+  });
+
+  it('still uploads files, and reports it, when another one is damaged', async () => {
+    const { relay, a, b } = await pair();
+    const file = new Blob(['picture'], { type: 'image/png' });
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+    await a.call('attachment-add', { id: first, name: 'a.png', type: 'image/png', file });
+    await a.run('page-mutate', { op: 'create', page: makePage({ id: 'p1' }) });
+    await a.write('p1', '', first);
+    await a.sync(relay.remote);
+    await a.syncFiles(relay.remote);
+    for (const [tag, data] of relay.files)
+      relay.files.set(
+        tag,
+        data.map((x) => x ^ 1),
+      );
+    await b.sync(relay.remote);
+    await b.call('attachment-add', { id: second, name: 'b.png', type: 'image/png', file });
+    await b.write('p1', '', second);
+    await expect(b.syncFiles(relay.remote)).rejects.toThrow(DamagedError);
+    expect(relay.files.size).toBe(2);
+    // Damage is what counts, also when the upload is refused.
+    const full = { ...relay.remote, listFiles: async () => [...relay.files.keys()].slice(0, 1) };
+    const putFile = async (): Promise<void> => Promise.reject(new Error('full'));
+    await expect(b.syncFiles({ ...full, putFile })).rejects.toThrow(DamagedError);
   });
 
   it('keeps the synced copy of a deleted file that a page uses again', async () => {

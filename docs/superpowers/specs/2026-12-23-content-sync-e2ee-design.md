@@ -33,7 +33,7 @@ On each device the vault secret is kept in IndexedDB, locked by a non-extractabl
 
 ## 3. Replacing the vault
 
-One action covers a new passphrase, a lost passphrase and a removed device. A device that can still open the old vault first takes in everything from it, files included, and asks before continuing if anything there cannot be read. It then makes a new vault with new keys, uploads this device's content, and deletes the old vault. Every other device is then asked for the new passphrase; its own content is kept and merged when it is given.
+One action covers a new passphrase, a lost passphrase and a removed device. A device that can still open the old vault first takes in everything from it, files included, and asks before continuing if anything there cannot be read; whatever can be read is taken in first. It then makes a new vault with new keys, uploads this device's content, and deletes the old vault. Every other device is then asked for the new passphrase; its own content is kept and merged when it is given.
 
 A removed device is refused by the relay at once. It keeps what it had already downloaded, and still knows the old keys until the vault is replaced. The dialog says so.
 

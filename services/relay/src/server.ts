@@ -131,13 +131,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     timeWindow: '1 minute',
     ...(options.rateLimitRedis ? { redis: options.rateLimitRedis } : {}),
     errorResponseBuilder(_req, context) {
-      return {
-        error: {
-          code: 'RATE_LIMITED',
-          message: 'Too many requests. Please wait before trying again.',
-          retryAfterSeconds: Math.ceil(context.ttl / 1000),
-        },
-      };
+      // Thrown by the plugin, so the error handler below needs the status on it.
+      return Object.assign(new Error('Too many requests. Please wait before trying again.'), {
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: Math.ceil(context.ttl / 1000),
+      });
     },
   });
 
@@ -155,10 +154,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         },
       });
     }
+    const { code, retryAfterSeconds } = error as { code?: string; retryAfterSeconds?: number };
     return reply.code(statusCode).send({
       error: {
-        code: (error as { code?: string }).code ?? 'BAD_REQUEST',
+        code: code ?? 'BAD_REQUEST',
         message: error instanceof Error ? error.message : 'Request failed.',
+        ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
       },
     });
   });

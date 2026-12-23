@@ -111,6 +111,34 @@ const pullAll = async (local: SyncLocal, remote: SyncRemote, keys: VaultKeys): P
   }
 };
 
+/**
+ * Apply every change that can be read and pass over the others. The position stays, so the damage
+ * is still reported afterwards.
+ */
+export const takeReadable = async (
+  local: SyncLocal,
+  remote: SyncRemote,
+  keys: VaultKeys,
+): Promise<void> => {
+  const position = await local.position();
+  for (let after = position; ; ) {
+    const { items, lastSeq } = await remote.pull(after);
+    const last = items.at(-1);
+    if (last === undefined) return;
+    const readable = items.flatMap((item) => {
+      try {
+        return [openChange(keys, item)];
+      } catch (err) {
+        if (err instanceof DamagedError) return [];
+        throw err;
+      }
+    });
+    await local.apply(readable, position);
+    if (last.seq >= lastSeq) return;
+    after = last.seq;
+  }
+};
+
 const pushAll = async (local: SyncLocal, remote: SyncRemote, keys: VaultKeys): Promise<void> => {
   const crowded = new Set<string>();
   /** Documents too large to send. They wait, and must not keep the others waiting. */
@@ -172,8 +200,8 @@ export const syncChanges = async (
 };
 
 /**
- * Downloads come first, so a full account still gets its files. One damaged file does not stop the
- * others. Returns how many files are still missing because no device has uploaded them.
+ * Downloads come first, so a full account still gets its files. A file that is damaged or cannot be
+ * stored here stops neither the others nor the uploads; it is reported at the end. Returns how many files are still missing because no device has uploaded them.
  */
 export const syncFiles = async (
   local: SyncLocal,
@@ -184,7 +212,7 @@ export const syncFiles = async (
   if (present.length === 0 && missing.length === 0) return 0;
   const stored = new Set(await remote.listFiles());
   let lacking = 0;
-  let damaged: DamagedError | null = null;
+  let failed: unknown = null;
   for (const id of missing) {
     const tag = await nameTag(keys, 'file', id);
     const data = stored.has(tag) ? await remote.getFile(tag) : null;
@@ -195,17 +223,21 @@ export const syncFiles = async (
     try {
       await local.addFile(id, openFile(keys, tag, data));
     } catch (err) {
-      if (!(err instanceof DamagedError)) throw err;
-      damaged = err;
+      // Damage matters most: it decides whether the synced copy may be replaced.
+      if (failed === null || err instanceof DamagedError) failed = err;
     }
   }
-  if (damaged !== null) throw damaged;
-  for (const id of present) {
-    if (stored.has(await nameTag(keys, 'file', id))) continue;
-    const file = await local.readFile(id);
-    if (file === null) continue;
-    const { tag, data } = await sealFile(keys, id, file, file.bytes);
-    await remote.putFile(tag, data);
+  try {
+    for (const id of present) {
+      if (stored.has(await nameTag(keys, 'file', id))) continue;
+      const file = await local.readFile(id);
+      if (file === null) continue;
+      const { tag, data } = await sealFile(keys, id, file, file.bytes);
+      await remote.putFile(tag, data);
+    }
+  } catch (err) {
+    failed ??= err;
   }
+  if (failed !== null) throw failed;
   return lacking;
 };

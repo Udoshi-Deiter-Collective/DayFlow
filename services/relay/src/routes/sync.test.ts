@@ -57,6 +57,23 @@ const harness = async () => {
 };
 
 describe('/v1/sync', () => {
+  it('limits refused requests too', async () => {
+    const { app } = await harness();
+    const url = `/v1/sync/${randomUUID()}/items`;
+    const codes = new Set<number>();
+    for (let n = 0; n < 200; n += 1) {
+      codes.add((await app.inject({ method: 'POST', url, payload: {} })).statusCode);
+    }
+    expect([...codes]).toEqual([401, 429]);
+    expect((await app.inject({ method: 'POST', url, payload: {} })).json()).toEqual({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Please wait before trying again.',
+        retryAfterSeconds: expect.any(Number),
+      },
+    });
+  });
+
   it('stores changes and files for a second device, and reports a replaced vault', async () => {
     const { app, mailer, signIn } = await harness();
     const one = await signIn('sync@example.com', 'One');

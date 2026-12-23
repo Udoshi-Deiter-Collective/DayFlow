@@ -55,9 +55,12 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
     );
   }
 
-  /** Checked before the body is read: these bodies are far larger than on any other route. */
+  /**
+   * Checked before the body is read: these bodies are far larger than on any other route. Not in
+   * `onRequest`, where it would run before the rate limit and so leave refused requests unlimited.
+   */
   const principals = new WeakMap<FastifyRequest, AuthenticatedPrincipal>();
-  const onRequest = async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
+  const preParsing = async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
     const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
     if (!principal) return reply;
     principals.set(request, principal);
@@ -114,7 +117,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
     }
   };
 
-  app.get('/v1/sync/vault', { onRequest, config: limit(60) }, (request, reply) =>
+  app.get('/v1/sync/vault', { preParsing, config: limit(60) }, (request, reply) =>
     answer(request, reply, async ({ accountId }) => {
       const vault = await store.getVault(accountId);
       if (vault === null) return { vault: null };
@@ -131,7 +134,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
     }),
   );
 
-  app.put('/v1/sync/vault', { onRequest, config: limit(10) }, (request, reply) =>
+  app.put('/v1/sync/vault', { preParsing, config: limit(10) }, (request, reply) =>
     answer(request, reply, async (principal) => {
       const { replaces, ...vault } = vaultBody.parse(request.body);
       await store.putVault(principal.accountId, vault, replaces);
@@ -151,7 +154,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
     }),
   );
 
-  app.delete('/v1/sync/vault/:vault', { onRequest, config: limit(10) }, (request, reply) =>
+  app.delete('/v1/sync/vault/:vault', { preParsing, config: limit(10) }, (request, reply) =>
     answer(request, reply, async (principal) => {
       await store.deleteVault(principal.accountId, vaultParams.parse(request.params).vault);
       await record(request, principal, 'sync.deleted', {
@@ -163,7 +166,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
     }),
   );
 
-  app.get('/v1/sync/:vault/items', { onRequest, config: limit(120) }, (request, reply) =>
+  app.get('/v1/sync/:vault/items', { preParsing, config: limit(120) }, (request, reply) =>
     answer(request, reply, async ({ accountId }) => {
       const { vault } = vaultParams.parse(request.params);
       const { after } = itemsQuery.parse(request.query);
@@ -177,7 +180,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
 
   app.post(
     '/v1/sync/:vault/items',
-    { bodyLimit: ITEMS_BODY_LIMIT, onRequest, config: limit(120) },
+    { bodyLimit: ITEMS_BODY_LIMIT, preParsing, config: limit(120) },
     (request, reply) =>
       answer(request, reply, ({ accountId }) => {
         const { vault } = vaultParams.parse(request.params);
@@ -187,7 +190,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
 
   app.post(
     '/v1/sync/:vault/snapshot',
-    { bodyLimit: ITEMS_BODY_LIMIT, onRequest, config: limit(60) },
+    { bodyLimit: ITEMS_BODY_LIMIT, preParsing, config: limit(60) },
     (request, reply) =>
       answer(request, reply, async ({ accountId }) => {
         const { vault } = vaultParams.parse(request.params);
@@ -197,13 +200,13 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
       }),
   );
 
-  app.get('/v1/sync/:vault/files', { onRequest, config: limit(60) }, (request, reply) =>
+  app.get('/v1/sync/:vault/files', { preParsing, config: limit(60) }, (request, reply) =>
     answer(request, reply, async ({ accountId }) => ({
       files: await store.listFiles(accountId, vaultParams.parse(request.params).vault),
     })),
   );
 
-  app.get('/v1/sync/:vault/files/:tag', { onRequest, config: limit(240) }, (request, reply) =>
+  app.get('/v1/sync/:vault/files/:tag', { preParsing, config: limit(240) }, (request, reply) =>
     answer(request, reply, async ({ accountId }) => {
       const params = fileParams.parse(request.params);
       const data = await store.readFile(accountId, params.vault, params.tag);
@@ -218,7 +221,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
 
   app.put(
     '/v1/sync/:vault/files/:tag',
-    { bodyLimit: FILE_BODY_LIMIT, onRequest, config: limit(240) },
+    { bodyLimit: FILE_BODY_LIMIT, preParsing, config: limit(240) },
     (request, reply) =>
       answer(request, reply, async ({ accountId }) => {
         const params = fileParams.parse(request.params);
@@ -228,7 +231,7 @@ export function registerSyncRoutes(app: FastifyInstance, ctx: AuthContext, store
       }),
   );
 
-  app.delete('/v1/sync/:vault/files/:tag', { onRequest, config: limit(240) }, (request, reply) =>
+  app.delete('/v1/sync/:vault/files/:tag', { preParsing, config: limit(240) }, (request, reply) =>
     answer(request, reply, async ({ accountId }) => {
       const params = fileParams.parse(request.params);
       await store.deleteFile(accountId, params.vault, params.tag);

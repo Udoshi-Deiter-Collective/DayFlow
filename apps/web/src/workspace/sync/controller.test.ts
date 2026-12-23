@@ -1,14 +1,23 @@
 import type { OpenVault, SyncRemote, VaultRecord } from '@dayflow/sync';
 import { newRecoveryCode, WrongSecretError } from '@dayflow/sync';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
 import type { ContentChange } from '../../content-host/content-client';
 import { createContentHandler } from '../../content-host/content-ops';
 import type { ContentOpType } from '../../content-host/content-protocol';
+import { BODY_FIELD } from '../../content-host/page-body';
+import { makePage } from '../../content-host/page-fixtures.test-support';
 import { makeTask } from '../../content-host/task-fixtures.test-support';
 import type { TaskRecord } from '../../content-host/task-types';
 import { openMigratedContentDb } from '../../store-host/node-db.test-support';
 import { RelayApiError } from '../api/relayClient';
-import { AFTER_EDIT_MS, createSyncController, LossError, POLL_MS } from './controller';
+import {
+  AFTER_EDIT_MS,
+  ALL_FILES_MS,
+  createSyncController,
+  LossError,
+  POLL_MS,
+} from './controller';
 import type { VaultApi } from './remotePort';
 import type { SyncStatus } from './syncStatus';
 
@@ -19,7 +28,7 @@ const PASS = 'four unrelated words here';
 const relay = () => {
   let vault: VaultRecord | null = null;
   let items: { seq: number; doc: string; data: Uint8Array }[] = [];
-  const state = { online: true, pulls: 0, full: false, damaged: false };
+  const state = { online: true, pulls: 0, full: false, damaged: false, lists: 0 };
   const guard = (id?: string): void => {
     if (!state.online) throw new TypeError('Failed to fetch');
     if (id !== undefined && vault?.id !== id) throw new RelayApiError(409, 'VAULT_CHANGED', 'x');
@@ -58,7 +67,10 @@ const relay = () => {
         return { first, last: items.length, counts: {} };
       },
       snapshot: async () => guard(id),
-      listFiles: async () => [],
+      listFiles: async () => {
+        state.lists += 1;
+        return [];
+      },
       getFile: async () => null,
       putFile: async () => undefined,
       deleteFile: async () => undefined,
@@ -72,7 +84,11 @@ const relay = () => {
 };
 
 const device = async (vaults: VaultApi) => {
-  const h = createContentHandler(await openMigratedContentDb(), { now: () => Date.now() });
+  const h = createContentHandler(
+    await openMigratedContentDb(),
+    { now: () => Date.now() },
+    { write: async () => undefined, remove: async () => undefined },
+  );
   const listeners = new Set<(c: ContentChange) => void>();
   const request = async <T>(type: ContentOpType, payload: unknown): Promise<T> =>
     (await h.handle(type, payload)) as T;
@@ -112,6 +128,21 @@ const device = async (vaults: VaultApi) => {
       const command = { op: 'create', task: makeTask({ id }) };
       await request('task-mutate', { scope: SCOPE, opId: crypto.randomUUID(), command });
       for (const fn of listeners) fn({ scope: SCOPE, topic: 'tasks', id: null });
+    },
+    /** A page with a file on it. */
+    addFile: async () => {
+      const at = { scope: SCOPE, opId: crypto.randomUUID() };
+      const [id, page] = [crypto.randomUUID(), makePage({ id: 'p1' })];
+      const file = new Blob(['x'], { type: 'image/png' });
+      await request('attachment-add', { ...at, id, name: 'a.png', type: 'image/png', file });
+      await request('page-mutate', { ...at, command: { op: 'create', page } });
+      const doc = new Y.Doc();
+      const node = new Y.XmlElement('attachment');
+      node.setAttribute('fileId', id);
+      doc.getXmlFragment(BODY_FIELD).push([node]);
+      const update = Y.encodeStateAsUpdate(doc);
+      const opId = crypto.randomUUID();
+      await request('page-update', { ...at, opId, id: 'p1', update, formatVersion: 1 });
     },
     ids: async () =>
       (await request<readonly TaskRecord[]>('tasks-list', { scope: SCOPE }))
@@ -230,6 +261,18 @@ describe('sync controller', () => {
     await b.controller.refresh();
     expect(b.status()).toEqual({ kind: 'off' });
     expect(await b.ids()).toEqual(['from-a', 'from-b']);
+  });
+
+  it('checks the files again now and then, even when nothing changed', async () => {
+    const { a, state } = await pair();
+    await a.addFile();
+    await a.controller.setUp(PASS, newRecoveryCode(), 'new');
+    state.lists = 0;
+    await a.controller.refresh();
+    expect(state.lists).toBe(0);
+    vi.setSystemTime(Date.now() + ALL_FILES_MS);
+    await a.controller.refresh();
+    expect(state.lists).toBe(1);
   });
 
   it('never replaces a copy that another device made in the meantime', async () => {

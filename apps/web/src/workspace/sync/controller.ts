@@ -13,6 +13,7 @@ import {
   syncChanges,
   syncFiles,
   TooLargeError,
+  takeReadable,
   unlockVault,
   type VaultKeys,
 } from '@dayflow/sync';
@@ -66,6 +67,8 @@ export const POLL_MS = 15_000;
 export const AFTER_EDIT_MS = 2_000;
 /** How often to ask again for a file that no device has uploaded yet. */
 const MISSING_FILES_MS = 60_000;
+/** How often to check otherwise: another device may have deleted a file that a page here still uses. */
+export const ALL_FILES_MS = 10 * 60_000;
 /** How often to look for a synced copy while this device is not syncing. */
 const IDLE_CHECK_MS = 60_000;
 
@@ -92,7 +95,7 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
   let dueAt = 0;
   let opened: VaultKeys | null = null;
   let filesDue = true;
-  let missingCheckedAt = 0;
+  let filesCheckedAt = 0;
   let missingFiles = 0;
   let idleCheckedAt = Number.NEGATIVE_INFINITY;
   let syncedAt: number | null = null;
@@ -152,12 +155,13 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
       await changes();
     }
     const now = deps.now();
-    if (allFiles || filesDue || now - missingCheckedAt >= MISSING_FILES_MS) {
+    const every = missingFiles > 0 ? MISSING_FILES_MS : ALL_FILES_MS;
+    if (allFiles || filesDue || now - filesCheckedAt >= every) {
       // Cleared first: a page edited while files are on their way needs another look.
       filesDue = false;
       try {
         missingFiles = await syncFiles(local, remote, held);
-        missingCheckedAt = missingFiles > 0 ? now : Number.POSITIVE_INFINITY;
+        filesCheckedAt = now;
       } catch (err) {
         filesDue = true;
         throw err;
@@ -223,12 +227,20 @@ export const createSyncController = (deps: SyncControllerDeps): SyncController =
   const takeIn = async (vaultId: string): Promise<void> => {
     const held = await keys.load(scope);
     if (held?.id !== vaultId) throw new RelayApiError(409, 'VAULT_CHANGED', 'replaced meanwhile');
+    const opened = await openKeys(held.id, held.secret);
     try {
-      await syncOnce(await openKeys(held.id, held.secret), true);
+      await syncOnce(opened, true);
     } catch (err) {
       if (isUploadProblem(err)) return;
-      if (err instanceof DamagedError) throw new LossError();
-      throw err;
+      if (!(err instanceof DamagedError)) throw err;
+      // Get everything else, so that replacing the copy anyway loses only what is damaged.
+      const local = createLocalPort(request, scope, held.id, deps.readBytes);
+      const remote = vaults.open(held.id);
+      await takeReadable(local, remote, opened);
+      await syncFiles(local, remote, opened).catch((reason: unknown) => {
+        if (!(reason instanceof DamagedError) && !isUploadProblem(reason)) throw reason;
+      });
+      throw new LossError();
     }
   };
 

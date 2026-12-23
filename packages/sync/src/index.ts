@@ -12,6 +12,7 @@ export {
   syncChanges,
   syncFiles,
   TooLargeError,
+  takeReadable,
 } from './engine.js';
 export { DamagedError, type FileDetails, openKeys, type VaultKeys } from './envelope.js';
 export {
