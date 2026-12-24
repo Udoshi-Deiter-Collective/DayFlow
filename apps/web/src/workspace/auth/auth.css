@@ -526,6 +526,59 @@
   gap: 8px;
 }
 
+/* Identity check */
+.df-stepup-dialog {
+  max-width: min(480px, calc(100vw - 32px));
+}
+
+.df-stepup-methods {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.df-stepup-methods legend {
+  padding: 0 0 6px;
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+}
+
+.df-stepup-methods label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 4px;
+  font: var(--df-font-body-md);
+  color: var(--df-ink-primary);
+  cursor: pointer;
+}
+
+.df-stepup-methods input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--df-ui-primary-strong);
+}
+
+.df-stepup-email {
+  overflow-wrap: anywhere;
+}
+
+.df-stepup-help summary {
+  padding: 12px 0;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+}
+
+.df-stepup-help p {
+  padding-top: 6px;
+}
+
 /* Account & Devices Dialog */
 .df-auth-dialog-wide {
   max-width: min(920px, calc(100vw - 32px));

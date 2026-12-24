@@ -90,6 +90,37 @@ describe('authApi & WebAuthn helpers', () => {
     vi.restoreAllMocks();
   });
 
+  it('sends the proof of an identity check only when there is one', async () => {
+    const calls: unknown[] = [];
+    const api = createAuthApi(
+      new RelayClient({
+        fetchImpl: async (input, init) => {
+          const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+          calls.push([init?.method ?? 'GET', String(input), body]);
+          return jsonResponse({});
+        },
+      }),
+    );
+    await api.enrollTotp();
+    await api.enrollTotp('p1');
+    await api.getPasskeyRegisterOptions('p2');
+    await api.deletePasskey('pk', 'p3');
+    await api.cancelTotpSetup();
+    await api.openStepUp('passkey.add');
+    await api.sendStepUpEmail('c1');
+    await api.verifyStepUp('c1', { method: 'totp', code: '123456' });
+    expect(calls).toEqual([
+      ['POST', '/v1/auth/totp/enroll', undefined],
+      ['POST', '/v1/auth/totp/enroll', { stepUpProof: 'p1' }],
+      ['POST', '/v1/auth/passkey/register/options', { stepUpProof: 'p2' }],
+      ['DELETE', '/v1/auth/passkeys/pk', { stepUpProof: 'p3' }],
+      ['DELETE', '/v1/auth/totp/enroll', undefined],
+      ['POST', '/v1/auth/step-up', { purpose: 'passkey.add' }],
+      ['POST', '/v1/auth/step-up/email/start', { checkId: 'c1' }],
+      ['POST', '/v1/auth/step-up/verify', { checkId: 'c1', method: 'totp', code: '123456' }],
+    ]);
+  });
+
   it('strips empty transports, attaches AbortSignal, and surfaces SecurityError in runBrowserPasskeyLogin', async () => {
     let capturedOptions: CredentialRequestOptions | undefined;
     const origWindow = (globalThis as { window?: unknown }).window;

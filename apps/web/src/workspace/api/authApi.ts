@@ -75,7 +75,25 @@ export interface TotpEnrollmentResponse {
   readonly secret: string;
   readonly otpauthUri?: string;
   readonly recoveryCodes: readonly string[];
+  readonly replacesCurrent?: boolean;
 }
+
+/** What a fresh identity check is for. The relay keeps the full list. */
+export type StepUpPurpose = 'passkey.add' | 'passkey.remove' | 'totp.enroll';
+export type StepUpMethod = 'passkey' | 'totp' | 'recovery_code' | 'email';
+
+export interface StepUpCheck {
+  readonly checkId: string;
+  /** The ways the relay accepts for this account, best first. */
+  readonly methods: readonly StepUpMethod[];
+  readonly email: string;
+  /** Whether signing out and in again would also do. */
+  readonly signInAgain: boolean;
+}
+
+export type StepUpAnswer =
+  | { readonly method: 'passkey'; readonly response: Record<string, unknown> }
+  | { readonly method: Exclude<StepUpMethod, 'passkey'>; readonly code: string };
 
 export interface AuditEventSummary {
   readonly id?: string;
@@ -99,12 +117,15 @@ interface SerializedCredentialDescriptor {
   readonly transports?: AuthenticatorTransport[];
 }
 
-interface PasskeyLoginOptionsResponse {
-  readonly challengeId: string;
+interface PasskeyRequestOptionsResponse {
   readonly options: Omit<PublicKeyCredentialRequestOptions, 'challenge' | 'allowCredentials'> & {
     readonly challenge: string;
     readonly allowCredentials?: readonly SerializedCredentialDescriptor[];
   };
+}
+
+interface PasskeyLoginOptionsResponse extends PasskeyRequestOptionsResponse {
+  readonly challengeId: string;
 }
 
 interface PasskeyRegisterOptionsResponse {
@@ -129,6 +150,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   'passkey.counter_anomaly': 'Blocked suspicious passkey sign-in',
   'totp.enrollment_started': 'Started authenticator app setup',
   'totp.enabled': 'Enabled authenticator app (TOTP)',
+  'totp.replaced': 'Replaced authenticator app',
+  'totp.enrollment_abandoned': 'Stopped authenticator app setup',
   'totp.disabled': 'Disabled authenticator app',
   'device.pending_approval': 'New device requested approval',
   'device.approved': 'Approved a new device',
@@ -212,18 +235,23 @@ export interface AuthApi {
     challengeId: string,
     response: Record<string, unknown>,
   ): Promise<LiveAuthPayload>;
-  getPasskeyRegisterOptions(): Promise<PasskeyRegisterOptionsResponse>;
+  getPasskeyRegisterOptions(stepUpProof?: string): Promise<PasskeyRegisterOptionsResponse>;
   verifyPasskeyRegister(response: Record<string, unknown>): Promise<{ ok?: boolean }>;
-  deletePasskey(id: string): Promise<void>;
+  deletePasskey(id: string, stepUpProof?: string): Promise<void>;
   getAccountProfile(): Promise<AccountProfileResponse>;
   updateDisplayName(displayName: string): Promise<void>;
   exportAccountData(): Promise<unknown>;
   scheduleAccountDeletion(): Promise<void>;
   cancelAccountDeletion(): Promise<void>;
   getAccountAudit(): Promise<{ events: readonly AuditEventSummary[] }>;
-  enrollTotp(): Promise<TotpEnrollmentResponse>;
+  enrollTotp(stepUpProof?: string): Promise<TotpEnrollmentResponse>;
+  cancelTotpSetup(): Promise<void>;
   verifyTotp(code: string): Promise<void>;
   disableTotp(code: string): Promise<void>;
+  openStepUp(purpose: StepUpPurpose): Promise<StepUpCheck>;
+  getStepUpPasskeyOptions(checkId: string): Promise<PasskeyRequestOptionsResponse>;
+  sendStepUpEmail(checkId: string): Promise<void>;
+  verifyStepUp(checkId: string, answer: StepUpAnswer): Promise<{ readonly proof: string }>;
   listDevices(): Promise<{ devices: readonly AuthDeviceSummary[] }>;
   getDeviceStatus(): Promise<DeviceStatusResponse>;
   approveDevice(deviceId: string, verificationCode: string): Promise<void>;
@@ -231,6 +259,9 @@ export interface AuthApi {
   revokeDevice(deviceId: string): Promise<void>;
   getPrivacyManifest(signal?: AbortSignal): Promise<PrivacyManifestResponse>;
 }
+
+const withProof = (stepUpProof?: string): { readonly stepUpProof: string } | undefined =>
+  stepUpProof === undefined ? undefined : { stepUpProof };
 
 export function createAuthApi(client: RelayClient = relayClient): AuthApi {
   return {
@@ -270,11 +301,15 @@ export function createAuthApi(client: RelayClient = relayClient): AuthApi {
         { challengeId, response },
         { skipAuthRefresh: true },
       ),
-    getPasskeyRegisterOptions: () =>
-      client.post<PasskeyRegisterOptionsResponse>('/v1/auth/passkey/register/options'),
+    getPasskeyRegisterOptions: (stepUpProof) =>
+      client.post<PasskeyRegisterOptionsResponse>(
+        '/v1/auth/passkey/register/options',
+        withProof(stepUpProof),
+      ),
     verifyPasskeyRegister: (response) =>
       client.post<{ ok?: boolean }>('/v1/auth/passkey/register/verify', { response }),
-    deletePasskey: (id) => client.delete<void>(`/v1/auth/passkeys/${encodeURIComponent(id)}`),
+    deletePasskey: (id, stepUpProof) =>
+      client.delete<void>(`/v1/auth/passkeys/${encodeURIComponent(id)}`, withProof(stepUpProof)),
     getAccountProfile: () => client.get<AccountProfileResponse>('/v1/account'),
     updateDisplayName: (displayName) => client.patch<void>('/v1/account', { displayName }),
     exportAccountData: () => client.post<unknown>('/v1/account/export'),
@@ -282,9 +317,17 @@ export function createAuthApi(client: RelayClient = relayClient): AuthApi {
     cancelAccountDeletion: () => client.post<void>('/v1/account/delete/cancel'),
     getAccountAudit: () =>
       client.get<{ events: readonly AuditEventSummary[] }>('/v1/account/audit'),
-    enrollTotp: () => client.post<TotpEnrollmentResponse>('/v1/auth/totp/enroll'),
+    enrollTotp: (stepUpProof) =>
+      client.post<TotpEnrollmentResponse>('/v1/auth/totp/enroll', withProof(stepUpProof)),
+    cancelTotpSetup: () => client.delete<void>('/v1/auth/totp/enroll'),
     verifyTotp: (code) => client.post<void>('/v1/auth/totp/verify', { code }),
     disableTotp: (code) => client.delete<void>('/v1/auth/totp', { code }),
+    openStepUp: (purpose) => client.post<StepUpCheck>('/v1/auth/step-up', { purpose }),
+    getStepUpPasskeyOptions: (checkId) =>
+      client.post<PasskeyRequestOptionsResponse>('/v1/auth/step-up/passkey/options', { checkId }),
+    sendStepUpEmail: (checkId) => client.post<void>('/v1/auth/step-up/email/start', { checkId }),
+    verifyStepUp: (checkId, answer) =>
+      client.post<{ readonly proof: string }>('/v1/auth/step-up/verify', { checkId, ...answer }),
     listDevices: () => client.get<{ devices: readonly AuthDeviceSummary[] }>('/v1/devices'),
     getDeviceStatus: () => client.get<DeviceStatusResponse>('/v1/devices/status'),
     approveDevice: (deviceId, verificationCode) =>
@@ -323,7 +366,7 @@ function sanitizeDescriptors(
 }
 
 function toPublicKeyRequestOptions(
-  options: PasskeyLoginOptionsResponse['options'],
+  options: PasskeyRequestOptionsResponse['options'],
 ): PublicKeyCredentialRequestOptions {
   const sanitizedAllow = sanitizeDescriptors(options.allowCredentials);
   const parser = (window.PublicKeyCredential as unknown as PublicKeyCredentialJsonParsers)
@@ -414,8 +457,11 @@ function createWebAuthnAbortScope(externalSignal?: AbortSignal): {
   };
 }
 
-function formatWebAuthnError(err: unknown, mode: 'login' | 'register'): Error {
+function formatWebAuthnError(err: unknown, mode: 'login' | 'register' | 'check'): Error {
   const name = err instanceof Error ? err.name : '';
+  if (mode === 'check' && (name === 'AbortError' || name === 'NotAllowedError')) {
+    return new Error('The passkey check was cancelled or timed out. Try again or use another way.');
+  }
   if (name === 'AbortError') {
     return new Error(
       mode === 'login'
@@ -444,43 +490,37 @@ function formatWebAuthnError(err: unknown, mode: 'login' | 'register'): Error {
   }
   if (err instanceof Error && err.message) {
     return new Error(
-      mode === 'login'
+      mode !== 'register'
         ? `Passkey prompt failed (${name || 'Error'}): ${err.message}`
         : `Passkey creation failed (${name || 'Error'}): ${err.message}`,
     );
   }
   return new Error(
-    mode === 'login' ? 'Passkey prompt was cancelled.' : 'Passkey creation cancelled.',
+    mode !== 'register' ? 'Passkey prompt was cancelled.' : 'Passkey creation cancelled.',
   );
 }
 
-/** Browser WebAuthn assertion helper preserving Alpha's exact serialization format. */
-export async function runBrowserPasskeyLogin(
-  api: AuthApi = authApi,
-  email?: string,
-  opts?: { readonly signal?: AbortSignal },
-): Promise<LiveAuthPayload> {
-  if (
-    typeof window === 'undefined' ||
-    typeof window.PublicKeyCredential === 'undefined' ||
-    !navigator.credentials?.get
-  ) {
-    throw new Error('This browser does not support WebAuthn passkeys. Use email sign-in instead.');
-  }
+export function supportsPasskeys(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.PublicKeyCredential !== 'undefined' &&
+    Boolean(navigator.credentials?.get)
+  );
+}
 
-  const { challengeId, options } = await api.getPasskeyLoginOptions(email);
-  if (opts?.signal?.aborted) {
-    throw new Error('Passkey prompt was cancelled.');
-  }
-
+async function askForPasskey(
+  options: PasskeyRequestOptionsResponse['options'],
+  mode: 'login' | 'check',
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
   const publicKey = toPublicKeyRequestOptions(options);
-  const abortScope = createWebAuthnAbortScope(opts?.signal);
+  const abortScope = createWebAuthnAbortScope(signal);
 
   let credential: Credential | null;
   try {
     credential = await navigator.credentials.get({ publicKey, signal: abortScope.signal });
   } catch (err) {
-    throw formatWebAuthnError(err, 'login');
+    throw formatWebAuthnError(err, mode);
   } finally {
     abortScope.cleanup();
   }
@@ -490,7 +530,7 @@ export async function runBrowserPasskeyLogin(
 
   const assertion = credential as PublicKeyCredential;
   const response = assertion.response as AuthenticatorAssertionResponse;
-  const serialized: Record<string, unknown> = {
+  return {
     id: assertion.id,
     rawId: bytesToB64Url(assertion.rawId),
     type: assertion.type,
@@ -502,14 +542,41 @@ export async function runBrowserPasskeyLogin(
     },
     clientExtensionResults: assertion.getClientExtensionResults?.() ?? {},
   };
+}
 
-  return api.verifyPasskeyLogin(challengeId, serialized);
+/** Answer an identity check with a passkey. Returns the proof. */
+export async function runBrowserPasskeyCheck(
+  api: AuthApi,
+  checkId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const { options } = await api.getStepUpPasskeyOptions(checkId);
+  const response = await askForPasskey(options, 'check', signal);
+  return (await api.verifyStepUp(checkId, { method: 'passkey', response })).proof;
+}
+
+/** Browser WebAuthn assertion helper preserving Alpha's exact serialization format. */
+export async function runBrowserPasskeyLogin(
+  api: AuthApi = authApi,
+  email?: string,
+  opts?: { readonly signal?: AbortSignal },
+): Promise<LiveAuthPayload> {
+  if (!supportsPasskeys()) {
+    throw new Error('This browser does not support WebAuthn passkeys. Use email sign-in instead.');
+  }
+
+  const { challengeId, options } = await api.getPasskeyLoginOptions(email);
+  if (opts?.signal?.aborted) {
+    throw new Error('Passkey prompt was cancelled.');
+  }
+
+  return api.verifyPasskeyLogin(challengeId, await askForPasskey(options, 'login', opts?.signal));
 }
 
 /** Browser WebAuthn registration helper preserving Alpha's exact serialization format. */
 export async function runBrowserPasskeyRegister(
   api: AuthApi = authApi,
-  opts?: { readonly signal?: AbortSignal },
+  opts?: { readonly signal?: AbortSignal; readonly stepUpProof?: string | undefined },
 ): Promise<void> {
   if (
     typeof window === 'undefined' ||
@@ -519,7 +586,7 @@ export async function runBrowserPasskeyRegister(
     throw new Error('This browser does not support WebAuthn passkeys.');
   }
 
-  const { options } = await api.getPasskeyRegisterOptions();
+  const { options } = await api.getPasskeyRegisterOptions(opts?.stepUpProof);
   if (opts?.signal?.aborted) {
     throw new Error('Passkey creation cancelled.');
   }

@@ -91,6 +91,8 @@ window.alphaOnboarding = (() => {
     'passkey.counter_anomaly': 'Blocked suspicious passkey sign-in',
     'totp.enrollment_started': 'Started authenticator app setup',
     'totp.enabled': 'Enabled authenticator app (TOTP)',
+    'totp.replaced': 'Replaced authenticator app',
+    'totp.enrollment_abandoned': 'Stopped authenticator app setup',
     'totp.disabled': 'Disabled authenticator app',
     'device.pending_approval': 'New device requested approval',
     'device.approved': 'Approved a new device',
@@ -1810,39 +1812,8 @@ window.alphaOnboarding = (() => {
 
       challengeId = optsRes.data.challengeId;
       const options = optsRes.data.options;
-      const sanitizedAllow = Array.isArray(options.allowCredentials)
-        ? options.allowCredentials.map((c) => {
-            const transports = Array.isArray(c.transports) ? c.transports.filter(Boolean) : [];
-            return {
-              id: c.id,
-              type: c.type,
-              ...(transports.length > 0 ? { transports } : {}),
-            };
-          })
-        : undefined;
-      const publicKey =
-        typeof window.PublicKeyCredential?.parseRequestOptionsFromJSON === 'function'
-          ? window.PublicKeyCredential.parseRequestOptionsFromJSON({
-              ...options,
-              ...(sanitizedAllow ? { allowCredentials: sanitizedAllow } : {}),
-            })
-          : {
-              ...options,
-              challenge: b64UrlToBytes(options.challenge),
-              ...(sanitizedAllow
-                ? {
-                    allowCredentials: sanitizedAllow.map((c) => ({
-                      ...c,
-                      id: b64UrlToBytes(c.id),
-                    })),
-                  }
-                : {}),
-            };
-
-      const controller = new AbortController();
-      const abortTimer = setTimeout(() => controller.abort(), 65_000);
       try {
-        assertion = await navigator.credentials.get({ publicKey, signal: controller.signal });
+        assertion = await askForPasskey(options);
       } catch (err) {
         const name = err && typeof err === 'object' ? String(err.name || '') : '';
         d.authError =
@@ -1853,33 +1824,16 @@ window.alphaOnboarding = (() => {
               : 'Passkey prompt was cancelled or no matching passkey was found on this device.';
         renderStepBody();
         return;
-      } finally {
-        clearTimeout(abortTimer);
       }
     } finally {
       delete document.body.dataset.passkeyActive;
     }
     if (!assertion) return;
 
-    const payload = {
-      id: assertion.id,
-      rawId: bytesToB64Url(assertion.rawId),
-      type: assertion.type,
-      response: {
-        clientDataJSON: bytesToB64Url(assertion.response.clientDataJSON),
-        authenticatorData: bytesToB64Url(assertion.response.authenticatorData),
-        signature: bytesToB64Url(assertion.response.signature),
-        ...(assertion.response.userHandle
-          ? { userHandle: bytesToB64Url(assertion.response.userHandle) }
-          : {}),
-      },
-      clientExtensionResults: assertion.getClientExtensionResults?.() || {},
-    };
-
     const verifyRes = await relayFetch('/v1/auth/passkey/login/verify', {
       method: 'POST',
       skipAuth: true,
-      body: { challengeId, response: payload },
+      body: { challengeId, response: assertion },
     });
     if (!verifyRes.ok || !verifyRes.data) {
       d.authError = verifyRes.error || 'Passkey verification failed.';
@@ -1895,6 +1849,283 @@ window.alphaOnboarding = (() => {
     await finishApprovedSignIn(`Passkey verified for ${account.displayName} (${account.email}).`);
   }
 
+  /** Ask the browser for a passkey. Returns the answer in the form the relay reads, or null. */
+  async function askForPasskey(options, signal) {
+    const sanitizedAllow = Array.isArray(options.allowCredentials)
+      ? options.allowCredentials.map((c) => {
+          const transports = Array.isArray(c.transports) ? c.transports.filter(Boolean) : [];
+          return {
+            id: c.id,
+            type: c.type,
+            ...(transports.length > 0 ? { transports } : {}),
+          };
+        })
+      : undefined;
+    const publicKey =
+      typeof window.PublicKeyCredential?.parseRequestOptionsFromJSON === 'function'
+        ? window.PublicKeyCredential.parseRequestOptionsFromJSON({
+            ...options,
+            ...(sanitizedAllow ? { allowCredentials: sanitizedAllow } : {}),
+          })
+        : {
+            ...options,
+            challenge: b64UrlToBytes(options.challenge),
+            ...(sanitizedAllow
+              ? {
+                  allowCredentials: sanitizedAllow.map((c) => ({
+                    ...c,
+                    id: b64UrlToBytes(c.id),
+                  })),
+                }
+              : {}),
+          };
+
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), 65_000);
+    const cancel = () => controller.abort();
+    signal?.addEventListener('abort', cancel);
+    let assertion;
+    try {
+      assertion = await navigator.credentials.get({ publicKey, signal: controller.signal });
+    } finally {
+      clearTimeout(abortTimer);
+      signal?.removeEventListener('abort', cancel);
+    }
+    if (!assertion) return null;
+    return {
+      id: assertion.id,
+      rawId: bytesToB64Url(assertion.rawId),
+      type: assertion.type,
+      response: {
+        clientDataJSON: bytesToB64Url(assertion.response.clientDataJSON),
+        authenticatorData: bytesToB64Url(assertion.response.authenticatorData),
+        signature: bytesToB64Url(assertion.response.signature),
+        ...(assertion.response.userHandle
+          ? { userHandle: bytesToB64Url(assertion.response.userHandle) }
+          : {}),
+      },
+      clientExtensionResults: assertion.getClientExtensionResults?.() || {},
+    };
+  }
+
+  const STEP_UP_ACTIONS = {
+    'passkey.add': 'add a passkey',
+    'passkey.remove': 'remove a passkey',
+    'totp.enroll': 'set up an authenticator app',
+  };
+  const STEP_UP_METHODS = {
+    passkey: [
+      'Passkey',
+      '',
+      'Your browser asks for the passkey on this device, your phone or a security key.',
+    ],
+    totp: [
+      'Authenticator app',
+      'Code from your authenticator app',
+      'The app shows a new 6-digit code every 30 seconds.',
+    ],
+    recovery_code: [
+      'Recovery code',
+      'Recovery code',
+      'You saved these when you set up your authenticator app. Each one works once.',
+    ],
+    email: [
+      'Code by email',
+      'Code from the email',
+      'It can take a minute to arrive. The code works for 10 minutes.',
+    ],
+  };
+
+  /**
+   * Send a protected request. If the relay wants a fresh identity check first, ask for it and send
+   * the request again with the proof. Resolves to null when the person cancels the check.
+   */
+  async function withIdentityCheck(purpose, send) {
+    const first = await send(undefined);
+    if (first.code !== 'STEP_UP_REQUIRED') return first;
+    const accountPanelOpen = deps.sheet.open;
+    const proof = await askForIdentity(purpose);
+    if (proof !== null) return send({ stepUpProof: proof });
+    if (accountPanelOpen) await openAccountPanel();
+    return null;
+  }
+
+  /** The identity check in the shared sheet. Resolves to the proof, or null when it is closed. */
+  function askForIdentity(purpose) {
+    const { esc, modal, sheet } = deps;
+    const aborter = new AbortController();
+    const canUsePasskeys = Boolean(window.PublicKeyCredential && navigator.credentials?.get);
+    let check = null;
+    let method = null;
+    let codeSent = false;
+    let busy = false;
+    let error = '';
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const settle = (proof) => {
+        if (settled) return;
+        settled = true;
+        sheet.removeEventListener('close', onClose);
+        aborter.abort();
+        resolve(proof);
+      };
+      const onClose = () => settle(null);
+      sheet.addEventListener('close', onClose);
+
+      const post = (path, body) => relayFetch(path, { method: 'POST', body });
+      const needsCode = () => method !== 'passkey' && (method !== 'email' || codeSent);
+
+      const render = (focus) => {
+        if (settled) return;
+        const draw = () => {
+          if (!check) {
+            return busy
+              ? '<p role="status">Loading…</p>'
+              : '<button type="submit" class="primary">Try again</button>';
+          }
+          if (!method) {
+            return `<p>${
+              check.signInAgain
+                ? 'There is nothing here to check you with. Sign out, sign in again, and make this change within 10 minutes.'
+                : 'There is nothing here to check you with. Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check.'
+            }</p>`;
+          }
+          const [, field, hint] = STEP_UP_METHODS[method];
+          const action =
+            method === 'passkey' ? 'Use passkey' : needsCode() ? 'Confirm' : 'Send code by email';
+          return `${
+            check.methods.length > 1
+              ? `<fieldset class="stepup-methods"><legend>How do you want to confirm?</legend>${check.methods
+                  .map(
+                    (m) =>
+                      `<label><input type="radio" name="stepup-method" value="${m}"${m === method ? ' checked' : ''}> ${STEP_UP_METHODS[m][0]}</label>`,
+                  )
+                  .join('')}</fieldset>`
+              : ''
+          }
+          ${method === 'email' ? `<p role="status">${codeSent ? 'We sent a code to' : 'We send a code to'} <strong>${esc(check.email)}</strong>.</p>` : ''}
+          ${
+            needsCode()
+              ? `<label for="stepup-code">${field}</label>
+                 <input id="stepup-code" type="text" maxlength="24" spellcheck="false" inputmode="${method === 'recovery_code' ? 'text' : 'numeric'}" autocomplete="${method === 'recovery_code' ? 'off' : 'one-time-code'}" aria-describedby="stepup-hint${error ? ' stepup-error' : ''}"${error ? ' aria-invalid="true"' : ''}>`
+              : ''
+          }
+          ${needsCode() || method === 'passkey' ? `<small id="stepup-hint">${hint}</small>` : ''}
+          <div class="tune-row">
+            <button type="submit" class="primary"${busy ? ' aria-disabled="true"' : ''}>${busy ? 'Please wait…' : action}</button>
+            ${method === 'email' && codeSent ? '<button type="button" class="soft" id="stepup-resend">Send a new code</button>' : ''}
+          </div>
+          <details><summary>None of these work for me</summary><p>${
+            check.signInAgain
+              ? 'Sign out, sign in again, and make this change within 10 minutes. DayFlow does not ask again in that time.'
+              : 'Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check, because then someone else could too.'
+          }</p></details>`;
+        };
+        modal(
+          'Confirm it is you',
+          `<p>Before you ${STEP_UP_ACTIONS[purpose]}, DayFlow checks that this is your account.</p>
+          <form id="stepup-form" class="stepup-form" novalidate>
+            <div id="stepup-error" class="onb-field-err" role="alert">${esc(error)}</div>
+            ${draw()}
+          </form>
+          <div class="tune-row"><button type="button" class="soft" id="stepup-cancel">Cancel</button></div>`,
+          'sheet-tune',
+        );
+        sheet.querySelector('#stepup-cancel').onclick = () => {
+          settle(null);
+          sheet.close();
+        };
+        sheet.querySelector('#stepup-form').onsubmit = (e) => {
+          e.preventDefault();
+          if (!busy) void submit(sheet.querySelector('#stepup-code')?.value.trim() || '');
+        };
+        const resend = sheet.querySelector('#stepup-resend');
+        if (resend) resend.onclick = () => !busy && void sendEmail();
+        for (const radio of sheet.querySelectorAll('[name="stepup-method"]')) {
+          radio.onchange = () => {
+            method = radio.value;
+            error = '';
+            render('[name="stepup-method"]:checked');
+          };
+        }
+        const target =
+          sheet.querySelector(focus || '[name="stepup-method"]:checked') ||
+          sheet.querySelector('#stepup-code') ||
+          sheet.querySelector('#stepup-form button') ||
+          sheet.querySelector('#stepup-cancel');
+        target.focus();
+      };
+
+      const open = async (keepError = false) => {
+        busy = true;
+        if (!keepError) error = '';
+        render();
+        const res = await post('/v1/auth/step-up', { purpose });
+        busy = false;
+        check = null;
+        if (res.ok && res.data) {
+          const methods = res.data.methods.filter((m) => m !== 'passkey' || canUsePasskeys);
+          check = { ...res.data, methods };
+          if (!methods.includes(method)) method = methods[0] || null;
+          codeSent = false;
+        } else error = res.error;
+        render();
+      };
+
+      const fail = async (res) => {
+        busy = false;
+        error = res.error || 'That did not work. Try again.';
+        if (res.code === 'STEP_UP_EXPIRED') await open(true);
+        else render(needsCode() ? '#stepup-code' : '#stepup-form [type="submit"]');
+      };
+
+      const start = () => {
+        busy = true;
+        error = '';
+        render('#stepup-form [type="submit"]');
+      };
+
+      const sendEmail = async () => {
+        start();
+        const res = await post('/v1/auth/step-up/email/start', { checkId: check.checkId });
+        if (!res.ok) return fail(res);
+        busy = false;
+        codeSent = true;
+        render('#stepup-code');
+      };
+
+      const submit = async (code) => {
+        if (!check) return open();
+        if (method === 'email' && !codeSent) return sendEmail();
+        if (method !== 'passkey' && code.length < 6) {
+          return fail({ error: 'Enter the whole code.' });
+        }
+        const { checkId } = check;
+        start();
+        let answer = { code };
+        if (method === 'passkey') {
+          const options = await post('/v1/auth/step-up/passkey/options', { checkId });
+          if (!options.ok) return fail(options);
+          const response = await askForPasskey(options.data.options, aborter.signal).catch(
+            () => null,
+          );
+          if (!response) {
+            return fail({
+              error: 'The passkey check was cancelled or timed out. Try again or use another way.',
+            });
+          }
+          answer = { response };
+        }
+        const res = await post('/v1/auth/step-up/verify', { checkId, method, ...answer });
+        if (!res.ok) return fail(res);
+        settle(res.data.proof);
+      };
+
+      void open();
+    });
+  }
+
   async function registerPasskeyOnThisDevice() {
     if (!memoryAccessToken) {
       deps.toast('Sign in to a relay first to add a passkey');
@@ -1904,7 +2135,14 @@ window.alphaOnboarding = (() => {
       deps.toast('This browser does not support WebAuthn passkeys');
       return;
     }
-    const optsRes = await relayFetch('/v1/auth/passkey/register/options', { method: 'POST' });
+    const fromAccountPanel = deps.sheet.open;
+    const optsRes = await withIdentityCheck('passkey.add', (body) =>
+      relayFetch('/v1/auth/passkey/register/options', { method: 'POST', body }),
+    );
+    if (!optsRes) return;
+    // The check, if there was one, has taken the place of the account panel.
+    if (fromAccountPanel) await openAccountPanel();
+    else if (deps.sheet.open) deps.sheet.close();
     if (!optsRes.ok || !optsRes.data?.options) {
       deps.toast(optsRes.error || 'Could not start passkey registration');
       return;
@@ -2043,6 +2281,11 @@ window.alphaOnboarding = (() => {
     const totpSection = s.totpEnrollment
       ? `<div class="onb-otp-box">
           <strong>Save these 8 single-use recovery codes now</strong>
+          <small>${
+            s.totpEnrollment.replacesCurrent
+              ? 'Your current app and its recovery codes keep working until you confirm the new one.'
+              : 'The app is not in use until you confirm a code from it.'
+          }</small>
           <small>Secret key: <code>${esc(s.totpEnrollment.secret)}</code></small>
           <div class="acct-recovery-grid">${s.totpEnrollment.recoveryCodes
             .map((c) => `<code>${esc(c)}</code>`)
@@ -2051,6 +2294,7 @@ window.alphaOnboarding = (() => {
             <input id="acct-totp-code" type="text" inputmode="numeric" placeholder="6-digit app code" aria-label="6-digit authenticator code">
             <button type="submit" class="primary">Confirm TOTP</button>
           </form>
+          ${button('acct-totp-cancel', 'Cancel setup', 'soft')}
         </div>`
       : p.totpEnabled
         ? `<div class="acct-item">
@@ -2058,7 +2302,10 @@ window.alphaOnboarding = (() => {
               <strong>Authenticator app active</strong>
               <small>${p.totpRecoveryCodesRemaining} recovery codes remaining · Zero SMS 2FA</small>
             </div>
-            ${button('acct-totp-disable-open', 'Disable', 'soft danger')}
+            <div class="tune-row">
+              ${button('acct-totp-enroll', 'Replace', 'soft')}
+              ${button('acct-totp-disable-open', 'Disable', 'soft danger')}
+            </div>
           </div>
           ${
             s.totpDisableOpen
@@ -2593,23 +2840,34 @@ window.alphaOnboarding = (() => {
           return true;
         case 'acct-del-passkey':
           void (async () => {
-            const res = await relayFetch(`/v1/auth/passkeys/${encodeURIComponent(id)}`, {
-              method: 'DELETE',
-            });
+            const res = await withIdentityCheck('passkey.remove', (body) =>
+              relayFetch(`/v1/auth/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE', body }),
+            );
+            if (!res) return;
             deps.toast(res.ok ? 'Passkey removed' : res.error || 'Could not remove passkey');
             await openAccountPanel();
           })();
           return true;
         case 'acct-totp-enroll':
           void (async () => {
-            const res = await relayFetch('/v1/auth/totp/enroll', { method: 'POST' });
+            const res = await withIdentityCheck('totp.enroll', (body) =>
+              relayFetch('/v1/auth/totp/enroll', { method: 'POST', body }),
+            );
+            if (!res) return;
             if (!res.ok || !res.data) {
               deps.toast(res.error || 'Could not start authenticator setup');
+              await openAccountPanel();
               return;
             }
             accountPanelState.totpEnrollment = res.data;
+            accountPanelState.totpDisableOpen = false;
             renderAccountPanelDialog();
           })();
+          return true;
+        case 'acct-totp-cancel':
+          accountPanelState.totpEnrollment = null;
+          renderAccountPanelDialog();
+          void relayFetch('/v1/auth/totp/enroll', { method: 'DELETE' });
           return true;
         case 'acct-totp-disable-open':
           accountPanelState.totpDisableOpen = !accountPanelState.totpDisableOpen;

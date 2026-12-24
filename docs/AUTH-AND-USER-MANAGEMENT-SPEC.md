@@ -356,8 +356,8 @@ CREATE POLICY tenant_audit ON audit_events
 ### 5.3 Passkeys (WebAuthn / FIDO2 — Primary Factor)
 Powered by `@simplewebauthn/server`:
 - **Registration (authenticated, approved device):**
-  1. `POST /v1/auth/passkey/register/options` → generates WebAuthn challenge stored in Redis (`5-min TTL`, scoped to `account_id`), `userVerification: 'preferred'`, `residentKey: 'preferred'`, `excludeCredentials` populated from `passkey_credentials`.
-  2. `POST /v1/auth/passkey/register/verify` → verifies attestation, origin (`DAYFLOW_WEB_ORIGIN`), RP ID, inserts into `passkey_credentials`, writes `passkey.added` audit event.
+  1. `POST /v1/auth/passkey/register/options` → generates WebAuthn challenge stored in Redis (`5-min TTL`, scoped to the account and its refresh family); needs a fresh identity check (§5.8), `userVerification: 'preferred'`, `residentKey: 'preferred'`, `excludeCredentials` populated from `passkey_credentials`.
+  2. `POST /v1/auth/passkey/register/verify` → verifies attestation, origin (`DAYFLOW_WEB_ORIGIN`), RP ID, inserts into `passkey_credentials`, writes `passkey.added` audit event, emails the owner.
 - **Login (unauthenticated, discoverable or email-hinted):**
   1. `POST /v1/auth/passkey/login/options` `{ email? }` → returns challenge (`Redis 5-min TTL`) + optional `allowCredentials`.
   2. `POST /v1/auth/passkey/login/verify` → verifies assertion signature, checks `newCounter > storedCounter` (when non-zero; anomaly logs `passkey.counter_anomaly` and rejects), runs **Device Enrollment Gate (§5.6)**, issues session tokens.
@@ -376,11 +376,12 @@ Powered by `@simplewebauthn/server`:
 
 ### 5.5 TOTP Fallback (Zero SMS 2FA)
 - Optional second factor / device-recovery factor for users who want an authenticator app alongside passkeys.
-- `POST /v1/auth/totp/enroll` generates a 160-bit RFC 6238 secret, encrypts it with the account's DEK, returns `otpauth://totp/DayFlow:...` URI + 8 single-use recovery codes (stored only as HMAC-SHA256 hashes).
-- `POST /v1/auth/totp/verify` confirms first 6-digit code (`±1` 30-second window, replay-blocked in Redis for 90s) and sets `verified_at = NOW()`.
+- `POST /v1/auth/totp/enroll` needs a fresh identity check (§5.8), for a first authenticator too. It generates a 160-bit RFC 6238 secret and returns the `otpauth://totp/DayFlow:...` URI + 8 single-use recovery codes. Secret and recovery hashes wait in Redis for 15 minutes, encrypted with the account's DEK and bound to the account and refresh family. **The database, and any authenticator already in use, do not change yet.** `DELETE /v1/auth/totp/enroll` cancels the setup.
+- `POST /v1/auth/totp/verify` confirms the first 6-digit code (`±1` 30-second window, replay-blocked in Redis for 90s) and stores the new factor in one statement, which only succeeds if the authenticator is still the one the setup started from (`409 TOTP_CHANGED` otherwise).
+- Audit: `totp.enrollment_started` (`kind: first | replacement`, `setupId`), then `totp.enabled` or `totp.replaced`, or `totp.enrollment_abandoned` (`reason: cancelled | restarted`). A setup that just runs out has no closing event.
 
 ### 5.6 Token Lifecycle & Refresh Reuse Detection (PRD §17.2)
-- **Access token (`15 minutes`):** EdDSA (Ed25519) JWT signed by `DAYFLOW_JWT_PRIVATE_KEY` carrying `{ sub: accountId, did: deviceId, apv: approvalStatus, iat, exp, jti }`. Delivered in response body (held in memory by SPA, never `localStorage`!) or `HttpOnly` cookie.
+- **Access token (`15 minutes`):** EdDSA (Ed25519) JWT signed by `DAYFLOW_JWT_PRIVATE_KEY` carrying `{ sub: accountId, did: deviceId, fid: refreshFamilyId, apv: approvalStatus, iat, exp, jti }`. Delivered in response body (held in memory by SPA, never `localStorage`!) or `HttpOnly` cookie.
 - **Refresh token (`30 days`):** 256-bit random opaque token stored in an `HttpOnly; Secure; SameSite=Lax; Path=/v1/auth` cookie (`df_refresh`). Database stores only `HMAC(token)`, `family_id`, and `device_id`.
 - **Rotation (`POST /v1/auth/refresh`):**
   - If token hash is valid and `rotated_at IS NULL` and `revoked_at IS NULL` and device is not revoked → atomically mark old row `rotated_at = NOW()`, insert new row with same `family_id`, issue fresh 15-min access JWT + new `df_refresh` cookie.
@@ -395,6 +396,16 @@ To prevent silent account takeover or coercive installs (`T-8`, `T-9`):
    - A pending device's access token (`apv: 'pending'`) is **strictly restricted** to `GET /v1/devices/status` and `POST /v1/auth/logout`—it cannot read or mutate `/v1/preferences`, `/v1/account/export`, or future connectors.
    - On an **already-approved device**, the user opens **Account & Devices** (or follows the security notice), sees `"New device requesting access: Chrome on macOS"`, enters or confirms the matching verification code, and calls `POST /v1/devices/approve` `{ deviceId, verificationCode }`.
    - **Last-device-lost recovery path:** If the user has lost all previously approved devices, they may self-approve a new device by passing **two independent factors** (verified email OTP **plus** a synced Passkey or TOTP recovery code), which immediately emails an account-security alert (`device.recovery_approved`) and logs an audit event.
+
+### 5.8 Fresh Identity Check Before Sign-In Methods Change
+A session alone, stolen or on an unlocked laptop, must not be able to make access permanent. Adding a passkey, removing a passkey, and starting or replacing an authenticator therefore need a proof (`stepUpProof` in the body); without one the relay answers `403 STEP_UP_REQUIRED`. Code: `services/relay/src/auth/step-up.ts`; the purposes are the list `STEP_UP_PURPOSES` there.
+1. `POST /v1/auth/step-up` `{ purpose }` returns `{ checkId, purpose, methods, email, signInAgain, expiresInSeconds }`.
+2. The person answers with a **passkey** (user verification required), an **authenticator code**, a **recovery code** (used up), or a **code by email**. Email counts only while email sign-in alone opens the account: never once a verified authenticator exists. A passkey does not rule email out, because email sign-in opens such an account too.
+3. `POST /v1/auth/step-up/verify` returns `{ proof, expiresInSeconds }`. A proof works once, for 5 minutes, for one account, refresh family and purpose. It is consumed atomically.
+- **Recent sign-in:** a complete sign-in in the same refresh family within 10 minutes counts instead. A token refresh never does, nor does email or OAuth once an authenticator exists.
+- **OAuth-only accounts:** a redirect to the provider is not accepted as a check, because the provider may answer from its own open session without asking the person. They use a code to the verified email, or sign out and in again.
+- **Notices and limits:** every change emails the owner; a failed email is logged and never blocks. Guesses (10 per 15 minutes, 30 per day) and codes by email (5 per hour) are limited per account.
+- **No usable method:** the person is told to ask whoever runs the server. There is no bypass.
 
 ---
 
@@ -415,10 +426,15 @@ All request/response bodies are strictly validated with Zod. Error responses fol
 | `GET`/`POST /v1/auth/oauth/:provider/callback` | Public | 20/15m/IP | Completes OAuth callback (`POST` required for Apple `form_post`) |
 | `POST /v1/auth/refresh` | `df_refresh` cookie | 30/15m/IP | Rotates refresh token + returns fresh 15-min access JWT (reuse revokes family) |
 | `POST /v1/auth/logout` | Cookie / Bearer | 30/15m/IP | Revokes current refresh family and clears `df_refresh` cookie |
-| `POST /v1/auth/passkey/register/options` | Approved JWT | 10/hr/account | Starts WebAuthn registration for a new passkey |
+| `POST /v1/auth/passkey/register/options` | Approved JWT | 10/hr/account | Starts WebAuthn registration for a new passkey (§5.8 proof) |
 | `POST /v1/auth/passkey/register/verify` | Approved JWT | 10/hr/account | Stores verified passkey credential |
-| `DELETE /v1/auth/passkeys/:id` | Approved JWT | 10/hr/account | Removes a passkey (blocked if it would leave zero verified factors) |
-| `POST /v1/auth/totp/enroll` | Approved JWT | 5/hr/account | Generates encrypted TOTP secret + 8 recovery codes |
+| `DELETE /v1/auth/passkeys/:id` | Approved JWT | 10/hr/account | Removes a passkey (§5.8 proof; blocked if it would leave zero verified factors) |
+| `POST /v1/auth/step-up` | Approved JWT | per account | Opens a fresh identity check for one purpose |
+| `POST /v1/auth/step-up/passkey/options` | Approved JWT | per account | Passkey challenge for that check |
+| `POST /v1/auth/step-up/email/start` | Approved JWT | 5/hr/account | Emails a code for that check |
+| `POST /v1/auth/step-up/verify` | Approved JWT | 10/15m + 30/day/account | Checks the answer; returns a single-use proof |
+| `POST /v1/auth/totp/enroll` | Approved JWT | 10/hr | Starts authenticator setup (§5.8 proof) |
+| `DELETE /v1/auth/totp/enroll` | Approved JWT | 10/hr | Cancels an unconfirmed setup |
 | `POST /v1/auth/totp/verify` | Approved JWT | 10/15m/account | Activates TOTP factor |
 | `DELETE /v1/auth/totp` | Approved JWT | 5/hr/account | Disables TOTP after fresh verification |
 | `GET /v1/devices` | Approved JWT | 60/min/account | Lists approved & pending devices with `lastSeenAt` and `isCurrent` |
