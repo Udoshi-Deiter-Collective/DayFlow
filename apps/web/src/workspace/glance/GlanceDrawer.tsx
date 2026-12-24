@@ -57,10 +57,17 @@ import {
   probeGlanceRelay,
   probeGoogleIntegration,
   pushCloudGlanceMemory,
+  setActiveGlanceVolume,
   speakGlanceText,
   stopGlanceSpeech,
   streamGlanceChat,
 } from './glanceApi';
+import {
+  type GlanceAppLaunchMode,
+  getGlanceAppById,
+  launchGlanceApp,
+  matchGlanceApp,
+} from './glanceApps';
 import { matchHubSlashCommand, runGlanceHubCommand } from './glanceHubCommands';
 import {
   buildGlanceContextPacket,
@@ -357,6 +364,7 @@ export function GlanceDrawer({
         browserVoiceName: s.prefs.voiceName,
         lang: effectiveLang(),
         persona: s.prefs.persona,
+        volume: s.prefs.volume,
         relayTtsEnabled: relay.ttsEnabled,
         privacyCurtain: boardState.tuning.privacy,
         accessToken: getAccessToken(),
@@ -619,6 +627,30 @@ export function GlanceDrawer({
       return snap;
     },
     [boardState.tuning.privacy, getAccessToken],
+  );
+
+  const handleVolumeChange = useCallback(
+    (nextVol: number): void => {
+      const clamped = Math.max(0, Math.min(1, Math.round(nextVol * 100) / 100));
+      setActiveGlanceVolume(clamped);
+      liveRef.current?.setVolume(clamped);
+      if (clamped <= 0) {
+        stopGlanceSpeech();
+        setSpeaking(false);
+      }
+      commit(
+        (prev) => ({
+          ...prev,
+          prefs: {
+            ...prev.prefs,
+            volume: clamped,
+            ...(clamped > 0 && !prev.prefs.autoSpeak ? { autoSpeak: true } : {}),
+          },
+        }),
+        { sync: true },
+      );
+    },
+    [commit],
   );
 
   const isExpanded = store.prefs.expanded;
@@ -961,11 +993,51 @@ export function GlanceDrawer({
       onGoHome: () => dispatch('view:overview', { source: 'glance' }),
       onNextOrbit: () => stepFocus(1),
       onPrevOrbit: () => stepFocus(-1),
+      onOpenApp: (rawTarget) => {
+        const [rawName = '', rawMode = ''] = rawTarget.split('|').map((s) => s.trim());
+        const app = getGlanceAppById(rawName) ?? matchGlanceApp(rawName)?.app ?? null;
+        if (!app) return null;
+        const requestedMode: GlanceAppLaunchMode =
+          rawMode === 'web'
+            ? 'web'
+            : rawMode === 'desktop'
+              ? 'desktop'
+              : (storeRef.current.prefs.appLaunchPrefs[app.id] ??
+                (app.desktopUri ? 'desktop' : 'web'));
+        const res = launchGlanceApp(app, requestedMode);
+        const pills: {
+          label: string;
+          href?: string;
+          appId?: string;
+          appMode?: GlanceAppLaunchMode;
+        }[] = [];
+        if (app.desktopUri) {
+          pills.push({
+            label: res.mode === 'desktop' ? `${app.name} (Desktop)` : `Open ${app.name} Desktop`,
+            appId: app.id,
+            appMode: 'desktop',
+          });
+        }
+        if (app.webUrl) {
+          pills.push({
+            label: res.mode === 'web' ? `${app.name} (Web)` : `Open ${app.name} Web`,
+            href: app.webUrl,
+          });
+        }
+        return pills;
+      },
       onOpenSite: (target) => {
         const site = matchSatelliteLink(target, [...satellites, ...DEFAULT_SATELLITES]);
-        if (!site) return null;
-        window.open(site.url, '_blank', 'noopener,noreferrer');
-        return { label: site.name, href: site.url };
+        if (site) {
+          window.open(site.url, '_blank', 'noopener,noreferrer');
+          return { label: site.name, href: site.url };
+        }
+        const appHit = matchGlanceApp(target);
+        if (appHit?.app.webUrl) {
+          window.open(appHit.app.webUrl, '_blank', 'noopener,noreferrer');
+          return { label: `${appHit.app.name} (Web)`, href: appHit.app.webUrl };
+        }
+        return null;
       },
       onPinSite: handlePinSite,
       onCreateWatch: (spec) => {
@@ -1035,6 +1107,14 @@ export function GlanceDrawer({
       },
       onSetVoice: (enabled) => {
         if (!enabled) stopGlanceSpeech();
+      },
+      onSetVolume: (volume) => {
+        setActiveGlanceVolume(volume);
+        liveRef.current?.setVolume(volume);
+        if (volume <= 0) {
+          stopGlanceSpeech();
+          setSpeaking(false);
+        }
       },
       onSyncGoogleCalendar: () => {
         void refreshRailSnapshot(true);
@@ -1464,6 +1544,7 @@ export function GlanceDrawer({
       const handle = await voiceMod.startGeminiLiveSession({
         voice: latestStore.prefs.ttsVoice,
         persona: latestStore.prefs.persona,
+        volume: latestStore.prefs.volume,
         context: livePacket.context,
         privacyCurtain: boardState.tuning.privacy,
         accessToken: getAccessToken(),
@@ -1488,6 +1569,7 @@ export function GlanceDrawer({
             'set_appearance',
             'set_timer',
             'cancel_timer',
+            'set_volume',
           ]);
           if (call.name !== 'control_dayflow' || !allowedLive.has(actionType)) {
             return {
@@ -1845,6 +1927,7 @@ export function GlanceDrawer({
           text: replyText,
           model: 'local-engine',
           ...(res.drafts && res.drafts.length > 0 ? { drafts: res.drafts } : {}),
+          ...(res.appChoice ? { appChoice: res.appChoice } : {}),
           ...(actionPills ? { actionPills } : {}),
           ...(undoEntries ? { undoEntries } : {}),
         };
@@ -1876,10 +1959,105 @@ export function GlanceDrawer({
         }
       };
 
+      // Conversational answer to a pending Desktop-vs-Web App Choice card ("desktop" / "web")
+      const prevMsgs = activeThread?.messages ?? [];
+      const lastAssistant = [...prevMsgs].reverse().find((m) => m.role === 'assistant');
+      if (lastAssistant?.appChoice && !lastAssistant.appChoice.chosen) {
+        const lowerAns = cleanText.toLowerCase();
+        const pickedMode: GlanceAppLaunchMode | null =
+          /^(?:on\s+)?(?:desktop|desktop app|native|local|locally)\b/.test(lowerAns)
+            ? 'desktop'
+            : /^(?:on\s+)?(?:the\s+)?(?:web|browser|online|web app)\b/.test(lowerAns)
+              ? 'web'
+              : null;
+        if (pickedMode) {
+          const choice = lastAssistant.appChoice;
+          const app = getGlanceAppById(choice.appId);
+          if (app) {
+            launchGlanceApp(app, pickedMode);
+            commit(
+              (prev) => ({
+                ...prev,
+                prefs: {
+                  ...prev.prefs,
+                  appLaunchPrefs: {
+                    ...prev.prefs.appLaunchPrefs,
+                    [app.id]: pickedMode,
+                  },
+                },
+                threads: prev.threads.map((th) =>
+                  th.id !== prev.activeThreadId
+                    ? th
+                    : {
+                        ...th,
+                        messages: th.messages.map((m) =>
+                          m.id === lastAssistant.id && m.appChoice
+                            ? { ...m, appChoice: { ...m.appChoice, chosen: pickedMode } }
+                            : m,
+                        ),
+                      },
+                ),
+              }),
+              { sync: true },
+            );
+            flashGlanceMood('happy', 1100);
+            const pills: {
+              label: string;
+              href?: string;
+              appId?: string;
+              appMode?: GlanceAppLaunchMode;
+            }[] = [];
+            if (app.desktopUri) {
+              pills.push({ label: `${app.name} (Desktop)`, appId: app.id, appMode: 'desktop' });
+            }
+            if (app.webUrl) {
+              pills.push({ label: `${app.name} (Web)`, href: app.webUrl });
+            }
+            const reply = `Launching **${app.name}** on **${pickedMode === 'desktop' ? 'Desktop' : 'Web'}** — saved as your default preference.`;
+            appendMessages(
+              [
+                userMsg,
+                {
+                  id: makeGlanceId('a'),
+                  role: 'assistant',
+                  text: reply,
+                  model: 'local-engine',
+                  actionPills: pills,
+                  timestamp: Date.now(),
+                },
+              ],
+              text,
+            );
+            if ((fromVoice || storeRef.current.prefs.autoSpeak) && !boardState.tuning.privacy) {
+              speakReply(`Opening ${app.name} on ${pickedMode}.`, fromVoice, fromVoice);
+            }
+            return;
+          }
+        }
+      }
+
+      // Direct natural-language app & volume commands run immediately locally even when Gemini is active
+      const directAppCmd =
+        /^(?:(?:hey\s+glance[\s,-]*)?(?:open|launch|start)\s+(?:app\s+)?(.+)|(?:always\s+open|prefer|use)\s+.+\s+(?:on|in|for|as)\s+(?:desktop|web|browser|online|native|local)\b.*)$/i.exec(
+          cleanText,
+        );
+      const isDirectKnownApp = Boolean(
+        directAppCmd && (directAppCmd[1] ? matchGlanceApp(directAppCmd[1]) !== null : true),
+      );
+      const isDirectVolumeCmd =
+        /^(?:hey\s+glance[\s,-]*)?(?:(?:set\s+)?(?:glance\s+)?volume(?:\s+to)?\s+\d{1,3}\s*%?|volume\s+(?:max|full|half|low|mute|off)|(?:turn\s+(?:the\s+|your\s+)?)?(?:volume\s+(?:up|down)|louder|softer|quieter|(?:increase|decrease|raise|lower)\s+volume))\b/i.test(
+          cleanText,
+        );
+
       // Explicit non-brief slash commands (except /deep and /search) run instantly locally
       const isInstantSlash =
         cleanText.startsWith('/') && !isBriefCommand && !/^\/(deep|search)\b/i.test(text);
-      if (isInstantSlash || (!relay.enabled && !isBriefCommand)) {
+      if (
+        isInstantSlash ||
+        isDirectKnownApp ||
+        isDirectVolumeCmd ||
+        (!relay.enabled && !isBriefCommand)
+      ) {
         const ownTasks = tasksRef.current.view;
         runLocalFallback(cleanText, ownTasks, hubSnapshot);
         return;
@@ -2532,25 +2710,58 @@ export function GlanceDrawer({
           </div>
         </div>
         <div className="df-glance-head-actions">
-          <button
-            type="button"
-            className="df-ws-icon-btn"
-            aria-pressed={store.prefs.autoSpeak}
-            aria-label={store.prefs.autoSpeak ? 'Mute voice replies' : 'Enable voice replies'}
-            title={store.prefs.autoSpeak ? 'Mute voice replies' : 'Enable voice replies'}
-            onClick={() => {
-              const next = !store.prefs.autoSpeak;
-              if (!next) {
-                stopGlanceSpeech();
-                setSpeaking(false);
+          <div className="df-glance-vol-wrap">
+            <button
+              type="button"
+              className="df-ws-icon-btn"
+              aria-pressed={store.prefs.autoSpeak && store.prefs.volume > 0}
+              aria-label={
+                store.prefs.autoSpeak && store.prefs.volume > 0
+                  ? 'Mute voice replies'
+                  : 'Enable voice replies'
               }
-              commit((prev) => ({ ...prev, prefs: { ...prev.prefs, autoSpeak: next } }), {
-                sync: true,
-              });
-            }}
-          >
-            <Icon name={store.prefs.autoSpeak ? 'volume-2' : 'volume-x'} size={15} />
-          </button>
+              title={
+                store.prefs.autoSpeak && store.prefs.volume > 0
+                  ? `Mute voice replies (Volume ${Math.round(store.prefs.volume * 100)}%)`
+                  : 'Enable voice replies'
+              }
+              onClick={() => {
+                const currentlyAudible = store.prefs.autoSpeak && store.prefs.volume > 0;
+                const next = !currentlyAudible;
+                const restoredVol = next && store.prefs.volume <= 0 ? 0.8 : store.prefs.volume;
+                if (!next) {
+                  stopGlanceSpeech();
+                  setSpeaking(false);
+                } else {
+                  setActiveGlanceVolume(restoredVol);
+                  liveRef.current?.setVolume(restoredVol);
+                }
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    prefs: { ...prev.prefs, autoSpeak: next, volume: restoredVol },
+                  }),
+                  { sync: true },
+                );
+              }}
+            >
+              <Icon
+                name={store.prefs.autoSpeak && store.prefs.volume > 0 ? 'volume-2' : 'volume-x'}
+                size={15}
+              />
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              className="df-glance-vol-slider df-glance-vol-slider--compact"
+              aria-label="Glance voice volume"
+              title={`Glance volume: ${Math.round(store.prefs.volume * 100)}%`}
+              value={store.prefs.autoSpeak ? Math.round(store.prefs.volume * 100) : 0}
+              onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
+            />
+          </div>
           {isAnchoredToOrbit && isExpanded ? (
             <button
               type="button"
@@ -2731,6 +2942,37 @@ export function GlanceDrawer({
                           : 'Listening'}
                     </span>
                     <div className="df-glance-toolbar__group">
+                      <div className="df-glance-vol-wrap">
+                        <Icon name={store.prefs.volume > 0 ? 'volume-2' : 'volume-x'} size={13} />
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          className="df-glance-vol-slider df-glance-vol-slider--compact"
+                          aria-label="Gemini Live volume"
+                          title={`Live volume: ${Math.round(store.prefs.volume * 100)}%`}
+                          value={Math.round(store.prefs.volume * 100)}
+                          onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
+                        />
+                      </div>
+                      <div className="df-glance-vol-wrap">
+                        <Icon
+                          name={store.prefs.volume > 0 ? 'volume-2' : 'volume-x'}
+                          size={13}
+                        />
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          className="df-glance-vol-slider df-glance-vol-slider--compact"
+                          aria-label="Gemini Live volume"
+                          title={`Live volume: ${Math.round(store.prefs.volume * 100)}%`}
+                          value={Math.round(store.prefs.volume * 100)}
+                          onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
+                        />
+                      </div>
                       <button
                         type="button"
                         className="df-glance-chip"
@@ -2868,6 +3110,7 @@ export function GlanceDrawer({
                           {...(msg.citations ? { citations: msg.citations } : {})}
                           {...(msg.drafts ? { drafts: msg.drafts } : {})}
                           {...(msg.actionPills ? { actionPills: msg.actionPills } : {})}
+                          {...(msg.appChoice ? { appChoice: msg.appChoice } : {})}
                           {...(msg.proposals ? { proposals: msg.proposals } : {})}
                           {...(msg.externalProposals
                             ? { externalProposals: msg.externalProposals }
@@ -2902,6 +3145,46 @@ export function GlanceDrawer({
                               { sync: true },
                             );
                             showToast('Draft saved to Quick Notes');
+                          }}
+                          onChooseAppMode={(messageId, appId, mode) => {
+                            const app = getGlanceAppById(appId);
+                            if (!app) return;
+                            launchGlanceApp(app, mode);
+                            commit(
+                              (prev) => ({
+                                ...prev,
+                                prefs: {
+                                  ...prev.prefs,
+                                  appLaunchPrefs: {
+                                    ...prev.prefs.appLaunchPrefs,
+                                    [app.id]: mode,
+                                  },
+                                },
+                                threads: prev.threads.map((th) =>
+                                  th.id !== prev.activeThreadId
+                                    ? th
+                                    : {
+                                        ...th,
+                                        messages: th.messages.map((m) =>
+                                          m.id === messageId && m.appChoice
+                                            ? { ...m, appChoice: { ...m.appChoice, chosen: mode } }
+                                            : m,
+                                        ),
+                                      },
+                                ),
+                              }),
+                              { sync: true },
+                            );
+                            flashGlanceMood('happy', 1100);
+                            showToast(
+                              `Opening ${app.name} (${mode === 'desktop' ? 'Desktop' : 'Web'} saved)`,
+                            );
+                          }}
+                          onLaunchAppPill={(appId, mode) => {
+                            const app = getGlanceAppById(appId);
+                            if (!app) return;
+                            launchGlanceApp(app, mode);
+                            showToast(`Launching ${app.name}…`);
                           }}
                           onRunFollowUp={(p) => void sendPrompt(p)}
                         />
@@ -3271,6 +3554,7 @@ export function GlanceDrawer({
               onUpdatePrefs={(patch: Partial<GlancePrefs>, sync = false) =>
                 commit((prev) => ({ ...prev, prefs: { ...prev.prefs, ...patch } }), { sync })
               }
+              onChangeVolume={handleVolumeChange}
               onPreviewVoice={() =>
                 speakReply(
                   `Hello, I am Glance speaking with the ${store.prefs.ttsVoice} voice.`,

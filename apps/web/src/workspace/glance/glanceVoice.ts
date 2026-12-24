@@ -12,10 +12,12 @@ export interface GeminiLiveSessionHandle {
   readonly stop: () => void;
   readonly setMuted: (muted: boolean) => void;
   readonly isMuted: () => boolean;
+  readonly setVolume: (volume: number) => void;
 }
 
 export interface StartGeminiLiveOptions {
   readonly voice: string;
+  readonly volume?: number;
   readonly persona: 'crisp' | 'warm' | 'detailed';
   readonly context: string;
   readonly privacyCurtain: boolean;
@@ -136,6 +138,12 @@ export async function startGeminiLiveSession(
 
   const captureCtx = new AudioCtxCtor();
   const playCtx = new AudioCtxCtor({ sampleRate: 24000 });
+  const playGain = playCtx.createGain();
+  playGain.gain.value =
+    typeof opts.volume === 'number' && Number.isFinite(opts.volume)
+      ? Math.max(0, Math.min(1, opts.volume))
+      : 1;
+  playGain.connect(playCtx.destination);
   const sourceNode = captureCtx.createMediaStreamSource(micStream);
   const processor = captureCtx.createScriptProcessor(2048, 1, 1);
   const silentGain = captureCtx.createGain();
@@ -172,7 +180,7 @@ export async function startGeminiLiveSession(
     for (let i = 0; i < int16.length; i += 1) chan[i] = (int16[i] ?? 0) / 32768;
     const src = playCtx.createBufferSource();
     src.buffer = buf;
-    src.connect(playCtx.destination);
+    src.connect(playGain);
     const startAt = Math.max(playCtx.currentTime + 0.02, nextPlayTime);
     nextPlayTime = startAt + buf.duration;
     activeSources.add(src);
@@ -370,6 +378,11 @@ export async function startGeminiLiveSession(
       if (muted) opts.onLevel(0);
     },
     isMuted: () => muted,
+    setVolume(nextVolume: number) {
+      if (closed) return;
+      const clamped = Number.isFinite(nextVolume) ? Math.max(0, Math.min(1, nextVolume)) : 1;
+      playGain.gain.value = clamped;
+    },
   };
 }
 

@@ -79,6 +79,16 @@ export interface GlanceDraft {
 export interface GlanceActionPill {
   readonly label: string;
   readonly href?: string;
+  readonly appId?: string;
+  readonly appMode?: 'desktop' | 'web';
+}
+
+export interface GlanceAppChoice {
+  readonly appId: string;
+  readonly appName: string;
+  readonly desktopUri: string;
+  readonly webUrl: string;
+  readonly chosen?: 'desktop' | 'web';
 }
 
 export interface GlanceMessageAttachmentMeta {
@@ -146,6 +156,7 @@ export interface GlanceMessage {
   readonly searchQueries?: readonly string[];
   readonly drafts?: readonly GlanceDraft[];
   readonly actionPills?: readonly GlanceActionPill[];
+  readonly appChoice?: GlanceAppChoice;
   readonly attachments?: readonly GlanceMessageAttachmentMeta[];
   readonly proposals?: readonly GlanceActionProposal[];
   readonly externalProposals?: readonly GlanceExternalProposal[];
@@ -291,6 +302,7 @@ export interface GlancePrefs {
   readonly voiceEngine: GlanceVoiceEngine;
   readonly voiceName: string;
   readonly ttsVoice: GlanceVoiceId;
+  readonly volume: number;
   readonly sttMode: GlanceSttMode;
   readonly syncEnabled: boolean;
   readonly largeText: boolean;
@@ -301,6 +313,7 @@ export interface GlancePrefs {
   readonly quietEnabled: boolean;
   readonly quietStart: string;
   readonly quietEnd: string;
+  readonly appLaunchPrefs: Readonly<Record<string, 'desktop' | 'web'>>;
 }
 
 export interface GlancePersistedStore {
@@ -413,6 +426,7 @@ export function defaultGlanceStore(): GlancePersistedStore {
       voiceEngine: 'auto',
       voiceName: '',
       ttsVoice: 'Kore',
+      volume: 1,
       sttMode: 'auto',
       syncEnabled: true,
       largeText: false,
@@ -423,6 +437,7 @@ export function defaultGlanceStore(): GlancePersistedStore {
       quietEnabled: false,
       quietStart: '22:00',
       quietEnd: '07:00',
+      appLaunchPrefs: {},
     },
     activeThreadId: initial.id,
     threads: [initial],
@@ -480,12 +495,53 @@ function normalizeActionPills(raw: unknown): readonly GlanceActionPill[] | undef
     if (typeof p['label'] !== 'string' || !p['label'].trim()) continue;
     const href =
       typeof p['href'] === 'string' && /^https:\/\//i.test(p['href']) ? p['href'] : undefined;
+    const appId =
+      typeof p['appId'] === 'string' && /^[a-z0-9-]{1,32}$/.test(p['appId'])
+        ? p['appId']
+        : undefined;
+    const appMode = p['appMode'] === 'desktop' || p['appMode'] === 'web' ? p['appMode'] : undefined;
     out.push({
       label: p['label'].trim().slice(0, 80),
       ...(href ? { href } : {}),
+      ...(appId ? { appId } : {}),
+      ...(appMode ? { appMode } : {}),
     });
   }
   return out.length > 0 ? out : undefined;
+}
+
+function normalizeAppChoice(raw: unknown): GlanceAppChoice | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const c = raw as Record<string, unknown>;
+  if (
+    typeof c['appId'] !== 'string' ||
+    !/^[a-z0-9-]{1,32}$/.test(c['appId']) ||
+    typeof c['appName'] !== 'string' ||
+    typeof c['desktopUri'] !== 'string' ||
+    typeof c['webUrl'] !== 'string' ||
+    !/^https:\/\//i.test(c['webUrl'])
+  ) {
+    return undefined;
+  }
+  const chosen = c['chosen'] === 'desktop' || c['chosen'] === 'web' ? c['chosen'] : undefined;
+  return {
+    appId: c['appId'],
+    appName: c['appName'].slice(0, 64),
+    desktopUri: c['desktopUri'].slice(0, 80),
+    webUrl: c['webUrl'],
+    ...(chosen ? { chosen } : {}),
+  };
+}
+
+function normalizeAppLaunchPrefs(raw: unknown): Record<string, 'desktop' | 'web'> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, 'desktop' | 'web'> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, 60)) {
+    if (/^[a-z0-9-]{1,32}$/.test(k) && (v === 'desktop' || v === 'web')) {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 function normalizeAttachmentsMeta(
@@ -727,6 +783,12 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
   const hhmm = (v: unknown, fallback: string): string =>
     typeof v === 'string' && /^\d{2}:\d{2}$/.test(v) ? v : fallback;
 
+  const rawVol = rawPrefs['volume'];
+  const volume =
+    typeof rawVol === 'number' && Number.isFinite(rawVol)
+      ? Math.max(0, Math.min(1, Math.round(rawVol * 100) / 100))
+      : base.prefs.volume;
+
   const prefs: GlancePrefs = {
     tracking:
       typeof rawPrefs['tracking'] === 'boolean' ? rawPrefs['tracking'] : base.prefs.tracking,
@@ -748,6 +810,7 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
     voiceEngine,
     voiceName: typeof rawPrefs['voiceName'] === 'string' ? rawPrefs['voiceName'].slice(0, 120) : '',
     ttsVoice,
+    volume,
     sttMode,
     syncEnabled:
       typeof rawPrefs['syncEnabled'] === 'boolean'
@@ -770,6 +833,7 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
         : base.prefs.quietEnabled,
     quietStart: hhmm(rawPrefs['quietStart'], base.prefs.quietStart),
     quietEnd: hhmm(rawPrefs['quietEnd'], base.prefs.quietEnd),
+    appLaunchPrefs: normalizeAppLaunchPrefs(rawPrefs['appLaunchPrefs']),
   };
 
   let threads: GlanceThread[] = [];
@@ -792,6 +856,7 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
                 const citations = normalizeCitations(m['citations']);
                 const drafts = normalizeDrafts(m['drafts']);
                 const actionPills = normalizeActionPills(m['actionPills'] ?? m['chips']);
+                const appChoice = normalizeAppChoice(m['appChoice']);
                 const attachments = normalizeAttachmentsMeta(m['attachments']);
                 const proposals = normalizeProposals(m['proposals']);
                 const followUps = normalizeFollowUps(m['followUps']);
@@ -810,6 +875,7 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
                   ...(citations ? { citations } : {}),
                   ...(drafts ? { drafts } : {}),
                   ...(actionPills ? { actionPills } : {}),
+                  ...(appChoice ? { appChoice } : {}),
                   ...(attachments ? { attachments } : {}),
                   ...(proposals ? { proposals } : {}),
                   ...(followUps ? { followUps } : {}),

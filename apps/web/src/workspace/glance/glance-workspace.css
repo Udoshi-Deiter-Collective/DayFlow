@@ -513,6 +513,32 @@
   flex: none;
 }
 
+.df-glance-vol-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-glance-vol-slider {
+  width: 112px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--df-ui-primary);
+  cursor: pointer;
+}
+
+.df-glance-vol-slider--compact {
+  width: 64px;
+}
+
+.df-glance-vol-val {
+  min-width: 34px;
+  text-align: right;
+  font: var(--df-font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--df-ink-secondary);
+}
+
 .df-glance-tabs {
   display: flex;
   gap: 4px;
@@ -1663,6 +1689,12 @@
   }
   .df-glance-bubble {
     width: min(380px, calc(100vw - 24px));
+  }
+}
+
+@media (max-width: 420px) {
+  .df-glance-head .df-glance-vol-slider--compact {
+    display: none;
   }
 }
 
