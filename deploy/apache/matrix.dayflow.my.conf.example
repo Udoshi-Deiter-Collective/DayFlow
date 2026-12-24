@@ -70,6 +70,13 @@ Define DAYFLOW_SYNAPSE_UPSTREAM "http://127.0.0.1:8008"
         Require all granted
     </LocationMatch>
 
+    # Reports go to the relay, which keeps only what the person selected (D-34). Below the rules
+    # above, so that it wins over them. Apache joins double slashes before it compares, but forwards
+    # them, so this matches "report" at any depth and not only after an ID.
+    <LocationMatch "^/_matrix/client/[^/]+/(rooms|users)/(.*/)?report(/|%2[Ff]|$)">
+        Require all denied
+    </LocationMatch>
+
     ProxyRequests Off
     ProxyPreserveHost On
     # Synapse sees one address on purpose; its sign-in limits are set for that.

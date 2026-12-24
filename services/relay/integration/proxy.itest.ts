@@ -132,6 +132,74 @@ describe('matrix proxy', () => {
     });
   });
 
+  describe('reports to Synapse itself (D-34)', () => {
+    /** What Synapse has stored of them. */
+    const stored = async (): Promise<string> => {
+      const sql = ['event_reports', 'room_reports', 'user_reports']
+        .map((table) => `(SELECT count(*) FROM ${table})`)
+        .join(' + ');
+      const psql = ['psql', '-U', 'synapse', '-d', 'synapse', '-Atc', `SELECT ${sql}`];
+      return (await compose('exec', '-T', 'synapse-postgres', ...psql)).trim();
+    };
+
+    it('are refused, while Synapse would take them', async () => {
+      const room = await matrix('POST', `${V3}/createRoom`, {
+        token: user.token,
+        body: createRoomBody('group'),
+      });
+      const roomId = text(room.json['room_id']);
+      const messages = `${V3}/rooms/${encodeURIComponent(roomId)}/messages?dir=b`;
+      const { json } = await matrix('GET', messages, { token: user.token });
+      const [event] = json['chunk'] as readonly { readonly event_id: string }[];
+      const [id, eventId] = [roomId, event?.event_id ?? ''].map(encodeURIComponent);
+      const reports = [
+        `rooms/${id}/report`,
+        `rooms/${id}/report/${eventId}`,
+        `users/${encodeURIComponent(user.userId)}/report`,
+      ];
+      // Directly, to show that these paths exist and that a report would leave a trace.
+      const before = Number(await stored());
+      for (const path of reports) {
+        const { status } = await matrix('POST', `${V3}/${path}`, {
+          token: user.token,
+          body: { reason: 'HEY', score: 0 },
+        });
+        expect(status, path).toBe(200);
+      }
+      const after = await stored();
+      expect(Number(after)).toBe(before + reports.length);
+
+      const disguised = [
+        `rooms//report/${eventId}`,
+        `rooms/${id}//report`,
+        `rooms/${id}/report/`,
+        `rooms/${id}/rep%6Frt`,
+        `rooms/${id}/report?x=1`,
+        `rooms/${id}/report%2F${eventId}`,
+        'rooms/!a%2Fb:localhost/report',
+        `rooms/!a%2Fb:localhost/report/${eventId}`,
+        'rooms/!a%2fb%2Fc:localhost/report',
+      ];
+      for (const version of ['v3', 'r0', 'v1', 'unstable']) {
+        for (const path of [...reports, ...disguised]) {
+          const answer = await viaProxy('POST', `/_matrix/client/${version}/${path}`, {
+            reason: 'HEY',
+            score: 0,
+          });
+          expect([403, 404], `${version}/${path}`).toContain(answer.status);
+          expect(answer.server, `${version}/${path}`).toMatch(/^Apache/);
+        }
+      }
+      expect(await stored()).toBe(after);
+      expect((await stubPaths()).filter((path) => path.includes('report'))).toEqual([]);
+    });
+
+    it('do not close rooms whose ID holds the word', async () => {
+      const path = `${V3}/rooms/${encodeURIComponent('!report/report:localhost')}/state`;
+      expect((await viaProxy('GET', path)).server).toMatch(/^Synapse/);
+    });
+  });
+
   describe('passes on', () => {
     it.each([
       ['GET', '/_matrix/client/versions', undefined],
