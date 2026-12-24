@@ -350,7 +350,8 @@ for (const path of ['/orbit', '/'] as const) {
   test(`drifting satellites never cover an interest node (${path}, swept drift)`, async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    // Each step repaints the globe in software: about 2.2 minutes on a two-core CI runner.
+    test.setTimeout(process.env['CI'] ? 300_000 : 90_000);
     await open(page, path, 'no-preference');
     await expect(stage(page)).toHaveAttribute('data-motion', 'ambient');
     await expect(page.locator('.df-sat-link').first()).toBeAttached();

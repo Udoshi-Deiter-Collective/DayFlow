@@ -194,6 +194,34 @@ async function recordOrders(page: Page): Promise<() => Promise<string[][]>> {
   return () => page.evaluate(() => (window as unknown as { __dfOrders: string[][] }).__dfOrders);
 }
 
+/** Let two animation frames run, so the stage has placed its nodes for the current layout. */
+const nextFrames = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+
+/**
+ * axe on a board that holds still. A reorder changes the node sizes and the stage height at once,
+ * and the nodes move on the next frame, before it paints; axe can measure the moment in between. So
+ * a scan counts only if no engine version landed during it. On a settled board every finding fails.
+ */
+async function expectCleanAxeAtRest(page: Page, label: string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const before = await engineVersion(page);
+    await nextFrames(page);
+    const failure = await expectCleanAxe(page, label).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    if (failure === null) return;
+    if ((await engineVersion(page)) === before) throw failure;
+  }
+  throw new Error(`the board never held still for axe on ${label}`);
+}
+
 /** The Watch whose In-orbit position changed most between two orders (ties: the earlier one). */
 const biggestMover = (before: readonly string[], after: readonly string[]): string => {
   let best = '';
@@ -230,13 +258,19 @@ test('the first engine reorder is narrated in place, and [Why?] opens the moved 
     return n !== null && s !== null && (n.compareDocumentPosition(s) & 4) !== 0;
   });
   expect(beforeStage).toBe(true);
-  await expectCleanAxe(page, '/ (first-reflow narration)');
+  await expectCleanAxeAtRest(page, '/ (first-reflow narration)');
 
-  // The narration names the Watch it is about; [Why?] opens that Watch's spread.
-  const text = (await note.innerText()).split('\n')[0] ?? '';
+  // The narration names the Watch it is about; [Why?] opens that Watch's spread. A later reorder
+  // may rewrite the note at any moment, so take the sentence as it stands when the click lands.
+  await page.evaluate(() => {
+    const read = (): string => document.querySelector('.df-narration__text')?.textContent ?? '';
+    const keep = (): void => document.body.setAttribute('data-e2e-narration', read());
+    document.addEventListener('click', keep, { capture: true, once: true });
+  });
+  await note.getByRole('button', { name: 'Why?' }).click();
+  const text = (await page.locator('body').getAttribute('data-e2e-narration')) ?? '';
   const name = /^Your board reordered itself: (.+?) moved (up|down)/.exec(text)?.[1] ?? '';
   expect(name).not.toBe('');
-  await note.getByRole('button', { name: 'Why?' }).click();
   await expect(spread(page)).toBeVisible();
   await expect(spread(page).getByRole('heading', { level: 2 })).toHaveText(name);
   await expect(spread(page).locator('.df-spread__why')).toBeVisible();
