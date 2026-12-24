@@ -45,6 +45,15 @@ Server side only. An approved DayFlow device can obtain a Matrix session on a cl
 - **D-19:** Test first. Unit tests join `pnpm test:relay`. The real-Synapse suite is opt-in: `pnpm test:messenger:integration` starts and removes its own Compose project; it must not run in, or slow, the default suites. At least 80% branch coverage on new relay files.
 - **D-20:** Existing tests pass unchanged with the flag off. Gates before each commit: `pnpm lint`, `pnpm typecheck`, `pnpm boundaries`, `pnpm test:relay`.
 
+### Added after research (these win over anything above)
+- **D-21:** No `DAYFLOW_MATRIX_ADMIN_TOKEN` and no Synapse admin user, ever: admins bypass the policy module. The relay ends a session by logging in as that user with the target device ID (`refresh_token: false`) and calling `/logout`.
+- **D-22:** Database triggers capture revocation, as in research finding 7. They cover user and admin device revocation, sign-out, revoke-all, refresh-token reuse, suspension, scheduled deletion and purge. `matrix_revocations` has no foreign key and no account ID.
+- **D-23:** `POST /v1/messenger/session` has two modes. With no body it creates a **new** random Matrix device and queues the device's previous one for revocation, because a browser that lost its tokens has also lost its encryption keys. With `{"resumeDeviceId": "<id>"}` matching the current mapping, it signs in again as that same Matrix device; a mismatch returns 409 and changes nothing.
+- **D-24:** `rc_login` is raised as in research finding 3. The worker honours `retry_after_ms`.
+- **D-25:** No `${VAR:?}` in messenger Compose services; the entrypoint validates and names missing variables. `docker compose config` on the existing file must succeed with no messenger variables set.
+- **D-26:** The root entrypoint copies the policy module to a readable path before dropping privileges, so host umask cannot break it.
+- **D-27:** Production reachability between the Synapse container and the systemd relay is deferred to Phase 8; the policy URL is configurable. Record it in STATE.md.
+
 ### Claude's Discretion
 File split inside `services/relay/src/messenger/`, retry timings, script names, exact error codes.
 </decisions>
