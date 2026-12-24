@@ -316,14 +316,28 @@ const DRIFT_STEP_MS = 250;
 const DRIFT_AXE_EVERY_MS = 3000;
 
 /**
+ * Pause the running fake clock just ahead of the page's own time. `pauseAt` refuses a time already
+ * passed, and a slow runner can pass it between reading the clock and pausing, so read again and
+ * aim further ahead until it holds.
+ */
+async function pauseClock(page: Page): Promise<void> {
+  let pauseLeadMs = DRIFT_STEP_MS;
+  await expect(async () => {
+    const now = await page.evaluate(() => Date.now());
+    const target = now + pauseLeadMs;
+    pauseLeadMs *= 2;
+    await page.clock.pauseAt(target);
+  }).toPass({ intervals: [0], timeout: 15_000 });
+}
+
+/**
  * axe target-size at the current phase. axe schedules its own timers, so the fake clock runs while
  * it does and pauses again after.
  */
 async function targetSizeViolations(page: Page): Promise<string[]> {
   await page.clock.resume();
   const results = await new AxeBuilder({ page }).withRules(['target-size']).analyze();
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + DRIFT_STEP_MS);
+  await pauseClock(page);
   return results.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
 }
 
@@ -343,8 +357,7 @@ for (const path of ['/orbit', '/'] as const) {
     const count = await page.locator('.df-sat-link').count();
     const sweepMs = satelliteSlotPeriodMs(count);
 
-    const start = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(start + DRIFT_STEP_MS);
+    await pauseClock(page);
     const y0 = await yaw(page);
     const satsBefore = await motionSample(page);
     const overlaps: string[] = [];

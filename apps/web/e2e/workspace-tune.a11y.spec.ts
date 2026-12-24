@@ -191,9 +191,12 @@ test('closing the World news faucet is a ledger entry, the spread says so, and t
   await worldNode.click();
   const spread = page.locator('dialog.df-spread');
   await expect(spread.locator('[data-spread-id="world"]')).toBeVisible();
-  await expect(spread.locator('.df-why__note')).toHaveText(
-    'You closed this source: its new stories are not counted',
-  );
+  // The Why can also carry a "Held in place" note while the board settles, so match this one by text.
+  await expect(
+    spread
+      .locator('.df-why__note')
+      .filter({ hasText: 'You closed this source: its new stories are not counted' }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(spread).toHaveCount(0);
 

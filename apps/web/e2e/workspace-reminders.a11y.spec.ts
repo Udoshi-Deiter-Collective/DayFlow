@@ -48,7 +48,7 @@ async function addWithReminder(page: Page, title: string): Promise<void> {
 test.use({ timezoneId: process.env['TZ'] ?? Intl.DateTimeFormat().resolvedOptions().timeZone });
 
 test('a reminder alerts in one tab only, and can be snoozed and completed', async ({ context }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
   await context.clock.install({ time: Date.now() });
   const a = await context.newPage();
   await openTasks(a);
@@ -80,7 +80,7 @@ test('a reminder alerts in one tab only, and can be snoozed and completed', asyn
 test('reminders missed while closed show as one summary that opens the task', async ({
   context,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
   await context.clock.install({ time: Date.now() });
   const first = await context.newPage();
   await openTasks(first);

@@ -10,9 +10,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: 0,
+  // Hosted runners draw the WebGL globe in software and take several times as long per page.
+  timeout: process.env['CI'] ? 90_000 : 30_000,
   reporter: [['list'], ['html', { open: 'never' }]],
   snapshotPathTemplate: '{testDir}/__screenshots__/{projectName}/{arg}{ext}',
   expect: {
+    timeout: process.env['CI'] ? 15_000 : 5_000,
     toHaveScreenshot: {
       maxDiffPixelRatio: 0.001,
       animations: 'disabled',
