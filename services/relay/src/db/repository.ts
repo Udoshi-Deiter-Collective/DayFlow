@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import type { DeviceApprovalStatus } from '../crypto/tokens.js';
-import { withAccountTx } from './pool.js';
+import { lockAccountSessions, withAccountTx } from './pool.js';
 
 export type OAuthProviderName = 'google' | 'apple' | 'github' | 'microsoft';
 export type DevicePlatform = 'web' | 'desktop' | 'ios' | 'android';
@@ -837,6 +837,7 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
 
     async revokeDevice(accountId, deviceId) {
       return withAccountTx(pool, accountId, async (c) => {
+        await lockAccountSessions(c, accountId);
         const res = await c.query(
           `UPDATE devices
            SET approval_status = 'revoked', revoked_at = NOW()
@@ -864,6 +865,7 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
 
     async rotateRefreshSession(accountId, input) {
       return withAccountTx(pool, accountId, async (c) => {
+        await lockAccountSessions(c, accountId);
         const upd = await c.query(
           `UPDATE refresh_sessions
            SET rotated_at = NOW()
@@ -889,6 +891,7 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
 
     async revokeRefreshFamily(accountId, familyId, reuseDetected) {
       await withAccountTx(pool, accountId, async (c) => {
+        await lockAccountSessions(c, accountId);
         await c.query(
           `UPDATE refresh_sessions
            SET revoked_at = COALESCE(revoked_at, NOW()),

@@ -114,6 +114,7 @@ None yet.
 |----|------|-------------|--------|
 | 261217-2ss | 2026-12-17 | Microsoft OIDC sign-in added alongside Google and Apple (relay, migration 002, login page, tests, docs) | Done in working tree, uncommitted and not deployed. Providers activate when their `.env` credentials are set |
 | fast | 2026-12-24 | DayFlow Messenger button beside Spotify in the workspace top bar; opens a "not available yet" dialog until the client ships | Done, not deployed |
+| fast | 2026-12-24 | Sign-out, device revocation and suspension now also end a session that an overlapping token refresh creates; service logos on connection buttons; local CI runs the workflow's coverage command | Done, not deployed. Needs a relay build and restart, and a web build |
 
 ## Session Continuity
 

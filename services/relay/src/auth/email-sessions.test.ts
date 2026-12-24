@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config.js';
 import { createMemoryRepository } from '../db/repository.js';
 import { createMemoryMailer } from '../mail/mailer.js';
@@ -377,6 +377,79 @@ describe('Slice 2 — Passwordless email auth & rotating sessions', () => {
       expect(
         mailer.sent.some((m) => m.kind === 'security_alert' && /reuse/i.test(m.subject ?? '')),
       ).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('treats a refresh that a sign-out overtakes as signed out, not as a stolen token', async () => {
+    const { app, mailer, repo } = await createHarness();
+    try {
+      const startRes = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/start',
+        payload: { email: 'overlap@example.com' },
+      });
+      const verifyRes = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/verify',
+        payload: { challengeId: startRes.json().challengeId, code: mailer.sent[0]?.code },
+      });
+      const accountId = verifyRes.json().account.id as string;
+      const token = extractCookieValue(verifyRes.headers['set-cookie'], 'df_refresh');
+
+      // The sign-out lands after the refresh has read the session and before it rotates it.
+      const rotate = repo.rotateRefreshSession.bind(repo);
+      vi.spyOn(repo, 'rotateRefreshSession').mockImplementationOnce(async (id, input) => {
+        await repo.revokeRefreshFamily(id, input.familyId, false);
+        return rotate(id, input);
+      });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/refresh',
+        headers: { cookie: `df_refresh=${token}` },
+      });
+
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.code).toBe('SESSION_EXPIRED');
+      expect(extractCookieValue(res.headers['set-cookie'], 'df_refresh')).toBe('');
+      expect(mailer.sent.some((m) => m.kind === 'security_alert')).toBe(false);
+      const audits = await repo.listAuditEvents(accountId);
+      expect(audits.some((e) => e.eventType === 'session.reuse_detected')).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('still treats two refreshes with the same token as reuse', async () => {
+    const { app, mailer, repo } = await createHarness();
+    try {
+      const startRes = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/start',
+        payload: { email: 'replay@example.com' },
+      });
+      const verifyRes = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/email/verify',
+        payload: { challengeId: startRes.json().challengeId, code: mailer.sent[0]?.code },
+      });
+      const token = extractCookieValue(verifyRes.headers['set-cookie'], 'df_refresh');
+
+      // Another request with the same token rotates the session first.
+      const rotate = repo.rotateRefreshSession.bind(repo);
+      vi.spyOn(repo, 'rotateRefreshSession').mockImplementationOnce(async (id, input) => {
+        await rotate(id, { ...input, newSessionId: 'winner', newTokenHash: 'winner' });
+        return rotate(id, input);
+      });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/refresh',
+        headers: { cookie: `df_refresh=${token}` },
+      });
+
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.code).toBe('SESSION_REUSE_DETECTED');
     } finally {
       await app.close();
     }
