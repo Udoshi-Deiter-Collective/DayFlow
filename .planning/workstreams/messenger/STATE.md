@@ -10,7 +10,7 @@ progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 17
-  completed_plans: 15
+  completed_plans: 16
   percent: 12
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 ## Current Position
 
 Phase: 2 (contacts-safety-policy) — EXECUTING
-Plan: 9 of 10
+Plan: 10 of 10
 Status: Executing Phase 2
 Last activity: 2026-12-24 -- Phase 2 execution started
 
@@ -60,6 +60,10 @@ Progress: [█░░░░░░░░░] 1 of 8 phases
 - [H-6]: Open reports are never deleted: the 180 days start when a report is closed. Any admin can open reports and release a legal hold alone until a report role exists
 - [H-7]: The record of who opened a report has no end date. Deleted reports stay in database backups until those expire
 - [Phase 8]: Changing the relay's master key makes stored reports unreadable; plan re-encryption. The proxy log must also leave out /v1/messenger/reports
+
+- [Phase 4]: When a minor turns 18, minors in a shared group who know them only by link, or not at all, cannot write there until that person has left. The group screen must explain it
+- [Limits]: After a relay crash, room cleanup can take just over 60 seconds. Messages are refused meanwhile
+- [Phase 2, 02-09]: The unexplained 403 of Phase 1 did not return in 1,110 allowed rooms. Cause unknown; failed live tests now keep their logs
 
 ### Pending Todos
 

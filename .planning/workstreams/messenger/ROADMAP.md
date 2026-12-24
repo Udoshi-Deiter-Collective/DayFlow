@@ -61,7 +61,7 @@ Plans:
 - [x] 02-06-PLAN.md — Live attacks on the module with direct Matrix calls, and the proxy rule (wave 6)
 - [x] 02-07-PLAN.md — Reports: intake, audited reading, legal hold and purge (wave 7)
 - [x] 02-08-PLAN.md — Documents: the exception for reports and the known limits (wave 8)
-- [ ] 02-09-PLAN.md — Live proof with the real relay image, Postgres and Synapse (wave 9)
+- [x] 02-09-PLAN.md — Live proof with the real relay image, Postgres and Synapse (wave 9)
 - [ ] 02-10-PLAN.md — Flag-off test, full run and records (wave 10)
 
 ### Phase 3: Encrypted Client Core
@@ -142,7 +142,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Homeserver & Sessions | 7/7 | Complete | 2026-12-24 |
-| 2. Contacts & Safety Policy | 8/10 | In Progress|  |
+| 2. Contacts & Safety Policy | 9/10 | In Progress|  |
 | 3. Encrypted Client Core | 0/TBD | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |
 | 5. Board & Alerts | 0/TBD | Not started | - |
