@@ -26,10 +26,14 @@ export interface MessengerHooks {
 }
 
 export interface MessengerService extends MessengerHooks {
-  /** Without `resumeDeviceId`, opens a new Matrix device and ends the previous one. */
+  /**
+   * Without `resumeDeviceId`, opens a new Matrix device and ends the previous one. `familyId` names
+   * the sign-in that asks. Null, from an older access token, is treated as ended.
+   */
   startSession(
     accountId: string,
     deviceId: string,
+    familyId: string | null,
     resumeDeviceId: string | null,
   ): Promise<StartSessionResult>;
 }
@@ -57,11 +61,13 @@ export function createMessengerService({
   const recheck = async (
     accountId: string,
     deviceId: string,
+    familyId: string,
     matrixDevice: MatrixDevice,
   ): Promise<'current' | 'replaced' | 'session_ended'> => {
-    const [account, device, isCurrent] = await Promise.all([
+    const [account, device, isSignedIn, isCurrent] = await Promise.all([
       repo.getAccount(accountId),
       repo.getDevice(accountId, deviceId),
+      store.isSignedIn(accountId, deviceId, familyId),
       store.isCurrent(accountId, deviceId, matrixDevice),
     ]);
     const isAllowed =
@@ -69,22 +75,30 @@ export function createMessengerService({
       account.suspendedAt === null &&
       account.deletionScheduledFor === null &&
       device?.approvalStatus === 'approved';
-    if (isAllowed && isCurrent) return 'current';
+    if (isAllowed && isSignedIn && isCurrent) return 'current';
 
     await store.enqueueRevocation(matrixDevice);
-    if (!isAllowed) await store.endSessions(accountId, deviceId);
+    // After a sign-out only this sign-in's own mapping: a newer sign-in may have replaced it.
+    if (!isAllowed || isCurrent) await store.endSessions(accountId, deviceId);
     worker.kick();
-    return isAllowed ? 'replaced' : 'session_ended';
+    return isAllowed && isSignedIn ? 'replaced' : 'session_ended';
   };
 
   return {
-    startSession: async (accountId, deviceId, resumeDeviceId) => {
+    startSession: async (accountId, deviceId, familyId, resumeDeviceId) => {
       const account = await repo.getAccount(accountId);
       if (!account || account.suspendedAt !== null) return { kind: 'session_ended' };
       if (account.deletionScheduledFor !== null) return { kind: 'deletion_scheduled' };
+      if (familyId === null) return { kind: 'session_ended' };
 
       const candidate = newMatrixIdentifiers();
-      const mapping = await store.openDevice(accountId, deviceId, candidate, resumeDeviceId);
+      const mapping = await store.openDevice(
+        accountId,
+        deviceId,
+        familyId,
+        candidate,
+        resumeDeviceId,
+      );
       if (mapping.kind === 'ineligible') return { kind: 'session_ended' };
       if (mapping.kind === 'resume_mismatch') return { kind: 'resume_mismatch' };
       worker.kick(); // for the device this one replaced
@@ -92,7 +106,7 @@ export function createMessengerService({
       const login = await matrix.startSession(mapping.device);
       const answeredAt = now();
       // Also after a failure: Synapse may have opened the session although its answer was lost.
-      const state = await recheck(accountId, deviceId, mapping.device);
+      const state = await recheck(accountId, deviceId, familyId, mapping.device);
       if (state !== 'current') return { kind: state };
       if (!login.ok) {
         // The mapping stays, so the next new session queues this device for logout.

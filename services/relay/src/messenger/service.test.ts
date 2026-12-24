@@ -25,6 +25,7 @@ import type { MessengerStore } from './store.js';
 
 const ACCOUNT = 'acct_1';
 const DEVICE = 'dev_1';
+const FAMILY = 'fam_1';
 const SECOND = 1000;
 const DAY = 86_400_000;
 const { privateKey } = generateKeyPairSync('ed25519');
@@ -75,7 +76,7 @@ describe('messenger service', () => {
     return createMessengerService({ repo, store: used, matrix, worker, log: logger, now });
   };
   const start = (resume: string | null = null): Promise<StartSessionResult> =>
-    service.startSession(ACCOUNT, DEVICE, resume);
+    service.startSession(ACCOUNT, DEVICE, FAMILY, resume);
   const started = async (resume: string | null = null): Promise<Started> => {
     const result = await start(resume);
     if (result.kind !== 'started') throw new Error(`expected a session, got ${result.kind}`);
@@ -93,7 +94,16 @@ describe('messenger service', () => {
     ['the device is revoked', () => repo.revokeDevice(ACCOUNT, DEVICE)],
     ['the account is suspended', () => setAccount('suspendedAt')],
     ['deletion is scheduled', () => setAccount('deletionScheduledFor')],
+    ['the person signs out', () => repo.revokeRefreshFamily(ACCOUNT, FAMILY, false)],
   ];
+  const addSession = (id: string, familyId: string): Promise<void> =>
+    repo.createRefreshSession(ACCOUNT, {
+      id,
+      familyId,
+      deviceId: DEVICE,
+      tokenHash: `hash_${id}`,
+      expiresAt: new Date(time + DAY),
+    });
 
   beforeEach(async () => {
     time = Date.now();
@@ -212,6 +222,23 @@ describe('messenger service', () => {
       expect(opened.some(isLive)).toBe(false);
     });
 
+    it('leaves the session of a newer sign-in alone', async () => {
+      await addSession('ses_2', 'fam_2');
+      let newer: StartSessionResult | null = null;
+      afterNextLogin = async () => {
+        await repo.revokeRefreshFamily(ACCOUNT, FAMILY, false);
+        await service.endSessions(ACCOUNT, DEVICE);
+        newer = await service.startSession(ACCOUNT, DEVICE, 'fam_2', null);
+      };
+      expect(await start()).toEqual({ kind: 'session_ended' });
+      await worker.drainOnce();
+      if ((newer as StartSessionResult | null)?.kind !== 'started') throw new Error('no session');
+      expect(opened.map(isLive)).toEqual([false, true]);
+      // Its mapping is still there, so it can go on.
+      const { deviceId } = newer as unknown as Started;
+      expect((await service.startSession(ACCOUNT, DEVICE, 'fam_2', deviceId)).kind).toBe('started');
+    });
+
     it('queues the device again even if the answer to the login was lost', async () => {
       const lossy: MatrixFetch = async (input, init) => {
         const res = await fake.fetch(input, init);
@@ -232,6 +259,14 @@ describe('messenger service', () => {
       await worker.drainOnce();
       expect(opened.some(isLive)).toBe(false);
     });
+  });
+
+  it('treats a token without a refresh family like an ended session', async () => {
+    const asUnnamed = () => service.startSession(ACCOUNT, DEVICE, null, null);
+    expect(await asUnnamed()).toEqual({ kind: 'session_ended' });
+    await setAccount('deletionScheduledFor');
+    expect(await asUnnamed()).toEqual({ kind: 'deletion_scheduled' });
+    expect(fake.requests).toEqual([]);
   });
 
   it('starts one of two sessions requested at once and ends the other', async () => {
@@ -302,7 +337,7 @@ describe('messenger service', () => {
         expiresAt: new Date(time + DAY),
       });
       const first = await started();
-      const second = await service.startSession(ACCOUNT, 'dev_2', null);
+      const second = await service.startSession(ACCOUNT, 'dev_2', 'fam_2', null);
       if (second.kind !== 'started') throw new Error(second.kind);
 
       await service.endSessions(ACCOUNT, DEVICE);

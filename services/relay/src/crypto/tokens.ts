@@ -12,17 +12,23 @@ export type DeviceApprovalStatus = 'approved' | 'pending' | 'revoked';
 export interface AccessTokenClaims {
   readonly accountId: string;
   readonly deviceId: string;
+  /**
+   * The refresh family of the sign-in this token belongs to. Null in tokens from before the claim
+   * existed; the next refresh replaces them.
+   */
+  readonly familyId: string | null;
   readonly approvalStatus: DeviceApprovalStatus;
   readonly jti: string;
 }
 
 export async function signAccessToken(
   privateKey: KeyObject,
-  claims: Omit<AccessTokenClaims, 'jti'>,
+  claims: Omit<AccessTokenClaims, 'jti' | 'familyId'> & { readonly familyId: string },
 ): Promise<{ readonly token: string; readonly jti: string; readonly expiresInSeconds: number }> {
   const jti = newUlid();
   const token = await new SignJWT({
     did: claims.deviceId,
+    fid: claims.familyId,
     apv: claims.approvalStatus,
   })
     .setProtectedHeader({ alg: 'EdDSA' })
@@ -50,6 +56,7 @@ export async function verifyAccessToken(
     });
     const accountId = payload.sub;
     const deviceId = payload['did'];
+    const familyId = payload['fid'];
     const approvalStatus = payload['apv'];
     const jti = payload.jti;
     if (
@@ -62,7 +69,13 @@ export async function verifyAccessToken(
     ) {
       return null;
     }
-    return { accountId, deviceId, approvalStatus, jti };
+    return {
+      accountId,
+      deviceId,
+      familyId: typeof familyId === 'string' && familyId !== '' ? familyId : null,
+      approvalStatus,
+      jti,
+    };
   } catch {
     return null;
   }

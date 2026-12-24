@@ -31,16 +31,22 @@ export interface MessengerStore {
    * the current device and the previous one is queued for revocation; the account keeps its first
    * localpart. With it, the current device is returned if it is the one named.
    *
-   * The device needs a refresh session that is neither revoked nor expired: a DayFlow access token
-   * stays valid for up to 15 minutes after sign-out and must not open a new Matrix session. A
-   * rotated refresh session counts until its family is revoked.
+   * The sign-in that asks, named by its refresh family, must be live: a DayFlow access token stays
+   * valid for up to 15 minutes after sign-out and must not open a new Matrix session. Another
+   * sign-in on the same device does not count.
    */
   openDevice(
     accountId: string,
     deviceId: string,
+    familyId: string,
     candidate: MatrixDevice,
     resumeDeviceId: string | null,
   ): Promise<OpenDeviceResult>;
+  /**
+   * Whether the refresh family is live on this device: it has a session that has not expired, and
+   * none that was revoked. Rotated sessions count.
+   */
+  isSignedIn(accountId: string, deviceId: string, familyId: string): Promise<boolean>;
   /** Whether `device` is still the mapped one, on an approved device of an open account. */
   isCurrent(accountId: string, deviceId: string, device: MatrixDevice): Promise<boolean>;
   /** Queue the sessions of one device, or of the whole account. Safe to repeat. */

@@ -42,6 +42,8 @@ export interface AuthContext {
 export interface AuthenticatedPrincipal {
   readonly accountId: string;
   readonly deviceId: string;
+  /** The refresh family of this sign-in, or null for a token from before the claim existed. */
+  readonly familyId: string | null;
   readonly approvalStatus: DeviceApprovalStatus;
   readonly jti: string;
 }
@@ -365,6 +367,7 @@ export async function issueSessionForDevice(
   const signed = await signAccessToken(ctx.config.jwtPrivateKey, {
     accountId: input.accountId,
     deviceId: input.device.id,
+    familyId,
     approvalStatus: input.device.approvalStatus,
   });
 
@@ -432,6 +435,7 @@ export async function authenticateRequest(
   return {
     accountId: claims.accountId,
     deviceId: claims.deviceId,
+    familyId: claims.familyId,
     approvalStatus: device.approvalStatus,
     jti: claims.jti,
   };
@@ -552,6 +556,7 @@ export async function rotateRefreshSession(
   const signed = await signAccessToken(ctx.config.jwtPrivateKey, {
     accountId: existing.accountId,
     deviceId: device.id,
+    familyId: existing.familyId,
     approvalStatus: device.approvalStatus,
   });
 

@@ -1,3 +1,4 @@
+import { decodeJwt, SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_RETRY_AFTER_MS, type FakeMatrixRequest } from './fake-matrix.js';
 import { createMessengerHarness, type MessengerHarness, type SignedIn } from './test-harness.js';
@@ -138,6 +139,57 @@ describe('messenger routes with the flag on', () => {
     expect(res.statusCode).toBe(401);
     expect(res.json().error.code).toBe('MESSENGER_SESSION_ENDED');
     expect(h.fake.requests).toHaveLength(0);
+  });
+
+  it('refuse a signed-out session although the browser had signed in twice', async () => {
+    h = await createMessengerHarness();
+    const first = await h.signIn(EMAIL);
+    const second = await h.signIn(EMAIL, { cookie: first.deviceCookie });
+    expect(second.deviceId).toBe(first.deviceId);
+    const session = await h.openSession(second);
+    const signOut = await h.app.inject({
+      method: 'POST',
+      url: '/v1/auth/logout',
+      headers: { cookie: second.refreshCookie },
+    });
+    expect(signOut.statusCode).toBe(200);
+    await vi.waitFor(() => expect(h.fake.isLive(session.accessToken)).toBe(false));
+
+    const asked = h.fake.requests.length;
+    for (const body of [undefined, { resumeDeviceId: session.deviceId }]) {
+      const res = await h.requestSession(second, body);
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.code).toBe('MESSENGER_SESSION_ENDED');
+    }
+    expect(h.fake.requests).toHaveLength(asked);
+    // The other sign-in has not ended.
+    expect((await h.requestSession(first)).statusCode).toBe(200);
+  });
+
+  it('refuse a token from before the claim until the next refresh, and only here', async () => {
+    h = await createMessengerHarness();
+    const who = await h.signIn(EMAIL);
+    const { fid, ...claims } = decodeJwt(who.accessToken);
+    expect(fid).toEqual(expect.any(String));
+    const accessToken = await new SignJWT(claims)
+      .setProtectedHeader({ alg: 'EdDSA' })
+      .sign(h.config.jwtPrivateKey);
+    const old = { ...who, accessToken };
+
+    expect((await send('GET', '/v1/account', old)).statusCode).toBe(200);
+    expect((await status(old)).json()).toEqual({ available: true });
+    const refused = await h.requestSession(old);
+    expect(refused.statusCode).toBe(401);
+    expect(refused.json().error.code).toBe('MESSENGER_SESSION_ENDED');
+    expect(h.fake.requests).toHaveLength(0);
+
+    const refreshed = await h.app.inject({
+      method: 'POST',
+      url: '/v1/auth/refresh',
+      headers: { cookie: who.refreshCookie },
+    });
+    const next = { ...who, accessToken: refreshed.json().accessToken };
+    expect((await h.requestSession(next)).statusCode).toBe(200);
   });
 
   it('answer 409 when another tab replaced the session during the login', async () => {

@@ -380,7 +380,7 @@ Powered by `@simplewebauthn/server`:
 - `POST /v1/auth/totp/verify` confirms first 6-digit code (`±1` 30-second window, replay-blocked in Redis for 90s) and sets `verified_at = NOW()`.
 
 ### 5.6 Token Lifecycle & Refresh Reuse Detection (PRD §17.2)
-- **Access token (`15 minutes`):** EdDSA (Ed25519) JWT signed by `DAYFLOW_JWT_PRIVATE_KEY` carrying `{ sub: accountId, did: deviceId, apv: approvalStatus, iat, exp, jti }`. Delivered in response body (held in memory by SPA, never `localStorage`!) or `HttpOnly` cookie.
+- **Access token (`15 minutes`):** EdDSA (Ed25519) JWT signed by `DAYFLOW_JWT_PRIVATE_KEY` carrying `{ sub: accountId, did: deviceId, fid: refreshFamilyId, apv: approvalStatus, iat, exp, jti }`. Delivered in response body (held in memory by SPA, never `localStorage`!) or `HttpOnly` cookie.
 - **Refresh token (`30 days`):** 256-bit random opaque token stored in an `HttpOnly; Secure; SameSite=Lax; Path=/v1/auth` cookie (`df_refresh`). Database stores only `HMAC(token)`, `family_id`, and `device_id`.
 - **Rotation (`POST /v1/auth/refresh`):**
   - If token hash is valid and `rotated_at IS NULL` and `revoked_at IS NULL` and device is not revoked → atomically mark old row `rotated_at = NOW()`, insert new row with same `family_id`, issue fresh 15-min access JWT + new `df_refresh` cookie.

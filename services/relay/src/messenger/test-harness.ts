@@ -23,6 +23,8 @@ export interface SignedIn {
   readonly deviceId: string;
   readonly accessToken: string;
   readonly refreshCookie: string;
+  /** Makes the next sign-in in the same browser reuse this device. Empty while it is pending. */
+  readonly deviceCookie: string;
 }
 
 /** What `POST /v1/messenger/session` returns. */
@@ -41,7 +43,10 @@ export interface MessengerHarness {
   readonly repo: RelayRepository;
   readonly fake: FakeMatrix;
   /** Sign in on a new device. A second device of an account stays pending, as for real users. */
-  signIn(email: string, options?: { readonly approve?: boolean }): Promise<SignedIn>;
+  signIn(
+    email: string,
+    options?: { readonly approve?: boolean; readonly cookie?: string },
+  ): Promise<SignedIn>;
   /** The cookie header of a signed-in administrator. */
   signInAdmin(): Promise<string>;
   requestSession(who: SignedIn, body?: unknown): Promise<LightMyRequestResponse>;
@@ -49,6 +54,13 @@ export interface MessengerHarness {
   openSession(who: SignedIn): Promise<SessionBody>;
   /** Do what the relay's timer would do a minute from now. */
   drainLater(): Promise<void>;
+}
+
+/** As a `cookie` header, or empty if the device is not remembered. */
+export function deviceCookieFrom(response: LightMyRequestResponse, accountId: string): string {
+  const name = `df_device_${accountId}`;
+  const value = cookieFrom(response, name);
+  return value === '' ? '' : `${name}=${value}`;
 }
 
 export function cookieFrom(response: LightMyRequestResponse, name: string): string {
@@ -96,7 +108,7 @@ export async function createMessengerHarness({
   });
 
   let logins = 0;
-  const signIn: MessengerHarness['signIn'] = async (email, { approve = false } = {}) => {
+  const signIn: MessengerHarness['signIn'] = async (email, { approve = false, cookie } = {}) => {
     logins += 1;
     const remoteAddress = `10.1.0.${logins}`; // the sign-in routes are limited by address
     const start = await app.inject({
@@ -109,6 +121,7 @@ export async function createMessengerHarness({
       method: 'POST',
       url: '/v1/auth/email/verify',
       remoteAddress,
+      ...(cookie ? { headers: { cookie } } : {}),
       payload: {
         challengeId: start.json().challengeId,
         code: mailer.sent.filter((m) => m.kind === 'challenge').at(-1)?.code,
@@ -122,6 +135,7 @@ export async function createMessengerHarness({
       deviceId: device.id,
       accessToken,
       refreshCookie: `df_refresh=${cookieFrom(verify, 'df_refresh')}`,
+      deviceCookie: deviceCookieFrom(verify, account.id),
     };
   };
   const requestSession: MessengerHarness['requestSession'] = (who, body) =>

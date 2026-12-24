@@ -86,13 +86,13 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
     });
     return addDevice(account);
   };
-  const open = async ({ account, device }: Signed): Promise<MatrixDevice> => {
-    const result = await store.openDevice(account, device, newMatrixIdentifiers(), null);
+  const open = async ({ account, device, family }: Signed): Promise<MatrixDevice> => {
+    const result = await store.openDevice(account, device, family, newMatrixIdentifiers(), null);
     if (result.kind !== 'opened') throw new Error(`expected a session, got ${result.kind}`);
     return result.device;
   };
-  const tryOpen = async ({ account, device }: Signed, resume: string | null = null) =>
-    (await store.openDevice(account, device, newMatrixIdentifiers(), resume)).kind;
+  const tryOpen = async ({ account, device, family }: Signed, resume: string | null = null) =>
+    (await store.openDevice(account, device, family, newMatrixIdentifiers(), resume)).kind;
   /** Read as the owner, so looking does not claim. */
   const queued = async (): Promise<readonly MatrixDevice[]> => {
     const res = await owner.query<MatrixDevice>(
@@ -163,7 +163,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
     it('stores the candidate', async () => {
       const s = await signUp();
       const candidate = newMatrixIdentifiers();
-      expect(await store.openDevice(s.account, s.device, candidate, null)).toEqual({
+      expect(await store.openDevice(s.account, s.device, s.family, candidate, null)).toEqual({
         kind: 'opened',
         device: candidate,
       });
@@ -188,7 +188,13 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
       const device = await open(s);
       expect(await tryOpen(s, newMatrixIdentifiers().matrixDeviceId)).toBe('resume_mismatch');
       expect(
-        await store.openDevice(s.account, s.device, newMatrixIdentifiers(), device.matrixDeviceId),
+        await store.openDevice(
+          s.account,
+          s.device,
+          s.family,
+          newMatrixIdentifiers(),
+          device.matrixDeviceId,
+        ),
       ).toEqual({ kind: 'opened', device });
       expect(await mapped(s.device)).toEqual([device.matrixDeviceId]);
       expect(await queued()).toEqual([]);
@@ -198,12 +204,12 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
       const s = await signUp();
       expect(await tryOpen({ ...s, account: uid('acct') })).toBe('ineligible');
       await admin.updateAccount(s.account, { suspend: true });
-      await addSession(s.account, s.device);
-      expect(await tryOpen(s)).toBe('ineligible');
+      const again = await addSession(s.account, s.device);
+      expect(await tryOpen(again)).toBe('ineligible');
       await admin.updateAccount(s.account, { suspend: false });
-      expect(await tryOpen(s)).toBe('opened');
+      expect(await tryOpen(again)).toBe('opened');
       await repo.requestAccountDeletion(s.account, new Date(Date.now() + HOUR));
-      expect(await tryOpen(s)).toBe('ineligible');
+      expect(await tryOpen(again)).toBe('ineligible');
     });
 
     it('refuses a pending, revoked or missing device, and one of another account', async () => {
@@ -212,8 +218,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
       expect(await tryOpen({ ...s, device: uid('dev') })).toBe('ineligible');
       expect(await tryOpen({ ...s, device: other.device })).toBe('ineligible');
       await repo.revokeDevice(s.account, s.device);
-      await addSession(s.account, s.device);
-      expect(await tryOpen(s)).toBe('ineligible');
+      expect(await tryOpen(await addSession(s.account, s.device))).toBe('ineligible');
     });
 
     it('refuses a device after sign-out, and one whose refresh session has expired', async () => {
@@ -221,11 +226,32 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
       await repo.revokeRefreshFamily(s.account, s.family, false);
       expect(await tryOpen(s)).toBe('ineligible');
       const next = await addSession(s.account, s.device);
-      expect(await tryOpen(s)).toBe('opened');
+      expect(await tryOpen(next)).toBe('opened');
       await owner.query('UPDATE refresh_sessions SET expires_at = NOW() WHERE id = $1', [
         next.session,
       ]);
-      expect(await tryOpen(s)).toBe('ineligible');
+      expect(await tryOpen(next)).toBe('ineligible');
+    });
+
+    it('counts only the sign-in that asks, not another one on the same device', async () => {
+      const first = await signUp();
+      const second = await addSession(first.account, first.device);
+      const device = await open(second);
+      await repo.revokeRefreshFamily(second.account, second.family, false);
+      expect(await queued()).toEqual([device]);
+      expect(await tryOpen(second)).toBe('ineligible');
+      expect(await tryOpen(second, device.matrixDeviceId)).toBe('ineligible');
+      expect(await mapped(second.device)).toEqual([]);
+      const isLive = (s: Signed) => store.isSignedIn(s.account, s.device, s.family);
+      expect([await isLive(first), await isLive(second)]).toEqual([true, false]);
+      expect(await tryOpen(first)).toBe('opened');
+    });
+
+    it('knows no family of another account or device', async () => {
+      const [s, other] = [await signUp(), await signUp()];
+      expect(await tryOpen({ ...s, family: other.family })).toBe('ineligible');
+      expect(await store.isSignedIn(s.account, s.device, other.family)).toBe(false);
+      expect(await store.isSignedIn(s.account, other.device, other.family)).toBe(false);
     });
   });
 
@@ -427,7 +453,13 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
         // Holding the refresh session stops openDevice after it has locked the device.
         await blocker.query('BEGIN');
         await blocker.query('SELECT 1 FROM refresh_sessions WHERE id = $1 FOR UPDATE', [s.session]);
-        const opening = store.openDevice(s.account, s.device, newMatrixIdentifiers(), null);
+        const opening = store.openDevice(
+          s.account,
+          s.device,
+          s.family,
+          newMatrixIdentifiers(),
+          null,
+        );
         await someoneWaitsFor(await pidOf(blocker));
         const revoking = repo.revokeDevice(s.account, s.device);
         await someoneWaitsFor(await pidOf(blocker), true);
@@ -453,6 +485,35 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
         await Promise.all(i % 2 === 0 ? [tryOpen(s), end(s)] : [end(s), tryOpen(s)]);
         expect(await mapped(s.device)).toEqual([]);
       }
+    });
+
+    it('a sign-out ends the family although a refresh in progress adds a session', async () => {
+      const s = await signUp();
+      const device = await open(s);
+      const { signingOut } = await withOpenTx(s.account, async (client) => {
+        // What rotateRefreshSession does, stopped before its commit.
+        await client.query('UPDATE refresh_sessions SET rotated_at = NOW() WHERE id = $1', [
+          s.session,
+        ]);
+        await client.query(
+          `INSERT INTO refresh_sessions (id, family_id, account_id, device_id, token_hash, expires_at)
+           VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour')`,
+          [uid('ses'), s.family, s.account, s.device, uid('hash')],
+        );
+        const pending = repo.revokeRefreshFamily(s.account, s.family, false);
+        await someoneWaitsFor(await pidOf(client));
+        await client.query('COMMIT');
+        return { signingOut: pending };
+      });
+      await signingOut;
+      const live = await owner.query(
+        'SELECT 1 FROM refresh_sessions WHERE family_id = $1 AND revoked_at IS NULL',
+        [s.family],
+      );
+      expect(live.rows).toHaveLength(1); // the sign-out missed it
+      expect(await queued()).toEqual([device]);
+      expect(await tryOpen(s)).toBe('ineligible');
+      expect(await store.isSignedIn(s.account, s.device, s.family)).toBe(false);
     });
 
     it('two calls for one device both succeed, with one mapping and one queued', async () => {

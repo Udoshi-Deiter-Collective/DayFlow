@@ -5,6 +5,25 @@ import type { MatrixDevice, MessengerStore, PendingRevocation } from './store.js
 /** One session per DayFlow device. Triggers in 007_messenger.sql queue every mapping that goes. */
 export function createPostgresMessengerStore(pool: Pool): MessengerStore {
   /**
+   * A sign-out revokes the whole family, but misses a session that a refresh adds at that moment.
+   * So one revoked session ends the family, whatever else it holds.
+   */
+  const isFamilyLive = async (
+    client: PoolClient,
+    accountId: string,
+    deviceId: string,
+    familyId: string,
+  ): Promise<boolean> => {
+    const res = await client.query<{ live: boolean | null }>(
+      `SELECT BOOL_AND(revoked_at IS NULL) AND BOOL_OR(expires_at > NOW()) AS live
+       FROM refresh_sessions
+       WHERE account_id = $1 AND device_id = $2 AND family_id = $3`,
+      [accountId, deviceId, familyId],
+    );
+    return res.rows[0]?.live === true;
+  };
+
+  /**
    * Lock what makes the device eligible: account, then device, then refresh sessions. Revocations
    * lock in the same order. So a revocation either finishes first and is seen here, or waits and
    * finds the new mapping. The device lock also makes two calls for one device take turns.
@@ -13,6 +32,7 @@ export function createPostgresMessengerStore(pool: Pool): MessengerStore {
     client: PoolClient,
     accountId: string,
     deviceId: string,
+    familyId: string,
   ): Promise<boolean> => {
     const account = await client.query(
       `SELECT 1 FROM accounts
@@ -28,14 +48,16 @@ export function createPostgresMessengerStore(pool: Pool): MessengerStore {
       [accountId, deviceId],
     );
     if (device.rows.length === 0) return false;
-    // All of them, not just one: revoking any of them must wait for this transaction.
-    const sessions = await client.query(
+    // Those of every family: revoking any of them ends the mapping, so it must wait for this
+    // transaction.
+    await client.query(
       `SELECT 1 FROM refresh_sessions
        WHERE account_id = $1 AND device_id = $2 AND revoked_at IS NULL AND expires_at > NOW()
        FOR SHARE`,
       [accountId, deviceId],
     );
-    return sessions.rows.length > 0;
+    // Its own statement, to see what was committed while the one above waited.
+    return isFamilyLive(client, accountId, deviceId, familyId);
   };
 
   const currentDevice = async (
@@ -72,9 +94,11 @@ export function createPostgresMessengerStore(pool: Pool): MessengerStore {
   };
 
   return {
-    openDevice: (accountId, deviceId, candidate, resumeDeviceId) =>
+    openDevice: (accountId, deviceId, familyId, candidate, resumeDeviceId) =>
       withAccountTx(pool, accountId, async (client) => {
-        if (!(await lockEligible(client, accountId, deviceId))) return { kind: 'ineligible' };
+        if (!(await lockEligible(client, accountId, deviceId, familyId))) {
+          return { kind: 'ineligible' };
+        }
         if (resumeDeviceId !== null) {
           const current = await currentDevice(client, accountId, deviceId);
           return current?.matrixDeviceId === resumeDeviceId
@@ -96,6 +120,10 @@ export function createPostgresMessengerStore(pool: Pool): MessengerStore {
           device: { localpart, matrixDeviceId: candidate.matrixDeviceId },
         };
       }),
+    isSignedIn: (accountId, deviceId, familyId) =>
+      withAccountTx(pool, accountId, (client) =>
+        isFamilyLive(client, accountId, deviceId, familyId),
+      ),
     isCurrent: (accountId, deviceId, device) =>
       withAccountTx(pool, accountId, async (client) => {
         const res = await client.query(

@@ -24,7 +24,7 @@ describe('memory messenger store', () => {
   let store: MessengerStore;
 
   const open = async (device = DEVICE, account = ACCOUNT): Promise<MatrixDevice> => {
-    const result = await store.openDevice(account, device, newMatrixIdentifiers(), null);
+    const result = await store.openDevice(account, device, FAMILY, newMatrixIdentifiers(), null);
     if (result.kind !== 'opened') throw new Error(`expected a session, got ${result.kind}`);
     return result.device;
   };
@@ -40,7 +40,7 @@ describe('memory messenger store', () => {
   describe('openDevice', () => {
     it('stores the candidate', async () => {
       const candidate = newMatrixIdentifiers();
-      expect(await store.openDevice(ACCOUNT, DEVICE, candidate, null)).toEqual({
+      expect(await store.openDevice(ACCOUNT, DEVICE, FAMILY, candidate, null)).toEqual({
         kind: 'opened',
         device: candidate,
       });
@@ -51,7 +51,7 @@ describe('memory messenger store', () => {
     it('keeps the localpart on a second call and queues the old device', async () => {
       const first = await open();
       const candidate = newMatrixIdentifiers();
-      const second = await store.openDevice(ACCOUNT, DEVICE, candidate, null);
+      const second = await store.openDevice(ACCOUNT, DEVICE, FAMILY, candidate, null);
       expect(second).toEqual({
         kind: 'opened',
         device: { localpart: first.localpart, matrixDeviceId: candidate.matrixDeviceId },
@@ -71,7 +71,13 @@ describe('memory messenger store', () => {
     it('resumes the current device and queues nothing', async () => {
       const device = await open();
       expect(
-        await store.openDevice(ACCOUNT, DEVICE, newMatrixIdentifiers(), device.matrixDeviceId),
+        await store.openDevice(
+          ACCOUNT,
+          DEVICE,
+          FAMILY,
+          newMatrixIdentifiers(),
+          device.matrixDeviceId,
+        ),
       ).toEqual({ kind: 'opened', device });
       expect(await queued()).toEqual([]);
     });
@@ -79,7 +85,7 @@ describe('memory messenger store', () => {
     it('refuses to resume another device, or none, and changes nothing', async () => {
       const wrong = newMatrixIdentifiers();
       const resume = (): Promise<unknown> =>
-        store.openDevice(ACCOUNT, DEVICE, newMatrixIdentifiers(), wrong.matrixDeviceId);
+        store.openDevice(ACCOUNT, DEVICE, FAMILY, newMatrixIdentifiers(), wrong.matrixDeviceId);
       expect(await resume()).toEqual({ kind: 'resume_mismatch' });
       const device = await open();
       expect(await resume()).toEqual({ kind: 'resume_mismatch' });
@@ -180,8 +186,16 @@ describe('memory messenger store', () => {
   describe('with the relay store', () => {
     let relay: MemoryRelayStore;
     let repo: RelayRepository;
-    const attempt = async (resume: string | null = null): Promise<string> =>
-      (await store.openDevice(ACCOUNT, DEVICE, newMatrixIdentifiers(), resume)).kind;
+    const attempt = async (resume: string | null = null, family = FAMILY): Promise<string> =>
+      (await store.openDevice(ACCOUNT, DEVICE, family, newMatrixIdentifiers(), resume)).kind;
+    const addSession = (id: string, familyId: string, expiresAt: number): Promise<void> =>
+      repo.createRefreshSession(ACCOUNT, {
+        id,
+        familyId,
+        deviceId: DEVICE,
+        tokenHash: `hash_${id}`,
+        expiresAt: new Date(expiresAt),
+      });
 
     beforeEach(async () => {
       relay = createMemoryRelayStore();
@@ -247,14 +261,45 @@ describe('memory messenger store', () => {
 
     it('refuses a missing device and one of another account', async () => {
       const mine = newMatrixIdentifiers();
-      expect(await store.openDevice(ACCOUNT, 'dev_x', mine, null)).toEqual({ kind: 'ineligible' });
-      expect(await store.openDevice('acct_2', DEVICE, mine, null)).toEqual({ kind: 'ineligible' });
+      expect(await store.openDevice(ACCOUNT, 'dev_x', FAMILY, mine, null)).toEqual({
+        kind: 'ineligible',
+      });
+      expect(await store.openDevice('acct_2', DEVICE, FAMILY, mine, null)).toEqual({
+        kind: 'ineligible',
+      });
     });
 
     it('refuses openDevice after sign-out, although the access token is still valid', async () => {
       await open();
       await repo.revokeRefreshFamily(ACCOUNT, FAMILY, false);
       expect(await attempt()).toBe('ineligible');
+    });
+
+    it('counts only the sign-in that asks, not another one on the same device', async () => {
+      await addSession('ses_2', 'fam_2', time + 2 * DAY);
+      const device = await open();
+      await repo.revokeRefreshFamily(ACCOUNT, FAMILY, false);
+      expect(await attempt()).toBe('ineligible');
+      expect(await attempt(device.matrixDeviceId)).toBe('ineligible');
+      expect(await attempt(null, 'fam_unknown')).toBe('ineligible');
+      expect(await attempt(null, 'fam_2')).toBe('opened');
+      time += 2 * DAY;
+      expect(await attempt(null, 'fam_2')).toBe('ineligible');
+    });
+
+    it('ends a family with its sign-out, even if a refresh added a session meanwhile', async () => {
+      await repo.revokeRefreshFamily(ACCOUNT, FAMILY, false);
+      await addSession('ses_2', FAMILY, time + DAY);
+      expect(await attempt()).toBe('ineligible');
+      expect(await store.isSignedIn(ACCOUNT, DEVICE, FAMILY)).toBe(false);
+    });
+
+    it('reports whether a sign-in is live, on its own device only', async () => {
+      expect(await store.isSignedIn(ACCOUNT, DEVICE, FAMILY)).toBe(true);
+      expect(await store.isSignedIn(ACCOUNT, 'dev_2', FAMILY)).toBe(false);
+      expect(await store.isSignedIn('acct_2', DEVICE, FAMILY)).toBe(false);
+      time += DAY;
+      expect(await store.isSignedIn(ACCOUNT, DEVICE, FAMILY)).toBe(false);
     });
 
     it('refuses a device whose refresh session has expired', async () => {

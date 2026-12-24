@@ -12,7 +12,12 @@ import { createPostgresRepository, type RelayRepository } from '../src/db/reposi
 import { createMemoryMailer, type MemoryMailer } from '../src/mail/mailer.js';
 import type { MatrixFetch } from '../src/messenger/matrix-client.js';
 import { createPostgresMessengerStore } from '../src/messenger/postgres-store.js';
-import { cookieFrom, type SessionBody, type SignedIn } from '../src/messenger/test-harness.js';
+import {
+  cookieFrom,
+  deviceCookieFrom,
+  type SessionBody,
+  type SignedIn,
+} from '../src/messenger/test-harness.js';
 import { createMemoryChallengeStore } from '../src/redis/stores.js';
 import { buildServer } from '../src/server.js';
 import { makeMessengerTestEnv } from '../src/test-helpers.js';
@@ -39,7 +44,10 @@ export interface LiveRelay {
   /** Tokens and Matrix identifiers that went between the relay and Synapse. */
   readonly exchanged: ReadonlySet<string>;
   /** Sign in on a new device. A second device of an account stays pending, as for real users. */
-  signIn(email?: string, options?: { readonly approve?: boolean }): Promise<Person>;
+  signIn(
+    email?: string,
+    options?: { readonly approve?: boolean; readonly cookie?: string },
+  ): Promise<Person>;
   /** The cookie header of a signed-in administrator. */
   signInAdmin(): Promise<string>;
   requestSession(who: Person, body?: object): Promise<LightMyRequestResponse>;
@@ -130,7 +138,7 @@ export async function createLiveRelay(): Promise<LiveRelay> {
     owner,
     logText: () => log.join(''),
     exchanged,
-    signIn: async (email = newEmail(), { approve = false } = {}) => {
+    signIn: async (email = newEmail(), { approve = false, cookie } = {}) => {
       const remoteAddress = newAddress();
       const start = await app.inject({
         method: 'POST',
@@ -143,6 +151,7 @@ export async function createLiveRelay(): Promise<LiveRelay> {
         method: 'POST',
         url: '/v1/auth/email/verify',
         remoteAddress,
+        ...(cookie ? { headers: { cookie } } : {}),
         payload: {
           challengeId: start.json().challengeId,
           code: mail?.code ?? '',
@@ -156,6 +165,7 @@ export async function createLiveRelay(): Promise<LiveRelay> {
         deviceId: device.id,
         accessToken,
         refreshCookie: `df_refresh=${cookieFrom(verify, 'df_refresh')}`,
+        deviceCookie: deviceCookieFrom(verify, account.id),
         email,
         remoteAddress,
       };

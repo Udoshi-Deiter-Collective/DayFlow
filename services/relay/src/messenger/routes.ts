@@ -73,6 +73,7 @@ export function registerMessengerRoutes(
     const result = await service.startSession(
       principal.accountId,
       principal.deviceId,
+      principal.familyId,
       body.data?.resumeDeviceId ?? null,
     );
     if (result.kind === 'started') {

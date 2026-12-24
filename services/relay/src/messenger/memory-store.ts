@@ -44,15 +44,16 @@ export function createMemoryMessengerStore({
       device.approvalStatus === 'approved'
     );
   };
-  const isSignedIn = (accountId: string, deviceId: string): boolean =>
-    !relay ||
-    [...relay.refreshSessions.values()].some(
-      (s) =>
-        s.accountId === accountId &&
-        s.deviceId === deviceId &&
-        s.revokedAt === null &&
-        Date.parse(s.expiresAt) > now(),
+  const isSignedIn = (accountId: string, deviceId: string, familyId: string): boolean => {
+    if (!relay) return true;
+    const family = [...relay.refreshSessions.values()].filter(
+      (s) => s.accountId === accountId && s.deviceId === deviceId && s.familyId === familyId,
     );
+    return (
+      family.every((s) => s.revokedAt === null) &&
+      family.some((s) => Date.parse(s.expiresAt) > now())
+    );
+  };
   const mappingOf = (accountId: string, deviceId: string): MatrixDevice | null => {
     const found = mappings.get(deviceId);
     return found?.accountId === accountId ? found.device : null;
@@ -79,8 +80,8 @@ export function createMemoryMessengerStore({
   };
 
   return {
-    openDevice: async (accountId, deviceId, candidate, resumeDeviceId) => {
-      if (!isUsable(accountId, deviceId) || !isSignedIn(accountId, deviceId)) {
+    openDevice: async (accountId, deviceId, familyId, candidate, resumeDeviceId) => {
+      if (!isUsable(accountId, deviceId) || !isSignedIn(accountId, deviceId, familyId)) {
         return { kind: 'ineligible' };
       }
       if (resumeDeviceId !== null) {
@@ -96,6 +97,7 @@ export function createMemoryMessengerStore({
       mappings.set(deviceId, { accountId, device });
       return { kind: 'opened', device };
     },
+    isSignedIn: async (accountId, deviceId, familyId) => isSignedIn(accountId, deviceId, familyId),
     isCurrent: async (accountId, deviceId, device) => {
       const current = mappingOf(accountId, deviceId);
       return current !== null && isSame(current, device) && isUsable(accountId, deviceId);

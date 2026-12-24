@@ -1,4 +1,5 @@
 import { createPrivateKey } from 'node:crypto';
+import { decodeJwt } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { signAccessToken } from '../src/crypto/tokens.js';
 import type { SessionBody } from '../src/messenger/test-harness.js';
@@ -69,7 +70,12 @@ describe('the built relay', () => {
 
   it('opens a session, and ends it when the device is revoked', async () => {
     // Mail does not work here, so the token is signed with the relay's key instead of a sign-in.
-    const { token } = await signAccessToken(RELAY_KEY, { ...person, approvalStatus: 'approved' });
+    const { token } = await signAccessToken(RELAY_KEY, {
+      accountId: person.accountId,
+      deviceId: person.deviceId,
+      familyId: text(decodeJwt(person.accessToken)['fid']),
+      approvalStatus: 'approved',
+    });
     const asPerson = (method: string, path: string): Promise<Answer> =>
       matrix(method, path, { base: RELAY_URL, token });
     expect((await asPerson('GET', '/v1/messenger/status')).json).toEqual({ available: true });

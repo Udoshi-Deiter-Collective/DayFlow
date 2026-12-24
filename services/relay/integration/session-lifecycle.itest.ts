@@ -75,6 +75,23 @@ describe('a session from the relay', () => {
     expect((await whoami(third.accessToken)).status).toBe(200);
   });
 
+  it('does not come back after sign-out, although the browser had signed in twice', async () => {
+    const first = await relay.signIn();
+    const second = await relay.signIn(first.email, { cookie: first.deviceCookie });
+    expect(second.deviceId).toBe(first.deviceId);
+    const pair = await renew(await relay.openSession(second));
+    const signOut = await relay.app.inject({
+      method: 'POST',
+      url: '/v1/auth/logout',
+      remoteAddress: second.remoteAddress,
+      headers: { cookie: second.refreshCookie },
+    });
+    expect(signOut.statusCode).toBe(200);
+    await eventually(bothEnded(pair));
+    expect((await relay.requestSession(second)).statusCode).toBe(401);
+    expect((await relay.requestSession(first)).statusCode).toBe(200);
+  });
+
   it('reveals nothing from DayFlow in its identifiers or its profile', async () => {
     const person = await relay.signIn();
     const displayName = 'Wilhelmina Kowtowski';
