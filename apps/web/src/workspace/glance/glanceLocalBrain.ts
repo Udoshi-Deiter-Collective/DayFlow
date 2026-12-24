@@ -4,10 +4,22 @@ import type { RankedWatchEntry } from '../state/boardModel';
 import type { SatelliteLink } from '../state/satellitesStore';
 import { parseTimerTarget } from './glanceActions';
 import type { GlanceActionPayload } from './glanceApi';
+import {
+  formatSupportedAppsMarkdown,
+  type GlanceAppEntry,
+  type GlanceAppLaunchMode,
+  matchGlanceApp,
+} from './glanceApps';
 import type { GlanceHubSnapshot } from './glanceHubEngine';
 import { formatShortDateTime } from './glanceIcs';
 import { summarizePatterns } from './glancePatterns';
-import type { GlanceDraft, GlancePersistedStore, GlanceRoutine, GlanceTask } from './glanceStore';
+import type {
+  GlanceAppChoice,
+  GlanceDraft,
+  GlancePersistedStore,
+  GlanceRoutine,
+  GlanceTask,
+} from './glanceStore';
 import { makeGlanceId } from './glanceStore';
 
 export const GLANCE_SLASH_COMMANDS = [
@@ -41,7 +53,9 @@ export const GLANCE_SLASH_COMMANDS = [
   { cmd: '/notes', desc: 'Open notes, tasks & routines' },
   { cmd: '/routine ', desc: 'Run a routine (e.g. /routine workday)' },
   { cmd: '/watch ', desc: 'Create a watch from text' },
-  { cmd: '/open ', desc: 'Open an orbit or website' },
+  { cmd: '/app ', desc: 'Launch desktop or web app (e.g. /app Word, /app VS Code)' },
+  { cmd: '/apps', desc: 'List supported desktop & web apps' },
+  { cmd: '/open ', desc: 'Open an orbit, desktop app, or website' },
   { cmd: '/focus', desc: 'Apply Focus tuning preset' },
   { cmd: '/privacy', desc: 'Toggle Privacy Curtain (P)' },
   { cmd: '/ticker', desc: 'Toggle top ticker' },
@@ -76,6 +90,7 @@ export interface LocalBrainResult {
   readonly spoken: string;
   readonly actions: readonly GlanceActionPayload[];
   readonly drafts?: readonly GlanceDraft[];
+  readonly appChoice?: GlanceAppChoice;
   readonly createdRoutine?: GlanceRoutine;
   readonly switchView?: {
     readonly view: 'chat' | 'tools' | 'memory' | 'threads';
@@ -167,6 +182,7 @@ export function normalizeSlashInput(raw: string): string {
     '/live': 'start live voice',
     '/new': 'new thread',
     '/export': 'export chat',
+    '/apps': 'list apps',
   };
   const mapped = map[low];
   if (mapped) return mapped;
@@ -179,6 +195,7 @@ export function normalizeSlashInput(raw: string): string {
   if (low === '/draft' && arg) return `draft ${arg}`;
   if (low === '/routine' && arg) return `run routine ${arg}`;
   if (low === '/watch' && arg) return `watch for ${arg}`;
+  if (low === '/app' && arg) return `open app ${arg}`;
   if (low === '/open' && arg) return `open ${arg}`;
   if (low === '/search' && arg) return arg;
   if (low === '/deep' && arg) return arg;
@@ -273,13 +290,82 @@ export function composeLocalBriefing(ctx: LocalBrainContext): string {
   return parts.join('\n\n');
 }
 
+function resolveAppLaunchResult(
+  app: GlanceAppEntry,
+  explicitMode: GlanceAppLaunchMode | null,
+  savedPrefs: Readonly<Record<string, GlanceAppLaunchMode>>,
+): LocalBrainResult {
+  const hasDesktop = Boolean(app.desktopUri);
+  const hasWeb = Boolean(app.webUrl);
+
+  if (explicitMode) {
+    const mode: GlanceAppLaunchMode =
+      explicitMode === 'desktop' && hasDesktop
+        ? 'desktop'
+        : explicitMode === 'web' && hasWeb
+          ? 'web'
+          : hasDesktop
+            ? 'desktop'
+            : 'web';
+    return {
+      reply:
+        mode === 'desktop'
+          ? `Launching **${app.name}** on Desktop.${hasWeb ? ' Use the Web button below if it isn’t installed.' : ''}`
+          : `Opening **${app.name}** on the Web in a new tab.`,
+      spoken: `Opening ${app.name}.`,
+      actions: [{ type: 'open_app', target: `${app.id}|${mode}` }],
+      matched: true,
+    };
+  }
+
+  const saved = savedPrefs[app.id];
+  if (saved && ((saved === 'desktop' && hasDesktop) || (saved === 'web' && hasWeb))) {
+    return {
+      reply:
+        saved === 'desktop'
+          ? `Launching **${app.name}** (Desktop — your saved preference).`
+          : `Opening **${app.name}** (Web — your saved preference).`,
+      spoken: `Opening ${app.name} on ${saved}.`,
+      actions: [{ type: 'open_app', target: `${app.id}|${saved}` }],
+      matched: true,
+    };
+  }
+
+  if (hasDesktop && hasWeb && app.desktopUri && app.webUrl) {
+    return {
+      reply: `Would you like to open **${app.name}** on **Desktop** or on the **Web**? I'll remember your choice for next time.`,
+      spoken: `Should I open ${app.name} on desktop or on the web? I'll remember your preference.`,
+      actions: [],
+      appChoice: {
+        appId: app.id,
+        appName: app.name,
+        desktopUri: app.desktopUri,
+        webUrl: app.webUrl,
+      },
+      matched: true,
+    };
+  }
+
+  const singleMode: GlanceAppLaunchMode = hasDesktop ? 'desktop' : 'web';
+  return {
+    reply:
+      singleMode === 'desktop'
+        ? `Launching **${app.name}** via your OS protocol handler.`
+        : `Opening **${app.name}** on the Web in a new tab.`,
+    spoken: `Opening ${app.name}.`,
+    actions: [{ type: 'open_app', target: `${app.id}|${singleMode}` }],
+    matched: true,
+  };
+}
+
 /**
  * Persona-aware local conversational engine modeled on Alpha's `localBrain`.
  * Handles natural English and slash commands instantaneously offline and when Relay LLM is unconfigured.
  */
 export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): LocalBrainResult {
   const now = ctx.nowMs ?? Date.now();
-  const text = normalizeSlashInput(rawInput);
+  const strippedWake = rawInput.trim().replace(/^hey\s+glance[\s,:-]+/i, '');
+  const text = normalizeSlashInput(strippedWake || rawInput);
   const q = text.toLowerCase();
   const name = firstName(ctx.ownerName);
   const persona = ctx.store.prefs.persona;
@@ -316,7 +402,7 @@ export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): L
     };
   }
 
-  // Voice mute/unmute
+  // Voice mute/unmute & volume control
   if (/^(be quiet|shut up|mute voice|stop talking|quiet|silence)\b/.test(q)) {
     return {
       reply: tone(persona, 'Muted.', 'Voice replies muted. I will stay quiet and answer in text.'),
@@ -330,6 +416,51 @@ export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): L
       reply: 'Voice replies are back on.',
       spoken: 'Voice replies are back on.',
       actions: [{ type: 'set_voice', target: 'on' }],
+      matched: true,
+    };
+  }
+  const volSetMatch =
+    /^(?:(?:hey\s+glance[\s,-]*)?(?:set\s+)?(?:glance\s+)?volume(?:\s+to)?\s+(\d{1,3})\s*%?|volume\s+(max|full|half|low|mute|off))$/i.exec(
+      text,
+    );
+  if (volSetMatch) {
+    let pct: number;
+    if (volSetMatch[1]) {
+      pct = Math.max(0, Math.min(100, Math.round(Number(volSetMatch[1]))));
+    } else {
+      const kw = (volSetMatch[2] ?? '').toLowerCase();
+      pct = kw === 'max' || kw === 'full' ? 100 : kw === 'half' ? 50 : kw === 'low' ? 25 : 0;
+    }
+    return {
+      reply: `Glance volume set to **${pct}%**.`,
+      spoken: pct > 0 ? `Volume set to ${pct} percent.` : '',
+      actions: [{ type: 'set_volume', target: String(pct / 100) }],
+      matched: true,
+    };
+  }
+  if (
+    /^(?:hey\s+glance[\s,-]*)?(?:turn\s+(?:the\s+|your\s+)?)?(?:volume\s+up|louder|increase\s+volume|raise\s+volume)\b/i.test(
+      text,
+    )
+  ) {
+    const nextPct = Math.min(100, Math.round((ctx.store.prefs.volume + 0.2) * 100));
+    return {
+      reply: `Turned Glance volume up to **${nextPct}%**.`,
+      spoken: `Volume ${nextPct} percent.`,
+      actions: [{ type: 'set_volume', target: '+0.2' }],
+      matched: true,
+    };
+  }
+  if (
+    /^(?:hey\s+glance[\s,-]*)?(?:turn\s+(?:the\s+|your\s+)?)?(?:volume\s+down|softer|quieter|decrease\s+volume|lower\s+volume)\b/i.test(
+      text,
+    )
+  ) {
+    const nextPct = Math.max(0, Math.round((ctx.store.prefs.volume - 0.2) * 100));
+    return {
+      reply: `Turned Glance volume down to **${nextPct}%**.`,
+      spoken: nextPct > 0 ? `Volume ${nextPct} percent.` : '',
+      actions: [{ type: 'set_volume', target: '-0.2' }],
       matched: true,
     };
   }
@@ -1211,8 +1342,68 @@ export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): L
     };
   }
 
+  // List supported desktop & web apps
+  if (/^(list apps|supported apps|desktop apps|what apps can you open)\b/.test(q)) {
+    return {
+      reply: formatSupportedAppsMarkdown(),
+      spoken: 'Here are the desktop and web apps I can launch.',
+      actions: [],
+      matched: true,
+    };
+  }
+
+  // Save explicit app preference: "always open Claude on desktop" / "prefer web for Codex"
+  const prefAppMatch = /^(?:always\s+open|prefer|use)\s+(.+?)\s+(?:on|in|for|as)\s+(.+)$/i.exec(
+    text,
+  );
+  if (prefAppMatch?.[1] && prefAppMatch[2]) {
+    const left = prefAppMatch[1].trim();
+    const right = prefAppMatch[2].trim();
+    const modeFromRight = /\b(web|browser|online)\b/i.test(right)
+      ? ('web' as const)
+      : /\b(desktop|native|local)\b/i.test(right)
+        ? ('desktop' as const)
+        : null;
+    const modeFromLeft = /\b(web|browser|online)\b/i.test(left)
+      ? ('web' as const)
+      : /\b(desktop|native|local)\b/i.test(left)
+        ? ('desktop' as const)
+        : null;
+    const mode = modeFromRight ?? modeFromLeft;
+    const appCandidate = modeFromRight ? left : right;
+    const hit = mode ? matchGlanceApp(appCandidate) : null;
+    if (hit && mode) {
+      return {
+        reply: `Got it — I'll always open **${hit.app.name}** on **${mode === 'desktop' ? 'Desktop' : 'Web'}**.`,
+        spoken: `Saved. I'll open ${hit.app.name} on ${mode}.`,
+        actions: [{ type: 'set_app_pref', target: `${hit.app.id}|${mode}` }],
+        matched: true,
+      };
+    }
+  }
+
+  // Explicit app launch: "open app Word" / "/app Claude"
+  const explicitAppMatch = /^(?:open|launch|start)\s+app\s+(.+)$/i.exec(text);
+  if (explicitAppMatch?.[1]) {
+    const rawTarget = explicitAppMatch[1].trim().replace(/[.?!]+$/, '');
+    const appHit = matchGlanceApp(rawTarget);
+    if (appHit) {
+      return resolveAppLaunchResult(
+        appHit.app,
+        appHit.explicitMode,
+        ctx.store.prefs.appLaunchPrefs,
+      );
+    }
+    return {
+      reply: `I don't have a built-in launcher for "${rawTarget}" yet. Run \`/apps\` to see supported desktop & web apps.`,
+      spoken: `I don't have a launcher for ${rawTarget} yet.`,
+      actions: [],
+      matched: true,
+    };
+  }
+
   const openMatch =
-    /\b(?:open|launch|go to|visit|show me|show|focus on|focus|pull up|take me to)\s+(.+)/i.exec(
+    /\b(?:open|launch|start|go to|visit|show me|show|focus on|focus|pull up|take me to)\s+(.+)/i.exec(
       text,
     );
   if (openMatch?.[1]) {
@@ -1226,6 +1417,14 @@ export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): L
         matched: true,
       };
     }
+    const appHit = matchGlanceApp(target);
+    if (appHit) {
+      return resolveAppLaunchResult(
+        appHit.app,
+        appHit.explicitMode,
+        ctx.store.prefs.appLaunchPrefs,
+      );
+    }
     const site = matchSatelliteLink(target, ctx.satellites);
     if (site) {
       return {
@@ -1236,7 +1435,7 @@ export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): L
       };
     }
     return {
-      reply: `I couldn't find "${target}" in your orbits or satellites. Try \`search for ${target}\` or \`/open\`.`,
+      reply: `I couldn't find "${target}" in your orbits, supported apps (\`/apps\`), or satellites. Try \`search for ${target}\`.`,
       spoken: `Couldn't find ${target}.`,
       actions: [],
       matched: true,

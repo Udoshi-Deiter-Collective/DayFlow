@@ -5,6 +5,7 @@ import { findCalendarConflicts } from './glanceMeetingPrep';
 import type {
   GlanceActionPill,
   GlanceActionProposal,
+  GlanceAppChoice,
   GlanceCitation,
   GlanceDraft,
   GlanceExternalProposal,
@@ -17,6 +18,7 @@ export interface GlanceMessageExtrasProps {
   readonly citations?: readonly GlanceCitation[];
   readonly drafts?: readonly GlanceDraft[];
   readonly actionPills?: readonly GlanceActionPill[];
+  readonly appChoice?: GlanceAppChoice;
   readonly proposals?: readonly GlanceActionProposal[];
   readonly externalProposals?: readonly GlanceExternalProposal[];
   readonly undoEntries?: readonly GlanceUndoEntry[];
@@ -42,6 +44,8 @@ export interface GlanceMessageExtrasProps {
   readonly onDirtyProposalChange?: (proposalId: string, dirty: boolean) => void;
   readonly onUndoEntry: (messageId: string, undoId: string) => void;
   readonly onSaveDraftNote?: (draft: GlanceDraft) => void;
+  readonly onChooseAppMode?: (messageId: string, appId: string, mode: 'desktop' | 'web') => void;
+  readonly onLaunchAppPill?: (appId: string, mode: 'desktop' | 'web') => void;
   readonly onRunFollowUp: (prompt: string) => void;
 }
 
@@ -439,6 +443,7 @@ export function GlanceMessageExtras({
   citations,
   drafts,
   actionPills,
+  appChoice,
   proposals,
   externalProposals,
   undoEntries,
@@ -455,12 +460,15 @@ export function GlanceMessageExtras({
   onDirtyProposalChange,
   onUndoEntry,
   onSaveDraftNote,
+  onChooseAppMode,
+  onLaunchAppPill,
   onRunFollowUp,
 }: GlanceMessageExtrasProps): JSX.Element | null {
   const hasAny =
     (sources && sources.length > 0) ||
     (externalProposals && externalProposals.length > 0) ||
     (proposals && proposals.length > 0) ||
+    Boolean(appChoice) ||
     (actionPills && actionPills.length > 0) ||
     (undoEntries && undoEntries.length > 0) ||
     (drafts && drafts.length > 0) ||
@@ -561,10 +569,61 @@ export function GlanceMessageExtras({
         </div>
       ) : null}
 
+      {appChoice ? (
+        <div className="df-glance-inline-card">
+          <div className="df-glance-inline-card__head">
+            <span className="df-glance-badge">
+              {appChoice.chosen
+                ? `SAVED · ${appChoice.chosen.toUpperCase()}`
+                : 'CHOOSE LAUNCH MODE'}
+            </span>
+          </div>
+          <strong className="df-glance-inline-card__title">Open {appChoice.appName}</strong>
+          <p className="df-glance-inline-card__reason">
+            {appChoice.chosen
+              ? `Saved ${appChoice.chosen === 'desktop' ? 'Desktop' : 'Web'} as your default for ${appChoice.appName}. Change anytime in Memory → App Launch Preferences.`
+              : `Pick Desktop (${appChoice.desktopUri}) or Web (${new URL(appChoice.webUrl).hostname}). Glance will remember your choice.`}
+          </p>
+          <div className="df-glance-inline-card__actions">
+            <button
+              type="button"
+              className={
+                appChoice.chosen === 'desktop' || !appChoice.chosen
+                  ? 'df-ws-action-btn df-ws-action-btn--primary'
+                  : 'df-ws-action-btn'
+              }
+              onClick={() => onChooseAppMode?.(messageId, appChoice.appId, 'desktop')}
+            >
+              {appChoice.chosen === 'desktop' ? 'Open Desktop' : 'Desktop & Remember'}
+            </button>
+            <button
+              type="button"
+              className={
+                appChoice.chosen === 'web'
+                  ? 'df-ws-action-btn df-ws-action-btn--primary'
+                  : 'df-ws-action-btn'
+              }
+              onClick={() => onChooseAppMode?.(messageId, appChoice.appId, 'web')}
+            >
+              {appChoice.chosen === 'web' ? 'Open Web' : 'Web & Remember'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {actionPills && actionPills.length > 0 ? (
         <div className="df-glance-undo-row">
           {actionPills.map((pill) =>
-            pill.href ? (
+            pill.appId && onLaunchAppPill ? (
+              <button
+                key={`${pill.label}-${pill.appId}-${pill.appMode ?? ''}`}
+                type="button"
+                className="df-glance-chip"
+                onClick={() => onLaunchAppPill(pill.appId!, pill.appMode ?? 'desktop')}
+              >
+                {pill.label} ↗
+              </button>
+            ) : pill.href ? (
               <a
                 key={`${pill.label}-${pill.href}`}
                 href={pill.href}

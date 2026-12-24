@@ -3,6 +3,7 @@ import type { SatelliteLink } from '../state/satellitesStore';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import type { GlanceRelayStatus, GoogleIntegrationStatus } from './glanceApi';
+import { getGlanceAppById } from './glanceApps';
 import { formatHourLabel, type PatternSummary } from './glancePatterns';
 import {
   GEMINI_VOICE_OPTIONS,
@@ -29,6 +30,7 @@ export interface GlanceMemoryPanelProps {
   readonly privacyCurtain: boolean;
   readonly syncStatus: string;
   readonly onUpdatePrefs: (patch: Partial<GlancePrefs>, sync?: boolean) => void;
+  readonly onChangeVolume: (volume: number) => void;
   readonly onPreviewVoice: () => void;
   readonly onAddFact: (category: GlanceFactCategory, text: string) => void;
   readonly onDeleteFact: (factId: string) => void;
@@ -56,6 +58,7 @@ export function GlanceMemoryPanel({
   privacyCurtain,
   syncStatus,
   onUpdatePrefs,
+  onChangeVolume,
   onPreviewVoice,
   onAddFact,
   onDeleteFact,
@@ -299,6 +302,22 @@ export function GlanceMemoryPanel({
             {prefs.autoSpeak ? 'On' : 'Off'}
           </button>
         </div>
+        <div className="df-glance-row">
+          <label htmlFor="df-glance-volume">Volume</label>
+          <div className="df-glance-vol-wrap">
+            <input
+              id="df-glance-volume"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              className="df-glance-vol-slider"
+              value={Math.round(prefs.volume * 100)}
+              onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
+            />
+            <span className="df-glance-vol-val">{Math.round(prefs.volume * 100)}%</span>
+          </div>
+        </div>
         {relay.ttsEnabled ? (
           <div className="df-glance-row">
             <label htmlFor="df-glance-voice-engine">Voice engine</label>
@@ -479,6 +498,120 @@ export function GlanceMemoryPanel({
             </button>
           </div>
         ) : null}
+      </section>
+
+      {/* App Launch Preferences (Desktop vs Web) */}
+      <section className="df-glance-card">
+        <h3>App Launch Preferences</h3>
+        {Object.keys(prefs.appLaunchPrefs).length === 0 ? (
+          <p className="df-bento-muted">
+            No saved app preferences yet. Ask Glance to open <strong>Claude</strong>,{' '}
+            <strong>Codex</strong>, <strong>Antigravity</strong>, <strong>VS Code</strong>, or{' '}
+            <strong>Word</strong> and pick Desktop or Web.
+          </p>
+        ) : (
+          Object.entries(prefs.appLaunchPrefs).map(([appId, mode]) => {
+            const app = getGlanceAppById(appId);
+            const label = app?.name ?? appId;
+            const nextMode = mode === 'desktop' ? 'web' : 'desktop';
+            return (
+              <div key={appId} className="df-glance-row">
+                <span>
+                  <strong>{label}</strong>{' '}
+                  <span className="df-glance-badge">{mode === 'desktop' ? 'Desktop' : 'Web'}</span>
+                </span>
+                <div className="df-glance-toolbar__group">
+                  <button
+                    type="button"
+                    className="df-glance-chip"
+                    onClick={() =>
+                      onUpdatePrefs(
+                        {
+                          appLaunchPrefs: {
+                            ...prefs.appLaunchPrefs,
+                            [appId]: nextMode,
+                          },
+                        },
+                        true,
+                      )
+                    }
+                  >
+                    Switch to {nextMode === 'desktop' ? 'Desktop' : 'Web'}
+                  </button>
+                  <button
+                    type="button"
+                    className="df-ws-icon-btn"
+                    aria-label={`Reset launch preference for ${label}`}
+                    onClick={() => {
+                      const next = { ...prefs.appLaunchPrefs };
+                      delete next[appId];
+                      onUpdatePrefs({ appLaunchPrefs: next }, true);
+                    }}
+                  >
+                    <Icon name="x" size={13} />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      {/* App Launch Preferences (Desktop vs Web) */}
+      <section className="df-glance-card">
+        <h3>App Launch Preferences</h3>
+        {Object.keys(prefs.appLaunchPrefs).length === 0 ? (
+          <p className="df-bento-muted">
+            No saved app preferences yet. Ask Glance to open <strong>Claude</strong>,{' '}
+            <strong>Codex</strong>, <strong>Antigravity</strong>, <strong>VS Code</strong>, or{' '}
+            <strong>Word</strong> and pick Desktop or Web.
+          </p>
+        ) : (
+          Object.entries(prefs.appLaunchPrefs).map(([appId, mode]) => {
+            const app = getGlanceAppById(appId);
+            const label = app?.name ?? appId;
+            const nextMode = mode === 'desktop' ? 'web' : 'desktop';
+            return (
+              <div key={appId} className="df-glance-row">
+                <span>
+                  <strong>{label}</strong>{' '}
+                  <span className="df-glance-badge">{mode === 'desktop' ? 'Desktop' : 'Web'}</span>
+                </span>
+                <div className="df-glance-toolbar__group">
+                  <button
+                    type="button"
+                    className="df-glance-chip"
+                    onClick={() =>
+                      onUpdatePrefs(
+                        {
+                          appLaunchPrefs: {
+                            ...prefs.appLaunchPrefs,
+                            [appId]: nextMode,
+                          },
+                        },
+                        true,
+                      )
+                    }
+                  >
+                    Switch to {nextMode === 'desktop' ? 'Desktop' : 'Web'}
+                  </button>
+                  <button
+                    type="button"
+                    className="df-ws-icon-btn"
+                    aria-label={`Reset launch preference for ${label}`}
+                    onClick={() => {
+                      const next = { ...prefs.appLaunchPrefs };
+                      delete next[appId];
+                      onUpdatePrefs({ appLaunchPrefs: next }, true);
+                    }}
+                  >
+                    <Icon name="x" size={13} />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </section>
 
       {/* Encrypted Memory Sync */}

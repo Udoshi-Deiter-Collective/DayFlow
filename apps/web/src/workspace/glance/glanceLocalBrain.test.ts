@@ -16,7 +16,7 @@ import {
   recordSessionStart,
   summarizePatterns,
 } from './glancePatterns';
-import { defaultGlancePatterns, defaultGlanceStore } from './glanceStore';
+import { defaultGlancePatterns, defaultGlanceStore, normalizeGlanceStore } from './glanceStore';
 
 function makeContext(overrides: Partial<LocalBrainContext> = {}): LocalBrainContext {
   const store = defaultGlanceStore();
@@ -95,6 +95,65 @@ describe('glanceLocalBrain — natural conversation & Alpha parity', () => {
     expect(openSite.actions[0]).toEqual({ type: 'open_site', target: 'GitHub' });
   });
 
+  it('asks Web vs Desktop first time for Claude, Codex, Antigravity, VS Code & Word and remembers preferences', () => {
+    for (const [phrase, expectedId] of [
+      ['Hey Glance - Open Claude', 'claude'],
+      ['open Codex', 'codex'],
+      ['launch Antigravity', 'antigravity'],
+      ['open VS Code', 'vscode'],
+      ['Hey Glance, open Word', 'word'],
+    ] as const) {
+      const first = runGlanceLocalBrain(phrase, makeContext());
+      expect(first.matched).toBe(true);
+      expect(first.actions).toEqual([]);
+      expect(first.appChoice?.appId).toBe(expectedId);
+      expect(first.appChoice?.desktopUri).toBeTruthy();
+      expect(first.appChoice?.webUrl).toMatch(/^https:\/\//);
+    }
+
+    // Explicit mode bypasses prompt immediately
+    const webExplicit = runGlanceLocalBrain('open Claude web', makeContext());
+    expect(webExplicit.actions[0]).toEqual({ type: 'open_app', target: 'claude|web' });
+
+    // Saved preference launches immediately without asking again
+    const base = defaultGlanceStore();
+    const withSavedPrefs = {
+      ...base,
+      prefs: {
+        ...base.prefs,
+        appLaunchPrefs: { antigravity: 'desktop' as const, codex: 'web' as const },
+      },
+    };
+    const agy = runGlanceLocalBrain('open Antigravity', makeContext({ store: withSavedPrefs }));
+    expect(agy.appChoice).toBeUndefined();
+    expect(agy.actions[0]).toEqual({ type: 'open_app', target: 'antigravity|desktop' });
+
+    const codex = runGlanceLocalBrain('open Codex', makeContext({ store: withSavedPrefs }));
+    expect(codex.actions[0]).toEqual({ type: 'open_app', target: 'codex|web' });
+
+    // Natural preference registration
+    const savePref = runGlanceLocalBrain('always open VS Code on desktop', makeContext());
+    expect(savePref.actions[0]).toEqual({ type: 'set_app_pref', target: 'vscode|desktop' });
+
+    // LLM-emitted open_app requires human confirmation (prompt-injection gate)
+    const onOpenApp = vi.fn(() => [{ label: 'Claude (Desktop)', appId: 'claude' }]);
+    const modelRes = applyModelActions(
+      defaultGlanceStore(),
+      [{ type: 'open_app', target: 'claude|desktop' }],
+      {
+        currentAppearance: 'dark',
+        onSwitchScenario: vi.fn(),
+        onSetPreset: vi.fn(),
+        onToggleAppearance: vi.fn(),
+        onRunRoutine: vi.fn(() => ''),
+        onOpenApp,
+      },
+    );
+    expect(onOpenApp).not.toHaveBeenCalled();
+    expect(modelRes.proposals).toHaveLength(1);
+    expect(modelRes.proposals[0]?.actionType).toBe('open_app');
+  });
+
   it('executes extended board actions while preserving model security policy', () => {
     const onOpenSite = vi.fn(() => ({ label: 'GitHub', href: 'https://github.com/' }));
     const onToggleTicker = vi.fn();
@@ -134,6 +193,91 @@ describe('glanceLocalBrain — natural conversation & Alpha parity', () => {
       handlers,
     );
     expect(onTogglePrivacy).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses natural-language volume commands, clamps store volume, and invokes onSetVolume', () => {
+    expect(normalizeGlanceStore({ prefs: { volume: 1.8 } }).prefs.volume).toBe(1);
+    expect(normalizeGlanceStore({ prefs: { volume: -0.4 } }).prefs.volume).toBe(0);
+    expect(normalizeGlanceStore({ prefs: { volume: 0.456 } }).prefs.volume).toBe(0.46);
+    expect(normalizeGlanceStore({}).prefs.volume).toBe(1);
+
+    const set50 = runGlanceLocalBrain('set volume to 50%', makeContext());
+    expect(set50.matched).toBe(true);
+    expect(set50.actions[0]).toEqual({ type: 'set_volume', target: '0.5' });
+
+    const louder = runGlanceLocalBrain('turn volume up', makeContext());
+    expect(louder.actions[0]).toEqual({ type: 'set_volume', target: '+0.2' });
+
+    const quieter = runGlanceLocalBrain('quieter', makeContext());
+    expect(quieter.actions[0]).toEqual({ type: 'set_volume', target: '-0.2' });
+
+    const onSetVolume = vi.fn();
+    const handlers: GlanceActionHandlers = {
+      currentAppearance: 'dark',
+      onSwitchScenario: vi.fn(),
+      onSetPreset: vi.fn(),
+      onToggleAppearance: vi.fn(),
+      onRunRoutine: vi.fn(() => ''),
+      onSetVolume,
+    };
+
+    const start = {
+      ...defaultGlanceStore(),
+      prefs: { ...defaultGlanceStore().prefs, volume: 0.5, autoSpeak: false },
+    };
+    const upRes = applyDirectUserActions(start, [{ type: 'set_volume', target: '+0.2' }], handlers);
+    expect(upRes.nextStore.prefs.volume).toBe(0.7);
+    expect(upRes.nextStore.prefs.autoSpeak).toBe(true);
+    expect(onSetVolume).toHaveBeenLastCalledWith(0.7);
+
+    const downRes = applyDirectUserActions(
+      upRes.nextStore,
+      [{ type: 'set_volume', target: '-0.2' }],
+      handlers,
+    );
+    expect(downRes.nextStore.prefs.volume).toBe(0.5);
+    expect(onSetVolume).toHaveBeenLastCalledWith(0.5);
+  });
+
+  it('parses natural-language volume commands, clamps store volume, and invokes onSetVolume', () => {
+    expect(normalizeGlanceStore({ prefs: { volume: 1.8 } }).prefs.volume).toBe(1);
+    expect(normalizeGlanceStore({ prefs: { volume: -0.4 } }).prefs.volume).toBe(0);
+    expect(normalizeGlanceStore({ prefs: { volume: 0.456 } }).prefs.volume).toBe(0.46);
+    expect(normalizeGlanceStore({}).prefs.volume).toBe(1);
+
+    const set50 = runGlanceLocalBrain('set volume to 50%', makeContext());
+    expect(set50.matched).toBe(true);
+    expect(set50.actions[0]).toEqual({ type: 'set_volume', target: '0.5' });
+
+    const louder = runGlanceLocalBrain('turn volume up', makeContext());
+    expect(louder.actions[0]).toEqual({ type: 'set_volume', target: '+0.2' });
+
+    const quieter = runGlanceLocalBrain('quieter', makeContext());
+    expect(quieter.actions[0]).toEqual({ type: 'set_volume', target: '-0.2' });
+
+    const onSetVolume = vi.fn();
+    const handlers: GlanceActionHandlers = {
+      currentAppearance: 'dark',
+      onSwitchScenario: vi.fn(),
+      onSetPreset: vi.fn(),
+      onToggleAppearance: vi.fn(),
+      onRunRoutine: vi.fn(() => ''),
+      onSetVolume,
+    };
+
+    const start = { ...defaultGlanceStore(), prefs: { ...defaultGlanceStore().prefs, volume: 0.5, autoSpeak: false } };
+    const upRes = applyDirectUserActions(start, [{ type: 'set_volume', target: '+0.2' }], handlers);
+    expect(upRes.nextStore.prefs.volume).toBe(0.7);
+    expect(upRes.nextStore.prefs.autoSpeak).toBe(true);
+    expect(onSetVolume).toHaveBeenLastCalledWith(0.7);
+
+    const downRes = applyDirectUserActions(
+      upRes.nextStore,
+      [{ type: 'set_volume', target: '-0.2' }],
+      handlers,
+    );
+    expect(downRes.nextStore.prefs.volume).toBe(0.5);
+    expect(onSetVolume).toHaveBeenLastCalledWith(0.5);
   });
 });
 

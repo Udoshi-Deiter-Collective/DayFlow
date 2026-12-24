@@ -489,6 +489,22 @@ export async function cancelExternalProposal(params: {
 let activeNeuralAudio: { audio: HTMLAudioElement; objectUrl: string } | null = null;
 let ttsAbortController: AbortController | null = null;
 
+function clampVolume(v: number | undefined): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
+  return Math.max(0, Math.min(1, v));
+}
+
+/** Updates the volume of any currently playing Gemini HD neural TTS audio element in real time. */
+export function setActiveGlanceVolume(volume: number): void {
+  if (activeNeuralAudio) {
+    try {
+      activeNeuralAudio.audio.volume = clampVolume(volume);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export function stopGlanceSpeech(): void {
   ttsAbortController?.abort();
   ttsAbortController = null;
@@ -520,6 +536,7 @@ export async function speakGlanceText(params: {
   readonly voiceEngine?: GlanceVoiceEngine;
   readonly browserVoiceName?: string;
   readonly lang?: string;
+  readonly volume?: number;
   readonly persona: GlancePersona;
   readonly relayTtsEnabled: boolean;
   readonly privacyCurtain: boolean;
@@ -527,7 +544,8 @@ export async function speakGlanceText(params: {
   readonly onStart?: () => void;
   readonly onEnd?: () => void;
 }): Promise<void> {
-  if (params.privacyCurtain || !params.text.trim()) return;
+  const vol = clampVolume(params.volume);
+  if (params.privacyCurtain || !params.text.trim() || vol <= 0) return;
   stopGlanceSpeech();
 
   const useNeural = params.relayTtsEnabled && params.voiceEngine !== 'browser';
@@ -553,6 +571,7 @@ export async function speakGlanceText(params: {
         if (controller.signal.aborted) return;
         const objectUrl = URL.createObjectURL(blob);
         const audio = new Audio(objectUrl);
+        audio.volume = vol;
         activeNeuralAudio = { audio, objectUrl };
         audio.onended = () => {
           if (activeNeuralAudio?.objectUrl === objectUrl) {
@@ -580,6 +599,7 @@ export async function speakGlanceText(params: {
   }
 
   speakBrowserText(params.text, {
+    volume: vol,
     ...(params.browserVoiceName ? { voiceName: params.browserVoiceName } : {}),
     ...(params.lang && params.lang !== 'auto' ? { lang: params.lang } : {}),
     ...(params.onStart ? { onStart: params.onStart } : {}),
@@ -742,6 +762,7 @@ export async function pushCloudGlanceMemory(params: {
 export function speakBrowserText(
   text: string,
   opts?: {
+    readonly volume?: number;
     readonly voiceName?: string;
     readonly lang?: string;
     readonly onStart?: () => void;
@@ -752,11 +773,17 @@ export function speakBrowserText(
     opts?.onEnd?.();
     return;
   }
+  const vol = clampVolume(opts?.volume);
+  if (vol <= 0) {
+    opts?.onEnd?.();
+    return;
+  }
   try {
     window.speechSynthesis.cancel();
     const clean = text.replace(/[#*_`[\]]/g, '').slice(0, 520);
     const utter = new SpeechSynthesisUtterance(clean);
     utter.rate = 1.03;
+    utter.volume = vol;
     if (opts?.lang) utter.lang = opts.lang;
     if (opts?.voiceName) {
       const match = window.speechSynthesis.getVoices().find((v) => v.name === opts.voiceName);

@@ -34,6 +34,7 @@ const CONFIRM_ACTIONS = new Set<string>([
   'run_routine',
   'resolve_waiting_on',
   'delete_waiting_on',
+  'open_app',
   'compose_email',
   'triage_email',
   'manage_calendar',
@@ -67,9 +68,13 @@ export interface GlanceActionHandlers {
   readonly onGoHome?: () => void;
   readonly onNextOrbit?: () => void;
   readonly onPrevOrbit?: () => void;
-  readonly onOpenSite?: (
-    target: string,
-  ) => { readonly label: string; readonly href?: string } | null;
+  readonly onOpenSite?: (target: string) => {
+    readonly label: string;
+    readonly href?: string;
+    readonly appId?: string;
+    readonly appMode?: 'desktop' | 'web';
+  } | null;
+  readonly onOpenApp?: (target: string) => readonly GlanceActionPill[] | null;
   readonly onPinSite?: (target: string) => string | null;
   readonly onCreateWatch?: (spec: string) => string | null;
   readonly onRefresh?: () => void;
@@ -90,6 +95,7 @@ export interface GlanceActionHandlers {
   readonly onMuteOrbit?: (target: string) => string | null;
   readonly onSetCity?: (city: string) => string | null;
   readonly onSetVoice?: (enabled: boolean) => void;
+  readonly onSetVolume?: (volume: number) => void;
   readonly onSyncGoogleCalendar?: () => void;
   readonly onCheckGmailInbox?: () => void;
   readonly onStartLiveVoice?: () => void;
@@ -257,6 +263,16 @@ function buildProposal(action: GlanceActionPayload): GlanceActionProposal {
       status: 'pending',
     };
   }
+  if (type === 'open_app') {
+    return {
+      id: makeGlanceId('prop'),
+      actionType: 'open_app',
+      ...(target ? { target } : {}),
+      summary: `Launch app "${target ?? ''}"`,
+      reason: 'Confirm before invoking a local application protocol handler.',
+      status: 'pending',
+    };
+  }
   return {
     id: makeGlanceId('prop'),
     actionType: type,
@@ -277,6 +293,7 @@ function executeSingleAction(
   nextStore: GlancePersistedStore;
   undo?: GlanceUndoEntry;
   pill?: GlanceActionPill;
+  pills?: readonly GlanceActionPill[];
   summary?: string;
 } {
   const type = action.type.trim().toLowerCase();
@@ -390,6 +407,41 @@ function executeSingleAction(
   if (type === 'prev_orbit') {
     handlers.onPrevOrbit?.();
     return { nextStore: store, pill: { label: 'Previous orbit' }, summary: 'Previous orbit' };
+  }
+
+  if (type === 'set_app_pref' && target) {
+    const appId = (parts[0] ?? '').toLowerCase();
+    const mode =
+      parts[1]?.toLowerCase() === 'web'
+        ? 'web'
+        : parts[1]?.toLowerCase() === 'desktop'
+          ? 'desktop'
+          : null;
+    if (appId && mode) {
+      return {
+        nextStore: {
+          ...store,
+          prefs: {
+            ...store.prefs,
+            appLaunchPrefs: {
+              ...store.prefs.appLaunchPrefs,
+              [appId]: mode,
+            },
+          },
+        },
+        pill: { label: `Saved: ${appId} → ${mode === 'desktop' ? 'Desktop' : 'Web'}` },
+        summary: `Saved ${appId} launch preference (${mode})`,
+      };
+    }
+    return { nextStore: store };
+  }
+
+  if (type === 'open_app' && target && allowDirectSensitive) {
+    const pills = handlers.onOpenApp?.(target);
+    return {
+      nextStore: store,
+      ...(pills && pills.length > 0 ? { pills, summary: `Launched ${target}` } : {}),
+    };
   }
 
   if (type === 'open_site' && target) {
@@ -533,6 +585,37 @@ function executeSingleAction(
       nextStore: { ...store, prefs: { ...store.prefs, autoSpeak: on } },
       pill: { label: on ? 'Voice replies on' : 'Voice muted' },
       summary: on ? 'Voice replies on' : 'Voice replies muted',
+    };
+  }
+
+  if (type === 'set_volume' && target) {
+    const raw = target.trim().replace(/%$/, '');
+    let nextVol = store.prefs.volume;
+    if (raw.startsWith('+') || raw.startsWith('-')) {
+      const delta = Number(raw);
+      if (Number.isFinite(delta)) {
+        nextVol = store.prefs.volume + (Math.abs(delta) > 1 ? delta / 100 : delta);
+      }
+    } else {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) {
+        nextVol = parsed > 1 ? parsed / 100 : parsed;
+      }
+    }
+    const clamped = Math.max(0, Math.min(1, Math.round(nextVol * 100) / 100));
+    const pct = Math.round(clamped * 100);
+    handlers.onSetVolume?.(clamped);
+    return {
+      nextStore: {
+        ...store,
+        prefs: {
+          ...store.prefs,
+          volume: clamped,
+          ...(clamped > 0 && !store.prefs.autoSpeak ? { autoSpeak: true } : {}),
+        },
+      },
+      pill: { label: `Volume ${pct}%` },
+      summary: `Set Glance volume to ${pct}%`,
     };
   }
 
@@ -801,6 +884,7 @@ export function applyModelActions(
     nextStore = res.nextStore;
     if (res.undo) undoEntries.push(res.undo);
     if (res.pill) actionPills.push(res.pill);
+    if (res.pills) actionPills.push(...res.pills);
     if (res.summary) summaries.push(res.summary);
   }
 
@@ -827,6 +911,7 @@ export function applyDirectUserActions(
     nextStore = res.nextStore;
     if (res.undo) undoEntries.push(res.undo);
     if (res.pill) actionPills.push(res.pill);
+    if (res.pills) actionPills.push(...res.pills);
     if (res.summary) summaries.push(res.summary);
   }
 
@@ -954,6 +1039,17 @@ export function executeApprovedProposal(
         tombstones: removed ? { ...store.tombstones, [removed.id]: now } : store.tombstones,
       },
       feedback: 'Removed Waiting-On item.',
+    };
+  }
+
+  if (type === 'open_app' && target) {
+    const pills = handlers.onOpenApp?.(target);
+    return {
+      nextStore: store,
+      feedback:
+        pills && pills.length > 0
+          ? `Launched ${target}.`
+          : `App "${target}" is not in the allowlist.`,
     };
   }
 
