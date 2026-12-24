@@ -67,7 +67,9 @@ export interface GlanceActionHandlers {
   readonly onGoHome?: () => void;
   readonly onNextOrbit?: () => void;
   readonly onPrevOrbit?: () => void;
-  readonly onOpenSite?: (target: string) => { readonly label: string; readonly href?: string } | null;
+  readonly onOpenSite?: (
+    target: string,
+  ) => { readonly label: string; readonly href?: string } | null;
   readonly onPinSite?: (target: string) => string | null;
   readonly onCreateWatch?: (spec: string) => string | null;
   readonly onRefresh?: () => void;
@@ -336,11 +338,7 @@ function executeSingleAction(
 
   if (type === 'toggle_ticker') {
     const mode =
-      target?.toLowerCase() === 'on'
-        ? 'on'
-        : target?.toLowerCase() === 'off'
-          ? 'off'
-          : 'toggle';
+      target?.toLowerCase() === 'on' ? 'on' : target?.toLowerCase() === 'off' ? 'off' : 'toggle';
     const prevTicker = handlers.currentTickerEnabled;
     handlers.onToggleTicker?.(mode);
     return {
@@ -356,7 +354,9 @@ function executeSingleAction(
             },
           }
         : {}),
-      pill: { label: mode === 'off' ? 'Ticker off' : mode === 'on' ? 'Ticker on' : 'Ticker toggled' },
+      pill: {
+        label: mode === 'off' ? 'Ticker off' : mode === 'on' ? 'Ticker on' : 'Ticker toggled',
+      },
       summary: 'Updated ticker',
     };
   }
@@ -412,13 +412,19 @@ function executeSingleAction(
     const created = handlers.onCreateWatch?.(target);
     return {
       nextStore: store,
-      ...(created ? { pill: { label: `Watch: ${created}` }, summary: `Created watch "${created}"` } : {}),
+      ...(created
+        ? { pill: { label: `Watch: ${created}` }, summary: `Created watch "${created}"` }
+        : {}),
     };
   }
 
   if (type === 'refresh') {
     handlers.onRefresh?.();
-    return { nextStore: store, pill: { label: 'Refreshed feeds' }, summary: 'Refreshed live feeds' };
+    return {
+      nextStore: store,
+      pill: { label: 'Refreshed feeds' },
+      summary: 'Refreshed live feeds',
+    };
   }
 
   if (type === 'open_brief') {
@@ -467,7 +473,11 @@ function executeSingleAction(
 
   if (type === 'open_city_picker') {
     handlers.onOpenCityPicker?.();
-    return { nextStore: store, pill: { label: 'Location picker' }, summary: 'Opened Location Picker' };
+    return {
+      nextStore: store,
+      pill: { label: 'Location picker' },
+      summary: 'Opened Location Picker',
+    };
   }
 
   if (type === 'open_alerts') {
@@ -510,7 +520,9 @@ function executeSingleAction(
     const updated = handlers.onSetCity?.(target);
     return {
       nextStore: store,
-      ...(updated ? { pill: { label: `City: ${updated}` }, summary: `Set city to ${updated}` } : {}),
+      ...(updated
+        ? { pill: { label: `City: ${updated}` }, summary: `Set city to ${updated}` }
+        : {}),
     };
   }
 
@@ -526,7 +538,11 @@ function executeSingleAction(
 
   if (type === 'sync_google_calendar') {
     handlers.onSyncGoogleCalendar?.();
-    return { nextStore: store, pill: { label: 'Syncing Google Calendar' }, summary: 'Synced Google Calendar' };
+    return {
+      nextStore: store,
+      pill: { label: 'Syncing Google Calendar' },
+      summary: 'Synced Google Calendar',
+    };
   }
 
   if (type === 'check_gmail_inbox') {
@@ -601,10 +617,10 @@ function executeSingleAction(
     return {
       nextStore: {
         ...store,
-        notes: [{ id, text: target.slice(0, 400), done: false, createdAt: now }, ...store.notes].slice(
-          0,
-          60,
-        ),
+        notes: [
+          { id, text: target.slice(0, 400), done: false, createdAt: now },
+          ...store.notes,
+        ].slice(0, 60),
       },
       undo: {
         id: makeGlanceId('undo'),

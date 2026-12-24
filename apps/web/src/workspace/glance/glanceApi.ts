@@ -530,8 +530,7 @@ export async function speakGlanceText(params: {
   if (params.privacyCurtain || !params.text.trim()) return;
   stopGlanceSpeech();
 
-  const useNeural =
-    params.relayTtsEnabled && params.voiceEngine !== 'browser';
+  const useNeural = params.relayTtsEnabled && params.voiceEngine !== 'browser';
 
   if (useNeural) {
     const controller = new AbortController();
@@ -760,9 +759,7 @@ export function speakBrowserText(
     utter.rate = 1.03;
     if (opts?.lang) utter.lang = opts.lang;
     if (opts?.voiceName) {
-      const match = window.speechSynthesis
-        .getVoices()
-        .find((v) => v.name === opts.voiceName);
+      const match = window.speechSynthesis.getVoices().find((v) => v.name === opts.voiceName);
       if (match) utter.voice = match;
     }
     utter.onstart = () => opts?.onStart?.();
