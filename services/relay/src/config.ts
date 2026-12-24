@@ -207,6 +207,13 @@ const rawEnvSchema = z.object({
   DAYFLOW_MATRIX_INTERNAL_URL: z.string().optional(),
   DAYFLOW_MATRIX_JWT_PRIVATE_KEY: z.string().optional(),
   DAYFLOW_MATRIX_POLICY_SECRET: z.string().optional(),
+  DAYFLOW_MESSENGER_MINORS_ENABLED: z.string().optional(),
+  DAYFLOW_MESSENGER_INVITES_PER_DAY: z.string().optional(),
+  DAYFLOW_MESSENGER_NEW_ACCOUNT_INVITES_PER_DAY: z.string().optional(),
+  DAYFLOW_MESSENGER_NEW_ACCOUNT_DAYS: z.string().optional(),
+  DAYFLOW_MESSENGER_PENDING_REQUESTS_MAX: z.string().optional(),
+  DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR: z.string().optional(),
+  DAYFLOW_MESSENGER_REPORTS_PER_DAY: z.string().optional(),
 });
 
 function extractUrlPassword(rawUrl: string): string | null {

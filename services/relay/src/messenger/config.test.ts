@@ -177,6 +177,79 @@ describe('messenger settings', () => {
   });
 });
 
+describe('messenger safety settings', () => {
+  const DEFAULTS = {
+    minorsEnabled: false,
+    invitesPerDay: 10,
+    newAccountInvitesPerDay: 3,
+    newAccountDays: 7,
+    pendingRequestsMax: 20,
+    wrongCodesPerHour: 5,
+    reportsPerDay: 10,
+  };
+  const NUMBERS = [
+    ['DAYFLOW_MESSENGER_INVITES_PER_DAY', 'invitesPerDay'],
+    ['DAYFLOW_MESSENGER_NEW_ACCOUNT_INVITES_PER_DAY', 'newAccountInvitesPerDay'],
+    ['DAYFLOW_MESSENGER_NEW_ACCOUNT_DAYS', 'newAccountDays'],
+    ['DAYFLOW_MESSENGER_PENDING_REQUESTS_MAX', 'pendingRequestsMax'],
+    ['DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR', 'wrongCodesPerHour'],
+    ['DAYFLOW_MESSENGER_REPORTS_PER_DAY', 'reportsPerDay'],
+  ] as const;
+  const MINORS = 'DAYFLOW_MESSENGER_MINORS_ENABLED';
+
+  it('have safe defaults', () => {
+    expect(loadConfig(makeMessengerTestEnv()).messenger?.safety).toEqual(DEFAULTS);
+  });
+
+  it('keep the defaults when every variable is blank', () => {
+    const blank = Object.fromEntries(
+      [MINORS, ...NUMBERS.map(([name]) => name)].map((n) => [n, '']),
+    );
+    expect(loadConfig(makeMessengerTestEnv(blank)).messenger?.safety).toEqual(DEFAULTS);
+  });
+
+  it.each(NUMBERS)('read %s from 1 to 1000 and change nothing else', (name, field) => {
+    for (const value of [1, 42, 1000]) {
+      const cfg = loadConfig(makeMessengerTestEnv({ [name]: String(value) }));
+      expect(cfg.messenger?.safety).toEqual({ ...DEFAULTS, [field]: value });
+    }
+  });
+
+  it.each(NUMBERS)('refuse a malformed %s', (name) => {
+    for (const value of ['0', '1001', '-1', '1.5', 'ten', '1e2', '0x10']) {
+      expect(issuesOf(makeMessengerTestEnv({ [name]: value }))).toEqual([
+        `${name} must be a whole number from 1 to 1000`,
+      ]);
+    }
+  });
+
+  it.each([
+    ['0', false],
+    ['1', true],
+  ])('read the minors setting %s as %s', (value, minorsEnabled) => {
+    const cfg = loadConfig(makeMessengerTestEnv({ [MINORS]: value }));
+    expect(cfg.messenger?.safety).toEqual({ ...DEFAULTS, minorsEnabled });
+  });
+
+  it.each(['yes', 'true', '2', '01', 'on'])('refuse the minors setting %s', (value) => {
+    expect(issuesOf(makeMessengerTestEnv({ [MINORS]: value }))).toEqual([
+      `${MINORS} must be 0 or 1`,
+    ]);
+  });
+
+  it.each([undefined, '0'])('are ignored while the flag is %s, even when malformed', (flag) => {
+    const malformed = Object.fromEntries(
+      [MINORS, ...NUMBERS.map(([name]) => name)].map((name) => [name, 'ten']),
+    );
+    const cfg = loadConfig({
+      ...makeValidTestEnv(),
+      ...malformed,
+      DAYFLOW_MESSENGER_ENABLED: flag,
+    });
+    expect(cfg.messenger).toBeNull();
+  });
+});
+
 describe('scripts/messenger-keys.mjs', () => {
   it('produces settings the relay accepts, with a matching public key', () => {
     const made = generateMessengerEnv();

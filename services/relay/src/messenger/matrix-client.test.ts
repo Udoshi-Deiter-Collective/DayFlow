@@ -1,7 +1,7 @@
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { decodeJwt, jwtVerify } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MessengerConfig } from './config.js';
+import { DEFAULT_SAFETY, type MessengerConfig } from './config.js';
 import { createFakeMatrix, FAKE_RETRY_AFTER_MS } from './fake-matrix.js';
 import { newMatrixIdentifiers } from './identifiers.js';
 import {
@@ -21,6 +21,7 @@ const config: MessengerConfig = {
   internalUrl: 'http://synapse:8008',
   jwtPrivateKey: privateKey,
   policySecret: 'unused',
+  safety: DEFAULT_SAFETY,
 };
 const device = newMatrixIdentifiers();
 const goodAnswer = {

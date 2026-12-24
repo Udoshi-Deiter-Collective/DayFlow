@@ -7,6 +7,7 @@ import {
   type MemoryRelayStore,
   type RelayRepository,
 } from '../db/repository.js';
+import { DEFAULT_SAFETY } from './config.js';
 import { createFakeMatrix, FAKE_RETRY_AFTER_MS, type FakeMatrix } from './fake-matrix.js';
 import {
   createMatrixClient,
@@ -36,6 +37,7 @@ const config = {
   internalUrl: 'http://synapse:8008',
   jwtPrivateKey: privateKey,
   policySecret: 'unused',
+  safety: DEFAULT_SAFETY,
 };
 
 type Started = Extract<StartSessionResult, { readonly kind: 'started' }>;

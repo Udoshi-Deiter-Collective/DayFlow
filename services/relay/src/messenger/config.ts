@@ -1,5 +1,28 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
 
+/** Limits and switches that protect people from unwanted contact. */
+export interface SafetySettings {
+  /** Messaging for people under 18. Off until counsel has approved the rules (H-5). */
+  readonly minorsEnabled: boolean;
+  readonly invitesPerDay: number;
+  /** Replaces `invitesPerDay` while an account is younger than `newAccountDays`. */
+  readonly newAccountInvitesPerDay: number;
+  readonly newAccountDays: number;
+  readonly pendingRequestsMax: number;
+  readonly wrongCodesPerHour: number;
+  readonly reportsPerDay: number;
+}
+
+export const DEFAULT_SAFETY: SafetySettings = {
+  minorsEnabled: false,
+  invitesPerDay: 10,
+  newAccountInvitesPerDay: 3,
+  newAccountDays: 7,
+  pendingRequestsMax: 20,
+  wrongCodesPerHour: 5,
+  reportsPerDay: 10,
+};
+
 export interface MessengerConfig {
   /** Permanent once accounts exist: it is part of every Matrix ID. */
   readonly serverName: string;
@@ -11,6 +34,7 @@ export interface MessengerConfig {
   readonly jwtPrivateKey: KeyObject;
   /** Shared with the policy module inside Synapse. */
   readonly policySecret: string;
+  readonly safety: SafetySettings;
 }
 
 export interface MessengerEnv {
@@ -20,10 +44,18 @@ export interface MessengerEnv {
   readonly DAYFLOW_MATRIX_INTERNAL_URL?: string | undefined;
   readonly DAYFLOW_MATRIX_JWT_PRIVATE_KEY?: string | undefined;
   readonly DAYFLOW_MATRIX_POLICY_SECRET?: string | undefined;
+  readonly DAYFLOW_MESSENGER_MINORS_ENABLED?: string | undefined;
+  readonly DAYFLOW_MESSENGER_INVITES_PER_DAY?: string | undefined;
+  readonly DAYFLOW_MESSENGER_NEW_ACCOUNT_INVITES_PER_DAY?: string | undefined;
+  readonly DAYFLOW_MESSENGER_NEW_ACCOUNT_DAYS?: string | undefined;
+  readonly DAYFLOW_MESSENGER_PENDING_REQUESTS_MAX?: string | undefined;
+  readonly DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR?: string | undefined;
+  readonly DAYFLOW_MESSENGER_REPORTS_PER_DAY?: string | undefined;
 }
 
 const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/;
 const POLICY_SECRET = /^[A-Za-z0-9_-]{43,}$/;
+const MAX_LIMIT = 1000;
 const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
 function required(raw: string | undefined, label: string): string {
@@ -62,6 +94,23 @@ function parsePolicySecret(raw: string | undefined): string {
     throw new Error(`${label} must be at least 43 base64url characters (32 random bytes)`);
   }
   return value;
+}
+
+function parseSwitch(raw: string | undefined, label: string, fallback: boolean): boolean {
+  const value = raw?.trim();
+  if (!value) return fallback;
+  if (value !== '0' && value !== '1') throw new Error(`${label} must be 0 or 1`);
+  return value === '1';
+}
+
+function parseLimit(raw: string | undefined, label: string, fallback: number): number {
+  const value = raw?.trim();
+  if (!value) return fallback;
+  // Zero is refused, because it could be read as "no limit".
+  if (!/^[1-9]\d{0,3}$/.test(value) || Number(value) > MAX_LIMIT) {
+    throw new Error(`${label} must be a whole number from 1 to ${MAX_LIMIT}`);
+  }
+  return Number(value);
 }
 
 const publicPart = (key: KeyObject): Buffer =>
@@ -107,6 +156,33 @@ export function parseMessengerConfig(
   });
   const policySecret = attempt(() => parsePolicySecret(env.DAYFLOW_MATRIX_POLICY_SECRET));
 
+  const limit = (
+    name: Exclude<keyof MessengerEnv, 'DAYFLOW_MESSENGER_ENABLED'>,
+    fallback: number,
+  ): number | null => attempt(() => parseLimit(env[name], name, fallback));
+  const minorsEnabled = attempt(() =>
+    parseSwitch(
+      env.DAYFLOW_MESSENGER_MINORS_ENABLED,
+      'DAYFLOW_MESSENGER_MINORS_ENABLED',
+      DEFAULT_SAFETY.minorsEnabled,
+    ),
+  );
+  const invitesPerDay = limit('DAYFLOW_MESSENGER_INVITES_PER_DAY', DEFAULT_SAFETY.invitesPerDay);
+  const newAccountInvitesPerDay = limit(
+    'DAYFLOW_MESSENGER_NEW_ACCOUNT_INVITES_PER_DAY',
+    DEFAULT_SAFETY.newAccountInvitesPerDay,
+  );
+  const newAccountDays = limit('DAYFLOW_MESSENGER_NEW_ACCOUNT_DAYS', DEFAULT_SAFETY.newAccountDays);
+  const pendingRequestsMax = limit(
+    'DAYFLOW_MESSENGER_PENDING_REQUESTS_MAX',
+    DEFAULT_SAFETY.pendingRequestsMax,
+  );
+  const wrongCodesPerHour = limit(
+    'DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR',
+    DEFAULT_SAFETY.wrongCodesPerHour,
+  );
+  const reportsPerDay = limit('DAYFLOW_MESSENGER_REPORTS_PER_DAY', DEFAULT_SAFETY.reportsPerDay);
+
   // The name can never change later, so a public server must not start on the development default.
   if (serverName?.split(':')[0] === 'localhost' && publicUrl?.startsWith('https:')) {
     issues.push(
@@ -120,12 +196,34 @@ export function parseMessengerConfig(
     publicUrl === null ||
     internalUrl === null ||
     jwtPrivateKey === null ||
-    policySecret === null
+    policySecret === null ||
+    minorsEnabled === null ||
+    invitesPerDay === null ||
+    newAccountInvitesPerDay === null ||
+    newAccountDays === null ||
+    pendingRequestsMax === null ||
+    wrongCodesPerHour === null ||
+    reportsPerDay === null
   ) {
     return { config: null, issues, secrets: [] };
   }
   return {
-    config: { serverName, publicUrl, internalUrl, jwtPrivateKey, policySecret },
+    config: {
+      serverName,
+      publicUrl,
+      internalUrl,
+      jwtPrivateKey,
+      policySecret,
+      safety: {
+        minorsEnabled,
+        invitesPerDay,
+        newAccountInvitesPerDay,
+        newAccountDays,
+        pendingRequestsMax,
+        wrongCodesPerHour,
+        reportsPerDay,
+      },
+    },
     issues,
     secrets: [
       required(env.DAYFLOW_MATRIX_JWT_PRIVATE_KEY, 'DAYFLOW_MATRIX_JWT_PRIVATE_KEY'),
