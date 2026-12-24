@@ -317,6 +317,7 @@ export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthCon
       const session = await issueSessionForDevice(ctx, reply, {
         accountId: account.id,
         device,
+        signIn: { method: 'email', credentialId: null },
       });
 
       await ctx.repo.appendAuditEvent(account.id, {

@@ -755,6 +755,7 @@ export function registerOAuthRoutes(
     await issueSessionForDevice(ctx, reply, {
       accountId: resolved.account.id,
       device,
+      signIn: { method: 'oauth', credentialId: null },
     });
 
     await ctx.repo.appendAuditEvent(resolved.account.id, {

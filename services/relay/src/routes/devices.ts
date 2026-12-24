@@ -10,7 +10,7 @@ import {
   MAX_VERIFY_ATTEMPTS,
   toPublicDevice,
 } from '../auth/sessions.js';
-import { verifyAccountTotpOrRecovery } from '../auth/totp.js';
+import { verifyAccountTotpOrRecovery } from '../auth/totp-check.js';
 import { constantTimeEqualHex, hmacDigest } from '../crypto/envelope.js';
 import { normalizeCode6 } from '../crypto/tokens.js';
 import { newUlid } from '../crypto/ulid.js';
@@ -185,7 +185,7 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AuthContext): vo
       }
 
       const check = await verifyAccountTotpOrRecovery(ctx, principal.accountId, parsed.data.code, {
-        allowUnverified: false,
+        allowTotp: true,
         allowRecovery: true,
       });
       if (!check.ok) {
