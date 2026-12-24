@@ -8,6 +8,7 @@ import {
   answerId,
   comeBack,
   NEXT_ID,
+  passTheGap,
   questions,
   release,
   serveId,
@@ -103,8 +104,10 @@ for (const client of ['workspace', 'Alpha'] as const) {
 
     test('a hidden tab does not ask, and does once it is visible', async ({ page }) => {
       await open(page);
-      const asked = questions(page);
       await setVisible(page, false);
+      await settle(page);
+      const asked = questions(page);
+      await passTheGap(page);
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await settle(page);
       expect(asked).toHaveLength(0);
@@ -332,11 +335,15 @@ test.describe('a part that is gone', () => {
     await page.goto('/');
     await expect(page.locator('.df-ws-topbar')).toBeVisible();
     await gone(page, /assets\/chunk-CommandPalette-/);
-    await page.keyboard.press('Control+k');
-    // The same version is live, so the notice does not promise a new one.
-    await expect(bar(page).getByRole('status')).toHaveText(
-      'Part of DayFlow did not load. Reload to try again.',
-    );
+    // The header is there a moment before the shortcuts are.
+    await expect(async () => {
+      await page.keyboard.press('Control+k');
+      // The same version is live, so the notice does not promise a new one.
+      await expect(bar(page).getByRole('status')).toHaveText(
+        'Part of DayFlow did not load. Reload to try again.',
+        { timeout: 1_000 },
+      );
+    }).toPass();
     await button(page, 'Later').click();
     await expect(bar(page)).toHaveText('');
     await page.keyboard.press('Control+k');

@@ -42,9 +42,20 @@ export const setVisible = (page: Page, visible: boolean): Promise<void> =>
     visible ? 'visible' : 'hidden',
   );
 
+/**
+ * Let more than a minute pass for the page. It may have asked already: Chromium reports a network
+ * change, and fails what is loading, whenever a container starts or stops on the machine.
+ */
+export const passTheGap = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 61_000;
+  });
+
 /** Look away and come back, and wait for the answer that this brings. */
 export const comeBack = async (page: Page): Promise<void> => {
   const answered = page.waitForEvent('requestfinished', (r) => r.url().endsWith('/version.json'));
+  await passTheGap(page);
   await setVisible(page, false);
   await setVisible(page, true);
   await answered;
