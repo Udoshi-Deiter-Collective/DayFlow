@@ -51,6 +51,16 @@ Routes in `step-up-routes.ts`: `POST /v1/auth/step-up`, `/step-up/passkey/option
 `400 TOTP_REPLAYED`. No setup is open after confirmation, so the replay is now sent to
 `DELETE /v1/auth/totp` and gives `401 TOTP_REPLAYED`.
 
+## Verification
+
+- Relay: 157 passed, 24 skipped; against a real Postgres 17: 180 passed, 1 skipped. Web unit: 1041 passed.
+- `pnpm run ci`: exit 0, 9 suites. It leaves out the two browser suites, which were run by hand.
+- Browser suites: 563 of 578 passed. Of the 15 failures, 12 are token-sheet screenshots that fail on
+  unchanged main with the same pixel counts. The other 3 (notebook files, notebook, studio) passed
+  when their files were run again on their own.
+- `workspace-identity-check.a11y.spec.ts` runs both clients against the real relay code with a
+  virtual passkey, and with axe.
+
 ## Not done
 
 - The relay code was written before its tests. With the check switched off, 21 of the 44 tests in
