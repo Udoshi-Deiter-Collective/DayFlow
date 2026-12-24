@@ -33,7 +33,7 @@ import {
 
 /**
  * What a member with a modified client can do to a room that exists. The policy service says yes to
- * everything, so each refusal comes from the module or from Synapse. HEY stands for readable text.
+ * everything, so each refusal comes from the module or from Synapse. HEY! stands for readable text. No random ID can hold its exclamation mark.
  */
 
 beforeAll(() => setPolicy('allow'));
@@ -62,10 +62,10 @@ const memberContent = async (seenBy: Session, roomId: string, whom: Session): Pr
 
 describe('a membership event', () => {
   const EXTRAS: readonly (readonly [string, Json])[] = [
-    ['a displayname', { displayname: 'HEY' }],
-    ['an avatar_url', { avatar_url: 'mxc://localhost/HEY' }],
-    ['a custom key', { 'my.note': 'HEY' }],
-    ['a reason', { reason: 'HEY' }],
+    ['a displayname', { displayname: 'HEY!' }],
+    ['an avatar_url', { avatar_url: 'mxc://localhost/HEY!' }],
+    ['a custom key', { 'my.note': 'HEY!' }],
+    ['a reason', { reason: 'HEY!' }],
   ];
 
   describe.each(EXTRAS)('with %s', (_name, extra) => {
@@ -97,7 +97,7 @@ describe('a membership event', () => {
         // These may drop the text instead. Then the join is an ordinary one.
         const { status } = await as(cem, 'POST', path, extra);
         expect([200, 403]).toContain(status);
-        expect(JSON.stringify(await contentsOf(ann, roomId))).not.toContain('HEY');
+        expect(JSON.stringify(await contentsOf(ann, roomId))).not.toContain('HEY!');
       }
     });
   });
@@ -113,11 +113,11 @@ describe('a membership event', () => {
     const post = (by: Session, action: string, body: Json) =>
       as(by, 'POST', `${roomPath(roomId)}/${action}`, body);
     const about = { user_id: cem.userId };
-    await expectNoEffect(ann, roomId, () => post(ben, 'leave', { reason: 'HEY' }));
-    await expectNoEffect(ann, roomId, () => post(ann, 'invite', { ...about, reason: 'HEY' }));
+    await expectNoEffect(ann, roomId, () => post(ben, 'leave', { reason: 'HEY!' }));
+    await expectNoEffect(ann, roomId, () => post(ann, 'invite', { ...about, reason: 'HEY!' }));
     expect((await post(ann, 'invite', about)).status).toBe(200);
     expect((await join(cem, roomId)).status).toBe(200);
-    await expectNoEffect(ann, roomId, () => post(ann, 'kick', { ...about, reason: 'HEY' }));
+    await expectNoEffect(ann, roomId, () => post(ann, 'kick', { ...about, reason: 'HEY!' }));
 
     expect((await post(ann, 'kick', about)).status).toBe(200);
     expect((await post(ben, 'leave', {})).status).toBe(200);
@@ -138,8 +138,8 @@ describe('a redaction', () => {
     send(by, roomId, 'm.room.redaction', { redacts: id, ...more });
 
   it.each([
-    ['a reason', { reason: 'HEY' }],
-    ['a custom key', { 'my.note': 'HEY' }],
+    ['a reason', { reason: 'HEY!' }],
+    ['a custom key', { 'my.note': 'HEY!' }],
   ])('is refused with %s', async (_name, extra) => {
     const { ann, ben, roomId } = await group();
     const id = await write(ben, roomId);
@@ -177,7 +177,7 @@ describe('a redaction', () => {
   it('is refused for something that is not a message of this room', async () => {
     const { ann, ben, roomId } = await group();
     const elsewhere = await write(ann, await sharedRoom('group', ann, ben));
-    for (const id of ['HEY, this is text', '$HEY', elsewhere]) {
+    for (const id of ['HEY!, this is text', '$HEY!', elsewhere]) {
       await expectNoEffect(ann, roomId, () => redactBySend(ann, roomId, id));
     }
   });
@@ -209,24 +209,24 @@ describe('a room that exists', () => {
     ['m.room.guest_access', { guest_access: 'can_join' }],
     ['m.room.history_visibility', { history_visibility: 'world_readable' }],
     ['m.room.encryption', { algorithm: 'm.none' }],
-    ['m.room.name', { name: 'HEY' }],
-    ['m.room.topic', { topic: 'HEY' }],
-    ['m.room.avatar', { url: 'mxc://localhost/HEY' }],
+    ['m.room.name', { name: 'HEY!' }],
+    ['m.room.topic', { topic: 'HEY!' }],
+    ['m.room.avatar', { url: 'mxc://localhost/HEY!' }],
     ['m.room.power_levels', { users: {}, users_default: 100 }],
-    ['m.room.tombstone', { body: 'HEY', replacement_room: '!x' }],
+    ['m.room.tombstone', { body: 'HEY!', replacement_room: '!x' }],
     ['m.room.create', { 'my.dayflow.room_kind': 'direct', room_version: '12' }, 400],
     ['m.room.canonical_alias', { alias: '#x:localhost' }],
-    ['m.room.pinned_events', { pinned: ['HEY'] }],
-    ['m.room.third_party_invite', { display_name: 'HEY' }],
+    ['m.room.pinned_events', { pinned: ['HEY!'] }],
+    ['m.room.third_party_invite', { display_name: 'HEY!' }],
     ['m.room.encrypted', encryptedEvent()],
-    ['my.note', { text: 'HEY' }],
+    ['my.note', { text: 'HEY!' }],
   ];
   const cases = STATE.map(([type, content, status]) => ({ type, content, status }));
   it.each(cases)('cannot be given the state $type $content', async (attack) => {
     const { type, content, status } = attack;
     const { ann, ben, roomId } = await group();
     await expectNoEffect(ann, roomId, () => setState(ann, roomId, type, '', content), status);
-    await expectNoEffect(ann, roomId, () => setState(ann, roomId, type, 'HEY', content), status);
+    await expectNoEffect(ann, roomId, () => setState(ann, roomId, type, 'HEY!', content), status);
     await expectNoEffect(ann, roomId, () => setState(ben, roomId, type, '', content), status);
   });
 
@@ -269,12 +269,12 @@ describe('a room that exists', () => {
 
 describe('an event sent to a room', () => {
   const EVENTS: readonly (readonly [string, Json, number?])[] = [
-    ['m.room.message', { msgtype: 'm.text', body: 'HEY' }],
-    ['m.reaction', { 'm.relates_to': { rel_type: 'm.annotation', event_id: '$x', key: 'HEY' } }],
-    ['my.note', { text: 'HEY' }],
-    ['m.room.encrypted', { ...encryptedEvent(), body: 'HEY' }],
-    ['m.room.encrypted', { ...encryptedEvent(), algorithm: 'HEY' }],
-    ['m.room.name', { name: 'HEY' }, 400],
+    ['m.room.message', { msgtype: 'm.text', body: 'HEY!' }],
+    ['m.reaction', { 'm.relates_to': { rel_type: 'm.annotation', event_id: '$x', key: 'HEY!' } }],
+    ['my.note', { text: 'HEY!' }],
+    ['m.room.encrypted', { ...encryptedEvent(), body: 'HEY!' }],
+    ['m.room.encrypted', { ...encryptedEvent(), algorithm: 'HEY!' }],
+    ['m.room.name', { name: 'HEY!' }, 400],
     ['m.room.join_rules', { join_rule: 'public' }],
     // Synapse itself fails on this one, before it asks the module.
     ['m.room.member', { membership: 'leave' }, 500],
@@ -300,7 +300,7 @@ describe('an event sent to a room', () => {
       await expectNoEffect(ann, roomId, () => as(ann, 'PUT', path, body));
     }
     // In the query it means nothing, and the event is an ordinary message.
-    const path = `${base}/m.room.encrypted/${randomUUID()}?state_key=HEY`;
+    const path = `${base}/m.room.encrypted/${randomUUID()}?state_key=HEY!`;
     const { state } = await contentsOf(ann, roomId);
     expect((await as(ann, 'PUT', path, encryptedEvent())).status).toBe(200);
     expect((await contentsOf(ann, roomId))['state']).toEqual(state);
@@ -309,12 +309,12 @@ describe('an event sent to a room', () => {
   it.each(['api/v1', 'r0', 'unstable'])('is checked under /%s/ too', async (version) => {
     const { ann, roomId } = await group();
     const base = roomPath(roomId).replace('client/v3', `client/${version}`);
-    const body = { msgtype: 'm.text', body: 'HEY' };
+    const body = { msgtype: 'm.text', body: 'HEY!' };
     const message = `${base}/send/m.room.message`;
     await expectNoEffect(ann, roomId, () => as(ann, 'PUT', `${message}/${randomUUID()}`, body));
     await expectNoEffect(ann, roomId, () => as(ann, 'POST', message, body));
     const name = `${base}/state/m.room.name`;
-    await expectNoEffect(ann, roomId, () => as(ann, 'PUT', name, { name: 'HEY' }));
+    await expectNoEffect(ann, roomId, () => as(ann, 'PUT', name, { name: 'HEY!' }));
   });
 
   it('cannot be delayed or scheduled', async () => {
@@ -327,7 +327,7 @@ describe('an event sent to a room', () => {
     const name = `${roomPath(roomId)}/state/m.room.name/?${delay}`;
     const scheduled = `${unstable}/rooms/${at(roomId)}/delayed_event/m.room.encrypted/${randomUUID()}`;
     await expectNoEffect(ann, roomId, () => as(ann, 'PUT', message, body));
-    await expectNoEffect(ann, roomId, () => as(ann, 'PUT', name, { name: 'HEY' }));
+    await expectNoEffect(ann, roomId, () => as(ann, 'PUT', name, { name: 'HEY!' }));
     await expectNoEffect(ann, roomId, () => as(ben, 'PUT', scheduled, { delay: 1, content: body }));
     const { json } = await as(ann, 'GET', `${unstable}/delayed_events`);
     expect(json['delayed_events'] ?? []).toEqual([]);
@@ -336,7 +336,7 @@ describe('an event sent to a room', () => {
   it('is not made by other unstable or old paths', async () => {
     const { ann, ben, roomId } = await group();
     const before = await contentsOf(ann, roomId);
-    const body = { events: [], state_events_at_start: [], content: { text: 'HEY' }, text: 'HEY' };
+    const body = { events: [], state_events_at_start: [], content: { text: 'HEY!' }, text: 'HEY!' };
     const room = at(roomId);
     for (const [method, path] of [
       ['POST', `unstable/org.matrix.msc2716/rooms/${room}/batch_send?prev_event_id=$x`],

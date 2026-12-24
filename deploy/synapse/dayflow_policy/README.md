@@ -21,7 +21,7 @@ A Synapse module that enforces DayFlow's contact rules on the server, so they al
 
 ### Decided by the relay
 
-Whether these people may message each other now: for every new room, invitation, join, message and redaction. Only `{"allow": true}` allows it. Any other answer, an error, or no answer within 2 seconds is a refusal. Nothing is cached.
+Whether these people may message each other now: for every new room, invitation, join, message and redaction. A group that holds only two people gets the answers of a direct room. Only `{"allow": true}` allows it. Any other answer, an error, or no answer within 2 seconds is a refusal. Nothing is cached.
 
 ### To-device messages
 

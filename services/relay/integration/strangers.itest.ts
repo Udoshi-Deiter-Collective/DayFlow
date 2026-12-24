@@ -109,11 +109,11 @@ describe('the keys and devices of a person', () => {
     await sharedRoom('direct', ann, ben);
     await publishKeys(ann);
     const device = `${V3}/devices/${at(ann.deviceId)}`;
-    expect((await as(ann, 'PUT', device, { display_name: 'HEY' })).status).toBe(200);
-    expect((await as(ann, 'GET', device)).json['display_name']).toBe('HEY');
+    expect((await as(ann, 'PUT', device, { display_name: 'HEY!' })).status).toBe(200);
+    expect((await as(ann, 'GET', device)).json['display_name']).toBe('HEY!');
     const seen = await query(ben, ann.userId);
     expect(devicesIn(seen, ann)).toEqual([ann.deviceId]);
-    expect(JSON.stringify(seen.json)).not.toContain('HEY');
+    expect(JSON.stringify(seen.json)).not.toContain('HEY!');
   });
 });
 
@@ -142,7 +142,7 @@ describe('the profile and presence of a person', () => {
     await sharedRoom('direct', ann, ben);
     for (const field of ['displayname', 'avatar_url', 'my.note']) {
       const path = `${V3}/profile/${at(ann.userId)}/${field}`;
-      const { status } = await as(ben, 'PUT', path, { [field]: 'HEY' });
+      const { status } = await as(ben, 'PUT', path, { [field]: 'HEY!' });
       expect(status, field).toBeGreaterThanOrEqual(400);
     }
     const seen = await as(ben, 'GET', `${V3}/profile/${at(ann.userId)}`);
@@ -153,10 +153,10 @@ describe('the profile and presence of a person', () => {
     const [ann, ben, stranger] = await threePeople();
     await sharedRoom('direct', ann, ben);
     const path = `${V3}/presence/${at(ann.userId)}/status`;
-    await as(ann, 'PUT', path, { presence: 'online', status_msg: 'HEY' });
+    await as(ann, 'PUT', path, { presence: 'online', status_msg: 'HEY!' });
     for (const who of [ben, stranger]) {
       const { json } = await as(who, 'GET', path);
-      expect(JSON.stringify(json)).not.toMatch(/HEY|online|last_active/);
+      expect(JSON.stringify(json)).not.toMatch(/HEY!|online|last_active/);
       const synced = await as(who, 'GET', `${V3}/sync?timeout=0`);
       expect(object(synced.json['presence'])['events'] ?? []).toEqual([]);
     }
@@ -218,7 +218,7 @@ describe('someone who has not joined a room', () => {
       const typing = { typing: true, timeout: 30_000 };
       const attempts = [
         () => send(cem, roomId, 'm.room.encrypted', encryptedEvent()),
-        () => setState(cem, roomId, 'm.room.name', '', { name: 'HEY' }),
+        () => setState(cem, roomId, 'm.room.name', '', { name: 'HEY!' }),
         () => setMember(cem, roomId, ben, { membership: 'leave' }),
         () => as(cem, 'PUT', `${room}/redact/${at(eventId)}/${randomUUID()}`, {}),
         () => as(cem, 'POST', `${room}/receipt/m.read/${at(eventId)}`, {}),
@@ -267,14 +267,14 @@ describe('receipts and typing in a room', () => {
     const eventId = text(object((events as readonly unknown[])[0])['id']);
     const receipt = `${room}/receipt/m.read/${at(eventId)}`;
     for (const [method, path, body] of [
-      ['POST', `${room}/receipt/m.read/${at('$HEY')}`, {}],
-      ['POST', `${room}/receipt/HEY/${at(eventId)}`, {}],
-      ['POST', receipt, { thread_id: 'HEY' }],
-      ['POST', receipt, { text: 'HEY' }],
-      ['POST', `${room}/read_markers`, { 'm.read': '$HEY' }],
-      ['POST', `${room}/read_markers`, { 'm.read': { text: 'HEY' } }],
-      ['POST', `${room}/read_markers`, { HEY: 'HEY' }],
-      ['PUT', `${room}/typing/${at(ann.userId)}`, { typing: true, text: 'HEY' }],
+      ['POST', `${room}/receipt/m.read/${at('$HEY!')}`, {}],
+      ['POST', `${room}/receipt/HEY!/${at(eventId)}`, {}],
+      ['POST', receipt, { thread_id: 'HEY!' }],
+      ['POST', receipt, { text: 'HEY!' }],
+      ['POST', `${room}/read_markers`, { 'm.read': '$HEY!' }],
+      ['POST', `${room}/read_markers`, { 'm.read': { text: 'HEY!' } }],
+      ['POST', `${room}/read_markers`, { 'HEY!': 'HEY!' }],
+      ['PUT', `${room}/typing/${at(ann.userId)}`, { typing: true, text: 'HEY!' }],
       ['PUT', `${room}/typing/${at(ben.userId)}`, { typing: true }],
     ] as const) {
       await as(ann, method, path, body);
@@ -283,7 +283,7 @@ describe('receipts and typing in a room', () => {
     const said = object(object(object(json['rooms'])['join'])[roomId])['ephemeral'];
     // The allowed ones arrived, so the others could have.
     expect(JSON.stringify(said)).toContain(ann.userId);
-    expect(JSON.stringify(json)).not.toContain('HEY');
+    expect(JSON.stringify(json)).not.toContain('HEY!');
     expect(JSON.stringify(said)).not.toContain(ben.userId);
   });
 });
@@ -297,20 +297,20 @@ describe('a room without a kind', () => {
       const { json } = await as(ann, 'POST', `${V3}/createRoom`, body);
       const id = text(json['room_id']);
       expect((await join(ben, id)).status).toBe(200);
-      const hello = { msgtype: 'm.text', body: 'HEY' };
+      const hello = { msgtype: 'm.text', body: 'HEY!' };
       expect((await send(ben, id, 'm.room.message', hello)).status).toBe(200);
       return id;
     });
     const before = await contentsOf(ann, roomId);
     const own = object((before['events'] as readonly unknown[])[0]);
-    expect(object(own['content'])['body']).toBe('HEY');
+    expect(object(own['content'])['body']).toBe('HEY!');
     const redaction = { redacts: own['id'] };
     for (const attempt of [
       () => send(ben, roomId, 'm.room.encrypted', encryptedEvent()),
       () => send(ben, roomId, 'm.room.redaction', redaction),
       () => invite(ann, roomId, cem),
       () => kick(ann, roomId, ben),
-      () => setState(ann, roomId, 'm.room.topic', '', { topic: 'HEY' }),
+      () => setState(ann, roomId, 'm.room.topic', '', { topic: 'HEY!' }),
     ]) {
       expect((await attempt()).status).toBe(403);
     }
