@@ -10,7 +10,7 @@ progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 17
-  completed_plans: 13
+  completed_plans: 14
   percent: 12
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 ## Current Position
 
 Phase: 2 (contacts-safety-policy) — EXECUTING
-Plan: 7 of 10
+Plan: 8 of 10
 Status: Executing Phase 2
 Last activity: 2026-12-24 -- Phase 2 execution started
 
@@ -56,6 +56,10 @@ Progress: [█░░░░░░░░░] 1 of 8 phases
 - [Phase 3]: A client gets no keys for someone who is only invited. It must ask again after they join
 - [Phase 8]: A client can trigger an internal Synapse error that logs the room ID and what it sent
 - [Limits, plan 02-08]: Receipts and typing are not checked with the relay; a blocked person in a shared group still sees the other's devices and keys
+
+- [H-6]: Open reports are never deleted: the 180 days start when a report is closed. Any admin can open reports and release a legal hold alone until a report role exists
+- [H-7]: The record of who opened a report has no end date. Deleted reports stay in database backups until those expire
+- [Phase 8]: Changing the relay's master key makes stored reports unreadable; plan re-encryption. The proxy log must also leave out /v1/messenger/reports
 
 ### Pending Todos
 
