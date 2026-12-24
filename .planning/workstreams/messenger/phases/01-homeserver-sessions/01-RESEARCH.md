@@ -361,7 +361,7 @@ D-07/D-20: config tests for each missing or malformed variable and equal keys; e
 | A5 | No callback covers knock/to-device/key query | Phase 2 scoping |
 | A6 | Vitest coverage CLI flags | adjust command |
 
-## Open Questions
+## Open Questions (RESOLVED: 1 by D-22, 2 by D-27)
 
 1. **Should admin suspend and reuse detection end Matrix sessions?** D-11 lists three events. Recommendation: yes (finding 7); it only narrows access.
 2. **Production relay reachability from the Synapse container** (systemd on loopback). Defer to Phase 8; keep the URL configurable.
