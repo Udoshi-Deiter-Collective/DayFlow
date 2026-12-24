@@ -82,7 +82,9 @@ export interface BandReview {
 export interface SafetyStore {
   getProfile(accountId: string): Promise<MessagingProfile | null>;
   /**
-   * With the same band this only changes the name and returns `unchanged`. A name that is empty,
+   * With the same band this only changes the name and returns `unchanged`. Another band is refused
+   * during a review, within 365 days of the last change, and always once an admin has set it (D-54).
+   * A change to or from 18+ needs a review (D-55). A name that is empty,
    * longer than 40 characters or holds an `@` is a mistake of the caller and rejects.
    */
   setProfile(
@@ -94,7 +96,7 @@ export interface SafetyStore {
    * has a band. Otherwise it writes nothing and returns false.
    */
   requireReview(accountId: string): Promise<boolean>;
-  /** Also ends a review. False when the account has no band. */
+  /** Also ends a review, and locks the band for the person (D-54). False when the account has no band. */
   adminSetAgeBand(accountId: string, band: AgeBand, adminUsername: string): Promise<boolean>;
   /** Oldest first, at most 100. */
   listBandReviews(limit: number): Promise<readonly BandReview[]>;

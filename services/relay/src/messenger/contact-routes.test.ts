@@ -618,6 +618,37 @@ describe('the messaging profile', () => {
     await vi.waitFor(() => expect(h.fake.isLive(session.accessToken)).toBe(false));
   });
 
+  it('gives the same answer when a minor becomes 18+ as when an adult becomes younger', async () => {
+    h = await createMessengerHarness({ env: ENV });
+    const [mia, ann] = [await person('Pat', { ageBand: '16-17' }), await person('Pat')];
+    const session = await h.openSession(mia);
+    const [older, younger] = [
+      await put(mia, { ageBand: '18+', displayName: 'Pat' }),
+      await put(ann, { ageBand: '16-17', displayName: 'Pat' }),
+    ];
+    expect([older.statusCode, older.json()]).toEqual([
+      younger.statusCode,
+      { ...younger.json(), ageBand: '18+' },
+    ]);
+    expect(older.json()).toMatchObject({ isReviewPending: true, isAvailable: false });
+    await vi.waitFor(() => expect(h.fake.isLive(session.accessToken)).toBe(false));
+    expect((await h.requestSession(mia)).statusCode).toBe(403);
+  });
+
+  it('refuses another band like any other refusal once an admin has set it', async () => {
+    h = await createMessengerHarness();
+    const [mia, unset] = [await person('Mia'), await person('', { ageBand: null })];
+    await h.safety.adminSetAgeBand(mia.accountId, '13-15', 'admin');
+    const refused = await put(mia, { ageBand: '18+', displayName: 'Mia' });
+    const other = await put(unset, { ageBand: 'under-13' });
+    expect([refused.statusCode, refused.body]).toEqual([other.statusCode, other.body]);
+    expect(await profileOf(mia)).toMatchObject({ ageBand: '13-15', isAvailable: false });
+    expect((await h.requestSession(mia)).statusCode).toBe(403);
+    expect((await put(mia, { ageBand: '13-15', displayName: 'M' })).json()).toMatchObject({
+      displayName: 'M',
+    });
+  });
+
   it.each([
     undefined,
     {},

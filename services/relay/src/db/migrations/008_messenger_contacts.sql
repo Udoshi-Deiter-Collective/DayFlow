@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS messaging_profiles (
   -- Set while messaging is off until an admin has looked. The reason is not stored.
   review_since    TIMESTAMPTZ,
   self_changed_at TIMESTAMPTZ,
+  -- An admin has set the band. From then on only an admin changes it, without an end date.
+  band_locked     BOOLEAN NOT NULL DEFAULT FALSE,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -267,8 +269,9 @@ AS $$
   WHERE p.account_id = messenger_me();
 $$;
 
--- One change of band per 365 days. An adult who becomes younger could be passing as a minor to reach
--- minors, so that change turns messaging off until an admin has looked.
+-- One change of band per 365 days, and none once an admin has set it. A change to or from 18+ turns
+-- messaging off until an admin has looked: an adult could pass as a minor to reach minors, and a
+-- minor who was refused could simply answer 18+.
 CREATE OR REPLACE FUNCTION messenger_set_profile(
   p_band         TEXT,
   p_display_name TEXT,
@@ -281,8 +284,9 @@ SET search_path = public, pg_temp
 SET row_security = off
 AS $$
 DECLARE
-  v_me  TEXT := messenger_me();
-  v_old messaging_profiles%ROWTYPE;
+  v_me        TEXT := messenger_me();
+  v_old       messaging_profiles%ROWTYPE;
+  v_is_review BOOLEAN := FALSE;
 BEGIN
   PERFORM messenger_lock_account(v_me);
   PERFORM 1 FROM accounts
@@ -303,27 +307,30 @@ BEGIN
   ELSIF v_old.age_band = p_band THEN
     UPDATE messaging_profiles SET display_name = p_display_name WHERE account_id = v_me;
     RETURN 'unchanged';
-  ELSIF v_old.review_since IS NOT NULL
+  ELSIF v_old.band_locked
+    OR v_old.review_since IS NOT NULL
     OR v_old.self_changed_at > NOW() - INTERVAL '365 days' THEN
     RETURN 'refused';
   ELSE
+    v_is_review := '18+' IN (v_old.age_band, p_band);
     UPDATE messaging_profiles
     SET age_band = p_band,
         display_name = p_display_name,
         self_changed_at = NOW(),
-        review_since = CASE WHEN v_old.age_band = '18+' THEN NOW() END
+        review_since = CASE WHEN v_is_review THEN NOW() END
     WHERE account_id = v_me;
-    IF v_old.age_band = '18+' THEN
+    IF v_is_review THEN
       PERFORM messenger_end_account_sessions(v_me);
     END IF;
   END IF;
   INSERT INTO messaging_band_changes (account_id, old_band, new_band)
   VALUES (v_me, v_old.age_band, p_band);
-  RETURN CASE WHEN v_old.age_band = '18+' THEN 'review' ELSE 'set' END;
+  RETURN CASE WHEN v_is_review THEN 'review' ELSE 'set' END;
 END;
 $$;
 
--- For an answer under 13 from someone who has a band. Without one, nothing is written.
+-- For an answer under 13 from someone who has a band. Without one, nothing is written. It also works
+-- on a band that an admin has set, and leaves that band and its lock as they are.
 CREATE OR REPLACE FUNCTION messenger_require_review()
 RETURNS BOOLEAN
 LANGUAGE plpgsql
@@ -346,6 +353,7 @@ BEGIN
 END;
 $$;
 
+-- Also ends a review. The band is locked for the person from now on, also if it stays the same.
 CREATE OR REPLACE FUNCTION messenger_admin_set_age_band(
   p_account TEXT,
   p_band    TEXT,
@@ -370,7 +378,9 @@ BEGIN
   IF NOT FOUND THEN
     RETURN FALSE;
   END IF;
-  UPDATE messaging_profiles SET age_band = p_band, review_since = NULL WHERE account_id = p_account;
+  UPDATE messaging_profiles
+  SET age_band = p_band, review_since = NULL, band_locked = TRUE
+  WHERE account_id = p_account;
   INSERT INTO messaging_band_changes (account_id, old_band, new_band, admin_username)
   VALUES (p_account, v_old, p_band, p_admin);
   IF NOT p_rules ? p_band THEN

@@ -92,6 +92,14 @@ Not in this phase: any interface (Phase 4), encryption client (Phase 3), calls (
 
 - **D-53 (02-05):** Synapse hides open invitations from people someone ignores, so the cleanup job may miss them. The policy must refuse such a join by itself after a block or removal. The room cleanup tests of 02-04 must run against the real policy, not the stub.
 
+### Added after the code review (plan 02-11; these win over anything above)
+- **D-54 (corrects D-22):** A band set by an admin is locked for the person, without an end date. Their own change is refused like any other refusal (D-12). Only an admin changes it again. An answer under 13 (D-44) still turns messaging off, and leaves the lock.
+- **D-55 (corrects D-22; confirmed by the product owner on 2026-12-24):** A person's own change from a minor band to 18+ turns messaging off until an admin has reviewed it, as the change from 18+ to a younger band does. Otherwise someone refused as a minor could answer 18+ at once. The answer to the client is the same as for the other review.
+- **D-56 (completes D-30, D-38):** A room that holds only two people follows the rules of a direct room, whatever its kind: they must be contacts. Cleanup leaves it as it leaves a direct room. Deleted accounts do not count as people. A person alone in a room may write; every later invitation is checked anyway. A group of three or more adults stays as D-30 says, after a removal too, and the README says so. Settled during execution, on the stricter side: once two people have joined, open invitations to others do not make it a larger group. Otherwise one invitation that nobody accepts would keep the line open.
+- **D-57 (corrects D-31, whose text-only rule had been built as a refusal):** A report is never refused because of what the reported message says. Text with a link to a file is taken as text. A text over the limit is taken shortened, with `isShortened: true` set by the client and shown to the admin. The admin view returns text only and resolves nothing. If the whole report is too large, the answer has a code of its own. The body limit fits the schema.
+- **D-58:** No contact, invite or block route appears in the request log or in `http_request_logs`.
+- **D-59:** The room worker takes at most one job per person at a time and takes the next as soon as one ends. The delay for a job that keeps failing grows to one hour at most. A person's new block is never delayed by the backoff of their older jobs. Settled during execution: while Synapse itself does not answer, the delay stays at 30 seconds at most, so that a block still takes effect within 60 seconds of its return (D-14).
+
 ### Claude's Discretion
 - Table layout, endpoint paths and module structure, following existing patterns
 </decisions>

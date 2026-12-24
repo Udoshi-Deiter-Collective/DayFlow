@@ -61,6 +61,10 @@ const removeContact = async (by: Member, contactId: string): Promise<void> => {
 };
 const setBand = (who: Member, ageBand: string): Promise<Answer> =>
   api(who.person, 'PUT', 'messenger/profile', { ageBand, displayName: 'Someone' });
+const setBandAsAdmin = async (who: Member, ageBand: string): Promise<void> => {
+  const path = `messenger/accounts/${who.person.accountId}/age-band`;
+  expect((await asAdmin('PUT', path, { ageBand })).status).toBe(200);
+};
 const sessionStatus = async ({ person }: Member): Promise<number> =>
   (await api(person, 'POST', 'messenger/session')).status;
 /** Synapse would accept this one after the relay has ended the person's own sessions. */
@@ -174,8 +178,7 @@ describe('a band that changes while people are in a room', () => {
     await eventually(bothEnded(pair), { since });
     expect(await sessionStatus(ben)).toBe(403);
 
-    const path = `messenger/accounts/${ben.person.accountId}/age-band`;
-    expect((await asAdmin('PUT', path, { ageBand: '16-17' })).status).toBe(200);
+    await setBandAsAdmin(ben, '16-17');
     const minor = await relay.openSession(ben.person);
     // By the rules of 16-17 the link of these two no longer counts.
     await expectNoEffect(ann, roomId, () => write(minor, roomId));
@@ -188,7 +191,29 @@ describe('a band that changes while people are in a room', () => {
     await expectDelivered(kim, minor, await sharedRoom('direct', kim, minor));
   });
 
-  it('from 16-17 to 18+ parts the person from minors whom they know by link', async () => {
+  it('that an admin has corrected stays, and the child cannot reach an adult as 18+', async () => {
+    const [ann, ben, mia] = [await newMember(), await newMember(), await newMember()];
+    await connect(ann, mia);
+    const roomId = await sharedRoom('direct', ann, mia);
+    await expectDelivered(mia, ann, roomId);
+    await setBandAsAdmin(mia, '13-15');
+
+    const refused = await setBand(mia, '18+');
+    expect(refused.status).toBe(403);
+    expect((await setBand(mia, '16-17')).json).toEqual(refused.json);
+    expect((await api(mia.person, 'GET', 'messenger/profile')).json).toMatchObject({
+      ageBand: '13-15',
+      isAvailable: true,
+    });
+    await expectNoEffect(ann, roomId, () => write(mia, roomId));
+    await expectNoEffect(ann, roomId, () => write(ann, roomId));
+    expectRefused(await createRoom(mia, createRoomBody('direct', [ann.userId])));
+    expect((await redeem(mia.person, await relay.invite(ben.person, 'link'))).status).toBe(403);
+    expect((await redeem(ben.person, await relay.invite(mia.person, 'link'))).status).toBe(403);
+    expect((await api(ben.person, 'GET', 'messenger/contacts')).json).toEqual({ contacts: [] });
+  });
+
+  it('from 16-17 to 18+ waits for an admin, and parts the person from minors known by link', async () => {
     const [kim, mia, leo] = [
       await newMember(YOUNGER),
       await newMember(OLDER),
@@ -200,17 +225,29 @@ describe('a band that changes while people are in a room', () => {
     const group = await newGroup(kim, mia, leo);
     for (const who of [kim, mia, leo]) expect((await write(who, group)).status).toBe(200);
 
-    expect((await setBand(mia, '18+')).json).toMatchObject({ ageBand: '18+' });
-    await expectNoEffect(kim, roomId, () => write(mia, roomId));
+    const [pair, stray] = [await pairOf(mia), await strayToken(mia)];
+    const asked = await setBand(mia, '18+');
+    expect(asked.json).toMatchObject({ ageBand: '18+', isReviewPending: true });
+    for (const room of [roomId, group]) await expectNoEffect(kim, room, () => write(stray, room));
+    expectRefused(await createRoom(stray));
+    await eventually(bothEnded(pair));
+    expect(await sessionStatus(mia)).toBe(403);
+
+    await setBandAsAdmin(mia, '18+');
+    const adult = await relay.openSession(mia.person);
+    await expectNoEffect(kim, roomId, () => write(adult, roomId));
     await expectNoEffect(kim, roomId, () => write(kim, roomId));
     // Nobody in the group writes while an adult whom they may not meet reads along.
-    for (const who of [mia, kim, leo]) await expectNoEffect(kim, group, () => write(who, group));
-    expectRefused(await createRoom(mia, createRoomBody('direct', [kim.userId])));
+    for (const who of [adult, kim, leo]) await expectNoEffect(kim, group, () => write(who, group));
+    expectRefused(await createRoom(adult, createRoomBody('direct', [kim.userId])));
     // The minor who made the group can end that.
-    expect((await kick(kim, group, mia)).status).toBe(200);
+    expect((await kick(kim, group, adult)).status).toBe(200);
     await expectDelivered(kim, leo, group);
     await expectDelivered(leo, kim, group);
-    await expectNoEffect(kim, group, () => invite(kim, group, mia));
+    await expectNoEffect(kim, group, () => invite(kim, group, adult));
+    const ann = await newMember();
+    await connect(ann, adult);
+    await expectDelivered(adult, ann, await sharedRoom('direct', ann, adult));
   });
 
   it('after an answer under 13 everything stops at once', async () => {
@@ -461,5 +498,22 @@ describe('messaging for minors switched off', () => {
     for (const minor of [mia, leo]) expect(await sessionStatus(minor)).toBe(403);
     await expectDelivered(ann, ben, adults);
     await expectDelivered(ben, ann, adults);
+  });
+
+  it('gives no session to a minor who then answers 18+, nor to one whom an admin corrected', async () => {
+    const [ann, corrected] = [await newMember(), await newMember()];
+    await setBandAsAdmin(corrected, '13-15');
+    expect((await setBand(corrected, '18+')).status).toBe(403);
+    const honest = await relay.newPerson(OLDER);
+    const answer = await api(honest, 'PUT', 'messenger/profile', {
+      ageBand: '18+',
+      displayName: 'Someone',
+    });
+    expect(answer.json).toMatchObject({ isReviewPending: true, isAvailable: false });
+    for (const person of [corrected.person, honest]) {
+      expect((await api(person, 'POST', 'messenger/session')).status).toBe(403);
+      expect((await redeem(person, await relay.invite(ann.person, 'link'))).status).toBe(403);
+    }
+    expect((await api(ann.person, 'GET', 'messenger/contacts')).json).toEqual({ contacts: [] });
   });
 });

@@ -25,6 +25,7 @@ interface ProfileRow {
   readonly displayName: string;
   readonly reviewSince: number | null;
   readonly selfChangedAt: number | null;
+  readonly isBandLocked: boolean;
 }
 interface InviteRow {
   readonly id: string;
@@ -212,7 +213,8 @@ export function createMemorySafetyStore({
       }
       if (
         old &&
-        (old.reviewSince !== null ||
+        (old.isBandLocked ||
+          old.reviewSince !== null ||
           (old.selfChangedAt !== null && old.selfChangedAt > now() - 365 * DAY))
       ) {
         return 'refused';
@@ -221,12 +223,13 @@ export function createMemorySafetyStore({
       if (!localparts.has(accountId)) {
         localparts.set(accountId, newMatrixIdentifiers().localpart);
       }
-      const isReview = old?.ageBand === '18+';
+      const isReview = old !== undefined && [old.ageBand, ageBand].includes('18+');
       profiles.set(accountId, {
         ageBand,
         displayName,
         reviewSince: isReview ? now() : null,
         selfChangedAt: old ? now() : null,
+        isBandLocked: false,
       });
       if (isReview) messenger.endAccountSessions(accountId);
       bandChanges.push({
@@ -248,7 +251,7 @@ export function createMemorySafetyStore({
       if (adminUsername === '') throw new Error('admin name required');
       const old = exists(accountId) ? profiles.get(accountId) : undefined;
       if (!old) return false;
-      profiles.set(accountId, { ...old, ageBand: band, reviewSince: null });
+      profiles.set(accountId, { ...old, ageBand: band, reviewSince: null, isBandLocked: true });
       bandChanges.push({ accountId, oldBand: old.ageBand, newBand: band, adminUsername });
       if (rules[band] === undefined) messenger.endAccountSessions(accountId);
       return true;

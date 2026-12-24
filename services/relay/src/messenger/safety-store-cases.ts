@@ -235,7 +235,8 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         const [ann, ben] = [await actors.person('16-17'), await actors.person('16-17')];
         await actors.connect(ann, ben, 'link');
         expect(await actors.mayWrite(ann, ben)).toBe(true);
-        expect(await store.setProfile(ann, { ageBand: '18+', displayName: 'Ann' })).toBe('set');
+        expect(await store.setProfile(ann, { ageBand: '18+', displayName: 'Ann' })).toBe('review');
+        expect(await store.adminSetAgeBand(ann, '18+', 'root')).toBe(true);
         expect(await actors.mayWrite(ann, ben)).toBe(false);
         expect(await store.redeemInvite(ben, await actors.invite(ann, 'link'))).toBeNull();
 
@@ -248,7 +249,7 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
       it('makes a waiting request by link impossible to accept', async () => {
         const [ann, ben] = [await actors.person('16-17'), await actors.person('16-17')];
         const contact = await actors.request(ann, ben, 'link');
-        await store.setProfile(ben, { ageBand: '18+', displayName: 'Ben' });
+        await store.adminSetAgeBand(ben, '18+', 'root');
         expect(await store.answerRequest(ann, contact, true)).toBe(false);
         expect(await store.answerRequest(ann, contact, false)).toBe(true);
       });
@@ -521,7 +522,52 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         expect(await set('18+')).toBe('refused');
         expect((await store.getProfile(ann))?.ageBand).toBe('16-17');
         await driver.advance(2 * DAY);
-        expect(await set('18+')).toBe('set');
+        expect(await set('18+')).toBe('review');
+      });
+
+      it.each<readonly [AgeBand, boolean]>([
+        ['16-17', true],
+        ['16-17', false],
+        ['13-15', true],
+        ['13-15', false],
+      ])('turns messaging off when %s becomes 18+, minors %s (D-55)', async (from, isMinorsOn) => {
+        const under = actors.storeWith({ minorsEnabled: isMinorsOn });
+        const [mia, ann] = [await actors.person(from), await actors.person()];
+        await actors.connect(ann, mia, 'code');
+        const { matrixDeviceId } = await actors.openSession(mia);
+        expect(await under.setProfile(mia, { ageBand: '18+', displayName: 'Mia' })).toBe('review');
+        expect(await actors.ended()).toEqual([matrixDeviceId]);
+        expect(await under.getProfile(mia)).toEqual({
+          ageBand: '18+',
+          displayName: 'Mia',
+          isReviewPending: true,
+          isAvailable: false,
+        });
+        for (const [one, other] of [
+          [ann, mia],
+          [mia, ann],
+        ] as const) {
+          expect(await actors.mayWrite(one, other, under, isMinorsOn)).toBe(false);
+        }
+        expect(await under.createInvite(mia, 'code', newToken())).toBeNull();
+        expect(await under.listBandReviews(100)).toContainEqual({
+          accountId: mia,
+          displayName: 'Mia',
+          ageBand: '18+',
+          previousBand: from,
+          reviewSince: expect.any(String),
+        });
+
+        expect(await under.adminSetAgeBand(mia, '18+', 'root')).toBe(true);
+        expect((await under.getProfile(mia))?.isAvailable).toBe(true);
+        expect(await actors.mayWrite(mia, ann, under, isMinorsOn)).toBe(true);
+      });
+
+      it('needs no review between the two bands of minors', async () => {
+        const [mia, noa] = [await actors.person('13-15'), await actors.person('16-17')];
+        expect(await store.setProfile(mia, { ageBand: '16-17', displayName: 'Mia' })).toBe('set');
+        expect(await store.setProfile(noa, { ageBand: '13-15', displayName: 'Noa' })).toBe('set');
+        expect((await store.getProfile(noa))?.isAvailable).toBe(true);
       });
 
       it('refuses a suspended, leaving or missing account', async () => {
@@ -570,6 +616,113 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
           { oldBand: '18+', newBand: '16-17', adminUsername: null },
           { oldBand: '16-17', newBand: '16-17', adminUsername: 'root' },
         ]);
+      });
+
+      describe('set by an admin, is locked for the person (D-54)', () => {
+        /** What the person can ask for. Only the name may change. */
+        const expectLocked = async (
+          who: string,
+          band: AgeBand,
+          under: SafetyStore,
+        ): Promise<void> => {
+          const before = await under.getProfile(who);
+          for (const ageBand of AGE_BANDS.filter((other) => other !== band)) {
+            expect(await under.setProfile(who, { ageBand, displayName: 'Other' })).toBe('refused');
+          }
+          expect(await under.getProfile(who)).toEqual(before);
+          const displayName = uid('name');
+          expect(await under.setProfile(who, { ageBand: band, displayName })).toBe('unchanged');
+          expect(await under.getProfile(who)).toEqual({ ...before, displayName });
+        };
+
+        it.each([true, false])('at once, after 366 days and after years, minors %s', async (on) => {
+          const under = actors.storeWith({ minorsEnabled: on });
+          for (const band of AGE_BANDS) {
+            const who = await actors.person();
+            expect(await under.adminSetAgeBand(who, band, 'root')).toBe(true);
+            await expectLocked(who, band, under);
+            for (const days of [366, 3660]) {
+              await driver.advance(days * DAY);
+              await expectLocked(who, band, under);
+            }
+            expect(await driver.bandHistory(who)).toHaveLength(2);
+          }
+        });
+
+        it('also when the person had changed it before', async () => {
+          const mia = await actors.person('13-15');
+          expect(await store.setProfile(mia, { ageBand: '16-17', displayName: 'M' })).toBe('set');
+          await store.adminSetAgeBand(mia, '13-15', 'root');
+          await driver.advance(366 * DAY);
+          await expectLocked(mia, '13-15', store);
+        });
+
+        it('also when the admin confirms what the person said', async () => {
+          for (const [from, to] of [
+            ['18+', '16-17'],
+            ['16-17', '18+'],
+          ] as const) {
+            const who = await actors.person(from);
+            await store.setProfile(who, { ageBand: to, displayName: 'P' });
+            await store.adminSetAgeBand(who, to, 'root');
+            await driver.advance(366 * DAY);
+            await expectLocked(who, to, store);
+          }
+        });
+
+        it('and an answer under 13 still turns messaging off, without opening the lock', async () => {
+          const mia = await actors.person();
+          await store.adminSetAgeBand(mia, '13-15', 'root');
+          const { matrixDeviceId } = await actors.openSession(mia);
+          expect(await store.requireReview(mia)).toBe(true);
+          expect(await actors.ended()).toEqual([matrixDeviceId]);
+          expect(await store.getProfile(mia)).toMatchObject({
+            ageBand: '13-15',
+            isReviewPending: true,
+            isAvailable: false,
+          });
+          await expectLocked(mia, '13-15', store);
+          await driver.advance(366 * DAY);
+          await expectLocked(mia, '13-15', store);
+          await store.adminSetAgeBand(mia, '13-15', 'root');
+          expect((await store.getProfile(mia))?.isAvailable).toBe(true);
+          await expectLocked(mia, '13-15', store);
+        });
+
+        it('and only an admin changes it again', async () => {
+          const who = await actors.person();
+          await store.adminSetAgeBand(who, '13-15', 'root');
+          expect(await store.adminSetAgeBand(who, '18+', 'root')).toBe(true);
+          expect((await store.getProfile(who))?.ageBand).toBe('18+');
+          await expectLocked(who, '18+', store);
+        });
+
+        it('whichever request comes first', async () => {
+          for (let i = 0; i < 20; i += 1) {
+            const who = await actors.person(i % 2 === 0 ? '18+' : '16-17');
+            const ask = () => store.setProfile(who, { ageBand: '18+', displayName: 'P' });
+            const set = () => store.adminSetAgeBand(who, '13-15', 'root');
+            await Promise.all(i % 4 < 2 ? [ask(), set(), ask()] : [set(), ask(), ask()]);
+            expect(await store.getProfile(who)).toMatchObject({
+              ageBand: '13-15',
+              isReviewPending: false,
+            });
+            await expectLocked(who, '13-15', store);
+          }
+        });
+      });
+
+      it('changes once when two requests of one person arrive together', async () => {
+        for (let i = 0; i < 20; i += 1) {
+          const who = await actors.person('13-15');
+          const results = await Promise.all(
+            (['16-17', '18+'] as const).map((ageBand) =>
+              store.setProfile(who, { ageBand, displayName: 'P' }),
+            ),
+          );
+          expect(results.filter((result) => result === 'refused')).toHaveLength(1);
+          expect(await driver.bandHistory(who)).toHaveLength(2);
+        }
       });
 
       it('lets an admin only change a band that exists, by name', async () => {
