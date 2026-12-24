@@ -2,7 +2,8 @@
 # LAN *:443). It waits for two human decisions in docs/DayFlow-Messenger-Plan.md: H-2 (server name)
 # and H-3. The host name and certificate paths below are placeholders until then.
 #
-# Needs mod_authz_core, mod_headers, mod_proxy, mod_proxy_http, mod_rewrite and mod_ssl.
+# Needs mod_authz_core, mod_headers, mod_log_config, mod_proxy, mod_proxy_http, mod_rewrite and
+# mod_ssl.
 # `pnpm test:messenger:integration` runs the marked block, unchanged, in a real Apache.
 
 Define DAYFLOW_SYNAPSE_UPSTREAM "http://127.0.0.1:8008"
@@ -81,8 +82,15 @@ Define DAYFLOW_SYNAPSE_UPSTREAM "http://127.0.0.1:8008"
     # nocanon keeps encoded characters as the client sent them. The timeout covers long polling.
     ProxyPass "/_matrix/" "${DAYFLOW_SYNAPSE_UPSTREAM}/_matrix/" nocanon connectiontimeout=5 timeout=120
     ProxyPassReverse "/_matrix/" "${DAYFLOW_SYNAPSE_UPSTREAM}/_matrix/"
-    # END dayflow-matrix-rules
 
-    ErrorLog ${APACHE_LOG_DIR}/dayflow-matrix-error.log
-    CustomLog ${APACHE_LOG_DIR}/dayflow-matrix-access.log combined
+    # Paths, queries and referrers hold Matrix user, device and room IDs, and sometimes a token.
+    # Beside an address and a time they would show who talks to whom and when, so none of them is
+    # logged: only the time, method, status, bytes and duration (microseconds).
+    LogFormat "%t %m %>s %B %D" dayflow_matrix
+    CustomLog "${APACHE_LOG_DIR}/dayflow-matrix-access.log" dayflow_matrix
+    # Below "crit", Apache writes the path and address of refused and failed requests. Raise it only
+    # for a short time, to look for a fault.
+    ErrorLog "${APACHE_LOG_DIR}/dayflow-matrix-error.log"
+    LogLevel crit
+    # END dayflow-matrix-rules
 </VirtualHost>

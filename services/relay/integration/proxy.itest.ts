@@ -1,6 +1,7 @@
 import { request } from 'node:http';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  compose,
   login,
   MATRIX_PROXY_URL,
   matrix,
@@ -180,6 +181,54 @@ describe('matrix proxy', () => {
       expect(logout.status).toBe(200);
       expect((await matrix('GET', `${V3}/account/whoami`, { token })).status).toBe(401);
     });
+  });
+});
+
+describe('the log of the matrix proxy', () => {
+  const readLog = (name: string): Promise<string> =>
+    compose('exec', '-T', 'matrix-proxy', 'cat', `/usr/local/apache2/logs/${name}`);
+
+  it('holds no path, query, referrer, address, token or Matrix ID', async () => {
+    await setPolicy('allow');
+    const user = await login();
+    const headers = {
+      authorization: `Bearer ${user.token}`,
+      referer: `https://referrer.example.test/#/room/${user.deviceId}`,
+      'user-agent': 'agent-canary',
+    };
+    const get = (path: string) => send(MATRIX_PROXY_URL, 'GET', path, { headers });
+    const linesBefore = (await readLog('dayflow-matrix-access.log')).split('\n').length;
+
+    const room = await matrix('POST', `${V3}/createRoom`, { token: user.token, body: {} });
+    const roomId = text(room.json['room_id']);
+    const answers = [
+      await get(`${V3}/profile/${encodeURIComponent(user.userId)}`),
+      await get(`${V3}/devices/${user.deviceId}`),
+      await get(`${V3}/rooms/${encodeURIComponent(roomId)}/state`),
+      await get(`${V3}/account/whoami?access_token=${user.token}`),
+      // Refused by a rule, and by the path check.
+      await get(`${V3}/directory/room/${encodeURIComponent(roomId)}?x=${user.token}`),
+      await get(`${V3}/devices/../${user.deviceId}`),
+    ];
+    // Synapse refuses a token sent twice, which is fine: the request reached it.
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, expect.any(Number), 403, 403]);
+
+    const access = await readLog('dayflow-matrix-access.log');
+    const lines = access.trimEnd().split('\n');
+    expect(lines.length).toBeGreaterThanOrEqual(linesBefore - 1 + answers.length);
+    expect(lines.filter((line) => !/^\[[^\]]+\] [A-Z]+ \d{3} \d+ \d+$/.test(line))).toEqual([]);
+
+    const all = [
+      access,
+      await readLog('dayflow-matrix-error.log'),
+      await compose('logs', '--no-color', '--no-log-prefix', 'matrix-proxy'),
+    ].join('\n');
+    const secrets = [
+      ...[user.token, user.localpart, user.deviceId, roomId.slice(1).split(':')[0] ?? ''],
+      ...['/_matrix/', 'referrer.example.test', 'agent-canary'],
+    ];
+    // Counted, so that a failure does not print what it found.
+    expect(secrets.filter((value) => value === '' || all.includes(value))).toHaveLength(0);
   });
 });
 

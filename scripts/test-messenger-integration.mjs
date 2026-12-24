@@ -173,7 +173,10 @@ async function readRules(file, name) {
 async function renderHttpdConf() {
   const matrixRules = await readRules('matrix.dayflow.my.conf.example', 'dayflow-matrix-rules');
   const relayRules = await readRules('relay-internal-block.conf.example', 'dayflow-relay-internal');
-  const modules = ['mpm_event', 'unixd', 'authz_core', 'headers', 'rewrite', 'proxy', 'proxy_http'];
+  const modules = [
+    ...['mpm_event', 'unixd', 'authz_core', 'headers', 'log_config', 'rewrite'],
+    ...['proxy', 'proxy_http'],
+  ];
   return `ServerRoot "/usr/local/apache2"
 ServerName localhost
 Listen 8081
@@ -183,6 +186,7 @@ User www-data
 Group www-data
 ErrorLog /proc/self/fd/2
 Define DAYFLOW_SYNAPSE_UPSTREAM "http://synapse:8008"
+Define APACHE_LOG_DIR "/usr/local/apache2/logs"
 
 <VirtualHost *:8081>
 ${matrixRules}
