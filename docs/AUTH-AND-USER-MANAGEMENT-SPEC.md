@@ -434,7 +434,7 @@ All request/response bodies are strictly validated with Zod. Error responses fol
 | `POST /v1/auth/step-up/email/start` | Approved JWT | 5/hr/account | Emails a code for that check |
 | `POST /v1/auth/step-up/verify` | Approved JWT | 10/15m + 30/day/account | Checks the answer; returns a single-use proof |
 | `POST /v1/auth/totp/enroll` | Approved JWT | 10/hr | Starts authenticator setup (§5.8 proof) |
-| `DELETE /v1/auth/totp/enroll` | Approved JWT | 10/hr | Cancels an unconfirmed setup |
+| `DELETE /v1/auth/totp/enroll` | Approved JWT | 20/hr | Cancels an unconfirmed setup |
 | `POST /v1/auth/totp/verify` | Approved JWT | 10/15m/account | Activates TOTP factor |
 | `DELETE /v1/auth/totp` | Approved JWT | 5/hr/account | Disables TOTP after fresh verification |
 | `GET /v1/devices` | Approved JWT | 60/min/account | Lists approved & pending devices with `lastSeenAt` and `isCurrent` |
