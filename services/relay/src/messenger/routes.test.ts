@@ -298,6 +298,34 @@ describe('messenger routes with the flag on', () => {
     expect(h.fake.isLive(next.accessToken)).toBe(false);
   });
 
+  it('answer 500 without details when the session could not be ended, so it can be retried', async () => {
+    const secret = 'Key (localpart)=(abc) is locked';
+    let isBroken = true;
+    h = await createMessengerHarness({
+      wrapStore: (store) => ({
+        ...store,
+        endSessions: async (...args) => {
+          if (isBroken) throw Object.assign(new Error(secret), { code: '57014', detail: secret });
+          await store.endSessions(...args);
+        },
+      }),
+    });
+    const who = await h.signIn(EMAIL);
+    const session = await h.openSession(who);
+    const res = await end(who);
+    expect(res.statusCode).toBe(500);
+    expect(res.json().error).toEqual({
+      code: 'INTERNAL_ERROR',
+      message: 'An unexpected error occurred.',
+    });
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(h.fake.isLive(session.accessToken)).toBe(true);
+
+    isBroken = false;
+    expect((await end(who)).statusCode).toBe(200);
+    await vi.waitFor(() => expect(h.fake.isLive(session.accessToken)).toBe(false));
+  });
+
   it('allow 10 session requests per minute', async () => {
     h = await createMessengerHarness();
     const who = await h.signIn(EMAIL);

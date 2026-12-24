@@ -36,6 +36,12 @@ export interface MessengerService extends MessengerHooks {
     familyId: string | null,
     resumeDeviceId: string | null,
   ): Promise<StartSessionResult>;
+  /**
+   * End the Matrix session of one device because its owner asked for just that. Unlike
+   * `endSessions` it rejects when the store fails: no revocation in DayFlow has queued the work, so
+   * the caller has to try again.
+   */
+  endOwnSession(accountId: string, deviceId: string): Promise<void>;
 }
 
 export function createMessengerService({
@@ -120,6 +126,11 @@ export function createMessengerService({
         ...session,
         expiresAt: new Date(answeredAt + expiresInMs).toISOString(),
       };
+    },
+
+    endOwnSession: async (accountId, deviceId) => {
+      await store.endSessions(accountId, deviceId);
+      worker.kick();
     },
 
     endSessions: async (accountId, deviceId) => {

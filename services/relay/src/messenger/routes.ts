@@ -104,7 +104,7 @@ export function registerMessengerRoutes(
   app.delete('/v1/messenger/session', options(20), async (request, reply) => {
     const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
     if (!principal) return reply;
-    await service.endSessions(principal.accountId, principal.deviceId);
+    await service.endOwnSession(principal.accountId, principal.deviceId);
     return { ok: true };
   });
 }
