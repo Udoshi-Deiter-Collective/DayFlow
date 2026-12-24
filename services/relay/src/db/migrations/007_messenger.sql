@@ -8,6 +8,11 @@
 --
 -- Expiry changes no row, so no trigger sees it. The relay looks for it with messenger_end_expired.
 
+-- The foreign keys and triggers below lock accounts, devices and refresh_sessions against writes.
+-- If a long transaction holds one of them, fail and roll back instead of making every sign-in queue
+-- behind this migration. It can simply be run again.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE IF NOT EXISTS matrix_identities (
   account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   localpart  TEXT NOT NULL UNIQUE CHECK (localpart ~ '^u[0-9a-f]{32}$'),

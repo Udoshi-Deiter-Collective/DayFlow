@@ -1,0 +1,164 @@
+import { randomBytes } from 'node:crypto';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { runMigrations } from '../db/migrate.js';
+import { createDbPool } from '../db/pool.js';
+import { createPostgresRepository, type RelayRepository } from '../db/repository.js';
+import { newMatrixIdentifiers } from './identifiers.js';
+import { createPostgresMessengerStore } from './postgres-store.js';
+import type { MessengerStore } from './store.js';
+
+const MIGRATE_URL = process.env['TEST_DATABASE_MIGRATE_URL'];
+const APP_URL = process.env['TEST_DATABASE_APP_URL'];
+const MIGRATIONS = fileURLToPath(new URL('../db/migrations', import.meta.url));
+const FILE = '007_messenger.sql';
+const DAY = 86_400_000;
+const TABLES = ['accounts', 'devices', 'refresh_sessions'];
+
+const inDatabase = (url: string, name: string): string => {
+  const changed = new URL(url);
+  changed.pathname = `/${name}`;
+  return changed.href;
+};
+
+/** A database as a relay without the messenger leaves it, upgraded with 007. */
+describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
+  const name = `upgrade_${randomBytes(6).toString('hex')}`;
+  const before = mkdtempSync(path.join(tmpdir(), 'dayflow-migrations-'));
+  let server: Pool;
+  let owner: Pool;
+  let app: Pool;
+  let repo: RelayRepository;
+  let store: MessengerStore;
+
+  const addDevice = (id: string, approvalStatus: 'approved' | 'pending') =>
+    repo.createDevice('acct_1', {
+      id,
+      label: id,
+      platform: 'web',
+      approvalStatus,
+      approvedAt: null,
+    });
+  const addSession = (id: string, deviceId: string, days: number) =>
+    repo.createRefreshSession('acct_1', {
+      id: `ses_${id}`,
+      familyId: `fam_${id}`,
+      deviceId,
+      tokenHash: `hash_${id}`,
+      expiresAt: new Date(Date.now() + days * DAY),
+    });
+  const open = async (deviceId: string, family: string) =>
+    store.openDevice('acct_1', deviceId, family, newMatrixIdentifiers(), null);
+  const contents = () =>
+    Promise.all(
+      TABLES.map(async (table) => (await owner.query(`SELECT * FROM ${table} ORDER BY id`)).rows),
+    );
+  const messengerObjects = async (): Promise<number> => {
+    const res = await owner.query(
+      `SELECT relname FROM pg_class WHERE relname LIKE 'matrix\\_%'
+       UNION ALL SELECT proname FROM pg_proc WHERE proname LIKE 'messenger\\_%'
+       UNION ALL SELECT tgname FROM pg_trigger WHERE tgname LIKE 'messenger\\_%'`,
+    );
+    return res.rows.length;
+  };
+
+  beforeAll(async () => {
+    for (const file of readdirSync(MIGRATIONS).filter((f) => f < FILE)) {
+      cpSync(path.join(MIGRATIONS, file), path.join(before, file));
+    }
+    server = createDbPool(MIGRATE_URL ?? '');
+    await server.query(`CREATE DATABASE ${name}`);
+    owner = createDbPool(inDatabase(MIGRATE_URL ?? '', name));
+    app = createDbPool(inDatabase(APP_URL ?? '', name));
+    repo = createPostgresRepository(app);
+    store = createPostgresMessengerStore(app);
+    expect((await runMigrations(owner, before)).applied).toHaveLength(6);
+
+    await repo.createAccount({
+      id: 'acct_1',
+      email: 'person@example.test',
+      displayName: 'Person',
+      emailVerifiedAt: null,
+      wrappedDek: randomBytes(48),
+    });
+    for (const id of ['dev_live', 'dev_expired', 'dev_out', 'dev_gone']) {
+      await addDevice(id, 'approved');
+    }
+    await addDevice('dev_pending', 'pending');
+    await addSession('live', 'dev_live', 1);
+    await addSession('old', 'dev_live', -1);
+    await addSession('expired', 'dev_expired', -1);
+    await addSession('out', 'dev_out', 1);
+    await repo.revokeRefreshFamily('acct_1', 'fam_out', false);
+    await addSession('gone', 'dev_gone', 1);
+    await repo.revokeDevice('acct_1', 'dev_gone');
+    await addSession('pending', 'dev_pending', 1);
+  });
+  afterAll(async () => {
+    await Promise.all([owner.end(), app.end()]);
+    await server.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    await server.end();
+    rmSync(before, { recursive: true });
+  });
+
+  it('gives up when a table stays locked, and leaves nothing behind', async () => {
+    const other = await app.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('LOCK TABLE refresh_sessions IN ROW EXCLUSIVE MODE');
+      const since = performance.now();
+      await expect(runMigrations(owner)).rejects.toMatchObject({ code: '55P03' });
+      expect(performance.now() - since).toBeLessThan(10_000);
+      expect(await messengerObjects()).toBe(0);
+      expect((await owner.query('SHOW lock_timeout')).rows).toEqual([{ lock_timeout: '0' }]);
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+  });
+
+  it('applies on the second try and changes no existing row', async () => {
+    const rows = await contents();
+    expect(rows.map((r) => r.length)).toEqual([1, 5, 6]);
+    expect((await runMigrations(owner)).applied).toEqual([FILE]);
+    expect(await contents()).toEqual(rows);
+    expect((await runMigrations(owner)).applied).toEqual([]);
+    // The file itself can also run twice.
+    await owner.query(readFileSync(path.join(MIGRATIONS, FILE), 'utf8'));
+    expect(await contents()).toEqual(rows);
+  });
+
+  it('judges the old sign-ins correctly', async () => {
+    const kinds = [
+      await open('dev_live', 'fam_old'),
+      await open('dev_expired', 'fam_expired'),
+      await open('dev_out', 'fam_out'),
+      await open('dev_gone', 'fam_gone'),
+      await open('dev_pending', 'fam_pending'),
+      await open('dev_live', 'fam_live'),
+    ].map((r) => r.kind);
+    expect(kinds).toEqual([...Array(5).fill('ineligible'), 'opened']);
+  });
+
+  it('ends a session when a sign-in from before the upgrade expires', async () => {
+    expect(await store.endExpired(10)).toBe(1);
+    expect(await store.claimDue(10, 0)).toEqual([]);
+    await owner.query("UPDATE refresh_sessions SET expires_at = NOW() WHERE id = 'ses_live'");
+    await owner.query('UPDATE matrix_devices SET expiry_check_at = NOW()');
+    expect(await store.endExpired(10)).toBe(1);
+    expect(await store.claimDue(10, 0)).toHaveLength(1);
+  });
+
+  it('ends a session when a sign-in from before the upgrade is revoked', async () => {
+    await repo.approveDevice('acct_1', 'dev_pending', null);
+    const opened = await open('dev_pending', 'fam_pending');
+    if (opened.kind !== 'opened') throw new Error(opened.kind);
+    await repo.revokeDevice('acct_1', 'dev_pending');
+    const queued = await store.claimDue(10, 0);
+    expect(queued.map((r) => r.matrixDeviceId)).toContain(opened.device.matrixDeviceId);
+  });
+});
