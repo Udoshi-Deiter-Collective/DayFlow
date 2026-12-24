@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { SignJWT } from 'jose';
 import { newMatrixIdentifiers } from '../src/messenger/identifiers.js';
 
-function required(name: string): string {
+export function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is missing. Run pnpm test:messenger:integration`);
   return value;
@@ -144,11 +144,18 @@ export const stubPaths = async (): Promise<readonly string[]> =>
 const composeFile = (name: string): string =>
   fileURLToPath(new URL(`../../../deploy/docker/${name}`, import.meta.url));
 
-/** The project name is fixed: this must never address the production containers. */
-export async function compose(...args: readonly string[]): Promise<string> {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith('COMPOSE_')),
-  );
+export const compose = (...args: readonly string[]): Promise<string> => composeWith({}, ...args);
+
+/**
+ * `settings` win over the env file, for this one command. The project name is fixed: this must never
+ * address the production containers.
+ */
+export async function composeWith(
+  settings: Readonly<Record<string, string>>,
+  ...args: readonly string[]
+): Promise<string> {
+  const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith('COMPOSE_'));
+  const env = { ...Object.fromEntries(inherited), ...settings };
   const { stdout } = await promisify(execFile)(
     'docker',
     [
@@ -163,4 +170,29 @@ export async function compose(...args: readonly string[]): Promise<string> {
     { env, maxBuffer: 64 * 1024 * 1024 },
   );
   return stdout;
+}
+
+async function isReachable(url: string): Promise<boolean> {
+  const answer = await fetch(url, { signal: AbortSignal.timeout(1_000) }).catch(() => null);
+  await answer?.body?.cancel();
+  return answer?.status === 200;
+}
+
+/** Resolves at the first 200 from `/health`. */
+export async function synapseHealthy(): Promise<void> {
+  const deadline = Date.now() + 90_000;
+  while (!(await isReachable(`${SYNAPSE_URL}/health`))) {
+    if (Date.now() > deadline) throw new Error('Synapse did not come back');
+    await sleep(100);
+  }
+}
+
+/** Apache looks up Synapse's address once, and a restarted container may have another. */
+export async function restartProxy(): Promise<void> {
+  await compose('restart', 'matrix-proxy');
+  const deadline = Date.now() + 30_000;
+  while (!(await isReachable(`${MATRIX_PROXY_URL}/_matrix/client/versions`))) {
+    if (Date.now() > deadline) throw new Error('The proxy does not reach Synapse');
+    await sleep(200);
+  }
 }
