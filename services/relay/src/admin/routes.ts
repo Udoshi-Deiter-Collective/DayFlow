@@ -516,6 +516,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         });
       }
 
+      if (parsed.data.suspend === true) await deps.messenger?.endSessions(request.params.id);
+
       const actionName =
         parsed.data.suspend === true
           ? 'user.suspended'
@@ -541,6 +543,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
       if (!principal) return;
 
       const revokedCount = await deps.adminRepo.revokeAllUserSessions(request.params.id);
+      await deps.messenger?.endSessions(request.params.id);
       await recordAdminAction(
         request,
         principal,
@@ -600,6 +603,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           error: { code: 'DEVICE_NOT_FOUND', message: 'Device not found or already revoked.' },
         });
       }
+      await deps.messenger?.endSessions(request.params.id, request.params.deviceId);
       await recordAdminAction(
         request,
         principal,
@@ -695,6 +699,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           error: { code: 'ACCOUNT_NOT_FOUND', message: 'User account not found.' },
         });
       }
+      if (parsed.data.action !== 'cancel') await deps.messenger?.endSessions(request.params.id);
       await recordAdminAction(
         request,
         principal,

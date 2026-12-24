@@ -463,6 +463,7 @@ export async function rotateRefreshSession(
 
   const handleReuse = async (): Promise<void> => {
     await ctx.repo.revokeRefreshFamily(existing.accountId, existing.familyId, true);
+    await ctx.messenger?.endSessions(existing.accountId, existing.deviceId);
     await ctx.repo.appendAuditEvent(existing.accountId, {
       id: newUlid(),
       deviceId: existing.deviceId,
@@ -575,6 +576,7 @@ export async function logoutCurrentSession(
     const existing = await ctx.repo.lookupRefreshSessionByHash(tokenHash);
     if (existing) {
       await ctx.repo.revokeRefreshFamily(existing.accountId, existing.familyId, false);
+      await ctx.messenger?.endSessions(existing.accountId, existing.deviceId);
       await ctx.repo.appendAuditEvent(existing.accountId, {
         id: newUlid(),
         deviceId: existing.deviceId,

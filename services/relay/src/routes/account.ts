@@ -198,6 +198,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
         });
       }
 
+      await ctx.messenger?.endSessions(principal.accountId);
       await ctx.repo.appendAuditEvent(principal.accountId, {
         id: newUlid(),
         deviceId: principal.deviceId,

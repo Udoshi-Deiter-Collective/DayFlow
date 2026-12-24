@@ -252,6 +252,7 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AuthContext): vo
         });
       }
 
+      await ctx.messenger?.endSessions(principal.accountId, targetId);
       await ctx.challenges.delete(deviceEnrollKey(principal.accountId, targetId));
       await ctx.repo.appendAuditEvent(principal.accountId, {
         id: newUlid(),
