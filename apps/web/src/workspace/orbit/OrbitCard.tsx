@@ -58,6 +58,7 @@ export function OrbitCard({
       {onToggleGlance ? (
         <GlanceLauncher
           open={glanceOpen}
+          privacyActive={state.tuning.privacy}
           onToggle={onToggleGlance}
           {...(onRunGlancePrompt ? { onRunPrompt: onRunGlancePrompt } : {})}
         />

@@ -1,58 +1,163 @@
-import { type JSX, useState } from 'react';
+import { type JSX, useCallback, useEffect, useState } from 'react';
 import { Icon } from '../ui/Icon';
+import {
+  flashGlanceMood,
+  readLightweightGlanceStatus,
+  registerGlanceAnchor,
+  setGlancePresence,
+  useGlancePresence,
+} from './glancePresence';
 import './glance-workspace.css';
 
 export interface GlanceLauncherProps {
   readonly open: boolean;
+  readonly privacyActive?: boolean;
   readonly promptHint?: string;
   readonly onToggle: () => void;
   readonly onRunPrompt?: (prompt: string) => void;
 }
 
 /**
- * Lightweight floating Glance avatar launcher placed in the upper-right of the Orbit panel.
- * Includes the wide downward-pointing proactive summary bubble beneath Glance.
+ * Animated floating Glance companion anchored in the upper-right of the Orbit panel.
+ * Hosts the portal mount point for the draggable speech bubble / Orbit-panel takeover,
+ * displays expressive moods, live states, countdown timer pill, unread badge, and
+ * proactive thought-bubble nudges.
  */
 export function GlanceLauncher({
   open,
+  privacyActive = false,
   promptHint,
   onToggle,
   onRunPrompt,
 }: GlanceLauncherProps): JSX.Element {
+  const presence = useGlancePresence();
   const [dismissed, setDismissed] = useState(false);
 
-  return (
-    <div className="df-glance-anchor">
-      <button
-        type="button"
-        className="df-glance-trigger"
-        aria-expanded={open}
-        aria-label="Ask Glance, your personal assistant"
-        title="Ask Glance (G)"
-        onClick={onToggle}
-      >
-        <img src="/alpha/media/glance-avatar-128.webp" alt="" width={44} height={44} />
-        <span className="df-glance-status-dot" aria-hidden="true" />
-      </button>
+  const attachAnchor = useCallback((el: HTMLDivElement | null) => {
+    registerGlanceAnchor(el);
+  }, []);
 
-      {!open && !dismissed && promptHint ? (
-        <div className="df-glance-toast" role="status">
+  // Cold-start lightweight timer, quiet-hours mood, and proactive hint sync
+  useEffect(() => {
+    const syncCold = (): void => {
+      const status = readLightweightGlanceStatus(privacyActive);
+      const nextMood = privacyActive
+        ? 'shield'
+        : status.quietNow
+          ? 'sleepy'
+          : presence.mood === 'shield' || presence.mood === 'sleepy'
+            ? 'neutral'
+            : presence.mood;
+      setGlancePresence({
+        timerText: status.timerText,
+        mood: nextMood,
+        ...(!open && status.hint && !presence.hint ? { hint: status.hint, badge: true } : {}),
+      });
+    };
+    syncCold();
+    const id = setInterval(syncCold, 1000);
+    return () => clearInterval(id);
+  }, [open, presence.hint, presence.mood, privacyActive]);
+
+  // Subtle idle blink shimmer when closed and idle
+  useEffect(() => {
+    if (open || privacyActive) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    let handle: ReturnType<typeof setTimeout> | null = null;
+    const schedule = (): void => {
+      const delay = 5200 + Math.round(Math.random() * 3400);
+      handle = setTimeout(() => {
+        if (
+          typeof document !== 'undefined' &&
+          document.visibilityState === 'visible' &&
+          presence.state === 'idle' &&
+          presence.mood === 'neutral'
+        ) {
+          flashGlanceMood('blink', 260);
+        }
+        schedule();
+      }, delay);
+    };
+    schedule();
+    return () => {
+      if (handle) clearTimeout(handle);
+    };
+  }, [open, presence.mood, presence.state, privacyActive]);
+
+  const activeHint = promptHint ? { text: promptHint, prompt: '/brief' } : presence.hint;
+  const showToast = !open && !dismissed && !privacyActive && activeHint !== null;
+  const effectiveMood = privacyActive ? 'shield' : presence.mood;
+
+  return (
+    <div
+      ref={attachAnchor}
+      className="df-glance-anchor"
+      data-open={open ? 'true' : 'false'}
+      data-expanded={presence.expanded ? 'true' : 'false'}
+      data-state={presence.state}
+      data-mood={effectiveMood}
+    >
+      <div className="df-glance-launch">
+        <button
+          type="button"
+          className="df-glance-trigger"
+          aria-expanded={open}
+          aria-label="Ask Glance, your personal assistant"
+          title="Ask Glance (G · Hold Alt+G to talk)"
+          onClick={() => {
+            setGlancePresence({ badge: false });
+            onToggle();
+          }}
+        >
+          <img src="/alpha/media/glance-avatar-128.webp" alt="" width={44} height={44} />
+          <span className="df-glance-status-dot" aria-hidden="true" />
+        </button>
+
+        {presence.timerText ? (
+          <span className="df-glance-timer-pill" aria-hidden="true">
+            {presence.timerText}
+          </span>
+        ) : null}
+
+        {!open && presence.badge ? (
+          <span className="df-glance-unread-badge" aria-hidden="true">
+            1
+          </span>
+        ) : null}
+      </div>
+
+      {showToast && activeHint ? (
+        <div
+          className={
+            activeHint.urgent ? 'df-glance-toast df-glance-toast--urgent' : 'df-glance-toast'
+          }
+          role="status"
+        >
           <button
             type="button"
             className="df-glance-toast__btn"
             onClick={() => {
               setDismissed(true);
-              if (onRunPrompt) onRunPrompt('/brief');
+              setGlancePresence({ badge: false, hint: null });
+              if (onRunPrompt) onRunPrompt(activeHint.prompt);
               else onToggle();
             }}
           >
-            {promptHint}
+            {activeHint.text}
           </button>
           <button
             type="button"
             className="df-glance-toast__close"
             aria-label="Dismiss Glance summary tip"
-            onClick={() => setDismissed(true)}
+            onClick={() => {
+              setDismissed(true);
+              setGlancePresence({ hint: null });
+            }}
           >
             <Icon name="x" size={14} />
           </button>

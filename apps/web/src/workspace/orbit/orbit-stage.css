@@ -15,6 +15,15 @@
   min-height: min-content;
 }
 
+.df-orbit-panel:has(> .df-glance-anchor[data-open="true"]:not([data-expanded="true"])) {
+  overflow: visible;
+  z-index: 40;
+}
+
+.df-orbit-panel:has(> .df-glance-anchor[data-open="true"][data-expanded="true"]) {
+  min-height: min(620px, calc(100svh - 140px));
+}
+
 .df-orbit-panel--full {
   height: 100%;
   min-height: 0;

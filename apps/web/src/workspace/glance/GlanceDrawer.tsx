@@ -1,29 +1,47 @@
-import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { contentClient } from '../../content-host/content-client';
 import { useDispatch, useDispatchUnknown } from '../actions/ActionDispatchProvider';
 import { fetchLiveMarketSnapshot, formatSpotDelta, formatSpotPrice } from '../api/marketApi';
 import { formatWeatherTemp } from '../api/newsApi';
-import { findUpNextEvent, type HubCalendarEvent } from '../hub/hubApi';
+import { searchLocations } from '../briefing/briefingUtils';
+import {
+  disconnectGoogle,
+  findUpNextEvent,
+  type HubCalendarEvent,
+  startGoogleConnect,
+} from '../hub/hubApi';
 import { loadQuickAdd } from '../notebook/editor/quickAddLoader';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope, GUEST_SCOPE } from '../state/accountScope';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
-import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
+import { DEFAULT_SATELLITES, loadSatellites, saveSatellites } from '../state/satellitesStore';
+import { workspaceStorage } from '../state/storage';
 import { createTaskActions } from '../tasks/taskActions';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import { GlanceMessageExtras } from './GlanceCards';
+import { GlanceMemoryPanel } from './GlanceMemoryPanel';
 import { GlanceRail } from './GlanceRail';
+import { GlanceToolsPanel, type GlanceToolsSubTab } from './GlanceToolsPanel';
 import {
+  applyDirectUserActions,
   applyModelActions,
   applyUndoEntry,
   executeApprovedProposal,
   type GlanceActionHandlers,
-  parseTimerTarget,
 } from './glanceActions';
 import {
   approveExternalProposal,
@@ -54,20 +72,48 @@ import {
   MAX_LIVE_CONTEXT_BYTES,
   promptNeedsHubContext,
 } from './glanceHubEngine';
+import { formatShortDateTime } from './glanceIcs';
+import {
+  composeLocalBriefing,
+  firstName,
+  GLANCE_SLASH_COMMANDS,
+  greetingWord,
+  matchOrbitEntry,
+  matchSatelliteLink,
+  runGlanceLocalBrain,
+} from './glanceLocalBrain';
 import { buildMeetingPrepDossier } from './glanceMeetingPrep';
 import {
+  computeProactiveHint,
+  detectPatternAnomalies,
+  isQuietHoursNow,
+  recommendSatellite,
+  recordChatInteraction,
+  recordQueryInterest,
+  recordSessionStart,
+  summarizePatterns,
+  todayDateKey,
+  updateMetricBaselines,
+} from './glancePatterns';
+import {
+  flashGlanceMood,
+  setGlancePresence,
+  subscribeGlancePtt,
+  useGlancePresence,
+} from './glancePresence';
+import {
   createGlanceThread,
+  defaultGlancePatterns,
+  downloadThreadMarkdown,
   exportThreadMarkdown,
-  GEMINI_VOICE_OPTIONS,
-  GLANCE_FACT_CATEGORIES,
+  type GlanceDraft,
   type GlanceExternalProposal,
   type GlanceFactCategory,
   type GlanceMessage,
   type GlancePersistedStore,
+  type GlancePrefs,
   type GlanceRoutine,
-  type GlanceSttMode,
   type GlanceTask,
-  type GlanceVoiceId,
   loadGlanceStore,
   makeGlanceId,
   normalizeGlanceStore,
@@ -86,8 +132,6 @@ import type { GeminiDictationHandle, GeminiLiveSessionHandle, LiveVoiceState } f
 import { SafeMarkdown } from './safeMarkdown';
 import './glance-workspace.css';
 
-const MAX_DONE_SHOWN = 10;
-
 export interface GlanceDrawerProps {
   readonly open: boolean;
   readonly initialCommand?: string | null;
@@ -95,39 +139,21 @@ export interface GlanceDrawerProps {
   readonly onClose: () => void;
   readonly appearance: AppearanceMode;
   readonly onToggleAppearance: () => void;
+  readonly onSearchBoard?: (query: string) => void;
 }
 
 type GlanceView = 'chat' | 'tools' | 'memory' | 'threads';
 
-const SLASH_COMMANDS = [
-  { cmd: '/brief', desc: 'Chief-of-Staff briefing across Hub, tasks & watches' },
-  { cmd: '/prep', desc: '60-second Meeting Prep Dossier for your next meeting' },
-  { cmd: '/inbox', desc: 'Triage live unread Gmail & Outlook email headers' },
-  { cmd: '/next', desc: 'Show up-next meeting, Join link & 14-day schedule' },
-  { cmd: '/due', desc: 'List upcoming Canvas LMS & Google Classroom deadlines' },
-  { cmd: '/prs', desc: 'Inspect GitHub PR review requests & notifications' },
-  { cmd: '/weather', desc: 'Current local weather & forecast' },
-  { cmd: '/markets', desc: 'Reference market snapshot' },
-  { cmd: '/work', desc: 'Switch to Work scenario' },
-  { cmd: '/personal', desc: 'Switch to Personal scenario' },
-  { cmd: '/school', desc: 'Switch to School scenario' },
-  { cmd: '/all', desc: 'Show ALL scenarios' },
-  { cmd: '/task ', desc: 'Add a task (e.g. /task Renew passport)' },
-  { cmd: '/wait ', desc: 'Track a Waiting-On item (e.g. /wait Alex | Q3 deck)' },
-  { cmd: '/timer ', desc: 'Start a timer (e.g. /timer 15m focus)' },
-  { cmd: '/schedule ', desc: 'Add a local agenda item (e.g. /schedule Standup 10am)' },
-  { cmd: '/remember ', desc: 'Save a long-term memory fact' },
-  { cmd: '/note ', desc: 'Save a quick note' },
-  { cmd: '/focus', desc: 'Apply Focus tuning preset' },
-  { cmd: '/privacy', desc: 'Toggle Privacy Curtain (P)' },
-  { cmd: '/new', desc: 'Start a fresh chat thread' },
-  { cmd: '/help', desc: 'List Glance commands' },
-] as const;
+interface SpeechRecognitionResultLike {
+  readonly isFinal?: boolean;
+  readonly 0?: { readonly transcript: string };
+}
 
 interface SpeechRecognitionLike {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((ev: { results: ArrayLike<SpeechRecognitionResultLike> }) => void) | null;
   onerror: (() => void) | null;
   onend: (() => void) | null;
   start(): void;
@@ -141,19 +167,18 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return typeof ctor === 'function' ? (ctor as new () => SpeechRecognitionLike) : null;
 }
 
-function formatRemainingSec(endsAt: number, now: number): string {
+function formatAvatarTimer(endsAt: number, now: number): string {
   const rem = Math.max(0, Math.ceil((endsAt - now) / 1000));
-  const h = Math.floor(rem / 3600);
-  const m = Math.floor((rem % 3600) / 60);
+  const m = Math.floor(rem / 60);
   const s = rem % 60;
-  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 /**
- * Lazy-loaded Glance AI Assistant drawer (Glance 2.0 Phase 1).
- * Enforces untrusted-input tool policy, Privacy Curtain allowlist + instant kill,
- * account/generation fencing, bounded Hub hydration, and pure-React hardened Markdown.
+ * Glance AI Assistant — Alpha-first draggable speech bubble anchored to the Glance companion
+ * in the Orbit panel, expanding strictly into the Orbit panel (never covering the reading panel),
+ * with full Glance 2.0 Chief-of-Staff security gates, Live Context Rail, local conversational
+ * brain, voice suite, usage patterns, and inline integrations.
  */
 export function GlanceDrawer({
   open,
@@ -162,31 +187,52 @@ export function GlanceDrawer({
   onClose,
   appearance,
   onToggleAppearance,
+  onSearchBoard,
 }: GlanceDrawerProps): JSX.Element | null {
   const { getAccessToken, account } = useAuth();
-  const { state: boardState, entries, focusedEntry, hubSignals, weather } = useBoard();
+  const {
+    state: boardState,
+    entries,
+    focusedEntry,
+    hubSignals,
+    weather,
+    focusWatch,
+    stepFocus,
+    refreshFeeds,
+    toggleBookmark,
+    addWatch,
+    setLocale,
+    updateTuning,
+  } = useBoard();
   const dispatch = useDispatch();
   const dispatchUnknown = useDispatchUnknown();
   const { state: scenarioState, toggleScenario, filterEntries } = useScenarios();
+  const presence = useGlancePresence();
 
-  const [store, setStore] = useState<GlancePersistedStore>(() => loadGlanceStore());
+  const [store, setStore] = useState<GlancePersistedStore>(() => {
+    const loaded = loadGlanceStore();
+    return {
+      ...loaded,
+      patterns: recordSessionStart(loaded.patterns, loaded.prefs.tracking),
+    };
+  });
   const [view, setView] = useState<GlanceView>('chat');
+  const [toolsSubTab, setToolsSubTab] = useState<GlanceToolsSubTab>('overview');
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [interimText, setInterimText] = useState('');
   const [relay, setRelay] = useState<GlanceRelayStatus>(INITIAL_RELAY_STATUS);
   const [google, setGoogle] = useState<GoogleIntegrationStatus>(INITIAL_GOOGLE_STATUS);
-  const [newTaskText, setNewTaskText] = useState('');
-  const [newWaitPerson, setNewWaitPerson] = useState('');
-  const [newWaitItem, setNewWaitItem] = useState('');
-  const [newFactText, setNewFactText] = useState('');
-  const [newFactCategory, setNewFactCategory] = useState<GlanceFactCategory>('General');
-  const [factFilter, setFactFilter] = useState<GlanceFactCategory | 'All'>('All');
   const [threadSearch, setThreadSearch] = useState('');
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [hubSnapshot, setHubSnapshot] = useState<GlanceHubSnapshot | null>(null);
   const [railLoading, setRailLoading] = useState(false);
   const [attachments, setAttachments] = useState<readonly GlanceAttachmentInput[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [cmdIndex, setCmdIndex] = useState(0);
   const [liveState, setLiveState] = useState<LiveVoiceState>('closed');
   const [liveMuted, setLiveMuted] = useState(false);
   const [liveLevel, setLiveLevel] = useState(0);
@@ -196,21 +242,36 @@ export function GlanceDrawer({
     readonly { readonly userText: string; readonly modelText: string }[]
   >([]);
   const [syncStatus, setSyncStatus] = useState<string>('Idle');
-  const [localGeminiKey, setLocalGeminiKey] = useState('');
-  const [localSetupBusy, setLocalSetupBusy] = useState(false);
+  const [satellites, setSatellites] = useState(() => loadSatellites());
 
   const abortRef = useRef<AbortController | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const wakeRecRef = useRef<SpeechRecognitionLike | null>(null);
   const dictationRef = useRef<GeminiDictationHandle | null>(null);
   const liveRef = useRef<GeminiLiveSessionHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const bubbleRef = useRef<HTMLElement | null>(null);
+  const headRef = useRef<HTMLElement | null>(null);
+  const isExpandedRef = useRef(false);
+  const dragOffsetRef = useRef(dragOffset);
+  dragOffsetRef.current = dragOffset;
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseX: number;
+    baseY: number;
+  } | null>(null);
+  const firedTimersRef = useRef<Set<string>>(new Set());
+  const autoSwitchedHourRef = useRef<number>(-1);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cloudRevRef = useRef<string | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const storeRef = useRef<GlancePersistedStore>(store);
   storeRef.current = store;
 
-  // Tasks live in the shared list, so `store.tasks` is only Glance's old private copy.
+  // Shared Hub Tasks store integration
   const taskScope = accountScope(account);
   const { status: tasksStatus, tasks: taskRecords } = useTasks(taskScope);
   const tasks = useMemo(() => glanceView(taskRecords), [taskRecords]);
@@ -222,7 +283,6 @@ export function GlanceDrawer({
       createGlanceTaskPort({
         client: contentClient(),
         store: tasksStoreFor(taskScope),
-        // An unapproved device is signed in but still reads the guest copy of Glance's storage.
         legacy: () =>
           (workspaceStorage.getAccountId() === null) === (taskScope === GUEST_SCOPE)
             ? loadGlanceStore().tasks
@@ -232,10 +292,9 @@ export function GlanceDrawer({
     [taskScope],
   );
   useEffect(() => {
-    // The list on screen says when storage is unavailable, and every later read tries again.
     void taskPort.read().catch(() => {});
   }, [taskPort]);
-  /** The tasks Glance's assistant may see: only the ones added in Glance. */
+
   const assistantTasks = useCallback(async (): Promise<readonly GlanceTask[]> => {
     try {
       return glanceView((await taskPort.read()).filter(isGlanceTask));
@@ -245,12 +304,14 @@ export function GlanceDrawer({
   }, [taskPort]);
 
   const dirtyProposalIdsRef = useRef<Set<string>>(new Set());
-
-  // Monotonic generation counter to fence async callbacks across account switches and Privacy Curtain toggles.
   const generationRef = useRef(0);
   const accountKeyRef = useRef<string>(
     workspaceStorage.getAccountId() ?? (account.email || 'local'),
   );
+  const startVoiceListeningRef = useRef<(() => Promise<void>) | null>(null);
+
+  const privacyActive = boardState.tuning.privacy;
+  const quietNow = useMemo(() => isQuietHoursNow(store.prefs, nowTick), [nowTick, store.prefs]);
 
   const cancelInFlight = useCallback((): void => {
     generationRef.current += 1;
@@ -269,23 +330,53 @@ export function GlanceDrawer({
     stopGlanceSpeech();
     setStreaming(false);
     setListening(false);
+    setSpeaking(false);
+    setInterimText('');
     setLiveState('closed');
     setLiveLevel(0);
   }, []);
 
+  const effectiveLang = useCallback((): string => {
+    const l = storeRef.current.prefs.lang;
+    return l && l !== 'auto'
+      ? l
+      : typeof navigator !== 'undefined'
+        ? navigator.language || 'en-US'
+        : 'en-US';
+  }, []);
+
   const speakReply = useCallback(
-    (text: string): void => {
+    (text: string, allowFollowUp = false, force = false): void => {
       const s = storeRef.current;
+      if (boardState.tuning.privacy) return;
+      if (!force && isQuietHoursNow(s.prefs)) return;
       void speakGlanceText({
         text,
         voice: s.prefs.ttsVoice,
+        voiceEngine: s.prefs.voiceEngine,
+        browserVoiceName: s.prefs.voiceName,
+        lang: effectiveLang(),
         persona: s.prefs.persona,
         relayTtsEnabled: relay.ttsEnabled,
         privacyCurtain: boardState.tuning.privacy,
         accessToken: getAccessToken(),
+        onStart: () => setSpeaking(true),
+        onEnd: () => {
+          setSpeaking(false);
+          if (
+            allowFollowUp &&
+            storeRef.current.prefs.handsFree &&
+            !boardState.tuning.privacy &&
+            !isQuietHoursNow(storeRef.current.prefs)
+          ) {
+            setTimeout(() => {
+              void startVoiceListeningRef.current?.();
+            }, 260);
+          }
+        },
       });
     },
-    [boardState.tuning.privacy, getAccessToken, relay.ttsEnabled],
+    [boardState.tuning.privacy, effectiveLang, getAccessToken, relay.ttsEnabled],
   );
 
   const syncCloud = useCallback(
@@ -295,7 +386,6 @@ export function GlanceDrawer({
       const myAcct = accountKeyRef.current;
       setSyncStatus('Syncing…');
 
-      /** Bring in another device's copy. Its tasks go to the shared list, everything else here. */
       const merge = async (memory: Record<string, unknown>): Promise<boolean> => {
         const remote = normalizeGlanceStore(memory);
         await taskPort.applyRemote(remote.tasks, remote.tombstones);
@@ -307,8 +397,6 @@ export function GlanceDrawer({
         saveGlanceStore(merged);
         return true;
       };
-      // Read from the database, never from the screen: a list that is still loading looks empty,
-      // and sending it would erase the tasks of every other device.
       const build = async (): Promise<ReturnType<typeof buildCloudMemoryPayload>> => {
         const own = cloudTasks(await taskPort.read());
         const local = storeRef.current;
@@ -327,7 +415,6 @@ export function GlanceDrawer({
           return;
         }
         if (fetched.memory && !(await merge(fetched.memory))) return;
-        // Only once it is all saved here, or the next push would replace what was missed.
         cloudRevRef.current = fetched.revision;
         setSyncStatus('Synced');
         return;
@@ -352,7 +439,6 @@ export function GlanceDrawer({
         return;
       }
       if (pushed.conflict) {
-        // Merge remote structured records (tombstone-safe) and retry ONCE with server revision
         if (pushed.memory && !(await merge(pushed.memory))) return;
         cloudRevRef.current = pushed.revision;
         const retryBuilt = await build();
@@ -401,7 +487,6 @@ export function GlanceDrawer({
     }, 1500);
   }, [getAccessToken, runCloudSync]);
 
-  /** Save the changes an updater made to its copy of the tasks to the shared list. */
   const saveTaskEdits = useCallback(
     async (before: readonly GlanceTask[], after: readonly GlanceTask[]): Promise<void> => {
       const { records } = tasksRef.current;
@@ -427,13 +512,12 @@ export function GlanceDrawer({
       updater: (prev: GlancePersistedStore) => GlancePersistedStore,
       opts?: {
         readonly sync?: boolean;
-        /** The change comes from the assistant, which only gets the tasks added in Glance. */
         readonly assistant?: boolean;
       },
     ): void => {
       const prev = storeRef.current;
-      const { view } = tasksRef.current;
-      const before = opts?.assistant ? view.filter(isGlanceTask) : view;
+      const { view: currentTasks } = tasksRef.current;
+      const before = opts?.assistant ? currentTasks.filter(isGlanceTask) : currentTasks;
       const edited = updater({ ...prev, tasks: before });
       const next = { ...edited, tasks: prev.tasks };
       storeRef.current = next;
@@ -445,13 +529,13 @@ export function GlanceDrawer({
     [saveTaskEdits, scheduleCloudPush],
   );
 
-  /** Load this account's store at once: an edit before the next render must not save the old one. */
   const rehydrate = useCallback((): void => {
-    storeRef.current = loadGlanceStore();
-    setStore(storeRef.current);
+    const loaded = loadGlanceStore();
+    storeRef.current = loaded;
+    setStore(loaded);
   }, []);
 
-  // Account-scoped rehydration & generation fencing: A -> B -> A safely discards stale callbacks.
+  // Account-scoped rehydration & generation fencing
   const currentAccountKey = workspaceStorage.getAccountId() ?? (account.email || 'local');
   useEffect(() => {
     if (accountKeyRef.current !== currentAccountKey) {
@@ -482,14 +566,11 @@ export function GlanceDrawer({
           setGoogle(INITIAL_GOOGLE_STATUS);
           rehydrate();
         }
-      } else if (ev.key.startsWith(STORAGE_KEYS.glance)) {
-        // Ignore own writes; rehydrate external storage changes if needed.
       }
     });
   }, [cancelInFlight, rehydrate]);
 
-  // Privacy Curtain hard kill: immediately abort streams, stop voice/Live/speech, clear attachments, and invalidate late callbacks.
-  const privacyActive = boardState.tuning.privacy;
+  // Privacy Curtain hard kill
   useEffect(() => {
     if (privacyActive) {
       cancelInFlight();
@@ -498,12 +579,26 @@ export function GlanceDrawer({
     }
   }, [cancelInFlight, privacyActive]);
 
-  // Pull & merge encrypted cloud memory once on open when signed in.
+  // Pull & merge encrypted cloud memory on open when signed in
   useEffect(() => {
     if (open && store.prefs.syncEnabled && getAccessToken() && cloudRevRef.current === null) {
       void runCloudSync('pull');
     }
   }, [getAccessToken, open, runCloudSync, store.prefs.syncEnabled]);
+
+  // Handle Google OAuth return flag
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (
+      window.location.hash.includes('google=ok') ||
+      window.location.search.includes('google=ok')
+    ) {
+      void probeGoogleIntegration(getAccessToken()).then((st) => {
+        setGoogle(st);
+        if (st.connected) showToast('Google Calendar & Gmail connected to Glance!');
+      });
+    }
+  }, [getAccessToken]);
 
   const refreshRailSnapshot = useCallback(
     async (force = false): Promise<GlanceHubSnapshot | null> => {
@@ -526,9 +621,10 @@ export function GlanceDrawer({
     [boardState.tuning.privacy, getAccessToken],
   );
 
-  // Hydrate live context rail whenever expanded modal opens (skipping if Curtain is on).
   const isExpanded = store.prefs.expanded;
+  isExpandedRef.current = isExpanded;
   const toggleLayoutMode = useCallback((): void => {
+    setDragOffset({ x: 0, y: 0 });
     commit((prev) => {
       const nextExpanded = !prev.prefs.expanded;
       return {
@@ -536,33 +632,67 @@ export function GlanceDrawer({
         prefs: {
           ...prev.prefs,
           expanded: nextExpanded,
-          layoutMode: nextExpanded ? 'modal' : 'drawer',
+          docked: nextExpanded,
+          layoutMode: nextExpanded ? 'expanded' : 'bubble',
         },
       };
     });
   }, [commit]);
+
   useEffect(() => {
-    if (open && isExpanded && !privacyActive) {
+    if (open && isExpanded && store.prefs.showContextRail && !privacyActive) {
       void refreshRailSnapshot(false);
     }
-  }, [isExpanded, open, privacyActive, refreshRailSnapshot]);
+  }, [isExpanded, open, privacyActive, refreshRailSnapshot, store.prefs.showContextRail]);
 
-  // Wall-clock timer & rail freshness tick while drawer is open.
+  // Wall-clock timer tick, timer completion notifications & freshness
   const hasActiveTimers = store.timers.length > 0;
   useEffect(() => {
-    if (!open || (!hasActiveTimers && !isExpanded)) return;
-    const id = setInterval(() => setNowTick(Date.now()), hasActiveTimers ? 1000 : 15_000);
+    if (!open && !hasActiveTimers) return;
+    const id = setInterval(
+      () => {
+        const now = Date.now();
+        setNowTick(now);
+        for (const tm of storeRef.current.timers) {
+          if (tm.endsAt <= now && !firedTimersRef.current.has(tm.id)) {
+            firedTimersRef.current.add(tm.id);
+            showToast(`Timer done: ${tm.label}`);
+            if (
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted' &&
+              !boardState.tuning.privacy &&
+              !isQuietHoursNow(storeRef.current.prefs, now)
+            ) {
+              try {
+                new Notification('Glance Timer Done', {
+                  body: tm.label,
+                  icon: '/alpha/media/glance-avatar-128.webp',
+                });
+              } catch {
+                // ignore notification errors
+              }
+            }
+          }
+        }
+      },
+      hasActiveTimers ? 1000 : 15_000,
+    );
     return () => clearInterval(id);
-  }, [hasActiveTimers, isExpanded, open]);
+  }, [boardState.tuning.privacy, hasActiveTimers, open]);
+
+  // Update weather baseline when temperature arrives
+  useEffect(() => {
+    if (weather.temp === null || !storeRef.current.prefs.tracking) return;
+    commit((prev) => ({
+      ...prev,
+      patterns: updateMetricBaselines(prev.patterns, weather.temp, {}),
+    }));
+  }, [commit, weather.temp]);
 
   useEffect(() => {
     if (!open) return;
-    if (!relay.checked) {
-      void probeGlanceRelay().then(setRelay);
-    }
-    if (!google.checked) {
-      void probeGoogleIntegration(getAccessToken()).then(setGoogle);
-    }
+    if (!relay.checked) void probeGlanceRelay().then(setRelay);
+    if (!google.checked) void probeGoogleIntegration(getAccessToken()).then(setGoogle);
   }, [getAccessToken, google.checked, open, relay.checked]);
 
   const activeThread = useMemo(
@@ -571,6 +701,110 @@ export function GlanceDrawer({
   );
 
   const scopedEntries = useMemo(() => filterEntries(entries), [entries, filterEntries]);
+
+  const orbitNameMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const e of entries) m[e.watch.id] = e.watch.name;
+    return m;
+  }, [entries]);
+
+  const patternSummary = useMemo(
+    () => summarizePatterns(store.patterns, orbitNameMap, nowTick),
+    [nowTick, orbitNameMap, store.patterns],
+  );
+
+  const anomalies = useMemo(
+    () =>
+      detectPatternAnomalies({
+        patterns: store.patterns,
+        temp: weather.temp,
+        unitSymbol: weather.unitSymbol,
+        condition: weather.condition,
+        privacyCurtain: privacyActive,
+      }),
+    [privacyActive, store.patterns, weather.condition, weather.temp, weather.unitSymbol],
+  );
+
+  const recommendedSite = useMemo(() => {
+    const pinned = new Set(satellites.map((s) => s.name.toLowerCase()));
+    return recommendSatellite(store.patterns, DEFAULT_SATELLITES, pinned);
+  }, [satellites, store.patterns]);
+
+  // Auto-switch scenario by learned routine (once per hour when opted in)
+  useEffect(() => {
+    if (!store.prefs.autoSwitchRoutine || privacyActive) return;
+    const h = new Date(nowTick).getHours();
+    if (autoSwitchedHourRef.current === h) return;
+    const sug = patternSummary.suggestedScenario;
+    if (sug && !scenarioState.active.includes(sug)) {
+      autoSwitchedHourRef.current = h;
+      toggleScenario(sug);
+      showToast(`Glance switched to ${sug[0]!.toUpperCase()}${sug.slice(1)} based on your routine`);
+    }
+  }, [
+    nowTick,
+    patternSummary.suggestedScenario,
+    privacyActive,
+    scenarioState.active,
+    store.prefs.autoSwitchRoutine,
+    toggleScenario,
+  ]);
+
+  // Publish live state, mood, layout & proactive hints to GlanceLauncher
+  useEffect(() => {
+    const avatarState =
+      liveState !== 'closed'
+        ? 'live'
+        : listening
+          ? 'listening'
+          : streaming
+            ? 'thinking'
+            : speaking
+              ? 'speaking'
+              : 'idle';
+    const nextTimer = store.timers
+      .filter((tm) => tm.endsAt > nowTick)
+      .sort((a, b) => a.endsAt - b.endsAt)[0];
+    const hint = computeProactiveHint({
+      patterns: store.patterns,
+      tasks,
+      anomalies,
+      activeScenario: scenarioState.active[0] ?? 'all',
+      privacyCurtain: privacyActive,
+      quietNow,
+      nowMs: nowTick,
+    });
+    const mood = privacyActive
+      ? 'shield'
+      : anomalies.length > 0
+        ? 'alert'
+        : quietNow
+          ? 'sleepy'
+          : 'neutral';
+    setGlancePresence({
+      state: avatarState,
+      mood,
+      expanded: isExpanded,
+      timerText: nextTimer ? formatAvatarTimer(nextTimer.endsAt, nowTick) : null,
+      hint,
+      badge: !open && hint !== null,
+    });
+  }, [
+    anomalies,
+    isExpanded,
+    listening,
+    liveState,
+    nowTick,
+    open,
+    privacyActive,
+    quietNow,
+    scenarioState.active,
+    speaking,
+    store.patterns,
+    store.timers,
+    streaming,
+    tasks,
+  ]);
 
   const watchSummaries = useMemo<readonly GlanceContextWatchSummary[]>(
     () =>
@@ -597,7 +831,9 @@ export function GlanceDrawer({
         const threads = prev.threads.map((th) => {
           if (th.id !== prev.activeThreadId) return th;
           const nextTitle =
-            th.messages.length === 0 && titleHint ? titleHint.slice(0, 48) : th.title;
+            (th.title === 'Current chat' || th.title === 'New chat') && titleHint
+              ? titleHint.slice(0, 48)
+              : th.title;
           return {
             ...th,
             title: nextTitle,
@@ -631,40 +867,212 @@ export function GlanceDrawer({
   const runRoutine = useCallback(
     (routine: GlanceRoutine): string => {
       for (const step of routine.steps) {
-        if (step.type === 'switch_scenario') {
+        if (step.type === 'switch_scenario' && step.target) {
           toggleScenario(step.target as 'personal' | 'work' | 'school' | 'all');
-        } else if (step.type === 'set_preset') {
+        } else if (step.type === 'set_preset' && step.target) {
           dispatchUnknown(`tune:preset-${step.target}`, { source: 'glance' });
         } else if (step.type === 'toggle_privacy' && !boardState.tuning.privacy) {
           dispatch('privacy:curtain', { source: 'glance' });
-        } else if (step.type === 'set_appearance' && appearance !== step.target) {
+        } else if (step.type === 'set_appearance' && step.target && appearance !== step.target) {
           onToggleAppearance();
+        } else if (step.type === 'toggle_ticker') {
+          const enabled =
+            step.target === 'on'
+              ? true
+              : step.target === 'off'
+                ? false
+                : !boardState.tuning.tickerEnabled;
+          updateTuning({ tickerEnabled: enabled }, `Glance routine: ${routine.name}`);
+        } else if (step.type === 'set_timer' && step.target) {
+          const timerTarget = step.target;
+          commit((prev) => {
+            const res = applyDirectUserActions(prev, [{ type: 'set_timer', target: timerTarget }], {
+              currentAppearance: appearance,
+              onSwitchScenario: (t) => toggleScenario(t),
+              onSetPreset: (t) => dispatchUnknown(`tune:preset-${t}`, { source: 'glance' }),
+              onToggleAppearance,
+              onRunRoutine: () => '',
+            });
+            return res.nextStore;
+          });
         }
       }
+      flashGlanceMood('happy', 1400);
       showToast(`Ran routine: ${routine.name}`);
       return `Ran **${routine.name}** (${routine.summary}).`;
     },
     [
       appearance,
       boardState.tuning.privacy,
+      boardState.tuning.tickerEnabled,
+      commit,
       dispatch,
       dispatchUnknown,
       onToggleAppearance,
       toggleScenario,
+      updateTuning,
     ],
+  );
+
+  const handlePinSite = useCallback(
+    (target: string): string | null => {
+      const site = matchSatelliteLink(target, [...satellites, ...DEFAULT_SATELLITES]);
+      if (!site) return null;
+      const exists = satellites.some((s) => s.name.toLowerCase() === site.name.toLowerCase());
+      if (!exists) {
+        const next = [...satellites, site];
+        saveSatellites(next);
+        setSatellites(next);
+      }
+      showToast(`Pinned ${site.name} to satellites`);
+      return site.name;
+    },
+    [satellites],
   );
 
   const actionHandlers = useMemo<GlanceActionHandlers>(
     () => ({
       currentAppearance: appearance,
+      currentTickerEnabled: boardState.tuning.tickerEnabled,
       onSwitchScenario: (target) => toggleScenario(target),
       onSetPreset: (target) => dispatchUnknown(`tune:preset-${target}`, { source: 'glance' }),
       onToggleAppearance,
       onRunRoutine: runRoutine,
+      onTogglePrivacy: () => dispatch('privacy:curtain', { source: 'glance' }),
+      onToggleTicker: (mode) => {
+        const next =
+          mode === 'on' ? true : mode === 'off' ? false : !boardState.tuning.tickerEnabled;
+        updateTuning({ tickerEnabled: next }, 'Glance ticker control');
+      },
+      onOpenOrbit: (target) => {
+        const match = matchOrbitEntry(target, entries);
+        if (!match) return null;
+        focusWatch(match.watch.id);
+        return match.watch.name;
+      },
+      onExploreCurrent: () => {
+        const story = focusedEntry?.leadStory;
+        if (story?.url && /^https?:\/\//i.test(story.url)) {
+          window.open(story.url, '_blank', 'noopener,noreferrer');
+          return { label: story.source || 'Open story', href: story.url };
+        }
+        return focusedEntry ? { label: focusedEntry.watch.name } : null;
+      },
+      onGoHome: () => dispatch('view:overview', { source: 'glance' }),
+      onNextOrbit: () => stepFocus(1),
+      onPrevOrbit: () => stepFocus(-1),
+      onOpenSite: (target) => {
+        const site = matchSatelliteLink(target, [...satellites, ...DEFAULT_SATELLITES]);
+        if (!site) return null;
+        window.open(site.url, '_blank', 'noopener,noreferrer');
+        return { label: site.name, href: site.url };
+      },
+      onPinSite: handlePinSite,
+      onCreateWatch: (spec) => {
+        const parts = spec.split('|').map((s) => s.trim());
+        const name = parts[0]?.slice(0, 60);
+        if (!name) return null;
+        const kind = parts[1] || 'Custom';
+        const rawMode = (parts[2] ?? '').toLowerCase();
+        const mode = rawMode.includes('alert')
+          ? 'Alert me'
+          : rawMode.includes('daily') || rawMode.includes('brief')
+            ? 'Daily brief'
+            : 'Board only';
+        addWatch(name, kind, mode);
+        showToast(`Created watch: ${name}`);
+        return name;
+      },
+      onRefresh: () => {
+        void refreshFeeds();
+        showToast('Refreshing live feeds…');
+      },
+      onOpenBrief: () => dispatch('brief:open', { source: 'glance' }),
+      onOpenTune: () => dispatch('tune:open', { source: 'glance' }),
+      onOpenInterests: () => dispatch('catalog:open', { source: 'glance' }),
+      onOpenSatellites: () => dispatch('tune:open', { source: 'glance' }),
+      onOpenScenarios: () => dispatch('scenarios:open', { source: 'glance' }),
+      onOpenSaved: () => dispatch('view:saved', { source: 'glance' }),
+      onOpenMarkets: () => {
+        const m = matchOrbitEntry('markets', entries) ?? matchOrbitEntry('fintech', entries);
+        if (m) focusWatch(m.watch.id);
+      },
+      onOpenSearch: (query) => {
+        if (query && onSearchBoard) {
+          onSearchBoard(query);
+        } else {
+          dispatch('search:open', { source: 'glance' });
+        }
+      },
+      onOpenCityPicker: () => dispatch('location:open', { source: 'glance' }),
+      onOpenAlerts: () => dispatch('tune:open', { source: 'glance' }),
+      onOpenNewWatch: () => dispatch('view:watches', { source: 'glance' }),
+      onOpenBoard: () => dispatch('stage:show-grid', { source: 'glance' }),
+      onOpenAccount: () => dispatch('account:open', { source: 'glance' }),
+      onSaveCurrent: () => {
+        const story = focusedEntry?.leadStory;
+        if (!story) return null;
+        toggleBookmark(story);
+        return `Bookmarked: ${story.headline.slice(0, 36)}`;
+      },
+      onMuteOrbit: (target) => {
+        const match = matchOrbitEntry(target, entries);
+        if (!match) return null;
+        dispatch('topic:mute24h', { targetId: match.watch.id, source: 'glance' });
+        return match.watch.name;
+      },
+      onSetCity: (city) => {
+        void searchLocations(city).then((hits) => {
+          const hit = hits[0];
+          if (hit) {
+            setLocale(hit);
+            showToast(`Location updated to ${hit.name}`);
+          } else {
+            showToast(`Could not locate "${city}"`);
+          }
+        });
+        return city;
+      },
+      onSetVoice: (enabled) => {
+        if (!enabled) stopGlanceSpeech();
+      },
+      onSyncGoogleCalendar: () => {
+        void refreshRailSnapshot(true);
+        showToast('Syncing Google Calendar…');
+      },
+      onCheckGmailInbox: () => {
+        void refreshRailSnapshot(true);
+      },
+      onSwitchView: (nextView, nextToolsTab) => {
+        setView(nextView);
+        if (nextToolsTab) setToolsSubTab(nextToolsTab);
+      },
     }),
-    [appearance, dispatchUnknown, onToggleAppearance, runRoutine, toggleScenario],
+    [
+      addWatch,
+      appearance,
+      boardState.tuning.tickerEnabled,
+      dispatch,
+      dispatchUnknown,
+      entries,
+      focusWatch,
+      focusedEntry,
+      handlePinSite,
+      onSearchBoard,
+      onToggleAppearance,
+      refreshFeeds,
+      refreshRailSnapshot,
+      runRoutine,
+      satellites,
+      setLocale,
+      stepFocus,
+      toggleBookmark,
+      toggleScenario,
+      updateTuning,
+    ],
   );
 
+  // Proposal & Undo handlers (Glance 2.0 security invariants preserved verbatim)
   const handleApproveProposal = useCallback(
     (messageId: string, proposalId: string): void => {
       let feedback = '';
@@ -699,7 +1107,10 @@ export function GlanceDrawer({
         },
         { assistant: true },
       );
-      if (feedback) showToast(feedback);
+      if (feedback) {
+        flashGlanceMood('happy', 1200);
+        showToast(feedback);
+      }
     },
     [actionHandlers, commit],
   );
@@ -809,6 +1220,7 @@ export function GlanceDrawer({
             : (res.proposal.errorMessage ?? `Status: ${res.proposal.status}`),
         );
         if (res.proposal.status === 'succeeded') {
+          flashGlanceMood('happy', 1400);
           void refreshRailSnapshot(true);
         }
         return;
@@ -870,133 +1282,6 @@ export function GlanceDrawer({
     onClose();
   }, [cancelInFlight, hasPendingDispatchOrEdit, onClose]);
 
-  const handlePrepMeeting = useCallback(
-    async (event: HubCalendarEvent): Promise<void> => {
-      if (streaming) return;
-      if (boardState.tuning.privacy) {
-        showToast('Meeting Prep is disabled while Privacy Curtain is active.');
-        return;
-      }
-      setView('chat');
-      const myGen = ++generationRef.current;
-      const myAccount = accountKeyRef.current;
-      const isStale = (): boolean =>
-        generationRef.current !== myGen || accountKeyRef.current !== myAccount;
-
-      const userMsg: GlanceMessage = {
-        id: makeGlanceId('u'),
-        role: 'user',
-        text: `Prep me for "${event.title}"`,
-        timestamp: Date.now(),
-      };
-      const assistantId = makeGlanceId('a');
-      appendMessages(
-        [
-          userMsg,
-          {
-            id: assistantId,
-            role: 'assistant',
-            text: `Gathering bounded context for **${event.title}**…`,
-            timestamp: Date.now(),
-          },
-        ],
-        `Prep: ${event.title}`,
-      );
-
-      setStreaming(true);
-      const snap = hubSnapshot ?? (await refreshRailSnapshot(false));
-      if (isStale()) return;
-
-      const latestStore = storeRef.current;
-      const ownTasks = await assistantTasks();
-      if (isStale()) return;
-      const prep = await buildMeetingPrepDossier({
-        event,
-        hubSnapshot: snap,
-        tasks: ownTasks,
-        waitingOn: latestStore.waitingOn,
-        facts: latestStore.facts,
-        accessToken: getAccessToken(),
-      });
-      if (isStale()) return;
-
-      if (relay.enabled) {
-        const controller = new AbortController();
-        abortRef.current = controller;
-        const streamed = await streamGlanceChat({
-          message: `Build a crisp 60-second Chief-of-Staff Meeting Prep Dossier for "${event.title}" using ONLY the bounded context provided. Include: Context, Recent Threads, Open Commitments, and 3 Suggested Talking Points.`,
-          history: [],
-          context: prep.contextPacket,
-          persona: latestStore.prefs.persona,
-          mode: latestStore.prefs.modelMode,
-          webSearch: 'off',
-          hasHubContext: true,
-          privacyCurtain: false,
-          accessToken: getAccessToken(),
-          signal: controller.signal,
-          onDelta: (acc) => {
-            if (!isStale()) patchAssistantMessage(assistantId, { text: acc });
-          },
-        });
-        if (isStale()) return;
-        setStreaming(false);
-        abortRef.current = null;
-        if (streamed) {
-          patchAssistantMessage(assistantId, {
-            text: streamed.text,
-            model: streamed.model ?? relay.model ?? 'relay',
-            ...(streamed.followUps.length > 0 ? { followUps: streamed.followUps } : {}),
-          });
-          return;
-        }
-      }
-
-      setStreaming(false);
-      patchAssistantMessage(assistantId, {
-        text: prep.offlineDossier,
-        model: 'meeting-prep',
-      });
-    },
-    [
-      assistantTasks,
-      appendMessages,
-      boardState.tuning.privacy,
-      getAccessToken,
-      hubSnapshot,
-      patchAssistantMessage,
-      refreshRailSnapshot,
-      relay.enabled,
-      relay.model,
-      streaming,
-    ],
-  );
-
-  // Keyboard shortcuts inside open Glance: Esc safely closes/collapses, Shift+G toggles Centered Modal.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (ev: KeyboardEvent): void => {
-      if (ev.key === 'Escape' && isExpanded) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        handleSafeDismiss();
-        return;
-      }
-      const target = ev.target as HTMLElement | null;
-      const inField =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
-      if (!inField && ev.shiftKey && (ev.key === 'G' || ev.key === 'g')) {
-        ev.preventDefault();
-        toggleLayoutMode();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [handleSafeDismiss, isExpanded, open, toggleLayoutMode]);
-
   const handleUndoEntry = useCallback(
     (messageId: string, undoId: string): void => {
       let feedback = '';
@@ -1036,188 +1321,14 @@ export function GlanceDrawer({
     [actionHandlers, commit],
   );
 
-  const tryLocalCommand = useCallback(
-    (raw: string): string | null => {
-      const trimmed = raw.trim();
-      const lower = trimmed.toLowerCase();
-
-      if (lower === '/help') {
-        return [
-          '### Glance Commands',
-          ...SLASH_COMMANDS.map((c) => `- \`${c.cmd.trim()}\` — ${c.desc}`),
-        ].join('\n');
-      }
-
-      if (lower === '/weather') {
-        if (weather.temp === null) {
-          return `**${boardState.locale.name}:** ${weather.condition}`;
-        }
-        const nextSlots = weather.hourly6
-          .slice(0, 4)
-          .map((s) => `${s.label} ${s.temp}°`)
-          .join(' · ');
-        return `**${boardState.locale.name}:** ${formatWeatherTemp(weather)} (feels ${weather.feelsLike ?? weather.temp}${weather.unitSymbol}), ${weather.condition}.${nextSlots ? `\n- Next hours: ${nextSlots}` : ''}`;
-      }
-
-      if (lower === '/work' || lower === '/personal' || lower === '/school' || lower === '/all') {
-        const target = lower.slice(1) as 'work' | 'personal' | 'school' | 'all';
-        toggleScenario(target);
-        return `Switched active workspace scenario to **${target.toUpperCase()}**.`;
-      }
-
-      if (lower === '/focus') {
-        dispatch('tune:preset-focus', { source: 'glance' });
-        return 'Applied **Focus** preset across your board.';
-      }
-
-      if (lower === '/privacy') {
-        dispatch('privacy:curtain', { source: 'glance' });
-        return `Toggled **Privacy Curtain** (${boardState.tuning.privacy ? 'Off' : 'On'}).`;
-      }
-
-      if (lower === '/new') {
-        const fresh = createGlanceThread('New chat', []);
-        commit((prev) => ({
-          ...prev,
-          activeThreadId: fresh.id,
-          threads: [fresh, ...prev.threads].slice(0, 24),
-        }));
-        return null;
-      }
-
-      if (lower.startsWith('/task ')) {
-        const text = trimmed.slice(6).trim();
-        if (text) {
-          const high = /\bhigh\b|\burgent\b/i.test(text);
-          const priority: 'high' | 'normal' = high ? 'high' : 'normal';
-          commit((prev) => ({
-            ...prev,
-            tasks: [
-              {
-                id: makeGlanceTaskId(),
-                text,
-                priority,
-                done: false,
-                createdAt: Date.now(),
-              },
-              ...prev.tasks,
-            ],
-          }));
-          return `Added task: **${text}**${high ? ' (high priority)' : ''}.`;
-        }
-      }
-
-      if (lower.startsWith('/wait ')) {
-        const body = trimmed.slice(6).trim();
-        const parts = body.split('|').map((s) => s.trim());
-        const person = parts[0] ?? '';
-        const item = parts.slice(1).join(' | ') || person;
-        if (person) {
-          commit((prev) => ({
-            ...prev,
-            waitingOn: [
-              {
-                id: makeGlanceId('wait'),
-                person: parts.length > 1 ? person : 'Contact',
-                item,
-                status: 'open' as const,
-                createdAt: Date.now(),
-              },
-              ...prev.waitingOn,
-            ].slice(0, 60),
-          }));
-          return `Tracking Waiting-On: **${parts.length > 1 ? person : 'Contact'}** — ${item}.`;
-        }
-      }
-
-      if (lower.startsWith('/timer ')) {
-        const parsed = parseTimerTarget(trimmed.slice(7).trim());
-        if (!parsed) return 'Try `/timer 10m tea` or `/timer 45s stretch`.';
-        const now = Date.now();
-        commit((prev) => ({
-          ...prev,
-          timers: [
-            {
-              id: makeGlanceId('tmr'),
-              label: parsed.label,
-              durationSec: parsed.durationSec,
-              endsAt: now + parsed.durationSec * 1000,
-              createdAt: now,
-            },
-            ...prev.timers,
-          ].slice(0, 12),
-        }));
-        return `Started timer **${parsed.label}** (${Math.round(parsed.durationSec / 60) || `${parsed.durationSec}s`} ${parsed.durationSec >= 60 ? 'min' : ''}).`.replace(
-          ' ).',
-          ').',
-        );
-      }
-
-      if (lower.startsWith('/schedule ')) {
-        const title = trimmed.slice(10).trim();
-        if (title) {
-          commit((prev) => ({
-            ...prev,
-            agenda: [
-              { id: makeGlanceId('ag'), title, when: 'Today', source: 'local' as const },
-              ...prev.agenda,
-            ].slice(0, 120),
-          }));
-          return `Scheduled on your local agenda: **${title}**.`;
-        }
-      }
-
-      if (lower.startsWith('/remember ')) {
-        const rawFact = trimmed.slice(10).trim();
-        if (rawFact) {
-          commit((prev) => ({
-            ...prev,
-            facts: [
-              {
-                id: makeGlanceId('fact'),
-                category: 'General' as const,
-                text: rawFact,
-                createdAt: Date.now(),
-              },
-              ...prev.facts,
-            ].slice(0, 60),
-          }));
-          return `Saved to memory: _${rawFact}_.`;
-        }
-      }
-
-      if (lower.startsWith('/note ')) {
-        const text = trimmed.slice(6).trim();
-        if (text) {
-          commit((prev) => ({
-            ...prev,
-            notes: [{ id: makeGlanceId('note'), text, createdAt: Date.now() }, ...prev.notes].slice(
-              0,
-              60,
-            ),
-          }));
-          return `Saved quick note: **${text}**.`;
-        }
-      }
-
-      return null;
-    },
-    [boardState.locale.name, boardState.tuning.privacy, commit, dispatch, toggleScenario, weather],
-  );
-
-  const sendPrompt = useCallback(
-    async (rawText: string): Promise<void> => {
-      const text = rawText.trim();
-      if (!text || streaming) return;
-      setInput('');
-      setView('chat');
-
-      if (text.toLowerCase() === '/new') {
-        tryLocalCommand('/new');
-        showToast('Started a new Glance thread');
+  const handlePrepMeeting = useCallback(
+    async (event: HubCalendarEvent): Promise<void> => {
+      if (streaming) return;
+      if (boardState.tuning.privacy) {
+        showToast('Meeting Prep is disabled while Privacy Curtain is active.');
         return;
       }
-
+      setView('chat');
       const myGen = ++generationRef.current;
       const myAccount = accountKeyRef.current;
       const isStale = (): boolean =>
@@ -1226,11 +1337,282 @@ export function GlanceDrawer({
       const userMsg: GlanceMessage = {
         id: makeGlanceId('u'),
         role: 'user',
+        text: `Prep me for "${event.title}"`,
+        timestamp: Date.now(),
+      };
+      const assistantId = makeGlanceId('a');
+      appendMessages(
+        [
+          userMsg,
+          {
+            id: assistantId,
+            role: 'assistant',
+            text: '',
+            timestamp: Date.now(),
+          },
+        ],
+        `Prep: ${event.title}`,
+      );
+
+      setStreaming(true);
+      const snap = hubSnapshot ?? (await refreshRailSnapshot(false));
+      if (isStale()) return;
+
+      const latestStore = storeRef.current;
+      const ownTasks = await assistantTasks();
+      if (isStale()) return;
+      const prep = await buildMeetingPrepDossier({
+        event,
+        hubSnapshot: snap,
+        tasks: ownTasks,
+        waitingOn: latestStore.waitingOn,
+        facts: latestStore.facts,
+        accessToken: getAccessToken(),
+      });
+      if (isStale()) return;
+
+      if (relay.enabled) {
+        const controller = new AbortController();
+        abortRef.current = controller;
+        const streamed = await streamGlanceChat({
+          message: `Build a crisp 60-second Chief-of-Staff Meeting Prep Dossier for "${event.title}" using ONLY the bounded context provided. Include: Context, Recent Threads, Open Commitments, and 3 Suggested Talking Points.`,
+          history: [],
+          context: prep.contextPacket,
+          persona: latestStore.prefs.persona,
+          lang: latestStore.prefs.lang,
+          mode: latestStore.prefs.modelMode,
+          webSearch: 'off',
+          hasHubContext: true,
+          privacyCurtain: false,
+          accessToken: getAccessToken(),
+          signal: controller.signal,
+          onDelta: (acc) => {
+            if (!isStale()) patchAssistantMessage(assistantId, { text: acc });
+          },
+        });
+        if (isStale()) return;
+        setStreaming(false);
+        abortRef.current = null;
+        if (streamed) {
+          patchAssistantMessage(assistantId, {
+            text: streamed.text,
+            model: streamed.model ?? relay.model ?? 'relay',
+            ...(streamed.followUps.length > 0 ? { followUps: streamed.followUps } : {}),
+          });
+          return;
+        }
+      }
+
+      setStreaming(false);
+      patchAssistantMessage(assistantId, {
+        text: prep.offlineDossier,
+        model: 'meeting-prep',
+      });
+    },
+    [
+      appendMessages,
+      assistantTasks,
+      boardState.tuning.privacy,
+      getAccessToken,
+      hubSnapshot,
+      patchAssistantMessage,
+      refreshRailSnapshot,
+      relay.enabled,
+      relay.model,
+      streaming,
+    ],
+  );
+
+  const toggleLiveVoice = useCallback(async (): Promise<void> => {
+    if (liveRef.current) {
+      liveRef.current.stop();
+      liveRef.current = null;
+      return;
+    }
+    if (boardState.tuning.privacy) {
+      showToast('Gemini Live voice is disabled while Privacy Curtain is active.');
+      return;
+    }
+    if (!relay.liveVoice) {
+      showToast('Gemini Live voice requires Gemini to be configured on Relay.');
+      return;
+    }
+    try {
+      const voiceMod = await import('./glanceVoice');
+      const latestStore = storeRef.current;
+      const generation = generationRef.current;
+      const ownTasks = await assistantTasks();
+      if (generationRef.current !== generation) return;
+      const livePacket = buildGlanceContextPacket({
+        localeName: boardState.locale.name,
+        weatherSummary,
+        scenarios: scenarioState.active,
+        focusedWatchName: focusedEntry?.watch.name ?? null,
+        watches: watchSummaries,
+        tasks: ownTasks,
+        waitingOn: latestStore.waitingOn,
+        timers: latestStore.timers,
+        facts: latestStore.facts,
+        hubSignals,
+        hubSnapshot,
+        privacyCurtain: false,
+        maxBytes: MAX_LIVE_CONTEXT_BYTES,
+      });
+      setLiveTurns([]);
+      setLiveUserCaption('');
+      setLiveModelCaption('');
+      const handle = await voiceMod.startGeminiLiveSession({
+        voice: latestStore.prefs.ttsVoice,
+        persona: latestStore.prefs.persona,
+        context: livePacket.context,
+        privacyCurtain: boardState.tuning.privacy,
+        accessToken: getAccessToken(),
+        onState: setLiveState,
+        onLevel: setLiveLevel,
+        onUserTranscript: setLiveUserCaption,
+        onModelTranscript: setLiveModelCaption,
+        onTurnComplete: (turn) => {
+          if (turn.userText || turn.modelText) {
+            setLiveTurns((prev) => [...prev.slice(-12), turn]);
+          }
+          setLiveUserCaption('');
+          setLiveModelCaption('');
+        },
+        onToolCall: (call) => {
+          const args = call.args ?? {};
+          const actionType = typeof args['type'] === 'string' ? args['type'].trim() : '';
+          const target = typeof args['target'] === 'string' ? args['target'].trim() : undefined;
+          const allowedLive = new Set([
+            'switch_scenario',
+            'set_preset',
+            'set_appearance',
+            'set_timer',
+            'cancel_timer',
+          ]);
+          if (call.name !== 'control_dayflow' || !allowedLive.has(actionType)) {
+            return {
+              status: 'disallowed_in_voice',
+              message: 'This action requires text confirmation in chat.',
+            };
+          }
+          commit(
+            (prev) => {
+              const exec = applyModelActions(
+                prev,
+                [{ type: actionType, ...(target ? { target } : {}) }],
+                actionHandlers,
+              );
+              return exec.nextStore;
+            },
+            { assistant: true },
+          );
+          return { ok: true, executed: actionType };
+        },
+        onError: (msg) => showToast(msg),
+        onClose: () => {
+          liveRef.current = null;
+          setLiveState('closed');
+          setLiveMuted(false);
+          setLiveLevel(0);
+        },
+      });
+      liveRef.current = handle;
+    } catch (err) {
+      setLiveState('closed');
+      showToast(err instanceof Error ? err.message : 'Could not start Gemini Live voice.');
+    }
+  }, [
+    actionHandlers,
+    assistantTasks,
+    boardState.locale.name,
+    boardState.tuning.privacy,
+    commit,
+    focusedEntry?.watch.name,
+    getAccessToken,
+    hubSignals,
+    hubSnapshot,
+    relay.liveVoice,
+    scenarioState.active,
+    watchSummaries,
+    weatherSummary,
+  ]);
+
+  const sendPrompt = useCallback(
+    async (rawText: string, fromVoice = false): Promise<void> => {
+      const trimmed = rawText.trim();
+      const pendingAtt = boardState.tuning.privacy ? [] : attachments;
+      if (!trimmed && pendingAtt.length === 0) return;
+      if (streaming) return;
+      const text = trimmed || 'Analyze the attached file(s).';
+
+      setInput('');
+      setCmdIndex(0);
+      setView('chat');
+      stopGlanceSpeech();
+      setSpeaking(false);
+
+      // Inline one-shot modifiers: /deep <q> and /search <q>
+      let reqMode = storeRef.current.prefs.modelMode;
+      let reqSearch = storeRef.current.prefs.webSearch;
+      let cleanText = text;
+      if (/^\/deep\s+/i.test(cleanText)) {
+        reqMode = 'deep';
+        cleanText = cleanText.replace(/^\/deep\s+/i, '').trim();
+      } else if (/^\/search\s+/i.test(cleanText)) {
+        reqSearch = 'on';
+        cleanText = cleanText.replace(/^\/search\s+/i, '').trim();
+      }
+
+      if (cleanText.toLowerCase() === '/new') {
+        const fresh = createGlanceThread('New chat', []);
+        commit((prev) => ({
+          ...prev,
+          activeThreadId: fresh.id,
+          threads: [fresh, ...prev.threads].slice(0, 24),
+        }));
+        showToast('Started a new Glance thread');
+        return;
+      }
+
+      if (cleanText.toLowerCase() === '/export') {
+        if (activeThread) {
+          downloadThreadMarkdown(activeThread);
+          showToast('Downloaded thread Markdown');
+        }
+        return;
+      }
+
+      if (cleanText.toLowerCase() === '/live') {
+        void toggleLiveVoice();
+        return;
+      }
+
+      const myGen = ++generationRef.current;
+      const myAccount = accountKeyRef.current;
+      const isStale = (): boolean =>
+        generationRef.current !== myGen || accountKeyRef.current !== myAccount;
+
+      if (pendingAtt.length > 0) setAttachments([]);
+      commit((prev) => ({
+        ...prev,
+        patterns: recordChatInteraction(prev.patterns, prev.prefs.tracking),
+      }));
+
+      const userMsg: GlanceMessage = {
+        id: makeGlanceId('u'),
+        role: 'user',
         text,
+        ...(pendingAtt.length > 0
+          ? { attachments: pendingAtt.map((a) => ({ name: a.name, mimeType: a.mimeType })) }
+          : {}),
         timestamp: Date.now(),
       };
 
-      if (text.toLowerCase() === '/markets') {
+      // Live Markets command
+      const isMarketsQuery =
+        cleanText.toLowerCase() === '/markets' ||
+        (!relay.enabled && /\b(market|markets|crypto|bitcoin|btc|eth|s&p)\b/i.test(cleanText));
+      if (isMarketsQuery) {
         if (boardState.tuning.privacy) {
           appendMessages(
             [
@@ -1249,15 +1631,7 @@ export function GlanceDrawer({
         }
         const assistantId = makeGlanceId('a');
         appendMessages(
-          [
-            userMsg,
-            {
-              id: assistantId,
-              role: 'assistant',
-              text: 'Fetching live Coinbase & Federal Reserve quotes…',
-              timestamp: Date.now(),
-            },
-          ],
+          [userMsg, { id: assistantId, role: 'assistant', text: '', timestamp: Date.now() }],
           text,
         );
         setStreaming(true);
@@ -1281,23 +1655,18 @@ export function GlanceDrawer({
             ? lines.join('\n')
             : 'Live market feeds are temporarily unavailable. Try again shortly.';
         patchAssistantMessage(assistantId, { text: reply, model: 'market-live' });
-        if (storeRef.current.prefs.autoSpeak && !boardState.tuning.privacy) speakReply(reply);
+        if ((fromVoice || storeRef.current.prefs.autoSpeak) && !boardState.tuning.privacy) {
+          speakReply(reply, fromVoice, fromVoice);
+        }
         return;
       }
 
-      const hubCmd = matchHubSlashCommand(text);
+      // Live Hub slash commands (/inbox, /next, /due, /prs)
+      const hubCmd = matchHubSlashCommand(cleanText);
       if (hubCmd) {
         const assistantId = makeGlanceId('a');
         appendMessages(
-          [
-            userMsg,
-            {
-              id: assistantId,
-              role: 'assistant',
-              text: `Checking ${hubCmd}…`,
-              timestamp: Date.now(),
-            },
-          ],
+          [userMsg, { id: assistantId, role: 'assistant', text: '', timestamp: Date.now() }],
           text,
         );
         setStreaming(true);
@@ -1308,14 +1677,15 @@ export function GlanceDrawer({
         if (isStale()) return;
         setStreaming(false);
         patchAssistantMessage(assistantId, { text: reply, model: 'hub-live' });
-        if (storeRef.current.prefs.autoSpeak && !boardState.tuning.privacy) speakReply(reply);
+        if ((fromVoice || storeRef.current.prefs.autoSpeak) && !boardState.tuning.privacy) {
+          speakReply(reply, fromVoice, fromVoice);
+        }
         return;
       }
 
-      const isBriefCommand = text.toLowerCase() === '/brief' || text.toLowerCase() === 'brief me';
+      // Meeting Prep command (/prep [query])
       const isPrepCommand =
-        text.toLowerCase() === '/prep' || text.toLowerCase().startsWith('/prep ');
-
+        cleanText.toLowerCase() === '/prep' || cleanText.toLowerCase().startsWith('/prep ');
       if (isPrepCommand) {
         if (boardState.tuning.privacy) {
           appendMessages(
@@ -1335,7 +1705,7 @@ export function GlanceDrawer({
         }
         const snap = hubSnapshot ?? (await refreshRailSnapshot(false));
         if (isStale()) return;
-        const query = text.slice(5).trim().toLowerCase();
+        const query = cleanText.slice(5).trim().toLowerCase();
         const events = snap?.events ?? [];
         const picked = query
           ? events.find((e) => e.title.toLowerCase().includes(query))
@@ -1348,8 +1718,8 @@ export function GlanceDrawer({
                 id: makeGlanceId('a'),
                 role: 'assistant',
                 text: query
-                  ? `No upcoming calendar event matched **"${text.slice(5).trim()}"**.`
-                  : 'No upcoming meetings found across connected calendars. Connect Google/Outlook/ICS in **Hub** to run `/prep`.',
+                  ? `No upcoming calendar event matched **"${cleanText.slice(5).trim()}"**.`
+                  : 'No upcoming meetings found across connected calendars. Connect Google/Outlook/ICS in **Hub** or **Memory** to run `/prep`.',
                 timestamp: Date.now(),
                 model: 'meeting-prep',
               },
@@ -1362,46 +1732,167 @@ export function GlanceDrawer({
         return;
       }
 
-      if (!isBriefCommand) {
-        const localReply = tryLocalCommand(text);
-        if (localReply !== null) {
+      const isBriefCommand =
+        cleanText.toLowerCase() === '/brief' || cleanText.toLowerCase() === 'brief me';
+
+      // Fast local slash/direct actions when Relay is offline OR for explicit slash commands
+      const runLocalFallback = (
+        targetText: string,
+        ownTasks: readonly GlanceTask[],
+        snap: GlanceHubSnapshot | null,
+        assistantMsgId?: string,
+      ): void => {
+        const res = runGlanceLocalBrain(targetText, {
+          store: storeRef.current,
+          tasks: ownTasks,
+          ownerName: account.displayName || account.email || '',
+          localeName: boardState.locale.name,
+          weather,
+          entries: scopedEntries,
+          focusedEntry,
+          satellites: [...satellites, ...DEFAULT_SATELLITES],
+          anomalies,
+          hubSnapshot: snap,
+          privacyCurtain: boardState.tuning.privacy,
+          relayEnabled: relay.enabled,
+          liveVoiceReady: relay.liveVoice,
+          googleConnected: google.connected,
+        });
+
+        if (res.specialCommand === 'new_thread') {
+          const fresh = createGlanceThread('New chat', []);
+          commit((prev) => ({
+            ...prev,
+            activeThreadId: fresh.id,
+            threads: [fresh, ...prev.threads].slice(0, 24),
+          }));
+          return;
+        }
+        if (res.specialCommand === 'export_thread' && activeThread) {
+          downloadThreadMarkdown(activeThread);
+        }
+        if (res.specialCommand === 'start_live') {
+          void toggleLiveVoice();
+        }
+
+        let undoEntries: GlanceMessage['undoEntries'];
+        let actionPills: GlanceMessage['actionPills'];
+        if (res.actions.length > 0 || res.createdRoutine || res.specialCommand === 'brief') {
+          commit(
+            (prev) => {
+              let working = prev;
+              if (res.createdRoutine) {
+                working = {
+                  ...working,
+                  routines: [res.createdRoutine, ...working.routines].slice(0, 20),
+                };
+              }
+              if (res.specialCommand === 'brief') {
+                working = {
+                  ...working,
+                  patterns: { ...working.patterns, lastBriefDay: todayDateKey() },
+                };
+              }
+              if (res.actions.length > 0) {
+                const exec = applyDirectUserActions(working, res.actions, actionHandlers);
+                undoEntries = exec.undoEntries.length > 0 ? exec.undoEntries : undefined;
+                actionPills = exec.actionPills.length > 0 ? exec.actionPills : undefined;
+                return exec.nextStore;
+              }
+              return working;
+            },
+            { sync: res.actions.some((a) => a.type === 'save_fact' || a.type === 'add_note') },
+          );
+          if (res.actions.length > 0 || res.createdRoutine) flashGlanceMood('happy', 1100);
+        }
+
+        if (res.switchView) {
+          setView(res.switchView.view);
+          if (res.switchView.toolsTab) setToolsSubTab(res.switchView.toolsTab);
+        }
+
+        const replyText =
+          res.specialCommand === 'brief' && snap
+            ? buildOfflineChiefOfStaffBrief({
+                localeName: boardState.locale.name,
+                weatherSummary,
+                watches: watchSummaries,
+                tasks: ownTasks,
+                waitingOn: storeRef.current.waitingOn,
+                hubSnapshot: snap,
+                privacyCurtain: boardState.tuning.privacy,
+              })
+            : res.specialCommand === 'brief'
+              ? composeLocalBriefing({
+                  store: storeRef.current,
+                  tasks: ownTasks,
+                  ownerName: account.displayName || account.email || '',
+                  localeName: boardState.locale.name,
+                  weather,
+                  entries: scopedEntries,
+                  focusedEntry,
+                  satellites: [...satellites, ...DEFAULT_SATELLITES],
+                  anomalies,
+                  hubSnapshot: snap,
+                  privacyCurtain: boardState.tuning.privacy,
+                  relayEnabled: relay.enabled,
+                  liveVoiceReady: relay.liveVoice,
+                  googleConnected: google.connected,
+                })
+              : res.reply;
+
+        const patch: Partial<GlanceMessage> = {
+          text: replyText,
+          model: 'local-engine',
+          ...(res.drafts && res.drafts.length > 0 ? { drafts: res.drafts } : {}),
+          ...(actionPills ? { actionPills } : {}),
+          ...(undoEntries ? { undoEntries } : {}),
+        };
+
+        if (assistantMsgId) {
+          patchAssistantMessage(assistantMsgId, patch);
+        } else {
           appendMessages(
             [
               userMsg,
               {
                 id: makeGlanceId('a'),
                 role: 'assistant',
-                text: localReply,
+                text: replyText,
                 timestamp: Date.now(),
-                model: 'local-engine',
+                ...patch,
               },
             ],
             text,
           );
-          if (storeRef.current.prefs.autoSpeak && !boardState.tuning.privacy) {
-            speakReply(localReply);
-          }
-          return;
         }
+
+        if (
+          res.spoken !== '' &&
+          (fromVoice || storeRef.current.prefs.autoSpeak) &&
+          !boardState.tuning.privacy
+        ) {
+          speakReply(res.spoken || replyText, fromVoice, fromVoice);
+        }
+      };
+
+      // Explicit non-brief slash commands (except /deep and /search) run instantly locally
+      const isInstantSlash =
+        cleanText.startsWith('/') && !isBriefCommand && !/^\/(deep|search)\b/i.test(text);
+      if (isInstantSlash || (!relay.enabled && !isBriefCommand)) {
+        const ownTasks = tasksRef.current.view;
+        runLocalFallback(cleanText, ownTasks, hubSnapshot);
+        return;
       }
 
       const assistantId = makeGlanceId('a');
       appendMessages(
-        [
-          userMsg,
-          {
-            id: assistantId,
-            role: 'assistant',
-            text: relay.enabled ? 'Thinking…' : 'Preparing briefing…',
-            timestamp: Date.now(),
-          },
-        ],
+        [userMsg, { id: assistantId, role: 'assistant', text: '', timestamp: Date.now() }],
         text,
       );
 
-      // Intent-gated Hub hydration (skipped entirely when Privacy Curtain is active or query is local).
       const shouldHydrate =
-        !boardState.tuning.privacy && (isBriefCommand || promptNeedsHubContext(text));
+        !boardState.tuning.privacy && (isBriefCommand || promptNeedsHubContext(cleanText));
       setStreaming(true);
       const hydratedSnapshot = shouldHydrate
         ? await hydrateHubSnapshot({
@@ -1416,6 +1907,7 @@ export function GlanceDrawer({
       const latestStore = storeRef.current;
       const ownTasks = await assistantTasks();
       if (isStale()) return;
+
       const packet = buildGlanceContextPacket({
         localeName: boardState.locale.name,
         weatherSummary,
@@ -1436,21 +1928,19 @@ export function GlanceDrawer({
         abortRef.current = controller;
         const promptForModel = isBriefCommand
           ? 'Give me a concise executive Chief-of-Staff briefing for today based on my current context. Highlight urgent meetings, conflicts, unavailable sources, high-priority/overdue tasks, Waiting-On items, weather, and top watches.'
-          : text;
-
-        const pendingAttachments = boardState.tuning.privacy ? [] : attachments;
-        if (pendingAttachments.length > 0) setAttachments([]);
+          : cleanText;
 
         const streamed = await streamGlanceChat({
           message: promptForModel,
           history: activeThread?.messages ?? [],
           context: packet.context,
           persona: latestStore.prefs.persona,
-          mode: latestStore.prefs.modelMode,
-          webSearch: latestStore.prefs.webSearch,
+          lang: latestStore.prefs.lang,
+          mode: reqMode,
+          webSearch: reqSearch,
           hasHubContext: packet.hasHubContext,
           privacyCurtain: boardState.tuning.privacy,
-          ...(pendingAttachments.length > 0 ? { attachments: pendingAttachments } : {}),
+          ...(pendingAtt.length > 0 ? { attachments: pendingAtt } : {}),
           accessToken: getAccessToken(),
           signal: controller.signal,
           onDelta: (acc) => {
@@ -1464,19 +1954,25 @@ export function GlanceDrawer({
         abortRef.current = null;
 
         if (streamed) {
-          // Run returned model actions through the shared security policy gate.
           let proposals = [] as ReturnType<typeof applyModelActions>['proposals'];
           let undoEntries = [] as ReturnType<typeof applyModelActions>['undoEntries'];
-          if (streamed.completed && streamed.actions.length > 0) {
+          let actionPills = [] as ReturnType<typeof applyModelActions>['actionPills'];
+          if (streamed.completed && (streamed.actions.length > 0 || isBriefCommand)) {
             commit(
               (prev) => {
-                const exec = applyModelActions(prev, streamed.actions, actionHandlers);
+                const base = isBriefCommand
+                  ? { ...prev, patterns: { ...prev.patterns, lastBriefDay: todayDateKey() } }
+                  : prev;
+                if (streamed.actions.length === 0) return base;
+                const exec = applyModelActions(base, streamed.actions, actionHandlers);
                 proposals = exec.proposals;
                 undoEntries = exec.undoEntries;
+                actionPills = exec.actionPills;
                 return exec.nextStore;
               },
               { assistant: true },
             );
+            if (streamed.actions.length > 0) flashGlanceMood('happy', 1100);
           }
 
           patchAssistantMessage(assistantId, {
@@ -1487,6 +1983,7 @@ export function GlanceDrawer({
             ...(streamed.citations.length > 0 ? { citations: streamed.citations } : {}),
             ...(streamed.searchQueries.length > 0 ? { searchQueries: streamed.searchQueries } : {}),
             ...(streamed.drafts.length > 0 ? { drafts: streamed.drafts } : {}),
+            ...(actionPills.length > 0 ? { actionPills } : {}),
             ...(proposals.length > 0 ? { proposals } : {}),
             ...(streamed.externalProposals.length > 0
               ? { externalProposals: streamed.externalProposals }
@@ -1497,70 +1994,222 @@ export function GlanceDrawer({
             ...(packet.sourceBadges.length > 0 ? { sources: packet.sourceBadges } : {}),
           });
 
-          if (latestStore.prefs.autoSpeak && !boardState.tuning.privacy) {
-            speakReply(streamed.spoken ?? streamed.text);
+          if ((fromVoice || latestStore.prefs.autoSpeak) && !boardState.tuning.privacy) {
+            speakReply(streamed.spoken ?? streamed.text, fromVoice, fromVoice);
           }
           return;
         }
       }
 
       setStreaming(false);
-      // Deterministic offline synthesis fallback when Relay LLM isn't configured or unreachable
-      const fallback = isBriefCommand
-        ? buildOfflineChiefOfStaffBrief({
-            localeName: boardState.locale.name,
-            weatherSummary,
-            watches: watchSummaries,
-            tasks: ownTasks,
-            waitingOn: latestStore.waitingOn,
-            hubSnapshot: hydratedSnapshot,
-            privacyCurtain: boardState.tuning.privacy,
-          })
-        : [
-            `Here's what I see on your board for **${boardState.locale.name}** (${weatherSummary}):`,
-            watchSummaries[0]
-              ? `- Leading watch: **${watchSummaries[0].name}** — ${
-                  boardState.tuning.privacy && watchSummaries[0].kind === 'Fintech'
-                    ? '•••• (Privacy Curtain)'
-                    : watchSummaries[0].headline
-                }`
-              : '- No active watches yet.',
-            `- Try \`/brief\`, \`/weather\`, \`/work\`, \`/task ...\`, \`/timer 10m tea\`, or \`/help\` for instant actions.`,
-          ].join('\n');
-      patchAssistantMessage(assistantId, {
-        text: fallback,
-        model: 'local-fallback',
-        ...(packet.sourceBadges.length > 0 ? { sources: packet.sourceBadges } : {}),
-      });
-      if (latestStore.prefs.autoSpeak && !boardState.tuning.privacy) speakReply(fallback);
+      runLocalFallback(cleanText, ownTasks, hydratedSnapshot, assistantId);
     },
     [
-      assistantTasks,
+      account.displayName,
+      account.email,
       actionHandlers,
-      activeThread?.messages,
+      activeThread,
+      anomalies,
       appendMessages,
+      assistantTasks,
       attachments,
       boardState.locale.name,
       boardState.tuning.privacy,
       commit,
-      focusedEntry?.watch.name,
+      focusedEntry,
       getAccessToken,
+      google.connected,
       handlePrepMeeting,
       hubSignals,
       hubSnapshot,
       patchAssistantMessage,
       refreshRailSnapshot,
       relay.enabled,
+      relay.liveVoice,
       relay.model,
+      satellites,
       scenarioState.active,
+      scopedEntries,
       speakReply,
       streaming,
-      tryLocalCommand,
+      toggleLiveVoice,
       watchSummaries,
+      weather,
       weatherSummary,
     ],
   );
 
+  // Voice dictation with live interim banner + Gemini Audio STT fallback
+  const toggleVoiceInput = useCallback(async (): Promise<void> => {
+    if (boardState.tuning.privacy) {
+      showToast('Voice input is disabled while Privacy Curtain is active');
+      return;
+    }
+    if (listening) {
+      if (dictationRef.current) {
+        const handle = dictationRef.current;
+        dictationRef.current = null;
+        setListening(false);
+        setInterimText('Transcribing audio…');
+        const text = await handle.stopAndTranscribe();
+        setInterimText('');
+        if (text) {
+          setInput(text);
+          void sendPrompt(text, true);
+        }
+        return;
+      }
+      recRef.current?.stop();
+      setListening(false);
+      setInterimText('');
+      return;
+    }
+
+    stopGlanceSpeech();
+    setSpeaking(false);
+
+    const Ctor = getSpeechRecognitionCtor();
+    const preferGemini =
+      (storeRef.current.prefs.sttMode === 'gemini' && relay.stt) ||
+      (storeRef.current.prefs.sttMode === 'auto' && !Ctor && relay.stt);
+
+    if (preferGemini) {
+      try {
+        const voiceMod = await import('./glanceVoice');
+        const handle = await voiceMod.startGeminiDictation({
+          accessToken: getAccessToken(),
+          lang: effectiveLang(),
+        });
+        dictationRef.current = handle;
+        setListening(true);
+        setInterimText('Listening via Gemini Audio STT — click mic or release Alt+G to send');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not access microphone.');
+      }
+      return;
+    }
+
+    if (!Ctor) {
+      showToast('Speech recognition is unavailable in this browser');
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = effectiveLang();
+    rec.continuous = false;
+    rec.interimResults = true;
+    let finalText = '';
+    rec.onresult = (ev) => {
+      let interim = '';
+      for (let i = 0; i < ev.results.length; i += 1) {
+        const r = ev.results[i];
+        const part = r?.[0]?.transcript ?? '';
+        if (r?.isFinal) finalText += part;
+        else interim += part;
+      }
+      setInterimText((finalText + interim).trim() || 'Listening…');
+    };
+    rec.onerror = () => {
+      setListening(false);
+      setInterimText('');
+    };
+    rec.onend = () => {
+      setListening(false);
+      setInterimText('');
+      recRef.current = null;
+      const clean = finalText.trim();
+      if (clean) {
+        setInput(clean);
+        void sendPrompt(clean, true);
+      }
+    };
+    recRef.current = rec;
+    setListening(true);
+    setInterimText('Listening…');
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setInterimText('');
+    }
+  }, [boardState.tuning.privacy, effectiveLang, getAccessToken, listening, relay.stt, sendPrompt]);
+
+  startVoiceListeningRef.current = toggleVoiceInput;
+
+  // Subscribe to workspace-wide Alt+G Push-to-Talk events
+  useEffect(() => {
+    return subscribeGlancePtt((ev) => {
+      if (ev === 'start' && !listening) {
+        void toggleVoiceInput();
+      } else if (ev === 'stop' && listening) {
+        void toggleVoiceInput();
+      }
+    });
+  }, [listening, toggleVoiceInput]);
+
+  // Wake word ("Hey Glance") listener when closed, idle, Privacy Curtain off, not quiet
+  useEffect(() => {
+    const shouldWake =
+      !open &&
+      store.prefs.wakeWord &&
+      !privacyActive &&
+      !quietNow &&
+      !listening &&
+      liveState === 'closed';
+    if (!shouldWake) {
+      wakeRecRef.current?.stop();
+      wakeRecRef.current = null;
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = effectiveLang();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (ev) => {
+      for (let i = 0; i < ev.results.length; i += 1) {
+        const transcript = (ev.results[i]?.[0]?.transcript ?? '').trim();
+        const wakeMatch = /\bhey\s+glance\b[\s,]*(.*)$/i.exec(transcript);
+        if (wakeMatch) {
+          rec.stop();
+          const tail = (wakeMatch[1] ?? '').trim();
+          dispatch('glance:toggle', { source: 'glance' });
+          if (tail.length >= 3) {
+            setTimeout(() => void sendPrompt(tail, true), 120);
+          }
+          break;
+        }
+      }
+    };
+    rec.onerror = () => {
+      wakeRecRef.current = null;
+    };
+    rec.onend = () => {
+      wakeRecRef.current = null;
+    };
+    wakeRecRef.current = rec;
+    try {
+      rec.start();
+    } catch {
+      wakeRecRef.current = null;
+    }
+    return () => {
+      rec.stop();
+      wakeRecRef.current = null;
+    };
+  }, [
+    dispatch,
+    effectiveLang,
+    listening,
+    liveState,
+    open,
+    privacyActive,
+    quietNow,
+    sendPrompt,
+    store.prefs.wakeWord,
+  ]);
+
+  // Consume initialCommand when opened with a prompt
   useEffect(() => {
     if (open && initialCommand) {
       onConsumeInitialCommand?.();
@@ -1568,13 +2217,63 @@ export function GlanceDrawer({
     }
   }, [initialCommand, onConsumeInitialCommand, open, sendPrompt]);
 
-  const messageCount = activeThread?.messages.length ?? 0;
-
+  // Focus composer on open
   useEffect(() => {
-    if (messageCount >= 0 && bodyRef.current) {
+    if (open && view === 'chat') {
+      const id = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 20);
+      return () => clearTimeout(id);
+    }
+    return undefined;
+  }, [open, view]);
+
+  // Auto-scroll messages to bottom as new turns or streamed chunks arrive
+  const messageCount = activeThread?.messages.length ?? 0;
+  const lastMsgLen = activeThread?.messages[messageCount - 1]?.text.length ?? 0;
+  useEffect(() => {
+    if (messageCount >= 0 && lastMsgLen >= 0 && bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }
-  }, [messageCount]);
+  }, [lastMsgLen, messageCount]);
+
+  // Click-outside to close bubble mode (never closes while expanded or editing/dispatching proposals)
+  useEffect(() => {
+    if (!open || isExpanded) return;
+    const onPointerDown = (ev: PointerEvent): void => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (bubbleRef.current?.contains(target)) return;
+      if (target.closest('.df-glance-trigger, .df-glance-anchor')) return;
+      handleSafeDismiss();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [handleSafeDismiss, isExpanded, open]);
+
+  // Keyboard shortcuts: Esc closes/collapses, Shift+G toggles Orbit expansion
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        handleSafeDismiss();
+        return;
+      }
+      const target = ev.target as HTMLElement | null;
+      const inField =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (!inField && ev.shiftKey && (ev.key === 'G' || ev.key === 'g')) {
+        ev.preventDefault();
+        toggleLayoutMode();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [handleSafeDismiss, open, toggleLayoutMode]);
 
   const addFilesAsAttachments = useCallback(
     async (files: FileList | readonly File[]): Promise<void> => {
@@ -1624,617 +2323,722 @@ export function GlanceDrawer({
     [boardState.tuning.privacy],
   );
 
-  const toggleLiveVoice = useCallback(async (): Promise<void> => {
-    if (liveRef.current) {
-      liveRef.current.stop();
-      liveRef.current = null;
-      return;
-    }
-    if (boardState.tuning.privacy) {
-      showToast('Gemini Live voice is disabled while Privacy Curtain is active.');
-      return;
-    }
-    if (!relay.liveVoice) {
-      showToast('Gemini Live voice requires Gemini to be configured on Relay.');
-      return;
-    }
-    try {
-      const voiceMod = await import('./glanceVoice');
-      const latestStore = storeRef.current;
-      const generation = generationRef.current;
-      const ownTasks = await assistantTasks();
-      // The Privacy Curtain or an account change may have come in between.
-      if (generationRef.current !== generation) return;
-      const livePacket = buildGlanceContextPacket({
-        localeName: boardState.locale.name,
-        weatherSummary,
-        scenarios: scenarioState.active,
-        focusedWatchName: focusedEntry?.watch.name ?? null,
-        watches: watchSummaries,
-        tasks: ownTasks,
-        waitingOn: latestStore.waitingOn,
-        timers: latestStore.timers,
-        facts: latestStore.facts,
-        hubSignals,
-        hubSnapshot,
-        privacyCurtain: false,
-        maxBytes: MAX_LIVE_CONTEXT_BYTES,
-      });
-      setLiveTurns([]);
-      setLiveUserCaption('');
-      setLiveModelCaption('');
-      const handle = await voiceMod.startGeminiLiveSession({
-        voice: latestStore.prefs.ttsVoice,
-        persona: latestStore.prefs.persona,
-        context: livePacket.context,
-        privacyCurtain: boardState.tuning.privacy,
-        accessToken: getAccessToken(),
-        onState: setLiveState,
-        onLevel: setLiveLevel,
-        onUserTranscript: setLiveUserCaption,
-        onModelTranscript: setLiveModelCaption,
-        onTurnComplete: (turn) => {
-          if (turn.userText || turn.modelText) {
-            setLiveTurns((prev) => [...prev.slice(-12), turn]);
-          }
-          setLiveUserCaption('');
-          setLiveModelCaption('');
-        },
-        onToolCall: (call) => {
-          // Read-only + timer Live Voice tools ONLY — spoken "yes" NEVER authorizes persistent or external writes.
-          const args = call.args ?? {};
-          const actionType = typeof args['type'] === 'string' ? args['type'].trim() : '';
-          const target = typeof args['target'] === 'string' ? args['target'].trim() : undefined;
-          const allowedLive = new Set([
-            'switch_scenario',
-            'set_preset',
-            'set_appearance',
-            'set_timer',
-            'cancel_timer',
-          ]);
-          if (call.name !== 'control_dayflow' || !allowedLive.has(actionType)) {
-            return {
-              status: 'disallowed_in_voice',
-              message: 'This action requires text confirmation in chat.',
-            };
-          }
-          commit(
-            (prev) => {
-              const exec = applyModelActions(
-                prev,
-                [{ type: actionType, ...(target ? { target } : {}) }],
-                actionHandlers,
-              );
-              return exec.nextStore;
-            },
-            { assistant: true },
-          );
-          return { ok: true, executed: actionType };
-        },
-        onError: (msg) => showToast(msg),
-        onClose: () => {
-          liveRef.current = null;
-          setLiveState('closed');
-          setLiveMuted(false);
-          setLiveLevel(0);
-        },
-      });
-      liveRef.current = handle;
-    } catch (err) {
-      setLiveState('closed');
-      showToast(err instanceof Error ? err.message : 'Could not start Gemini Live voice.');
-    }
-  }, [
-    assistantTasks,
-    actionHandlers,
-    boardState.locale.name,
-    boardState.tuning.privacy,
-    commit,
-    focusedEntry?.watch.name,
-    getAccessToken,
-    hubSignals,
-    hubSnapshot,
-    relay.liveVoice,
-    scenarioState.active,
-    watchSummaries,
-    weatherSummary,
-  ]);
+  const slashMatches = useMemo(() => {
+    if (!input.startsWith('/') || /\s/.test(input.slice(1))) return [];
+    const q = input.toLowerCase();
+    return GLANCE_SLASH_COMMANDS.filter((c) => c.cmd.toLowerCase().startsWith(q)).slice(0, 8);
+  }, [input]);
 
-  const toggleVoiceInput = async (): Promise<void> => {
-    if (boardState.tuning.privacy) {
-      showToast('Voice input is disabled while Privacy Curtain is active');
-      return;
-    }
-    if (listening) {
-      if (dictationRef.current) {
-        const handle = dictationRef.current;
-        dictationRef.current = null;
-        setListening(false);
-        const text = await handle.stopAndTranscribe();
-        if (text) {
-          setInput(text);
-          void sendPrompt(text);
-        }
-        return;
+  const pickSlashCommand = useCallback(
+    (cmd: string): void => {
+      setCmdIndex(0);
+      if (cmd.endsWith(' ')) {
+        setInput(cmd);
+        inputRef.current?.focus();
+      } else {
+        setInput('');
+        void sendPrompt(cmd);
       }
-      recRef.current?.stop();
-      setListening(false);
-      return;
-    }
+    },
+    [sendPrompt],
+  );
 
-    const Ctor = getSpeechRecognitionCtor();
-    const preferGemini =
-      (store.prefs.sttMode === 'gemini' && relay.stt) ||
-      (store.prefs.sttMode === 'auto' && !Ctor && relay.stt);
-
-    if (preferGemini) {
-      try {
-        const voiceMod = await import('./glanceVoice');
-        const handle = await voiceMod.startGeminiDictation({
-          accessToken: getAccessToken(),
-          lang: navigator.language || 'en-US',
-        });
-        dictationRef.current = handle;
-        setListening(true);
-        showToast('Listening via Gemini Audio STT — click mic again to send');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Could not access microphone.');
+  const handleInputKeyDown = (ev: ReactKeyboardEvent<HTMLInputElement>): void => {
+    if (slashMatches.length === 0) return;
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      setCmdIndex((prev) => (prev + 1) % slashMatches.length);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      setCmdIndex((prev) => (prev - 1 + slashMatches.length) % slashMatches.length);
+    } else if (ev.key === 'Tab' || ev.key === 'Enter') {
+      const picked = slashMatches[Math.min(cmdIndex, slashMatches.length - 1)];
+      if (picked) {
+        ev.preventDefault();
+        pickSlashCommand(picked.cmd);
       }
-      return;
+    } else if (ev.key === 'Escape') {
+      ev.stopPropagation();
+      setInput('');
+      setCmdIndex(0);
     }
-
-    if (!Ctor) {
-      showToast('Speech recognition is unavailable here');
-      return;
-    }
-    const rec = new Ctor();
-    rec.lang = navigator.language || 'en-US';
-    rec.interimResults = false;
-    rec.onresult = (ev) => {
-      const transcript = ev.results[0]?.[0]?.transcript ?? '';
-      if (transcript.trim()) {
-        setInput(transcript.trim());
-        void sendPrompt(transcript.trim());
-      }
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    recRef.current = rec;
-    setListening(true);
-    rec.start();
   };
 
-  const slashMatches = useMemo(() => {
-    if (!input.startsWith('/')) return [];
-    const q = input.toLowerCase();
-    return SLASH_COMMANDS.filter((c) => c.cmd.toLowerCase().startsWith(q)).slice(0, 5);
-  }, [input]);
+  // Header drag-to-move for bubble mode (wired natively to keep <header> semantically static)
+  useEffect(() => {
+    if (!open) return;
+    const head = headRef.current;
+    if (!head) return;
+    const onDown = (ev: PointerEvent): void => {
+      if (isExpandedRef.current || ev.button !== 0) return;
+      if ((ev.target as HTMLElement | null)?.closest('button, a, input, select')) return;
+      dragRef.current = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        baseX: dragOffsetRef.current.x,
+        baseY: dragOffsetRef.current.y,
+      };
+      head.setPointerCapture(ev.pointerId);
+    };
+    const onMove = (ev: PointerEvent): void => {
+      const d = dragRef.current;
+      if (!d || ev.pointerId !== d.pointerId) return;
+      const dx = d.baseX + (ev.clientX - d.startX);
+      const dy = d.baseY + (ev.clientY - d.startY);
+      setDragOffset({
+        x: Math.max(-window.innerWidth + 320, Math.min(80, dx)),
+        y: Math.max(-120, Math.min(window.innerHeight - 260, dy)),
+      });
+    };
+    const onUp = (ev: PointerEvent): void => {
+      if (dragRef.current && ev.pointerId === dragRef.current.pointerId) {
+        dragRef.current = null;
+      }
+    };
+    const onDblClick = (): void => {
+      if (!isExpandedRef.current) setDragOffset({ x: 0, y: 0 });
+    };
+    head.addEventListener('pointerdown', onDown);
+    head.addEventListener('pointermove', onMove);
+    head.addEventListener('pointerup', onUp);
+    head.addEventListener('dblclick', onDblClick);
+    return () => {
+      head.removeEventListener('pointerdown', onDown);
+      head.removeEventListener('pointermove', onMove);
+      head.removeEventListener('pointerup', onUp);
+      head.removeEventListener('dblclick', onDblClick);
+    };
+  }, [open]);
+
+  // Dynamic suggestion chips (Alpha-style contextual prompts or last reply follow-ups)
+  const suggestionChips = useMemo(() => {
+    const msgs = activeThread?.messages ?? [];
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const fu = msgs[i]?.followUps;
+      if (fu && fu.length > 0) return fu.slice(0, 5);
+    }
+    const base = ['Brief me', 'My tasks', 'My agenda', 'Summarize story'];
+    if (patternSummary.suggestedScenario && !privacyActive) {
+      const lbl =
+        patternSummary.suggestedScenario[0]!.toUpperCase() +
+        patternSummary.suggestedScenario.slice(1);
+      base.splice(2, 0, `Switch to ${lbl}`);
+    } else if (recommendedSite && !privacyActive) {
+      base.push(`Pin ${recommendedSite.site.name}`);
+    } else {
+      base.push('/prep');
+    }
+    return base.slice(0, 5);
+  }, [activeThread?.messages, patternSummary.suggestedScenario, privacyActive, recommendedSite]);
 
   const filteredThreads = useMemo(() => {
     const q = threadSearch.trim().toLowerCase();
-    if (!q) return store.threads;
-    return store.threads.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.messages.some((m) => m.text.toLowerCase().includes(q)),
-    );
+    return [...store.threads]
+      .filter((t) => {
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.messages.some((m) => m.text.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
   }, [store.threads, threadSearch]);
-
-  const filteredFacts = useMemo(() => {
-    if (factFilter === 'All') return store.facts;
-    return store.facts.filter((f) => f.category === factFilter);
-  }, [factFilter, store.facts]);
 
   if (!open) return null;
 
   const handleSubmit = (ev: FormEvent): void => {
     ev.preventDefault();
-    void sendPrompt(input);
+    void sendPrompt(input, false);
   };
 
-  const drawerClass = [
-    'df-glance-drawer',
-    isExpanded
-      ? 'df-glance-drawer--expanded'
-      : store.prefs.docked
-        ? 'df-glance-drawer--docked'
-        : '',
-    store.prefs.largeText ? 'df-glance-drawer--large' : '',
+  const openTaskCount = tasks.filter((t) => !t.done).length;
+  const openWaitCount = store.waitingOn.filter((w) => w.status === 'open').length;
+  const isAnchoredToOrbit = presence.anchorEl !== null;
+  const showRail = isExpanded && isAnchoredToOrbit && store.prefs.showContextRail;
+  const geminiDisabledTip = 'Connect Gemini in Memory & Settings or Admin → Integrations to enable';
+
+  const statusLine = privacyActive
+    ? 'Privacy Curtain active · Hub withheld'
+    : liveState !== 'closed'
+      ? `Gemini Live · ${liveState}`
+      : listening
+        ? 'Listening…'
+        : streaming
+          ? 'Thinking…'
+          : speaking
+            ? 'Speaking…'
+            : relay.enabled
+              ? `${relay.provider}${relay.model ? ` · ${store.prefs.modelMode === 'deep' && relay.proModel ? relay.proModel : relay.model}` : ''}`
+              : store.prefs.wakeWord
+                ? 'Listening for "Hey Glance"'
+                : 'Online · Local assistant';
+
+  const greetingText = (() => {
+    const who = firstName(account.displayName || account.email || '');
+    return `${greetingWord()}${who ? `, ${who}` : ''}. I'm **Glance** — your personal assistant for briefings, tasks, agenda, memory, research, and DayFlow control. Ask naturally or type \`/\` for commands${relay.liveVoice ? ' (or tap **Live** to talk)' : ''}.`;
+  })();
+
+  const bubbleClasses = [
+    'df-glance-bubble',
+    isAnchoredToOrbit && isExpanded ? 'df-glance-bubble--expanded' : '',
+    !isAnchoredToOrbit ? 'df-glance-bubble--floating' : '',
+    store.prefs.largeText ? 'df-glance-bubble--large' : '',
+    dragOver ? 'is-dragover' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  const openTaskCount = tasks.filter((t) => !t.done).length;
-  const finished = tasks.filter((t) => t.done).slice(0, MAX_DONE_SHOWN);
-  const listedTasks = [...tasks.filter((t) => !t.done), ...finished];
-  const openWaitCount = store.waitingOn.filter((w) => w.status === 'open').length;
-
-  const geminiDisabledTip = 'Connect Gemini API key in Admin → Integrations to enable';
-
-  const overlay = (
-    <div className={isExpanded ? 'df-glance-modal-backdrop' : 'df-glance-shell'}>
-      {isExpanded ? (
-        <button
-          type="button"
-          className="df-glance-modal-scrim-btn"
-          aria-label="Close Glance modal"
-          tabIndex={-1}
-          onClick={handleSafeDismiss}
-        />
-      ) : null}
-      <div
-        className={drawerClass}
-        role="dialog"
-        aria-modal={isExpanded}
-        aria-label="Glance personal assistant"
+  const panel = (
+    <section
+      ref={bubbleRef}
+      className={bubbleClasses}
+      role="dialog"
+      aria-modal="false"
+      aria-label="Glance personal assistant"
+      style={
+        !isExpanded
+          ? ({
+              '--glance-dx': `${dragOffset.x}px`,
+              '--glance-dy': `${dragOffset.y}px`,
+            } as React.CSSProperties)
+          : undefined
+      }
+      onDragOver={(ev) => {
+        if (!privacyActive) {
+          ev.preventDefault();
+          setDragOver(true);
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(ev) => {
+        ev.preventDefault();
+        setDragOver(false);
+        if (ev.dataTransfer.files?.length) {
+          void addFilesAsAttachments(ev.dataTransfer.files);
+        }
+      }}
+    >
+      <header
+        ref={headRef}
+        className="df-glance-head"
+        title={isExpanded ? undefined : 'Drag to move · Double-click to reset'}
       >
-        <header className="df-glance-head">
-          <div className="df-glance-id">
-            <img src="/alpha/media/glance-avatar-128.webp" alt="" width={34} height={34} />
-            <div>
-              <h2>Glance</h2>
-              <small>
-                {boardState.tuning.privacy
-                  ? 'Privacy Curtain active · Hub withheld'
-                  : relay.enabled
-                    ? `${relay.provider}${relay.model ? ` · ${store.prefs.modelMode === 'deep' && relay.proModel ? relay.proModel : relay.model}` : ''}`
-                    : 'Chief of Staff · Local mode (Connect Gemini in Admin)'}
-              </small>
-            </div>
+        <div className="df-glance-id">
+          <img src="/alpha/media/glance-avatar-128.webp" alt="" width={30} height={30} />
+          <div className="df-glance-titles">
+            <h2>Glance</h2>
+            <small>{statusLine}</small>
           </div>
-          <div className="df-glance-head-actions">
+        </div>
+        <div className="df-glance-head-actions">
+          <button
+            type="button"
+            className="df-ws-icon-btn"
+            aria-pressed={store.prefs.autoSpeak}
+            aria-label={store.prefs.autoSpeak ? 'Mute voice replies' : 'Enable voice replies'}
+            title={store.prefs.autoSpeak ? 'Mute voice replies' : 'Enable voice replies'}
+            onClick={() => {
+              const next = !store.prefs.autoSpeak;
+              if (!next) {
+                stopGlanceSpeech();
+                setSpeaking(false);
+              }
+              commit((prev) => ({ ...prev, prefs: { ...prev.prefs, autoSpeak: next } }), {
+                sync: true,
+              });
+            }}
+          >
+            <Icon name={store.prefs.autoSpeak ? 'volume-2' : 'volume-x'} size={15} />
+          </button>
+          {isAnchoredToOrbit && isExpanded ? (
             <button
               type="button"
-              className="df-glance-chip df-glance-mode-btn"
-              aria-label={isExpanded ? 'Switch to compact drawer' : 'Switch to centered modal'}
-              title={
-                isExpanded
-                  ? 'Switch to compact drawer (Shift+G)'
-                  : 'Switch to centered Chief of Staff modal (Shift+G)'
+              className="df-glance-chip"
+              aria-pressed={store.prefs.showContextRail}
+              title="Toggle Live Context rail"
+              onClick={() =>
+                commit((prev) => ({
+                  ...prev,
+                  prefs: { ...prev.prefs, showContextRail: !prev.prefs.showContextRail },
+                }))
               }
-              onClick={toggleLayoutMode}
             >
-              <Icon name={isExpanded ? 'minimize-2' : 'maximize-2'} size={14} />
-              <span>{isExpanded ? 'Compact' : 'Modal'}</span>
+              Context
             </button>
+          ) : null}
+          {isAnchoredToOrbit ? (
             <button
               type="button"
               className="df-ws-icon-btn"
-              aria-label="Close Glance"
-              onClick={handleSafeDismiss}
+              aria-pressed={isExpanded}
+              aria-label={isExpanded ? 'Collapse to chat bubble' : 'Expand to Orbit panel'}
+              title={
+                isExpanded
+                  ? 'Collapse to chat bubble (Shift+G)'
+                  : 'Expand to center Orbit panel (Shift+G)'
+              }
+              onClick={toggleLayoutMode}
             >
-              <Icon name="x" size={16} />
+              <Icon name={isExpanded ? 'minimize-2' : 'maximize-2'} size={15} />
             </button>
-          </div>
-        </header>
+          ) : null}
+          <button
+            type="button"
+            className="df-ws-icon-btn"
+            aria-label="Close Glance"
+            title="Close Glance (Esc)"
+            onClick={handleSafeDismiss}
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+      </header>
 
-        <fieldset className="df-glance-tabs" aria-label="Glance sections">
-          {(['chat', 'tools', 'memory', 'threads'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              className="df-glance-tab"
-              aria-pressed={view === tab}
-              onClick={() => setView(tab)}
-            >
-              {tab === 'chat'
-                ? 'Chat'
-                : tab === 'tools'
-                  ? `Tools (${openTaskCount + openWaitCount})`
-                  : tab === 'memory'
-                    ? 'Memory'
-                    : `Threads (${store.threads.length})`}
-            </button>
-          ))}
-        </fieldset>
+      <fieldset className="df-glance-tabs" aria-label="Glance sections">
+        {(['chat', 'tools', 'memory', 'threads'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            className="df-glance-tab"
+            aria-pressed={view === tab}
+            onClick={() => setView(tab)}
+          >
+            {tab === 'chat'
+              ? 'Chat'
+              : tab === 'tools'
+                ? `Tools (${openTaskCount + openWaitCount})`
+                : tab === 'memory'
+                  ? 'Memory'
+                  : `Threads (${store.threads.length})`}
+          </button>
+        ))}
+      </fieldset>
 
-        <div className="df-glance-workspace">
-          <div className="df-glance-primary">
-            {view === 'chat' ? (
-              <>
-                <div
-                  className="df-glance-toolbar"
-                  role="toolbar"
-                  aria-label="Model and search controls"
-                >
-                  <div className="df-glance-toolbar__group">
-                    <button
-                      type="button"
-                      className="df-glance-chip"
-                      aria-pressed={store.prefs.modelMode === 'fast'}
-                      disabled={!relay.enabled}
-                      title={relay.enabled ? 'Fast Gemini Flash mode' : geminiDisabledTip}
-                      onClick={() =>
-                        commit((prev) => ({
-                          ...prev,
-                          prefs: { ...prev.prefs, modelMode: 'fast' },
-                        }))
-                      }
-                    >
-                      Fast
-                    </button>
-                    <button
-                      type="button"
-                      className="df-glance-chip"
-                      aria-pressed={store.prefs.modelMode === 'deep'}
-                      disabled={!relay.enabled || !relay.deepMode}
-                      title={
-                        relay.enabled && relay.deepMode
-                          ? 'Deep reasoning Pro mode'
-                          : geminiDisabledTip
-                      }
-                      onClick={() =>
-                        commit((prev) => ({
-                          ...prev,
-                          prefs: { ...prev.prefs, modelMode: 'deep' },
-                        }))
-                      }
-                    >
-                      Deep
-                    </button>
-                  </div>
-                  <div className="df-glance-toolbar__group">
-                    <button
-                      type="button"
-                      className="df-glance-chip"
-                      disabled={
-                        boardState.tuning.privacy || !relay.enabled || !relay.searchGrounding
-                      }
-                      title={
-                        boardState.tuning.privacy
-                          ? 'Web Search is disabled while Privacy Curtain is active'
-                          : !relay.enabled || !relay.searchGrounding
-                            ? geminiDisabledTip
-                            : 'Web Search mode (Auto disables search automatically when Hub data is attached)'
-                      }
-                      onClick={() => {
-                        const next =
-                          store.prefs.webSearch === 'auto'
-                            ? 'on'
-                            : store.prefs.webSearch === 'on'
-                              ? 'off'
-                              : 'auto';
-                        commit((prev) => ({
-                          ...prev,
-                          prefs: { ...prev.prefs, webSearch: next },
-                        }));
-                      }}
-                    >
-                      Search:{' '}
-                      {boardState.tuning.privacy
-                        ? 'Off (Curtain)'
-                        : !relay.enabled
-                          ? 'Off'
-                          : store.prefs.webSearch}
-                    </button>
-                    <button
-                      type="button"
-                      className="df-glance-chip"
-                      aria-pressed={liveState !== 'closed'}
-                      disabled={boardState.tuning.privacy || !relay.enabled || !relay.liveVoice}
-                      title={
-                        boardState.tuning.privacy
-                          ? 'Live Voice is disabled while Privacy Curtain is active'
-                          : !relay.enabled || !relay.liveVoice
-                            ? geminiDisabledTip
-                            : 'Start read-only Gemini Live voice call'
-                      }
-                      onClick={() => void toggleLiveVoice()}
-                    >
-                      {liveState === 'closed' ? 'Live Call' : 'End Call'}
-                    </button>
-                    {!relay.enabled && relay.checked ? (
-                      relay.localSetupAllowed ? (
-                        <button
-                          type="button"
-                          className="df-glance-chip df-glance-chip--accent"
-                          onClick={() => setView('memory')}
-                        >
-                          Connect Gemini
-                        </button>
-                      ) : (
-                        <a
-                          className="df-glance-chip df-glance-chip--link df-glance-chip--accent"
-                          href="/admin"
-                        >
-                          Connect Gemini →
-                        </a>
-                      )
-                    ) : null}
-                  </div>
+      <div className="df-glance-workspace">
+        <div className="df-glance-primary">
+          {view === 'chat' ? (
+            <>
+              <div
+                className="df-glance-toolbar"
+                role="toolbar"
+                aria-label="Model and search controls"
+              >
+                <div className="df-glance-toolbar__group">
+                  <button
+                    type="button"
+                    className="df-glance-chip"
+                    aria-pressed={store.prefs.modelMode === 'deep'}
+                    disabled={!relay.enabled || !relay.deepMode}
+                    title={
+                      relay.enabled && relay.deepMode
+                        ? 'Toggle Flash / Pro deep reasoning'
+                        : geminiDisabledTip
+                    }
+                    onClick={() =>
+                      commit((prev) => ({
+                        ...prev,
+                        prefs: {
+                          ...prev.prefs,
+                          modelMode: prev.prefs.modelMode === 'deep' ? 'fast' : 'deep',
+                        },
+                      }))
+                    }
+                  >
+                    <Icon name="sparkles" size={12} />{' '}
+                    {store.prefs.modelMode === 'deep' ? 'Pro' : 'Flash'}
+                  </button>
+                  <button
+                    type="button"
+                    className="df-glance-chip"
+                    aria-pressed={store.prefs.webSearch === 'on'}
+                    disabled={privacyActive || !relay.enabled || !relay.searchGrounding}
+                    title={
+                      privacyActive
+                        ? 'Web Search is disabled while Privacy Curtain is active'
+                        : !relay.enabled || !relay.searchGrounding
+                          ? geminiDisabledTip
+                          : 'Cycle Web Search grounding (Auto / On / Off)'
+                    }
+                    onClick={() => {
+                      const next =
+                        store.prefs.webSearch === 'auto'
+                          ? 'on'
+                          : store.prefs.webSearch === 'on'
+                            ? 'off'
+                            : 'auto';
+                      commit((prev) => ({
+                        ...prev,
+                        prefs: { ...prev.prefs, webSearch: next },
+                      }));
+                    }}
+                  >
+                    <Icon name="globe" size={12} /> Web:{' '}
+                    {privacyActive ? 'Off' : !relay.enabled ? 'Off' : store.prefs.webSearch}
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      liveState !== 'closed'
+                        ? 'df-glance-chip df-glance-chip--live-active'
+                        : 'df-glance-chip'
+                    }
+                    aria-pressed={liveState !== 'closed'}
+                    disabled={privacyActive || !relay.enabled || !relay.liveVoice}
+                    title={
+                      privacyActive
+                        ? 'Live Voice is disabled while Privacy Curtain is active'
+                        : !relay.enabled || !relay.liveVoice
+                          ? geminiDisabledTip
+                          : 'Start read-only Gemini Live voice conversation'
+                    }
+                    onClick={() => void toggleLiveVoice()}
+                  >
+                    <Icon name="audio-lines" size={12} />{' '}
+                    {liveState === 'closed' ? 'Live' : 'End Live'}
+                  </button>
                 </div>
+                {!relay.enabled && relay.checked ? (
+                  relay.localSetupAllowed ? (
+                    <button
+                      type="button"
+                      className="df-glance-chip df-glance-chip--accent"
+                      onClick={() => setView('memory')}
+                    >
+                      Connect Gemini
+                    </button>
+                  ) : (
+                    <a
+                      className="df-glance-chip df-glance-chip--link df-glance-chip--accent"
+                      href="/admin"
+                    >
+                      Connect Gemini →
+                    </a>
+                  )
+                ) : null}
+              </div>
 
-                {liveState !== 'closed' ? (
-                  <div className="df-glance-live-hud" role="status">
-                    <div className="df-glance-row">
-                      <strong>
-                        Gemini Live ·{' '}
-                        {liveState === 'connecting'
-                          ? 'Connecting…'
-                          : liveState === 'speaking'
-                            ? 'Speaking'
-                            : 'Listening'}
-                      </strong>
-                      <div className="df-glance-toolbar__group">
+              {liveState !== 'closed' ? (
+                <div className="df-glance-live-hud" role="status">
+                  <div className="df-glance-row">
+                    <span className="df-glance-live-pill">
+                      <span className="df-glance-live-dot" aria-hidden="true" />
+                      Gemini Live ·{' '}
+                      {liveState === 'connecting'
+                        ? 'Connecting…'
+                        : liveState === 'speaking'
+                          ? 'Speaking'
+                          : 'Listening'}
+                    </span>
+                    <div className="df-glance-toolbar__group">
+                      <button
+                        type="button"
+                        className="df-glance-chip"
+                        aria-pressed={liveMuted}
+                        onClick={() => {
+                          const next = !liveMuted;
+                          liveRef.current?.setMuted(next);
+                          setLiveMuted(next);
+                        }}
+                      >
+                        {liveMuted ? 'Unmute' : 'Mute'}
+                      </button>
+                      {liveTurns.length > 0 ? (
                         <button
                           type="button"
                           className="df-glance-chip"
-                          aria-pressed={liveMuted}
                           onClick={() => {
-                            const next = !liveMuted;
-                            liveRef.current?.setMuted(next);
-                            setLiveMuted(next);
+                            const msgs: GlanceMessage[] = [];
+                            for (const t of liveTurns) {
+                              if (t.userText) {
+                                msgs.push({
+                                  id: makeGlanceId('u'),
+                                  role: 'user',
+                                  text: t.userText,
+                                  timestamp: Date.now(),
+                                });
+                              }
+                              if (t.modelText) {
+                                msgs.push({
+                                  id: makeGlanceId('a'),
+                                  role: 'assistant',
+                                  text: t.modelText,
+                                  timestamp: Date.now(),
+                                  model: 'gemini-live',
+                                });
+                              }
+                            }
+                            if (msgs.length > 0) {
+                              appendMessages(msgs, 'Live voice call');
+                              setLiveTurns([]);
+                              showToast('Saved Live Call transcript to chat');
+                            }
                           }}
                         >
-                          {liveMuted ? 'Unmute' : 'Mute'}
+                          Save transcript
                         </button>
-                        {liveTurns.length > 0 ? (
-                          <button
-                            type="button"
-                            className="df-glance-chip"
-                            onClick={() => {
-                              const msgs: GlanceMessage[] = [];
-                              for (const t of liveTurns) {
-                                if (t.userText) {
-                                  msgs.push({
-                                    id: makeGlanceId('u'),
-                                    role: 'user',
-                                    text: t.userText,
-                                    timestamp: Date.now(),
-                                  });
-                                }
-                                if (t.modelText) {
-                                  msgs.push({
-                                    id: makeGlanceId('a'),
-                                    role: 'assistant',
-                                    text: t.modelText,
-                                    timestamp: Date.now(),
-                                    model: 'gemini-live',
-                                  });
-                                }
-                              }
-                              if (msgs.length > 0) {
-                                appendMessages(msgs, 'Live voice call');
-                                setLiveTurns([]);
-                                showToast('Saved Live Call transcript to chat');
-                              }
-                            }}
-                          >
-                            Save transcript
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="df-glance-chip"
-                          onClick={() => void toggleLiveVoice()}
-                        >
-                          Hang up
-                        </button>
-                      </div>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="df-glance-chip"
+                        onClick={() => void toggleLiveVoice()}
+                      >
+                        Hang up
+                      </button>
                     </div>
-                    <div className="df-glance-live-meter" aria-hidden="true">
-                      <div
-                        className="df-glance-live-meter__fill"
-                        style={{ width: `${Math.round(liveLevel * 100)}%` }}
+                  </div>
+                  <div className="df-glance-live-bars" aria-hidden="true">
+                    {(
+                      [
+                        ['bar-1', 0.55],
+                        ['bar-2', 0.85],
+                        ['bar-3', 1],
+                        ['bar-4', 0.9],
+                        ['bar-5', 0.7],
+                        ['bar-6', 0.95],
+                        ['bar-7', 0.6],
+                      ] as const
+                    ).map(([barId, weight]) => (
+                      <span
+                        key={barId}
+                        style={{
+                          transform: `scaleY(${Math.max(0.22, Math.min(1, liveLevel * weight * 1.4))})`,
+                        }}
                       />
+                    ))}
+                  </div>
+                  {liveUserCaption || liveModelCaption ? (
+                    <div className="df-bento-muted">
+                      {liveUserCaption ? <div>You: {liveUserCaption}</div> : null}
+                      {liveModelCaption ? <div>Glance: {liveModelCaption}</div> : null}
                     </div>
-                    {liveUserCaption || liveModelCaption ? (
-                      <div className="df-bento-muted">
-                        {liveUserCaption ? <div>You: {liveUserCaption}</div> : null}
-                        {liveModelCaption ? <div>Glance: {liveModelCaption}</div> : null}
-                      </div>
-                    ) : (
-                      <div className="df-bento-muted">
-                        Read-only voice mode · Captions stay ephemeral unless you click Save
-                        transcript.
-                      </div>
-                    )}
+                  ) : (
+                    <div className="df-bento-muted">
+                      Read-only voice mode · Captions stay ephemeral unless you save transcript.
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              <div ref={bodyRef} className="df-glance-body" aria-live="polite">
+                {(activeThread?.messages.length ?? 0) === 0 ? (
+                  <div className="df-glance-msg df-glance-msg--assistant">
+                    <SafeMarkdown content={greetingText} />
                   </div>
                 ) : null}
 
-                <div ref={bodyRef} className="df-glance-body" aria-live="polite">
-                  {(activeThread?.messages.length ?? 0) === 0 ? (
-                    <div className="df-glance-msg df-glance-msg--assistant">
-                      <SafeMarkdown
-                        content={`Hi — I'm **Glance**. Ask anything about your **${boardState.locale.name}** board, run \`/brief\`, triage \`/inbox\` or \`/next\`, track \`/wait\`, or add tasks with \`/task\`.`}
-                      />
-                    </div>
-                  ) : null}
+                {activeThread?.messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={
+                      msg.role === 'user'
+                        ? 'df-glance-msg df-glance-msg--user'
+                        : 'df-glance-msg df-glance-msg--assistant'
+                    }
+                  >
+                    {msg.attachments && msg.attachments.length > 0 ? (
+                      <div className="df-glance-sources">
+                        {msg.attachments.map((att) => (
+                          <span
+                            key={`${att.name}-${att.mimeType}`}
+                            className="df-glance-source-pill"
+                          >
+                            <Icon name="paperclip" size={11} /> {att.name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
 
-                  {activeThread?.messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={
-                        msg.role === 'user'
-                          ? 'df-glance-msg df-glance-msg--user'
-                          : 'df-glance-msg df-glance-msg--assistant'
-                      }
-                    >
-                      {msg.role === 'user' ? msg.text : <SafeMarkdown content={msg.text} />}
-                      {msg.role === 'assistant' ? (
-                        <>
-                          <GlanceMessageExtras
-                            messageId={msg.id}
-                            {...(msg.citations ? { citations: msg.citations } : {})}
-                            {...(msg.drafts ? { drafts: msg.drafts } : {})}
-                            {...(msg.proposals ? { proposals: msg.proposals } : {})}
-                            {...(msg.externalProposals
-                              ? { externalProposals: msg.externalProposals }
-                              : {})}
-                            {...(msg.undoEntries ? { undoEntries: msg.undoEntries } : {})}
-                            {...(msg.followUps ? { followUps: msg.followUps } : {})}
-                            {...(msg.sources ? { sources: msg.sources } : {})}
-                            calendarEvents={hubSnapshot?.events ?? []}
-                            {...(hubSnapshot?.sources ? { hubSources: hubSnapshot.sources } : {})}
-                            privacyCurtain={boardState.tuning.privacy}
-                            onApproveProposal={handleApproveProposal}
-                            onDismissProposal={handleDismissProposal}
-                            onEditExternalProposal={handleEditExternalProposal}
-                            onApproveExternalProposal={handleApproveExternalProposal}
-                            onCancelExternalProposal={handleCancelExternalProposal}
-                            onDirtyProposalChange={handleDirtyProposalChange}
-                            onUndoEntry={handleUndoEntry}
-                            onRunFollowUp={(p) => void sendPrompt(p)}
-                          />
-                          <div className="df-glance-msg__meta">
-                            <span>
-                              {msg.model ?? 'Glance'}
-                              {msg.grounded ? ' · Grounded' : ''}
-                            </span>
-                            <div className="df-glance-msg__meta-btns">
+                    {msg.role === 'assistant' && !msg.text ? (
+                      <output className="df-glance-typing" aria-label="Glance is thinking">
+                        <span />
+                        <span />
+                        <span />
+                      </output>
+                    ) : msg.role === 'user' ? (
+                      msg.text
+                    ) : (
+                      <SafeMarkdown content={msg.text} />
+                    )}
+
+                    {msg.role === 'assistant' && msg.text ? (
+                      <>
+                        <GlanceMessageExtras
+                          messageId={msg.id}
+                          {...(msg.citations ? { citations: msg.citations } : {})}
+                          {...(msg.drafts ? { drafts: msg.drafts } : {})}
+                          {...(msg.actionPills ? { actionPills: msg.actionPills } : {})}
+                          {...(msg.proposals ? { proposals: msg.proposals } : {})}
+                          {...(msg.externalProposals
+                            ? { externalProposals: msg.externalProposals }
+                            : {})}
+                          {...(msg.undoEntries ? { undoEntries: msg.undoEntries } : {})}
+                          {...(msg.followUps ? { followUps: msg.followUps } : {})}
+                          {...(msg.sources ? { sources: msg.sources } : {})}
+                          calendarEvents={hubSnapshot?.events ?? []}
+                          {...(hubSnapshot?.sources ? { hubSources: hubSnapshot.sources } : {})}
+                          privacyCurtain={privacyActive}
+                          onApproveProposal={handleApproveProposal}
+                          onDismissProposal={handleDismissProposal}
+                          onEditExternalProposal={handleEditExternalProposal}
+                          onApproveExternalProposal={handleApproveExternalProposal}
+                          onCancelExternalProposal={handleCancelExternalProposal}
+                          onDirtyProposalChange={handleDirtyProposalChange}
+                          onUndoEntry={handleUndoEntry}
+                          onSaveDraftNote={(draft: GlanceDraft) => {
+                            commit(
+                              (prev) => ({
+                                ...prev,
+                                notes: [
+                                  {
+                                    id: makeGlanceId('note'),
+                                    text: `${draft.subject}: ${draft.body}`.slice(0, 400),
+                                    done: false,
+                                    createdAt: Date.now(),
+                                  },
+                                  ...prev.notes,
+                                ].slice(0, 60),
+                              }),
+                              { sync: true },
+                            );
+                            showToast('Draft saved to Quick Notes');
+                          }}
+                          onRunFollowUp={(p) => void sendPrompt(p)}
+                        />
+                        <div className="df-glance-msg__meta">
+                          <span>
+                            {msg.model ?? 'Glance'}
+                            {msg.grounded ? ' · Grounded' : ''}
+                          </span>
+                          <div className="df-glance-msg__meta-btns">
+                            <button
+                              type="button"
+                              className="df-glance-chip"
+                              aria-label="Copy message"
+                              onClick={() => {
+                                void navigator.clipboard
+                                  ?.writeText(msg.text)
+                                  .then(() => showToast('Copied response'));
+                              }}
+                            >
+                              Copy
+                            </button>
+                            <button
+                              type="button"
+                              className="df-glance-chip"
+                              aria-label="Save reply as task"
+                              title="Save reply as task"
+                              onClick={() => {
+                                const title = msg.text
+                                  .replace(/[#*_`]/g, '')
+                                  .split('\n')[0]
+                                  ?.trim()
+                                  .slice(0, 140);
+                                if (!title) return;
+                                commit((prev) => ({
+                                  ...prev,
+                                  tasks: [
+                                    {
+                                      id: makeGlanceTaskId(),
+                                      text: title,
+                                      priority: 'normal',
+                                      done: false,
+                                      createdAt: Date.now(),
+                                    },
+                                    ...prev.tasks,
+                                  ],
+                                }));
+                                showToast('Saved reply as task');
+                              }}
+                            >
+                              + Task
+                            </button>
+                            {!privacyActive ? (
                               <button
                                 type="button"
                                 className="df-glance-chip"
-                                aria-label="Copy message"
-                                onClick={() => {
-                                  void navigator.clipboard
-                                    ?.writeText(msg.text)
-                                    .then(() => showToast('Copied response'));
-                                }}
+                                aria-label="Read message aloud"
+                                onClick={() => speakReply(msg.text, false, true)}
                               >
-                                Copy
+                                Speak
                               </button>
-                              {!boardState.tuning.privacy ? (
-                                <button
-                                  type="button"
-                                  className="df-glance-chip"
-                                  aria-label="Read message aloud"
-                                  onClick={() => speakReply(msg.text)}
-                                >
-                                  Speak
-                                </button>
-                              ) : null}
-                            </div>
+                            ) : null}
                           </div>
-                        </>
-                      ) : null}
-                    </div>
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
+              <section className="df-glance-chips" aria-label="Suggested prompts">
+                {suggestionChips.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="df-glance-chip"
+                    onClick={() => void sendPrompt(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </section>
+
+              {interimText || speaking ? (
+                <div className="df-glance-interim" role="status">
+                  <span>{interimText || 'Glance is speaking…'}</span>
+                  <button
+                    type="button"
+                    className="df-glance-chip"
+                    onClick={() => {
+                      if (listening) void toggleVoiceInput();
+                      stopGlanceSpeech();
+                      setSpeaking(false);
+                      setInterimText('');
+                    }}
+                  >
+                    Stop
+                  </button>
+                </div>
+              ) : null}
+
+              {attachments.length > 0 ? (
+                <div className="df-glance-attachments">
+                  {attachments.map((att) => (
+                    <span
+                      key={`${att.name}-${att.data.slice(0, 16)}`}
+                      className="df-glance-attach-chip"
+                    >
+                      {att.mimeType.startsWith('image/') ? (
+                        <img src={`data:${att.mimeType};base64,${att.data}`} alt="" />
+                      ) : (
+                        <Icon name="paperclip" size={12} />
+                      )}
+                      <span>{att.name}</span>
+                      <button
+                        type="button"
+                        className="df-ws-icon-btn"
+                        aria-label={`Remove ${att.name}`}
+                        onClick={() => setAttachments((prev) => prev.filter((x) => x !== att))}
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </span>
                   ))}
                 </div>
+              ) : null}
 
-                <div className="df-glance-chips">
-                  {(['/brief', '/prep', '/next', '/inbox', '/weather', '/help'] as const).map(
-                    (chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        className="df-glance-chip"
-                        onClick={() => void sendPrompt(chip)}
-                      >
-                        {chip}
-                      </button>
-                    ),
-                  )}
-                </div>
-
+              <div className="df-glance-composer-wrap">
                 {slashMatches.length > 0 ? (
-                  <div className="df-glance-slash-list">
-                    {slashMatches.map((m) => (
+                  <div className="df-glance-slash-list" role="listbox" aria-label="Slash commands">
+                    {slashMatches.map((m, idx) => (
                       <button
                         key={m.cmd}
                         type="button"
+                        role="option"
+                        aria-selected={idx === Math.min(cmdIndex, slashMatches.length - 1)}
                         className="df-glance-slash-item"
-                        onClick={() => setInput(m.cmd)}
+                        onClick={() => pickSlashCommand(m.cmd)}
                       >
                         <strong>{m.cmd.trim()}</strong>
                         <span>{m.desc}</span>
@@ -2243,40 +3047,7 @@ export function GlanceDrawer({
                   </div>
                 ) : null}
 
-                {attachments.length > 0 ? (
-                  <div className="df-glance-attachments">
-                    {attachments.map((att) => (
-                      <span
-                        key={`${att.name}-${att.data.slice(0, 16)}`}
-                        className="df-glance-source-pill"
-                      >
-                        {att.name}
-                        <button
-                          type="button"
-                          className="df-ws-icon-btn"
-                          aria-label={`Remove ${att.name}`}
-                          onClick={() => setAttachments((prev) => prev.filter((x) => x !== att))}
-                        >
-                          <Icon name="x" size={12} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-
-                <form
-                  className="df-glance-composer"
-                  onSubmit={handleSubmit}
-                  onDragOver={(ev) => {
-                    if (!boardState.tuning.privacy) ev.preventDefault();
-                  }}
-                  onDrop={(ev) => {
-                    ev.preventDefault();
-                    if (ev.dataTransfer.files?.length) {
-                      void addFilesAsAttachments(ev.dataTransfer.files);
-                    }
-                  }}
-                >
+                <form className="df-glance-composer" onSubmit={handleSubmit}>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -2292,53 +3063,47 @@ export function GlanceDrawer({
                   />
                   <button
                     type="button"
-                    className="df-ws-icon-btn"
-                    aria-label="Attach image, PDF, or text file"
-                    title={
-                      relay.vision
-                        ? 'Attach file (or paste screenshot)'
-                        : 'Attach file (connect Gemini in Admin → Integrations to enable vision & documents)'
+                    className={
+                      listening ? 'df-ws-icon-btn df-glance-mic--active' : 'df-ws-icon-btn'
                     }
-                    disabled={boardState.tuning.privacy || !relay.vision || attachments.length >= 4}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Icon name="plus" size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="df-ws-icon-btn"
-                    aria-label="Attach image, PDF, or text file"
-                    title={
-                      relay.vision
-                        ? 'Attach file (or paste screenshot)'
-                        : 'Attach file (connect Gemini in Admin → Integrations to enable vision & documents)'
-                    }
-                    disabled={boardState.tuning.privacy || !relay.vision || attachments.length >= 4}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Icon name="plus" size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className={listening ? 'df-ws-icon-btn active' : 'df-ws-icon-btn'}
                     aria-label={listening ? 'Stop voice input' : 'Speak to Glance'}
                     aria-pressed={listening}
-                    disabled={boardState.tuning.privacy}
+                    title={listening ? 'Stop listening' : 'Speak to Glance (or hold Alt+G)'}
+                    disabled={privacyActive}
                     onClick={() => void toggleVoiceInput()}
                   >
-                    <Icon name="radio" size={15} />
+                    <Icon name={listening ? 'mic-off' : 'mic'} size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="df-ws-icon-btn"
+                    aria-label="Attach image, PDF, or text file"
+                    title={
+                      relay.vision
+                        ? 'Attach file or drop/paste screenshot'
+                        : 'Attach file (connect Gemini to enable vision & document analysis)'
+                    }
+                    disabled={privacyActive || !relay.vision || attachments.length >= 4}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Icon name="paperclip" size={15} />
                   </button>
                   <input
+                    ref={inputRef}
                     type="text"
                     className="df-glance-input"
                     aria-label="Message Glance"
                     placeholder={
-                      boardState.tuning.privacy
+                      privacyActive
                         ? 'Privacy Curtain active — Hub & history withheld…'
-                        : 'Ask Glance or type / for commands…'
+                        : 'Ask Glance, drop a file, or type /…'
                     }
                     value={input}
-                    onChange={(e) => setInput(e.target.value)}
+                    onChange={(e) => {
+                      setInput(e.target.value);
+                      setCmdIndex(0);
+                    }}
+                    onKeyDown={handleInputKeyDown}
                     onPaste={(ev) => {
                       const files = Array.from(ev.clipboardData.files ?? []);
                       if (files.length > 0) {
@@ -2356,609 +3121,300 @@ export function GlanceDrawer({
                       Stop
                     </button>
                   ) : (
-                    <button type="submit" className="df-ws-action-btn df-ws-action-btn--primary">
-                      Send
+                    <button
+                      type="submit"
+                      className="df-ws-action-btn df-ws-action-btn--primary"
+                      aria-label="Send message"
+                    >
+                      <Icon name="send" size={14} />
                     </button>
                   )}
                 </form>
-              </>
-            ) : view === 'tools' ? (
-              <div className="df-glance-body">
-                {store.timers.length > 0 ? (
-                  <section className="df-glance-card">
-                    <h3>Active Timers ({store.timers.length})</h3>
-                    {store.timers.map((tm) => (
-                      <div key={tm.id} className="df-glance-row">
-                        <div>
-                          <strong>{tm.label}</strong>
-                          <div className="df-bento-muted">
-                            {tm.endsAt <= nowTick
-                              ? 'Done!'
-                              : formatRemainingSec(tm.endsAt, nowTick)}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="df-ws-icon-btn"
-                          aria-label={`Cancel timer ${tm.label}`}
-                          onClick={() =>
-                            commit((prev) => ({
-                              ...prev,
-                              timers: prev.timers.filter((t) => t.id !== tm.id),
-                            }))
-                          }
-                        >
-                          <Icon name="x" size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </section>
-                ) : null}
-
-                <section className="df-glance-card">
-                  <h3>Tasks ({openTaskCount} open)</h3>
-                  <form
-                    className="df-glance-row"
-                    onSubmit={(ev) => {
-                      ev.preventDefault();
-                      if (!newTaskText.trim()) return;
-                      commit((prev) => ({
-                        ...prev,
-                        tasks: [
-                          {
-                            id: makeGlanceTaskId(),
-                            text: newTaskText.trim(),
-                            priority: 'normal',
-                            done: false,
-                            createdAt: Date.now(),
-                          },
-                          ...prev.tasks,
-                        ],
-                      }));
-                      setNewTaskText('');
-                    }}
-                  >
-                    <input
-                      type="text"
-                      className="df-glance-input"
-                      aria-label="New task"
-                      placeholder="Add a task…"
-                      value={newTaskText}
-                      onChange={(e) => setNewTaskText(e.target.value)}
-                    />
-                    <button type="submit" className="df-ws-action-btn">
-                      Add
-                    </button>
-                  </form>
-                  <p className="df-bento-muted">
-                    {tasksStatus === 'unavailable'
-                      ? 'Tasks cannot be read right now. Reload to try again.'
-                      : boardState.tuning.privacy
-                        ? 'Tasks are hidden while the Privacy Curtain is on.'
-                        : 'The same list as Hub Tasks. The assistant and sync only use tasks added here.'}
-                  </p>
-                  {(boardState.tuning.privacy ? [] : listedTasks).map((task) => (
-                    <div key={task.id} className="df-glance-row">
-                      <button
-                        type="button"
-                        className={
-                          task.done
-                            ? 'df-glance-row--done df-glance-toast__btn'
-                            : 'df-glance-toast__btn'
-                        }
-                        onClick={() =>
-                          commit((prev) => ({
-                            ...prev,
-                            tasks: prev.tasks.map((t) =>
-                              t.id === task.id ? { ...t, done: !t.done } : t,
-                            ),
-                          }))
-                        }
-                      >
-                        {task.done ? '✓ ' : '○ '}
-                        {task.text}
-                        {task.priority === 'high' ? ' · High' : ''}
-                        {task.dueAt ? ` · ${task.dueAt}` : ''}
-                      </button>
-                      <button
-                        type="button"
-                        className="df-ws-icon-btn"
-                        aria-label={`Delete task ${task.text}`}
-                        onClick={() =>
-                          commit((prev) => ({
-                            ...prev,
-                            tasks: prev.tasks.filter((t) => t.id !== task.id),
-                          }))
-                        }
-                      >
-                        <Icon name="x" size={13} />
-                      </button>
-                    </div>
-                  ))}
-                </section>
-
-                <section className="df-glance-card">
-                  <h3>Waiting On ({openWaitCount} open)</h3>
-                  <form
-                    className="df-glance-row"
-                    onSubmit={(ev) => {
-                      ev.preventDefault();
-                      if (!newWaitPerson.trim() || !newWaitItem.trim()) return;
-                      commit((prev) => ({
-                        ...prev,
-                        waitingOn: [
-                          {
-                            id: makeGlanceId('wait'),
-                            person: newWaitPerson.trim().slice(0, 80),
-                            item: newWaitItem.trim().slice(0, 200),
-                            status: 'open' as const,
-                            createdAt: Date.now(),
-                          },
-                          ...prev.waitingOn,
-                        ].slice(0, 60),
-                      }));
-                      setNewWaitPerson('');
-                      setNewWaitItem('');
-                    }}
-                  >
-                    <input
-                      type="text"
-                      className="df-glance-input"
-                      aria-label="Waiting on person"
-                      placeholder="Who…"
-                      value={newWaitPerson}
-                      onChange={(e) => setNewWaitPerson(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="df-glance-input"
-                      aria-label="Waiting on item"
-                      placeholder="What…"
-                      value={newWaitItem}
-                      onChange={(e) => setNewWaitItem(e.target.value)}
-                    />
-                    <button type="submit" className="df-ws-action-btn">
-                      Track
-                    </button>
-                  </form>
-                  {store.waitingOn.map((w) => (
-                    <div key={w.id} className="df-glance-row">
-                      <button
-                        type="button"
-                        className={
-                          w.status === 'resolved'
-                            ? 'df-glance-row--done df-glance-toast__btn'
-                            : 'df-glance-toast__btn'
-                        }
-                        onClick={() =>
-                          commit((prev) => ({
-                            ...prev,
-                            waitingOn: prev.waitingOn.map((item) =>
-                              item.id === w.id
-                                ? {
-                                    ...item,
-                                    status:
-                                      item.status === 'open'
-                                        ? ('resolved' as const)
-                                        : ('open' as const),
-                                  }
-                                : item,
-                            ),
-                          }))
-                        }
-                      >
-                        {w.status === 'resolved' ? '✓ ' : '⏳ '}
-                        <strong>{w.person}:</strong> {w.item}
-                      </button>
-                      <button
-                        type="button"
-                        className="df-ws-icon-btn"
-                        aria-label={`Delete waiting on ${w.person}`}
-                        onClick={() =>
-                          commit((prev) => ({
-                            ...prev,
-                            waitingOn: prev.waitingOn.filter((item) => item.id !== w.id),
-                          }))
-                        }
-                      >
-                        <Icon name="x" size={13} />
-                      </button>
-                    </div>
-                  ))}
-                </section>
-
-                <section className="df-glance-card">
-                  <h3>Routines</h3>
-                  {store.routines.map((routine) => (
-                    <div key={routine.id} className="df-glance-row">
-                      <div>
-                        <strong>{routine.name}</strong>
-                        <div className="df-bento-muted">{routine.summary}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="df-ws-action-btn"
-                        onClick={() => {
-                          const summary = runRoutine(routine);
-                          appendMessages([
-                            {
-                              id: makeGlanceId('a'),
-                              role: 'assistant',
-                              text: summary,
-                              timestamp: Date.now(),
-                            },
-                          ]);
-                        }}
-                      >
-                        Run
-                      </button>
-                    </div>
-                  ))}
-                </section>
-
-                <section className="df-glance-card">
-                  <h3>Agenda ({store.agenda.length})</h3>
-                  {store.agenda.length === 0 ? (
-                    <p className="df-bento-muted">
-                      No scheduled items yet. Try `/schedule Standup 10am`.
-                    </p>
-                  ) : (
-                    store.agenda.map((item) => (
-                      <div key={item.id} className="df-glance-row">
-                        <span>{item.title}</span>
-                        <small className="df-bento-muted">{item.when}</small>
-                      </div>
-                    ))
-                  )}
-                </section>
               </div>
-            ) : view === 'memory' ? (
-              <div className="df-glance-body">
-                <section className="df-glance-card">
-                  <h3>Persona & Voice</h3>
-                  <div className="df-glance-row">
-                    <span>Style</span>
-                    <div className="df-sc-chips">
-                      {(['crisp', 'warm', 'detailed'] as const).map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          className="df-cat-chip"
-                          aria-pressed={store.prefs.persona === p}
-                          onClick={() =>
-                            commit((prev) => ({ ...prev, prefs: { ...prev.prefs, persona: p } }))
+            </>
+          ) : view === 'tools' ? (
+            <GlanceToolsPanel
+              subTab={toolsSubTab}
+              onChangeSubTab={setToolsSubTab}
+              privacyCurtain={privacyActive}
+              tasksStatus={tasksStatus}
+              tasks={tasks}
+              waitingOn={store.waitingOn}
+              timers={store.timers}
+              notes={store.notes}
+              routines={store.routines}
+              agenda={store.agenda}
+              googleCalendarConnected={google.connected && google.calendar}
+              nowTick={nowTick}
+              onAddTask={(task) => commit((prev) => ({ ...prev, tasks: [task, ...prev.tasks] }))}
+              onToggleTask={(taskId) =>
+                commit((prev) => ({
+                  ...prev,
+                  tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+                }))
+              }
+              onDeleteTask={(taskId) =>
+                commit((prev) => ({
+                  ...prev,
+                  tasks: prev.tasks.filter((t) => t.id !== taskId),
+                }))
+              }
+              onAddWaitingOn={(item) =>
+                commit((prev) => ({ ...prev, waitingOn: [item, ...prev.waitingOn].slice(0, 60) }), {
+                  sync: true,
+                })
+              }
+              onToggleWaitingOn={(waitId) =>
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    waitingOn: prev.waitingOn.map((item) =>
+                      item.id === waitId
+                        ? {
+                            ...item,
+                            status:
+                              item.status === 'open' ? ('resolved' as const) : ('open' as const),
+                            updatedAt: Date.now(),
                           }
-                        >
-                          {p}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="df-glance-row">
-                    <span>Speak replies automatically</span>
-                    <button
-                      type="button"
-                      className="df-cat-chip"
-                      aria-pressed={store.prefs.autoSpeak}
-                      onClick={() =>
-                        commit((prev) => ({
-                          ...prev,
-                          prefs: { ...prev.prefs, autoSpeak: !prev.prefs.autoSpeak },
-                        }))
-                      }
-                    >
-                      {store.prefs.autoSpeak ? 'On' : 'Off'}
-                    </button>
-                  </div>
-                  <div className="df-glance-row">
-                    <span>Gemini HD Voice</span>
-                    <div className="df-glance-toolbar__group">
-                      <select
-                        aria-label="Gemini HD voice"
-                        className="df-glance-select"
-                        value={store.prefs.ttsVoice}
-                        onChange={(e) =>
-                          commit(
-                            (prev) => ({
-                              ...prev,
-                              prefs: { ...prev.prefs, ttsVoice: e.target.value as GlanceVoiceId },
-                            }),
-                            { sync: true },
-                          )
-                        }
-                      >
-                        {GEMINI_VOICE_OPTIONS.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.label}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="df-glance-chip"
-                        disabled={boardState.tuning.privacy}
-                        onClick={() =>
-                          speakReply(
-                            `Hello, I am Glance speaking with the ${store.prefs.ttsVoice} voice.`,
-                          )
-                        }
-                      >
-                        Preview
-                      </button>
-                    </div>
-                  </div>
-                  <div className="df-glance-row">
-                    <span>Voice input (STT)</span>
-                    <div className="df-sc-chips">
-                      {(['auto', 'gemini', 'browser'] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          className="df-cat-chip"
-                          aria-pressed={store.prefs.sttMode === mode}
-                          onClick={() =>
-                            commit(
-                              (prev) => ({
-                                ...prev,
-                                prefs: { ...prev.prefs, sttMode: mode as GlanceSttMode },
-                              }),
-                              { sync: true },
-                            )
-                          }
-                        >
-                          {mode}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="df-glance-row">
-                    <span>Large text</span>
-                    <button
-                      type="button"
-                      className="df-cat-chip"
-                      aria-pressed={store.prefs.largeText}
-                      onClick={() =>
-                        commit(
-                          (prev) => ({
-                            ...prev,
-                            prefs: { ...prev.prefs, largeText: !prev.prefs.largeText },
-                          }),
-                          { sync: true },
-                        )
-                      }
-                    >
-                      {store.prefs.largeText ? 'On' : 'Off'}
-                    </button>
-                  </div>
-                </section>
-
-                <section className="df-glance-card">
-                  <div className="df-glance-row">
-                    <h3>Encrypted Memory Sync</h3>
-                    <span className="df-glance-badge">{syncStatus}</span>
-                  </div>
-                  <p className="df-bento-muted">
-                    Syncs structured Facts, tasks added in Glance, Waiting-On, Notes & Voice prefs
-                    (AES-256-GCM with tombstone conflict resolution). Threads & pending approvals
-                    stay local.
-                  </p>
-                  <div className="df-glance-row">
-                    <button
-                      type="button"
-                      className="df-cat-chip"
-                      aria-pressed={store.prefs.syncEnabled}
-                      onClick={() =>
-                        commit((prev) => ({
-                          ...prev,
-                          prefs: { ...prev.prefs, syncEnabled: !prev.prefs.syncEnabled },
-                        }))
-                      }
-                    >
-                      {store.prefs.syncEnabled ? 'Sync On' : 'Sync Paused'}
-                    </button>
-                    <button
-                      type="button"
-                      className="df-ws-action-btn"
-                      disabled={!getAccessToken() || !store.prefs.syncEnabled}
-                      onClick={() => void runCloudSync('push')}
-                    >
-                      Sync Now
-                    </button>
-                  </div>
-                </section>
-
-                {relay.localSetupAllowed ? (
-                  <section className="df-glance-card">
-                    <h3>Localhost Gemini Dev Setup</h3>
-                    <p className="df-bento-muted">
-                      Available only on direct non-production localhost connections.
-                    </p>
-                    <form
-                      className="df-glance-row"
-                      onSubmit={async (ev) => {
-                        ev.preventDefault();
-                        if (localGeminiKey.trim().length < 16) {
-                          showToast('Enter a valid Gemini API key.');
-                          return;
-                        }
-                        setLocalSetupBusy(true);
-                        const res = await configureLocalGemini({
-                          geminiApiKey: localGeminiKey.trim(),
-                          voice: store.prefs.ttsVoice,
-                          verify: true,
-                        });
-                        setLocalSetupBusy(false);
-                        if (!res.ok) {
-                          showToast(res.error);
-                          return;
-                        }
-                        setLocalGeminiKey('');
-                        showToast('Local Gemini connected!');
-                        void probeGlanceRelay().then(setRelay);
-                      }}
-                    >
-                      <input
-                        type="password"
-                        className="df-glance-input"
-                        autoComplete="off"
-                        aria-label="Local Gemini API key"
-                        placeholder="AIza…"
-                        value={localGeminiKey}
-                        onChange={(e) => setLocalGeminiKey(e.target.value)}
-                      />
-                      <button type="submit" className="df-ws-action-btn" disabled={localSetupBusy}>
-                        {localSetupBusy ? 'Verifying…' : 'Connect'}
-                      </button>
-                    </form>
-                  </section>
-                ) : !relay.enabled && relay.checked ? (
-                  <section className="df-glance-card">
-                    <div className="df-glance-row">
-                      <h3>Gemini AI Provider</h3>
-                      <a
-                        className="df-glance-chip df-glance-chip--link df-glance-chip--accent"
-                        href="/admin"
-                      >
-                        Open Admin →
-                      </a>
-                    </div>
-                    <p className="df-bento-muted">
-                      Connect your Gemini API key in Admin → Integrations (encrypted vault) to
-                      unlock Fast/Deep models, Web Search grounding, HD Voice, Multimodal
-                      attachments, and Live Voice calls.
-                    </p>
-                  </section>
-                ) : null}
-
-                <section className="df-glance-card">
-                  <h3>Google Calendar & Gmail</h3>
-                  <p className="df-bento-muted">
-                    {google.connected
-                      ? `Connected as ${google.email ?? 'Google account'} (Calendar: ${google.calendar ? 'On' : 'Off'}, Gmail: ${google.gmail ? 'On' : 'Off'})`
-                      : google.configured
-                        ? 'Google Workspace integration is ready — sign in on Relay to connect.'
-                        : 'Google Calendar/Gmail OAuth is not configured on this Relay instance.'}
-                  </p>
-                </section>
-
-                <section className="df-glance-card">
-                  <h3>Saved Memory Facts ({store.facts.length})</h3>
-                  <div className="df-sc-chips">
-                    {(['All', 'VIP', 'Standing Rule', 'Project', 'General'] as const).map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        className="df-cat-chip"
-                        aria-pressed={factFilter === cat}
-                        onClick={() => setFactFilter(cat)}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                  <form
-                    className="df-glance-row"
-                    onSubmit={(ev) => {
-                      ev.preventDefault();
-                      if (!newFactText.trim()) return;
-                      commit(
-                        (prev) => ({
-                          ...prev,
-                          facts: [
-                            {
-                              id: makeGlanceId('fact'),
-                              category: newFactCategory,
-                              text: newFactText.trim(),
-                              createdAt: Date.now(),
-                              updatedAt: Date.now(),
-                            },
-                            ...prev.facts,
-                          ],
-                        }),
-                        { sync: true },
-                      );
-                      setNewFactText('');
-                    }}
-                  >
-                    <select
-                      aria-label="Memory category"
-                      className="df-glance-select"
-                      value={newFactCategory}
-                      onChange={(e) => setNewFactCategory(e.target.value as GlanceFactCategory)}
-                    >
-                      {GLANCE_FACT_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      className="df-glance-input"
-                      aria-label="New memory fact"
-                      placeholder="Remember a preference, VIP, or rule…"
-                      value={newFactText}
-                      onChange={(e) => setNewFactText(e.target.value)}
-                    />
-                    <button type="submit" className="df-ws-action-btn">
-                      Save
-                    </button>
-                  </form>
-                  {filteredFacts.map((fact) => (
-                    <div key={fact.id} className="df-glance-row">
-                      <span>
-                        <span className="df-glance-badge">{fact.category}</span> {fact.text}
-                      </span>
-                      <button
-                        type="button"
-                        className="df-ws-icon-btn"
-                        aria-label={`Remove memory fact ${fact.text}`}
-                        onClick={() =>
-                          commit(
-                            (prev) => ({
-                              ...prev,
-                              facts: prev.facts.filter((f) => f.id !== fact.id),
-                              tombstones: { ...prev.tombstones, [fact.id]: Date.now() },
-                            }),
-                            { sync: true },
-                          )
-                        }
-                      >
-                        <Icon name="x" size={13} />
-                      </button>
-                    </div>
-                  ))}
-                </section>
+                        : item,
+                    ),
+                  }),
+                  { sync: true },
+                )
+              }
+              onDeleteWaitingOn={(waitId) =>
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    waitingOn: prev.waitingOn.filter((item) => item.id !== waitId),
+                    tombstones: { ...prev.tombstones, [waitId]: Date.now() },
+                  }),
+                  { sync: true },
+                )
+              }
+              onCancelTimer={(timerId) =>
+                commit((prev) => ({
+                  ...prev,
+                  timers: prev.timers.filter((t) => t.id !== timerId),
+                }))
+              }
+              onAddNote={(note) =>
+                commit((prev) => ({ ...prev, notes: [note, ...prev.notes].slice(0, 60) }), {
+                  sync: true,
+                })
+              }
+              onToggleNote={(noteId) =>
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    notes: prev.notes.map((n) =>
+                      n.id === noteId ? { ...n, done: !n.done, updatedAt: Date.now() } : n,
+                    ),
+                  }),
+                  { sync: true },
+                )
+              }
+              onDeleteNote={(noteId) =>
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    notes: prev.notes.filter((n) => n.id !== noteId),
+                    tombstones: { ...prev.tombstones, [noteId]: Date.now() },
+                  }),
+                  { sync: true },
+                )
+              }
+              onRunRoutine={(routine) => {
+                const summary = runRoutine(routine);
+                appendMessages([
+                  {
+                    id: makeGlanceId('a'),
+                    role: 'assistant',
+                    text: summary,
+                    timestamp: Date.now(),
+                  },
+                ]);
+              }}
+              onDeleteRoutine={(routineId) =>
+                commit((prev) => ({
+                  ...prev,
+                  routines: prev.routines.filter((r) => r.id !== routineId),
+                }))
+              }
+              onAddAgenda={(item) =>
+                commit((prev) => ({ ...prev, agenda: [item, ...prev.agenda].slice(0, 120) }))
+              }
+              onImportAgenda={(items) =>
+                commit((prev) => ({ ...prev, agenda: [...items, ...prev.agenda].slice(0, 120) }))
+              }
+              onDeleteAgenda={(id) =>
+                commit((prev) => ({ ...prev, agenda: prev.agenda.filter((a) => a.id !== id) }))
+              }
+              onSyncGoogleCalendar={() => {
+                void refreshRailSnapshot(true);
+                showToast('Syncing Google Calendar…');
+              }}
+            />
+          ) : view === 'memory' ? (
+            <GlanceMemoryPanel
+              prefs={store.prefs}
+              facts={store.facts}
+              patternSummary={patternSummary}
+              anomalies={anomalies}
+              recommendedSite={recommendedSite}
+              relay={relay}
+              google={google}
+              signedIn={Boolean(getAccessToken())}
+              speechRecognitionSupported={getSpeechRecognitionCtor() !== null}
+              privacyCurtain={privacyActive}
+              syncStatus={syncStatus}
+              onUpdatePrefs={(patch: Partial<GlancePrefs>, sync = false) =>
+                commit((prev) => ({ ...prev, prefs: { ...prev.prefs, ...patch } }), { sync })
+              }
+              onPreviewVoice={() =>
+                speakReply(
+                  `Hello, I am Glance speaking with the ${store.prefs.ttsVoice} voice.`,
+                  false,
+                  true,
+                )
+              }
+              onAddFact={(category: GlanceFactCategory, text: string) =>
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    facts: [
+                      {
+                        id: makeGlanceId('fact'),
+                        category,
+                        text,
+                        createdAt: Date.now(),
+                        updatedAt: Date.now(),
+                      },
+                      ...prev.facts,
+                    ].slice(0, 60),
+                  }),
+                  { sync: true },
+                )
+              }
+              onDeleteFact={(factId) =>
+                commit(
+                  (prev) => ({
+                    ...prev,
+                    facts: prev.facts.filter((f) => f.id !== factId),
+                    tombstones: { ...prev.tombstones, [factId]: Date.now() },
+                  }),
+                  { sync: true },
+                )
+              }
+              onSyncNow={() => void runCloudSync('push')}
+              onConnectLocalGemini={async (apiKey) => {
+                const res = await configureLocalGemini({
+                  geminiApiKey: apiKey,
+                  voice: store.prefs.ttsVoice,
+                  verify: true,
+                });
+                if (!res.ok) {
+                  showToast(res.error);
+                  return;
+                }
+                showToast('Local Gemini connected!');
+                void probeGlanceRelay().then(setRelay);
+              }}
+              onClearLocalGemini={async () => {
+                await configureLocalGemini({ clear: true });
+                showToast('Cleared local Gemini override');
+                void probeGlanceRelay().then(setRelay);
+              }}
+              onConnectGoogle={async () => {
+                const res = await startGoogleConnect(getAccessToken(), {
+                  calendar: true,
+                  gmail: true,
+                  drive: false,
+                  classroom: false,
+                  returnTo: 'glance',
+                });
+                if (res.authUrl) {
+                  window.location.href = res.authUrl;
+                } else {
+                  showToast(res.error ?? 'Could not start Google Workspace sign-in.');
+                }
+              }}
+              onSyncGoogle={() => {
+                void refreshRailSnapshot(true);
+                showToast('Synced Google Calendar & Gmail');
+              }}
+              onDisconnectGoogle={async () => {
+                const ok = await disconnectGoogle(getAccessToken());
+                if (ok) {
+                  setGoogle({ ...INITIAL_GOOGLE_STATUS, checked: true, configured: true });
+                  clearHubSnapshotCache();
+                  setHubSnapshot(null);
+                  showToast('Disconnected Google Workspace');
+                } else {
+                  showToast('Could not disconnect Google Workspace');
+                }
+              }}
+              onPinRecommendedSite={(name) => {
+                const pinned = handlePinSite(name);
+                if (pinned) {
+                  commit((prev) => ({
+                    ...prev,
+                    patterns: recordQueryInterest(prev.patterns, name, 'searches', false),
+                  }));
+                }
+              }}
+              onClearChat={() => {
+                commit((prev) => ({
+                  ...prev,
+                  threads: prev.threads.map((t) =>
+                    t.id === prev.activeThreadId
+                      ? { ...t, messages: [], updatedAt: Date.now() }
+                      : t,
+                  ),
+                }));
+                showToast('Glance chat cleared');
+              }}
+              onResetPatterns={() => {
+                commit((prev) => ({ ...prev, patterns: defaultGlancePatterns() }));
+                showToast('Learned patterns reset');
+              }}
+            />
+          ) : (
+            <div className="df-glance-body">
+              <div className="df-glance-row">
+                <input
+                  type="search"
+                  className="df-glance-input"
+                  aria-label="Search conversation threads"
+                  placeholder="Filter threads & history…"
+                  value={threadSearch}
+                  onChange={(e) => setThreadSearch(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="df-ws-action-btn df-ws-action-btn--primary"
+                  onClick={() => {
+                    const fresh = createGlanceThread('New chat', []);
+                    commit((prev) => ({
+                      ...prev,
+                      activeThreadId: fresh.id,
+                      threads: [fresh, ...prev.threads].slice(0, 24),
+                    }));
+                    setView('chat');
+                  }}
+                >
+                  New
+                </button>
               </div>
-            ) : (
-              <div className="df-glance-body">
-                <div className="df-glance-row">
-                  <input
-                    type="search"
-                    className="df-glance-input"
-                    aria-label="Search conversation threads"
-                    placeholder="Filter threads…"
-                    value={threadSearch}
-                    onChange={(e) => setThreadSearch(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="df-ws-action-btn df-ws-action-btn--primary"
-                    onClick={() => {
-                      const fresh = createGlanceThread('New chat', []);
-                      commit((prev) => ({
-                        ...prev,
-                        activeThreadId: fresh.id,
-                        threads: [fresh, ...prev.threads].slice(0, 24),
-                      }));
-                      setView('chat');
-                    }}
+              {filteredThreads.map((th) => {
+                const isActive = th.id === store.activeThreadId;
+                return (
+                  <div
+                    key={th.id}
+                    className={
+                      isActive ? 'df-glance-card df-glance-card--active' : 'df-glance-card'
+                    }
                   >
-                    New
-                  </button>
-                </div>
-                {filteredThreads.map((th) => (
-                  <div key={th.id} className="df-glance-card">
                     <div className="df-glance-row">
                       <button
                         type="button"
@@ -2968,71 +3424,140 @@ export function GlanceDrawer({
                           setView('chat');
                         }}
                       >
-                        <strong>{th.title}</strong>
-                        <div className="df-bento-muted">{th.messages.length} messages</div>
+                        <strong>
+                          {th.pinned ? '📌 ' : ''}
+                          {th.title}
+                        </strong>
+                        <div className="df-bento-muted">
+                          {th.messages.length} msgs ·{' '}
+                          {formatShortDateTime(new Date(th.updatedAt).toISOString(), nowTick)}
+                        </div>
                       </button>
-                      <button
-                        type="button"
-                        className="df-ws-action-btn"
-                        onClick={() => {
-                          const md = exportThreadMarkdown(th);
-                          void navigator.clipboard
-                            ?.writeText(md)
-                            .then(() => showToast('Copied thread Markdown'));
-                        }}
-                      >
-                        Export
-                      </button>
+                      <div className="df-glance-toolbar__group">
+                        <button
+                          type="button"
+                          className="df-ws-icon-btn"
+                          aria-pressed={th.pinned}
+                          aria-label={th.pinned ? `Unpin ${th.title}` : `Pin ${th.title}`}
+                          title={th.pinned ? 'Unpin thread' : 'Pin thread'}
+                          onClick={() =>
+                            commit((prev) => ({
+                              ...prev,
+                              threads: prev.threads.map((x) =>
+                                x.id === th.id ? { ...x, pinned: !x.pinned } : x,
+                              ),
+                            }))
+                          }
+                        >
+                          <Icon name="pin" size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="df-ws-icon-btn"
+                          aria-label={`Copy ${th.title} as Markdown`}
+                          title="Copy Markdown"
+                          onClick={() => {
+                            const md = exportThreadMarkdown(th);
+                            void navigator.clipboard
+                              ?.writeText(md)
+                              .then(() => showToast('Copied thread Markdown'));
+                          }}
+                        >
+                          <Icon name="copy" size={13} />
+                        </button>
+                        {store.threads.length > 1 ? (
+                          <button
+                            type="button"
+                            className="df-ws-icon-btn"
+                            aria-label={`Delete thread ${th.title}`}
+                            title="Delete thread"
+                            onClick={() =>
+                              commit((prev) => {
+                                const remaining = prev.threads.filter((x) => x.id !== th.id);
+                                return {
+                                  ...prev,
+                                  threads: remaining,
+                                  activeThreadId:
+                                    prev.activeThreadId === th.id
+                                      ? (remaining[0]?.id ?? prev.activeThreadId)
+                                      : prev.activeThreadId,
+                                };
+                              })
+                            }
+                          >
+                            <Icon name="trash-2" size={13} />
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                );
+              })}
+              {activeThread ? (
+                <div className="df-glance-memory-footer">
+                  <button
+                    type="button"
+                    className="df-ws-action-btn"
+                    onClick={() => {
+                      downloadThreadMarkdown(activeThread);
+                      showToast('Downloaded thread Markdown');
+                    }}
+                  >
+                    <Icon name="download" size={13} /> Export active (.md)
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
 
-          {isExpanded ? (
-            <GlanceRail
-              snapshot={hubSnapshot}
-              loading={railLoading}
-              privacyCurtain={boardState.tuning.privacy}
-              tasks={tasks}
-              waitingOn={store.waitingOn}
-              timers={store.timers}
-              nowTick={nowTick}
-              onRefreshHub={() => void refreshRailSnapshot(true)}
-              onPrepMeeting={(ev) => void handlePrepMeeting(ev)}
-              onToggleTask={(taskId) =>
-                commit((prev) => ({
-                  ...prev,
-                  tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
-                }))
-              }
-              onToggleWaitingOn={(waitId) =>
-                commit((prev) => ({
+        {showRail ? (
+          <GlanceRail
+            snapshot={hubSnapshot}
+            loading={railLoading}
+            privacyCurtain={privacyActive}
+            tasks={tasks}
+            waitingOn={store.waitingOn}
+            timers={store.timers}
+            nowTick={nowTick}
+            onRefreshHub={() => void refreshRailSnapshot(true)}
+            onPrepMeeting={(ev) => void handlePrepMeeting(ev)}
+            onToggleTask={(taskId) =>
+              commit((prev) => ({
+                ...prev,
+                tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+              }))
+            }
+            onToggleWaitingOn={(waitId) =>
+              commit(
+                (prev) => ({
                   ...prev,
                   waitingOn: prev.waitingOn.map((w) =>
                     w.id === waitId
                       ? {
                           ...w,
                           status: w.status === 'open' ? ('resolved' as const) : ('open' as const),
+                          updatedAt: Date.now(),
                         }
                       : w,
                   ),
-                }))
-              }
-              onCancelTimer={(timerId) =>
-                commit((prev) => ({
-                  ...prev,
-                  timers: prev.timers.filter((tm) => tm.id !== timerId),
-                }))
-              }
-              onRunQuickAction={(prompt) => void sendPrompt(prompt)}
-            />
-          ) : null}
-        </div>
+                }),
+                { sync: true },
+              )
+            }
+            onCancelTimer={(timerId) =>
+              commit((prev) => ({
+                ...prev,
+                timers: prev.timers.filter((tm) => tm.id !== timerId),
+              }))
+            }
+            onRunQuickAction={(prompt) => void sendPrompt(prompt)}
+          />
+        ) : null}
       </div>
-    </div>
+    </section>
   );
 
-  return typeof document !== 'undefined' ? createPortal(overlay, document.body) : overlay;
+  if (typeof document === 'undefined') return panel;
+  return createPortal(panel, presence.anchorEl ?? document.body);
 }
