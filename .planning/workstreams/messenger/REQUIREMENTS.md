@@ -8,11 +8,11 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 
 ### Homeserver & Sessions
 
-- [ ] **MSG-151**: Sign-in to the homeserver is possible only through the relay, from an approved DayFlow device — *Public login and registration return 403/404; pending and revoked devices are refused* (DF-151)
-- [ ] **MSG-152**: Revoking a DayFlow device or account ends its messenger session within 60 s — *Integration test against a real homeserver* (DF-152)
-- [ ] **MSG-153**: Homeserver identifiers reveal no email, name, account ID or sign-up time — *Random localpart and device ID; unit test* (DF-153)
-- [ ] **MSG-154**: Federation, public rooms, user directory and server link previews are off — *Configuration assertion and live probe* (DF-154)
-- [ ] **MSG-157**: Policy checks fail closed — *Relay-down test: invites refused* (DF-157)
+- [x] **MSG-151**: Sign-in to the homeserver is possible only through the relay, from an approved DayFlow device — *Public login and registration return 403/404; pending and revoked devices are refused* (DF-151)
+- [x] **MSG-152**: Revoking a DayFlow device or account ends its messenger session within 60 s — *Integration test against a real homeserver* (DF-152)
+- [x] **MSG-153**: Homeserver identifiers reveal no email, name, account ID or sign-up time — *Random localpart and device ID; unit test* (DF-153)
+- [x] **MSG-154**: Federation, public rooms, user directory and server link previews are off — *Configuration assertion and live probe* (DF-154)
+- [x] **MSG-157**: Policy checks fail closed — *Relay-down test: invites refused* (DF-157)
 
 ### Contacts & Safety Policy
 
@@ -67,13 +67,13 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 | Requirement | Phase | Status |
 |---|---|---|
 | MSG-150 | Phase 3 | Pending |
-| MSG-151 | Phase 1 | Pending |
-| MSG-152 | Phase 1 | Pending |
-| MSG-153 | Phase 1 | Pending |
-| MSG-154 | Phase 1 | Pending |
+| MSG-151 | Phase 1 | Complete |
+| MSG-152 | Phase 1 | Complete |
+| MSG-153 | Phase 1 | Complete |
+| MSG-154 | Phase 1 | Complete |
 | MSG-155 | Phase 2 | Pending |
 | MSG-156 | Phase 2 | Pending |
-| MSG-157 | Phase 1 | Pending |
+| MSG-157 | Phase 1 | Complete |
 | MSG-158 | Phase 2 | Pending |
 | MSG-159 | Phase 2 | Pending |
 | MSG-160 | Phase 3 | Pending |

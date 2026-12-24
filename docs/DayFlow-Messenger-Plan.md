@@ -103,18 +103,20 @@ Phases 2 and 3 can run in parallel after Phase 1, and so can 5 and 6 after Phase
 
 ### Phase 1: Homeserver and sessions
 
-- [ ] Synapse and its own Postgres database in Compose, behind an optional `messenger` profile, pinned by digest, bound to loopback
-- [ ] Homeserver configuration generated from environment values, with no secret committed
-- [ ] Federation, registration, password login, directory, public rooms and link previews off
-- [ ] Relay configuration: flag, homeserver URLs, server name, dedicated signing key, admin and policy secrets; partial configuration refuses to boot; secrets redacted from logs
-- [ ] `.env.example` and a key-generation script
-- [ ] Migration: Matrix identities, Matrix devices, pending revocations, with row-level security
-- [ ] Session endpoints: status, start, end; approved devices only; rate limited
-- [ ] Device and account revocation ends the session; retries survive a Synapse outage
-- [ ] Policy module that fails closed, denying everything until Phase 2 supplies contacts
-- [ ] Reverse-proxy rules that block public login, registration and admin paths
-- [ ] Unit tests, plus an integration test against a real Synapse
-- [ ] Messenger-off test: the relay behaves exactly as before
+Ticked items pass on feature/messenger; not yet merged.
+
+- [x] Synapse and its own Postgres database in Compose, behind an optional `messenger` profile, pinned by digest, bound to loopback
+- [x] Homeserver configuration generated from environment values, with no secret committed
+- [x] Federation, registration, password login, directory, public rooms and link previews off
+- [x] Relay configuration: flag, homeserver URLs, server name, dedicated signing key and policy secret; no admin secret, because no Synapse admin exists; partial configuration refuses to boot; secrets redacted from logs
+- [x] `.env.example` and a key-generation script
+- [x] Migration: Matrix identities, Matrix devices, pending revocations, with row-level security
+- [x] Session endpoints: status, start, end; approved devices only; rate limited
+- [x] Device and account revocation ends the session; retries survive a Synapse outage
+- [x] Policy module that fails closed, denying everything until Phase 2 supplies contacts
+- [x] Reverse-proxy rules that block public login, registration and admin paths
+- [x] Unit tests, plus an integration test against a real Synapse
+- [x] Messenger-off test: the relay behaves exactly as before
 
 ### Phase 2: Contacts and safety policy
 

@@ -2,8 +2,8 @@
 phase: 1
 slug: homeserver-sessions
 status: draft
-nyquist_compliant: false
-wave_0_complete: false
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-12-24
 ---
 
@@ -29,20 +29,20 @@ created: 2026-12-24
 
 | Requirement | Secure behavior | Test type | Command | Status |
 |---|---|---|---|---|
-| MSG-151 | Only approved devices get a session; no JWT in the response; flag off is 404 | unit | `pnpm test:relay` | pending |
-| MSG-151 | Synapse offers no usable public login; proxy rules block login, register, admin and internal paths | integration | `pnpm test:messenger:integration` | pending |
-| MSG-152 | Every revocation path queues; retry, 429, outage and ordering races hold | unit | `pnpm test:relay` | pending |
-| MSG-152 | Tokens fail within 60 s of revocation, including after a Synapse restart; triggers and RLS hold | integration | `pnpm test:messenger:integration` | pending |
-| MSG-153 | Random identifiers; new device ID after revocation; log canary | unit | `pnpm test:relay` | pending |
-| MSG-154 | Closed configuration asserted and probed live | unit + integration | both | pending |
-| MSG-157 | Module and relay endpoint deny on every failure | unittest + integration | both | pending |
+| MSG-151 | Only approved devices get a session; no JWT in the response; flag off is 404 | unit | `pnpm test:relay` | passed 2026-12-24 |
+| MSG-151 | Synapse offers no usable public login; proxy rules block login, register, admin and internal paths | integration | `pnpm test:messenger:integration` | passed 2026-12-24 |
+| MSG-152 | Every revocation path queues; retry, 429, outage and ordering races hold | unit | `pnpm test:relay` | passed 2026-12-24 |
+| MSG-152 | Tokens fail within 60 s of revocation, including after a Synapse restart; triggers and RLS hold | integration | `pnpm test:messenger:integration` | passed 2026-12-24 |
+| MSG-153 | Random identifiers; new device ID after revocation; log canary | unit | `pnpm test:relay` | passed 2026-12-24 |
+| MSG-154 | Closed configuration asserted and probed live | unit + integration | both | passed 2026-12-24 |
+| MSG-157 | Module and relay endpoint deny on every failure | unittest + integration | both | passed 2026-12-24 |
 
 ## Wave 0 Requirements
 
-- [ ] Integration harness: Compose override, controllable stub policy service, runner script
-- [ ] `services/relay/vitest.integration.config.ts`
-- [ ] Python test directory in `deploy/synapse/dayflow_policy/`
-- [ ] Messenger environment helper in `services/relay/src/test-helpers.ts`
+- [x] Integration harness: Compose override, controllable stub policy service, runner script
+- [x] `services/relay/vitest.integration.config.ts`
+- [x] Python test directory in `deploy/synapse/dayflow_policy/`
+- [x] Messenger environment helper in `services/relay/src/test-helpers.ts`
 
 ## Manual-Only Verifications
 
