@@ -559,6 +559,23 @@ describe('satellite drift clearance (WCAG 2.5.8 / 2.4.11)', () => {
     expect(rings.inner.ry).toBeGreaterThan(uniform.ry);
   });
 
+  it('parked pills on the two rings leave each other a 24px target (default 23 satellites)', () => {
+    // The Overview stage at 1280 and 640 wide, where the rings run closest at the sides.
+    const rings = { outer: { rx: 263, ry: 134 }, inner: { rx: 203, ry: 102 } };
+    const width = 88;
+    for (let i = 0; i < 23; i += 1) {
+      for (let j = 0; j < i; j += 1) {
+        const a = satellitePoint(i, 23, 0, rings, false);
+        const b = satellitePoint(j, 23, 0, rings, false);
+        const across = width - Math.abs(a.x - b.x);
+        const down = PILL_HEIGHT - Math.abs(a.y - b.y);
+        if (across <= 0 || down <= 0) continue;
+        // Whichever strip is covered, the rest of the pill still offers 24px both ways.
+        expect(Math.max(width - across, 0)).toBeGreaterThanOrEqual(24);
+      }
+    }
+  });
+
   it("after one slot period every pill sits on its neighbour's starting slot", () => {
     const rings = { outer: { rx: 300, ry: 200 }, inner: { rx: 230, ry: 150 } };
     for (const count of [1, 5, 12, 13, 23, 30]) {
@@ -585,9 +602,14 @@ describe('satellite drift clearance (WCAG 2.5.8 / 2.4.11)', () => {
     expect(satelliteSlotPeriodMs(1)).toBe(SATELLITE_PERIOD_MS);
   });
 
-  it('parks every pill on its slot when not moving', () => {
+  it('parks every pill in place when not moving', () => {
     const rings = { outer: { rx: 300, ry: 200 }, inner: { rx: 230, ry: 150 } };
-    expect(satellitePoint(3, 23, 42, rings, false)).toEqual(satellitePoint(3, 23, 0, rings, true));
+    expect(satellitePoint(3, 23, 42, rings, false)).toEqual(satellitePoint(3, 23, 0, rings, false));
+    // An even count parks on the starting slots the drift leaves from.
+    const parked = satellitePoint(3, 24, 42, rings, false);
+    const start = satellitePoint(3, 24, 0, rings, true);
+    expect(parked.x).toBeCloseTo(start.x, 9);
+    expect(parked.y).toBeCloseTo(start.y, 9);
     expect(satellitePoint(0, 5, 0, rings, true)).toEqual({ x: expect.closeTo(0, 9), y: -200 });
     // Above 12 satellites odd indices ride the inner ring.
     expect(satellitePoint(1, 13, 0, rings, true).y).toBeGreaterThan(-200);

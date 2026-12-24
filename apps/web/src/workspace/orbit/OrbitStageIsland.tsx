@@ -1316,7 +1316,8 @@ export function OrbitStageIsland({
           fullscreen,
           arranged: arrangedRef.current,
         });
-        const moving = !arrangedRef.current;
+        // Arranged or reduced motion: pills never drift apart again, so park them evenly spaced.
+        const moving = !arrangedRef.current && !prefersReducedMotion();
         pills.forEach((el, i) => {
           const pt = satellitePoint(i, pills.length, elapsed, rings, moving);
           el.style.transform = `translate3d(${(cx + pt.x).toFixed(1)}px, ${(cy + pt.y).toFixed(1)}px, 0) translate(-50%, -50%)`;

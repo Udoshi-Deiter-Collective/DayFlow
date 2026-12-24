@@ -368,3 +368,20 @@ for (const path of ['/orbit', '/'] as const) {
     await expectCleanAxe(page, `${path} (drifting)`);
   });
 }
+
+test('on a short window the stage never slides under the Orbit/Grid switch', async ({ page }) => {
+  await open(page, '/', 'reduce');
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 640, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(async () => {
+        const orbit = await stage(page).boundingBox();
+        const toggle = await page.getByRole('group', { name: 'Board view' }).boundingBox();
+        return orbit && toggle ? Math.round(toggle.y - (orbit.y + orbit.height)) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+  }
+});

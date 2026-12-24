@@ -413,7 +413,11 @@ export const satelliteSlotPeriodMs = (count: number): number => {
 /**
  * Where pill `index` of `count` sits after `elapsedSec` of drift, px from the stage centre. Above
  * 12 satellites even indices take the outer ring and odd ones the inner, staggered half a slot.
- * `moving` false parks every pill on its starting slot (arranged, or motion frozen).
+ *
+ * `moving` false parks the pills (arranged, or reduced motion) evenly around both rings together.
+ * With an odd count the rings hold different numbers of pills, so per-ring slots drift into line
+ * with each other; at the sides, where the rings are closest, parked pills then covered one
+ * another for good (WCAG 2.5.8). With an even count both layouts are the same.
  */
 export const satellitePoint = (
   index: number,
@@ -428,8 +432,11 @@ export const satellitePoint = (
   const totals = ringTotals(count);
   const total = Math.max(1, isOuter ? totals.outer : totals.inner);
   const offset = isOuter ? 0 : Math.PI / total;
-  const speed = moving ? (isOuter ? SATELLITE_DRIFT.outer : SATELLITE_DRIFT.inner) : 0;
-  const angle = (slot / total) * Math.PI * 2 - Math.PI / 2 + offset + elapsedSec * speed;
+  const speed = isOuter ? SATELLITE_DRIFT.outer : SATELLITE_DRIFT.inner;
+  const turn = moving
+    ? (slot / total) * Math.PI * 2 + offset + elapsedSec * speed
+    : (index / Math.max(1, count)) * Math.PI * 2;
+  const angle = turn - Math.PI / 2;
   const ring = isOuter ? rings.outer : rings.inner;
   return { x: Math.cos(angle) * ring.rx, y: Math.sin(angle) * ring.ry };
 };
