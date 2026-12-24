@@ -49,7 +49,19 @@ Plans:
   3. Blocking stops messages, calls and invitations at the server, and the blocked person is not told
   4. Messaging cannot be enabled without an age band, and the under-18 defaults of PRD §18.6 hold for every pairing
   5. A report contains exactly the messages the reporter selected, and every read of it is audited
-**Plans**: TBD
+**Plans**: 10 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — Settings, the table of age-band pairs, and the pure decision functions (wave 1)
+- [ ] 02-02-PLAN.md — Migration and stores for messaging profiles, invites, contacts, blocks and room jobs (wave 2)
+- [ ] 02-03-PLAN.md — API for profile, invites, contacts and blocks; session gate; band review (wave 3)
+- [ ] 02-04-PLAN.md — Room job: leave direct rooms and keep the ignore list after a block or removal (wave 4)
+- [ ] 02-05-PLAN.md — Policy on: contract, relay endpoint, module rules and to-device guard (wave 5)
+- [ ] 02-06-PLAN.md — Live attacks on the module with direct Matrix calls, and the proxy rule (wave 6)
+- [ ] 02-07-PLAN.md — Reports: intake, audited reading, legal hold and purge (wave 7)
+- [ ] 02-08-PLAN.md — Documents: the exception for reports and the known limits (wave 8)
+- [ ] 02-09-PLAN.md — Live proof with the real relay image, Postgres and Synapse (wave 9)
+- [ ] 02-10-PLAN.md — Flag-off test, full run and records (wave 10)
 
 ### Phase 3: Encrypted Client Core
 **Goal**: A browser can send, read and restore encrypted messages, and no server ever sees plaintext
