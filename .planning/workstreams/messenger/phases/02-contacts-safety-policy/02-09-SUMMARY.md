@@ -62,7 +62,7 @@ No requirement is marked complete here; plan 02-10 does the records.
 
 | Check | Result |
 |---|---|
-| Task 1 verify command, before its commit | Exit 0; 13 tests. Four earlier runs failed on faults of the new tests, see below |
+| Task 1 verify command, before its commit | Exit 0; 13 tests. Eight earlier runs that included this file, some of them partial, failed on faults of the new tests, see below |
 | `lint`, `typecheck`, `boundaries`, `test:relay` before both commits | Exit 0; 1028 passed, 235 skipped (these need a database) |
 | `pnpm test:messenger:integration` in full, on the final code | Exit 0 at the first complete attempt; 617 live tests in 27 files, none skipped; 22 and 120 Python tests |
 | Acceptance greps | As required |
