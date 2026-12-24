@@ -32,7 +32,7 @@ Phase numbers belong to this workstream. Work happens on `feature/messenger` in 
 **Plans**: 6 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Relay settings, key script, migration 007 with revocation triggers, and the store (wave 1)
+- [x] 01-01-PLAN.md — Relay settings, key script, migration 007 with revocation triggers, and the store (wave 1)
 - [ ] 01-02-PLAN.md — Closed Synapse in Compose and the fail-closed policy module (wave 1)
 - [ ] 01-03-PLAN.md — Matrix client, revocation worker and session service (wave 2)
 - [ ] 01-04-PLAN.md — Real-Synapse test harness, closed-server and fail-closed probes, proxy rules (wave 2)
@@ -128,7 +128,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Homeserver & Sessions | 0/6 | Planned | - |
+| 1. Homeserver & Sessions | 1/6 | In Progress|  |
 | 2. Contacts & Safety Policy | 0/TBD | Not started | - |
 | 3. Encrypted Client Core | 0/TBD | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |
