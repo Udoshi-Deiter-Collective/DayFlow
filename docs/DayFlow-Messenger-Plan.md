@@ -58,7 +58,7 @@ Code cannot settle these. Start the long ones now.
 
 | Component | Knows | Never has |
 |---|---|---|
-| Relay | Accounts, contacts, blocks, age band, reports the user chose to send | Messages, files, call media, their keys |
+| Relay | Accounts, contacts, blocks, age band, the name typed for messaging, reports the user chose to send | Messages (except text in a report), files, call media, their keys |
 | Synapse | Rooms, membership, times, sizes, ciphertext | Plaintext, email addresses, DayFlow account IDs |
 | LiveKit | Who is in a call, media volume, IP addresses | Decrypted media |
 | Browser | Everything the person can see | Other people's IP addresses |
@@ -155,6 +155,9 @@ Ticked items pass on feature/messenger; not yet merged.
 - [ ] Offline queue: delivered once, in order, with visible failures and retry
 - [ ] Bounded history with an explicit "show earlier"; no infinite scroll
 - [ ] Block, report and leave within two actions of any message
+- [ ] The block step says that a block does not hide the person's own group messages from the blocked person
+- [ ] Reactions and room names travel encrypted; until then the server refuses both, because Matrix sends them readable
+- [ ] Turning messaging on asks for a name as well as an age band, and says that other people see that name
 - [ ] Privacy Curtain hides names, text and files
 - [ ] Two-browser end-to-end tests; axe with zero serious or critical findings; screen-reader pass
 
@@ -217,7 +220,7 @@ A phase is finished when:
 - Code review and `/gsd-secure-phase` have no open high findings.
 - This checklist and the GSD state are updated.
 
-**Stop rules.** Pause the rollout if hero precision falls below its §23.2 guardrail, session length rises above its ceiling, any plaintext reaches a server, or a block or contact rule can be bypassed.
+**Stop rules.** Pause the rollout if hero precision falls below its §23.2 guardrail, session length rises above its ceiling, any message text reaches a server outside a report, or a block or contact rule can be bypassed.
 
 ## 6. Main risks
 

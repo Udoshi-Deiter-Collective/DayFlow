@@ -1597,6 +1597,8 @@ Every connector — first-party or community — must pass before shipping:
 
 **What the operator can and cannot see.** Message text, file contents and call media are end-to-end encrypted. The operator **can** see which accounts are in contact, which rooms they share, message times and sizes, file sizes, call times and participants, and IP addresses in transit. The privacy page says so in those words.
 
+**The one exception is a report.** When someone reports a person, the messages they select and the reason they give are sent to DayFlow as text. They are encrypted at rest, and only an authorised administrator can open them. Every opening through the admin pages is recorded. A report is deleted 180 days after the case is closed, unless a legal hold applies. An open report is not deleted.
+
 **Self-hosting.** ADR-0010 applies: the messenger runs from the published Compose files. It is optional, and DayFlow is complete without it.
 
 ---
@@ -2517,7 +2519,7 @@ MoSCoW: **M**ust · **S**hould · **C**ould · **W**on't (v1). "Gate" marks a re
 | DF-158 | Age band is required to enable messaging and drives §18.6 defaults | M **Gate** | Policy matrix test |
 | DF-159 | Reporting discloses only what the reporter selects | M **Gate** | Payload equals the on-screen preview |
 | DF-160 | Every room is encrypted; unencrypted events are refused | M **Gate** | Server and client tests |
-| DF-161 | The relay never receives message text, file contents, media or their keys | M **Gate** | Canary-plaintext test across relay, homeserver database and logs |
+| DF-161 | The relay never receives message text, file contents, media or their keys. The single exception is text a person selects for a report (§15.5, DF-159) | M **Gate** | Canary-plaintext test across relay, homeserver database and logs |
 | DF-162 | Encrypted key backup with a recovery key, saved before messaging activates; loss is explained honestly | M **Gate** | New-device restore E2E; no reset backdoor |
 | DF-163 | Unverified devices are visible to the other person | M | Cross-signing test |
 | DF-164 | Direct and group chat: send, reply, react, edit, delete, receipts | M | Two-browser E2E |

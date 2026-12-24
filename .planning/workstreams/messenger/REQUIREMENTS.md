@@ -25,7 +25,7 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 
 - [ ] **MSG-150**: Messenger is optional; DayFlow is fully functional with it off — *Messenger-off E2E; no messenger code in the initial bundle* (DF-150)
 - [ ] **MSG-160**: Every room is encrypted; unencrypted events are refused — *Server and client tests* (DF-160)
-- [ ] **MSG-161**: The relay never receives message text, file contents, media or their keys — *Canary-plaintext test across relay, homeserver database and logs* (DF-161)
+- [ ] **MSG-161**: The relay never receives message text, file contents, media or their keys. The single exception is text a person selects for a report (§15.5, DF-159) — *Canary-plaintext test across relay, homeserver database and logs* (DF-161)
 - [ ] **MSG-162**: Encrypted key backup with a recovery key, saved before messaging activates; loss is explained honestly — *New-device restore E2E; no reset backdoor* (DF-162)
 - [ ] **MSG-163**: Unverified devices are visible to the other person — *Cross-signing test* (DF-163)
 
