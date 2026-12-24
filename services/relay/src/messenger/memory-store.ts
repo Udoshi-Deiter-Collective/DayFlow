@@ -16,21 +16,76 @@ interface QueuedRevocation {
 const isSame = (a: MatrixDevice, b: MatrixDevice): boolean =>
   a.localpart === b.localpart && a.matrixDeviceId === b.matrixDeviceId;
 
-/**
- * For tests and local runs without a database. It has no triggers, so callers must use
- * `endSessions`. Without `relay` it accepts every account and device; the service checks both too.
- */
-export function createMemoryMessengerStore({
-  relay,
-  now = Date.now,
-}: {
-  readonly relay?: MemoryRelayStore;
-  readonly now?: () => number;
-} = {}): MessengerStore {
-  const localparts = new Map<string, string>();
+/** What the memory messenger store and the memory safety store share, like tables in a database. */
+export interface MemoryMessengerState {
+  readonly now: () => number;
+  /** Matrix name of each account. */
+  readonly localparts: Map<string, string>;
+  /** Session of each DayFlow device. Remove one only with `unmap`. */
+  readonly mappings: ReadonlyMap<string, Mapping>;
+  readonly queue: Map<number, QueuedRevocation>;
+  map(deviceId: string, mapping: Mapping): void;
+  /** Remove a mapping and queue its revocation, as the trigger does in Postgres. */
+  unmap(deviceId: string): void;
+  enqueue(device: MatrixDevice): void;
+  /** `unmap` for all devices of an account. Returns how many there were. */
+  endAccountSessions(accountId: string): number;
+}
+
+export function createMemoryMessengerState(now: () => number = Date.now): MemoryMessengerState {
   const mappings = new Map<string, Mapping>();
   const queue = new Map<number, QueuedRevocation>();
   let lastId = 0;
+
+  const enqueue = (device: MatrixDevice): void => {
+    const known = [...queue.values()].find((r) => isSame(r.device, device));
+    if (known) {
+      queue.set(known.id, { ...known, version: known.version + 1, nextAttemptAt: now() });
+      return;
+    }
+    lastId += 1;
+    queue.set(lastId, { id: lastId, device, version: 1, attempts: 0, nextAttemptAt: now() });
+  };
+  const unmap = (deviceId: string): void => {
+    const found = mappings.get(deviceId);
+    if (!found) return;
+    mappings.delete(deviceId);
+    enqueue(found.device);
+  };
+
+  return {
+    now,
+    localparts: new Map(),
+    mappings,
+    queue,
+    map: (deviceId, mapping) => {
+      mappings.set(deviceId, mapping);
+    },
+    unmap,
+    enqueue,
+    endAccountSessions: (accountId) => {
+      const ending = [...mappings].filter(([, m]) => m.accountId === accountId);
+      for (const [deviceId] of ending) unmap(deviceId);
+      return ending.length;
+    },
+  };
+}
+
+/**
+ * For tests and local runs without a database. It has no triggers, so callers must use
+ * `endSessions`. Without `relay` it accepts every account and device; the service checks both too.
+ * Pass `state` to share it with a memory safety store; its clock then counts, not `now`.
+ */
+export function createMemoryMessengerStore({
+  relay,
+  now: ownNow = Date.now,
+  state = createMemoryMessengerState(ownNow),
+}: {
+  readonly relay?: MemoryRelayStore;
+  readonly now?: () => number;
+  readonly state?: MemoryMessengerState;
+} = {}): MessengerStore {
+  const { now, localparts, mappings, queue, enqueue, unmap } = state;
 
   const isUsable = (accountId: string, deviceId: string): boolean => {
     if (!relay) return true;
@@ -59,21 +114,6 @@ export function createMemoryMessengerStore({
     return found?.accountId === accountId ? found.device : null;
   };
 
-  const enqueue = (device: MatrixDevice): void => {
-    const known = [...queue.values()].find((r) => isSame(r.device, device));
-    if (known) {
-      queue.set(known.id, { ...known, version: known.version + 1, nextAttemptAt: now() });
-      return;
-    }
-    lastId += 1;
-    queue.set(lastId, { id: lastId, device, version: 1, attempts: 0, nextAttemptAt: now() });
-  };
-  const unmap = (deviceId: string): void => {
-    const found = mappings.get(deviceId);
-    if (!found) return;
-    mappings.delete(deviceId);
-    enqueue(found.device);
-  };
   const queuedAs = (id: string, version: string): QueuedRevocation | null => {
     const row = queue.get(Number(id));
     return row && String(row.version) === version ? row : null;
@@ -94,7 +134,7 @@ export function createMemoryMessengerStore({
       localparts.set(accountId, localpart);
       unmap(deviceId);
       const device = { localpart, matrixDeviceId: candidate.matrixDeviceId };
-      mappings.set(deviceId, { accountId, device });
+      state.map(deviceId, { accountId, device });
       return { kind: 'opened', device };
     },
     isSignedIn: async (accountId, deviceId, familyId) => isSignedIn(accountId, deviceId, familyId),
@@ -103,10 +143,8 @@ export function createMemoryMessengerStore({
       return current !== null && isSame(current, device) && isUsable(accountId, deviceId);
     },
     endSessions: async (accountId, deviceId) => {
-      const ending = [...mappings].filter(
-        ([id, m]) => m.accountId === accountId && (deviceId === undefined || id === deviceId),
-      );
-      for (const [id] of ending) unmap(id);
+      if (deviceId === undefined) state.endAccountSessions(accountId);
+      else if (mappings.get(deviceId)?.accountId === accountId) unmap(deviceId);
     },
     endExpired: async (limit) => {
       if (!relay) return 0;
