@@ -99,6 +99,8 @@ EXPECTED: dict[str, Any] = {
     "url_preview_enabled": False,
     "enable_3pid_lookup": False,
     "enable_3pid_changes": False,
+    "enable_set_displayname": False,
+    "enable_set_avatar_url": False,
     "encryption_enabled_by_default_for_room_type": "all",
     "presence": {"enabled": False},
     "max_upload_size": "100M",
@@ -406,6 +408,8 @@ class MainTest(unittest.TestCase):
         self.assertFalse(self.config.media.url_preview_enabled)
         self.assertFalse(self.config.registration.enable_3pid_lookup)
         self.assertFalse(self.config.registration.enable_3pid_changes)
+        self.assertFalse(self.config.registration.enable_set_displayname)
+        self.assertFalse(self.config.registration.enable_set_avatar_url)
         self.assertFalse(self.config.metrics.report_stats)
         self.assertFalse(self.config.metrics.enable_metrics)
 

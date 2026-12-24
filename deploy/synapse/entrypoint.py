@@ -202,6 +202,9 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
         "url_preview_enabled": False,
         "enable_3pid_lookup": False,
         "enable_3pid_changes": False,
+        # A name or picture would be readable text that reaches others without their consent.
+        "enable_set_displayname": False,
+        "enable_set_avatar_url": False,
         "encryption_enabled_by_default_for_room_type": "all",
         "presence": {"enabled": False},
         "max_upload_size": "100M",
