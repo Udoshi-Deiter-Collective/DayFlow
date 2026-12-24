@@ -1,5 +1,6 @@
 import { type JSX, useCallback, useEffect, useState } from 'react';
 import { Icon } from '../ui/Icon';
+import { useGlanceMotion } from './glanceMotion';
 import {
   flashGlanceMood,
   readLightweightGlanceStatus,
@@ -12,6 +13,7 @@ import './glance-workspace.css';
 export interface GlanceLauncherProps {
   readonly open: boolean;
   readonly privacyActive?: boolean;
+  readonly stillMotion?: boolean;
   readonly promptHint?: string;
   readonly onToggle: () => void;
   readonly onRunPrompt?: (prompt: string) => void;
@@ -26,11 +28,13 @@ export interface GlanceLauncherProps {
 export function GlanceLauncher({
   open,
   privacyActive = false,
+  stillMotion = false,
   promptHint,
   onToggle,
   onRunPrompt,
 }: GlanceLauncherProps): JSX.Element {
   const presence = useGlancePresence();
+  const motion = useGlanceMotion(open, stillMotion);
   const [dismissed, setDismissed] = useState(false);
 
   const attachAnchor = useCallback((el: HTMLDivElement | null) => {
@@ -59,9 +63,9 @@ export function GlanceLauncher({
     return () => clearInterval(id);
   }, [open, presence.hint, presence.mood, privacyActive]);
 
-  // Subtle idle blink shimmer when closed and idle
+  // Subtle idle blink shimmer, held by the same triggers as the idle loops
   useEffect(() => {
-    if (open || privacyActive) return;
+    if (motion !== 'ambient') return;
     if (
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -87,7 +91,7 @@ export function GlanceLauncher({
     return () => {
       if (handle) clearTimeout(handle);
     };
-  }, [open, presence.mood, presence.state, privacyActive]);
+  }, [motion, presence.mood, presence.state]);
 
   const activeHint = promptHint ? { text: promptHint, prompt: '/brief' } : presence.hint;
   const showToast = !open && !dismissed && !privacyActive && activeHint !== null;
@@ -101,6 +105,7 @@ export function GlanceLauncher({
       data-expanded={presence.expanded ? 'true' : 'false'}
       data-state={presence.state}
       data-mood={effectiveMood}
+      data-motion={motion}
     >
       <div className="df-glance-launch">
         <button

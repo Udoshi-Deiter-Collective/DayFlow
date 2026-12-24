@@ -349,7 +349,7 @@ Rotate the underlying 3D coordinates of the Orbit sphere around both axes. Proje
 
 **How it moves**
 
-- Avoid unprompted continuous spinning, bouncing controls and animated counters. Exception: the Orbit's ambient drift and the listed loops under [ADR-0014](docs/adr/README.md#adr-0014), which freeze on reduced motion, Keep-still, focus, open overlays, Privacy Curtain and hidden tabs.
+- Avoid unprompted continuous spinning, bouncing controls and animated counters. Exception: the Orbit's ambient drift, the Glance companion and the other listed loops under [ADR-0014](docs/adr/README.md#adr-0014), which freeze on reduced motion, Keep-still, focus, open overlays, Privacy Curtain and hidden tabs.
 - Never move a target under the pointer or reset orientation on refresh.
 - Avoid infinite scrolling, autoplay feeds and automatic jumps to incoming stories.
 

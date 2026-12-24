@@ -151,6 +151,7 @@ export function OrbitFullscreenView({
           <GlanceLauncher
             open={glanceOpen}
             privacyActive={curtainOn}
+            stillMotion={state.tuning.stillMotion}
             onToggle={onToggleGlance}
             {...(onRunGlancePrompt ? { onRunPrompt: onRunGlancePrompt } : {})}
           />

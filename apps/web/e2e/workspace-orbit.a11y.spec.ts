@@ -13,13 +13,33 @@ import { stubNetwork } from './fixtures/routes.js';
  * infinite animation outside the ADR-0014 allow-list runs on the board.
  */
 
-/** ADR-0014 allow-list: the only CSS keyframes that may loop (LoginSwirl, opt-in ticker). */
+/** ADR-0014 allow-list: the only CSS keyframes that may loop (LoginSwirl, opt-in ticker, Glance). */
 const ALLOWED_INFINITE_ANIMATIONS = new Set([
   'df-ws-swirl-base',
   'df-ws-swirl-silk-a',
   'df-ws-swirl-silk-b',
   'df-ws-ticker-scroll',
+  'df-glance-float',
+  'df-glance-orbit',
+  'df-glance-tilt',
+  'df-glance-breathe',
+  'df-glance-sleepy',
+  'df-glance-pulse-ring',
+  'df-glance-listen-lean',
+  'df-glance-think',
+  'df-glance-dot-bounce',
+  'df-glance-speak',
+  'df-glance-talk-bob',
 ]);
+
+/** Names of the looping CSS animations now running. */
+const infinite = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY)
+      .map((a) => (a instanceof CSSAnimation ? a.animationName : `${a.constructor.name}`)),
+  );
 
 const nodesGroup = (page: Page): Locator => page.getByRole('group', { name: 'Interests in orbit' });
 const orbitNode = (page: Page, id: string): Locator =>
@@ -227,23 +247,68 @@ test('reduced motion: node and satellite transforms are identical 500 ms apart',
 test('no infinite animation outside the ADR-0014 allow-list runs on the board', async ({
   page,
 }) => {
-  const infinite = (): Promise<string[]> =>
-    page.evaluate(() =>
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY)
-        .map((a) => (a instanceof CSSAnimation ? a.animationName : `${a.constructor.name}`)),
-    );
-
   await open(page, '/', 'reduce');
-  expect(await infinite()).toEqual([]);
+  expect(await infinite(page)).toEqual([]);
 
   // With motion allowed, whatever loops must be on the ADR-0014 allow-list.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForTimeout(200);
-  for (const name of await infinite()) {
+  for (const name of await infinite(page)) {
     expect(ALLOWED_INFINITE_ANIMATIONS.has(name), `unlisted infinite animation ${name}`).toBe(true);
   }
+});
+
+test('Glance idles when nothing holds it, and every ADR-0014 trigger stops it', async ({
+  page,
+}) => {
+  await open(page, '/', 'no-preference');
+  await page.mouse.move(2, 2);
+  const glance = async (): Promise<string[]> =>
+    (await infinite(page)).filter((name) => name.startsWith('df-glance-')).sort();
+  const idle = ['df-glance-breathe', 'df-glance-float', 'df-glance-orbit', 'df-glance-tilt'];
+  const holds = async (what: string): Promise<void> =>
+    expect.poll(glance, { message: `held by ${what}` }).toEqual([]);
+  const runs = async (after: string): Promise<void> =>
+    expect.poll(glance, { message: `running after ${after}` }).toEqual(idle);
+  await runs('load');
+
+  const trigger = page.getByRole('button', { name: /^Ask Glance/ });
+  await trigger.hover();
+  await holds('the pointer on Glance');
+  await page.mouse.move(2, 2);
+  await runs('the pointer left');
+  await trigger.focus();
+  await holds('focus on Glance');
+  await trigger.blur();
+  await runs('focus left');
+
+  await stage(page).hover({ position: { x: 20, y: 20 } });
+  await holds('the pointer on the stage');
+  await page.mouse.move(2, 2);
+  await runs('the pointer left the stage');
+
+  await page.keyboard.press('Control+k');
+  await holds('the command palette');
+  await page.keyboard.press('Escape');
+  await runs('the palette closed');
+
+  await page.keyboard.press('g');
+  await expect(page.getByRole('dialog', { name: 'Glance personal assistant' })).toBeVisible();
+  await holds('its own panel');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await runs('the panel closed');
+
+  // Still motion reaches Glance on the Grid face too, where there is no Orbit stage to report it.
+  await page.getByRole('button', { name: 'Grid', exact: true }).first().click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.move(2, 2);
+  await runs('switching to Grid');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('still');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+  await holds('Keep still');
 });
 
 test('ambient satellite drift runs while globe stays static until dragged, and freezes on Keep-still and pointer within stage', async ({

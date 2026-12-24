@@ -83,6 +83,7 @@ import {
   runGlanceLocalBrain,
 } from './glanceLocalBrain';
 import { buildMeetingPrepDossier } from './glanceMeetingPrep';
+import { useGlanceMotion } from './glanceMotion';
 import {
   computeProactiveHint,
   detectPatternAnomalies,
@@ -311,6 +312,7 @@ export function GlanceDrawer({
   const startVoiceListeningRef = useRef<(() => Promise<void>) | null>(null);
 
   const privacyActive = boardState.tuning.privacy;
+  const motion = useGlanceMotion(open, boardState.tuning.stillMotion);
   const quietNow = useMemo(() => isQuietHoursNow(store.prefs, nowTick), [nowTick, store.prefs]);
 
   const cancelInFlight = useCallback((): void => {
@@ -2496,6 +2498,7 @@ export function GlanceDrawer({
       role="dialog"
       aria-modal="false"
       aria-label="Glance personal assistant"
+      data-motion={motion}
       style={
         !isExpanded
           ? ({

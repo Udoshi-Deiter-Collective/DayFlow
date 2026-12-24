@@ -19,7 +19,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0011](#adr-0011) | Tritanopia exemption for categorical slots 4–5 | Accepted | Phase-01 plan-04 checkpoint |
 | [0012](#adr-0012) | Official @sqlite.org/sqlite-wasm + opfs-sahpool VFS for the web store, deviating from PRD §14.1's wa-sqlite | Accepted | Phase-02 research + D-12 |
 | [0013](#adr-0013) | Emberline foundations and shared design tokens for an independently packaged Orbit demo | Accepted | Product owner, 2026-12-16 |
-| [0014](#adr-0014) | Orbit ambient-motion exemption to DESIGN.md's no-unprompted-spinning rule | Accepted | Phase 5 D-02, 2026-12-20 |
+| [0014](#adr-0014) | Orbit and Glance ambient-motion exemption to DESIGN.md's no-unprompted-spinning rule | Accepted | Phase 5 D-02, 2026-12-20 |
 
 ---
 
@@ -150,7 +150,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 **Scope amendment.** Effective immediately, this decision supersedes the prohibition on shared palettes and build-time token generation. Alpha consumes generated local assets. Validate alpha CSS, JavaScript canvas colors and markup alongside the product. Preserve the product validator, publisher safeguards and standalone runtime boundary.
 
 <a id="adr-0014"></a>
-### ADR-0014 — Orbit ambient-motion exemption
+### ADR-0014 — Orbit and Glance ambient-motion exemption
 
 **Accepted 2026-12-20** (Phase 5, decision D-02). Amends the motion rules in the [canonical design guide](../../DESIGN.md); [ADR-0013](#adr-0013) is otherwise unchanged.
 
@@ -162,17 +162,22 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 2. **Satellite ring drift** — the same RAF loop moves the satellite pills around two concentric ellipses at 0.045 rad/s (outer ring) and 0.065 rad/s (inner ring); drift stops while the satellites are arranged (`Satellites · N` pill pressed).
 3. **`LoginSwirl` backdrop** — the three-layer SVG swirl behind the auth screen (`apps/web/src/workspace/auth/LoginSwirl.tsx`, `auth.css` keyframes `df-ws-swirl-base` 44 s, `df-ws-swirl-silk-a` 34 s, `df-ws-swirl-silk-b` 42 s, `infinite alternate`). Shown only on `/login` and `/request-account`, never over the board.
 4. **Ticker marquee** — the live ticker (`apps/web/src/workspace/shell/Ticker.tsx`, `shell-workspace.css` `df-ws-ticker-scroll`, `linear infinite`). It is **opt-in**: off by default, switched on by the user in Tune. It is therefore user-prompted, not ambient, and is recorded here for completeness so the animation audit can allow-list it.
+5. **Glance companion** (added 2026-12-23) — the launcher in the corner of the Orbit panel and its panel (`apps/web/src/workspace/glance/glance-workspace.css`). Two groups, fixed by what they mean:
+   - *Idle*, showing that Glance is there: `df-glance-float` 3.8 s, `df-glance-orbit` 9 s, `df-glance-tilt` 5.6 s, `df-glance-breathe` 2.8 s; `df-glance-sleepy` 6.5 s in quiet hours; `df-glance-pulse-ring` 1 s while Glance has something urgent.
+   - *Active*, showing what the user asked Glance to do: listening or live (`df-glance-pulse-ring` and `df-glance-listen-lean` 1.15 s, `df-glance-orbit` 2.4 s, `df-glance-breathe` 1.3 s), thinking (`df-glance-think` 1.6 s, `df-glance-orbit` 1.4 s, `df-glance-tilt` 1.8 s, `df-glance-dot-bounce` 1.1 s) and speaking (`df-glance-speak` 0.85 s, `df-glance-talk-bob` 0.48 s). These run only while that activity lasts.
 
 **Freeze triggers (each mandatory).** Every exempt surface must hold still (no transform change between frames, CSS animations paused or removed) while any of the following holds:
 
 - `prefers-reduced-motion: reduce`;
 - the Sensory Governor is `still`, or the user has chosen "Keep my layout still" (today: Tune → *Still motion*);
-- the pointer or keyboard focus is within the Orbit stage (the ticker: hover or focus within the ticker);
+- the pointer or keyboard focus is within the Orbit stage (the ticker: hover or focus within the ticker; Glance's idle loops: also hover or focus within Glance, or its panel being open; Glance's active loops are exempt from this trigger alone, because the user is then necessarily pointing at Glance or typing into it);
 - any spread, Why popover, Why overlay, command palette or dialog is open;
 - the Privacy Curtain is active;
 - the document is hidden (`document.hidden`).
 
 As of acceptance the shipped code honours reduced motion and *Still motion* on every surface, hover/focus on the ticker, and `document.hidden` on `LoginSwirl`. The remaining triggers are requirements on Phase 5 work, not descriptions of shipped behaviour; they are verified by the audit below.
+
+**Amended 2026-12-23.** Glance (item 5) was added at the product owner's decision when the companion shipped with idle motion. It is a character whose movement is how it reads as present, but it is held to every trigger above: `useGlanceMotion` (`apps/web/src/workspace/glance/glanceMotion.ts`) reads the same freeze store as the Orbit.
 
 **Rejected.** *Remove ambient drift entirely* — satisfies the letter of §7 but loses the Orbit identity D-01/D-02 protect, and makes a live board indistinguishable from a frozen one. *A blanket "decorative motion is fine" carve-out* — unenforceable, and it invites every new surface to loop.
 

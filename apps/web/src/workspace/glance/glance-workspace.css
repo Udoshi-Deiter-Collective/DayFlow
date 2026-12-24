@@ -1683,3 +1683,19 @@
     transition: none;
   }
 }
+
+/* ADR-0014, exemption 5: every loop above holds still while `useGlanceMotion` says so, and the idle
+ * ones also while the pointer or keyboard focus is on Glance itself. */
+.df-glance-anchor[data-motion="frozen"] .df-glance-trigger,
+.df-glance-anchor[data-motion="frozen"] .df-glance-trigger::before,
+.df-glance-anchor[data-motion="frozen"] .df-glance-trigger img,
+.df-glance-anchor[data-motion="frozen"] .df-glance-id img,
+.df-glance-anchor[data-motion="frozen"] .df-glance-status-dot,
+.df-glance-anchor[data-motion="ambient"]:is(:hover, :focus-within) .df-glance-trigger,
+.df-glance-anchor[data-motion="ambient"]:is(:hover, :focus-within) .df-glance-trigger::before,
+.df-glance-anchor[data-motion="ambient"]:is(:hover, :focus-within) .df-glance-trigger img,
+.df-glance-anchor[data-motion="ambient"]:is(:hover, :focus-within) .df-glance-status-dot,
+.df-glance-bubble[data-motion="frozen"] .df-glance-typing span,
+.df-glance-bubble[data-motion="frozen"] .df-glance-live-dot {
+  animation: none;
+}
