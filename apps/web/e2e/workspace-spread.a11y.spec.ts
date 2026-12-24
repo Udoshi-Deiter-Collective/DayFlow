@@ -220,9 +220,10 @@ test('the Why for a sample Watch starts with "Sample" and makes no claim about a
     .getByRole('group', { name: 'Interests in orbit' })
     .locator('button[data-widget-id]')
     .filter({ hasText: 'Brooklyn jazz' });
-  // A new Watch reads "ranking on the next update" until the engine has ticked with it, and an open
-  // spread holds the board, so tick with it closed.
+  // A new Watch reads "ranking on the next update" until the engine has ticked with it. An open
+  // spread holds the board, and so does the focus it hands back, so tick with both gone.
   await expect(async () => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await advanceTicks(page, TICK_VISIBLE_MS);
     await node.focus();
     await page.keyboard.press('Enter');
