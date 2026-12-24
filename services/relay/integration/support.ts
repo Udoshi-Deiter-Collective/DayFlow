@@ -135,7 +135,16 @@ export const encryptedEvent = (): Json => ({
 });
 
 export type PolicyMode =
-  'allow' | 'deny' | 'deny_invite' | 'deny_join' | 'slow' | 'error' | 'malformed' | 'truthy';
+  | 'allow'
+  | 'deny'
+  | 'deny_invite'
+  | 'deny_join'
+  | 'deny_send'
+  | 'deny_to_device'
+  | 'slow'
+  | 'error'
+  | 'malformed'
+  | 'truthy';
 
 /** Sets the stub's behavior and clears its record. Waits for a stub that is still starting. */
 export async function setPolicy(mode: PolicyMode): Promise<void> {

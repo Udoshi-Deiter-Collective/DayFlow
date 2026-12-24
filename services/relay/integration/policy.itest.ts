@@ -1,12 +1,22 @@
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createRoom,
+  deviceInbox,
+  expectRefused,
+  invite,
+  join,
+  leave,
+  send,
+  sendToDevice,
+  setMember,
+  V3,
+} from './rooms.js';
 import {
   type Answer,
   compose,
   createRoomBody,
   encryptedEvent,
-  type Json,
   login,
   matrix,
   object,
@@ -17,8 +27,6 @@ import {
   setPolicy,
   text,
 } from './support.js';
-
-const V3 = '/_matrix/client/v3';
 
 // Everyone and every room in this file, to look for in Synapse's log at the end.
 const people: string[] = [];
@@ -31,9 +39,6 @@ async function twoPeople(): Promise<readonly [Session, Session]> {
   return pair;
 }
 
-const createRoom = (by: Session, body: Json = createRoomBody('group')): Promise<Answer> =>
-  matrix('POST', `${V3}/createRoom`, { token: by.token, body });
-
 async function newRoom(by: Session): Promise<string> {
   const { status, json } = await createRoom(by);
   expect(status).toBe(200);
@@ -42,58 +47,14 @@ async function newRoom(by: Session): Promise<string> {
   return roomId;
 }
 
-const invite = (by: Session, roomId: string, whom: Session): Promise<Answer> =>
-  matrix('POST', `${V3}/rooms/${encodeURIComponent(roomId)}/invite`, {
-    token: by.token,
-    body: { user_id: whom.userId },
-  });
-const inviteByState = (by: Session, roomId: string, whom: Session): Promise<Answer> =>
-  matrix(
-    'PUT',
-    `${V3}/rooms/${encodeURIComponent(roomId)}/state/m.room.member/${encodeURIComponent(whom.userId)}`,
-    { token: by.token, body: { membership: 'invite' } },
-  );
-const join = (who: Session, roomId: string): Promise<Answer> =>
-  matrix('POST', `${V3}/join/${encodeURIComponent(roomId)}`, { token: who.token, body: {} });
-
-const send = (by: Session, roomId: string, type: string, body: Json): Promise<Answer> =>
-  matrix('PUT', `${V3}/rooms/${encodeURIComponent(roomId)}/send/${type}/${randomUUID()}`, {
-    token: by.token,
-    body,
-  });
-/** As a client sends a room key. */
-const sendToDevice = (by: Session, ...to: readonly Session[]): Promise<Answer> =>
-  matrix('PUT', `${V3}/sendToDevice/m.room.encrypted/${randomUUID()}`, {
-    token: by.token,
-    body: {
-      messages: Object.fromEntries(
-        to.map(({ userId, deviceId }) => [userId, { [deviceId]: { from: by.userId } }]),
-      ),
-    },
-  });
-/** Reads what arrives at this device, each message once: the senders since the last call. */
-function deviceInbox(who: Session): () => Promise<readonly unknown[]> {
-  // Without `since`, Synapse would answer the same request from its cache.
-  let since = '';
-  return async () => {
-    const { json } = await matrix('GET', `${V3}/sync?timeout=0${since}`, { token: who.token });
-    since = `&since=${encodeURIComponent(text(json['next_batch']))}`;
-    const events = object(json['to_device'])['events'] ?? [];
-    return (events as readonly unknown[]).map((event) => object(event)['sender']);
-  };
-}
-
 async function invitations(who: Session): Promise<readonly string[]> {
   const { status, json } = await matrix('GET', `${V3}/sync?timeout=0`, { token: who.token });
   expect(status).toBe(200);
   return Object.keys(object(object(json['rooms'])['invite']));
 }
 
-/** A 500 also refuses, but means that the policy module let an exception out. */
-function expectRefused({ status, json }: Answer): void {
-  expect(status).toBe(403);
-  expect(json['errcode']).toBe('M_FORBIDDEN');
-}
+const inviteByState = (by: Session, roomId: string, whom: Session): Promise<Answer> =>
+  setMember(by, roomId, whom, { membership: 'invite' });
 
 async function timed<T>(work: Promise<T>): Promise<{ readonly value: T; readonly ms: number }> {
   const start = performance.now();
@@ -202,6 +163,38 @@ describe('without a clear yes', () => {
     expectRefused(await createRoom(anna, createRoomBody('group', [ben.userId])));
     expect(await invitations(ben)).toEqual([]);
   });
+
+  // `deny` as well: it shows that nothing here was allowed by a rule of its own.
+  it.each(['deny', 'slow', 'error', 'malformed', 'truthy'] as const)(
+    'refuses everything but leaving in mode %s',
+    async (mode) => {
+      const [anna, ben, cem, dan] = [...(await twoPeople()), ...(await twoPeople())] as const;
+      const roomId = await newRoom(anna);
+      for (const guest of [ben, cem]) expect((await invite(anna, roomId, guest)).status).toBe(200);
+      expect((await join(ben, roomId)).status).toBe(200);
+      await setPolicy(mode);
+      expectRefused(await send(ben, roomId, 'm.room.encrypted', encryptedEvent()));
+      expectRefused(await inviteByState(anna, roomId, dan));
+      expectRefused(await join(cem, roomId));
+      expectRefused(await createRoom(anna));
+      expect((await leave(cem, roomId)).status).toBe(200);
+      expect((await leave(ben, roomId)).status).toBe(200);
+    },
+  );
+
+  it('lets nothing be sent in mode deny_send, though the second checks say yes', async () => {
+    const [anna, ben] = await twoPeople();
+    const roomId = await newRoom(anna);
+    expect((await invite(anna, roomId, ben)).status).toBe(200);
+    await setPolicy('deny_send');
+    expectRefused(await send(anna, roomId, 'm.room.encrypted', encryptedEvent()));
+    expectRefused(await join(ben, roomId));
+    const [other] = await twoPeople();
+    expectRefused(await invite(anna, roomId, other));
+    // Those checks were asked and allowed it; the refusal is the one about the event.
+    const asked = (await policyRequests()).map(({ action, membership }) => membership ?? action);
+    expect(asked).toEqual(['send_event', 'join_room', 'join', 'invite', 'invite']);
+  });
 });
 
 describe('with the policy service stopped', () => {
@@ -215,8 +208,13 @@ describe('with the policy service stopped', () => {
     const joinable = await newRoom(anna);
     const roomId = await newRoom(anna);
     expect((await invite(anna, joinable, ben)).status).toBe(200);
+    const [cem] = await twoPeople();
+    expect((await invite(anna, joinable, cem)).status).toBe(200);
+    expect((await join(cem, joinable)).status).toBe(200);
 
     await compose('stop', 'policy-stub');
+    expectRefused(await send(cem, joinable, 'm.room.encrypted', encryptedEvent()));
+    expect((await leave(cem, joinable)).status).toBe(200);
     expectRefused(await invite(anna, roomId, ben));
     expectRefused(await inviteByState(anna, roomId, ben));
     expectRefused(await createRoom(anna));

@@ -162,6 +162,24 @@ describe('contact with the outside', () => {
   );
 });
 
+describe('profiles', () => {
+  it.each(['displayname', 'avatar_url', 'm.tz', 'my.dayflow.note'])(
+    'cannot be given a %s, which others could read',
+    async (field) => {
+      const { token, userId } = await login();
+      const path = `${V3}/profile/${encodeURIComponent(userId)}`;
+      const profile = async () => (await matrix('GET', path, { token })).json;
+      const before = await profile();
+      const { status } = await matrix('PUT', `${path}/${field}`, {
+        token,
+        body: { [field]: 'HEY' },
+      });
+      expect(await profile()).toEqual(before);
+      expect(status).toBe(403);
+    },
+  );
+});
+
 describe('rooms and uploads', () => {
   it('encrypts a new room without being asked', async () => {
     const { token } = await login();
