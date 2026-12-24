@@ -309,10 +309,14 @@ export function registerTotpRoutes(app: FastifyInstance, ctx: AuthContext): void
         allowRecovery: true,
       });
       if (!check.ok) {
-        return reply.code(401).send({
+        // Not 401: the web clients would refresh the session and send the same code a second time.
+        return reply.code(400).send({
           error: {
             code: `TOTP_${check.reason}`,
-            message: 'Fresh authenticator or recovery code verification failed.',
+            message:
+              check.reason === 'REPLAYED'
+                ? 'That code was already used. Wait for the next one in your authenticator app.'
+                : 'That code did not match.',
           },
         });
       }

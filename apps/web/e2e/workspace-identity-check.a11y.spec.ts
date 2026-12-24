@@ -259,31 +259,43 @@ test('closing the account dialog or leaving the page ends an open setup', async 
   await late;
 });
 
-test('a slow mail server still leaves the field for the code', async ({ page }) => {
-  let first = true;
-  await page.route('**/v1/auth/step-up/email/start', async (route) => {
-    if (!first) return route.fallback();
-    first = false;
-    // The relay sends the email, but its answer never reaches the page.
-    const { authorization = '' } = route.request().headers();
-    await route.fetch({ headers: { ...route.request().headers(), authorization } }).catch(() => {});
-    return route.abort('timedout');
-  });
-  const sheet = await openAlphaAccount(page);
-  await sheet.locator('[data-action="acct-totp-enroll"]').click();
-  await sheet.getByRole('button', { name: 'Send code by email' }).click();
-  await expect(sheet.getByLabel('Code from the email')).toBeFocused();
-  await expect(sheet.getByRole('alert')).toContainText('may still arrive');
-  await expectNoViolations(page, '#sheet');
+for (const answer of ['no answer', '503'] as const) {
+  test(`a failing mail server still leaves the field for the code: ${answer}`, async ({ page }) => {
+    // The relay sends the email, but the page does not get to know.
+    const loseAnswer = (): void =>
+      relay.replaceNextAnswer('/v1/auth/step-up/email/start', (route) =>
+        answer === 'no answer'
+          ? route.abort('timedout')
+          : route.fulfill({
+              status: 503,
+              json: {
+                error: { code: 'STEP_UP_EMAIL_FAILED', message: 'The email could not be sent.' },
+              },
+            }),
+      );
+    loseAnswer();
+    const sheet = await openAlphaAccount(page);
+    await sheet.locator('[data-action="acct-totp-enroll"]').click();
+    await sheet.getByRole('button', { name: 'Send code by email' }).click();
+    await expect(sheet.getByLabel('Code from the email')).toBeFocused();
+    await expect(sheet.getByRole('alert')).toContainText('may still arrive');
+    await expectNoViolations(page, '#sheet');
+    await expect(sheet.getByRole('button', { name: 'Send a new code' })).toBeVisible();
 
-  first = true;
-  const account = await openWorkspaceAccount(page);
-  const check = page.getByRole('dialog', { name: 'Confirm it is you' });
-  await account.getByRole('button', { name: 'Set up authenticator app' }).click();
-  await check.getByRole('button', { name: 'Send code by email' }).click();
-  await expect(check.getByLabel('Code from the email')).toBeFocused();
-  await expect(check.getByRole('alert')).toContainText('may still arrive');
-});
+    loseAnswer();
+    const account = await openWorkspaceAccount(page);
+    const check = page.getByRole('dialog', { name: 'Confirm it is you' });
+    await account.getByRole('button', { name: 'Set up authenticator app' }).click();
+    await check.getByRole('button', { name: 'Send code by email' }).click();
+    await expect(check.getByLabel('Code from the email')).toBeFocused();
+    await expect(check.getByRole('alert')).toContainText('may still arrive');
+    await expect(check.getByRole('button', { name: 'Send a new code' })).toBeVisible();
+    // The first email did go out, and its code counts.
+    await check.getByLabel('Code from the email').fill(relay.lastCode());
+    await page.keyboard.press('Enter');
+    await expect(account).toContainText(RECOVERY);
+  });
+}
 
 test('a browser that wants a new click gets a button, not a second check', async ({ page }) => {
   await page.addInitScript(() => {
@@ -356,3 +368,30 @@ test('without any method the page says who can help, and promises nothing else',
   await expect(sheet).toContainText(help);
   await expect(sheet).not.toContainText(/sign in again/i);
 });
+
+for (const client of ['workspace', 'Alpha'] as const) {
+  test(`a wrong code for turning off is sent once and explained: ${client}`, async ({ page }) => {
+    const isAlpha = client === 'Alpha';
+    const panel = isAlpha ? await openAlphaAccount(page) : await openWorkspaceAccount(page);
+    await panel.getByRole('button', { name: 'Set up authenticator app' }).click();
+    await passByEmail(isAlpha ? panel : page.getByRole('dialog', { name: 'Confirm it is you' }));
+    await expect(panel).toContainText(RECOVERY);
+    const code = await appCode(await secretIn(panel));
+    await panel.getByLabel('6-digit authenticator code').fill(code);
+    await page.keyboard.press('Enter');
+    await panel
+      .getByRole('button', { name: /^(Disable|Turn off)/ })
+      .first()
+      .click();
+
+    let sent = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE' && r.url().endsWith('/v1/auth/totp')) sent += 1;
+    });
+    const field = panel.getByLabel(/verification code to disable/i);
+    await field.fill('not-a-recovery-code');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('That code did not match').first()).toBeVisible();
+    expect(sent).toBe(1);
+  });
+}

@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /**
  * The real relay on a free local port, with its data in memory. Playwright hands it the browser's sync
@@ -34,6 +34,8 @@ export interface TestRelay {
   readonly sent: () => Buffer;
   /** Cut or restore the connection of all pages. */
   setOnline(online: boolean): void;
+  /** The relay does what the next request to this path asks, but the page gets another answer. */
+  replaceNextAnswer(path: string, answer: (route: Route) => Promise<void>): void;
   close(): Promise<void>;
 }
 
@@ -96,6 +98,7 @@ export const startRelay = async (
 
   let firstToken: string | null = null;
   let online = true;
+  let replaced: { readonly path: string; answer(route: Route): Promise<void> } | null = null;
   const sent: Buffer[] = [];
 
   return {
@@ -136,6 +139,11 @@ export const startRelay = async (
           headers: { authorization, ...(type === undefined ? {} : { 'content-type': type }) },
           ...(body === null ? {} : { body: new Uint8Array(body) }),
         });
+        if (replaced?.path === pathname) {
+          const { answer } = replaced;
+          replaced = null;
+          return answer(route);
+        }
         return route.fulfill({
           status: reply.status,
           contentType: reply.headers.get('content-type') ?? 'application/json',
@@ -147,6 +155,9 @@ export const startRelay = async (
     sent: () => Buffer.concat(sent),
     setOnline: (next) => {
       online = next;
+    },
+    replaceNextAnswer: (path, answer) => {
+      replaced = { path, answer };
     },
     close: () => app.close(),
   };

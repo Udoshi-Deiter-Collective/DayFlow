@@ -477,7 +477,7 @@ describe('fresh identity check', () => {
       expect(await h.repo.getTotpFactor(owner.accountId)).toEqual(before);
 
       // The new code proves nothing yet, and a wrong confirmation changes nothing.
-      expect((await disable(owner.token, codeOf(secret))).status).toBe(401);
+      expect((await disable(owner.token, codeOf(secret))).status).toBe(400);
       const wrong = await h.call(owner.token, 'POST', '/v1/auth/totp/verify', {
         code: wrongCodeFor(codeOf(secret)),
       });
@@ -488,7 +488,7 @@ describe('fresh identity check', () => {
         code: codeOf(secret),
       });
       expect(done.body).toEqual({ enabled: true });
-      expect((await disable(owner.token, old.recoveryCodes[0] ?? '')).status).toBe(401);
+      expect((await disable(owner.token, old.recoveryCodes[0] ?? '')).status).toBe(400);
       expect((await disable(owner.token, recoveryCodes[0] ?? '')).status).toBe(200);
     });
 

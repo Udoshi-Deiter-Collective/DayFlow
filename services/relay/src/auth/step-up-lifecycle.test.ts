@@ -265,6 +265,16 @@ describe('fresh identity check over time', () => {
     });
   });
 
+  it('answers a wrong code for turning off with 400, because clients send a 401 again', async () => {
+    const owner = await h.openSession();
+    const { secret } = await h.addAuthenticator(owner.accountId);
+    const off = (code: string) => h.call(owner.token, 'DELETE', '/v1/auth/totp', { code });
+    expect(await off(wrongCodeFor(codeOf(secret)))).toMatchObject({
+      status: 400,
+      code: 'TOTP_INVALID',
+    });
+  });
+
   it('does not take codes from a session that has signed out', async () => {
     const owner = await h.openSession();
     const { secret } = await h.addAuthenticator(owner.accountId);

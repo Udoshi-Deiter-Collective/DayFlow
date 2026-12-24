@@ -132,10 +132,11 @@ export function StepUpDialog({ purpose, onProof, onCancel }: StepUpDialogProps):
       try {
         await authApi.sendStepUpEmail(check.checkId);
       } catch (err) {
-        // An answer from the relay is final. Without one the email may well be on its way.
-        if (err instanceof RelayApiError) throw err;
+        // The relay reports a failure also when its mail server was only slow, and without any answer
+        // nobody knows. The email may be on its way in both cases, so the field has to be there.
+        if (err instanceof RelayApiError && err.code !== 'STEP_UP_EMAIL_FAILED') throw err;
         setError(
-          'The mail server is slow. The email may still arrive. Enter the code here, or send a new one. Every code we send you works.',
+          'DayFlow could not confirm that the email was sent. It may still arrive. Enter the code here, or send a new one. Every code we send you works.',
         );
       }
       setCode('');

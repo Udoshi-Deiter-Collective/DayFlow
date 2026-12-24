@@ -184,7 +184,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         headers: { authorization: `Bearer ${session.accessToken}` },
         payload: { code: liveCode },
       });
-      expect(replay.statusCode).toBe(401);
+      expect(replay.statusCode).toBe(400);
       expect(replay.json().error.code).toBe('TOTP_REPLAYED');
 
       // Wrong code cannot disable TOTP
@@ -194,7 +194,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         headers: { authorization: `Bearer ${session.accessToken}` },
         payload: { code: 'WRONG-CODE' },
       });
-      expect(badDisable.statusCode).toBe(401);
+      expect(badDisable.statusCode).toBe(400);
 
       // Valid recovery code disables TOTP cleanly
       const disableRes = await app.inject({
