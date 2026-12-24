@@ -18,6 +18,7 @@
     { "path": "./apps/web/tsconfig.json" },
     { "path": "./apps/web/tsconfig.node.json" },
     { "path": "./services/relay/tsconfig.json" },
-    { "path": "./services/relay/tsconfig.test.json" }
+    { "path": "./services/relay/tsconfig.test.json" },
+    { "path": "./services/relay/tsconfig.integration.json" }
   ]
 }

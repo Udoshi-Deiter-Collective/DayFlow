@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Plays the relay's policy endpoint in the integration tests, with a switch for its behavior.
+
+Never part of an installation: `/control` has no protection.
+"""
+
+import hmac
+import json
+import os
+import sys
+import threading
+import time
+from dataclasses import dataclass, replace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+POLICY_PATH = "/v1/internal/messenger/policy"
+SLOW_SECONDS = 5.0
+MODES = frozenset(
+    {"allow", "deny", "deny_invite", "deny_join", "slow", "error", "malformed", "truthy"}
+)
+
+ALLOW = b'{"allow": true}'
+DENY = b'{"allow": false}'
+
+
+@dataclass(frozen=True)
+class State:
+    # A test that forgets to choose must see refusals.
+    mode: str = "deny"
+    requests: tuple[Any, ...] = ()
+    # Every path except /control, so that a request that slipped through the proxy shows up.
+    paths: tuple[str, ...] = ()
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._state = State()
+
+    def read(self) -> State:
+        with self._lock:
+            return self._state
+
+    def reset(self, mode: str) -> None:
+        with self._lock:
+            self._state = State(mode=mode)
+
+    def add_path(self, path: str) -> None:
+        with self._lock:
+            self._state = replace(self._state, paths=(*self._state.paths, path))
+
+    def add_request(self, body: Any) -> str:
+        with self._lock:
+            self._state = replace(self._state, requests=(*self._state.requests, body))
+            return self._state.mode
+
+
+RECORDER = Recorder()
+
+
+def answer(mode: str, action: object) -> tuple[int, bytes]:
+    if mode == "slow":
+        time.sleep(SLOW_SECONDS)
+        return 200, ALLOW
+    if mode == "error":
+        return 500, ALLOW
+    if mode == "malformed":
+        return 200, b"allow: true"
+    if mode == "truthy":
+        return 200, b'{"allow": "true"}'
+    refused = (
+        mode == "deny"
+        or (mode == "deny_invite" and action == "invite")
+        or (mode == "deny_join" and action == "join_room")
+    )
+    return 200, DENY if refused else ALLOW
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _body(self) -> Any:
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+
+    def _send(self, status: int, body: bytes) -> None:
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            # Without a length, Synapse takes the answer for a broken one.
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the policy module stopped waiting, as it should in mode slow
+
+    def _unknown(self) -> None:
+        RECORDER.add_path(self.path)
+        self._send(404, b'{"error": "policy-stub"}')
+
+    def do_GET(self) -> None:
+        if self.path != "/control":
+            self._unknown()
+            return
+        state = RECORDER.read()
+        reply = {"mode": state.mode, "requests": state.requests, "paths": state.paths}
+        self._send(200, json.dumps(reply).encode())
+
+    def do_PUT(self) -> None:
+        if self.path != "/control":
+            self._unknown()
+            return
+        body = self._body()
+        mode = body.get("mode") if isinstance(body, dict) else None
+        if not isinstance(mode, str) or mode not in MODES:
+            self._send(400, b'{"error": "unknown mode"}')
+            return
+        RECORDER.reset(mode)
+        self._send(200, b"{}")
+
+    def do_POST(self) -> None:
+        if self.path != POLICY_PATH:
+            self._unknown()
+            return
+        RECORDER.add_path(self.path)
+        body = self._body()
+        expected = f"Bearer {os.environ['DAYFLOW_MATRIX_POLICY_SECRET']}".encode()
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected):
+            self._send(401, b'{"error": "unauthorized"}')
+            return
+        mode = RECORDER.add_request(body)
+        action = body.get("action") if isinstance(body, dict) else None
+        self._send(*answer(mode, action))
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+if __name__ == "__main__":
+    if not os.environ.get("DAYFLOW_MATRIX_POLICY_SECRET"):
+        sys.exit("DAYFLOW_MATRIX_POLICY_SECRET is required")
+    ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

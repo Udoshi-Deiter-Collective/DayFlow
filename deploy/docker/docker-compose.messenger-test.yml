@@ -7,3 +7,53 @@ services:
     # Host umask 0007 makes the role script unreadable in the container; the test run pipes it in.
     volumes: !override
       - dayflow_pg_data:/var/lib/postgresql/data
+
+  synapse-postgres:
+    restart: 'no'
+
+  synapse:
+    restart: 'no'
+
+  # Plays the relay's policy endpoint, so that a test can make it slow, broken or absent.
+  policy-stub:
+    image: matrixdotorg/synapse:v1.167.1@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550
+    profiles: ['messenger']
+    restart: 'no'
+    init: true
+    entrypoint: ['python', '/stub/policy_stub.py']
+    environment:
+      DAYFLOW_MATRIX_POLICY_SECRET: ${DAYFLOW_MATRIX_POLICY_SECRET:-}
+    volumes:
+      - ../synapse/testing:/stub:ro
+    ports: ['127.0.0.1:28080:8080']
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/control", timeout=2)']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    networks:
+      - messenger
+      - internal
+
+  # Runs the rules from deploy/apache/*.conf.example. The test run writes the configuration.
+  matrix-proxy:
+    image: httpd:2.4-alpine@sha256:5f1037c652aeef1cba075073b478cccb3427c3926acf939f838f3eba33425b34
+    profiles: ['messenger']
+    restart: 'no'
+    depends_on:
+      synapse:
+        condition: service_healthy
+      policy-stub:
+        condition: service_healthy
+    volumes:
+      - ${MESSENGER_IT_HTTPD_CONF:-/dev/null}:/usr/local/apache2/conf/httpd.conf:ro
+    ports:
+      - '127.0.0.1:28081:8081'
+      - '127.0.0.1:28082:8082'
+    healthcheck:
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 8081 && nc -z 127.0.0.1 8082']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    networks:
+      - messenger

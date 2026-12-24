@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "../../.tsbuild/relay-integration"
+  },
+  "include": ["integration/**/*.ts"],
+  "references": [{ "path": "./tsconfig.json" }, { "path": "./tsconfig.test.json" }]
+}

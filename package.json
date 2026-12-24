@@ -24,6 +24,7 @@
     "test:store": "vitest run --project store --passWithNoTests",
     "test:connectors": "vitest run --project connectors --passWithNoTests",
     "test:relay": "vitest run --project relay --passWithNoTests",
+    "test:messenger:integration": "node scripts/test-messenger-integration.mjs",
     "relay:migrate": "pnpm --filter @dayflow/relay migrate",
     "test:forms": "playwright test --project=visual",
     "test:a11y": "playwright test --project=a11y",

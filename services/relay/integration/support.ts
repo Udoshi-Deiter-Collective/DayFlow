@@ -1,0 +1,162 @@
+import { execFile } from 'node:child_process';
+import { createPrivateKey, type KeyObject, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { SignJWT } from 'jose';
+import { newMatrixIdentifiers } from '../src/messenger/identifiers.js';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is missing. Run pnpm test:messenger:integration`);
+  return value;
+}
+
+export const SYNAPSE_URL = required('MESSENGER_IT_SYNAPSE_URL');
+export const MATRIX_PROXY_URL = required('MESSENGER_IT_MATRIX_PROXY_URL');
+export const RELAY_PROXY_URL = required('MESSENGER_IT_RELAY_PROXY_URL');
+export const POLICY_SECRET = required('DAYFLOW_MATRIX_POLICY_SECRET');
+const STUB_URL = required('MESSENGER_IT_STUB_URL');
+const ENV_FILE = required('MESSENGER_IT_ENV_FILE');
+const JWT_KEY = createPrivateKey(
+  Buffer.from(required('DAYFLOW_MATRIX_JWT_PRIVATE_KEY'), 'base64').toString('utf8'),
+);
+
+export type Json = Readonly<Record<string, unknown>>;
+export interface Answer {
+  readonly status: number;
+  readonly json: Json;
+}
+
+const isObject = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+export const object = (value: unknown): Json => (isObject(value) ? value : {});
+export function text(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('Expected text in the answer');
+  return value;
+}
+
+export async function matrix(
+  method: string,
+  path: string,
+  options: { readonly token?: string; readonly body?: unknown; readonly base?: string } = {},
+): Promise<Answer> {
+  const { token, body, base = SYNAPSE_URL } = options;
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: {
+      ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const parsed: unknown = await res.json().catch(() => null);
+  return { status: res.status, json: object(parsed) };
+}
+
+export interface TokenChanges {
+  readonly key?: KeyObject;
+  readonly issuer?: string;
+  readonly audience?: string;
+  readonly expiresAt?: number;
+}
+
+/** Written out rather than taken from the relay, so that the tests check the agreed contract. */
+export function signToken(localpart: string, changes: TokenChanges = {}): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = changes.expiresAt ?? now + 60;
+  return new SignJWT()
+    .setProtectedHeader({ alg: 'EdDSA' })
+    .setIssuer(changes.issuer ?? 'dayflow-relay')
+    .setAudience(changes.audience ?? 'dayflow-synapse')
+    .setSubject(localpart)
+    .setIssuedAt(expiresAt - 60)
+    .setNotBefore(expiresAt - 60)
+    .setExpirationTime(expiresAt)
+    .sign(changes.key ?? JWT_KEY);
+}
+
+export const tokenLogin = (token: string, deviceId: string): Promise<Answer> =>
+  matrix('POST', '/_matrix/client/v3/login', {
+    body: { type: 'org.matrix.login.jwt', token, device_id: deviceId, refresh_token: true },
+  });
+
+export const newLocalpart = (): string => newMatrixIdentifiers().localpart;
+
+export interface Session {
+  readonly localpart: string;
+  readonly userId: string;
+  readonly deviceId: string;
+  readonly token: string;
+  readonly refreshToken: string;
+  readonly expiresInMs: number;
+}
+
+export async function login(
+  localpart = newLocalpart(),
+  deviceId: string = randomUUID(),
+): Promise<Session> {
+  const { status, json } = await tokenLogin(await signToken(localpart), deviceId);
+  if (status !== 200) throw new Error(`Login failed: ${status} ${String(json['errcode'])}`);
+  return {
+    localpart,
+    userId: text(json['user_id']),
+    deviceId: text(json['device_id']),
+    token: text(json['access_token']),
+    refreshToken: text(json['refresh_token']),
+    expiresInMs: Number(json['expires_in_ms']),
+  };
+}
+
+export type PolicyMode =
+  'allow' | 'deny' | 'deny_invite' | 'deny_join' | 'slow' | 'error' | 'malformed' | 'truthy';
+
+/** Sets the stub's behavior and clears its record. Waits for a stub that is still starting. */
+export async function setPolicy(mode: PolicyMode): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const answer = await matrix('PUT', '/control', { base: STUB_URL, body: { mode } }).catch(
+      () => null,
+    );
+    if (answer?.status === 200) return;
+    if (Date.now() > deadline) throw new Error('The policy stub does not answer');
+    await sleep(200);
+  }
+}
+
+async function readStub(key: 'requests' | 'paths'): Promise<readonly unknown[]> {
+  const { json } = await matrix('GET', '/control', { base: STUB_URL });
+  const value = json[key];
+  if (!Array.isArray(value)) throw new Error('The policy stub gave no record');
+  return value;
+}
+/** The bodies the stub received with the right secret since the last `setPolicy`. */
+export const policyRequests = async (): Promise<readonly Json[]> =>
+  (await readStub('requests')).map(object);
+/** Every path that reached the stub since the last `setPolicy`, whatever the secret. */
+export const stubPaths = async (): Promise<readonly string[]> =>
+  (await readStub('paths')).map(text);
+
+const composeFile = (name: string): string =>
+  fileURLToPath(new URL(`../../../deploy/docker/${name}`, import.meta.url));
+
+/** The project name is fixed: this must never address the production containers. */
+export async function compose(...args: readonly string[]): Promise<string> {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('COMPOSE_')),
+  );
+  const { stdout } = await promisify(execFile)(
+    'docker',
+    [
+      'compose',
+      ...['-p', 'dayflow-messenger-test'],
+      ...['-f', composeFile('docker-compose.yml')],
+      ...['-f', composeFile('docker-compose.messenger-test.yml')],
+      ...['--env-file', ENV_FILE],
+      ...['--profile', 'messenger'],
+      ...args,
+    ],
+    { env, maxBuffer: 64 * 1024 * 1024 },
+  );
+  return stdout;
+}
