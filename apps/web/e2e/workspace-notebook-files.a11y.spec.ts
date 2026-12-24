@@ -154,9 +154,21 @@ test('a file lands where it was dropped, though another tab types meanwhile', as
   await attach(page, png('held.png'));
   await page.waitForFunction(() => 'release' in window);
   await text(other).click();
-  await other.keyboard.press('Control+Home');
   await saved(other);
-  await other.keyboard.press('Control+Home');
+  // The editor settles its cursor shortly after a click, which can undo an early Ctrl+Home.
+  await expect(async () => {
+    await other.keyboard.press('Control+Home');
+    await other.waitForTimeout(100);
+    const before = await text(other).evaluate((el) => {
+      const cursor = document.getSelection();
+      if (cursor?.focusNode == null || !el.contains(cursor.focusNode)) return null;
+      const range = document.createRange();
+      range.setStart(el, 0);
+      range.setEnd(cursor.focusNode, cursor.focusOffset);
+      return range.toString();
+    });
+    expect(before).toBe('');
+  }).toPass({ timeout: 10_000 });
   await other.keyboard.type('from the other tab ');
   await expect(text(page)).toContainText('from the other tab');
   await page.evaluate(() => (window as unknown as { release: () => void }).release());

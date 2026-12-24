@@ -278,6 +278,8 @@ test('P again restores every name, figure and twin; axe is clean both ways', asy
   await open(page, '/');
   await showGrid(page);
   const fintech = tile(page, 'fintech');
+  // Its forms draw once the stories are in; sampled earlier, there is no structure to compare.
+  await expect.poll(async () => (await maskedContent(fintech)).texts.length).toBeGreaterThan(0);
   const before = await maskedContent(fintech);
   await curtain(page, true);
   await expectCleanAxe(page, '/ masked');

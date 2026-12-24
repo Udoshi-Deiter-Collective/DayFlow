@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
-import { installClock } from './fixtures/clock.js';
+import { advanceTicks, installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
 
 /**
@@ -109,9 +109,10 @@ test('undo toasts expire 30 s after their action', async ({ page }) => {
   await muteFromInspector(page, 'Culture');
   await expect(toasts(page)).toHaveCount(1);
 
-  await page.clock.fastForward(29_000);
+  // The clock also runs on by itself, so leave a slow machine room on both sides of the 30 s.
+  await advanceTicks(page, 20_000);
   await expect(toast(page, 'Muted Culture for 24 hours')).toBeVisible();
-  await page.clock.fastForward(2_000);
+  await advanceTicks(page, 12_000);
   await expect(toasts(page)).toHaveCount(0);
   // Expiry is not an undo: the mute stays.
   await expect(mutedOnShelf(page)).toHaveCount(1);

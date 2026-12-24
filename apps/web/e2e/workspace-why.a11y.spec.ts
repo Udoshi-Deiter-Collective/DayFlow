@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
-import { installClock } from './fixtures/clock.js';
+import { advanceTicks, installClock } from './fixtures/clock.js';
 import { FIXED_NOW_MS, stubNetwork } from './fixtures/routes.js';
 
 /**
@@ -286,9 +286,16 @@ test('while latched, a minute of engine ticks with a story spike does not move t
   await expect.poll(() => spiked).toBeGreaterThan(0);
   // A minute of engine ticks, in four jumps (each fires every due timer once; running 3,600
   // animation frames of the globe would only test the machine's speed).
+  const main = page.locator('main#df-ws-main');
+  const version = async (): Promise<number> =>
+    Number(await main.getAttribute('data-engine-version'));
+  const firstVersion = await version();
   for (let i = 0; i < 4; i += 1) {
-    await page.clock.fastForward(15_000);
+    await advanceTicks(page, 15_000);
   }
+  // The engine did tick, and is still the one ordering the board.
+  await expect.poll(version).toBeGreaterThan(firstVersion);
+  await expect(main).toHaveAttribute('data-engine-status', 'live');
 
   // Focus lock: the rows and the Orbit are exactly where they were; motion is still frozen.
   const after = await orderNow(page);
