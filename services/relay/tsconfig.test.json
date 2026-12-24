@@ -6,6 +6,6 @@
     "rootDir": "src",
     "outDir": "../../.tsbuild/relay-test"
   },
-  "include": ["src/**/*.test.ts", "src/test-helpers.ts"],
+  "include": ["src/**/*.test.ts", "src/test-helpers.ts", "src/messenger/fake-matrix.ts"],
   "references": [{ "path": "./tsconfig.json" }, { "path": "../../packages/core/tsconfig.json" }]
 }
