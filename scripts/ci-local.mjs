@@ -58,7 +58,9 @@ const CI_JOBS = [
     job: 'unit',
     cmds: [
       ['pnpm', 'run', 'test'],
-      ['pnpm', 'exec', 'vitest', 'run', '--coverage'],
+      // Only the core project, as in ci.yml. Other projects load the compiled copy of core, and a
+      // merged report counts those functions a second time, as uncovered.
+      ['pnpm', 'run', 'test:core:coverage'],
     ],
   },
   { job: 'build', cmds: [['pnpm', 'run', 'build']] },
