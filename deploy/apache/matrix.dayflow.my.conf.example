@@ -57,7 +57,7 @@ Define DAYFLOW_SYNAPSE_UPSTREAM "http://127.0.0.1:8008"
     <LocationMatch "^/_matrix/client/v3/(sync|capabilities|refresh|logout|account/whoami|joined_rooms|createRoom|delete_devices|notifications)$">
         Require all granted
     </LocationMatch>
-    <LocationMatch "^/_matrix/client/v3/(rooms|join|user|profile|keys|room_keys|sendToDevice|devices|pushrules|pushers)(/|$)">
+    <LocationMatch "^/_matrix/client/v3/(rooms|join|user|profile|keys|room_keys|sendToDevice|devices|pushrules)(/|$)">
         Require all granted
     </LocationMatch>
     <LocationMatch "^/_matrix/client/v1/media/(config$|(download|thumbnail)/)">

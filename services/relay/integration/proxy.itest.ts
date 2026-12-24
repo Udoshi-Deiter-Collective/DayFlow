@@ -87,6 +87,9 @@ describe('matrix proxy', () => {
       ),
     );
     const OTHER = [
+      // A push address makes Synapse report every message to a server of the client's choice.
+      '/_matrix/client/v3/pushers',
+      '/_matrix/client/v3/pushers/set',
       '/_matrix/media/v3/preview_url?url=http://example.org',
       '/_matrix/media/r0/preview_url',
       '/_matrix/media/v1/preview_url',
