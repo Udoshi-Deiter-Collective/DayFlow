@@ -464,11 +464,14 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
         devices.push(await open(s));
         await expire(s);
       }
+      // The order inside one batch is up to Postgres. Which sessions a batch takes is not.
+      const ids = (list: readonly MatrixDevice[]): string[] =>
+        list.map((d) => d.matrixDeviceId).sort();
       expect(await store.endExpired(2)).toBe(2);
-      expect(await queued()).toEqual(devices.slice(0, 2));
+      expect(ids(await queued())).toEqual(ids(devices.slice(0, 2)));
       expect(await store.endExpired(2)).toBe(1);
       expect(await store.endExpired(2)).toBe(0);
-      expect(await queued()).toEqual(devices);
+      expect(ids(await queued())).toEqual(ids(devices));
     });
 
     it('queues each session once when several relays look at the same time', async () => {

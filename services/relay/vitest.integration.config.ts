@@ -11,6 +11,7 @@ export default defineConfig({
     include: [
       'integration/**/*.itest.ts',
       'src/db/rls.test.ts',
+      'src/db/session-revocation.test.ts',
       'src/db/sync-store.test.ts',
       'src/messenger/*.pg.test.ts',
     ],

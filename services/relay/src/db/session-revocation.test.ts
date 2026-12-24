@@ -155,6 +155,26 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('ending a session while its token is r
     }
   });
 
+  it.each(revocations)('%s during a refresh also ends the messenger session', async (_, revoke) => {
+    const session = await signIn();
+    const localpart = `u${randomBytes(16).toString('hex')}`;
+    await migratorPool.query(
+      'INSERT INTO matrix_identities (account_id, localpart) VALUES ($1, $2)',
+      [session.accountId, localpart],
+    );
+    await migratorPool.query(
+      `INSERT INTO matrix_devices (device_id, account_id, localpart, matrix_device_id)
+       VALUES ($1, $2, $3, $4)`,
+      [session.deviceId, session.accountId, localpart, randomBytes(16).toString('hex')],
+    );
+    await Promise.all([refresh(session), revoke(stores, session)]);
+    expect(await liveSessions(session)).toBe(0);
+    const left = await migratorPool.query('SELECT 1 FROM matrix_devices WHERE account_id = $1', [
+      session.accountId,
+    ]);
+    expect(left.rows).toHaveLength(0);
+  });
+
   it.each(revocations)('%s that comes first makes the refresh fail', async (_, revoke) => {
     const session = await signIn();
     await revoke(stores, session);
