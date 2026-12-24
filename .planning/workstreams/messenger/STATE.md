@@ -10,7 +10,7 @@ progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 17
-  completed_plans: 7
+  completed_plans: 9
   percent: 12
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 ## Current Position
 
 Phase: 2 (contacts-safety-policy) — EXECUTING
-Plan: 1 of 10
+Plan: 3 of 10
 Status: Executing Phase 2
 Last activity: 2026-12-24 -- Phase 2 execution started
 
@@ -56,9 +56,9 @@ None yet.
 ### Blockers/Concerns
 
 - Human decisions H-1 to H-8 in docs/DayFlow-Messenger-Plan.md. None blocks Phase 1. H-2 (server name) must be settled before any real account; H-5 (counsel) is long-lead
-- An older DayFlow race, not caused by the messenger: a sign-out that overlaps a token refresh can leave the refreshed session alive. Needs its own fix
+- The DayFlow sign-out/refresh race is fixed on main (2cdbb8b), live since 2026-12-24, and merged here
 - One live run got an unexplained 403 on creating a room (policy.itest.ts). It refused access, and 16 repeats did not reproduce it
-- `pnpm run ci` fails on function coverage in packages/core (layout, tuning), and GitHub CI on main fails a Spotify logo test. Both predate this branch and must be fixed before the merge
+- GitHub CI on main is green again at ab7bc31
 
 ## Session Continuity
 

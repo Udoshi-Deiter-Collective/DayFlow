@@ -85,6 +85,11 @@ Not in this phase: any interface (Phase 4), encryption client (Phase 3), calls (
 ### Added during execution
 - **D-48:** `PolicyFacts` names deleted accounts explicitly (`deleted: readonly string[]`). A group member who is neither in `people` nor in `deleted` causes a refusal, so a faulty or partial lookup can never loosen a rule. The database function answers for every localpart it was asked about.
 
+- **D-49 (02-03):** `openDevice` does not check the band. Read the profile again after the Matrix login and end the new session if messaging is no longer allowed.
+- **D-50 (02-05):** A name the relay never issued also comes back as `deleted`. The policy route refuses malformed names and names from other servers before it asks for facts, and logs well-formed names it never issued.
+- **D-51 (02-06):** If a room job says both blocked and unignore, the block wins.
+- **D-52:** Anything that ends or refreshes DayFlow sessions takes the account lock first (`lockAccountSessions`), then devices, then refresh sessions.
+
 ### Claude's Discretion
 - Table layout, endpoint paths and module structure, following existing patterns
 </decisions>
