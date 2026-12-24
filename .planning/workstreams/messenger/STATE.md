@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Completed 01-06-PLAN.md
-last_updated: "2026-12-24T12:52:14.126Z"
-last_activity: 2026-12-24 -- Plan 01-06 done; phase awaits code review and verification
+last_updated: "2026-12-24T14:34:51.215Z"
+last_activity: 2026-12-24 -- Phase 2 execution started
 progress:
   total_phases: 8
-  completed_phases: 0
-  total_plans: 6
-  completed_plans: 6
-  percent: 0
+  completed_phases: 1
+  total_plans: 17
+  completed_plans: 7
+  percent: 12
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 
 **Core value:** Someone learns from the board that a person is waiting, answers them privately, and leaves.
-**Current focus:** Phase 1 — homeserver-sessions
+**Current focus:** Phase 2 — contacts-safety-policy
 
 ## Current Position
 
-Phase: 1 (homeserver-sessions) — EXECUTING
-Plan: 6 of 6, all executed
-Status: Awaiting code review and verification; the phase is not complete yet
-Last activity: 2026-12-24 -- Plan 01-06 done
+Phase: 2 (contacts-safety-policy) — EXECUTING
+Plan: 1 of 10
+Status: Executing Phase 2
+Last activity: 2026-12-24 -- Phase 2 execution started
 
-Progress: [░░░░░░░░░░] 0 of 8 phases
+Progress: [█░░░░░░░░░] 1 of 8 phases
 
 ## Accumulated Context
 
@@ -45,7 +45,9 @@ Progress: [░░░░░░░░░░] 0 of 8 phases
 - [Phase 1]: Turning the messenger flag off does not stop Synapse, and queued revocations are then not processed. Disabling the messenger means stopping Synapse too (Phase 8 kill switch and runbook)
 - [Phase 1]: The proxy path list comes from the specification and must be checked against matrix-js-sdk in Phase 3
 - [Phase 1]: Replacing cross-signing keys needs an auth flow that does not exist yet (research pitfall 7). Phase 3 must design it for a lost recovery key
-- [Phase 1]: Migration number 007 must be rechecked after the rebase onto main
+- [Phase 1]: main (with Spotify) merged at 8de1200; migration 007 is still free there. Recheck before merging
+- [Phase 1, D-28 to D-30]: Access tokens carry the refresh family; expired sign-ins end Matrix sessions; the session DELETE reports failure
+- [Phase 8]: The Compose relay loads the whole `.env`, so it also receives the `SYNAPSE_*` secrets. Separate them
 
 ### Pending Todos
 
@@ -54,9 +56,11 @@ None yet.
 ### Blockers/Concerns
 
 - Human decisions H-1 to H-8 in docs/DayFlow-Messenger-Plan.md. None blocks Phase 1. H-2 (server name) must be settled before any real account; H-5 (counsel) is long-lead
-- Another session is adding Spotify to the main checkout and touches `config.ts`, `server.ts` and `.env.example`; expect a rebase, and check migration number 007 is still free
+- An older DayFlow race, not caused by the messenger: a sign-out that overlaps a token refresh can leave the refreshed session alive. Needs its own fix
+- One live run got an unexplained 403 on creating a room (policy.itest.ts). It refused access, and 16 repeats did not reproduce it
+- `pnpm run ci` fails on function coverage in packages/core (layout, tuning), and GitHub CI on main fails a Spotify logo test. Both predate this branch and must be fixed before the merge
 
 ## Session Continuity
 
-Stopped at: Completed 01-06-PLAN.md
+Stopped at: Phase 1 complete; next 02-01-PLAN.md
 Resume file: None

@@ -38,6 +38,7 @@ Plans:
 - [x] 01-04-PLAN.md — Real-Synapse test harness, closed-server and fail-closed probes, proxy rules (wave 2)
 - [x] 01-05-PLAN.md — Endpoints, wiring, every revocation path, policy endpoint, log canary (wave 3)
 - [x] 01-06-PLAN.md — End-to-end session and outage tests, full run, records (wave 4)
+- [x] 01-07 (gap closure, no plan file; see 01-07-SUMMARY.md) — Fixes from code review and verification
 
 ### Phase 2: Contacts & Safety Policy
 **Goal**: Two people can choose to become contacts, and nobody else can reach them, even with a modified client
@@ -140,7 +141,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Homeserver & Sessions | 6/6 | Complete   | 2026-12-24 |
+| 1. Homeserver & Sessions | 7/7 | Complete | 2026-12-24 |
 | 2. Contacts & Safety Policy | 0/TBD | Not started | - |
 | 3. Encrypted Client Core | 0/TBD | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |

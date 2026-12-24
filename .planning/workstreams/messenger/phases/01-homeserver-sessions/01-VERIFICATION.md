@@ -1,8 +1,8 @@
 ---
 phase: 01-homeserver-sessions
 verified: 2026-12-24T13:32:40Z
-status: gaps_found
-score: 10/11 must-haves verified
+status: passed
+score: 11/11 must-haves verified (10/11 at first check; gap closed by 01-07)
 overrides_applied: 0
 gaps:
   - truth: "Every place where a DayFlow session ends also ends the Matrix session (plan 01-05; CONTEXT D-11)"
@@ -134,3 +134,19 @@ One gap with two causes: the Matrix session is tied to the DayFlow device, not t
 
 _Verified: 2026-12-24T13:32:40Z_
 _Verifier: Claude (gsd-verifier)_
+
+---
+
+## Gap closure (2026-12-24, after 01-07)
+
+The original findings above are kept as written. The orchestrator then read the fixes and re-ran the checks; no second independent verifier ran.
+
+| Gap or warning | Closed by | Proof |
+|---|---|---|
+| Sign-out could be undone from the same device | `cb8eaeb` | Unit, Postgres and route tests that failed on the old code |
+| Expired sign-in kept its Matrix session | `380a63a` | Unit and Postgres tests, including a sign-in at the same moment |
+| WR-03, WR-04, WR-05, IN-01, IN-02 | `86a6b05`, `8bb685d`, `67f5a20`, `33cf656`, `1b6c54f` | See 01-07-SUMMARY.md |
+
+Re-run: lint, typecheck and boundaries pass; `test:relay` 384 passed, 68 skipped without a database; live suite 228 passed plus 42 Python tests.
+
+Still open, outside this phase: one unexplained 403 on room creation in a single live run (not reproduced); an older DayFlow race in which a sign-out overlapping a token refresh can leave the refreshed DayFlow session alive; `pnpm run ci` fails on `packages/core` coverage, which this branch does not touch.
