@@ -232,6 +232,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerAdminAuthRoutes(app, adminCtx);
   registerAdminRoutes(app, {
     ...adminCtx,
+    mailer: authCtx.mailer,
     oauthManager,
     aiManager,
     ...(options.assistantFetch ? { assistantFetch: options.assistantFetch } : {}),

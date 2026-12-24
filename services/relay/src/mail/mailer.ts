@@ -84,8 +84,23 @@ function brandedEmail({
   </body></html>`;
 }
 
-export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
-  const transport: Transporter = nodemailer.createTransport(smtpUrl);
+/**
+ * A person waits for some of these emails, and nodemailer waits up to ten minutes by default. The
+ * SMTP URL can still set its own values. The web clients wait longer than the sum (45 seconds).
+ */
+export const SMTP_TIMEOUTS = {
+  dnsTimeout: 5_000,
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 15_000,
+} as const;
+
+export function createSmtpMailer(
+  smtpUrl: string,
+  from: string,
+  timeouts: Readonly<Record<keyof typeof SMTP_TIMEOUTS, number>> = SMTP_TIMEOUTS,
+): Mailer {
+  const transport: Transporter = nodemailer.createTransport({ url: smtpUrl, ...timeouts });
 
   return {
     async sendEmailChallenge(msg) {

@@ -1,14 +1,19 @@
 import { decryptSecret, hmacDigest, unwrapDek } from '../crypto/envelope.js';
 import { normalizeRecoveryCode, verifyTotpCode } from '../crypto/totp.js';
+import type { TotpFactorRecord } from '../db/repository.js';
 import type { AuthContext } from './sessions.js';
 
 const TOTP_REPLAY_GUARD_SECONDS = 90;
 
-export interface TotpVerificationResult {
-  readonly ok: boolean;
-  readonly method?: 'totp' | 'recovery_code';
-  readonly reason?: 'NOT_ENROLLED' | 'NOT_VERIFIED' | 'REPLAYED' | 'INVALID';
-}
+/** The stored authenticator that a code was checked against, as it is after that check. */
+export type CheckedFactor = Pick<TotpFactorRecord, 'encryptedSecret' | 'recoveryHashes'>;
+
+export type TotpVerificationResult =
+  | { readonly ok: true; readonly method: 'totp' | 'recovery_code'; readonly factor: CheckedFactor }
+  | {
+      readonly ok: false;
+      readonly reason: 'NOT_ENROLLED' | 'NOT_VERIFIED' | 'REPLAYED' | 'INVALID';
+    };
 
 export function hashRecoveryCode(hmacKey: Buffer, accountId: string, rawCode: string): string {
   return hmacDigest(hmacKey, `totp_rec:${accountId}:${normalizeRecoveryCode(rawCode)}`);
@@ -54,13 +59,14 @@ export async function verifyAccountTotpOrRecovery(
     const secret = decryptSecret(dek, factor.encryptedSecret, account.id, 'totp').toString('utf8');
     const used = await useTotpCode(ctx, account.id, secret, rawCode);
     if (used === 'replayed') return { ok: false, reason: 'REPLAYED' };
-    if (used === 'ok') return { ok: true, method: 'totp' };
+    if (used === 'ok') return { ok: true, method: 'totp', factor };
   }
 
   if (options.allowRecovery) {
     const hash = hashRecoveryCode(ctx.config.tokenHmacKey, account.id, rawCode);
     if (await ctx.repo.consumeRecoveryHash(account.id, hash)) {
-      return { ok: true, method: 'recovery_code' };
+      const recoveryHashes = factor.recoveryHashes.filter((stored) => stored !== hash);
+      return { ok: true, method: 'recovery_code', factor: { ...factor, recoveryHashes } };
     }
   }
 

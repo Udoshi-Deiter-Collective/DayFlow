@@ -10,6 +10,7 @@ import {
   MAX_VERIFY_ATTEMPTS,
   toPublicDevice,
 } from '../auth/sessions.js';
+import { clearAttempts } from '../auth/step-up-limits.js';
 import { verifyAccountTotpOrRecovery } from '../auth/totp-check.js';
 import { constantTimeEqualHex, hmacDigest } from '../crypto/envelope.js';
 import { normalizeCode6 } from '../crypto/tokens.js';
@@ -191,7 +192,7 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AuthContext): vo
       if (!check.ok) {
         return reply.code(401).send({
           error: {
-            code: `RECOVERY_${check.reason ?? 'INVALID'}`,
+            code: `RECOVERY_${check.reason}`,
             message: 'Second-factor recovery verification failed.',
           },
         });
@@ -210,7 +211,7 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AuthContext): vo
         deviceId: approved.id,
         eventType: 'device.recovery_approved',
         ipHash: hashClientIp(ctx.config, request.ip),
-        metadata: { label: approved.label, via: check.method ?? 'totp' },
+        metadata: { label: approved.label, via: check.method },
       });
 
       const account = await ctx.repo.getAccount(principal.accountId);
@@ -253,6 +254,7 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AuthContext): vo
       }
 
       await ctx.challenges.delete(deviceEnrollKey(principal.accountId, targetId));
+      await clearAttempts(ctx.challenges, principal.accountId, targetId);
       await ctx.repo.appendAuditEvent(principal.accountId, {
         id: newUlid(),
         deviceId: principal.deviceId,

@@ -79,6 +79,16 @@ describe.each([
     expect(await stored(id)).toEqual(['second', 'second-recovery']);
   });
 
+  it.skipIf(!enabled)('does not bring back an authenticator that was turned off', async () => {
+    const id = await newAccount();
+    await activate(id, 'first', null);
+    expect(await repo.deleteTotpFactor(id, secret('other'))).toBe(false);
+    expect(await stored(id)).toEqual(['first', 'first-recovery']);
+    expect(await repo.deleteTotpFactor(id, secret('first'))).toBe(true);
+    expect(await activate(id, 'second', 'first')).toBe(false);
+    expect(await repo.getTotpFactor(id)).toBeNull();
+  });
+
   it.skipIf(!enabled)('lets one of several replacements win', async () => {
     const id = await newAccount();
     await activate(id, 'first', null);

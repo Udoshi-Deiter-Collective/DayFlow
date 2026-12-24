@@ -1,194 +1,14 @@
-import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig } from '../config.js';
 import { signAccessToken } from '../crypto/tokens.js';
-import { computeTotpAtStep } from '../crypto/totp.js';
-import { createMemoryRepository } from '../db/repository.js';
-import { createMemoryMailer } from '../mail/mailer.js';
-import { createMemoryChallengeStore } from '../redis/stores.js';
-import { buildServer } from '../server.js';
-import { createVirtualPasskeyAuthenticator, makeValidTestEnv } from '../test-helpers.js';
-import type { OAuthTransport } from './oauth.js';
-import { issueSessionForDevice, type SignInProof } from './sessions.js';
-import {
-  authenticateSession,
-  openStepUp,
-  requireStepUp,
-  STEP_UP_PURPOSES,
-  type StepUpLimits,
-  type StepUpMethod,
-  type StepUpPurpose,
-  type StepUpResult,
-  type StepUpSession,
-} from './step-up.js';
+import { createVirtualPasskeyAuthenticator } from '../test-helpers.js';
+import { purposeRule, STEP_UP_PURPOSES, type StepUpMethod, type StepUpPurpose } from './step-up.js';
+import { codeOf, createHarness, EMAIL, wrongCodeFor } from './step-up-harness.js';
 
-const EMAIL = 'owner@example.com';
 const MINUTE = 60_000;
-const PURPOSES = Object.keys(STEP_UP_PURPOSES) as StepUpPurpose[];
-
-type Reply = { readonly status: number; readonly body: Record<string, unknown>; code: string };
-
-async function createHarness(
-  options: { env?: Record<string, string>; oauth?: OAuthTransport } = {},
-) {
-  const config = loadConfig(makeValidTestEnv(options.env));
-  const repo = createMemoryRepository();
-  const challenges = createMemoryChallengeStore();
-  const mailer = createMemoryMailer();
-  const logs: string[] = [];
-  const app = await buildServer({
-    config,
-    checkDb: async () => true,
-    checkRedis: async () => true,
-    repo,
-    challenges,
-    mailer,
-    logDestination: new Writable({
-      write(chunk, _encoding, done) {
-        logs.push(String(chunk));
-        done();
-      },
-    }),
-    ...(options.oauth ? { oauthTransport: options.oauth } : {}),
-  });
-  const ctx = { config, repo, challenges, mailer };
-
-  // The relay hands both of these to its own later routes: limits and the full result.
-  let limits: StepUpLimits = {};
-  let lastResult: StepUpResult | null = null;
-  let lastSession: StepUpSession | null = null;
-  app.post<{ Body: { purpose: StepUpPurpose } }>('/test/open', async (request, reply) => {
-    const session = await authenticateSession(ctx, request, reply);
-    if (!session) return;
-    lastSession = session;
-    return reply.send(await openStepUp(ctx, session, request.body.purpose, limits));
-  });
-  app.post<{ Body: { purpose: StepUpPurpose; proof?: string } }>(
-    '/test/use',
-    async (request, reply) => {
-      const session = await authenticateSession(ctx, request, reply);
-      if (!session) return;
-      const { purpose, proof } = request.body;
-      lastResult = await requireStepUp(ctx, reply, session, purpose, proof, limits);
-      if (lastResult) return reply.send({ ok: true });
-    },
-  );
-
-  let address = 0;
-  const call = async (
-    token: string,
-    method: 'POST' | 'DELETE' | 'GET',
-    url: string,
-    payload?: object,
-  ): Promise<Reply> => {
-    address += 1;
-    // Another address each time, so that only the limits per account can stop anything.
-    const res = await app.inject({
-      method,
-      url,
-      remoteAddress: `10.1.${address >> 8}.${address & 255}`,
-      headers: { authorization: `Bearer ${token}` },
-      ...(payload ? { payload } : {}),
-    });
-    const body = res.json() as { error?: { code: string } } & Record<string, unknown>;
-    return { status: res.statusCode, body, code: body.error?.code ?? '' };
-  };
-
-  /** A session on its own approved device. `signIn: null` is one that did not just sign in. */
-  const openSession = async (email = EMAIL, signIn: SignInProof | null = null) => {
-    const { upsertAccountForVerifiedEmail } = await import('./sessions.js');
-    const { account } = await upsertAccountForVerifiedEmail(ctx, email);
-    const device = await repo.createDevice(account.id, {
-      id: `01DEVICE${String(Math.random()).slice(2, 14).padEnd(18, '0')}`,
-      label: 'Laptop',
-      platform: 'web',
-      approvalStatus: 'approved',
-      approvedAt: new Date().toISOString(),
-    });
-    const cookies: Record<string, string> = {};
-    const reply = {
-      setCookie: (name: string, value: string) => {
-        cookies[name] = value;
-      },
-    } as unknown as Parameters<typeof issueSessionForDevice>[1];
-    const session = await issueSessionForDevice(ctx, reply, {
-      accountId: account.id,
-      device,
-      signIn,
-    });
-    return { token: session.accessToken, accountId: account.id, device, cookies };
-  };
-
-  const addPasskey = async (accountId: string) => {
-    const authenticator = createVirtualPasskeyAuthenticator('127.0.0.1', 'http://127.0.0.1:5173');
-    // Register through the real routes in a session that has just signed in.
-    const account = await repo.getAccount(accountId);
-    const fresh = await openSession(account?.email, { method: 'passkey', credentialId: 'x' });
-    const options = await call(fresh.token, 'POST', '/v1/auth/passkey/register/options');
-    const { challenge } = options.body['options'] as { challenge: string };
-    const saved = await call(fresh.token, 'POST', '/v1/auth/passkey/register/verify', {
-      response: authenticator.createRegistrationResponse(challenge, 1),
-    });
-    expect(saved.status).toBe(201);
-    mailer.sent.length = 0;
-    return { authenticator, id: (saved.body['passkey'] as { id: string }).id };
-  };
-
-  const addAuthenticator = async (accountId: string) => {
-    const account = await repo.getAccount(accountId);
-    const fresh = await openSession(account?.email, { method: 'passkey', credentialId: 'x' });
-    const setup = await call(fresh.token, 'POST', '/v1/auth/totp/enroll');
-    const { secret, recoveryCodes } = setup.body as { secret: string; recoveryCodes: string[] };
-    const done = await call(fresh.token, 'POST', '/v1/auth/totp/verify', { code: codeOf(secret) });
-    expect(done.status).toBe(200);
-    mailer.sent.length = 0;
-    return { secret, recoveryCodes };
-  };
-
-  const open = (token: string, purpose: StepUpPurpose) =>
-    call(token, 'POST', '/v1/auth/step-up', { purpose });
-
-  const proveByEmail = async (token: string, purpose: StepUpPurpose): Promise<string> => {
-    const { checkId } = (await open(token, purpose)).body;
-    const sent = await call(token, 'POST', '/v1/auth/step-up/email/start', { checkId });
-    expect(sent.status).toBe(202);
-    const code = mailer.sent.at(-1)?.code;
-    const res = await call(token, 'POST', '/v1/auth/step-up/verify', {
-      checkId,
-      method: 'email',
-      code,
-    });
-    expect(res.status).toBe(200);
-    return res.body['proof'] as string;
-  };
-
-  const audits = async (accountId: string) => (await repo.listAuditEvents(accountId)).slice();
-
-  return {
-    app,
-    ctx,
-    repo,
-    challenges,
-    mailer,
-    logs,
-    call,
-    open,
-    openSession,
-    addPasskey,
-    addAuthenticator,
-    proveByEmail,
-    audits,
-    setLimits: (next: StepUpLimits) => {
-      limits = next;
-    },
-    result: () => lastResult,
-    session: () => lastSession,
-  };
-}
-
-const codeOf = (secret: string, offset = 0): string =>
-  computeTotpAtStep(secret, Math.floor(Date.now() / 30_000) + offset);
-const wrongCodeFor = (code: string): string => (code.startsWith('111') ? '222-222' : '111-111');
+/** The purposes a browser may open a check for. The others have no client route to test. */
+const PURPOSES = (Object.keys(STEP_UP_PURPOSES) as StepUpPurpose[]).filter(
+  (purpose) => purposeRule(purpose).openedBy === 'client',
+);
 
 describe('fresh identity check', () => {
   let h: Awaited<ReturnType<typeof createHarness>>;
@@ -333,6 +153,7 @@ describe('fresh identity check', () => {
         source: 'check',
         method: 'passkey',
         credentialId: authenticator.credIdB64Url,
+        basis: null,
       });
     });
 
@@ -469,7 +290,7 @@ describe('fresh identity check', () => {
       h.setLimits({ methods: ['passkey'], credentialIds });
 
       const opened = await h.call(owner.token, 'POST', '/test/open', { purpose });
-      expect(opened.body).toMatchObject({ methods: ['passkey'], signInAgain: false });
+      expect(opened.body).toMatchObject({ methods: ['passkey'] });
       const { checkId } = opened.body;
       const answerWith = async (authenticator: typeof first.authenticator, id: unknown) => {
         const res = await h.call(owner.token, 'POST', '/v1/auth/step-up/passkey/options', {
@@ -507,7 +328,7 @@ describe('fresh identity check', () => {
       h = await createHarness({ env: { DAYFLOW_EMAIL_AUTH_ENABLED: '0' } });
       const owner = await h.openSession();
       const none = await h.open(owner.token, 'passkey.add');
-      expect(none.body).toMatchObject({ methods: [], signInAgain: false });
+      expect(none.body).toMatchObject({ methods: [] });
       await h.repo.linkOAuthIdentity(owner.accountId, {
         id: 'identity-1',
         provider: 'google',
@@ -516,7 +337,7 @@ describe('fresh identity check', () => {
         emailVerified: true,
       });
       const linked = await h.open(owner.token, 'passkey.add');
-      expect(linked.body).toMatchObject({ methods: [], signInAgain: true });
+      expect(linked.body).toMatchObject({ methods: [] });
     });
   });
 
@@ -747,8 +568,10 @@ describe('fresh identity check', () => {
             [e.eventType, e.metadata['kind'], e.metadata['reason']].filter(Boolean).join(' '),
           )
           .sort();
-      await start(owner.token, await h.proveByEmail(owner.token, 'totp.enroll'));
-      await h.call(owner.token, 'DELETE', '/v1/auth/totp/enroll');
+      const cancelled = await start(owner.token, await h.proveByEmail(owner.token, 'totp.enroll'));
+      await h.call(owner.token, 'DELETE', '/v1/auth/totp/enroll', {
+        setupId: cancelled.body['setupId'],
+      });
       expect(await totpEvents()).toEqual([
         'totp.enrollment_abandoned first cancelled',
         'totp.enrollment_started first',
@@ -789,6 +612,7 @@ describe('fresh identity check', () => {
     /** Every change that has to reach the owner, in one run. */
     const changeEverything = async () => {
       const owner = await h.openSession(EMAIL, { method: 'passkey', credentialId: 'x' });
+      await h.seedPasskey(owner.accountId, 'x');
       const statuses: number[] = [];
       const passkey = createVirtualPasskeyAuthenticator('127.0.0.1', 'http://127.0.0.1:5173');
       const options = await h.call(owner.token, 'POST', '/v1/auth/passkey/register/options');

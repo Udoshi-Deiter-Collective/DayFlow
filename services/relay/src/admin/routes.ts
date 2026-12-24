@@ -1,15 +1,19 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { notifyOwner } from '../auth/owner-notice.js';
 import { hashClientIp } from '../auth/sessions.js';
+import { clearAccountAttempts, clearAttempts } from '../auth/step-up-limits.js';
 import { newUlid } from '../crypto/ulid.js';
 import type { RuntimeSystemSettings } from '../db/admin-repository.js';
+import type { Mailer } from '../mail/mailer.js';
 import type { AiCredentialManager } from './ai-store.js';
 import { type AdminContext, authenticateAdmin } from './auth.js';
 import type { AdminOAuthProviderId, OAuthCredentialManager } from './oauth-store.js';
 import type { LiveLogEvent } from './telemetry.js';
 
 export interface AdminRoutesDeps extends AdminContext {
+  readonly mailer: Mailer;
   readonly redis?: Redis;
   readonly internalFetch?: typeof fetch;
   readonly oauthManager?: OAuthCredentialManager;
@@ -219,6 +223,14 @@ const saveOAuthBodySchema = z.object({
 
 export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps): void {
   const fetchFn = deps.internalFetch ?? fetch;
+
+  const tellOwner = async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    notice: Parameters<typeof notifyOwner>[3],
+  ): Promise<void> => {
+    const detail = await deps.adminRepo.getAccountDetail(request.params.id);
+    if (detail) notifyOwner(deps, request.log, detail.account, notice);
+  };
 
   async function recordAdminAction(
     request: FastifyRequest,
@@ -617,6 +629,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         request.params.deviceId,
         { accountId: request.params.id },
       );
+      await clearAttempts(deps.challenges, request.params.id, request.params.deviceId);
+      await clearAccountAttempts(deps.challenges, request.params.id);
       return reply.code(200).send({ ok: true });
     },
   );
@@ -642,6 +656,13 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         request.params.id,
         {},
       );
+      await clearAccountAttempts(deps.challenges, request.params.id);
+      await tellOwner(request, {
+        event: 'admin.totp_reset',
+        subject: 'An administrator turned off your authenticator app',
+        summary:
+          'The person who runs your DayFlow server turned off the authenticator app of your account. If you did not ask for this, contact them.',
+      });
       return reply.code(200).send({ ok: true });
     },
   );
@@ -671,6 +692,12 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
         request.params.passkeyId,
         { accountId: request.params.id },
       );
+      await tellOwner(request, {
+        event: 'admin.passkey_removed',
+        subject: 'An administrator removed a passkey',
+        summary:
+          'The person who runs your DayFlow server removed a passkey from your account. If you did not ask for this, contact them.',
+      });
       return reply.code(200).send({ ok: true });
     },
   );

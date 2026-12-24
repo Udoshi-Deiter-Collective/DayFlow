@@ -10,6 +10,7 @@ import {
   recentSignInKey,
   type SignInProof,
 } from './sessions.js';
+import type { CheckedFactor } from './totp-check.js';
 
 /**
  * Fresh identity check ("step-up"). A session shows that someone signed in on this device once. It
@@ -51,7 +52,7 @@ export interface StepUpLimits {
   readonly credentialIds?: readonly string[];
 }
 
-/** Who passed which check. `credentialId` is set only for a passkey. */
+/** Who passed which check. `credentialId` is set only for a passkey, `basis` only for the codes. */
 export interface StepUpResult {
   readonly accountId: string;
   readonly familyId: string;
@@ -59,6 +60,7 @@ export interface StepUpResult {
   readonly source: 'check' | 'recent_sign_in';
   readonly method: StepUpMethod | 'oauth';
   readonly credentialId: string | null;
+  readonly basis: string | null;
 }
 
 export interface StepUpSession extends AuthenticatedPrincipal {
@@ -78,8 +80,6 @@ export interface OpenedStepUp {
   readonly methods: readonly StepUpMethod[];
   /** Where a code by email would go. The caller is signed in to this account. */
   readonly email: string;
-  /** Whether signing out and in again would count as the check for the next 10 minutes. */
-  readonly signInAgain: boolean;
   readonly expiresInSeconds: number;
 }
 
@@ -131,48 +131,6 @@ export async function authenticateSession(
   return { ...principal, familyId };
 }
 
-/** Count first, compare after: requests that arrive together cannot all slip under the limit. */
-export async function withinAccountLimit(
-  ctx: AuthContext,
-  reply: FastifyReply,
-  accountId: string,
-  limit: { readonly name: string; readonly max: number; readonly windowSeconds: number },
-): Promise<boolean> {
-  const count = await ctx.challenges.incrementWithTtl(
-    `rl:${limit.name}:${accountId}`,
-    limit.windowSeconds,
-  );
-  if (count <= limit.max) return true;
-  reply.code(429).send({
-    error: {
-      code: 'RATE_LIMITED',
-      message: 'Too many attempts for this account. Please wait before trying again.',
-      retryAfterSeconds: limit.windowSeconds,
-    },
-  });
-  return false;
-}
-
-/** One budget for everything that can be guessed: authenticator, recovery and email codes. */
-export async function withinCodeGuessLimit(
-  ctx: AuthContext,
-  reply: FastifyReply,
-  accountId: string,
-): Promise<boolean> {
-  return (
-    (await withinAccountLimit(ctx, reply, accountId, {
-      name: 'step_up_code',
-      max: 10,
-      windowSeconds: 15 * 60,
-    })) &&
-    (await withinAccountLimit(ctx, reply, accountId, {
-      name: 'step_up_code_day',
-      max: 30,
-      windowSeconds: 24 * 60 * 60,
-    }))
-  );
-}
-
 export async function isEmailSignInAvailable(ctx: AuthContext): Promise<boolean> {
   if (!ctx.config.emailAuthEnabled) return false;
   const settings = ctx.telemetry ? await ctx.telemetry.getSettings() : null;
@@ -180,17 +138,30 @@ export async function isEmailSignInAvailable(ctx: AuthContext): Promise<boolean>
 }
 
 /**
- * Email and provider sign-in open an account by themselves only while it has no authenticator. This
- * is asked again when a proof is used, because an authenticator may have been added in between.
+ * What an authenticator or recovery code proof rests on. It changes when the authenticator does, and
+ * for a recovery code also when another one is used, because then somebody else may hold the list.
  */
-async function isStrongEnough(
-  ctx: AuthContext,
-  accountId: string,
-  method: StepUpResult['method'],
-): Promise<boolean> {
-  if (method !== 'email' && method !== 'oauth') return true;
-  const factor = await ctx.repo.getTotpFactor(accountId);
-  return !factor?.verifiedAt;
+function factorBasis(ctx: AuthContext, method: 'totp' | 'recovery_code', factor: CheckedFactor) {
+  const codes = method === 'recovery_code' ? [...factor.recoveryHashes].sort() : [];
+  const state = JSON.stringify([factor.encryptedSecret.toString('base64'), codes]);
+  return hmacDigest(ctx.config.tokenHmacKey, `step_up_basis:${state}`);
+}
+
+/**
+ * Whether what a check rested on is still there. Asked when a proof is used and again at the end of a
+ * longer action, so that removing a lost passkey or authenticator also ends what it had opened.
+ */
+export async function stillHolds(ctx: AuthContext, result: StepUpResult): Promise<boolean> {
+  if (result.method === 'passkey') {
+    const passkeys = await ctx.repo.listPasskeys(result.accountId);
+    return passkeys.some((pk) => pk.credentialId === result.credentialId);
+  }
+  const factor = await ctx.repo.getTotpFactor(result.accountId);
+  if (result.method === 'email' || result.method === 'oauth') {
+    // These open an account by themselves only while it has no authenticator.
+    return !factor?.verifiedAt;
+  }
+  return factor?.verifiedAt ? factorBasis(ctx, result.method, factor) === result.basis : false;
 }
 
 function isWithinLimits(result: StepUpResult, limits: StepUpLimits): boolean {
@@ -210,11 +181,10 @@ export async function openStepUp(
   limits: StepUpLimits = {},
 ): Promise<OpenedStepUp | null> {
   const { accountId } = session;
-  const [account, passkeys, factor, identities, emailAvailable] = await Promise.all([
+  const [account, passkeys, factor, emailAvailable] = await Promise.all([
     ctx.repo.getAccount(accountId),
     ctx.repo.listPasskeys(accountId),
     ctx.repo.getTotpFactor(accountId),
-    ctx.repo.listOAuthIdentities(accountId),
     isEmailSignInAvailable(ctx),
   ]);
   if (!account) return null;
@@ -243,22 +213,21 @@ export async function openStepUp(
     purpose,
     methods,
     email: account.email,
-    signInAgain:
-      purposeRule(purpose).recentSignIn &&
-      !limits.methods &&
-      !limits.credentialIds &&
-      !hasAuthenticator &&
-      (emailOpensAccount || identities.length > 0),
     expiresInSeconds: STEP_UP_CHECK_TTL_SECONDS,
   };
 }
+
+export type PassedCheck =
+  | { readonly method: 'passkey'; readonly credentialId: string }
+  | { readonly method: 'totp' | 'recovery_code'; readonly factor: CheckedFactor }
+  | { readonly method: 'email' };
 
 /** Turn a passed check into a proof. Only step-up-routes.ts calls this, after verifying a method. */
 export async function issueProof(
   ctx: AuthContext,
   session: StepUpSession,
   purpose: StepUpPurpose,
-  passed: { readonly method: StepUpMethod; readonly credentialId: string | null },
+  passed: PassedCheck,
 ): Promise<string> {
   const proof = generateOpaqueToken(32);
   const result: StepUpResult = {
@@ -267,7 +236,8 @@ export async function issueProof(
     purpose,
     source: 'check',
     method: passed.method,
-    credentialId: passed.credentialId,
+    credentialId: passed.method === 'passkey' ? passed.credentialId : null,
+    basis: 'factor' in passed ? factorBasis(ctx, passed.method, passed.factor) : null,
   };
   await ctx.challenges.setJson(
     proofKey(ctx, session, purpose, proof),
@@ -294,6 +264,7 @@ async function readRecentSignIn(
     source: 'recent_sign_in',
     method: signIn.method,
     credentialId: signIn.credentialId,
+    basis: null,
   };
 }
 
@@ -313,11 +284,7 @@ export async function requireStepUp(
     (proof
       ? await ctx.challenges.consumeJson<StepUpResult>(proofKey(ctx, session, purpose, proof))
       : null) ?? (await readRecentSignIn(ctx, session, purpose));
-  if (
-    result &&
-    isWithinLimits(result, limits) &&
-    (await isStrongEnough(ctx, session.accountId, result.method))
-  ) {
+  if (result && isWithinLimits(result, limits) && (await stillHolds(ctx, result))) {
     return result;
   }
   // 403, not 401: a client answers 401 with a token refresh, which can never help here.
@@ -329,11 +296,6 @@ export async function requireStepUp(
     },
   });
   return null;
-}
-
-/** Whether a check that allowed a longer action still holds at its end. */
-export async function stillHolds(ctx: AuthContext, result: StepUpResult): Promise<boolean> {
-  return isStrongEnough(ctx, result.accountId, result.method);
 }
 
 /** How the check reads in the audit log. */

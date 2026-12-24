@@ -4,13 +4,14 @@ import {
 } from '@simplewebauthn/server';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { constantTimeEqualHex, hmacDigest } from '../crypto/envelope.js';
+import { hmacDigest } from '../crypto/envelope.js';
 import { formatCode6, generateOtp6, normalizeCode6 } from '../crypto/tokens.js';
 import { type AuthContext, MAX_VERIFY_ATTEMPTS } from './sessions.js';
 import {
   authenticateSession,
   issueProof,
   openStepUp,
+  type PassedCheck,
   purposeRule,
   STEP_UP_CHECK_TTL_SECONDS,
   STEP_UP_PROOF_TTL_SECONDS,
@@ -20,9 +21,8 @@ import {
   type StepUpPurpose,
   type StepUpSession,
   stepUpCheckKey,
-  withinAccountLimit,
-  withinCodeGuessLimit,
 } from './step-up.js';
+import { STEP_UP_LIMITS, takeBackAttempt, withinLimit } from './step-up-limits.js';
 import { verifyAccountTotpOrRecovery } from './totp-check.js';
 import {
   checkPasskeyAnswer,
@@ -50,12 +50,9 @@ const verifyBodySchema = z.discriminatedUnion('method', [
   }),
 ]);
 
-interface StoredEmailCode {
-  readonly codeHash: string;
-}
-
 const passkeyKey = (checkKey: string): string => `${checkKey}:passkey`;
-const emailKey = (checkKey: string): string => `${checkKey}:email`;
+/** One key for each code: asking again must not make a code useless that is still on its way. */
+const emailKey = (checkKey: string, hash: string): string => `${checkKey}:email:${hash}`;
 const triesKey = (checkKey: string): string => `${checkKey}:tries`;
 
 const fail = (reply: FastifyReply, status: number, code: string, message: string): null => {
@@ -126,36 +123,38 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
     key: string,
     method: 'totp' | 'recovery_code' | 'email',
     code: string,
-  ): Promise<boolean> => {
+  ): Promise<PassedCheck | null> => {
     const tries = await ctx.challenges.incrementWithTtl(triesKey(key), STEP_UP_CHECK_TTL_SECONDS);
     if (tries > MAX_VERIFY_ATTEMPTS) {
       await ctx.challenges.delete(key);
-      expired(reply);
-      return false;
+      return expired(reply);
     }
-    if (!(await withinCodeGuessLimit(ctx, reply, session.accountId))) return false;
+    if (!(await withinLimit(ctx, reply, session, STEP_UP_LIMITS.code))) return null;
 
     if (method === 'email') {
-      const candidate = codeHash(key, code);
-      const stored = await ctx.challenges.getJson<StoredEmailCode>(emailKey(key));
-      if (stored && constantTimeEqualHex(stored.codeHash, candidate)) return true;
-      fail(reply, 400, 'STEP_UP_FAILED', 'That code is wrong or has expired.');
-      return false;
+      // The key holds a keyed hash of the code, so looking it up is the comparison.
+      if (!(await ctx.challenges.getJson(emailKey(key, codeHash(key, code))))) {
+        return fail(reply, 400, 'STEP_UP_FAILED', 'That code is wrong or has expired.');
+      }
+      await takeBackAttempt(ctx, session, STEP_UP_LIMITS.code);
+      return { method };
     }
     const result = await verifyAccountTotpOrRecovery(ctx, session.accountId, code, {
       allowTotp: method === 'totp',
       allowRecovery: method === 'recovery_code',
     });
-    if (result.ok) return true;
-    fail(
-      reply,
-      400,
-      'STEP_UP_FAILED',
-      result.reason === 'REPLAYED'
-        ? 'That code was already used. Wait for the next one in your authenticator app.'
-        : 'That code did not match.',
-    );
-    return false;
+    if (!result.ok) {
+      return fail(
+        reply,
+        400,
+        'STEP_UP_FAILED',
+        result.reason === 'REPLAYED'
+          ? 'That code was already used. Wait for the next one in your authenticator app.'
+          : 'That code did not match.',
+      );
+    }
+    await takeBackAttempt(ctx, session, STEP_UP_LIMITS.code);
+    return result;
   };
 
   app.post(
@@ -169,12 +168,7 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
         fail(reply, 400, 'INVALID_REQUEST', 'Say what the check is for.');
         return;
       }
-      const allowed = await withinAccountLimit(ctx, reply, session.accountId, {
-        name: 'step_up_open',
-        max: 40,
-        windowSeconds: 15 * 60,
-      });
-      if (!allowed) return;
+      if (!(await withinLimit(ctx, reply, session, STEP_UP_LIMITS.open))) return;
       const opened = await openStepUp(ctx, session, parsed.data.purpose);
       if (!opened) {
         fail(reply, 404, 'ACCOUNT_NOT_FOUND', 'Account not found.');
@@ -197,12 +191,7 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
       }
       const open = await loadCheck(reply, session, parsed.data.checkId, 'passkey');
       if (!open) return;
-      const allowed = await withinAccountLimit(ctx, reply, session.accountId, {
-        name: 'step_up_passkey',
-        max: 20,
-        windowSeconds: 15 * 60,
-      });
-      if (!allowed) return;
+      if (!(await withinLimit(ctx, reply, session, STEP_UP_LIMITS.passkey))) return;
 
       const passkeys = await ctx.repo.listPasskeys(session.accountId);
       const options = await generateAuthenticationOptions({
@@ -232,12 +221,7 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
       const open = await loadCheck(reply, session, parsed.data.checkId, 'email');
       if (!open) return;
       // Not shared with the public sign-in limit, or anyone who knows the address could use it up.
-      const allowed = await withinAccountLimit(ctx, reply, session.accountId, {
-        name: 'step_up_email',
-        max: 5,
-        windowSeconds: 60 * 60,
-      });
-      if (!allowed) return;
+      if (!(await withinLimit(ctx, reply, session, STEP_UP_LIMITS.email))) return;
       const account = await ctx.repo.getAccount(session.accountId);
       if (!account) {
         fail(reply, 404, 'ACCOUNT_NOT_FOUND', 'Account not found.');
@@ -245,8 +229,8 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
       }
 
       const code = generateOtp6();
-      const stored: StoredEmailCode = { codeHash: codeHash(open.key, code) };
-      await ctx.challenges.setJson(emailKey(open.key), stored, STEP_UP_CHECK_TTL_SECONDS);
+      const sentKey = emailKey(open.key, codeHash(open.key, code));
+      await ctx.challenges.setJson(sentKey, true, STEP_UP_CHECK_TTL_SECONDS);
       try {
         await ctx.mailer.sendIdentityCheck({
           to: account.email,
@@ -257,7 +241,7 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
       } catch {
         // Mail servers repeat the address in their errors, so the error stays out of the log.
         request.log.warn({ event: 'step_up.email' }, 'Identity check email could not be sent');
-        await ctx.challenges.delete(emailKey(open.key));
+        // The code stays valid: after a timeout the email may still arrive.
         fail(
           reply,
           503,
@@ -285,14 +269,15 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
       const open = await loadCheck(reply, session, body.checkId, body.method);
       if (!open) return;
 
-      let credentialId: string | null = null;
+      let passed: PassedCheck | null;
       if (body.method === 'passkey') {
         const answer = body.response as unknown as AuthenticationResponseJSON;
-        credentialId = await verifyPasskey(request, reply, session, open, answer);
-        if (credentialId === null) return;
-      } else if (!(await verifyCode(reply, session, open.key, body.method, body.code))) {
-        return;
+        const credentialId = await verifyPasskey(request, reply, session, open, answer);
+        passed = credentialId === null ? null : { method: 'passkey', credentialId };
+      } else {
+        passed = await verifyCode(reply, session, open.key, body.method, body.code);
       }
+      if (!passed) return;
 
       // Taking the check away is what makes it count once, also for answers that arrive together.
       const taken = await ctx.challenges.consumeJson<StepUpCheck>(open.key);
@@ -300,11 +285,7 @@ export function registerStepUpRoutes(app: FastifyInstance, ctx: AuthContext): vo
         expired(reply);
         return;
       }
-      await ctx.challenges.delete(emailKey(open.key));
-      const proof = await issueProof(ctx, session, taken.purpose, {
-        method: body.method,
-        credentialId,
-      });
+      const proof = await issueProof(ctx, session, taken.purpose, passed);
       return reply.code(200).send({ proof, expiresInSeconds: STEP_UP_PROOF_TTL_SECONDS });
     },
   );

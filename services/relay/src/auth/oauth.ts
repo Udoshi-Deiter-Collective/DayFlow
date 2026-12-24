@@ -6,6 +6,7 @@ import { constantTimeEqualHex, generateDek, hmacDigest, wrapDek } from '../crypt
 import { generateOpaqueToken } from '../crypto/tokens.js';
 import { newUlid } from '../crypto/ulid.js';
 import type { AccountRecord, DevicePlatform, OAuthProviderName } from '../db/repository.js';
+import { notifyOwner } from './owner-notice.js';
 import {
   type AuthContext,
   deriveDeviceLabel,
@@ -362,6 +363,13 @@ export function createDefaultOAuthTransport(): OAuthTransport {
   };
 }
 
+const PROVIDER_NAMES: Readonly<Record<OAuthProviderName, string>> = {
+  google: 'Google',
+  apple: 'Apple',
+  microsoft: 'Microsoft',
+  github: 'GitHub',
+};
+
 function callbackUrl(publicUrl: string, provider: OAuthProviderName): string {
   const base = publicUrl.replace(/\/+$/, '');
   return `${base}/v1/auth/oauth/${provider}/callback`;
@@ -446,7 +454,12 @@ async function resolveAccountForOAuth(
   ctx: AuthContext,
   profile: VerifiedOAuthProfile,
 ): Promise<
-  | { readonly ok: true; readonly account: AccountRecord; readonly linkedNew: boolean }
+  | {
+      readonly ok: true;
+      readonly account: AccountRecord;
+      readonly linkedNew: boolean;
+      readonly isNew: boolean;
+    }
   | { readonly ok: false; readonly status: number; readonly code: string; readonly message: string }
 > {
   // 1. Existing identity link always wins (stable immutable provider subject).
@@ -461,7 +474,7 @@ async function resolveAccountForOAuth(
         message: 'Linked account could not be loaded.',
       };
     }
-    return { ok: true, account, linkedNew: false };
+    return { ok: true, account, linkedNew: false, isNew: false };
   }
 
   // 2. No existing link — require an email and enforce strict anti-pre-hijacking rules.
@@ -503,7 +516,7 @@ async function resolveAccountForOAuth(
       providerEmail: normalizedEmail,
       emailVerified: true,
     });
-    return { ok: true, account, linkedNew: true };
+    return { ok: true, account, linkedNew: true, isNew: false };
   }
 
   // 3. Brand-new user — require verified email from provider.
@@ -537,7 +550,7 @@ async function resolveAccountForOAuth(
     emailVerified: true,
   });
 
-  return { ok: true, account, linkedNew: true };
+  return { ok: true, account, linkedNew: true, isNew: true };
 }
 
 export function registerOAuthRoutes(
@@ -755,7 +768,9 @@ export function registerOAuthRoutes(
     await issueSessionForDevice(ctx, reply, {
       accountId: resolved.account.id,
       device,
-      signIn: { method: 'oauth', credentialId: null },
+      // The provider may answer from its own open session without asking anyone, so on an unlocked
+      // laptop this shows nothing. Only a new account counts: there is nothing in it to take over.
+      signIn: resolved.isNew ? { method: 'oauth', credentialId: null } : null,
     });
 
     await ctx.repo.appendAuditEvent(resolved.account.id, {
@@ -769,6 +784,15 @@ export function registerOAuthRoutes(
         deviceStatus: device.approvalStatus,
       },
     });
+
+    if (resolved.linkedNew && !resolved.isNew) {
+      const name = PROVIDER_NAMES[provider];
+      notifyOwner(ctx, request.log, resolved.account, {
+        event: 'oauth.linked',
+        subject: `${name} sign-in was connected`,
+        summary: `Your DayFlow account can now be opened with the ${name} account that has the same email address. If you did not do this, open Account & Devices and revoke any device you do not recognize.`,
+      });
+    }
 
     const destination =
       device.approvalStatus === 'approved'

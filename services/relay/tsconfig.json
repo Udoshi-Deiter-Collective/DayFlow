@@ -8,5 +8,5 @@
   },
   "references": [{ "path": "../../packages/core/tsconfig.json" }],
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/test-helpers.ts"]
+  "exclude": ["src/**/*.test.ts", "src/test-helpers.ts", "src/**/*-harness.ts"]
 }

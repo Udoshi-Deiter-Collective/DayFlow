@@ -376,9 +376,9 @@ Powered by `@simplewebauthn/server`:
 
 ### 5.5 TOTP Fallback (Zero SMS 2FA)
 - Optional second factor / device-recovery factor for users who want an authenticator app alongside passkeys.
-- `POST /v1/auth/totp/enroll` needs a fresh identity check (§5.8), for a first authenticator too. It generates a 160-bit RFC 6238 secret and returns the `otpauth://totp/DayFlow:...` URI + 8 single-use recovery codes. Secret and recovery hashes wait in Redis for 15 minutes, encrypted with the account's DEK and bound to the account and refresh family. **The database, and any authenticator already in use, do not change yet.** `DELETE /v1/auth/totp/enroll` cancels the setup.
-- `POST /v1/auth/totp/verify` confirms the first 6-digit code (`±1` 30-second window, replay-blocked in Redis for 90s) and stores the new factor in one statement, which only succeeds if the authenticator is still the one the setup started from (`409 TOTP_CHANGED` otherwise).
-- Audit: `totp.enrollment_started` (`kind: first | replacement`, `setupId`), then `totp.enabled` or `totp.replaced`, or `totp.enrollment_abandoned` (`reason: cancelled | restarted`). A setup that just runs out has no closing event.
+- `POST /v1/auth/totp/enroll` needs a fresh identity check (§5.8), for a first authenticator too. It generates a 160-bit RFC 6238 secret and returns the `otpauth://totp/DayFlow:...` URI + 8 single-use recovery codes. Secret and recovery hashes wait in Redis for 15 minutes, encrypted with the account's DEK and bound to the account and refresh family. **The database, and any authenticator already in use, do not change yet.** The answer names the setup (`setupId`); `DELETE /v1/auth/totp/enroll` `{ setupId }` cancels that one and no other. Both clients send it, and take the secret off the page, when the panel is closed or the page is left.
+- `POST /v1/auth/totp/verify` confirms the first 6-digit code (`±1` 30-second window, replay-blocked in Redis for 90s) and stores the new factor in one statement, which only succeeds if the check that allowed the setup still holds (§5.8) and the authenticator is still the one the setup started from. Otherwise, also after an authenticator was turned off or reset by an administrator, the answer is `409 TOTP_CHANGED`. `DELETE /v1/auth/totp` removes only the authenticator whose code it checked.
+- Audit: `totp.enrollment_started` (`kind: first | replacement`, `setupId`), then `totp.enabled` or `totp.replaced`, or `totp.enrollment_abandoned` (`reason: cancelled | restarted | changed`). A setup that just runs out has no closing event.
 
 ### 5.6 Token Lifecycle & Refresh Reuse Detection (PRD §17.2)
 - **Access token (`15 minutes`):** EdDSA (Ed25519) JWT signed by `DAYFLOW_JWT_PRIVATE_KEY` carrying `{ sub: accountId, did: deviceId, fid: refreshFamilyId, apv: approvalStatus, iat, exp, jti }`. Delivered in response body (held in memory by SPA, never `localStorage`!) or `HttpOnly` cookie.
@@ -399,13 +399,17 @@ To prevent silent account takeover or coercive installs (`T-8`, `T-9`):
 
 ### 5.8 Fresh Identity Check Before Sign-In Methods Change
 A session alone, stolen or on an unlocked laptop, must not be able to make access permanent. Adding a passkey, removing a passkey, and starting or replacing an authenticator therefore need a proof (`stepUpProof` in the body); without one the relay answers `403 STEP_UP_REQUIRED`. Code: `services/relay/src/auth/step-up.ts`; the purposes are the list `STEP_UP_PURPOSES` there.
-1. `POST /v1/auth/step-up` `{ purpose }` returns `{ checkId, purpose, methods, email, signInAgain, expiresInSeconds }`.
+1. `POST /v1/auth/step-up` `{ purpose }` returns `{ checkId, purpose, methods, email, expiresInSeconds }`.
 2. The person answers with a **passkey** (user verification required), an **authenticator code**, a **recovery code** (used up), or a **code by email**. Email counts only while email sign-in alone opens the account: never once a verified authenticator exists. A passkey does not rule email out, because email sign-in opens such an account too.
 3. `POST /v1/auth/step-up/verify` returns `{ proof, expiresInSeconds }`. A proof works once, for 5 minutes, for one account, refresh family and purpose. It is consumed atomically.
-- **Recent sign-in:** a complete sign-in in the same refresh family within 10 minutes counts instead. A token refresh never does, nor does email or OAuth once an authenticator exists.
-- **OAuth-only accounts:** a redirect to the provider is not accepted as a check, because the provider may answer from its own open session without asking the person. They use a code to the verified email, or sign out and in again.
-- **Notices and limits:** every change emails the owner; a failed email is logged and never blocks. Guesses (10 per 15 minutes, 30 per day) and codes by email (5 per hour) are limited per account.
-- **No usable method:** the person is told to ask whoever runs the server. There is no bypass.
+- **What a proof rests on:** it is worth something only while that is still there, asked again when it is used and at the end of a longer action. A removed passkey ends its proofs. A replaced or removed authenticator ends those of its codes. A recovery code proof also ends when another recovery code is used. An email proof ends when an authenticator is confirmed.
+- **Recent sign-in:** a complete sign-in in the same refresh family within 10 minutes counts instead. A token refresh never does, nor does email once an authenticator exists. OAuth counts only for the sign-in that creates the account.
+- **OAuth-only accounts:** a redirect to the provider is not accepted as a check, because the provider may answer from its own open session without asking the person. Signing out and in again does not help either. They use a code to the verified email. If email sign-in is switched off, they can add a passkey or an authenticator only in the first 10 minutes after the account was created.
+- **Notices:** every change emails the owner, also when an administrator resets a method or a provider is linked to an existing account. A failed email is logged and never blocks.
+- **Limits:** counted per device, so that a thief on one device cannot use up what the owner needs on another, with a higher limit for the account. Wrong codes: 10 per 15 minutes and 20 per day for a device, 100 per day for an account. An authenticator accepts 3 of 1,000,000 codes at a time, so that is a chance of 0.006 % and 0.03 % a day. Correct codes do not count. Codes by email: 5 per hour for a device, 15 for an account. Revoking a device clears its counters; only an administrator (device revoke or authenticator reset) clears those of the account, because any session can revoke devices.
+- **Slow mail:** the relay gives its mail server up to 40 seconds and the clients wait 45. Every code sent for a check stays valid until the check ends, so a new code never makes an earlier one useless.
+- **No usable method:** the person is told to ask whoever runs the server to turn on sign-in by email. There is no bypass.
+- **Deployment order:** relay first, then web. Roll back web first, then relay. New web with an old relay would switch off a working authenticator when someone replaces it. In between, a page that is still open from before shows the relay's message for these changes (confirm that it is you, reload the page), unless the person signed in within the last 10 minutes. Everything else keeps working.
 
 ---
 
@@ -429,13 +433,13 @@ All request/response bodies are strictly validated with Zod. Error responses fol
 | `POST /v1/auth/passkey/register/options` | Approved JWT | 10/hr/account | Starts WebAuthn registration for a new passkey (§5.8 proof) |
 | `POST /v1/auth/passkey/register/verify` | Approved JWT | 10/hr/account | Stores verified passkey credential |
 | `DELETE /v1/auth/passkeys/:id` | Approved JWT | 10/hr/account | Removes a passkey (§5.8 proof; blocked if it would leave zero verified factors) |
-| `POST /v1/auth/step-up` | Approved JWT | per account | Opens a fresh identity check for one purpose |
-| `POST /v1/auth/step-up/passkey/options` | Approved JWT | per account | Passkey challenge for that check |
-| `POST /v1/auth/step-up/email/start` | Approved JWT | 5/hr/account | Emails a code for that check |
-| `POST /v1/auth/step-up/verify` | Approved JWT | 10/15m + 30/day/account | Checks the answer; returns a single-use proof |
+| `POST /v1/auth/step-up` | Approved JWT | 40/15m/device, 200/15m/account | Opens a fresh identity check for one purpose |
+| `POST /v1/auth/step-up/passkey/options` | Approved JWT | 20/15m/device, 100/15m/account | Passkey challenge for that check |
+| `POST /v1/auth/step-up/email/start` | Approved JWT | 5/hr/device, 15/hr/account | Emails a code for that check |
+| `POST /v1/auth/step-up/verify` | Approved JWT | 10/15m + 20/day/device, 100/day/account | Checks the answer; returns a single-use proof |
 | `POST /v1/auth/totp/enroll` | Approved JWT | 10/hr | Starts authenticator setup (§5.8 proof) |
 | `DELETE /v1/auth/totp/enroll` | Approved JWT | 20/hr | Cancels an unconfirmed setup |
-| `POST /v1/auth/totp/verify` | Approved JWT | 10/15m/account | Activates TOTP factor |
+| `POST /v1/auth/totp/verify` | Approved JWT | 10/15m/device | Activates TOTP factor |
 | `DELETE /v1/auth/totp` | Approved JWT | 5/hr/account | Disables TOTP after fresh verification |
 | `GET /v1/devices` | Approved JWT | 60/min/account | Lists approved & pending devices with `lastSeenAt` and `isCurrent` |
 | `GET /v1/devices/status` | Pending or Approved JWT | 30/min/device | Lets a newly enrolled pending device poll approval status |

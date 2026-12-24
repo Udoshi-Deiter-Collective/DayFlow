@@ -5,9 +5,22 @@ export interface ChallengeStore {
   getJson<T>(key: string): Promise<T | null>;
   consumeJson<T>(key: string): Promise<T | null>;
   delete(key: string): Promise<void>;
+  /** Count one attempt. The key always gets an end, and later attempts do not move it. */
   incrementWithTtl(key: string, ttlSeconds: number): Promise<number>;
+  /** Take one attempt back. Does nothing once the key has run out. */
+  decrement(key: string): Promise<void>;
   setIfNotExists(key: string, value: string, ttlSeconds: number): Promise<boolean>;
 }
+
+// Scripts, because a count without an end would lock an account until someone deletes the key. The
+// TTL check also repairs keys that an older version left behind without one.
+const INCREMENT = `
+local count = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return count`;
+const DECREMENT = `
+if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end
+return 0`;
 
 export function createRedisChallengeStore(redis: Redis, prefix = 'wh:relay:'): ChallengeStore {
   const k = (key: string): string => `${prefix}${key}`;
@@ -28,12 +41,10 @@ export function createRedisChallengeStore(redis: Redis, prefix = 'wh:relay:'): C
       await redis.del(k(key));
     },
     async incrementWithTtl(key, ttlSeconds) {
-      const fullKey = k(key);
-      const count = await redis.incr(fullKey);
-      if (count === 1) {
-        await redis.expire(fullKey, ttlSeconds);
-      }
-      return count;
+      return Number(await redis.eval(INCREMENT, 1, k(key), ttlSeconds));
+    },
+    async decrement(key) {
+      await redis.eval(DECREMENT, 1, k(key));
     },
     async setIfNotExists(key, value, ttlSeconds) {
       const res = await redis.set(k(key), value, 'EX', ttlSeconds, 'NX');
@@ -86,6 +97,11 @@ export function createMemoryChallengeStore(): ChallengeStore {
             : Date.now() + ttlSeconds * 1000,
       });
       return next;
+    },
+    async decrement(key) {
+      const current = Number(readValid(key) ?? 0);
+      const existing = entries.get(key);
+      if (existing && current > 0) entries.set(key, { ...existing, value: String(current - 1) });
     },
     async setIfNotExists(key, value, ttlSeconds) {
       if (readValid(key) !== null) return false;

@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { AuthContext } from './sessions.js';
+import type { Mailer } from '../mail/mailer.js';
 
 /**
  * Tell the owner about a change to how their account opens. The change does not wait for the mail
@@ -7,7 +7,7 @@ import type { AuthContext } from './sessions.js';
  * address in it.
  */
 export function notifyOwner(
-  ctx: AuthContext,
+  ctx: { readonly mailer: Mailer },
   log: FastifyBaseLogger,
   account: { readonly email: string },
   notice: { readonly event: string; readonly subject: string; readonly summary: string },
