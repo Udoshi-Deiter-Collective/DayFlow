@@ -20,6 +20,7 @@ import type {
   RelayRepository,
 } from '../db/repository.js';
 import type { Mailer } from '../mail/mailer.js';
+import type { MessengerHooks } from '../messenger/service.js';
 import type { ChallengeStore } from '../redis/stores.js';
 
 export const REFRESH_COOKIE_NAME = 'df_refresh';
@@ -35,6 +36,7 @@ export interface AuthContext {
   readonly mailer: Mailer;
   readonly adminRepo?: AdminRepository;
   readonly telemetry?: TelemetryHub;
+  readonly messenger?: MessengerHooks;
 }
 
 export interface AuthenticatedPrincipal {

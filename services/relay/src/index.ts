@@ -5,6 +5,7 @@ import { checkDbHealth, createDbPool } from './db/pool.js';
 import { createPostgresRepository } from './db/repository.js';
 import { createPostgresSyncStore } from './db/sync-store.js';
 import { createSmtpMailer } from './mail/mailer.js';
+import { createPostgresMessengerStore } from './messenger/postgres-store.js';
 import { checkRedisHealth, createRedisClient } from './redis/client.js';
 import { createRedisChallengeStore } from './redis/stores.js';
 import { buildServer } from './server.js';
@@ -91,6 +92,8 @@ async function main(): Promise<void> {
     mailer: createSmtpMailer(config.smtpUrl, config.smtpFrom),
     rateLimitRedis: redis,
     enableTelemetryTimers: true,
+    messengerStore: createPostgresMessengerStore(pool),
+    enableMessengerWorker: true,
   });
 
   const shutdown = async (signal: string): Promise<void> => {

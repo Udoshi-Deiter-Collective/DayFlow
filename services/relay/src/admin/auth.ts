@@ -7,6 +7,7 @@ import { hmacDigest } from '../crypto/envelope.js';
 import { generateOpaqueToken } from '../crypto/tokens.js';
 import { newUlid } from '../crypto/ulid.js';
 import type { AdminRepository } from '../db/admin-repository.js';
+import type { MessengerHooks } from '../messenger/service.js';
 import type { ChallengeStore } from '../redis/stores.js';
 import type { TelemetryHub } from './telemetry.js';
 
@@ -20,6 +21,7 @@ export interface AdminContext {
   readonly adminRepo: AdminRepository;
   readonly challenges: ChallengeStore;
   readonly telemetry: TelemetryHub;
+  readonly messenger?: MessengerHooks;
 }
 
 export interface AuthenticatedAdmin {

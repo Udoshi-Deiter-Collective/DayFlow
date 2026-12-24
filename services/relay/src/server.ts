@@ -29,6 +29,13 @@ import {
 import { createMemorySyncStore, type SyncStore } from './db/sync-store.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
+import { createMatrixClient, type MatrixFetch } from './messenger/matrix-client.js';
+import { createMemoryMessengerStore } from './messenger/memory-store.js';
+import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
+import { createRevocationWorker } from './messenger/revocation-worker.js';
+import { registerMessengerRoutes } from './messenger/routes.js';
+import { createMessengerService, type MessengerService } from './messenger/service.js';
+import type { MessengerStore } from './messenger/store.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
@@ -79,6 +86,9 @@ export interface BuildServerOptions {
   readonly rateLimitRedis?: Redis;
   readonly enableTelemetryTimers?: boolean;
   readonly logDestination?: NodeJS.WritableStream;
+  readonly messengerStore?: MessengerStore;
+  readonly matrixFetch?: MatrixFetch;
+  readonly enableMessengerWorker?: boolean;
 }
 
 export async function buildServer(options: BuildServerOptions): Promise<FastifyInstance> {
@@ -202,6 +212,29 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     await telemetry.stop();
   });
 
+  let messenger: MessengerService | null = null;
+  if (config.messenger) {
+    const store =
+      options.messengerStore ??
+      createMemoryMessengerStore(sharedMemoryStore ? { relay: sharedMemoryStore } : {});
+    const matrix = createMatrixClient({
+      config: config.messenger,
+      fetch: options.matrixFetch ?? fetch,
+      now: Date.now,
+    });
+    const worker = createRevocationWorker({ store, matrix, log: app.log });
+    messenger = createMessengerService({
+      repo,
+      store,
+      matrix,
+      worker,
+      log: app.log,
+      now: Date.now,
+    });
+    if (options.enableMessengerWorker) worker.start();
+    app.addHook('onClose', () => worker.stop());
+  }
+
   const authCtx: AuthContext = {
     config,
     repo,
@@ -209,6 +242,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     mailer: options.mailer ?? createMemoryMailer(),
     adminRepo,
     telemetry,
+    ...(messenger ? { messenger } : {}),
   };
 
   const adminCtx: AdminContext = {
@@ -216,6 +250,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     adminRepo,
     challenges,
     telemetry,
+    ...(messenger ? { messenger } : {}),
   };
 
   registerHealthRoutes(app, {
@@ -255,6 +290,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     authCtx,
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
+  registerMessengerRoutes(
+    app,
+    authCtx,
+    config.messenger && messenger ? { config: config.messenger, service: messenger } : null,
+  );
+  registerMessengerPolicyRoute(app, config.messenger?.policySecret ?? null);
 
   return app;
 }
