@@ -225,12 +225,17 @@ test('the fullscreen Orbit and Grid show the same overlay rows and per-widget ba
   await expect(onBoard.locator('.df-why-badge')).toHaveCount(count);
   await expect(page.locator('.df-orb--dimmed .df-why-badge')).toHaveCount(0);
   await expect(onBoard.first().locator('.df-why-badge')).toHaveText(/^1 · \S/);
-  const rowTexts = await overlayRows(page).allInnerTexts();
 
-  // Switch to Grid with the overlay latched: the same rows, and each tile has its badge.
-  await showGrid(page);
-  await expect(overlay(page)).toBeVisible();
-  expect(await overlayRows(page).allInnerTexts()).toEqual(rowTexts);
+  // Switch to Grid with the overlay latched: the same rows, and each tile has its badge. The order
+  // is held, but scores stay live, so compare readings with no tick between them.
+  await expect(async () => {
+    await viewToggle(page).getByRole('button', { name: 'Orbit', exact: true }).click();
+    await expect(overlay(page)).toBeVisible();
+    const rowTexts = await overlayRows(page).allInnerTexts();
+    await showGrid(page);
+    await expect(overlay(page)).toBeVisible();
+    expect(await overlayRows(page).allInnerTexts()).toEqual(rowTexts);
+  }).toPass({ timeout: 15_000 });
   const tiles = grid(page).locator('.df-tile');
   await expect(tiles).toHaveCount(count);
   await expect(tiles.locator('.df-why-badge')).toHaveCount(count);
