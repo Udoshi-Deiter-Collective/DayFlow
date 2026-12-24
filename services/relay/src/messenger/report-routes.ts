@@ -1,16 +1,32 @@
 /** How a person reports someone: with the messages they choose, and nothing else (PRD §18.6). */
 
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
 import { newUlid } from '../crypto/ulid.js';
 import type { MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, noStore, refuse } from './http.js';
 import { localpartOf } from './identifiers.js';
 import type { ReportStore } from './report-store.js';
-import { readReport, sealReport } from './reports.js';
+import { maxReportBytes, readReport, sealReport } from './reports.js';
 
 const PATH = '/v1/messenger/reports';
-const MAX_BYTES = 262_144;
+
+/** The person can do something about a report that is too large, so they are told (D-57). */
+function handleReportError(
+  error: unknown,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): FastifyReply {
+  if ((error as { statusCode?: unknown }).statusCode !== 413) {
+    return handleMessengerError(error, request, reply);
+  }
+  return refuse(
+    reply,
+    413,
+    'MESSENGER_REPORT_TOO_LARGE',
+    'This report is too large. Please choose fewer messages.',
+  );
+}
 
 export function registerMessengerReportRoute(
   app: FastifyInstance,
@@ -36,9 +52,9 @@ export function registerMessengerReportRoute(
     scope.post(
       PATH,
       {
-        bodyLimit: MAX_BYTES,
+        bodyLimit: maxReportBytes(serverName),
         onRequest: noStore,
-        errorHandler: handleMessengerError,
+        errorHandler: handleReportError,
         // The request log is readable for every admin and with the everyday database role. It must
         // not show who sent a report, or when.
         logLevel: 'error',

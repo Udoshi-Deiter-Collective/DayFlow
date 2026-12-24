@@ -93,10 +93,16 @@ export function registerMessengerContactRoutes(
   }
   const { config, service, safety, rooms } = messenger;
 
+  /**
+   * No request to these routes is recorded, neither in the log nor in telemetry. Path, status and time
+   * would show who answered under 13 (D-44), and who made contact with or blocked whom (D-58). A
+   * missing record of one kind would tell as much, so all of them are missing.
+   */
   const options = (max: number) => ({
     onRequest: noStore,
     errorHandler: handleMessengerError,
-    config: { rateLimit: { max, timeWindow: '1 minute' } },
+    logLevel: 'error' as const,
+    config: { rateLimit: { max, timeWindow: '1 minute' }, isUnrecorded: true },
   });
   const signedIn = async (request: FastifyRequest, reply: FastifyReply): Promise<string | null> =>
     (await authenticateRequest(ctx, request, reply, { allowPending: false }))?.accountId ?? null;
@@ -151,40 +157,30 @@ export function registerMessengerContactRoutes(
     return accountId === null ? reply : profileView(accountId);
   });
 
-  app.put(
-    '/v1/messenger/profile',
-    {
-      ...options(WRITES),
-      // Neither log nor telemetry may show who answered under 13 (D-44). Status, code, size and time
-      // of a request would do so beside the review, so no request to this route is recorded.
-      logLevel: 'error',
-      config: { ...options(WRITES).config, isUnrecorded: true },
-    },
-    async (request, reply) => {
-      const accountId = await signedIn(request, reply);
-      if (accountId === null) return reply;
-      const body = profileBody.safeParse(request.body);
-      if (!body.success) return badRequest(reply);
-      if (body.data.ageBand === 'under-13') {
-        if (await safety.requireReview(accountId)) service.kick();
-        return refuseBand(reply);
-      }
-      const displayName = readMessagingName(body.data.displayName);
-      if (displayName === null) {
-        return refuse(
-          reply,
-          400,
-          'MESSENGER_NAME_INVALID',
-          `Choose a name of 1 to ${MAX_NAME_LENGTH} characters, without @, line breaks or hidden control characters.`,
-        );
-      }
-      const { ageBand } = body.data;
-      const result = await safety.setProfile(accountId, { ageBand, displayName });
-      if (result === 'refused') return refuseBand(reply);
-      if (result === 'review') service.kick();
-      return profileView(accountId);
-    },
-  );
+  app.put('/v1/messenger/profile', options(WRITES), async (request, reply) => {
+    const accountId = await signedIn(request, reply);
+    if (accountId === null) return reply;
+    const body = profileBody.safeParse(request.body);
+    if (!body.success) return badRequest(reply);
+    if (body.data.ageBand === 'under-13') {
+      if (await safety.requireReview(accountId)) service.kick();
+      return refuseBand(reply);
+    }
+    const displayName = readMessagingName(body.data.displayName);
+    if (displayName === null) {
+      return refuse(
+        reply,
+        400,
+        'MESSENGER_NAME_INVALID',
+        `Choose a name of 1 to ${MAX_NAME_LENGTH} characters, without @, line breaks or hidden control characters.`,
+      );
+    }
+    const { ageBand } = body.data;
+    const result = await safety.setProfile(accountId, { ageBand, displayName });
+    if (result === 'refused') return refuseBand(reply);
+    if (result === 'review') service.kick();
+    return profileView(accountId);
+  });
 
   app.post('/v1/messenger/invites', options(WRITES), async (request, reply) => {
     const accountId = await signedIn(request, reply);

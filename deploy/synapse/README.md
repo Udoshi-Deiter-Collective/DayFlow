@@ -66,19 +66,24 @@ What the messenger does not do, or cannot promise. The rules on ages and contact
 ### Blocking and contact
 
 - **On its way.** A message or room key that is already on its way when a block lands may still arrive.
-- **Shared groups of adults.** A block between two adults does not hide the blocker's own group messages from the blocked person. Both stay in the group.
+- **Rooms of two people.** A group that holds only two people follows the rules of a direct room: they can write only while they are contacts, and after a block or a removal the relay leaves it for the person who acted. Deleted accounts do not count as people. An open invitation does not count either once both have joined.
+- **Shared groups of three or more adults.** They go on after a removal and after a block. Both people stay, both can write, and room keys still pass between them after a removal. After a block, the blocker no longer sees the other's messages, but the blocked person still sees the blocker's. Whoever wants no contact at all has to leave such a group. Any third person who has joined makes a group larger, also a second account of someone in it.
+- **Keys until the room is left.** A question about room keys does not say which room they are for. After a removal, keys can still pass between two adults until the relay has left their rooms, usually within seconds. Messages are refused at once.
 - **Shared groups with a minor.** The blocked person can no longer write there. An adult who blocks a minor cannot either. The blocked person may work out that they were blocked, because their messages are refused there, which a removal between two contacts of the same age group would not cause. We accept this, because safety matters more here than secrecy.
 - **Reading in such a group.** The blocked person stays a member and still receives the encrypted messages. New room keys no longer pass between the two, but a key they already have still opens the messages made with it.
 - **Devices and keys.** In any shared group, a blocked person still sees the other person's devices and public keys.
 - **Receipts and typing** are not checked with the relay. Anyone still in a room can send them, also someone who was blocked. They carry no text.
 - **A new invite** from the blocker is refused for a blocked person, but works for a removed one. This too can give a block away.
 - **Old invitations.** An invitation to a room can stay open after a block or a removal. Joining is refused, but works again if the two become contacts again.
+- **Leaving can take longer.** The relay does one job per person at a time, for ten people at most. A job that keeps failing although Synapse answers is tried ever more rarely, up to once an hour. New blocks do not wait for it. Ten people whose jobs all hang still hold up everyone else until those attempts end. If Synapse refuses every sign-in of the relay, for example after a mistake with the keys, waiting jobs can take up to an hour after the repair. The policy refuses messages all the while.
 - **The ignore list** hides a blocked person's messages in shared groups. If the person's own client changes the list in the same moment as the relay, its change can be lost. While a direct room cannot be left, the list is not updated, and the relay keeps trying.
 - **Matrix names.** Someone who blocks a Matrix name can see in their own block list whether it exists. The names are random and are seen only by contacts and in shared rooms.
 
 ### Age and names
 
 - **An age band and a messaging name are what the person says.** Nobody checks them.
+- **A change of age band.** People can change their band once in 365 days. A change to or from 18+ turns messaging off until an admin has looked. Once an admin has set a band, also by confirming it, only an admin can change it. That has no end date, so someone who turns 18 after that needs an admin. The app offers no way to ask for this yet (H-6).
+- **A new account** starts without a band, so a lock can be avoided with another email address.
 - **An in-person code** makes distant contact harder, but cannot prove that two people are in one place.
 - **An answer under 13.** Someone without a messaging profile can try again at once with another age, because nothing is stored. If they already have a profile, messaging stops until an admin has looked. That admin can infer the answer from the review list, although it is not stored.
 
@@ -92,13 +97,15 @@ What the messenger does not do, or cannot promise. The rules on ages and contact
 - **Open reports have no end date.** The 180 days start when an admin closes the report. The record of openings has no end date either (H-7).
 - **Deleted accounts.** A report stays when the account of either person is deleted.
 - **Backups.** A deleted report stays in database backups until those expire.
-- **Pasted text.** Links to files on the homeserver are refused, but the relay cannot tell whether a pasted text contains a key or another secret.
+- **Text only.** A report holds no files and no keys to them. A message with a link to a file is taken as the text it is, and the admin pages show it as text and open nothing. The relay cannot tell whether a text contains a key or another secret.
+- **Shortened messages.** A message of more than 8192 characters is sent shortened. The reporter's app marks it, and the admin sees the mark. The relay cannot check whether an unmarked message is complete.
+- **Size.** A report can have up to 2.5 MB. A proxy or web application firewall in front of the relay may allow less, or refuse a report because of the words in it. Before the messenger is switched on, make an exception for `/v1/messenger/reports` there, ModSecurity included.
 - **Master key.** If the relay's master key changes, stored reports can no longer be opened. Nothing re-encrypts them.
 
 ### What we can still see
 
 - **Hidden text.** A modified client can hide readable text in the ciphertext field, in public keys and in `m.relates_to`. The server cannot tell.
-- **Proxy logs.** The Apache files for `www.dayflow.my` in this repository log address, path, time, status and size. For `/v1/messenger/profile` and `/v1/messenger/reports` that could show who answered under 13, or who sent a report. Leave both paths out of that log before the messenger is switched on.
+- **Proxy logs.** The Apache files for `www.dayflow.my` in this repository log address, path, time, status and size. For these paths that could show who answered under 13, who sent a report, or who made contact with or blocked someone and when: `/v1/messenger/profile`, `/v1/messenger/reports`, `/v1/messenger/contacts`, `/v1/messenger/invites` and `/v1/messenger/blocks`, with everything below them. The relay keeps them out of its own logs. Leave them out of the Apache log too before the messenger is switched on.
 - **Synapse's log.** In tests, a request that failed inside Synapse was logged with its path. A client can cause that, and the log then holds the room ID and what the client sent.
 
 ### Operation

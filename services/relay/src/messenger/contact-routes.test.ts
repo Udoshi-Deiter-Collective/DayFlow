@@ -730,25 +730,22 @@ describe('the messaging profile', () => {
       for (const who of [unset, adult]) expect((await answer(who)).statusCode).toBe(403);
       // Also not when it goes well: a missing entry would then tell as much.
       expect((await put(unset, { ageBand: '18+', displayName: 'Ulf' })).statusCode).toBe(200);
-      expect((await call(unset, 'GET', 'contacts')).statusCode).toBe(200);
+      expect((await call(unset, 'GET', 'status')).statusCode).toBe(200);
 
       const logged = await h.app.inject({
         url: '/v1/admin/logs/http?limit=200',
         headers: { cookie },
       });
       const { items } = logged.json<{ items: { method: string; route: string }[] }>();
-      const routes = items.map(({ method, route }) => `${method} ${route}`);
-      expect(routes).toContain('GET /v1/messenger/profile');
-      expect(routes).toContain('GET /v1/messenger/contacts');
-      expect(routes).not.toContain('PUT /v1/messenger/profile');
+      const routes = items.map(({ route }) => route);
+      expect(routes).toContain('/v1/messenger/status');
+      expect(routes).not.toContain('/v1/messenger/profile');
       const live = await h.app.inject({ url: '/v1/admin/overview', headers: { cookie } });
       const text = [logged.body, live.body, lines.join('')].join('\n');
       expect(text).not.toContain('MESSENGER_AGE_BAND_REFUSED');
       expect(text).not.toContain('under-13');
-      const urls = lines
-        .map((line) => JSON.parse(line).req as { method: string; url: string } | undefined)
-        .filter((req) => req?.url === '/v1/messenger/profile');
-      expect(urls.map((req) => req?.method)).toEqual(['GET']);
+      expect(lines.join('')).toContain('/v1/messenger/status');
+      expect(lines.join('')).not.toContain('/v1/messenger/profile');
     });
   });
 });
@@ -774,11 +771,82 @@ it('no token, name or Matrix name reaches the log', async () => {
   await call(ann, 'POST', `contacts/${contactId}/accept`);
   const [{ userId }] = await contactsOf(ann);
   await call(ann, 'POST', 'blocks', { userId });
+  await call(ann, 'GET', 'status');
   const log = lines.join('');
-  expect(log).toContain('/v1/messenger/invites/redeem');
+  expect(log).toContain('/v1/messenger/status');
   for (const secret of [token, token.replace('-', ''), wrong, 'in-no-log', userId.slice(1, 34)]) {
     expect(log.includes(secret)).toBe(false);
   }
+});
+
+// Together with its time, any of these paths can show that two people got in touch, or fell out.
+describe('the logs of requests (D-58)', () => {
+  // Without the first letter, which one request below sends encoded.
+  const PRIVATE = /rofile|nvites|ontacts|locks/;
+  const recorded = async (isEnabled: boolean) => {
+    const lines: string[] = [];
+    h = await createMessengerHarness({
+      isEnabled,
+      env: { ...(isEnabled ? ENV : {}), LOG_LEVEL: 'trace' },
+      options: {
+        logDestination: new Writable({
+          write(chunk, _encoding, done) {
+            lines.push(String(chunk));
+            done();
+          },
+        }),
+      },
+    });
+    const who = await h.signIn('log@example.test');
+    const headers = { authorization: `Bearer ${who.accessToken}` };
+    const id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const requests: InjectOptions[] = CONTACT_ROUTES.flatMap(([method, route]) => {
+      const url = route.replace(':id', id);
+      const write = method === 'GET' ? {} : { payload: {} };
+      return [
+        { method, url, headers, ...write }, // whatever comes of it
+        { method, url: `${url}?x=1`, ...write }, // without signing in
+        // The router still finds the route.
+        {
+          method,
+          url: url.replace(
+            /messenger\/(.)/,
+            (_, c: string) => `messenger/%${c.charCodeAt(0).toString(16)}`,
+          ),
+          ...write,
+        },
+        { method, url, headers: { ...headers, 'content-type': 'application/json' }, payload: '{' },
+        // What a browser asks first, and methods and paths without a route.
+        {
+          method: 'OPTIONS' as const,
+          url,
+          headers: { origin: 'https://app.example.test', 'access-control-request-method': method },
+        },
+        { method: 'PATCH' as const, url, headers },
+        { method: 'GET' as const, url: `${url}/`, headers },
+        { method: 'GET' as const, url: `${url}/more`, headers },
+      ];
+    });
+    for (const request of requests) await h.app.inject(request);
+    const status = await h.app.inject({ url: '/v1/messenger/status', headers });
+    expect(status.statusCode).toBe(200);
+    const cookie = await h.signInAdmin();
+    const live = await h.app.inject({ url: '/v1/admin/overview', headers: { cookie } });
+    await h.app.close(); // writes the request records
+    const { items } = await h.adminRepo.queryHttpLogs({ limit: 500 });
+    return { log: lines.join(''), records: JSON.stringify(items), live: live.body };
+  };
+
+  it('hold none of these paths, whatever the request and the answer', async () => {
+    const { log, records, live } = await recorded(true);
+    for (const text of [log, records]) expect(text).toContain('/v1/messenger/status');
+    for (const text of [log, records, live]) expect(text).not.toMatch(PRIVATE);
+  });
+
+  it('are as they were while the messenger is off', async () => {
+    const { log, records } = await recorded(false);
+    for (const text of [log, records]) expect(text).toMatch(PRIVATE);
+  });
 });
 
 describe('what a change means for rooms', () => {

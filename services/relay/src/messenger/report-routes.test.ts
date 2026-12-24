@@ -3,13 +3,12 @@ import type { InjectOptions } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { newMatrixIdentifiers } from './identifiers.js';
 import type { ReportStore } from './report-store.js';
-import { openReport } from './reports.js';
+import { maxReportBytes, openReport } from './reports.js';
 import { createMessengerHarness, type MessengerHarness, type SignedIn } from './test-harness.js';
 
 const PATH = '/v1/messenger/reports';
 const EMAIL = 'person@example.test';
 const CANARY = 'canary-2f9c41';
-const MAX_BYTES = 262_144;
 
 let h: MessengerHarness;
 afterEach(() => h.app.close());
@@ -56,6 +55,16 @@ const send = (
   });
 };
 const stored = () => [...h.reportData.reports.values()];
+/** The only report there is, through the admin pages' own route. */
+const readAsAdmin = async (): Promise<unknown> => {
+  const headers = { cookie: await h.signInAdmin() };
+  const [row] = stored();
+  const url = `/v1/admin/messenger/reports/${row?.id}/read`;
+  const res = await h.app.inject({ method: 'POST', url, headers });
+  expect(res.statusCode).toBe(200);
+  expect(res.headers['content-type']).toContain('application/json');
+  return res.json().report;
+};
 
 describe('reporting a person', () => {
   it('does not exist while the flag is off', async () => {
@@ -171,27 +180,52 @@ describe('reporting a person', () => {
     expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
   });
 
-  it('takes 256 KB and not one byte more, and other routes keep their limit and parser', async () => {
+  it.each<readonly [string, string]>([
+    ['three bytes', '\u6f22'],
+    ['four bytes for two', '\u{1f600}'],
+    ['six bytes', '\u0001'],
+  ])('takes and shows 50 of the longest messages, in characters of %s', async (_name, char) => {
     h = await createMessengerHarness();
     const who = await h.signIn(EMAIL);
     const [message] = body().messages;
-    const sized = (bytes: number): string => {
-      const messages = Array.from({ length: 50 }, () => ({ ...message, text: 'x' }));
-      let missing = bytes - Buffer.byteLength(JSON.stringify(body({ messages })));
-      const filled = messages.map((m) => {
-        const more = Math.min(missing, 8191);
-        missing -= more;
-        return { ...m, text: 'x'.repeat(1 + more) };
-      });
-      return JSON.stringify(body({ messages: filled }));
-    };
-    const largest = sized(MAX_BYTES);
-    expect(Buffer.byteLength(largest)).toBe(MAX_BYTES);
-    expect((await send(who, largest)).statusCode).toBe(202);
-    const refused = await send(who, sized(MAX_BYTES + 1));
-    expect(refused.statusCode).toBe(413);
-    expect(refused.json().error.code).toBe('INVALID_REQUEST');
-    expect(stored()).toHaveLength(1);
+    const text = char.repeat(8192 / char.length);
+    expect(text).toHaveLength(8192);
+    const sent = body({
+      reason: char.repeat(1000 / char.length),
+      messages: Array.from({ length: 50 }, () => ({ ...message, text, isShortened: true })),
+    });
+    expect((await send(who, sent)).statusCode).toBe(202);
+    expect(await readAsAdmin()).toEqual(sent);
+  });
+
+  it('takes a message with a link to a file, and shows it as text', async () => {
+    h = await createMessengerHarness();
+    const who = await h.signIn(EMAIL);
+    const [message] = body().messages;
+    const text = 'Look at mxc://matrix.example.test/abc and https://example.test/x.png';
+    const sent = body({ messages: [{ ...message, text }] });
+    const asked = h.fake.requests.length;
+    expect((await send(who, sent)).statusCode).toBe(202);
+    expect(await readAsAdmin()).toEqual(sent);
+    expect(h.fake.requests.length).toBe(asked);
+  });
+
+  it('says when the whole report is too large, and other routes keep their limit and parser', async () => {
+    h = await createMessengerHarness();
+    const who = await h.signIn(EMAIL);
+    const sized = (bytes: number): string => `"${'x'.repeat(bytes - 2)}"`;
+    const largest = maxReportBytes(serverName());
+    const answers = [];
+    for (const bytes of [largest, largest + 1]) {
+      const res = await send(who, sized(bytes));
+      answers.push([res.statusCode, res.json().error.code]);
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+    expect(answers).toEqual([
+      [400, 'INVALID_REQUEST'],
+      [413, 'MESSENGER_REPORT_TOO_LARGE'],
+    ]);
+    expect(stored()).toEqual([]);
 
     const block = (payload: object) =>
       h.app.inject({
@@ -214,7 +248,7 @@ describe('reporting a person', () => {
       ` ${good}`,
       good.replace('{', '{"reason":"another",'),
       JSON.stringify(body({ file: 'x' })),
-      JSON.stringify(body({ reason: 'mxc://a/b' })),
+      JSON.stringify(body({ reason: '' })),
       JSON.stringify(body({ reportedUserId: `@${newMatrixIdentifiers().localpart}:other.test` })),
     ]) {
       const res = await send(who, payload);
@@ -271,7 +305,7 @@ describe('the text of a report', () => {
     await attempt(who, good.replace(CANARY, `${CANARY}\u0001`));
     await attempt(who, JSON.stringify(body({ [CANARY]: CANARY })));
     await attempt(who, good, { 'content-type': 'text/plain' });
-    await attempt(who, JSON.stringify(body({ reason: CANARY.repeat(30_000) })));
+    await attempt(who, JSON.stringify(body({ reason: CANARY.repeat(200_000) })));
     isBroken = true;
     await attempt(who, good);
     expect(statuses).toEqual([202, 429, 401, 400, 400, 400, 415, 413, 500]);

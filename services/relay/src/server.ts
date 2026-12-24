@@ -2,7 +2,7 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, LogController } from 'fastify';
 import type { Redis } from 'ioredis';
 import { createAiCredentialManager } from './admin/ai-store.js';
 import { type AdminContext, registerAdminAuthRoutes } from './admin/auth.js';
@@ -33,6 +33,7 @@ import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
+import { isUnrecordedPath } from './messenger/http.js';
 import { createMatrixClient, type MatrixFetch } from './messenger/matrix-client.js';
 import { createMemorySafetyStore } from './messenger/memory-safety-store.js';
 import {
@@ -150,6 +151,13 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const app = Fastify({
     trustProxy:
       config.trustProxy > 0 ? (_address: string, hop: number) => hop <= config.trustProxy : false,
+    ...(config.messenger
+      ? {
+          logController: new LogController({
+            disableRequestLogging: ({ url }) => isUnrecordedPath(url),
+          }),
+        }
+      : {}),
     bodyLimit: 64 * 1024, // 64 KB ceiling for auth/user JSON endpoints
     logger: createLoggerOptions({
       level: config.logLevel,

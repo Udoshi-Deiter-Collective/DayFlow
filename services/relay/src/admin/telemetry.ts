@@ -19,6 +19,7 @@ import {
   type SystemMetricsSnapshot,
   type UsageEventInput,
 } from '../db/admin-repository.js';
+import { isUnrecordedPath } from '../messenger/http.js';
 
 export interface LiveLogEvent {
   readonly id: string;
@@ -483,6 +484,7 @@ export function attachTelemetryHooks(
     if (urlPath === '/v1/admin/logs/stream') return;
     if (urlPath === '/v1/telemetry/web') return;
     if (request.routeOptions.config.isUnrecorded) return;
+    if (config.messenger && isUnrecordedPath(urlPath)) return;
 
     const startHr = request._dfStartHr;
     const durationMs = startHr

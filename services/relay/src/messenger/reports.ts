@@ -21,28 +21,35 @@ const PURPOSE = 'messenger-report';
 const MAX_MESSAGES = 50;
 const MAX_REASON_LENGTH = 1000;
 const MAX_TEXT_LENGTH = 8192;
+/** Longest form of one UTF-16 unit in JSON: `\u0001`. */
+const MAX_BYTES_PER_UNIT = 6;
+/** The names, IDs and times around the texts, without the server name. */
+const FRAME_BYTES = 512;
 
-/** Text only. A link to a file on our server would make a report a way to pass files on. */
-const plainText = (maxLength: number) =>
-  z
-    .string()
-    .min(1)
-    .max(maxLength)
-    .refine((text) => !/mxc:\/\//i.test(text));
+/** Room for the largest report that the schema allows, in any script. */
+export const maxReportBytes = (serverName: string): number => {
+  const frame = FRAME_BYTES + serverName.length;
+  const message = MAX_TEXT_LENGTH * MAX_BYTES_PER_UNIT + frame;
+  return MAX_MESSAGES * message + MAX_REASON_LENGTH * MAX_BYTES_PER_UNIT + frame;
+};
 
 const reportSchema = (serverName: string) => {
   const userId = z.string().refine((id) => localpartOf(id, serverName) !== null);
   return z.strictObject({
     reportedUserId: userId,
     category: z.enum(REPORT_CATEGORIES),
-    reason: plainText(MAX_REASON_LENGTH),
+    reason: z.string().min(1).max(MAX_REASON_LENGTH),
     messages: z
       .array(
         z.strictObject({
           eventId: z.string().regex(/^\$[A-Za-z0-9_-]{43}$/),
           senderId: userId,
           sentAt: z.iso.datetime({ precision: 3 }),
-          text: plainText(MAX_TEXT_LENGTH),
+          // Whatever it says. A report may not be refused because of the words that are reported, and
+          // a link to a file is only text here (D-57).
+          text: z.string().max(MAX_TEXT_LENGTH),
+          /** Set by the reporter's client when the message was longer. */
+          isShortened: z.boolean().optional(),
         }),
       )
       .min(1)

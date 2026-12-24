@@ -15,6 +15,13 @@ export const noStore = async (_request: FastifyRequest, reply: FastifyReply): Pr
   reply.header('cache-control', 'no-store');
 };
 
+/**
+ * Paths that no log of requests may hold while the messenger is on (D-44, D-58). Their routes are
+ * quiet themselves. This also covers what has no route: a browser's preflight, or a wrong method.
+ */
+export const isUnrecordedPath = (url: string): boolean =>
+  /^\/v1\/messenger\/(profile|invites|contacts|blocks|reports)(?![^/?])/i.test(url);
+
 /** Whether a text can be an ID of ours. Postgres rejects some others, such as a null character. */
 export const isPlainId = (id: string): boolean => /^[0-9A-Za-z_-]{1,64}$/.test(id);
 

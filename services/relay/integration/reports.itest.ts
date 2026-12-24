@@ -17,7 +17,7 @@ beforeAll(async () => {
 });
 afterAll(() => relay.close());
 
-const report = (who: Person, reportedUserId: string) => {
+const report = (who: Person, reportedUserId: string, changes: object = {}) => {
   const sent = JSON.stringify({
     reportedUserId,
     category: 'child_safety',
@@ -30,6 +30,7 @@ const report = (who: Person, reportedUserId: string) => {
         text: `Text "${CANARY}" é 🙂`,
       },
     ],
+    ...changes,
   });
   const answer = relay.app.inject({
     method: 'POST',
@@ -101,6 +102,24 @@ describe('a report', () => {
     expect(read.json()).toMatchObject({ report: JSON.parse(sent), isVerified: false });
     expect(await accessesOf(id)).toEqual(['read']);
     expect((await asAdmin('POST', '/01ARZ3NDEKTSV4RRFFQ69G5FAV/read')).statusCode).toBe(404);
+  });
+
+  it('can be as large as the form allows, with links to files in it (D-57)', async () => {
+    const [who, reported] = [await relay.signIn(), await relay.signIn()];
+    const { userId } = await relay.openSession(reported);
+    const link = `mxc://localhost/abc ${CANARY} `;
+    const { sent: large, answer } = report(who, userId, {
+      messages: Array.from({ length: 50 }, () => ({
+        eventId: `$${'d'.repeat(43)}`,
+        senderId: userId,
+        sentAt: '2026-12-01T10:00:00.000Z',
+        text: link + '漢'.repeat(8192 - link.length),
+        isShortened: true,
+      })),
+    });
+    expect((await answer).statusCode).toBe(202);
+    const read = await asAdmin('POST', `/${(await rowOf(who)).id}/read`);
+    expect(read.json().report).toEqual(JSON.parse(large));
   });
 
   it('is not shown when the record cannot be written', async () => {

@@ -127,6 +127,10 @@ describe('the answer under 13', () => {
       isReviewPending: true,
     });
 
+    for (const path of ['contacts', 'blocks', 'invites', 'status']) {
+      expect((await call(ann, 'GET', path)).statusCode).toBe(200);
+    }
+
     // The admin page writes the collected request log to the database first.
     await relay.app.inject({ url: '/v1/admin/logs/http', headers: { cookie: admin } });
     const { rows } = await relay.owner.query<{ route: string }>(
@@ -134,8 +138,11 @@ describe('the answer under 13', () => {
       [ann.accountId],
     );
     const routes = rows.map(({ route }) => route);
-    expect(routes).toContain('GET /v1/messenger/profile');
-    expect(routes).not.toContain('PUT /v1/messenger/profile');
+    expect(routes).toContain('GET /v1/messenger/status');
+    const hidden = /\/v1\/messenger\/(profile|invites|contacts|blocks)/;
+    expect(routes.filter((route) => hidden.test(route))).toEqual([]);
+    expect(relay.logText()).toContain('/v1/messenger/status');
+    expect(relay.logText()).not.toMatch(hidden);
     const history = await relay.owner.query(
       'SELECT old_band, new_band FROM messaging_band_changes WHERE account_id = $1',
       [ann.accountId],

@@ -57,7 +57,6 @@ describe('reading a report', () => {
     ['too many messages', report({ messages: Array(51).fill(message()) })],
     ['an empty reason', report({ reason: '' })],
     ['too long a reason', report({ reason: 'r'.repeat(1001) })],
-    ['an empty text', report({ messages: [message({ text: '' })] })],
     ['too long a text', report({ messages: [message({ text: 't'.repeat(8193) })] })],
     ['another category', report({ category: 'rude' })],
     ['a person of another server', report({ reportedUserId: user('other.test') })],
@@ -66,9 +65,7 @@ describe('reading a report', () => {
       'a sender of another server',
       report({ messages: [message({ senderId: user('other.test') })] }),
     ],
-    ['a file in a text', report({ messages: [message({ text: `see mxc://${SERVER}/abc` })] })],
-    ['a file in a text, in capitals', report({ messages: [message({ text: 'MXC://a/b' })] })],
-    ['a file in the reason', report({ reason: `mxc://${SERVER}/abc` })],
+    ['a shortening mark that is no boolean', report({ messages: [message({ isShortened: 1 })] })],
     ['an event ID that holds text', report({ messages: [message({ eventId: '$see my text' })] })],
     [
       'a time that holds more',
@@ -77,6 +74,26 @@ describe('reading a report', () => {
     ['a time that is none', report({ messages: [message({ sentAt: 'yesterday' })] })],
   ])('refuses %s', (_name, body) => {
     expect(read(body)).toBeNull();
+  });
+
+  it.each<readonly [string, string]>([
+    ['a link to a file on our server', `see mxc://${SERVER}/abc`],
+    ['such a link in capitals', 'MXC://a/b'],
+    ['nothing', ''],
+    ['only spaces', ' \n '],
+    ['markup and control characters', '<script>alert(1)</script>\0\u001b[31m\u202e'],
+    ['half a character, as after a careless cut', '\ud83d'],
+    ['8192 characters of three bytes', '\u6f22'.repeat(8192)],
+  ])('takes a message that says %s (D-57)', (_name, text) => {
+    const sent = report({ reason: text.slice(0, 1000) || 'r', messages: [message({ text })] });
+    expect(read(sent)).toEqual(sent);
+  });
+
+  it('keeps the mark of a shortened message', () => {
+    const sent = report({
+      messages: [message({ text: 't'.repeat(8192), isShortened: true }), message()],
+    });
+    expect(read(sent)).toEqual(sent);
   });
 
   it('refuses bytes that JSON.stringify would not write', () => {
