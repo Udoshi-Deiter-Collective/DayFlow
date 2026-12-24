@@ -82,6 +82,9 @@ Not in this phase: any interface (Phase 4), encryption client (Phase 3), calls (
 - **D-46:** Person-facing database functions take the caller only from the session setting. The purge function refuses a retention below 180 days.
 - **D-47:** Live tests use the Postgres stores throughout. Every refused `createRoom` variant has a live test, not only a unit test.
 
+### Added during execution
+- **D-48:** `PolicyFacts` names deleted accounts explicitly (`deleted: readonly string[]`). A group member who is neither in `people` nor in `deleted` causes a refusal, so a faulty or partial lookup can never loosen a rule. The database function answers for every localpart it was asked about.
+
 ### Claude's Discretion
 - Table layout, endpoint paths and module structure, following existing patterns
 </decisions>
