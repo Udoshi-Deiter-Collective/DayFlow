@@ -83,6 +83,8 @@ export function HubTasksTab({
     setOpenId(null);
     // Back to the row it was opened from, or the list when that row is no longer in view.
     requestAnimationFrame(() => {
+      // Closing drops focus to the page. If the user has moved it since, leave it with them.
+      if (document.activeElement !== document.body) return;
       const list = listRef.current;
       const row =
         id === null ? null : list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"]`);

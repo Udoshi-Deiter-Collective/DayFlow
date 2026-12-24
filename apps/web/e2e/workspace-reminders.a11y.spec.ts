@@ -97,6 +97,31 @@ test('a time set straight after the date keeps that date, and the other way roun
   await expectSaved(inDays(5), '08:15');
 });
 
+test('closing the details leaves focus where the user has already moved it', async ({ page }) => {
+  await openTasks(page);
+  await addWithReminder(page, 'Call the lab');
+  const input = page.getByRole('textbox', { name: 'Add a task' });
+  const row = tab(page).getByRole('row', { name: 'Call the lab' });
+  const panel = page.getByRole('complementary', { name: 'Task details' });
+  await row.click();
+  await expect(panel).toBeVisible();
+  // A slow frame, so the user gets to the next field first.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (fn) => window.setTimeout(() => fn(performance.now()), 400);
+  });
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await input.focus();
+  await page.waitForTimeout(700);
+  await expect(input).toBeFocused();
+
+  // With nowhere else to be, focus goes back to the row.
+  await row.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row).toBeFocused();
+});
+
 test('a reminder alerts in one tab only, and can be snoozed and completed', async ({ context }) => {
   test.setTimeout(150_000);
   await context.clock.install({ time: Date.now() });
