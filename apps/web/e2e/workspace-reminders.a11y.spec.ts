@@ -47,6 +47,56 @@ async function addWithReminder(page: Page, title: string): Promise<void> {
 
 test.use({ timezoneId: process.env['TZ'] ?? Intl.DateTimeFormat().resolvedOptions().timeZone });
 
+test('a time set straight after the date keeps that date, and the other way round', async ({
+  page,
+}) => {
+  await openTasks(page);
+  const input = page.getByRole('textbox', { name: 'Add a task' });
+  await input.fill('Call the lab');
+  await input.press('Enter');
+  await expect(input).toHaveValue('');
+  const open = async (): Promise<void> => {
+    // Today, the first view, does not list a task due later.
+    await tab(page).getByRole('button', { name: /^All/ }).click();
+    await tab(page).getByRole('row', { name: 'Call the lab' }).click();
+  };
+  const panel = page.getByRole('complementary', { name: 'Task details' });
+  const inDays = (days: number): string => {
+    const d = new Date(Date.now() + days * 24 * HOUR);
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  // Both fields change within one task, before either save can come back.
+  const setBoth = (first: readonly [string, string], second: readonly [string, string]) =>
+    panel.evaluate(
+      (el, edits) => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        for (const [type, value] of edits) {
+          const field = el.querySelector(`input[type="${type}"]`);
+          setValue?.call(field, value);
+          field?.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      },
+      [first, second],
+    );
+  const expectSaved = async (date: string, time: string): Promise<void> => {
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await surface(page, /^Tasks/).click();
+    await open();
+    await expect(panel.getByLabel('Due date')).toHaveValue(date);
+    await expect(panel.getByLabel('Time')).toHaveValue(time);
+  };
+
+  await open();
+  await panel.getByLabel('Due date').fill(inDays(1));
+  await expect(panel.getByLabel('Time')).toBeVisible();
+  await setBoth(['date', inDays(3)], ['time', '14:30']);
+  await expectSaved(inDays(3), '14:30');
+  await setBoth(['time', '08:15'], ['date', inDays(5)]);
+  await expectSaved(inDays(5), '08:15');
+});
+
 test('a reminder alerts in one tab only, and can be snoozed and completed', async ({ context }) => {
   test.setTimeout(150_000);
   await context.clock.install({ time: Date.now() });

@@ -1,7 +1,7 @@
-import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
+import { type FormEvent, type JSX, useEffect, useId, useRef, useState } from 'react';
 import { reminderAtMs } from '../../content-host/task-dates';
 import { isLocalDate, TASK_LIMITS } from '../../content-host/task-guards';
-import type { TaskPriority, TaskRecord, TaskRepeat } from '../../content-host/task-types';
+import type { TaskDue, TaskPriority, TaskRecord, TaskRepeat } from '../../content-host/task-types';
 import { pageLabel } from '../notebook/notebookModel';
 import { useBacklinks } from '../notebook/useBacklinks';
 import { parseTags } from '../state/tagText';
@@ -84,6 +84,37 @@ function Choice<T extends string>({
   );
 }
 
+const sameDue = (a: TaskDue | null, b: TaskDue | null): boolean =>
+  a?.date === b?.date && a?.time === b?.time;
+
+/**
+ * The due date and time are saved as one value but edited in two fields. Saving takes a moment, so an
+ * edit builds on what the user chose last rather than on `due`, which may not have caught up yet:
+ * otherwise a time set straight after a date would put the old date back.
+ */
+const useLatestDue = (
+  due: TaskDue | null,
+  save: (due: TaskDue | null) => Promise<boolean>,
+): { readonly get: () => TaskDue | null; readonly set: (next: TaskDue | null) => void } => {
+  const chosen = useRef<{ readonly due: TaskDue | null; readonly saved: boolean } | null>(null);
+  useEffect(() => {
+    // Caught up, or changed elsewhere since: what is stored counts again.
+    if (chosen.current?.saved || (chosen.current && sameDue(chosen.current.due, due))) {
+      chosen.current = null;
+    }
+  }, [due]);
+  return {
+    get: () => (chosen.current === null ? due : chosen.current.due),
+    set: (next) => {
+      const mine = { due: next, saved: false };
+      chosen.current = mine;
+      void save(next).then((saved) => {
+        if (chosen.current === mine) chosen.current = saved ? { ...mine, saved } : null;
+      });
+    },
+  };
+};
+
 /** Edits save as you go; there is no Save button to forget. */
 export function TaskEditor({
   scope,
@@ -103,10 +134,21 @@ export function TaskEditor({
     return null;
   };
 
+  const latestDue = useLatestDue(due, (next) =>
+    actions.patch(
+      id,
+      next === null ? { due: null, remindBeforeMin: null, repeat: 'none' } : { due: next },
+    ),
+  );
   const saveDate = (date: string): string | null => {
-    if (date === '') return save({ due: null, remindBeforeMin: null, repeat: 'none' });
-    if (!isLocalDate(date)) return 'Enter a full date';
-    return save({ due: { date, time: due?.time ?? null } });
+    if (date !== '' && !isLocalDate(date)) return 'Enter a full date';
+    latestDue.set(date === '' ? null : { date, time: latestDue.get()?.time ?? null });
+    return null;
+  };
+  const saveTime = (time: string): null => {
+    const current = latestDue.get();
+    if (current !== null) latestDue.set({ date: current.date, time: time === '' ? null : time });
+    return null;
   };
   const saveTags = (text: string): string | null => {
     const tags = parseTags(text);
@@ -197,7 +239,7 @@ export function TaskEditor({
             type="time"
             value={due.time ?? ''}
             saveOn="change"
-            onCommit={(time) => save({ due: { date: due.date, time: time === '' ? null : time } })}
+            onCommit={saveTime}
           />
         ) : null}
       </div>
