@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
 import type { MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, isPlainId, noStore, refuse } from './http.js';
+import { localpartOf, matrixUserId } from './identifiers.js';
 import { inviteTokenHmac, newCode, newLinkToken, readInviteToken } from './invite-tokens.js';
 import { AGE_BANDS } from './pair-rules.js';
 import type { RoomWorker } from './room-worker.js';
@@ -103,12 +104,7 @@ export function registerMessengerContactRoutes(
     inviteTokenHmac(ctx.config.tokenHmacKey, readInviteToken(rawToken) ?? UNREADABLE);
 
   const userIdOf = (localpart: string | null): string | null =>
-    localpart === null ? null : `@${localpart}:${config.serverName}`;
-  /** Null for a name of another server, or one that this relay cannot have given out. */
-  const localpartOf = (userId: string): string | null => {
-    const localpart = userId.match(/^@(u[0-9a-f]{32}):/)?.[1] ?? null;
-    return userIdOf(localpart) === userId ? localpart : null;
-  };
+    localpart === null ? null : matrixUserId(localpart, config.serverName);
   const contactView = ({ localpart, ...contact }: Contact) => ({
     id: contact.id,
     status: contact.status,
@@ -282,7 +278,7 @@ export function registerMessengerContactRoutes(
 
   const readTarget = (body: z.infer<typeof blockBody>): BlockTarget | null => {
     if ('contactId' in body) return isPlainId(body.contactId) ? body : null;
-    const localpart = localpartOf(body.userId);
+    const localpart = localpartOf(body.userId, config.serverName);
     return localpart === null ? null : { localpart };
   };
   app.post('/v1/messenger/blocks', options(WRITES), async (request, reply) => {

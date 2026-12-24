@@ -1,10 +1,20 @@
 # dayflow_policy
 
-A Synapse module that asks the DayFlow relay before someone may invite, create a room, join a room, create a room alias, publish a room, or invite by email or phone number. It enforces contact rules on the server, so they also hold against a modified client.
+A Synapse module that enforces DayFlow's contact rules on the server, so they also hold against a modified client. Synapse shows it every event of every room before accepting it (`check_event_allowed`).
 
-It allows an action only when the relay answers `{"allow": true}`. Any other answer, an error, or no answer within 2 seconds is a refusal.
+| File | Decides |
+|------|---------|
+| `structure.py` | The form of rooms and events, without asking anyone |
+| `__init__.py` | Which events are refused at once, and which question goes to the relay |
+| `to_device.py` | Who gets a to-device message |
 
-The request bodies are in [`../contract/policy-requests.json`](../contract/policy-requests.json). The relay's tests read the same file. Room names, room settings, invite lists, aliases, email addresses and phone numbers are never sent.
+**Decided here.** A room can only be created private, encrypted, closed to guests and with a fixed kind (`direct` or `group`). Its settings never change afterwards. Allowed events are encrypted messages, redactions and changes of membership, and none of them may carry readable text such as a reason or a name. Everything else is refused. Leaving a room is always allowed, also while the relay is down.
+
+**Decided by the relay.** Whether these people may message each other now: for every new room, invitation, join, message and redaction. Only `{"allow": true}` allows it. Any other answer, an error, or no answer within 2 seconds is a refusal. Nothing is cached.
+
+**To-device messages** reach a person's own devices, and people who share a room with the sender and whom the relay names. The others are left out without a word. If the relay cannot answer, nothing is delivered and the client gets a 503, so that it tries again and no room key is lost.
+
+The questions and answers are in [`../contract/`](../contract/). The relay's tests read the same files. Message content is never sent.
 
 ## Settings
 
@@ -22,13 +32,14 @@ This directory is AGPL-3.0 (see [`LICENSE`](LICENSE)); the rest of DayFlow is Ap
 ## Rules for maintainers
 
 - **Never create a Synapse admin user.** Synapse skips these checks for admins, so an admin could contact anyone.
-- **Recheck `api._hs` on every Synapse upgrade.** It is private, and the module needs it for the clock behind the 2-second limit. If it disappears, every action is refused.
+- **Recheck `api._hs` on every Synapse upgrade.** It is private. The clock behind the 2-second limit comes from it; without the clock, every question is refused. `to_device.py` replaces `send_device_message` on Synapse's handler; if that method or `do_users_share_a_room` is missing or takes other arguments, Synapse does not start. A Synapse that sends these messages by another path would pass this check, so also run the live tests.
 - **Log only the action and the error type.** Error messages can contain user IDs.
 
-## For Phase 2
+## Good to know
 
-- `user_may_create_room` receives the full request, including the invite list. Refuse a bad invite list there: `user_may_invite` runs only after the room exists, so a refusal at that point leaves an empty room behind.
-- `user_may_join_room` is not called when a creator joins their own new room.
+- A refusal in `user_may_create_room` leaves nothing behind. A later one leaves a half-made room, so the whole request is checked there.
+- Synapse writes a `displayname` into every membership event. It is accepted only if it is the random name of the person concerned.
+- `/leave` and `/kick` drop unknown keys. Only a state event can carry them, and it is refused.
 
 ## Tests
 

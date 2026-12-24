@@ -1,13 +1,62 @@
 [
   {
+    "action": "create_room",
+    "userId": "@a:localhost",
+    "roomKind": "direct",
+    "invitees": ["@b:localhost"]
+  },
+  {
     "action": "invite",
     "userId": "@a:localhost",
     "targetUserId": "@b:localhost",
     "roomId": "!r:localhost"
   },
-  { "action": "create_room", "userId": "@a:localhost" },
   { "action": "join_room", "userId": "@a:localhost", "roomId": "!r:localhost", "invited": true },
-  { "action": "create_room_alias", "userId": "@a:localhost" },
-  { "action": "publish_room", "userId": "@a:localhost", "roomId": "!r:localhost" },
-  { "action": "send_3pid_invite", "userId": "@a:localhost", "roomId": "!r:localhost" }
+  {
+    "action": "send_event",
+    "eventType": "m.room.encrypted",
+    "userId": "@a:localhost",
+    "roomId": "!r:localhost",
+    "roomKind": "direct",
+    "members": [
+      { "userId": "@a:localhost", "membership": "join" },
+      { "userId": "@b:localhost", "membership": "join" }
+    ]
+  },
+  {
+    "action": "send_event",
+    "eventType": "m.room.redaction",
+    "userId": "@a:localhost",
+    "roomId": "!r:localhost",
+    "roomKind": "group",
+    "members": [{ "userId": "@a:localhost", "membership": "join" }]
+  },
+  {
+    "action": "send_event",
+    "eventType": "m.room.member",
+    "membership": "invite",
+    "userId": "@a:localhost",
+    "targetUserId": "@b:localhost",
+    "roomId": "!r:localhost",
+    "roomKind": "group",
+    "members": [{ "userId": "@a:localhost", "membership": "join" }]
+  },
+  {
+    "action": "send_event",
+    "eventType": "m.room.member",
+    "membership": "join",
+    "userId": "@b:localhost",
+    "inviterUserId": "@a:localhost",
+    "roomId": "!r:localhost",
+    "roomKind": "group",
+    "members": [
+      { "userId": "@a:localhost", "membership": "join" },
+      { "userId": "@b:localhost", "membership": "invite" }
+    ]
+  },
+  {
+    "action": "send_to_device",
+    "userId": "@a:localhost",
+    "targetUserIds": ["@b:localhost", "@c:localhost"]
+  }
 ]

@@ -1,0 +1,4 @@
+{
+  "decision": { "allow": true },
+  "send_to_device": { "deliverTo": ["@b:localhost"] }
+}

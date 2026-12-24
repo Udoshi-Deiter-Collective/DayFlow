@@ -11,7 +11,7 @@ from typing import Any
 
 from synapse.module_api import NOT_SPAM
 from synapse.module_api.errors import Codes, ConfigError
-from synapse.types import RoomAlias
+from synapse.types import RoomAlias, UserID, create_requester
 from synapse.util.clock import Clock
 from twisted.internet import defer, task
 
@@ -22,19 +22,37 @@ SECRET = "canary-policy-secret"
 USER = "@a:localhost"
 TARGET = "@b:localhost"
 ROOM = "!r:localhost"
-CONTRACT = Path(__file__).resolve().parents[2] / "contract" / "policy-requests.json"
+FOLDER = Path(__file__).resolve().parents[2] / "contract"
+CONTRACT = json.loads((FOLDER / "policy-requests.json").read_text())
+ANSWERS = json.loads((FOLDER / "policy-answers.json").read_text())
+KIND = "my.dayflow.room_kind"
+NEW_ROOM = {
+    "preset": "private_chat",
+    "creation_content": {KIND: "direct"},
+    "initial_state": [
+        {"type": "m.room.guest_access", "content": {"guest_access": "forbidden"}},
+    ],
+    "invite": [TARGET],
+}
 
-# Arguments as Synapse passes them. The last values of some calls must never leave the homeserver.
+# Arguments as Synapse passes them.
 CALLS: dict[str, tuple[str, tuple[Any, ...]]] = {
     "invite": ("user_may_invite", (USER, TARGET, ROOM)),
-    "create_room": ("user_may_create_room", (USER, {"name": "canary-room-name", "invite": [TARGET]})),
+    "create_room": ("user_may_create_room", (USER, NEW_ROOM)),
     "join_room": ("user_may_join_room", (USER, ROOM, True)),
-    "create_room_alias": ("user_may_create_room_alias", (USER, RoomAlias("canary-alias", "localhost"))),
+}
+# Refused whatever the relay says. The last values must never leave the homeserver.
+NEVER: dict[str, tuple[str, tuple[Any, ...]]] = {
+    "create_room_alias": (
+        "user_may_create_room_alias",
+        (USER, RoomAlias("canary-alias", "localhost")),
+    ),
     "publish_room": ("user_may_publish_room", (USER, ROOM)),
     "send_3pid_invite": (
         "user_may_send_3pid_invite",
         (USER, "email", "canary@example.org", ROOM),
     ),
+    "create_room": ("user_may_create_room", (USER, {**NEW_ROOM, "name": "canary-room-name"})),
 }
 
 Responder = Callable[[], Awaitable[Any]]
@@ -50,16 +68,38 @@ class FakeHttpClient:
         return await self.respond()
 
 
+class FakeHandler:
+    def __init__(self) -> None:
+        self.delivered: list[dict[str, Any]] = []
+
+    async def send_device_message(
+        self, requester: Any, message_type: str, messages: dict[str, Any]
+    ) -> None:
+        self.delivered.append(messages)
+
+
+class FakeStore:
+    async def do_users_share_a_room(self, user_id: str, other_user_ids: Any) -> set[str]:
+        return set(other_user_ids)
+
+
 class FakeApi:
     def __init__(self, respond: Responder) -> None:
         self.reactor = task.Clock()
         clock = Clock(self.reactor, server_name="localhost")  # type: ignore[arg-type]
-        self._hs = SimpleNamespace(get_clock=lambda: clock)
+        self.handler = FakeHandler()
+        self._hs = SimpleNamespace(
+            get_clock=lambda: clock,
+            get_device_message_handler=lambda: self.handler,
+            get_datastores=lambda: SimpleNamespace(main=FakeStore()),
+        )
         self.http_client = FakeHttpClient(respond)
         self.callbacks: dict[str, Callable[..., Awaitable[Any]]] = {}
 
     def register_spam_checker_callbacks(self, **callbacks: Callable[..., Awaitable[Any]]) -> None:
         self.callbacks = {**self.callbacks, **callbacks}
+
+    register_third_party_rules_callbacks = register_spam_checker_callbacks
 
 
 def replying(value: Any) -> Responder:
@@ -102,8 +142,24 @@ class PolicyTestCase(unittest.TestCase):
 
 
 class DecisionTest(PolicyTestCase):
-    def test_registers_exactly_the_six_callbacks(self) -> None:
-        self.assertEqual(set(load(replying({})).callbacks), {name for name, _ in CALLS.values()})
+    def test_registers_exactly_the_seven_callbacks(self) -> None:
+        names = {name for name, _ in (*CALLS.values(), *NEVER.values())}
+        self.assertEqual(set(load(replying({})).callbacks), {*names, "check_event_allowed"})
+
+    def test_some_things_are_never_asked_and_never_allowed(self) -> None:
+        for action, (name, args) in NEVER.items():
+            with self.subTest(action=action):
+                api = load(replying({"allow": True}))
+                call = api.callbacks[name](*args)
+                decision = self.result(defer.ensureDeferred(call))  # type: ignore[arg-type]
+                self.assertEqual(decision, Codes.FORBIDDEN)
+                self.assertEqual(api.http_client.requests, [])
+
+    def test_a_synapse_without_the_private_interface_does_not_start(self) -> None:
+        api = FakeApi(replying({"allow": True}))
+        api._hs = SimpleNamespace(get_clock=api._hs.get_clock)
+        with self.assertRaises(ConfigError):
+            DayFlowPolicy(PolicyConfig(url=URL, secret=SECRET), api)  # type: ignore[arg-type]
 
     def test_explicit_yes_allows(self) -> None:
         self.assert_decision(replying({"allow": True}), NOT_SPAM)
@@ -152,13 +208,29 @@ class DecisionTest(PolicyTestCase):
 
 class RequestTest(PolicyTestCase):
     def test_bodies_match_the_shared_contract(self) -> None:
-        contract = {entry["action"]: entry for entry in json.loads(CONTRACT.read_text())}
+        contract = {e["action"]: e for e in CONTRACT if e["action"] in CALLS}
         self.assertEqual(set(contract), set(CALLS))
         for action, expected in contract.items():
             with self.subTest(action=action):
-                api = load(replying({"allow": True}))
-                self.result(start(api, action))
+                api = load(replying(ANSWERS["decision"]))
+                self.assertEqual(self.result(start(api, action)), NOT_SPAM)
                 self.assertEqual([body for _, body, _ in api.http_client.requests], [expected])
+
+    def test_a_join_without_an_invitation_is_said_to_be_one(self) -> None:
+        api = load(replying({"allow": False}))
+        call = api.callbacks["user_may_join_room"](USER, ROOM, False)
+        self.result(defer.ensureDeferred(call))  # type: ignore[arg-type]
+        self.assertIs(api.http_client.requests[0][1]["invited"], False)
+
+    def test_to_device_question_and_answer_match_the_contract(self) -> None:
+        [expected] = [entry for entry in CONTRACT if entry["action"] == "send_to_device"]
+        api = load(replying(ANSWERS["send_to_device"]))
+        messages = {user_id: {"DEVICE": {}} for user_id in expected["targetUserIds"]}
+        requester = create_requester(UserID.from_string(expected["userId"]))
+        call = api.handler.send_device_message(requester, "m.room.encrypted", messages)
+        self.assertIsNone(self.result(defer.ensureDeferred(call)))  # type: ignore[arg-type]
+        self.assertEqual([body for _, body, _ in api.http_client.requests], [expected])
+        self.assertEqual(api.handler.delivered, [{TARGET: {"DEVICE": {}}}])
 
     def test_sends_the_secret_as_bearer_token_to_the_configured_url(self) -> None:
         api = load(replying({"allow": True}))
@@ -166,15 +238,6 @@ class RequestTest(PolicyTestCase):
         uri, _, headers = api.http_client.requests[0]
         self.assertEqual(uri, URL)
         self.assertEqual(headers, {b"Authorization": [f"Bearer {SECRET}".encode()]})
-
-    def test_private_arguments_stay_in_the_homeserver(self) -> None:
-        for action in CALLS:
-            with self.subTest(action=action):
-                api = load(replying({"allow": True}))
-                self.result(start(api, action))
-                sent = json.dumps(api.http_client.requests[0][1])
-                self.assertNotIn("canary", sent)
-                self.assertNotIn("email", sent)
 
 
 class LogTest(PolicyTestCase):

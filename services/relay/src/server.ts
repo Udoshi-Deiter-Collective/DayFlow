@@ -39,6 +39,7 @@ import {
   createMemoryMessengerState,
   createMemoryMessengerStore,
 } from './messenger/memory-store.js';
+import { ruleTable } from './messenger/pair-rules.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
@@ -356,7 +357,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
-  registerMessengerPolicyRoute(app, config.messenger?.policySecret ?? null);
+  registerMessengerPolicyRoute(
+    app,
+    messengerDeps && {
+      policySecret: messengerDeps.config.policySecret,
+      serverName: messengerDeps.config.serverName,
+      store: messengerDeps.safety,
+      rules: ruleTable(messengerDeps.config.safety.minorsEnabled),
+    },
+  );
 
   return app;
 }
