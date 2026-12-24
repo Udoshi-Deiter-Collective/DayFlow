@@ -1,0 +1,9 @@
+# Throwaway services for the messenger tests. Always run with `-p dayflow-messenger-test`, together
+# with docker-compose.yml, and remove with `down -v`.
+services:
+  postgres:
+    restart: 'no'
+    ports: ['127.0.0.1:28432:5432']
+    # Host umask 0007 makes the role script unreadable in the container; the test run pipes it in.
+    volumes: !override
+      - dayflow_pg_data:/var/lib/postgresql/data
