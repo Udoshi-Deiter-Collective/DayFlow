@@ -102,6 +102,8 @@ CREATE TABLE IF NOT EXISTS messenger_room_jobs (
   unignore         BOOLEAN NOT NULL,
   version          BIGINT NOT NULL DEFAULT 1,
   attempts         INTEGER NOT NULL DEFAULT 0,
+  -- Attempts that failed although Synapse answered. Only these make the waits long.
+  failures         INTEGER NOT NULL DEFAULT 0,
   next_attempt_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (actor_localpart, other_localpart)
 );
@@ -225,6 +227,7 @@ AS $$
   WHERE a.account_id = p_actor AND o.account_id = p_other
   ON CONFLICT (actor_localpart, other_localpart) DO UPDATE
   SET version = messenger_room_jobs.version + 1,
+      failures = 0,
       next_attempt_at = NOW(),
       unignore = messenger_room_jobs.unignore OR EXCLUDED.unignore;
 $$;
@@ -877,11 +880,18 @@ AS $$
   );
 $$;
 
-CREATE OR REPLACE FUNCTION messenger_claim_room_jobs(p_limit INTEGER, p_lease_ms INTEGER)
+-- At most one job for each person, and none for those in p_busy. Of one person, the jobs that have
+-- not failed come first, so that an old one in trouble never holds up a new block.
+CREATE OR REPLACE FUNCTION messenger_claim_room_jobs(
+  p_limit    INTEGER,
+  p_lease_ms INTEGER,
+  p_busy     TEXT[]
+)
 RETURNS TABLE(
   id               BIGINT,
   version          BIGINT,
   attempts         INTEGER,
+  failures         INTEGER,
   actor_localpart  TEXT,
   other_localpart  TEXT,
   matrix_device_id TEXT,
@@ -898,10 +908,18 @@ AS $$
 DECLARE
   v_ids BIGINT[];
 BEGIN
-  WITH due AS (
+  WITH first_of_each AS (
+    SELECT DISTINCT ON (j.actor_localpart) j.id
+    FROM messenger_room_jobs j
+    WHERE j.next_attempt_at <= NOW() AND j.actor_localpart <> ALL(p_busy)
+    ORDER BY j.actor_localpart, j.failures, j.next_attempt_at, j.id
+  ),
+  due AS (
     SELECT j.id
     FROM messenger_room_jobs j
-    WHERE j.next_attempt_at <= NOW()
+    WHERE j.id IN (SELECT f.id FROM first_of_each f)
+      -- Again on the locked row: another caller may have claimed it since.
+      AND j.next_attempt_at <= NOW()
     ORDER BY j.next_attempt_at, j.id
     LIMIT p_limit
     FOR UPDATE SKIP LOCKED
@@ -923,6 +941,7 @@ BEGIN
   SELECT j.id,
          j.version,
          j.attempts,
+         j.failures,
          j.actor_localpart,
          j.other_localpart,
          j.matrix_device_id,
@@ -956,9 +975,10 @@ AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION messenger_reschedule_room_job(
-  p_id       BIGINT,
-  p_version  BIGINT,
-  p_delay_ms INTEGER
+  p_id             BIGINT,
+  p_version        BIGINT,
+  p_delay_ms       INTEGER,
+  p_is_own_failure BOOLEAN
 )
 RETURNS VOID
 LANGUAGE sql
@@ -967,7 +987,8 @@ SET search_path = public, pg_temp
 SET row_security = off
 AS $$
   UPDATE messenger_room_jobs
-  SET next_attempt_at = NOW() + p_delay_ms * INTERVAL '1 millisecond'
+  SET next_attempt_at = NOW() + p_delay_ms * INTERVAL '1 millisecond',
+      failures = failures + p_is_own_failure::INTEGER
   WHERE id = p_id AND version = p_version;
 $$;
 

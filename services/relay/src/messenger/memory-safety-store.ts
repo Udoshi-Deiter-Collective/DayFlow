@@ -57,6 +57,7 @@ interface JobRow {
   readonly id: number;
   readonly version: number;
   readonly attempts: number;
+  readonly failures: number;
   readonly actorLocalpart: string;
   readonly otherLocalpart: string;
   readonly matrixDeviceId: string;
@@ -172,6 +173,7 @@ export function createMemorySafetyStore({
       jobs.set(key, {
         ...known,
         version: known.version + 1,
+        failures: 0,
         isUnignore: known.isUnignore || isUnignore,
         nextAttemptAt: now(),
       });
@@ -182,6 +184,7 @@ export function createMemorySafetyStore({
       id: lastJobId,
       version: 1,
       attempts: 0,
+      failures: 0,
       actorLocalpart,
       otherLocalpart,
       matrixDeviceId: randomUUID().replaceAll('-', ''),
@@ -476,10 +479,17 @@ export function createMemorySafetyStore({
         deleted: names.filter((name) => !known.has(name)),
       };
     },
-    claimRoomJobs: async (limit, leaseMs) => {
+    claimRoomJobs: async (limit, leaseMs, busy = []) => {
       const at = now();
-      const due = [...jobs]
-        .filter(([, job]) => job.nextAttemptAt <= at)
+      const candidates = [...jobs]
+        .filter(([, job]) => job.nextAttemptAt <= at && !busy.includes(job.actorLocalpart))
+        .sort(
+          ([, a], [, b]) =>
+            a.failures - b.failures || a.nextAttemptAt - b.nextAttemptAt || a.id - b.id,
+        );
+      const actors = candidates.map(([, job]) => job.actorLocalpart);
+      const due = candidates
+        .filter(([, job], i) => actors.indexOf(job.actorLocalpart) === i)
         .sort(([, a], [, b]) => a.nextAttemptAt - b.nextAttemptAt || a.id - b.id)
         .slice(0, limit)
         .sort(([, a], [, b]) => a.id - b.id);
@@ -492,6 +502,7 @@ export function createMemorySafetyStore({
           id: String(job.id),
           version: String(job.version),
           attempts: attemptsNow,
+          failures: job.failures,
           actorLocalpart: job.actorLocalpart,
           otherLocalpart: job.otherLocalpart,
           matrixDeviceId: job.matrixDeviceId,
@@ -505,9 +516,12 @@ export function createMemorySafetyStore({
       const found = jobAs(id, version);
       if (found) jobs.delete(found[0]);
     },
-    rescheduleRoomJob: async (id, version, delayMs) => {
+    rescheduleRoomJob: async (id, version, delayMs, isOwnFailure) => {
       const found = jobAs(id, version);
-      if (found) jobs.set(found[0], { ...found[1], nextAttemptAt: now() + delayMs });
+      if (!found) return;
+      const [key, job] = found;
+      const failures = job.failures + (isOwnFailure ? 1 : 0);
+      jobs.set(key, { ...job, failures, nextAttemptAt: now() + delayMs });
     },
   };
 }

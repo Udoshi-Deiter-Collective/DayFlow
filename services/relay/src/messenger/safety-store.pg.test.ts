@@ -354,6 +354,21 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
         expect(res.rows).toHaveLength(5);
       });
 
+      it('a job is claimed once, whoever asks', async () => {
+        for (let i = 0; i < 30; i += 1) {
+          const ben = await actors.nameOf(await actors.person());
+          await actors.store.block(await actors.person(), { localpart: ben });
+        }
+        const claims = await Promise.all(
+          Array.from({ length: 16 }, () => actors.store.claimRoomJobs(5, HOUR)),
+        );
+        const ids = claims.flat().map((job) => job.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        const rest = await actors.store.claimRoomJobs(100, HOUR);
+        expect(new Set([...ids, ...rest.map((job) => job.id)]).size).toBe(30);
+        expect(ids.length + rest.length).toBe(30);
+      });
+
       it('a job is never claimed at the version of a block without that block', async () => {
         const claims = await rounds(10, async (i) => {
           const [ann, ben] = [await actors.person(), await actors.person()];
@@ -363,7 +378,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
           await owner.query(
             `INSERT INTO messenger_room_jobs
                (actor_localpart, other_localpart, unignore, next_attempt_at)
-             SELECT 'filler', n, FALSE, NOW() - INTERVAL '1 hour'
+             SELECT 'filler' || n, n, FALSE, NOW() - INTERVAL '1 hour'
              FROM generate_series(1, 20000) AS n`,
           );
           let claiming: ReturnType<typeof actors.store.claimRoomJobs> = Promise.resolve([]);

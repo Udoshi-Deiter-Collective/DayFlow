@@ -22,7 +22,7 @@ const INTERVAL_MS = 5000;
 const BATCH_SIZE = 10;
 const LEASE_MS = 30_000;
 const BASE_DELAY_MS = 1000;
-const MAX_DELAY_MS = 30_000;
+export const MAX_DELAY_MS = 30_000;
 /** Far above what our `rc_login` settings can ask for. Larger values are not believable. */
 const MAX_RETRY_AFTER_MS = 600_000;
 /** How often to look for DayFlow sign-ins that expired. Nobody waits for this one. */
@@ -33,8 +33,12 @@ const EXPIRY_BATCH_SIZE = 100;
  * `attempts` survives when a row is queued again, so a fresh request can start at the longest
  * backoff. That is why the limit, and not the count, has to keep the 60 seconds.
  */
-export function retryDelayMs(attempts: number, retryAfterMs: number | null): number {
-  const backoff = Math.min(BASE_DELAY_MS * 2 ** Math.max(attempts - 1, 0), MAX_DELAY_MS);
+export function retryDelayMs(
+  attempts: number,
+  retryAfterMs: number | null,
+  maxDelayMs = MAX_DELAY_MS,
+): number {
+  const backoff = Math.min(BASE_DELAY_MS * 2 ** Math.max(attempts - 1, 0), maxDelayMs);
   return Math.max(backoff, Math.min(retryAfterMs ?? 0, MAX_RETRY_AFTER_MS));
 }
 

@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { MatrixFailure } from './matrix-client.js';
 
-/** Works through a queue in the store, one batch at a time. Used by both messenger workers. */
+/** Works through a queue in the store. The revocation worker does it one batch at a time. */
 export interface QueueLoop {
   /** Work until nothing is due, Synapse stops answering or the store fails. Never rejects. */
   drainOnce(): Promise<void>;
@@ -15,6 +15,19 @@ export interface QueueLoop {
 
 /** Null when the row is done, otherwise why it has to wait. */
 export type RowResult = PromiseSettledResult<MatrixFailure | null>;
+
+/** Counts and error codes only: nothing here may name a person or a room. */
+export function logWaiting(
+  log: FastifyBaseLogger,
+  failures: readonly MatrixFailure[],
+  message: string,
+): void {
+  const keyOf = (f: MatrixFailure): string => `${f.reason} ${f.status} ${f.errcode}`;
+  for (const [key, { reason, status, errcode }] of new Map(failures.map((f) => [keyOf(f), f]))) {
+    const count = failures.filter((f) => keyOf(f) === key).length;
+    log.warn({ count, reason, status, errcode }, message);
+  }
+}
 
 export function createQueueLoop<Row>({
   claim,
@@ -38,22 +51,16 @@ export function createQueueLoop<Row>({
   let isDrainWanted = false;
   let isStopped = false;
 
-  /** Counts and error codes only: nothing here may name a person or a room. */
-  const logFailures = (failures: readonly MatrixFailure[]): void => {
-    const keyOf = (f: MatrixFailure): string => `${f.reason} ${f.status} ${f.errcode}`;
-    for (const [key, { reason, status, errcode }] of new Map(failures.map((f) => [keyOf(f), f]))) {
-      const count = failures.filter((f) => keyOf(f) === key).length;
-      log.warn({ count, reason, status, errcode }, messages.waiting);
-    }
-  };
-
   const drain = async (): Promise<void> => {
     try {
       while (!isStopped) {
         const rows = await claim();
         if (rows.length === 0) return;
         const results = await work(rows);
-        logFailures(results.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : [])));
+        const failures = results.flatMap((r) =>
+          r.status === 'fulfilled' && r.value ? [r.value] : [],
+        );
+        logWaiting(log, failures, messages.waiting);
         const broken = results.find((r) => r.status === 'rejected');
         if (broken) throw broken.reason;
         // One success means Synapse answers, so only single rows are in trouble.

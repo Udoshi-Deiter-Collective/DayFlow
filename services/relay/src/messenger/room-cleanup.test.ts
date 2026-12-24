@@ -27,6 +27,7 @@ const removal: RoomJob = {
   id: '1',
   version: '1',
   attempts: 1,
+  failures: 0,
   actorLocalpart: actor.localpart,
   otherLocalpart,
   matrixDeviceId: actor.matrixDeviceId,
@@ -47,12 +48,28 @@ describe('planCleanup', () => {
       { userId: other, membership },
     ],
   });
+  const group = (roomId: string, ...members: readonly (readonly [string, string])[]) => ({
+    roomId,
+    kind: 'group' as const,
+    members: [[me, 'join'] as const, ...members].map(([userId, membership]) => ({
+      userId,
+      membership,
+    })),
+  });
   const overview: RoomOverview = {
     joined: [
       room('direct-joined', 'direct', 'join'),
       room('direct-invited', 'direct', 'invite'),
       room('direct-gone', 'direct', 'leave'),
-      room('group', 'group', 'join'),
+      room('two-joined', 'group', 'join'),
+      room('two-invited', 'group', 'invite'),
+      room('two-gone', 'group', 'leave'),
+      group('three', [other, 'join'], [stranger, 'join']),
+      group('two-and-one-who-left', [other, 'join'], [stranger, 'leave']),
+      group('two-and-one-invited', [other, 'join'], [stranger, 'invite']),
+      group('without-them', [stranger, 'join']),
+      group('invited-by-me', [other, 'invite'], [stranger, 'invite']),
+      group('invited-to-us', [other, 'invite'], [stranger, 'join']),
       room('no-kind', null, 'join'),
       {
         roomId: 'direct-stranger',
@@ -68,20 +85,44 @@ describe('planCleanup', () => {
       { roomId: 'unknown-inviter', kind: 'direct', inviterId: null },
     ],
   };
-  const plan = (job: RoomJob) => planCleanup(job, overview, serverName);
+  const plan = (job: RoomJob) => planCleanup(job, overview, serverName, new Set());
 
   it.each([
     ['a block', block],
     ['a removal', removal],
     ['an unblock', unblock],
-  ])('%s leaves their direct rooms and rejects their invitations, nothing else', (_name, job) => {
-    expect(plan(job).leave).toEqual([
-      'direct-joined',
-      'direct-invited',
-      'their-direct',
-      'their-group',
-      'their-odd-room',
-    ]);
+  ])(
+    '%s leaves the rooms of these two and rejects their invitations, nothing else',
+    (_name, job) => {
+      expect(plan(job).leave).toEqual([
+        'direct-joined',
+        'direct-invited',
+        'two-joined',
+        'two-invited',
+        'two-and-one-who-left',
+        'two-and-one-invited',
+        'their-direct',
+        'their-group',
+        'their-odd-room',
+      ]);
+    },
+  );
+
+  it('does not count deleted accounts as people (D-56)', () => {
+    const { localpart } = newMatrixIdentifiers();
+    const gone = `@${localpart}:${serverName}`;
+    const rooms: RoomOverview = {
+      joined: [
+        group('two', [other, 'join'], [gone, 'join']),
+        group('three', [other, 'join'], [gone, 'join'], [stranger, 'join']),
+        group('one', [gone, 'join']),
+      ],
+      invited: [],
+    };
+    const leave = (deleted: readonly string[]) =>
+      planCleanup(removal, rooms, serverName, new Set(deleted)).leave;
+    expect(leave([localpart])).toEqual(['two']);
+    expect(leave([])).toEqual([]);
   });
 
   it('leaves nothing when they agreed to be in contact again', () => {
@@ -89,7 +130,7 @@ describe('planCleanup', () => {
   });
 
   it('does not take the same name on another server for the other person', () => {
-    expect(planCleanup(removal, overview, 'elsewhere.test').leave).toEqual([]);
+    expect(planCleanup(removal, overview, 'elsewhere.test', new Set()).leave).toEqual([]);
   });
 
   it.each([
@@ -104,13 +145,35 @@ describe('planCleanup', () => {
 
 describe('runCleanup', () => {
   let fake: FakeMatrix;
+  let gone: ReadonlySet<string>;
+  let asked: (readonly string[])[];
+  let isStoreDown: boolean;
   beforeEach(() => {
+    gone = new Set();
+    asked = [];
+    isStoreDown = false;
     fake = createFakeMatrix({ serverName, publicKey: createPublicKey(privateKey) });
   });
   const run = (job: RoomJob, fetch: MatrixFetch = fake.fetch) =>
-    runCleanup(createMatrixClient({ config, fetch, now: Date.now }), job, serverName);
+    runCleanup(createMatrixClient({ config, fetch, now: Date.now }), job, serverName, facts);
+  /** Asked about these names, the store says who has no account any more. */
+  const facts = {
+    policyFacts: async (names: readonly string[]) => {
+      asked.push(names);
+      if (isStoreDown) throw new Error('no database');
+      return { people: [], contacts: [], blocks: [], deleted: names.filter((n) => gone.has(n)) };
+    },
+  };
   const direct = () => fake.addRoom({ kind: 'direct', members: { [me]: 'join', [other]: 'join' } });
-  const group = () => fake.addRoom({ kind: 'group', members: { [me]: 'join', [other]: 'join' } });
+  const group = (...more: readonly string[]) =>
+    fake.addRoom({
+      kind: 'group',
+      members: {
+        [me]: 'join',
+        [other]: 'join',
+        ...Object.fromEntries(more.map((userId) => [userId, 'join'])),
+      },
+    });
   const invitation = () =>
     fake.addRoom({
       kind: 'direct',
@@ -134,7 +197,7 @@ describe('runCleanup', () => {
     };
 
   it('a block leaves the direct room, rejects the invitation and then ignores', async () => {
-    const [room, open, shared] = [direct(), invitation(), group()];
+    const [room, open, shared] = [direct(), invitation(), group(stranger)];
     expect(await run(block)).toEqual(done);
     expect(fake.membershipOf(room, me)).toBe('leave');
     expect(fake.membershipOf(room, other)).toBe('join');
@@ -151,6 +214,39 @@ describe('runCleanup', () => {
       'POST logout',
     ]);
     expect(fake.openDevices()).toEqual([]);
+  });
+
+  it.each([
+    ['a block', block],
+    ['a removal', removal],
+  ])('%s leaves a group of these two, also beside a deleted account', async (_name, job) => {
+    const { localpart } = newMatrixIdentifiers();
+    gone = new Set([localpart]);
+    const [two, three, emptied] = [group(), group(stranger), group(`@${localpart}:${serverName}`)];
+    expect(await run(job)).toEqual(done);
+    expect([two, three, emptied].map((id) => fake.membershipOf(id, me))).toEqual([
+      ...['leave', 'join', 'leave'],
+    ]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).not.toContain(actor.localpart);
+  });
+
+  it('asks the store only about groups with others in them', async () => {
+    direct();
+    group();
+    expect(await run(removal)).toEqual(done);
+    expect(asked).toEqual([]);
+  });
+
+  it('fails when the store cannot say who is deleted, and signs out', async () => {
+    const [shared, room] = [group(stranger), direct()];
+    isStoreDown = true;
+    expect(await run(block)).toMatchObject({ ok: false, reason: 'unavailable' });
+    expect(fake.membershipOf(shared, me)).toBe('join');
+    expect(fake.openDevices()).toEqual([]);
+    isStoreDown = false;
+    expect(await run(block)).toEqual(done);
+    expect(fake.membershipOf(room, me)).toBe('leave');
   });
 
   it('keeps every other entry and field of the list, on block and on unblock', async () => {

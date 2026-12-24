@@ -201,21 +201,26 @@ export function createPostgresSafetyStore(pool: Pool, settings: SafetySettings):
       factsSchema.parse(
         await call<unknown>('SELECT messenger_policy_facts($1) AS result', [[...localparts]]),
       ),
-    claimRoomJobs: async (limit, leaseMs) => {
+    claimRoomJobs: async (limit, leaseMs, busy = []) => {
       const res = await pool.query<RoomJob>(
-        `SELECT id, version, attempts, actor_localpart AS "actorLocalpart",
+        `SELECT id, version, attempts, failures, actor_localpart AS "actorLocalpart",
                 other_localpart AS "otherLocalpart", matrix_device_id AS "matrixDeviceId",
                 is_blocked AS "isBlocked", is_contact AS "isContact", unignore AS "isUnignore"
-         FROM messenger_claim_room_jobs($1, $2)`,
-        [limit, leaseMs],
+         FROM messenger_claim_room_jobs($1, $2, $3)`,
+        [limit, leaseMs, [...busy]],
       );
       return res.rows;
     },
     completeRoomJob: async (id, version) => {
       await pool.query('SELECT messenger_complete_room_job($1, $2)', [id, version]);
     },
-    rescheduleRoomJob: async (id, version, delayMs) => {
-      await pool.query('SELECT messenger_reschedule_room_job($1, $2, $3)', [id, version, delayMs]);
+    rescheduleRoomJob: async (id, version, delayMs, isOwnFailure) => {
+      await pool.query('SELECT messenger_reschedule_room_job($1, $2, $3, $4)', [
+        id,
+        version,
+        delayMs,
+        isOwnFailure,
+      ]);
     },
   };
 }

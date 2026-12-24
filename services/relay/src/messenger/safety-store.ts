@@ -58,6 +58,8 @@ export interface RoomJob {
   readonly id: string;
   readonly version: string;
   readonly attempts: number;
+  /** Attempts that failed although Synapse answered. Zero again once the job is queued anew. */
+  readonly failures: number;
   readonly actorLocalpart: string;
   readonly otherLocalpart: string;
   /** The same for every attempt. */
@@ -126,8 +128,21 @@ export interface SafetyStore {
 
   /** Puts each of `localparts` into `people` or into `deleted` (D-48). */
   policyFacts(localparts: readonly string[]): Promise<PolicyFacts>;
-  /** Take due jobs and hide them from other callers for `leaseMs`. */
-  claimRoomJobs(limit: number, leaseMs: number): Promise<readonly RoomJob[]>;
+  /**
+   * Take due jobs and hide them from other callers for `leaseMs`. At most one for each person, and
+   * none for `busy` localparts. A job that has failed comes after the person's other ones (D-59).
+   */
+  claimRoomJobs(
+    limit: number,
+    leaseMs: number,
+    busy?: readonly string[],
+  ): Promise<readonly RoomJob[]>;
   completeRoomJob(id: string, version: string): Promise<void>;
-  rescheduleRoomJob(id: string, version: string, delayMs: number): Promise<void>;
+  /** `isOwnFailure` when Synapse answered, so that the trouble is with this job. */
+  rescheduleRoomJob(
+    id: string,
+    version: string,
+    delayMs: number,
+    isOwnFailure: boolean,
+  ): Promise<void>;
 }

@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  blockWithoutJob,
+  endWithoutJob,
+  jobsOf,
   type Member,
   MINORS_ON,
   questionsIn,
   useRealRelay,
 } from './real-relay.js';
+import { eventually } from './relay-harness.js';
 import {
   as,
   deviceInbox,
@@ -133,19 +135,36 @@ describe('room keys', () => {
     const contactId = await connect(ann, ben);
     await sharedRoom('direct', ann, ben);
     expect(await exchange(ann, ben)).toEqual(BOTH);
-    const release = await blockWithoutJob(relay.live(), ann, contactId);
+    const release = await endWithoutJob(relay.live(), ann, contactId);
     const { toOne } = await exchange(ann, ben);
     expect(toOne).toBe(0);
     await release();
   });
 
   it('in a group of adults stop only on the way to the person who blocked', async () => {
-    const [ann, ben] = [await newMember(), await newMember()];
+    const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
-    await groupOf(ann, ben);
+    await connect(ann, cem);
+    await groupOf(ann, ben, cem);
     expect((await api(ann.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
     expect(await exchange(ann, ben)).toEqual({ toOne: 0, toOther: 1 });
   });
+
+  it.each(['removal', 'block'] as const)(
+    'stop both ways once a group of only two people is left after a %s',
+    async (end) => {
+      const [ann, ben] = [await newMember(), await newMember()];
+      const contactId = await connect(ann, ben);
+      await groupOf(ann, ben);
+      expect(await exchange(ann, ben)).toEqual(BOTH);
+      const release = await endWithoutJob(relay.live(), ann, contactId, end);
+      // Until then, the question about a key does not say which room it is for (known limit).
+      if (end === 'block') expect((await exchange(ann, ben)).toOne).toBe(0);
+      await release();
+      await eventually(async () => (await jobsOf(relay.live(), ann)) === 0);
+      expect(await exchange(ann, ben)).toEqual(NEITHER);
+    },
+  );
 
   it('wait while the relay is stopped, and arrive once when sent again', async () => {
     const [ann, ben] = [await newMember(), await newMember()];

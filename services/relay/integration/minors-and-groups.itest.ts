@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SafetyStore } from '../src/messenger/safety-store.js';
-import { type Member, MINORS_ON, memberContent, useRealRelay } from './real-relay.js';
+import {
+  endWithoutJob,
+  jobsOf,
+  type Member,
+  MINORS_ON,
+  memberContent,
+  useRealRelay,
+} from './real-relay.js';
 import { bothEnded, eventually, type Person, renew } from './relay-harness.js';
 import {
   as,
@@ -49,10 +56,10 @@ const newGroup = async (by: Session, ...invitees: readonly Session[]): Promise<s
     'group',
     invitees.map(({ userId }) => userId),
   );
-  const { status, json } = await createRoom(by, body);
+  const { status, json } = await patiently(() => createRoom(by, body));
   expect(status).toBe(200);
   const roomId = text(json['room_id']);
-  for (const who of invitees) expect((await join(who, roomId)).status).toBe(200);
+  for (const who of invitees) expect((await patiently(() => join(who, roomId))).status).toBe(200);
   return roomId;
 };
 const removeContact = async (by: Member, contactId: string): Promise<void> => {
@@ -348,18 +355,74 @@ describe('a group', () => {
     expect([await atKim(), await atMia()]).toEqual([[], []]);
   });
 
-  it('goes on for two adults after a block, and hides the blocked one', async () => {
-    const [ann, ben] = [await newMember(), await newMember()];
+  it('of three adults goes on after a removal between two of them', async () => {
+    const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
-    const group = await newGroup(ann, ben);
+    await connect(ann, cem);
+    const group = await newGroup(ann, ben, cem);
+    await removeContact(ann, contactId);
+    await eventually(async () => (await jobsOf(relay.live(), ann)) === 0);
+    await expectDelivered(ann, ben, group);
+    await expectDelivered(ben, ann, group);
+    await expectDelivered(cem, ann, group);
+  });
+
+  it('of three adults goes on after a block, and hides the blocked one', async () => {
+    const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
+    const contactId = await connect(ann, ben);
+    await connect(ann, cem);
+    const group = await newGroup(ann, ben, cem);
     expect((await api(ann.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
     const list = `${V3}/user/${at(ann.userId)}/account_data/m.ignored_user_list`;
     await eventually(async () => (await as(ann, 'GET', list)).status === 200);
     expect((await as(ann, 'GET', list)).json).toEqual({ ignored_users: { [ben.userId]: {} } });
     expect((await write(ben, group)).status).toBe(200);
     await expectDelivered(ann, ben, group);
+    await expectDelivered(ben, cem, group);
     expect((await memberContent(ann, group, ben))['membership']).toBe('join');
   });
+
+  // Without the job, because the decision may not depend on it. Then with it.
+  it.each(['removal', 'block'] as const)(
+    'that holds only two people ends like a direct room after a %s (D-56)',
+    async (end) => {
+      const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
+      const contactId = await connect(ann, ben);
+      await connect(ann, cem);
+      const rooms = {
+        two: await newGroup(ann, ben),
+        madeByTheOther: await newGroup(ben, ann),
+        thirdHasLeft: await newGroup(ann, ben, cem),
+        thirdIsInvited: await newGroup(ann, ben),
+        thirdIsDeleted: await newGroup(ann, ben, cem),
+      };
+      expect((await leave(cem, rooms.thirdHasLeft)).status).toBe(200);
+      expect((await patiently(() => invite(ann, rooms.thirdIsInvited, cem))).status).toBe(200);
+      await relay.live().owner.query('DELETE FROM accounts WHERE id = $1', [cem.person.accountId]);
+      const all = Object.values(rooms);
+      await expectDelivered(ann, ben, rooms.two);
+      await expectDelivered(ben, ann, rooms.two);
+
+      const release = await endWithoutJob(relay.live(), ann, contactId, end);
+      for (const roomId of all) {
+        for (const who of [ann, ben]) {
+          await expectNoEffect(ben, roomId, () => patiently(() => write(who, roomId)));
+        }
+      }
+      await release();
+      await eventually(async () => (await jobsOf(relay.live(), ann)) === 0);
+      expect(await joinedRooms(ann)).toEqual([]);
+      for (const roomId of all) {
+        const content = await memberContent(ben, roomId, ann);
+        expect(content['membership']).toBe('leave');
+        expect(content).not.toHaveProperty('reason');
+      }
+      await expectNoEffect(ben, rooms.two, () => patiently(() => invite(ben, rooms.two, ann)));
+      if (end === 'block') return;
+      await connect(ben, ann);
+      await expectDelivered(ann, ben, await newGroup(ann, ben));
+    },
+  );
 });
 
 describe('a group of 50', () => {

@@ -160,6 +160,22 @@ const membershipOf = (
 ): Member['membership'] | undefined =>
   members.find((member) => member.localpart === localpart)?.membership;
 
+/**
+ * The one other person in a room, or undefined when there are none or several. Such a room is a
+ * conversation of two whatever its kind (D-56). `others` leaves out oneself and deleted accounts.
+ *
+ * Once somebody else has joined, open invitations do not count: one that nobody accepts would
+ * otherwise keep the line open for two people of whom one has ended the contact.
+ */
+export function onlyOther<T extends { readonly membership: string }>(
+  others: readonly T[],
+): T | undefined {
+  const joined = others.filter(({ membership }) => membership === 'join');
+  const present =
+    joined.length > 0 ? joined : others.filter(({ membership }) => membership === 'invite');
+  return present.length === 1 ? present[0] : undefined;
+}
+
 const othersOf = (members: readonly Member[], self: string): readonly string[] =>
   members.map((member) => member.localpart).filter((localpart) => localpart !== self);
 
@@ -182,11 +198,14 @@ function maySend(who: Relations, { user, roomKind, members }: RequestOf<'send'>)
   if (roomKind === 'direct') {
     return members.length === 2 && others.every((p) => mayContact(who, user, p));
   }
+  // An account that no longer exists reads nothing, and must not freeze the group.
+  const living = members.filter(({ localpart }) => localpart !== user && !who.isDeleted(localpart));
+  const partner = onlyOther(living);
   return (
     roomKind === 'group' &&
     members.length <= GROUP_LIMIT &&
-    // An account that no longer exists reads nothing, and must not freeze the group.
-    others.every((other) => who.isDeleted(other) || mayWrite(who, user, other))
+    (partner === undefined || mayContact(who, user, partner.localpart)) &&
+    living.every(({ localpart }) => mayWrite(who, user, localpart))
   );
 }
 

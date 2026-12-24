@@ -896,6 +896,7 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
             id: expect.any(String),
             version: '1',
             attempts: 1,
+            failures: 0,
             actorLocalpart: await actors.nameOf(ann),
             otherLocalpart: await actors.nameOf(ben),
             matrixDeviceId: expect.stringMatching(/^[0-9a-f]{32}$/),
@@ -922,7 +923,7 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         await driver.advance(HOUR + 1000);
         const second = await claim();
         expect(second).toEqual({ ...first, attempts: 2 });
-        await store.rescheduleRoomJob(second.id, second.version, 10_000);
+        await store.rescheduleRoomJob(second.id, second.version, 10_000, false);
         expect(await store.claimRoomJobs(10, HOUR)).toEqual([]);
         await driver.advance(11_000);
         expect(await claim()).toEqual({ ...first, attempts: 3 });
@@ -937,7 +938,7 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         const old = await claim();
         await store.block(ann, { localpart: await actors.nameOf(ben) });
         await store.completeRoomJob(old.id, old.version);
-        await store.rescheduleRoomJob(old.id, old.version, HOUR);
+        await store.rescheduleRoomJob(old.id, old.version, HOUR, true);
         expect(await claim()).toEqual({ ...old, version: '2', attempts: 2, isBlocked: true });
       });
 
@@ -948,6 +949,75 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         const [one, two] = [await store.claimRoomJobs(1, HOUR), await store.claimRoomJobs(1, HOUR)];
         expect([one.length, two.length]).toEqual([1, 1]);
         expect(one[0]?.actorLocalpart).toBe(two[0]?.otherLocalpart);
+      });
+
+      /** Lets one person block `count` others. Their jobs, in the order of the blocks. */
+      const queue = async (count: number): Promise<readonly [string, readonly string[]]> => {
+        const actor = await actors.person();
+        const others: string[] = [];
+        for (let i = 0; i < count; i += 1) {
+          const localpart = await actors.nameOf(await actors.person());
+          await store.block(actor, { localpart });
+          others.push(localpart);
+        }
+        return [await actors.nameOf(actor), others];
+      };
+
+      it('are taken one for each person, and none for a person who is busy (D-59)', async () => {
+        const [[ann, ofAnn], [ben, ofBen]] = [await queue(3), await queue(2)];
+        const first = await store.claimRoomJobs(10, HOUR);
+        expect(new Map(first.map((j) => [j.actorLocalpart, j.otherLocalpart]))).toEqual(
+          new Map([
+            [ann, ofAnn[0]],
+            [ben, ofBen[0]],
+          ]),
+        );
+        expect(first).toHaveLength(2);
+        expect(await store.claimRoomJobs(10, HOUR, [ann, ben])).toEqual([]);
+        expect(await store.claimRoomJobs(10, HOUR, [ann])).toMatchObject([
+          { actorLocalpart: ben, otherLocalpart: ofBen[1] },
+        ]);
+      });
+
+      it('take a new one of a person before one that has failed (D-59)', async () => {
+        const [ann, ben, cem] = [
+          await actors.person(),
+          await actors.person(),
+          await actors.person(),
+        ];
+        await store.block(ann, { localpart: await actors.nameOf(ben) });
+        const old = await claim();
+        await store.rescheduleRoomJob(old.id, old.version, 0, true);
+        await driver.advance(1000);
+        await store.block(ann, { localpart: await actors.nameOf(cem) });
+        // Both are due, the old one for longer.
+        for (const other of [cem, ben]) {
+          expect(await store.claimRoomJobs(1, HOUR)).toMatchObject([
+            { otherLocalpart: await actors.nameOf(other) },
+          ]);
+        }
+      });
+
+      it('count failures of their own only, and forget them when queued again', async () => {
+        const [ann, ben] = [await actors.person(), await actors.person()];
+        const localpart = await actors.nameOf(ben);
+        await store.block(ann, { localpart });
+        const failTimes = async (isOwnFailure: boolean): Promise<RoomJob> => {
+          const job = await claim();
+          await store.rescheduleRoomJob(job.id, job.version, 0, isOwnFailure);
+          return job;
+        };
+        expect((await failTimes(true)).failures).toBe(0);
+        expect((await failTimes(false)).failures).toBe(1);
+        expect((await failTimes(true)).failures).toBe(1);
+        const last = await claim();
+        expect(last).toMatchObject({ failures: 2, attempts: 4 });
+        await store.rescheduleRoomJob(last.id, last.version, HOUR, true);
+        // Ben is blocked again after an unblock: due at once, whatever failed before.
+        const [found] = await store.listBlocks(ann);
+        await store.unblock(ann, found?.id ?? '');
+        await store.block(ann, { localpart });
+        expect(await claim()).toMatchObject({ failures: 0, isBlocked: true });
       });
 
       it('outlive the account of the other person', async () => {

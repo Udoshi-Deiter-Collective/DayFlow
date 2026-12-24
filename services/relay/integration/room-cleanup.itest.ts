@@ -94,6 +94,11 @@ const sharedRoom = async (by: Member, kind: 'direct' | 'group', whom: Member): P
   expect((await as(whom, 'POST', `join/${at(roomId)}`, {})).status).toBe(200);
   return roomId;
 };
+const bringIn = async (by: Member, roomId: string, whom: Member): Promise<void> => {
+  const body = { user_id: whom.session.userId };
+  expect((await as(by, 'POST', `rooms/${at(roomId)}/invite`, body)).status).toBe(200);
+  expect((await as(whom, 'POST', `join/${at(roomId)}`, {})).status).toBe(200);
+};
 const roomsOf = async (who: Member) => (await as(who, 'GET', 'joined_rooms')).json['joined_rooms'];
 /** As seen by someone who is in the room. */
 const memberEvent = async (seenBy: Member, roomId: string, whom: Member): Promise<Json> => {
@@ -135,11 +140,15 @@ const expectNothingLeftBehind = async (...members: readonly Member[]): Promise<v
 };
 
 describe('a block', () => {
-  it('ends the direct room, rejects invitations and hides the person in a shared group', async () => {
+  it('ends the rooms of two, rejects invitations and hides the person in a larger group', async () => {
     const [ann, ben] = [await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
     const direct = await sharedRoom(ann, 'direct', ben);
+    const cem = await newMember();
+    await connect(ann, cem);
+    const pair = await sharedRoom(ann, 'group', ben);
     const group = await sharedRoom(ann, 'group', ben);
+    await bringIn(ann, group, cem);
     const openDirect = await newRoom(ben, 'direct', ann);
     const openGroup = await newRoom(ben, 'group', ann);
     const before = { ignored_users: { [STRANGER]: { note: 1 } }, 'x.note': 'kept' };
@@ -149,10 +158,10 @@ describe('a block', () => {
     await settled(ann);
 
     expect(await roomsOf(ann)).toEqual([group]);
-    expect(await roomsOf(ben)).toEqual(expect.arrayContaining([direct, group]));
+    expect(await roomsOf(ben)).toEqual(expect.arrayContaining([direct, group, pair]));
     const members = await as(ben, 'GET', `rooms/${at(direct)}/joined_members`);
     expect(Object.keys(object(members.json['joined']))).toEqual([ben.session.userId]);
-    for (const roomId of [direct, openDirect, openGroup]) {
+    for (const roomId of [direct, pair, openDirect, openGroup]) {
       const event = await memberEvent(ben, roomId, ann);
       expect(event['membership']).toBe('leave');
       expect(event).not.toHaveProperty('reason');
@@ -185,7 +194,9 @@ describe('a block', () => {
     await settled(ann);
     expect(await ignoreList(ann)).toEqual(before);
     expect((await as(ann, 'GET', message)).status).toBe(200);
-    expect((await api(ann, 'GET', 'contacts')).json()).toEqual({ contacts: [] });
+    expect((await api(ann, 'GET', 'contacts')).json().contacts).toMatchObject([
+      { userId: cem.session.userId },
+    ]);
     expect(await roomsOf(ann)).toEqual([group]);
     await expectNothingLeftBehind(ann, ben);
   });
@@ -274,7 +285,11 @@ describe('an invitation from someone who was already ignored', () => {
 
   it.each(['block', 'removal'] as const)('cannot be accepted after a %s', async (end) => {
     const { ann, ben, contactId, invitations } = await invitedAndIgnoring();
+    const cem = await newMember();
+    await connect(ann, cem);
     const fromAnn = await newRoom(ann, 'group', ben);
+    await bringIn(ann, fromAnn, cem);
+    const forTwo = await newRoom(ann, 'group', ben);
     const before = await failures();
 
     if (end === 'block') await act(ann, 'POST', 'blocks', { contactId });
@@ -285,6 +300,10 @@ describe('an invitation from someone who was already ignored', () => {
     for (const roomId of invitations) await expectNoWayIn(ann, ben, roomId);
     // Nor can Ben accept what Ann had offered.
     await expectNoWayIn(ben, ann, fromAnn);
+    // What was offered to him alone is gone: Ann has left, and nobody is in there (D-56).
+    expect(await roomsOf(ann)).toEqual([fromAnn]);
+    for (const { status } of await joins(ben, forTwo)) expect(status).toBeOneOf([403, 404]);
+    expect(await roomsOf(ben)).not.toContain(forTwo);
     if (end === 'block') {
       const [found] = (await api(ann, 'GET', 'blocks')).json().blocks;
       await act(ann, 'DELETE', `blocks/${found.id}`);

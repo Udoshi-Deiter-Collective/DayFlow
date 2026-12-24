@@ -1,3 +1,4 @@
+import { localpartOf, matrixUserId } from './identifiers.js';
 import type {
   MatrixClient,
   MatrixFailure,
@@ -5,7 +6,8 @@ import type {
   MatrixSessionActions,
   RoomOverview,
 } from './matrix-client.js';
-import type { RoomJob } from './safety-store.js';
+import { onlyOther } from './policy.js';
+import type { RoomJob, SafetyStore } from './safety-store.js';
 
 /**
  * What a block, a removal or an unblock means on Synapse. The relay does it as the person who acted,
@@ -16,23 +18,46 @@ export interface CleanupPlan {
   readonly ignore: 'add' | 'remove' | 'keep';
 }
 
-const userIdOf = (localpart: string, serverName: string): string => `@${localpart}:${serverName}`;
+const isPresent = ({ membership }: { readonly membership: string }): boolean =>
+  membership === 'join' || membership === 'invite';
+
+/** Everyone else in the groups that hold the other person: they decide whether a group is one of two. */
+function bystanders(job: RoomJob, overview: RoomOverview, serverName: string): readonly string[] {
+  const other = matrixUserId(job.otherLocalpart, serverName);
+  const names = overview.joined
+    .filter(({ kind, members }) => kind === 'group' && members.some((m) => m.userId === other))
+    .flatMap(({ members }) => members.filter(isPresent))
+    .map(({ userId }) => localpartOf(userId, serverName))
+    .filter((name) => name !== null);
+  const pair = new Set([job.actorLocalpart, job.otherLocalpart]);
+  return [...new Set(names)].filter((name) => !pair.has(name));
+}
 
 export function planCleanup(
-  job: Pick<RoomJob, 'otherLocalpart' | 'isBlocked' | 'isContact' | 'isUnignore'>,
+  job: Pick<
+    RoomJob,
+    'actorLocalpart' | 'otherLocalpart' | 'isBlocked' | 'isContact' | 'isUnignore'
+  >,
   overview: RoomOverview,
   serverName: string,
+  /** Localparts without an account. They do not count as people (D-56). */
+  deleted: ReadonlySet<string>,
 ): CleanupPlan {
-  const other = userIdOf(job.otherLocalpart, serverName);
-  const shared = overview.joined.filter(
-    ({ kind, members }) =>
-      // Shared groups stay (D-30), and so does a room that does not say what it is.
-      kind === 'direct' &&
-      members.some(
-        ({ userId, membership }) =>
-          userId === other && (membership === 'join' || membership === 'invite'),
-      ),
-  );
+  const me = matrixUserId(job.actorLocalpart, serverName);
+  const other = matrixUserId(job.otherLocalpart, serverName);
+  const isLiving = (userId: string): boolean => {
+    const localpart = localpartOf(userId, serverName);
+    return localpart === null || !deleted.has(localpart);
+  };
+  const shared = overview.joined.filter(({ kind, members }) => {
+    if (kind === 'direct') return members.some((m) => m.userId === other && isPresent(m));
+    // Larger groups stay (D-30), and so does a room that does not say what it is.
+    if (kind !== 'group') return false;
+    const others = members.filter(
+      ({ userId }) => userId === other || (userId !== me && isLiving(userId)),
+    );
+    return onlyOther(others)?.userId === other;
+  });
   const invitations = overview.invited.filter(({ inviterId }) => inviterId === other);
   return {
     // They may have agreed to be in contact again before this ran.
@@ -69,18 +94,32 @@ export function runCleanup(
   client: Pick<MatrixClient, 'withSession'>,
   job: RoomJob,
   serverName: string,
+  store: Pick<SafetyStore, 'policyFacts'>,
 ): Promise<MatrixResult<null>> {
-  const device = { localpart: job.actorLocalpart, matrixDeviceId: job.matrixDeviceId };
-  return client.withSession(device, async (actions) => {
+  /** What to do now, or a failure when it is not known who still has an account. */
+  const planNow = async (actions: MatrixSessionActions): Promise<MatrixResult<CleanupPlan>> => {
     const overview = await actions.overview();
     if (!overview.ok) return overview;
-    const plan = planCleanup(job, overview.value, serverName);
+    const names = bystanders(job, overview.value, serverName);
+    try {
+      const deleted = names.length > 0 ? (await store.policyFacts(names)).deleted : [];
+      return {
+        ok: true,
+        value: planCleanup(job, overview.value, serverName, new Set(deleted)),
+      };
+    } catch {
+      return { ok: false, reason: 'unavailable', status: null, errcode: null, retryAfterMs: null };
+    }
+  };
+  const device = { localpart: job.actorLocalpart, matrixDeviceId: job.matrixDeviceId };
+  return client.withSession(device, async (actions) => {
+    const planned = await planNow(actions);
+    if (!planned.ok) return planned;
+    const plan = planned.value;
 
     const left = await leaveAll(actions, plan.leave, async () => {
-      const fresh = await actions.overview();
-      return fresh.ok
-        ? { ok: true, value: planCleanup(job, fresh.value, serverName).leave }
-        : fresh;
+      const fresh = await planNow(actions);
+      return fresh.ok ? { ok: true, value: fresh.value.leave } : fresh;
     });
     // The list comes last. Synapse hides invitations from ignored people, so a retry would no longer
     // find one that is still open.
@@ -93,7 +132,7 @@ export function runCleanup(
     const changed = changeIgnoreList(
       list.value,
       plan.ignore,
-      userIdOf(job.otherLocalpart, serverName),
+      matrixUserId(job.otherLocalpart, serverName),
     );
     return changed === null ? done : actions.setIgnoredUsers(changed);
   });

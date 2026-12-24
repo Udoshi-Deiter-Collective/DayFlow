@@ -259,25 +259,28 @@ export const jobsOf = async (live: LiveRelay, who: Session): Promise<number> =>
   ).rows.length;
 
 /**
- * Blocks a contact while the room job is held back. All in one transaction, so that no worker can
+ * Blocks or removes a contact while the room job is held back. All in one transaction, so that no worker can
  * see the job before. Returns the function that lets the job run.
  */
-export async function blockWithoutJob(
+export async function endWithoutJob(
   live: LiveRelay,
-  blocker: Member,
+  by: Member,
   contactId: string,
+  end: 'block' | 'removal' = 'block',
 ): Promise<() => Promise<void>> {
   const client = await live.owner.connect();
   try {
     await client.query('BEGIN');
     await client.query("SELECT set_config('app.current_account_id', $1, true)", [
-      blocker.person.accountId,
+      by.person.accountId,
     ]);
-    await client.query('SELECT messenger_block($1, NULL)', [contactId]);
+    const sql =
+      end === 'block' ? 'SELECT messenger_block($1, NULL)' : 'SELECT messenger_remove_contact($1)';
+    await client.query(sql, [contactId]);
     const held = await client.query(
       `UPDATE messenger_room_jobs SET next_attempt_at = NOW() + INTERVAL '1 hour'
        WHERE actor_localpart = $1`,
-      [blocker.localpart],
+      [by.localpart],
     );
     expect(held.rowCount).toBe(1);
     await client.query('COMMIT');
@@ -290,7 +293,7 @@ export async function blockWithoutJob(
   return async () => {
     await live.owner.query(
       'UPDATE messenger_room_jobs SET next_attempt_at = NOW() WHERE actor_localpart = $1',
-      [blocker.localpart],
+      [by.localpart],
     );
   };
 }

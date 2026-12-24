@@ -341,7 +341,7 @@ describe('send in a group', () => {
     ['with 51 members', send('group', 'a', joined('a', ...many)), big, false],
     [
       'with a deleted account in it',
-      send('group', 'a', joined('a', 'b', 'gone')),
+      send('group', 'a', joined('a', 'b', 'c', 'gone')),
       { deleted: ['gone'] },
       true,
     ],
@@ -405,8 +405,8 @@ describe('send in a group', () => {
       { blocks: ['a b'] },
       true,
     ],
-    ['by an adult to a minor contact', send('group', 'a', joined('a', 'm')), am, true],
-    ['by a minor to an adult contact', send('group', 'm', joined('a', 'm')), am, true],
+    ['by an adult to a minor contact', send('group', 'a', joined('a', 'b', 'm')), am, true],
+    ['by a minor to an adult contact', send('group', 'm', joined('a', 'm', 'n')), am, true],
     ['by an adult with an unknown minor', send('group', 'b', joined('a', 'b', 'm')), am, false],
     ['by a minor with an unknown adult', send('group', 'm', joined('a', 'b', 'm')), am, false],
     [
@@ -417,7 +417,7 @@ describe('send in a group', () => {
     ],
     [
       'by an adult with a minor contact made by link',
-      send('group', 'a', joined('a', 'm')),
+      send('group', 'a', joined('a', 'b', 'm')),
       { contacts: ['a m link'] },
       false,
     ],
@@ -430,55 +430,55 @@ describe('send in a group', () => {
     ['by a minor with an unknown minor', send('group', 'm', joined('m', 'n', 'o')), {}, true],
     [
       'by a minor whom another minor blocked',
-      send('group', 'm', joined('m', 'n')),
+      send('group', 'm', joined('m', 'n', 'o')),
       { blocks: ['n m'] },
       false,
     ],
     [
       'by a minor who blocked another minor',
-      send('group', 'm', joined('m', 'n')),
+      send('group', 'm', joined('m', 'n', 'o')),
       { blocks: ['m n'] },
       true,
     ],
     [
       'by an adult whom a minor blocked',
-      send('group', 'a', joined('a', 'm')),
+      send('group', 'a', joined('a', 'b', 'm')),
       { blocks: ['m a'] },
       false,
     ],
     [
       'by an adult whom a minor blocked, with the contact still in the facts',
-      send('group', 'a', joined('a', 'm')),
+      send('group', 'a', joined('a', 'b', 'm')),
       { ...am, blocks: ['m a'] },
       false,
     ],
     [
       'by a minor who blocked an adult',
-      send('group', 'm', joined('a', 'm')),
+      send('group', 'm', joined('a', 'm', 'n')),
       { blocks: ['m a'] },
       true,
     ],
     [
       'by an adult who blocked a minor',
-      send('group', 'a', joined('a', 'm')),
+      send('group', 'a', joined('a', 'b', 'm')),
       { blocks: ['a m'] },
       false,
     ],
     [
       'by an adult who blocked a minor, with the contact still in the facts',
-      send('group', 'a', joined('a', 'm')),
+      send('group', 'a', joined('a', 'b', 'm')),
       { ...am, blocks: ['a m'] },
       false,
     ],
     [
       'by a minor whom an adult blocked',
-      send('group', 'm', joined('a', 'm')),
+      send('group', 'm', joined('a', 'm', 'n')),
       { blocks: ['a m'] },
       false,
     ],
     [
       'by a minor when both blocked each other',
-      send('group', 'm', joined('a', 'm')),
+      send('group', 'm', joined('a', 'm', 'n')),
       {
         blocks: ['a m', 'm a'],
       },
@@ -498,6 +498,96 @@ describe('send in a group', () => {
     expect(decide(request, world, ON)).toBe(true);
     expect(decide(request, world, OFF)).toBe(false);
   });
+});
+
+describe('send in a group that holds only two people (D-56)', () => {
+  const removed: World = {};
+  const relations: readonly (readonly [string, World, boolean])[] = [
+    ['contacts', ab, true],
+    ['after a removal, or never contacts', removed, false],
+    ['after the sender blocked', { blocks: ['a b'] }, false],
+    ['after the other blocked', { blocks: ['b a'] }, false],
+    ['after both blocked', { blocks: ['a b', 'b a'] }, false],
+    ['contacts in the facts, but the sender blocked', { ...ab, blocks: ['a b'] }, false],
+    ['contacts in the facts, but the other blocked', { ...ab, blocks: ['b a'] }, false],
+    ['contacts, the other suspended', { ...ab, inactive: ['b'] }, false],
+  ];
+  const gone: World = { deleted: ['gone', 'gone2'] };
+  /** Rooms with nobody else, whatever the state of the other memberships. Someone who left is not named. */
+  const rooms: readonly (readonly [string, Members])[] = [
+    ['both joined', joined('a', 'b')],
+    ['the other only invited', [...joined('a'), ...invited('b')]],
+    ['beside a deleted member', joined('a', 'b', 'gone')],
+    ['beside a deleted person who is invited', [...joined('a', 'b'), ...invited('gone')]],
+    ['invited, beside deleted members', [...joined('a', 'gone', 'gone2'), ...invited('b')]],
+    ['beside an open invitation to a third', [...joined('a', 'b'), ...invited('c')]],
+    ['beside many open invitations', [...joined('a', 'b'), ...invited('c', 'd', 'gone')]],
+  ];
+  check(
+    rooms.flatMap(([room, members]) =>
+      relations.map(
+        ([relation, world, isAllowed]): Case => [
+          `${relation}; ${room}`,
+          send('group', 'a', members),
+          { ...gone, ...world },
+          isAllowed,
+        ],
+      ),
+    ),
+  );
+  // As soon as a third has joined, D-30 holds.
+  check(
+    relations.map(
+      ([relation, world]): Case => [
+        `${relation}; with a third who joined`,
+        send('group', 'a', joined('a', 'b', 'c')),
+        world,
+        true,
+      ],
+    ),
+  );
+  check([
+    ['alone', send('group', 'a', joined('a')), {}, true],
+    ['alone with a deleted member', send('group', 'a', joined('a', 'gone')), gone, true],
+    [
+      'alone, two strangers invited',
+      send('group', 'a', [...joined('a'), ...invited('b', 'c')]),
+      {},
+      true,
+    ],
+    [
+      'alone, one stranger invited',
+      send('group', 'a', [...joined('a'), ...invited('b')]),
+      {},
+      false,
+    ],
+    [
+      'contacts beside an invited minor whom the sender does not know',
+      send('group', 'a', [...joined('a', 'b'), ...invited('m')]),
+      ab,
+      false,
+    ],
+    ['two minors who never were contacts', send('group', 'm', joined('m', 'n')), {}, false],
+    [
+      'two minors who are contacts',
+      send('group', 'm', joined('m', 'n')),
+      { contacts: ['m n link'] },
+      true,
+    ],
+    [
+      'an adult and a minor by link',
+      send('group', 'a', joined('a', 'm')),
+      { contacts: ['a m link'] },
+      false,
+    ],
+    [
+      'a minor who blocked the adult',
+      send('group', 'm', joined('a', 'm')),
+      { blocks: ['m a'] },
+      false,
+    ],
+    ['someone the facts do not name', send('group', 'a', joined('a', 'ghost')), {}, false],
+  ]);
 });
 
 describe('member_invite', () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  blockWithoutJob,
+  endWithoutJob,
   jobsOf,
   type Member,
   memberContent,
@@ -185,7 +185,7 @@ describe('a block', () => {
     const offered = [await newRoom(ann, direct(ben)), await newRoom(ben, direct(ann))] as const;
     await expectDelivered(ben, ann, roomId);
 
-    const release = await blockWithoutJob(relay.live(), ann, contactId);
+    const release = await endWithoutJob(relay.live(), ann, contactId);
     await expectNoEffect(ann, roomId, () => write(ben, roomId));
     await expectNoEffect(ann, roomId, () => write(ann, roomId));
     await expectNoEffect(ann, offered[0], () => join(ben, offered[0]));
@@ -221,7 +221,11 @@ describe('a block', () => {
     const [ann, ben] = [await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
     const old = await sharedRoom('direct', ann, ben);
-    const offered = await newRoom(ann, createRoomBody('group', [ben.userId]));
+    // With a third person in it, or the job would leave it and with that end the offer.
+    const cem = await newMember();
+    await connect(ann, cem);
+    const offered = await newRoom(ann, createRoomBody('group', [ben.userId, cem.userId]));
+    expect((await join(cem, offered)).status).toBe(200);
     // Ann hides Ben with her own client, so the job cannot see what he has offered (D-53).
     const hidden = await newRoom(ben, direct(ann));
     const list = `${V3}/user/${at(ann.userId)}/account_data/m.ignored_user_list`;
@@ -296,19 +300,26 @@ describe('the other person', () => {
     const [ann, ben] = [await newMember({ name: 'Ann' }), await newMember({ name: 'Ben' })];
     const contactId = await connect(ann, ben);
     const roomId = await sharedRoom('direct', ann, ben);
+    // A third person, or it would end like the direct room.
+    const cem = await newMember({ name: 'Cem' });
+    await connect(ann, cem);
     const group = await sharedRoom('group', ann, ben);
+    expect((await invite(ann, group, cem)).status).toBe(200);
+    expect((await join(cem, group)).status).toBe(200);
+    const pair = await sharedRoom('group', ann, ben);
+    const rooms = [roomId, group, pair];
     const offered = await newRoom(ann, direct(ben));
     const message = { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'x', session_id: 'y' };
     const unread = async (): Promise<readonly unknown[]> => {
       const { json } = await as(ben, 'GET', `${V3}/${freshSync('&full_state=true')}`);
       const joined = object(object(json['rooms'])['join']);
-      return [roomId, group].map(
+      return rooms.map(
         (room) => object(object(joined[room])['unread_notifications'])['notification_count'],
       );
     };
-    for (const room of [roomId, group]) {
+    for (const room of rooms) {
       for (const by of [ben, ann]) {
-        const sent = await send(by, room, 'm.room.encrypted', message);
+        const sent = await patiently(() => send(by, room, 'm.room.encrypted', message));
         expect(sent.status).toBe(200);
         if (by === ben) continue;
         const receipt = `${roomPath(room)}/receipt/m.read/${at(text(sent.json['event_id']))}`;
@@ -322,7 +333,9 @@ describe('the other person', () => {
       [ben.localpart, 'ben'],
       [ben.deviceId, 'device'],
       [roomId, '!direct'],
+      [cem.localpart, 'cem'],
       [group, '!group'],
+      [pair, '!pair'],
       [offered, '!offered'],
       [contactId, 'contact'],
     ]);
@@ -336,7 +349,7 @@ describe('the other person', () => {
         freshSync(`&since=${at(text(first.json['next_batch']))}`),
         freshSync('&full_state=true'),
         'joined_rooms',
-        ...[roomId, group].flatMap((room) => [
+        ...rooms.flatMap((room) => [
           `rooms/${at(room)}/messages?dir=b&limit=100`,
           `rooms/${at(room)}/members`,
           `rooms/${at(room)}/joined_members`,
@@ -369,8 +382,8 @@ describe('the other person', () => {
       await sendToDevice(ben, ann),
       await api(ben.person, 'DELETE', `messenger/contacts/${contactId}`),
     ];
-    // The room of two adults goes on. Only the ID of the new message differs.
-    expect((await write(ben, group)).status).toBe(200);
+    // The room of three adults goes on. Only the ID of the new message differs.
+    expect((await patiently(() => write(ben, group))).status).toBe(200);
     return { before, after, tried: withoutIds(tried, names) };
   };
 

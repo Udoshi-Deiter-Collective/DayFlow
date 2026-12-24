@@ -1,6 +1,11 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MatrixClient, MatrixFailure, MatrixResult } from './matrix-client.js';
+import type {
+  MatrixClient,
+  MatrixFailure,
+  MatrixResult,
+  MatrixSessionActions,
+} from './matrix-client.js';
 import { createMemoryDriver } from './memory-safety-driver.js';
 import { createRoomWorker, type RoomWorker } from './room-worker.js';
 import type { SafetyStore } from './safety-store.js';
@@ -20,6 +25,14 @@ const failure = (over: Partial<MatrixFailure> = {}): MatrixFailure => ({
   ...over,
 });
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const noAnswer = async () => failure({ status: 500 });
+const noActions: MatrixSessionActions = {
+  overview: noAnswer,
+  leave: noAnswer,
+  ignoredUsers: noAnswer,
+  setIgnoredUsers: noAnswer,
+};
 
 describe('room worker', () => {
   let actors: Actors;
@@ -55,8 +68,21 @@ describe('room worker', () => {
   /** Jobs left in the queue, due or not. Moves the clock, so call it last. */
   const remaining = async (): Promise<number> => {
     vi.setSystemTime(Date.now() + HOUR);
-    return (await store.claimRoomJobs(1000, 1)).length;
+    let count = 0;
+    // One claim takes one job of each person.
+    for (;;) {
+      const jobs = await store.claimRoomJobs(1000, HOUR);
+      if (jobs.length === 0) return count;
+      count += jobs.length;
+    }
   };
+  /** The login works, and then something about this one job fails. */
+  const failAfterLogin =
+    (over: Partial<MatrixFailure> = {}): MatrixClient['withSession'] =>
+    async (_device, work) => {
+      await work(noActions);
+      return failure({ status: 500, ...over });
+    };
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -71,14 +97,14 @@ describe('room worker', () => {
     await worker.stop();
   });
 
-  it('works as the person who acted, on the device of the job, in batches of ten', async () => {
+  it('works as the person who acted, on the device of the job', async () => {
     const actor = await queue(25);
     const claimRoomJobs = vi.spyOn(store, 'claimRoomJobs');
     worker = build();
     await worker.drainOnce();
     expect(workedAs()).toEqual(Array(25).fill(actor.localpart));
     expect(new Set(withSession.mock.calls.map(([d]) => d.matrixDeviceId)).size).toBe(25);
-    expect(claimRoomJobs).toHaveBeenCalledWith(10, MINUTE);
+    expect(claimRoomJobs).toHaveBeenCalledWith(10, MINUTE, []);
     expect(log.warn).not.toHaveBeenCalled();
     expect(await remaining()).toBe(0);
   });
@@ -194,7 +220,7 @@ describe('room worker', () => {
     ]);
   });
 
-  it('polls every 5 seconds once started, and stop waits for the running batch', async () => {
+  it('polls every 5 seconds once started, and stop waits for the running job', async () => {
     await queue(12);
     withSession.mockImplementation(async () => {
       await sleep(SECOND);
@@ -209,15 +235,15 @@ describe('room worker', () => {
     const stopping = worker.stop().then(() => {
       isStopped = true;
     });
-    await vi.advanceTimersByTimeAsync(10 * SECOND - 1);
+    await vi.advanceTimersByTimeAsync(SECOND - 1);
     expect(isStopped).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await stopping;
     expect(vi.getTimerCount()).toBe(0);
     worker.kick();
     await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(withSession).toHaveBeenCalledTimes(10);
-    expect(await remaining()).toBe(2);
+    expect(withSession).toHaveBeenCalledTimes(1);
+    expect(await remaining()).toBe(11);
   });
 
   it.each(['claimRoomJobs', 'completeRoomJob', 'rescheduleRoomJob'] as const)(
@@ -239,6 +265,145 @@ describe('room worker', () => {
       expect(await remaining()).toBe(0);
     },
   );
+
+  describe('is fair between people and between jobs (D-59)', () => {
+    /** Work that ends when the test says so. */
+    const hangFor = (...actors_: readonly Someone[]) => {
+      const waiting: (() => void)[] = [];
+      const names = new Set(actors_.map(({ localpart }) => localpart));
+      withSession.mockImplementation(async ({ localpart }) => {
+        if (names.has(localpart)) await new Promise<void>((resolve) => waiting.push(resolve));
+        return done;
+      });
+      return { waiting, release: () => waiting.shift()?.() };
+    };
+    const callsOf = (who: Someone): number =>
+      workedAs().filter((localpart) => localpart === who.localpart).length;
+
+    it('ten hanging jobs of one person hold up nobody else', async () => {
+      const ann = await queue(10);
+      const { waiting } = hangFor(ann);
+      const ben = await queue(3);
+      worker.kick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(callsOf(ann)).toBe(1);
+      expect(callsOf(ben)).toBe(3);
+      // Work that arrives while Ann's job still hangs, with a kick and without one.
+      const cem = await queue(1);
+      worker.kick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(callsOf(cem)).toBe(1);
+      worker.start();
+      const dan = await queue(1);
+      await vi.advanceTimersByTimeAsync(5 * SECOND);
+      expect(callsOf(dan)).toBe(1);
+      expect(callsOf(ann)).toBe(1);
+      for (let i = 0; i < 10; i += 1) {
+        waiting.shift()?.();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(callsOf(ann)).toBe(10);
+      expect(await remaining()).toBe(0);
+    });
+
+    it('takes the next job as soon as one ends, with ten people at a time at most', async () => {
+      const people: Someone[] = [];
+      for (let i = 0; i < 12; i += 1) people.push(await queue(1));
+      const { release } = hangFor(...people);
+      worker.kick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(withSession).toHaveBeenCalledTimes(10);
+      worker.kick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(withSession).toHaveBeenCalledTimes(10);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(withSession).toHaveBeenCalledTimes(11);
+      while (withSession.mock.settledResults.some(({ type }) => type === 'incomplete')) {
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(await remaining()).toBe(0);
+    });
+
+    it('never does two jobs of one person at once, also when one outlasts its lease', async () => {
+      const ann = await queue(2);
+      const { release } = hangFor(ann);
+      worker.start();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(callsOf(ann)).toBe(1);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(callsOf(ann)).toBe(2);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      await worker.stop();
+    });
+
+    it('tries a job that keeps failing ever more rarely, up to once an hour', async () => {
+      await queue(1);
+      const times: number[] = [];
+      withSession.mockImplementation((device, work) => {
+        times.push(Date.now());
+        return failAfterLogin()(device, work);
+      });
+      worker.start();
+      await vi.advanceTimersByTimeAsync(24 * HOUR);
+      const waits = times.slice(1).map((at, i) => at - (times[i] ?? 0));
+      expect(waits.slice(0, 11)).toEqual([...waits.slice(0, 11)].sort((a, b) => a - b));
+      expect(waits.length).toBeLessThan(40);
+      expect(Math.max(...waits)).toBeGreaterThanOrEqual(HOUR);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(HOUR + 5 * SECOND);
+    });
+
+    it('also when Synapse refuses the login of this one person', async () => {
+      await queue(1);
+      withSession.mockResolvedValue(failure({ reason: 'rejected', status: 403 }));
+      worker.start();
+      await vi.advanceTimersByTimeAsync(24 * HOUR);
+      expect(withSession.mock.calls.length).toBeLessThan(40);
+    });
+
+    it('does a new block of a person at once, whatever failed before', async () => {
+      const ann = await queue(12);
+      withSession.mockImplementation(failAfterLogin());
+      worker.start();
+      await vi.advanceTimersByTimeAsync(6 * HOUR);
+      const done_: string[] = [];
+      withSession.mockImplementation(async (device, work) => {
+        // Only the new job works. The old ones go on failing.
+        if (old.has(device.matrixDeviceId)) {
+          await sleep(15 * SECOND);
+          return failAfterLogin()(device, work);
+        }
+        done_.push(device.localpart);
+        return done;
+      });
+      const old = new Set(withSession.mock.calls.map(([d]) => d.matrixDeviceId));
+      expect(old.size).toBe(12);
+      vi.setSystemTime(Date.now() + 2 * HOUR); // now all the old ones are due
+      await vi.advanceTimersByTimeAsync(5 * SECOND);
+      await block(ann, await newPerson());
+      worker.kick();
+      // One that was already running may end first.
+      await vi.advanceTimersByTimeAsync(15 * SECOND);
+      expect(done_).toEqual([ann.localpart]);
+      const stopping = worker.stop();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await stopping;
+    });
+
+    it('stops asking a Synapse that does not answer, until the next poll', async () => {
+      for (let i = 0; i < 40; i += 1) await queue(1);
+      withSession.mockResolvedValue(failure());
+      await worker.drainOnce();
+      expect(withSession.mock.calls.length).toBeLessThan(20);
+      withSession.mockResolvedValue(done);
+      worker.start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(await remaining()).toBe(0);
+    });
+  });
 
   it('logs counts and error codes, and nothing about people or rooms', async () => {
     const actor = await queue(3);
