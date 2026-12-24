@@ -1,0 +1,13 @@
+[
+  {
+    "action": "invite",
+    "userId": "@a:localhost",
+    "targetUserId": "@b:localhost",
+    "roomId": "!r:localhost"
+  },
+  { "action": "create_room", "userId": "@a:localhost" },
+  { "action": "join_room", "userId": "@a:localhost", "roomId": "!r:localhost", "invited": true },
+  { "action": "create_room_alias", "userId": "@a:localhost" },
+  { "action": "publish_room", "userId": "@a:localhost", "roomId": "!r:localhost" },
+  { "action": "send_3pid_invite", "userId": "@a:localhost", "roomId": "!r:localhost" }
+]
