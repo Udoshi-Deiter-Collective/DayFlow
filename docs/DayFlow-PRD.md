@@ -1595,7 +1595,7 @@ Every connector — first-party or community — must pass before shipping:
 
 **Outside networks.** DayFlow does not read or send WhatsApp, Messenger, Instagram or iMessage messages. It offers *handoff*: open a chat with someone in that app, or share a DayFlow call link through it. This uses each platform's published links and the system share sheet.
 
-**What the operator can and cannot see.** Message text, file contents and call media are end-to-end encrypted. The operator **can** see which accounts are in contact, which rooms they share, message times and sizes, file sizes, call times and participants, and IP addresses in transit. The privacy page says so in those words.
+**What the operator can and cannot see.** Message text, file contents and call media are end-to-end encrypted. The operator **can** see which accounts are in contact, which rooms they share, message times and sizes, file sizes, call times and participants, and IP addresses in transit. The operator can also see each person's age band, the name they chose for messages, and whom they have blocked. The privacy page says so in those words.
 
 **The one exception is a report.** When someone reports a person, the messages they select and the reason they give are sent to DayFlow as text. They are encrypted at rest, and only an authorised administrator can open them. Every opening through the admin pages is recorded. A report is deleted 180 days after the case is closed, unless a legal hold applies. An open report is not deleted.
 
@@ -1812,7 +1812,7 @@ Crossing any of these makes DayFlow a regulated medical device under FDA SaMD gu
 Messaging lets one person reach another, so these rules ship **with** the first message, not after it.
 
 - **Mutual consent before contact.** Nobody can message, call, or add to a group a person who has not accepted them. There is no directory and no lookup by email or phone.
-- **Block is immediate, complete and quiet.** It stops messages, calls and group invitations at the server. The blocked person is not told.
+- **Block is immediate and quiet.** From the next message on, the server stops messages, calls and invitations between the two people, and the person who blocked leaves their direct chat. The blocked person is not told, but sees that the other left. Two adults who share a group both stay in it, and each still receives what the other writes there; the blocker's app hides it. Someone whom a minor has blocked can no longer write in a group with that minor, and could guess why. Safety outweighs secrecy there.
 - **Report works with encryption.** The reporter chooses which messages to disclose; the app shows exactly what will be sent. Nothing is scanned on the device or the server.
 - **Age-aware defaults.** People state an age band when they turn messaging on (13–15, 16–17, 18+). For anyone under 18, guest links are off, and contact with an adult needs an in-person code exchange. Counsel confirms the bands and rules for each launch country before release.
 - **No recording at launch.** If it is ever added, every participant must see it and agree.
