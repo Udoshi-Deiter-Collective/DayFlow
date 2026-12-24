@@ -1,4 +1,4 @@
-import { type FormEvent, type JSX, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, type JSX, useCallback, useEffect, useRef, useState } from 'react';
 import {
   type AccountProfileResponse,
   AUDIT_LABELS,
@@ -13,6 +13,7 @@ import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
+import { usePasskeyClick } from './PasskeyClickDialog';
 import { useStepUp } from './StepUpDialog';
 import './auth.css';
 
@@ -45,7 +46,31 @@ export function AccountSecurityDialog({
   const sync = useSyncState().status;
   const [removedOne, setRemovedOne] = useState(false);
   const stepUp = useStepUp();
+  const passkeyClick = usePasskeyClick();
+  /** The unconfirmed authenticator, for code that runs when the dialog or the page goes away. */
+  const openSetup = useRef<TotpEnrollmentResponse | null>(null);
+  const onScreen = useRef(false);
   const [approveCodes, setApproveCodes] = useState<Record<string, string>>({});
+
+  /** Take the secret off the screen, and end the setup on the relay before someone else confirms it. */
+  const cancelTotpSetup = useCallback((leaving = false): void => {
+    const setupId = openSetup.current?.setupId;
+    openSetup.current = null;
+    setTotpEnrollment(null);
+    if (setupId) void authApi.cancelTotpSetup(setupId, leaving).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    onScreen.current = true;
+    const leave = (): void => cancelTotpSetup(true);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      onScreen.current = false;
+      window.removeEventListener('pagehide', leave);
+      cancelTotpSetup();
+    };
+  }, [open, cancelTotpSetup]);
 
   const loadData = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -104,7 +129,10 @@ export function AccountSecurityDialog({
   const handleAddPasskey = async (): Promise<void> => {
     try {
       const done = await stepUp.guard('passkey.add', (stepUpProof) =>
-        runBrowserPasskeyRegister(authApi, { stepUpProof }),
+        runBrowserPasskeyRegister(authApi, {
+          stepUpProof,
+          askForClick: passkeyClick.askForClick,
+        }),
       );
       if (!done) return;
       showToast('Passkey added on this device');
@@ -130,7 +158,13 @@ export function AccountSecurityDialog({
   const handleEnrollTotp = async (): Promise<void> => {
     try {
       await stepUp.guard('totp.enroll', async (stepUpProof) => {
-        setTotpEnrollment(await authApi.enrollTotp(stepUpProof));
+        const started = await authApi.enrollTotp(stepUpProof);
+        openSetup.current = started;
+        if (!onScreen.current) {
+          cancelTotpSetup();
+          return;
+        }
+        setTotpEnrollment(started);
         setTotpVerifyCode('');
         setTotpDisableOpen(false);
       });
@@ -139,22 +173,11 @@ export function AccountSecurityDialog({
     }
   };
 
-  /** Without this the relay would only drop the unconfirmed setup when it runs out. */
-  const cancelTotpSetup = (): void => {
-    if (!totpEnrollment) return;
-    setTotpEnrollment(null);
-    void authApi.cancelTotpSetup().catch(() => {});
-  };
-
-  const close = (): void => {
-    cancelTotpSetup();
-    onClose();
-  };
-
   const handleVerifyTotp = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     try {
       await authApi.verifyTotp(totpVerifyCode.trim());
+      openSetup.current = null;
       setTotpEnrollment(null);
       setTotpVerifyCode('');
       showToast(
@@ -263,7 +286,7 @@ export function AccountSecurityDialog({
     <>
       <Dialog
         open={open}
-        onClose={close}
+        onClose={onClose}
         title="Account & devices"
         description="Manage passkeys, authenticator recovery, approved devices (DF-141), and security log"
         className="df-auth-dialog-wide"
@@ -425,7 +448,7 @@ export function AccountSecurityDialog({
                       <button
                         type="button"
                         className="df-auth-btn df-auth-btn--soft"
-                        onClick={cancelTotpSetup}
+                        onClick={() => cancelTotpSetup()}
                       >
                         Cancel setup
                       </button>
@@ -637,7 +660,7 @@ export function AccountSecurityDialog({
                   </button>
                 ) : null}
               </div>
-              <button type="button" className="df-auth-btn df-auth-btn--primary" onClick={close}>
+              <button type="button" className="df-auth-btn df-auth-btn--primary" onClick={onClose}>
                 Done
               </button>
             </footer>
@@ -645,6 +668,7 @@ export function AccountSecurityDialog({
         )}
       </Dialog>
       {stepUp.dialog}
+      {passkeyClick.dialog}
     </>
   );
 }

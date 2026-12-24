@@ -105,7 +105,7 @@ describe('authApi & WebAuthn helpers', () => {
     await api.enrollTotp('p1');
     await api.getPasskeyRegisterOptions('p2');
     await api.deletePasskey('pk', 'p3');
-    await api.cancelTotpSetup();
+    await api.cancelTotpSetup('s1');
     await api.openStepUp('passkey.add');
     await api.sendStepUpEmail('c1');
     await api.verifyStepUp('c1', { method: 'totp', code: '123456' });
@@ -114,7 +114,7 @@ describe('authApi & WebAuthn helpers', () => {
       ['POST', '/v1/auth/totp/enroll', { stepUpProof: 'p1' }],
       ['POST', '/v1/auth/passkey/register/options', { stepUpProof: 'p2' }],
       ['DELETE', '/v1/auth/passkeys/pk', { stepUpProof: 'p3' }],
-      ['DELETE', '/v1/auth/totp/enroll', undefined],
+      ['DELETE', '/v1/auth/totp/enroll', { setupId: 's1' }],
       ['POST', '/v1/auth/step-up', { purpose: 'passkey.add' }],
       ['POST', '/v1/auth/step-up/email/start', { checkId: 'c1' }],
       ['POST', '/v1/auth/step-up/verify', { checkId: 'c1', method: 'totp', code: '123456' }],

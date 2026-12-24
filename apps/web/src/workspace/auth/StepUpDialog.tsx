@@ -129,7 +129,15 @@ export function StepUpDialog({ purpose, onProof, onCancel }: StepUpDialogProps):
   const sendEmail = (): Promise<void> =>
     run(async () => {
       if (!check) return;
-      await authApi.sendStepUpEmail(check.checkId);
+      try {
+        await authApi.sendStepUpEmail(check.checkId);
+      } catch (err) {
+        // An answer from the relay is final. Without one the email may well be on its way.
+        if (err instanceof RelayApiError) throw err;
+        setError(
+          'The mail server is slow. The email may still arrive. Enter the code here, or send a new one. Every code we send you works.',
+        );
+      }
       setCode('');
       setCodeSent(true);
       field.current?.focus();
@@ -186,9 +194,9 @@ export function StepUpDialog({ purpose, onProof, onCancel }: StepUpDialogProps):
   } else if (method === null) {
     content = (
       <p className="df-auth-copy">
-        {check.signInAgain
-          ? 'There is nothing here to check you with. Sign out, sign in again, and make this change within 10 minutes.'
-          : 'There is nothing here to check you with. Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check.'}
+        DayFlow cannot check here that it is you, so this change is not possible for now. Ask the
+        person who runs this DayFlow server to turn on sign-in by email, or use a browser that has
+        your passkey. DayFlow cannot skip this check.
       </p>
     );
   } else {
@@ -271,9 +279,8 @@ export function StepUpDialog({ purpose, onProof, onCancel }: StepUpDialogProps):
         <details className="df-stepup-help">
           <summary>None of these work for me</summary>
           <p className="df-auth-muted">
-            {check.signInAgain
-              ? 'Sign out, sign in again, and make this change within 10 minutes. DayFlow does not ask again in that time.'
-              : 'Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check, because then someone else could too.'}
+            Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check,
+            because then someone else could too.
           </p>
         </details>
       </form>
@@ -334,13 +341,15 @@ export function useStepUp(): StepUp {
       if (!(err instanceof RelayApiError && err.code === 'STEP_UP_REQUIRED')) throw err;
     }
     const proof = await new Promise<string | null>((resolve) => {
-      setRequest({
+      const own: OpenRequest = {
         purpose,
+        // An answer can arrive after this check was cancelled. It must not close the next one.
         settle: (value) => {
-          setRequest(null);
+          setRequest((current) => (current === own ? null : current));
           resolve(value);
         },
-      });
+      };
+      setRequest(own);
     });
     if (proof === null) return false;
     await action(proof);

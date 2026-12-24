@@ -276,6 +276,7 @@ window.alphaOnboarding = (() => {
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
+        keepalive: options.keepalive === true,
       });
       clearTimeout(timeoutId);
       let data = null;
@@ -1985,11 +1986,7 @@ window.alphaOnboarding = (() => {
               : '<button type="submit" class="primary">Try again</button>';
           }
           if (!method) {
-            return `<p>${
-              check.signInAgain
-                ? 'There is nothing here to check you with. Sign out, sign in again, and make this change within 10 minutes.'
-                : 'There is nothing here to check you with. Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check.'
-            }</p>`;
+            return '<p>DayFlow cannot check here that it is you, so this change is not possible for now. Ask the person who runs this DayFlow server to turn on sign-in by email, or use a browser that has your passkey. DayFlow cannot skip this check.</p>';
           }
           const [, field, hint] = STEP_UP_METHODS[method];
           const action =
@@ -2016,11 +2013,7 @@ window.alphaOnboarding = (() => {
             <button type="submit" class="primary"${busy ? ' aria-disabled="true"' : ''}>${busy ? 'Please wait…' : action}</button>
             ${method === 'email' && codeSent ? '<button type="button" class="soft" id="stepup-resend">Send a new code</button>' : ''}
           </div>
-          <details><summary>None of these work for me</summary><p>${
-            check.signInAgain
-              ? 'Sign out, sign in again, and make this change within 10 minutes. DayFlow does not ask again in that time.'
-              : 'Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check, because then someone else could too.'
-          }</p></details>`;
+          <details><summary>None of these work for me</summary><p>Ask the person who runs this DayFlow server for help. DayFlow cannot skip this check, because then someone else could too.</p></details>`;
         };
         modal(
           'Confirm it is you',
@@ -2088,8 +2081,18 @@ window.alphaOnboarding = (() => {
 
       const sendEmail = async () => {
         start();
-        const res = await post('/v1/auth/step-up/email/start', { checkId: check.checkId });
-        if (!res.ok) return fail(res);
+        // The relay waits up to 40 seconds for its mail server, so this is longer.
+        const res = await relayFetch('/v1/auth/step-up/email/start', {
+          method: 'POST',
+          body: { checkId: check.checkId },
+          timeoutMs: 45_000,
+        });
+        // Without an answer from the relay the email may well be on its way.
+        if (!res.ok && res.code !== 'NETWORK') return fail(res);
+        if (!res.ok) {
+          error =
+            'The mail server is slow. The email may still arrive. Enter the code here, or send a new one. Every code we send you works.';
+        }
         busy = false;
         codeSent = true;
         render('#stepup-code');
@@ -2123,6 +2126,53 @@ window.alphaOnboarding = (() => {
       };
 
       void open();
+    });
+  }
+
+  /**
+   * Some browsers create a passkey only right after a click, and an identity check can take longer
+   * than that. The check has been passed and used, so this asks for a click and nothing else.
+   */
+  function askForPasskeyClick() {
+    const { modal, sheet } = deps;
+    return new Promise((resolve) => {
+      const settle = (clicked) => {
+        sheet.removeEventListener('close', onClose);
+        resolve(clicked);
+      };
+      // Closing and opening in one step fires this while the sheet is open again.
+      const onClose = () => !sheet.open && settle(false);
+      modal(
+        'Create your passkey',
+        `<p>The passkey was not created yet. You do not have to confirm again that it is you.</p>
+        <div class="tune-row">
+          <button type="button" class="primary" id="passkey-create">Create passkey</button>
+          <button type="button" class="soft" id="passkey-stop">Cancel</button>
+        </div>`,
+        'sheet-tune',
+      );
+      sheet.addEventListener('close', onClose);
+      sheet.querySelector('#passkey-create').onclick = () => settle(true);
+      sheet.querySelector('#passkey-stop').onclick = () => settle(false);
+      sheet.querySelector('#passkey-create').focus();
+    });
+  }
+
+  /**
+   * End an unconfirmed authenticator setup: take the secret off the page, and tell the relay before
+   * someone else at this screen confirms it.
+   */
+  function endTotpSetup(leaving = false) {
+    const setup = accountPanelState.totpEnrollment;
+    accountPanelState.totpEnrollment = null;
+    if (!deps.sheet.open && deps.sheet.querySelector('#acct-totp-verify-form')) {
+      deps.sheet.replaceChildren();
+    }
+    if (!setup?.setupId || !memoryAccessToken) return;
+    void relayFetch('/v1/auth/totp/enroll', {
+      method: 'DELETE',
+      body: { setupId: setup.setupId },
+      keepalive: leaving,
     });
   }
 
@@ -2161,14 +2211,20 @@ window.alphaOnboarding = (() => {
           }
         : {}),
     };
-    let cred;
-    try {
-      cred = await navigator.credentials.create({ publicKey });
-    } catch {
+    const create = async () => {
+      try {
+        return await navigator.credentials.create({ publicKey });
+      } catch (err) {
+        return err?.name === 'NotAllowedError' && (await askForPasskeyClick()) ? create() : null;
+      }
+    };
+    const cred = await create();
+    if (fromAccountPanel) await openAccountPanel();
+    else if (deps.sheet.open) deps.sheet.close();
+    if (!cred) {
       deps.toast('Passkey creation cancelled');
       return;
     }
-    if (!cred) return;
     const response = {
       id: cred.id,
       rawId: bytesToB64Url(cred.rawId),
@@ -2861,13 +2917,17 @@ window.alphaOnboarding = (() => {
             }
             accountPanelState.totpEnrollment = res.data;
             accountPanelState.totpDisableOpen = false;
+            // Closed while the relay was still answering.
+            if (!deps.sheet.open) {
+              endTotpSetup();
+              return;
+            }
             renderAccountPanelDialog();
           })();
           return true;
         case 'acct-totp-cancel':
-          accountPanelState.totpEnrollment = null;
+          endTotpSetup();
           renderAccountPanelDialog();
-          void relayFetch('/v1/auth/totp/enroll', { method: 'DELETE' });
           return true;
         case 'acct-totp-disable-open':
           accountPanelState.totpDisableOpen = !accountPanelState.totpDisableOpen;
@@ -3121,6 +3181,13 @@ window.alphaOnboarding = (() => {
   return {
     init(bridge) {
       deps = bridge;
+      // Closing and opening in one step fires this while the sheet is open again.
+      deps.sheet.addEventListener('close', () => !deps.sheet.open && endTotpSetup());
+      window.addEventListener('pagehide', () => {
+        if (!accountPanelState.totpEnrollment) return;
+        deps.sheet.close();
+        endTotpSetup(true);
+      });
       window.addEventListener('storage', (event) => {
         if (event.key !== liveAccountKey || !liveAccountId || event.newValue === liveAccountId)
           return;

@@ -75,6 +75,8 @@ export interface TotpEnrollmentResponse {
   readonly secret: string;
   readonly otpauthUri?: string;
   readonly recoveryCodes: readonly string[];
+  /** Missing on a relay from before a setup could be cancelled. */
+  readonly setupId?: string;
   readonly replacesCurrent?: boolean;
 }
 
@@ -87,8 +89,6 @@ export interface StepUpCheck {
   /** The ways the relay accepts for this account, best first. */
   readonly methods: readonly StepUpMethod[];
   readonly email: string;
-  /** Whether signing out and in again would also do. */
-  readonly signInAgain: boolean;
 }
 
 export type StepUpAnswer =
@@ -245,7 +245,8 @@ export interface AuthApi {
   cancelAccountDeletion(): Promise<void>;
   getAccountAudit(): Promise<{ events: readonly AuditEventSummary[] }>;
   enrollTotp(stepUpProof?: string): Promise<TotpEnrollmentResponse>;
-  cancelTotpSetup(): Promise<void>;
+  /** `leaving`: the page is about to go away, so the request has to outlive it. */
+  cancelTotpSetup(setupId: string, leaving?: boolean): Promise<void>;
   verifyTotp(code: string): Promise<void>;
   disableTotp(code: string): Promise<void>;
   openStepUp(purpose: StepUpPurpose): Promise<StepUpCheck>;
@@ -259,6 +260,9 @@ export interface AuthApi {
   revokeDevice(deviceId: string): Promise<void>;
   getPrivacyManifest(signal?: AbortSignal): Promise<PrivacyManifestResponse>;
 }
+
+/** The relay waits up to 40 seconds for its mail server, so this is longer. */
+const EMAIL_TIMEOUT_MS = 45_000;
 
 const withProof = (stepUpProof?: string): { readonly stepUpProof: string } | undefined =>
   stepUpProof === undefined ? undefined : { stepUpProof };
@@ -319,13 +323,19 @@ export function createAuthApi(client: RelayClient = relayClient): AuthApi {
       client.get<{ events: readonly AuditEventSummary[] }>('/v1/account/audit'),
     enrollTotp: (stepUpProof) =>
       client.post<TotpEnrollmentResponse>('/v1/auth/totp/enroll', withProof(stepUpProof)),
-    cancelTotpSetup: () => client.delete<void>('/v1/auth/totp/enroll'),
+    cancelTotpSetup: (setupId, leaving = false) =>
+      client.delete<void>('/v1/auth/totp/enroll', { setupId }, { keepalive: leaving }),
     verifyTotp: (code) => client.post<void>('/v1/auth/totp/verify', { code }),
     disableTotp: (code) => client.delete<void>('/v1/auth/totp', { code }),
     openStepUp: (purpose) => client.post<StepUpCheck>('/v1/auth/step-up', { purpose }),
     getStepUpPasskeyOptions: (checkId) =>
       client.post<PasskeyRequestOptionsResponse>('/v1/auth/step-up/passkey/options', { checkId }),
-    sendStepUpEmail: (checkId) => client.post<void>('/v1/auth/step-up/email/start', { checkId }),
+    sendStepUpEmail: (checkId) =>
+      client.post<void>(
+        '/v1/auth/step-up/email/start',
+        { checkId },
+        { signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS) },
+      ),
     verifyStepUp: (checkId, answer) =>
       client.post<{ readonly proof: string }>('/v1/auth/step-up/verify', { checkId, ...answer }),
     listDevices: () => client.get<{ devices: readonly AuthDeviceSummary[] }>('/v1/devices'),
@@ -576,7 +586,12 @@ export async function runBrowserPasskeyLogin(
 /** Browser WebAuthn registration helper preserving Alpha's exact serialization format. */
 export async function runBrowserPasskeyRegister(
   api: AuthApi = authApi,
-  opts?: { readonly signal?: AbortSignal; readonly stepUpProof?: string | undefined },
+  opts?: {
+    readonly signal?: AbortSignal;
+    readonly stepUpProof?: string | undefined;
+    /** Ask for a click when the browser refuses without one. The same request is then tried again. */
+    readonly askForClick?: () => Promise<boolean>;
+  },
 ): Promise<void> {
   if (
     typeof window === 'undefined' ||
@@ -592,16 +607,19 @@ export async function runBrowserPasskeyRegister(
   }
 
   const publicKey = toPublicKeyCreationOptions(options);
-  const abortScope = createWebAuthnAbortScope(opts?.signal);
-
-  let credential: Credential | null;
-  try {
-    credential = await navigator.credentials.create({ publicKey, signal: abortScope.signal });
-  } catch (err) {
-    throw formatWebAuthnError(err, 'register');
-  } finally {
-    abortScope.cleanup();
-  }
+  const create = async (): Promise<Credential | null> => {
+    const abortScope = createWebAuthnAbortScope(opts?.signal);
+    try {
+      return await navigator.credentials.create({ publicKey, signal: abortScope.signal });
+    } catch (err) {
+      const refused = err instanceof Error && err.name === 'NotAllowedError';
+      if (refused && (await opts?.askForClick?.())) return create();
+      throw formatWebAuthnError(err, 'register');
+    } finally {
+      abortScope.cleanup();
+    }
+  };
+  const credential = await create();
   if (credential?.type !== 'public-key') {
     throw new Error('Passkey creation cancelled.');
   }
