@@ -273,7 +273,10 @@ test('Glance idles when nothing holds it, and every ADR-0014 trigger stops it', 
   await runs('load');
 
   const trigger = page.getByRole('button', { name: /^Ask Glance/ });
-  await trigger.hover();
+  // Not `hover()`: that waits for the button to stop moving, and it stops because of the pointer.
+  const box = await trigger.boundingBox();
+  if (box === null) throw new Error('Glance is not on screen');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await holds('the pointer on Glance');
   await page.mouse.move(2, 2);
   await runs('the pointer left');
