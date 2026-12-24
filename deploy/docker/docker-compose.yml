@@ -58,8 +58,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    # The relay is the only service on both. Synapse handles input from everybody's Matrix client,
+    # so it gets no route to the relay's Postgres and Redis.
     networks:
       - internal
+      - messenger
 
   # The messenger's homeserver, off unless `--profile messenger` is given. See deploy/synapse/README.md.
   # Never write a required-variable check (colon, question mark) in these two services: Compose
@@ -110,7 +113,6 @@ services:
       - '127.0.0.1:${DAYFLOW_SYNAPSE_PORT:-8008}:8008'
     networks:
       - messenger
-      - internal
 
 volumes:
   dayflow_pg_data:

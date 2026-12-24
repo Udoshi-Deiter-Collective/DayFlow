@@ -48,6 +48,8 @@ From the repository root:
 docker compose --env-file .env -f deploy/docker/docker-compose.yml --profile messenger up -d synapse
 ```
 
+Compose connects its `relay` service and Synapse through the network `messenger`. Synapse is on no other, so it cannot reach the relay's Postgres and Redis. A relay on the host uses `DAYFLOW_MATRIX_INTERNAL_URL` from `.env` instead.
+
 ## Turning the messenger off
 
 Clearing `DAYFLOW_MESSENGER_ENABLED` stops the relay's revocation worker, but not Synapse. Existing sessions would keep working, and a revoked device would keep its session. Stop the `synapse` service at the same time:

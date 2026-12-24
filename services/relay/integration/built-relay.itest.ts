@@ -99,6 +99,47 @@ describe('the built relay', () => {
     expect(secrets.filter((value) => value === '' || log.includes(value))).toHaveLength(0);
   });
 
+  // Synapse handles input from everybody's Matrix client, so it must not reach DayFlow's data.
+  it('shares no network with Synapse that leads to its Postgres or Redis', async () => {
+    const connects = async (from: 'synapse' | 'relay', host: string, port: number) => {
+      const command =
+        from === 'synapse'
+          ? ['python', '-c', `import socket; socket.create_connection(("${host}", ${port}), 5)`]
+          : [
+              'node',
+              '-e',
+              `require('net').connect(${port}, '${host}').on('connect', () => process.exit(0)).on('error', () => process.exit(1))`,
+            ];
+      return compose('exec', '-T', from, ...command).then(
+        () => true,
+        () => false,
+      );
+    };
+    // By address too, because a name that does not resolve is no barrier.
+    const addressOf = async (service: string): Promise<string> =>
+      (await compose('exec', '-T', service, 'hostname', '-i')).trim().split(/\s+/)[0] ?? '';
+    const [postgres, redis] = [await addressOf('postgres'), await addressOf('redis')];
+    expect([postgres, redis]).toEqual([
+      expect.stringMatching(/^\d+\./),
+      expect.stringMatching(/^\d+\./),
+    ]);
+
+    expect(await connects('synapse', 'relay', 8787)).toBe(true);
+    expect(await connects('synapse', 'synapse-postgres', 5432)).toBe(true);
+    expect(await connects('relay', 'synapse', 8008)).toBe(true);
+    expect(await connects('relay', 'postgres', 5432)).toBe(true);
+    expect(await connects('relay', 'redis', 6379)).toBe(true);
+    for (const [host, port] of [
+      ['postgres', 5432],
+      ['redis', 6379],
+      [postgres, 5432],
+      [redis, 6379],
+    ] as const) {
+      expect(await connects('synapse', host, port), `${host}:${port}`).toBe(false);
+    }
+    expect(await connects('relay', 'synapse-postgres', 5432)).toBe(true);
+  });
+
   describe('asked by the policy module', () => {
     let anna: Session;
     let ben: Session;
