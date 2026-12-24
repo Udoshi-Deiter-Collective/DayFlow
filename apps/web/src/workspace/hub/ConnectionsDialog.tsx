@@ -3,6 +3,7 @@ import { disconnectSpotify, type SpotifyHubStatus, startSpotifyConnect } from '.
 import { useAuth } from '../state/authStore';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
+import { ServiceLogo, type ServiceLogoId } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import {
   type CanvasHubStatus,
@@ -405,6 +406,7 @@ export function ConnectionsDialog({
     initialFocus === id ? 'df-hub-conn-card df-hub-conn-card--focus' : 'df-hub-conn-card';
 
   const renderOAuthAction = (opts: {
+    logo: ServiceLogoId;
     label: string;
     configured: boolean;
     connected: boolean;
@@ -419,7 +421,8 @@ export function ConnectionsDialog({
           disabled={busy}
           onClick={opts.onDisconnect}
         >
-          Disconnect
+          <span>Disconnect</span>
+          <ServiceLogo id={opts.logo} size={14} />
         </button>
       );
     }
@@ -429,13 +432,15 @@ export function ConnectionsDialog({
     if (!hasLiveSession) {
       return (
         <button type="button" className="df-bento-cta" disabled={busy} onClick={goSignIn}>
-          Sign in to connect
+          <span>Sign in to connect</span>
+          <ServiceLogo id={opts.logo} size={14} />
         </button>
       );
     }
     return (
       <button type="button" className="df-bento-cta" disabled={busy} onClick={opts.onConnect}>
-        {opts.label}
+        <span>{opts.label}</span>
+        <ServiceLogo id={opts.logo} size={14} />
       </button>
     );
   };
@@ -479,6 +484,7 @@ export function ConnectionsDialog({
             </span>
           </div>
           {renderOAuthAction({
+            logo: 'google',
             label: 'Connect Google',
             configured: googleStatus.configured,
             connected: googleStatus.connected,
@@ -547,6 +553,7 @@ export function ConnectionsDialog({
             </span>
           </div>
           {renderOAuthAction({
+            logo: 'microsoft',
             label: 'Connect Microsoft',
             configured: microsoftStatus.configured,
             connected: microsoftStatus.connected,
@@ -612,7 +619,8 @@ export function ConnectionsDialog({
           </div>
           {!hasLiveSession ? (
             <button type="button" className="df-bento-cta" onClick={goSignIn}>
-              Sign in to connect
+              <span>Sign in to connect</span>
+              <ServiceLogo id="imap" size={14} />
             </button>
           ) : (
             <span className="df-ws-badge">Ready now</span>
@@ -863,11 +871,13 @@ export function ConnectionsDialog({
               disabled={busy}
               onClick={() => void handleDisconnectCanvas()}
             >
-              Disconnect
+              <span>Disconnect</span>
+              <ServiceLogo id="canvas" size={14} />
             </button>
           ) : !hasLiveSession ? (
             <button type="button" className="df-bento-cta" onClick={goSignIn}>
-              Sign in to connect
+              <span>Sign in to connect</span>
+              <ServiceLogo id="canvas" size={14} />
             </button>
           ) : (
             <span className="df-ws-badge">Ready now</span>
@@ -896,7 +906,8 @@ export function ConnectionsDialog({
               />
             </label>
             <button type="submit" className="df-bento-cta" disabled={busy}>
-              Connect Canvas
+              <span>Connect Canvas</span>
+              <ServiceLogo id="canvas" size={14} />
             </button>
           </form>
         ) : canvasStatus.connected ? (
@@ -928,6 +939,7 @@ export function ConnectionsDialog({
             </span>
           </div>
           {renderOAuthAction({
+            logo: 'slack',
             label: 'Connect Slack',
             configured: slackStatus.configured,
             connected: slackStatus.connected,
@@ -957,6 +969,7 @@ export function ConnectionsDialog({
             </span>
           </div>
           {renderOAuthAction({
+            logo: 'github',
             label: 'Connect GitHub',
             configured: githubStatus.configured,
             connected: githubStatus.connected,
@@ -1006,6 +1019,7 @@ export function ConnectionsDialog({
             </span>
           </div>
           {renderOAuthAction({
+            logo: 'dropbox',
             label: 'Connect Dropbox',
             configured: dropboxStatus.configured,
             connected: dropboxStatus.connected,
@@ -1041,6 +1055,7 @@ export function ConnectionsDialog({
             </span>
           </div>
           {renderOAuthAction({
+            logo: 'spotify',
             label: 'Connect Spotify',
             configured: spotifyStatus.configured,
             connected: spotifyStatus.connected,
