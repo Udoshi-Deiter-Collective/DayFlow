@@ -49,6 +49,8 @@ services:
       DATABASE_URL: postgres://dayflow_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-dayflow}
       DATABASE_MIGRATE_URL: postgres://${POSTGRES_USER:-dayflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dayflow}
       REDIS_URL: redis://redis:6379
+      # Read only with the messenger on. In .env this is the address for a relay on the host.
+      DAYFLOW_MATRIX_INTERNAL_URL: http://synapse:8008
     ports:
       - '${DAYFLOW_RELAY_BIND:-127.0.0.1}:${DAYFLOW_RELAY_PORT:-8787}:8787'
     healthcheck:

@@ -141,6 +141,24 @@ export const policyRequests = async (): Promise<readonly Json[]> =>
 export const stubPaths = async (): Promise<readonly string[]> =>
   (await readStub('paths')).map(text);
 
+/** What `docker compose config` makes of the shipped file alone, given only `settings`. */
+export async function shippedConfig(
+  settings: Readonly<Record<string, string>>,
+  ...profiles: readonly string[]
+): Promise<Json> {
+  const { stdout } = await promisify(execFile)(
+    'docker',
+    [
+      'compose',
+      ...['-f', composeFile('docker-compose.yml'), '--env-file', '/dev/null'],
+      ...profiles.flatMap((name) => ['--profile', name]),
+      ...['config', '--format', 'json', '--no-env-resolution'],
+    ],
+    { env: { PATH: process.env['PATH'], HOME: process.env['HOME'], ...settings } },
+  );
+  return object(JSON.parse(stdout));
+}
+
 const composeFile = (name: string): string =>
   fileURLToPath(new URL(`../../../deploy/docker/${name}`, import.meta.url));
 

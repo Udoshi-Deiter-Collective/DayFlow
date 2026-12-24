@@ -17,7 +17,8 @@ services:
   redis:
     restart: 'no'
 
-  # The relay as shipped, on its own port. Never read a real .env, and never publish 8787: the
+  # The relay as shipped, on its own port. Leave out what docker-compose.yml should set, such as
+  # DAYFLOW_MATRIX_INTERNAL_URL: a value here would hide that it is missing there. Never read a real .env, and never publish 8787: the
   # production relay may run on this machine.
   relay:
     restart: 'no'
@@ -34,7 +35,6 @@ services:
       DAYFLOW_MESSENGER_ENABLED: '1'
       DAYFLOW_MATRIX_SERVER_NAME: ${DAYFLOW_MATRIX_SERVER_NAME:-}
       DAYFLOW_MATRIX_PUBLIC_URL: ${DAYFLOW_MATRIX_PUBLIC_URL:-}
-      DAYFLOW_MATRIX_INTERNAL_URL: http://synapse:8008
       DAYFLOW_MATRIX_JWT_PRIVATE_KEY: ${DAYFLOW_MATRIX_JWT_PRIVATE_KEY:-}
       DAYFLOW_MATRIX_POLICY_SECRET: ${DAYFLOW_MATRIX_POLICY_SECRET:-}
 
