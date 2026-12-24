@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { MatrixFailure, MatrixSessions } from './matrix-client.js';
+import { createQueueLoop } from './queue-loop.js';
 import type { MessengerStore, PendingRevocation } from './store.js';
 
 /*
@@ -60,10 +61,6 @@ export function createRevocationWorker({
   readonly log: FastifyBaseLogger;
   readonly intervalMs?: number;
 }): RevocationWorker {
-  let timer: NodeJS.Timeout | null = null;
-  let running: Promise<void> | null = null;
-  let isDrainWanted = false;
-  let isStopped = false;
   let expiring: Promise<void> | null = null;
   let nextExpiryAt = 0;
 
@@ -77,52 +74,26 @@ export function createRevocationWorker({
     return result;
   };
 
-  const logFailures = (failures: readonly MatrixFailure[]): void => {
-    const keyOf = (f: MatrixFailure): string => `${f.reason} ${f.status} ${f.errcode}`;
-    for (const [key, { reason, status, errcode }] of new Map(failures.map((f) => [keyOf(f), f]))) {
-      const count = failures.filter((f) => keyOf(f) === key).length;
-      log.warn({ count, reason, status, errcode }, 'Matrix sessions could not be ended yet');
-    }
-  };
-
-  const drain = async (): Promise<void> => {
-    try {
-      while (!isStopped) {
-        const rows = await store.claimDue(BATCH_SIZE, LEASE_MS);
-        if (rows.length === 0) return;
-        // Settled, so that `stop` never leaves an attempt running.
-        const results = await Promise.allSettled(rows.map(finish));
-        logFailures(results.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : [])));
-        const broken = results.find((r) => r.status === 'rejected');
-        if (broken) throw broken.reason;
-        // One success means Synapse answers, so only single rows are in trouble.
-        if (!results.some((r) => r.status === 'fulfilled' && r.value === null)) return;
-      }
-    } catch {
-      // Rows claimed but not settled come back when their lease ends.
-      log.error({ reason: 'store_failed' }, 'Matrix revocation queue is not available');
-    }
-  };
-
-  const run = async (): Promise<void> => {
-    do {
-      isDrainWanted = false;
-      await drain();
-    } while (isDrainWanted && !isStopped);
-    // In the same turn as the check above, so no kick can fall between them.
-    running = null;
-  };
-
-  const drainOnce = (): Promise<void> => {
-    if (running) isDrainWanted = true;
-    else running = run();
-    return running;
-  };
+  const loop = createQueueLoop<PendingRevocation>({
+    claim: () => store.claimDue(BATCH_SIZE, LEASE_MS),
+    work: (rows) => Promise.allSettled(rows.map(finish)),
+    beforePoll: async () => {
+      if (performance.now() < nextExpiryAt) return;
+      nextExpiryAt = performance.now() + EXPIRY_INTERVAL_MS;
+      await expireOnce();
+    },
+    log,
+    messages: {
+      waiting: 'Matrix sessions could not be ended yet',
+      storeFailed: 'Matrix revocation queue is not available',
+    },
+    intervalMs,
+  });
 
   const expire = async (): Promise<void> => {
     try {
       let count = EXPIRY_BATCH_SIZE;
-      while (!isStopped && count >= EXPIRY_BATCH_SIZE) {
+      while (!loop.isStopped() && count >= EXPIRY_BATCH_SIZE) {
         count = await store.endExpired(EXPIRY_BATCH_SIZE);
       }
     } catch {
@@ -136,32 +107,15 @@ export function createRevocationWorker({
     return expiring;
   };
 
-  const tick = async (): Promise<void> => {
-    if (performance.now() >= nextExpiryAt) {
-      nextExpiryAt = performance.now() + EXPIRY_INTERVAL_MS;
-      await expireOnce();
-    }
-    if (!running && !isStopped) void drainOnce();
-  };
-
   return {
-    drainOnce,
+    drainOnce: loop.drainOnce,
     expireOnce,
-    kick: () => {
-      if (!isStopped) void drainOnce();
-    },
-    start: () => {
-      if (timer) return;
-      isStopped = false;
-      timer = setInterval(() => void tick(), intervalMs);
-      timer.unref();
-    },
+    kick: loop.kick,
+    start: loop.start,
     stop: async () => {
-      isStopped = true;
-      if (timer) clearInterval(timer);
-      timer = null;
+      const stopped = loop.stop(); // first, so that the look-up ends after its current batch
       await expiring;
-      await running;
+      await stopped;
     },
   };
 }

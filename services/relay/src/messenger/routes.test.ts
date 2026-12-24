@@ -337,7 +337,7 @@ describe('messenger routes with the flag on', () => {
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
-  it('start the timer only when asked, and stop it on close', async () => {
+  it('start the timers only when asked, and stop them on close', async () => {
     const start = vi.spyOn(globalThis, 'setInterval');
     const stop = vi.spyOn(globalThis, 'clearInterval');
     const plain = await createMessengerHarness();
@@ -345,8 +345,9 @@ describe('messenger routes with the flag on', () => {
     await plain.app.close();
 
     h = await createMessengerHarness({ options: { enableMessengerWorker: true } });
-    expect(start).toHaveBeenCalledTimes(1);
+    // One for revocations and one for rooms.
+    expect(start).toHaveBeenCalledTimes(2);
     await h.app.close();
-    expect(stop).toHaveBeenCalledWith(start.mock.results[0]?.value);
+    for (const { value } of start.mock.results) expect(stop).toHaveBeenCalledWith(value);
   });
 });

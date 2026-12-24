@@ -2,6 +2,7 @@ import { request } from 'node:http';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   compose,
+  createRoomBody,
   login,
   MATRIX_PROXY_URL,
   matrix,
@@ -138,7 +139,7 @@ describe('matrix proxy', () => {
       ['GET', `${V3}/sync?timeout=0`, undefined],
       ['GET', `${V3}/account/whoami`, undefined],
       ['GET', '/_matrix/client/v1/media/config', undefined],
-      ['POST', `${V3}/createRoom`, {}],
+      ['POST', `${V3}/createRoom`, createRoomBody('group')],
       ['POST', `${V3}/keys/query`, { device_keys: {} }],
       ['POST', '/_matrix/media/v3/upload', { file: 'content' }],
     ])('%s %s', async (method, path, body) => {
@@ -148,11 +149,21 @@ describe('matrix proxy', () => {
     });
 
     it('a room path with an encoded slash, unchanged', async () => {
-      const room = await matrix('POST', `${V3}/createRoom`, { token: user.token, body: {} });
-      const state = `${V3}/rooms/${encodeURIComponent(text(room.json['room_id']))}/state/my.dayflow.test`;
-      expect((await viaProxy('PUT', `${state}/a%2Fb`, { value: 'slash' })).status).toBe(200);
-      const direct = await matrix('GET', `${state}/a%2Fb`, { token: user.token });
+      const room = await matrix('POST', `${V3}/createRoom`, {
+        token: user.token,
+        body: createRoomBody('group'),
+      });
+      const [userId, roomId] = [user.userId, text(room.json['room_id'])].map(encodeURIComponent);
+      const data = `${V3}/user/${userId}/rooms/${roomId}/account_data/my.dayflow.test`;
+      expect((await viaProxy('PUT', `${data}%2Fb`, { value: 'slash' })).status).toBe(200);
+      const direct = await matrix('GET', `${data}%2Fb`, { token: user.token });
       expect(direct.json).toEqual({ value: 'slash' });
+      // Under /rooms/ too. Synapse does not know the path with the slash decoded.
+      const state = `${V3}/rooms/${roomId}/state/m.room.member/a`;
+      const { status, body } = await viaProxy('GET', `${state}%2Fb`);
+      expect([status, JSON.parse(body).errcode]).toEqual([404, 'M_NOT_FOUND']);
+      const decoded = await matrix('GET', `${state}/b`, { token: user.token });
+      expect(decoded.json['errcode']).toBe('M_UNRECOGNIZED');
     });
 
     it('an upload of 100 MB, but nothing larger', async () => {
@@ -199,7 +210,10 @@ describe('the log of the matrix proxy', () => {
     const get = (path: string) => send(MATRIX_PROXY_URL, 'GET', path, { headers });
     const linesBefore = (await readLog('dayflow-matrix-access.log')).split('\n').length;
 
-    const room = await matrix('POST', `${V3}/createRoom`, { token: user.token, body: {} });
+    const room = await matrix('POST', `${V3}/createRoom`, {
+      token: user.token,
+      body: createRoomBody('group'),
+    });
     const roomId = text(room.json['room_id']);
     const answers = [
       await get(`${V3}/profile/${encodeURIComponent(user.userId)}`),

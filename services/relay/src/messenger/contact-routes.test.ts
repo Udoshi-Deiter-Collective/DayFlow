@@ -750,6 +750,64 @@ it('no token, name or Matrix name reaches the log', async () => {
   }
 });
 
+describe('what a change means for rooms', () => {
+  /** Two contacts with a direct room, in which both have a session. */
+  const pairWithRoom = async () => {
+    const [ann, ben] = [await person('Ann'), await person('Ben')];
+    const contactId = await connect(ann, ben);
+    const [me, other] = [await h.openSession(ann), await h.openSession(ben)];
+    const roomId = h.fake.addRoom({
+      kind: 'direct',
+      members: { [me.userId]: 'join', [other.userId]: 'join' },
+    });
+    return { ann, contactId, roomId, me: me.userId, other: other.userId };
+  };
+
+  it('a removal leaves the room', async () => {
+    h = await createMessengerHarness();
+    const { ann, contactId, roomId, me, other } = await pairWithRoom();
+    expect((await call(ann, 'DELETE', `contacts/${contactId}`)).json()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(h.fake.membershipOf(roomId, me)).toBe('leave'));
+    expect(h.fake.membershipOf(roomId, other)).toBe('join');
+    expect(h.fake.ignoreListOf(me)).toBeNull();
+  });
+
+  it('a block also ignores, and an unblock takes that back', async () => {
+    h = await createMessengerHarness();
+    const { ann, contactId, roomId, me, other } = await pairWithRoom();
+    await call(ann, 'POST', 'blocks', { contactId });
+    await vi.waitFor(() =>
+      expect(h.fake.ignoreListOf(me)).toEqual({ ignored_users: { [other]: {} } }),
+    );
+    expect(h.fake.membershipOf(roomId, me)).toBe('leave');
+    const [{ id }] = await blocksOf(ann);
+    expect((await call(ann, 'DELETE', `blocks/${id}`)).json()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(h.fake.ignoreListOf(me)).toEqual({ ignored_users: {} }));
+  });
+
+  it('nobody waits for Synapse', async () => {
+    let answer = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let isHeld = false;
+    h = await createMessengerHarness({
+      wrapFetch: (fetch) => async (input, init) => {
+        if (isHeld) await held;
+        return fetch(input, init);
+      },
+    });
+    const { ann, contactId, roomId, me } = await pairWithRoom();
+    isHeld = true;
+    expect((await call(ann, 'POST', 'blocks', { contactId })).json()).toEqual({ ok: true });
+    const [{ id }] = await blocksOf(ann);
+    expect((await call(ann, 'DELETE', `blocks/${id}`)).json()).toEqual({ ok: true });
+    expect(h.fake.membershipOf(roomId, me)).toBe('join');
+    answer();
+    await vi.waitFor(() => expect(h.fake.membershipOf(roomId, me)).toBe('leave'));
+  });
+});
+
 describe('messaging names', () => {
   it.each([
     ['Ann', 'Ann'],

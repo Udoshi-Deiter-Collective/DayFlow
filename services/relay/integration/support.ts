@@ -112,6 +112,28 @@ export async function login(
   };
 }
 
+/** The only form of a new room that the policy will accept (D-24, D-26). */
+export const createRoomBody = (
+  kind: 'direct' | 'group',
+  invitees: readonly string[] = [],
+): Json => ({
+  preset: 'private_chat',
+  creation_content: { 'my.dayflow.room_kind': kind },
+  initial_state: [
+    { type: 'm.room.guest_access', state_key: '', content: { guest_access: 'forbidden' } },
+  ],
+  ...(invitees.length === 0 ? {} : { invite: invitees }),
+});
+
+/** The content of a message as a client would encrypt it. Nobody can decrypt this one. */
+export const encryptedEvent = (): Json => ({
+  algorithm: 'm.megolm.v1.aes-sha2',
+  ciphertext: randomUUID(),
+  sender_key: randomUUID(),
+  device_id: randomUUID(),
+  session_id: randomUUID(),
+});
+
 export type PolicyMode =
   'allow' | 'deny' | 'deny_invite' | 'deny_join' | 'slow' | 'error' | 'malformed' | 'truthy';
 

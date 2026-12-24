@@ -41,6 +41,7 @@ import {
 } from './messenger/memory-store.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
+import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
 import type { SafetyStore } from './messenger/safety-store.js';
 import { createMessengerService, type MessengerService } from './messenger/service.js';
@@ -250,6 +251,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   let messenger: MessengerService | null = null;
   let safety: SafetyStore | null = null;
+  let rooms: RoomWorker | null = null;
   if (config.messenger) {
     const { store, safetyStore } = messengerStores(
       options,
@@ -271,12 +273,24 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       log: app.log,
       now: Date.now,
     });
-    app.addHook('onClose', () => worker.stop());
+    const roomWorker = createRoomWorker({
+      store: safetyStore,
+      matrix,
+      serverName: config.messenger.serverName,
+      log: app.log,
+    });
+    app.addHook('onClose', async () => {
+      await Promise.all([worker.stop(), roomWorker.stop()]);
+    });
     safety = safetyStore;
+    rooms = roomWorker;
     // The setting for minors may have been turned off. If this fails, so does the start: running on
     // with sessions that should have ended would be worse.
     await safetyStore.endDisallowedSessions();
-    if (options.enableMessengerWorker) worker.start();
+    if (options.enableMessengerWorker) {
+      worker.start();
+      roomWorker.start();
+    }
   }
 
   const authCtx: AuthContext = {
@@ -336,8 +350,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
   const messengerDeps =
-    config.messenger && messenger && safety
-      ? { config: config.messenger, service: messenger, safety }
+    config.messenger && messenger && safety && rooms
+      ? { config: config.messenger, service: messenger, safety, rooms }
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);

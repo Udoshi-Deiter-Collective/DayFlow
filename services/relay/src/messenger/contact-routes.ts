@@ -10,6 +10,7 @@ import type { MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, isPlainId, noStore, refuse } from './http.js';
 import { inviteTokenHmac, newCode, newLinkToken, readInviteToken } from './invite-tokens.js';
 import { AGE_BANDS } from './pair-rules.js';
+import type { RoomWorker } from './room-worker.js';
 import type { Block, BlockTarget, Contact, SafetyStore } from './safety-store.js';
 import type { MessengerService } from './service.js';
 
@@ -80,6 +81,7 @@ export function registerMessengerContactRoutes(
     readonly config: MessengerConfig;
     readonly service: Pick<MessengerService, 'kick'>;
     readonly safety: SafetyStore;
+    readonly rooms: Pick<RoomWorker, 'kick'>;
   } | null,
 ): void {
   if (messenger === null) {
@@ -88,7 +90,7 @@ export function registerMessengerContactRoutes(
     }
     return;
   }
-  const { config, service, safety } = messenger;
+  const { config, service, safety, rooms } = messenger;
 
   const options = (max: number) => ({
     onRequest: noStore,
@@ -137,6 +139,15 @@ export function registerMessengerContactRoutes(
       const { id } = request.params as { readonly id: string };
       const isDone = isPlainId(id) && (await change(accountId, id));
       return isDone ? { ok: true } : notFound(reply);
+    };
+
+  /** The change has queued work on Synapse. Start it, without making the caller wait. */
+  const thenTidyRooms =
+    (change: (accountId: string, id: string) => Promise<boolean>) =>
+    async (accountId: string, id: string): Promise<boolean> => {
+      const isDone = await change(accountId, id);
+      if (isDone) rooms.kick();
+      return isDone;
     };
 
   app.get('/v1/messenger/profile', options(READS), async (request, reply) => {
@@ -257,7 +268,11 @@ export function registerMessengerContactRoutes(
     options(WRITES),
     changing((accountId, id) => safety.answerRequest(accountId, id, false)),
   );
-  app.delete('/v1/messenger/contacts/:id', options(WRITES), changing(safety.removeContact));
+  app.delete(
+    '/v1/messenger/contacts/:id',
+    options(WRITES),
+    changing(thenTidyRooms(safety.removeContact)),
+  );
 
   app.get('/v1/messenger/blocks', options(READS), async (request, reply) => {
     const accountId = await signedIn(request, reply);
@@ -277,9 +292,10 @@ export function registerMessengerContactRoutes(
     if (!body.success) return badRequest(reply);
     const target = readTarget(body.data);
     if (target !== null) await safety.block(accountId, target);
-    // Whether or not anyone matched.
+    // Both whether or not anyone matched.
+    rooms.kick();
     return { ok: true };
   });
 
-  app.delete('/v1/messenger/blocks/:id', options(WRITES), changing(safety.unblock));
+  app.delete('/v1/messenger/blocks/:id', options(WRITES), changing(thenTidyRooms(safety.unblock)));
 }

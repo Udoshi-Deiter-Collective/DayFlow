@@ -16,7 +16,7 @@ import {
   type Answer,
   compose,
   composeWith,
-  type Json,
+  createRoomBody,
   login,
   matrix,
   POLICY_SECRET,
@@ -146,8 +146,11 @@ describe('the built relay', () => {
     let joinable: string;
     let roomId: string;
 
-    const newRoom = (body: Json = {}) =>
-      matrix('POST', `${V3}/createRoom`, { token: anna.token, body });
+    const newRoom = () =>
+      matrix('POST', `${V3}/createRoom`, {
+        token: anna.token,
+        body: createRoomBody('group'),
+      });
     const invite = (room: string) =>
       matrix('POST', `${V3}/rooms/${encodeURIComponent(room)}/invite`, {
         token: anna.token,

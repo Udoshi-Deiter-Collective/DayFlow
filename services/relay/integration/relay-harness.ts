@@ -77,7 +77,8 @@ function recordingFetch(
     for (const value of values) if (typeof value === 'string' && value) exchanged.add(value);
   };
   return async (input, init) => {
-    const sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    // The room jobs also read, without a body.
+    const sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     keep(sent['token'], sent['device_id']);
     const res = await fetch(input, init);
     const answer = (await res
@@ -86,6 +87,8 @@ function recordingFetch(
       .catch(() => ({}))) as Record<string, unknown>;
     keep(answer['access_token'], answer['refresh_token'], answer['user_id']);
     keep(String(answer['user_id'] ?? '').match(/^@([^:]+):/)?.[1]);
+    const rooms = (answer['rooms'] ?? {}) as Record<string, object>;
+    keep(...Object.values(rooms).flatMap((list) => Object.keys(list)));
     // The relay asks for a refresh token only when it opens a session, not when it ends one.
     if (sent['refresh_token'] === true) await afterSessionLogin();
     return res;

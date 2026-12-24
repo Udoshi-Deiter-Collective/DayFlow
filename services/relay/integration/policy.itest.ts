@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Answer,
   compose,
+  createRoomBody,
   type Json,
   login,
   matrix,
@@ -28,7 +29,7 @@ async function twoPeople(): Promise<readonly [Session, Session]> {
   return pair;
 }
 
-const createRoom = (by: Session, body: Json = {}): Promise<Answer> =>
+const createRoom = (by: Session, body: Json = createRoomBody('group')): Promise<Answer> =>
   matrix('POST', `${V3}/createRoom`, { token: by.token, body });
 
 async function newRoom(by: Session): Promise<string> {
@@ -138,7 +139,7 @@ describe('without a clear yes', () => {
   it('refuses an invitation that is part of a new room', async () => {
     const [anna, ben] = await twoPeople();
     await setPolicy('deny_invite');
-    expectRefused(await createRoom(anna, { invite: [ben.userId] }));
+    expectRefused(await createRoom(anna, createRoomBody('group', [ben.userId])));
     expect(await invitations(ben)).toEqual([]);
   });
 });

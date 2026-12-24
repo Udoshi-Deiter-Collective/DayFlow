@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  createRoomBody,
   login,
   matrix,
   newLocalpart,
@@ -113,7 +114,10 @@ describe('contact with the outside', () => {
 
   it('refuses public rooms and aliases, and lists none', async () => {
     const { token } = await login();
-    const room = await matrix('POST', `${V3}/createRoom`, { token, body: {} });
+    const room = await matrix('POST', `${V3}/createRoom`, {
+      token,
+      body: createRoomBody('group'),
+    });
     expect(room.status).toBe(200);
     const roomId = text(room.json['room_id']);
 
@@ -156,7 +160,10 @@ describe('contact with the outside', () => {
 describe('rooms and uploads', () => {
   it('encrypts a new room without being asked', async () => {
     const { token } = await login();
-    const room = await matrix('POST', `${V3}/createRoom`, { token, body: {} });
+    const room = await matrix('POST', `${V3}/createRoom`, {
+      token,
+      body: createRoomBody('group'),
+    });
     const roomId = encodeURIComponent(text(room.json['room_id']));
     const { status, json } = await matrix('GET', `${V3}/rooms/${roomId}/state/m.room.encryption/`, {
       token,
