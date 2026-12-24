@@ -30,6 +30,7 @@ import {
 import { createMemorySyncStore, type SyncStore } from './db/sync-store.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
+import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { createMatrixClient, type MatrixFetch } from './messenger/matrix-client.js';
@@ -340,6 +341,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
+  registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(app, config.messenger?.policySecret ?? null);
 
   return app;

@@ -93,3 +93,49 @@ describe('the age band and real Matrix sessions', () => {
     expect((await whoami(kept.accessToken)).status).toBe(200);
   });
 });
+
+describe('an admin’s decision', () => {
+  it('ends the review, and both records name the admin', async () => {
+    const relay = await newRelay(MINORS_ON);
+    const cookie = await relay.signInAdmin();
+    const who = await relay.signIn();
+    await relay.safety.setProfile(who.accountId, { ageBand: '16-17', displayName: 'Pat' });
+    const listed = await relay.app.inject({
+      url: '/v1/admin/messenger/age-band-reviews',
+      headers: { cookie },
+    });
+    expect(listed.json().reviews).toContainEqual({
+      accountId: who.accountId,
+      displayName: 'Pat',
+      ageBand: '16-17',
+      previousBand: '18+',
+      reviewSince: expect.any(String),
+    });
+    const setBand = (accountId: string) =>
+      relay.app.inject({
+        method: 'PUT',
+        url: `/v1/admin/messenger/accounts/${accountId}/age-band`,
+        headers: { cookie },
+        payload: { ageBand: '16-17' },
+      });
+    expect((await setBand(who.accountId)).json()).toEqual({ ok: true });
+    expect((await setBand('%00')).statusCode).toBe(404);
+    expect((await relay.requestSession(who)).statusCode).toBe(200);
+
+    const { rows } = await relay.owner.query(
+      `SELECT b.new_band, b.admin_username, a.admin_username AS audited, a.details
+       FROM messaging_band_changes b
+       JOIN admin_audit_log a ON a.target_id = b.account_id AND a.action = 'messenger.age_band.set'
+       WHERE b.account_id = $1 AND b.admin_username IS NOT NULL`,
+      [who.accountId],
+    );
+    expect(rows).toEqual([
+      {
+        new_band: '16-17',
+        admin_username: 'admin',
+        audited: 'admin',
+        details: { ageBand: '16-17' },
+      },
+    ]);
+  });
+});

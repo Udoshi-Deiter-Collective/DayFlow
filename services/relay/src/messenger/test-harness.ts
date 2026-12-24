@@ -16,6 +16,7 @@ import type { MessengerConfig } from './config.js';
 import { createFakeMatrix, type FakeMatrix } from './fake-matrix.js';
 import { createMatrixClient, type MatrixFetch } from './matrix-client.js';
 import {
+  type BandChange,
   createMemorySafetyData,
   createMemorySafetyStore,
   type MemorySafetyData,
@@ -75,6 +76,8 @@ export interface MessengerHarness {
   readonly repo: RelayRepository;
   readonly adminRepo: AdminRepository;
   readonly safety: SafetyStore;
+  /** The history of bands, oldest first. */
+  bandChanges(): readonly BandChange[];
   readonly fake: FakeMatrix;
   /** Sign in on a new device. A second device of an account stays pending, as for real users. */
   signIn(email: string, options?: SignInOptions): Promise<SignedIn>;
@@ -242,6 +245,7 @@ async function startHarness(
     repo,
     adminRepo,
     safety,
+    bandChanges: () => world.safetyData.bandChanges,
     fake,
     signIn,
     signInAdmin: async () => {

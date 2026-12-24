@@ -722,6 +722,34 @@ describe('the messaging profile', () => {
   });
 });
 
+it('no token, name or Matrix name reaches the log', async () => {
+  const lines: string[] = [];
+  h = await createMessengerHarness({
+    env: { ...ENV, LOG_LEVEL: 'trace' },
+    options: {
+      logDestination: new Writable({
+        write(chunk, _encoding, done) {
+          lines.push(String(chunk));
+          done();
+        },
+      }),
+    },
+  });
+  const [ann, ben] = [await person('Ann-in-no-log'), await person('Ben-in-no-log')];
+  const { token } = await invite(ann, 'code');
+  const wrong = 'wrong-token-in-no-log';
+  await redeem(ben, wrong);
+  const { contactId } = (await redeem(ben, token)).json();
+  await call(ann, 'POST', `contacts/${contactId}/accept`);
+  const [{ userId }] = await contactsOf(ann);
+  await call(ann, 'POST', 'blocks', { userId });
+  const log = lines.join('');
+  expect(log).toContain('/v1/messenger/invites/redeem');
+  for (const secret of [token, token.replace('-', ''), wrong, 'in-no-log', userId.slice(1, 34)]) {
+    expect(log.includes(secret)).toBe(false);
+  }
+});
+
 describe('messaging names', () => {
   it.each([
     ['Ann', 'Ann'],
