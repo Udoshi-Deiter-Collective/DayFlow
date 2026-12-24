@@ -100,6 +100,8 @@ test('a time set straight after the date keeps that date, and the other way roun
 test('closing the details leaves focus where the user has already moved it', async ({ page }) => {
   await openTasks(page);
   await addWithReminder(page, 'Call the lab');
+  // Late in the evening "in two hours" is tomorrow, which Today does not list.
+  await tab(page).getByRole('button', { name: /^All/ }).click();
   const input = page.getByRole('textbox', { name: 'Add a task' });
   const row = tab(page).getByRole('row', { name: 'Call the lab' });
   const panel = page.getByRole('complementary', { name: 'Task details' });
