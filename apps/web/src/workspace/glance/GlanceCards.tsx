@@ -3,6 +3,7 @@ import { formatEventTime, type HubCalendarEvent } from '../hub/hubApi';
 import type { GlanceHubSnapshot } from './glanceHubEngine';
 import { findCalendarConflicts } from './glanceMeetingPrep';
 import type {
+  GlanceActionPill,
   GlanceActionProposal,
   GlanceCitation,
   GlanceDraft,
@@ -15,6 +16,7 @@ export interface GlanceMessageExtrasProps {
   readonly messageId: string;
   readonly citations?: readonly GlanceCitation[];
   readonly drafts?: readonly GlanceDraft[];
+  readonly actionPills?: readonly GlanceActionPill[];
   readonly proposals?: readonly GlanceActionProposal[];
   readonly externalProposals?: readonly GlanceExternalProposal[];
   readonly undoEntries?: readonly GlanceUndoEntry[];
@@ -39,28 +41,42 @@ export interface GlanceMessageExtrasProps {
   readonly onCancelExternalProposal: (messageId: string, proposalId: string) => Promise<void>;
   readonly onDirtyProposalChange?: (proposalId: string, dirty: boolean) => void;
   readonly onUndoEntry: (messageId: string, undoId: string) => void;
+  readonly onSaveDraftNote?: (draft: GlanceDraft) => void;
   readonly onRunFollowUp: (prompt: string) => void;
 }
 
-function DraftCard({ draft }: { readonly draft: GlanceDraft }): JSX.Element {
+function DraftCard({
+  draft,
+  onSaveNote,
+}: {
+  readonly draft: GlanceDraft;
+  readonly onSaveNote?: ((draft: GlanceDraft) => void) | undefined;
+}): JSX.Element {
   const [copied, setCopied] = useState(false);
   return (
     <div className="df-glance-inline-card">
       <div className="df-glance-inline-card__head">
         <span className="df-glance-badge">{draft.kind.toUpperCase()} DRAFT</span>
-        <button
-          type="button"
-          className="df-glance-chip"
-          onClick={() => {
-            const full = draft.subject ? `${draft.subject}\n\n${draft.body}` : draft.body;
-            void navigator.clipboard?.writeText(full).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1600);
-            });
-          }}
-        >
-          {copied ? 'Copied' : 'Copy draft'}
-        </button>
+        <div className="df-glance-toolbar__group">
+          <button
+            type="button"
+            className="df-glance-chip"
+            onClick={() => {
+              const full = draft.subject ? `${draft.subject}\n\n${draft.body}` : draft.body;
+              void navigator.clipboard?.writeText(full).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1600);
+              });
+            }}
+          >
+            {copied ? 'Copied' : 'Copy draft'}
+          </button>
+          {onSaveNote ? (
+            <button type="button" className="df-glance-chip" onClick={() => onSaveNote(draft)}>
+              Save note
+            </button>
+          ) : null}
+        </div>
       </div>
       {draft.subject ? (
         <strong className="df-glance-inline-card__title">{draft.subject}</strong>
@@ -422,6 +438,7 @@ export function GlanceMessageExtras({
   messageId,
   citations,
   drafts,
+  actionPills,
   proposals,
   externalProposals,
   undoEntries,
@@ -437,12 +454,14 @@ export function GlanceMessageExtras({
   onCancelExternalProposal,
   onDirtyProposalChange,
   onUndoEntry,
+  onSaveDraftNote,
   onRunFollowUp,
 }: GlanceMessageExtrasProps): JSX.Element | null {
   const hasAny =
     (sources && sources.length > 0) ||
     (externalProposals && externalProposals.length > 0) ||
     (proposals && proposals.length > 0) ||
+    (actionPills && actionPills.length > 0) ||
     (undoEntries && undoEntries.length > 0) ||
     (drafts && drafts.length > 0) ||
     (citations && citations.length > 0) ||
@@ -542,11 +561,35 @@ export function GlanceMessageExtras({
         </div>
       ) : null}
 
+      {actionPills && actionPills.length > 0 ? (
+        <div className="df-glance-undo-row">
+          {actionPills.map((pill) =>
+            pill.href ? (
+              <a
+                key={`${pill.label}-${pill.href}`}
+                href={pill.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="df-glance-citation-pill"
+              >
+                <span>{pill.label}</span>
+                <small>↗</small>
+              </a>
+            ) : (
+              <span key={pill.label} className="df-glance-source-pill">
+                ✓ {pill.label}
+              </span>
+            ),
+          )}
+        </div>
+      ) : null}
+
       {drafts && drafts.length > 0
         ? drafts.map((draft) => (
             <DraftCard
               key={`${draft.kind}-${draft.subject}-${draft.body.slice(0, 32)}`}
               draft={draft}
+              onSaveNote={onSaveDraftNote}
             />
           ))
         : null}

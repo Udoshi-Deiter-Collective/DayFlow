@@ -22,6 +22,7 @@ import { workspaceTelemetry } from './api/telemetry';
 import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
+import { emitGlancePtt } from './glance/glancePresence';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
@@ -763,6 +764,33 @@ function WorkspaceInner(): JSX.Element {
     onAction: handleShortcutAction,
   });
 
+  // Push-to-talk: hold Alt+G anywhere in workspace to open Glance & speak, release to send.
+  useEffect(() => {
+    if (isAuthRoute) return;
+    let pttActive = false;
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key.toLowerCase() === 'g') {
+        if (ev.repeat) return;
+        ev.preventDefault();
+        pttActive = true;
+        setGlanceOpen(true);
+        setTimeout(() => emitGlancePtt('start'), 60);
+      }
+    };
+    const onKeyUp = (ev: KeyboardEvent): void => {
+      if (pttActive && (ev.key.toLowerCase() === 'g' || ev.key === 'Alt')) {
+        pttActive = false;
+        emitGlancePtt('stop');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [isAuthRoute]);
+
   const tickerItems = useMemo<readonly TickerItem[]>(() => {
     const items: TickerItem[] = [];
     const streams = new Set(state.tuning.tickerStreams);
@@ -1087,6 +1115,10 @@ function WorkspaceInner(): JSX.Element {
             onClose={() => setGlanceOpen(false)}
             appearance={appearance}
             onToggleAppearance={toggleAppearance}
+            onSearchBoard={(query) => {
+              setSearchQuery(query);
+              setSearchOpen(true);
+            }}
           />
         </Suspense>
       ) : null}

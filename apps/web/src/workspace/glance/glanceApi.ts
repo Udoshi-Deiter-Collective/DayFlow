@@ -5,6 +5,7 @@ import type {
   GlanceMessage,
   GlanceModelMode,
   GlancePersona,
+  GlanceVoiceEngine,
   GlanceWebSearchMode,
 } from './glanceStore';
 
@@ -34,6 +35,7 @@ export interface GlanceRelayStatus {
   readonly searchGrounding: boolean;
   readonly deepMode: boolean;
   readonly localSetupAllowed: boolean;
+  readonly localOverrideActive: boolean;
 }
 
 export interface GoogleIntegrationStatus {
@@ -74,6 +76,7 @@ export const INITIAL_RELAY_STATUS: GlanceRelayStatus = {
   searchGrounding: false,
   deepMode: false,
   localSetupAllowed: false,
+  localOverrideActive: false,
 };
 
 export const INITIAL_GOOGLE_STATUS: GoogleIntegrationStatus = {
@@ -113,6 +116,7 @@ export async function probeGlanceRelay(): Promise<GlanceRelayStatus> {
       searchGrounding: Boolean(caps['searchGrounding']),
       deepMode: Boolean(caps['deepMode']),
       localSetupAllowed: Boolean(data['localSetupAllowed']),
+      localOverrideActive: Boolean(data['localOverrideActive']),
     };
   } catch {
     return { ...INITIAL_RELAY_STATUS, checked: true };
@@ -246,6 +250,7 @@ export async function streamGlanceChat(params: {
   readonly history: readonly GlanceMessage[];
   readonly context: string;
   readonly persona: GlancePersona;
+  readonly lang?: string;
   readonly mode: GlanceModelMode;
   readonly webSearch: GlanceWebSearchMode;
   readonly hasHubContext: boolean;
@@ -271,7 +276,7 @@ export async function streamGlanceChat(params: {
         history: safeHistory,
         context: params.context,
         persona: params.persona,
-        lang: 'auto',
+        lang: params.lang || 'auto',
         mode: params.mode,
         webSearch: params.privacyCurtain ? 'off' : params.webSearch,
         hasHubContext: params.privacyCurtain ? false : params.hasHubContext,
@@ -505,22 +510,30 @@ export function stopGlanceSpeech(): void {
 }
 
 /**
- * Gemini Native HD Neural TTS via `/v1/assistant/tts`, with clean cancellation and
- * automatic fallback to browser `speechSynthesis` when Relay TTS is unavailable.
+ * Gemini Native HD Neural TTS via `/v1/assistant/tts`, with clean cancellation,
+ * engine/browser voice preference support, and automatic fallback to browser `speechSynthesis`.
  * Always a no-op while Privacy Curtain is active.
  */
 export async function speakGlanceText(params: {
   readonly text: string;
   readonly voice: string;
+  readonly voiceEngine?: GlanceVoiceEngine;
+  readonly browserVoiceName?: string;
+  readonly lang?: string;
   readonly persona: GlancePersona;
   readonly relayTtsEnabled: boolean;
   readonly privacyCurtain: boolean;
   readonly accessToken: string | null;
+  readonly onStart?: () => void;
+  readonly onEnd?: () => void;
 }): Promise<void> {
   if (params.privacyCurtain || !params.text.trim()) return;
   stopGlanceSpeech();
 
-  if (params.relayTtsEnabled) {
+  const useNeural =
+    params.relayTtsEnabled && params.voiceEngine !== 'browser';
+
+  if (useNeural) {
     const controller = new AbortController();
     ttsAbortController = controller;
     try {
@@ -547,13 +560,16 @@ export async function speakGlanceText(params: {
             URL.revokeObjectURL(objectUrl);
             activeNeuralAudio = null;
           }
+          params.onEnd?.();
         };
         audio.onerror = () => {
           if (activeNeuralAudio?.objectUrl === objectUrl) {
             URL.revokeObjectURL(objectUrl);
             activeNeuralAudio = null;
           }
+          params.onEnd?.();
         };
+        params.onStart?.();
         await audio.play();
         return;
       }
@@ -564,7 +580,12 @@ export async function speakGlanceText(params: {
     }
   }
 
-  speakBrowserText(params.text);
+  speakBrowserText(params.text, {
+    ...(params.browserVoiceName ? { voiceName: params.browserVoiceName } : {}),
+    ...(params.lang && params.lang !== 'auto' ? { lang: params.lang } : {}),
+    ...(params.onStart ? { onStart: params.onStart } : {}),
+    ...(params.onEnd ? { onEnd: params.onEnd } : {}),
+  });
 }
 
 export async function transcribeGlanceAudio(params: {
@@ -719,16 +740,37 @@ export async function pushCloudGlanceMemory(params: {
   }
 }
 
-export function speakBrowserText(text: string): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+export function speakBrowserText(
+  text: string,
+  opts?: {
+    readonly voiceName?: string;
+    readonly lang?: string;
+    readonly onStart?: () => void;
+    readonly onEnd?: () => void;
+  },
+): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    opts?.onEnd?.();
+    return;
+  }
   try {
     window.speechSynthesis.cancel();
-    const clean = text.replace(/[#*_`[\]]/g, '').slice(0, 420);
+    const clean = text.replace(/[#*_`[\]]/g, '').slice(0, 520);
     const utter = new SpeechSynthesisUtterance(clean);
     utter.rate = 1.03;
+    if (opts?.lang) utter.lang = opts.lang;
+    if (opts?.voiceName) {
+      const match = window.speechSynthesis
+        .getVoices()
+        .find((v) => v.name === opts.voiceName);
+      if (match) utter.voice = match;
+    }
+    utter.onstart = () => opts?.onStart?.();
+    utter.onend = () => opts?.onEnd?.();
+    utter.onerror = () => opts?.onEnd?.();
     window.speechSynthesis.speak(utter);
   } catch {
-    // speechSynthesis may be unavailable in headless browsers
+    opts?.onEnd?.();
   }
 }
 

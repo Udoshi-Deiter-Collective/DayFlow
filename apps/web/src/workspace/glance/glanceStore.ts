@@ -4,10 +4,25 @@ export type GlancePersona = 'crisp' | 'warm' | 'detailed';
 export type GlanceModelMode = 'fast' | 'deep';
 export type GlanceWebSearchMode = 'auto' | 'on' | 'off';
 export type GlanceSttMode = 'auto' | 'gemini' | 'browser';
-export type GlanceLayoutMode = 'modal' | 'drawer';
+export type GlanceVoiceEngine = 'auto' | 'neural' | 'browser';
+export type GlanceLayoutMode = 'bubble' | 'expanded';
+export type GlanceTaskRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly';
+
+export const GLANCE_LANGUAGES = [
+  ['auto', 'Auto (browser)'],
+  ['en-US', 'English (US)'],
+  ['en-GB', 'English (UK)'],
+  ['es-ES', 'Español'],
+  ['fr-FR', 'Français'],
+  ['de-DE', 'Deutsch'],
+  ['pt-BR', 'Português'],
+  ['hi-IN', 'हिन्दी'],
+  ['ja-JP', '日本語'],
+  ['zh-CN', '中文'],
+] as const;
 
 export const GEMINI_VOICE_OPTIONS = [
-  { id: 'Kore', label: 'Kore · Firm & clear' },
+  { id: 'Kore', label: 'Kore · Firm & clear (FRIDAY)' },
   { id: 'Aoede', label: 'Aoede · Warm & conversational' },
   { id: 'Zephyr', label: 'Zephyr · Bright & upbeat' },
   { id: 'Puck', label: 'Puck · Lively & expressive' },
@@ -61,6 +76,16 @@ export interface GlanceDraft {
   readonly body: string;
 }
 
+export interface GlanceActionPill {
+  readonly label: string;
+  readonly href?: string;
+}
+
+export interface GlanceMessageAttachmentMeta {
+  readonly name: string;
+  readonly mimeType: string;
+}
+
 export interface GlanceActionProposal {
   readonly id: string;
   readonly actionType: string;
@@ -92,7 +117,8 @@ export type GlanceUndoKind =
   | 'remove_timer'
   | 'remove_agenda'
   | 'remove_waiting_on'
-  | 'restore_appearance';
+  | 'restore_appearance'
+  | 'restore_ticker';
 
 export interface GlanceUndoEntry {
   readonly id: string;
@@ -119,6 +145,8 @@ export interface GlanceMessage {
   readonly citations?: readonly GlanceCitation[];
   readonly searchQueries?: readonly string[];
   readonly drafts?: readonly GlanceDraft[];
+  readonly actionPills?: readonly GlanceActionPill[];
+  readonly attachments?: readonly GlanceMessageAttachmentMeta[];
   readonly proposals?: readonly GlanceActionProposal[];
   readonly externalProposals?: readonly GlanceExternalProposal[];
   readonly undoEntries?: readonly GlanceUndoEntry[];
@@ -141,6 +169,7 @@ export interface GlanceTask {
   readonly priority: 'low' | 'normal' | 'high';
   readonly dueAt?: string;
   readonly tag?: string;
+  readonly recurrence?: GlanceTaskRecurrence;
   readonly done: boolean;
   readonly createdAt: number;
   readonly updatedAt?: number;
@@ -168,12 +197,17 @@ export interface GlanceAgendaItem {
   readonly id: string;
   readonly title: string;
   readonly when: string;
-  readonly source: 'local' | 'google';
+  readonly start?: string;
+  readonly end?: string;
+  readonly location?: string;
+  readonly url?: string;
+  readonly source: 'local' | 'google' | 'ics';
 }
 
 export interface GlanceNote {
   readonly id: string;
   readonly text: string;
+  readonly done?: boolean;
   readonly createdAt: number;
   readonly updatedAt?: number;
 }
@@ -187,8 +221,8 @@ export interface GlanceFact {
 }
 
 export interface GlanceRoutineStep {
-  readonly type: 'switch_scenario' | 'set_preset' | 'toggle_privacy' | 'set_appearance';
-  readonly target: string;
+  readonly type: string;
+  readonly target?: string;
 }
 
 export interface GlanceRoutine {
@@ -198,12 +232,64 @@ export interface GlanceRoutine {
   readonly steps: readonly GlanceRoutineStep[];
 }
 
+export interface GlanceOrbitPattern {
+  readonly views: number;
+  readonly explores: number;
+  readonly dwellSec: number;
+  readonly name?: string;
+  readonly lastAt: number;
+}
+
+export interface GlanceScenarioPattern {
+  readonly switches: number;
+  readonly hours: readonly number[];
+  readonly lastAt: number;
+}
+
+export interface GlanceSatellitePattern {
+  readonly clicks: number;
+  readonly url?: string;
+  readonly lastAt: number;
+}
+
+export interface GlancePatterns {
+  readonly sessions: number;
+  readonly lastVisitAt: number;
+  readonly firstVisitAt: number;
+  readonly activeDays: readonly string[];
+  readonly hours: readonly number[];
+  readonly weekdays: readonly number[];
+  readonly orbits: Readonly<Record<string, GlanceOrbitPattern>>;
+  readonly scenarios: Readonly<Record<string, GlanceScenarioPattern>>;
+  readonly satellites: Readonly<Record<string, GlanceSatellitePattern>>;
+  readonly actions: Readonly<Record<string, number>>;
+  readonly searches: Readonly<Record<string, number>>;
+  readonly misses: Readonly<Record<string, number>>;
+  readonly baselines: {
+    readonly marketDeltaEma: Readonly<Record<string, number>>;
+    readonly tempEma: number | null;
+  };
+  readonly totalDwellSec: number;
+  readonly lastBriefDay: string;
+  readonly recent: readonly {
+    readonly type: string;
+    readonly label: string;
+    readonly at: number;
+  }[];
+}
+
 export interface GlancePrefs {
   readonly tracking: boolean;
   readonly autoSpeak: boolean;
+  readonly handsFree: boolean;
+  readonly wakeWord: boolean;
+  readonly autoSwitchRoutine: boolean;
   readonly modelMode: GlanceModelMode;
   readonly webSearch: GlanceWebSearchMode;
   readonly persona: GlancePersona;
+  readonly lang: string;
+  readonly voiceEngine: GlanceVoiceEngine;
+  readonly voiceName: string;
   readonly ttsVoice: GlanceVoiceId;
   readonly sttMode: GlanceSttMode;
   readonly syncEnabled: boolean;
@@ -211,6 +297,10 @@ export interface GlancePrefs {
   readonly docked: boolean;
   readonly expanded: boolean;
   readonly layoutMode: GlanceLayoutMode;
+  readonly showContextRail: boolean;
+  readonly quietEnabled: boolean;
+  readonly quietStart: string;
+  readonly quietEnd: string;
 }
 
 export interface GlancePersistedStore {
@@ -225,43 +315,69 @@ export interface GlancePersistedStore {
   readonly agenda: readonly GlanceAgendaItem[];
   readonly facts: readonly GlanceFact[];
   readonly routines: readonly GlanceRoutine[];
+  readonly patterns: GlancePatterns;
   readonly tombstones: Readonly<Record<string, number>>;
 }
 
 const MAX_THREADS = 24;
 const MAX_HISTORY = 60;
+const MAX_ROUTINES = 20;
 
 export const DEFAULT_GLANCE_ROUTINES: readonly GlanceRoutine[] = [
   {
     id: 'workday',
     name: 'Start my workday',
-    summary: 'Work scenario · Focus preset',
+    summary: 'Work · Focus · Ticker on',
     steps: [
       { type: 'switch_scenario', target: 'work' },
       { type: 'set_preset', target: 'focus' },
+      { type: 'toggle_ticker', target: 'on' },
     ],
   },
   {
     id: 'winddown',
     name: 'Wind down',
-    summary: 'Personal scenario · Orient preset · Dark',
+    summary: 'Personal · Orient · Dark · Ticker off',
     steps: [
       { type: 'switch_scenario', target: 'personal' },
       { type: 'set_preset', target: 'orient' },
       { type: 'set_appearance', target: 'dark' },
+      { type: 'toggle_ticker', target: 'off' },
     ],
   },
   {
     id: 'study',
     name: 'Study session',
-    summary: 'School scenario · Focus · Privacy Curtain',
+    summary: 'School · Focus · Privacy · 25m timer',
     steps: [
       { type: 'switch_scenario', target: 'school' },
       { type: 'set_preset', target: 'focus' },
       { type: 'toggle_privacy', target: 'on' },
+      { type: 'set_timer', target: '25m Study sprint' },
     ],
   },
 ];
+
+export function defaultGlancePatterns(now = Date.now()): GlancePatterns {
+  return {
+    sessions: 0,
+    lastVisitAt: 0,
+    firstVisitAt: now,
+    activeDays: [],
+    hours: new Array<number>(24).fill(0),
+    weekdays: new Array<number>(7).fill(0),
+    orbits: {},
+    scenarios: {},
+    satellites: {},
+    actions: {},
+    searches: {},
+    misses: {},
+    baselines: { marketDeltaEma: {}, tempEma: null },
+    totalDwellSec: 0,
+    lastBriefDay: '',
+    recent: [],
+  };
+}
 
 export function makeGlanceId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -287,16 +403,26 @@ export function defaultGlanceStore(): GlancePersistedStore {
     prefs: {
       tracking: true,
       autoSpeak: false,
+      handsFree: false,
+      wakeWord: false,
+      autoSwitchRoutine: false,
       modelMode: 'fast',
       webSearch: 'auto',
       persona: 'warm',
+      lang: 'auto',
+      voiceEngine: 'auto',
+      voiceName: '',
       ttsVoice: 'Kore',
       sttMode: 'auto',
       syncEnabled: true,
       largeText: false,
       docked: false,
-      expanded: true,
-      layoutMode: 'modal',
+      expanded: false,
+      layoutMode: 'bubble',
+      showContextRail: true,
+      quietEnabled: false,
+      quietStart: '22:00',
+      quietEnd: '07:00',
     },
     activeThreadId: initial.id,
     threads: [initial],
@@ -307,6 +433,7 @@ export function defaultGlanceStore(): GlancePersistedStore {
     agenda: [],
     facts: [],
     routines: DEFAULT_GLANCE_ROUTINES,
+    patterns: defaultGlancePatterns(),
     tombstones: {},
   };
 }
@@ -339,6 +466,41 @@ function normalizeDrafts(raw: unknown): readonly GlanceDraft[] | undefined {
       kind,
       subject: typeof d['subject'] === 'string' ? d['subject'].slice(0, 160) : 'Draft',
       body: d['body'].slice(0, 2400),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function normalizeActionPills(raw: unknown): readonly GlanceActionPill[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: GlanceActionPill[] = [];
+  for (const item of raw.slice(0, 8)) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    if (typeof p['label'] !== 'string' || !p['label'].trim()) continue;
+    const href =
+      typeof p['href'] === 'string' && /^https:\/\//i.test(p['href']) ? p['href'] : undefined;
+    out.push({
+      label: p['label'].trim().slice(0, 80),
+      ...(href ? { href } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function normalizeAttachmentsMeta(
+  raw: unknown,
+): readonly GlanceMessageAttachmentMeta[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: GlanceMessageAttachmentMeta[] = [];
+  for (const item of raw.slice(0, 4)) {
+    if (!item || typeof item !== 'object') continue;
+    const a = item as Record<string, unknown>;
+    if (typeof a['name'] !== 'string' || !a['name'].trim()) continue;
+    out.push({
+      name: a['name'].trim().slice(0, 100),
+      mimeType:
+        typeof a['mimeType'] === 'string' ? a['mimeType'].slice(0, 60) : 'application/octet-stream',
     });
   }
   return out.length > 0 ? out : undefined;
@@ -377,6 +539,150 @@ function normalizeFollowUps(raw: unknown): readonly string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+function normalizeNumberMap(raw: unknown, cap = 60): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, cap)) {
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+
+function normalizePatterns(raw: unknown): GlancePatterns {
+  const base = defaultGlancePatterns();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  const p = raw as Record<string, unknown>;
+
+  const hours =
+    Array.isArray(p['hours']) && p['hours'].length === 24
+      ? p['hours'].map((n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0))
+      : base.hours;
+  const weekdays =
+    Array.isArray(p['weekdays']) && p['weekdays'].length === 7
+      ? p['weekdays'].map((n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0))
+      : base.weekdays;
+  const activeDays = Array.isArray(p['activeDays'])
+    ? p['activeDays'].filter((d): d is string => typeof d === 'string').slice(-60)
+    : [];
+
+  const orbits: Record<string, GlanceOrbitPattern> = {};
+  if (p['orbits'] && typeof p['orbits'] === 'object' && !Array.isArray(p['orbits'])) {
+    for (const [k, v] of Object.entries(p['orbits'] as Record<string, unknown>).slice(0, 60)) {
+      if (!v || typeof v !== 'object') continue;
+      const o = v as Record<string, unknown>;
+      orbits[k] = {
+        views: typeof o['views'] === 'number' ? o['views'] : 0,
+        explores: typeof o['explores'] === 'number' ? o['explores'] : 0,
+        dwellSec: typeof o['dwellSec'] === 'number' ? o['dwellSec'] : 0,
+        ...(typeof o['name'] === 'string' && o['name'] ? { name: o['name'].slice(0, 60) } : {}),
+        lastAt: typeof o['lastAt'] === 'number' ? o['lastAt'] : 0,
+      };
+    }
+  }
+
+  const scenarios: Record<string, GlanceScenarioPattern> = {};
+  if (p['scenarios'] && typeof p['scenarios'] === 'object' && !Array.isArray(p['scenarios'])) {
+    for (const [k, v] of Object.entries(p['scenarios'] as Record<string, unknown>).slice(0, 12)) {
+      if (!v || typeof v !== 'object') continue;
+      const s = v as Record<string, unknown>;
+      scenarios[k] = {
+        switches: typeof s['switches'] === 'number' ? s['switches'] : 0,
+        hours:
+          Array.isArray(s['hours']) && s['hours'].length === 24
+            ? s['hours'].map((n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0))
+            : new Array<number>(24).fill(0),
+        lastAt: typeof s['lastAt'] === 'number' ? s['lastAt'] : 0,
+      };
+    }
+  }
+
+  const satellites: Record<string, GlanceSatellitePattern> = {};
+  if (p['satellites'] && typeof p['satellites'] === 'object' && !Array.isArray(p['satellites'])) {
+    for (const [k, v] of Object.entries(p['satellites'] as Record<string, unknown>).slice(0, 40)) {
+      if (!v || typeof v !== 'object') continue;
+      const s = v as Record<string, unknown>;
+      satellites[k] = {
+        clicks: typeof s['clicks'] === 'number' ? s['clicks'] : 0,
+        ...(typeof s['url'] === 'string' && /^https:\/\//i.test(s['url']) ? { url: s['url'] } : {}),
+        lastAt: typeof s['lastAt'] === 'number' ? s['lastAt'] : 0,
+      };
+    }
+  }
+
+  const rawBase =
+    p['baselines'] && typeof p['baselines'] === 'object'
+      ? (p['baselines'] as Record<string, unknown>)
+      : {};
+
+  const recent = Array.isArray(p['recent'])
+    ? p['recent']
+        .slice(-140)
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r) => ({
+          type: typeof r['type'] === 'string' ? r['type'].slice(0, 32) : 'event',
+          label: typeof r['label'] === 'string' ? r['label'].slice(0, 80) : '',
+          at: typeof r['at'] === 'number' ? r['at'] : Date.now(),
+        }))
+    : [];
+
+  return {
+    sessions: typeof p['sessions'] === 'number' ? p['sessions'] : 0,
+    lastVisitAt: typeof p['lastVisitAt'] === 'number' ? p['lastVisitAt'] : 0,
+    firstVisitAt: typeof p['firstVisitAt'] === 'number' ? p['firstVisitAt'] : base.firstVisitAt,
+    activeDays,
+    hours,
+    weekdays,
+    orbits,
+    scenarios,
+    satellites,
+    actions: normalizeNumberMap(p['actions']),
+    searches: normalizeNumberMap(p['searches']),
+    misses: normalizeNumberMap(p['misses']),
+    baselines: {
+      marketDeltaEma: normalizeNumberMap(rawBase['marketDeltaEma'], 20),
+      tempEma:
+        typeof rawBase['tempEma'] === 'number' && Number.isFinite(rawBase['tempEma'])
+          ? rawBase['tempEma']
+          : null,
+    },
+    totalDwellSec: typeof p['totalDwellSec'] === 'number' ? p['totalDwellSec'] : 0,
+    lastBriefDay: typeof p['lastBriefDay'] === 'string' ? p['lastBriefDay'].slice(0, 16) : '',
+    recent,
+  };
+}
+
+function normalizeRoutines(raw: unknown): readonly GlanceRoutine[] {
+  if (!Array.isArray(raw)) return DEFAULT_GLANCE_ROUTINES;
+  const out: GlanceRoutine[] = [];
+  for (const item of raw.slice(0, MAX_ROUTINES)) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r['name'] !== 'string' || !r['name'].trim()) continue;
+    const rawSteps = Array.isArray(r['steps']) ? r['steps'] : [];
+    const steps: GlanceRoutineStep[] = [];
+    for (const st of rawSteps.slice(0, 8)) {
+      if (!st || typeof st !== 'object') continue;
+      const s = st as Record<string, unknown>;
+      if (typeof s['type'] !== 'string' || !s['type'].trim()) continue;
+      steps.push({
+        type: s['type'].trim(),
+        ...(typeof s['target'] === 'string' ? { target: s['target'] } : {}),
+      });
+    }
+    if (steps.length === 0) continue;
+    out.push({
+      id: typeof r['id'] === 'string' ? r['id'] : makeGlanceId('r'),
+      name: r['name'].trim().slice(0, 48),
+      summary:
+        typeof r['summary'] === 'string' && r['summary'].trim()
+          ? r['summary'].trim().slice(0, 96)
+          : `${steps.length} step${steps.length === 1 ? '' : 's'}`,
+      steps,
+    });
+  }
+  return out;
+}
+
 export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
   const base = defaultGlanceStore();
   if (!raw || typeof raw !== 'object') return base;
@@ -396,36 +702,74 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
       ? rawPrefs['webSearch']
       : 'auto';
 
+  const rawVoice = rawPrefs['ttsVoice'] ?? rawPrefs['geminiVoice'];
   const ttsVoice: GlanceVoiceId =
-    typeof rawPrefs['ttsVoice'] === 'string' && VOICE_ID_SET.has(rawPrefs['ttsVoice'])
-      ? (rawPrefs['ttsVoice'] as GlanceVoiceId)
+    typeof rawVoice === 'string' && VOICE_ID_SET.has(rawVoice)
+      ? (rawVoice as GlanceVoiceId)
       : 'Kore';
-  const sttMode: GlanceSttMode =
-    rawPrefs['sttMode'] === 'gemini' || rawPrefs['sttMode'] === 'browser'
-      ? rawPrefs['sttMode']
+
+  const rawStt = rawPrefs['sttMode'] ?? rawPrefs['sttEngine'];
+  const sttMode: GlanceSttMode = rawStt === 'gemini' || rawStt === 'browser' ? rawStt : 'auto';
+
+  const voiceEngine: GlanceVoiceEngine =
+    rawPrefs['voiceEngine'] === 'neural' || rawPrefs['voiceEngine'] === 'browser'
+      ? rawPrefs['voiceEngine']
       : 'auto';
 
-  const layoutMode: GlanceLayoutMode = rawPrefs['layoutMode'] === 'drawer' ? 'drawer' : 'modal';
+  const docked = typeof rawPrefs['docked'] === 'boolean' ? rawPrefs['docked'] : false;
+  // Alpha-first layout: default to anchored draggable bubble; expand into Orbit panel only when
+  // explicitly set to 'expanded' (or Alpha's docked: true). Legacy 'modal'/'drawer' normalize to bubble.
+  const layoutMode: GlanceLayoutMode =
+    rawPrefs['layoutMode'] === 'expanded' || (rawPrefs['layoutMode'] === undefined && docked)
+      ? 'expanded'
+      : 'bubble';
+
+  const hhmm = (v: unknown, fallback: string): string =>
+    typeof v === 'string' && /^\d{2}:\d{2}$/.test(v) ? v : fallback;
 
   const prefs: GlancePrefs = {
     tracking:
       typeof rawPrefs['tracking'] === 'boolean' ? rawPrefs['tracking'] : base.prefs.tracking,
     autoSpeak:
       typeof rawPrefs['autoSpeak'] === 'boolean' ? rawPrefs['autoSpeak'] : base.prefs.autoSpeak,
+    handsFree:
+      typeof rawPrefs['handsFree'] === 'boolean' ? rawPrefs['handsFree'] : base.prefs.handsFree,
+    wakeWord:
+      typeof rawPrefs['wakeWord'] === 'boolean' ? rawPrefs['wakeWord'] : base.prefs.wakeWord,
+    autoSwitchRoutine:
+      typeof rawPrefs['autoSwitchRoutine'] === 'boolean'
+        ? rawPrefs['autoSwitchRoutine']
+        : base.prefs.autoSwitchRoutine,
     modelMode,
     webSearch,
     persona,
+    lang:
+      typeof rawPrefs['lang'] === 'string' && rawPrefs['lang'].trim() ? rawPrefs['lang'] : 'auto',
+    voiceEngine,
+    voiceName: typeof rawPrefs['voiceName'] === 'string' ? rawPrefs['voiceName'].slice(0, 120) : '',
     ttsVoice,
     sttMode,
     syncEnabled:
       typeof rawPrefs['syncEnabled'] === 'boolean'
         ? rawPrefs['syncEnabled']
-        : base.prefs.syncEnabled,
+        : typeof rawPrefs['syncMemory'] === 'boolean'
+          ? rawPrefs['syncMemory']
+          : base.prefs.syncEnabled,
     largeText:
       typeof rawPrefs['largeText'] === 'boolean' ? rawPrefs['largeText'] : base.prefs.largeText,
-    docked: typeof rawPrefs['docked'] === 'boolean' ? rawPrefs['docked'] : base.prefs.docked,
-    expanded: layoutMode === 'modal',
+    docked: layoutMode === 'expanded',
+    expanded: layoutMode === 'expanded',
     layoutMode,
+    showContextRail:
+      typeof rawPrefs['showContextRail'] === 'boolean'
+        ? rawPrefs['showContextRail']
+        : base.prefs.showContextRail,
+    quietEnabled:
+      typeof rawPrefs['quietEnabled'] === 'boolean'
+        ? rawPrefs['quietEnabled']
+        : base.prefs.quietEnabled,
+    quietStart: hhmm(rawPrefs['quietStart'], base.prefs.quietStart),
+    quietEnd: hhmm(rawPrefs['quietEnd'], base.prefs.quietEnd),
   };
 
   let threads: GlanceThread[] = [];
@@ -447,16 +791,26 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
               .map((m): GlanceMessage => {
                 const citations = normalizeCitations(m['citations']);
                 const drafts = normalizeDrafts(m['drafts']);
+                const actionPills = normalizeActionPills(m['actionPills'] ?? m['chips']);
+                const attachments = normalizeAttachmentsMeta(m['attachments']);
                 const proposals = normalizeProposals(m['proposals']);
                 const followUps = normalizeFollowUps(m['followUps']);
+                const ts =
+                  typeof m['timestamp'] === 'number'
+                    ? m['timestamp']
+                    : typeof m['t'] === 'number'
+                      ? m['t']
+                      : Date.now();
                 return {
                   id: typeof m['id'] === 'string' ? m['id'] : makeGlanceId('msg'),
                   role: m['role'] === 'user' ? 'user' : 'assistant',
                   text: String(m['text']),
-                  timestamp: typeof m['timestamp'] === 'number' ? m['timestamp'] : Date.now(),
+                  timestamp: ts,
                   ...(typeof m['model'] === 'string' ? { model: m['model'] } : {}),
                   ...(citations ? { citations } : {}),
                   ...(drafts ? { drafts } : {}),
+                  ...(actionPills ? { actionPills } : {}),
+                  ...(attachments ? { attachments } : {}),
                   ...(proposals ? { proposals } : {}),
                   ...(followUps ? { followUps } : {}),
                   ...(m['grounded'] === true ? { grounded: true } : {}),
@@ -485,23 +839,34 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
           Boolean(
             t &&
               typeof t === 'object' &&
-              typeof (t as Record<string, unknown>)['text'] === 'string',
+              (typeof (t as Record<string, unknown>)['text'] === 'string' ||
+                typeof (t as Record<string, unknown>)['title'] === 'string'),
           ),
         )
         .slice(0, 80)
         .map((t) => {
           const priority: GlanceTask['priority'] =
             t['priority'] === 'high' ? 'high' : t['priority'] === 'low' ? 'low' : 'normal';
+          const rawRec = t['recurrence'];
+          const recurrence: GlanceTaskRecurrence | undefined =
+            rawRec === 'daily' || rawRec === 'weekdays' || rawRec === 'weekly' || rawRec === 'none'
+              ? rawRec
+              : undefined;
+          const rawDue =
+            typeof t['dueAt'] === 'string'
+              ? t['dueAt']
+              : typeof t['due'] === 'string'
+                ? t['due']
+                : '';
           return {
             id: typeof t['id'] === 'string' ? t['id'] : makeGlanceId('task'),
-            text: String(t['text']).trim(),
+            text: String(t['text'] ?? t['title'] ?? '').trim(),
             priority,
-            ...(typeof t['dueAt'] === 'string' && t['dueAt'].trim()
-              ? { dueAt: t['dueAt'].trim().slice(0, 64) }
-              : {}),
+            ...(rawDue.trim() ? { dueAt: rawDue.trim().slice(0, 64) } : {}),
             ...(typeof t['tag'] === 'string' && t['tag'].trim()
               ? { tag: t['tag'].trim().slice(0, 32) }
               : {}),
+            ...(recurrence ? { recurrence } : {}),
             done: Boolean(t['done']),
             createdAt: typeof t['createdAt'] === 'number' ? t['createdAt'] : Date.now(),
             ...(typeof t['updatedAt'] === 'number' ? { updatedAt: t['updatedAt'] } : {}),
@@ -569,6 +934,7 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
         .map((n) => ({
           id: typeof n['id'] === 'string' ? n['id'] : makeGlanceId('note'),
           text: String(n['text']).trim(),
+          ...(typeof n['done'] === 'boolean' ? { done: n['done'] } : {}),
           createdAt: typeof n['createdAt'] === 'number' ? n['createdAt'] : Date.now(),
           ...(typeof n['updatedAt'] === 'number' ? { updatedAt: n['updatedAt'] } : {}),
         }))
@@ -603,12 +969,32 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
           ),
         )
         .slice(0, 120)
-        .map((a) => ({
-          id: typeof a['id'] === 'string' ? a['id'] : makeGlanceId('ag'),
-          title: String(a['title']).trim(),
-          when: typeof a['when'] === 'string' ? a['when'] : 'Today',
-          source: a['source'] === 'google' ? 'google' : 'local',
-        }))
+        .map((a) => {
+          const source: GlanceAgendaItem['source'] =
+            a['source'] === 'google' ? 'google' : a['source'] === 'ics' ? 'ics' : 'local';
+          const start =
+            typeof a['start'] === 'string' && a['start'].trim() ? a['start'].trim() : undefined;
+          const end = typeof a['end'] === 'string' && a['end'].trim() ? a['end'].trim() : undefined;
+          const location =
+            typeof a['location'] === 'string' && a['location'].trim()
+              ? a['location'].trim().slice(0, 140)
+              : undefined;
+          const url =
+            typeof a['url'] === 'string' && /^https:\/\//i.test(a['url']) ? a['url'] : undefined;
+          return {
+            id: typeof a['id'] === 'string' ? a['id'] : makeGlanceId('ag'),
+            title: String(a['title']).trim().slice(0, 140),
+            when:
+              typeof a['when'] === 'string' && a['when'].trim()
+                ? a['when'].trim()
+                : (start ?? 'Today'),
+            ...(start ? { start } : {}),
+            ...(end ? { end } : {}),
+            ...(location ? { location } : {}),
+            ...(url ? { url } : {}),
+            source,
+          };
+        })
     : [];
 
   const tombstones: Record<string, number> = {};
@@ -634,7 +1020,8 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
     timers,
     agenda,
     facts,
-    routines: DEFAULT_GLANCE_ROUTINES,
+    routines: normalizeRoutines(obj['routines']),
+    patterns: normalizePatterns(obj['patterns']),
     tombstones,
   };
 }
@@ -659,4 +1046,21 @@ export function exportThreadMarkdown(thread: GlanceThread): string {
     lines.push(`**${who}:** ${m.text}`, '');
   }
   return lines.join('\n');
+}
+
+export function downloadThreadMarkdown(thread: GlanceThread): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
+  const md = exportThreadMarkdown(thread);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const slug = thread.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  a.download = `glance-${slug || 'thread'}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
