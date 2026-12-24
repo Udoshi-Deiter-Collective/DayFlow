@@ -85,6 +85,8 @@ export interface MessengerHarness {
   openSession(who: SignedIn): Promise<SessionBody>;
   /** Do what the relay's timer would do a minute from now. */
   drainLater(): Promise<void>;
+  /** Let time pass for the messenger, but not for access tokens. */
+  letTimePass(ms: number): void;
   /** Close the relay and start it again with other settings, on the same data and Synapse. */
   restart(env: Record<string, string>): Promise<MessengerHarness>;
 }
@@ -263,6 +265,7 @@ async function startHarness(
       await worker.expireOnce();
       await worker.drainOnce();
     },
+    letTimePass: world.advance,
     restart: async (env) => {
       await app.close();
       return startHarness({ ...world, env: { ...world.env, ...env } }, harnessOptions);

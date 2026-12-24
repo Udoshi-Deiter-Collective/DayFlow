@@ -10,6 +10,14 @@ export function refuse(
   return reply.code(status).send({ error: { code, message, ...extra } });
 }
 
+/** `onRequest` hook: answers about messaging are personal. */
+export const noStore = async (_request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+  reply.header('cache-control', 'no-store');
+};
+
+/** Whether a text can be an ID of ours. Postgres rejects some others, such as a null character. */
+export const isPlainId = (id: string): boolean => /^[0-9A-Za-z_-]{1,64}$/.test(id);
+
 /** `onRequest` hook for a route that does not exist while the messenger is off. */
 export const hideRoute = async (_request: FastifyRequest, reply: FastifyReply) =>
   refuse(reply, 404, 'NOT_FOUND', 'Not found.');

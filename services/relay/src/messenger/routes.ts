@@ -1,10 +1,10 @@
 /** Sign-in to the messenger (ADR-0015). The browser never sees the token the relay signs. */
 
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
 import type { MessengerConfig } from './config.js';
-import { handleMessengerError, hideRoute, refuse } from './http.js';
+import { handleMessengerError, hideRoute, noStore, refuse } from './http.js';
 import type { MessengerService, StartSessionResult } from './service.js';
 
 /**
@@ -41,9 +41,6 @@ export function registerMessengerRoutes(
   ctx: AuthContext,
   messenger: { readonly config: MessengerConfig; readonly service: MessengerService } | null,
 ): void {
-  const noStore = async (_request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    reply.header('cache-control', 'no-store');
-  };
   const options = (max: number) => ({
     onRequest: noStore,
     errorHandler: handleMessengerError,

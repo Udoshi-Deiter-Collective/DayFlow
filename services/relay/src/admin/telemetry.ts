@@ -427,6 +427,10 @@ declare module 'fastify' {
     _dfErrorCode?: string | null;
     _dfErrorMessage?: string | null;
   }
+  interface FastifyContextConfig {
+    /** Keep requests to this route out of the request log, because one alone would say too much. */
+    isUnrecorded?: boolean;
+  }
 }
 
 export function attachTelemetryHooks(
@@ -478,6 +482,7 @@ export function attachTelemetryHooks(
     // Do not recursively log SSE stream or high-frequency admin polling unless it errored
     if (urlPath === '/v1/admin/logs/stream') return;
     if (urlPath === '/v1/telemetry/web') return;
+    if (request.routeOptions.config.isUnrecorded) return;
 
     const startHr = request._dfStartHr;
     const durationMs = startHr

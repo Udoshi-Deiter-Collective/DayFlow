@@ -31,6 +31,7 @@ import { createMemorySyncStore, type SyncStore } from './db/sync-store.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import type { SafetySettings } from './messenger/config.js';
+import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { createMatrixClient, type MatrixFetch } from './messenger/matrix-client.js';
 import { createMemorySafetyStore } from './messenger/memory-safety-store.js';
 import {
@@ -247,6 +248,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   });
 
   let messenger: MessengerService | null = null;
+  let safety: SafetyStore | null = null;
   if (config.messenger) {
     const { store, safetyStore } = messengerStores(
       options,
@@ -269,6 +271,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       now: Date.now,
     });
     app.addHook('onClose', () => worker.stop());
+    safety = safetyStore;
     // The setting for minors may have been turned off. If this fails, so does the start: running on
     // with sessions that should have ended would be worse.
     await safetyStore.endDisallowedSessions();
@@ -331,11 +334,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     authCtx,
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
-  registerMessengerRoutes(
-    app,
-    authCtx,
-    config.messenger && messenger ? { config: config.messenger, service: messenger } : null,
-  );
+  const messengerDeps =
+    config.messenger && messenger && safety
+      ? { config: config.messenger, service: messenger, safety }
+      : null;
+  registerMessengerRoutes(app, authCtx, messengerDeps);
+  registerMessengerContactRoutes(app, authCtx, messengerDeps);
   registerMessengerPolicyRoute(app, config.messenger?.policySecret ?? null);
 
   return app;
