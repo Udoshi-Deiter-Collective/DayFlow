@@ -59,9 +59,64 @@ services:
     networks:
       - internal
 
+  # The messenger's homeserver, off unless `--profile messenger` is given. See deploy/synapse/README.md.
+  # Never write a required-variable check (colon, question mark) in these two services: Compose
+  # applies it even with the profile off, which would break every command on this file. The
+  # entrypoint checks the values instead.
+  synapse-postgres:
+    image: postgres:17-alpine
+    profiles: ['messenger']
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: synapse
+      POSTGRES_USER: synapse
+      POSTGRES_PASSWORD: ${SYNAPSE_DB_PASSWORD:-}
+      # Synapse refuses any other locale. This applies only when the volume is empty.
+      POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C'
+    volumes:
+      - synapse_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U synapse -d synapse']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - messenger
+
+  synapse:
+    image: matrixdotorg/synapse:v1.167.1@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550
+    profiles: ['messenger']
+    restart: unless-stopped
+    entrypoint: ['python', '/opt/dayflow-src/entrypoint.py']
+    depends_on:
+      synapse-postgres:
+        condition: service_healthy
+    environment:
+      DAYFLOW_MATRIX_SERVER_NAME: ${DAYFLOW_MATRIX_SERVER_NAME:-localhost}
+      DAYFLOW_MATRIX_PUBLIC_URL: ${DAYFLOW_MATRIX_PUBLIC_URL:-}
+      DAYFLOW_MATRIX_POLICY_SECRET: ${DAYFLOW_MATRIX_POLICY_SECRET:-}
+      SYNAPSE_POLICY_URL: ${SYNAPSE_POLICY_URL:-http://relay:8787/v1/internal/messenger/policy}
+      SYNAPSE_DB_PASSWORD: ${SYNAPSE_DB_PASSWORD:-}
+      SYNAPSE_JWT_PUBLIC_KEY: ${SYNAPSE_JWT_PUBLIC_KEY:-}
+      SYNAPSE_MACAROON_SECRET: ${SYNAPSE_MACAROON_SECRET:-}
+      SYNAPSE_FORM_SECRET: ${SYNAPSE_FORM_SECRET:-}
+    volumes:
+      - synapse_data:/data
+      - ../synapse:/opt/dayflow-src:ro
+    ports:
+      # Loopback only. The public reaches Synapse through a proxy that blocks sign-in and admin paths.
+      - '127.0.0.1:${DAYFLOW_SYNAPSE_PORT:-8008}:8008'
+    networks:
+      - messenger
+      - internal
+
 volumes:
   dayflow_pg_data:
+  synapse_pg_data:
+  synapse_data:
 
 networks:
   internal:
+    driver: bridge
+  messenger:
     driver: bridge
