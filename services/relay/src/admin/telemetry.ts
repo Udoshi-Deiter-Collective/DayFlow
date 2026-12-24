@@ -537,7 +537,7 @@ const clientBeaconSchema = z.object({
       z.object({
         eventType: z.string().trim().min(2).max(64),
         durationMs: z.number().min(0).max(86_400_000).optional(),
-        metadata: z.record(z.unknown()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
       }),
     )
     .min(1)

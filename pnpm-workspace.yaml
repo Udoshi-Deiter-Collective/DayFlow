@@ -19,10 +19,15 @@ packages:
 # Reviewed 2026-12-23 (apps/web Hub Notebook: the Tiptap editor's ProseMirror dependencies):
 #   - prosemirror-* (pm-buildhelper), orderedmap, rope-sequence, w3c-keyname (npm run build):
 #     author-side `prepare` scripts only; zero preinstall/install/postinstall scripts.
+#
+# Reviewed 2026-12-23 (services/relay: nodemailer 6 → 10 for its high-severity advisories):
+#   - nodemailer (npm run build): author-side `prepare` script only, and the build script it names is
+#     not in the published package; zero preinstall/install/postinstall scripts.
 onlyBuiltDependencies:
   - aria-hidden
   - chrono-node
   - cookie
+  - nodemailer
   - orderedmap
   - pino-abstract-transport
   - prosemirror-changeset

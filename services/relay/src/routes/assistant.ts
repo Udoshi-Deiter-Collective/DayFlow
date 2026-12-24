@@ -126,7 +126,7 @@ const localConfigSchema = z.object({
 });
 
 const memoryPutSchema = z.object({
-  memory: z.record(z.unknown()),
+  memory: z.record(z.string(), z.unknown()),
   expectedRevision: z.string().trim().max(80).optional(),
 });
 
@@ -151,7 +151,7 @@ function parseIfMatchRevision(
 const proposalEditSchema = z.object({
   version: z.number().int().min(1),
   provider: z.enum(['google', 'microsoft', 'imap']).optional(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
 });
 
 const proposalApproveSchema = z.object({
