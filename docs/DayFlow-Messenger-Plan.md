@@ -120,17 +120,22 @@ Ticked items pass on feature/messenger; not yet merged.
 
 ### Phase 2: Contacts and safety policy
 
+Ticked items pass on feature/messenger; not yet merged. They cover the server only. The test behind each tick is in `02-10-SUMMARY.md`.
+
 - [ ] Research pass on minors, age assurance and grooming prevention, reviewed by counsel (H-5)
-- [ ] Private invites: single use, 72-hour expiry, link and QR code, revocable
-- [ ] In-person code exchange for contact between a minor and an adult
-- [ ] Contact states: requested, accepted, declined, removed, blocked
-- [ ] Age band asked when messaging is turned on; editing it is limited and audited
-- [ ] Policy decision endpoint for the Synapse module, authenticated, internal only
-- [ ] Invitation, room creation, join and group-size rules enforced in the module
-- [ ] Blocking ends shared direct rooms and stops calls and invitations
-- [ ] Report intake with reporter-selected content, encrypted at rest, every read audited
-- [ ] Abuse limits: invites per day, pending requests, new-account limits
-- [ ] Policy test matrix, including direct API calls that skip the client
+- [x] Private invites on the server: single use, 72-hour expiry, revocable
+- [ ] Invite shown as a link and as a QR code. The server side is done; the interface comes in Phase 4
+- [x] Contact between a minor and an adult only by a 5-minute in-person code. The code makes distant contact harder, but cannot prove that two people are in one place
+- [x] Contact states: requested, accepted, declined, removed, blocked
+- [x] No messaging without an age band; editing it is limited and audited. The question on the screen comes with the interface
+- [x] Policy decision endpoint for the Synapse module, authenticated, internal only
+- [x] Invitation, room creation, join and group-size rules enforced in the module
+- [x] Blocking ends shared direct rooms and stops messages and invitations
+- [ ] Blocking stops calls. The server refuses the room that a call would need; calls themselves come in Phase 6
+- [x] Report intake: stores exactly the bytes sent, encrypted at rest; every read through the admin pages leaves a record
+- [ ] A report equals the preview on the screen (Phase 4)
+- [x] Abuse limits: invites per day, pending requests, new-account limits
+- [x] Policy test matrix, including direct API calls that skip the client
 
 ### Phase 3: Encrypted client core
 

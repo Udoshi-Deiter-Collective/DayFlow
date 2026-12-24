@@ -65,6 +65,33 @@ Progress: [█░░░░░░░░░] 1 of 8 phases
 - [Limits]: After a relay crash, room cleanup can take just over 60 seconds. Messages are refused meanwhile
 - [Phase 2, 02-09]: The unexplained 403 of Phase 1 did not return in 1,110 allowed rooms. Cause unknown; failed live tests now keep their logs
 
+#### Hand-over from Phase 2 (plan 02-10)
+
+The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
+
+- [Phase 2, D-37 and D-41]: A membership event may carry only `membership` and, as `displayname`, the person's own random Matrix name, which Synapse writes itself. No free text gets in, also not when leaving
+- [Phase 2, D-38]: Sending checks only the sender's own adult-minor pairs. Invitations and joins check all pairs of the newcomer. Otherwise one block could silence a whole group
+- [Phase 2, D-42]: Room keys from a blocked person to the blocker are dropped, but the sender gets 200. Without an answer from the relay, the request gets 503 and nothing is delivered
+- [Phase 3]: To leave a room, the relay signs in for a moment as the person who acted, with a Matrix device that has no encryption keys. The client must not warn about that device
+- [Phase 3]: After a 503 the client must send the same key message again. Research found that matrix-js-sdk 45.4.0 does; confirm it in our own client
+- [Phase 3]: After a block or a removal the client should start a new outbound room key, because the other person still holds the old one
+- [Phase 3]: After an unblock, messages sent in between stay unreadable for the person who had blocked, because their keys were dropped (D-42)
+- [Phase 3]: Joining a room one is already in is refused with 403
+- [Phase 3]: The key query leaves out people whose keys are hidden, and matrix-js-sdk then repeats it without end. Fix the module first (03-CONTEXT D-02)
+- [Phase 4]: Reactions, room names and message relations must travel encrypted (D-27). The server refuses the first two but cannot judge `m.relates_to`
+- [Phase 4]: The block step must say what a block does not hide in a shared group (D-30)
+- [Phase 4]: A group can hold people who are not one's contacts. No path returns their names yet
+- [Phase 4, D-38]: If a minor and an adult in a shared group end their contact by removal, neither can write there until one of them leaves. A minor who blocks still can. The screen must say this before a removal
+- [Phase 4]: After a removal, contact needs a new invite. The creator of a group cannot delete what others wrote
+- [Phase 4]: One request can create a group with at most 10 invitees. A person can receive about 5 invitations in quick succession; Synapse then answers 429
+- [Phase 7]: Guests need a rule of their own, because the module refuses them
+- [Phase 8, D-35]: Synapse must stay a single process, and only one relay may run. The group limit and the key guard were built and tested only that way
+- [Phase 8, D-40]: Switching the messenger off also stops the report purge, the room jobs and the policy. So the runbook must stop Synapse as well and purge old reports by hand
+- [Phase 8, D-39]: Anyone with the relay's database password could fetch an encrypted report and undo the access record. Consider a stronger separation than one app role
+- [Phase 8]: Export and deletion must cover the age band, messaging name, contacts, invites, blocks and reports. Reports of a deleted account stay on purpose until 180 days after closing
+- [Phase 8]: Maintenance mode answers Synapse with 503 too, so it stops messaging, blocking and reporting
+- [Merge]: The messenger uses migrations 007, 008 and 009. All three were free on main at ab7bc31. Recheck after the rebase on main
+
 ### Pending Todos
 
 None yet.
@@ -75,6 +102,13 @@ None yet.
 - The DayFlow sign-out/refresh race is fixed on main (2cdbb8b), live since 2026-12-24, and merged here
 - One live run got an unexplained 403 on creating a room (policy.itest.ts). It refused access, and 16 repeats did not reproduce it
 - GitHub CI on main is green again at ab7bc31
+- [H-5, counsel]: Confirm the age bands, the pair rules, the launch countries, retries after an answer under 13, and whether a stated age is enough. Messaging for minors stays off until then
+- [H-6]: Name an owner for the report queue and define a safety role. No owner, no launch
+- [H-7]: Confirm 180 days after closing, the length of a legal hold, and how long access records are kept
+- [Counsel]: Who registers to report child sexual abuse material, and when does a report count as knowledge?
+- [Product owner, D-45]: Please confirm. In a group with a minor, a blocked person may work out that they were blocked, because their messages are refused there. We accept this for safety; it limits "the blocked person is not told"
+- [H-1]: ADR-0015 and Amendment A2 are aligned with what was built, but still proposed
+- [Not proven in Phase 2]: Behaviour under load, an event already on its way when a block lands (D-36), and a policy request whose idle connection closes at that moment
 
 ## Session Continuity
 
