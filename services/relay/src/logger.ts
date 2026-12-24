@@ -20,6 +20,11 @@ export const REDACT_PATHS: readonly string[] = [
   '*.wrappedDek',
   '*.encryptedSecret',
   '*.apiKey',
+  '*.access_token',
+  '*.refresh_token',
+  '*.jwt',
+  '*.localpart',
+  '*.policySecret',
 ];
 
 /**
