@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect } from 'vitest';
 import { ADMIN_SESSION_COOKIE } from '../src/admin/auth.js';
-import type { AgeBand, ContactMethod } from '../src/messenger/pair-rules.js';
 import { createLiveRelay, eventually, type LiveRelay, type Person } from './relay-harness.js';
 import {
   type Answer,
@@ -29,6 +28,9 @@ const HOOK_TIMEOUT_MS = 300_000;
 
 export type Settings = Readonly<Record<string, string>>;
 export const MINORS_ON: Settings = { DAYFLOW_MESSENGER_MINORS_ENABLED: '1' };
+
+type AgeBand = '13-15' | '16-17' | '18+';
+type ContactMethod = 'link' | 'code';
 
 /** Someone with an account, a band, a name for messaging and a Matrix session. */
 export interface Member extends Session {
