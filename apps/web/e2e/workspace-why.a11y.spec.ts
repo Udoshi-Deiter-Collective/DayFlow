@@ -309,6 +309,78 @@ test('while latched, a minute of engine ticks with a story spike does not move t
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('a board locked before the engine first places it holds that first placement', async ({
+  page,
+}) => {
+  await installClock(page);
+  await stubNetwork(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Hold the engine's code until a text field has the focus, which locks the board.
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/engine-worker*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'load' });
+  await expect(page.getByRole('navigation', { name: 'Workspace views' })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(palette(page).getByRole('combobox')).toBeFocused();
+  const main = page.locator('main#df-ws-main');
+  await expect(main).not.toHaveAttribute('data-engine-status', 'live');
+  release();
+  await expect(main).toHaveAttribute('data-engine-status', 'live', { timeout: 20_000 });
+  // Every node in order, the calm shelf's included.
+  const order = (): Promise<(string | null)[]> =>
+    page
+      .locator('.df-orb-node[data-widget-id]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-widget-id')));
+  const first = await order();
+
+  // Everything the engine learns while the lock holds waits for the user to finish: here, a pile of
+  // fresh stories on the last desk of the board.
+  const topic = 'tech';
+  const spike = Array.from({ length: 40 }, (_, i) => ({
+    title: `Spike story ${i + 1}`,
+    url: `https://example.org/${topic}/spike-${i + 1}`,
+    date: FIXED_NOW_MS + 60_000 - i * 1000,
+  }));
+  await page.unroute('**/alpha/news**');
+  await page.route('**/alpha/news**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(
+        NEWS_GROUPS.map((g) =>
+          g.topic === topic ? { ...g, entries: [...spike, ...g.entries] } : g,
+        ),
+      ),
+    }),
+  );
+  const fetched = page.waitForResponse((r) => r.url().includes('/alpha/news'));
+  // A click would move the focus out of the palette and release the lock.
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>('[aria-label="Refresh live feeds"]')?.click(),
+  );
+  await fetched;
+  const version = async (): Promise<number> =>
+    Number(await main.getAttribute('data-engine-version'));
+  for (let i = 0; i < 3; i += 1) {
+    const before = await version();
+    await expect
+      .poll(async () => {
+        await advanceTicks(page, 15_000);
+        return version();
+      })
+      .toBeGreaterThan(before);
+    expect(await order()).toEqual(first);
+  }
+  await expect(main).toHaveAttribute('data-engine-status', 'live');
+});
+
 test('with single keys off, ? and W do nothing, but the palette still shows the overlay', async ({
   page,
 }) => {

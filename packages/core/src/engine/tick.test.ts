@@ -85,17 +85,15 @@ describe('tick — focus-lock gate (ENG-04 integration)', () => {
     expect([...locked.state.tierByWidget.entries()]).toEqual([...primed.tierByWidget.entries()]);
   });
 
-  it('a change deferred under lock commits on the next unlocked tick', () => {
-    const inputs = inputsFor();
-    // Lock on a fresh state: nothing commits, pendingReflow set.
-    const locked = tick(EMPTY_ENGINE_STATE, { ...inputs, focusLocked: true });
-    expect(locked.state.tierByWidget.size).toBe(0);
+  it('a reorder owed under lock lands on the next unlocked tick', () => {
+    const first = [ws('H', 0.95, 'hero'), ws('A', 0.5, 'standard'), ws('B', 0.4, 'standard')];
+    const later = [ws('H', 0.95, 'hero'), ws('B', 0.55, 'standard'), ws('A', 0.5, 'standard')];
+    const placed = tick(EMPTY_ENGINE_STATE, smallInputs(first));
+    const locked = tick(placed.state, smallInputs(later, { focusLocked: true }));
+    expect(locked.layout.order).toEqual(['H', 'A', 'B']);
     expect(locked.state.pendingReflow).toBe(true);
-    // Unlock: the pipeline runs and seeds every band tier on the first unlocked tick (05-FIX).
-    const unlocked = tick(locked.state, inputs);
-    expect(unlocked.state.tierByWidget.size).toBe(60);
-    const settled = tick(unlocked.state, inputs);
-    expect(settled.state.tierByWidget.size).toBe(60);
+    const unlocked = tick(locked.state, smallInputs(later));
+    expect(unlocked.layout.order).toEqual(['H', 'B', 'A']);
   });
 
   it('CR-02: a changed scored board under lock returns the byte-identical PRIOR layout, not B’s', () => {
@@ -116,17 +114,37 @@ describe('tick — focus-lock gate (ENG-04 integration)', () => {
     expect(result.state.lastLayout).toEqual(result.layout);
   });
 
-  it('CR-02: a cold lock (lastLayout null) falls back to a committed-tier solve without throwing', () => {
+  it('a cold lock places the board exactly as an unlocked first tick does', () => {
     const inputs = inputsFor();
-    // EMPTY_ENGINE_STATE has lastLayout: null — the fallback branch must solve from committed tiers.
     const locked = tick(EMPTY_ENGINE_STATE, { ...inputs, focusLocked: true });
-    expect(locked.layout.order).toHaveLength(60);
-    expect(locked.layout.byBreakpoint[0]?.placements.filter((p) => p.tier === 'hero')).toHaveLength(
-      1,
-    );
-    // Cold lock commits nothing and marks a reflow owed (existing behavior preserved).
-    expect(locked.state.tierByWidget.size).toBe(0);
+    const unlocked = tick(EMPTY_ENGINE_STATE, inputs);
+    expect(locked.layout).toEqual(unlocked.layout);
+    expect(locked.state.lastLayout).toEqual(locked.layout);
+    expect(locked.state.tierByWidget).toEqual(unlocked.state.tierByWidget);
+    expect(locked.state.moveTimestamps).toEqual([]);
     expect(locked.state.pendingReflow).toBe(true);
+  });
+
+  it('a board locked since its first tick holds still until the lock is released', () => {
+    const first = [
+      ws('H', 0.95, 'hero'),
+      ws('A', 0.6, 'standard'),
+      ws('B', 0.4, 'standard'),
+      ws('S', 0.01, 'shelved'),
+    ];
+    const later = [
+      ws('B', 0.9, 'hero'),
+      ws('S', 0.7, 'standard'),
+      ws('A', 0.5, 'standard'),
+      ws('H', 0.1, 'compact'),
+    ];
+    const cold = tick(EMPTY_ENGINE_STATE, smallInputs(first, { focusLocked: true }));
+    let held = cold;
+    for (let i = 0; i < 5; i += 1) {
+      held = tick(held.state, smallInputs(later, { focusLocked: true }));
+      expect(held.layout).toEqual(cold.layout);
+    }
+    expect(tick(held.state, smallInputs(later)).layout.heroId).toBe('B');
   });
 });
 

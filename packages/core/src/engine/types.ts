@@ -26,8 +26,8 @@ export interface EngineState {
   readonly moveTimestamps: readonly number[];
   readonly lastHeroChangeAt: number;
   readonly pendingReflow: boolean;
-  // lastLayout is the most recent UNLOCKED solved layout, returned verbatim under focus lock so the
-  // board never reorders under the user's pointer (ENG-04 / CR-02); null until the first unlocked tick.
+  // lastLayout is the layout on screen, returned verbatim under focus lock so the board never reorders
+  // under the user's pointer (ENG-04 / CR-02); null until the board's first tick, locked or not.
   readonly lastLayout: Layout | null;
 }
 

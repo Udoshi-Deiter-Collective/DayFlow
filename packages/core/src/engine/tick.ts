@@ -18,7 +18,9 @@
  *                 newly added) commits its band tier immediately and uncharged too: it is already
  *                 drawn at that tier, so the budget — which meters VISIBLE movement — is untouched. A budget-denied dwell commit keeps its dwell counter at
  *                 `dwellNeeded - 1` so it retries next tick instead of re-dwelling (IN-04).
- *   [3 Lock]    — focus lock with no intents: return the PRIOR rendered layout verbatim. Focus lock
+ *   [3 Lock]    — a board with no rendered layout yet is placed once, locked or not: nothing is on
+ *                 screen to hold, and the placement is remembered so a lock holds it from then on.
+ *                 After that, focus lock with no intents: return the PRIOR rendered layout verbatim. Focus lock
  *                 WITH intents: re-place only the intent widgets; every other widget keeps its prior
  *                 relative order, no budget is spent, and a reflow stays owed.
  *   [4 Order]   — within-tier reorders are budgeted. Widgets whose tier just committed, intent widgets
@@ -313,29 +315,35 @@ export const tick = (
   const damped = dampTiers(state, inputs.scored, ctx);
   const prev = state.lastLayout;
 
+  if (prev === null) {
+    // The first placement. Forgetting it under a lock would solve the board afresh on every locked
+    // tick, moving it under the user until they let go.
+    const layout = solveLayout(withCommittedTiers(inputs.scored, damped.state.tierByWidget));
+    return {
+      state: {
+        ...damped.state,
+        pendingReflow: inputs.focusLocked || damped.deferred,
+        lastLayout: layout,
+      },
+      layout,
+      decompositions: inputs.scored,
+    };
+  }
+
   if (inputs.focusLocked) {
-    if (intents.size > 0 && prev !== null) {
+    if (intents.size > 0) {
       return lockedIntentTick(state, prev, damped.state, inputs, intents);
     }
     // Furniture does not move while someone is sitting on it: discard this tick's commits and return
-    // the PRIOR rendered layout (CR-02). A cold lock has no prior layout, so solve committed tiers.
-    const frozen = prev ?? solveLayout(withCommittedTiers(inputs.scored, state.tierByWidget));
+    // the PRIOR rendered layout (CR-02).
     return {
       state: { ...state, pendingReflow: true },
-      layout: frozen,
+      layout: prev,
       decompositions: inputs.scored,
     };
   }
 
   const committed = withCommittedTiers(inputs.scored, damped.state.tierByWidget);
-  if (prev === null) {
-    const layout = solveLayout(committed);
-    return {
-      state: { ...damped.state, pendingReflow: damped.deferred, lastLayout: layout },
-      layout,
-      decompositions: inputs.scored,
-    };
-  }
 
   const settled = settleOrder(
     damped.state,
