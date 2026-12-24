@@ -1502,6 +1502,13 @@ a.df-hub-file:focus-visible {
   gap: 10px;
 }
 
+/* The text beside the button wraps, not the label. */
+.df-hub-conn-head > button,
+.df-hub-conn-banner > button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .df-hub-conn-head h3 {
   margin: 0;
   font: var(--df-font-title-md);
