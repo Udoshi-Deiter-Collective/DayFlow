@@ -50,6 +50,8 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
 
   const clean = async (): Promise<void> => {
     await owner.query('DELETE FROM accounts WHERE id = ANY($1)', [accounts.splice(0)]);
+    // Other files leave sessions behind, and endDisallowedSessions rightly ends those too.
+    await owner.query('DELETE FROM matrix_devices');
     // These belong to no account.
     await owner.query('DELETE FROM matrix_revocations');
     await owner.query('DELETE FROM messenger_room_jobs');
