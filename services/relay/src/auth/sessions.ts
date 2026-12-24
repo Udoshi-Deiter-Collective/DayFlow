@@ -491,11 +491,15 @@ export async function rotateRefreshSession(
     return;
   }
 
-  if (existing.revokedAt !== null || new Date(existing.expiresAt).getTime() <= Date.now()) {
+  const refuseEnded = (): void => {
     clearRefreshCookie(reply, ctx.config);
     reply.code(401).send({
       error: { code: 'SESSION_EXPIRED', message: 'Session has been revoked or expired.' },
     });
+  };
+
+  if (existing.revokedAt !== null || new Date(existing.expiresAt).getTime() <= Date.now()) {
+    refuseEnded();
     return;
   }
 
@@ -537,6 +541,13 @@ export async function rotateRefreshSession(
   });
 
   if (!rotated) {
+    // A sign-out may have ended the session in the meantime. That is not a stolen token, so it must
+    // not send the member a security alert.
+    const current = await ctx.repo.lookupRefreshSessionByHash(tokenHash);
+    if (current && current.rotatedAt === null) {
+      refuseEnded();
+      return;
+    }
     // Concurrent replay lost the atomic rotation check — revoke the whole family.
     await handleReuse();
     return;

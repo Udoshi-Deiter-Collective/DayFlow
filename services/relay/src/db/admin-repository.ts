@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { lockAccountSessions, withAccountTx } from './pool.js';
 import {
   type AccountRecord,
   createMemoryRelayStore,
@@ -1869,18 +1870,25 @@ export function createPostgresAdminRepository(pool: Pool): AdminRepository {
     },
 
     async manageAccountDevice(accountId, deviceId, action) {
-      const res = await pool.query<{ ok: boolean }>(
-        'SELECT admin_manage_device($1, $2, $3) AS ok',
-        [accountId, deviceId, action],
-      );
-      return Boolean(res.rows[0]?.ok);
+      return withAccountTx(pool, accountId, async (c) => {
+        await lockAccountSessions(c, accountId);
+        const res = await c.query<{ ok: boolean }>('SELECT admin_manage_device($1, $2, $3) AS ok', [
+          accountId,
+          deviceId,
+          action,
+        ]);
+        return Boolean(res.rows[0]?.ok);
+      });
     },
 
     async revokeAllUserSessions(accountId) {
-      const res = await pool.query<{ cnt: number }>('SELECT admin_revoke_all_sessions($1) AS cnt', [
-        accountId,
-      ]);
-      return Number(res.rows[0]?.cnt ?? 0);
+      return withAccountTx(pool, accountId, async (c) => {
+        await lockAccountSessions(c, accountId);
+        const res = await c.query<{ cnt: number }>('SELECT admin_revoke_all_sessions($1) AS cnt', [
+          accountId,
+        ]);
+        return Number(res.rows[0]?.cnt ?? 0);
+      });
     },
 
     async resetSecurityFactor(accountId, kind, factorId) {
