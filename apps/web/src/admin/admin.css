@@ -1154,6 +1154,20 @@
   margin-top: 2px;
 }
 
+.adm-shell .df-service-logo {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.adm-shell .df-btn--primary .df-service-logo {
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: var(--df-shape-xs);
+  background: color-mix(in srgb, var(--df-ui-on-cta) 94%, transparent);
+  color: var(--df-ui-cta-bottom);
+}
+
 .adm-oauth-error {
   margin: 0;
   font-size: 12px;

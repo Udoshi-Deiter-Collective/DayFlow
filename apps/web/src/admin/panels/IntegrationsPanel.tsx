@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useState } from 'react';
+import { resolveServiceLogoId, ServiceLogo } from '../../workspace/ui/ServiceLogo';
 import {
   type AdminAiConfigSummary,
   AdminApiError,
@@ -373,7 +374,8 @@ export function IntegrationsPanel({
             {aiErr ? <p className="adm-error">{aiErr}</p> : null}
             <div className="adm-btn-row">
               <button type="submit" className="df-btn df-btn--primary df-btn--sm" disabled={aiBusy}>
-                {aiBusy ? 'Saving…' : 'Save & Activate Live'}
+                <span>{aiBusy ? 'Saving…' : 'Save & Activate Live'}</span>
+                <ServiceLogo id="gemini" size={14} />
               </button>
               <button
                 type="button"
@@ -491,7 +493,11 @@ export function IntegrationsPanel({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {provider.consoleLabel} ↗
+                    <span>{provider.consoleLabel} ↗</span>
+                    <ServiceLogo
+                      id={resolveServiceLogoId({ id: provider.id, name: provider.name })}
+                      size={14}
+                    />
                   </a>
                 </div>
               </div>
@@ -562,11 +568,17 @@ export function IntegrationsPanel({
                     className="df-btn df-btn--primary df-btn--sm"
                     disabled={isBusy}
                   >
-                    {isBusy
-                      ? 'Saving…'
-                      : provider.adminConfigured
-                        ? 'Update & Activate'
-                        : 'Save & Activate'}
+                    <span>
+                      {isBusy
+                        ? 'Saving…'
+                        : provider.adminConfigured
+                          ? 'Update & Activate'
+                          : 'Save & Activate'}
+                    </span>
+                    <ServiceLogo
+                      id={resolveServiceLogoId({ id: provider.id, name: provider.name })}
+                      size={14}
+                    />
                   </button>
                   {provider.adminConfigured ? (
                     <button

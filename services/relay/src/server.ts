@@ -53,6 +53,8 @@ import {
 } from './routes/microsoft-workspace.js';
 import { registerPreferencesRoutes } from './routes/preferences.js';
 import { registerSlackRoutes, type SlackFetch } from './routes/slack.js';
+import type { SpotifyFetch } from './routes/spotify-client.js';
+import { registerSpotifyWorkspaceRoutes } from './routes/spotify-workspace.js';
 import { registerSyncRoutes } from './routes/sync.js';
 
 export interface BuildServerOptions {
@@ -73,6 +75,7 @@ export interface BuildServerOptions {
   readonly slackFetch?: SlackFetch;
   readonly githubWorkspaceFetch?: GithubWorkspaceFetch;
   readonly dropboxFetch?: DropboxFetch;
+  readonly spotifyFetch?: SpotifyFetch;
   readonly icsFetch?: IcsFetch;
   readonly imapMailTransport?: ImapMailTransport;
   readonly internalFetch?: typeof fetch;
@@ -248,6 +251,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerSlackRoutes(app, authCtx, options.slackFetch);
   registerGithubWorkspaceRoutes(app, authCtx, options.githubWorkspaceFetch);
   registerDropboxWorkspaceRoutes(app, authCtx, options.dropboxFetch);
+  registerSpotifyWorkspaceRoutes(app, authCtx, options.spotifyFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
   registerImapMailRoutes(app, authCtx, options.imapMailTransport);
   registerSyncRoutes(

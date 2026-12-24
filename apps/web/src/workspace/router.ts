@@ -113,6 +113,13 @@ export function parseDropboxCallback(search: string, hash: string): ProviderCall
   return parseProviderCallback('dropbox', search, hash);
 }
 
+/**
+ * Extracts Spotify OAuth return signals from `#overview?spotify=...`, `#hub?spotify=...`, or `?spotify=...`.
+ */
+export function parseSpotifyCallback(search: string, hash: string): ProviderCallbackSignal | null {
+  return parseProviderCallback('spotify', search, hash);
+}
+
 export function buildWorkspacePath(route: WorkspaceRoute, basePath = ''): string {
   const normalizedBase = basePath.replace(/\/+$/, '');
   return normalizedBase ? `${normalizedBase}/${route}` : `/${route}`;

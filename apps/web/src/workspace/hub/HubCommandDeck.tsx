@@ -4,6 +4,7 @@ import type { ScenarioId } from '../scenarios/scenariosStore';
 import type { TaskActions } from '../tasks/taskActions';
 import { SNOOZES } from '../tasks/taskModel';
 import { Icon } from '../ui/Icon';
+import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
 import {
@@ -394,8 +395,11 @@ export function HubCommandDeck({
               className="df-bento-cta"
               onClick={() => onOpenConnections('google')}
             >
-              <Icon name="mail" size={14} />
               <span>Connect Mail &amp; Calendar</span>
+              <span className="df-service-logo-pair" aria-hidden="true">
+                <ServiceLogo id="google" size={14} />
+                <ServiceLogo id="microsoft" size={14} />
+              </span>
             </button>
             <button
               type="button"
@@ -403,14 +407,15 @@ export function HubCommandDeck({
               onClick={() => onOpenConnections('imap')}
             >
               <span>Apple Mail / IMAP</span>
+              <ServiceLogo id="icloud" size={15} />
             </button>
             <button
               type="button"
               className="df-bento-pill-btn"
               onClick={() => onOpenConnections('ics')}
             >
-              <Icon name="calendar-days" size={14} />
               <span>Add ICS Calendar (No sign-in)</span>
+              <ServiceLogo id="ics" size={14} />
             </button>
             <button type="button" className="df-bento-pill-btn" onClick={onOpenWorkspace}>
               <Icon name="layout-grid" size={14} />
@@ -430,7 +435,10 @@ export function HubCommandDeck({
                     className="df-bento-pill-btn df-bento-pill-btn--compact"
                   >
                     <span>{app.name}</span>
-                    <Icon name="arrow-up-right" size={12} />
+                    <ServiceLogo
+                      id={resolveServiceLogoId({ id: app.id, name: app.name, url: app.url })}
+                      size={14}
+                    />
                   </a>
                 ))}
               </div>
@@ -655,7 +663,7 @@ export function HubCommandDeck({
                       <span>
                         {item.github.kind === 'review' ? 'Review on GitHub' : 'Open on GitHub'}
                       </span>
-                      <Icon name="arrow-up-right" size={13} />
+                      <ServiceLogo id="github" size={14} />
                     </a>
                   ) : null}
                   {item.kind === 'assignment' && item.assignment.url ? (
@@ -666,7 +674,10 @@ export function HubCommandDeck({
                       rel="noopener noreferrer"
                     >
                       <span>Open assignment</span>
-                      <Icon name="arrow-up-right" size={13} />
+                      <ServiceLogo
+                        id={item.assignment.source === 'canvas' ? 'canvas' : 'classroom'}
+                        size={14}
+                      />
                     </a>
                   ) : null}
                   {item.kind === 'slack' ? (
@@ -677,7 +688,7 @@ export function HubCommandDeck({
                       rel="noopener noreferrer"
                     >
                       <span>Open in Slack</span>
-                      <Icon name="arrow-up-right" size={13} />
+                      <ServiceLogo id="slack" size={14} />
                     </a>
                   ) : null}
                   {item.kind === 'teams' ? (
@@ -688,7 +699,7 @@ export function HubCommandDeck({
                       rel="noopener noreferrer"
                     >
                       <span>Open in Teams</span>
-                      <Icon name="arrow-up-right" size={13} />
+                      <ServiceLogo id="teams" size={14} />
                     </a>
                   ) : null}
                   {isLocallyHidden ? (
@@ -1050,7 +1061,8 @@ export function HubCommandDeck({
                       aria-pressed={effectiveBlockProvider === 'google'}
                       onClick={() => setBlockProvider('google')}
                     >
-                      Google
+                      <span>Google</span>
+                      <ServiceLogo id="gcal" size={14} />
                     </button>
                     <button
                       type="button"
@@ -1058,7 +1070,8 @@ export function HubCommandDeck({
                       aria-pressed={effectiveBlockProvider === 'microsoft'}
                       onClick={() => setBlockProvider('microsoft')}
                     >
-                      Outlook
+                      <span>Outlook</span>
+                      <ServiceLogo id="ocal" size={14} />
                     </button>
                   </>
                 ) : null}
@@ -1068,7 +1081,11 @@ export function HubCommandDeck({
                   aria-pressed={blockAddVideo}
                   onClick={() => setBlockAddVideo((v) => !v)}
                 >
-                  {effectiveBlockProvider === 'microsoft' ? 'Teams link' : 'Meet link'}
+                  <span>{effectiveBlockProvider === 'microsoft' ? 'Teams link' : 'Meet link'}</span>
+                  <ServiceLogo
+                    id={effectiveBlockProvider === 'microsoft' ? 'teams' : 'gmeet'}
+                    size={14}
+                  />
                 </button>
               </div>
               <button type="submit" className="df-bento-cta df-cmd-action-btn" disabled={blockBusy}>
@@ -1111,14 +1128,19 @@ export function HubCommandDeck({
                   className="df-bento-cta"
                   onClick={() => onOpenConnections('google')}
                 >
-                  Connect Calendar
+                  <span>Connect Calendar</span>
+                  <span className="df-service-logo-pair" aria-hidden="true">
+                    <ServiceLogo id="gcal" size={14} />
+                    <ServiceLogo id="ocal" size={14} />
+                  </span>
                 </button>
                 <button
                   type="button"
                   className="df-bento-pill-btn"
                   onClick={() => onOpenConnections('ics')}
                 >
-                  Add ICS URL
+                  <span>Add ICS URL</span>
+                  <ServiceLogo id="ics" size={14} />
                 </button>
               </div>
             </div>

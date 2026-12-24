@@ -43,6 +43,7 @@ export type IconName =
   | 'layout-grid'
   | 'link-2'
   | 'list-filter'
+  | 'list-music'
   | 'mail'
   | 'map-pin'
   | 'maximize-2'
@@ -62,15 +63,21 @@ export type IconName =
   | 'plus'
   | 'radio'
   | 'refresh-cw'
+  | 'repeat'
+  | 'repeat-1'
   | 'reply'
   | 'rocket'
   | 'search'
   | 'send'
   | 'settings-2'
   | 'shield-check'
+  | 'shuffle'
+  | 'skip-back'
+  | 'skip-forward'
   | 'sliders-horizontal'
   | 'smartphone'
   | 'sparkles'
+  | 'speaker'
   | 'star'
   | 'sun'
   | 'trash-2'
@@ -629,6 +636,61 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
       <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+    </>
+  ),
+  'list-music': (
+    <>
+      <path d="M21 15V6" />
+      <path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
+      <path d="M12 12H3" />
+      <path d="M16 6H3" />
+      <path d="M12 18H3" />
+    </>
+  ),
+  repeat: (
+    <>
+      <path d="m17 2 4 4-4 4" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+      <path d="m7 22-4-4 4-4" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+    </>
+  ),
+  'repeat-1': (
+    <>
+      <path d="m17 2 4 4-4 4" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+      <path d="m7 22-4-4 4-4" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+      <path d="M11 10h1v4" />
+    </>
+  ),
+  shuffle: (
+    <>
+      <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22" />
+      <path d="m18 2 4 4-4 4" />
+      <path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2" />
+      <path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8" />
+      <path d="m18 14 4 4-4 4" />
+    </>
+  ),
+  'skip-back': (
+    <>
+      <polygon points="19 20 9 12 19 4 19 20" />
+      <line x1="5" x2="5" y1="19" y2="5" />
+    </>
+  ),
+  'skip-forward': (
+    <>
+      <polygon points="5 4 15 12 5 20 5 4" />
+      <line x1="19" x2="19" y1="5" y2="19" />
+    </>
+  ),
+  speaker: (
+    <>
+      <rect width="16" height="20" x="4" y="2" rx="2" />
+      <path d="M12 6h.01" />
+      <circle cx="12" cy="14" r="4" />
+      <path d="M12 14h.01" />
     </>
   ),
   x: (

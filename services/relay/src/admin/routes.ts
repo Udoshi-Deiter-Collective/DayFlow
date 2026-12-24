@@ -201,7 +201,7 @@ const updateSettingsBodySchema = z.object({
 });
 
 const oauthProviderParamSchema = z.object({
-  provider: z.enum(['google', 'microsoft', 'slack', 'github', 'dropbox']),
+  provider: z.enum(['google', 'microsoft', 'slack', 'github', 'dropbox', 'spotify']),
 });
 
 const saveOAuthBodySchema = z.object({
@@ -353,6 +353,15 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           configured: Boolean(deps.config.oauth.dropbox),
           connectedAccounts: integrationCounts['dropbox'] ?? 0,
           ...routeTraffic('/v1/integrations/dropbox/'),
+        },
+        {
+          id: 'spotify',
+          name: 'Spotify',
+          category: 'Now Playing · Playback · Playlists · Queue',
+          mode: 'PKCE OAuth',
+          configured: Boolean(deps.config.oauth.spotify),
+          connectedAccounts: integrationCounts['spotify'] ?? 0,
+          ...routeTraffic('/v1/integrations/spotify/'),
         },
         {
           id: 'ics_proxy',
@@ -796,6 +805,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRoutesDeps)
           github: deps.config.oauth.github !== null,
           slack: deps.config.oauth.slack !== null,
           dropbox: deps.config.oauth.dropbox !== null,
+          spotify: deps.config.oauth.spotify !== null,
           apple: deps.config.oauth.apple !== null,
         },
         ai: {

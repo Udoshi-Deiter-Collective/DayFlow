@@ -2,7 +2,8 @@ import type { OAuthProviderConfig, RelayConfig } from '../config.js';
 import { decryptSecret, encryptSecret } from '../crypto/envelope.js';
 import type { AdminRepository } from '../db/admin-repository.js';
 
-export type AdminOAuthProviderId = 'google' | 'microsoft' | 'slack' | 'github' | 'dropbox';
+export type AdminOAuthProviderId =
+  'google' | 'microsoft' | 'slack' | 'github' | 'dropbox' | 'spotify';
 
 export const ADMIN_OAUTH_PROVIDERS: readonly AdminOAuthProviderId[] = [
   'google',
@@ -10,6 +11,7 @@ export const ADMIN_OAUTH_PROVIDERS: readonly AdminOAuthProviderId[] = [
   'slack',
   'github',
   'dropbox',
+  'spotify',
 ];
 
 const SETTINGS_KEY = 'oauth_credentials';
@@ -119,6 +121,16 @@ const PROVIDER_META: Record<
     consoleLabel: 'Dropbox App Console',
     consoleUrl: 'https://www.dropbox.com/developers/apps',
   },
+  spotify: {
+    name: 'Spotify',
+    category: 'Now Playing · Playback Control · Playlists · Queue',
+    scopesHint:
+      'Create a Web API app in the Spotify Developer Dashboard and add the exact Redirect URI (Spotify requires http://127.0.0.1 for local dev, not localhost, or HTTPS in production). Development Mode allows up to 5 allowlisted Premium users.',
+    integrationKey: 'spotify',
+    hasAuthSignIn: false,
+    consoleLabel: 'Spotify Developer Dashboard',
+    consoleUrl: 'https://developer.spotify.com/dashboard',
+  },
 };
 
 function encryptProviderSecret(
@@ -215,6 +227,8 @@ export function createOAuthCredentialManager(opts: {
           targetOAuth.slack = { clientId: entry.clientId.trim(), clientSecret: secret };
         } else if (provider === 'dropbox') {
           targetOAuth.dropbox = { clientId: entry.clientId.trim(), clientSecret: secret };
+        } else if (provider === 'spotify') {
+          targetOAuth.spotify = { clientId: entry.clientId.trim(), clientSecret: secret };
         } else {
           targetOAuth.github = { clientId: entry.clientId.trim(), clientSecret: secret };
         }
@@ -231,6 +245,8 @@ export function createOAuthCredentialManager(opts: {
       targetOAuth.slack = baseEnvOAuth.slack ? { ...baseEnvOAuth.slack } : null;
     } else if (provider === 'dropbox') {
       targetOAuth.dropbox = baseEnvOAuth.dropbox ? { ...baseEnvOAuth.dropbox } : null;
+    } else if (provider === 'spotify') {
+      targetOAuth.spotify = baseEnvOAuth.spotify ? { ...baseEnvOAuth.spotify } : null;
     } else {
       targetOAuth.github = baseEnvOAuth.github ? { ...baseEnvOAuth.github } : null;
     }

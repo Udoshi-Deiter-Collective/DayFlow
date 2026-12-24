@@ -416,8 +416,10 @@
 
 .df-hub-apps-popover__tile {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: var(--df-shape-md);
   border: 1px solid var(--df-ui-glass-border);
@@ -428,6 +430,14 @@
   transition:
     background var(--df-layout-state) var(--df-layout-ease),
     border-color var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-hub-apps-popover__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .df-hub-apps-popover__tile:hover {
@@ -1242,20 +1252,45 @@
 
 .df-hub-dock-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr));
   gap: 8px;
 }
 
 .df-hub-app-tile {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 10px 12px;
   border-radius: var(--df-shape-md);
   border: 1px solid var(--df-ui-glass-border);
   background: var(--df-ui-surface-container-low);
   color: var(--df-ink-primary);
   text-decoration: none;
+  min-width: 0;
+  transition:
+    border-color var(--df-layout-state) var(--df-layout-ease),
+    background var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-hub-app-tile__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.df-hub-app-tile__logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
 }
 
 .df-hub-app-tile:hover {
@@ -1263,14 +1298,25 @@
   background: var(--df-ui-surface-container);
 }
 
+.df-hub-app-tile:hover .df-hub-app-tile__logo {
+  border-color: var(--df-ui-glass-border-specular);
+  background: var(--df-ui-glass-hover);
+}
+
 .df-hub-app-tile strong {
   font: var(--df-font-label-sm);
   color: var(--df-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .df-hub-app-tile small {
   font: var(--df-font-caption);
   color: var(--df-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Recent files, as desktop icons ─────────────────────────────────────── */

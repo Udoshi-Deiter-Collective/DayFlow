@@ -3,6 +3,7 @@ import { useBoard } from '../state/boardStore';
 import { DEFAULT_SATELLITES } from '../state/satellitesStore';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
+import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import {
   EDITABLE_SCENARIO_IDS,
@@ -37,15 +38,20 @@ export function ScenariosDialog({ open, onClose }: ScenariosDialogProps): JSX.El
   const bucket = state.scenarios[tab];
   const meta = SCENARIOS.find((s) => s.id === tab);
 
-  const serviceOptions: readonly { readonly ref: string; readonly label: string }[] = [
-    ...DEFAULT_SATELLITES.map((s) => ({ ref: `preset:${s.name}`, label: s.name })),
+  const serviceOptions: readonly {
+    readonly ref: string;
+    readonly label: string;
+    readonly url: string;
+  }[] = [
+    ...DEFAULT_SATELLITES.map((s) => ({ ref: `preset:${s.name}`, label: s.name, url: s.url })),
     ...EXTRA_SCENARIO_SERVICES.filter((s) => s.scenario === tab).map((s) => ({
       ref: s.id,
       label: s.name,
+      url: s.url,
     })),
     ...state.customServices
       .filter((c) => c.scenarioHint === tab)
-      .map((c) => ({ ref: c.id, label: c.name })),
+      .map((c) => ({ ref: c.id, label: c.name, url: c.url })),
   ];
 
   const handleAddCustom = (ev: FormEvent): void => {
@@ -123,7 +129,11 @@ export function ScenariosDialog({ open, onClose }: ScenariosDialogProps): JSX.El
                 aria-pressed={included}
                 onClick={() => toggleServiceInScenario(tab, opt.ref)}
               >
-                {opt.label}
+                <span>{opt.label}</span>
+                <ServiceLogo
+                  id={resolveServiceLogoId({ id: opt.ref, name: opt.label, url: opt.url })}
+                  size={14}
+                />
               </button>
             );
           })}
@@ -173,8 +183,9 @@ export function ScenariosDialog({ open, onClose }: ScenariosDialogProps): JSX.El
                   showToast(`Removed ${c.name}`);
                 }}
               >
-                <span>{c.name}</span>
                 <Icon name="x" size={12} />
+                <span>{c.name}</span>
+                <ServiceLogo id={resolveServiceLogoId({ name: c.name, url: c.url })} size={14} />
               </button>
             ))}
           </div>

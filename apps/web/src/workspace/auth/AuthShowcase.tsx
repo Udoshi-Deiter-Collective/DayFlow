@@ -4,6 +4,7 @@ import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
 import { BrandWordmark } from '../ui/BrandWordmark';
 import { Icon } from '../ui/Icon';
+import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import './auth.css';
 import { LoginSwirl } from './LoginSwirl';
@@ -538,7 +539,8 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
                         className="df-auth-btn df-auth-btn--soft"
                         onClick={() => handleProvider(id)}
                       >
-                        {label}
+                        <span>{label}</span>
+                        <ServiceLogo id={resolveServiceLogoId({ id, name: label })} size={16} />
                       </button>
                     ))}
                   </div>

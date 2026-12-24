@@ -4,6 +4,7 @@ import {
   parseGithubCallback,
   parseMicrosoftCallback,
   parseSlackCallback,
+  parseSpotifyCallback,
 } from '../router';
 import {
   findUpNextEvent,
@@ -91,6 +92,7 @@ describe('Hub Suite helpers (Phase 5.2 Waves S1–S2)', () => {
     expect(parseSlackCallback('', '#hub?slack=cancelled')).toEqual({ status: 'cancelled' });
     expect(parseGithubCallback('', '#hub?github=ok')).toEqual({ status: 'ok' });
     expect(parseDropboxCallback('', '#hub?dropbox=ok')).toEqual({ status: 'ok' });
+    expect(parseSpotifyCallback('', '#overview?spotify=ok')).toEqual({ status: 'ok' });
     expect(parseGithubCallback('', '#hub?github=cancelled')).toEqual({ status: 'cancelled' });
   });
 

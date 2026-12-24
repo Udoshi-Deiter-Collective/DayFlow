@@ -1,5 +1,10 @@
 import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toLocalDate } from '../../content-host/task-dates';
+import {
+  EMPTY_SPOTIFY_HUB_STATUS,
+  fetchSpotifyStatus,
+  type SpotifyHubStatus,
+} from '../api/spotifyApi';
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import {
   clearGlanceHubSurface,
@@ -20,6 +25,7 @@ import { selectTasks } from '../tasks/taskModel';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { Popover } from '../ui/Popover';
+import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import { showToast, showUndoToast } from '../ui/Toast';
 import { CalendarStudio } from './CalendarStudio';
 import { type ConnectionProviderSection, ConnectionsDialog } from './ConnectionsDialog';
@@ -168,6 +174,7 @@ export function HubView({
   const [slackStatus, setSlackStatus] = useState<SlackHubStatus>(EMPTY_SLACK_HUB_STATUS);
   const [githubStatus, setGithubStatus] = useState<GithubHubStatus>(EMPTY_GITHUB_HUB_STATUS);
   const [dropboxStatus, setDropboxStatus] = useState<DropboxHubStatus>(EMPTY_DROPBOX_HUB_STATUS);
+  const [spotifyStatus, setSpotifyStatus] = useState<SpotifyHubStatus>(EMPTY_SPOTIFY_HUB_STATUS);
 
   const [gmailEmails, setGmailEmails] = useState<readonly HubEmailItem[]>([]);
   const [outlookEmails, setOutlookEmails] = useState<readonly HubEmailItem[]>([]);
@@ -229,6 +236,7 @@ export function HubView({
         slackStatus,
         githubStatus,
         dropboxStatus,
+        spotifyStatus,
         masked,
       }),
     [
@@ -241,6 +249,7 @@ export function HubView({
       masked,
       microsoftStatus,
       slackStatus,
+      spotifyStatus,
     ],
   );
 
@@ -282,15 +291,17 @@ export function HubView({
   const refreshHub = useCallback(async (): Promise<void> => {
     setLoading(true);
     const token = hasLiveSession ? getAccessToken() : null;
-    const [gStatus, mStatus, iStatus, cStatus, sStatus, ghStatus, dStatus] = await Promise.all([
-      fetchGoogleHubStatus(token),
-      fetchMicrosoftHubStatus(token),
-      fetchImapHubStatus(token),
-      fetchCanvasHubStatus(token),
-      fetchSlackHubStatus(token),
-      fetchGithubHubStatus(token),
-      fetchDropboxHubStatus(token),
-    ]);
+    const [gStatus, mStatus, iStatus, cStatus, sStatus, ghStatus, dStatus, spStatus] =
+      await Promise.all([
+        fetchGoogleHubStatus(token),
+        fetchMicrosoftHubStatus(token),
+        fetchImapHubStatus(token),
+        fetchCanvasHubStatus(token),
+        fetchSlackHubStatus(token),
+        fetchGithubHubStatus(token),
+        fetchDropboxHubStatus(token),
+        fetchSpotifyStatus(token),
+      ]);
     setGoogleStatus(gStatus);
     setMicrosoftStatus(mStatus);
     setImapStatus(iStatus);
@@ -298,6 +309,7 @@ export function HubView({
     setSlackStatus(sStatus);
     setGithubStatus(ghStatus);
     setDropboxStatus(dStatus);
+    setSpotifyStatus(spStatus);
 
     const now = new Date();
     const calTimeMin = new Date(now.getTime() - 10 * 86_400_000).toISOString();
@@ -1018,8 +1030,11 @@ export function HubView({
                     className="df-bento-pill-btn df-bento-pill-btn--compact"
                     onClick={() => closeAppsMenu(false)}
                   >
-                    <Icon name="video" size={12} />
                     <span>{app.name}</span>
+                    <ServiceLogo
+                      id={resolveServiceLogoId({ id: app.id, name: app.name, url: app.url })}
+                      size={14}
+                    />
                   </a>
                 ))}
               </div>
@@ -1041,8 +1056,14 @@ export function HubView({
                     className="df-hub-apps-popover__tile"
                     onClick={() => closeAppsMenu(false)}
                   >
-                    <strong>{app.name}</strong>
-                    <small>{app.subtitle}</small>
+                    <span className="df-hub-apps-popover__copy">
+                      <strong>{app.name}</strong>
+                      <small>{app.subtitle}</small>
+                    </span>
+                    <ServiceLogo
+                      id={resolveServiceLogoId({ id: app.id, name: app.name, url: app.url })}
+                      size={18}
+                    />
                   </a>
                 ))}
                 {appLauncher.customPortals.map((portal) => (
@@ -1054,8 +1075,14 @@ export function HubView({
                     className="df-hub-apps-popover__tile"
                     onClick={() => closeAppsMenu(false)}
                   >
-                    <strong>{masked ? '••••' : portal.name}</strong>
-                    <small>{portal.scenarioHint}</small>
+                    <span className="df-hub-apps-popover__copy">
+                      <strong>{masked ? '••••' : portal.name}</strong>
+                      <small>{portal.scenarioHint}</small>
+                    </span>
+                    <ServiceLogo
+                      id={resolveServiceLogoId({ name: portal.name, url: portal.url })}
+                      size={18}
+                    />
                   </a>
                 ))}
               </div>
@@ -1128,6 +1155,7 @@ export function HubView({
               <span className="df-hub-conn-popover__cta">
                 {item.connected ? 'Manage' : item.available ? 'Connect' : 'Off'}
               </span>
+              <ServiceLogo id={resolveServiceLogoId({ id: item.section })} size={18} />
             </button>
           ))}
           <hr className="df-ws-menu-sep" />
@@ -1299,6 +1327,7 @@ export function HubView({
         slackStatus={slackStatus}
         githubStatus={githubStatus}
         dropboxStatus={dropboxStatus}
+        spotifyStatus={spotifyStatus}
         icsSubscriptions={icsSubscriptions}
         onSaveIcsSubscriptions={(next) => {
           saveIcsSubscriptions(next);

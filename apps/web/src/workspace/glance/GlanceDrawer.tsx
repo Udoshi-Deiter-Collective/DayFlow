@@ -32,6 +32,7 @@ import { workspaceStorage } from '../state/storage';
 import { createTaskActions } from '../tasks/taskActions';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
+import { ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import { GlanceMessageExtras } from './GlanceCards';
 import { GlanceMemoryPanel } from './GlanceMemoryPanel';
@@ -3068,14 +3069,16 @@ export function GlanceDrawer({
                       className="df-glance-chip df-glance-chip--accent"
                       onClick={() => setView('memory')}
                     >
-                      Connect Gemini
+                      <span>Connect Gemini</span>
+                      <ServiceLogo id="gemini" size={13} />
                     </button>
                   ) : (
                     <a
                       className="df-glance-chip df-glance-chip--link df-glance-chip--accent"
                       href="/admin"
                     >
-                      Connect Gemini →
+                      <span>Connect Gemini →</span>
+                      <ServiceLogo id="gemini" size={13} />
                     </a>
                   )
                 ) : null}
