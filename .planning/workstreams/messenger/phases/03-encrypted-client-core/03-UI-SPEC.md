@@ -10,11 +10,11 @@ created: 2026-12-24
 
 # Phase 3: UI Design Contract
 
-> How the screens of "Encrypted Client Core" look, read and behave. Governed by `DESIGN.md` (ADR-0013), PRD §15.5, §18.6, §19, and decisions D-01 to D-30 in `03-CONTEXT.md`.
+> How the screens of "Encrypted Client Core" look, read and behave. Governed by `DESIGN.md` (ADR-0013), PRD §15.5, §18.6, §19, and decisions D-01 to D-46 in `03-CONTEXT.md` (D-43 is withdrawn).
 >
 > **Text inside the wireframes is final wording.** Text in `{braces}` is filled in at run time. `[ Button ]` is a button, `[[ Button ]]` the primary one, `[! Button !]` a destructive one. Order on the page is order in the DOM.
 
-**In scope:** turning messaging on, recovery key, restore, new key, start again, own devices, emoji comparison, changed contact, sign-out warning, and the loading, offline, unavailable and error states.
+**In scope:** turning messaging on, recovery key, restore, new key, start again with or without a wait, own devices, emoji comparison, changed contact, sign-out warning, and the loading, offline, unavailable and error states.
 **Not in scope:** conversations, contact lists, invites, blocking, reports, settings for name or receipts (Phase 4).
 
 ---
@@ -26,7 +26,7 @@ created: 2026-12-24
 3. **One screen for "no".** A refusal and an outage lead to the same screen U1 with the same words (D-18). See section 6.
 4. **Causes are named only when they lie on this person's own side:** offline, sign-in ended, browser not supported, open in another tab, own account scheduled for deletion, own setup changed.
 5. **Nothing technical in the text.** Never shown: "cross-signing", "device ID", "cryptographic", "Matrix", "backup version", error codes, user or room IDs.
-6. **No time pressure.** Nothing closes by itself. Sole exception: an emoji comparison ends after about 10 minutes because the protocol ends it. It can be started again with one button.
+6. **No time pressure.** Nothing closes by itself. Two exceptions: an emoji comparison ends after about 10 minutes because the protocol ends it, and a finished wait can be used for 7 days (W1). Both can be started again, and W1 names the date.
 7. **Privacy Curtain:** contact names go through `MaskedText`. The recovery key is covered by the button "Show the key" until pressed.
 
 ---
@@ -79,6 +79,8 @@ Icons in use: `key-round`, `download`, `copy`, `shield-check`, `circle-check`, `
 | `EmojiCompare` | Nothing comparable exists |
 | `TrustNotice` | One-line notice about a contact, reused in Phase 4 |
 | `SignOutGuard` | Sign-out starts in five places and needs one shared question (O1). Also asks D3 for "Revoke" in `AccountSecurityDialog` |
+| `WaitNotice` | Like `StartedAgainNotice`, but with its own button that stops the wait at once |
+| `stop-start-again.html` with its own script and style, in `apps/web/public` | The link in the email must work without sign-in and without the app (S1). Colours are copies of the tokens, compared by a test |
 | `StartedAgainNotice` | Workspace banner that must stay until answered; a toast disappears after 30 seconds. Styled like `.df-tasks__notice` |
 
 ---
@@ -168,7 +170,7 @@ D1 at 320px                      E3 at 320px
 | Focus on open and screen change | On the `h3`. Never on a button, so that Enter cannot trigger anything by accident |
 | Focus order | Heading, fields, helper buttons, first button, second button, close. The close button comes first in the DOM of `Dialog`; it is reached with Shift+Tab. This stays |
 | Closing | Focus returns to the topbar button (built into `Dialog`) |
-| Escape, close button, click outside | Close the dialog. On K1 and K2, Escape and the close button lead to X1. **Clicks outside are ignored** on K1, K2, P1, and on R1 once the field has content (`closeOnBackdrop={false}`). During K3 the work continues after closing |
+| Escape, close button, click outside | Close the dialog. On K1 and K2, Escape and the close button lead to X1. **Clicks outside are ignored** on K1, K2, P1, and on R1 and W0 once the field has content (`closeOnBackdrop={false}`). During K3 the work continues after closing |
 | Enter | Submits forms with one field. Destructive buttons never have initial focus |
 | Errors | `role="alert"`, linked to the field, focus moves to the field, typed text stays |
 | Progress | One `role="status"` region. Announces a change of step, then at most every 10 seconds. Never single percentages |
@@ -190,13 +192,14 @@ Checked from top to bottom. The first match wins. The messenger package reports 
 | # | State | Screen |
 |---|-------|--------|
 | 1 | Relay says `available: false`, or nobody is signed in and the note below does not exist | Today's text, unchanged (D-01) |
-| 2 | The sign-in expired or was ended from elsewhere (a 401 from the sign-in refresh, without a chosen sign-out), and the note below exists | G4 |
+| 2 | The sign-in refresh answered 401 without a chosen sign-out, and the note below exists | G4, version "deleted" or "kept" (D-33) |
 | 3 | Browser lacks Web Locks, IndexedDB or WebAssembly | G3 |
 | 4 | Browser reports that it is offline and nothing is loaded | G2 |
 | 5 | Own account scheduled for deletion | G6 |
 | 6 | Another tab owns the messenger | G5 |
 | 7 | Relay's mark: messages were started again **by another device**, this device was approved before that, and it has not answered | A1 |
 | 8 | This browser holds an open result record (below) | Check the real state, then the table below |
+| 8a | This device started a wait that is waiting, ready, or over and not yet shown (W1), and it does not hold its keys | W1 |
 | 9 | This device answered "No", and nobody has started again since | A2 |
 | 10 | No messaging profile saved | T1 |
 | 11 | Profile saved, but messaging not allowed; or any refusal or outage | U1 |
@@ -206,16 +209,20 @@ Checked from top to bottom. The first match wins. The messenger package reports 
 | 15 | No keys on the server | K1 |
 | 16 | This device holds its keys | D1. If it is not signed by its owner yet, the package signs it first |
 
-Rows 1 to 7 and 9 to 11 need no messenger package. Rows 8 and 12 to 16 do, so G1 appears before them. Someone who cannot use messages never downloads the 2.2 MB.
+Rows 1 to 7 and 9 to 11 need no messenger package. Rows 8, 8a and 12 to 16 do, so G1 appears before them. Someone who cannot use messages never downloads the 2.2 MB.
 
-**The note for row 2.** While messages are on, this browser keeps one note, "messages were on here", without account, name or ID. It stays only when a sign-in expires or is ended from elsewhere. **A chosen sign-out deletes it** with everything else, and today's text shows afterwards. The mark "sign-out started" (O1) tells the two apart. The next sign-in deletes the note too, whoever signs in. If the sign-in refresh gets no answer, row 2 does not apply; with the note present, U1 opens instead of today's text. The note never exists while the messenger has always been off, so D-01 holds.
+**Row 8a** has a letter so that the other numbers stay. On any other device without keys a running wait changes no row: R1 opens as usual, because the key may be at hand. Wherever L2 or I1 would come next, W1 comes in its place while a wait is waiting or ready. If the real state can't be found out, row 11 applies.
 
-**Result record.** Before K3 starts, this browser stores which path is running, for a new key also the reason ("lost", "seen" or "no backup"), when it began, and the **public** marks of the old setup: ID of the key storage, public identity key, backup version. They show later whether anything changed. **Never the recovery key or part of it.** The record belongs to one account, is stored with that account's local messaging data, and is deleted with every wipe of it. It is never applied to another account. The record ranks above U1 on purpose: U1 says "Nothing was deleted", which may be false after an interrupted start again.
+**The two versions of G4 (D-33).** Only `DEVICE_REVOKED` is a certain end; then the local data is deleted first. After every other 401, `SESSION_REUSE_DETECTED` included, the encrypted store is kept for up to 7 days, because a lost answer looks the same as a stolen token. If the same account signs in, the store is rescued (R1, mismatch reason). If another account signs in, it is deleted before anything of the messenger opens.
+
+**The note for row 2.** While messages are on, this browser keeps one note, "messages were on here", without account, name or ID. It stays only when a sign-in ended without a chosen sign-out. **A chosen sign-out deletes it** with everything else, and today's text shows afterwards. The mark "sign-out started" (O1) tells the two apart. The next sign-in deletes the note too, whoever signs in, after kept stores were rescued or deleted. If the sign-in refresh gets no answer, row 2 does not apply; with the note present, U1 opens instead of today's text. The note never exists while the messenger has always been off, so D-01 holds.
+
+**Result record.** Before K3 starts, this browser stores which path is running, for a new key also the reason ("lost", "seen" or "no backup"), when it began, and the **public** marks of the old setup: ID of the key storage, public identity key, backup version. They show later whether anything changed. **Never the recovery key or part of it.** The record belongs to one account, is stored with that account's local messaging data, and is deleted with every wipe of it. If the store is kept after a 401, the record is kept with it. It is never applied to another account. The record ranks above U1 on purpose: U1 says "Nothing was deleted", which may be false after an interrupted start again.
 
 | Real state found | Setup | New key | Start again |
 |------------------|-------|---------|-------------|
 | New setup complete, this device ready | K4 | K4 | K4 |
-| Nothing changed | K1 with notice | K1 with notice | L2 with notice |
+| Nothing changed | K1 with notice | K1 with notice | L2 with notice; W1 with the same notice while a wait is ready |
 | A complete setup exists, but this device can't use it | Delete the record, continue at row 9 | The same | The same |
 | No usable setup, this device holds its keys | Finish it, or K1 with the notice "didn't finish" | The same | The same |
 | No usable setup, this device does not hold its keys | I1 | Delete the record, continue at row 9 | I1 |
@@ -451,7 +458,7 @@ so throw away any copy. You get a new key next time.
 [[ Keep going ]]  [ Stop for now ]
 ```
 
-New-key path: heading "Keep your old key?", text "The new key will not be used, so throw away any copy. Your old key still works.", buttons `[[ Keep going ]]`, `[ Keep the old key ]`. After the notice "didn't finish": heading "Stop without a recovery key?", text "At the moment no recovery key works, so you can't send messages. If you lose this device, your messages are gone for good. Throw away any key you saved. You can make a new one later under Devices and recovery key.", buttons `[[ Keep going ]]`, `[ Stop for now ]`. Start-again path: heading "Stop starting again?", text "Nothing has been deleted. The key you just saw will never work, so throw away any copy.", buttons `[[ Stop, change nothing ]]`, `[ Keep going ]`.
+New-key path: heading "Keep your old key?", text "The new key will not be used, so throw away any copy. Your old key still works.", buttons `[[ Keep going ]]`, `[ Keep the old key ]`. After the notice "didn't finish": heading "Stop without a recovery key?", text "At the moment no recovery key works, so you can't send messages. If you lose this device, your messages are gone for good. Throw away any key you saved. You can make a new one later under Devices and recovery key.", buttons `[[ Keep going ]]`, `[ Stop for now ]`. Start-again path: heading "Stop starting again?", text "Nothing has been deleted. The key you just saw will never work, so throw away any copy.", buttons `[[ Stop, change nothing ]]`, `[ Keep going ]`. After a wait, add: "You can still use your wait until {1 January at 15:40}."
 
 | State | Moves on when | To |
 |-------|---------------|----|
@@ -481,6 +488,9 @@ While this runs, the browser asks before the page is closed or reloaded (`before
 | Working | All checks pass | K4 |
 | Working | New key, "seen" or "no backup": the conditions no longer hold just before the backup would be deleted or made | N1 with a notice; nothing is deleted |
 | Working | Any interruption, on any path | Check the real state, then follow the table under "Which screen opens". Never straight to I1 |
+| Working | After I1: the server refused because an earlier recovery setup existed or could not be ruled out | The normal path, by the relay's answer: W0, reason "First setup refused"; L2; or P2. L2 and P2 add: "We couldn't be certain that this is your first setup. Throw away the new key you just saved." Not an error |
+| Working | After I1: certainly refused for another reason | I1 with the notice "Setting up again didn't go through. Throw away the new key you just saved." |
+| Working | Start again from L2 or W1, certainly refused | L2, or W1 while a wait is ready, with the notice from K6 for "nothing changed" |
 | Working | Setup, no answer, page still open | U1. "Try again" checks first, then continues with the same key |
 | Closed during work | Messenger opened again | Row 8 of the routing |
 
@@ -494,7 +504,7 @@ device and each time you sign in again.
 
 Your messages are backed up while DayFlow Messenger is open
 and online. If your sign-in ends before that, for example
-after a long break, messages not backed up yet are lost.
+after a long break, messages not backed up yet may be lost.
 
 Stay signed in on at least one device. While you are signed
 out everywhere, new messages sent to you can't be read
@@ -552,7 +562,7 @@ you saved. If you find your old key, keep that too.
 | State | Moves on when | To |
 |-------|---------------|----|
 | Unclear | Check: complete | K4 |
-| Unclear | Check: nothing changed | L2 with the notice "Starting again didn't go through. Nothing was deleted. Throw away the new key you saved." |
+| Unclear | Check: nothing changed | L2, or W1 while a wait is ready, with the notice "Starting again didn't go through. Nothing was deleted. Throw away the new key you saved." |
 | Unclear | Check: old setup gone, new one not usable, this device holds its keys | Finished with the key in memory, or K1 with the notice "didn't finish" from K5 |
 | Unclear | The same, but this device doesn't hold the keys | I1 |
 | Unclear | Check: a complete setup exists, but this device can't use it | Record deleted, continue at routing row 9 |
@@ -574,7 +584,11 @@ If you saved a key last time, it will not work.
 [[ Set up again ]]  [ Not now ]
 ```
 
-Leads to K1, K2, P1, K3. Shown only after a fresh check has found keys on the server **and** certainly no usable recovery setup. If the check is uncertain, the table under "Which screen opens" applies.
+Leads to K1, K2, P1, K3, **for every account without a wait and without the age rules (D-46):** a passkey added a minute ago counts here too, because an interrupted first setup has nothing to lose. A fresh identity check with the strongest way is still needed. "I can't use this any more" on P1 leads to P1 with the next way, also without a wait. Only an account with no other way left reaches P2, reason "No next way".
+
+The server's own records decide at the upload whether there was an earlier recovery setup, never the browser. If that can't be ruled out, the normal path applies (state table of K3). While a wait is waiting or ready, W1 opens in place of I1.
+
+Shown only after a fresh check has found keys on the server **and** certainly no usable recovery setup. If the check is uncertain, the table under "Which screen opens" applies.
 
 ---
 
@@ -604,7 +618,7 @@ matter. Spaces don't.
 | The relay gave this device a new messaging session (device mismatch) | DayFlow had to connect this device to your messages again. Your recovery key brings back those that were backed up. |
 | Set up again elsewhere (routing row 13) | Your messages were set up again on another device. Your old key no longer works, so enter the **new** one from there. Your recovery key brings back those that were backed up. |
 
-The mismatch text is the same for every cause and never names one. An expired sign-in has no text of its own here: the note names no account, so the next person to sign in could be somebody else. G4 explains it before the sign-in.
+The mismatch text is the same for every cause and never names one. It also appears when the same account signs in again after an unclear end of the sign-in (D-33): the store was kept, the device is new to the relay, and the rescue follows in R2. If the store was deleted, or somebody else signs in, the text for a new device appears.
 
 | Problem | Text |
 |---------|------|
@@ -676,18 +690,20 @@ recovery key".
 [ I have no key and no device ]
 ```
 
-The device part comes first if there is another messaging device (D-11). Without one, the paragraph stays, the list and the second button are left out. From routing row 12, the first three hints and "Enter my key" are left out, because no key works any more.
+The device part comes first if there is another messaging device (D-11). Without one, the paragraph stays, the list and the second button are left out. From routing row 12, the heading is "Use another device first", and the first three hints and "Enter my key" are left out, because no key works any more. "Use one of these devices" is then the primary button.
 
 | State | Moves on when | To |
 |-------|---------------|----|
 | Shown | Enter my key | R1 |
 | Shown | Use one of these devices | E1 for own device |
-| Shown | I have no key and no device | L2 |
+| Shown | I have no key and no device | The relay is asked for the way first (button "Checking…"). Then L2; W1 while a wait is waiting or ready; P2 if no way counts now |
 
 ### L2. Start again
 
 ```
 Start again without your old messages?
+
+{method and wait}
 
 +--------------------------------------------------------+
 | /!\ Your earlier messages are gone for good. Nobody    |
@@ -700,24 +716,34 @@ Start again without your old messages?
 - DayFlow emails you and tells your other devices.
 - You get a new recovery key.
 
-Nothing is deleted until the last step. For that step you
-need {your passkey | your authenticator app | a code sent
-to your email}.
+Nothing is deleted until the last step.
 
 [[ Keep looking for my key ]]  [! Continue without them !]
 ```
 
+**Method and wait**, the first thing on L2, named by the relay:
+
+| Answer | Text |
+|--------|------|
+| At once | To do this, you need {your passkey \| your authenticator app}. Never added {a passkey \| an authenticator app}? Someone else may have. Check Account & devices. |
+| After a wait | To do this, you need a code sent to your email, and a wait of about 24 hours. |
+| No answer | We can't check right now how you can confirm that it's you. `[ Try again ]`. "Continue without them" is unavailable and linked to this text |
+
+If the relay names no way that counts now, L2 is not shown at all; P2 opens.
+
 | State | Moves on when | To |
 |-------|---------------|----|
 | Asked | Keep looking for my key | L1 |
-| Asked, after A2 | Go back (replaces "Keep looking for my key") | A2 |
-| Asked | Continue without them, relay names a method | K1, K2, then P1 |
-| Asked | Continue without them, relay names none | P2, before any new key is made |
+| Asked, no key works | Go back (replaces "Keep looking for my key") | A2, I1 or L1, wherever the person came from |
+| Asked | Continue without them, at once | K1, K2, then P1 |
+| Asked | Continue without them, after a wait | W0. The new key is made only after the wait, so that nobody keeps a key for a day that opens nothing |
 | Asked | Close | Closed; nothing changed |
+
+**"No key works"** means, here and on P2, W0 and W1: the person came from I1 or A2, or the state of routing row 12 holds, also if another row opened the screen. No recovery key opens anything then. So nothing says that a key still works, and there is no "Enter my key", "Look for my key" or "Keep looking for my key". The first button of L2 is `[[ Go back ]]`.
 
 **If an old local store is still here** (section 9, row 13), the rescue may bring some messages back, so "gone for good" would be too certain. The red box then uses the text from A2: "Your earlier messages may be gone for good. This device still has a copy, but we can't promise that it stays." P1 says: "After this step, your earlier messages may be gone for good."
 
-**Why the new key comes before the identity check:** the permission lasts 10 minutes and works once (D-03). If the key were saved after it, people would have to hurry. In this order the limit is never noticeable, and nothing is deleted until the new key is safe.
+**Why the new key comes before the identity check:** the permission lasts 10 minutes and works once (D-03). If the key were saved after it, people would have to hurry. In this order the limit is never noticeable, and nothing is deleted until the new key is safe. After a wait the order is the same.
 
 ### P1. Confirm it's you
 
@@ -731,9 +757,9 @@ After this step, your earlier messages are gone for good.
 [[ Stop, change nothing ]]  [! {Confirm} and start again !]
 ```
 
-**After I1** nothing can be lost, so the warning line is left out, there is one primary button and it comes first: `[[ Confirm and set up again ]]  [ Not now ]`.
+**After I1** nothing can be lost. This holds only until the relay has refused because an earlier setup existed or could not be ruled out. After that, also after W0 and W1, P1 has its normal buttons and says: "After this step, your earlier messages may be gone for good." Until then the warning line is left out, there is one primary button and it comes first: `[[ Confirm and set up again ]]  [ Not now ]`.
 
-The relay names one method: the strongest one the account has (D-13). The screen offers no choice between methods. For a passkey and for an authenticator app there is one more button, `[ I can't use this any more ]`, which leads to P2.
+The relay names one method: the strongest one the account has (D-13); after a wait, the one of the wait. The screen offers no choice between methods. For a passkey and for an authenticator app there is one more button, `[ I can't use this any more ]`. It leads to W0 with the next way (D-40), or to P2 if there is none; after I1 to P1 with the next way (D-46). For both, P1 adds below the field: "Never added {a passkey | an authenticator app}? Someone else may have. Check Account & devices." A code by email never comes here without a wait before it, except after I1 (D-41).
 
 | Method | Text and field | Button |
 |--------|----------------|--------|
@@ -751,25 +777,390 @@ The relay names one method: the strongest one the account has (D-13). The screen
 | State | Moves on when | To |
 |-------|---------------|----|
 | Asked | Identity confirmed | K3 at once |
-| Asked | Relay offers no method, or "I can't use this any more" | P2 |
-| Asked | Stop, Escape, close | Closed. Notice on the next screen shown: "Nothing was changed. Throw away the new key you just saved." |
+| Asked, after I1 | I can't use this any more | P1 with the next way; the new key stays valid. P2 only if none is left; it adds "Throw away the new key you just saved." |
+| Asked | I can't use this any more | W0 with the next way; P2 if none is left or the next one is too new. If a new key was already saved, that screen adds: "Throw away the new key you just saved." |
+| Asked | The relay no longer accepts this way or this wait | W1 "over", or P2, with the same sentence |
+| Asked | Stop, Escape, close | Closed. Notice on the next screen shown: "Nothing was changed. Throw away the new key you just saved." A finished wait stays usable |
 
 ### P2. No way to confirm
+
+Shown before any new key is made, except after P1 or a refused upload. Nothing has begun, no email goes out, and nothing runs in the background.
 
 ```
 You can't start again yet
 
-DayFlow has to be sure that it's you, and this account has
-no safe way to check that. Nothing was changed.
+{reason}
+
+Nothing was changed.
 
 If you find your recovery key, it still works.
 
-[[ Enter my key ]]  [ Close ]
+[[ Enter my key ]]  {button of the reason}  [ Close ]
 ```
 
-After I1 and after A2, the last paragraph and "Enter my key" are left out, because no key the person has would work. After A2 the buttons are `[[ Go back ]]` (to A2) and `[ Close ]`. The text does not suggest adding a passkey now: someone with a stolen session could do the same.
+| Reason | Text | Button |
+|--------|------|--------|
+| **Too new:** a way was added, replaced or removed less than 24 hours ago | A passkey, an authenticator app or the email address of this account was added, removed or changed less than 24 hours ago. For safety, you can start again only after {25 December at 15:40}. You may have to sign in again then. | - |
+| **Signed in before it was added:** older than 24 hours, but newer than this sign-in | Your {passkey \| authenticator app \| email address} was added or changed after you signed in here. For safety, sign out and sign in again. Then you can go on here. | `[ Sign out ]`, leads to O1 |
+| **No next way:** the last one was reported lost, no other is left | DayFlow can only accept {your passkey \| your authenticator app} for this step, and this account has no other safe way. Without it, you can't start again. | - |
+| **No way at all** | DayFlow has to be sure that it's you, and this account has no safe way to check that. | - |
 
-**If the method is lost**, the first paragraph reads: "DayFlow can only accept {your passkey | your authenticator app} for this step. Without it, you can't start again at the moment. Nothing was changed." For a passkey, add: "Some passkeys are saved in your Google, Apple or password manager account. Sign in there on this device and try again." If a new key was already saved: "Throw away the new key you just saved." This is the strict reading of D-13 and stays until the product owner decides (section 10, row 1).
+- The time comes from the relay and is the moment at which the 24 hours end, shown as local date and time.
+- For a lost passkey, add: "Some passkeys are saved in your Google, Apple or password manager account. Sign in there on this device and try again."
+- If no key works (see L2), the sentence about the key and "Enter my key" are left out. `[[ Close ]]` is then primary; after A2 it is `[[ Go back ]]` (to A2), followed by `[ Close ]`.
+- If an old local store that was not rescued is here, or keys from an earlier setup, add above "Sign out": "Signing out here may cost you messages that are only on this device." O1 asks again before it happens.
+- The text never suggests adding a passkey now: someone with a stolen session could do the same.
+
+| State | Moves on when | To |
+|-------|---------------|----|
+| Shown | Enter my key | R1 |
+| Shown | Sign out | O1; after the next sign-in the routing from row 3 |
+| Shown | Go back | A2 |
+| Shown | Close, Escape | Closed. At the next opening the relay is asked anew |
+
+### When "nothing was deleted" would be untrue
+
+After a wait was used, it stays usable for up to 24 hours if starting again succeeded or its result is unknown. The relay then reports "already used", also in its answer to a stop. The standard sentences on W0, W1, P1, P2 and X1 change:
+
+| Case | Instead of "Nothing has been deleted (yet)" | Instead of "Nothing was changed" |
+|------|------|------|
+| Already used | Starting again was already tried. Your earlier messages may be gone for good. | This try changed nothing. |
+| Not used, but no key works (see L2) | The wait itself deletes nothing. | This try changed nothing. |
+
+In the first case P1 leaves out the warning only if no complete setup is on the server. If there is one, or that can't be checked, P1 says: "After this step, your earlier messages are gone for good." The two cases with "may be gone for good" go before this: an old local store is here (L2), or a refusal after I1 (P1).
+
+### W0. Before the wait (D-40, D-41, D-44)
+
+Opens from L2 if the relay asks for a wait, from P1 and from W0 itself through "I can't use this any more", and after I1 only if an earlier setup could not be ruled out and the account has only email or reported a way as lost. Nobody waits with a passkey (D-45).
+
+```
+First, a wait of about 24 hours
+
+{reason}
+
+Nothing is deleted now. As soon as you start the wait:
+- an email goes to {masked address}
+- your other signed-in devices show it
+
+After the wait you have 7 days to come back. You confirm once
+more that it's you, and save a new recovery key.
+
+If you find your recovery key {or your passkey | or your
+authenticator app}, you can use it without waiting.
+
+{method: text and field, as on P1}
+
+You can start 3 waits in 30 days.
+
+[[ Start the wait ]]  [ Keep looking for my key ]
+[ I can't use this any more ]
+```
+
+| Reason | Text |
+|--------|------|
+| Only email (D-41) | This account can only be confirmed with a code by email. Someone else who gets into your email could do that too. The wait gives you a chance to notice. You can stop it on another device where you're signed in, or with the link in the email. Without another signed-in device, the email is your only warning. |
+| Stronger way lost (D-40) | You said you can't use your {passkey \| authenticator app} any more. Someone else who got into your account could say that too. The wait gives you a chance to notice. You can stop it on another device where you're signed in, or with the link in the email. Without another signed-in device, the email is your only warning. |
+| First setup refused | We couldn't be certain that this is your first setup, so a wait is needed. Throw away the new key you just saved. |
+
+**Two steps, if passkey and authenticator app are both lost (D-44).** The first wait is for the authenticator app, the second for a code by email. Both are started with a code by email. W0 then reads:
+
+```
+First, two waits: at least 48 hours
+
+You said you can't use your passkey or your authenticator
+app any more. Someone else who got into your account could
+say that too. The waits give you a chance to notice. You can
+stop them on another device where you're signed in, or with the
+link in each email. Without another signed-in device, the
+emails are your only warning.
+
+Nothing is deleted now.
+- Each wait takes about 24 hours. For each one, an email
+  goes to {masked address}
+- Your other signed-in devices show it
+- The second wait doesn't start by itself. Come back within
+  7 days after the first one to start it
+
+If you find your recovery key or your passkey, you can use it
+without waiting. With your authenticator app, one wait is
+enough.
+
+{code by email: text and field, as on P1}
+
+You can start 3 waits in 30 days. This takes 2 of them.
+
+[[ Start the first wait ]]  [ Keep looking for my key ]
+```
+
+**Starting the second wait,** from W1:
+
+```
+Now the second wait: about 24 hours
+
+Your authenticator app is lost too, so a code by email has to
+be enough. Nothing has been deleted.
+
+A second email goes to {masked address}, with a link that stops
+the wait. After it, you have 7 days to come back.
+
+{code by email: text and field, as on P1}
+
+[[ Start the second wait ]]  [ Go back ]
+```
+
+"Go back" leads to W1; the first wait stays usable.
+
+**No wait can be started at the moment** (3 in 30 days). No field, no code is sent:
+
+```
+You can't start a wait yet
+
+{reason}
+
+You can do this from {3 January at 15:40}.
+Nothing was changed.
+
+If you didn't start those waits: Change the password of your
+email. Then sign out every device you don't know, and remove
+every passkey or authenticator app you don't know.
+
+[[ Keep looking for my key ]]  [ Open Account & devices ]
+[ Close ]
+```
+
+| Reason | Text |
+|--------|------|
+| No start left | Too many waits were started in the last 30 days. |
+| Two are needed, one is left | You need two waits, and at the moment you can start only one. |
+| Second wait, no start left | Too many waits were started in the last 30 days. Until {1 January at 15:40} you can still go on with your authenticator app, if you find it. |
+
+In the last case the first button is `[[ Go back ]]`, to W1. If no key works, it is `[[ Close ]]`, after A2 `[[ Go back ]]`, as on P2.
+
+- **Method:** the relay names one. Texts and fields are those of P1. It is an authenticator app or a code by email, never a passkey. An email code is sent when W0 opens. The announcement is a second, separate email.
+- "Or your passkey", "or your authenticator app" names the way that the person has just reported lost, because it works at once if it turns up. An account with only email has no such clause. If no key works, only the part about the recovery key goes: "If you find your passkey, you can use it without waiting." Without either part the sentence is left out. The second button is then `[ Not now ]`, after A2 `[ Go back ]`.
+- "I can't use this any more" appears for an authenticator app, not for email. It never appears if no weaker way is left; P1 and W0 know that from the relay beforehand. After a lost passkey, it opens the version with two steps.
+- The primary button is safe: it deletes nothing. The field, not the button, is the place where Enter submits. A click outside is ignored once the field has content.
+
+| Problem | Text |
+|---------|------|
+| Wrong code | As on P1, with "The wait has not begun." added |
+| The email was certainly not accepted | We couldn't send the email, so the wait has not begun. Nothing was changed. {We'll send you a new code when you try again. \| Use the next code from your app.} |
+| Too many waits | The version "No wait can be started", with the date from the relay |
+| Certainly refused, any other cause | DayFlow can't start a wait right now. The wait has not begun. Nothing was changed. Try again later. |
+| No clear answer | We don't know yet if the wait has begun. Nothing was deleted. `[ Check again ]` |
+
+The used code can't be sent a second time, so the field is emptied after a failed email. "Has not begun" is said only if the relay said so. Without a clear answer the app asks the relay for the state of the wait before anything else.
+
+| State | Moves on when | To |
+|-------|---------------|----|
+| Asked | Proof accepted and the mail server has taken the email | W1, waiting. Focus on its heading |
+| Asked | A wait of this account is already running or ready | W1 with its time. No second email |
+| Asked | Any problem | Stays; the text is read out |
+| Unclear | Check again: wait found, or none | W1; or W0 with "The wait has not begun." |
+| Asked | I can't use this any more | W0 with the next way and its reason |
+| Asked | Keep looking for my key, Go back | L1, A2 |
+| Asked | Not now, Escape, close | Closed; nothing has begun |
+
+### W1. The wait
+
+**Waiting**
+
+```
+You can start again after {25 December at 15:40}
+
+Nothing has been deleted. We sent an email about this. You
+don't have to keep DayFlow open.
+
+Come back after that time and before {1 January at 15:40}.
+You will need {your authenticator app | a code sent to your
+email}.
+
+If you find your recovery key {or your passkey | or your
+authenticator app}, use it now. You don't have to wait.
+
+{If enough starts are left for a new beginning:} If you stop,
+you have to begin again with a new wait.
+{If not:} If you stop, you may not be able to start again
+until {23 January at 15:40}.
+
+[[ Close ]]  [ Enter my key ]
+[ Use my {passkey | authenticator app} after all ]
+[! Stop waiting !]
+```
+
+**Ready**
+
+```
+You can start again now
+
+The wait is over. Nothing has been deleted yet. You can go on
+until {1 January at 15:40}.
+
+You save a new recovery key first. Then you confirm that it's
+you with {your authenticator app | a code sent to your email}.
+Only after that are your earlier messages gone for good.
+
+{the sentence about stopping, as above}
+
+[[ Go on ]]  [ Enter my key ]  [ Not now ]
+[! Stop, change nothing !]
+```
+
+**Ready, already used**
+
+```
+You can finish starting again
+
+Starting again was already tried. Your earlier messages may be
+gone for good. You can finish until {25 December at 18:10}.
+
+You save a new recovery key first. Then you confirm that it's
+you with {your authenticator app | a code sent to your email}.
+
+[[ Go on ]]  [ Not now ]
+[! Stop !]
+```
+
+"Enter my key" appears here only if a fresh check has found a complete setup on the server: either nothing was changed, or the setup was finished on another device. Then a key still opens it, and going on would destroy it for nothing. The screen adds: "There is a complete setup on the server. If you have its newest recovery key, use it. If you go on, the messages it opens are gone for good." In every other case the button and these sentences are missing. **They are always missing after A2,** because the complete setup may be the other person's.
+
+**Over**
+
+```
+The wait has ended
+
+{reason}
+
+[[ Look for my key ]]  [ Start again ]  [ Close ]
+```
+
+| Reason from the relay | Text |
+|-----------------------|------|
+| Stopped | Someone stopped it, on a signed-in device or with the link in the email. Nothing was changed. If that wasn't you: Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know. |
+| Sign-in method changed | A passkey, an authenticator app or the email address of this account was added, removed or changed. For safety, that ends the wait. Nothing was changed in your messages. |
+| Not used in time | The time to use it ended on {1 January at 15:40}. |
+| Any other | Nothing was changed. |
+| Any of these, already used | The text of the reason, but in place of "Nothing was changed" or "Nothing was changed in your messages", after "Not used in time" as an addition: "Starting again was already tried. Your earlier messages may be gone for good." |
+| Messages already started again with a stronger way, or followed by the second wait | No text. The routing goes on: K4, A1 or R1; or W1 with the second wait |
+
+- **On a device that did not start the wait**, "waiting" and "ready" begin with: "This was not started in this sign-in. If that wasn't you, stop it now." That is also true for the same person in the same browser after a new sign-in. The primary button is then `[[ Stop it ]]` and comes first. The other buttons follow in their order without the other button for stopping.
+- If no key works (see L2), "Enter my key", "Look for my key" and the part about the recovery key are left out. On "over", "Start again" is then the primary button. If an old local store is here, or an earlier setup could not be ruled out after I1, "ready" says "Only after that may your earlier messages be gone for good."
+- "Use my … after all" appears only if the relay says that a stronger way counts now.
+- **With two steps**, these parts change:
+
+| State | Heading | Text in place of the first two paragraphs | Buttons |
+|-------|---------|------|---------|
+| Step 1, waiting | Step 1 of 2: wait until {25 December at 15:40} | Nothing has been deleted. We sent an email about this. You don't have to keep DayFlow open. Come back after that time and before {1 January at 15:40} to start the second wait. It doesn't start by itself. The earliest you can start again is {26 December at 15:40}. | As above |
+| Step 1, ready | Step 1 of 2 is done | Nothing has been deleted yet. Until {1 January at 15:40} you can start the second wait. It takes about 24 hours. If you found your authenticator app, you can go on with it now. If it was already used: "Starting again was already tried. Your earlier messages may be gone for good." in place of the first sentence | `[[ I can't use my authenticator app ]]` (W0, second wait), `[ Use my authenticator app ]` (as "Go on"), `[ Enter my key ]`, `[ Not now ]`, `[! Stop, change nothing !]` |
+| Step 2, waiting | Step 2 of 2: wait until {27 December at 09:20} | As for one wait, but about stopping: "If you stop, you begin again with the first wait." If two starts are not left: "If you stop, you may not be able to start again until {23 January at 15:40}." | As above |
+| Step 2, ready | You can start again now | As for one wait | As for one wait |
+
+  The dates about stopping come from the relay, for as many starts as a new beginning needs. The end of the current wait and the earliest time of all come from the relay. With two steps, "24 hours" is never named as the whole time.
+- **One wait for an authenticator app, ready:** after "Go on" there is one more button, `[ I can't use my authenticator app ]`, for someone who learns only now that it is lost. It opens W0 for the second wait. It does not appear while the wait is still running, because the second can only follow a finished one.
+- **After it was used:** if starting again broke off, the wait stays usable for up to 24 hours. W1 then shows "Ready, already used" with the time that the relay names. Each further try needs a new proof.
+- "Over" is shown once, in the browser that started the wait.
+
+**Times.** All come from the relay and are shown as local date and time of this browser. "About 24 hours" is said only before a wait begins. No countdown, no remaining hours, no progress bar. The browser's clock decides nothing: after a wrong clock, the relay's answer still counts.
+
+**If the wait ends while W1 is open,** nothing moves and focus stays. Below the buttons appears "(v) The wait is over. `[ Continue ]`", read out through the status region. "Continue" opens "ready" with focus on its heading. If it was stopped elsewhere, the line reads "The wait has ended." with the same button. The app asks the relay at the named time and when the page becomes visible, not while it is hidden.
+
+| State | Moves on when | To |
+|-------|---------------|----|
+| Waiting, ready | Enter my key | R1; closing it returns to W1 |
+| Waiting, ready | Use my … after all | K1, K2, P1 with that way, K3. The relay ends the wait when it was used |
+| Waiting, ready | Stop, certain answer | L1 with the notice "The wait was stopped. Nothing was changed."; after I1 or A2 that screen. Already used: "The wait was stopped. Starting again was already tried. Your earlier messages may be gone for good.", on I1, R1 or A2 as the routing decides |
+| Waiting, ready | Stop, no clear answer | Stays: "We don't know if the wait was stopped. Try again." |
+| Waiting | Close, Escape | Closed; W1 at the next opening |
+| Ready | Go on, Use my authenticator app | K1, K2, P1, K3. X1 and P1 leave the wait usable |
+| Ready | I can't use my authenticator app | W0, second wait; or its version without a free start |
+| Ready | Not now, Escape, close | Closed; W1 at the next opening |
+| Over | Look for my key; Start again | L1; L2, after I1 that screen |
+
+### WN. Notice on the other signed-in devices
+
+`WaitNotice` stands above the board on every approved device of the account except the one that started the wait, also on one approved later. It comes with the refresh of the sign-in and does not load the messenger package.
+
+```
+/!\ Someone asked to start your messages again. This can
+    happen after {25 December at 15:40}. If that wasn't you,
+    stop it.                [[ Stop it ]]  [ It was me ]
+```
+
+When the wait is ready, the second sentence reads: "This can happen at any time now." Both sentences are also true for the first of two waits, because the authenticator app counts from then on.
+
+| State | Moves on when | To |
+|-------|---------------|----|
+| Shown | Stop it | One press, no question. Button "Stopping…" |
+| Stopped | - | "(v) It was stopped. Nothing was changed. Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know." with `[[ Open Account & devices ]]`, `[ Close ]` |
+| Stopped, already used | - | "It was stopped, but messages may already have been started again. Open DayFlow Messenger to check. Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know." with `[[ Open DayFlow Messenger ]]`, `[ Open Account & devices ]`, `[ Close ]` |
+| Nothing left to stop | - | "There is nothing to stop any more. Messages may have been started again. Open DayFlow Messenger to check." `[[ Open DayFlow Messenger ]]`, `[ Close ]`. If they were, `StartedAgainNotice` follows |
+| No clear answer | - | "We don't know if it was stopped. Try again." with both buttons |
+| Shown | It was me | Hidden on this device until this wait ends. A new wait shows it again. The relay does not learn of it |
+
+`role="status"`, no change of focus when it appears, no timer, no close button before an answer. After "Stop it", focus goes to the result text. At 320px the buttons stand below the text at full width. If a started-again mark and a wait exist, the mark's notice comes first, never both at once.
+
+### S1. The page behind the link in the email
+
+`stop-start-again.html`, outside the app: no sign-in, no app code, nothing from other servers. Opening it sends no request to the relay; only the button does. It names no account, because anyone may have opened the link. Same colours in dark and light, one column of at most 560px, controls at least 44px high.
+
+```
+DayFlow
+
+Stop this request?
+
+Someone asked to start the messages of a DayFlow account
+again. If you got the email and it wasn't you, stop it here.
+
+Stopping deletes nothing. If it was you, just close this page.
+
+[[ Stop it ]]
+
+You don't have to sign in. This page never asks for a
+password, a code or a recovery key.
+```
+
+| State | Heading | Text | Button |
+|-------|---------|------|--------|
+| Before the press | As above | As above | Stop it |
+| Working | Unchanged | - | "Stopping…", `aria-disabled` |
+| Stopped | It was stopped | Nothing was changed. Someone may have got into the email or the DayFlow account. Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know. You find both in DayFlow under Account & devices. Open DayFlow the way you always do. | None |
+| Stopped, already used | It was stopped, but maybe too late | It was stopped, but messages may already have been started again. Open DayFlow Messenger to check, the way you always open it. Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know. | None |
+| Nothing to stop | There is nothing to stop | This request was already stopped or has ended, or the link is too old. If there is a newer email, use the link in that one. To be sure, open DayFlow the way you always do and look at DayFlow Messenger. | None |
+| Not reached, or too many tries | We couldn't reach DayFlow | We don't know if the request was stopped. Try again. You can also stop it in DayFlow: open it on a device where you are signed in and choose "Stop it" above your board. | Try again |
+| Link incomplete, or page reloaded | This link is not complete | Open the link in the email once more. You can also stop it in DayFlow: open it on a device where you are signed in and choose "Stop it" above your board. | None |
+| Scripts switched off | This page can't stop it | Scripts are switched off in this browser. Open the link in another browser. You can also stop it in DayFlow: open it on a device where you are signed in and choose "Stop it" above your board. | None |
+
+- "Scripts switched off" is the text in the HTML itself; the script replaces it. So the button never stands there without working.
+- The heading is the only `h1`. After each change focus goes to it (`tabindex="-1"`). Errors use `role="alert"`. The page title follows the heading: "It was stopped - DayFlow".
+- The answers never say whether an account exists.
+
+### M1. Emails about starting again
+
+Sent by the relay. The first goes out **before** the wait begins, so it can't name the exact end. "About 24 hours after this email was sent" is true whenever it is read. A date and time in an email is given in UTC and says so, because the relay doesn't know the reader's time zone.
+
+| Email | Subject (after "DayFlow security notice: ") | Text |
+|-------|------|------|
+| Announcement | someone asked to start your messages again | On {24 December at 20:40 UTC}, someone confirmed {a code sent to this address \| your authenticator app} and asked to start your DayFlow messages again.<br><br>This can happen about 24 hours after this email was sent, once they confirm it again. Your earlier messages may then be gone for good.<br><br>If this was you, there is nothing to do now.<br><br>If it wasn't you, stop it here: {link}<br><br>The link opens a page with one button. It never asks for a password, a code or a key. If a page does, close it. You can also stop it in DayFlow on any device where you are signed in. |
+| Announcement, first of two steps | The same | As above, but the first two paragraphs read: "On {24 December at 20:40 UTC}, someone confirmed a code sent to this address and asked to start your DayFlow messages again. They said that your passkey and your authenticator app are lost.<br><br>About 24 hours after this email was sent, they can use your authenticator app after all, or start a second wait of about 24 hours to use a code by email instead. You would get another email then. Your earlier messages may be gone for good at the end." |
+| Announcement, second step | someone asked again to start your messages again | As above, but the first two paragraphs read: "On {25 December at 21:10 UTC}, someone confirmed a code sent to this address and started the second and last wait.<br><br>About 24 hours after this email was sent, they can start your DayFlow messages again with one more code sent to this address. Your earlier messages may then be gone for good." |
+| Result: succeeded | your messages were started again | As under A1 |
+| Result: certainly nothing changed | someone tried to start your messages again | On {date and time, UTC}, someone passed the identity check on your account and tried to start your messages again. It did not go through, and nothing was changed.<br><br>If this was you, you can try again in DayFlow Messenger. If it wasn't: Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know. |
+| Result: can't say yet | someone tried to start your messages again | On {date and time, UTC}, someone passed the identity check on your account and tried to start your messages again. We can't say yet whether it went through.<br><br>If this was you, open DayFlow Messenger to see. If it wasn't, open it on a device where you are still signed in. If it asks "Was that you?", choose "No, protect my account". In any case: Change the password of your email. Then sign out every device you don't know, and remove every passkey or authenticator app you don't know. |
+
+- Only the announcement has a link, and it leads to S1. **No link in these emails asks for a sign-in, a code or a key.**
+- The emails say "may be gone for good" in every case, also after an interrupted first setup, because the relay can't rule it out.
+- The email with the code for the proof is the shared one and has no link.
+
+**Security log** (`AUDIT_LABELS`)
+
+| Event | Label |
+|-------|-------|
+| `messenger.restarted` | Started messages again |
+| `messenger.restart_refused` | Tried to start messages again; nothing was changed |
+| `messenger.identity_check_passed` | Passed the identity check to start messages again |
+| `messenger.identity_check_failed` | Failed the identity check to start messages again |
+| `messenger.wait_started` | Started the wait to start messages again |
+| `messenger.wait_stopped` | Stopped the wait to start messages again |
+| `messenger.wait_ended` | The wait to start messages again ended |
 
 ---
 
@@ -1070,14 +1461,15 @@ A1 returns at each opening until one of the two is chosen. Whether this browser 
 ```
 Protect your account now
 
-1. Sign out every device you don't know. {Only if this
+1. Change the password of your email.
+2. Sign out every device you don't know. {Only if this
    browser holds keys from the earlier setup: Stay signed in
    on this one, because it still has your messages.}
-2. Remove every passkey you don't know.
-3. Tell your contacts in another way that messages from you
+3. Remove every passkey or authenticator app you don't know.
+4. Tell your contacts in another way that messages from you
    may not be from you.
-4. Come back here and start again. You get a new recovery
-   key that only you have.
+5. Come back here and start again. You get a new recovery
+   key that only you have. DayFlow may ask you to wait first.
 
 Starting again did not show the other person your earlier
 messages.
@@ -1091,7 +1483,7 @@ messages.
 | A1 | No | A2 |
 | A1 | Yes | R1 |
 | A2 | Open Account & devices | That dialog; A2 at the next opening |
-| A2 | Start again | L2, K1, K2, P1, K3, K4 |
+| A2 | Start again | L2, K1, K2, P1, K3, K4; with W0 and W1 after L2 if a wait is needed. While a wait is waiting or ready: W1. P2 if no way counts now |
 | A2 | It was me after all | R1 |
 | A2 | Escape, close | Closed; A2 at the next opening |
 
@@ -1099,9 +1491,11 @@ This is the way back to messaging: the person cannot know the other key, so R1 w
 
 **Email**, through the existing `sendSecurityAlert`:
 - Subject: `DayFlow security notice: your messages were started again`
-- Text: "On {date and time}, your DayFlow messages were started again after an identity check. Your old recovery key no longer works. If this was you, there is nothing to do. If it wasn't, open DayFlow Messenger on a device where you are still signed in and choose "No, protect my account"." The existing line about Account & Devices follows.
+- Text: "On {date and time, UTC}, your DayFlow messages were started again after an identity check. Your old recovery key no longer works. If this was you, there is nothing to do. If it wasn't, open DayFlow Messenger on a device where you are still signed in and choose "No, protect my account"." The existing line about Account & Devices follows.
 
-The security log gets the label "Started messages again" in `AUDIT_LABELS`.
+It is sent only if success is certain. The other emails and the labels of the security log are under M1.
+
+**Help for people who answer "No" (D-42):** the product owner is the named person. As soon as a contact address exists, A2 gets this last sentence above its buttons: "Need help? Write to {contact address}." Until then the sentence is left out; no placeholder is shown.
 
 ---
 
@@ -1142,7 +1536,7 @@ gone for good.
 [ I have my key, sign out ]
 ```
 
-**An old local store that has not been rescued yet counts as "backup unfinished"** (section 9, row 13), also when the backup of the present store is complete. The first version then says in place of the backup state: "Some messages on this device aren't backed up yet. To back them up, open DayFlow Messenger and enter your recovery key." The sentence "Stay online until this is done." is left out. O1 asks even if the present store is empty.
+**An old local store that has not been rescued yet counts as "backup unfinished"** (section 9, row 13), also when the backup of the present store is complete. The first version then says in place of the backup state: "Some messages on this device may not be backed up yet. To back them up, open DayFlow Messenger and enter your recovery key." The sentence "Stay online until this is done." is left out. O1 asks even if the present store is empty.
 
 **O1 loads the messenger package** if it is not running, fetches what is waiting and finishes the backup. Otherwise "complete" could be false: keys for messages that arrived while the messenger was closed still wait on the server and are lost at sign-out. Until that has worked, the first version stays.
 
@@ -1210,7 +1604,7 @@ recovery key to open your messages.
 
 If scheduling fails: "We couldn't schedule the deletion. Nothing was changed. Try again." If it works, the messenger stops, but the local data is **not** deleted yet (section 9, row 13). The person stays signed in, "Account & devices" stays open, and focus goes to "Cancel deletion".
 
-**All five sign-out places need this question:** the command palette action `auth:sign-out`, "Sign out" and "Sign out device" in `AccountSecurityDialog`, and both `signOut()` buttons in `AuthShowcase`. When a sign-in expires or the device is signed out from elsewhere, no question is possible. K4 warns about that beforehand, and G4 explains it afterwards.
+**All five sign-out places need this question:** the command palette action `auth:sign-out`, "Sign out" and "Sign out device" in `AccountSecurityDialog`, and both `signOut()` buttons in `AuthShowcase`. When a sign-in ends without a choice, no question is possible. K4 warns about that beforehand, and G4 explains it afterwards. A chosen sign-out also deletes stores that were kept after an earlier 401.
 
 ---
 
@@ -1248,14 +1642,16 @@ Used for: 403 `MESSENGER_NOT_AVAILABLE`, 403 `MESSENGER_AGE_BAND_REFUSED`, a sav
 | G1 | The package is loading | Getting messages ready | `StepProgress`: Downloading · Opening · Connecting. "The first time, about 2 MB are downloaded." After 10 seconds: "Still working. This can take a minute on a slow connection." | Close | Next screen; U1 if it fails |
 | G2 | The browser says it is offline | You're offline | Messages open when you're connected again. Nothing was deleted. | Close | Continues by itself when online |
 | G3 | The browser cannot run it safely | This browser can't open messages | Messages need a newer browser. Update it, or use a current version of Chrome, Edge, Firefox or Safari. The rest of DayFlow works as usual. | Close | - |
-| G4 | Sign-in expired or ended from elsewhere, and the note exists | Sign in to use messages | The sign-in on this browser has ended, so messages stored here were deleted. After signing in, a recovery key brings back messages that were backed up. | `[[ Sign in ]]`, Close | Sign-in, then the routing from row 3 |
+| G4, deleted | Row 2, and the local data was deleted for certain | Sign in to use messages | The sign-in on this browser has ended, so messages stored here were deleted. After signing in, a recovery key brings back messages that were backed up. | `[[ Sign in ]]`, Close | Sign-in, then the routing from row 3 |
+| G4, kept | Row 2, and an encrypted store is still here | Sign in to use messages | The sign-in on this browser has ended. Messages stored here are still encrypted. DayFlow opens them only after a sign-in to the same account, with the recovery key. It deletes them if another account signs in, or when DayFlow is opened here after {31 December at 14:10}. | `[[ Sign in ]]`, Close | Sign-in, then the routing from row 3 |
 | G5 | Another tab has the messenger | Messages are open in another tab | Use that tab. If you close it, messages open here. | Close | Continues by itself when the tab is free |
 | G6 | Deletion scheduled | Your account is set to be deleted | Messages are off until you cancel the deletion in Account & devices. After that you will need your recovery key. | `[[ Open Account & devices ]]`, Close | Deletion cancelled |
 
 - G1: the package download reports no byte count, so progress shows steps, never an invented percentage.
 - G2 appears only if nothing is loaded. On D1 and later screens the last content stays, with the line "You're offline. This shows what was here last."
-- G4 names nobody and never says "your messages", because the next person at a shared computer may read it. It never appears after a chosen sign-out.
-- G4 appears only after the local data was really deleted; if that is still due, it is done first. It never appears because of a 503 or a network failure (D-06).
+- G4 names nobody and never says "your messages", because the next person at a shared computer may read it. Both versions say only that messages are or were stored here, not whose. It never appears after a chosen sign-out.
+- "Deleted" appears only after the local data was really deleted; if that is still due, it is done first. "Kept" never says that anything was deleted. If it can't be found out which of the two is true, U1 opens. G4 never appears because of a 503 or a network failure (D-06).
+- The date in "kept" is 7 days after the end of the sign-in was noticed. After it, the store is deleted at the next opening, and G4 shows "deleted". It is the only date here that comes from this browser's clock, because nobody is signed in.
 
 ---
 
@@ -1267,6 +1663,8 @@ Used for: 403 `MESSENGER_NOT_AVAILABLE`, 403 `MESSENGER_AGE_BAND_REFUSED`, a sav
 | Empty state | "Your messages are only on this device. Make sure you know where your recovery key is." |
 | Error state | "Messages aren't available right now. This can be a temporary problem, or messages may not be available for this account.", with Try again |
 | Start again | "Your earlier messages are gone for good. Nobody can get them back, not even DayFlow." Safe button first |
+| Wait | "First, a wait of about 24 hours", with two steps "at least 48 hours"; then the end as local date and time. Never a countdown |
+| Someone else asked for it | "If that wasn't you, stop it." One press, no question |
 | Sign out, unfinished backup | "If you sign out now, you may lose some messages for good. Nobody can get them back." Safe button first |
 | Sign out another device | "Messages it has not backed up are lost." Safe button first |
 
@@ -1278,6 +1676,8 @@ Used for: 403 `MESSENGER_NOT_AVAILABLE`, 403 `MESSENGER_AGE_BAND_REFUSED`, a sav
 | confirmed, not confirmed (may read messages) | verified, trusted, signed |
 | approved (may use DayFlow, existing term) | confirmed, when only DayFlow access is meant |
 | start again | reset, identity reset |
+| wait, "start the wait" | cooling-off period, delay, lock |
+| way to confirm that it's you | factor, method, credential |
 | compare emoji | verify, SAS |
 | messages were set up again | identity changed, new keys |
 | device | session, client |
@@ -1301,19 +1701,22 @@ PRD §19.2 asks for a 7th-grade reading level in safety text. The texts were wri
 | # | Need | Why |
 |---|------|-----|
 | 1 | A relay answer that links the person's messaging devices to their DayFlow device names and says which devices have messages | D1, D2, D3, L1, "Revoke". Matrix IDs are random, and no route returns this today |
-| 2 | Fresh identity check with one method named by the relay | P1. Does not exist. A factor added during the present session should not count; otherwise a stolen session is enough |
-| 3 | Order for starting again: confirm the new key, check identity, then reset and save the key without a pause | L2. Differs from Pattern 5 in the research and is **untested**. The SDK deletes the old key storage during the reset, so the prepared key must be saved right after it. Test an interruption after each step; the outcome must match the table under "Which screen opens" |
-| 4 | A mark in the relay that messages were started again: time, which device did it, and each device's answer. Readable without the messenger package. **The relay writes the mark and the audit entry and sends the email when the permission is used,** not when the browser reports success | `StartedAgainNotice`, A1, A2, email. A browser that is closed or controlled by someone else could otherwise keep the warning from being sent. Open: if Synapse certainly refuses after the permission was used, "were started again" would be untrue. Recommendation: the audit entry stays, mark and email are left out only in that certain case; with no clear answer they go out |
+| 2 | Fresh identity check with one method named by the relay, and one of these answers: at once (passkey or authenticator app), after a wait with its reason (only email, or lost), too new (with the time it ends), sign in again, none. Also the next way for each lost one (D-34, D-40, D-41, D-44, D-45). **For an interrupted first setup** the strongest way whatever its age, and a refusal that says whether an earlier setup was the reason (D-46) | L2, P1, P2, W0, I1. In plans 08, 09 and 14 |
+| 3 | Order for starting again: confirm the new key, check identity, then reset and save the key without a pause | L2. Differs from Pattern 5 in the research and is **untested**. The SDK deletes the old key storage during the reset, so the prepared key must be saved right after it. With a wait, all of this comes after the wait. Test an interruption after each step; the outcome must match the table under "Which screen opens" |
+| 4 | A mark in the relay that messages were started again: time, which device did it, and each device's answer. Readable without the messenger package. **The relay writes the mark and the audit entry and sends the email when the permission is used,** not when the browser reports success | `StartedAgainNotice`, A1, A2, email. A browser that is closed or controlled by someone else could otherwise keep the warning from being sent. **Settled by D-31 and D-35:** the audit entry and an email always; three emails (M1), and "were started again" only if that is certain; the mark unless the refusal is certain |
 | 5 | State of the backup: complete, running, paused, unknown | O1, D1. Unknown counts as unfinished. "Complete" only after a successful fetch in the same session |
 | 6 | One shared sign-out question for five places, with the order in O1 | Test a failure and a closed page after each step; a lost answer to a logout that worked; the owning tab being another tab; a second tab reacting to the sign-out before deletion. `signOut()` clears the sign-in and changes the page by itself on success, so step 4 needs a place inside it |
 | 7 | Tell "no usable setup" apart from "no answer" with certainty | A wrong I1 would offer someone with intact messages a new start |
-| 8 | At cold start without sign-in, the app cannot know whether the messenger is on | Someone who never used messages here sees today's text. Launch needs a "Sign in" text there. The same after a chosen sign-out. Only after an expired sign-in does G4 appear, through the note under "Which screen opens" |
+| 8 | At cold start without sign-in, the app cannot know whether the messenger is on | Someone who never used messages here sees today's text. Launch needs a "Sign in" text there. The same after a chosen sign-out. Only after a 401 without a choice does G4 appear, through the note under "Which screen opens". The app must know whether the local store was deleted or kept (`localCopy`), and since when |
 | 9 | Criterion 4 of the phase (unconfirmed device visible to the other person) has no conversation to appear in | Prove it in the package and on E1 for a contact |
 | 10 | New key on a **partly restored device**, both paths | "Lost": the old backup stays complete, and the new recovery key opens all of it. "Seen": must be refused; forced without the check, the test must show the loss. Also: after "seen" on a complete device, every message is uploaded to the new backup, and an interruption between deletion and upload is repaired. Also: the conditions stop holding between N1 and the deletion; a backup appears just before the "no backup" call; the answer to creating the backup is lost, which leaves an empty backup without a key |
 | 11 | What happens to messages still on a device after messages were started again elsewhere | A1, A2, R1. Test both ways: entering the new key, and starting again from this device. The texts promise nothing until this is known |
 | 12 | Result record without the key, with the reason and the public marks of the old setup, bound to one account, checked before U1 | K4, K5, K6. Test an interrupted start again where the old key storage still exists beside a new identity, and an interruption between storing the private keys and uploading the device signature: finishing must leave this device signed by its owner. Test that a second account in the same browser never meets the record |
-| 13 | **On a device mismatch, the old local store is not deleted at once.** It is kept until all its keys that were never backed up have been rescued into the new device or its backup, or until R3 or K4 has told the person that some could not be. Starting again tries the rescue too. Until then O1 and "Delete account" treat it as an unfinished backup. This is D-06 as now worded; research Pattern 2 still deletes at once | Deletion scheduled and cancelled, age review, replaced device. The behaviour must not depend on the reason, and nothing on screen may differ. If the sign-in itself ends, D-16 still applies: old store deleted too. The rescue (open the old store without a session, export its keys, import them) is **untested. Test it early,** before the screens that depend on it are built (R3, K4, O1) |
+| 13 | **On a device mismatch, the old local store is not deleted at once.** It is kept until all its keys that were never backed up have been rescued into the new device or its backup, or until R3 or K4 has told the person that some could not be. Starting again tries the rescue too. Until then O1 and "Delete account" treat it as an unfinished backup. This is D-06 as now worded; research Pattern 2 still deletes at once | Deletion scheduled and cancelled, age review, replaced device, new sign-in after an unclear end. The behaviour must not depend on the reason, and nothing on screen may differ. If the sign-in ends **for certain** (chosen sign-out, revoked device, ended account), old stores are deleted too. After any other 401, all stores are kept, encrypted, for up to 7 days; the same account's next sign-in is then a mismatch like the others, and another account's sign-in deletes them first (D-33). The rescue (open the old store without a session, export its keys, import them) is **untested. Test it early,** before the screens that depend on it are built (R3, K4, O1) |
 | 14 | `approvedAt` of the device and the time of the mark, both from the relay | A1, `StartedAgainNotice`. Never compare with the browser's clock |
+| 15 | The wait: state, method, the proof that starts it, step 1 or 2, end, earliest time of all, time until it can be used, reason for its end, start on this device or another, whether a stronger way counts now, from when one or two new starts are possible, and **whether it was already used**, also in the answer to a stop, by link too | W0, W1, WN, S1. Plans 13 and 14. The routing (plan 18) also needs "started on this device" and "over, not yet shown" for row 8a |
+| 16 | "The wait has not begun" only from a clear answer of the relay, and a new proof after a failed email, because the first is used up | W0 |
+| 17 | The announcement goes out before the end of the wait is known. It therefore says "about 24 hours after this email was sent" | M1 |
 
 **Unconfirmed risks, to be tested**
 
@@ -1322,23 +1725,24 @@ PRD §19.2 asks for a 7th-grade reading level in safety text. The texts were wri
 | An age review ends the messenger session while messages are not backed up | Confirmed: the mapping of every device is removed, and the next resume is a mismatch. A warning beforehand would reveal the reason, so there is none | Whether the rescue in row 13 works. Until it does, messages can be lost here without warning |
 | Android's back gesture on K1 and K2 | `Dialog` adds no history entry. Depending on the browser, the gesture sends `cancel` to the dialog or leaves the page. Browsers may close a dialog in spite of `preventDefault` when it is asked twice | Test in Chrome on Android: the gesture must lead to X1, and the dialog must never vanish while the app believes it is open |
 
-**Routing walked through on paper** (not executed; rows 1, 2, 8, 12 to 16 again after the last revision). Each case reaches one screen at a time and has a way out.
+**Routing walked through on paper** (not executed; rows 8, 8a, 9, 12 and 14 again after D-45 and D-46). Each case reaches one screen at a time and has a way out.
 
 | Case | Row | Screen | Way out |
 |------|-----|--------|---------|
 | First use | 10 | T1 | T2, T3, K1, K2, K3, K4, then D1. Stopped after T3: row 15, K1 |
 | Second tab | 6 | G5 | The other tab, or it closes and the walk starts again |
 | New device | 14 | R1 | R2, R3, D1. Without a key: L1, L2 |
-| Expired sign-in, tab open or cold start | 2 | G4 | Sign in, then row 14, R1 |
+| Sign-in expired or its answer lost, tab open or cold start | 2 | G4, kept | Same account: row 14, R1 with the mismatch reason, R2 with the rescue, R3. After 7 days: G4, deleted |
+| Device revoked from elsewhere | 2 | G4, deleted | Sign in, then row 14, R1 |
 | Signed out by choice | 1 | Today's text; no note, no G4 | Sign in, then row 14, R1 |
-| Another person signs in after an expired sign-in | 10, or their own row | T1, or R1 with the text for a new device | As for first use or a new device. Note and record are gone |
+| Another person signs in after that | 10, or their own row | T1, or R1 with the text for a new device | As for first use or a new device. Kept store, note and record are gone before |
 | Device just confirmed by emoji, keys still on their way | 14 | G1 for up to 10 seconds, then row 16 or R1 | R2 or D1; from R1 as for a new device |
 | Holds its keys, signature missing | 16 | D1, signed first | If signing gets no answer: D1 says so, sending off, tried again |
 | Holds its keys, no working recovery key, no record | 16 | D1, sending off | "Make a new recovery key": N1, or K1 without a backup |
 | Same, but the relay gives no answer | 11 | U1 | Try again, Close |
 | Started again elsewhere, not answered | 7 | A1 | Yes or No; closing asks again |
 | Same, answered yes | 13; 14 without keys | R1 | New key: R2, R3, D1. Without it: L1, L2 |
-| Same, answered no | 9 | A2 | L2 to K4, "It was me after all" to R1. If P1 is impossible: P2, back to A2 |
+| Same, answered no | 9 | A2 | L2 to K4, with W0 and W1 if a wait is needed; "It was me after all" to R1; P2, back to A2 |
 | Same, this browser holds an old record | 7, then 8 | A1 first, then the record is deleted | As for yes or no |
 | Setup stopped while preparing | 8 | K1 with notice | K2 |
 | Setup stopped while saving | 8 | K1 with notice; I1 if this device doesn't hold the keys | K2, K3; from I1 also P1. Stopped again on K1: row 16, D1 offers a new key |
@@ -1346,7 +1750,23 @@ PRD §19.2 asks for a 7th-grade reading level in safety text. The texts were wri
 | New key stopped while preparing | 8 | K1 with notice | K2; X1 keeps the old key |
 | New key stopped while saving | 8 | K1 with notice; N1 with notice if the last check fails; row 12 or 14 if this device lost its keys | K2. Stopped again on K1: row 16, D1 offers a new key |
 | New key stopped while checking | 8 | K4 | D1 |
-| Start again stopped during the identity check | 8 | L2 with notice | K1 or L1 |
+| Start again stopped during the identity check | 8 | L2 with notice, or W1 while a wait is ready | K1 or L1; from W1 on again with a new proof |
+| Only email, no key, no device | 14 | R1 | L1, L2, W0, W1. Next day, same device: 8a, W1 ready, K1, K2, P1, K3, K4, D1 |
+| Same, next day on a new device | 14 | R1 | L1, then W1 in place of L2, with "not started in this sign-in" |
+| Passkey lost | 14 | R1 | L1, L2, K1, K2, P1, W0, W1. Passkey found: "after all", K1, K2, P1, K3 |
+| Passkey or authenticator app there and older than 24 hours and this sign-in | 14 | R1 | L1, L2, K1, K2, P1, K3, K4. No wait |
+| No key works, another device exists | 12 | L1 without the key parts | E1 with that device; or L2 with "Go back", then as the account needs. W0, W1 and P2 without the key |
+| Passkey and authenticator app lost | 14, then 8a | R1, L1, L2, P1 or W0, W0 with two steps | W1 step 1; ready: W0, W1 step 2, then K1, K2, P1 with a code by email, K3. Authenticator app found: K1, K2, P1 |
+| No wait free | 14 | R1, L1, L2, W0 without a field | From the named date; the key or a passkey that counts works before |
+| Wait stopped by someone else | 8a | W1, over, once | L1 or L2; afterwards row 14, or 9 or 12 |
+| Wait not used in time, or a sign-in method changed | 8a | W1, over, once | The same; L2 may lead to P2 until 24 hours have passed |
+| Wait running, key found | 8a | W1 | R1, R2, R3, D1. Row 8a no longer applies; the wait can be stopped from the notice on other devices, or runs out |
+| Wait running, deletion scheduled | 5 | G6 | Cancel; the wait is over, W1 says so once |
+| Interrupted first setup, any account, however new its passkey | 12 | I1 | K1, K2, P1, K3, K4 without a wait. Way lost: P1 with the next one |
+| Same, but an earlier setup can't be ruled out | 12 | I1, K1, K2, P1, K3 | Then W0 and W1 (only email, or a way lost), L2 (passkey or app that counts), or P2 (too new) |
+| Started again after a wait, page closed after the upload | 8, then 12 | W1, "already used", without the key | Go on: K1, K2, P1, K3 without a new wait. Time over: W1 over, then I1 |
+| Same, but the result was unknown and nothing had changed | 8, then 8a | W1, "already used", with "Enter my key" | R1 with the old key, or go on |
+| Wait stopped after it was used | 7 | WN or S1 says that it may be too late; then A1 | A1: No, A2; or Yes, R1 |
 | Start again stopped while removing or saving | 8 | K1 with notice; I1 if this device doesn't hold the keys | As for setup |
 | Start again stopped while checking | 8 | K4 | D1 |
 | Any of these, no answer | 8 | U1, K5 or K6 | Check again; every answer leads out |
@@ -1354,35 +1774,40 @@ PRD §19.2 asks for a 7th-grade reading level in safety text. The texts were wri
 | Deletion cancelled | 14 | R1, mismatch reason; old store kept | R2 with the rescue, R3, D1. Without a key: L1, L2, then K4 after the rescue |
 | Sign-out while an old store is not rescued | - | O1, first version | Stay and enter the key, or sign out and lose them |
 
-Two limits remain. A person whose strongest factor is lost cannot get past P2 (section 10, row 1). While the relay keeps refusing, U1, K5 and K6 can only be closed; that is intended (D-18).
+Four limits remain. An account whose last way to confirm is lost cannot get past P2; with a verified email that does not happen (D-44). Someone with a stolen session can keep stopping waits; the text of "over" says what to do first. While the relay keeps refusing, U1, K5 and K6 can only be closed; that is intended (D-18). **Accepted by the product owner (D-45):** someone who controls the mailbox of an account without passkey and authenticator app can add a passkey, come back after 24 hours and start again without a wait. The email about the new passkey goes to that same mailbox. The sentence "Never added a passkey?" on L2 and P1 helps only the rightful person.
 
 **Checks for the finished screens**
 - axe with zero serious or critical findings on every screen, dark and light, as in `workspace-sync.a11y.spec.ts`.
 - Whole paths by keyboard only: setup, restore, start again, sign-out.
+- W0, W1 and S1: keyboard only, 320px, 200% zoom, dark and light; WN at 320px above the board.
+- S1 with scripts switched off, without the part behind `#`, and after a reload: no button that does nothing.
+- W1 with a browser clock that is wrong by a day: same state, same buttons.
+- Every email: no link except the one to S1; the times name UTC.
 - 320px width and 200% zoom for K1, E3, D1 and P1; forced colours for K1 and E3.
 - U1 is compared for every cause: same DOM, same announcement.
 - R1 after a mismatch and R3 are compared for every cause: same DOM, same announcement.
 - Escape in O1 and D3 closes only the question, not "Account & devices".
 - The recovery key never appears in browser storage, the console, telemetry or the address bar.
-- Manual pass with a screen reader for K1, K2, R1 and E3.
+- Manual pass with a screen reader for K1, K2, R1, E3, W0, W1 and S1.
 
 ---
 
 ## 10. Decisions for the product owner
 
-The specification is complete with the recommendations below. Each can be changed before launch.
+The product owner confirmed the screens on 2026-12-24. Settled rows stay for reference.
 
-| # | Question | Recommendation |
+| # | Question | Decision or recommendation |
 |---|----------|----------------|
-| 1 | **Someone lost all devices, and their passkey with them.** D-13 asks for the strongest factor, so they could never start again. Is a weaker one allowed? | Yes: the next strongest, after a 24-hour wait with an email at the start. **Until decided: strict.** P2 tells this person that they can't start again at the moment |
-| 2 | Is a code by email enough if the account has nothing stronger? Whoever controls the mailbox could then start again and also receives the warning | Before launch, combine it with the same 24-hour wait. **Until decided: D-13 as written.** Email counts only if the account has nothing stronger |
-| 3 | Sign-out asks every time while messages are on, not only when the backup is unfinished. This goes beyond D-16 | Yes. For someone without the key, sign-out from the only device loses everything, even with a complete backup. **Provisionally decided: yes** |
-| 4 | Setup says openly that messages sent while signed out everywhere can't be read later (D-15) | Keep it. It is a real limit, and people would otherwise notice it as a fault. **Provisionally decided: keep** |
+| 1 | Someone lost all devices, and their passkey with them. Is a weaker way allowed? | **Settled (D-40, D-44):** the next strongest, after a 24-hour wait with an email, one step after another. W0, W1 |
+| 2 | Is a code by email enough if the account has nothing stronger? | **Settled (D-41):** only after the same wait |
+| 3 | Does sign-out ask every time while messages are on? | **Settled:** yes (D-27) |
+| 4 | Does setup say that messages sent while signed out everywhere can't be read later? | **Settled:** yes (D-15) |
 | 5 | U1 gives no reason and no contact address. A person who is refused for good learns only that messages "may not be available" | Accept until counsel has decided on age questions (H-5). Then name a contact address, the same in every case |
-| 6 | After "No, that wasn't me", DayFlow offers steps, but no person to help | Name a responsible person before launch, together with the report queue (H-6) |
+| 6 | Who helps after "No, that wasn't me"? | **Settled (D-42):** the product owner, also for reports. Open before launch: a contact address for users, a deputy, a response target. A2 has the sentence ready |
 | 7 | After answering "Under 13", a person can close the dialog, open it again and give another answer, because nothing is stored (P2 D-21) | Counsel decides (H-5). Storing a refusal would mean keeping data about a child under 13. Until then: no hint, no storage |
+| 8 | Does someone with a passkey or an authenticator app have to wait as well? | **Settled (D-45, option B):** no. The wait applies only if the strongest way is lost, or if the account has only email. It never applies to an interrupted first setup if an earlier one can be ruled out (D-46). The remaining risk is accepted and named as the fourth limit in section 9 |
 
-D-12 and D-25 also still need confirmation. L2, C1 and G1 show how they look.
+D-25 is confirmed. Still provisional: D-12 (shown, no objection), D-16, D-33, D-37, and the numbers in D-44: 7 days to use a wait, 3 waits in 30 days; from plan 14 also 24 hours more after the first use.
 
 ---
 
@@ -1390,7 +1815,8 @@ D-12 and D-25 also still need confirmation. L2, C1 and G1 show how they look.
 
 | Source | Used for |
 |--------|----------|
-| `03-CONTEXT.md` | D-01 to D-30. Those that shape the screens: D-01, D-03, D-05 to D-07, D-10 to D-16, D-18 to D-21, D-25 to D-30 |
+| `03-CONTEXT.md` | D-01 to D-46. Those that shape the screens: D-01, D-03, D-05 to D-07, D-10 to D-16, D-18 to D-21, D-25 to D-35, D-38, D-40 to D-42, D-44 to D-46. D-43 is withdrawn |
+| Plans 03-07, 08, 09, 10, 13, 14, 17, 18, 21, 24 | What the relay and the package will offer. Planned, not built |
 | `03-RESEARCH.md` | Patterns 2 to 7, pitfalls 2, 3, 5, 6, open questions O1 to O5 |
 | `02-CONTEXT.md` | D-05, D-12, D-19, D-21, D-22, D-43, D-44 |
 | Relay at `HEAD` | Profile, session, logout and device routes, their codes, the name check |

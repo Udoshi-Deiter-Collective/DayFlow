@@ -53,6 +53,19 @@ Not in this phase: chat screens, contact, block and report screens, files, react
 - **D-31:** The relay writes the audit entry and sends the email when the reset permission is used, always, also if Synapse then refuses. If the refusal is certain, the email says that someone passed the identity check and tried to start again, and that nothing was changed. The mark for other devices is set unless the refusal is certain.
 - **D-32:** Finishing an interrupted setup signs this device with its owner's key. A path counts as done only if the new key opens all four secrets and the device is signed.
 
+- **D-33 (corrects D-16, provisional):** Only a certain end of the sign-in deletes local data: a sign-out the person chose, a revoked device, an ended account. After any other 401, `SESSION_REUSE_DETECTED` included, the encrypted store is kept, because a lost answer to a refresh looks the same as a stolen token. It is rescued when the same account signs in again, and deleted when another account signs in or after 7 days. Until then nobody can open it without signing in. G4 must not say that the copy was deleted if it was kept.
+- **D-34:** The identity check for starting again is the shared one from main (`fix/fresh-identity-check`), merged before plan 03-01. Only the rules that go beyond it are built here: one method, the strongest; a factor counts only if it is older than the session and 24 hours; 24 hours of waiting after a stronger factor was removed or replaced; the permission bound to the new public key. A stronger factor that is too new blocks weaker ones, and the text then says to sign in again or to wait.
+- **D-35:** An unclear answer to the permission request counts as a refusal and voids the permission, so that a late yes cannot win. The email says "tried" unless success is certain.
+- **D-36:** If the answer to a key upload is lost, the client sends the identical body again before anything else.
+- **D-37 (criterion 5, provisional):** No SDK and no messenger logic in the initial bundle. The switch code in `main` and `WorkspaceApp` together may grow by 1 KB gzip at most, and is offset where possible. A build check enforces the number.
+- **D-38:** With the flag off, one request to `/v1/messenger/status` is allowed, only when the person opens the messenger dialog.
+- **D-39: replaced** by D-41 and D-45 on 2026-12-24.
+
+- **D-43: withdrawn** on 2026-12-24 by D-45. How a factor was added plays no part in whether someone waits.
+- **D-45 (decided by the product owner on 2026-12-24, option B):** Someone who proves a passkey or an authenticator starts again without a wait. The wait applies only to D-40 (the strongest factor is lost) and D-41 (nothing stronger than an email code). The rules of D-34 stay: the factor is older than the session and 24 hours. An interrupted first setup needs no wait where one would apply, if Synapse shows with certainty that there was no earlier recovery setup. **Accepted risk, explained to the owner before the decision:** someone who controls the mailbox of an account without passkey and authenticator can add a passkey, return after 24 hours and start again without a wait. The email about the new passkey goes to that same mailbox. List it under known limits, with a test that shows today's behaviour.
+- **D-46 (completes D-34 and D-45):** After an interrupted first setup neither the 24-hour wait nor the age rules of D-34 apply, if Synapse shows with certainty that there was no earlier recovery setup. A fresh identity check with the strongest method the account has is still required; if that one is reported lost, the next one counts, also without a wait (D-45). Otherwise a new user who adds a passkey and is interrupted would be locked out for a day. If it is not certain, the normal rules apply. The emails keep "may be gone for good" in every case, because the relay cannot rule it out for them.
+- **D-44 (numbers, provisional):** A finished wait can be used for 7 days. At most 3 waits in 30 days. D-40 goes down one step after another, each with its own wait, so nobody with a verified email stays locked out for good. Known limits, to be listed: a stolen session can keep stopping waits; an account without a second device whose mailbox someone else reads gets no usable warning.
+
 ### Trust
 - **D-20:** Message keys go only to devices that their owner has confirmed (`OnlySignedDevicesIsolationMode`), with a test of its own. An unconfirmed device is visible to the other person.
 - **D-21:** Emoji comparison between devices. No QR code in this phase.
@@ -68,7 +81,14 @@ Package structure, endpoint paths, table layout, names, and test structure, foll
 </decisions>
 
 <owner_decisions>
-Provisional decisions are built as written, because each can be changed before launch. They need the product owner's confirmation: D-12, D-13, D-15, D-16, D-25.
+**Confirmed by the product owner on 2026-12-24,** from the review page of the setup screens:
+- **D-40 (corrects D-13):** Someone whose strongest factor is lost may start again with the next strongest one, after a 24-hour wait. An email goes out at the start of the wait, and the owner can stop it from there or from any signed-in device. After the wait the person proves the weaker factor again.
+- **D-41 (replaces D-39):** An account with nothing stronger than a code by email has the same 24-hour wait before it can start again. Required before launch.
+- **D-15 is confirmed:** messages sent while someone is signed out everywhere cannot be read later, and setup says so.
+- **D-25 is confirmed:** about 2.2 MB at the first opening.
+- **D-42:** Before launch a named person helps people who answer "that wasn't me", together with whoever handles reports (H-6). Named on 2026-12-24: the product owner, for both, as proposed. Still open: a deputy, a contact address for users, and a response target.
+
+Still provisional, not on that page as a question: D-12 as a whole was shown there and not objected to; D-16, D-33 and D-37 were explained in the chat only.
 </owner_decisions>
 
 <deferred>

@@ -62,7 +62,8 @@ Plans:
 - [x] 02-07-PLAN.md — Reports: intake, audited reading, legal hold and purge (wave 7)
 - [x] 02-08-PLAN.md — Documents: the exception for reports and the known limits (wave 8)
 - [x] 02-09-PLAN.md — Live proof with the real relay image, Postgres and Synapse (wave 9)
-- [ ] 02-10-PLAN.md — Flag-off test, full run and records (wave 10)
+- [x] 02-10-PLAN.md — Flag-off test, full run and records (wave 10)
+- [ ] 02-11-PLAN.md — Close the findings of the code review (wave 11)
 
 ### Phase 3: Encrypted Client Core
 **Goal**: A browser can send, read and restore encrypted messages, and no server ever sees plaintext
@@ -74,7 +75,41 @@ Plans:
   3. History is restored on a new device with the recovery key, and messaging cannot activate until that key is confirmed
   4. An unverified device is visible to the other person
   5. The initial web bundle does not grow, and CI refuses AGPL packages in the web build
-**Plans**: TBD
+**Plans**: 32 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — Key-query fix and start conditions (wave 1)
+- [ ] 03-02-PLAN.md — Package and its boundary (wave 2)
+- [ ] 03-03-PLAN.md — Licences and size budgets (wave 3)
+- [ ] 03-04-PLAN.md — Local records and tokens (wave 4)
+- [ ] 03-05-PLAN.md — Two browsers, one message (wave 5)
+- [ ] 03-06-PLAN.md — Recovery key (wave 6)
+- [ ] 03-07-PLAN.md — Backup and rescue (wave 7)
+- [ ] 03-08-PLAN.md — Permission store and method (wave 8)
+- [ ] 03-09-PLAN.md — Identity check and attacks (wave 9)
+- [ ] 03-10-PLAN.md — Use of the permission, mark, emails (wave 10)
+- [ ] 03-11-PLAN.md — Synapse guard (wave 11)
+- [ ] 03-12-PLAN.md — Start again, with interruptions (wave 12)
+- [ ] 03-13-PLAN.md — Waiting period (wave 13)
+- [ ] 03-14-PLAN.md — Attacks on the wait (wave 14)
+- [ ] 03-15-PLAN.md — Use of a wait and the first-setup way (relay) (wave 15)
+- [ ] 03-16-PLAN.md — What Synapse knows (wave 16)
+- [ ] 03-17-PLAN.md — Both ways in live browsers (wave 17)
+- [ ] 03-18-PLAN.md — New recovery key and other devices (wave 18)
+- [ ] 03-19-PLAN.md — Trust and emoji (wave 19)
+- [ ] 03-20-PLAN.md — Device list and warnings (wave 20)
+- [ ] 03-21-PLAN.md — Shared interface and routing (wave 21)
+- [ ] 03-22-PLAN.md — Connect app, relay and package (wave 22)
+- [ ] 03-23-PLAN.md — Key screens (wave 23)
+- [ ] 03-24-PLAN.md — Restore and start again (wave 24)
+- [ ] 03-25-PLAN.md — Devices, emoji and contact screens (wave 25)
+- [ ] 03-26-PLAN.md — Sign-out (wave 26)
+- [ ] 03-27-PLAN.md — What may be said, W0 (wave 27)
+- [ ] 03-28-PLAN.md — W1 and the notice (wave 28)
+- [ ] 03-29-PLAN.md — Stop page, wait in the real app (wave 29)
+- [ ] 03-30-PLAN.md — Started again elsewhere (wave 30)
+- [ ] 03-31-PLAN.md — Canary (wave 31)
+- [ ] 03-32-PLAN.md — Messenger off, full run, records (wave 32)
 
 ### Phase 4: Chat & Files
 **Goal**: People can hold direct and group conversations and exchange files safely
@@ -142,8 +177,8 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Homeserver & Sessions | 7/7 | Complete | 2026-12-24 |
-| 2. Contacts & Safety Policy | 9/10 | In Progress|  |
-| 3. Encrypted Client Core | 0/TBD | Not started | - |
+| 2. Contacts & Safety Policy | 10/11 | In Progress|  |
+| 3. Encrypted Client Core | 0/32 | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |
 | 5. Board & Alerts | 0/TBD | Not started | - |
 | 6. Calls & Conferences | 0/TBD | Not started | - |
