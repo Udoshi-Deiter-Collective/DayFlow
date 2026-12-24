@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-import { withAccountTx } from '../db/pool.js';
+import { lockAccountSessions, withAccountTx } from '../db/pool.js';
 import type { MatrixDevice, MessengerStore, PendingRevocation } from './store.js';
 
 /** One session per DayFlow device. Triggers in 007_messenger.sql queue every mapping that goes. */
@@ -138,13 +138,16 @@ export function createPostgresMessengerStore(pool: Pool): MessengerStore {
         return res.rows.length > 0;
       }),
     endSessions: async (accountId, deviceId) => {
-      await withAccountTx(pool, accountId, (client) =>
-        client.query(
+      await withAccountTx(pool, accountId, async (client) => {
+        // Two statements that delete the same rows can meet them in a different order and deadlock,
+        // so everything that ends the sessions of an account takes this lock first (D-52).
+        await lockAccountSessions(client, accountId);
+        await client.query(
           `DELETE FROM matrix_devices
            WHERE account_id = $1 AND ($2::text IS NULL OR device_id = $2)`,
           [accountId, deviceId ?? null],
-        ),
-      );
+        );
+      });
     },
     endExpired: async (limit) => {
       const res = await pool.query<{ checked: number }>(

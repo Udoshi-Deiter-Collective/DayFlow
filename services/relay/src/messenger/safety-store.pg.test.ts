@@ -386,6 +386,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
     describe('ends sessions', () => {
       it.each<readonly [string, (account: string) => Promise<unknown>]>([
         ['requireReview', (a) => actors.store.requireReview(a)],
+        ['endSessions', (a) => driver.messenger.endSessions(a)],
         ['setProfile', (a) => actors.store.setProfile(a, { ageBand: '16-17', displayName: 'A' })],
         [
           'adminSetAgeBand',
