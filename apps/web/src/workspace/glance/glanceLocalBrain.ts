@@ -21,6 +21,7 @@ import type {
   GlanceTask,
 } from './glanceStore';
 import { makeGlanceId } from './glanceStore';
+import type { GlanceHubSurfaceContext } from './glanceSurfaceContext';
 
 export const GLANCE_SLASH_COMMANDS = [
   { cmd: '/brief', desc: 'Chief-of-Staff briefing across Hub, tasks & watches' },
@@ -49,7 +50,11 @@ export const GLANCE_SLASH_COMMANDS = [
   { cmd: '/school', desc: 'Switch to School scenario' },
   { cmd: '/all', desc: 'Show ALL scenarios' },
   { cmd: '/timer ', desc: 'Start timer (e.g. /timer 10m tea or /timer at 3pm standup)' },
-  { cmd: '/note ', desc: 'Save a quick note' },
+  { cmd: '/note ', desc: 'Save a note (also writes to Hub Notebook when in Hub)' },
+  {
+    cmd: '/notebook ',
+    desc: 'Create a Hub Notebook page (e.g. /notebook Q4 Plan | Key milestones)',
+  },
   { cmd: '/notes', desc: 'Open notes, tasks & routines' },
   { cmd: '/routine ', desc: 'Run a routine (e.g. /routine workday)' },
   { cmd: '/watch ', desc: 'Create a watch from text' },
@@ -78,6 +83,7 @@ export interface LocalBrainContext {
   readonly satellites: readonly SatelliteLink[];
   readonly anomalies: readonly string[];
   readonly hubSnapshot: GlanceHubSnapshot | null;
+  readonly hubSurface?: GlanceHubSurfaceContext | null;
   readonly privacyCurtain: boolean;
   readonly relayEnabled: boolean;
   readonly liveVoiceReady: boolean;
@@ -787,14 +793,175 @@ export function runGlanceLocalBrain(rawInput: string, ctx: LocalBrainContext): L
     };
   }
 
+  // Hub surface awareness & workspace navigation
+  if (
+    ctx.hubSurface?.active &&
+    /^(where am i|what am i looking at|what'?s on my screen|current screen|hub context)\b/.test(q)
+  ) {
+    const hs = ctx.hubSurface;
+    if (privacy) {
+      return {
+        reply: `You're on **${hs.screenLabel}**. Detailed email, event, and page titles stay hidden while **Privacy Curtain** is active.`,
+        spoken: `You're on ${hs.screenLabel}.`,
+        actions: [],
+        matched: true,
+      };
+    }
+    const details: string[] = [`You're currently in **${hs.screenLabel}**.`];
+    if (hs.selectedEmail) {
+      details.push(`- **Email open:** "${hs.selectedEmail.subject}" from ${hs.selectedEmail.from}`);
+    }
+    if (hs.selectedEvent) {
+      details.push(`- **Event selected:** "${hs.selectedEvent.title}" (${hs.selectedEvent.start})`);
+    }
+    if (hs.activeNotebookPage) {
+      details.push(`- **Notebook page:** "${hs.activeNotebookPage.title}"`);
+    }
+    if (hs.counts) {
+      details.push(
+        `- **Workspace pulse:** ${hs.counts.openTasks} open tasks (${hs.counts.dueTasks} due today), ${hs.counts.notebookPages} notebook pages, ${hs.counts.unreadMail} unread mail, ${hs.counts.todayEvents} events today.`,
+      );
+    }
+    return {
+      reply: details.join('\n'),
+      spoken: `You're in ${hs.screenLabel}.`,
+      actions: [],
+      matched: true,
+    };
+  }
+
+  // Context-aware actions on the currently viewed email or calendar event in Hub
+  if (
+    ctx.hubSurface?.active &&
+    !privacy &&
+    /^(take notes?(?:\s+on\s+this)?|create (?:a )?note (?:for|from) this|notes? on this)\b/i.test(
+      text,
+    )
+  ) {
+    if (ctx.hubSurface.selectedEmail) {
+      const em = ctx.hubSurface.selectedEmail;
+      const body = `From: ${em.from}\nSource: ${em.source}${em.snippet ? `\n\n${em.snippet}` : ''}`;
+      return {
+        reply: `Created a Hub Notebook page for **"${em.subject}"**.`,
+        spoken: `Created a note for ${em.subject}.`,
+        actions: [{ type: 'create_notebook_page', target: `${em.subject} | ${body}` }],
+        matched: true,
+      };
+    }
+    if (ctx.hubSurface.selectedEvent) {
+      const ev = ctx.hubSurface.selectedEvent;
+      const body = [
+        `When: ${ev.start}`,
+        ev.location ? `Where: ${ev.location}` : '',
+        ev.attendees?.length ? `Attendees: ${ev.attendees.join(', ')}` : '',
+        '',
+        '## Notes',
+        '- ',
+        '',
+        '## Action Items',
+        '- ',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      return {
+        reply: `Created a Hub Notebook page for **"${ev.title}"**.`,
+        spoken: `Created meeting notes for ${ev.title}.`,
+        actions: [{ type: 'create_notebook_page', target: `${ev.title} | ${body}` }],
+        matched: true,
+      };
+    }
+  }
+
+  if (
+    ctx.hubSurface?.active &&
+    !privacy &&
+    /^(?:create|add|make)\s+(?:a\s+)?task\s+(?:from|for)\s+(?:this|this email|this meeting|this event)\b/i.test(
+      text,
+    )
+  ) {
+    if (ctx.hubSurface.selectedEmail) {
+      const title = `Follow up: ${ctx.hubSurface.selectedEmail.subject}`.slice(0, 140);
+      return {
+        reply: `Added task to Hub Tasks: **${title}**.`,
+        spoken: `Added task ${title}.`,
+        actions: [{ type: 'add_task', target: `${title} | today | normal | mail | none` }],
+        matched: true,
+      };
+    }
+    if (ctx.hubSurface.selectedEvent) {
+      const title = `Prep for ${ctx.hubSurface.selectedEvent.title}`.slice(0, 140);
+      return {
+        reply: `Added task to Hub Tasks: **${title}**.`,
+        spoken: `Added task ${title}.`,
+        actions: [{ type: 'add_task', target: `${title} | today | normal | calendar | none` }],
+        matched: true,
+      };
+    }
+  }
+
+  // Hub tab navigation ("open notebook", "go to mail", "switch to tasks", etc.)
+  const hubTabMatch =
+    /^(?:open|go to|switch to|show)\s+(?:hub\s+)?(command|mail|calendar|tasks|notebook|workspace)(?:\s+(?:tab|studio|screen))?$/i.exec(
+      text,
+    );
+  if (hubTabMatch?.[1] && ctx.hubSurface?.active) {
+    const tab = hubTabMatch[1].toLowerCase() as
+      | 'command'
+      | 'mail'
+      | 'calendar'
+      | 'tasks'
+      | 'notebook'
+      | 'workspace';
+    const label = `${tab[0]!.toUpperCase()}${tab.slice(1)}`;
+    return {
+      reply: `Switched Hub to **${label}**.`,
+      spoken: `Opening ${label}.`,
+      actions: [{ type: 'switch_hub_tab', target: tab }],
+      matched: true,
+    };
+  }
+
+  // Explicit Hub Notebook page creation ("/notebook Title | Body", "create notebook page ...", "write a note ...")
+  const nbPageMatch =
+    /^(?:(?:\/notebook|create\s+(?:a\s+)?notebook\s+page|new\s+notebook\s+page|new\s+page|write\s+(?:a\s+)?note(?:\s+about)?|create\s+(?:a\s+)?note(?:\s+about)?|new\s+note(?:\s+about)?))[:\s]+(.+)$/i.exec(
+      text,
+    );
+  if (nbPageMatch?.[1]) {
+    const rawBody = nbPageMatch[1].trim();
+    const pipeIdx = rawBody.indexOf('|');
+    const colonIdx = rawBody.indexOf(':');
+    let title = rawBody.slice(0, 64).trim();
+    let body = rawBody;
+    if (pipeIdx > 0) {
+      title = rawBody.slice(0, pipeIdx).trim();
+      body = rawBody.slice(pipeIdx + 1).trim();
+    } else if (colonIdx > 0 && colonIdx < 64) {
+      title = rawBody.slice(0, colonIdx).trim();
+      body = rawBody.slice(colonIdx + 1).trim();
+    }
+    return {
+      reply: `Created a Hub Notebook page: **${title}**.`,
+      spoken: `Created notebook page ${title}.`,
+      actions: [{ type: 'create_notebook_page', target: `${title} | ${body}` }],
+      matched: true,
+    };
+  }
+
   // Notes & scratchpad
   const noteMatch = /^(?:note(?:\s+that)?|remember\s+to|remember|jot\s+down)[:\s]+(.+)$/i.exec(
     text,
   );
   if (noteMatch?.[1]) {
     const body = noteMatch[1].trim();
+    const inHub = Boolean(ctx.hubSurface?.active);
     return {
-      reply: tone(persona, 'Saved note.', `Got it — saved to your quick notes: **${body}**.`),
+      reply: tone(
+        persona,
+        inHub ? 'Saved to Notebook & quick notes.' : 'Saved note.',
+        inHub
+          ? `Got it — saved to your **Hub Notebook** and quick notes: **${body}**.`
+          : `Got it — saved to your quick notes: **${body}**.`,
+      ),
       spoken: 'Note saved.',
       actions: [{ type: 'add_note', target: body }],
       matched: true,

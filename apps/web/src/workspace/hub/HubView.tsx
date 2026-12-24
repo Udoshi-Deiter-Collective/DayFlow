@@ -1,7 +1,15 @@
 import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toLocalDate } from '../../content-host/task-dates';
+import { GlanceLauncher } from '../glance/GlanceLauncher';
+import {
+  clearGlanceHubSurface,
+  setGlanceHubSurface,
+  subscribeHubSurfaceTabRequests,
+} from '../glance/glanceSurfaceContext';
 import type { NoteSource } from '../notebook/itemNote';
+import { livePages } from '../notebook/notebookModel';
 import { consumePageFocus, focusPage, usePageFocus } from '../notebook/pageFocus';
+import { usePages } from '../notebook/pagesStore';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope } from '../state/accountScope';
 import { useAuth } from '../state/authStore';
@@ -103,6 +111,8 @@ const HubTasksTab = lazy(() =>
 );
 
 export interface HubViewProps {
+  readonly glanceOpen: boolean;
+  readonly onToggleGlance: () => void;
   readonly onOpenGlancePrompt: (prompt: string) => void;
   readonly onOpenScenarios: () => void;
   readonly onNavigateLogin: () => void;
@@ -120,6 +130,8 @@ const NO_DROPBOX_FILES: DropboxRecentResult = { files: [], complete: true };
 const DROPBOX_CONTINUE_MS = 1_500;
 
 export function HubView({
+  glanceOpen,
+  onToggleGlance,
   onOpenGlancePrompt,
   onOpenScenarios,
   onNavigateLogin,
@@ -131,6 +143,7 @@ export function HubView({
   const [hubTab, setHubTab] = useState<HubSurfaceTab>('command');
   const taskScope = accountScope(account);
   const { tasks } = useTasks(taskScope);
+  const { pages: notebookPages } = usePages(taskScope);
   const taskActions = useMemo(() => createTaskActions(tasksStoreFor(taskScope)), [taskScope]);
   const taskFocus = useTaskFocus();
   useEffect(() => {
@@ -140,6 +153,7 @@ export function HubView({
   useEffect(() => {
     if (pageFocus.id !== null) setHubTab('notebook');
   }, [pageFocus]);
+  useEffect(() => subscribeHubSurfaceTabRequests(setHubTab), []);
   const [mailFolder, setMailFolder] = useState<HubMailFolder>('inbox');
   const [focusedEmailId, setFocusedEmailId] = useState<string | null>(null);
   const [composeSeed, setComposeSeed] = useState<MailComposeSeed | null>(null);
@@ -689,6 +703,52 @@ export function HubView({
     : 'No immediate meetings — open Calendar Studio';
 
   const dueTaskCount = selectTasks(tasks, 'today', toLocalDate(new Date())).length;
+  const openTaskCount = useMemo(
+    () => tasks.filter((t) => t.deletedAt === null && t.doneAt === null).length,
+    [tasks],
+  );
+  const liveNotebookPages = useMemo(() => livePages(notebookPages), [notebookPages]);
+
+  // Publish live Hub surface context for Glance (strictly scrubbed under Privacy Curtain)
+  useEffect(() => {
+    setGlanceHubSurface({
+      active: true,
+      screen: hubTab,
+      mailFolder,
+      ...(masked
+        ? {
+            selectedEmail: null,
+            selectedEvent: null,
+            activeNotebookPage: null,
+            notebookPageTitles: [],
+          }
+        : {
+            notebookPageTitles: liveNotebookPages
+              .slice(0, 12)
+              .map((p) => p.title.trim() || 'Untitled'),
+          }),
+      counts: {
+        unreadMail: unreadCount,
+        todayEvents: todayEventCount,
+        openTasks: openTaskCount,
+        dueTasks: dueTaskCount,
+        notebookPages: liveNotebookPages.length,
+        driveFiles: allDriveFiles.length,
+      },
+    });
+  }, [
+    allDriveFiles.length,
+    dueTaskCount,
+    hubTab,
+    liveNotebookPages,
+    mailFolder,
+    masked,
+    openTaskCount,
+    todayEventCount,
+    unreadCount,
+  ]);
+
+  useEffect(() => () => clearGlanceHubSurface(), []);
 
   const isViewportFitTab = hubTab === 'command' || hubTab === 'workspace';
 
@@ -1246,6 +1306,15 @@ export function HubView({
         }}
         onRefresh={() => void refreshHub()}
         onNavigateLogin={onNavigateLogin}
+      />
+
+      <GlanceLauncher
+        placement="corner-bottom-right"
+        open={glanceOpen}
+        privacyActive={masked}
+        stillMotion={boardState.tuning.stillMotion}
+        onToggle={onToggleGlance}
+        onRunPrompt={onOpenGlancePrompt}
       />
     </section>
   );

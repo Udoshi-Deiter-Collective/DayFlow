@@ -1,4 +1,5 @@
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setGlanceHubSurface } from '../glance/glanceSurfaceContext';
 import { useStorageNotice } from '../state/StorageNotice';
 import { GuestContentPrompt } from '../tasks/GuestContentPrompt';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
@@ -49,6 +50,26 @@ export function HubNotebookTab({
   const [fallbackId, setFallbackId] = useState<string | null>(null);
   if (fallbackId === null && latest !== undefined) setFallbackId(latest.id);
   const opened = chosen ?? live.find((p) => p.id === fallbackId) ?? latest;
+
+  useEffect(() => {
+    setGlanceHubSurface({
+      activeNotebookPage:
+        !masked && opened
+          ? {
+              id: opened.id,
+              title: opened.title.trim() || 'Untitled',
+              ...(opened.tags.length > 0 ? { tags: opened.tags } : {}),
+            }
+          : null,
+    });
+  }, [masked, opened]);
+
+  useEffect(
+    () => () => {
+      setGlanceHubSurface({ activeNotebookPage: null });
+    },
+    [],
+  );
 
   const open = (id: string): void => {
     setChosenId(id);

@@ -21,6 +21,7 @@ import {
   startGoogleConnect,
 } from '../hub/hubApi';
 import { loadQuickAdd } from '../notebook/editor/quickAddLoader';
+import { focusPage } from '../notebook/pageFocus';
 import { useScenarios } from '../scenarios/scenariosStore';
 import { accountScope, GUEST_SCOPE } from '../state/accountScope';
 import type { AppearanceMode } from '../state/appearanceBridge';
@@ -127,6 +128,11 @@ import {
   normalizeGlanceStore,
   saveGlanceStore,
 } from './glanceStore';
+import {
+  type HubSurfaceScreen,
+  requestHubSurfaceTab,
+  useGlanceHubSurface,
+} from './glanceSurfaceContext';
 import { buildCloudMemoryPayload, mergeCloudMemoryIntoStore } from './glanceSync';
 import { createGlanceTaskPort } from './glanceTaskPort';
 import {
@@ -147,6 +153,7 @@ export interface GlanceDrawerProps {
   readonly onClose: () => void;
   readonly appearance: AppearanceMode;
   readonly onToggleAppearance: () => void;
+  readonly onNavigateHub?: () => void;
   readonly onSearchBoard?: (query: string) => void;
 }
 
@@ -195,6 +202,7 @@ export function GlanceDrawer({
   onClose,
   appearance,
   onToggleAppearance,
+  onNavigateHub,
   onSearchBoard,
 }: GlanceDrawerProps): JSX.Element | null {
   const { getAccessToken, account } = useAuth();
@@ -216,6 +224,9 @@ export function GlanceDrawer({
   const dispatchUnknown = useDispatchUnknown();
   const { state: scenarioState, toggleScenario, filterEntries } = useScenarios();
   const presence = useGlancePresence();
+  const hubSurface = useGlanceHubSurface();
+  const hubSurfaceRef = useRef(hubSurface);
+  hubSurfaceRef.current = hubSurface;
 
   const [store, setStore] = useState<GlancePersistedStore>(() => {
     const loaded = loadGlanceStore();
@@ -964,6 +975,60 @@ export function GlanceDrawer({
     [satellites],
   );
 
+  const handleOpenNotebookPage = useCallback(
+    (pageId?: string): void => {
+      if (pageId) {
+        focusPage(pageId);
+      } else {
+        requestHubSurfaceTab('notebook');
+      }
+      onNavigateHub?.();
+    },
+    [onNavigateHub],
+  );
+
+  const handleSwitchHubTab = useCallback(
+    (screen: HubSurfaceScreen): boolean => {
+      const switched = requestHubSurfaceTab(screen);
+      onNavigateHub?.();
+      return switched;
+    },
+    [onNavigateHub],
+  );
+
+  const handleCreateNotebookPage = useCallback(
+    (title: string, body: string): void => {
+      if (boardState.tuning.privacy) {
+        showToast('Notebook creation is paused while Privacy Curtain is active.');
+        return;
+      }
+      void import('./glanceNotebookWrite')
+        .then((mod) =>
+          mod.createGlanceNotebookPage({
+            scope: taskScope,
+            title,
+            body,
+            tags: ['glance'],
+          }),
+        )
+        .then((created) => {
+          showToast(`Saved to Notebook: ${created.title.slice(0, 36)}`, {
+            action: {
+              label: 'Open',
+              onClick: () => {
+                focusPage(created.id);
+                onNavigateHub?.();
+              },
+            },
+          });
+        })
+        .catch(() => {
+          showToast('Could not save page to Hub Notebook. Saved in Glance Quick Notes.');
+        });
+    },
+    [boardState.tuning.privacy, onNavigateHub, taskScope],
+  );
+
   const actionHandlers = useMemo<GlanceActionHandlers>(
     () => ({
       currentAppearance: appearance,
@@ -1125,6 +1190,8 @@ export function GlanceDrawer({
       onCheckGmailInbox: () => {
         void refreshRailSnapshot(true);
       },
+      onCreateNotebookPage: handleCreateNotebookPage,
+      onSwitchHubTab: handleSwitchHubTab,
       onSwitchView: (nextView, nextToolsTab) => {
         setView(nextView);
         if (nextToolsTab) setToolsSubTab(nextToolsTab);
@@ -1139,7 +1206,9 @@ export function GlanceDrawer({
       entries,
       focusWatch,
       focusedEntry,
+      handleCreateNotebookPage,
       handlePinSite,
+      handleSwitchHubTab,
       onSearchBoard,
       onToggleAppearance,
       refreshFeeds,
@@ -1537,6 +1606,7 @@ export function GlanceDrawer({
         facts: latestStore.facts,
         hubSignals,
         hubSnapshot,
+        hubSurface: hubSurfaceRef.current,
         privacyCurtain: false,
         maxBytes: MAX_LIVE_CONTEXT_BYTES,
       });
@@ -1837,6 +1907,7 @@ export function GlanceDrawer({
           satellites: [...satellites, ...DEFAULT_SATELLITES],
           anomalies,
           hubSnapshot: snap,
+          hubSurface: hubSurfaceRef.current,
           privacyCurtain: boardState.tuning.privacy,
           relayEnabled: relay.enabled,
           liveVoiceReady: relay.liveVoice,
@@ -2050,6 +2121,17 @@ export function GlanceDrawer({
         /^(?:hey\s+glance[\s,-]*)?(?:(?:set\s+)?(?:glance\s+)?volume(?:\s+to)?\s+\d{1,3}\s*%?|volume\s+(?:max|full|half|low|mute|off)|(?:turn\s+(?:the\s+|your\s+)?)?(?:volume\s+(?:up|down)|louder|softer|quieter|(?:increase|decrease|raise|lower)\s+volume))\b/i.test(
           cleanText,
         );
+      const isDirectHubCmd =
+        hubSurfaceRef.current.active &&
+        (/^(?:open|go to|switch to|show)\s+(?:hub\s+)?(?:command|mail|calendar|tasks|notebook|workspace)(?:\s+(?:tab|studio|screen))?$/i.test(
+          cleanText,
+        ) ||
+          /^(?:where am i|what am i looking at|what'?s on my screen|current screen|hub context)\b/i.test(
+            cleanText,
+          ) ||
+          /^(?:take notes?(?:\s+on\s+this)?|create (?:a )?note (?:for|from) this|notes? on this|(?:create|add|make)\s+(?:a\s+)?task\s+(?:from|for)\s+(?:this|this email|this meeting|this event))\b/i.test(
+            cleanText,
+          ));
 
       // Explicit non-brief slash commands (except /deep and /search) run instantly locally
       const isInstantSlash =
@@ -2058,6 +2140,7 @@ export function GlanceDrawer({
         isInstantSlash ||
         isDirectKnownApp ||
         isDirectVolumeCmd ||
+        isDirectHubCmd ||
         (!relay.enabled && !isBriefCommand)
       ) {
         const ownTasks = tasksRef.current.view;
@@ -2100,6 +2183,7 @@ export function GlanceDrawer({
         facts: latestStore.facts,
         hubSignals,
         hubSnapshot: hydratedSnapshot,
+        hubSurface: hubSurfaceRef.current,
         privacyCurtain: boardState.tuning.privacy,
       });
 
@@ -2566,9 +2650,12 @@ export function GlanceDrawer({
       if (!d || ev.pointerId !== d.pointerId) return;
       const dx = d.baseX + (ev.clientX - d.startX);
       const dy = d.baseY + (ev.clientY - d.startY);
+      const isCorner = presence.anchorPlacement === 'corner-bottom-right';
       setDragOffset({
-        x: Math.max(-window.innerWidth + 320, Math.min(80, dx)),
-        y: Math.max(-120, Math.min(window.innerHeight - 260, dy)),
+        x: Math.max(-window.innerWidth + 320, Math.min(isCorner ? 16 : 80, dx)),
+        y: isCorner
+          ? Math.max(-window.innerHeight + 280, Math.min(80, dy))
+          : Math.max(-120, Math.min(window.innerHeight - 260, dy)),
       });
     };
     const onUp = (ev: PointerEvent): void => {
@@ -2589,14 +2676,40 @@ export function GlanceDrawer({
       head.removeEventListener('pointerup', onUp);
       head.removeEventListener('dblclick', onDblClick);
     };
-  }, [open]);
+  }, [open, presence.anchorPlacement]);
 
-  // Dynamic suggestion chips (Alpha-style contextual prompts or last reply follow-ups)
+  // Dynamic suggestion chips (context-aware across Hub screens or Orbit follow-ups)
   const suggestionChips = useMemo(() => {
     const msgs = activeThread?.messages ?? [];
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
       const fu = msgs[i]?.followUps;
       if (fu && fu.length > 0) return fu.slice(0, 5);
+    }
+    if (hubSurface.active && !privacyActive) {
+      if (hubSurface.screen === 'mail') {
+        return hubSurface.selectedEmail
+          ? [
+              'Summarize this email',
+              'Draft a reply',
+              'Create task from this email',
+              'Take notes on this',
+            ]
+          : ['/inbox', 'Add a task', 'Write a note', 'Brief me'];
+      }
+      if (hubSurface.screen === 'calendar') {
+        return hubSurface.selectedEvent
+          ? ['Prep for this meeting', 'Take notes on this', 'Create task from this event', '/next']
+          : ['/next', 'Brief me', 'Add a task', 'Write a note'];
+      }
+      if (hubSurface.screen === 'tasks') {
+        return ['Add a task', 'My tasks', 'Prioritize my day', 'Write a note'];
+      }
+      if (hubSurface.screen === 'notebook') {
+        return hubSurface.activeNotebookPage
+          ? ['Write a note', 'Add a task', 'My tasks', 'Brief me']
+          : ['/notebook Meeting Notes | Key points', 'Add a task', 'Brief me'];
+      }
+      return ['Brief me', 'Add a task', 'Write a note', 'My agenda'];
     }
     const base = ['Brief me', 'My tasks', 'My agenda', 'Summarize story'];
     if (patternSummary.suggestedScenario && !privacyActive) {
@@ -2610,7 +2723,17 @@ export function GlanceDrawer({
       base.push('/prep');
     }
     return base.slice(0, 5);
-  }, [activeThread?.messages, patternSummary.suggestedScenario, privacyActive, recommendedSite]);
+  }, [
+    activeThread?.messages,
+    hubSurface.active,
+    hubSurface.activeNotebookPage,
+    hubSurface.screen,
+    hubSurface.selectedEmail,
+    hubSurface.selectedEvent,
+    patternSummary.suggestedScenario,
+    privacyActive,
+    recommendedSite,
+  ]);
 
   const filteredThreads = useMemo(() => {
     const q = threadSearch.trim().toLowerCase();
@@ -2634,8 +2757,12 @@ export function GlanceDrawer({
 
   const openTaskCount = tasks.filter((t) => !t.done).length;
   const openWaitCount = store.waitingOn.filter((w) => w.status === 'open').length;
-  const isAnchoredToOrbit = presence.anchorEl !== null;
-  const showRail = isExpanded && isAnchoredToOrbit && store.prefs.showContextRail;
+  const isCornerAnchor =
+    presence.anchorEl !== null && presence.anchorPlacement === 'corner-bottom-right';
+  const isOrbitAnchor =
+    presence.anchorEl !== null && presence.anchorPlacement === 'orbit-top-right';
+  const isAnchored = isOrbitAnchor || isCornerAnchor;
+  const showRail = isExpanded && isAnchored && store.prefs.showContextRail;
   const geminiDisabledTip = 'Connect Gemini in Memory & Settings or Admin → Integrations to enable';
 
   const statusLine = privacyActive
@@ -2648,21 +2775,35 @@ export function GlanceDrawer({
           ? 'Thinking…'
           : speaking
             ? 'Speaking…'
-            : relay.enabled
-              ? `${relay.provider}${relay.model ? ` · ${store.prefs.modelMode === 'deep' && relay.proModel ? relay.proModel : relay.model}` : ''}`
-              : store.prefs.wakeWord
-                ? 'Listening for "Hey Glance"'
-                : 'Online · Local assistant';
+            : hubSurface.active
+              ? `${hubSurface.screenLabel}${relay.enabled ? ' · AI ready' : ' · Local'}`
+              : relay.enabled
+                ? `${relay.provider}${relay.model ? ` · ${store.prefs.modelMode === 'deep' && relay.proModel ? relay.proModel : relay.model}` : ''}`
+                : store.prefs.wakeWord
+                  ? 'Listening for "Hey Glance"'
+                  : 'Online · Local assistant';
 
   const greetingText = (() => {
     const who = firstName(account.displayName || account.email || '');
+    if (hubSurface.active && !privacyActive) {
+      const contextHint = hubSurface.selectedEmail
+        ? ` I see you're reading **"${hubSurface.selectedEmail.subject}"**.`
+        : hubSurface.selectedEvent
+          ? ` I see **"${hubSurface.selectedEvent.title}"** selected on your calendar.`
+          : hubSurface.activeNotebookPage
+            ? ` I see your Notebook page **"${hubSurface.activeNotebookPage.title}"** is open.`
+            : '';
+      return `${greetingWord()}${who ? `, ${who}` : ''}. I'm **Glance** in **${hubSurface.screenLabel}**.${contextHint} Ask me to write tasks, create Notebook pages, summarize, or help in your workspace.`;
+    }
     return `${greetingWord()}${who ? `, ${who}` : ''}. I'm **Glance** — your personal assistant for briefings, tasks, agenda, memory, research, and DayFlow control. Ask naturally or type \`/\` for commands${relay.liveVoice ? ' (or tap **Live** to talk)' : ''}.`;
   })();
 
   const bubbleClasses = [
     'df-glance-bubble',
-    isAnchoredToOrbit && isExpanded ? 'df-glance-bubble--expanded' : '',
-    !isAnchoredToOrbit ? 'df-glance-bubble--floating' : '',
+    isOrbitAnchor && isExpanded ? 'df-glance-bubble--expanded' : '',
+    isCornerAnchor ? 'df-glance-bubble--corner' : '',
+    isCornerAnchor && isExpanded ? 'df-glance-bubble--corner-expanded' : '',
+    !isAnchored ? 'df-glance-bubble--floating' : '',
     store.prefs.largeText ? 'df-glance-bubble--large' : '',
     dragOver ? 'is-dragover' : '',
   ]
@@ -2765,7 +2906,7 @@ export function GlanceDrawer({
               onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
             />
           </div>
-          {isAnchoredToOrbit && isExpanded ? (
+          {isAnchored && isExpanded ? (
             <button
               type="button"
               className="df-glance-chip"
@@ -2781,16 +2922,24 @@ export function GlanceDrawer({
               Context
             </button>
           ) : null}
-          {isAnchoredToOrbit ? (
+          {isAnchored ? (
             <button
               type="button"
               className="df-ws-icon-btn"
               aria-pressed={isExpanded}
-              aria-label={isExpanded ? 'Collapse to chat bubble' : 'Expand to Orbit panel'}
+              aria-label={
+                isExpanded
+                  ? 'Collapse to compact chat bubble'
+                  : isCornerAnchor
+                    ? 'Expand workspace assistant'
+                    : 'Expand to Orbit panel'
+              }
               title={
                 isExpanded
                   ? 'Collapse to chat bubble (Shift+G)'
-                  : 'Expand to center Orbit panel (Shift+G)'
+                  : isCornerAnchor
+                    ? 'Expand workspace assistant (Shift+G)'
+                    : 'Expand to center Orbit panel (Shift+G)'
               }
               onClick={toggleLayoutMode}
             >
@@ -3144,8 +3293,10 @@ export function GlanceDrawer({
                               }),
                               { sync: true },
                             );
-                            showToast('Draft saved to Quick Notes');
+                            handleCreateNotebookPage(draft.subject || 'Glance Draft', draft.body);
                           }}
+                          onOpenNotebookPage={handleOpenNotebookPage}
+                          onSwitchHubTab={handleSwitchHubTab}
                           onChooseAppMode={(messageId, appId, mode) => {
                             const app = getGlanceAppById(appId);
                             if (!app) return;

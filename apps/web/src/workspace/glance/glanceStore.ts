@@ -81,6 +81,8 @@ export interface GlanceActionPill {
   readonly href?: string;
   readonly appId?: string;
   readonly appMode?: 'desktop' | 'web';
+  readonly pageId?: string;
+  readonly hubTab?: 'command' | 'mail' | 'calendar' | 'tasks' | 'notebook' | 'workspace';
 }
 
 export interface GlanceAppChoice {

@@ -1,4 +1,5 @@
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setGlanceHubSurface } from '../glance/glanceSurfaceContext';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import { EmailHtmlFrame } from './EmailHtmlFrame';
@@ -356,6 +357,29 @@ export function MailStudio({
 
   const selectedMsg = selectedEntry?.msg ?? null;
   const selectedKey = selectedEntry?.key ?? null;
+
+  useEffect(() => {
+    setGlanceHubSurface({
+      selectedEmail:
+        !masked && selectedMsg
+          ? {
+              id: selectedMsg.id,
+              subject: selectedMsg.subject,
+              from: selectedMsg.from,
+              ...(selectedMsg.snippet ? { snippet: selectedMsg.snippet.slice(0, 220) } : {}),
+              ...(selectedMsg.date ? { date: selectedMsg.date } : {}),
+              source: selectedMsg.source,
+            }
+          : null,
+    });
+  }, [masked, selectedMsg]);
+
+  useEffect(
+    () => () => {
+      setGlanceHubSurface({ selectedEmail: null });
+    },
+    [],
+  );
 
   // On-demand full HTML body fetch for Outlook, Gmail, and connected IMAP accounts
   useEffect(() => {

@@ -3,6 +3,7 @@ import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
 
 export type GlanceAvatarState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'live';
 export type GlanceAvatarMood = 'neutral' | 'blink' | 'happy' | 'sleepy' | 'shield' | 'alert';
+export type GlanceAnchorPlacement = 'orbit-top-right' | 'corner-bottom-right';
 
 export interface GlancePresenceHint {
   readonly text: string;
@@ -18,6 +19,7 @@ export interface GlancePresenceSnapshot {
   readonly badge: boolean;
   readonly hint: GlancePresenceHint | null;
   readonly anchorEl: HTMLDivElement | null;
+  readonly anchorPlacement: GlanceAnchorPlacement;
 }
 
 type Listener = () => void;
@@ -33,6 +35,7 @@ let snapshot: GlancePresenceSnapshot = {
   badge: false,
   hint: null,
   anchorEl: null,
+  anchorPlacement: 'orbit-top-right',
 };
 
 let moodResetHandle: ReturnType<typeof setTimeout> | null = null;
@@ -54,7 +57,8 @@ export function setGlancePresence(patch: Partial<GlancePresenceSnapshot>): void 
     next.timerText === snapshot.timerText &&
     next.badge === snapshot.badge &&
     next.hint === snapshot.hint &&
-    next.anchorEl === snapshot.anchorEl
+    next.anchorEl === snapshot.anchorEl &&
+    next.anchorPlacement === snapshot.anchorPlacement
   ) {
     return;
   }
@@ -79,9 +83,13 @@ export function flashGlanceMood(mood: GlanceAvatarMood, durationMs: number): voi
   }
 }
 
-export function registerGlanceAnchor(el: HTMLDivElement | null): void {
-  if (snapshot.anchorEl !== el) {
-    snapshot = { ...snapshot, anchorEl: el };
+export function registerGlanceAnchor(
+  el: HTMLDivElement | null,
+  placement: GlanceAnchorPlacement = 'orbit-top-right',
+): void {
+  const nextPlacement = el ? placement : 'orbit-top-right';
+  if (snapshot.anchorEl !== el || snapshot.anchorPlacement !== nextPlacement) {
+    snapshot = { ...snapshot, anchorEl: el, anchorPlacement: nextPlacement };
     emit();
   }
 }

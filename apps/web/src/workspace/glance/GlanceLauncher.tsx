@@ -3,6 +3,7 @@ import { Icon } from '../ui/Icon';
 import { useGlanceMotion } from './glanceMotion';
 import {
   flashGlanceMood,
+  type GlanceAnchorPlacement,
   readLightweightGlanceStatus,
   registerGlanceAnchor,
   setGlancePresence,
@@ -12,6 +13,7 @@ import './glance-workspace.css';
 
 export interface GlanceLauncherProps {
   readonly open: boolean;
+  readonly placement?: GlanceAnchorPlacement;
   readonly privacyActive?: boolean;
   readonly stillMotion?: boolean;
   readonly promptHint?: string;
@@ -20,13 +22,15 @@ export interface GlanceLauncherProps {
 }
 
 /**
- * Animated floating Glance companion anchored in the upper-right of the Orbit panel.
+ * Animated floating Glance companion anchored in the upper-right of the Orbit panel
+ * or the bottom-right corner of Hub screens.
  * Hosts the portal mount point for the draggable speech bubble / Orbit-panel takeover,
  * displays expressive moods, live states, countdown timer pill, unread badge, and
  * proactive thought-bubble nudges.
  */
 export function GlanceLauncher({
   open,
+  placement = 'orbit-top-right',
   privacyActive = false,
   stillMotion = false,
   promptHint,
@@ -37,9 +41,12 @@ export function GlanceLauncher({
   const motion = useGlanceMotion(open, stillMotion);
   const [dismissed, setDismissed] = useState(false);
 
-  const attachAnchor = useCallback((el: HTMLDivElement | null) => {
-    registerGlanceAnchor(el);
-  }, []);
+  const attachAnchor = useCallback(
+    (el: HTMLDivElement | null) => {
+      registerGlanceAnchor(el, placement);
+    },
+    [placement],
+  );
 
   // Cold-start lightweight timer, quiet-hours mood, and proactive hint sync
   useEffect(() => {
@@ -101,6 +108,7 @@ export function GlanceLauncher({
     <div
       ref={attachAnchor}
       className="df-glance-anchor"
+      data-placement={placement}
       data-open={open ? 'true' : 'false'}
       data-expanded={presence.expanded ? 'true' : 'false'}
       data-state={presence.state}

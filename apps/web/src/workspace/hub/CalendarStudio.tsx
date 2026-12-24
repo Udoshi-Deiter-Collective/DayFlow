@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setGlanceHubSurface } from '../glance/glanceSurfaceContext';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import {
@@ -249,6 +250,37 @@ export function CalendarStudio({
   const selectedEvent = useMemo(
     () => filteredEvents.find((e) => e.id === selectedEventId) ?? null,
     [filteredEvents, selectedEventId],
+  );
+
+  useEffect(() => {
+    setGlanceHubSurface({
+      selectedEvent:
+        !masked && selectedEvent
+          ? {
+              id: selectedEvent.id,
+              title: selectedEvent.title,
+              start: selectedEvent.start,
+              ...(selectedEvent.location ? { location: selectedEvent.location } : {}),
+              ...(selectedEvent.organizer ? { organizer: selectedEvent.organizer } : {}),
+              ...(selectedEvent.attendees && selectedEvent.attendees.length > 0
+                ? {
+                    attendees: selectedEvent.attendees
+                      .filter((a) => !a.self)
+                      .map((a) => a.name || a.email)
+                      .slice(0, 8),
+                  }
+                : {}),
+              source: selectedEvent.source,
+            }
+          : null,
+    });
+  }, [masked, selectedEvent]);
+
+  useEffect(
+    () => () => {
+      setGlanceHubSurface({ selectedEvent: null });
+    },
+    [],
   );
 
   const daysWithEventsSet = useMemo(() => {

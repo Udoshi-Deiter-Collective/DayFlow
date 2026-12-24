@@ -12,6 +12,7 @@ import {
   makeGlanceId,
   normalizeFactCategory,
 } from './glanceStore';
+import type { HubSurfaceScreen } from './glanceSurfaceContext';
 import { makeGlanceTaskId } from './glanceTasks';
 
 export type GlanceClientActionPolicy = 'forbidden' | 'confirm' | 'auto';
@@ -99,6 +100,8 @@ export interface GlanceActionHandlers {
   readonly onSyncGoogleCalendar?: () => void;
   readonly onCheckGmailInbox?: () => void;
   readonly onStartLiveVoice?: () => void;
+  readonly onCreateNotebookPage?: (title: string, body: string) => void;
+  readonly onSwitchHubTab?: (screen: HubSurfaceScreen) => boolean;
   readonly onSwitchView?: (
     view: 'chat' | 'tools' | 'memory' | 'threads',
     toolsTab?: 'overview' | 'tasks' | 'agenda',
@@ -695,8 +698,53 @@ function executeSingleAction(
     return { nextStore: store };
   }
 
+  if (type === 'switch_hub_tab' && target) {
+    const raw = target.toLowerCase();
+    const screen: HubSurfaceScreen | null =
+      raw === 'command' ||
+      raw === 'mail' ||
+      raw === 'calendar' ||
+      raw === 'tasks' ||
+      raw === 'notebook' ||
+      raw === 'workspace'
+        ? raw
+        : null;
+    if (screen) {
+      handlers.onSwitchHubTab?.(screen);
+      const label = `Hub · ${screen[0]!.toUpperCase()}${screen.slice(1)}`;
+      return {
+        nextStore: store,
+        pill: { label, hubTab: screen },
+        summary: `Opened ${label}`,
+      };
+    }
+    return { nextStore: store };
+  }
+
+  if (type === 'create_notebook_page' && target) {
+    const rawTitle =
+      parts.length >= 2 ? (parts[0] ?? 'Glance Note') : target.split('\n')[0] || 'Glance Note';
+    const title = rawTitle.trim().slice(0, 120);
+    const body = (parts.length >= 2 ? parts.slice(1).join(' | ') : target).trim();
+    handlers.onCreateNotebookPage?.(title, body);
+    return {
+      nextStore: store,
+      pill: { label: `Notebook: ${title.slice(0, 32)}`, hubTab: 'notebook' },
+      summary: `Created Notebook page "${title}"`,
+    };
+  }
+
   if (type === 'add_note' && target) {
     const id = makeGlanceId('note');
+    if (handlers.onCreateNotebookPage) {
+      const colonIdx = target.indexOf(':');
+      const title =
+        colonIdx > 0 && colonIdx < 60
+          ? target.slice(0, colonIdx).trim()
+          : target.slice(0, 48).trim();
+      const body = colonIdx > 0 && colonIdx < 60 ? target.slice(colonIdx + 1).trim() : target;
+      handlers.onCreateNotebookPage(title || 'Quick Note', body || target);
+    }
     return {
       nextStore: {
         ...store,
@@ -712,6 +760,9 @@ function executeSingleAction(
         undoKind: 'remove_note',
         refId: id,
       },
+      ...(handlers.onCreateNotebookPage
+        ? { pill: { label: 'Open in Notebook', hubTab: 'notebook' as const } }
+        : {}),
       summary: 'Saved note',
     };
   }

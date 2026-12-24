@@ -34,6 +34,7 @@ import type {
   GlanceTimer,
   GlanceWaitingOnItem,
 } from './glanceStore';
+import type { GlanceHubSurfaceContext } from './glanceSurfaceContext';
 
 const CACHE_TTL_MS = 60_000;
 const PER_SOURCE_TIMEOUT_MS = 1_500;
@@ -496,6 +497,7 @@ export interface BuildGlanceContextInput {
   readonly facts: readonly GlanceFact[];
   readonly hubSignals: readonly PromotedHubSignal[];
   readonly hubSnapshot: GlanceHubSnapshot | null;
+  readonly hubSurface?: GlanceHubSurfaceContext | null;
   readonly privacyCurtain: boolean;
   readonly maxBytes?: number;
   readonly timeZone?: string;
@@ -580,9 +582,45 @@ export function buildGlanceContextPacket(input: BuildGlanceContextInput): BuiltG
       `Weather: ${input.weatherSummary}`,
       `Scenario: ${input.scenarios.join(', ')}`,
       `Focused topic: ${input.focusedWatchName ?? 'None'}`,
+      ...(input.hubSurface?.active ? [`Active surface: ${input.hubSurface.screenLabel}`] : []),
     ],
     1500,
   );
+
+  // 1b. Active Hub workspace surface context (~1.2 KiB, omitted when Privacy Curtain is active)
+  if (input.hubSurface?.active) {
+    const hs = input.hubSurface;
+    const surfLines: string[] = [`Screen: ${hs.screenLabel}`];
+    if (hs.counts) {
+      surfLines.push(
+        `Counts: ${hs.counts.unreadMail} unread mail, ${hs.counts.todayEvents} events today, ${hs.counts.openTasks} open tasks (${hs.counts.dueTasks} due today), ${hs.counts.notebookPages} notebook pages, ${hs.counts.driveFiles} files`,
+      );
+    }
+    if (hs.screen === 'mail' && hs.mailFolder) {
+      surfLines.push(`Mail folder: ${hs.mailFolder}`);
+    }
+    if (hs.selectedEmail) {
+      surfLines.push(
+        `Currently viewing email (${hs.selectedEmail.source}): "${hs.selectedEmail.subject.slice(0, 120)}" from ${hs.selectedEmail.from.slice(0, 80)}${hs.selectedEmail.snippet ? ` — ${hs.selectedEmail.snippet.slice(0, 160)}` : ''}`,
+      );
+    }
+    if (hs.selectedEvent) {
+      surfLines.push(
+        `Currently viewing calendar event (${hs.selectedEvent.source}): "${hs.selectedEvent.title.slice(0, 120)}" at ${hs.selectedEvent.start}${hs.selectedEvent.location ? ` (${hs.selectedEvent.location.slice(0, 60)})` : ''}${hs.selectedEvent.attendees?.length ? ` with ${hs.selectedEvent.attendees.slice(0, 5).join(', ')}` : ''}`,
+      );
+    }
+    if (hs.activeNotebookPage) {
+      surfLines.push(
+        `Currently open Notebook page: "${hs.activeNotebookPage.title.slice(0, 120)}"${hs.activeNotebookPage.tags?.length ? ` [tags: ${hs.activeNotebookPage.tags.join(', ')}]` : ''}`,
+      );
+    }
+    if (hs.notebookPageTitles && hs.notebookPageTitles.length > 0) {
+      surfLines.push(
+        `Recent Notebook pages: ${hs.notebookPageTitles.slice(0, 8).join(', ').slice(0, 220)}`,
+      );
+    }
+    pushSection('Active Hub Screen:\n', surfLines, 1200);
+  }
 
   // 2. Standing Rules, VIPs, & Memory Facts (~2.5 KiB)
   const vips = input.facts.filter((f) => f.category === 'VIP');

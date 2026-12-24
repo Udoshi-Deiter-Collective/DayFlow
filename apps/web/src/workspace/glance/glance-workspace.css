@@ -21,13 +21,27 @@
   pointer-events: auto;
 }
 
+/* Bottom-right corner companion anchored across all Hub screens */
+.df-glance-anchor[data-placement="corner-bottom-right"] {
+  position: fixed;
+  top: auto;
+  bottom: 20px;
+  right: 20px;
+  z-index: 88;
+}
+
 /* Expanded: Glance takes over strictly the center Orbit panel (never the reading panel). */
-.df-glance-anchor[data-expanded="true"][data-open="true"] {
+.df-glance-anchor:not(
+  [data-placement="corner-bottom-right"]
+)[data-expanded="true"][data-open="true"] {
   inset: 0;
   z-index: 66;
 }
 
-.df-glance-anchor[data-expanded="true"][data-open="true"] .df-glance-launch {
+.df-glance-anchor:not(
+    [data-placement="corner-bottom-right"]
+  )[data-expanded="true"][data-open="true"]
+  .df-glance-launch {
   display: none;
 }
 
@@ -324,6 +338,22 @@
   pointer-events: none;
 }
 
+.df-glance-anchor[data-placement="corner-bottom-right"] .df-glance-toast {
+  top: auto;
+  bottom: calc(100% + 12px);
+  right: 0;
+}
+
+.df-glance-anchor[data-placement="corner-bottom-right"] .df-glance-toast::after {
+  top: auto;
+  bottom: -6px;
+  border-top: 0;
+  border-left: 0;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--df-ui-primary) 50%, var(--df-ui-outline-variant));
+  border-right: 1px solid color-mix(in srgb, var(--df-ui-primary) 50%, var(--df-ui-outline-variant));
+}
+
 .df-glance-toast__btn {
   border: 0;
   background: transparent;
@@ -421,14 +451,45 @@
   display: none;
 }
 
-/* Floating fallback when opened from non-Orbit routes (Hub, Watches, Saved) */
+/* Bottom-right corner chat bubble (Hub screens): opens UP and to the LEFT */
+.df-glance-bubble--corner {
+  position: absolute;
+  top: auto;
+  bottom: calc(100% + 12px);
+  right: 0;
+  z-index: 90;
+  width: min(440px, calc(100vw - 32px));
+  height: min(580px, calc(100svh - 116px));
+  transform-origin: bottom right;
+  animation: df-glance-pop-up var(--df-layout-popover) var(--df-layout-ease);
+}
+
+.df-glance-bubble--corner::before {
+  top: auto;
+  bottom: -7px;
+  right: 22px;
+  background: var(--df-ui-surface-container-low);
+  border-top: 0;
+  border-left: 0;
+  border-bottom: 1px solid var(--df-ui-glass-border-specular);
+  border-right: 1px solid var(--df-ui-glass-border-specular);
+}
+
+.df-glance-bubble--corner-expanded {
+  width: min(820px, calc(100vw - 40px));
+  height: min(680px, calc(100svh - 116px));
+}
+
+/* Floating fallback when opened from non-Orbit/non-Hub routes (Watches, Saved) */
 .df-glance-bubble--floating {
   position: fixed;
-  top: 72px;
-  right: 16px;
+  top: auto;
+  bottom: 20px;
+  right: 20px;
   z-index: 95;
-  width: min(460px, calc(100vw - 32px));
-  height: min(620px, calc(100svh - 96px));
+  width: min(440px, calc(100vw - 32px));
+  height: min(580px, calc(100svh - 96px));
+  transform-origin: bottom right;
 }
 
 .df-glance-bubble--floating::before {
@@ -1638,6 +1699,17 @@
   }
 }
 
+@keyframes df-glance-pop-up {
+  from {
+    opacity: 0;
+    transform: translate(var(--glance-dx, 0px), var(--glance-dy, 0px)) scale(0.94) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(var(--glance-dx, 0px), var(--glance-dy, 0px)) scale(1) translateY(0);
+  }
+}
+
 @keyframes df-glance-expand {
   from {
     opacity: 0;
@@ -1687,7 +1759,14 @@
     top: 8px;
     right: 8px;
   }
-  .df-glance-bubble {
+  .df-glance-anchor[data-placement="corner-bottom-right"] {
+    top: auto;
+    bottom: 14px;
+    right: 14px;
+  }
+  .df-glance-bubble,
+  .df-glance-bubble--corner,
+  .df-glance-bubble--corner-expanded {
     width: min(380px, calc(100vw - 24px));
   }
 }

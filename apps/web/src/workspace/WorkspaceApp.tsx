@@ -935,6 +935,8 @@ function WorkspaceInner(): JSX.Element {
             }
           >
             <HubView
+              glanceOpen={glanceOpen}
+              onToggleGlance={() => dispatch('glance:toggle', { source: 'button' })}
               onOpenGlancePrompt={(prompt) => {
                 setGlanceCommand(prompt);
                 setGlanceOpen(true);
@@ -1115,6 +1117,7 @@ function WorkspaceInner(): JSX.Element {
             onClose={() => setGlanceOpen(false)}
             appearance={appearance}
             onToggleAppearance={toggleAppearance}
+            onNavigateHub={() => navigate('hub')}
             onSearchBoard={(query) => {
               setSearchQuery(query);
               setSearchOpen(true);

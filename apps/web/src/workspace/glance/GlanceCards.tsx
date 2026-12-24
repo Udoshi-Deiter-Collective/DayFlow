@@ -46,6 +46,10 @@ export interface GlanceMessageExtrasProps {
   readonly onSaveDraftNote?: (draft: GlanceDraft) => void;
   readonly onChooseAppMode?: (messageId: string, appId: string, mode: 'desktop' | 'web') => void;
   readonly onLaunchAppPill?: (appId: string, mode: 'desktop' | 'web') => void;
+  readonly onOpenNotebookPage?: (pageId?: string) => void;
+  readonly onSwitchHubTab?: (
+    tab: 'command' | 'mail' | 'calendar' | 'tasks' | 'notebook' | 'workspace',
+  ) => void;
   readonly onRunFollowUp: (prompt: string) => void;
 }
 
@@ -462,6 +466,8 @@ export function GlanceMessageExtras({
   onSaveDraftNote,
   onChooseAppMode,
   onLaunchAppPill,
+  onOpenNotebookPage,
+  onSwitchHubTab,
   onRunFollowUp,
 }: GlanceMessageExtrasProps): JSX.Element | null {
   const hasAny =
@@ -622,6 +628,24 @@ export function GlanceMessageExtras({
                 onClick={() => onLaunchAppPill(pill.appId!, pill.appMode ?? 'desktop')}
               >
                 {pill.label} ↗
+              </button>
+            ) : pill.pageId && onOpenNotebookPage ? (
+              <button
+                key={`${pill.label}-${pill.pageId}`}
+                type="button"
+                className="df-glance-chip"
+                onClick={() => onOpenNotebookPage(pill.pageId)}
+              >
+                {pill.label} →
+              </button>
+            ) : pill.hubTab && onSwitchHubTab ? (
+              <button
+                key={`${pill.label}-${pill.hubTab}`}
+                type="button"
+                className="df-glance-chip"
+                onClick={() => onSwitchHubTab(pill.hubTab!)}
+              >
+                {pill.label} →
               </button>
             ) : pill.href ? (
               <a

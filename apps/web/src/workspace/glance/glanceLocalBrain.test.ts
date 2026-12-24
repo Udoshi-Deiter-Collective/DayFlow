@@ -6,6 +6,7 @@ import {
   applyModelActions,
   type GlanceActionHandlers,
 } from './glanceActions';
+import { buildGlanceContextPacket } from './glanceHubEngine';
 import { exportIcsEvents, parseDateTimeHint, parseIcsEvents } from './glanceIcs';
 import { type LocalBrainContext, runGlanceLocalBrain } from './glanceLocalBrain';
 import {
@@ -239,48 +240,116 @@ describe('glanceLocalBrain — natural conversation & Alpha parity', () => {
     expect(onSetVolume).toHaveBeenLastCalledWith(0.5);
   });
 
-  it('parses natural-language volume commands, clamps store volume, and invokes onSetVolume', () => {
-    expect(normalizeGlanceStore({ prefs: { volume: 1.8 } }).prefs.volume).toBe(1);
-    expect(normalizeGlanceStore({ prefs: { volume: -0.4 } }).prefs.volume).toBe(0);
-    expect(normalizeGlanceStore({ prefs: { volume: 0.456 } }).prefs.volume).toBe(0.46);
-    expect(normalizeGlanceStore({}).prefs.volume).toBe(1);
-
-    const set50 = runGlanceLocalBrain('set volume to 50%', makeContext());
-    expect(set50.matched).toBe(true);
-    expect(set50.actions[0]).toEqual({ type: 'set_volume', target: '0.5' });
-
-    const louder = runGlanceLocalBrain('turn volume up', makeContext());
-    expect(louder.actions[0]).toEqual({ type: 'set_volume', target: '+0.2' });
-
-    const quieter = runGlanceLocalBrain('quieter', makeContext());
-    expect(quieter.actions[0]).toEqual({ type: 'set_volume', target: '-0.2' });
-
-    const onSetVolume = vi.fn();
-    const handlers: GlanceActionHandlers = {
-      currentAppearance: 'dark',
-      onSwitchScenario: vi.fn(),
-      onSetPreset: vi.fn(),
-      onToggleAppearance: vi.fn(),
-      onRunRoutine: vi.fn(() => ''),
-      onSetVolume,
+  it('is context-aware across Hub screens, writes Hub Notebook pages & tasks, and respects Privacy Curtain', () => {
+    const hubSurface = {
+      active: true,
+      screen: 'mail' as const,
+      screenLabel: 'Hub · Mail Studio',
+      mailFolder: 'inbox',
+      selectedEmail: {
+        id: 'em-1',
+        subject: 'Q4 Board Deck Review',
+        from: 'maya@acme.com',
+        snippet: 'Please share updated revenue projections before Thursday.',
+        source: 'gmail',
+      },
+      notebookPageTitles: ['Q4 Strategy', 'Standup Notes'],
+      counts: {
+        unreadMail: 4,
+        todayEvents: 3,
+        openTasks: 6,
+        dueTasks: 2,
+        notebookPages: 9,
+        driveFiles: 12,
+      },
     };
 
-    const start = {
-      ...defaultGlanceStore(),
-      prefs: { ...defaultGlanceStore().prefs, volume: 0.5, autoSpeak: false },
-    };
-    const upRes = applyDirectUserActions(start, [{ type: 'set_volume', target: '+0.2' }], handlers);
-    expect(upRes.nextStore.prefs.volume).toBe(0.7);
-    expect(upRes.nextStore.prefs.autoSpeak).toBe(true);
-    expect(onSetVolume).toHaveBeenLastCalledWith(0.7);
+    const where = runGlanceLocalBrain('what am I looking at', makeContext({ hubSurface }));
+    expect(where.matched).toBe(true);
+    expect(where.reply).toContain('Hub · Mail Studio');
+    expect(where.reply).toContain('Q4 Board Deck Review');
 
-    const downRes = applyDirectUserActions(
-      upRes.nextStore,
-      [{ type: 'set_volume', target: '-0.2' }],
-      handlers,
+    const takeNotes = runGlanceLocalBrain('take notes on this', makeContext({ hubSurface }));
+    expect(takeNotes.actions[0]?.type).toBe('create_notebook_page');
+    expect(takeNotes.actions[0]?.target).toContain('Q4 Board Deck Review');
+
+    const taskFromEmail = runGlanceLocalBrain(
+      'create task from this email',
+      makeContext({ hubSurface }),
     );
-    expect(downRes.nextStore.prefs.volume).toBe(0.5);
-    expect(onSetVolume).toHaveBeenLastCalledWith(0.5);
+    expect(taskFromEmail.actions[0]?.type).toBe('add_task');
+    expect(taskFromEmail.actions[0]?.target).toContain('Q4 Board Deck Review');
+
+    const switchNb = runGlanceLocalBrain('open notebook', makeContext({ hubSurface }));
+    expect(switchNb.actions[0]).toEqual({ type: 'switch_hub_tab', target: 'notebook' });
+
+    const newPage = runGlanceLocalBrain(
+      'write a note about Release Checklist: verify perf budgets',
+      makeContext({ hubSurface }),
+    );
+    expect(newPage.actions[0]).toEqual({
+      type: 'create_notebook_page',
+      target: 'Release Checklist | verify perf budgets',
+    });
+
+    const onCreateNotebookPage = vi.fn();
+    const onSwitchHubTab = vi.fn(() => true);
+    const exec = applyDirectUserActions(
+      defaultGlanceStore(),
+      [
+        { type: 'create_notebook_page', target: 'Release Checklist | verify perf budgets' },
+        { type: 'switch_hub_tab', target: 'notebook' },
+      ],
+      {
+        currentAppearance: 'dark',
+        onSwitchScenario: vi.fn(),
+        onSetPreset: vi.fn(),
+        onToggleAppearance: vi.fn(),
+        onRunRoutine: vi.fn(() => ''),
+        onCreateNotebookPage,
+        onSwitchHubTab,
+      },
+    );
+    expect(onCreateNotebookPage).toHaveBeenCalledWith('Release Checklist', 'verify perf budgets');
+    expect(onSwitchHubTab).toHaveBeenCalledWith('notebook');
+    expect(exec.actionPills.some((p) => p.hubTab === 'notebook')).toBe(true);
+
+    // Context packet includes Active Hub Screen when unmasked, and strictly redacts under Privacy Curtain
+    const visiblePacket = buildGlanceContextPacket({
+      localeName: 'New York',
+      weatherSummary: '46°F, Clear',
+      scenarios: ['work'],
+      focusedWatchName: null,
+      watches: [],
+      tasks: [],
+      waitingOn: [],
+      timers: [],
+      facts: [],
+      hubSignals: [],
+      hubSnapshot: null,
+      hubSurface,
+      privacyCurtain: false,
+    });
+    expect(visiblePacket.context).toContain('Active Hub Screen:');
+    expect(visiblePacket.context).toContain('Q4 Board Deck Review');
+
+    const privatePacket = buildGlanceContextPacket({
+      localeName: 'New York',
+      weatherSummary: '46°F, Clear',
+      scenarios: ['work'],
+      focusedWatchName: null,
+      watches: [],
+      tasks: [],
+      waitingOn: [],
+      timers: [],
+      facts: [],
+      hubSignals: [],
+      hubSnapshot: null,
+      hubSurface,
+      privacyCurtain: true,
+    });
+    expect(privatePacket.context).not.toContain('Q4 Board Deck Review');
+    expect(privatePacket.context).not.toContain('Active Hub Screen:');
   });
 });
 
