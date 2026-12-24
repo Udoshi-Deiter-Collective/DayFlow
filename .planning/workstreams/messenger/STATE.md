@@ -72,6 +72,7 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 - [Phase 2, D-37 and D-41]: A membership event may carry only `membership` and, as `displayname`, the person's own random Matrix name, which Synapse writes itself. No free text gets in, also not when leaving
 - [Phase 2, D-38]: Sending checks only the sender's own adult-minor pairs. Invitations and joins check all pairs of the newcomer. Otherwise one block could silence a whole group
 - [Phase 2, D-42]: Room keys from a blocked person to the blocker are dropped, but the sender gets 200. Without an answer from the relay, the request gets 503 and nothing is delivered
+- [Phase 2, 02-10]: Ending Matrix sessions takes the account lock first too (extends D-52). Without it, a sign-out could deadlock with a starting relay; fixed in 9f505c2
 - [Phase 3]: To leave a room, the relay signs in for a moment as the person who acted, with a Matrix device that has no encryption keys. The client must not warn about that device
 - [Phase 3]: After a 503 the client must send the same key message again. Research found that matrix-js-sdk 45.4.0 does; confirm it in our own client
 - [Phase 3]: After a block or a removal the client should start a new outbound room key, because the other person still holds the old one
