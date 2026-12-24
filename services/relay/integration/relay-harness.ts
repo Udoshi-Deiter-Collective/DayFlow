@@ -15,6 +15,7 @@ import { createPostgresSafetyStore } from '../src/messenger/postgres-safety-stor
 import { createPostgresMessengerStore } from '../src/messenger/postgres-store.js';
 import { createPostgresReportStore } from '../src/messenger/report-store.js';
 import type { SafetyStore } from '../src/messenger/safety-store.js';
+import type { MessengerStore } from '../src/messenger/store.js';
 import {
   cookieFrom,
   deviceCookieFrom,
@@ -98,8 +99,23 @@ function recordingFetch(
   };
 }
 
-/** The relay as `index.ts` builds it, on the real database and the real Synapse. */
-export async function createLiveRelay(env: Record<string, string> = {}): Promise<LiveRelay> {
+/** The queues look empty to this relay, whatever starts a drain, so another one must do the work. */
+const withoutJobs = (
+  store: MessengerStore,
+  safety: SafetyStore,
+): readonly [MessengerStore, SafetyStore] => [
+  { ...store, claimDue: async () => [] },
+  { ...safety, claimRoomJobs: async () => [] },
+];
+
+/**
+ * The relay as `index.ts` builds it, on the real database and the real Synapse. With `claimsJobs`
+ * false it leaves both queues to the relay container.
+ */
+export async function createLiveRelay(
+  env: Record<string, string> = {},
+  { claimsJobs = true }: { readonly claimsJobs?: boolean } = {},
+): Promise<LiveRelay> {
   const owner = createDbPool(required('TEST_DATABASE_MIGRATE_URL'));
   await runMigrations(owner);
   const pool = createDbPool(required('TEST_DATABASE_APP_URL'));
@@ -119,7 +135,11 @@ export async function createLiveRelay(env: Record<string, string> = {}): Promise
     }),
   );
   if (!config.messenger) throw new Error('no messenger configuration');
-  const safety = createPostgresSafetyStore(pool, config.messenger.safety);
+  const stores = [
+    createPostgresMessengerStore(pool),
+    createPostgresSafetyStore(pool, config.messenger.safety),
+  ] as const;
+  const [messengerStore, safety] = claimsJobs ? stores : withoutJobs(...stores);
   let loginHook: (() => Promise<void>) | null = null;
   const app = await buildServer({
     config,
@@ -129,7 +149,7 @@ export async function createLiveRelay(env: Record<string, string> = {}): Promise
     adminRepo,
     challenges: createMemoryChallengeStore(),
     mailer,
-    messengerStore: createPostgresMessengerStore(pool),
+    messengerStore,
     safetyStore: safety,
     reportStore: createPostgresReportStore(pool, config.messenger.safety),
     matrixFetch: recordingFetch(exchanged, async () => {
@@ -137,7 +157,7 @@ export async function createLiveRelay(env: Record<string, string> = {}): Promise
       loginHook = null;
       await run?.();
     }),
-    enableMessengerWorker: true,
+    enableMessengerWorker: claimsJobs,
     logDestination: new Writable({
       write(chunk, _encoding, done) {
         log.push(String(chunk));

@@ -15,6 +15,7 @@ export default defineConfig({
       'src/db/sync-store.test.ts',
       'src/messenger/*.pg.test.ts',
     ],
+    setupFiles: ['integration/keep-logs.ts'],
     environment: 'node',
     // All files share one Synapse, one policy stub and one database.
     fileParallelism: false,

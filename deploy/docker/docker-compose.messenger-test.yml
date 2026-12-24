@@ -37,6 +37,10 @@ services:
       DAYFLOW_MATRIX_PUBLIC_URL: ${DAYFLOW_MATRIX_PUBLIC_URL:-}
       DAYFLOW_MATRIX_JWT_PRIVATE_KEY: ${DAYFLOW_MATRIX_JWT_PRIVATE_KEY:-}
       DAYFLOW_MATRIX_POLICY_SECRET: ${DAYFLOW_MATRIX_POLICY_SECRET:-}
+      # Both as shipped, unless a test sets them. One hop is what a proxy in front needs, and gives
+      # each person of a test an address of their own.
+      DAYFLOW_MESSENGER_MINORS_ENABLED: ${DAYFLOW_MESSENGER_MINORS_ENABLED:-0}
+      DAYFLOW_TRUST_PROXY: ${DAYFLOW_TRUST_PROXY:-0}
 
   # Plays the relay's policy endpoint, so that a test can make it slow, broken or absent.
   policy-stub:

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
 import {
   type Answer,
   createRoomBody,
+  encryptedEvent,
   type Json,
   login,
   matrix,
@@ -57,6 +59,37 @@ export const setMember = (
 
 export const send = (by: Session, roomId: string, type: string, body: Json): Promise<Answer> =>
   as(by, 'PUT', `${roomPath(roomId)}/send/${type}/${randomUUID()}`, body);
+
+export const write = (by: Session, roomId: string): Promise<Answer> =>
+  send(by, roomId, 'm.room.encrypted', encryptedEvent());
+
+/** Synapse limits what each person does. Waits as it asks, instead of raising the limits. */
+export async function patiently(request: () => Promise<Answer>): Promise<Answer> {
+  for (;;) {
+    const answer = await request();
+    if (answer.status !== 429) return answer;
+    await sleep(Math.min(Number(answer.json['retry_after_ms'] ?? 1_000), 10_000) + 50);
+  }
+}
+
+/** One writes, and the other can read exactly that. */
+export async function expectDelivered(from: Session, to: Session, roomId: string): Promise<void> {
+  const content = encryptedEvent();
+  const sent = await patiently(() => send(from, roomId, 'm.room.encrypted', content));
+  expect([sent.status, sent.json['errcode']]).toEqual([200, undefined]);
+  const path = `${roomPath(roomId)}/event/${at(text(sent.json['event_id']))}`;
+  expect((await as(to, 'GET', path)).json['content']).toEqual(content);
+}
+
+/** Rooms to which someone has an open invitation. */
+export async function invitationsOf(who: Session): Promise<readonly string[]> {
+  // A filter of its own each time: Synapse answers a repeated first sync from its cache.
+  const filter = at(JSON.stringify({ room: { timeline: { limit: 1 + (syncs++ % 50) } } }));
+  const { status, json } = await as(who, 'GET', `${V3}/sync?timeout=0&filter=${filter}`);
+  expect(status).toBe(200);
+  return Object.keys(object(object(json['rooms'])['invite']));
+}
+let syncs = 0;
 
 /** A room that the first person made and the second has joined. */
 export async function sharedRoom(
