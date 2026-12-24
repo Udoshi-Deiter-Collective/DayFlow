@@ -17,7 +17,10 @@ from typing import Any
 POLICY_PATH = "/v1/internal/messenger/policy"
 SLOW_SECONDS = 5.0
 MODES = frozenset(
-    {"allow", "deny", "deny_invite", "deny_join", "slow", "error", "malformed", "truthy"}
+    {
+        *("allow", "deny", "slow", "error", "malformed", "truthy"),
+        *("deny_invite", "deny_join", "deny_send", "deny_to_device"),
+    }
 )
 
 ALLOW = b'{"allow": true}'
@@ -59,22 +62,32 @@ class Recorder:
 RECORDER = Recorder()
 
 
-def answer(mode: str, action: object) -> tuple[int, bytes]:
+def is_refused(mode: str, body: dict[str, Any]) -> bool:
+    action, membership = body.get("action"), body.get("membership")
+    return (
+        mode == "deny"
+        or (mode == "deny_invite" and (action == "invite" or membership == "invite"))
+        or (mode == "deny_join" and (action == "join_room" or membership == "join"))
+        or (mode == "deny_send" and action == "send_event")
+        or (mode == "deny_to_device" and action == "send_to_device")
+    )
+
+
+def answer(mode: str, body: dict[str, Any]) -> tuple[int, bytes]:
+    refused = is_refused(mode, body)
+    if body.get("action") == "send_to_device":
+        # Names on allow, nobody on a refusal.
+        names = [] if refused else body.get("targetUserIds")
+        reply, truthy = json.dumps({"deliverTo": names}).encode(), b'{"deliverTo": "true"}'
+    else:
+        reply, truthy = DENY if refused else ALLOW, b'{"allow": "true"}'
     if mode == "slow":
         time.sleep(SLOW_SECONDS)
-        return 200, ALLOW
-    if mode == "error":
-        return 500, ALLOW
     if mode == "malformed":
         return 200, b"allow: true"
     if mode == "truthy":
-        return 200, b'{"allow": "true"}'
-    refused = (
-        mode == "deny"
-        or (mode == "deny_invite" and action == "invite")
-        or (mode == "deny_join" and action == "join_room")
-    )
-    return 200, DENY if refused else ALLOW
+        return 200, truthy
+    return 500 if mode == "error" else 200, reply
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -131,8 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(401, b'{"error": "unauthorized"}')
             return
         mode = RECORDER.add_request(body)
-        action = body.get("action") if isinstance(body, dict) else None
-        self._send(*answer(mode, action))
+        self._send(*answer(mode, body if isinstance(body, dict) else {}))
 
     def log_message(self, format: str, *args: Any) -> None:
         pass

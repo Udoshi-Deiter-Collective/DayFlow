@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Answer,
   compose,
   createRoomBody,
+  encryptedEvent,
   type Json,
   login,
   matrix,
@@ -54,6 +56,33 @@ const inviteByState = (by: Session, roomId: string, whom: Session): Promise<Answ
 const join = (who: Session, roomId: string): Promise<Answer> =>
   matrix('POST', `${V3}/join/${encodeURIComponent(roomId)}`, { token: who.token, body: {} });
 
+const send = (by: Session, roomId: string, type: string, body: Json): Promise<Answer> =>
+  matrix('PUT', `${V3}/rooms/${encodeURIComponent(roomId)}/send/${type}/${randomUUID()}`, {
+    token: by.token,
+    body,
+  });
+/** As a client sends a room key. */
+const sendToDevice = (by: Session, ...to: readonly Session[]): Promise<Answer> =>
+  matrix('PUT', `${V3}/sendToDevice/m.room.encrypted/${randomUUID()}`, {
+    token: by.token,
+    body: {
+      messages: Object.fromEntries(
+        to.map(({ userId, deviceId }) => [userId, { [deviceId]: { from: by.userId } }]),
+      ),
+    },
+  });
+/** Reads what arrives at this device, each message once: the senders since the last call. */
+function deviceInbox(who: Session): () => Promise<readonly unknown[]> {
+  // Without `since`, Synapse would answer the same request from its cache.
+  let since = '';
+  return async () => {
+    const { json } = await matrix('GET', `${V3}/sync?timeout=0${since}`, { token: who.token });
+    since = `&since=${encodeURIComponent(text(json['next_batch']))}`;
+    const events = object(json['to_device'])['events'] ?? [];
+    return (events as readonly unknown[]).map((event) => object(event)['sender']);
+  };
+}
+
 async function invitations(who: Session): Promise<readonly string[]> {
   const { status, json } = await matrix('GET', `${V3}/sync?timeout=0`, { token: who.token });
   expect(status).toBe(200);
@@ -89,6 +118,37 @@ describe('with a policy service that says yes', () => {
     const roomId = await newRoom(anna);
     expect((await inviteByState(anna, roomId, ben)).status).toBe(200);
     expect(await invitations(ben)).toEqual([roomId]);
+  });
+});
+
+describe('two people in a room', () => {
+  it.each(['direct', 'group'] as const)('write to each other in a %s room', async (kind) => {
+    const [anna, ben] = await twoPeople();
+    const { status, json } = await createRoom(anna, createRoomBody(kind, [ben.userId]));
+    expect(status).toBe(200);
+    const roomId = text(json['room_id']);
+    rooms.push(roomId);
+    const inboxes = new Map([anna, ben].map((who) => [who, deviceInbox(who)]));
+    const arrivedAt = (who: Session) => inboxes.get(who)?.();
+    // Room keys reach only people who have joined.
+    expect((await sendToDevice(anna, ben)).status).toBe(200);
+    expect(await arrivedAt(ben)).toEqual([]);
+    expect((await join(ben, roomId)).status).toBe(200);
+
+    for (const [from, to] of [
+      [anna, ben],
+      [ben, anna],
+    ] as const) {
+      expect((await sendToDevice(from, to)).status).toBe(200);
+      expect(await arrivedAt(to)).toEqual([from.userId]);
+      const content = encryptedEvent();
+      const sent = await send(from, roomId, 'm.room.encrypted', content);
+      expect(sent.status).toBe(200);
+      const event = encodeURIComponent(text(sent.json['event_id']));
+      const path = `${V3}/rooms/${encodeURIComponent(roomId)}/event/${event}`;
+      expect((await matrix('GET', path, { token: to.token })).json['content']).toEqual(content);
+    }
+    expectRefused(await send(anna, roomId, 'm.room.message', { msgtype: 'm.text', body: 'HEY' }));
   });
 });
 
@@ -179,25 +239,31 @@ describe('what leaves Synapse', () => {
       ),
     );
     if (!Array.isArray(contract)) throw new Error('The contract is not a list');
-    const shape = (body: Json): string =>
-      Object.entries(body)
-        .map(([key, value]) => `${key}:${key === 'action' ? String(value) : typeof value}`)
-        .sort()
-        .join(' ');
+    const typeOf = (value: unknown): unknown => {
+      if (Array.isArray(value)) return [typeOf(value[0])];
+      if (typeof value !== 'object' || value === null) return typeof value;
+      const entries = Object.entries(value).map(([key, inner]) => [key, typeOf(inner)]);
+      return Object.fromEntries(entries.sort());
+    };
+    /** The types, and the values that tell one kind of request from another. */
+    const shape = (body: unknown): unknown => {
+      const { action, eventType, membership } = object(body);
+      return [action, eventType, membership, typeOf(body)];
+    };
+    const shapes = (bodies: readonly unknown[]) =>
+      [...new Set(bodies.map((body) => JSON.stringify(shape(body))))].sort();
 
     const [anna, ben] = await twoPeople();
     const roomId = await newRoom(anna);
-    await invite(anna, roomId, ben);
-    await join(ben, roomId);
-    const alias = encodeURIComponent('#shape:localhost');
-    await matrix('PUT', `${V3}/directory/room/${alias}`, {
-      token: anna.token,
-      body: { room_id: roomId },
-    });
-    await matrix('PUT', `${V3}/directory/list/room/${encodeURIComponent(roomId)}`, {
-      token: anna.token,
-      body: { visibility: 'public' },
-    });
+    await setPolicy('allow'); // only what follows is on record
+    const created = await createRoom(anna, createRoomBody('direct', [ben.userId]));
+    rooms.push(text(created.json['room_id']));
+    expect((await invite(anna, roomId, ben)).status).toBe(200);
+    expect((await join(ben, roomId)).status).toBe(200);
+    const sent = await send(ben, roomId, 'm.room.encrypted', encryptedEvent());
+    const redacts = text(sent.json['event_id']);
+    expect((await send(ben, roomId, 'm.room.redaction', { redacts })).status).toBe(200);
+    expect((await sendToDevice(anna, ben)).status).toBe(200);
 
     const requests = await policyRequests();
     expect(requests).toContainEqual({
@@ -206,12 +272,36 @@ describe('what leaves Synapse', () => {
       targetUserId: ben.userId,
       roomId,
     });
-    // Invitations by email or phone are switched off, so Synapse never asks about them.
-    const expected = contract
-      .map(object)
-      .filter(({ action }) => action !== 'send_3pid_invite')
-      .map(shape);
-    expect([...new Set(requests.map(shape))].sort()).toEqual(expected.sort());
+    expect(requests).toContainEqual({
+      action: 'create_room',
+      userId: anna.userId,
+      roomKind: 'direct',
+      invitees: [ben.userId],
+    });
+    expect(contract).toHaveLength(8);
+    expect(shapes(requests)).toEqual(shapes(contract));
+  });
+
+  it('is nothing about aliases, publishing or invitations by email, which are refused', async () => {
+    const [anna] = await twoPeople();
+    const roomId = await newRoom(anna);
+    await setPolicy('allow');
+    const as = { token: anna.token };
+    const alias = encodeURIComponent('#shape:localhost');
+    expectRefused(
+      await matrix('PUT', `${V3}/directory/room/${alias}`, { ...as, body: { room_id: roomId } }),
+    );
+    const listed = `${V3}/directory/list/room/${encodeURIComponent(roomId)}`;
+    expectRefused(await matrix('PUT', listed, { ...as, body: { visibility: 'public' } }));
+    const byEmail = await matrix('POST', `${V3}/rooms/${encodeURIComponent(roomId)}/invite`, {
+      ...as,
+      body: {
+        ...{ id_server: 'id.example.test', id_access_token: 'x' },
+        ...{ medium: 'email', address: 'canary@example.test' },
+      },
+    });
+    expect(byEmail.status).toBe(403);
+    expect(await policyRequests()).toEqual([]);
   });
 
   it('logs refusals, but no person, room or secret', async () => {

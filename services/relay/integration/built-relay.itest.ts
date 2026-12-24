@@ -183,7 +183,15 @@ describe('the built relay', () => {
           body: {},
         }),
       ];
-      for (const { status, json } of attempts) {
+      // The module refuses these by itself, so the relay hears nothing of them.
+      const local = [
+        await matrix('POST', `${V3}/createRoom`, { token: anna.token, body: {} }),
+        await matrix('PUT', `${V3}/rooms/${encodeURIComponent(roomId)}/state/m.room.name`, {
+          token: anna.token,
+          body: { name: 'HEY' },
+        }),
+      ];
+      for (const { status, json } of [...attempts, ...local]) {
         expect(status).toBe(403);
         expect(json['errcode']).toBe('M_FORBIDDEN');
       }
@@ -196,6 +204,8 @@ describe('the built relay', () => {
       const asked = entries.filter(
         ({ req }) => (req as { url?: string } | undefined)?.url === '/v1/internal/messenger/policy',
       );
+      // One question for each attempt. The first no ends it, so the question about the room event,
+      // which would come second, is never asked.
       expect(asked).toHaveLength(3);
       const answers = asked.map(
         ({ reqId }) =>
@@ -212,6 +222,11 @@ describe('the built relay', () => {
         expect(json['errcode']).toBe('M_FORBIDDEN');
         const log = await compose('logs', '--no-color', '--no-log-prefix', 'synapse');
         expect(log).toContain('Policy check failed, denied: action=invite');
+        // Nobody is held in a room, or in an invitation, because the relay is down.
+        const leave = `${V3}/rooms/${encodeURIComponent(joinable)}/leave`;
+        for (const { token } of [ben, anna]) {
+          expect((await matrix('POST', leave, { token, body: {} })).status).toBe(200);
+        }
       } finally {
         await compose('up', '-d', '--wait', '--no-build', 'relay');
       }

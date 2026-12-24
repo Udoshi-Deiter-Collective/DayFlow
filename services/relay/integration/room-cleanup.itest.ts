@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionBody } from '../src/messenger/test-harness.js';
+import { startPolicy, stopPolicy, useRealPolicy } from './real-policy.js';
 import { createLiveRelay, eventually, type LiveRelay, type Person } from './relay-harness.js';
 import {
   type Answer,
@@ -11,15 +12,13 @@ import {
   login,
   matrix,
   object,
-  restartProxy,
-  setPolicy,
   synapseHealthy,
   text,
 } from './support.js';
 
 /**
  * What a block, a removal and an unblock do on the real Synapse. The people are real accounts of the
- * relay. Their rooms are made directly, while the stub allows everything.
+ * relay, and the relay's own policy decides what they may do (D-53).
  */
 
 const V3 = '/_matrix/client/v3';
@@ -34,19 +33,18 @@ const newRelay = async (): Promise<LiveRelay> => {
   return next;
 };
 
+useRealPolicy();
 beforeAll(() => synapseHealthy());
 beforeEach(async () => {
-  await setPolicy('allow');
   relay = await newRelay();
 });
 // Also after a failure: the next test and the other files need both services.
 afterEach(async () => {
   await Promise.allSettled(open.splice(0).map((r) => r.close()));
-  await compose('start', 'synapse', 'policy-stub');
+  await compose('start', 'synapse');
   await synapseHealthy();
-  await setPolicy('allow');
+  await startPolicy();
 });
-afterAll(() => restartProxy());
 
 interface Member {
   readonly person: Person;
@@ -165,6 +163,15 @@ describe('a block', () => {
       ignored_users: { [STRANGER]: { note: 1 }, [ben.session.userId]: {} },
     });
 
+    // Ben is alone in the direct room, and nobody can be reached through it any more.
+    const alone = await as(
+      ben,
+      'PUT',
+      `rooms/${at(direct)}/send/m.room.encrypted/one`,
+      encryptedEvent(),
+    );
+    expect([alone.status, alone.json['errcode']]).toEqual([403, 'M_FORBIDDEN']);
+
     // What the list is for: Ann does not get what Ben writes in the group.
     const send = `rooms/${at(group)}/send/m.room.encrypted/one`;
     const sent = await as(ben, 'PUT', send, encryptedEvent());
@@ -234,6 +241,68 @@ describe('a removal', () => {
   });
 });
 
+// Synapse leaves invitations from ignored people out of a sync, so the job cannot reject them (D-53).
+describe('an invitation from someone who was already ignored', () => {
+  /** Ben has invited Ann to two rooms, and Ann has put him on her list with her own client. */
+  const invitedAndIgnoring = async () => {
+    const [ann, ben] = [await newMember(), await newMember()];
+    const contactId = await connect(ann, ben);
+    const invitations = [await newRoom(ben, 'direct', ann), await newRoom(ben, 'group', ann)];
+    const list = { ignored_users: { [ben.session.userId]: {} } };
+    expect((await as(ann, 'PUT', ignorePath(ann), list)).status).toBe(200);
+    const sync = object((await as(ann, 'GET', 'sync?timeout=0')).json['rooms']);
+    expect(Object.keys(object(sync['invite']))).toEqual([]);
+    return { ann, ben, contactId, invitations };
+  };
+  const failures = async (): Promise<number> =>
+    (await compose('logs', '--no-color', '--no-log-prefix', 'synapse')).split('Policy check failed')
+      .length;
+  /** By both paths that lead into a room. */
+  const joins = async (who: Member, roomId: string): Promise<readonly Answer[]> => [
+    await as(who, 'POST', `join/${at(roomId)}`, {}),
+    await as(who, 'PUT', `rooms/${at(roomId)}/state/m.room.member/${at(who.session.userId)}`, {
+      membership: 'join',
+    }),
+  ];
+  const expectNoWayIn = async (who: Member, host: Member, roomId: string): Promise<void> => {
+    for (const { status, json } of await joins(who, roomId)) {
+      expect([status, json['errcode']]).toEqual([403, 'M_FORBIDDEN']);
+    }
+    expect((await memberEvent(host, roomId, who))['membership']).toBe('invite');
+    expect(await roomsOf(who)).not.toContain(roomId);
+  };
+
+  it.each(['block', 'removal'] as const)('cannot be accepted after a %s', async (end) => {
+    const { ann, ben, contactId, invitations } = await invitedAndIgnoring();
+    const fromAnn = await newRoom(ann, 'group', ben);
+    const before = await failures();
+
+    if (end === 'block') await act(ann, 'POST', 'blocks', { contactId });
+    else await act(ann, 'DELETE', `contacts/${contactId}`);
+    await settled(ann);
+
+    // The invitations are still open, so only the policy stands in the way.
+    for (const roomId of invitations) await expectNoWayIn(ann, ben, roomId);
+    // Nor can Ben accept what Ann had offered.
+    await expectNoWayIn(ben, ann, fromAnn);
+    if (end === 'block') {
+      const [found] = (await api(ann, 'GET', 'blocks')).json().blocks;
+      await act(ann, 'DELETE', `blocks/${found.id}`);
+      await settled(ann);
+      for (const roomId of invitations) await expectNoWayIn(ann, ben, roomId);
+    }
+    // The relay said no each time. It was not silent.
+    expect(await failures()).toBe(before);
+  });
+
+  it('can be accepted while the two are still contacts', async () => {
+    const { ann, invitations } = await invitedAndIgnoring();
+    for (const roomId of invitations) {
+      expect((await as(ann, 'POST', `join/${at(roomId)}`, {})).status).toBe(200);
+    }
+  });
+});
+
 describe('without the other services', () => {
   it('waits while Synapse is down, and is done within 60 seconds of its return', async () => {
     const [ann, ben] = [await newMember(), await newMember()];
@@ -263,7 +332,7 @@ describe('without the other services', () => {
     await sharedRoom(ann, 'direct', ben);
     const invitation = await newRoom(ben, 'direct', ann);
 
-    await compose('stop', 'policy-stub');
+    await stopPolicy();
     await act(ann, 'POST', 'blocks', { contactId });
     await settled(ann);
     expect(await roomsOf(ann)).toEqual([]);

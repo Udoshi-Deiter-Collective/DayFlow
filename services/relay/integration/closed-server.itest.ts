@@ -14,7 +14,8 @@ import {
 
 const V3 = '/_matrix/client/v3';
 
-// The policy allows everything here, so a refusal comes from Synapse's own configuration.
+// The relay's stand-in allows everything here, so a refusal comes from Synapse's own configuration
+// or from a rule that the module applies by itself.
 beforeAll(() => setPolicy('allow'));
 
 describe('sign-in', () => {
@@ -132,13 +133,17 @@ describe('contact with the outside', () => {
       { token, body: { room_id: roomId } },
     );
     expect(alias.status).toBe(403);
-    // Synapse answers this one with a new room, but must leave it out of the public list.
-    const asked = await matrix('POST', `${V3}/createRoom`, {
-      token,
-      body: { visibility: 'public' },
-    });
-    const askedId = encodeURIComponent(text(asked.json['room_id']));
-    const listing = await matrix('GET', `${V3}/directory/list/room/${askedId}`, { token });
+    for (const body of [
+      { visibility: 'public' },
+      { ...createRoomBody('group'), visibility: 'public' },
+    ]) {
+      const asked = await matrix('POST', `${V3}/createRoom`, { token, body });
+      expect([asked.status, asked.json['errcode']]).toEqual([403, 'M_FORBIDDEN']);
+    }
+    const rooms = await matrix('GET', `${V3}/joined_rooms`, { token });
+    expect(rooms.json['joined_rooms']).toEqual([roomId]);
+    const list = `${V3}/directory/list/room/${encodeURIComponent(roomId)}`;
+    const listing = await matrix('GET', list, { token });
     expect(listing.json['visibility']).toBe('private');
 
     const { status, json } = await matrix('GET', `${V3}/publicRooms`, { token });
