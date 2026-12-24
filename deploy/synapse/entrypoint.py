@@ -251,6 +251,8 @@ def render_log_config() -> dict[str, Any]:
         "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
         # Not INFO: Synapse's request lines at that level carry user IDs.
         "root": {"level": "WARNING", "handlers": ["console"]},
+        # Its warnings name the user, for example at everyone's first sign-in.
+        "loggers": {"synapse.handlers.auth": {"level": "ERROR"}},
     }
 
 

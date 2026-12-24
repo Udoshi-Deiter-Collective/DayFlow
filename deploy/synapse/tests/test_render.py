@@ -242,6 +242,12 @@ class RenderTest(unittest.TestCase):
         self.assertIs(config["disable_existing_loggers"], False)
         logging.config.DictConfigurator(config)
 
+    def test_log_config_drops_the_warning_that_names_every_new_user(self) -> None:
+        self.assertEqual(
+            entrypoint.render_log_config()["loggers"],
+            {"synapse.handlers.auth": {"level": "ERROR"}},
+        )
+
 
 class InstallTest(unittest.TestCase):
     def test_module_is_readable_whatever_the_source_modes_are(self) -> None:
