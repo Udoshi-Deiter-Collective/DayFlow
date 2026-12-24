@@ -6,11 +6,12 @@
  *
  * Opt-in: not part of `check` or `ci`. It starts its own Compose project with its own ports and
  * volumes, and removes them at the end, also after a failure or an interrupt. The project name is
- * fixed, because `down -v` with another name could delete real data.
+ * fixed, because `down -v` with another name could delete real data. The first run needs the network
+ * and some minutes, to build the relay's image.
  */
 
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { constants, tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ const COMPOSE_FILES = [
   path.join(ROOT, 'deploy/docker/docker-compose.messenger-test.yml'),
 ];
 const SERVICES = ['postgres', 'synapse-postgres', 'synapse', 'policy-stub', 'matrix-proxy'];
-const PORTS = [28432, 28008, 28080, 28081, 28082];
+const PORTS = [28432, 28008, 28080, 28081, 28082, 28787];
 const KILL_AFTER_MS = 15_000;
 
 // Compose prefers these over the env file, so a setting from the caller's shell could redirect a
@@ -128,9 +129,20 @@ function assertPortFree(port) {
   });
 }
 
+/** What the relay itself needs, besides the messenger. */
+function relayEnv() {
+  const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' });
+  return {
+    DAYFLOW_MASTER_KEY: randomBytes(32).toString('base64'),
+    DAYFLOW_TOKEN_HMAC_KEY: randomBytes(32).toString('base64'),
+    DAYFLOW_JWT_PRIVATE_KEY: Buffer.from(pem).toString('base64'),
+  };
+}
+
 async function writeSettings(folder) {
   const settings = {
     ...generateMessengerEnv(),
+    ...relayEnv(),
     DAYFLOW_MATRIX_PUBLIC_URL: 'http://127.0.0.1:28008',
     DAYFLOW_MATRIX_INTERNAL_URL: 'http://127.0.0.1:28008',
     DAYFLOW_SYNAPSE_PORT: '28008',
@@ -219,6 +231,8 @@ function runLiveTests({ envFile, settings }) {
         MESSENGER_IT_ENV_FILE: envFile,
         DAYFLOW_MATRIX_JWT_PRIVATE_KEY: settings.DAYFLOW_MATRIX_JWT_PRIVATE_KEY,
         DAYFLOW_MATRIX_POLICY_SECRET: settings.DAYFLOW_MATRIX_POLICY_SECRET,
+        DAYFLOW_JWT_PRIVATE_KEY: settings.DAYFLOW_JWT_PRIVATE_KEY,
+        MESSENGER_IT_BUILT_RELAY_URL: 'http://127.0.0.1:28787',
       },
     },
   );
@@ -228,7 +242,8 @@ async function removeEverything(compose) {
   // `docker rm -f` complains but succeeds when there is no such container.
   const options = { cleanup: true, capture: true, quiet: true };
   await run('docker', ['rm', '-f', PYTHON_CONTAINER], options);
-  await compose(['down', '-v', '--remove-orphans'], { cleanup: true });
+  // `--rmi local` removes only the relay image, which has no name of its own.
+  await compose(['down', '-v', '--rmi', 'local', '--remove-orphans'], { cleanup: true });
 }
 
 async function main() {
@@ -248,6 +263,8 @@ async function main() {
       capture: true,
     });
     await runPythonTests();
+    // Only built here: a test starts it, once the tables exist.
+    await compose(['build', '--quiet', 'relay']);
     await runLiveTests(context);
   } catch (error) {
     exitCode = error instanceof StepError ? error.code : 1;

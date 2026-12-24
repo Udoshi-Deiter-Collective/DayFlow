@@ -222,6 +222,8 @@ describe('losing DayFlow access ends the Matrix session within 60 seconds', () =
     const ended = [await eventually(bothEnded(phonePair), { since })];
     if (scope === 'account') ended.push(await eventually(bothEnded(laptopPair), { since }));
     times.push(`  ${Math.max(...ended)}  ${name}`);
+    // The DayFlow token has minutes left, but opens no new session.
+    expect([401, 403]).toContain((await relay.requestSession(phone)).statusCode);
 
     const devices = scope === 'account' ? [onPhone, onLaptop] : [onPhone];
     const ids = devices.map(({ deviceId }) => deviceId);
