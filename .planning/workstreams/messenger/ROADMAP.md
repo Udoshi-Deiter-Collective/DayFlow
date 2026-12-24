@@ -55,7 +55,7 @@ Plans:
 Plans:
 - [x] 02-01-PLAN.md — Settings, the table of age-band pairs, and the pure decision functions (wave 1)
 - [x] 02-02-PLAN.md — Migration and stores for messaging profiles, invites, contacts, blocks and room jobs (wave 2)
-- [ ] 02-03-PLAN.md — API for profile, invites, contacts and blocks; session gate; band review (wave 3)
+- [x] 02-03-PLAN.md — API for profile, invites, contacts and blocks; session gate; band review (wave 3)
 - [ ] 02-04-PLAN.md — Room job: leave direct rooms and keep the ignore list after a block or removal (wave 4)
 - [ ] 02-05-PLAN.md — Policy on: contract, relay endpoint, module rules and to-device guard (wave 5)
 - [ ] 02-06-PLAN.md — Live attacks on the module with direct Matrix calls, and the proxy rule (wave 6)
@@ -142,7 +142,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Homeserver & Sessions | 7/7 | Complete | 2026-12-24 |
-| 2. Contacts & Safety Policy | 2/10 | In Progress|  |
+| 2. Contacts & Safety Policy | 3/10 | In Progress|  |
 | 3. Encrypted Client Core | 0/TBD | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |
 | 5. Board & Alerts | 0/TBD | Not started | - |

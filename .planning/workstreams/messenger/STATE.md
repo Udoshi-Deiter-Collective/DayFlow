@@ -10,7 +10,7 @@ progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 17
-  completed_plans: 9
+  completed_plans: 10
   percent: 12
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 ## Current Position
 
 Phase: 2 (contacts-safety-policy) — EXECUTING
-Plan: 3 of 10
+Plan: 4 of 10
 Status: Executing Phase 2
 Last activity: 2026-12-24 -- Phase 2 execution started
 
@@ -48,6 +48,9 @@ Progress: [█░░░░░░░░░] 1 of 8 phases
 - [Phase 1]: main (with Spotify) merged at 8de1200; migration 007 is still free there. Recheck before merging
 - [Phase 1, D-28 to D-30]: Access tokens carry the refresh family; expired sign-ins end Matrix sessions; the session DELETE reports failure
 - [Phase 8]: The Compose relay loads the whole `.env`, so it also receives the `SYNAPSE_*` secrets. Separate them
+
+- [Phase 8]: The proxy log for www.dayflow.my must leave out requests to /v1/messenger/profile, as the relay's own logs do: status, size and time beside a review could show who answered under 13 (D-44)
+- [H-5, counsel]: Someone without a profile who answers under 13 can try again with another age at once, because nothing is stored about them
 
 ### Pending Todos
 
