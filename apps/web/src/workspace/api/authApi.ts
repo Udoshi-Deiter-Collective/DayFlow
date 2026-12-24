@@ -53,6 +53,8 @@ export interface PasskeySummary {
   readonly label: string;
   readonly backedUp?: boolean;
   readonly createdAt: string;
+  /** Null while it has not signed anyone in. */
+  readonly lastUsedAt?: string | null;
 }
 
 export interface LinkedIdentitySummary {
@@ -73,11 +75,13 @@ export interface AccountProfileResponse {
 
 export interface TotpEnrollmentResponse {
   readonly secret: string;
-  readonly otpauthUri?: string;
+  /** Holds the secret. Only for the QR code and the link to an app on this device. */
+  readonly otpauthUri: string;
   readonly recoveryCodes: readonly string[];
   /** Missing on a relay from before a setup could be cancelled. */
   readonly setupId?: string;
   readonly replacesCurrent?: boolean;
+  readonly expiresInSeconds?: number;
 }
 
 /** What a fresh identity check is for. The relay keeps the full list. */
@@ -149,10 +153,10 @@ export const AUDIT_LABELS: Record<string, string> = {
   'passkey.removed': 'Removed a passkey',
   'passkey.counter_anomaly': 'Blocked suspicious passkey sign-in',
   'totp.enrollment_started': 'Started authenticator app setup',
-  'totp.enabled': 'Enabled authenticator app (TOTP)',
+  'totp.enabled': 'Turned on authenticator app',
   'totp.replaced': 'Replaced authenticator app',
   'totp.enrollment_abandoned': 'Stopped authenticator app setup',
-  'totp.disabled': 'Disabled authenticator app',
+  'totp.disabled': 'Turned off authenticator app',
   'device.pending_approval': 'New device requested approval',
   'device.approved': 'Approved a new device',
   'device.recovery_approved': 'Approved device via recovery factor',
@@ -598,7 +602,8 @@ export async function runBrowserPasskeyRegister(
     typeof window.PublicKeyCredential === 'undefined' ||
     !navigator.credentials?.create
   ) {
-    throw new Error('This browser does not support WebAuthn passkeys.');
+    const cause = new DOMException('No WebAuthn.', 'NotSupportedError');
+    throw new Error('This browser cannot create passkeys. Try another browser.', { cause });
   }
 
   const { options } = await api.getPasskeyRegisterOptions(opts?.stepUpProof);
@@ -614,14 +619,15 @@ export async function runBrowserPasskeyRegister(
     } catch (err) {
       const refused = err instanceof Error && err.name === 'NotAllowedError';
       if (refused && (await opts?.askForClick?.())) return create();
-      throw formatWebAuthnError(err, 'register');
+      throw new Error(formatWebAuthnError(err, 'register').message, { cause: err });
     } finally {
       abortScope.cleanup();
     }
   };
   const credential = await create();
   if (credential?.type !== 'public-key') {
-    throw new Error('Passkey creation cancelled.');
+    const cause = new DOMException('No passkey was made.', 'AbortError');
+    throw new Error('Passkey creation cancelled.', { cause });
   }
 
   const created = credential as PublicKeyCredential;

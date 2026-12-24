@@ -1,5 +1,18 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
+import {
+  addPasskeyDevice,
+  appCode,
+  cancelled,
+  EMAIL,
+  expectNoViolations,
+  ORIGIN,
+  openAlphaAccount,
+  openWorkspaceAccount,
+  passByEmail as passCheckByEmail,
+  reopenAlphaAccount,
+  SETUP,
+  secretIn,
+} from './fixtures/account.js';
 import { startRelay, type TestRelay } from './fixtures/relay.js';
 import { stubNetwork } from './fixtures/routes.js';
 
@@ -8,28 +21,12 @@ import { stubNetwork } from './fixtures/routes.js';
  * and a virtual passkey. The session is signed in, but not recently.
  */
 
-// Browsers refuse passkeys on a bare IP address.
-const ORIGIN = 'http://localhost:4173';
-const EMAIL = 'owner@example.com';
-const TOTP = new URL('../../../services/relay/dist/crypto/totp.js', import.meta.url).href;
-
 let relay: TestRelay;
 test.beforeEach(async ({ page }) => {
   relay = await startRelay(EMAIL, { origin: ORIGIN, account: true });
   await stubNetwork(page);
   await relay.signIn(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
+  await addPasskeyDevice(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 test.afterEach(async ({ page }) => {
@@ -37,55 +34,7 @@ test.afterEach(async ({ page }) => {
   await relay.close();
 });
 
-const appCode = async (secret: string, stepsAhead = 0): Promise<string> => {
-  const totp = (await import(TOTP)) as { computeTotpAtStep(secret: string, step: number): string };
-  return totp.computeTotpAtStep(secret, Math.floor(Date.now() / 30_000) + stepsAhead);
-};
-
-const expectNoViolations = async (page: Page, selector: string): Promise<void> => {
-  const { violations } = await new AxeBuilder({ page })
-    .include(selector)
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(violations.map((v) => [v.id, v.nodes[0]?.target])).toEqual([]);
-};
-
-const secretIn = async (panel: Locator): Promise<string> =>
-  (await panel.getByText('Secret key:').locator('code').innerText()).trim();
-
-const openWorkspaceAccount = async (page: Page): Promise<Locator> => {
-  await page.goto(`${ORIGIN}/?oauth=ok`);
-  await page.getByRole('button', { name: /menu/i }).first().click();
-  await page.getByRole('menuitem', { name: 'Account & devices' }).click();
-  const account = page.getByRole('dialog', { name: 'Account & devices' });
-  await expect(account).toContainText(EMAIL);
-  return account;
-};
-const openAlphaAccount = async (page: Page): Promise<Locator> => {
-  await page.addInitScript(() => localStorage.setItem('df_alpha_live_account', '1'));
-  const signedIn = page.waitForResponse('**/v1/auth/refresh');
-  await page.goto(`${ORIGIN}/alpha/index.html`);
-  await signedIn;
-  await reopenAlphaAccount(page);
-  return page.locator('#sheet');
-};
-const reopenAlphaAccount = async (page: Page): Promise<void> => {
-  await page.locator('#nav-menu-trigger').click();
-  await page.locator('#nav-menu-panel [data-action="menu"]').click();
-  await page.locator('#sheet [data-action="account"]').click();
-  await expect(page.locator('#sheet')).toContainText(EMAIL);
-};
-/** The check by email, in the workspace dialog or in the Alpha sheet. */
-const passByEmail = async (panel: Locator): Promise<void> => {
-  await panel.getByRole('button', { name: 'Send code by email' }).click();
-  const code = panel.getByLabel('Code from the email');
-  await expect(code).toBeFocused();
-  await code.fill(relay.lastCode());
-  await code.press('Enter');
-};
-const RECOVERY = 'Save these 8 single-use recovery codes now';
-const cancelled = (page: Page) =>
-  page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/v1/auth/totp/enroll'));
+const passByEmail = (panel: Locator): Promise<void> => passCheckByEmail(panel, relay);
 
 test('the workspace asks for a check, and every method works by keyboard', async ({ page }) => {
   await page.goto(`${ORIGIN}/?oauth=ok`);
@@ -123,8 +72,8 @@ test('the workspace asks for a check, and every method works by keyboard', async
   await page.keyboard.press('Enter');
   await expect(check).toHaveCount(0);
   const first = await secretIn(account);
-  await account.getByLabel('6-digit authenticator code').fill(await appCode(first));
-  await account.getByRole('button', { name: 'Confirm TOTP' }).click();
+  await account.getByLabel('6-digit code from the app').fill(await appCode(first));
+  await account.getByRole('button', { name: 'Turn on authenticator' }).click();
   await expect(account).toContainText('Authenticator app active');
 
   // From now on email is not enough.
@@ -144,13 +93,14 @@ test('the workspace asks for a check, and every method works by keyboard', async
   // Replacing: the new setup can be cancelled, and the old app stays in use.
   await account.getByRole('button', { name: 'Replace' }).click();
   await check.getByRole('button', { name: 'Use passkey' }).click();
-  await expect(account).toContainText('Your current app and its recovery codes keep working');
+  await expect(account).toContainText('your current app and its recovery codes keep working');
   expect(await secretIn(account)).not.toBe(first);
   await expectNoViolations(page, '.df-ws-dialog');
   await account.getByRole('button', { name: 'Cancel setup' }).click();
   await expect(account).toContainText('Authenticator app active');
 
   await remove.click();
+  await account.getByRole('button', { name: 'Yes, remove it' }).click();
   await check.getByRole('button', { name: 'Use passkey' }).click();
   await expect(remove).toHaveCount(0);
   await expect(account).toBeVisible();
@@ -192,12 +142,13 @@ test('the Alpha board asks for the same check', async ({ page }) => {
   await expect(sheet.getByRole('radio', { name: 'Passkey' })).toBeFocused();
   await expectNoViolations(page, '#sheet');
   await page.keyboard.press('Enter');
-  await expect(sheet).toContainText('Save these 8 single-use recovery codes now');
-  await sheet.locator('#acct-totp-code').fill(await appCode(await secretIn(sheet)));
+  await expect(sheet).toContainText(SETUP);
+  await sheet.getByLabel('6-digit code from the app').fill(await appCode(await secretIn(sheet)));
   await page.keyboard.press('Enter');
   await expect(sheet).toContainText('Authenticator app active');
 
   await sheet.locator('[data-action^="acct-del-passkey"]').click();
+  await sheet.getByRole('button', { name: 'Yes, remove it' }).click();
   await expect(sheet.getByRole('radio', { name: 'Authenticator app' })).toBeVisible();
   await expect(sheet.getByRole('radio', { name: 'Code by email' })).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Use passkey' }).click();
@@ -209,7 +160,7 @@ test('closing the Alpha sheet or leaving the page ends an open setup', async ({ 
   const start = async (): Promise<void> => {
     await sheet.locator('[data-action="acct-totp-enroll"]').click();
     await passByEmail(sheet);
-    await expect(sheet).toContainText(RECOVERY);
+    await expect(sheet).toContainText(SETUP);
   };
   await start();
   const secret = await secretIn(sheet);
@@ -219,7 +170,7 @@ test('closing the Alpha sheet or leaving the page ends an open setup', async ({ 
   expect(await page.content()).not.toContain(secret);
   await reopenAlphaAccount(page);
   await expect(sheet.locator('[data-action="acct-totp-enroll"]')).toBeVisible();
-  await expect(sheet).not.toContainText(RECOVERY);
+  await expect(sheet).not.toContainText(SETUP);
 
   await start();
   const second = await secretIn(sheet);
@@ -234,11 +185,11 @@ test('closing the account dialog or leaving the page ends an open setup', async 
   const check = page.getByRole('dialog', { name: 'Confirm it is you' });
   await account.getByRole('button', { name: 'Set up authenticator app' }).click();
   await passByEmail(check);
-  await expect(account).toContainText(RECOVERY);
+  await expect(account).toContainText(SETUP);
   const byLeaving = cancelled(page);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   await byLeaving;
-  await expect(account).not.toContainText(RECOVERY);
+  await expect(account).not.toContainText(SETUP);
 
   // Closed while the relay is still answering: the secret must not wait for the next opening.
   let release = (): void => {};
@@ -293,7 +244,7 @@ for (const answer of ['no answer', '503'] as const) {
     // The first email did go out, and its code counts.
     await check.getByLabel('Code from the email').fill(relay.lastCode());
     await page.keyboard.press('Enter');
-    await expect(account).toContainText(RECOVERY);
+    await expect(account).toContainText(SETUP);
   });
 }
 
@@ -375,9 +326,9 @@ for (const client of ['workspace', 'Alpha'] as const) {
     const panel = isAlpha ? await openAlphaAccount(page) : await openWorkspaceAccount(page);
     await panel.getByRole('button', { name: 'Set up authenticator app' }).click();
     await passByEmail(isAlpha ? panel : page.getByRole('dialog', { name: 'Confirm it is you' }));
-    await expect(panel).toContainText(RECOVERY);
+    await expect(panel).toContainText(SETUP);
     const code = await appCode(await secretIn(panel));
-    await panel.getByLabel('6-digit authenticator code').fill(code);
+    await panel.getByLabel('6-digit code from the app').fill(code);
     await page.keyboard.press('Enter');
     await panel
       .getByRole('button', { name: /^(Disable|Turn off)/ })

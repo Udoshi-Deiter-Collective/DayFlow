@@ -1,0 +1,131 @@
+.df-setup {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--df-shape-xl);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  font: var(--df-font-body-sm);
+  color: var(--df-ink-primary);
+}
+
+.df-setup :is(h4, h5, p, ol, ul) {
+  margin: 0;
+}
+
+.df-setup__error:empty {
+  display: none;
+}
+
+.df-setup h4 {
+  font: var(--df-font-label-lg);
+}
+
+.df-setup > ol {
+  display: grid;
+  gap: 20px;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.df-setup > ol > li::marker,
+.df-setup h5 {
+  font: var(--df-font-label-md);
+}
+
+/* Inline, so that the number stands in front of it and takes no width from the step. */
+.df-setup h5 {
+  display: inline;
+}
+
+.df-setup > ol > li > * + * {
+  margin-top: 10px;
+}
+
+/* Stays in the page while empty, so that screen readers notice its text. */
+.df-setup [role="status"]:empty {
+  margin-top: 0;
+}
+
+.df-setup__phone {
+  display: none;
+}
+
+/* A phone or tablet, where the app can be on the same device. */
+@media (hover: none) and (pointer: coarse) {
+  .df-setup__phone {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+  }
+}
+
+.df-setup a.df-auth-btn {
+  text-decoration: none;
+}
+
+.df-setup__qr {
+  display: block;
+  width: min(100%, 264px);
+  background: white; /* palette-allow: cameras need a QR code to be black on white */
+  border-radius: var(--df-shape-xs);
+  shape-rendering: crispEdges;
+  forced-color-adjust: none;
+}
+
+.df-setup__qr path {
+  fill: black; /* palette-allow: cameras need a QR code to be black on white */
+}
+
+.df-setup summary {
+  min-height: 24px;
+  padding: 10px 0;
+  font: var(--df-font-label-md);
+  cursor: pointer;
+}
+
+.df-setup details[open] > * + * {
+  margin-top: 8px;
+}
+
+.df-setup code {
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.df-setup__key {
+  display: block;
+  padding: 10px;
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-surface-container-low);
+  overflow-wrap: break-word;
+  user-select: all;
+}
+
+.df-setup__codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.df-setup__codes li {
+  padding: 6px 4px;
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-surface-container-low);
+  text-align: center;
+}
+
+.df-setup__form {
+  display: grid;
+  gap: 8px;
+}
+
+.df-setup__form label {
+  font: var(--df-font-label-md);
+}
+
+.df-setup__error {
+  color: var(--df-ui-error);
+}

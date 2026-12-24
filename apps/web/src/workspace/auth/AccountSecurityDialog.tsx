@@ -5,17 +5,27 @@ import {
   type AuditEventSummary,
   type AuthDeviceSummary,
   authApi,
-  runBrowserPasskeyRegister,
-  type TotpEnrollmentResponse,
 } from '../api/authApi';
+import { RelayApiError } from '../api/relayClient';
 import { useAuth } from '../state/authStore';
 import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
+import type { OpenAuthenticatorSetup, SetupEnd } from './authenticatorCodes';
 import { usePasskeyClick } from './PasskeyClickDialog';
+import { PasskeySection, type SignInNotice } from './PasskeySection';
 import { useStepUp } from './StepUpDialog';
 import './auth.css';
+
+/** Loaded with the first setup, because few visits need it and it brings a QR library. */
+const loadSetupPanel = () => import('./AuthenticatorSetup');
+type SetupPanel = Awaited<ReturnType<typeof loadSetupPanel>>;
+
+interface EndedSetup {
+  readonly end: SetupEnd;
+  readonly replacesCurrent: boolean;
+}
 
 export interface AccountSecurityDialogProps {
   readonly open: boolean;
@@ -39,8 +49,11 @@ export function AccountSecurityDialog({
   const [devices, setDevices] = useState<readonly AuthDeviceSummary[]>([]);
   const [audit, setAudit] = useState<readonly AuditEventSummary[]>([]);
   const [displayName, setDisplayName] = useState('');
-  const [totpEnrollment, setTotpEnrollment] = useState<TotpEnrollmentResponse | null>(null);
-  const [totpVerifyCode, setTotpVerifyCode] = useState('');
+  const [setupPanel, setSetupPanel] = useState<SetupPanel | null>(null);
+  const [setup, setSetup] = useState<OpenAuthenticatorSetup | null>(null);
+  const [endedSetup, setEndedSetup] = useState<EndedSetup | null>(null);
+  const [notice, setNotice] = useState<SignInNotice | null>(null);
+  const signInHeading = useRef<HTMLHeadingElement | null>(null);
   const [totpDisableOpen, setTotpDisableOpen] = useState(false);
   const [totpDisableCode, setTotpDisableCode] = useState('');
   const sync = useSyncState().status;
@@ -48,7 +61,7 @@ export function AccountSecurityDialog({
   const stepUp = useStepUp();
   const passkeyClick = usePasskeyClick();
   /** The unconfirmed authenticator, for code that runs when the dialog or the page goes away. */
-  const openSetup = useRef<TotpEnrollmentResponse | null>(null);
+  const openSetup = useRef<OpenAuthenticatorSetup | null>(null);
   const onScreen = useRef(false);
   const [approveCodes, setApproveCodes] = useState<Record<string, string>>({});
 
@@ -56,7 +69,7 @@ export function AccountSecurityDialog({
   const cancelTotpSetup = useCallback((leaving = false): void => {
     const setupId = openSetup.current?.setupId;
     openSetup.current = null;
-    setTotpEnrollment(null);
+    setSetup(null);
     if (setupId) void authApi.cancelTotpSetup(setupId, leaving).catch(() => {});
   }, []);
 
@@ -72,43 +85,55 @@ export function AccountSecurityDialog({
     };
   }, [open, cancelTotpSetup]);
 
-  const loadData = useCallback(async (): Promise<void> => {
-    setLoading(true);
-    setError('');
-    if (!hasLiveSession) {
-      const restored = await refreshSession();
-      if (!restored) {
-        setLoading(false);
-        setProfile(null);
-        setError('Sign in to a connected DayFlow relay to manage your account.');
-        return;
+  /** Without `first`, what is on the screen stays there meanwhile, with its focus and its entries. */
+  const loadData = useCallback(
+    async (first = false): Promise<AccountProfileResponse | null> => {
+      if (first) setLoading(true);
+      setError('');
+      if (!hasLiveSession) {
+        const restored = await refreshSession();
+        if (!restored) {
+          setLoading(false);
+          setProfile(null);
+          setError('Sign in to a connected DayFlow relay to manage your account.');
+          return null;
+        }
       }
-    }
 
-    try {
-      const [acct, devRes, auditRes] = await Promise.all([
-        authApi.getAccountProfile(),
-        authApi.listDevices().catch(() => ({ devices: [] })),
-        authApi.getAccountAudit().catch(() => ({ events: [] })),
-      ]);
-      setProfile(acct);
-      setDisplayName(acct.account.displayName);
-      setDevices(devRes.devices);
-      setAudit(auditRes.events);
-    } catch (err) {
-      setProfile(null);
-      setError(err instanceof Error ? err.message : 'Could not load account details.');
-    } finally {
-      setLoading(false);
-    }
-  }, [hasLiveSession, refreshSession]);
+      try {
+        const [acct, devRes, auditRes] = await Promise.all([
+          authApi.getAccountProfile(),
+          authApi.listDevices().catch(() => ({ devices: [] })),
+          authApi.getAccountAudit().catch(() => ({ events: [] })),
+        ]);
+        setProfile(acct);
+        setDisplayName(acct.account.displayName);
+        setDevices(devRes.devices);
+        setAudit(auditRes.events);
+        return acct;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Could not load account details.';
+        if (first) {
+          setProfile(null);
+          setError(message);
+        } else showToast(message);
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [hasLiveSession, refreshSession],
+  );
 
   useEffect(() => {
     if (open) {
-      void loadData();
+      void loadData(true);
     } else {
-      setTotpEnrollment(null);
+      setSetup(null);
+      setEndedSetup(null);
+      setNotice(null);
       setTotpDisableOpen(false);
+      setTotpDisableCode('');
     }
   }, [open, loadData]);
 
@@ -126,77 +151,73 @@ export function AccountSecurityDialog({
     }
   };
 
-  const handleAddPasskey = async (): Promise<void> => {
-    try {
-      const done = await stepUp.guard('passkey.add', (stepUpProof) =>
-        runBrowserPasskeyRegister(authApi, {
-          stepUpProof,
-          askForClick: passkeyClick.askForClick,
-        }),
-      );
-      if (!done) return;
-      showToast('Passkey added on this device');
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not add passkey');
-    }
-  };
-
-  const handleDeletePasskey = async (id: string): Promise<void> => {
-    try {
-      const done = await stepUp.guard('passkey.remove', (stepUpProof) =>
-        authApi.deletePasskey(id, stepUpProof),
-      );
-      if (!done) return;
-      showToast('Passkey removed');
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not remove passkey');
-    }
-  };
-
   const handleEnrollTotp = async (): Promise<void> => {
+    setNotice(null);
     try {
+      // First, so that a failed download leaves no setup behind that nobody can see.
+      const panel = await loadSetupPanel();
+      setSetupPanel(panel);
       await stepUp.guard('totp.enroll', async (stepUpProof) => {
         const started = await authApi.enrollTotp(stepUpProof);
-        openSetup.current = started;
+        const next = { ...started, closesAt: panel.closingTime(started, Date.now()) };
+        openSetup.current = next;
         if (!onScreen.current) {
           cancelTotpSetup();
           return;
         }
-        setTotpEnrollment(started);
-        setTotpVerifyCode('');
+        setSetup(next);
+        setEndedSetup(null);
         setTotpDisableOpen(false);
       });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not start authenticator setup');
+      showToast(
+        err instanceof RelayApiError
+          ? err.message
+          : 'Could not start the setup. Check your connection and try again.',
+      );
     }
   };
 
-  const handleVerifyTotp = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    try {
-      await authApi.verifyTotp(totpVerifyCode.trim());
-      openSetup.current = null;
-      setTotpEnrollment(null);
-      setTotpVerifyCode('');
-      showToast(
-        totpEnrollment?.replacesCurrent
-          ? 'New authenticator app in use'
-          : 'Authenticator app enabled',
-      );
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Code did not match');
-    }
+  const handleConfirmSetup = async (code: string): Promise<void> => {
+    const replacesCurrent = openSetup.current?.replacesCurrent === true;
+    await authApi.verifyTotp(code);
+    openSetup.current = null;
+    signInHeading.current?.focus();
+    setSetup(null);
+    setNotice({
+      text: replacesCurrent
+        ? 'Your new authenticator app is in use. The old one no longer works.'
+        : 'Your authenticator app is turned on.',
+    });
+    await loadData();
+  };
+
+  const handleCancelSetup = (): void => {
+    signInHeading.current?.focus();
+    setEndedSetup(null);
+    cancelTotpSetup();
+  };
+
+  /** The relay has forgotten this setup, so its secret leaves the page and nothing is to cancel. */
+  const handleSetupEnd = (end: SetupEnd): void => {
+    setEndedSetup({ end, replacesCurrent: openSetup.current?.replacesCurrent === true });
+    openSetup.current = null;
+    setSetup(null);
+    void loadData();
   };
 
   const handleDisableTotp = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    const code = totpDisableCode.trim();
+    if (code.length < 6 || code.length > 24) {
+      showToast('Enter the 6-digit code from the app, or one recovery code.');
+      return;
+    }
     try {
-      await authApi.disableTotp(totpDisableCode.trim());
+      await authApi.disableTotp(code);
       setTotpDisableOpen(false);
       setTotpDisableCode('');
+      setNotice(null);
       showToast('Authenticator app disabled');
       await loadData();
     } catch (err) {
@@ -377,92 +398,44 @@ export function AccountSecurityDialog({
                 <div className="df-acct-card__head">
                   <span className="df-acct-card__title">
                     <Icon name="shield-check" size={16} />
-                    <h3>Passkeys &amp; authenticator</h3>
+                    <h3 ref={signInHeading} tabIndex={-1}>
+                      Passkeys &amp; authenticator
+                    </h3>
                   </span>
                   <small className="df-auth-muted">
                     {profile.passkeys.length} passkey{profile.passkeys.length === 1 ? '' : 's'}
                   </small>
                 </div>
-                <div className="df-acct-list">
-                  {profile.passkeys.length > 0 ? (
-                    profile.passkeys.map((pk) => (
-                      <div key={pk.id} className="df-acct-row">
-                        <div>
-                          <strong>{pk.label}</strong>
-                          <small>
-                            {pk.backedUp ? 'Synced passkey' : 'Device passkey'} · Added{' '}
-                            {pk.createdAt.slice(0, 10)}
-                          </small>
-                        </div>
-                        <button
-                          type="button"
-                          className="df-auth-btn df-auth-btn--danger"
-                          onClick={() => void handleDeletePasskey(pk.id)}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <small className="df-auth-muted">No passkeys registered yet.</small>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="df-auth-btn df-auth-btn--soft"
-                  onClick={() => void handleAddPasskey()}
-                >
-                  <Icon name="plus" size={15} />
-                  <span>Add passkey on this device</span>
-                </button>
+                <PasskeySection
+                  profile={profile}
+                  notice={notice}
+                  onNotice={setNotice}
+                  reload={loadData}
+                  guard={stepUp.guard}
+                  askForClick={passkeyClick.askForClick}
+                  focusTitle={() => signInHeading.current?.focus()}
+                />
 
-                {totpEnrollment ? (
-                  <div className="df-acct-totp-box">
-                    <strong>Save these 8 single-use recovery codes now</strong>
-                    <small>
-                      {totpEnrollment.replacesCurrent
-                        ? 'Your current app and its recovery codes keep working until you confirm the new one.'
-                        : 'The app is not in use until you confirm a code from it.'}
-                    </small>
-                    <small>
-                      Secret key: <code>{totpEnrollment.secret}</code>
-                    </small>
-                    <div className="df-acct-recovery-grid">
-                      {totpEnrollment.recoveryCodes.map((code) => (
-                        <code key={code}>{code}</code>
-                      ))}
-                    </div>
-                    <form className="df-auth-inline-row" onSubmit={(e) => void handleVerifyTotp(e)}>
-                      <input
-                        className="df-auth-input"
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="6-digit app code"
-                        aria-label="6-digit authenticator code"
-                        value={totpVerifyCode}
-                        onChange={(e) => setTotpVerifyCode(e.target.value)}
-                      />
-                      <button type="submit" className="df-auth-btn df-auth-btn--primary">
-                        Confirm TOTP
-                      </button>
-                      <button
-                        type="button"
-                        className="df-auth-btn df-auth-btn--soft"
-                        onClick={() => cancelTotpSetup()}
-                      >
-                        Cancel setup
-                      </button>
-                    </form>
-                  </div>
+                {setupPanel && setup ? (
+                  <setupPanel.AuthenticatorSetup
+                    key={setup.closesAt}
+                    setup={setup}
+                    onConfirm={handleConfirmSetup}
+                    onCancel={handleCancelSetup}
+                    onEnd={handleSetupEnd}
+                  />
+                ) : setupPanel && endedSetup ? (
+                  <setupPanel.EndedAuthenticatorSetup
+                    {...endedSetup}
+                    onRestart={() => void handleEnrollTotp()}
+                    onClose={handleCancelSetup}
+                  />
                 ) : profile.totpEnabled ? (
                   <div className="df-auth-stack">
                     <div className="df-acct-row">
                       <div>
                         <strong>Authenticator app active</strong>
-                        <small>
-                          {profile.totpRecoveryCodesRemaining} recovery codes remaining · Zero SMS
-                          2FA
-                        </small>
+                        <small>{profile.totpRecoveryCodesRemaining} recovery codes left</small>
                       </div>
                       <div className="df-auth-inline-row">
                         <button
@@ -489,7 +462,7 @@ export function AccountSecurityDialog({
                         <input
                           className="df-auth-input"
                           type="text"
-                          placeholder="Current TOTP or recovery code"
+                          placeholder="Code from the app or recovery code"
                           aria-label="Verification code to disable authenticator"
                           value={totpDisableCode}
                           onChange={(e) => setTotpDisableCode(e.target.value)}
@@ -503,8 +476,9 @@ export function AccountSecurityDialog({
                 ) : (
                   <div className="df-auth-stack">
                     <p className="df-auth-muted">
-                      Add an optional authenticator app (RFC 6238 TOTP) for last-device-lost
-                      recovery. DayFlow never uses SMS 2FA.
+                      An authenticator app on your phone shows codes that prove it is you, also when
+                      you have lost your other devices. It is optional. DayFlow never sends codes by
+                      text message.
                     </p>
                     <button
                       type="button"
@@ -605,7 +579,9 @@ export function AccountSecurityDialog({
                   </span>
                   <small className="df-auth-muted">{audit.length} recent</small>
                 </div>
-                <div className="df-acct-audit">
+                {/* It scrolls, so the keyboard has to reach it. */}
+                {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above */}
+                <section className="df-acct-audit" aria-label="Security log" tabIndex={0}>
                   {audit.length > 0 ? (
                     audit.slice(0, 12).map((ev, idx) => (
                       <div
@@ -621,7 +597,7 @@ export function AccountSecurityDialog({
                   ) : (
                     <small className="df-auth-muted">No security events recorded yet.</small>
                   )}
-                </div>
+                </section>
                 <div className="df-auth-inline-row">
                   <button
                     type="button"

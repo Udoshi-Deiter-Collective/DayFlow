@@ -4411,20 +4411,164 @@ body[data-passkey-active="true"] .glass-showcase-card {
   font-variant-numeric: tabular-nums;
 }
 
-.acct-recovery-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin: 8px 0;
+.acct-notice {
+  margin: 0;
+  color: var(--paper);
+  font: var(--df-font-body-sm);
 }
 
-.acct-recovery-grid code {
-  padding: 6px 8px;
+.acct-notice.failed {
+  color: var(--df-ui-error);
+}
+
+.acct-question {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container);
+  border: 1px solid var(--df-ui-error);
+  color: var(--df-ui-on-surface);
+}
+
+.acct-question :is(h4, p) {
+  margin: 0;
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.acct-question h4 {
+  font: var(--df-font-label-lg);
+}
+
+/* Authenticator setup */
+.setup {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--df-shape-lg);
+  border: 1px solid var(--df-ui-glass-border-specular);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-body-sm);
+}
+
+.setup :is(h4, h5, p, ol, ul, label) {
+  margin: 0;
+  max-width: none;
+}
+
+.setup p,
+.setup li {
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-body-sm);
+}
+
+.setup .onb-field-err {
+  color: var(--df-ui-error);
+}
+
+.setup h4 {
+  font: var(--df-font-label-lg);
+}
+
+.setup > ol {
+  display: grid;
+  gap: 20px;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.setup > ol > li::marker,
+.setup :is(h5, summary, label) {
+  font: var(--df-font-label-md);
+}
+
+/* Inline, so that the number stands in front of it and takes no width from the step. */
+.setup h5 {
+  display: inline;
+}
+
+.setup > ol > li > * + *,
+.setup details[open] > * + * {
+  margin-top: 10px;
+}
+
+.setup [role="status"]:empty {
+  margin-top: 0;
+}
+
+.setup-phone {
+  display: none;
+}
+
+/* A phone or tablet, where the app can be on the same device. */
+@media (hover: none) and (pointer: coarse) {
+  .setup-phone {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+  }
+}
+
+.setup a.soft {
+  display: inline-flex;
+  align-items: center;
+}
+
+.setup-qr {
+  display: block;
+  width: min(100%, 264px);
+  height: auto;
+  background: white; /* palette-allow: cameras need a QR code to be black on white */
+  border-radius: var(--df-shape-xs);
+  shape-rendering: crispEdges;
+  forced-color-adjust: none;
+}
+
+.setup-qr path {
+  fill: black; /* palette-allow: cameras need a QR code to be black on white */
+}
+
+.setup summary {
+  min-height: 24px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.setup code {
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.setup-key {
+  display: block;
+  padding: 10px;
   border-radius: var(--df-shape-sm);
-  background: var(--df-ui-glass-subtle);
-  border: 1px solid var(--df-ui-glass-border);
-  font-variant-numeric: tabular-nums;
+  background: var(--df-ui-surface-container-low);
+  overflow-wrap: break-word;
+  user-select: all;
+}
+
+.setup-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-codes li {
+  padding: 6px 4px;
+  border-radius: var(--df-shape-sm);
+  background: var(--df-ui-surface-container-low);
   text-align: center;
+}
+
+.setup form {
+  display: grid;
+  gap: 8px;
 }
 
 .acct-audit-list {
