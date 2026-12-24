@@ -77,7 +77,8 @@ Recorded so it is not revisited. Grounds corrected by Amendment A1 against 2025�
 | **Facebook** | `user_posts` allowed-usage narrowed (Graph v14.0+) to photo-book apps and under-18 parental monitoring — a dashboard is neither; Business Verification mandatory regardless |
 | **Snapchat** | Login Kit exposes display name, external ID, Bitmoji only; nothing to connect |
 | **iOS Screen Time as a signal source** | `DeviceActivityReport` cannot export data from its sandbox; only threshold booleans are reachable |
-| WhatsApp | No personal-use API |
+| WhatsApp | No personal-use API; community bridges automate the user's linked-device session (PRD §18.1). Handoff links only (PRD §15.5) |
+| Facebook Messenger, Instagram messages | No personal inbox API; community bridges use the user's session cookies (PRD §18.1). Handoff links only |
 | iMessage | No API; reading the local database is a support and security liability |
 | X | Hostile and unstable terms, and feed-shaped data we do not want |
 | Yahoo Finance endpoints, stooq, free equity tiers as first-party connectors | Non-commercial / prohibited terms (verified 2026-12) |

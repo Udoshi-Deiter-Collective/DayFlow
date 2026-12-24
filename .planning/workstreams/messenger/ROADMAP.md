@@ -1,0 +1,130 @@
+# Roadmap: DayFlow Messenger
+
+## Overview
+
+Private chat, files, calls and video conferences between DayFlow users, end-to-end encrypted on a DayFlow-run Matrix homeserver. Sessions and safety policy come before any interface, so that contact rules are enforced by servers from the first message. Everything ships behind a flag. Governing documents: `docs/DayFlow-PRD.md` §15.5 and §18.6, `docs/adr/README.md` ADR-0015, `docs/DayFlow-Messenger-Plan.md`.
+
+Phase numbers belong to this workstream. Work happens on `feature/messenger` in its own worktree; production runs from the main checkout and is not touched before Phase 8.
+
+## Phases
+
+- [ ] **Phase 1: Homeserver & Sessions** - An approved DayFlow device can obtain a messenger session on a closed Matrix homeserver, and a revoked device loses it
+- [ ] **Phase 2: Contacts & Safety Policy** - Two people can choose to become contacts, and nobody else can reach them, even with a modified client
+- [ ] **Phase 3: Encrypted Client Core** - A browser can send, read and restore encrypted messages, and no server ever sees plaintext
+- [ ] **Phase 4: Chat & Files** - People can hold direct and group conversations and exchange files safely
+- [ ] **Phase 5: Board & Alerts** - The board says who is waiting without revealing what they said
+- [ ] **Phase 6: Calls & Conferences** - Contacts can hold encrypted one-to-one calls and conferences of up to 12 people
+- [ ] **Phase 7: Guests & Handoff** - Someone without an account can join one call from a link shared through any app
+- [ ] **Phase 8: Launch Readiness** - The messenger is safe to operate, and that has been shown by test and review
+
+## Phase Details
+
+### Phase 1: Homeserver & Sessions
+**Goal**: An approved DayFlow device can obtain a messenger session on a closed Matrix homeserver, and a revoked device loses it
+**Depends on**: Nothing (first phase of this workstream)
+**Requirements**: MSG-151, MSG-152, MSG-153, MSG-154, MSG-157
+**Success Criteria** (what must be TRUE):
+  1. With `DAYFLOW_MESSENGER_ENABLED` unset the relay behaves exactly as before; with a partial messenger configuration it refuses to boot and names the missing variable
+  2. An approved device receives a working Matrix session from `POST /v1/messenger/session`; pending and revoked devices are refused
+  3. Public registration, password login, federation, user directory, public rooms and link previews are refused by a live Synapse, and the reverse-proxy rules block public login and admin paths
+  4. Revoking a DayFlow device ends its Matrix session within 60 seconds, including after a Synapse outage
+  5. With the relay stopped, a direct invitation request to Synapse is refused (fail closed)
+**Plans**: TBD
+
+### Phase 2: Contacts & Safety Policy
+**Goal**: Two people can choose to become contacts, and nobody else can reach them, even with a modified client
+**Depends on**: Phase 1
+**Requirements**: MSG-155, MSG-156, MSG-158, MSG-159
+**Success Criteria** (what must be TRUE):
+  1. Two accounts become contacts through a private invite that expires and works once
+  2. A direct Matrix API call that skips the client cannot invite, message or add a non-contact
+  3. Blocking stops messages, calls and invitations at the server, and the blocked person is not told
+  4. Messaging cannot be enabled without an age band, and the under-18 defaults of PRD §18.6 hold for every pairing
+  5. A report contains exactly the messages the reporter selected, and every read of it is audited
+**Plans**: TBD
+
+### Phase 3: Encrypted Client Core
+**Goal**: A browser can send, read and restore encrypted messages, and no server ever sees plaintext
+**Depends on**: Phase 1
+**Requirements**: MSG-150, MSG-160, MSG-161, MSG-162, MSG-163
+**Success Criteria** (what must be TRUE):
+  1. Two browsers exchange an encrypted message through the real homeserver; unencrypted events are refused
+  2. Canary plaintext is absent from relay storage, the Synapse database and all logs
+  3. History is restored on a new device with the recovery key, and messaging cannot activate until that key is confirmed
+  4. An unverified device is visible to the other person
+  5. The initial web bundle does not grow, and CI refuses AGPL packages in the web build
+**Plans**: TBD
+
+### Phase 4: Chat & Files
+**Goal**: People can hold direct and group conversations and exchange files safely
+**Depends on**: Phase 2, Phase 3
+**Requirements**: MSG-164, MSG-165, MSG-166
+**Success Criteria** (what must be TRUE):
+  1. Two people can send, reply, react, edit, delete and see read receipts in direct and group chats
+  2. A file up to 100 MB is encrypted before upload, and HTML or SVG is never rendered inline
+  3. Messages written offline arrive once and in order after reconnecting
+  4. Block, report and leave are reachable within two actions of any message, by keyboard and by screen reader
+  5. The message list is bounded and the conversation list is ordered by who is waiting
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 5: Board & Alerts
+**Goal**: The board says who is waiting without revealing what they said
+**Depends on**: Phase 4
+**Requirements**: MSG-167, MSG-168
+**Success Criteria** (what must be TRUE):
+  1. Messenger signals carry counts and ages only; the schema refuses message text, sender names and room names
+  2. The People waiting Watch explains its placement and has a baseline and a table view
+  3. Messages create no push by default; raised conversations respect T1 budgets and quiet hours
+  4. Push payloads contain no content or names
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 6: Calls & Conferences
+**Goal**: Contacts can hold encrypted one-to-one calls and conferences of up to 12 people
+**Depends on**: Phase 4
+**Requirements**: MSG-169, MSG-170
+**Success Criteria** (what must be TRUE):
+  1. A documented spike result selects the native interface or isolated Element Call
+  2. Two browsers complete an audio, video and screen-share call through LiveKit, which carries only encrypted frames
+  3. The camera and microphone never start before a user action, and stop at hang-up
+  4. A load test on the reference host sets the published participant limit
+  5. Someone who leaves or is removed cannot decrypt later media
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 7: Guests & Handoff
+**Goal**: Someone without an account can join one call from a link shared through any app
+**Depends on**: Phase 6
+**Requirements**: MSG-171, MSG-172
+**Success Criteria** (what must be TRUE):
+  1. A guest joins only after the host admits them, and sees nothing except that call
+  2. Expired, revoked and replayed links are refused
+  3. Handoff links open the other app or explain why they cannot
+  4. CI fails if bridge code or credentials enter the repository
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 8: Launch Readiness
+**Goal**: The messenger is safe to operate, and that has been shown by test and review
+**Depends on**: Phase 5, Phase 7
+**Requirements**: MSG-173, MSG-174
+**Success Criteria** (what must be TRUE):
+  1. Export and deletion cover messages, files, contacts and the homeserver account, verified in storage
+  2. A timed restore drill succeeds from backup
+  3. Counsel sign-off, a staffed report queue and an external security review with no open high findings are recorded
+  4. The rollout advances team, 10 invited users, then the alpha group, and each stop rule has been exercised
+**Plans**: TBD
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Homeserver & Sessions | 0/TBD | Not started | - |
+| 2. Contacts & Safety Policy | 0/TBD | Not started | - |
+| 3. Encrypted Client Core | 0/TBD | Not started | - |
+| 4. Chat & Files | 0/TBD | Not started | - |
+| 5. Board & Alerts | 0/TBD | Not started | - |
+| 6. Calls & Conferences | 0/TBD | Not started | - |
+| 7. Guests & Handoff | 0/TBD | Not started | - |
+| 8. Launch Readiness | 0/TBD | Not started | - |

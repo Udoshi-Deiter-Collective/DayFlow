@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | ACUM-PRD-DF-001 |
-| Version | 1.1 (Draft for review — Amendment A1 applied) |
+| Version | 1.2 (Draft for review — Amendments A1 and A2 applied) |
 | Status | Proposed — pending stakeholder sign-off |
 | Date | 2026-12-14 |
 | Author | Dr. Sanjay M. Udoshi, MD — Udoshi Deiter Collective |
@@ -21,6 +21,7 @@
 | 0.1 | 2026-12-14 | S. Udoshi | Initial vision capture |
 | 1.0 | 2026-12-14 | S. Udoshi | Full PRD: architecture, engine spec, design system, roadmap |
 | 1.1 | 2026-12-14 | S. Udoshi | **Amendment A1** — youth-media & fintech research incorporated (`.planning/research/`): §15.3 catalog rewritten on verified grounds (Instagram/Facebook/Snapchat: no personal-account API; TikTok/YouTube → Tier B with caveats), self-custody/crypto/Gemini/manual-import connectors added, SnapTrade added, two certification rules added (§15.4), social-validation metrics refusal added (§21.4), Money catalog extended (§10.2) |
+| 1.2 | 2026-12-24 | S. Udoshi | **Amendment A2 (proposed)** — DayFlow Messenger: people on DayFlow can chat, call, hold video conferences and exchange files, end-to-end encrypted, on a DayFlow-run Matrix homeserver ([ADR-0015](adr/README.md#adr-0015)). Narrows two non-goals (§4.3); adds §15.5, threats T-13 to T-19 (§17.1), §18.6, retention classes (§13.8), risks R-19 to R-22, questions Q-11 to Q-15 and requirements DF-150 to DF-174 (A.7). WhatsApp, Messenger, Instagram and iMessage stay in Tier C; §18.1 is unchanged |
 
 ### Contents
 
@@ -215,10 +216,10 @@ Each of these is a deliberate exclusion with a reason. Re-opening one requires a
 
 | Non-goal | Why not |
 |---|---|
-| **Being a replacement client** (mail client, chat client, task manager) | DayFlow shows state and hands off. Becoming a client means competing on feature depth with mature apps and inheriting their maintenance surface. Deep-link out; do not re-implement. |
+| **Being a replacement client** (mail client, task manager, or a client for someone else's chat network) | DayFlow shows state and hands off. Becoming a client means competing on feature depth with mature apps and inheriting their maintenance surface. Deep-link out; do not re-implement. *(A2)* The one exception is DayFlow's own messenger (§15.5), which connects DayFlow users to each other and replaces no other client. |
 | **Team / shared dashboards** | A fundamentally different product (permissions, roles, audit, SSO). It is the obvious v2 wedge into B2B; shipping it in v1 would compromise the local-first model. |
 | **A general BI / analytics tool** | Grafana, Metabase, and Superset exist and are better at it. We are a personal situational-awareness product with a fixed visual grammar, which is the opposite design goal. |
-| **Social features, feeds, comments, following** | Directly violates P1. Board *snapshots* are shareable as artifacts; there is no network. |
+| **Social features, feeds, comments, following** | Directly violates P1. Board *snapshots* are shareable as artifacts. *(A2)* Private messaging between people who both agreed to it is allowed (§15.5). Public profiles, people search, follower counts, public rooms and feeds remain excluded. |
 | **Arbitrary third-party code with network access** | Marketplace widgets run sandboxed with declared capability scopes only (§9.4). An unsandboxed plugin model is a supply-chain breach waiting to happen in an app holding OAuth tokens. |
 | **Ad-supported tier** | An ad inventory makes attention the product, which inverts P1 permanently. |
 | **Smart-TV, watch, car, and e-ink clients** | Watch and e-ink are credible post-GA surfaces. Not v1. |
@@ -234,6 +235,7 @@ Each of these is a deliberate exclusion with a reason. Re-opening one requires a
 - The Brief, anomaly explanation, and natural-language widget authoring
 - Widget SDK v1 and a reviewed marketplace
 - Free and Plus tiers; self-host distribution
+- *(A2)* DayFlow Messenger: private chat, files, calls and video conferences between DayFlow users (§15.5), behind a flag until its launch gates pass
 
 ---
 
@@ -1164,6 +1166,12 @@ Every delivered alert carries **"Was this worth it? 👍 👎"**. A 👎 does th
 
 ### 11.4 Per-platform delivery
 
+*(A2)* **Messages and calls use the existing tiers.** The T0 set does not grow.
+
+- A new message is **T2** by default: board state, no push. A person can raise a conversation to **T1**, where the normal T1 budget, bundling and quiet hours apply.
+- An incoming call is a **live ring**, a separate class because it is worthless a minute later. It rings only for an accepted contact, for at most 45 seconds, never during quiet hours or Do Not Disturb, and never uses Critical Alerts. A person can turn ringing off per contact or entirely. A missed call becomes T2.
+- Push payloads carry no message text, sender name or conversation name. The device fetches and decrypts, then writes the notification locally.
+
 | Platform | Mechanism | Constraint we must design around |
 |---|---|---|
 | iOS | APNs; Critical Alerts entitlement for T0 | Critical Alerts requires an Apple-granted entitlement with a justified use case; **assume it is not granted at launch** and design T0 to work as a Time Sensitive interruption, which is grantable, with Critical Alerts as an upgrade |
@@ -1353,6 +1361,9 @@ Four paths, all converging on the same application and the same local data locat
 | Alerts | 400 days | — | Needed for the precision metric |
 | Briefs | Indefinite | Yes | The product's memory; user-deletable |
 | Relay ring buffer | **72 h hard**, deleted on delivery | No | Non-negotiable; see §13.3 |
+| *(A2)* Encrypted messages on the homeserver | 365 days | Yes, per deployment | Ciphertext. Proposed default, open as Q-12. The relay holds none (ADR-0008) |
+| *(A2)* Encrypted attachments on the homeserver | 90 days | Yes, per deployment | Ciphertext; the interface states the expiry before a file is sent |
+| *(A2)* Abuse reports, including content the reporter chose to disclose | 180 days after closure | Legal minimum applies | Restricted to the safety role; every read is audited |
 
 GC runs on idle, is incremental, and is interruptible. A `VACUUM` never blocks the UI thread.
 
@@ -1372,6 +1383,7 @@ Architecturally significant decisions live in `docs/adr/` using a lightweight AD
 | ADR-0008 | Relay never becomes a queryable signal history | Accepted (§13.3) |
 | ADR-0009 | No pie/donut charts and no dual-axis charts, ever | Accepted (§8.3) |
 | ADR-0010 | Self-host build is functionally complete | Accepted (§13.5) |
+| ADR-0015 | DayFlow Messenger on a private Matrix homeserver; no bridges to outside networks | Proposed (§15.5) |
 
 ---
 
@@ -1521,7 +1533,7 @@ Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered 
 | PagerDuty / Opsgenie | 🟡 | On-call for A3 |
 | Nightscout / xDrip (CGM) | 🟢 | High value for a specific, underserved group; strictly descriptive display (§18.4) |
 | Google Fit → Health Connect migration | 🟢 | Fit APIs are deprecated; target Health Connect only |
-| Matrix / Signal (metadata) | 🟢 | Privacy-aligned audience overlap |
+| Matrix / Signal (metadata) | 🟢 | Privacy-aligned audience overlap. *(A2)* This row means a person's account on *another* Matrix server; DayFlow's own messenger is §15.5 |
 
 **Tier C — explicitly out of scope** (recorded so it is not revisited; grounds corrected by Amendment A1 against 2025–2026 primary sources — see `.planning/research/YOUTH-MEDIA.md` and `FINTECH.md`):
 
@@ -1531,8 +1543,9 @@ Legend: 🟢 no key required · 🟡 free tier, signup required · 🔴 metered 
 | **Facebook** | `user_posts` survives in Graph v27.0, but v14.0 narrowed its allowed usage to photo-book apps and under-18 parental monitoring — a personal dashboard is neither, so review rejects on allowed-usage grounds. Business Verification mandatory regardless. |
 | **Snapchat** | Login Kit exposes display name, external ID, and Bitmoji avatar; Snap states it "does not provide access to personal user data." Nothing to connect. |
 | **iOS Screen Time as a signal source** | `DeviceActivityReport` extensions cannot make network requests or write outside their sandbox (App Group writes throw) — durations are architecturally unexportable. Only `DeviceActivityMonitor` threshold events (booleans) are ingestible. |
-| WhatsApp | No personal-use API |
-| iMessage | No API; reading the local database is a support and security liability |
+| WhatsApp | No personal-use API. *(A2, verified 2026-12-24)* Community bridges work by acting as one of the user's linked devices, which §18.1 excludes. Meta's EU interoperability program is a separate, contractual route (Q-14) |
+| Facebook Messenger and Instagram messages *(A2)* | No personal inbox API. Community bridges sign in with the user's session cookies, which §18.1 excludes |
+| iMessage | No API; reading the local database is a support and security liability. *(A2)* Bridges also need an always-on Mac per user |
 | X | Hostile and unstable terms; feed-shaped data we do not want |
 | Yahoo Finance endpoints, stooq, free equity tiers as first-party connectors | Non-commercial / prohibited terms (verified 2026-12) |
 | Robinhood equities | No official personal API |
@@ -1559,6 +1572,32 @@ Every connector — first-party or community — must pass before shipping:
 - [ ] Cost per user per month estimated and recorded
 - [ ] *(A1)* **Keyed + device-direct ⇒ BYO key only.** A device-direct connector to a keyed source accepts user-supplied credentials exclusively; first-party keys never ship in a client
 - [ ] *(A1)* **Provider storage terms encoded as `ttlSeconds`.** Price/quote data whose provider forbids storage (e.g., SnapTrade-delivered broker prices) carries a TTL honoring those terms and expires into the §8.7 staleness treatment — compliance by schema, not by policy
+
+
+### 15.5 DayFlow Messenger *(A2)*
+
+**Decision.** DayFlow users can message, call, video-conference and exchange files with each other inside DayFlow. The service is DayFlow's own, built on [Matrix](https://matrix.org/). [ADR-0015](adr/README.md#adr-0015) records the architecture and what was rejected.
+
+**Why this does not break the product.** The board still answers *where does this stand, and does it need me?* The messenger is where a person goes after the board says that someone is waiting. It is judged by whether people get an answer and leave, never by time spent (P1, §21.4).
+
+**What people can do**
+
+| Capability | At launch | Limits |
+|---|---|---|
+| Direct chat | Text, replies, reactions, edits, deletion, read receipts (can be turned off) | Accepted contacts only |
+| Group chat | Up to 50 people | Every member is added by someone who is their contact, and agrees before joining |
+| Files | Images, documents, voice notes | 100 MB each; encrypted on the device before upload |
+| Voice and video calls | One to one, with screen sharing | Accepted contacts only |
+| Video conferences | Up to 12 people | Raised only after a load test on the reference host |
+| Guests | A person without an account joins one call from a link | The host admits each guest; links expire within 24 hours |
+
+**How it touches the board.** Messages reach the engine as state derived **on the device**: how many people are waiting for a reply, how long the oldest has waited, missed calls. These signals carry no message text and are never sent to the relay. A conversation is not a widget, and unread totals are never shown as a count to clear.
+
+**Outside networks.** DayFlow does not read or send WhatsApp, Messenger, Instagram or iMessage messages. It offers *handoff*: open a chat with someone in that app, or share a DayFlow call link through it. This uses each platform's published links and the system share sheet.
+
+**What the operator can and cannot see.** Message text, file contents and call media are end-to-end encrypted. The operator **can** see which accounts are in contact, which rooms they share, message times and sizes, file sizes, call times and participants, and IP addresses in transit. The privacy page says so in those words.
+
+**Self-hosting.** ADR-0010 applies: the messenger runs from the published Compose files. It is optional, and DayFlow is complete without it.
 
 ---
 
@@ -1650,6 +1689,13 @@ DayFlow assembles calendar, financial, health, location, and message-metadata si
 | T-10 | Inference attack on telemetry | Aggregate analytics de-anonymization | Opt-in only, local differential privacy, k-anonymity floor, no raw value transmission (§23.5) |
 | T-11 | Malicious self-hosted relay | A user is pointed at a hostile relay | Relay URL is explicit and pinned; a non-default relay shows a persistent banner; E2EE sync keys never leave the device regardless of relay |
 | T-12 | Prompt injection via signal content | Hostile text in an email subject, calendar title, or RSS item reaching the narration LLM | §20.5 — content is passed as clearly delimited untrusted data, the model has no tool access, and outputs are schema-validated before display |
+| T-13 *(A2)* | Unwanted contact, harassment, grooming | Strangers finding and messaging people | No people search or address-book upload; contact needs a private invite and acceptance; blocks enforced by the server, not the interface; age rules in §18.6 |
+| T-14 *(A2)* | Homeserver compromise | Host or database breach | Message, file and call content is E2EE; new devices are cross-signed, and an unverified device is flagged to the other person; metadata exposure is stated, not denied |
+| T-15 *(A2)* | Stolen messenger session | Leaked access token, revoked device still signed in | Short-lived tokens with rotation; the relay is the only way to sign in; revoking a DayFlow device deletes its Matrix device |
+| T-16 *(A2)* | Malicious file or link | Attachments, previews | No server-side link previews (they would leak links); no inline rendering of HTML or SVG; downloads are forced and typed from an allowlist |
+| T-17 *(A2)* | Uninvited call participant | Guessed or forwarded guest link | 128-bit link secret in the URL fragment, expiry, host admission for each guest, visible participant list, no silent joins |
+| T-18 *(A2)* | Policy service outage opens the gate | Relay unreachable from the homeserver | The homeserver policy module fails closed: no answer means no invite |
+| T-19 *(A2)* | IP address disclosure in calls | Peer-to-peer media | Media always passes through the SFU; participants never receive each other's addresses |
 
 ### 17.2 Security practices
 
@@ -1668,7 +1714,7 @@ The commitments below are architectural, and each names the mechanism that makes
 
 1. **Signals stay on your device by default.** Not a policy — the relay has no signal store beyond a 72-hour delivery buffer (§13.3).
 2. **We cannot read your boards, briefs, or configuration.** E2EE with client-held keys (§14.3).
-3. **We request metadata, never content, wherever metadata suffices.** Gmail uses the `metadata` scope. Slack gets presence and counts. We never request message bodies.
+3. **We request metadata, never content, wherever metadata suffices.** Gmail uses the `metadata` scope. Slack gets presence and counts. We never request message bodies from a connected service. *(A2)* Messages sent through DayFlow's own messenger are end-to-end encrypted and unreadable to us (§15.5).
 4. **No advertising, no data brokerage, no selling, no "anonymized data partnerships."** There is no ad tier (§4.3), which removes the structural incentive rather than merely promising restraint.
 5. **Telemetry is opt-in and off by default**, aggregate, and differentially private (§23.5). The product is fully functional with telemetry off, and nothing is withheld from users who decline.
 6. **Export everything, delete everything.** One-click full export (SQLite + JSON + rendered snapshots), one-click account deletion with a 30-day grace window, both self-service.
@@ -1683,12 +1729,13 @@ The commitments below are architectural, and each names the mechanism that makes
 | **PSD2 / open banking** | EU/UK finance | Via Plaid as the regulated AISP. **DayFlow is not an AISP and will not become one in v1.** |
 | **HIPAA** | **Not applicable** | We are not a covered entity or business associate. Device-sourced consumer health only. Any future clinical integration changes this entirely (§18.4). |
 | **COPPA** | Under-13 | Not directed at children; 13+ (16+ where local law requires). No child-directed design. |
+| **Online-safety and communications law** *(A2)* | Messenger, by country | Running a user-to-user service brings duties that a dashboard does not have, such as the EU Digital Services Act, the UK Online Safety Act, US reporting of child sexual abuse material, ePrivacy and lawful-access rules. **Counsel review is a launch gate (DF-174)**; this table is not a legal conclusion. |
 | **EU AI Act** | Narration layer | Minimal-risk classification; transparency obligations met by labeling AI-generated content (§20.4). Documented rather than assumed. |
 | **Accessibility (EAA, ADA, Section 508)** | EU/US | WCAG 2.2 AA conformance with a published VPAT/ACR at GA (§19). |
 
 ### 17.5 Subprocessors
 
-A public, versioned subprocessor list with 30 days' notice before additions. At GA: a cloud host (compute, Postgres, Redis), an object store (backups), an email provider (transactional only), an error-tracking service (with PII scrubbing and session-replay disabled), a push provider (APNs/FCM), the LLM provider (Plus only, zero-retention contract), and Plaid (Plus finance only). **Seven, deliberately** — every subprocessor is a party to a user's dossier.
+A public, versioned subprocessor list with 30 days' notice before additions. At GA: a cloud host (compute, Postgres, Redis), an object store (backups), an email provider (transactional only), an error-tracking service (with PII scrubbing and session-replay disabled), a push provider (APNs/FCM), the LLM provider (Plus only, zero-retention contract), and Plaid (Plus finance only). **Seven, deliberately** — every subprocessor is a party to a user's dossier. *(A2)* The messenger adds none: the homeserver and the call server run on the existing cloud host.
 
 ### 17.6 Privacy mode (device-level)
 
@@ -1757,6 +1804,18 @@ Crossing any of these makes DayFlow a regulated medical device under FDA SaMD gu
 - **`CONTRIBUTING.md`** states the non-mergeable list (§18.1) at the top, before the build instructions. A contributor should learn the boundaries before they learn the commands.
 - **Two maintainers minimum** with merge rights; no single-maintainer bus factor on a project holding people's financial connections.
 - **Public roadmap and public ADRs.** Decisions are discoverable, and reversing one requires a new ADR rather than a quiet commit.
+
+### 18.6 Messaging safety *(A2)*
+
+Messaging lets one person reach another, so these rules ship **with** the first message, not after it.
+
+- **Mutual consent before contact.** Nobody can message, call, or add to a group a person who has not accepted them. There is no directory and no lookup by email or phone.
+- **Block is immediate, complete and quiet.** It stops messages, calls and group invitations at the server. The blocked person is not told.
+- **Report works with encryption.** The reporter chooses which messages to disclose; the app shows exactly what will be sent. Nothing is scanned on the device or the server.
+- **Age-aware defaults.** People state an age band when they turn messaging on (13–15, 16–17, 18+). For anyone under 18, guest links are off, and contact with an adult needs an in-person code exchange. Counsel confirms the bands and rules for each launch country before release.
+- **No recording at launch.** If it is ever added, every participant must see it and agree.
+- **Nobody can read another person's messages**, including a parent, employer, administrator or self-host operator. This is §18.1's surveillance rule applied here.
+- **Safety page and staffed queue.** Reports go to a named owner with a published response target. No owner, no launch.
 
 ---
 
@@ -1914,7 +1973,7 @@ This is not decoration; for the A4/Curator archetype it *is* the product, and Cu
 | **Streaks with loss framing** | Manufactures anxiety and punishes one missed day. We show completion *rate* over a rolling window instead. |
 | **Variable-ratio rewards** | Slot-machine mechanics. Nothing in DayFlow is randomly rewarding. |
 | **Re-engagement notifications** | A notification exists to inform, never to retrieve a user. "We miss you" is never sent. |
-| **Badge inflation** | The app icon badge reflects T0/T1 count only — never unread, never "new". |
+| **Badge inflation** | The app icon badge reflects T0/T1 count only — never unread, never "new". *(A2)* This includes messages. |
 | **Infinite scroll** | A board is bounded by definition. The calm shelf is a collapsed list, not a feed. |
 | **Social comparison / leaderboards** | Comparing a user's sleep to strangers' is both useless and harmful. Comparison is always to the user's own baseline. |
 | **Follower / subscriber / like counts as a primary metric** *(A1)* | Social-validation counts are the only youth-media data the platforms' live APIs still expose — and they are precisely the numbers that manufacture status anxiety. Manifest review rejects them regardless of API feasibility; the chartered area is *consumption-awareness* (time, volume, pattern vs. your own baseline), not platform mirroring. |
@@ -2206,6 +2265,10 @@ Widget SDK v1 public, the sandbox, the marketplace with review and signing, reve
 **M5 — Deepening** · Q2 2028
 Per-user adaptive salience weights (bounded, §7.2), composite widgets at depth, the seasonal review, watch and e-ink surfaces, and the Teams-tier discovery work.
 
+**MX — Messenger** *(A2)* · parallel track, after counsel and network prerequisites clear
+Private messaging, files, calls, conferences and guest links (§15.5), built as its own GSD workstream so that it cannot delay M1's test of the salience thesis. It stays behind a flag until every DF-150-series gate passes.
+*Exit:* staged release to invited alpha users with zero open severity-1 safety or security findings, and no fall in hero precision or rise in session length beyond the §23.2 guardrail.
+
 ### 26.2 Scope ladder per milestone
 
 | Capability | M0 | M1 | M2 | M3 | M4 |
@@ -2221,6 +2284,8 @@ Per-user adaptive salience weights (bounded, §7.2), composite widgets at depth,
 | Mobile + OS widgets | — | — | — | ● | ● |
 | AI layer | — | — | ○ | ● | ● |
 | Marketplace + SDK | — | — | — | ○ | ● |
+
+*(A2)* The messenger follows track MX, not this ladder.
 
 ● shipped · ○ behind a flag · — not present
 
@@ -2277,6 +2342,10 @@ These gate GA and have calendar-time, not engineering-time, costs. Each is start
 | R-16 | **Privacy incident** | L | **Critical** | E2EE, tokens unusable from a DB breach alone, seven subprocessors, pentests, bounty, published disclosure policy | Security |
 | R-17 | **Health copy drifts into interpretation** | M | High | §18.4 as a release gate; copy review for every health widget; no condition-specific first-party logic | Product |
 | R-18 | **Accessibility regresses as velocity rises** | M | Medium | axe in CI, manual AT audit per release, a11y fields as required manifest keys, QA/a11y hire at M2 | QA |
+| R-19 *(A2)* | **The messenger becomes the product and the board becomes its lobby** | M | **Critical** | Separate workstream; messages enter the board only as state; session length is a ceiling; stop the rollout if hero precision falls | Product |
+| R-20 *(A2)* | **Abuse on a service we cannot read** | M | **Critical** | Consent before contact, server-side blocks, reporter-controlled disclosure, age-aware defaults, staffed queue (§18.6) | Safety |
+| R-21 *(A2)* | **Running chat and media servers outgrows a small team** | **H** | High | Optional component, one pinned version set, restore drills, load ceilings, one kill switch | Backend |
+| R-22 *(A2)* | **AGPL components meet an Apache 2.0 codebase** | M | High | Separate unmodified services with published source links; the policy module is AGPL in its own directory; no AGPL code in the web bundle, enforced in CI; counsel review | Business |
 
 ---
 
@@ -2294,6 +2363,11 @@ These gate GA and have calendar-time, not engineering-time, costs. Each is start
 | Q-8 | Watch and e-ink surfaces — M5 or post-v1.0? | M5 | Watch at M5 (it is a natural extension of the OS-widget renderer); e-ink later. |
 | Q-9 | Clinical/FHIR adjacency — separate product or a DayFlow module? | Post-GA | **Separate product, separate PRD, separate regulatory program** (§18.4). The consumer product must not inherit MDR/SaMD obligations. |
 | Q-10 | Is the Brief's anchor time a notification by default? | M3 | **No.** Opt-in. A daily notification by default is exactly the pattern §21.4 refuses. |
+| Q-11 *(A2)* | Does the messenger federate with other Matrix servers? | After MX | **Not at launch.** Federation would let unknown servers reach our users and copy their metadata. Revisit with an allowlist. |
+| Q-12 *(A2)* | How long does the server keep encrypted messages and files? | MX phase 8 | **365 and 90 days.** Long enough to be useful on a new device, and it bounds what a breach exposes. |
+| Q-13 *(A2)* | Free or Plus? | MX exit | **Chat and one-to-one calls free; larger conferences Plus**, once media cost is measured. Self-host has everything (ADR-0010). |
+| Q-14 *(A2)* | Apply to Meta's EU interoperability program? | After MX | **Defer.** It covers WhatsApp users in Europe who opt in, under a separate agreement and NDA, and Meta's announcements list no calls. |
+| Q-15 *(A2)* | Who owns the abuse-report queue, and what is the response target? | MX phase 8 | **Named owner, one business day; immediate for child-safety or threat-to-life reports.** |
 
 ---
 
@@ -2428,6 +2502,36 @@ MoSCoW: **M**ust · **S**hould · **C**ould · **W**on't (v1). "Gate" marks a re
 | DF-143 | Health copy is descriptive, never interpretive | M **Gate** | Copy review on every health widget |
 | DF-144 | No payment initiation anywhere in the product | M **Gate** | Architectural; finance scopes are read-only |
 
+### A.7 Messenger *(A2)*
+
+| ID | Requirement | Pri | Acceptance criteria |
+|---|---|:-:|---|
+| DF-150 | Messenger is optional; DayFlow is fully functional with it off | M **Gate** | Messenger-off E2E; no messenger code in the initial bundle |
+| DF-151 | Sign-in to the homeserver is possible only through the relay, from an approved DayFlow device | M **Gate** | Public login and registration return 403/404; pending and revoked devices are refused |
+| DF-152 | Revoking a DayFlow device or account ends its messenger session within 60 s | M **Gate** | Integration test against a real homeserver |
+| DF-153 | Homeserver identifiers reveal no email, name, account ID or sign-up time | M | Random localpart and device ID; unit test |
+| DF-154 | Federation, public rooms, user directory and server link previews are off | M **Gate** | Configuration assertion and live probe |
+| DF-155 | No contact without mutual acceptance, enforced by the server | M **Gate** | Direct-API test bypassing the client is refused |
+| DF-156 | Block stops messages, calls and invitations at the server and is not disclosed | M **Gate** | Two-account integration test |
+| DF-157 | Policy checks fail closed | M **Gate** | Relay-down test: invites refused |
+| DF-158 | Age band is required to enable messaging and drives §18.6 defaults | M **Gate** | Policy matrix test |
+| DF-159 | Reporting discloses only what the reporter selects | M **Gate** | Payload equals the on-screen preview |
+| DF-160 | Every room is encrypted; unencrypted events are refused | M **Gate** | Server and client tests |
+| DF-161 | The relay never receives message text, file contents, media or their keys | M **Gate** | Canary-plaintext test across relay, homeserver database and logs |
+| DF-162 | Encrypted key backup with a recovery key, saved before messaging activates; loss is explained honestly | M **Gate** | New-device restore E2E; no reset backdoor |
+| DF-163 | Unverified devices are visible to the other person | M | Cross-signing test |
+| DF-164 | Direct and group chat: send, reply, react, edit, delete, receipts | M | Two-browser E2E |
+| DF-165 | Encrypted file exchange up to 100 MB with safe handling | M **Gate** | Ciphertext at rest; HTML/SVG never rendered inline |
+| DF-166 | Offline sends queue and deliver once, in order | M | Airplane-mode E2E |
+| DF-167 | Messages reach the engine only as device-derived state without text | M **Gate** | Signal schema test; no body, sender name or room name |
+| DF-168 | Message alerts obey tiers, budgets and quiet hours; push payloads carry no content | M **Gate** | Payload assertion; budget tests |
+| DF-169 | Calls: 1:1 and up to 12 people with audio, video and screen share, media E2EE | M **Gate** | Encrypted-frame check at the SFU; load test |
+| DF-170 | Camera and microphone need a user action each call and always show an indicator | M **Gate** | E2E: no capture before the action; tracks stop at hang-up |
+| DF-171 | Guest links expire, need host admission and expose no other conversation | M **Gate** | Expiry, replay and denied-admission tests |
+| DF-172 | Outside networks are handoff only | M **Gate** | No bridge code or credentials in the repository |
+| DF-173 | Export and deletion cover messages, files, contacts and homeserver account | M **Gate** | Deletion verified in homeserver storage |
+| DF-174 | Counsel sign-off, staffed report queue, external security review and restore drill before any public release | M **Gate** | Signed launch record |
+
 ---
 
 ## Appendix B — Glossary
@@ -2483,6 +2587,9 @@ POST   /v1/ai/brief                     Facts in → schema-validated Brief out
 POST   /v1/ai/widget                    Utterance + available metrics → manifest
 GET    /v1/health                       Liveness, per-connector status
 WS     /v1/sync                         Opaque E2EE CRDT updates
+GET    /v1/messenger/status             (A2) Whether messaging is available and enabled for this account
+POST   /v1/messenger/session            (A2) Homeserver session for this approved device
+DELETE /v1/messenger/session            (A2) End this device's homeserver session
 ```
 
 **All endpoints:** rate-limited per account and per connector; request bodies schema-validated with Zod; no payload logging; tenant-scoped with Postgres RLS behind application scoping.
@@ -2578,4 +2685,4 @@ export default defineWidget({
 
 ---
 
-*End of document. Requirements register: 96 entries, 38 release gates. Comments and change requests via `docs/` pull request against ACUM-PRD-DF-001.*
+*End of document. Requirements register: 121 entries, 59 release gates (25 and 21 of them from Amendment A2). Comments and change requests via `docs/` pull request against ACUM-PRD-DF-001.*

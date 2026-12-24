@@ -20,6 +20,7 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0012](#adr-0012) | Official @sqlite.org/sqlite-wasm + opfs-sahpool VFS for the web store, deviating from PRD §14.1's wa-sqlite | Accepted | Phase-02 research + D-12 |
 | [0013](#adr-0013) | Emberline foundations and shared design tokens for an independently packaged Orbit demo | Accepted | Product owner, 2026-12-16 |
 | [0014](#adr-0014) | Orbit and Glance ambient-motion exemption to DESIGN.md's no-unprompted-spinning rule | Accepted | Phase 5 D-02, 2026-12-20 |
+| [0015](#adr-0015) | DayFlow Messenger on a private Matrix homeserver; no bridges to outside networks | Proposed | PRD Amendment A2, 2026-12-24 |
 
 ---
 
@@ -182,3 +183,49 @@ As of acceptance the shipped code honours reduced motion and *Still motion* on e
 **Rejected.** *Remove ambient drift entirely* — satisfies the letter of §7 but loses the Orbit identity D-01/D-02 protect, and makes a live board indistinguishable from a frozen one. *A blanket "decorative motion is fine" carve-out* — unenforceable, and it invites every new surface to loop.
 
 **Consequence.** A Playwright motion audit (plan 05-15) samples Orbit node and satellite transforms 500 ms apart under `prefers-reduced-motion: reduce` and asserts they are equal, and asserts that `document.getAnimations()` contains no infinite animation outside this allow-list. Adding any other looping surface, or raising a listed rate, requires amending this ADR; removing a freeze trigger requires a new ADR. Code that implements a freeze trigger cites ADR-0014 in a comment so the allow-list stays discoverable from the source.
+
+<a id="adr-0015"></a>
+### ADR-0015 — DayFlow Messenger on a private Matrix homeserver
+
+**Proposed 2026-12-24** at the product owner's direction. Development is authorized behind a flag. Acceptance is required before anyone outside the team can use it. Implements [PRD §15.5](../DayFlow-PRD.md) (Amendment A2).
+
+**Context.** DayFlow users should be able to chat, call, hold video conferences and exchange files with each other. The original request also asked for one inbox across iMessage, WhatsApp, Facebook Messenger and Instagram. Four facts shape the answer:
+
+- None of those four offers an API for a personal inbox. Community bridges act as the user's linked device (WhatsApp) or reuse their session cookies (Messenger, Instagram); iMessage needs a Mac per user. Their published roadmaps list no call support.
+- PRD §18.1 and [`CONTRIBUTING.md`](../CONTRIBUTING.md) §1.4 already make "automating someone's logged-in session to work around a missing API" non-mergeable. That describes these bridges.
+- DayFlow already has accounts, approved devices and a relay that must never hold content ([ADR-0008](#adr-0008)).
+- A messenger lets strangers reach people as young as 13, so contact rules must hold even against a modified client.
+
+**Decision.**
+
+1. **Matrix, run by us, closed.** Synapse runs as a separate, unmodified, version-pinned service with its own database. Federation, open registration, password login, the user directory, public rooms and server-side link previews are off.
+2. **The relay brokers every sign-in.** An approved DayFlow device asks the relay for a messenger session. The relay signs a 60-second Ed25519 token with a key used for nothing else, exchanges it with Synapse over the internal network (`org.matrix.login.jwt`), and returns only the resulting short-lived Matrix session. The reverse proxy blocks the public login and registration endpoints. The exchange stays on the server because Synapse accepts such a token repeatedly until expiry, plus two minutes of clock leeway.
+3. **Opaque identifiers.** Matrix user and device IDs are random and mapped in the relay. DayFlow ULIDs are not reused, because they encode creation time and other people can see Matrix IDs.
+4. **The relay decides who may contact whom; Synapse enforces it.** A small Synapse module asks the relay before each invitation, room creation and join, and **fails closed**. Contacts are made by exchanging a private invite, never by search.
+5. **End-to-end encryption always.** The web client uses `matrix-js-sdk` with its Rust crypto module, in a lazily loaded chunk. Keys are backed up under a recovery key that only the person holds. The relay never receives message content or keys.
+6. **Calls use MatrixRTC with a LiveKit SFU**, not a DayFlow signalling protocol. DayFlow builds the call interface on `matrix-js-sdk` and `livekit-client`. A time-boxed spike opens the calls phase; if media encryption or key rotation cannot be made reliable, we serve unmodified Element Call from its own origin in an iframe instead.
+7. **The board sees state, not messages.** Signals are derived on the device and carry counts and ages only.
+8. **Outside networks are handoff only.** DayFlow opens the other app or shares a call link through it. No bridge code, configuration or instructions ship in this repository.
+9. **License boundary.** Synapse, the LiveKit authorization service and Element Call are AGPL-3.0; LiveKit, `livekit-client` and `matrix-js-sdk` are Apache-2.0. AGPL components stay separate services with source links. Our Synapse module imports Synapse code, so it is AGPL-3.0 in its own directory. CI refuses AGPL packages in the web bundle.
+
+**Rejected.**
+
+- *A unified inbox through mautrix bridges.* Conflicts with §18.1, puts users' accounts at risk of suspension, and a hosted bridge must decrypt messages and hold live sessions. That would end the claim that we cannot read messages. Offering it needs a new ADR **and** an amendment to §18.1.
+- *Meta's EU interoperability program.* Official, but limited to European WhatsApp and Messenger users, and gated by an application, NDA and agreement. It adds reach without importing a person's inbox. Revisit after launch (PRD Q-14).
+- *Building our own protocol on the relay.* Encrypted groups, multi-device keys, history and calls are years of specialist work, and it would make the relay a message store.
+- *Matrix Authentication Service with the relay as an OIDC provider.* This is where Matrix sign-in is heading and it would admit third-party clients. It also adds another service and makes the relay an identity provider, for clients we do not support yet. The session endpoint hides the choice from clients, so moving later is contained.
+- *Peer-to-peer calls.* They reveal each person's IP address to the other.
+- *Embedding Element Call in the PWA bundle.* License risk, and it would ignore `DESIGN.md`.
+
+**Consequences.**
+
+- DayFlow becomes the operator of a communications service. Counsel review, a staffed report queue, a restore drill and an external security review are launch gates (DF-174), and some have long lead times.
+- We can see metadata: who is in contact, when, how much, and from which IP address. The privacy page must say so.
+- Losing every device and the recovery key loses message history, as in [ADR-0007](#adr-0007).
+- Closed sign-in means Element and other Matrix apps cannot connect.
+- The homeserver name is permanent: it is part of every user ID. It must be decided before the first real account.
+- Production needs two new hostnames and open media ports, and LiveKit capacity limits conference size.
+- `org.matrix.login.jwt` is a non-standard Synapse feature, and the MatrixRTC endpoints are still settling. Versions are pinned and an integration test runs on every upgrade.
+- [ADR-0008](#adr-0008) is unchanged. The homeserver stores ciphertext; the relay stores contacts and policy, never messages.
+
+**Verified 2026-12-24.** Synapse v1.167.1 accepts EdDSA-signed tokens (tested in the published image). `user_may_invite` and `user_may_create_room` exist in its module API. Licenses and versions were read from each project's repository: Synapse v1.167.1, LiveKit v1.14.1, lk-jwt-service v0.11.0, Element Call v0.30.2, `matrix-js-sdk` 45.4.0, `livekit-client` 2.26.3.

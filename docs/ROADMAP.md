@@ -42,6 +42,12 @@ Widget SDK v1 public (closed to new chart types and arbitrary widget markup per 
 
 Per-user adaptive salience weights (bounded ±0.08), composite widgets at depth, the seasonal review, watch and e-ink surfaces (extending the [`DESIGN.md` §8](../DESIGN.md#degradation-ladder) degradation ladder and [§2](../DESIGN.md#data-color-and-accessibility) forced-colors/directional-texture channel), Teams-tier discovery.
 
+### MX — Messenger · parallel track, proposed
+
+Private chat, files, calls and video conferences between DayFlow users, end-to-end encrypted on a DayFlow-run Matrix homeserver ([PRD §15.5](DayFlow-PRD.md), [ADR-0015](adr/README.md#adr-0015), [plan and checklist](DayFlow-Messenger-Plan.md)). It ships behind a flag and does not gate M1. WhatsApp, Messenger, Instagram and iMessage are handoff links only.
+
+**Exit:** a staged release to invited users with every DF-150-series gate passed, counsel sign-off recorded, and no fall in hero precision.
+
 ---
 
 ## Capability ladder

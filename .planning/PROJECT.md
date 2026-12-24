@@ -29,6 +29,10 @@ Scope decided 2026-12-14: foundations + the salience engine on web. Exits when 1
 
 **Deferred to later GSD milestones:** M2 (Tauri desktop, relay, E2EE sync, Chronoscope, Lens, self-host), M3 (mobile + OS widgets, Plaid/Google, AI layer, GA), M4 (SDK + marketplace), M5 (adaptive weights, watch/e-ink).
 
+## Parallel Workstream: Messenger (PRD track MX)
+
+Started 2026-12-24. Private chat, files, calls and video conferences between DayFlow users (PRD §15.5, Amendment A2; ADR-0015, proposed). It has its own roadmap, requirements and state in `.planning/workstreams/messenger/`, ships behind a flag, and does not gate this milestone. Use `--ws messenger` with GSD commands.
+
 ## Requirements
 
 ### Validated
