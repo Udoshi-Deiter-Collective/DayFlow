@@ -37,8 +37,9 @@
   background: var(--df-status-warning);
 }
 
-/* Topbar Spotify Logo Trigger (left of the Live context pill) */
-.df-ws-spotify-btn {
+/* Topbar Spotify and Messenger triggers (left of the Live context pill) */
+.df-ws-spotify-btn,
+.df-ws-messenger-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -68,8 +69,15 @@
   color: var(--df-ui-on-success-container);
 }
 
-.df-ws-spotify-logo {
+.df-ws-spotify-logo,
+.df-ws-messenger-btn img {
   display: block;
+}
+
+.df-ws-messenger-btn:hover,
+.df-ws-messenger-btn--open {
+  background: var(--df-ui-glass-hover);
+  border-color: color-mix(in srgb, var(--df-ui-primary) 52%, transparent);
 }
 
 /* Live Context Pill in Topbar */

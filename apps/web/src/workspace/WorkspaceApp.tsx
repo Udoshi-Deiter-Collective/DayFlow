@@ -104,6 +104,9 @@ const GlanceDrawer = lazy(() =>
 const SpotifyModal = lazy(() =>
   import('./spotify/SpotifyModal').then((m) => ({ default: m.SpotifyModal })),
 );
+const MessengerDialog = lazy(() =>
+  import('./messenger/MessengerDialog').then((m) => ({ default: m.MessengerDialog })),
+);
 const CommandPalette = lazy(() =>
   import('./palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
@@ -350,6 +353,7 @@ function WorkspaceInner(): JSX.Element {
   const [briefOpen, setBriefOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [messengerOpen, setMessengerOpen] = useState(false);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -634,7 +638,8 @@ function WorkspaceInner(): JSX.Element {
     scenariosOpen ||
     briefOpen ||
     locationOpen ||
-    spotifyOpen;
+    spotifyOpen ||
+    messengerOpen;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
   // The Why popover is a small dialog: no single keys act on the board under it.
   const anyDialogOpen =
@@ -950,6 +955,8 @@ function WorkspaceInner(): JSX.Element {
         stillMotion={state.tuning.stillMotion}
         spotifyOpen={spotifyOpen}
         onOpenSpotify={() => setSpotifyOpen((v) => !v)}
+        messengerOpen={messengerOpen}
+        onOpenMessenger={() => setMessengerOpen((v) => !v)}
         onTune={() => dispatch('tune:open', { source: 'button' })}
       >
         {route === 'watches' ? (
@@ -1146,6 +1153,12 @@ function WorkspaceInner(): JSX.Element {
             masked={state.tuning.privacy}
             onNavigateLogin={() => navigate('login')}
           />
+        </Suspense>
+      ) : null}
+
+      {messengerOpen ? (
+        <Suspense fallback={null}>
+          <MessengerDialog open={messengerOpen} onClose={() => setMessengerOpen(false)} />
         </Suspense>
       ) : null}
 
