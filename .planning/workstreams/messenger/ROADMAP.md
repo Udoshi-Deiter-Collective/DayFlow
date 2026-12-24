@@ -8,7 +8,7 @@ Phase numbers belong to this workstream. Work happens on `feature/messenger` in 
 
 ## Phases
 
-- [ ] **Phase 1: Homeserver & Sessions** - An approved DayFlow device can obtain a messenger session on a closed Matrix homeserver, and a revoked device loses it
+- [x] **Phase 1: Homeserver & Sessions** - An approved DayFlow device can obtain a messenger session on a closed Matrix homeserver, and a revoked device loses it (completed 2026-12-24)
 - [ ] **Phase 2: Contacts & Safety Policy** - Two people can choose to become contacts, and nobody else can reach them, even with a modified client
 - [ ] **Phase 3: Encrypted Client Core** - A browser can send, read and restore encrypted messages, and no server ever sees plaintext
 - [ ] **Phase 4: Chat & Files** - People can hold direct and group conversations and exchange files safely
@@ -37,7 +37,7 @@ Plans:
 - [x] 01-03-PLAN.md — Matrix client, revocation worker and session service (wave 2)
 - [x] 01-04-PLAN.md — Real-Synapse test harness, closed-server and fail-closed probes, proxy rules (wave 2)
 - [x] 01-05-PLAN.md — Endpoints, wiring, every revocation path, policy endpoint, log canary (wave 3)
-- [ ] 01-06-PLAN.md — End-to-end session and outage tests, full run, records (wave 4)
+- [x] 01-06-PLAN.md — End-to-end session and outage tests, full run, records (wave 4)
 
 ### Phase 2: Contacts & Safety Policy
 **Goal**: Two people can choose to become contacts, and nobody else can reach them, even with a modified client
@@ -128,7 +128,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Homeserver & Sessions | 5/6 | In Progress|  |
+| 1. Homeserver & Sessions | 6/6 | Complete   | 2026-12-24 |
 | 2. Contacts & Safety Policy | 0/TBD | Not started | - |
 | 3. Encrypted Client Core | 0/TBD | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |
