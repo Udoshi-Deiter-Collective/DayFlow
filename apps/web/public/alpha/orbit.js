@@ -1297,31 +1297,6 @@
     </section>`;
   }
 
-  function renderOrbitHudInner() {
-    if (!selected) return '';
-    const { w, items, story } = selected;
-    const topicColor = identity(w);
-    const maxItems = Math.max(1, ...visible.map((entry) => entry.items.length || 1));
-    const fillPct = Math.max(18, Math.min(100, Math.round(((items.length || 1) / maxItems) * 100)));
-    const primaryStat =
-      fact(selected) || `${items.length} ${items.length === 1 ? 'update' : 'updates'}`;
-    const headline = story ? title(story) : 'Quiet watch — no new updates yet.';
-    const sourceMeta = story
-      ? `${story.source || 'Watch'} · ${storyTime(story)}`
-      : `${w.mode || 'Board only'}`;
-    return `<div class="orbit-hud__head">
-        <span class="orbit-hud__topic"><i class="topic-dot" style="--topic:${topicColor}" aria-hidden="true"></i>${esc(w.name)}</span>
-        ${button('explore', I('arrow-up-right'), 'icon orbit-hud__open', 'Open focused story')}
-      </div>
-      <div class="orbit-hud__stat tabular">${esc(primaryStat)}</div>
-      <div class="orbit-hud__meter" aria-hidden="true"><span style="width:${fillPct}%;--topic:${topicColor}"></span></div>
-      <p class="orbit-hud__headline">${esc(headline)}</p>
-      <div class="orbit-hud__foot">
-        <small>${esc(sourceMeta)}</small>
-        ${icon('mute-topic:' + w.id, 'bell-off', 'Mute ' + w.name + ' for 24 hours', 'orbit-hud__mute')}
-      </div>`;
-  }
-
   function renderFullscreenOrbit() {
     if (!state.w.length || !selected) return emptyStateMarkup();
     return `<section class="composition composition--fullscreen">

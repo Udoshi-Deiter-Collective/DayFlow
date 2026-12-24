@@ -18,6 +18,7 @@
       "!**/tools/boundary-fixtures",
       "!**/packages/tokens/generated",
       "!apps/web/public/alpha/generated",
+      "!apps/web/public/alpha/world-atlas.js",
       "!**/*.grit"
     ]
   },

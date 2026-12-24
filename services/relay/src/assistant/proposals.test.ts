@@ -34,7 +34,7 @@ describe('Relay-held versioned external write proposals (Phase 2)', () => {
     const config = loadConfig(
       makeValidTestEnv({
         DAYFLOW_AI_PROVIDER: 'gemini',
-        GEMINI_API_KEY: 'AIza-phase2-proposal-test-key-9999',
+        GEMINI_API_KEY: 'AIza-phase2-proposal-test-key-9999', // gitleaks:allow (placeholder)
       }),
     );
     const repo = createMemoryRepository();

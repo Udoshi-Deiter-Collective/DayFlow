@@ -1,7 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { TICK_VISIBLE_MS } from '../src/workspace/engine/cadence.js';
 import { expectCleanAxe } from './fixtures/axe.js';
-import { installClock } from './fixtures/clock.js';
+import { advanceTicks, installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
+import { addCustomWatch } from './fixtures/watches.js';
 
 /**
  * 05-21: the shared widget spread (D-13, D-14, BOARD-03) and the M0 proof on device-direct sources
@@ -211,12 +213,19 @@ test('In-orbit list on /orbit focuses without a modal; World news spread says th
 test('the Why for a sample Watch starts with "Sample" and makes no claim about a usual', async ({
   page,
 }) => {
+  // Every default Watch has a live source, so only a Watch the user adds is a sample.
   await open(page, '/');
-  const node = orbitNode(page, 'solana');
+  await addCustomWatch(page, 'Brooklyn jazz');
+  // A new Watch reads "ranking on the next update" until the engine has ticked with it.
+  await advanceTicks(page, TICK_VISIBLE_MS);
+  const node = page
+    .getByRole('group', { name: 'Interests in orbit' })
+    .locator('button[data-widget-id]')
+    .filter({ hasText: 'Brooklyn jazz' });
   await node.focus();
   await page.keyboard.press('Enter');
 
-  await expect(spreadFor(page, 'solana')).toBeVisible();
+  await expect(spread(page)).toBeVisible();
   await expect(whyHeadline(page)).toHaveText(/^Sample/);
   const sentence = spread(page).locator('.df-why__sentence');
   await expect(sentence).toHaveText(/^Sample/);

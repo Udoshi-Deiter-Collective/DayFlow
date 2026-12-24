@@ -14,10 +14,10 @@ warning someone will scroll past.
 | `typecheck` | FOUND-03 | `pnpm typecheck` | 10 min | `tsc -b` across all project references, including the core and tokens purity projects |
 | `boundaries` | FOUND-01 | `pnpm boundaries` → `pnpm boundaries:core-purity` → `pnpm exec vitest run --project boundaries` | 10 min | Nine named package-boundary rules, the manifest-level core-purity assertion, and the meta-test that proves each rule still fires |
 | `palette` | FOUND-02 | `pnpm typecheck` → `pnpm tokens:check` → `pnpm validate:palette` | 10 min | The four theme surfaces independently: raw-colour scan, dangling-reference integrity for every design token, plus the OKLab, colour-vision-deficiency and WCAG-contrast rules |
-| `unit` | FOUND-03 | `pnpm test` → `pnpm exec vitest run --coverage` | 15 min | Vitest core, tokens and boundaries projects. Coverage is uploaded, **not** thresholded — Phase 4 (QUAL-03) owns the coverage gate |
+| `unit` | FOUND-03 | `pnpm typecheck` → `pnpm test` → `pnpm exec vitest run --coverage` | 15 min | Vitest core, tokens and boundaries projects. Coverage is uploaded, **not** thresholded — Phase 4 (QUAL-03) owns the coverage gate |
 | `build` | FOUND-03 | `pnpm build` + assert `apps/web/dist/index.html` | 10 min | Turbo build; `apps/web` produces a real Vite production bundle |
 | `visual` | FOUND-03 | `pnpm build` → `pnpm test:forms` (in `mcr.microsoft.com/playwright:v1.66.0-noble`) | 20 min | 12 token-sheet baselines — 6 surfaces × 2 motion settings — in the pinned Playwright container so font rendering matches |
-| `a11y` | A11Y-* / FOUND-03 | `pnpm build` → `pnpm exec playwright install --with-deps chromium` → `pnpm test:a11y` | 10 min | axe at WCAG 2.2 AA on all six surfaces, zero serious or critical |
+| `a11y` | A11Y-* / FOUND-03 | `a11y-shard` ×4: `pnpm build` → `pnpm exec playwright install --with-deps chromium` → `pnpm test:a11y --shard=n/4`; `a11y` fails unless all four pass | 15 min per shard | axe at WCAG 2.2 AA on all six surfaces, zero serious or critical |
 | `perf` | FOUND-03 | `pnpm build` → `pnpm test:perf` → `pnpm test:bundle` | 10 min | Hard 180 KB gzip ceiling, the undroppable budget-manifest invariant, the charting-library bundle scan; writes the bundle size to the job summary |
 | `security` | FOUND-03 (docs/TESTING.md) | gitleaks (pinned + checksum-verified) · `pnpm audit --audit-level high --prod` · `pnpm security:deps` · `pnpm security:workflows` | 10 min | Secret scan, production dependency audit, install-lifecycle-script ban, workflow-pinning hygiene |
 

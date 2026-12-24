@@ -25,9 +25,7 @@ const CURTAINED_TEXT = [
   '4.12%',
   'Fintech story 1',
   'Fintech & money',
-  'New Ethereum client release',
-  'Fed decision market changes its cutoff',
-  'Validator software release improves snapshot recovery',
+  '$64,250',
 ] as const;
 
 const grid = (page: Page): Locator => page.getByRole('region', { name: GRID_LABEL });
@@ -38,6 +36,10 @@ const orbitNode = (page: Page, id: string): Locator =>
   page.getByRole('group', { name: 'Interests in orbit' }).locator(`[data-widget-id="${id}"]`);
 const toasts = (page: Page): Locator =>
   page.getByRole('list', { name: 'Notifications' }).getByRole('listitem');
+
+/** The page's markup with `&amp;` decoded, so a name such as "Fintech & money" can match. */
+const markup = async (page: Page): Promise<string> =>
+  (await page.content()).replaceAll('&amp;', '&');
 
 async function open(page: Page, path: string): Promise<void> {
   await installClock(page);
@@ -254,13 +256,14 @@ test('with the curtain on, no curtained value or name is anywhere in the DOM or 
 
   // Unmasked, the values are on the page, so the scan below has something to find.
   await expect(page.locator('body')).toContainText('$3,248.60');
-  const unmasked = await page.content();
+  const unmasked = await markup(page);
   const shown = CURTAINED_TEXT.filter((value) => unmasked.includes(value));
-  expect(shown.length).toBeGreaterThanOrEqual(6);
+  // Every one of them: a value that stops rendering would make the masked scan prove nothing.
+  expect(shown).toEqual([...CURTAINED_TEXT]);
   await curtain(page, true);
   for (const view of ['orbit', 'grid'] as const) {
     if (view === 'grid') await showGrid(page);
-    const html = await page.content();
+    const html = await markup(page);
     const text = await page.locator('body').innerText();
     const tree = await page.locator('body').ariaSnapshot();
     for (const value of CURTAINED_TEXT) {

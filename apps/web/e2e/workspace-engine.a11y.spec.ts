@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
 import { installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
+import { addCustomWatch } from './fixtures/watches.js';
 
 /**
  * 05-13: the live salience engine mounted in the shipped workspace (D-27). The board is ordered by
@@ -82,15 +83,22 @@ test('engine goes live and the In-orbit list follows engine order', async ({ pag
   const nodes = (await orbitNodeNames(page).allTextContents()).map((t) => t.trim());
   expect(nodes).toEqual(ranked);
 
-  // D-32 rename and the R3 sample label are visible on the engine-ordered board.
+  // The D-32 rename shows, and no default Watch is a sample: every one has a live source.
   expect(ranked).toContain('Weather & day');
-  await expect(
-    inOrbitRows(page).filter({ hasText: 'Live music' }).getByText('Sample', { exact: true }),
-  ).toBeVisible();
-  await expect(
-    inOrbitRows(page).filter({ hasText: 'World news' }).getByText('Sample', { exact: true }),
-  ).toHaveCount(0);
+  await expect(inOrbitRows(page).getByText('Sample', { exact: true })).toHaveCount(0);
   await expectCleanAxe(page, '/ (engine live)');
+});
+
+test('a custom Watch is labelled Sample on the engine-ordered board (R3)', async ({ page }) => {
+  await installClock(page);
+  await stubNetwork(page);
+  await openWorkspace(page);
+  await expectEngineLive(page);
+  await addCustomWatch(page, 'Brooklyn jazz');
+
+  const row = inOrbitRows(page).filter({ hasText: 'Brooklyn jazz' });
+  await expect(row.getByText('Sample', { exact: true })).toBeVisible();
+  await expect(inOrbitRows(page).getByText('Sample', { exact: true })).toHaveCount(1);
 });
 
 test('every Watch is accounted for after a mute', async ({ page }) => {

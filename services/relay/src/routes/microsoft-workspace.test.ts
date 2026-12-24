@@ -346,7 +346,9 @@ describe('Microsoft 365 Graph Suite routes (Phase 5.2 Wave S2)', () => {
     });
     expect(sentMs.statusCode).toBe(201);
     expect(sentMs.json()).toMatchObject({ sent: true });
-    const sentMsg = lastMsSendBody as { message?: { attachments?: Array<{ name?: string }> } } | null;
+    const sentMsg = lastMsSendBody as {
+      message?: { attachments?: Array<{ name?: string }> };
+    } | null;
     expect(sentMsg?.message?.attachments?.[0]?.name).toBe('signed.pdf');
 
     const msAtt = await app.inject({

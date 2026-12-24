@@ -56,13 +56,9 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
   await page.keyboard.press('p');
 
   await page.keyboard.press('g');
-  await expect(
-    page.getByRole('complementary', { name: 'Glance personal assistant' }),
-  ).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Glance personal assistant' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('complementary', { name: 'Glance personal assistant' })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole('dialog', { name: 'Glance personal assistant' })).toHaveCount(0);
 
   // 4. Canonical path precedence: /login#saved stays on Auth Showcase (never becomes Saved)
   await page.goto('/login?theme=lumen-dark#saved', { waitUntil: 'networkidle' });
@@ -76,9 +72,7 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
   // 6. Google Workspace callback (#glance?google=ok) scrubs URL and opens Glance
   await page.goto('/#glance?google=ok', { waitUntil: 'networkidle' });
   await expect(page).not.toHaveURL(/google=ok/);
-  await expect(
-    page.getByRole('complementary', { name: 'Glance personal assistant' }),
-  ).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Glance personal assistant' })).toBeVisible();
 
   // 7. /orbit, /hub & /sentinel routes work cleanly
   await page.goto('/orbit?theme=lumen-dark', { waitUntil: 'networkidle' });
@@ -89,8 +83,8 @@ test('Wave 8A cutover: root SPA entry, canonical routes, guest privacy, callback
   await expect(page.getByRole('heading', { name: /Hub/i })).toBeVisible();
   await expectCleanAxe(page, '/hub');
 
-  // Clicking Connect mailbox opens Manage suite connections with clean end-user copy (no admin setup leaks)
-  await page.getByRole('button', { name: 'Connect mailbox' }).click();
+  // Clicking Connect Mail & Calendar opens Manage suite connections with clean end-user copy (no admin setup leaks)
+  await page.getByRole('button', { name: 'Connect Mail & Calendar' }).click();
   const connDialog = page.getByRole('dialog', { name: 'Manage suite connections' });
   await expect(connDialog).toBeVisible();
   await expect(connDialog).not.toContainText('GOOGLE_CLIENT_ID');

@@ -75,14 +75,14 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
+      - name: Build project references (workspace imports resolve to packages/*/dist)
+        run: pnpm typecheck
       - name: Dependency-cruiser boundary rules
         run: pnpm boundaries
       - name: Core zero-runtime-deps manifest assertion
         run: pnpm boundaries:core-purity
       # BOARD-07 orphaned-action gate. The script reads the BUILT registry
-      # (packages/ui/dist/actions/registry.js); tsc -b builds @dayflow/ui with its references.
-      - name: Build project references (gate reads packages/ui/dist)
-        run: pnpm typecheck
+      # (packages/ui/dist/actions/registry.js), which the first step produced.
       - name: Orphaned-action gate (BOARD-07)
         run: pnpm check:actions
       - name: Orphaned-action gate self-test
@@ -141,6 +141,8 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
+      - name: Build project references (workspace imports resolve to packages/*/dist)
+        run: pnpm typecheck
       - run: pnpm test
       - name: Core branch-coverage gate (QUAL-03 — fails the build on a breach)
         run: pnpm test:core:coverage
@@ -222,10 +224,17 @@ jobs:
   # A11Y-* / FOUND-03 suite 6 — axe at WCAG 2.2 AA on all six surfaces, zero serious or critical.
   # This job does NOT need the pinned container: axe asserts on the accessibility tree, not pixels,
   # so font rendering is irrelevant. It installs only the Chromium it drives.
-  a11y:
-    name: a11y
+  #
+  # The suite runs one worker per hosted runner, so it is split into four shards. `a11y` below is the
+  # stable required check: it fails unless every shard succeeded.
+  a11y-shard:
+    name: a11y-shard (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -238,15 +247,37 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:a11y
-      - run: node scripts/package-web-alpha.mjs
-      - run: node scripts/check-mobile-alpha.mjs
+      - run: pnpm test:a11y --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: a11y-report
-          path: playwright-report/
+          name: a11y-report-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
           if-no-files-found: ignore
+
+  a11y:
+    name: a11y
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [a11y-shard]
+    if: ${{ always() }}
+    steps:
+      - name: Fail unless every shard succeeded
+        run: test "${{ needs.a11y-shard.result }}" = "success"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scripts/package-web-alpha.mjs
+      - run: node scripts/check-mobile-alpha.mjs
 
   # FOUND-03 suite 7 — performance. Hard 180 KB gzip ceiling, the budget-manifest invariant
   # (no budget may be silently dropped), and the charting-library bundle scan. The measured bundle
@@ -408,6 +439,8 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
+      - name: Build project references (workspace imports resolve to packages/*/dist)
+        run: pnpm typecheck
       - name: Store integration tests (SIG-01..05)
         run: pnpm test:store
       - name: Connector normalizer tests (CONN-01/02)

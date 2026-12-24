@@ -22,7 +22,7 @@ describe('Encrypted Admin AI Credentials Vault (Phase 3)', () => {
     const config = loadConfig(
       makeValidTestEnv({
         DAYFLOW_AI_PROVIDER: 'gemini',
-        GEMINI_API_KEY: 'AIza-env-default-key-99999999',
+        GEMINI_API_KEY: 'AIza-env-default-key-99999999', // gitleaks:allow (placeholder)
       }),
     );
 
@@ -64,7 +64,7 @@ describe('Encrypted Admin AI Credentials Vault (Phase 3)', () => {
       headers,
       payload: {
         mode: 'gemini',
-        geminiApiKey: 'AIza-bad-replacement-key-1234',
+        geminiApiKey: 'AIza-bad-replacement-key-1234', // gitleaks:allow (placeholder)
         verify: true,
       },
     });

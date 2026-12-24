@@ -22,6 +22,45 @@ const RSS_OK = JSON.parse(
   readText('../../../../packages/connectors/src/rss/__fixtures__/ok.json'),
 ) as { readonly contentType: string; readonly body: string };
 
+const wave = (from: number, to: number): readonly number[] =>
+  Array.from({ length: 16 }, (_, i) => from + ((to - from) * i) / 15 + (i % 3));
+
+const series = (
+  ticker: string,
+  name: string,
+  value: string,
+  change: string,
+  pct: number,
+  points: readonly number[],
+) => ({
+  ticker,
+  name,
+  value,
+  change24h: change,
+  change7d: change,
+  change24hPct: pct,
+  change7dPct: pct,
+  points24h: points,
+  points7d: points,
+  source: 'Fixture',
+});
+
+/** The `/api/market/quotes` payload `apps/web/server.mjs` serves, with fixed prices. */
+const MARKET_QUOTES = JSON.stringify({
+  quotes: [
+    { asset: 'BTC', price: 64_250, changePct: 1.36 },
+    { asset: 'ETH', price: 3_248.6, changePct: 2.14 },
+    { asset: 'SOL', price: 146.82, changePct: -0.82 },
+  ],
+  series: [
+    series('ETH / USD', 'Ethereum', '$3,248.60', '+2.14%', 2.14, wave(3_180, 3_248.6)),
+    series('SOL / USD', 'Solana', '$146.82', '-0.82%', -0.82, wave(148, 146.82)),
+    series('US 2Y', 'Treasury yield', '4.12%', '+3 bp', 3, wave(4.09, 4.12)),
+  ],
+  source: 'Fixture',
+  updatedAt: '2026-06-15T12:00:00.000Z',
+});
+
 export interface StubNetworkOptions {
   /** Replaces the default news-groups.json payload served at `/alpha/news`. */
   readonly news?: unknown;
@@ -63,6 +102,7 @@ export async function stubNetwork(page: Page, opts: StubNetworkOptions = {}): Pr
     const body = opts.news === undefined ? NEWS_GROUPS : JSON.stringify(opts.news);
     return json(route, 200, body);
   });
+  await page.route('**/api/market/quotes**', (route) => json(route, 200, MARKET_QUOTES));
   await page.route('https://api.open-meteo.com/**', (route) => json(route, 200, OPEN_METEO_OK));
   await page.route('https://air-quality-api.open-meteo.com/**', (route) =>
     json(route, 200, OPEN_METEO_OK),

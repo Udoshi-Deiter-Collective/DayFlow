@@ -143,7 +143,7 @@ See frontmatter `key-decisions`. In short: gitleaks CLI over the action (org-rep
 ### Faithful adjustments (not deviations of intent)
 
 - Two explanatory strings in `ci.yml` and `.gitleaks.toml` were reworded so the literal tokens `continue-on-error` and the example-env-file path do not appear as text — the acceptance criteria assert those strings are absent, and the full prose rationale lives in `.github/workflows/README.md` / the `.gitleaks.toml` comment block respectively. Intent unchanged.
-- A documentation-prose false positive (`generic-api-key` on the phrase "token-reference integrity, OKLab/CVD/WCAG" in the workflows README) was removed at source by rewording the prose, and the Task-1 commit was amended so no commit in history carries the trigger — a full-history gitleaks scan (35 commits) is clean. This was preferable to broadening the allowlist (which would exempt the whole README from real secret detection).
+- A documentation-prose false positive (`generic-api-key` on the phrase "token-reference integrity, OKLab/CVD/WCAG" in the workflows README) was removed at source by rewording the prose, and the Task-1 commit was amended so no commit in history carries the trigger — a full-history gitleaks scan (35 commits) is clean. This was preferable to broadening the allowlist (which would exempt the whole README from real secret detection). <!-- gitleaks:allow -->
 
 ---
 

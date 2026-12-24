@@ -37,8 +37,9 @@ const SHA_RE = /^[0-9a-f]{40}$/;
 
 // Jobs that exist only in the workflow and have no local-reproduction equivalent:
 // `ci-ok` is the "all jobs succeeded" aggregator; `replay` is a commented Phase-6 stub. The job-name
-// parity check (#7) excludes these — they are not suites `pnpm ci` runs.
-const WORKFLOW_ONLY_JOBS = new Set(['ci-ok', 'replay']);
+// parity check (#7) excludes these — they are not suites `pnpm ci` runs. `a11y-shard` is how the
+// workflow splits the `a11y` suite across runners; locally `a11y` runs it whole.
+const WORKFLOW_ONLY_JOBS = new Set(['a11y-shard', 'ci-ok', 'replay']);
 
 main();
 
