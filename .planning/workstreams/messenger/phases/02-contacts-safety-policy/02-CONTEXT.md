@@ -90,6 +90,8 @@ Not in this phase: any interface (Phase 4), encryption client (Phase 3), calls (
 - **D-51 (02-06):** If a room job says both blocked and unignore, the block wins.
 - **D-52:** Anything that ends or refreshes DayFlow sessions takes the account lock first (`lockAccountSessions`), then devices, then refresh sessions.
 
+- **D-53 (02-05):** Synapse hides open invitations from people someone ignores, so the cleanup job may miss them. The policy must refuse such a join by itself after a block or removal. The room cleanup tests of 02-04 must run against the real policy, not the stub.
+
 ### Claude's Discretion
 - Table layout, endpoint paths and module structure, following existing patterns
 </decisions>
