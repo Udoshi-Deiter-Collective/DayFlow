@@ -1,5 +1,6 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
+import { type MessengerConfig, parseMessengerConfig } from './messenger/config.js';
 
 export interface OAuthProviderConfig {
   readonly google: { readonly clientId: string; readonly clientSecret: string } | null;
@@ -71,6 +72,8 @@ export interface RelayConfig {
   readonly oauth: OAuthProviderConfig;
   readonly ai: AiProviderConfig;
   readonly tts: TtsProviderConfig;
+  /** Null while the messenger is switched off. */
+  readonly messenger: MessengerConfig | null;
   readonly secretValuesForRedaction: readonly string[];
 }
 
@@ -103,10 +106,10 @@ function decodeBase64Key(raw: string, label: string, minBytes: number): Buffer {
   return buf;
 }
 
-function parseEd25519PrivateKey(raw: string): KeyObject {
+function parseEd25519PrivateKey(raw: string, label: string): KeyObject {
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error('DAYFLOW_JWT_PRIVATE_KEY is required');
+    throw new Error(`${label} is required`);
   }
   const pem = trimmed.includes('BEGIN PRIVATE KEY')
     ? trimmed.replaceAll('\\n', '\n')
@@ -116,13 +119,11 @@ function parseEd25519PrivateKey(raw: string): KeyObject {
     key = createPrivateKey(pem);
   } catch {
     throw new Error(
-      'DAYFLOW_JWT_PRIVATE_KEY must be a valid PKCS8 PEM (raw or base64-encoded) Ed25519 private key',
+      `${label} must be a valid PKCS8 PEM (raw or base64-encoded) Ed25519 private key`,
     );
   }
   if (key.asymmetricKeyType !== 'ed25519') {
-    throw new Error(
-      `DAYFLOW_JWT_PRIVATE_KEY must be Ed25519 (got ${key.asymmetricKeyType ?? 'unknown'})`,
-    );
+    throw new Error(`${label} must be Ed25519 (got ${key.asymmetricKeyType ?? 'unknown'})`);
   }
   return key;
 }
@@ -197,6 +198,12 @@ const rawEnvSchema = z.object({
   PIPER_BASE_URL: z.string().trim().default('http://127.0.0.1:5000'),
   DAYFLOW_TTS_VOICE: z.string().trim().optional(),
   DAYFLOW_LEGACY_ALPHA: z.enum(['0', '1']).default('0'),
+  DAYFLOW_MESSENGER_ENABLED: z.enum(['0', '1']).default('0'),
+  DAYFLOW_MATRIX_SERVER_NAME: z.string().optional(),
+  DAYFLOW_MATRIX_PUBLIC_URL: z.string().optional(),
+  DAYFLOW_MATRIX_INTERNAL_URL: z.string().optional(),
+  DAYFLOW_MATRIX_JWT_PRIVATE_KEY: z.string().optional(),
+  DAYFLOW_MATRIX_POLICY_SECRET: z.string().optional(),
 });
 
 function extractUrlPassword(rawUrl: string): string | null {
@@ -257,7 +264,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
 
   let jwtPrivateKey: KeyObject | null = null;
   try {
-    jwtPrivateKey = parseEd25519PrivateKey(v.DAYFLOW_JWT_PRIVATE_KEY);
+    jwtPrivateKey = parseEd25519PrivateKey(v.DAYFLOW_JWT_PRIVATE_KEY, 'DAYFLOW_JWT_PRIVATE_KEY');
   } catch (err) {
     issues.push(err instanceof Error ? err.message : 'DAYFLOW_JWT_PRIVATE_KEY invalid');
   }
@@ -453,6 +460,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     }
   }
 
+  const messenger = parseMessengerConfig(v, jwtPrivateKey, parseEd25519PrivateKey);
+  issues.push(...messenger.issues);
+
   if (issues.length > 0 || !masterKey || !tokenHmacKey || !jwtPrivateKey) {
     throw new ConfigError(issues);
   }
@@ -461,6 +471,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     v.DAYFLOW_MASTER_KEY,
     v.DAYFLOW_TOKEN_HMAC_KEY,
     v.DAYFLOW_JWT_PRIVATE_KEY,
+    ...messenger.secrets,
   ];
   for (const maybeSecret of [
     extractUrlPassword(v.DATABASE_URL),
@@ -510,6 +521,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     oauth: { google, github, microsoft, apple, slack, dropbox },
     ai,
     tts,
+    messenger: messenger.config,
     secretValuesForRedaction: [...new Set(secretValues)],
   };
 }

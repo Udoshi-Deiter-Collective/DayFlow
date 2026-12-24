@@ -23,3 +23,20 @@ export function makeValidTestEnv(
     ...overrides,
   };
 }
+
+/** `makeValidTestEnv` with the messenger switched on and completely configured. */
+export function makeMessengerTestEnv(
+  overrides: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  return makeValidTestEnv({
+    DAYFLOW_MESSENGER_ENABLED: '1',
+    DAYFLOW_MATRIX_SERVER_NAME: 'localhost',
+    DAYFLOW_MATRIX_PUBLIC_URL: 'http://127.0.0.1:8008',
+    DAYFLOW_MATRIX_INTERNAL_URL: 'http://127.0.0.1:8008',
+    DAYFLOW_MATRIX_JWT_PRIVATE_KEY: Buffer.from(pem, 'utf8').toString('base64'),
+    DAYFLOW_MATRIX_POLICY_SECRET: randomBytes(32).toString('base64url'),
+    ...overrides,
+  });
+}
