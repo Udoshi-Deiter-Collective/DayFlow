@@ -1,0 +1,131 @@
+import type { AgeBand, ContactMethod } from './pair-rules.js';
+import type { PolicyFacts } from './policy.js';
+
+/** How long an invite can be redeemed. A code is short-lived, because it is read out in person. */
+export const LINK_TTL_SECONDS = 259_200;
+export const CODE_TTL_SECONDS = 300;
+export const INVITE_TTL_SECONDS: Readonly<Record<ContactMethod, number>> = {
+  link: LINK_TTL_SECONDS,
+  code: CODE_TTL_SECONDS,
+};
+
+/** `review`: the band is set, but messaging is off until an admin has looked. */
+export type SetBandResult = 'set' | 'unchanged' | 'review' | 'refused';
+
+export interface MessagingProfile {
+  readonly ageBand: AgeBand;
+  /** Typed for messaging (D-43). The only name other people see, never the one of the account. */
+  readonly displayName: string;
+  readonly isReviewPending: boolean;
+  /** Whether this person may message now. */
+  readonly isAvailable: boolean;
+}
+
+/** An invite that can still be redeemed. */
+export interface Invite {
+  readonly id: string;
+  readonly kind: ContactMethod;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+}
+
+export interface Contact {
+  readonly id: string;
+  readonly status: 'requested' | 'accepted';
+  readonly isMineToAnswer: boolean;
+  readonly displayName: string;
+  /** Null until both have agreed. */
+  readonly localpart: string | null;
+  readonly updatedAt: string;
+}
+
+/** Shows how the person was known when they were blocked: by name, or by Matrix name. */
+export interface Block {
+  readonly id: string;
+  readonly displayName: string | null;
+  readonly localpart: string | null;
+  readonly createdAt: string;
+}
+
+export type BlockTarget = { readonly contactId: string } | { readonly localpart: string };
+
+/**
+ * Work to do on Synapse as `actorLocalpart`: leave the direct room with the other person and keep
+ * the ignore list right. The flags describe the pair at the time of the claim. `version` works as in
+ * `PendingRevocation`.
+ */
+export interface RoomJob {
+  readonly id: string;
+  readonly version: string;
+  readonly attempts: number;
+  readonly actorLocalpart: string;
+  readonly otherLocalpart: string;
+  /** The same for every attempt. */
+  readonly matrixDeviceId: string;
+  readonly isBlocked: boolean;
+  readonly isContact: boolean;
+  readonly isUnignore: boolean;
+}
+
+export interface BandReview {
+  readonly accountId: string;
+  readonly displayName: string;
+  readonly ageBand: AgeBand;
+  readonly previousBand: AgeBand | null;
+  readonly reviewSince: string;
+}
+
+/**
+ * Who may reach whom. No method says why it refused (D-12, D-20): a caller could pass it on, and it
+ * would tell someone that they were blocked or that an account is a minor's.
+ */
+export interface SafetyStore {
+  getProfile(accountId: string): Promise<MessagingProfile | null>;
+  /**
+   * With the same band this only changes the name and returns `unchanged`. A name that is empty,
+   * longer than 40 characters or holds an `@` is a mistake of the caller and rejects.
+   */
+  setProfile(
+    accountId: string,
+    profile: { readonly ageBand: AgeBand; readonly displayName: string },
+  ): Promise<SetBandResult>;
+  /**
+   * After an answer under 13 (D-44). Turns messaging off and ends the sessions of an account that
+   * has a band. Otherwise it writes nothing and returns false.
+   */
+  requireReview(accountId: string): Promise<boolean>;
+  /** Also ends a review. False when the account has no band. */
+  adminSetAgeBand(accountId: string, band: AgeBand, adminUsername: string): Promise<boolean>;
+  /** Oldest first, at most 100. */
+  listBandReviews(limit: number): Promise<readonly BandReview[]>;
+  /** End the sessions of everyone who may not message under the current settings. */
+  endDisallowedSessions(): Promise<number>;
+
+  /** Null when the person may not message or has reached the daily limit. */
+  createInvite(
+    accountId: string,
+    kind: ContactMethod,
+    tokenHmac: string,
+  ): Promise<{ readonly id: string; readonly expiresAt: string } | null>;
+  listInvites(accountId: string): Promise<readonly Invite[]>;
+  revokeInvite(accountId: string, inviteId: string): Promise<boolean>;
+  /** The ID of the new request, or null. A refusal leaves the invite unused and counts as a wrong try. */
+  redeemInvite(accountId: string, tokenHmac: string): Promise<string | null>;
+
+  listContacts(accountId: string): Promise<readonly Contact[]>;
+  /** Only the person who made the invite can answer. */
+  answerRequest(accountId: string, contactId: string, accept: boolean): Promise<boolean>;
+  removeContact(accountId: string, contactId: string): Promise<boolean>;
+  /** Returns nothing, also for an unknown target. */
+  block(accountId: string, target: BlockTarget): Promise<void>;
+  /** Does not restore the contact. */
+  unblock(accountId: string, blockId: string): Promise<boolean>;
+  listBlocks(accountId: string): Promise<readonly Block[]>;
+
+  /** Puts each of `localparts` into `people` or into `deleted` (D-48). */
+  policyFacts(localparts: readonly string[]): Promise<PolicyFacts>;
+  /** Take due jobs and hide them from other callers for `leaseMs`. */
+  claimRoomJobs(limit: number, leaseMs: number): Promise<readonly RoomJob[]>;
+  completeRoomJob(id: string, version: string): Promise<void>;
+  rescheduleRoomJob(id: string, version: string, delayMs: number): Promise<void>;
+}

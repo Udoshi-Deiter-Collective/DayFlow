@@ -16,6 +16,7 @@ const MIGRATE_URL = process.env['TEST_DATABASE_MIGRATE_URL'];
 const APP_URL = process.env['TEST_DATABASE_APP_URL'];
 const MIGRATIONS = fileURLToPath(new URL('../db/migrations', import.meta.url));
 const FILE = '007_messenger.sql';
+const CONTACTS_FILE = '008_messenger_contacts.sql';
 const DAY = 86_400_000;
 const TABLES = ['accounts', 'devices', 'refresh_sessions'];
 
@@ -77,6 +78,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     repo = createPostgresRepository(app);
     store = createPostgresMessengerStore(app);
     expect((await runMigrations(owner, before)).applied).toHaveLength(6);
+    cpSync(path.join(MIGRATIONS, FILE), path.join(before, FILE));
 
     await repo.createAccount({
       id: 'acct_1',
@@ -111,7 +113,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
       await other.query('BEGIN');
       await other.query('LOCK TABLE refresh_sessions IN ROW EXCLUSIVE MODE');
       const since = performance.now();
-      await expect(runMigrations(owner)).rejects.toMatchObject({ code: '55P03' });
+      await expect(runMigrations(owner, before)).rejects.toMatchObject({ code: '55P03' });
       expect(performance.now() - since).toBeLessThan(10_000);
       expect(await messengerObjects()).toBe(0);
       expect((await owner.query('SHOW lock_timeout')).rows).toEqual([{ lock_timeout: '0' }]);
@@ -124,9 +126,9 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
   it('applies on the second try and changes no existing row', async () => {
     const rows = await contents();
     expect(rows.map((r) => r.length)).toEqual([1, 5, 6]);
-    expect((await runMigrations(owner)).applied).toEqual([FILE]);
+    expect((await runMigrations(owner, before)).applied).toEqual([FILE]);
     expect(await contents()).toEqual(rows);
-    expect((await runMigrations(owner)).applied).toEqual([]);
+    expect((await runMigrations(owner, before)).applied).toEqual([]);
     // The file itself can also run twice.
     await owner.query(readFileSync(path.join(MIGRATIONS, FILE), 'utf8'));
     expect(await contents()).toEqual(rows);
@@ -160,5 +162,31 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     await repo.revokeDevice('acct_1', 'dev_pending');
     const queued = await store.claimDue(10, 0);
     expect(queued.map((r) => r.matrixDeviceId)).toContain(opened.device.matrixDeviceId);
+  });
+
+  it('then takes 008: gives up when a table stays locked, or changes no existing row', async () => {
+    const all = async () => ({
+      rows: await contents(),
+      sessions: (await owner.query('SELECT * FROM matrix_devices ORDER BY device_id')).rows,
+      names: (await owner.query('SELECT * FROM matrix_identities')).rows,
+    });
+    const old = await all();
+    expect(old.names).toHaveLength(1);
+    const other = await app.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query("UPDATE accounts SET updated_at = updated_at WHERE id = 'nobody'");
+      await expect(runMigrations(owner)).rejects.toMatchObject({ code: '55P03' });
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+    expect((await owner.query("SELECT to_regclass('messaging_profiles') AS found")).rows).toEqual([
+      { found: null },
+    ]);
+
+    expect((await runMigrations(owner)).applied).toEqual([CONTACTS_FILE]);
+    await owner.query(readFileSync(path.join(MIGRATIONS, CONTACTS_FILE), 'utf8'));
+    expect(await all()).toEqual(old);
   });
 });
