@@ -2960,10 +2960,7 @@ export function GlanceDrawer({
                         />
                       </div>
                       <div className="df-glance-vol-wrap">
-                        <Icon
-                          name={store.prefs.volume > 0 ? 'volume-2' : 'volume-x'}
-                          size={13}
-                        />
+                        <Icon name={store.prefs.volume > 0 ? 'volume-2' : 'volume-x'} size={13} />
                         <input
                           type="range"
                           min={0}

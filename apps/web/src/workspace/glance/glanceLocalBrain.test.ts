@@ -265,7 +265,10 @@ describe('glanceLocalBrain — natural conversation & Alpha parity', () => {
       onSetVolume,
     };
 
-    const start = { ...defaultGlanceStore(), prefs: { ...defaultGlanceStore().prefs, volume: 0.5, autoSpeak: false } };
+    const start = {
+      ...defaultGlanceStore(),
+      prefs: { ...defaultGlanceStore().prefs, volume: 0.5, autoSpeak: false },
+    };
     const upRes = applyDirectUserActions(start, [{ type: 'set_volume', target: '+0.2' }], handlers);
     expect(upRes.nextStore.prefs.volume).toBe(0.7);
     expect(upRes.nextStore.prefs.autoSpeak).toBe(true);
