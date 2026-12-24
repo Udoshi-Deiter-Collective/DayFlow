@@ -54,6 +54,11 @@ Server side only. An approved DayFlow device can obtain a Matrix session on a cl
 - **D-26:** The root entrypoint copies the policy module to a readable path before dropping privileges, so host umask cannot break it.
 - **D-27:** Production reachability between the Synapse container and the systemd relay is deferred to Phase 8; the policy URL is configurable. Record it in STATE.md.
 
+### Added after review and verification
+- **D-28:** The DayFlow access token carries the ID of its refresh family. A Matrix session needs that family to be live, not just any sign-in on the device. A token without the claim is refused for messaging only, and the client refreshes. Nothing else changes for DayFlow sign-in.
+- **D-29:** When a device's last DayFlow sign-in expires, its Matrix session ends too. The worker finds mappings without a live refresh session and queues them like any revocation.
+- **D-30:** `DELETE /v1/messenger/session` reports failure when nothing was ended or queued. The other revocation routes still never fail because of the messenger.
+
 ### Claude's Discretion
 File split inside `services/relay/src/messenger/`, retry timings, script names, exact error codes.
 </decisions>
