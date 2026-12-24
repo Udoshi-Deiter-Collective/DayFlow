@@ -10,7 +10,7 @@ progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 17
-  completed_plans: 12
+  completed_plans: 13
   percent: 12
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 ## Current Position
 
 Phase: 2 (contacts-safety-policy) — EXECUTING
-Plan: 6 of 10
+Plan: 7 of 10
 Status: Executing Phase 2
 Last activity: 2026-12-24 -- Phase 2 execution started
 
@@ -51,6 +51,11 @@ Progress: [█░░░░░░░░░] 1 of 8 phases
 
 - [Phase 8]: The proxy log for www.dayflow.my must leave out requests to /v1/messenger/profile, as the relay's own logs do: status, size and time beside a review could show who answered under 13 (D-44)
 - [H-5, counsel]: Someone without a profile who answers under 13 can try again with another age at once, because nothing is stored about them
+
+- [Push phase, MSG-168]: The proxy refuses /pushers. When push is designed, allow only DayFlow's own gateway, and enforce that in the module, not only at the proxy
+- [Phase 3]: A client gets no keys for someone who is only invited. It must ask again after they join
+- [Phase 8]: A client can trigger an internal Synapse error that logs the room ID and what it sent
+- [Limits, plan 02-08]: Receipts and typing are not checked with the relay; a blocked person in a shared group still sees the other's devices and keys
 
 ### Pending Todos
 
