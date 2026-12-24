@@ -24,6 +24,21 @@ export interface FakeMatrix {
    * inside the hook overtake that login.
    */
   beforeNextLogin(hook: () => Promise<void>): void;
+  /** A room as it stands. `inviterId` sent every open invitation. Returns the room ID. */
+  addRoom(room: FakeRoom): string;
+  membershipOf(roomId: string, userId: string): string | null;
+  /** The person's `m.ignored_user_list` document, or null. */
+  ignoreListOf(userId: string): unknown;
+  setIgnoreList(userId: string, document: unknown): void;
+  /** Devices that still have a session. */
+  openDevices(): readonly { readonly userId: string; readonly deviceId: string }[];
+}
+
+export interface FakeRoom {
+  /** What the create event says, also nonsense. Undefined leaves it out. */
+  readonly kind: unknown;
+  readonly members: Readonly<Record<string, string>>;
+  readonly inviterId?: string;
 }
 
 export const FAKE_RETRY_AFTER_MS = 2500;
@@ -60,6 +75,8 @@ export function createFakeMatrix({
   let mode: FakeMatrixMode = 'up';
   let hook: (() => Promise<void>) | null = null;
   let issued = 0;
+  const rooms = new Map<string, FakeRoom>();
+  const ignoreLists = new Map<string, unknown>();
 
   const issue = (kind: string, device: string): string => {
     issued += 1;
@@ -97,6 +114,77 @@ export function createFakeMatrix({
     return json(200, {});
   };
 
+  const userOf = (authorization: string | null): string | null =>
+    tokens.get(authorization?.replace(/^Bearer /, '') ?? '')?.split('|')[0] ?? null;
+
+  /** Without the invitations from ignored people, as Synapse does. */
+  const sync = (userId: string): Response => {
+    const list = ignoreLists.get(userId) as { ignored_users?: object } | undefined;
+    const ignored = Object.keys(list?.ignored_users ?? {});
+    const eventsOf = ({ kind, members, inviterId }: FakeRoom) => [
+      {
+        type: 'm.room.create',
+        state_key: '',
+        sender: inviterId ?? userId,
+        content: kind === undefined ? {} : { 'my.dayflow.room_kind': kind },
+      },
+      ...Object.entries(members).map(([member, membership]) => ({
+        type: 'm.room.member',
+        state_key: member,
+        sender: membership === 'invite' ? (inviterId ?? userId) : member,
+        content: { membership },
+      })),
+    ];
+    const withMembership = (wanted: string) =>
+      [...rooms].filter(([, { members }]) => members[userId] === wanted);
+    return json(200, {
+      next_batch: 's1',
+      rooms: {
+        join: Object.fromEntries(
+          withMembership('join').map(([id, room]) => {
+            const [create, ...members] = eventsOf(room);
+            return [id, { state: { events: members }, timeline: { events: [create] } }];
+          }),
+        ),
+        invite: Object.fromEntries(
+          withMembership('invite')
+            .filter(([, { inviterId }]) => !ignored.includes(inviterId ?? ''))
+            .map(([id, room]) => [id, { invite_state: { events: eventsOf(room) } }]),
+        ),
+      },
+    });
+  };
+
+  const leave = (userId: string, roomId: string): Response => {
+    const room = rooms.get(roomId);
+    if (!room) return json(404, { errcode: 'M_UNKNOWN' });
+    if (!['join', 'invite'].includes(room.members[userId] ?? '')) {
+      return json(403, { errcode: 'M_FORBIDDEN' });
+    }
+    rooms.set(roomId, { ...room, members: { ...room.members, [userId]: 'leave' } });
+    return json(200, {});
+  };
+
+  /** What a signed-in person can do. */
+  const asPerson = (
+    userId: string,
+    method: string,
+    path: string,
+    body: unknown,
+  ): Response | null => {
+    if (method === 'GET' && path === '/_matrix/client/v3/sync') return sync(userId);
+    const room = path.match(/^\/_matrix\/client\/v3\/rooms\/([^/]+)\/leave$/)?.[1];
+    if (method === 'POST' && room !== undefined) return leave(userId, decodeURIComponent(room));
+    const ignoreList = `/_matrix/client/v3/user/${encodeURIComponent(userId)}/account_data/m.ignored_user_list`;
+    if (path !== ignoreList) return null;
+    if (method === 'PUT') {
+      ignoreLists.set(userId, body);
+      return json(200, {});
+    }
+    const list = ignoreLists.get(userId);
+    return list === undefined ? json(404, { errcode: 'M_NOT_FOUND' }) : json(200, list);
+  };
+
   return {
     requests,
     fetch: async (input, init) => {
@@ -124,7 +212,9 @@ export function createFakeMatrix({
       if (request.method === 'POST' && path === '/_matrix/client/v3/logout') {
         return logout(authorization);
       }
-      return json(404, { errcode: 'M_UNRECOGNIZED' });
+      const userId = userOf(authorization);
+      const answer = userId === null ? null : asPerson(userId, request.method, path, body);
+      return answer ?? json(404, { errcode: 'M_UNRECOGNIZED' });
     },
     setMode: (next) => {
       mode = next;
@@ -133,5 +223,20 @@ export function createFakeMatrix({
     beforeNextLogin: (next) => {
       hook = next;
     },
+    addRoom: (room) => {
+      const roomId = `!room${rooms.size + 1}/x:${serverName}`;
+      rooms.set(roomId, room);
+      return roomId;
+    },
+    membershipOf: (roomId, userId) => rooms.get(roomId)?.members[userId] ?? null,
+    ignoreListOf: (userId) => ignoreLists.get(userId) ?? null,
+    setIgnoreList: (userId, document) => {
+      ignoreLists.set(userId, document);
+    },
+    openDevices: () =>
+      [...new Set(tokens.values())].map((device) => {
+        const [userId = '', deviceId = ''] = device.split('|');
+        return { userId, deviceId };
+      }),
   };
 }

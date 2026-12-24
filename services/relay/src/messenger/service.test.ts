@@ -11,9 +11,9 @@ import { DEFAULT_SAFETY } from './config.js';
 import { createFakeMatrix, FAKE_RETRY_AFTER_MS, type FakeMatrix } from './fake-matrix.js';
 import {
   createMatrixClient,
-  type MatrixClient,
   type MatrixFetch,
   type MatrixSession,
+  type MatrixSessions,
 } from './matrix-client.js';
 import { createMemorySafetyStore } from './memory-safety-store.js';
 import { createMemoryMessengerState, createMemoryMessengerStore } from './memory-store.js';
@@ -64,7 +64,7 @@ describe('messenger service', () => {
   ): MessengerService => {
     const now = (): number => time;
     const client = createMatrixClient({ config, fetch: over.fetch ?? fake.fetch, now });
-    const matrix: MatrixClient = {
+    const matrix: MatrixSessions = {
       endSession: client.endSession,
       startSession: async (device) => {
         const result = await client.startSession(device);

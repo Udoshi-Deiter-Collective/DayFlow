@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { RelayRepository } from '../db/repository.js';
 import { newMatrixIdentifiers } from './identifiers.js';
-import type { MatrixClient } from './matrix-client.js';
+import type { MatrixSessions } from './matrix-client.js';
 import type { RevocationWorker } from './revocation-worker.js';
 import type { SafetyStore } from './safety-store.js';
 import type { MatrixDevice, MessengerStore } from './store.js';
@@ -67,7 +67,7 @@ export function createMessengerService({
   readonly repo: Pick<RelayRepository, 'getAccount' | 'getDevice'>;
   readonly store: MessengerStore;
   readonly safety: Pick<SafetyStore, 'getProfile'>;
-  readonly matrix: MatrixClient;
+  readonly matrix: MatrixSessions;
   readonly worker: Pick<RevocationWorker, 'kick'>;
   readonly log: FastifyBaseLogger;
   readonly now: () => number;

@@ -9,7 +9,11 @@ import {
   MATRIX_JWT_AUDIENCE,
   MATRIX_JWT_ISSUER,
   type MatrixClient,
+  type MatrixFailure,
   type MatrixFetch,
+  type MatrixResult,
+  type MatrixSessionActions,
+  type RoomOverview,
 } from './matrix-client.js';
 
 const NOW = Date.parse('2026-12-24T12:00:00.900Z');
@@ -40,7 +44,7 @@ const answer = (status: number, body: unknown): MatrixFetch =>
   vi.fn<MatrixFetch>(async () => new Response(JSON.stringify(body), { status }));
 const sentToken = (body: unknown): string => (body as { readonly token: string }).token;
 
-const unavailable = (status: number | null, errcode: string | null = null) => ({
+const unavailable = (status: number | null, errcode: string | null = null): MatrixFailure => ({
   ok: false,
   reason: 'unavailable',
   status,
@@ -270,5 +274,256 @@ describe('failures', () => {
       errcode: null,
       retryAfterMs: null,
     });
+  });
+});
+
+describe('withSession', () => {
+  const me = goodAnswer.user_id;
+  const other = '@other:matrix.example.test';
+  const ok = { ok: true, value: null } as const;
+  const V3 = 'http://synapse:8008/_matrix/client/v3';
+  const paths = (fake: ReturnType<typeof newFake>) =>
+    fake.requests.map(({ method, url }) => `${method} ${url.slice(V3.length + 1).split('?')[0]}`);
+  /** Runs one action and returns its result. */
+  async function act<T>(
+    fetch: MatrixFetch,
+    action: (actions: MatrixSessionActions) => Promise<T>,
+  ): Promise<T | undefined> {
+    let result: T | undefined;
+    await clientWith(fetch).withSession(device, async (actions) => {
+      result = await action(actions);
+      return ok;
+    });
+    return result;
+  }
+  /** A good login and logout, and `body` for everything between. */
+  const answering =
+    (body: unknown, status = 200): MatrixFetch =>
+    async (input) => {
+      const path = String(input);
+      if (path.endsWith('/login')) return new Response(JSON.stringify(goodAnswer));
+      if (path.endsWith('/logout')) return new Response('{}');
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    };
+
+  it('signs in on the fixed device without a refresh token, works, and signs out', async () => {
+    const fake = newFake();
+    const work = vi.fn(async () => {
+      expect(fake.openDevices()).toEqual([{ userId: me, deviceId: device.matrixDeviceId }]);
+      return ok;
+    });
+    expect(await clientWith(fake.fetch).withSession(device, work)).toEqual(ok);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(fake.requests[0]?.body).toMatchObject({
+      device_id: device.matrixDeviceId,
+      refresh_token: false,
+    });
+    expect(paths(fake)).toEqual(['POST login', 'POST logout']);
+    expect(fake.openDevices()).toEqual([]);
+  });
+
+  it.each([
+    ['fails', async () => unavailable(500), unavailable(500)],
+    [
+      'throws',
+      async () => {
+        throw new Error('syt_secret');
+      },
+      unavailable(null),
+    ],
+  ] as const)('signs out although the work %s', async (_name, work, expected) => {
+    const fake = newFake();
+    expect(await clientWith(fake.fetch).withSession(device, work)).toEqual(expected);
+    expect(fake.openDevices()).toEqual([]);
+  });
+
+  it('fails when the logout fails, and the next session removes what was left', async () => {
+    const fake = newFake();
+    let isLost = true;
+    const client = clientWith(async (input, init) => {
+      if (isLost && String(input).endsWith('/logout')) throw new TypeError('fetch failed');
+      return fake.fetch(input, init);
+    });
+    expect(await client.withSession(device, async () => ok)).toEqual(unavailable(null));
+    expect(fake.openDevices()).toHaveLength(1);
+    isLost = false;
+    expect(await client.withSession(device, async () => ok)).toEqual(ok);
+    expect(fake.openDevices()).toEqual([]);
+  });
+
+  it('does no work without a session', async () => {
+    const work = vi.fn(async () => ok);
+    const refused = answer(403, { errcode: 'M_FORBIDDEN' });
+    expect(await clientWith(refused).withSession(device, work)).toMatchObject({
+      reason: 'rejected',
+    });
+    expect(work).not.toHaveBeenCalled();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists rooms with kind and members, and invitations with their sender', async () => {
+    const fake = newFake();
+    const direct = fake.addRoom({ kind: 'direct', members: { [me]: 'join', [other]: 'invite' } });
+    const group = fake.addRoom({ kind: 'group', members: { [me]: 'join' } });
+    const bare = fake.addRoom({ kind: undefined, members: { [me]: 'join' } });
+    const odd = fake.addRoom({ kind: ['direct'], members: { [me]: 'join' } });
+    const invited = fake.addRoom({
+      kind: 'direct',
+      members: { [other]: 'join', [me]: 'invite' },
+      inviterId: other,
+    });
+    fake.addRoom({ kind: 'direct', members: { [me]: 'leave', [other]: 'join' } });
+
+    const mine = { userId: me, membership: 'join' };
+    expect(await act(fake.fetch, (a) => a.overview())).toEqual({
+      ok: true,
+      value: {
+        joined: [
+          {
+            roomId: direct,
+            kind: 'direct',
+            members: [mine, { userId: other, membership: 'invite' }],
+          },
+          { roomId: group, kind: 'group', members: [mine] },
+          { roomId: bare, kind: null, members: [mine] },
+          { roomId: odd, kind: null, members: [mine] },
+        ],
+        invited: [{ roomId: invited, kind: 'direct', inviterId: other }],
+      } satisfies RoomOverview,
+    });
+  });
+
+  it('asks for no message, and allows a sync 15 seconds', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fake = newFake();
+    await act(fake.fetch, (a) => a.overview());
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([5000, 15_000, 5000]);
+    const { searchParams } = new URL(fake.requests[1]?.url ?? '');
+    expect(searchParams.get('timeout')).toBe('0');
+    expect(JSON.parse(searchParams.get('filter') ?? '')).toEqual({
+      presence: { types: [] },
+      account_data: { types: ['m.ignored_user_list'] },
+      room: {
+        account_data: { types: [] },
+        ephemeral: { types: [] },
+        timeline: { limit: 1, types: ['m.room.create'] },
+        state: { types: ['m.room.create', 'm.room.member'] },
+      },
+    });
+  });
+
+  it('reads past odd events, which other people can write', async () => {
+    const events = [
+      null,
+      7,
+      { type: 'm.room.member' },
+      { type: 'm.room.member', state_key: 5, content: { membership: 'join' } },
+      { type: 'm.room.member', state_key: '@x:y', content: { membership: ['join'] } },
+      { type: 'm.room.member', state_key: '@x:y', content: 'join' },
+      { type: 'm.room.create', state_key: '', content: { 'my.dayflow.room_kind': 'direct' } },
+      { type: 'm.room.member', state_key: other, content: { membership: 'join' } },
+    ];
+    const body = {
+      next_batch: 's1',
+      rooms: { join: { '!r:x': { state: { events }, timeline: { events: [] } } } },
+    };
+    expect(await act(answering(body), (a) => a.overview())).toEqual({
+      ok: true,
+      value: {
+        joined: [
+          { roomId: '!r:x', kind: 'direct', members: [{ userId: other, membership: 'join' }] },
+        ],
+        invited: [],
+      },
+    });
+  });
+
+  it('takes an answer without rooms as no rooms, and any other odd answer as unavailable', async () => {
+    const overview = (body: unknown) => act(answering(body), (a) => a.overview());
+    expect(await overview({ next_batch: 's1' })).toEqual({
+      ok: true,
+      value: { joined: [], invited: [] },
+    });
+    // Read as "no rooms", these would end the job with nothing done.
+    for (const body of [
+      {},
+      [],
+      '<html>',
+      { next_batch: 's1', rooms: [] },
+      { next_batch: 's1', rooms: { join: [] } },
+      { next_batch: 's1', rooms: { join: { '!r:x': {} } } },
+      { next_batch: 's1', rooms: { invite: { '!r:x': { invite_state: {} } } } },
+    ]) {
+      expect(await overview(body), JSON.stringify(body)).toEqual(unavailable(200));
+    }
+  });
+
+  it('leaves a room and rejects an invitation with the same empty request', async () => {
+    const fake = newFake();
+    const joined = fake.addRoom({ kind: 'direct', members: { [me]: 'join' } });
+    const invited = fake.addRoom({ kind: 'group', members: { [me]: 'invite' }, inviterId: other });
+    await act(fake.fetch, async (a) => {
+      expect(await a.leave(joined)).toEqual(ok);
+      expect(await a.leave(invited)).toEqual(ok);
+    });
+    expect([fake.membershipOf(joined, me), fake.membershipOf(invited, me)]).toEqual([
+      'leave',
+      'leave',
+    ]);
+    const sent = fake.requests.filter(({ url }) => url.endsWith('/leave'));
+    expect(sent.map(({ body }) => body)).toEqual([{}, {}]);
+    expect(sent[0]?.url).toBe(`${V3}/rooms/${encodeURIComponent(joined)}/leave`);
+  });
+
+  it('reads and replaces the whole ignore list', async () => {
+    const fake = newFake();
+    const list = { ignored_users: { [other]: { note: 1 } }, extra: true };
+    await act(fake.fetch, async (a) => {
+      expect(await a.ignoredUsers()).toEqual({ ok: true, value: {} });
+      expect(await a.setIgnoredUsers(list)).toEqual(ok);
+      expect(await a.ignoredUsers()).toEqual({ ok: true, value: list });
+    });
+    expect(fake.ignoreListOf(me)).toEqual(list);
+  });
+
+  it('takes only M_NOT_FOUND as an absent list', async () => {
+    const read = (body: unknown, status: number) =>
+      act(answering(body, status), (a) => a.ignoredUsers());
+    expect(await read({ errcode: 'M_UNRECOGNIZED' }, 404)).toMatchObject({ ok: false });
+    expect(await read({ errcode: 'M_NOT_FOUND' }, 500)).toMatchObject({ ok: false });
+    expect(await read('[]', 200)).toEqual(unavailable(200));
+  });
+
+  it('refuses redirects in every request', async () => {
+    const fake = newFake();
+    const roomId = fake.addRoom({ kind: 'direct', members: { [me]: 'join' } });
+    const fetch = vi.fn<MatrixFetch>(fake.fetch);
+    await act(fetch, async (a) => {
+      await a.overview();
+      await a.leave(roomId);
+      await a.ignoredUsers();
+      await a.setIgnoredUsers({});
+    });
+    expect(fetch).toHaveBeenCalledTimes(6);
+    for (const [, init] of fetch.mock.calls) expect(init?.redirect).toBe('error');
+  });
+
+  it('returns nothing that Synapse or fetch echoed', async () => {
+    const leaks = `${me} !r:x syt_secret`;
+    const echo = answering({ errcode: leaks, error: leaks }, 500);
+    const actions: readonly ((a: MatrixSessionActions) => Promise<MatrixResult<unknown>>)[] = [
+      (a) => a.overview(),
+      (a) => a.leave('!r:x'),
+      (a) => a.ignoredUsers(),
+      (a) => a.setIgnoredUsers({}),
+    ];
+    for (const action of actions) {
+      expect(await act(echo, action)).toEqual(unavailable(500));
+      const throwing: MatrixFetch = async (input, init) => {
+        if (/log(in|out)$/.test(String(input))) return answering({})(input, init);
+        throw new Error(leaks);
+      };
+      expect(await act(throwing, action)).toEqual(unavailable(null));
+    }
   });
 });

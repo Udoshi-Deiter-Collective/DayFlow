@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { MatrixClient, MatrixFailure } from './matrix-client.js';
+import type { MatrixFailure, MatrixSessions } from './matrix-client.js';
 import type { MessengerStore, PendingRevocation } from './store.js';
 
 /*
@@ -56,7 +56,7 @@ export function createRevocationWorker({
   intervalMs = INTERVAL_MS,
 }: {
   readonly store: MessengerStore;
-  readonly matrix: MatrixClient;
+  readonly matrix: MatrixSessions;
   readonly log: FastifyBaseLogger;
   readonly intervalMs?: number;
 }): RevocationWorker {
