@@ -1,0 +1,772 @@
+import { describe, expect, it } from 'vitest';
+import { AGE_BANDS, type AgeBand, type ContactMethod, ruleTable } from './pair-rules.js';
+import {
+  decide,
+  deviceTargets,
+  GROUP_LIMIT,
+  type Member,
+  type PolicyFacts,
+  type PolicyRequest,
+  type RoomKind,
+} from './policy.js';
+
+const ON = ruleTable(true);
+const OFF = ruleTable(false);
+
+type Person = PolicyFacts['people'][number];
+type Members = readonly Member[];
+type World = {
+  readonly people?: Readonly<Record<string, AgeBand | null>>;
+  readonly inactive?: readonly string[];
+  /** `a b` or `a b link`; by code unless the method is named. */
+  readonly contacts?: readonly string[];
+  /** `blocker blocked` */
+  readonly blocks?: readonly string[];
+};
+
+/** Adults a, b, c, d; minors m, n (13-15) and o (16-17). */
+const PEOPLE: Readonly<Record<string, AgeBand>> = {
+  a: '18+',
+  b: '18+',
+  c: '18+',
+  d: '18+',
+  m: '13-15',
+  n: '13-15',
+  o: '16-17',
+};
+
+const facts = ({ people = {}, inactive = [], contacts = [], blocks = [] }: World): PolicyFacts => ({
+  people: Object.entries({ ...PEOPLE, ...people }).map(
+    ([localpart, band]): Person => ({
+      localpart,
+      band,
+      isActive: band !== null && !inactive.includes(localpart),
+    }),
+  ),
+  contacts: contacts.map((contact) => {
+    const [a = '', b = '', method = 'code'] = contact.split(' ');
+    return { a, b, method: method as ContactMethod };
+  }),
+  blocks: blocks.map((block) => {
+    const [blocker = '', blocked = ''] = block.split(' ');
+    return { blocker, blocked };
+  }),
+});
+
+const joined = (...names: readonly string[]): Members =>
+  names.map((localpart) => ({ localpart, membership: 'join' }));
+const invited = (...names: readonly string[]): Members =>
+  names.map((localpart) => ({ localpart, membership: 'invite' }));
+const crowd = (count: number): readonly string[] =>
+  Array.from({ length: count }, (_, i) => `x${i}`);
+const adults = (names: readonly string[]): Readonly<Record<string, AgeBand>> =>
+  Object.fromEntries(names.map((name) => [name, '18+' as const]));
+
+const create = (
+  roomKind: RoomKind,
+  user: string,
+  ...invitees: readonly string[]
+): PolicyRequest => ({ action: 'create_room', user, roomKind, invitees });
+const send = (roomKind: RoomKind, user: string, members: Members): PolicyRequest => ({
+  action: 'send',
+  user,
+  roomKind,
+  members,
+});
+const invite = (user: string, target: string): PolicyRequest => ({
+  action: 'invite',
+  user,
+  target,
+});
+const memberInvite = (
+  roomKind: RoomKind,
+  user: string,
+  target: string,
+  members: Members,
+): PolicyRequest => ({ action: 'member_invite', user, target, roomKind, members });
+const memberJoin = (
+  roomKind: RoomKind,
+  user: string,
+  inviter: string,
+  members: Members,
+): PolicyRequest => ({ action: 'member_join', user, inviter, roomKind, members });
+
+const ab: World = { contacts: ['a b'] };
+
+type Case = readonly [name: string, request: PolicyRequest, world: World, allowed: boolean];
+const check = (cases: readonly Case[]): void => {
+  it.each(cases)('%s', (_name, request, world, allowed) => {
+    expect(decide(request, facts(world), ON)).toBe(allowed);
+  });
+};
+
+describe('every pair of bands in a direct room', () => {
+  // [sender, other, by link, by code] with minors on; then the same with minors off.
+  const TABLE: readonly (readonly [AgeBand, AgeBand, boolean, boolean, boolean, boolean])[] = [
+    ['13-15', '13-15', true, true, false, false],
+    ['13-15', '16-17', true, true, false, false],
+    ['13-15', '18+', false, true, false, false],
+    ['16-17', '13-15', true, true, false, false],
+    ['16-17', '16-17', true, true, false, false],
+    ['16-17', '18+', false, true, false, false],
+    ['18+', '13-15', false, true, false, false],
+    ['18+', '16-17', false, true, false, false],
+    ['18+', '18+', true, true, true, true],
+  ];
+  const request = send('direct', 'p', joined('p', 'q'));
+
+  it('is in the table', () => {
+    expect(new Set(TABLE.map(([p, q]) => `${p} ${q}`)).size).toBe(AGE_BANDS.length ** 2);
+  });
+
+  it.each(TABLE)('%s to %s', (p, q, linkOn, codeOn, linkOff, codeOff) => {
+    const by = (method: ContactMethod) => facts({ people: { p, q }, contacts: [`p q ${method}`] });
+    expect(decide(request, by('link'), ON)).toBe(linkOn);
+    expect(decide(request, by('code'), ON)).toBe(codeOn);
+    expect(decide(request, by('link'), OFF)).toBe(linkOff);
+    expect(decide(request, by('code'), OFF)).toBe(codeOff);
+    for (const rules of [ON, OFF]) {
+      expect(decide(request, facts({ people: { p, q } }), rules)).toBe(false);
+    }
+  });
+});
+
+describe('create_room', () => {
+  const many = crowd(50);
+  const manyFriends: World = {
+    people: adults(many),
+    contacts: many.map((name) => `a ${name}`),
+  };
+  check([
+    ['direct with a contact', create('direct', 'a', 'b'), ab, true],
+    ['direct with a contact stored the other way round', create('direct', 'b', 'a'), ab, true],
+    ['direct with a stranger', create('direct', 'a', 'b'), {}, false],
+    ['direct with nobody', create('direct', 'a'), ab, false],
+    [
+      'direct with two contacts',
+      create('direct', 'a', 'b', 'c'),
+      { contacts: ['a b', 'a c'] },
+      false,
+    ],
+    ['direct with oneself', create('direct', 'a', 'a'), { contacts: ['a a'] }, false],
+    ['by an unknown person', create('group', 'ghost'), {}, false],
+    ['by an inactive person', create('group', 'a'), { inactive: ['a'] }, false],
+    ['by a person without a band', create('group', 'z'), { people: { z: null } }, false],
+    ['with an unknown person', create('direct', 'a', 'ghost'), { contacts: ['a ghost'] }, false],
+    ['with an inactive contact', create('direct', 'a', 'b'), { ...ab, inactive: ['b'] }, false],
+    [
+      'with a contact the user blocked',
+      create('direct', 'a', 'b'),
+      { ...ab, blocks: ['a b'] },
+      false,
+    ],
+    [
+      'with a contact who blocked the user',
+      create('direct', 'a', 'b'),
+      { ...ab, blocks: ['b a'] },
+      false,
+    ],
+    ['group with nobody yet', create('group', 'a'), {}, true],
+    ['group naming someone twice', create('group', 'a', 'b', 'b'), ab, false],
+    ['group with one stranger', create('group', 'a', 'b', 'c'), ab, false],
+    ['group of 50', create('group', 'a', ...many.slice(0, 49)), manyFriends, true],
+    ['group of 51', create('group', 'a', ...many), manyFriends, false],
+    [
+      'group with two adults who do not know each other',
+      create('group', 'a', 'b', 'c'),
+      { contacts: ['a b', 'a c'] },
+      true,
+    ],
+    [
+      'group with two adults who blocked each other',
+      create('group', 'a', 'b', 'c'),
+      { contacts: ['a b', 'a c'], blocks: ['b c'] },
+      true,
+    ],
+    [
+      'group with an adult and a minor who are strangers',
+      create('group', 'a', 'b', 'm'),
+      { contacts: ['a b', 'a m'] },
+      false,
+    ],
+    [
+      'group with an adult and a minor who are contacts by code',
+      create('group', 'a', 'b', 'm'),
+      { contacts: ['a b', 'a m', 'b m'] },
+      true,
+    ],
+    [
+      'group with an adult and a minor who are contacts by link',
+      create('group', 'a', 'b', 'm'),
+      { contacts: ['a b', 'a m', 'b m link'] },
+      false,
+    ],
+    [
+      'group with two minors who do not know each other',
+      create('group', 'a', 'm', 'n'),
+      { contacts: ['a m', 'a n'] },
+      true,
+    ],
+    [
+      'group with two minors, one of whom blocked the other',
+      create('group', 'a', 'm', 'n'),
+      { contacts: ['a m', 'a n'], blocks: ['n m'] },
+      false,
+    ],
+  ]);
+});
+
+describe('invite, the second check', () => {
+  check([
+    ['a contact', invite('a', 'b'), ab, true],
+    ['a stranger', invite('a', 'c'), ab, false],
+    ['an unknown person', invite('a', 'ghost'), { contacts: ['a ghost'] }, false],
+    ['by an unknown person', invite('ghost', 'a'), { contacts: ['a ghost'] }, false],
+    ['an inactive contact', invite('a', 'b'), { ...ab, inactive: ['b'] }, false],
+    ['by an inactive contact', invite('a', 'b'), { ...ab, inactive: ['a'] }, false],
+    ['someone the user blocked', invite('a', 'b'), { ...ab, blocks: ['a b'] }, false],
+    ['someone who blocked the user', invite('a', 'b'), { ...ab, blocks: ['b a'] }, false],
+    ['oneself', invite('a', 'a'), { contacts: ['a a'] }, false],
+  ]);
+});
+
+describe('join_room, the second check', () => {
+  const join = (user: string, isInvited: boolean): PolicyRequest => ({
+    action: 'join_room',
+    user,
+    invited: isInvited,
+  });
+  check([
+    ['with an invitation', join('a', true), {}, true],
+    ['without an invitation', join('a', false), {}, false],
+    ['by an unknown person', join('ghost', true), {}, false],
+    ['by an inactive person', join('a', true), { inactive: ['a'] }, false],
+  ]);
+
+  it('needs the minors setting for a minor', () => {
+    expect(decide(join('m', true), facts({}), ON)).toBe(true);
+    expect(decide(join('m', true), facts({}), OFF)).toBe(false);
+  });
+});
+
+describe('send in a direct room', () => {
+  check([
+    ['to a contact', send('direct', 'a', joined('a', 'b')), ab, true],
+    [
+      'to a contact who has not joined yet',
+      send('direct', 'a', [...joined('a'), ...invited('b')]),
+      ab,
+      true,
+    ],
+    [
+      'by someone who has not joined yet',
+      send('direct', 'b', [...joined('a'), ...invited('b')]),
+      ab,
+      false,
+    ],
+    ['alone', send('direct', 'a', joined('a')), ab, false],
+    [
+      'with a third member',
+      send('direct', 'a', joined('a', 'b', 'c')),
+      { contacts: ['a b', 'a c'] },
+      false,
+    ],
+    ['by someone who is not a member', send('direct', 'a', joined('b', 'c')), ab, false],
+    [
+      'with the same member twice',
+      send('direct', 'a', joined('a', 'a')),
+      { contacts: ['a a'] },
+      false,
+    ],
+    ['after a removal', send('direct', 'a', joined('a', 'b')), {}, false],
+    ['after blocking', send('direct', 'a', joined('a', 'b')), { ...ab, blocks: ['a b'] }, false],
+    [
+      'after being blocked',
+      send('direct', 'a', joined('a', 'b')),
+      { ...ab, blocks: ['b a'] },
+      false,
+    ],
+    [
+      'to an inactive person',
+      send('direct', 'a', joined('a', 'b')),
+      { ...ab, inactive: ['b'] },
+      false,
+    ],
+    [
+      'by an inactive person',
+      send('direct', 'a', joined('a', 'b')),
+      { ...ab, inactive: ['a'] },
+      false,
+    ],
+    [
+      'to an unknown person',
+      send('direct', 'a', joined('a', 'ghost')),
+      { contacts: ['a ghost'] },
+      false,
+    ],
+  ]);
+});
+
+describe('send in a group', () => {
+  const many = crowd(50);
+  const big: World = { people: adults(many) };
+  const am: World = { contacts: ['a m'] };
+  check([
+    [
+      'among adults who do not know each other',
+      send('group', 'a', joined('a', 'b', 'c')),
+      {},
+      true,
+    ],
+    ['alone', send('group', 'a', joined('a')), {}, true],
+    ['by someone who is not a member', send('group', 'a', joined('b', 'c')), {}, false],
+    [
+      'by someone who has not joined yet',
+      send('group', 'a', [...joined('b'), ...invited('a')]),
+      {},
+      false,
+    ],
+    ['by an inactive member', send('group', 'a', joined('a', 'b')), { inactive: ['a'] }, false],
+    ['by an unknown member', send('group', 'ghost', joined('ghost', 'b')), {}, false],
+    ['with the same member twice', send('group', 'a', joined('a', 'b', 'b')), {}, false],
+    ['with 50 members', send('group', 'a', joined('a', ...many.slice(0, 49))), big, true],
+    ['with 51 members', send('group', 'a', joined('a', ...many)), big, false],
+    ['with a deleted account in it', send('group', 'a', joined('a', 'b', 'ghost')), {}, true],
+    [
+      'with a suspended adult in it',
+      send('group', 'a', joined('a', 'b', 'c')),
+      { inactive: ['c'] },
+      true,
+    ],
+    [
+      'with a member whose band is not known',
+      send('group', 'a', joined('a', 'b', 'z')),
+      { people: { z: null } },
+      false,
+    ],
+    [
+      'by a minor with a member whose band is not known',
+      send('group', 'm', joined('m', 'n', 'z')),
+      { people: { z: null } },
+      false,
+    ],
+    [
+      'by an adult whom another adult blocked',
+      send('group', 'a', joined('a', 'b', 'c')),
+      { blocks: ['b a'] },
+      true,
+    ],
+    [
+      'by an adult who blocked another adult',
+      send('group', 'a', joined('a', 'b', 'c')),
+      { blocks: ['a b'] },
+      true,
+    ],
+    ['by an adult to a minor contact', send('group', 'a', joined('a', 'm')), am, true],
+    ['by a minor to an adult contact', send('group', 'm', joined('a', 'm')), am, true],
+    ['by an adult with an unknown minor', send('group', 'b', joined('a', 'b', 'm')), am, false],
+    ['by a minor with an unknown adult', send('group', 'm', joined('a', 'b', 'm')), am, false],
+    [
+      'by an adult with an unknown minor who is only invited',
+      send('group', 'b', [...joined('a', 'b'), ...invited('m')]),
+      am,
+      false,
+    ],
+    [
+      'by an adult with a minor contact made by link',
+      send('group', 'a', joined('a', 'm')),
+      { contacts: ['a m link'] },
+      false,
+    ],
+    [
+      'by an adult with a suspended unknown minor',
+      send('group', 'a', joined('a', 'b', 'm')),
+      { inactive: ['m'] },
+      false,
+    ],
+    ['by a minor with an unknown minor', send('group', 'm', joined('m', 'n', 'o')), {}, true],
+    [
+      'by a minor whom another minor blocked',
+      send('group', 'm', joined('m', 'n')),
+      { blocks: ['n m'] },
+      false,
+    ],
+    [
+      'by a minor who blocked another minor',
+      send('group', 'm', joined('m', 'n')),
+      { blocks: ['m n'] },
+      true,
+    ],
+    [
+      'by an adult whom a minor blocked',
+      send('group', 'a', joined('a', 'm')),
+      { blocks: ['m a'] },
+      false,
+    ],
+    [
+      'by an adult whom a minor blocked, with the contact still in the facts',
+      send('group', 'a', joined('a', 'm')),
+      { ...am, blocks: ['m a'] },
+      false,
+    ],
+    [
+      'by a minor who blocked an adult',
+      send('group', 'm', joined('a', 'm')),
+      { blocks: ['m a'] },
+      true,
+    ],
+    [
+      'by an adult who blocked a minor',
+      send('group', 'a', joined('a', 'm')),
+      { blocks: ['a m'] },
+      false,
+    ],
+    [
+      'by an adult who blocked a minor, with the contact still in the facts',
+      send('group', 'a', joined('a', 'm')),
+      { ...am, blocks: ['a m'] },
+      false,
+    ],
+    [
+      'by a minor whom an adult blocked',
+      send('group', 'm', joined('a', 'm')),
+      { blocks: ['a m'] },
+      false,
+    ],
+    [
+      'by a minor when both blocked each other',
+      send('group', 'm', joined('a', 'm')),
+      {
+        blocks: ['a m', 'm a'],
+      },
+      false,
+    ],
+    [
+      'by a bystander while a minor and an adult are blocked',
+      send('group', 'b', joined('a', 'b', 'm')),
+      { contacts: ['b m'], blocks: ['m a'] },
+      true,
+    ],
+  ]);
+
+  it('is refused to adults who share the group with a minor while minors are off', () => {
+    const request = send('group', 'a', joined('a', 'b', 'm'));
+    const world = facts({ contacts: ['a m', 'b m'] });
+    expect(decide(request, world, ON)).toBe(true);
+    expect(decide(request, world, OFF)).toBe(false);
+  });
+});
+
+describe('member_invite', () => {
+  const many = crowd(49);
+  const big: World = { ...ab, people: adults(many) };
+  check([
+    ['direct: a contact', memberInvite('direct', 'a', 'b', joined('a')), ab, true],
+    ['direct: a stranger', memberInvite('direct', 'a', 'c', joined('a')), ab, false],
+    ['direct: into a full room', memberInvite('direct', 'a', 'b', joined('a', 'c')), ab, false],
+    ['group: a contact', memberInvite('group', 'a', 'b', joined('a', 'c')), ab, true],
+    ['group: a stranger', memberInvite('group', 'a', 'd', joined('a', 'c')), ab, false],
+    [
+      'group: a contact of another member',
+      memberInvite('group', 'c', 'b', joined('a', 'c')),
+      ab,
+      false,
+    ],
+    [
+      'group: by someone who is not a member',
+      memberInvite('group', 'a', 'b', joined('c')),
+      ab,
+      false,
+    ],
+    [
+      'group: by someone who has not joined yet',
+      memberInvite('group', 'a', 'b', [...joined('c'), ...invited('a')]),
+      ab,
+      false,
+    ],
+    [
+      'group: someone who is a member',
+      memberInvite('group', 'a', 'b', joined('a', 'b')),
+      ab,
+      false,
+    ],
+    [
+      'group: someone invited',
+      memberInvite('group', 'a', 'b', [...joined('a'), ...invited('b')]),
+      ab,
+      false,
+    ],
+    [
+      'group: with the same member twice',
+      memberInvite('group', 'a', 'b', joined('a', 'c', 'c')),
+      ab,
+      false,
+    ],
+    [
+      'group: an unknown person',
+      memberInvite('group', 'a', 'ghost', joined('a')),
+      { contacts: ['a ghost'] },
+      false,
+    ],
+    [
+      'group: an inactive contact',
+      memberInvite('group', 'a', 'b', joined('a')),
+      { ...ab, inactive: ['b'] },
+      false,
+    ],
+    [
+      'group: by an inactive member',
+      memberInvite('group', 'a', 'b', joined('a')),
+      { ...ab, inactive: ['a'] },
+      false,
+    ],
+    [
+      'group: after blocking them',
+      memberInvite('group', 'a', 'b', joined('a')),
+      { ...ab, blocks: ['a b'] },
+      false,
+    ],
+    [
+      'group: after being blocked',
+      memberInvite('group', 'a', 'b', joined('a')),
+      { ...ab, blocks: ['b a'] },
+      false,
+    ],
+    [
+      'group: the 50th member',
+      memberInvite('group', 'a', 'b', joined('a', ...many.slice(0, 48))),
+      big,
+      true,
+    ],
+    ['group: the 51st member', memberInvite('group', 'a', 'b', joined('a', ...many)), big, false],
+    [
+      'group: beside a deleted account',
+      memberInvite('group', 'a', 'b', joined('a', 'ghost')),
+      ab,
+      true,
+    ],
+    [
+      'group: beside a member whose band is not known',
+      memberInvite('group', 'a', 'b', joined('a', 'z')),
+      { ...ab, people: { z: null } },
+      false,
+    ],
+    [
+      'group: beside an adult who blocked them',
+      memberInvite('group', 'a', 'b', joined('a', 'c')),
+      { ...ab, blocks: ['c b'] },
+      true,
+    ],
+    [
+      'group: an adult beside an unknown minor',
+      memberInvite('group', 'a', 'b', joined('a', 'm')),
+      { contacts: ['a b', 'a m'] },
+      false,
+    ],
+    [
+      'group: an adult beside an unknown minor who is only invited',
+      memberInvite('group', 'a', 'b', [...joined('a'), ...invited('m')]),
+      { contacts: ['a b', 'a m'] },
+      false,
+    ],
+    [
+      'group: a minor beside an unknown adult',
+      memberInvite('group', 'a', 'm', joined('a', 'b')),
+      { contacts: ['a b', 'a m'] },
+      false,
+    ],
+    [
+      'group: an adult beside a minor contact',
+      memberInvite('group', 'a', 'b', joined('a', 'm')),
+      { contacts: ['a b', 'a m', 'b m'] },
+      true,
+    ],
+    [
+      'group: a minor beside an unknown minor',
+      memberInvite('group', 'a', 'm', joined('a', 'n')),
+      { contacts: ['a m', 'a n'] },
+      true,
+    ],
+    [
+      'group: a minor beside a minor they blocked',
+      memberInvite('group', 'a', 'm', joined('a', 'n')),
+      { contacts: ['a m', 'a n'], blocks: ['m n'] },
+      false,
+    ],
+    [
+      'group: a minor beside a minor who blocked them',
+      memberInvite('group', 'a', 'm', joined('a', 'n')),
+      { contacts: ['a m', 'a n'], blocks: ['n m'] },
+      false,
+    ],
+  ]);
+});
+
+describe('member_join', () => {
+  const many = crowd(49);
+  const big: World = { ...ab, people: adults(many) };
+  const waiting = (...others: readonly string[]): Members => [
+    ...joined('a', ...others),
+    ...invited('b'),
+  ];
+  check([
+    ['direct: invited by a contact', memberJoin('direct', 'b', 'a', waiting()), ab, true],
+    ['direct: with a third member', memberJoin('direct', 'b', 'a', waiting('c')), ab, false],
+    ['direct: invited by a stranger', memberJoin('direct', 'b', 'a', waiting()), {}, false],
+    ['group: invited by a contact', memberJoin('group', 'b', 'a', waiting('c')), ab, true],
+    ['group: invited by a stranger', memberJoin('group', 'b', 'c', waiting('c')), ab, false],
+    ['group: without an invitation', memberJoin('group', 'b', 'a', joined('a')), ab, false],
+    ['group: when already joined', memberJoin('group', 'b', 'a', joined('a', 'b')), ab, false],
+    [
+      'group: after the inviter left',
+      memberJoin('group', 'b', 'a', [...joined('c'), ...invited('b')]),
+      ab,
+      false,
+    ],
+    [
+      'group: with an inviter who has not joined',
+      memberJoin('group', 'b', 'a', [...joined('c'), ...invited('a', 'b')]),
+      ab,
+      false,
+    ],
+    [
+      'group: after blocking',
+      memberJoin('group', 'b', 'a', waiting()),
+      { ...ab, blocks: ['b a'] },
+      false,
+    ],
+    [
+      'group: after being blocked',
+      memberJoin('group', 'b', 'a', waiting()),
+      { ...ab, blocks: ['a b'] },
+      false,
+    ],
+    [
+      'group: by an inactive person',
+      memberJoin('group', 'b', 'a', waiting()),
+      { ...ab, inactive: ['b'] },
+      false,
+    ],
+    [
+      'group: with an inactive inviter',
+      memberJoin('group', 'b', 'a', waiting()),
+      { ...ab, inactive: ['a'] },
+      false,
+    ],
+    [
+      'group: with an unknown inviter',
+      memberJoin('group', 'b', 'ghost', [...joined('ghost'), ...invited('b')]),
+      { contacts: ['b ghost'] },
+      false,
+    ],
+    [
+      'group: with the same member twice',
+      memberJoin('group', 'b', 'a', waiting('c', 'c')),
+      ab,
+      false,
+    ],
+    [
+      'group: as the 50th member',
+      memberJoin('group', 'b', 'a', waiting(...many.slice(0, 48))),
+      big,
+      true,
+    ],
+    ['group: as the 51st member', memberJoin('group', 'b', 'a', waiting(...many)), big, false],
+    ['group: beside a deleted account', memberJoin('group', 'b', 'a', waiting('ghost')), ab, true],
+    [
+      'group: beside an adult they blocked',
+      memberJoin('group', 'b', 'a', waiting('c')),
+      { ...ab, blocks: ['b c'] },
+      true,
+    ],
+    [
+      'group: an adult beside an unknown minor',
+      memberJoin('group', 'b', 'a', waiting('m')),
+      ab,
+      false,
+    ],
+    [
+      'group: an adult beside a minor contact',
+      memberJoin('group', 'b', 'a', waiting('m')),
+      { contacts: ['a b', 'b m'] },
+      true,
+    ],
+    [
+      'group: an adult beside a minor who blocked them',
+      memberJoin('group', 'b', 'a', waiting('m')),
+      { contacts: ['a b', 'b m'], blocks: ['m b'] },
+      false,
+    ],
+  ]);
+});
+
+describe('requests of an unknown form', () => {
+  const world = facts({ contacts: ['a b'] });
+  it.each([
+    { action: 'delete_room', user: 'a' },
+    { action: 'constructor', user: 'a' },
+    { action: 'create_room', user: 'a', roomKind: 'space', invitees: ['b'] },
+    { action: 'send', user: 'a', roomKind: 'space', members: joined('a', 'b') },
+    { action: 'member_invite', user: 'a', target: 'b', roomKind: 'space', members: joined('a') },
+    memberJoin('space' as RoomKind, 'b', 'a', [...joined('a'), ...invited('b')]),
+    { action: 'join_room', user: 'a', invited: 'yes' },
+  ])('are refused: %j', (request) => {
+    expect(decide(request as unknown as PolicyRequest, world, ON)).toBe(false);
+  });
+});
+
+describe('deviceTargets', () => {
+  const targets = (user: string, asked: readonly string[], world: World, rules = ON) =>
+    deviceTargets(user, asked, facts(world), rules);
+
+  it.each<readonly [string, string, string, World, boolean]>([
+    ['between adults without contact', 'a', 'b', {}, true],
+    ['from a blocked adult to the blocker', 'a', 'b', { blocks: ['b a'] }, false],
+    ['from the blocker to a blocked adult', 'a', 'b', { blocks: ['a b'] }, true],
+    ['between minors without contact', 'm', 'n', {}, true],
+    ['from a blocked minor to the blocker', 'm', 'n', { blocks: ['n m'] }, false],
+    ['from the blocker to a blocked minor', 'm', 'n', { blocks: ['m n'] }, false],
+    ['from an adult to an unknown minor', 'a', 'm', {}, false],
+    ['from a minor to an unknown adult', 'm', 'a', {}, false],
+    ['from an adult to a minor contact', 'a', 'm', { contacts: ['a m'] }, true],
+    ['from a minor to an adult contact', 'm', 'a', { contacts: ['a m'] }, true],
+    ['from an adult to a contact by link', 'a', 'm', { contacts: ['a m link'] }, false],
+    [
+      'from an adult to a minor contact who blocked them',
+      'a',
+      'm',
+      { contacts: ['a m'], blocks: ['m a'] },
+      false,
+    ],
+    [
+      'from a minor to an adult contact they blocked',
+      'm',
+      'a',
+      { contacts: ['a m'], blocks: ['m a'] },
+      false,
+    ],
+    ['to an unknown person', 'a', 'ghost', {}, false],
+    ['to a person whose band is not known', 'a', 'z', { people: { z: null } }, false],
+    ['from an unknown person', 'ghost', 'a', {}, false],
+    ['from an inactive person', 'a', 'b', { inactive: ['a'] }, false],
+    ['to a suspended adult', 'a', 'b', { inactive: ['b'] }, true],
+    ['to the own other devices', 'a', 'a', {}, true],
+  ])('%s', (_name, user, target, world, delivered) => {
+    expect(targets(user, [target], world)).toEqual(delivered ? [target] : []);
+  });
+
+  it('keeps the order and drops only who may not be reached', () => {
+    const world: World = { contacts: ['a m'], blocks: ['c a'] };
+    expect(targets('a', ['m', 'ghost', 'd', 'n', 'c', 'b'], world)).toEqual(['m', 'd', 'b']);
+  });
+
+  it('reaches no minor, and no minor reaches anyone, while minors are off', () => {
+    const world: World = { contacts: ['a m'] };
+    expect(targets('a', ['b', 'm'], world, OFF)).toEqual(['b']);
+    expect(targets('m', ['a', 'n'], world, OFF)).toEqual([]);
+  });
+});
+
+it('limits a group to 50 people', () => {
+  expect(GROUP_LIMIT).toBe(50);
+});
