@@ -51,6 +51,11 @@ export interface MessengerStore {
   isCurrent(accountId: string, deviceId: string, device: MatrixDevice): Promise<boolean>;
   /** Queue the sessions of one device, or of the whole account. Safe to repeat. */
   endSessions(accountId: string, deviceId?: string): Promise<void>;
+  /**
+   * Queue sessions whose device has no live DayFlow sign-in left, because the last one expired.
+   * Deals with up to `limit` devices and returns their number; at `limit`, more may be waiting.
+   */
+  endExpired(limit: number): Promise<number>;
   /** Queue one session. If it is queued already, raise its version and make it due now. */
   enqueueRevocation(device: MatrixDevice): Promise<void>;
   /** Take due rows, oldest first, and hide them from other callers for `leaseMs`. */

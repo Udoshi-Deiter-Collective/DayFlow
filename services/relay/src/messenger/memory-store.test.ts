@@ -302,6 +302,19 @@ describe('memory messenger store', () => {
       expect(await store.isSignedIn(ACCOUNT, DEVICE, FAMILY)).toBe(false);
     });
 
+    it('ends a session when the last sign-in of its device has expired, and not before', async () => {
+      await addSession('ses_2', 'fam_2', time + 2 * DAY);
+      const device = await open();
+      time += DAY;
+      expect(await store.endExpired(10)).toBe(0);
+      expect(await store.isCurrent(ACCOUNT, DEVICE, device)).toBe(true);
+      time += DAY;
+      expect(await store.endExpired(10)).toBe(1);
+      expect(await store.isCurrent(ACCOUNT, DEVICE, device)).toBe(false);
+      expect(await store.endExpired(10)).toBe(0);
+      expect(await queued()).toEqual([device]);
+    });
+
     it('refuses a device whose refresh session has expired', async () => {
       time += DAY;
       expect(await attempt()).toBe('ineligible');

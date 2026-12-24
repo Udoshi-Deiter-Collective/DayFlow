@@ -5,6 +5,8 @@
 -- Triggers record every revocation, so no code path can forget one: whatever ends a DayFlow session
 -- deletes the mapping of its device, and deleting a mapping queues the Matrix session, all in the
 -- same transaction. With the messenger off these tables stay empty and the triggers do nothing.
+--
+-- Expiry changes no row, so no trigger sees it. The relay looks for it with messenger_end_expired.
 
 CREATE TABLE IF NOT EXISTS matrix_identities (
   account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
@@ -18,9 +20,12 @@ CREATE TABLE IF NOT EXISTS matrix_devices (
   account_id       TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   localpart        TEXT NOT NULL,
   matrix_device_id TEXT NOT NULL UNIQUE CHECK (matrix_device_id ~ '^[0-9a-f]{32}$'),
+  -- The sign-ins of the device cannot all have expired before this time.
+  expiry_check_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS matrix_devices_account_ix ON matrix_devices(account_id);
+CREATE INDEX IF NOT EXISTS matrix_devices_expiry_ix ON matrix_devices(expiry_check_at);
 
 -- This table names no owner and has no foreign key: a row must outlive the account it came from.
 CREATE TABLE IF NOT EXISTS matrix_revocations (
@@ -117,6 +122,54 @@ AS $$
   WHERE id = p_id AND version = p_version;
 $$;
 
+-- Ends sessions whose device has no DayFlow sign-in left because the last one expired. Checks up to
+-- p_limit devices and returns how many it checked. A device with a live sign-in is not due again
+-- until that one would expire, so a call reads few rows however many sessions there are.
+--
+-- The device lock keeps out both openDevice and a new sign-in, whose foreign key needs a share of
+-- it. So no sign-in can slip in between the check and the deletion. Rows that are locked already are
+-- left for the next call: this function waits for nobody and cannot deadlock, also not with itself
+-- in another relay.
+CREATE OR REPLACE FUNCTION messenger_end_expired(p_limit INTEGER)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_devices TEXT[];
+BEGIN
+  SELECT ARRAY_AGG(due.device_id) INTO v_devices
+  FROM (
+    SELECT m.device_id
+    FROM matrix_devices m
+    JOIN devices d ON d.id = m.device_id
+    WHERE m.expiry_check_at <= NOW()
+    ORDER BY m.expiry_check_at
+    LIMIT p_limit
+    FOR UPDATE OF m, d SKIP LOCKED
+  ) due;
+  IF v_devices IS NULL THEN
+    RETURN 0;
+  END IF;
+
+  -- A statement of its own, to see every sign-in committed before the locks were taken.
+  UPDATE matrix_devices m
+  SET expiry_check_at = live.until
+  FROM (
+    SELECT r.device_id, MAX(r.expires_at) AS until
+    FROM refresh_sessions r
+    WHERE r.device_id = ANY(v_devices) AND r.revoked_at IS NULL AND r.expires_at > NOW()
+    GROUP BY r.device_id
+  ) live
+  WHERE m.device_id = live.device_id;
+
+  DELETE FROM matrix_devices
+  WHERE device_id = ANY(v_devices) AND expiry_check_at <= NOW();
+  RETURN CARDINALITY(v_devices);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION messenger_on_mapping_deleted()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -205,6 +258,7 @@ REVOKE ALL ON FUNCTION messenger_enqueue_revocation(TEXT, TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_claim_revocations(INTEGER, INTEGER) FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_complete_revocation(BIGINT, BIGINT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_reschedule_revocation(BIGINT, BIGINT, INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION messenger_end_expired(INTEGER) FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_on_mapping_deleted() FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_on_device_revoked() FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_on_refresh_revoked() FROM PUBLIC;
@@ -218,5 +272,6 @@ BEGIN
     GRANT EXECUTE ON FUNCTION messenger_claim_revocations(INTEGER, INTEGER) TO dayflow_app;
     GRANT EXECUTE ON FUNCTION messenger_complete_revocation(BIGINT, BIGINT) TO dayflow_app;
     GRANT EXECUTE ON FUNCTION messenger_reschedule_revocation(BIGINT, BIGINT, INTEGER) TO dayflow_app;
+    GRANT EXECUTE ON FUNCTION messenger_end_expired(INTEGER) TO dayflow_app;
   END IF;
 END $$;

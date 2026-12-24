@@ -293,6 +293,21 @@ describe('messenger service', () => {
     expect(isLive(second)).toBe(true);
   });
 
+  it('ends the session once the sign-in has expired', async () => {
+    const session = await started();
+    time += DAY - SECOND;
+    await worker.expireOnce();
+    await worker.drainOnce();
+    expect(fake.requests).toHaveLength(1);
+    // Synapse's refresh token would go on for longer.
+    expect(fake.isLive(session.refreshToken)).toBe(true);
+    time += SECOND;
+    await worker.expireOnce();
+    await worker.drainOnce();
+    expect(fake.isLive(session.refreshToken)).toBe(false);
+    expect(await start()).toEqual({ kind: 'session_ended' });
+  });
+
   describe('Synapse not available', () => {
     it('reports unavailable, and works again after it returns', async () => {
       fake.setMode('down');

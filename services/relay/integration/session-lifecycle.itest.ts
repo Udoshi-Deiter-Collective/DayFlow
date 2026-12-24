@@ -252,6 +252,27 @@ describe('losing DayFlow access ends the Matrix session within 60 seconds', () =
   });
 });
 
+describe('an expired DayFlow sign-in', () => {
+  it('ends the Matrix session at the next look, and no other', async () => {
+    const [person, other] = [await relay.signIn(), await relay.signIn()];
+    const pair = await renew(await relay.openSession(person));
+    const untouched = await relay.openSession(other);
+    // As if 30 days had passed for this device.
+    await relay.owner.query('UPDATE refresh_sessions SET expires_at = NOW() WHERE device_id = $1', [
+      person.deviceId,
+    ]);
+    await relay.owner.query(
+      'UPDATE matrix_devices SET expiry_check_at = NOW() WHERE device_id = $1',
+      [person.deviceId],
+    );
+    // The relay looks once a minute.
+    const ms = await eventually(bothEnded(pair), { timeoutMs: 75_000 });
+    console.log(`Milliseconds from the expiry until both tokens failed: ${ms}`);
+    expect((await relay.requestSession(person)).statusCode).toBe(401);
+    expect((await whoami(untouched.accessToken)).status).toBe(200);
+  });
+});
+
 // Last, so that the log holds everything above.
 describe('the log', () => {
   it('holds no token and no Matrix identifier', () => {

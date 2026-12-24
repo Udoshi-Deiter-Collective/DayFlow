@@ -389,6 +389,203 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('messenger store on live Postgres', ()
     });
   });
 
+  describe('endExpired', () => {
+    /** Let time pass for one device: its sign-ins expire, and it is due for a check. */
+    const expire = async ({ device }: Signed): Promise<void> => {
+      await owner.query(
+        "UPDATE refresh_sessions SET expires_at = NOW() - INTERVAL '1 second' WHERE device_id = $1",
+        [device],
+      );
+      await makeCheckDue(device);
+    };
+    const makeCheckDue = (device: string) =>
+      owner.query('UPDATE matrix_devices SET expiry_check_at = NOW() WHERE device_id = $1', [
+        device,
+      ]);
+    // Sessions of the other tests are not due any more.
+    beforeEach(async () => {
+      while ((await store.endExpired(100)) > 0);
+      await owner.query('DELETE FROM matrix_revocations');
+    });
+
+    it('ends the session of a device whose last sign-in expired, and no other', async () => {
+      const [s, other] = [await signUp(), await signUp()];
+      const [device, untouched] = [await open(s), await open(other)];
+      const laptop = await addDevice(s.account);
+      const onLaptop = await open(laptop);
+      await expire(s);
+      expect(await store.endExpired(10)).toBe(3);
+      expect(await queued()).toEqual([device]);
+      expect(await mapped(s.device)).toEqual([]);
+      expect(await mapped(laptop.device)).toEqual([onLaptop.matrixDeviceId]);
+      expect(await mapped(other.device)).toEqual([untouched.matrixDeviceId]);
+    });
+
+    it('does not look at a device again before its sign-in can expire', async () => {
+      const s = await signUp();
+      await open(s);
+      expect(await store.endExpired(10)).toBe(1);
+      expect(await store.endExpired(10)).toBe(0);
+      const res = await owner.query(
+        `SELECT 1 FROM matrix_devices m JOIN refresh_sessions r USING (device_id)
+         WHERE m.device_id = $1 AND m.expiry_check_at = r.expires_at`,
+        [s.device],
+      );
+      expect(res.rows).toHaveLength(1);
+    });
+
+    it('keeps the session while any sign-in on the device lives, also a refreshed one', async () => {
+      const [twice, refreshed] = [await signUp(), await signUp()];
+      const devices = [await open(twice), await open(refreshed)];
+      await expire(twice);
+      await addSession(twice.account, twice.device);
+      await repo.rotateRefreshSession(refreshed.account, {
+        oldSessionId: refreshed.session,
+        newSessionId: uid('ses'),
+        familyId: refreshed.family,
+        deviceId: refreshed.device,
+        newTokenHash: uid('hash'),
+        newExpiresAt: new Date(Date.now() + HOUR),
+      });
+      await owner.query('UPDATE refresh_sessions SET expires_at = NOW() WHERE id = $1', [
+        refreshed.session,
+      ]);
+      await makeCheckDue(refreshed.device);
+      expect(await store.endExpired(10)).toBe(2);
+      expect(await queued()).toEqual([]);
+      expect(await mapped(twice.device)).toEqual([devices[0]?.matrixDeviceId]);
+      expect(await mapped(refreshed.device)).toEqual([devices[1]?.matrixDeviceId]);
+    });
+
+    it('takes at most the limit, longest due first', async () => {
+      const people = [await signUp(), await signUp(), await signUp()];
+      const devices: MatrixDevice[] = [];
+      for (const s of people) {
+        devices.push(await open(s));
+        await expire(s);
+      }
+      expect(await store.endExpired(2)).toBe(2);
+      expect(await queued()).toEqual(devices.slice(0, 2));
+      expect(await store.endExpired(2)).toBe(1);
+      expect(await store.endExpired(2)).toBe(0);
+      expect(await queued()).toEqual(devices);
+    });
+
+    it('queues each session once when several relays look at the same time', async () => {
+      const people = await Promise.all(Array.from({ length: 30 }, signUp));
+      const devices = await Promise.all(people.map(open));
+      await Promise.all(people.map(expire));
+      const relay = async (): Promise<number> => {
+        let total = 0;
+        for (let n = -1; n !== 0; total += n) n = await store.endExpired(4);
+        return total;
+      };
+      const counts = await Promise.all(Array.from({ length: 6 }, relay));
+      // A relay stops when it finds the rest locked by the others, so one more look is due.
+      const rest = await relay();
+      expect(counts.reduce((a, b) => a + b, rest)).toBe(30);
+      const rows = await owner.query<{ id: string; version: string }>(
+        'SELECT matrix_device_id AS id, version FROM matrix_revocations',
+      );
+      expect(rows.rows.map((r) => r.id).sort()).toEqual(
+        devices.map((d) => d.matrixDeviceId).sort(),
+      );
+      expect(new Set(rows.rows.map((r) => r.version))).toEqual(new Set(['1']));
+    });
+
+    it('leaves a device alone while someone signs in on it, and keeps it afterwards', async () => {
+      const s = await signUp();
+      const device = await open(s);
+      await expire(s);
+      await withOpenTx(s.account, async (client) => {
+        await client.query(
+          `INSERT INTO refresh_sessions (id, family_id, account_id, device_id, token_hash, expires_at)
+           VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour')`,
+          [uid('ses'), uid('fam'), s.account, s.device, uid('hash')],
+        );
+        expect(await store.endExpired(10)).toBe(0);
+        await client.query('COMMIT');
+      });
+      expect(await store.endExpired(10)).toBe(1);
+      expect(await mapped(s.device)).toEqual([device.matrixDeviceId]);
+      expect(await queued()).toEqual([]);
+    });
+
+    it('makes a sign-in wait that starts after the check, so none comes between', async () => {
+      const s = await signUp();
+      const device = await open(s);
+      await expire(s);
+      const { signingIn } = await withOpenTx(s.account, async (client) => {
+        await client.query('SELECT messenger_end_expired(10)');
+        const pending = addSession(s.account, s.device);
+        await someoneWaitsFor(await pidOf(client));
+        await client.query('COMMIT');
+        return { signingIn: pending };
+      });
+      const next = await signingIn;
+      expect(await queued()).toEqual([device]);
+      expect(await tryOpen(next, device.matrixDeviceId)).toBe('resume_mismatch');
+      expect(await tryOpen(next)).toBe('opened');
+    });
+
+    it('never ends a session that openDevice has just handed out', async () => {
+      for (let i = 0; i < 40; i += 1) {
+        const s = await signUp();
+        const old = await open(s);
+        await expire(s);
+        const signInAndResume = async () => {
+          const next = await addSession(s.account, s.device);
+          return tryOpen(next, old.matrixDeviceId);
+        };
+        const [kind] = await Promise.all(
+          i % 2 === 0
+            ? [signInAndResume(), store.endExpired(10)]
+            : [store.endExpired(10).then(signInAndResume)],
+        );
+        const isMapped = (await mapped(s.device)).length === 1;
+        expect(isMapped).toBe(kind === 'opened');
+      }
+    });
+
+    it('finds a session that openDevice opened just before the sign-in expired', async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const s = await signUp();
+        const expireNow = async () => {
+          const sql = 'UPDATE refresh_sessions SET expires_at = NOW() WHERE id = $1';
+          await owner.query(sql, [s.session]);
+          await store.endExpired(10);
+        };
+        await Promise.all(i % 2 === 0 ? [tryOpen(s), expireNow()] : [expireNow(), tryOpen(s)]);
+        await store.endExpired(10); // the next minute
+        expect(await mapped(s.device)).toEqual([]);
+      }
+    });
+
+    it('waits for nobody: not for a sign-out, a revocation or a purge', async () => {
+      const [a, b, c] = [await signUp(), await signUp(), await signUp()];
+      for (const s of [a, b, c]) {
+        await open(s);
+        await expire(s);
+      }
+      await withOpenTx(a.account, async (first) => {
+        await first.query('UPDATE refresh_sessions SET revoked_at = NOW() WHERE family_id = $1', [
+          a.family,
+        ]);
+        await withOpenTx(b.account, async (second) => {
+          await second.query("UPDATE devices SET approval_status = 'revoked' WHERE id = $1", [
+            b.device,
+          ]);
+          await withOpenTx(c.account, async (third) => {
+            await third.query('DELETE FROM accounts WHERE id = $1', [c.account]);
+            expect(await store.endExpired(10)).toBe(0);
+          });
+        });
+      });
+      // All three rolled back, so the sessions are found now.
+      expect(await store.endExpired(10)).toBe(3);
+    });
+  });
+
   describe('changes that do not end a session queue nothing', () => {
     it('refresh token rotation, display name change and approval of another device', async () => {
       const s = await signUp();

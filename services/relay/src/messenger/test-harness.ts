@@ -169,7 +169,9 @@ export async function createMessengerHarness({
     drainLater: async () => {
       skewMs += 60_000;
       const matrix = createMatrixClient({ config: messenger, fetch: matrixFetch, now: Date.now });
-      await createRevocationWorker({ store, matrix, log: app.log }).drainOnce();
+      const worker = createRevocationWorker({ store, matrix, log: app.log });
+      await worker.expireOnce();
+      await worker.drainOnce();
     },
   };
 }

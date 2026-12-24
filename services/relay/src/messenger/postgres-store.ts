@@ -146,6 +146,13 @@ export function createPostgresMessengerStore(pool: Pool): MessengerStore {
         ),
       );
     },
+    endExpired: async (limit) => {
+      const res = await pool.query<{ checked: number }>(
+        'SELECT messenger_end_expired($1) AS checked',
+        [limit],
+      );
+      return res.rows[0]?.checked ?? 0;
+    },
     enqueueRevocation: async ({ localpart, matrixDeviceId }) => {
       await pool.query('SELECT messenger_enqueue_revocation($1, $2)', [localpart, matrixDeviceId]);
     },

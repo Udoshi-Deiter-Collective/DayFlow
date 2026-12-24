@@ -10,6 +10,7 @@ const RELAY_FUNCTIONS = [
   'messenger_claim_revocations',
   'messenger_complete_revocation',
   'messenger_reschedule_revocation',
+  'messenger_end_expired',
 ];
 const TRIGGER_FUNCTIONS = [
   'messenger_on_mapping_deleted',

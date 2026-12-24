@@ -108,6 +108,21 @@ export function createMemoryMessengerStore({
       );
       for (const [id] of ending) unmap(id);
     },
+    endExpired: async (limit) => {
+      if (!relay) return 0;
+      const sessions = [...relay.refreshSessions.values()];
+      const expired = [...mappings.keys()]
+        .filter(
+          (deviceId) =>
+            !sessions.some(
+              (s) =>
+                s.deviceId === deviceId && s.revokedAt === null && Date.parse(s.expiresAt) > now(),
+            ),
+        )
+        .slice(0, limit);
+      for (const deviceId of expired) unmap(deviceId);
+      return expired.length;
+    },
     enqueueRevocation: async (device) => enqueue(device),
     claimDue: async (limit, leaseMs) => {
       const at = now();

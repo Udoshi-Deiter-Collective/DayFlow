@@ -24,6 +24,9 @@ const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
 /** Far above what our `rc_login` settings can ask for. Larger values are not believable. */
 const MAX_RETRY_AFTER_MS = 600_000;
+/** How often to look for DayFlow sign-ins that expired. Nobody waits for this one. */
+const EXPIRY_INTERVAL_MS = 60_000;
+const EXPIRY_BATCH_SIZE = 100;
 
 /**
  * `attempts` survives when a row is queued again, so a fresh request can start at the longest
@@ -37,10 +40,12 @@ export function retryDelayMs(attempts: number, retryAfterMs: number | null): num
 export interface RevocationWorker {
   /** Work until nothing is due, Synapse stops answering or the store fails. Never rejects. */
   drainOnce(): Promise<void>;
+  /** Queue the sessions whose DayFlow sign-in has expired. Never rejects. */
+  expireOnce(): Promise<void>;
   /** Drain soon, without waiting for it. During a drain, one more follows. */
   kick(): void;
   start(): void;
-  /** Wait for the running batch. Rows left over stay in the store. */
+  /** Wait for the running batches. Rows left over stay in the store. */
   stop(): Promise<void>;
 }
 
@@ -59,6 +64,8 @@ export function createRevocationWorker({
   let running: Promise<void> | null = null;
   let isDrainWanted = false;
   let isStopped = false;
+  let expiring: Promise<void> | null = null;
+  let nextExpiryAt = 0;
 
   const finish = async (row: PendingRevocation): Promise<MatrixFailure | null> => {
     const result = await matrix.endSession(row);
@@ -112,23 +119,48 @@ export function createRevocationWorker({
     return running;
   };
 
+  const expire = async (): Promise<void> => {
+    try {
+      let count = EXPIRY_BATCH_SIZE;
+      while (!isStopped && count >= EXPIRY_BATCH_SIZE) {
+        count = await store.endExpired(EXPIRY_BATCH_SIZE);
+      }
+    } catch {
+      log.error({ reason: 'store_failed' }, 'Expired Matrix sessions could not be queued');
+    }
+  };
+  const expireOnce = (): Promise<void> => {
+    expiring ??= expire().finally(() => {
+      expiring = null;
+    });
+    return expiring;
+  };
+
+  const tick = async (): Promise<void> => {
+    if (performance.now() >= nextExpiryAt) {
+      nextExpiryAt = performance.now() + EXPIRY_INTERVAL_MS;
+      await expireOnce();
+    }
+    if (!running && !isStopped) void drainOnce();
+  };
+
   return {
     drainOnce,
+    expireOnce,
     kick: () => {
       if (!isStopped) void drainOnce();
     },
     start: () => {
       if (timer) return;
       isStopped = false;
-      timer = setInterval(() => {
-        if (!running) void drainOnce();
-      }, intervalMs);
+      timer = setInterval(() => void tick(), intervalMs);
       timer.unref();
     },
     stop: async () => {
       isStopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      await expiring;
       await running;
     },
   };

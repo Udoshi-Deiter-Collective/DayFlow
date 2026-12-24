@@ -229,6 +229,90 @@ describe('revocation worker', () => {
     });
   });
 
+  describe('expired sign-ins', () => {
+    it('looks for them with the first poll and then once a minute', async () => {
+      const endExpired = vi.fn(async () => 0);
+      worker = build({ endExpired });
+      worker.start();
+      await vi.advanceTimersByTimeAsync(5 * SECOND);
+      expect(endExpired).toHaveBeenCalledExactlyOnceWith(100);
+      await vi.advanceTimersByTimeAsync(MINUTE - SECOND);
+      expect(endExpired).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(SECOND);
+      expect(endExpired).toHaveBeenCalledTimes(2);
+    });
+
+    it('ends what it finds in the same poll, and goes on after a full batch', async () => {
+      const [device] = Array.from({ length: 1 }, newMatrixIdentifiers);
+      if (!device) throw new Error('no device');
+      const endExpired = vi
+        .fn(async () => 0)
+        .mockResolvedValueOnce(100)
+        .mockImplementationOnce(async () => {
+          await store.enqueueRevocation(device);
+          return 1;
+        });
+      worker = build({ endExpired });
+      worker.start();
+      await vi.advanceTimersByTimeAsync(5 * SECOND);
+      expect(endExpired).toHaveBeenCalledTimes(2);
+      expect(endedIds()).toEqual([device.matrixDeviceId]);
+    });
+
+    it('looks although a drain is still busy with an outage', async () => {
+      await queue(1);
+      endSession.mockImplementation(async () => {
+        await sleep(HOUR);
+        return failure();
+      });
+      const endExpired = vi.fn(async () => 0);
+      worker = build({ endExpired });
+      worker.start();
+      await vi.advanceTimersByTimeAsync(3 * MINUTE);
+      expect(endExpired).toHaveBeenCalledTimes(3);
+      endSession.mockResolvedValue(ended);
+      await vi.advanceTimersByTimeAsync(HOUR);
+    });
+
+    it('goes on with the queue when the look-up fails, and tries again', async () => {
+      await queue(1);
+      const endExpired = vi.fn(async () => 0).mockRejectedValueOnce(new Error('secret detail'));
+      worker = build({ endExpired });
+      worker.start();
+      await vi.advanceTimersByTimeAsync(5 * SECOND);
+      expect(endSession).toHaveBeenCalledTimes(1);
+      expect(log.error.mock.calls).toEqual([[{ reason: 'store_failed' }, expect.any(String)]]);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(endExpired).toHaveBeenCalledTimes(2);
+    });
+
+    it('stop waits for the running look-up, and start resumes them', async () => {
+      const endExpired = vi.fn(async () => {
+        await sleep(SECOND);
+        return 100;
+      });
+      worker = build({ endExpired });
+      worker.start();
+      await vi.advanceTimersByTimeAsync(5 * SECOND);
+      let isStopped = false;
+      const stopping = worker.stop().then(() => {
+        isStopped = true;
+      });
+      await vi.advanceTimersByTimeAsync(SECOND - 1);
+      expect(isStopped).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await stopping;
+      expect(endExpired).toHaveBeenCalledTimes(1);
+
+      await worker.expireOnce(); // does nothing, and must not get stuck
+      expect(endExpired).toHaveBeenCalledTimes(1);
+      endExpired.mockResolvedValue(0);
+      worker.start();
+      await vi.advanceTimersByTimeAsync(MINUTE + 5 * SECOND);
+      expect(endExpired).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('kick, start and stop', () => {
     it('kick works without start', async () => {
       await queue(1);
