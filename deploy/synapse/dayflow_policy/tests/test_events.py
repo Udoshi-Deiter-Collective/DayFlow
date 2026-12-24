@@ -11,13 +11,14 @@ from synapse.config.server import DEFAULT_ROOM_VERSION
 from synapse.events import EventBase, make_event_from_dict
 from twisted.internet import defer
 
-from dayflow_policy.tests.test_policy import CONTRACT, SECRET, FakeApi, load, raising, replying
+from dayflow_policy.tests.test_policy import CONTRACT, NOTHING, SECRET, FakeApi, load, raising, replying
 
 ANN, BEN, CEM = (f"@u{letter * 32}:localhost" for letter in "abc")
 ROOM = "!room:localhost"
 KIND = "my.dayflow.room_kind"
 MEGOLM = "m.megolm.v1.aes-sha2"
 VERSION = KNOWN_ROOM_VERSIONS[DEFAULT_ROOM_VERSION]
+ENCRYPTED_TYPE = "m.room.encrypted"
 ENCRYPTED = {"algorithm": MEGOLM, "ciphertext": "canary-ciphertext"}
 # As Synapse writes them for a private_chat.
 POWER_LEVELS = {
@@ -73,6 +74,9 @@ GROUP = room("group", *BOTH)
 class EventTestCase(unittest.TestCase):
     def ask(self, api: FakeApi, event: EventBase, state: State) -> Any:
         results: list[Any] = []
+        if api.store.found is None:
+            # Unless a test says otherwise, a redaction names the sender's own message.
+            api.store.found = make(ENCRYPTED_TYPE, event.sender, ENCRYPTED)
         call = api.callbacks["check_event_allowed"](event, state)
         defer.ensureDeferred(call).addBoth(results.append)  # type: ignore[arg-type]
         self.assertEqual(len(results), 1, "no decision yet")
@@ -262,6 +266,36 @@ class MessageTest(EventTestCase):
             event = make("m.room.redaction", BEN, {"redacts": "$message", **extra})
             self.refuse(event, GROUP)
         self.refuse(make("m.room.redaction", BEN, {}), GROUP)
+
+    def test_only_the_own_message_can_be_redacted(self) -> None:
+        elsewhere = make_event_from_dict(
+            {**make(ENCRYPTED_TYPE, ANN, ENCRYPTED).get_dict(), "room_id": "!other"}, VERSION
+        )
+        for name, found in (
+            ("nothing", NOTHING),
+            ("another person's message", make(ENCRYPTED_TYPE, BEN, ENCRYPTED)),
+            ("another room", elsewhere),
+            ("state", make(ENCRYPTED_TYPE, ANN, ENCRYPTED, "")),
+            ("an old membership", member(ANN, "invite", CEM)),
+            ("another redaction", make("m.room.redaction", ANN, {"redacts": "$message"})),
+        ):
+            # Ann made both rooms, so Matrix itself would let her.
+            for state in (GROUP, DIRECT):
+                with self.subTest(found=name):
+                    api = load(replying({"allow": True}))
+                    api.store.found = found
+                    event = make("m.room.redaction", ANN, {"redacts": "$message"})
+                    self.assertEqual(self.ask(api, event, state), (False, None))
+                    self.assertEqual(api.http_client.requests, [])
+
+    def test_a_failing_lookup_refuses_a_redaction(self) -> None:
+        api = load(replying({"allow": True}))
+        api.store.found = RuntimeError(f"canary {ANN}")
+        event = make("m.room.redaction", ANN, {"redacts": "$message"})
+        with self.assertLogs("dayflow_policy") as logs:
+            self.assertEqual(self.ask(api, event, GROUP), (False, None))
+        self.assertIn("action=send_event error=RuntimeError", logs.output[0])
+        self.assertNotIn(ANN, logs.output[0])
 
     def test_state_that_is_in_force_cannot_be_redacted(self) -> None:
         for current in GROUP.values():

@@ -3,7 +3,7 @@
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -19,6 +19,8 @@ from synapse.types import RoomAlias
 from synapse.util.async_helpers import timeout_deferred
 
 from . import structure
+from .lookups import guard_keys, guard_profiles
+from .private_api import checked_method, store_of
 from .to_device import guard_to_device
 
 logger = logging.getLogger(__name__)
@@ -27,10 +29,13 @@ TIMEOUT_SECONDS = 2.0
 
 MEMBER = "m.room.member"
 CREATE = "m.room.create"
+REDACTION = "m.room.redaction"
+ENCRYPTED = "m.room.encrypted"
 
 Decision = Literal["NOT_SPAM"] | Codes
 Question = dict[str, Any]
 State = Mapping[tuple[str, str], EventBase]
+Classify = Callable[[], Awaitable[bool | Question]]
 
 
 @dataclass(frozen=True)
@@ -129,9 +134,9 @@ def _state_event(event: EventBase, state_key: str, room: Room) -> bool:
 
 
 def _message(event: EventBase, room: Room) -> bool | Question:
-    if event.type == "m.room.encrypted":
+    if event.type == ENCRYPTED:
         return structure.encrypted_content(event.content) and _question(event, room)
-    if event.type == "m.room.redaction":
+    if event.type == REDACTION:
         # Without its state, such as the encryption event, a room would lose its protection.
         in_force = {current.event_id for current in room.state.values()}
         is_valid = structure.redaction_content(event.content, event.redacts)
@@ -161,11 +166,21 @@ def classify(event: EventBase, state: State) -> bool | Question:
     return _state_event(event, state_key, room)
 
 
+def _asking(question: Question) -> Classify:
+    async def ask() -> Question:
+        return question
+
+    return ask
+
+
 class DayFlowPolicy:
     def __init__(self, config: PolicyConfig, api: ModuleApi) -> None:
         self._config = config
         self._api = api
+        self._find_event = checked_method(store_of(api), "get_event", ("event_id",))
         guard_to_device(api, self._ask_who_may_receive)
+        guard_profiles(api)
+        guard_keys(api)
         # Sees every event of every room, by whatever path it comes (D-23).
         api.register_third_party_rules_callbacks(check_event_allowed=self.check_event_allowed)
         # Second checks, except for a new room: only there a refusal leaves no room behind.
@@ -183,10 +198,30 @@ class DayFlowPolicy:
         return PolicyConfig(url=_required(config, "url"), secret=_required(config, "secret"))
 
     async def check_event_allowed(self, event: EventBase, state: State) -> tuple[bool, None]:
-        return await self._allowed("send_event", lambda: classify(event, state)), None
+        async def question() -> bool | Question:
+            answer = classify(event, state)
+            if answer is not False and event.type == REDACTION:
+                return answer if await self._redacts_own_message(event) else False
+            return answer
+
+        return await self._allowed("send_event", question), None
+
+    async def _redacts_own_message(self, event: EventBase) -> bool:
+        """Matrix lets the creator of a room delete everything in it, what others wrote included.
+
+        It also accepts any text as the ID of an event that does not exist.
+        """
+        target = await self._find_event(event.redacts, allow_none=True)
+        return (
+            target is not None
+            and target.type == ENCRYPTED
+            and target.get_state_key() is None
+            and target.room_id == event.room_id
+            and target.sender == event.sender
+        )
 
     async def user_may_create_room(self, user_id: str, room_config: dict[str, Any]) -> Decision:
-        def question() -> bool | Question:
+        async def question() -> bool | Question:
             request = structure.create_request(room_config)
             if request is None:
                 return False
@@ -202,11 +237,11 @@ class DayFlowPolicy:
 
     async def user_may_invite(self, inviter: str, invitee: str, room_id: str) -> Decision:
         question = {"userId": inviter, "targetUserId": invitee, "roomId": room_id}
-        return await self._decide("invite", lambda: {"action": "invite", **question})
+        return await self._decide("invite", _asking({"action": "invite", **question}))
 
     async def user_may_join_room(self, user_id: str, room_id: str, is_invited: bool) -> Decision:
         question = {"userId": user_id, "roomId": room_id, "invited": is_invited}
-        return await self._decide("join_room", lambda: {"action": "join_room", **question})
+        return await self._decide("join_room", _asking({"action": "join_room", **question}))
 
     async def user_may_create_room_alias(self, user_id: str, room_alias: RoomAlias) -> Decision:
         return Codes.FORBIDDEN
@@ -219,13 +254,13 @@ class DayFlowPolicy:
     ) -> Decision:
         return Codes.FORBIDDEN
 
-    async def _decide(self, action: str, question: Callable[[], bool | Question]) -> Decision:
+    async def _decide(self, action: str, question: Classify) -> Decision:
         return NOT_SPAM if await self._allowed(action, question) else Codes.FORBIDDEN
 
-    async def _allowed(self, action: str, question: Callable[[], bool | Question]) -> bool:
+    async def _allowed(self, action: str, question: Classify) -> bool:
         """The one place that turns an answer into a yes. Every failure is a no."""
         try:
-            asked = question()
+            asked = await question()
             if isinstance(asked, bool):
                 return asked
             reply = await self._ask(asked)

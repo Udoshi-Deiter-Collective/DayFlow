@@ -78,9 +78,41 @@ class FakeHandler:
         self.delivered.append(messages)
 
 
+class FakeProfiles:
+    async def dispatch_set_profile_field(
+        self, *, target_user: Any, requester: Any, field_name: str, new_value: Any
+    ) -> None:
+        raise AssertionError("a profile was changed")
+
+
+class FakeKeys:
+    async def query_devices(
+        self, query_body: Any, timeout: int, from_user_id: str, from_device_id: str | None
+    ) -> Any:
+        return {"device_keys": {}}
+
+    async def claim_one_time_keys(
+        self, query: Any, user: Any, timeout: int | None, always_include_fallback_keys: bool
+    ) -> Any:
+        return {}
+
+
+NOTHING = object()
+
+
 class FakeStore:
+    def __init__(self) -> None:
+        # What a redaction names: an event, NOTHING, or an exception to raise.
+        self.found: Any = None
+
     async def do_users_share_a_room(self, user_id: str, other_user_ids: Any) -> set[str]:
         return set(other_user_ids)
+
+    async def get_event(self, event_id: str, allow_none: bool = False) -> Any:
+        assert allow_none
+        if isinstance(self.found, BaseException):
+            raise self.found
+        return None if self.found is NOTHING else self.found
 
 
 class FakeApi:
@@ -88,10 +120,13 @@ class FakeApi:
         self.reactor = task.Clock()
         clock = Clock(self.reactor, server_name="localhost")  # type: ignore[arg-type]
         self.handler = FakeHandler()
+        self.store = FakeStore()
         self._hs = SimpleNamespace(
             get_clock=lambda: clock,
             get_device_message_handler=lambda: self.handler,
-            get_datastores=lambda: SimpleNamespace(main=FakeStore()),
+            get_datastores=lambda: SimpleNamespace(main=self.store),
+            get_profile_handler=FakeProfiles,
+            get_e2e_keys_handler=FakeKeys,
         )
         self.http_client = FakeHttpClient(respond)
         self.callbacks: dict[str, Callable[..., Awaitable[Any]]] = {}

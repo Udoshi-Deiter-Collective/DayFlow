@@ -5,13 +5,14 @@ They carry room keys and verification requests, and no callback for modules sees
 """
 
 import asyncio
-import inspect
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from synapse.module_api import ModuleApi
-from synapse.module_api.errors import Codes, ConfigError, SynapseError
+from synapse.module_api.errors import Codes, SynapseError
+
+from .private_api import checked_method, private_part, store_of
 
 logger = logging.getLogger(__name__)
 
@@ -19,32 +20,15 @@ BATCH = 100
 Ask = Callable[[str, list[str]], Awaitable[Any]]
 
 
-def _check(owner: Any, name: str, expected: tuple[str, ...]) -> Any:
-    """The method, if it still takes what the guard gives it. Else Synapse must not start."""
-    method = getattr(owner, name, None)
-    try:
-        parameters = list(inspect.signature(method).parameters.values())  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        raise ConfigError(f"dayflow_policy: Synapse no longer has {name}") from None
-    required = [p.name for p in parameters if p.default is inspect.Parameter.empty]
-    if tuple(required) != expected or not inspect.iscoroutinefunction(method):
-        raise ConfigError(f"dayflow_policy: Synapse has changed {name}")
-    return method
-
-
-def _private_parts(api: ModuleApi) -> tuple[Any, Any]:
-    # Private, see README: without these, nothing would hold back messages to strangers.
-    try:
-        return api._hs.get_device_message_handler(), api._hs.get_datastores().main
-    except AttributeError:
-        raise ConfigError("dayflow_policy: Synapse has changed its private interface") from None
-
-
 def guard_to_device(api: ModuleApi, ask: Ask) -> None:
     """Puts a check before `send_device_message` on Synapse's handler."""
-    handler, store = _private_parts(api)
-    deliver = _check(handler, "send_device_message", ("requester", "message_type", "messages"))
-    share_a_room = _check(store, "do_users_share_a_room", ("user_id", "other_user_ids"))
+    handler = private_part(api, "get_device_message_handler")
+    deliver = checked_method(
+        handler, "send_device_message", ("requester", "message_type", "messages")
+    )
+    share_a_room = checked_method(
+        store_of(api), "do_users_share_a_room", ("user_id", "other_user_ids")
+    )
 
     async def permitted(sender: str, targets: list[str]) -> set[str]:
         reply = await ask(sender, targets)
