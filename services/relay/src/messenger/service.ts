@@ -3,6 +3,7 @@ import type { RelayRepository } from '../db/repository.js';
 import { newMatrixIdentifiers } from './identifiers.js';
 import type { MatrixClient } from './matrix-client.js';
 import type { RevocationWorker } from './revocation-worker.js';
+import type { SafetyStore } from './safety-store.js';
 import type { MatrixDevice, MessengerStore } from './store.js';
 
 export type StartSessionResult =
@@ -14,7 +15,15 @@ export type StartSessionResult =
       readonly refreshToken: string;
       readonly expiresAt: string;
     }
-  | { readonly kind: 'session_ended' | 'replaced' | 'resume_mismatch' | 'deletion_scheduled' }
+  | {
+      readonly kind:
+        | 'session_ended'
+        | 'replaced'
+        | 'resume_mismatch'
+        | 'deletion_scheduled'
+        | 'age_band_required'
+        | 'not_available';
+    }
   | { readonly kind: 'unavailable'; readonly retryAfterMs: number | null };
 
 export interface MessengerHooks {
@@ -42,11 +51,14 @@ export interface MessengerService extends MessengerHooks {
    * the caller has to try again.
    */
   endOwnSession(accountId: string, deviceId: string): Promise<void>;
+  /** After a change in the safety store that can end sessions: log them out now, without waiting. */
+  kick(): void;
 }
 
 export function createMessengerService({
   repo,
   store,
+  safety,
   matrix,
   worker,
   log,
@@ -54,6 +66,7 @@ export function createMessengerService({
 }: {
   readonly repo: Pick<RelayRepository, 'getAccount' | 'getDevice'>;
   readonly store: MessengerStore;
+  readonly safety: Pick<SafetyStore, 'getProfile'>;
   readonly matrix: MatrixClient;
   readonly worker: Pick<RevocationWorker, 'kick'>;
   readonly log: FastifyBaseLogger;
@@ -63,16 +76,19 @@ export function createMessengerService({
    * Whether the session may be handed out. A revocation during the login can finish its logout
    * before the login reaches Synapse, which brings the revoked device back. It is then queued
    * again. A revocation after this check needs no such care: its logout follows the login.
+   *
+   * `openDevice` does not look at the age band, so a change during the login shows only here.
    */
   const recheck = async (
     accountId: string,
     deviceId: string,
     familyId: string,
     matrixDevice: MatrixDevice,
-  ): Promise<'current' | 'replaced' | 'session_ended'> => {
-    const [account, device, isSignedIn, isCurrent] = await Promise.all([
+  ): Promise<'current' | 'replaced' | 'session_ended' | 'not_available'> => {
+    const [account, device, profile, isSignedIn, isCurrent] = await Promise.all([
       repo.getAccount(accountId),
       repo.getDevice(accountId, deviceId),
+      safety.getProfile(accountId),
       store.isSignedIn(accountId, deviceId, familyId),
       store.isCurrent(accountId, deviceId, matrixDevice),
     ]);
@@ -81,13 +97,15 @@ export function createMessengerService({
       account.suspendedAt === null &&
       account.deletionScheduledFor === null &&
       device?.approvalStatus === 'approved';
-    if (isAllowed && isSignedIn && isCurrent) return 'current';
+    const isAvailable = profile?.isAvailable === true;
+    if (isAllowed && isAvailable && isSignedIn && isCurrent) return 'current';
 
     await store.enqueueRevocation(matrixDevice);
     // After a sign-out only this sign-in's own mapping: a newer sign-in may have replaced it.
-    if (!isAllowed || isCurrent) await store.endSessions(accountId, deviceId);
+    if (!isAllowed || !isAvailable || isCurrent) await store.endSessions(accountId, deviceId);
     worker.kick();
-    return isAllowed && isSignedIn ? 'replaced' : 'session_ended';
+    if (!isAllowed || !isSignedIn) return 'session_ended';
+    return isAvailable ? 'replaced' : 'not_available';
   };
 
   return {
@@ -96,6 +114,9 @@ export function createMessengerService({
       if (!account || account.suspendedAt !== null) return { kind: 'session_ended' };
       if (account.deletionScheduledFor !== null) return { kind: 'deletion_scheduled' };
       if (familyId === null) return { kind: 'session_ended' };
+      const profile = await safety.getProfile(accountId);
+      if (!profile) return { kind: 'age_band_required' };
+      if (!profile.isAvailable) return { kind: 'not_available' };
 
       const candidate = newMatrixIdentifiers();
       const mapping = await store.openDevice(
@@ -132,6 +153,8 @@ export function createMessengerService({
       await store.endSessions(accountId, deviceId);
       worker.kick();
     },
+
+    kick: () => worker.kick(),
 
     endSessions: async (accountId, deviceId) => {
       try {

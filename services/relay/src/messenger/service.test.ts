@@ -15,8 +15,10 @@ import {
   type MatrixFetch,
   type MatrixSession,
 } from './matrix-client.js';
-import { createMemoryMessengerStore } from './memory-store.js';
+import { createMemorySafetyStore } from './memory-safety-store.js';
+import { createMemoryMessengerState, createMemoryMessengerStore } from './memory-store.js';
 import { createRevocationWorker, type RevocationWorker } from './revocation-worker.js';
+import type { SafetyStore } from './safety-store.js';
 import {
   createMessengerService,
   type MessengerService,
@@ -47,6 +49,7 @@ describe('messenger service', () => {
   let relay: MemoryRelayStore;
   let repo: RelayRepository;
   let store: MessengerStore;
+  let safety: SafetyStore;
   let fake: FakeMatrix;
   let worker: RevocationWorker;
   let service: MessengerService;
@@ -75,7 +78,15 @@ describe('messenger service', () => {
     const logger = log as unknown as FastifyBaseLogger;
     const used = { ...store, ...over.store };
     worker = createRevocationWorker({ store: used, matrix, log: logger });
-    return createMessengerService({ repo, store: used, matrix, worker, log: logger, now });
+    return createMessengerService({
+      repo,
+      store: used,
+      safety,
+      matrix,
+      worker,
+      log: logger,
+      now,
+    });
   };
   const start = (resume: string | null = null): Promise<StartSessionResult> =>
     service.startSession(ACCOUNT, DEVICE, FAMILY, resume);
@@ -111,7 +122,9 @@ describe('messenger service', () => {
     time = Date.now();
     relay = createMemoryRelayStore();
     repo = createMemoryRepository(relay);
-    store = createMemoryMessengerStore({ relay, now: () => time });
+    const state = createMemoryMessengerState(() => time);
+    store = createMemoryMessengerStore({ relay, state });
+    safety = createMemorySafetyStore({ relay, messenger: state, settings: DEFAULT_SAFETY });
     fake = createFakeMatrix({ serverName: config.serverName, publicKey, now: () => time });
     log = { warn: vi.fn(), error: vi.fn() };
     opened = [];
@@ -124,6 +137,7 @@ describe('messenger service', () => {
       emailVerifiedAt: null,
       wrappedDek: Buffer.alloc(48),
     });
+    await safety.setProfile(ACCOUNT, { ageBand: '18+', displayName: 'Pat' });
     await repo.createDevice(ACCOUNT, {
       id: DEVICE,
       label: 'Browser',
@@ -222,6 +236,18 @@ describe('messenger service', () => {
       expect(opened).toHaveLength(1);
       await worker.drainOnce();
       expect(opened.some(isLive)).toBe(false);
+    });
+
+    it('ends the session if the age band is withdrawn just after the login', async () => {
+      afterNextLogin = async () => {
+        await safety.setProfile(ACCOUNT, { ageBand: '16-17', displayName: 'Pat' });
+      };
+      expect(await start()).toEqual({ kind: 'not_available' });
+      expect(opened).toHaveLength(1);
+      await worker.drainOnce();
+      expect(opened.some(isLive)).toBe(false);
+      expect(await start()).toEqual({ kind: 'not_available' });
+      expect(opened).toHaveLength(1);
     });
 
     it('leaves the session of a newer sign-in alone', async () => {

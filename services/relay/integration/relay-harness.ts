@@ -11,12 +11,16 @@ import { checkDbHealth, createDbPool } from '../src/db/pool.js';
 import { createPostgresRepository, type RelayRepository } from '../src/db/repository.js';
 import { createMemoryMailer, type MemoryMailer } from '../src/mail/mailer.js';
 import type { MatrixFetch } from '../src/messenger/matrix-client.js';
+import { createPostgresSafetyStore } from '../src/messenger/postgres-safety-store.js';
 import { createPostgresMessengerStore } from '../src/messenger/postgres-store.js';
+import type { SafetyStore } from '../src/messenger/safety-store.js';
 import {
   cookieFrom,
   deviceCookieFrom,
+  giveBand,
   type SessionBody,
   type SignedIn,
+  type SignInOptions,
 } from '../src/messenger/test-harness.js';
 import { createMemoryChallengeStore } from '../src/redis/stores.js';
 import { buildServer } from '../src/server.js';
@@ -35,6 +39,7 @@ export interface LiveRelay {
   readonly app: FastifyInstance;
   readonly repo: RelayRepository;
   readonly adminRepo: AdminRepository;
+  readonly safety: SafetyStore;
   readonly mailer: MemoryMailer;
   /** The runtime role, as in production. */
   readonly pool: Pool;
@@ -44,10 +49,9 @@ export interface LiveRelay {
   /** Tokens and Matrix identifiers that went between the relay and Synapse. */
   readonly exchanged: ReadonlySet<string>;
   /** Sign in on a new device. A second device of an account stays pending, as for real users. */
-  signIn(
-    email?: string,
-    options?: { readonly approve?: boolean; readonly cookie?: string },
-  ): Promise<Person>;
+  signIn(email?: string, options?: SignInOptions): Promise<Person>;
+  /** Run `hook` once, after Synapse has answered the next login for a session. */
+  duringNextLogin(hook: () => Promise<void>): void;
   /** The cookie header of a signed-in administrator. */
   signInAdmin(): Promise<string>;
   requestSession(who: Person, body?: object): Promise<LightMyRequestResponse>;
@@ -65,7 +69,10 @@ function newAddress(): string {
 }
 
 /** The global `fetch`, with a record of what must stay out of the log. */
-function recordingFetch(exchanged: Set<string>): MatrixFetch {
+function recordingFetch(
+  exchanged: Set<string>,
+  afterSessionLogin: () => Promise<void>,
+): MatrixFetch {
   const keep = (...values: readonly unknown[]): void => {
     for (const value of values) if (typeof value === 'string' && value) exchanged.add(value);
   };
@@ -79,12 +86,14 @@ function recordingFetch(exchanged: Set<string>): MatrixFetch {
       .catch(() => ({}))) as Record<string, unknown>;
     keep(answer['access_token'], answer['refresh_token'], answer['user_id']);
     keep(String(answer['user_id'] ?? '').match(/^@([^:]+):/)?.[1]);
+    // The relay asks for a refresh token only when it opens a session, not when it ends one.
+    if (sent['refresh_token'] === true) await afterSessionLogin();
     return res;
   };
 }
 
 /** The relay as `index.ts` builds it, on the real database and the real Synapse. */
-export async function createLiveRelay(): Promise<LiveRelay> {
+export async function createLiveRelay(env: Record<string, string> = {}): Promise<LiveRelay> {
   const owner = createDbPool(required('TEST_DATABASE_MIGRATE_URL'));
   await runMigrations(owner);
   const pool = createDbPool(required('TEST_DATABASE_APP_URL'));
@@ -93,16 +102,21 @@ export async function createLiveRelay(): Promise<LiveRelay> {
   const mailer = createMemoryMailer();
   const log: string[] = [];
   const exchanged = new Set<string>();
+  const config = loadConfig(
+    makeMessengerTestEnv({
+      LOG_LEVEL: 'debug',
+      DAYFLOW_MATRIX_PUBLIC_URL: SYNAPSE_URL,
+      DAYFLOW_MATRIX_INTERNAL_URL: SYNAPSE_URL,
+      DAYFLOW_MATRIX_JWT_PRIVATE_KEY: required('DAYFLOW_MATRIX_JWT_PRIVATE_KEY'),
+      DAYFLOW_MATRIX_POLICY_SECRET: POLICY_SECRET,
+      ...env,
+    }),
+  );
+  if (!config.messenger) throw new Error('no messenger configuration');
+  const safety = createPostgresSafetyStore(pool, config.messenger.safety);
+  let loginHook: (() => Promise<void>) | null = null;
   const app = await buildServer({
-    config: loadConfig(
-      makeMessengerTestEnv({
-        LOG_LEVEL: 'debug',
-        DAYFLOW_MATRIX_PUBLIC_URL: SYNAPSE_URL,
-        DAYFLOW_MATRIX_INTERNAL_URL: SYNAPSE_URL,
-        DAYFLOW_MATRIX_JWT_PRIVATE_KEY: required('DAYFLOW_MATRIX_JWT_PRIVATE_KEY'),
-        DAYFLOW_MATRIX_POLICY_SECRET: POLICY_SECRET,
-      }),
-    ),
+    config,
     checkDb: () => checkDbHealth(pool),
     checkRedis: async () => true,
     repo,
@@ -110,7 +124,12 @@ export async function createLiveRelay(): Promise<LiveRelay> {
     challenges: createMemoryChallengeStore(),
     mailer,
     messengerStore: createPostgresMessengerStore(pool),
-    matrixFetch: recordingFetch(exchanged),
+    safetyStore: safety,
+    matrixFetch: recordingFetch(exchanged, async () => {
+      const run = loginHook;
+      loginHook = null;
+      await run?.();
+    }),
     enableMessengerWorker: true,
     logDestination: new Writable({
       write(chunk, _encoding, done) {
@@ -133,12 +152,17 @@ export async function createLiveRelay(): Promise<LiveRelay> {
     app,
     repo,
     adminRepo,
+    safety,
     mailer,
     pool,
     owner,
     logText: () => log.join(''),
     exchanged,
-    signIn: async (email = newEmail(), { approve = false, cookie } = {}) => {
+    duringNextLogin: (hook) => {
+      loginHook = hook;
+    },
+    signIn: async (email = newEmail(), options = {}) => {
+      const { approve = false, cookie } = options;
       const remoteAddress = newAddress();
       const start = await app.inject({
         method: 'POST',
@@ -160,6 +184,7 @@ export async function createLiveRelay(): Promise<LiveRelay> {
       if (verify.statusCode !== 200) throw new Error(`Sign-in failed: ${verify.statusCode}`);
       const { accessToken, account, device } = verify.json();
       if (approve) await repo.approveDevice(account.id, device.id, null);
+      await giveBand(safety, account.id, options);
       return {
         accountId: account.id,
         deviceId: device.id,

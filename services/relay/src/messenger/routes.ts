@@ -25,6 +25,13 @@ const REFUSALS: Readonly<Record<RefusalKind, readonly [number, string, string]>>
     'ACCOUNT_DELETION_SCHEDULED',
     'This account is scheduled for deletion. Cancel the deletion to use messages.',
   ],
+  age_band_required: [
+    403,
+    'MESSENGER_AGE_BAND_REQUIRED',
+    'Choose your age group and a name before you use messages.',
+  ],
+  // The same for every cause.
+  not_available: [403, 'MESSENGER_NOT_AVAILABLE', 'Messages are not available for this account.'],
 };
 
 const limit = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } });

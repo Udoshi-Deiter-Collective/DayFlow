@@ -24,16 +24,23 @@ import { type AdminRepository, createMemoryAdminRepository } from './db/admin-re
 import {
   createMemoryRelayStore,
   createMemoryRepository,
+  type MemoryRelayStore,
   type RelayRepository,
 } from './db/repository.js';
 import { createMemorySyncStore, type SyncStore } from './db/sync-store.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
+import type { SafetySettings } from './messenger/config.js';
 import { createMatrixClient, type MatrixFetch } from './messenger/matrix-client.js';
-import { createMemoryMessengerStore } from './messenger/memory-store.js';
+import { createMemorySafetyStore } from './messenger/memory-safety-store.js';
+import {
+  createMemoryMessengerState,
+  createMemoryMessengerStore,
+} from './messenger/memory-store.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
+import type { SafetyStore } from './messenger/safety-store.js';
 import { createMessengerService, type MessengerService } from './messenger/service.js';
 import type { MessengerStore } from './messenger/store.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
@@ -89,9 +96,33 @@ export interface BuildServerOptions {
   readonly rateLimitRedis?: Redis;
   readonly enableTelemetryTimers?: boolean;
   readonly logDestination?: NodeJS.WritableStream;
+  /** Give both stores or neither: ending sessions after a change of band needs shared data. */
   readonly messengerStore?: MessengerStore;
+  readonly safetyStore?: SafetyStore;
   readonly matrixFetch?: MatrixFetch;
   readonly enableMessengerWorker?: boolean;
+}
+
+/** The given stores, or memory ones that share their data, so that a review ends sessions. */
+function messengerStores(
+  { messengerStore, safetyStore }: BuildServerOptions,
+  settings: SafetySettings,
+  relay: MemoryRelayStore | undefined,
+): { readonly store: MessengerStore; readonly safetyStore: SafetyStore } {
+  if (messengerStore && safetyStore) return { store: messengerStore, safetyStore };
+  if (messengerStore || safetyStore) {
+    throw new Error('messengerStore and safetyStore must be given together');
+  }
+  const state = createMemoryMessengerState();
+  return {
+    store: createMemoryMessengerStore({ state, ...(relay ? { relay } : {}) }),
+    // Without the accounts it knows nobody, and so allows nobody.
+    safetyStore: createMemorySafetyStore({
+      relay: relay ?? createMemoryRelayStore(),
+      messenger: state,
+      settings,
+    }),
+  };
 }
 
 export async function buildServer(options: BuildServerOptions): Promise<FastifyInstance> {
@@ -217,9 +248,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   let messenger: MessengerService | null = null;
   if (config.messenger) {
-    const store =
-      options.messengerStore ??
-      createMemoryMessengerStore(sharedMemoryStore ? { relay: sharedMemoryStore } : {});
+    const { store, safetyStore } = messengerStores(
+      options,
+      config.messenger.safety,
+      sharedMemoryStore,
+    );
     const matrix = createMatrixClient({
       config: config.messenger,
       fetch: options.matrixFetch ?? fetch,
@@ -229,13 +262,17 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     messenger = createMessengerService({
       repo,
       store,
+      safety: safetyStore,
       matrix,
       worker,
       log: app.log,
       now: Date.now,
     });
-    if (options.enableMessengerWorker) worker.start();
     app.addHook('onClose', () => worker.stop());
+    // The setting for minors may have been turned off. If this fails, so does the start: running on
+    // with sessions that should have ended would be worse.
+    await safetyStore.endDisallowedSessions();
+    if (options.enableMessengerWorker) worker.start();
   }
 
   const authCtx: AuthContext = {
