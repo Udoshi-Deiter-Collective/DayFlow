@@ -91,7 +91,11 @@ the relay's message for these changes, unless the person signed in within the la
   Postgres or only for Redis, skipped for the memory version). Web unit: 1041 passed.
 - `workspace-identity-check.a11y.spec.ts` runs both clients against the real relay code with a
   virtual passkey, and with axe: 11 passed.
-- Full browser run: only the 12 token-sheet screenshots fail, as they do on unchanged main.
+- `pnpm run ci` on e44009d: exit 0, 9 suites. It leaves out the two browser suites.
+- Full browser run on e44009d: 573 of 587 passed. 12 failures are the token-sheet screenshots that
+  also fail on unchanged main. The other 2 (Orbit tune board, stacked undo toasts) passed when
+  repeated; in one repeat another Orbit test (scenario switcher) failed once. These look intermittent
+  and touch no sign-in code, but were not compared with main.
 
 ## Not done
 
