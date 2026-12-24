@@ -93,6 +93,16 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 - [Phase 8]: Maintenance mode answers Synapse with 503 too, so it stops messaging, blocking and reporting
 - [Merge]: The messenger uses migrations 007, 008 and 009. All three were free on main at ab7bc31. Recheck after the rebase on main
 
+#### After the code review (plan 02-11)
+
+- [H-6, 2026-12-24]: The product owner takes the report queue and helps people who answer "that wasn't me". Open: a deputy, a contact address, a response target, and a role so that only the named people open reports (`canReadReports`). Releasing a legal hold by two people needs the deputy first
+- [Phase 2, D-54 and D-55]: A band set by an admin is locked for the person without an end date, and a change to or from 18+ always waits for an admin. The app offers no way to ask for a change yet; that needs the contact address of H-6. Someone locked as a minor who turns 18 needs it too
+- [Phase 2, D-56]: A group that holds only two people follows the rules of a direct room and is left after a removal or a block. A group of three or more adults goes on
+- [Phase 4]: Before a removal, the screen must say that a shared group of three or more goes on, and that a group of two ends
+- [Phase 4, D-57]: The client shortens a message of more than 8192 characters for a report, sets `isShortened: true`, and says so. On `MESSENGER_REPORT_TOO_LARGE` it asks for fewer messages
+- [Phase 8, D-58]: The proxy log for www.dayflow.my must also leave out /v1/messenger/contacts, /invites and /blocks, with everything below them
+- [Phase 8, D-57]: ModSecurity is active on the host and could refuse large reports or reports by their words. Make an exception for /v1/messenger/reports and test it with a real report
+
 ### Pending Todos
 
 None yet.

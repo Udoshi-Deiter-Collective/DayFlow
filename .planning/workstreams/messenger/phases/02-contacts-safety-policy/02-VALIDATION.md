@@ -22,7 +22,7 @@ created: 2026-12-24
 ## Sampling Rate
 
 - After every task commit: full suite command
-- At the end of plans 02 to 07, 09 and 10: integration command
+- At the end of plans 02 to 07 and 09 to 11: integration command
 - Before `/gsd-verify-work`: both green
 
 ## Per-Requirement Verification Map
@@ -39,12 +39,18 @@ created: 2026-12-24
 | MSG-156 | Block refuses at once, before the room job runs, room keys included | 09 | integration | `pnpm test:messenger:integration` | passed 2026-12-24 |
 | MSG-156 | To-device stops at a block; 200 on refusal, 503 without the relay | 01, 05, 06, 09 | unit + unittest + integration | both | passed 2026-12-24 |
 | MSG-156 | Block ends the direct room, also after an outage | 04 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | In a group that holds only two people, a block or a removal stops messages both ways at once, and the job leaves it (D-56) | 11 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | A group of three adults goes on after a block or a removal (D-30) | 11 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | Slow or failing jobs of one person hold up neither others nor a new block (D-59) | 11 | unit + Postgres | both | passed 2026-12-24 |
+| MSG-156 | No contact, invite or block route in any request log (D-58) | 11 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | The blocked person sees the same as after a removal (except D-45) | 02, 03, 09 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | Accept against block has one safe result | 02 | Postgres | `pnpm test:messenger:integration` | passed 2026-12-24 |
 | MSG-158 | No allowed band, no session; minors off ends sessions | 03, 09 | unit + integration | both | passed 2026-12-24 |
 | MSG-158 | Every band pair and method follows the table | 01, 02, 09 | unit + Postgres + integration | both | passed 2026-12-24 |
-| MSG-158 | 18+ to younger stops messaging until review; so does an answer under 13 from an account with a band | 02, 03, 09 | unit + integration | both | passed 2026-12-24 |
+| MSG-158 | A change to or from 18+ stops messaging until review; so does an answer under 13 from an account with a band (D-55) | 02, 03, 09, 11 | unit + Postgres + integration | both | passed 2026-12-24 |
+| MSG-158 | Only an admin changes a band that an admin has set (D-54) | 11 | unit + Postgres + integration | both | passed 2026-12-24 |
 | MSG-159 | Stored report equals the submitted bytes | 07 | unit | `pnpm test:relay` | passed 2026-12-24 |
+| MSG-159 | No message is refused in a report for what it says; the largest report fits (D-57) | 11 | unit + integration | both | passed 2026-12-24 |
 | MSG-159 | Every read leaves a record; the app role cannot select | 07, 09 | unit + Postgres | both | passed 2026-12-24 |
 | MSG-159 | Report text in no log and no readable column | 07, 09 | unit + integration | both | passed 2026-12-24 |
 | MSG-159 | No purge before 180 days after closure, none under a hold | 07 | unit + Postgres | both | passed 2026-12-24 |
@@ -66,7 +72,8 @@ The Phase 1 harness covers most needs. Each item is created by the plan that fir
 |---|---|---|
 | Bands, pair rules, launch countries, under-13 retries | Legal question | H-5 |
 | A blocked person may infer a block in a group with a minor (D-45) | Safety choice | Product owner |
-| Owner of the report queue, safety role | Staffing | H-6 |
+| Deputy for the report queue, contact address, safety role | Staffing | H-6 |
+| Proxy log and web application firewall in front of the relay | Host configuration | Phase 8 |
 | 180 days, length of a legal hold | Legal question | H-7 |
 | Registration for child-safety reporting, and when a report counts as knowledge | Legal question | Counsel |
 
