@@ -10,6 +10,7 @@
  * worker validates every payload again before writing.
  */
 
+import { saveBeforeReload } from '../version/unsaved';
 import {
   type ContentOpType,
   type ContentWorkerMessage,
@@ -41,6 +42,12 @@ export interface ContentClient {
   request<T>(type: ContentOpType, payload: unknown): Promise<T>;
   subscribe(fn: (change: ContentChange) => void): () => void;
   dispose(): void;
+}
+
+/** The tab's own client, which knows everything the tab has asked for. */
+export interface TabContentClient extends ContentClient {
+  /** Wait for the answer to every open request. Answers whether all of them succeeded. */
+  settled(): Promise<boolean>;
 }
 
 export interface WorkerLike {
@@ -161,12 +168,13 @@ const silenceMessage = (type: ContentOpType): string =>
     ? 'Another DayFlow tab is out of date. Reload it, then try again.'
     : 'the tab that stores your content did not answer';
 
-export const createContentClient = (deps: ContentClientDeps): ContentClient => {
+export const createContentClient = (deps: ContentClientDeps): TabContentClient => {
   const self = crypto.randomUUID();
   const channel = deps.openChannel();
   const listeners = new Set<(change: ContentChange) => void>();
   /** This tab's own unanswered requests. */
   const pending = new Map<string, Pending>();
+  const outcomes = new Set<Promise<boolean>>();
   /** Owner only: what the worker is working on, for this tab and for others. */
   const working = new Map<string, Settle>();
   const abort = new AbortController();
@@ -322,8 +330,8 @@ export const createContentClient = (deps: ContentClientDeps): ContentClient => {
 
   return {
     status: () => status,
-    request: <T>(type: ContentOpType, payload: unknown): Promise<T> =>
-      new Promise<T>((resolve, reject) => {
+    request: <T>(type: ContentOpType, payload: unknown): Promise<T> => {
+      const answer = new Promise<T>((resolve, reject) => {
         if (disposed) {
           reject(new Error('the content client is closed'));
           return;
@@ -337,7 +345,16 @@ export const createContentClient = (deps: ContentClientDeps): ContentClient => {
         };
         pending.set(id, entry);
         send(entry);
-      }),
+      });
+      const outcome = answer.then(
+        () => true,
+        () => false,
+      );
+      outcomes.add(outcome);
+      void outcome.then(() => outcomes.delete(outcome));
+      return answer;
+    },
+    settled: async () => (await Promise.all(outcomes)).every(Boolean),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => {
@@ -369,7 +386,8 @@ let shared: ContentClient | null = null;
 
 /** The tab's one content client, started on first use. */
 export const contentClient = (): ContentClient => {
-  shared ??= createContentClient({
+  if (shared !== null) return shared;
+  const client = createContentClient({
     ...(navigator.locks === undefined ? {} : { locks: navigator.locks }),
     openChannel: () =>
       typeof BroadcastChannel === 'function'
@@ -380,5 +398,7 @@ export const contentClient = (): ContentClient => {
         type: 'module',
       }) as unknown as WorkerLike,
   });
-  return shared;
+  saveBeforeReload(client.settled);
+  shared = client;
+  return client;
 };

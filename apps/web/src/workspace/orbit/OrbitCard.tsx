@@ -1,5 +1,6 @@
 import '../board/board.css';
-import { type JSX, lazy, Suspense, useMemo } from 'react';
+import { type JSX, Suspense, useMemo } from 'react';
+import { lazyView } from '../../version/lazyPart';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import { formatWeatherTemp } from '../api/newsApi';
 import { ReflowNarration } from '../board/ReflowNarration';
@@ -14,7 +15,7 @@ import { Icon } from '../ui/Icon';
 import { OrbitStageIsland } from './OrbitStageIsland';
 
 // The grid and its form builders load only when a user shows the grid (own chunk).
-const BoardGrid = lazy(() => import('../board/BoardGrid').then((m) => ({ default: m.BoardGrid })));
+const BoardGrid = lazyView(() => import('../board/BoardGrid').then((m) => m.BoardGrid));
 
 export interface OrbitCardProps {
   readonly onExpand: () => void;

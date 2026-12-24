@@ -1,17 +1,14 @@
-import { type JSX, lazy, Suspense } from 'react';
+import { type JSX, Suspense } from 'react';
 import { ThemeSwitcher } from './sentinel/ThemeSwitcher';
 import { TokenSheet } from './sentinel/TokenSheet';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { Shell } from './ui/Shell';
+import { lazyView } from './version/lazyPart';
 
-const Gallery = lazy(() => import('./gallery/Gallery').then((m) => ({ default: m.Gallery })));
-const Inspector = lazy(() =>
-  import('./inspector/Inspector').then((m) => ({ default: m.Inspector })),
-);
-const AdminApp = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })));
-const WorkspaceApp = lazy(() =>
-  import('./workspace/WorkspaceApp').then((m) => ({ default: m.WorkspaceApp })),
-);
+const Gallery = lazyView(() => import('./gallery/Gallery').then((m) => m.Gallery));
+const Inspector = lazyView(() => import('./inspector/Inspector').then((m) => m.Inspector));
+const AdminApp = lazyView(() => import('./admin/AdminApp').then((m) => m.AdminApp));
+const WorkspaceApp = lazyView(() => import('./workspace/WorkspaceApp').then((m) => m.WorkspaceApp));
 
 function readView(): 'inspector' | 'sentinel' | 'gallery' | 'admin' | 'workspace' {
   if (typeof window === 'undefined') return 'workspace';

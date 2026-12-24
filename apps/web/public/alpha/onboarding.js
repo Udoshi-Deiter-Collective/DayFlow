@@ -1403,6 +1403,11 @@ window.alphaOnboarding = (() => {
 
   function wireStepEvents() {
     const d = ensureDraft();
+    // The choices live in this page until the setup is finished, and a code belongs to this sign-in.
+    // A reload asks first.
+    document
+      .querySelector('#onb-panel')
+      ?.toggleAttribute('data-unsaved', d.step > 1 || Boolean(d.otpChallengeId));
 
     const loginForm = document.querySelector('#onb-login-form');
     if (loginForm) {
@@ -1524,6 +1529,7 @@ window.alphaOnboarding = (() => {
           return;
         }
         applyLiveAuthSuccess(res.data, 'email');
+        window.dispatchEvent(new Event('dayflow:signed-in'));
         if (res.data.deviceStatus === 'pending_approval') {
           startPendingDevicePoller();
           renderStepBody();
@@ -1848,6 +1854,7 @@ window.alphaOnboarding = (() => {
       return;
     }
     applyLiveAuthSuccess(verifyRes.data, 'passkey');
+    window.dispatchEvent(new Event('dayflow:signed-in'));
     if (verifyRes.data.deviceStatus === 'pending_approval') {
       startPendingDevicePoller();
       renderStepBody();
@@ -3069,6 +3076,7 @@ window.alphaOnboarding = (() => {
             // First, so that a failed download leaves no setup behind that nobody can see.
             setupPanel ??= await loadSetupPanel().catch(() => null);
             if (!setupPanel) {
+              window.dispatchEvent(new Event('dayflow:part-missing'));
               deps.toast('Could not start the setup. Check your connection and try again.');
               return;
             }

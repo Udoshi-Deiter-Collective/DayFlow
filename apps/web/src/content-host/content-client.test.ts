@@ -116,6 +116,33 @@ describe('content client', () => {
     await expect(p).resolves.toEqual(['x']);
   });
 
+  it('says when everything asked for is done, and whether it worked', async () => {
+    const a = createContentClient(origin.deps());
+    open.push(a);
+    await settle();
+    origin.say(0, { t: 'ready' });
+    await expect(a.settled()).resolves.toBe(true);
+
+    let done: boolean | null = null;
+    const saved = a.request('task-mutate', { scope: 'guest' });
+    void a.settled().then((ok) => {
+      done = ok;
+    });
+    await settle();
+    expect(done).toBeNull();
+    origin.reply(0, {});
+    await saved;
+    await settle();
+    expect(done).toBe(true);
+
+    const lost = a.request('task-mutate', { scope: 'guest' });
+    const outcome = a.settled();
+    origin.say(0, { t: 'res', id: origin.workers[0]?.sent.at(-1)?.id ?? '', error: 'disk full' });
+    await expect(lost).rejects.toThrow('disk full');
+    await expect(outcome).resolves.toBe(false);
+    await expect(a.settled()).resolves.toBe(true);
+  });
+
   it('answers a second tab over the channel with one worker for the origin', async () => {
     await tab();
     origin.say(0, { t: 'ready' });

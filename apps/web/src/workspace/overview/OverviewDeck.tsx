@@ -1,4 +1,5 @@
-import { type JSX, lazy, Suspense, useId, useMemo, useState } from 'react';
+import { type JSX, Suspense, useId, useMemo, useState } from 'react';
+import { lazyView } from '../../version/lazyPart';
 import { formatSpotDelta, formatSpotPrice, useLiveMarketQuotes } from '../api/marketApi';
 import { formatWeatherTemp } from '../api/newsApi';
 import { isSampleWatch } from '../board/watchBindings';
@@ -13,7 +14,7 @@ import { Icon } from '../ui/Icon';
 import { FocusedInspectorCard } from './FocusedInspectorCard';
 import './overview.css';
 
-const OrbitCard = lazy(() => import('../orbit/OrbitCard').then((m) => ({ default: m.OrbitCard })));
+const OrbitCard = lazyView(() => import('../orbit/OrbitCard').then((m) => m.OrbitCard));
 
 export interface OverviewDeckProps {
   readonly onNavigate: (route: WorkspaceRoute) => void;

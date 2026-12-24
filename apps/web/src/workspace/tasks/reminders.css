@@ -8,7 +8,7 @@
   display: grid;
   gap: var(--df-space-sm);
   width: min(380px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - 32px - var(--version-notice-height, 0px));
   overflow-y: auto;
   pointer-events: none;
 }

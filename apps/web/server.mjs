@@ -1081,7 +1081,7 @@ const server = createServer(async (req, res) => {
   }
 
   res.on('finish', () => {
-    if (pathname === '/healthz') return;
+    if (pathname === '/healthz' || pathname === '/version.json') return;
     // Skip noisy static asset & tile chunks so logs focus on page & API traffic
     if (
       pathname.startsWith('/assets/') ||

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { contentClient } from '../../content-host/content-client';
+import { saveBeforeReload } from '../../version/unsaved';
 import { setOpenTextFlush } from '../state/openText';
 import {
   type BodySession,
@@ -27,6 +28,11 @@ document.addEventListener('visibilitychange', () => {
 setOpenTextFlush(async () => {
   await pageSessions.flushAll();
   if (pageSessions.hasUnsaved()) throw new Error('some page text is not saved');
+});
+
+saveBeforeReload(async () => {
+  await pageSessions.flushAll();
+  return !pageSessions.hasUnsaved();
 });
 
 export const useBodySession = (scope: string, id: string): BodySession | null => {

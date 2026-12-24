@@ -10,7 +10,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     name: 'web',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', '*.test.ts'],
     exclude: ['src/store-host/db-worker.ts', 'src/content-host/content-worker.ts'],
     environment: 'node',
   },

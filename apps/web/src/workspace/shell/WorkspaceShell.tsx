@@ -1,4 +1,5 @@
-import { type JSX, lazy, type ReactNode, type Ref, Suspense, useRef } from 'react';
+import { type JSX, type ReactNode, type Ref, Suspense, useRef } from 'react';
+import { lazyPart } from '../../version/lazyPart';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import '../palette/palette.css';
 import type { WorkspaceRoute } from '../router';
@@ -16,8 +17,8 @@ import { Ticker, type TickerItem, type TickerSpeed } from './Ticker';
 
 // The L0 panel loads on first open, so the header's Tune entry costs the workspace chunk only its
 // button (TUNE-03 ~0 KB).
-const TuneQuickPopover = lazy(() =>
-  import('../tune/TuneQuickPopover').then((m) => ({ default: m.TuneQuickPopover })),
+const TuneQuickPopover = lazyPart(() =>
+  import('../tune/TuneQuickPopover').then((m) => m.TuneQuickPopover),
 );
 
 export interface WorkspaceContextInfo {

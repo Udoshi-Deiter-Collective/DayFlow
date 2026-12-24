@@ -1,0 +1,79 @@
+/*
+ * The notice that a new version is ready, for the workspace, the administration and the Alpha page.
+ * It is the last thing in the page and sticks to the bottom of the window, so nothing is behind it for
+ * good: the page can always be scrolled past it. It does not move, so there is no motion to reduce.
+ */
+
+.df-version,
+.df-version-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--df-space-sm) 16px;
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+}
+
+.df-version {
+  position: sticky;
+  bottom: 0;
+  z-index: 100;
+}
+
+.df-version[data-open] {
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--df-ui-outline);
+  background: var(--df-ui-surface-container-high);
+}
+
+.df-version-part {
+  padding: 24px 16px;
+}
+
+/* Said once, where the part is missing. */
+body:has(.df-version-part) > .df-version {
+  display: none;
+}
+
+.df-version p,
+.df-version-part p {
+  margin: 0;
+}
+
+.df-version > div,
+.df-version-part > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+.df-version button,
+.df-version-part button {
+  min-height: var(--df-layout-target);
+  padding: 0 18px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-full);
+  background: transparent;
+  color: var(--df-ink-primary);
+  font: var(--df-font-label-md);
+  cursor: pointer;
+}
+
+.df-version button.df-version__main,
+.df-version-part button.df-version__main {
+  border-color: var(--df-ui-primary);
+  background: linear-gradient(180deg, var(--df-ui-cta-top), var(--df-ui-cta-bottom));
+  color: var(--df-ui-on-cta);
+}
+
+.df-version button:focus-visible,
+.df-version-part button:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+/* Keyboard focus does not end up behind the bar. */
+html {
+  scroll-padding-bottom: var(--version-notice-height, 0px);
+}
