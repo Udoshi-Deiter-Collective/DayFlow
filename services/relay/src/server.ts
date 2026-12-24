@@ -41,6 +41,8 @@ import {
 } from './messenger/memory-store.js';
 import { ruleTable } from './messenger/pair-rules.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
+import { registerMessengerReportRoute } from './messenger/report-routes.js';
+import { createMemoryReportStore, type ReportStore } from './messenger/report-store.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
@@ -100,22 +102,29 @@ export interface BuildServerOptions {
   readonly rateLimitRedis?: Redis;
   readonly enableTelemetryTimers?: boolean;
   readonly logDestination?: NodeJS.WritableStream;
-  /** Give both stores or neither: ending sessions after a change of band needs shared data. */
+  /** Give all three stores or none: they share data, such as who has which Matrix name. */
   readonly messengerStore?: MessengerStore;
   readonly safetyStore?: SafetyStore;
+  readonly reportStore?: ReportStore;
   readonly matrixFetch?: MatrixFetch;
   readonly enableMessengerWorker?: boolean;
 }
 
 /** The given stores, or memory ones that share their data, so that a review ends sessions. */
 function messengerStores(
-  { messengerStore, safetyStore }: BuildServerOptions,
+  { messengerStore, safetyStore, reportStore }: BuildServerOptions,
   settings: SafetySettings,
   relay: MemoryRelayStore | undefined,
-): { readonly store: MessengerStore; readonly safetyStore: SafetyStore } {
-  if (messengerStore && safetyStore) return { store: messengerStore, safetyStore };
-  if (messengerStore || safetyStore) {
-    throw new Error('messengerStore and safetyStore must be given together');
+): {
+  readonly store: MessengerStore;
+  readonly safetyStore: SafetyStore;
+  readonly reports: ReportStore;
+} {
+  if (messengerStore && safetyStore && reportStore) {
+    return { store: messengerStore, safetyStore, reports: reportStore };
+  }
+  if (messengerStore || safetyStore || reportStore) {
+    throw new Error('messengerStore, safetyStore and reportStore must be given together');
   }
   const state = createMemoryMessengerState();
   return {
@@ -126,6 +135,7 @@ function messengerStores(
       messenger: state,
       settings,
     }),
+    reports: createMemoryReportStore({ state, settings }),
   };
 }
 
@@ -253,8 +263,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   let messenger: MessengerService | null = null;
   let safety: SafetyStore | null = null;
   let rooms: RoomWorker | null = null;
+  let reports: ReportStore | null = null;
   if (config.messenger) {
-    const { store, safetyStore } = messengerStores(
+    const { store, safetyStore, ...others } = messengerStores(
       options,
       config.messenger.safety,
       sharedMemoryStore,
@@ -285,6 +296,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     });
     safety = safetyStore;
     rooms = roomWorker;
+    reports = others.reports;
     // The setting for minors may have been turned off. If this fails, so does the start: running on
     // with sessions that should have ended would be worse.
     await safetyStore.endDisallowedSessions();
@@ -351,11 +363,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
   const messengerDeps =
-    config.messenger && messenger && safety && rooms
-      ? { config: config.messenger, service: messenger, safety, rooms }
+    config.messenger && messenger && safety && rooms && reports
+      ? { config: config.messenger, service: messenger, safety, rooms, reports }
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
+  registerMessengerReportRoute(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(
     app,

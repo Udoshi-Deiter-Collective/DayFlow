@@ -27,6 +27,12 @@ import {
   type MemoryMessengerState,
 } from './memory-store.js';
 import type { AgeBand } from './pair-rules.js';
+import {
+  createMemoryReportData,
+  createMemoryReportStore,
+  type MemoryReportData,
+  type ReportStore,
+} from './report-store.js';
 import { createRevocationWorker } from './revocation-worker.js';
 import type { SafetyStore } from './safety-store.js';
 import type { MessengerStore } from './store.js';
@@ -78,6 +84,8 @@ export interface MessengerHarness {
   readonly safety: SafetyStore;
   /** The history of bands, oldest first. */
   bandChanges(): readonly BandChange[];
+  /** The report tables. */
+  readonly reportData: MemoryReportData;
   readonly fake: FakeMatrix;
   /** Sign in on a new device. A second device of an account stays pending, as for real users. */
   signIn(email: string, options?: SignInOptions): Promise<SignedIn>;
@@ -102,6 +110,7 @@ interface World {
   readonly adminRepo: AdminRepository;
   readonly state: MemoryMessengerState;
   readonly safetyData: MemorySafetyData;
+  readonly reportData: MemoryReportData;
   readonly fake: FakeMatrix;
   /** Let time pass for the messenger stores. */
   advance(ms: number): void;
@@ -119,6 +128,7 @@ function createWorld(isEnabled: boolean, overrides: Record<string, string>): Wor
     adminRepo: createMemoryAdminRepository(relay),
     state: createMemoryMessengerState(() => Date.now() + skewMs),
     safetyData: createMemorySafetyData(),
+    reportData: createMemoryReportData(),
     fake: createFakeMatrix({ serverName, publicKey: createPublicKey(jwtPrivateKey) }),
     advance: (ms) => {
       skewMs += ms;
@@ -148,6 +158,7 @@ interface HarnessOptions {
   readonly wrapFetch?: (fetch: MatrixFetch) => MatrixFetch;
   readonly wrapStore?: (store: MessengerStore) => MessengerStore;
   readonly wrapSafety?: (store: SafetyStore) => SafetyStore;
+  readonly wrapReports?: (store: ReportStore) => ReportStore;
   readonly options?: Partial<BuildServerOptions>;
 }
 
@@ -171,6 +182,7 @@ async function startHarness(
     wrapFetch = (fetch) => fetch,
     wrapStore = (store) => store,
     wrapSafety = (store) => store,
+    wrapReports = (store) => store,
     options = {},
   } = harnessOptions;
   const { relay, repo, adminRepo, state, fake } = world;
@@ -194,6 +206,9 @@ async function startHarness(
     mailer,
     messengerStore: store,
     safetyStore: wrapSafety(safety),
+    reportStore: wrapReports(
+      createMemoryReportStore({ state, settings: messenger.safety, data: world.reportData }),
+    ),
     matrixFetch,
     ...options,
   });
@@ -246,6 +261,7 @@ async function startHarness(
     adminRepo,
     safety,
     bandChanges: () => world.safetyData.bandChanges,
+    reportData: world.reportData,
     fake,
     signIn,
     signInAdmin: async () => {

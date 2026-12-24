@@ -13,6 +13,7 @@ import { createMemoryMailer, type MemoryMailer } from '../src/mail/mailer.js';
 import type { MatrixFetch } from '../src/messenger/matrix-client.js';
 import { createPostgresSafetyStore } from '../src/messenger/postgres-safety-store.js';
 import { createPostgresMessengerStore } from '../src/messenger/postgres-store.js';
+import { createPostgresReportStore } from '../src/messenger/report-store.js';
 import type { SafetyStore } from '../src/messenger/safety-store.js';
 import {
   cookieFrom,
@@ -128,6 +129,7 @@ export async function createLiveRelay(env: Record<string, string> = {}): Promise
     mailer,
     messengerStore: createPostgresMessengerStore(pool),
     safetyStore: safety,
+    reportStore: createPostgresReportStore(pool, config.messenger.safety),
     matrixFetch: recordingFetch(exchanged, async () => {
       const run = loginHook;
       loginHook = null;

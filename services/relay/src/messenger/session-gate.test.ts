@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config.js';
 import { buildServer } from '../server.js';
 import { makeMessengerTestEnv } from '../test-helpers.js';
+import { DEFAULT_SAFETY } from './config.js';
 import type { MatrixFetch } from './matrix-client.js';
-import { createMemoryMessengerStore } from './memory-store.js';
+import { createMemoryMessengerState, createMemoryMessengerStore } from './memory-store.js';
+import { createMemoryReportStore } from './report-store.js';
 import type { SafetyStore } from './safety-store.js';
 import {
   createMessengerHarness,
@@ -212,7 +214,7 @@ describe('the start of the relay', () => {
   });
 
   // Otherwise the other store would quietly be a memory one, without the bands of real people.
-  it('fails with only one of the two stores', async () => {
+  it('fails with only some of the three stores', async () => {
     h = await createMessengerHarness();
     const base = {
       config: loadConfig(makeMessengerTestEnv()),
@@ -220,7 +222,16 @@ describe('the start of the relay', () => {
       checkRedis: async () => true,
     };
     const messengerStore = createMemoryMessengerStore();
-    for (const stores of [{ messengerStore }, { safetyStore: h.safety }]) {
+    const reportStore = createMemoryReportStore({
+      state: createMemoryMessengerState(),
+      settings: DEFAULT_SAFETY,
+    });
+    for (const stores of [
+      { messengerStore },
+      { safetyStore: h.safety },
+      { reportStore },
+      { messengerStore, safetyStore: h.safety },
+    ]) {
       await expect(buildServer({ ...base, ...stores })).rejects.toThrow('together');
     }
   });

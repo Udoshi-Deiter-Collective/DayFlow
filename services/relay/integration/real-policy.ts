@@ -18,6 +18,7 @@ const dist = '/app/services/relay/dist/';
 const relay = await import(dist + 'index.js');
 const { createPostgresMessengerStore } = await import(dist + 'messenger/postgres-store.js');
 const { createPostgresSafetyStore } = await import(dist + 'messenger/postgres-safety-store.js');
+const { createPostgresReportStore } = await import(dist + 'messenger/report-store.js');
 const config = relay.loadConfig(process.env);
 const pool = relay.createDbPool(config.databaseUrl);
 const app = await relay.buildServer({
@@ -28,6 +29,7 @@ const app = await relay.buildServer({
   adminRepo: relay.createPostgresAdminRepository(pool),
   messengerStore: createPostgresMessengerStore(pool),
   safetyStore: createPostgresSafetyStore(pool, config.messenger.safety),
+  reportStore: createPostgresReportStore(pool, config.messenger.safety),
   enableMessengerWorker: false,
 });
 await app.listen({ host: config.bind, port: config.port });

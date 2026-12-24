@@ -8,8 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../db/migrate.js';
 import { createDbPool } from '../db/pool.js';
 import { createPostgresRepository, type RelayRepository } from '../db/repository.js';
+import { DEFAULT_SAFETY } from './config.js';
 import { newMatrixIdentifiers } from './identifiers.js';
+import { createPostgresSafetyStore } from './postgres-safety-store.js';
 import { createPostgresMessengerStore } from './postgres-store.js';
+import { createPostgresReportStore } from './report-store.js';
 import type { MessengerStore } from './store.js';
 
 const MIGRATE_URL = process.env['TEST_DATABASE_MIGRATE_URL'];
@@ -17,6 +20,7 @@ const APP_URL = process.env['TEST_DATABASE_APP_URL'];
 const MIGRATIONS = fileURLToPath(new URL('../db/migrations', import.meta.url));
 const FILE = '007_messenger.sql';
 const CONTACTS_FILE = '008_messenger_contacts.sql';
+const REPORTS_FILE = '009_messenger_reports.sql';
 const DAY = 86_400_000;
 const TABLES = ['accounts', 'devices', 'refresh_sessions'];
 
@@ -172,11 +176,12 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     });
     const old = await all();
     expect(old.names).toHaveLength(1);
+    cpSync(path.join(MIGRATIONS, CONTACTS_FILE), path.join(before, CONTACTS_FILE));
     const other = await app.connect();
     try {
       await other.query('BEGIN');
       await other.query("UPDATE accounts SET updated_at = updated_at WHERE id = 'nobody'");
-      await expect(runMigrations(owner)).rejects.toMatchObject({ code: '55P03' });
+      await expect(runMigrations(owner, before)).rejects.toMatchObject({ code: '55P03' });
     } finally {
       await other.query('ROLLBACK');
       other.release();
@@ -185,8 +190,60 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
       { found: null },
     ]);
 
-    expect((await runMigrations(owner)).applied).toEqual([CONTACTS_FILE]);
+    expect((await runMigrations(owner, before)).applied).toEqual([CONTACTS_FILE]);
     await owner.query(readFileSync(path.join(MIGRATIONS, CONTACTS_FILE), 'utf8'));
     expect(await all()).toEqual(old);
+  });
+
+  it('then takes 009 while the other tables are in use, and changes no existing row', async () => {
+    const safety = createPostgresSafetyStore(app, DEFAULT_SAFETY);
+    await safety.setProfile('acct_1', { ageBand: '18+', displayName: 'Person' });
+    await safety.createInvite('acct_1', 'link', 'hmac');
+    /** Every table but the two new ones and the list of migrations. */
+    const everything = async (): Promise<Record<string, unknown>> => {
+      const tables = await owner.query<{ name: string }>(
+        `SELECT tablename AS name FROM pg_tables
+         WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
+           AND tablename NOT LIKE 'messenger\\_report%' ORDER BY 1`,
+      );
+      const rows = await Promise.all(
+        tables.rows.map(async ({ name: table }) => [
+          table,
+          (await owner.query(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY 1`)).rows,
+        ]),
+      );
+      return Object.fromEntries(rows);
+    };
+    const old = await everything();
+    expect(old['messaging_profiles']).toHaveLength(1);
+    expect(old['messenger_invites']).toHaveLength(1);
+
+    const other = await app.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query("UPDATE accounts SET updated_at = updated_at WHERE id = 'acct_1'");
+      expect((await runMigrations(owner)).applied).toEqual([REPORTS_FILE]);
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+    expect(await everything()).toEqual(old);
+
+    // An account from before the upgrade can report, and a second run of the file keeps the report.
+    const reports = createPostgresReportStore(app, DEFAULT_SAFETY);
+    const report = {
+      id: 'report_1',
+      reportedLocalpart: newMatrixIdentifiers().localpart,
+      category: 'other',
+      messageCount: 1,
+      ciphertext: randomBytes(40),
+    } as const;
+    expect(await reports.submit('acct_1', report)).toBe(true);
+    const admin = { username: 'admin', sessionId: 'session' };
+    expect(await reports.read(report.id, admin)).toEqual(report.ciphertext);
+    await owner.query(readFileSync(path.join(MIGRATIONS, REPORTS_FILE), 'utf8'));
+    expect(await reports.read(report.id, admin)).toEqual(report.ciphertext);
+    expect((await owner.query('SELECT 1 FROM messenger_report_access')).rows).toHaveLength(2);
+    expect(await everything()).toEqual(old);
   });
 });
