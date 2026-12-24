@@ -1,6 +1,7 @@
 import { type JSX, useMemo, useState } from 'react';
 import type { CustomScenarioService, ScenarioId } from '../scenarios/scenariosStore';
 import { Icon } from '../ui/Icon';
+import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
 import { HubFileGrid } from './HubFileGrid';
 import {
@@ -185,8 +186,16 @@ export function HubWorkspaceTab({
                       rel="noopener noreferrer"
                       className="df-hub-app-tile"
                     >
-                      <strong>{masked ? '••••' : portal.name}</strong>
-                      <small>{portal.scenarioHint}</small>
+                      <span className="df-hub-app-tile__copy">
+                        <strong>{masked ? '••••' : portal.name}</strong>
+                        <small>{portal.scenarioHint}</small>
+                      </span>
+                      <span className="df-hub-app-tile__logo" aria-hidden="true">
+                        <ServiceLogo
+                          id={resolveServiceLogoId({ name: portal.name, url: portal.url })}
+                          size={20}
+                        />
+                      </span>
                     </a>
                   ))}
                 </div>
@@ -205,8 +214,16 @@ export function HubWorkspaceTab({
                       rel="noopener noreferrer"
                       className="df-hub-app-tile"
                     >
-                      <strong>{app.name}</strong>
-                      <small>{app.subtitle}</small>
+                      <span className="df-hub-app-tile__copy">
+                        <strong>{app.name}</strong>
+                        <small>{app.subtitle}</small>
+                      </span>
+                      <span className="df-hub-app-tile__logo" aria-hidden="true">
+                        <ServiceLogo
+                          id={resolveServiceLogoId({ id: app.id, name: app.name, url: app.url })}
+                          size={20}
+                        />
+                      </span>
                     </a>
                   ))}
                 </div>
@@ -334,7 +351,7 @@ export function HubWorkspaceTab({
                           rel="noopener noreferrer"
                         >
                           <span>Open in Slack</span>
-                          <Icon name="arrow-up-right" size={12} />
+                          <ServiceLogo id="slack" size={14} />
                         </a>
                       </div>
                     </div>
@@ -361,7 +378,7 @@ export function HubWorkspaceTab({
                           rel="noopener noreferrer"
                         >
                           <span>Open in Teams</span>
-                          <Icon name="arrow-up-right" size={12} />
+                          <ServiceLogo id="teams" size={14} />
                         </a>
                       </div>
                     </div>
@@ -406,7 +423,10 @@ export function HubWorkspaceTab({
                             rel="noopener noreferrer"
                           >
                             <span>Open assignment</span>
-                            <Icon name="arrow-up-right" size={12} />
+                            <ServiceLogo
+                              id={cw.source === 'canvas' ? 'canvas' : 'classroom'}
+                              size={14}
+                            />
                           </a>
                         </div>
                       ) : null}
@@ -435,7 +455,7 @@ export function HubWorkspaceTab({
                           rel="noopener noreferrer"
                         >
                           <span>Open on GitHub</span>
-                          <Icon name="arrow-up-right" size={12} />
+                          <ServiceLogo id="github" size={14} />
                         </a>
                       </div>
                     </div>
@@ -475,35 +495,43 @@ export function HubWorkspaceTab({
                     className="df-bento-cta"
                     onClick={() => onOpenConnections('slack')}
                   >
-                    Connect Slack
+                    <span>Connect Slack</span>
+                    <ServiceLogo id="slack" size={15} />
                   </button>
                   <button
                     type="button"
                     className="df-bento-pill-btn"
                     onClick={() => onOpenConnections('canvas')}
                   >
-                    Canvas LMS
+                    <span>Canvas LMS</span>
+                    <ServiceLogo id="canvas" size={15} />
                   </button>
                   <button
                     type="button"
                     className="df-bento-pill-btn"
                     onClick={() => onOpenConnections('github')}
                   >
-                    GitHub
+                    <span>GitHub</span>
+                    <ServiceLogo id="github" size={15} />
                   </button>
                   <button
                     type="button"
                     className="df-bento-pill-btn"
                     onClick={() => onOpenConnections('google')}
                   >
-                    Drive / OneDrive
+                    <span>Drive / OneDrive</span>
+                    <span className="df-service-logo-pair" aria-hidden="true">
+                      <ServiceLogo id="gdrive" size={14} />
+                      <ServiceLogo id="onedrive" size={14} />
+                    </span>
                   </button>
                   <button
                     type="button"
                     className="df-bento-pill-btn"
                     onClick={() => onOpenConnections('dropbox')}
                   >
-                    Dropbox
+                    <span>Dropbox</span>
+                    <ServiceLogo id="dropbox" size={15} />
                   </button>
                 </div>
               </div>

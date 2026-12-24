@@ -165,3 +165,71 @@ test('the Dropbox connection explains itself before it can be used', async ({ pa
   await expect(card).toContainText('Sign in to your DayFlow account to connect Dropbox');
   await expectCleanAxe(page, 'Connections dialog with Dropbox');
 });
+
+test('Workspace services and configure panels show official logos on the right side of buttons', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await stubNetwork(page);
+  const configured = { configured: true, connected: false, email: null };
+  for (const provider of ['google', 'microsoft', 'slack', 'github', 'dropbox', 'spotify']) {
+    await page.route(`**/v1/integrations/${provider}/status`, (route) =>
+      route.fulfill({ json: configured }),
+    );
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWorkspaceTab(page);
+
+  // Every Workspace App Dock button has an official logo positioned to the right of its label.
+  const tiles = page.locator('.df-hub-app-tile');
+  const tileCount = await tiles.count();
+  expect(tileCount).toBeGreaterThanOrEqual(20);
+  for (let i = 0; i < tileCount; i += 1) {
+    const tile = tiles.nth(i);
+    const copyBox = await tile.locator('.df-hub-app-tile__copy').boundingBox();
+    const logo = tile.locator('svg[data-service-logo]');
+    await expect(logo).toBeVisible();
+    const logoBox = await logo.boundingBox();
+    expect(logoBox && copyBox && logoBox.x >= copyBox.x + copyBox.width - 2).toBe(true);
+  }
+
+  // Empty-state connect buttons in Workspace have official logos on the right side.
+  for (const label of ['Connect Slack', 'Canvas LMS', 'GitHub', 'Drive / OneDrive', 'Dropbox']) {
+    const btn = page.getByRole('button', { name: label, exact: true });
+    const labelBox = await btn.locator('> span').first().boundingBox();
+    const logoBox = await btn.locator('svg[data-service-logo]').last().boundingBox();
+    expect(labelBox && logoBox && logoBox.x > labelBox.x).toBe(true);
+  }
+
+  // Manage suite connections configure panel has official logos on the right side of provider buttons.
+  await page.getByRole('button', { name: 'Connect Slack', exact: true }).click();
+  const connDialog = page.getByRole('dialog', { name: 'Manage suite connections' });
+  await expect(connDialog).toBeVisible();
+  const connButtons = connDialog.locator('.df-hub-conn-card button:has(svg[data-service-logo])');
+  const connBtnCount = await connButtons.count();
+  expect(connBtnCount).toBeGreaterThanOrEqual(8);
+  for (let i = 0; i < connBtnCount; i += 1) {
+    const btn = connButtons.nth(i);
+    const textBox = await btn.locator('> span').first().boundingBox();
+    const logoBox = await btn.locator('svg[data-service-logo]').last().boundingBox();
+    expect(textBox && logoBox && logoBox.x > textBox.x).toBe(true);
+  }
+  await expectCleanAxe(page, 'Connections configure panel with service logos');
+  await page.keyboard.press('Escape');
+
+  // Manage scenarios configure panel has official logos on the right side of orbiting portal buttons.
+  await page.getByRole('button', { name: 'Custom portal' }).click();
+  const scDialog = page.getByRole('dialog', { name: 'Manage scenarios' });
+  await expect(scDialog).toBeVisible();
+  const portalSection = scDialog.locator('section', { hasText: 'Orbiting portals' });
+  const portalButtons = portalSection.locator('button.df-cat-chip');
+  const portalCount = await portalButtons.count();
+  expect(portalCount).toBeGreaterThanOrEqual(15);
+  for (let i = 0; i < portalCount; i += 1) {
+    const btn = portalButtons.nth(i);
+    const textBox = await btn.locator('> span').first().boundingBox();
+    const logoBox = await btn.locator('svg[data-service-logo]').last().boundingBox();
+    expect(textBox && logoBox && logoBox.x > textBox.x).toBe(true);
+  }
+  await expectCleanAxe(page, 'Scenarios configure panel with service logos');
+});

@@ -1,3 +1,4 @@
+import { EMPTY_SPOTIFY_HUB_STATUS, type SpotifyHubStatus } from '../api/spotifyApi';
 import type { ScenarioId } from '../scenarios/scenariosStore';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
 import type {
@@ -59,6 +60,7 @@ export interface HubConnectionsInput {
   readonly slackStatus: SlackHubStatus;
   readonly githubStatus: GithubHubStatus;
   readonly dropboxStatus: DropboxHubStatus;
+  readonly spotifyStatus?: SpotifyHubStatus;
   readonly masked: boolean;
 }
 
@@ -75,6 +77,7 @@ export function summarizeHubConnections({
   slackStatus,
   githubStatus,
   dropboxStatus,
+  spotifyStatus = EMPTY_SPOTIFY_HUB_STATUS,
   masked,
 }: HubConnectionsInput): HubConnectionsSummary {
   const imapCount = imapStatus.accounts.length;
@@ -189,6 +192,20 @@ export function summarizeHubConnections({
           ? 'Not connected'
           : 'Unavailable',
     },
+    {
+      section: 'spotify',
+      label: 'Spotify',
+      shortLabel: 'Spotify',
+      connected: spotifyStatus.connected,
+      available: spotifyStatus.configured || spotifyStatus.connected,
+      detail: spotifyStatus.connected
+        ? masked
+          ? 'Connected'
+          : (spotifyStatus.displayName ?? spotifyStatus.email ?? 'Connected')
+        : spotifyStatus.configured
+          ? 'Not connected'
+          : 'Unavailable',
+    },
   ];
 
   const connectedItems = items.filter((item) => item.connected);
@@ -203,7 +220,7 @@ export function summarizeHubConnections({
 
   const triggerTitle =
     connectedCount === 0
-      ? 'Connect Google, Microsoft 365, IMAP, ICS, Canvas, Slack, GitHub, or Dropbox'
+      ? 'Connect Google, Microsoft 365, IMAP, ICS, Canvas, Slack, GitHub, Dropbox, or Spotify'
       : `Connected: ${connectedItems.map((item) => item.shortLabel).join(', ')} — click to manage`;
 
   return { items, connectedCount, triggerLabel, triggerTitle };

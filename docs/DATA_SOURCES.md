@@ -54,7 +54,8 @@ Every provider DayFlow can read from, with its cost, auth model, real rate ceili
 | **Android screen time** — `UsageStatsManager` *(A1)* | 🟢 | The honest "time on TikTok" path: real per-app durations, OS-level, consented. Android-only; needs the M3 client. iOS equivalent is architecturally infeasible (Tier C). |
 | Slack | 🟡 | **Presence and counts only; never message content** |
 | Linear / Jira | 🟡 | Top request from the Operator archetype |
-| Spotify / Last.fm | 🟡 | Low utility, high charm |
+| **Spotify** *(relay OAuth 2.0 + PKCE)* | 🟡 | Per-user Now Playing, playback controls, device transfer, playlists, queue, search (limit ≤ 10). Dev Mode capped at 5 allowlisted Premium users (2026); public multi-user requires Business Tier KYB. Playback controls require Spotify Premium; listening state degrades calmly on Free. |
+| Last.fm | 🟡 | Read-only scrobble / now-playing alternative without Spotify Premium or Dev Mode user cap |
 | Market data — equities watchlist | 🔴 | Narrowed by A1: held-position prices arrive with holdings; crypto spot is keyless Tier A. The only expensive item is equity quotes for non-held watchlists — every surveyed free tier is non-commercial; licensing is the obstacle, not the API. |
 | Carrier tracking — UPS/FedEx/USPS/DHL | 🟡 | Fragmented; email-parse fallback |
 | Utilities — Green Button | 🟡 | US-centric standard |

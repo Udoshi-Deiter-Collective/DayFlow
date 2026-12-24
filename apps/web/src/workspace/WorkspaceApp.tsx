@@ -35,6 +35,7 @@ import {
   parseGoogleCallback,
   parseMicrosoftCallback,
   parseSlackCallback,
+  parseSpotifyCallback,
   useWorkspaceRoute,
   type WorkspaceRoute,
 } from './router';
@@ -99,6 +100,12 @@ const LocationPickerDialog = lazy(() =>
 );
 const GlanceDrawer = lazy(() =>
   import('./glance/GlanceDrawer').then((m) => ({ default: m.GlanceDrawer })),
+);
+const SpotifyModal = lazy(() =>
+  import('./spotify/SpotifyModal').then((m) => ({ default: m.SpotifyModal })),
+);
+const MessengerDialog = lazy(() =>
+  import('./messenger/MessengerDialog').then((m) => ({ default: m.MessengerDialog })),
 );
 const CommandPalette = lazy(() =>
   import('./palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -345,6 +352,8 @@ function WorkspaceInner(): JSX.Element {
   const [scenariosOpen, setScenariosOpen] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [messengerOpen, setMessengerOpen] = useState(false);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -539,7 +548,16 @@ function WorkspaceInner(): JSX.Element {
       const slackSignal = parseSlackCallback(window.location.search, window.location.hash);
       const githubSignal = parseGithubCallback(window.location.search, window.location.hash);
       const dropboxSignal = parseDropboxCallback(window.location.search, window.location.hash);
-      if (!googleSignal && !msSignal && !slackSignal && !githubSignal && !dropboxSignal) return;
+      const spotifySignal = parseSpotifyCallback(window.location.search, window.location.hash);
+      if (
+        !googleSignal &&
+        !msSignal &&
+        !slackSignal &&
+        !githubSignal &&
+        !dropboxSignal &&
+        !spotifySignal
+      )
+        return;
       const hashTarget = window.location.hash.replace(/^#/, '').split('?')[0]?.toLowerCase() ?? '';
       try {
         const cleanSearch = new URLSearchParams(window.location.search);
@@ -548,6 +566,7 @@ function WorkspaceInner(): JSX.Element {
         cleanSearch.delete('slack');
         cleanSearch.delete('github');
         cleanSearch.delete('dropbox');
+        cleanSearch.delete('spotify');
         const nextSearch = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
         window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}`);
       } catch {
@@ -589,6 +608,18 @@ function WorkspaceInner(): JSX.Element {
           dropboxSignal.status === 'ok' ? 'Dropbox connected' : 'Dropbox was not connected',
         );
       }
+      if (spotifySignal) {
+        if (hashTarget === 'hub') {
+          navigate('hub');
+        } else {
+          navigate('overview');
+          if (spotifySignal.status === 'ok') setSpotifyOpen(true);
+        }
+        window.dispatchEvent(new CustomEvent('dayflow:spotify-updated'));
+        showToast(
+          spotifySignal.status === 'ok' ? 'Spotify connected' : 'Spotify connection cancelled',
+        );
+      }
     };
     consume();
     window.addEventListener('hashchange', consume);
@@ -606,7 +637,9 @@ function WorkspaceInner(): JSX.Element {
     catalogOpen ||
     scenariosOpen ||
     briefOpen ||
-    locationOpen;
+    locationOpen ||
+    spotifyOpen ||
+    messengerOpen;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
   // The Why popover is a small dialog: no single keys act on the board under it.
   const anyDialogOpen =
@@ -920,6 +953,10 @@ function WorkspaceInner(): JSX.Element {
         tickerItems={tickerItems}
         tickerSpeed={state.tuning.tickerSpeed}
         stillMotion={state.tuning.stillMotion}
+        spotifyOpen={spotifyOpen}
+        onOpenSpotify={() => setSpotifyOpen((v) => !v)}
+        messengerOpen={messengerOpen}
+        onOpenMessenger={() => setMessengerOpen((v) => !v)}
         onTune={() => dispatch('tune:open', { source: 'button' })}
       >
         {route === 'watches' ? (
@@ -1105,6 +1142,23 @@ function WorkspaceInner(): JSX.Element {
       {locationOpen ? (
         <Suspense fallback={null}>
           <LocationPickerDialog open={locationOpen} onClose={() => setLocationOpen(false)} />
+        </Suspense>
+      ) : null}
+
+      {spotifyOpen ? (
+        <Suspense fallback={null}>
+          <SpotifyModal
+            open={spotifyOpen}
+            onClose={() => setSpotifyOpen(false)}
+            masked={state.tuning.privacy}
+            onNavigateLogin={() => navigate('login')}
+          />
+        </Suspense>
+      ) : null}
+
+      {messengerOpen ? (
+        <Suspense fallback={null}>
+          <MessengerDialog open={messengerOpen} onClose={() => setMessengerOpen(false)} />
         </Suspense>
       ) : null}
 

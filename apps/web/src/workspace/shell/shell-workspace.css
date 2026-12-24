@@ -37,6 +37,49 @@
   background: var(--df-status-warning);
 }
 
+/* Topbar Spotify and Messenger triggers (left of the Live context pill) */
+.df-ws-spotify-btn,
+.df-ws-messenger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--df-shape-full);
+  background: var(--df-ui-glass-pill);
+  border: 1px solid var(--df-ui-glass-border);
+  color: var(--df-status-good);
+  cursor: pointer;
+  flex: none;
+  transition:
+    background var(--df-layout-state) var(--df-layout-ease),
+    border-color var(--df-layout-state) var(--df-layout-ease),
+    transform var(--df-layout-state) var(--df-layout-ease);
+}
+
+.df-ws-spotify-btn:hover {
+  background: var(--df-ui-glass-hover);
+  border-color: color-mix(in srgb, var(--df-status-good) 52%, transparent);
+}
+
+.df-ws-spotify-btn--open {
+  background: var(--df-ui-success-container);
+  border-color: color-mix(in srgb, var(--df-status-good) 60%, transparent);
+  color: var(--df-ui-on-success-container);
+}
+
+.df-ws-spotify-logo,
+.df-ws-messenger-btn img {
+  display: block;
+}
+
+.df-ws-messenger-btn:hover,
+.df-ws-messenger-btn--open {
+  background: var(--df-ui-glass-hover);
+  border-color: color-mix(in srgb, var(--df-ui-primary) 52%, transparent);
+}
+
 /* Live Context Pill in Topbar */
 .df-ws-context {
   display: inline-flex;

@@ -17,6 +17,7 @@ describe('loadConfig', () => {
       apple: null,
       slack: null,
       dropbox: null,
+      spotify: null,
     });
     expect(cfg.secretValuesForRedaction).toContain(env['DAYFLOW_MASTER_KEY']);
     expect(cfg.secretValuesForRedaction).toContain('app-secret-pass');
@@ -99,5 +100,22 @@ describe('loadConfig', () => {
     const env = makeValidTestEnv({ DAYFLOW_RELAY_BIND: '0.0.0.0' });
     const cfg = loadConfig(env);
     expect(cfg.isLocalOnlyBind).toBe(false);
+  });
+
+  it('enables Spotify OAuth when both client ID and secret are provided and redacts the secret', () => {
+    const cfg = loadConfig(
+      makeValidTestEnv({
+        SPOTIFY_CLIENT_ID: 'sp-client-id',
+        SPOTIFY_CLIENT_SECRET: 'sp-secret-value',
+      }),
+    );
+    expect(cfg.oauth.spotify).toEqual({
+      clientId: 'sp-client-id',
+      clientSecret: 'sp-secret-value',
+    });
+    expect(cfg.secretValuesForRedaction).toContain('sp-secret-value');
+    expect(() => loadConfig(makeValidTestEnv({ SPOTIFY_CLIENT_ID: 'sp-only' }))).toThrow(
+      /SPOTIFY_CLIENT_SECRET/,
+    );
   });
 });

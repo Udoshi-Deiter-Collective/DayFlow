@@ -1,6 +1,7 @@
 import { type FormEvent, type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setGlanceHubSurface } from '../glance/glanceSurfaceContext';
 import { Icon } from '../ui/Icon';
+import { ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import {
   createGoogleCalendarEvent,
@@ -595,6 +596,10 @@ export function CalendarStudio({
           >
             <Icon name="calendar-days" size={15} />
             <span>Connect Calendar</span>
+            <span className="df-service-logo-pair" aria-hidden="true">
+              <ServiceLogo id="gcal" size={14} />
+              <ServiceLogo id="ocal" size={14} />
+            </span>
           </button>
         )}
 
@@ -697,6 +702,7 @@ export function CalendarStudio({
               </small>
             </span>
             <span className="df-ws-badge df-ws-tabular">{googleCount}</span>
+            <ServiceLogo id="gcal" size={16} />
           </label>
           <label className="df-cal-source-row">
             <input
@@ -714,6 +720,7 @@ export function CalendarStudio({
               </small>
             </span>
             <span className="df-ws-badge df-ws-tabular">{microsoftCount}</span>
+            <ServiceLogo id="ocal" size={16} />
           </label>
           <label className="df-cal-source-row">
             <input
@@ -731,6 +738,7 @@ export function CalendarStudio({
               </small>
             </span>
             <span className="df-ws-badge df-ws-tabular">{icsCount}</span>
+            <ServiceLogo id="ics" size={15} />
           </label>
         </div>
 

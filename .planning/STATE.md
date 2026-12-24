@@ -113,6 +113,7 @@ None yet.
 | ID | Date | Description | Status |
 |----|------|-------------|--------|
 | 261217-2ss | 2026-12-17 | Microsoft OIDC sign-in added alongside Google and Apple (relay, migration 002, login page, tests, docs) | Done in working tree, uncommitted and not deployed. Providers activate when their `.env` credentials are set |
+| fast | 2026-12-24 | DayFlow Messenger button beside Spotify in the workspace top bar; opens a "not available yet" dialog until the client ships | Done, not deployed |
 
 ## Session Continuity
 

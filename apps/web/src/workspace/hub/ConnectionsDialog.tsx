@@ -1,4 +1,5 @@
 import { type FormEvent, type JSX, useEffect, useRef, useState } from 'react';
+import { disconnectSpotify, type SpotifyHubStatus, startSpotifyConnect } from '../api/spotifyApi';
 import { useAuth } from '../state/authStore';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
@@ -33,7 +34,7 @@ import {
 import './hub.css';
 
 export type ConnectionProviderSection =
-  'google' | 'microsoft' | 'imap' | 'ics' | 'canvas' | 'slack' | 'github' | 'dropbox';
+  'google' | 'microsoft' | 'imap' | 'ics' | 'canvas' | 'slack' | 'github' | 'dropbox' | 'spotify';
 
 export interface ConnectionsDialogProps {
   readonly open: boolean;
@@ -46,6 +47,7 @@ export interface ConnectionsDialogProps {
   readonly slackStatus: SlackHubStatus;
   readonly githubStatus: GithubHubStatus;
   readonly dropboxStatus: DropboxHubStatus;
+  readonly spotifyStatus: SpotifyHubStatus;
   readonly icsSubscriptions: readonly IcsSubscription[];
   readonly onSaveIcsSubscriptions: (next: readonly IcsSubscription[]) => void;
   readonly onRefresh: () => void;
@@ -63,6 +65,7 @@ export function ConnectionsDialog({
   slackStatus,
   githubStatus,
   dropboxStatus,
+  spotifyStatus,
   icsSubscriptions,
   onSaveIcsSubscriptions,
   onRefresh,
@@ -272,6 +275,29 @@ export function ConnectionsDialog({
     const ok = await disconnectDropbox(getAccessToken());
     setBusy(false);
     showToast(ok ? 'Disconnected Dropbox' : 'Could not disconnect Dropbox');
+    if (ok) onRefresh();
+  };
+
+  const handleConnectSpotify = async (): Promise<void> => {
+    if (!hasLiveSession) {
+      goSignIn();
+      return;
+    }
+    setBusy(true);
+    const res = await startSpotifyConnect(getAccessToken(), 'hub');
+    setBusy(false);
+    if (res.authUrl) {
+      window.location.assign(res.authUrl);
+      return;
+    }
+    showToast(res.error ?? 'Could not connect Spotify');
+  };
+
+  const handleDisconnectSpotify = async (): Promise<void> => {
+    setBusy(true);
+    const ok = await disconnectSpotify(getAccessToken());
+    setBusy(false);
+    showToast(ok ? 'Disconnected Spotify' : 'Could not disconnect Spotify');
     if (ok) onRefresh();
   };
 
@@ -987,6 +1013,51 @@ export function ConnectionsDialog({
             onDisconnect: () => void handleDisconnectDropbox(),
           })}
         </div>
+      </section>
+
+      <section
+        ref={(el) => {
+          sectionRefs.current.spotify = el;
+        }}
+        className={cardClass('spotify')}
+      >
+        <div className="df-hub-conn-head">
+          <div>
+            <h3>Spotify (Now Playing &amp; Controls)</h3>
+            <span className="df-hub-item__meta">
+              {spotifyStatus.connected
+                ? `Connected as ${spotifyStatus.displayName ?? spotifyStatus.email ?? 'Spotify account'}${
+                    spotifyStatus.product === 'premium'
+                      ? ' · Premium'
+                      : spotifyStatus.product
+                        ? ` · ${spotifyStatus.product}`
+                        : ''
+                  }`
+                : spotifyStatus.configured
+                  ? hasLiveSession
+                    ? 'Live Now Playing, playback controls, devices, playlists & queue from the Spotify button in the top bar'
+                    : 'Sign in to your DayFlow account to connect Spotify'
+                  : 'Not yet enabled by your workspace administrator'}
+            </span>
+          </div>
+          {renderOAuthAction({
+            label: 'Connect Spotify',
+            configured: spotifyStatus.configured,
+            connected: spotifyStatus.connected,
+            onConnect: () => void handleConnectSpotify(),
+            onDisconnect: () => void handleDisconnectSpotify(),
+          })}
+        </div>
+        {spotifyStatus.connected ? (
+          <div className="df-sc-chips">
+            <span className="df-ws-badge">Now Playing</span>
+            <span className="df-ws-badge">Playlists</span>
+            <span className="df-ws-badge">Queue</span>
+            {spotifyStatus.product === 'premium' ? (
+              <span className="df-ws-badge">Playback Controls</span>
+            ) : null}
+          </div>
+        ) : null}
       </section>
     </Dialog>
   );

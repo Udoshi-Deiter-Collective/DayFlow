@@ -1,6 +1,7 @@
 import { type JSX, useEffect, useMemo, useState } from 'react';
 import type { SatelliteLink } from '../state/satellitesStore';
 import { Icon } from '../ui/Icon';
+import { ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import type { GlanceRelayStatus, GoogleIntegrationStatus } from './glanceApi';
 import { getGlanceAppById } from './glanceApps';
@@ -657,7 +658,8 @@ export function GlanceMemoryPanel({
             </div>
             <div className="df-glance-toolbar__group">
               <button type="button" className="df-ws-action-btn" onClick={onSyncGoogle}>
-                Sync
+                <span>Sync</span>
+                <ServiceLogo id="google" size={14} />
               </button>
               <button
                 type="button"
@@ -669,7 +671,8 @@ export function GlanceMemoryPanel({
                   setGoogleBusy(false);
                 }}
               >
-                Disconnect
+                <span>Disconnect</span>
+                <ServiceLogo id="google" size={14} />
               </button>
             </div>
           </div>
@@ -688,7 +691,8 @@ export function GlanceMemoryPanel({
                 setGoogleBusy(false);
               }}
             >
-              {googleBusy ? 'Opening…' : 'Connect Google'}
+              <span>{googleBusy ? 'Opening…' : 'Connect Google'}</span>
+              <ServiceLogo id="google" size={15} />
             </button>
           </div>
         ) : (
@@ -731,7 +735,8 @@ export function GlanceMemoryPanel({
               onChange={(e) => setLocalGeminiKey(e.target.value)}
             />
             <button type="submit" className="df-ws-action-btn" disabled={localSetupBusy}>
-              {localSetupBusy ? 'Verifying…' : 'Connect'}
+              <span>{localSetupBusy ? 'Verifying…' : 'Connect'}</span>
+              <ServiceLogo id="gemini" size={14} />
             </button>
             {relay.localOverrideActive ? (
               <button
@@ -749,7 +754,8 @@ export function GlanceMemoryPanel({
           <div className="df-glance-row">
             <h3>Gemini AI Provider</h3>
             <a className="df-glance-chip df-glance-chip--link df-glance-chip--accent" href="/admin">
-              Open Admin →
+              <span>Open Admin →</span>
+              <ServiceLogo id="gemini" size={13} />
             </a>
           </div>
           <p className="df-bento-muted">

@@ -67,6 +67,10 @@ export interface WorkspaceShellProps {
   readonly tickerItems: readonly TickerItem[];
   readonly tickerSpeed?: TickerSpeed;
   readonly stillMotion?: boolean;
+  readonly spotifyOpen?: boolean;
+  readonly onOpenSpotify?: () => void;
+  readonly messengerOpen?: boolean;
+  readonly onOpenMessenger?: () => void;
   /** The ticker's Customize link. NavMenu items dispatch their own registry actions (D-18). */
   readonly onTune: () => void;
   readonly children: ReactNode;
@@ -126,6 +130,10 @@ export function WorkspaceShell({
   tickerItems,
   tickerSpeed = 'slow',
   stillMotion = false,
+  spotifyOpen = false,
+  onOpenSpotify,
+  messengerOpen = false,
+  onOpenMessenger,
   onTune,
   children,
 }: WorkspaceShellProps): JSX.Element {
@@ -183,6 +191,77 @@ export function WorkspaceShell({
           {scenarioSlot ? <div className="df-ws-topbar__center">{scenarioSlot}</div> : null}
 
           <div className="df-ws-topbar__right">
+            {onOpenSpotify ? (
+              <button
+                type="button"
+                className={
+                  spotifyOpen ? 'df-ws-spotify-btn df-ws-spotify-btn--open' : 'df-ws-spotify-btn'
+                }
+                aria-label="Spotify"
+                aria-haspopup="dialog"
+                aria-expanded={spotifyOpen}
+                title="Spotify"
+                onClick={onOpenSpotify}
+              >
+                <svg
+                  className="df-ws-spotify-logo"
+                  viewBox="0 0 24 24"
+                  width="17"
+                  height="17"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10.5" fill="currentColor" opacity="0.16" />
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                  />
+                  <path
+                    d="M7.2 9.4c3.2-.9 6.8-.6 9.6 1"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M8.1 12.6c2.6-.7 5.6-.4 7.9.9"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M9 15.6c2-.5 4.3-.3 6.1.7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.45"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            ) : null}
+
+            {onOpenMessenger ? (
+              <button
+                type="button"
+                className={
+                  messengerOpen
+                    ? 'df-ws-messenger-btn df-ws-messenger-btn--open'
+                    : 'df-ws-messenger-btn'
+                }
+                aria-label="DayFlow Messenger"
+                aria-haspopup="dialog"
+                aria-expanded={messengerOpen}
+                title="DayFlow Messenger"
+                onClick={onOpenMessenger}
+              >
+                <img src="/dayflow-messenger.webp" alt="" width={18} height={18} />
+              </button>
+            ) : null}
+
             <div className="df-ws-context">
               <span className="df-ws-live-pill">
                 <span className={statusDotClass} aria-hidden="true" />

@@ -1,6 +1,7 @@
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setGlanceHubSurface } from '../glance/glanceSurfaceContext';
 import { Icon } from '../ui/Icon';
+import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import { EmailHtmlFrame } from './EmailHtmlFrame';
 import {
@@ -979,6 +980,7 @@ export function MailStudio({
             {hasGmail && gmailUnread > 0 ? (
               <span className="df-ws-badge df-ws-tabular">{gmailUnread}</span>
             ) : null}
+            <ServiceLogo id="gmail" size={15} />
           </button>
           <button
             type="button"
@@ -1002,6 +1004,7 @@ export function MailStudio({
             {hasOutlook && outlookUnread > 0 ? (
               <span className="df-ws-badge df-ws-tabular">{outlookUnread}</span>
             ) : null}
+            <ServiceLogo id="outlook" size={15} />
           </button>
           {imapAccounts.map((acc) => {
             const filterKey = `imap:${acc.id}`;
@@ -1023,6 +1026,10 @@ export function MailStudio({
                 {accUnread > 0 ? (
                   <span className="df-ws-badge df-ws-tabular">{accUnread}</span>
                 ) : null}
+                <ServiceLogo
+                  id={resolveServiceLogoId({ id: acc.preset, name: acc.label })}
+                  size={15}
+                />
               </button>
             );
           })}
@@ -1033,6 +1040,7 @@ export function MailStudio({
           >
             <Icon name="plus" size={13} />
             <span className="df-mail-nav-btn__label">Apple / Hostinger / IMAP</span>
+            <ServiceLogo id="icloud" size={15} />
           </button>
         </div>
 
@@ -1106,21 +1114,27 @@ export function MailStudio({
                 className="df-bento-cta"
                 onClick={() => onOpenConnections('google')}
               >
-                Connect Google
+                <span>Connect Google</span>
+                <ServiceLogo id="google" size={15} />
               </button>
               <button
                 type="button"
                 className="df-bento-pill-btn"
                 onClick={() => onOpenConnections('microsoft')}
               >
-                Connect Microsoft 365
+                <span>Connect Microsoft 365</span>
+                <ServiceLogo id="microsoft" size={15} />
               </button>
               <button
                 type="button"
                 className="df-bento-pill-btn"
                 onClick={() => onOpenConnections('imap')}
               >
-                Apple Mail / Hostinger / IMAP
+                <span>Apple Mail / Hostinger / IMAP</span>
+                <span className="df-service-logo-pair" aria-hidden="true">
+                  <ServiceLogo id="icloud" size={14} />
+                  <ServiceLogo id="hostinger" size={14} />
+                </span>
               </button>
             </div>
           </div>

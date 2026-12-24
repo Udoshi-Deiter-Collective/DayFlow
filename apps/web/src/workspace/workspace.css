@@ -447,6 +447,35 @@
   border-color: var(--df-ui-primary);
 }
 
+/* Official third-party service logos rendered on the right side of buttons & badges */
+.df-service-logo {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.df-service-logo-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.df-ws-badge--logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.df-bento-cta .df-service-logo,
+.df-ws-action-btn--primary .df-service-logo {
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: var(--df-shape-xs);
+  background: color-mix(in srgb, var(--df-ui-on-cta) 94%, transparent);
+  color: var(--df-ui-cta-bottom);
+}
+
 /* Toast stack (D-17): up to three toasts, newest at the bottom. The region is the fixed live
    region; only the toasts themselves take pointer input. */
 .df-ws-toast-region {

@@ -39,7 +39,7 @@ describe('hubHeaderModel', () => {
     });
     expect(empty.connectedCount).toBe(0);
     expect(empty.triggerLabel).toBe('Connect');
-    expect(empty.items).toHaveLength(8);
+    expect(empty.items).toHaveLength(9);
 
     const single = summarizeHubConnections({
       googleStatus: {
@@ -81,6 +81,15 @@ describe('hubHeaderModel', () => {
       canvasStatus: EMPTY_CANVAS_HUB_STATUS,
       slackStatus: EMPTY_SLACK_HUB_STATUS,
       dropboxStatus: { configured: true, connected: true, email: 'box@example.com' },
+      spotifyStatus: {
+        configured: true,
+        connected: true,
+        displayName: 'Maya Lin',
+        email: 'maya@spotify.example',
+        product: 'premium',
+        avatarUrl: null,
+        canStream: true,
+      },
       githubStatus: {
         ...EMPTY_GITHUB_HUB_STATUS,
         configured: true,
@@ -89,11 +98,12 @@ describe('hubHeaderModel', () => {
       },
       masked: true,
     });
-    expect(maskedMulti.connectedCount).toBe(5);
-    expect(maskedMulti.triggerLabel).toBe('5 connected');
+    expect(maskedMulti.connectedCount).toBe(6);
+    expect(maskedMulti.triggerLabel).toBe('6 connected');
     expect(maskedMulti.items.find((i) => i.section === 'google')?.detail).toBe('Connected');
     expect(maskedMulti.items.find((i) => i.section === 'github')?.detail).toBe('Connected');
     expect(maskedMulti.items.find((i) => i.section === 'dropbox')?.detail).toBe('Connected');
+    expect(maskedMulti.items.find((i) => i.section === 'spotify')?.detail).toBe('Connected');
     expect(maskedMulti.items.find((i) => i.section === 'ics')?.detail).toBe('1 feed');
   });
 
