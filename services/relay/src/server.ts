@@ -41,6 +41,7 @@ import {
 } from './messenger/memory-store.js';
 import { ruleTable } from './messenger/pair-rules.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
+import { createReportPurge } from './messenger/report-purge.js';
 import { registerMessengerReportRoute } from './messenger/report-routes.js';
 import { createMemoryReportStore, type ReportStore } from './messenger/report-store.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
@@ -291,8 +292,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       serverName: config.messenger.serverName,
       log: app.log,
     });
+    const reportPurge = createReportPurge({ store: others.reports, log: app.log });
     app.addHook('onClose', async () => {
-      await Promise.all([worker.stop(), roomWorker.stop()]);
+      await Promise.all([worker.stop(), roomWorker.stop(), reportPurge.stop()]);
     });
     safety = safetyStore;
     rooms = roomWorker;
@@ -303,6 +305,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     if (options.enableMessengerWorker) {
       worker.start();
       roomWorker.start();
+      reportPurge.start();
     }
   }
 

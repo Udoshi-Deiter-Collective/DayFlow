@@ -294,7 +294,6 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
 
       it('never deletes a report whose hold was confirmed', async () => {
         const ids = await oldReports(ROUNDS);
-        const outcomes = { held: 0, gone: 0 };
         for (const [i, id] of ids.entries()) {
           // Put the others out of reach, so that each purge races for one row.
           await owner.query(
@@ -307,9 +306,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
           const isHeld = results.includes(true);
           expect(await exists(id)).toBe(isHeld);
           expect(results).toContain(isHeld ? 0 : 1);
-          outcomes[isHeld ? 'held' : 'gone'] += 1;
         }
-        console.log(`Holds against purges: ${JSON.stringify(outcomes)}`);
       });
     });
   });

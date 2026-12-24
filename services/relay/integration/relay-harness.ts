@@ -42,6 +42,8 @@ export interface LiveRelay {
   readonly adminRepo: AdminRepository;
   readonly safety: SafetyStore;
   readonly mailer: MemoryMailer;
+  /** What the relay encrypts reports with. */
+  readonly masterKey: Buffer;
   /** The runtime role, as in production. */
   readonly pool: Pool;
   /** The owner role, which can also read the revocation queue. */
@@ -159,6 +161,7 @@ export async function createLiveRelay(env: Record<string, string> = {}): Promise
     adminRepo,
     safety,
     mailer,
+    masterKey: config.masterKey,
     pool,
     owner,
     logText: () => log.join(''),
