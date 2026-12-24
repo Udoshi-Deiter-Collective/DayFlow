@@ -145,21 +145,42 @@ async function writeSettings(folder) {
   return { envFile, settings };
 }
 
-/** Refuses everything. */
+/** The lines between the markers in a shipped example. The tests must run those, not a copy. */
+async function readRules(file, name) {
+  const lines = (await readFile(path.join(ROOT, 'deploy/apache', file), 'utf8')).split('\n');
+  const find = (marker) => {
+    const hits = lines.flatMap((line, index) => (line.trim() === marker ? [index] : []));
+    if (hits.length !== 1) throw new StepError(`${file} must hold "${marker}" exactly once`, 1);
+    return hits[0];
+  };
+  const [begin, end] = [find(`# BEGIN ${name}`), find(`# END ${name}`)];
+  if (end <= begin + 1) throw new StepError(`${file} has no rules for ${name}`, 1);
+  return lines.slice(begin + 1, end).join('\n');
+}
+
 async function renderHttpdConf() {
+  const matrixRules = await readRules('matrix.dayflow.my.conf.example', 'dayflow-matrix-rules');
+  const relayRules = await readRules('relay-internal-block.conf.example', 'dayflow-relay-internal');
+  const modules = ['mpm_event', 'unixd', 'authz_core', 'headers', 'rewrite', 'proxy', 'proxy_http'];
   return `ServerRoot "/usr/local/apache2"
 ServerName localhost
 Listen 8081
 Listen 8082
-LoadModule mpm_event_module modules/mod_mpm_event.so
-LoadModule unixd_module modules/mod_unixd.so
-LoadModule authz_core_module modules/mod_authz_core.so
+${modules.map((name) => `LoadModule ${name}_module modules/mod_${name}.so`).join('\n')}
 User www-data
 Group www-data
 ErrorLog /proc/self/fd/2
-<Location "/">
-    Require all denied
-</Location>
+Define DAYFLOW_SYNAPSE_UPSTREAM "http://synapse:8008"
+
+<VirtualHost *:8081>
+${matrixRules}
+</VirtualHost>
+
+<VirtualHost *:8082>
+${relayRules}
+    # As in the live host. Without reuse, because a test restarts the stub, which may move it.
+    ProxyPass "/v1/" "http://policy-stub:8080/v1/" connectiontimeout=5 timeout=60 disablereuse=on
+</VirtualHost>
 `;
 }
 

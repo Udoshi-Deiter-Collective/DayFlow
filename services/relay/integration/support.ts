@@ -22,6 +22,9 @@ const JWT_KEY = createPrivateKey(
   Buffer.from(required('DAYFLOW_MATRIX_JWT_PRIVATE_KEY'), 'base64').toString('utf8'),
 );
 
+/** Far above any expected answer, so that a request that hangs fails its test. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 export type Json = Readonly<Record<string, unknown>>;
 export interface Answer {
   readonly status: number;
@@ -44,6 +47,7 @@ export async function matrix(
   const { token, body, base = SYNAPSE_URL } = options;
   const res = await fetch(`${base}${path}`, {
     method,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),

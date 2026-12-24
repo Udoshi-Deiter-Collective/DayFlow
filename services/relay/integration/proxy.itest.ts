@@ -1,0 +1,218 @@
+import { request } from 'node:http';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  login,
+  MATRIX_PROXY_URL,
+  matrix,
+  POLICY_SECRET,
+  RELAY_PROXY_URL,
+  REQUEST_TIMEOUT_MS,
+  type Session,
+  setPolicy,
+  stubPaths,
+  text,
+} from './support.js';
+
+const V3 = '/_matrix/client/v3';
+
+interface RawAnswer {
+  readonly status: number;
+  /** Says who answered: Apache itself, Synapse, or the stub (Python). */
+  readonly server: string;
+  readonly body: string;
+}
+
+/** Sends the path exactly as written. `fetch` would clean up `..` before sending. */
+function send(
+  base: string,
+  method: string,
+  path: string,
+  options: { readonly headers?: Record<string, string>; readonly body?: string | Buffer } = {},
+): Promise<RawAnswer> {
+  const { hostname, port } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { hostname, port, method, path, headers: options.headers, agent: false },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            server: String(res.headers['server'] ?? ''),
+            body: Buffer.concat(chunks).toString('utf8'),
+          }),
+        );
+      },
+    );
+    req.on('error', reject);
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error(`No answer: ${path}`)));
+    req.end(options.body);
+  });
+}
+
+function expectApacheRefusal({ status, server }: RawAnswer): void {
+  expect([403, 404]).toContain(status);
+  expect(server).toMatch(/^Apache/);
+}
+
+describe('matrix proxy', () => {
+  let user: Session;
+  beforeAll(async () => {
+    await setPolicy('allow');
+    user = await login();
+  });
+
+  const viaProxy = (method: string, path: string, body?: unknown): Promise<RawAnswer> =>
+    send(MATRIX_PROXY_URL, method, path, {
+      headers: { authorization: `Bearer ${user.token}`, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  describe('refuses', () => {
+    const CLOSED = [
+      'login',
+      'register',
+      'account/password',
+      'publicRooms',
+      'user_directory/search',
+      'directory/room/x',
+      'media/preview_url',
+    ].flatMap((path) =>
+      ['v1', 'v3', 'r0', 'unstable', 'api/v1'].map(
+        (version) => `/_matrix/client/${version}/${path}`,
+      ),
+    );
+    const OTHER = [
+      '/_matrix/media/v3/preview_url?url=http://example.org',
+      '/_matrix/media/r0/preview_url',
+      '/_matrix/media/v1/preview_url',
+      '/_matrix/media/unstable/preview_url',
+      '/_matrix/media/v3/download/a/b',
+      '/_synapse/admin/v1/users',
+      '/_synapse/client/x',
+      '/_matrix/federation/v1/version',
+      '/_matrix/key/v2/server',
+      '/',
+    ];
+    const DISGUISED = [
+      '%6Cogin',
+      '/login',
+      './login',
+      'sync/../login',
+      'sync/%2e%2e/login',
+      'sync/.%2E/login',
+      'sync%2F..%2Flogin',
+      'rooms/x/..%2f..%2flogin',
+      'login/',
+      'LOGIN',
+      'login;x',
+      'login?x=/v3/sync',
+      'login%3Fx',
+      'login/%2e%2e/sync',
+      'login/../sync',
+      'sync/..',
+    ].map((path) => `${V3}/${path}`);
+
+    it.each([
+      ...CLOSED,
+      ...OTHER,
+      ...DISGUISED,
+      '/_matrix/client/v3%2Flogin',
+      '//_matrix/client/v3/login',
+      '/_synapse/../_matrix/client/v3/login',
+      'http://localhost/_matrix/client/v3/login',
+      'http://localhost/_matrix/client/v3/login/../sync',
+    ])('%s', async (path) => {
+      expectApacheRefusal(await viaProxy('GET', path));
+      expectApacheRefusal(await viaProxy('POST', path, {}));
+    });
+  });
+
+  describe('passes on', () => {
+    it.each([
+      ['GET', '/_matrix/client/versions', undefined],
+      ['GET', '/_matrix/client/versions?x=/../y', undefined],
+      ['GET', `${V3}/sync?timeout=0`, undefined],
+      ['GET', `${V3}/account/whoami`, undefined],
+      ['GET', '/_matrix/client/v1/media/config', undefined],
+      ['POST', `${V3}/createRoom`, {}],
+      ['POST', `${V3}/keys/query`, { device_keys: {} }],
+      ['POST', '/_matrix/media/v3/upload', { file: 'content' }],
+    ])('%s %s', async (method, path, body) => {
+      const { status, server } = await viaProxy(method, path, body);
+      expect(status).toBe(200);
+      expect(server).toMatch(/^Synapse/);
+    });
+
+    it('a room path with an encoded slash, unchanged', async () => {
+      const room = await matrix('POST', `${V3}/createRoom`, { token: user.token, body: {} });
+      const state = `${V3}/rooms/${encodeURIComponent(text(room.json['room_id']))}/state/my.dayflow.test`;
+      expect((await viaProxy('PUT', `${state}/a%2Fb`, { value: 'slash' })).status).toBe(200);
+      const direct = await matrix('GET', `${state}/a%2Fb`, { token: user.token });
+      expect(direct.json).toEqual({ value: 'slash' });
+    });
+
+    it('an upload of 100 MB, but nothing larger', async () => {
+      const upload = (bytes: number) =>
+        send(MATRIX_PROXY_URL, 'POST', '/_matrix/media/v3/upload', {
+          headers: { authorization: `Bearer ${user.token}` },
+          body: Buffer.alloc(bytes),
+        });
+      expect((await upload(104_857_600)).status).toBe(200);
+      // Synapse hangs up in the middle, so the client sees an error or a broken connection.
+      const tooLarge = await upload(104_857_601).catch(() => null);
+      expect(tooLarge?.status ?? 502).toBeGreaterThanOrEqual(400);
+    });
+
+    it('refresh and logout', async () => {
+      const other = await login();
+      const refresh = await viaProxy('POST', `${V3}/refresh`, {
+        refresh_token: other.refreshToken,
+      });
+      expect(refresh.status).toBe(200);
+      const { access_token: token } = JSON.parse(refresh.body) as { access_token: string };
+      const logout = await send(MATRIX_PROXY_URL, 'POST', `${V3}/logout`, {
+        headers: { authorization: `Bearer ${token}` },
+        body: '{}',
+      });
+      expect(logout.status).toBe(200);
+      expect((await matrix('GET', `${V3}/account/whoami`, { token })).status).toBe(401);
+    });
+  });
+});
+
+describe('relay proxy', () => {
+  beforeEach(() => setPolicy('allow'));
+
+  const options = {
+    headers: { authorization: `Bearer ${POLICY_SECRET}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'create_room', userId: '@a:localhost' }),
+  };
+
+  it.each([
+    '/v1/internal/messenger/policy',
+    '/v1/internal',
+    '/v1/internal/',
+    '/v1//internal/x',
+    '//v1/internal/x',
+    '/v1/%69nternal/x',
+    '/v1/health/../internal/x',
+    '/v1/health/%2e%2e/internal/x',
+    '/v1/health/..%2finternal/x',
+    '/v1/internal%2Fmessenger/policy',
+    '/v1/./internal/messenger/policy',
+    'http://localhost/v1/internal/messenger/policy',
+  ])('refuses %s, even with the right secret', async (path) => {
+    expectApacheRefusal(await send(RELAY_PROXY_URL, 'POST', path, options));
+    expect(await stubPaths()).toEqual([]);
+  });
+
+  it('passes on other paths under /v1/', async () => {
+    const { server } = await send(RELAY_PROXY_URL, 'POST', '/v1/internals', options);
+    expect(server).toMatch(/Python/);
+    await send(RELAY_PROXY_URL, 'GET', '/v1/health');
+    expect(await stubPaths()).toEqual(['/v1/internals', '/v1/health']);
+  });
+});

@@ -1,0 +1,88 @@
+# EXAMPLE, NOT ENABLED. HTTPS virtual host for the messenger's homeserver (WAN 192.168.1.72:18443 +
+# LAN *:443). It waits for two human decisions in docs/DayFlow-Messenger-Plan.md: H-2 (server name)
+# and H-3. The host name and certificate paths below are placeholders until then.
+#
+# Needs mod_authz_core, mod_headers, mod_proxy, mod_proxy_http, mod_rewrite and mod_ssl.
+# `pnpm test:messenger:integration` runs the marked block, unchanged, in a real Apache.
+
+Define DAYFLOW_SYNAPSE_UPSTREAM "http://127.0.0.1:8008"
+
+<VirtualHost 192.168.1.72:18443 *:443>
+    ServerName matrix.dayflow.my
+
+    SSLEngine on
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+    SSLCertificateFile /etc/letsencrypt/live/matrix.dayflow.my/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/matrix.dayflow.my/privkey.pem
+
+    RewriteEngine On
+    RewriteCond %{HTTP_HOST} !^matrix\.dayflow\.my(?::443)?$ [NC]
+    RewriteRule ^ - [F,END]
+
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    RequestHeader set X-Forwarded-Proto "https" early
+
+    # BEGIN dayflow-matrix-rules
+    # Everything is refused except the paths a client needs. Sign-in, registration, admin,
+    # federation and key-server paths stay private: people sign in through the relay (ADR-0015).
+    #
+    # The list comes from the Matrix specification. Phase 3 checks it with matrix-js-sdk, and
+    # Phase 6 adds the MatrixRTC paths.
+
+    # Room and event IDs may hold an encoded slash.
+    AllowEncodedSlashes NoDecode
+
+    # 105 MB, so that Apache never blocks an upload Synapse accepts. It is no safeguard: Apache
+    # 2.4.72 did not apply it to proxied requests. Synapse enforces its own 100 MB by hanging up.
+    LimitRequestBody 110100480
+
+    # ModSecurity cannot read Matrix traffic and would block it.
+    <IfModule security2_module>
+        SecRuleEngine Off
+    </IfModule>
+
+    # Apache decides on the cleaned path but forwards the raw one, so the two must not differ:
+    # refuse any path with a "." or ".." segment, plain or encoded.
+    RewriteEngine On
+    RewriteCond %{THE_REQUEST} "^\S+\s+[^?\s]*(/|%2f)(\.|%2e){1,2}(/|%2f|[?;\s]|$)" [NC]
+    RewriteRule ^ - [F,END]
+
+    <Location "/">
+        Require all denied
+    </Location>
+    <LocationMatch "^/_matrix/client/versions$">
+        Require all granted
+    </LocationMatch>
+    <LocationMatch "^/_matrix/client/v3/(sync|capabilities|refresh|logout|account/whoami|joined_rooms|createRoom|delete_devices|notifications)$">
+        Require all granted
+    </LocationMatch>
+    <LocationMatch "^/_matrix/client/v3/(rooms|join|user|profile|keys|room_keys|sendToDevice|devices|pushrules|pushers)(/|$)">
+        Require all granted
+    </LocationMatch>
+    <LocationMatch "^/_matrix/client/v1/media/(config$|(download|thumbnail)/)">
+        Require all granted
+    </LocationMatch>
+    <LocationMatch "^/_matrix/client/v1/rooms/">
+        Require all granted
+    </LocationMatch>
+    <LocationMatch "^/_matrix/media/(v3/upload(/[^/]+/[^/]+)?|v1/create)$">
+        Require all granted
+    </LocationMatch>
+
+    ProxyRequests Off
+    ProxyPreserveHost On
+    # Synapse sees one address on purpose; its sign-in limits are set for that.
+    ProxyAddHeaders Off
+    RequestHeader unset Forwarded early
+    RequestHeader unset X-Forwarded-For early
+    RequestHeader unset X-Forwarded-Host early
+    RequestHeader unset X-Forwarded-Server early
+
+    # nocanon keeps encoded characters as the client sent them. The timeout covers long polling.
+    ProxyPass "/_matrix/" "${DAYFLOW_SYNAPSE_UPSTREAM}/_matrix/" nocanon connectiontimeout=5 timeout=120
+    ProxyPassReverse "/_matrix/" "${DAYFLOW_SYNAPSE_UPSTREAM}/_matrix/"
+    # END dayflow-matrix-rules
+
+    ErrorLog ${APACHE_LOG_DIR}/dayflow-matrix-error.log
+    CustomLog ${APACHE_LOG_DIR}/dayflow-matrix-access.log combined
+</VirtualHost>

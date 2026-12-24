@@ -1,0 +1,13 @@
+# EXAMPLE, NOT ENABLED. Keeps the relay's internal endpoints away from the public.
+#
+# Copy the marked block into EVERY virtual host that forwards /v1/ to the relay, before the
+# messenger is switched on. In www.dayflow.my-le-ssl.conf those are both HTTPS hosts named
+# www.dayflow.my (WAN 192.168.1.72:18443 and LAN *:443).
+#
+# `pnpm test:messenger:integration` runs the block, unchanged, in a real Apache.
+
+# BEGIN dayflow-relay-internal
+<LocationMatch "^/v1/internal(/|$)">
+    Require all denied
+</LocationMatch>
+# END dayflow-relay-internal
