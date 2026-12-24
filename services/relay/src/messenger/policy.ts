@@ -38,6 +38,7 @@ export type PolicyRequest =
       readonly members: readonly Member[];
     };
 
+/** Must account for everyone the request names, in `people` or in `deleted` (D-48). */
 export interface PolicyFacts {
   readonly people: readonly {
     readonly localpart: string;
@@ -52,6 +53,11 @@ export interface PolicyFacts {
     readonly method: ContactMethod;
   }[];
   readonly blocks: readonly { readonly blocker: string; readonly blocked: string }[];
+  /**
+   * Names without an account. Only these may be passed over in a group. Someone in neither list
+   * means that the lookup was faulty, and it must not loosen a rule.
+   */
+  readonly deleted: readonly string[];
 }
 
 /** People in a group, open invitations included. */
@@ -60,6 +66,8 @@ export const GROUP_LIMIT = 50;
 /** Questions about people. Every answer about someone who is not in the facts is the refusing one. */
 interface Relations {
   isKnown(p: string): boolean;
+  /** Said to be deleted, and not also said to exist. */
+  isDeleted(p: string): boolean;
   isActive(p: string): boolean;
   /** Contacts, by a method that the rules allow for their bands today. */
   isConnected(p: string, q: string): boolean;
@@ -81,6 +89,7 @@ function relate(facts: PolicyFacts, rules: RuleTable): Relations {
       [directed(b, a), method],
     ]),
   );
+  const deleted = new Set(facts.deleted);
   const blocks = new Set(facts.blocks.map(({ blocker, blocked }) => directed(blocker, blocked)));
 
   const bandOf = (p: string): AgeBand | null => people.get(p)?.band ?? null;
@@ -89,6 +98,7 @@ function relate(facts: PolicyFacts, rules: RuleTable): Relations {
 
   return {
     isKnown: (p) => people.has(p),
+    isDeleted: (p) => deleted.has(p) && !people.has(p),
     isActive: (p) => {
       const band = bandOf(p);
       return people.get(p)?.isActive === true && band !== null && rules[band] !== undefined;
@@ -176,7 +186,7 @@ function maySend(who: Relations, { user, roomKind, members }: RequestOf<'send'>)
     roomKind === 'group' &&
     members.length <= GROUP_LIMIT &&
     // An account that no longer exists reads nothing, and must not freeze the group.
-    others.filter(who.isKnown).every((other) => mayWrite(who, user, other))
+    others.every((other) => who.isDeleted(other) || mayWrite(who, user, other))
   );
 }
 
@@ -195,7 +205,7 @@ function mayEnter(
   return (
     roomKind === 'group' &&
     present.length < GROUP_LIMIT &&
-    present.filter(who.isKnown).every((member) => mayShareGroup(who, newcomer, member))
+    present.every((member) => who.isDeleted(member) || mayShareGroup(who, newcomer, member))
   );
 }
 
@@ -205,8 +215,12 @@ function mayEnter(
  */
 export function decide(request: PolicyRequest, facts: PolicyFacts, rules: RuleTable): boolean {
   const who = relate(facts, rules);
-  // A member list that names someone twice is not a state Matrix can have.
-  if ('members' in request && !isUnique(request.members.map((m) => m.localpart))) return false;
+  if ('members' in request) {
+    const names = request.members.map((member) => member.localpart);
+    // A member list that names someone twice is not a state Matrix can have.
+    if (!isUnique(names)) return false;
+    if (!names.every((name) => who.isKnown(name) || who.isDeleted(name))) return false;
+  }
 
   switch (request.action) {
     case 'create_room':

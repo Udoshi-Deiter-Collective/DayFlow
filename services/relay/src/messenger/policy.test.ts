@@ -22,6 +22,7 @@ type World = {
   readonly contacts?: readonly string[];
   /** `blocker blocked` */
   readonly blocks?: readonly string[];
+  readonly deleted?: readonly string[];
 };
 
 /** Adults a, b, c, d; minors m, n (13-15) and o (16-17). */
@@ -35,7 +36,13 @@ const PEOPLE: Readonly<Record<string, AgeBand>> = {
   o: '16-17',
 };
 
-const facts = ({ people = {}, inactive = [], contacts = [], blocks = [] }: World): PolicyFacts => ({
+const facts = ({
+  people = {},
+  inactive = [],
+  contacts = [],
+  blocks = [],
+  deleted = [],
+}: World): PolicyFacts => ({
   people: Object.entries({ ...PEOPLE, ...people }).map(
     ([localpart, band]): Person => ({
       localpart,
@@ -51,6 +58,7 @@ const facts = ({ people = {}, inactive = [], contacts = [], blocks = [] }: World
     const [blocker = '', blocked = ''] = block.split(' ');
     return { blocker, blocked };
   }),
+  deleted,
 });
 
 const joined = (...names: readonly string[]): Members =>
@@ -331,7 +339,42 @@ describe('send in a group', () => {
     ['with the same member twice', send('group', 'a', joined('a', 'b', 'b')), {}, false],
     ['with 50 members', send('group', 'a', joined('a', ...many.slice(0, 49))), big, true],
     ['with 51 members', send('group', 'a', joined('a', ...many)), big, false],
-    ['with a deleted account in it', send('group', 'a', joined('a', 'b', 'ghost')), {}, true],
+    [
+      'with a deleted account in it',
+      send('group', 'a', joined('a', 'b', 'gone')),
+      { deleted: ['gone'] },
+      true,
+    ],
+    [
+      'with a member the facts do not name',
+      send('group', 'a', joined('a', 'b', 'ghost')),
+      {},
+      false,
+    ],
+    [
+      'by a minor with a member the facts do not name, whom they blocked',
+      send('group', 'm', joined('m', 'ghost')),
+      { blocks: ['m ghost'] },
+      false,
+    ],
+    [
+      'with one deleted member and one the facts do not name',
+      send('group', 'a', joined('a', 'gone', 'ghost')),
+      { deleted: ['gone'] },
+      false,
+    ],
+    [
+      'by an adult with an unknown minor whom the facts also call deleted',
+      send('group', 'b', joined('b', 'm')),
+      { deleted: ['m'] },
+      false,
+    ],
+    [
+      'by a deleted account',
+      send('group', 'gone', joined('gone', 'a')),
+      { deleted: ['gone'] },
+      false,
+    ],
     [
       'with a suspended adult in it',
       send('group', 'a', joined('a', 'b', 'c')),
@@ -541,9 +584,21 @@ describe('member_invite', () => {
     ['group: the 51st member', memberInvite('group', 'a', 'b', joined('a', ...many)), big, false],
     [
       'group: beside a deleted account',
+      memberInvite('group', 'a', 'b', joined('a', 'gone')),
+      { ...ab, deleted: ['gone'] },
+      true,
+    ],
+    [
+      'group: beside a member the facts do not name',
       memberInvite('group', 'a', 'b', joined('a', 'ghost')),
       ab,
-      true,
+      false,
+    ],
+    [
+      'group: a deleted account',
+      memberInvite('group', 'a', 'gone', joined('a')),
+      { contacts: ['a gone'], deleted: ['gone'] },
+      false,
     ],
     [
       'group: beside a member whose band is not known',
@@ -672,7 +727,18 @@ describe('member_join', () => {
       true,
     ],
     ['group: as the 51st member', memberJoin('group', 'b', 'a', waiting(...many)), big, false],
-    ['group: beside a deleted account', memberJoin('group', 'b', 'a', waiting('ghost')), ab, true],
+    [
+      'group: beside a deleted account',
+      memberJoin('group', 'b', 'a', waiting('gone')),
+      { ...ab, deleted: ['gone'] },
+      true,
+    ],
+    [
+      'group: beside a member the facts do not name',
+      memberJoin('group', 'b', 'a', waiting('ghost')),
+      ab,
+      false,
+    ],
     [
       'group: beside an adult they blocked',
       memberJoin('group', 'b', 'a', waiting('c')),
@@ -698,6 +764,28 @@ describe('member_join', () => {
       false,
     ],
   ]);
+});
+
+describe('facts that miss somebody', () => {
+  it('refuse every request, whoever is missing', () => {
+    const world = facts({ contacts: ['a b', 'a c', 'b c'] });
+    const requests: readonly PolicyRequest[] = [
+      create('direct', 'a', 'b'),
+      create('group', 'a', 'b'),
+      invite('a', 'b'),
+      send('direct', 'a', joined('a', 'b')),
+      send('group', 'a', joined('a', 'b')),
+      memberInvite('group', 'a', 'c', joined('a', 'b')),
+      memberJoin('group', 'b', 'a', [...joined('a'), ...invited('b')]),
+    ];
+    for (const request of requests) {
+      expect(decide(request, world, ON)).toBe(true);
+      for (const missing of ['a', 'b']) {
+        const people = world.people.filter((person) => person.localpart !== missing);
+        expect(decide(request, { ...world, people }, ON)).toBe(false);
+      }
+    }
+  });
 });
 
 describe('requests of an unknown form', () => {
@@ -746,6 +834,8 @@ describe('deviceTargets', () => {
       false,
     ],
     ['to an unknown person', 'a', 'ghost', {}, false],
+    ['to a deleted account', 'a', 'gone', { deleted: ['gone'] }, false],
+    ['from a deleted account', 'gone', 'a', { deleted: ['gone'] }, false],
     ['to a person whose band is not known', 'a', 'z', { people: { z: null } }, false],
     ['from an unknown person', 'ghost', 'a', {}, false],
     ['from an inactive person', 'a', 'b', { inactive: ['a'] }, false],
