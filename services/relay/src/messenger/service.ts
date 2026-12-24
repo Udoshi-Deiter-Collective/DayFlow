@@ -1,0 +1,125 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { RelayRepository } from '../db/repository.js';
+import { newMatrixIdentifiers } from './identifiers.js';
+import type { MatrixClient } from './matrix-client.js';
+import type { RevocationWorker } from './revocation-worker.js';
+import type { MatrixDevice, MessengerStore } from './store.js';
+
+export type StartSessionResult =
+  | {
+      readonly kind: 'started';
+      readonly userId: string;
+      readonly deviceId: string;
+      readonly accessToken: string;
+      readonly refreshToken: string;
+      readonly expiresAt: string;
+    }
+  | { readonly kind: 'session_ended' | 'replaced' | 'resume_mismatch' | 'deletion_scheduled' }
+  | { readonly kind: 'unavailable'; readonly retryAfterMs: number | null };
+
+export interface MessengerHooks {
+  /**
+   * End the Matrix sessions of one device, or of the whole account. Never rejects and does not wait
+   * for Synapse, so a revocation in DayFlow cannot fail because of the messenger.
+   */
+  endSessions(accountId: string, deviceId?: string): Promise<void>;
+}
+
+export interface MessengerService extends MessengerHooks {
+  /** Without `resumeDeviceId`, opens a new Matrix device and ends the previous one. */
+  startSession(
+    accountId: string,
+    deviceId: string,
+    resumeDeviceId: string | null,
+  ): Promise<StartSessionResult>;
+}
+
+export function createMessengerService({
+  repo,
+  store,
+  matrix,
+  worker,
+  log,
+  now,
+}: {
+  readonly repo: Pick<RelayRepository, 'getAccount' | 'getDevice'>;
+  readonly store: MessengerStore;
+  readonly matrix: MatrixClient;
+  readonly worker: Pick<RevocationWorker, 'kick'>;
+  readonly log: FastifyBaseLogger;
+  readonly now: () => number;
+}): MessengerService {
+  /**
+   * Whether the session may be handed out. A revocation during the login can finish its logout
+   * before the login reaches Synapse, which brings the revoked device back. It is then queued
+   * again. A revocation after this check needs no such care: its logout follows the login.
+   */
+  const recheck = async (
+    accountId: string,
+    deviceId: string,
+    matrixDevice: MatrixDevice,
+  ): Promise<'current' | 'replaced' | 'session_ended'> => {
+    const [account, device, isCurrent] = await Promise.all([
+      repo.getAccount(accountId),
+      repo.getDevice(accountId, deviceId),
+      store.isCurrent(accountId, deviceId, matrixDevice),
+    ]);
+    const isAllowed =
+      account !== null &&
+      account.suspendedAt === null &&
+      account.deletionScheduledFor === null &&
+      device?.approvalStatus === 'approved';
+    if (isAllowed && isCurrent) return 'current';
+
+    await store.enqueueRevocation(matrixDevice);
+    if (!isAllowed) await store.endSessions(accountId, deviceId);
+    worker.kick();
+    return isAllowed ? 'replaced' : 'session_ended';
+  };
+
+  return {
+    startSession: async (accountId, deviceId, resumeDeviceId) => {
+      const account = await repo.getAccount(accountId);
+      if (!account || account.suspendedAt !== null) return { kind: 'session_ended' };
+      if (account.deletionScheduledFor !== null) return { kind: 'deletion_scheduled' };
+
+      const candidate = newMatrixIdentifiers();
+      const mapping = await store.openDevice(accountId, deviceId, candidate, resumeDeviceId);
+      if (mapping.kind === 'ineligible') return { kind: 'session_ended' };
+      if (mapping.kind === 'resume_mismatch') return { kind: 'resume_mismatch' };
+      worker.kick(); // for the device this one replaced
+
+      const login = await matrix.startSession(mapping.device);
+      const answeredAt = now();
+      // Also after a failure: Synapse may have opened the session although its answer was lost.
+      const state = await recheck(accountId, deviceId, mapping.device);
+      if (state !== 'current') return { kind: state };
+      if (!login.ok) {
+        // The mapping stays, so the next new session queues this device for logout.
+        const { reason, status, errcode, retryAfterMs } = login;
+        log.warn({ reason, status, errcode }, 'Matrix session could not be started');
+        return { kind: 'unavailable', retryAfterMs };
+      }
+      const { expiresInMs, ...session } = login.value;
+      return {
+        kind: 'started',
+        ...session,
+        expiresAt: new Date(answeredAt + expiresInMs).toISOString(),
+      };
+    },
+
+    endSessions: async (accountId, deviceId) => {
+      try {
+        await store.endSessions(accountId, deviceId);
+        worker.kick();
+      } catch (err) {
+        // The name only: a database error can quote the row. In Postgres the triggers have queued
+        // the work already, so nothing is lost.
+        log.error(
+          { error: err instanceof Error ? err.name : 'unknown' },
+          'Matrix sessions could not be queued for revocation',
+        );
+      }
+    },
+  };
+}
