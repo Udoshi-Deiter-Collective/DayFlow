@@ -50,9 +50,12 @@ test('two tabs share engine order under one owner; follower pin propagates and c
   });
 
   // Both tabs display the exact same In-orbit order.
-  const orderA = await rowIds(tabA);
-  await expect.poll(() => rowIds(tabB), { timeout: 10_000 }).toEqual(orderA);
-  expect(orderA.length).toBeGreaterThan(2);
+  // The leader may still be placing its first stories, so read both each time.
+  await expect(async () => {
+    const [orderA, orderB] = await Promise.all([rowIds(tabA), rowIds(tabB)]);
+    expect(orderB).toEqual(orderA);
+    expect(orderA.length).toBeGreaterThan(2);
+  }).toPass({ timeout: 10_000 });
 
   // Pin a non-hero Watch ("World news") in follower tab B via ⌘K so the intent forwards to leader A.
   await tabB

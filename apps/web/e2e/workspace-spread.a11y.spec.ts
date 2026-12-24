@@ -216,17 +216,24 @@ test('the Why for a sample Watch starts with "Sample" and makes no claim about a
   // Every default Watch has a live source, so only a Watch the user adds is a sample.
   await open(page, '/');
   await addCustomWatch(page, 'Brooklyn jazz');
-  // A new Watch reads "ranking on the next update" until the engine has ticked with it.
-  await advanceTicks(page, TICK_VISIBLE_MS);
   const node = page
     .getByRole('group', { name: 'Interests in orbit' })
     .locator('button[data-widget-id]')
     .filter({ hasText: 'Brooklyn jazz' });
-  await node.focus();
-  await page.keyboard.press('Enter');
-
-  await expect(spread(page)).toBeVisible();
-  await expect(whyHeadline(page)).toHaveText(/^Sample/);
+  // A new Watch reads "ranking on the next update" until the engine has ticked with it, and an open
+  // spread holds the board, so tick with it closed.
+  await expect(async () => {
+    await advanceTicks(page, TICK_VISIBLE_MS);
+    await node.focus();
+    await page.keyboard.press('Enter');
+    await expect(spread(page)).toBeVisible();
+    const headline = await whyHeadline(page).innerText();
+    if (!headline.startsWith('Sample')) {
+      await page.keyboard.press('Escape');
+      await expect(spread(page)).toHaveCount(0);
+    }
+    expect(headline).toMatch(/^Sample/);
+  }).toPass({ timeout: 30_000 });
   const sentence = spread(page).locator('.df-why__sentence');
   await expect(sentence).toHaveText(/^Sample/);
   await expect(sentence).not.toContainText('usual');
