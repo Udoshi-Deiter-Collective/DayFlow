@@ -48,15 +48,13 @@ questions (one yes), and a second pool that finds mark, audit entry and job afte
 ## Changed outside the plan's files
 - `queue-loop.ts`: `createQueueLoop<Row, Failure = MatrixFailure>` with a required `report`; the
   revocation worker passes `logWaiting` as before. `messages.waiting` is gone.
-- `policy-route.test.ts` keeps its 8 requests; the two new ones have `policy-identity-route.test.ts`.
-  `routes.test.ts`: four timers instead of three when the workers run.
+- `policy-route.test.ts` keeps its 8 requests; `routes.test.ts` counts four timers, not three.
 
 **Open:**
 - `identity_outcome` answers `recorded: true` also when the report changes nothing (a late
   `refused` after `replaced`). Plan 16 must not read it as "the outcome is now this".
 - No route reads the mark yet (plan 20). `identity.py` and `test_identity.py` are plan 16.
-
 **Checks:** `pnpm lint`, `pnpm typecheck`, `pnpm boundaries`: exit 0. `pnpm test:relay`: 1758
 passed, 330 skipped for lack of a database. Slot 1: the two database files, 72 passed; live
 `policy.itest.ts` and `identity-check.itest.ts`, 27 passed. Python module tests in the pinned
-image: 24 and 162 passed. Commits `489d06d` (store) and the one that holds this file.
+image: 24 and 162 passed. Commits `489d06d` (store) and `e10d551` (route, worker, contract).
