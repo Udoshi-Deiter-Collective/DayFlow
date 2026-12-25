@@ -7,6 +7,7 @@ import {
   parseDateTimeHint,
   parseIcsEvents,
 } from './glanceIcs';
+import { isPastDue } from './glancePatterns';
 import type {
   GlanceAgendaItem,
   GlanceNote,
@@ -255,11 +256,7 @@ export function GlanceToolsPanel({
           </p>
 
           {(privacyCurtain ? [] : filteredTasks).map((task) => {
-            const overdue =
-              !task.done &&
-              Boolean(task.dueAt) &&
-              Number.isFinite(Date.parse(task.dueAt!)) &&
-              Date.parse(task.dueAt!) < nowTick;
+            const overdue = !task.done && isPastDue(task.dueAt, nowTick);
             return (
               <div
                 key={task.id}
