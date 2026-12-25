@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   joinDevices,
-  otherConfirmed,
+  otherToCompareWith,
   type RelayDevice,
   readDevices,
   UNKNOWN_DEVICE,
@@ -22,8 +22,8 @@ describe('joinDevices', () => {
     const joined = joinDevices(
       [relay(2), HERE],
       [
-        { matrixDeviceId: 'M1', confirmed: true },
-        { matrixDeviceId: 'M2', confirmed: false },
+        { matrixDeviceId: 'M1', confirmed: true, signed: true },
+        { matrixDeviceId: 'M2', confirmed: false, signed: false },
       ],
     );
     expect(joined.map(({ name, trust, isThisDevice }) => [name, trust, isThisDevice])).toEqual([
@@ -33,7 +33,10 @@ describe('joinDevices', () => {
   });
 
   it('a device that only the relay knows has no keys yet, so it is not confirmed', () => {
-    const [, other] = joinDevices([HERE, relay(2)], [{ matrixDeviceId: 'M1', confirmed: true }]);
+    const [, other] = joinDevices(
+      [HERE, relay(2)],
+      [{ matrixDeviceId: 'M1', confirmed: true, signed: true }],
+    );
     expect(other).toMatchObject({ name: 'Device 2', trust: 'not_confirmed', relayDeviceId: 'd2' });
   });
 
@@ -41,8 +44,8 @@ describe('joinDevices', () => {
     const joined = joinDevices(
       [HERE],
       [
-        { matrixDeviceId: 'M1', confirmed: true },
-        { matrixDeviceId: 'M9', confirmed: true },
+        { matrixDeviceId: 'M1', confirmed: true, signed: true },
+        { matrixDeviceId: 'M9', confirmed: true, signed: true },
       ],
     );
     expect(joined[1]).toEqual({
@@ -52,6 +55,7 @@ describe('joinDevices', () => {
       lastUsedAt: null,
       matrixDeviceId: 'M9',
       trust: 'not_confirmed',
+      signed: true,
       relayDeviceId: null,
     });
   });
@@ -61,7 +65,7 @@ describe('joinDevices', () => {
     (trusted) => {
       const joined = joinDevices([HERE, relay(2)], trusted);
       expect(joined.map((device) => device.trust)).toEqual(['unknown', 'unknown']);
-      expect(otherConfirmed(joined)).toEqual([]);
+      expect(otherToCompareWith(joined)).toEqual([]);
     },
   );
 
@@ -71,19 +75,47 @@ describe('joinDevices', () => {
   });
 });
 
-describe('otherConfirmed', () => {
-  it('names only other devices that are confirmed', () => {
+describe('otherToCompareWith', () => {
+  it('names the other devices that the identity signed, confirmed here or not', () => {
+    // A browser without the keys confirms nothing, and yet it must be able to ask (L1, R1).
     const joined = joinDevices(
-      [HERE, relay(2), relay(3)],
+      [HERE, relay(2), relay(3), relay(4)],
       [
-        { matrixDeviceId: 'M1', confirmed: true },
-        { matrixDeviceId: 'M2', confirmed: true },
-        { matrixDeviceId: 'M3', confirmed: false },
+        { matrixDeviceId: 'M1', confirmed: false, signed: false },
+        { matrixDeviceId: 'M2', confirmed: false, signed: true },
+        { matrixDeviceId: 'M3', confirmed: false, signed: false },
+        { matrixDeviceId: 'M4', confirmed: true, signed: true },
       ],
     );
-    expect(otherConfirmed(joined)).toEqual([
+    expect(joined.map((device) => device.trust)).toEqual([
+      'not_confirmed',
+      'confirmed',
+      'not_confirmed',
+      'not_confirmed',
+    ]);
+    expect(otherToCompareWith(joined)).toEqual([
+      { id: 'd4', name: 'Device 4', lastUsedAt: 4, matrixDeviceId: 'M4' },
       { id: 'd2', name: 'Device 2', lastUsedAt: 2, matrixDeviceId: 'M2' },
     ]);
+  });
+
+  it('never names this device, nor one that the relay does not know', () => {
+    const joined = joinDevices(
+      [HERE],
+      [
+        { matrixDeviceId: 'M1', confirmed: true, signed: true },
+        { matrixDeviceId: 'M9', confirmed: true, signed: true },
+      ],
+    );
+    expect(otherToCompareWith(joined)).toEqual([]);
+  });
+
+  it('a device that only the relay knows has no keys to compare', () => {
+    const joined = joinDevices(
+      [HERE, relay(2)],
+      [{ matrixDeviceId: 'M1', confirmed: true, signed: true }],
+    );
+    expect(otherToCompareWith(joined)).toEqual([]);
   });
 });
 

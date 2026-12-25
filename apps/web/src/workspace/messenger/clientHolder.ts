@@ -4,6 +4,7 @@ import type {
   MessengerKeys,
   MessengerTrust,
   OpenResult,
+  OwnDevice,
   PathResult,
   PersonName,
   Readable,
@@ -56,10 +57,7 @@ export type AppComparing = Pick<
   | 'stop'
 >;
 /** A device of this person, as the package judges it. */
-export interface OwnDeviceTrust {
-  readonly matrixDeviceId: string;
-  readonly confirmed: boolean;
-}
+export type OwnDeviceTrust = Pick<OwnDevice, 'matrixDeviceId' | 'confirmed' | 'signed'>;
 export type AppTrust = Pick<MessengerTrust, 'person' | 'sendWithoutChecking'> &
   Partial<AppComparing> & {
     /** Null: no fresh answer. Missing: the package can't say yet. */

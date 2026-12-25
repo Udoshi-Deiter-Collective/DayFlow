@@ -29,6 +29,11 @@ export interface MessagingDevice {
   readonly lastUsedAt: number | null;
   readonly matrixDeviceId: string;
   readonly trust: DeviceTrust;
+  /**
+   * The identity that the server names signed it. Enough to offer a comparison with it from a
+   * browser without the keys, and never to call it confirmed.
+   */
+  readonly signed: boolean;
   /** Null: the relay does not know it, so it can't be signed out from here. */
   readonly relayDeviceId: string | null;
 }
@@ -70,11 +75,11 @@ export function joinDevices(
   relay: readonly RelayDevice[],
   trusted: readonly OwnDeviceTrust[] | null | undefined,
 ): readonly MessagingDevice[] {
-  const byId = new Map((trusted ?? []).map((device) => [device.matrixDeviceId, device.confirmed]));
+  const byId = new Map((trusted ?? []).map((device) => [device.matrixDeviceId, device]));
   const trustOf = (matrixDeviceId: string): DeviceTrust => {
     if (trusted === null || trusted === undefined) return 'unknown';
     // Only the relay knows it: it has no keys yet.
-    return byId.get(matrixDeviceId) === true ? 'confirmed' : 'not_confirmed';
+    return byId.get(matrixDeviceId)?.confirmed === true ? 'confirmed' : 'not_confirmed';
   };
   const listed = relay.map(
     (device): MessagingDevice => ({
@@ -84,6 +89,7 @@ export function joinDevices(
       lastUsedAt: device.lastSeenAt,
       matrixDeviceId: device.matrixDeviceId,
       trust: trustOf(device.matrixDeviceId),
+      signed: byId.get(device.matrixDeviceId)?.signed === true,
       relayDeviceId: device.deviceId,
     }),
   );
@@ -99,6 +105,7 @@ export function joinDevices(
         lastUsedAt: null,
         matrixDeviceId: device.matrixDeviceId,
         trust: 'not_confirmed',
+        signed: device.signed,
         relayDeviceId: null,
       }),
     );
@@ -108,10 +115,14 @@ export function joinDevices(
   );
 }
 
-/** For L1 and R1: other devices that are confirmed for certain, the newest use first. */
-export const otherConfirmed = (devices: readonly MessagingDevice[]): readonly OtherDevice[] =>
+/**
+ * For L1 and R1: other devices that emoji can be compared with, the newest use first. A browser
+ * without the keys can confirm nothing, so it asks for the signature of the identity that the
+ * server names, and only of devices that the relay knows as well. The comparison itself decides.
+ */
+export const otherToCompareWith = (devices: readonly MessagingDevice[]): readonly OtherDevice[] =>
   devices
-    .filter((device) => !device.isThisDevice && device.trust === 'confirmed')
+    .filter((device) => !device.isThisDevice && device.signed && device.relayDeviceId !== null)
     .map(({ id, name, lastUsedAt, matrixDeviceId }) => ({ id, name, lastUsedAt, matrixDeviceId }));
 
 export interface DevicesSource {

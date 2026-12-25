@@ -69,6 +69,7 @@ const device = (
   lastUsedAt: NOW - n * HOUR,
   matrixDeviceId: `M${n}`,
   trust,
+  signed: trust === 'confirmed',
   relayDeviceId: `d${n}`,
   ...more,
 });
