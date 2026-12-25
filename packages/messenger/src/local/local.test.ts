@@ -194,7 +194,8 @@ describe('after an unclear end', () => {
     expect((await local.current('ann'))?.deviceId).toBe('d1');
     expect(await local.record('ann')).toEqual(RECORD);
     expect(await local.endedAt()).toBeNull();
-    expect(await local.hasNote()).toBe(false);
+    // Without the note, a sign-out would delete them without a question.
+    expect(await local.hasNote()).toBe(true);
     await local.expire(50 + 2 * KEPT_AFTER_END_MS);
     expect(await local.holdsStore('ann')).toBe(true);
   });
