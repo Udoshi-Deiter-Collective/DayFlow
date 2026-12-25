@@ -4,9 +4,9 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createDbPool } from '../src/db/pool.js';
-import { compose, composeWith, required, restartProxy } from './support.js';
+import { compose, composeWith, PROJECT, required, restartProxy } from './support.js';
 
-const CONTAINER = 'dayflow-messenger-test-policy-relay';
+const CONTAINER = `${PROJECT}-policy-relay`;
 const URL = 'http://relay:8787';
 
 /**
@@ -19,6 +19,7 @@ const relay = await import(dist + 'index.js');
 const { createPostgresMessengerStore } = await import(dist + 'messenger/postgres-store.js');
 const { createPostgresSafetyStore } = await import(dist + 'messenger/postgres-safety-store.js');
 const { createPostgresReportStore } = await import(dist + 'messenger/report-store.js');
+const { createPostgresResetStore } = await import(dist + 'messenger/postgres-reset-store.js');
 const config = relay.loadConfig(process.env);
 const pool = relay.createDbPool(config.databaseUrl);
 const app = await relay.buildServer({
@@ -30,6 +31,7 @@ const app = await relay.buildServer({
   messengerStore: createPostgresMessengerStore(pool),
   safetyStore: createPostgresSafetyStore(pool, config.messenger.safety),
   reportStore: createPostgresReportStore(pool, config.messenger.safety),
+  resetStore: createPostgresResetStore(pool),
   enableMessengerWorker: false,
 });
 await app.listen({ host: config.bind, port: config.port });

@@ -18,6 +18,15 @@ export const RELAY_PROXY_URL = required('MESSENGER_IT_RELAY_PROXY_URL');
 export const POLICY_SECRET = required('DAYFLOW_MATRIX_POLICY_SECRET');
 const STUB_URL = required('MESSENGER_IT_STUB_URL');
 const ENV_FILE = required('MESSENGER_IT_ENV_FILE');
+/**
+ * The Compose project of this run, and the start of the name of every container that a test starts
+ * by hand. One of six test slots and nothing else: no command here may ever address the production
+ * containers, or those of a run in another slot.
+ */
+export const PROJECT = required('MESSENGER_IT_PROJECT');
+if (!/^dayflow-messenger-test(-s[1-5])?$/.test(PROJECT)) {
+  throw new Error(`MESSENGER_IT_PROJECT is not a project of the tests: ${PROJECT}`);
+}
 const JWT_KEY = createPrivateKey(
   Buffer.from(required('DAYFLOW_MATRIX_JWT_PRIVATE_KEY'), 'base64').toString('utf8'),
 );
@@ -136,6 +145,7 @@ export const encryptedEvent = (): Json => ({
 
 export type PolicyMode =
   | 'allow'
+  | 'allow_reset'
   | 'deny'
   | 'deny_invite'
   | 'deny_join'
@@ -196,8 +206,8 @@ const composeFile = (name: string): string =>
 export const compose = (...args: readonly string[]): Promise<string> => composeWith({}, ...args);
 
 /**
- * `settings` win over the env file, for this one command. The project name is fixed: this must never
- * address the production containers.
+ * `settings` win over the env file, for this one command. The project is always `PROJECT`: this must
+ * never address the production containers.
  */
 export async function composeWith(
   settings: Readonly<Record<string, string>>,
@@ -209,7 +219,7 @@ export async function composeWith(
     'docker',
     [
       'compose',
-      ...['-p', 'dayflow-messenger-test'],
+      ...['-p', PROJECT],
       ...['-f', composeFile('docker-compose.yml')],
       ...['-f', composeFile('docker-compose.messenger-test.yml')],
       ...['--env-file', ENV_FILE],

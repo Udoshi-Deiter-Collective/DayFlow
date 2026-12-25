@@ -1,6 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  deleteBackup,
+  deleteRecoverySetup,
+  newBackup,
+  newIdentity,
+  recoverySetup,
+  SECRETS,
+  setupRows,
+  storeData,
+  storedMasterKey,
+  upload,
+} from './identity.js';
+import { eventually } from './relay-harness.js';
+import {
   createRoom,
   deviceInbox,
   expectRefused,
@@ -33,6 +46,13 @@ const people: string[] = [];
 const rooms: string[] = [];
 
 /** New people for each case: Synapse limits invitations per person. */
+/** Runs SQL in Synapse's own database. */
+const synapseSql = (sql: string): Promise<string> =>
+  compose(
+    ...['exec', '-T', 'synapse-postgres'],
+    ...['psql', '-U', 'synapse', '-d', 'synapse', '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+  );
+
 async function twoPeople(): Promise<readonly [Session, Session]> {
   const pair = [await login(), await login()] as const;
   people.push(...pair.map(({ localpart }) => localpart));
@@ -237,6 +257,14 @@ describe('what leaves Synapse', () => {
       ),
     );
     if (!Array.isArray(contract)) throw new Error('The contract is not a list');
+    /** What this test makes Synapse ask. No action of the contract may go unproven. */
+    const triggered = [
+      ...['create_room', 'invite', 'join_room', 'send_event', 'send_to_device'],
+      ...['replace_identity', 'identity_outcome'],
+    ];
+    const actionOf = (body: unknown): string => text(object(body)['action']);
+    const compared = contract.filter((body) => triggered.includes(actionOf(body)));
+    expect(contract.filter((body) => !triggered.includes(actionOf(body)))).toEqual([]);
     const typeOf = (value: unknown): unknown => {
       if (Array.isArray(value)) return [typeOf(value[0])];
       if (typeof value !== 'object' || value === null) return typeof value;
@@ -253,7 +281,11 @@ describe('what leaves Synapse', () => {
 
     const [anna, ben] = await twoPeople();
     const roomId = await newRoom(anna);
-    await setPolicy('allow'); // only what follows is on record
+    const [first, second] = [newIdentity(anna.userId), newIdentity(anna.userId)];
+    expect((await upload(anna, first.body)).status).toBe(200);
+    await setPolicy('allow_reset'); // only what follows is on record
+    expect((await upload(anna, second.body)).status).toBe(200);
+    expect(await storedMasterKey(anna)).toBe(second.masterKey);
     const created = await createRoom(anna, createRoomBody('direct', [ben.userId]));
     rooms.push(text(created.json['room_id']));
     expect((await invite(anna, roomId, ben)).status).toBe(200);
@@ -276,8 +308,95 @@ describe('what leaves Synapse', () => {
       roomKind: 'direct',
       invitees: [ben.userId],
     });
-    expect(contract).toHaveLength(8);
-    expect(shapes(requests)).toEqual(shapes(contract));
+    expect(requests).toContainEqual({
+      action: 'replace_identity',
+      userId: anna.userId,
+      masterKey: second.masterKey,
+      // Read from Synapse's own tables: nothing of a recovery setup was ever stored.
+      recoverySetup: 'never',
+    });
+    expect(compared).toHaveLength(10);
+    // The report of the outcome leaves Synapse after the answer to the upload.
+    await eventually(async () =>
+      (await policyRequests()).some((b) => b['action'] === 'identity_outcome'),
+    );
+    expect(shapes(await policyRequests())).toEqual(shapes(compared));
+  });
+
+  it('tells the relay what its own records know of a recovery setup, also after it was deleted', async () => {
+    /** What the module sent with the question about this new identity. */
+    const saidFor = async (who: Session): Promise<unknown> => {
+      const next = newIdentity(who.userId);
+      expect((await upload(who, next.body)).status).toBe(200);
+      const asked = (await policyRequests()).find((body) => body['masterKey'] === next.masterKey);
+      return asked?.['recoverySetup'];
+    };
+    const person = async (): Promise<Session> => {
+      const [who] = await twoPeople();
+      expect((await upload(who, newIdentity(who.userId).body)).status).toBe(200);
+      return who;
+    };
+    await setPolicy('allow_reset');
+
+    // Identity keys and nothing after them, and data that is no part of a setup.
+    const plain = await person();
+    expect((await storeData(plain, 'my.dayflow.test', { a: 1 })).status).toBe(200);
+    expect(await saidFor(plain)).toBe('never');
+    expect(await setupRows(synapseSql, plain)).toEqual({
+      data: '0 rows, 0 emptied',
+      backups: '0 rows, 0 marked deleted',
+    });
+
+    // One of the four secrets alone, also emptied again.
+    for (const secret of SECRETS) {
+      const who = await person();
+      expect((await storeData(who, secret, { encrypted: {} })).status).toBe(200);
+      expect([secret, await saidFor(who)]).toEqual([secret, 'exists']);
+      expect((await storeData(who, secret, {})).status).toBe(200);
+      expect([secret, await saidFor(who)]).toEqual([secret, 'exists']);
+    }
+
+    // A key backup without a key in it, also deleted again.
+    const backedUp = await person();
+    const version = await newBackup(backedUp);
+    expect(await saidFor(backedUp)).toBe('exists');
+    expect((await deleteBackup(backedUp, version)).status).toBe(200);
+    expect(await saidFor(backedUp)).toBe('exists');
+    expect(await setupRows(synapseSql, backedUp)).toEqual({
+      data: '0 rows, 0 emptied',
+      backups: '1 rows, 1 marked deleted',
+    });
+
+    // A complete setup, deleted with a plain Matrix token: every row is still there.
+    const complete = await person();
+    const setup = await recoverySetup(complete);
+    expect(await setupRows(synapseSql, complete)).toEqual({
+      data: '6 rows, 0 emptied',
+      backups: '1 rows, 0 marked deleted',
+    });
+    await deleteRecoverySetup(complete, setup.version);
+    expect(await setupRows(synapseSql, complete)).toEqual({
+      data: '6 rows, 6 emptied',
+      backups: '1 rows, 1 marked deleted',
+    });
+    expect(await saidFor(complete)).toBe('exists');
+  });
+
+  it('lets no mode of the stub but one replace an identity, and no answer but a clear yes', async () => {
+    const [anna] = await twoPeople();
+    const first = newIdentity(anna.userId);
+    expect((await upload(anna, first.body)).status).toBe(200);
+    for (const mode of ['allow', 'deny', 'error', 'malformed', 'truthy', 'slow'] as const) {
+      await setPolicy(mode);
+      const answer = await upload(anna, newIdentity(anna.userId).body);
+      expect([mode, answer.status, answer.json['errcode']]).toEqual([mode, 403, 'M_FORBIDDEN']);
+      expect(await storedMasterKey(anna)).toBe(first.masterKey);
+    }
+    // The module repeats its reports until one is recorded. Let them end here, not in a later test.
+    await setPolicy('allow');
+    const reported = async () =>
+      (await policyRequests()).filter((body) => body['action'] === 'identity_outcome').length;
+    await eventually(async () => (await reported()) >= 4, { timeoutMs: 90_000 });
   });
 
   it('is nothing about aliases, publishing or invitations by email, which are refused', async () => {

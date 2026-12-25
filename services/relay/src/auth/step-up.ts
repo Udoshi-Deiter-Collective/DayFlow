@@ -29,13 +29,50 @@ interface PurposeRule {
   readonly openedBy: 'client' | 'server';
   /** Whether a complete sign-in in this session within the last 10 minutes is enough. */
   readonly recentSignIn: boolean;
+  /**
+   * Whether a code by email counts although the account has a verified authenticator. Only where
+   * the answer opens nothing by itself: the wait of 24 hours that comes before a weaker proof
+   * (D-40), for someone whose authenticator is lost. It counts when the check is opened and again
+   * when the proof is used. Never for a purpose that the browser can open.
+   */
+  readonly emailDespiteAuthenticator: boolean;
 }
 
 /** Every purpose there is. A new one is one line here. */
+const CLIENT = {
+  openedBy: 'client',
+  recentSignIn: true,
+  emailDespiteAuthenticator: false,
+} as const;
+const SERVER = { openedBy: 'server', recentSignIn: false } as const;
+
 export const STEP_UP_PURPOSES = {
-  'passkey.add': { action: 'add a passkey', openedBy: 'client', recentSignIn: true },
-  'passkey.remove': { action: 'remove a passkey', openedBy: 'client', recentSignIn: true },
-  'totp.enroll': { action: 'set up an authenticator app', openedBy: 'client', recentSignIn: true },
+  'passkey.add': { action: 'add a passkey', ...CLIENT },
+  'passkey.remove': { action: 'remove a passkey', ...CLIENT },
+  'totp.enroll': { action: 'set up an authenticator app', ...CLIENT },
+  'messenger.start_again': {
+    action: 'start your messages again',
+    ...SERVER,
+    emailDespiteAuthenticator: false,
+  },
+  /** After the wait of 24 hours, with the factor that the wait was for. */
+  'messenger.start_again_after_wait': {
+    action: 'start your messages again',
+    ...SERVER,
+    emailDespiteAuthenticator: true,
+  },
+  /** An interrupted first setup. Its permission counts only where Synapse never had a setup. */
+  'messenger.first_setup': {
+    action: 'set up your messages',
+    ...SERVER,
+    emailDespiteAuthenticator: true,
+  },
+  /** Starts the wait only. Its proof gives no permission. */
+  'messenger.start_wait': {
+    action: 'ask to start your messages again',
+    ...SERVER,
+    emailDespiteAuthenticator: true,
+  },
 } as const satisfies Readonly<Record<string, PurposeRule>>;
 
 export type StepUpPurpose = keyof typeof STEP_UP_PURPOSES;
@@ -158,8 +195,13 @@ export async function stillHolds(ctx: AuthContext, result: StepUpResult): Promis
   }
   const factor = await ctx.repo.getTotpFactor(result.accountId);
   if (result.method === 'email' || result.method === 'oauth') {
-    // These open an account by themselves only while it has no authenticator.
-    return !factor?.verifiedAt;
+    // These open an account by themselves only while it has no authenticator. The one exception is
+    // a code by email for a purpose that says so, and never a sign-in.
+    const isExcepted =
+      result.method === 'email' &&
+      result.source === 'check' &&
+      purposeRule(result.purpose).emailDespiteAuthenticator;
+    return !factor?.verifiedAt || isExcepted;
   }
   return factor?.verifiedAt ? factorBasis(ctx, result.method, factor) === result.basis : false;
 }
@@ -193,7 +235,8 @@ export async function openStepUp(
     .map((pk) => pk.credentialId)
     .filter((id) => !limits.credentialIds || limits.credentialIds.includes(id));
   const hasAuthenticator = Boolean(factor?.verifiedAt);
-  const emailOpensAccount = !hasAuthenticator && emailAvailable && account.emailVerifiedAt !== null;
+  const emailCounts = !hasAuthenticator || purposeRule(purpose).emailDespiteAuthenticator;
+  const emailOpensAccount = emailCounts && emailAvailable && account.emailVerifiedAt !== null;
   const usable: readonly (readonly [StepUpMethod, boolean])[] = [
     ['passkey', credentialIds.length > 0],
     ['totp', hasAuthenticator],

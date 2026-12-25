@@ -15,6 +15,7 @@ from synapse.types import RoomAlias, UserID, create_requester
 from synapse.util.clock import Clock
 from twisted.internet import defer, task
 
+from dayflow_policy.tests.records import Records
 from dayflow_policy import DayFlowPolicy, PolicyConfig
 
 from .device_samples import DEVICE, encrypted
@@ -98,6 +99,15 @@ class FakeKeys:
     ) -> Any:
         return {}
 
+    async def check_cross_signing_setup(self, user_id: str) -> tuple[bool, bool]:
+        return True, False
+
+    async def has_different_keys(self, user_id: str, body: Any) -> bool:
+        return True
+
+    async def upload_signing_keys_for_user(self, user_id: str, keys: Any) -> Any:
+        return {}
+
 
 NOTHING = object()
 
@@ -106,9 +116,13 @@ class FakeStore:
     def __init__(self) -> None:
         # What a redaction names: an event, NOTHING, or an exception to raise.
         self.found: Any = None
+        self.identity: dict[str, Any] = {}
 
     async def do_users_share_a_room(self, user_id: str, other_user_ids: Any) -> set[str]:
         return set(other_user_ids)
+
+    async def get_e2e_cross_signing_key(self, user_id: str, key_type: str) -> Any:
+        return self.identity.get(key_type)
 
     async def get_event(self, event_id: str, allow_none: bool = False) -> Any:
         assert allow_none
@@ -128,12 +142,16 @@ class FakeApi:
         clock = Clock(self.reactor, server_name="localhost")  # type: ignore[arg-type]
         self.handler = FakeHandler()
         self.store = FakeStore()
+        self.records = Records()
+        self.store.db_pool = self.records.pool  # type: ignore[attr-defined]
+        self.run_db_interaction = self.records.run_db_interaction
+        self.keys = FakeKeys()
         self._hs = SimpleNamespace(
             get_clock=lambda: clock,
             get_device_message_handler=lambda: self.handler,
             get_datastores=lambda: SimpleNamespace(main=self.store),
             get_profile_handler=FakeProfiles,
-            get_e2e_keys_handler=FakeKeys,
+            get_e2e_keys_handler=lambda: self.keys,
         )
         self.http_client = FakeHttpClient(respond)
         self.callbacks: dict[str, Callable[..., Awaitable[Any]]] = {}
@@ -146,6 +164,12 @@ class FakeApi:
         self.callbacks = {**self.callbacks, **callbacks}
 
     register_third_party_rules_callbacks = register_spam_checker_callbacks
+
+    def run_as_background_process(self, desc: str, func: Any, *args: Any) -> Any:
+        return defer.ensureDeferred(func(*args))
+
+    async def sleep(self, seconds: float) -> None:
+        await defer.Deferred()
 
 
 def replying(value: Any) -> Responder:
@@ -283,6 +307,26 @@ class RequestTest(PolicyTestCase):
         self.assertIsNone(self.result(defer.ensureDeferred(call)))  # type: ignore[arg-type]
         self.assertEqual([body for _, body, _ in api.http_client.requests], [expected])
         self.assertEqual(api.handler.delivered, [{TARGET: {"DEVICE": encrypted()}}])
+
+    def test_identity_questions_match_the_contract(self) -> None:
+        asked, told = (
+            next(entry for entry in CONTRACT if entry["action"] == action)
+            for action in ("replace_identity", "identity_outcome")
+        )
+        replies = iter((ANSWERS["replace_identity"], ANSWERS["identity_outcome"]))
+
+        async def respond() -> Any:
+            return next(replies)
+
+        def master(public: str) -> dict[str, Any]:
+            return {"keys": {f"ed25519:{public}": public}}
+
+        api = load(respond)
+        api.store.identity = {"master": master("B" * 43)}
+        body = {"master_key": master(asked["masterKey"])}
+        call = api.keys.upload_signing_keys_for_user(asked["userId"], body)
+        self.assertEqual(self.result(defer.ensureDeferred(call)), {})
+        self.assertEqual([body for _, body, _ in api.http_client.requests], [asked, told])
 
     def test_sends_the_secret_as_bearer_token_to_the_configured_url(self) -> None:
         api = load(replying({"allow": True}))

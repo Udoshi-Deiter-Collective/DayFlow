@@ -10,6 +10,7 @@ import { createDbPool } from '../db/pool.js';
 import { createPostgresRepository, type RelayRepository } from '../db/repository.js';
 import { DEFAULT_SAFETY } from './config.js';
 import { newMatrixIdentifiers } from './identifiers.js';
+import { createPostgresResetStore } from './postgres-reset-store.js';
 import { createPostgresSafetyStore } from './postgres-safety-store.js';
 import { createPostgresMessengerStore } from './postgres-store.js';
 import { createPostgresReportStore } from './report-store.js';
@@ -22,6 +23,12 @@ const FILE = '007_messenger.sql';
 const CONTACTS_FILE = '008_messenger_contacts.sql';
 const REPORTS_FILE = '009_messenger_reports.sql';
 const NAMES_FILE = '013_messenger_names.sql';
+/** Numbered below 013, and written after it. */
+const RESET_FILES = [
+  '010_messenger_identity_reset.sql',
+  '011_messenger_restart_marks.sql',
+  '012_messenger_reset_waits.sql',
+];
 const DAY = 86_400_000;
 const TABLES = ['accounts', 'devices', 'refresh_sessions'];
 
@@ -221,11 +228,15 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     expect(old['messaging_profiles']).toHaveLength(1);
     expect(old['messenger_invites']).toHaveLength(1);
 
+    // Only these two: this is the database of a relay that was deployed before 010 was written.
+    for (const file of [REPORTS_FILE, NAMES_FILE]) {
+      cpSync(path.join(MIGRATIONS, file), path.join(before, file));
+    }
     const other = await app.connect();
     try {
       await other.query('BEGIN');
       await other.query("UPDATE accounts SET updated_at = updated_at WHERE id = 'acct_1'");
-      expect((await runMigrations(owner)).applied).toEqual([REPORTS_FILE, NAMES_FILE]);
+      expect((await runMigrations(owner, before)).applied).toEqual([REPORTS_FILE, NAMES_FILE]);
     } finally {
       await other.query('ROLLBACK');
       other.release();
@@ -248,5 +259,110 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     expect(await reports.read(report.id, admin)).toEqual(report.ciphertext);
     expect((await owner.query('SELECT 1 FROM messenger_report_access')).rows).toHaveLength(2);
     expect(await everything()).toEqual(old);
+  });
+
+  /** Tables, functions and triggers of the messenger, with what the relay role may do with them. */
+  const messengerSchema = async (pool: Pool): Promise<readonly unknown[]> => {
+    const res = await pool.query(
+      `SELECT 'table' AS kind, c.relname AS name,
+              has_table_privilege('dayflow_app', c.oid, 'SELECT') AS is_open
+       FROM pg_class c
+       WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+         AND c.relname ~ '^(matrix|messenger|messaging)_'
+       UNION ALL
+       SELECT 'function', p.oid::regprocedure::text,
+              has_function_privilege('dayflow_app', p.oid, 'EXECUTE')
+       FROM pg_proc p
+       WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'messenger\\_%'
+       UNION ALL
+       SELECT 'trigger', t.tgname, FALSE FROM pg_trigger t WHERE t.tgname LIKE 'messenger\\_%'
+       ORDER BY 1, 2`,
+    );
+    return res.rows;
+  };
+
+  it('then takes the files below 013 in number, although 013 is already applied', async () => {
+    const applied = async (): Promise<readonly string[]> =>
+      (await owner.query('SELECT version FROM schema_migrations ORDER BY 1')).rows.map(
+        (row: { version: string }) => row.version,
+      );
+    const all = async (): Promise<readonly unknown[]> => {
+      const tables = await owner.query<{ name: string }>(
+        `SELECT tablename AS name FROM pg_tables
+         WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
+           AND tablename !~ '^messenger_(reset|restart|security)_' ORDER BY 1`,
+      );
+      return Promise.all(
+        tables.rows.map(
+          async ({ name: table }) =>
+            (await owner.query(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY 1`)).rows,
+        ),
+      );
+    };
+    expect(await applied()).toContain(NAMES_FILE);
+    for (const file of RESET_FILES) expect(await applied()).not.toContain(file);
+    const old = await all();
+    const schemaBefore = await messengerSchema(owner);
+    for (const file of RESET_FILES) cpSync(path.join(MIGRATIONS, file), path.join(before, file));
+
+    // The foreign keys need the accounts for a moment. If they stay in use, nothing is left behind.
+    const other = await app.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query("UPDATE accounts SET updated_at = updated_at WHERE id = 'nobody'");
+      await expect(runMigrations(owner, before)).rejects.toMatchObject({ code: '55P03' });
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+    expect(await messengerSchema(owner)).toEqual(schemaBefore);
+
+    expect((await runMigrations(owner, before)).applied).toEqual(RESET_FILES);
+    expect((await runMigrations(owner, before)).applied).toEqual([]);
+    expect(await all()).toEqual(old);
+    // What 013 brought still answers.
+    const names = await owner.query(
+      'SELECT display_name FROM messenger_names(ARRAY(SELECT localpart FROM matrix_identities))',
+    );
+    expect(names.rows).toEqual([{ display_name: 'Person' }]);
+
+    // An account from before the upgrade gets a permission, and a second run of the files keeps it.
+    const reset = createPostgresResetStore(app);
+    expect(await reset.readFacts('acct_1', 'fam_live')).toMatchObject({
+      passkeys: [],
+      totpVerifiedAt: null,
+      emailSince: null,
+      lostFactors: [],
+    });
+    const permission = { id: 'permission_1', deviceId: 'dev_live', method: 'passkey' } as const;
+    expect(await reset.grantPermission('acct_1', permission)).not.toBeNull();
+    for (const file of RESET_FILES) {
+      await owner.query(readFileSync(path.join(MIGRATIONS, file), 'utf8'));
+    }
+    const tie = { permissionId: permission.id, deviceId: 'dev_live', masterKey: 'A'.repeat(43) };
+    expect(await reset.tiePermission('acct_1', tie)).not.toBeNull();
+    expect(await all()).toEqual(old);
+  });
+
+  it('ends like a new database that takes every file in the order of the numbers', async () => {
+    const files = readdirSync(MIGRATIONS)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    expect(files.indexOf(RESET_FILES[0] ?? '')).toBeLessThan(files.indexOf(NAMES_FILE));
+    const fresh = `fresh_${randomBytes(6).toString('hex')}`;
+    await server.query(`CREATE DATABASE ${fresh}`);
+    const freshOwner = createDbPool(inDatabase(MIGRATE_URL ?? '', fresh));
+    try {
+      expect((await runMigrations(freshOwner)).applied).toEqual(files);
+      expect((await runMigrations(freshOwner)).applied).toEqual([]);
+      // The upgraded database has caught up with all of them, in its own order.
+      expect((await runMigrations(owner)).applied).toEqual([]);
+      const upgraded = await messengerSchema(owner);
+      expect(upgraded.length).toBeGreaterThan(40);
+      expect(await messengerSchema(freshOwner)).toEqual(upgraded);
+    } finally {
+      await freshOwner.end();
+      await server.query(`DROP DATABASE ${fresh}`);
+    }
   });
 });

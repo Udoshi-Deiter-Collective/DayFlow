@@ -14,7 +14,7 @@ export interface QueueLoop {
 }
 
 /** Null when the row is done, otherwise why it has to wait. */
-export type RowResult = PromiseSettledResult<MatrixFailure | null>;
+export type RowResult<Failure = MatrixFailure> = PromiseSettledResult<Failure | null>;
 
 /** Counts and error codes only: nothing here may name a person or a room. */
 export function logWaiting(
@@ -29,21 +29,28 @@ export function logWaiting(
   }
 }
 
-export function createQueueLoop<Row>({
+/**
+ * `Failure` says why a row has to wait. The queues that talk to Synapse use `MatrixFailure` and
+ * report with `logWaiting`; another queue names its own failure and says how to log it.
+ */
+export function createQueueLoop<Row, Failure = MatrixFailure>({
   claim,
   work,
   beforePoll = async () => {},
+  report,
   log,
   messages,
   intervalMs,
 }: {
   readonly claim: () => Promise<readonly Row[]>;
   /** One result for each row. Must not reject, so that `stop` never leaves an attempt running. */
-  readonly work: (rows: readonly Row[]) => Promise<readonly RowResult[]>;
+  readonly work: (rows: readonly Row[]) => Promise<readonly RowResult<Failure>[]>;
+  /** Logs the rows that have to wait. Counts and codes only: nothing may name a person. */
+  readonly report: (failures: readonly Failure[]) => void;
   /** Runs when the timer fires, also during a drain. Must not reject. */
   readonly beforePoll?: () => Promise<void>;
   readonly log: FastifyBaseLogger;
-  readonly messages: { readonly waiting: string; readonly storeFailed: string };
+  readonly messages: { readonly storeFailed: string };
   readonly intervalMs: number;
 }): QueueLoop {
   let timer: NodeJS.Timeout | null = null;
@@ -60,7 +67,7 @@ export function createQueueLoop<Row>({
         const failures = results.flatMap((r) =>
           r.status === 'fulfilled' && r.value ? [r.value] : [],
         );
-        logWaiting(log, failures, messages.waiting);
+        report(failures);
         const broken = results.find((r) => r.status === 'rejected');
         if (broken) throw broken.reason;
         // One success means Synapse answers, so only single rows are in trouble.

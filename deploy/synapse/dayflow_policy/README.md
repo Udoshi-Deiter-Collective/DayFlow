@@ -9,6 +9,7 @@ A Synapse module that enforces DayFlow's contact rules on the server, so they al
 | `to_device.py` | Who gets a to-device message |
 | `device_messages.py` | What such a message may hold |
 | `lookups.py` | Who may see someone's keys and devices, and that profiles stay empty |
+| `identity.py` | Whether someone may replace their identity keys |
 | `shared_rooms.py` | Nothing. It tells the relay which rooms two people share |
 | `group_people.py` | Nothing. It tells the relay who has joined a group |
 | `private_api.py` | Nothing. It checks at the start that the private parts of Synapse are as expected |
@@ -51,6 +52,20 @@ There are two ways to fail, and they differ on purpose:
 
 Keys and devices are shown only to people who are in a room together. In the answer to `/keys/query`, everyone else gets an empty entry, whether they exist or not, because a missing one makes clients ask without end. Names of devices are shown to nobody else, and no profile field can be set, because both would be readable text.
 
+### Identity keys
+
+Someone who lost every device and the recovery key starts again with new identity keys. Synapse would ask for a password before it replaces them, and no DayFlow account has one. So the module switches that question off and puts its own guard into the method that stores the keys:
+
+- **No identity yet:** the upload goes through without a question. Two first uploads at once cannot replace each other: the second one sees the first.
+- **The same keys again:** answered with 200 and nothing is stored, because the answer to an upload can be lost.
+- **Anything else,** also another self-signing or user-signing key under the old master key: the relay is asked `replace_identity` with the new public master key. Only `{"allow": true}` within 2 seconds lets the upload through. Every other answer gives 403 with one text.
+- **With the question goes what Synapse knows about an earlier recovery setup,** as `recoverySetup`: `exists` if the person has any row in `account_data` whose type begins with `m.secret_storage.`, `m.cross_signing.` or `m.megolm_backup.`, or any row in `e2e_room_keys_versions`; `never` if both were read and hold nothing; `unknown` after an error, an odd answer, or a reading of more than 1 second. It is read under the same lock, and nothing is written. The relay lets an interrupted first setup through only for `never`. Deleting does not help a thief: Synapse 1.167.1 empties such a row or marks it as deleted and leaves it there. Only the end of the account removes rows.
+- **An identity that cannot be read** is never taken for none: 403 without a question.
+- **Afterwards** the module tells the relay `identity_outcome`: `replaced` after a success, `refused` if it refused or if the upload failed and the old master key, read again under the same lock, is still stored. After any other failure it says nothing, and the relay treats the outcome as unknown.
+- **A key is asked about once.** After a refusal or a success the module remembers the key for 10 minutes, as long as a permission of the relay lives, refuses it without a question and repeats its report until the relay has recorded it. So a late yes of the relay, or a late report, can never meet a second try with the same key. At most 8 keys per person are remembered; a ninth is refused without a question. The list and the lock per person are in memory, which is enough because Synapse runs as one process.
+
+A stolen Matrix token alone can therefore not replace an identity. It can still delete the key backup and the stored secrets, as every Matrix session can.
+
 ### The contract
 
 The questions are in [`policy-requests.json`](../contract/policy-requests.json), the answers in [`policy-answers.json`](../contract/policy-answers.json). [`shared-rooms.json`](../contract/shared-rooms.json) holds the question and answer about shared rooms, [`group-people.json`](../contract/group-people.json) those about the people of a group. The relay's tests read the same files. Message content is never sent.
@@ -71,7 +86,7 @@ This directory is AGPL-3.0 (see [`LICENSE`](LICENSE)); the rest of DayFlow is Ap
 ## Rules for maintainers
 
 - **Never create a Synapse admin user.** Synapse skips these checks for admins, so an admin could contact anyone.
-- **Recheck Synapse's private interfaces on every upgrade.** `api._hs` is private. The clock behind the 2-second limit comes from it; without the clock, every question is refused. The module replaces `send_device_message`, `dispatch_set_profile_field`, `query_devices` and `claim_one_time_keys` on Synapse's handlers, and calls `get_event`, `do_users_share_a_room` and `get_rooms_for_local_user_where_membership_is` on its store. If one is missing or takes other arguments, Synapse does not start. A Synapse that does the same work by another path would pass this check, so also run the live tests. `to-device-guard.itest.ts` and `strangers.itest.ts` are the canaries: if they fail, do not upgrade.
+- **Recheck Synapse's private interfaces on every upgrade.** `api._hs` is private. The clock behind the 2-second limit comes from it; without the clock, every question is refused. The module replaces `send_device_message`, `dispatch_set_profile_field`, `query_devices`, `claim_one_time_keys`, `check_cross_signing_setup` and `upload_signing_keys_for_user` on Synapse's handlers, and calls `get_event`, `do_users_share_a_room`, `get_rooms_for_local_user_where_membership_is` and `get_e2e_cross_signing_key` on its store. It relies on `has_different_keys` and on `Linearizer` of `synapse.util.async_helpers`. It reads the tables `account_data` (`user_id`, `account_data_type`) and `e2e_room_keys_versions` (`user_id`) itself, through `run_db_interaction`, and opens one connection at the start with `make_conn` of `synapse.storage.database` to see that these columns exist. **At every upgrade, read again what a deletion leaves behind** in `storage/databases/main/account_data.py` (`remove_account_data_for_user`) and `e2e_room_keys.py` (`delete_e2e_room_keys_version`), and who calls `purge_account_data_for_user` and `bulk_delete_backup_keys_and_versions_for_user`: if a signed-in person can make such rows disappear, the answer `never` is worth nothing, and the exception for a first setup must go. For the identity keys, also read `SigningKeyUploadServlet` in `rest/client/keys.py` again: the guard is only complete while `upload_signing_keys_for_user` is the one way from a client to `set_e2e_cross_signing_key`, and `identity-reset.itest.ts` is its canary. If one is missing or takes other arguments, Synapse does not start. A Synapse that does the same work by another path would pass this check, so also run the live tests. `to-device-guard.itest.ts` and `strangers.itest.ts` are the canaries: if they fail, do not upgrade.
 - **Log only the action and the error type.** Error messages can contain user IDs, and a client chooses the type of a device message.
 
 ## Good to know

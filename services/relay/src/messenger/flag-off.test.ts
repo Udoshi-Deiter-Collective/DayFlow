@@ -5,14 +5,20 @@ import { buildServer } from '../server.js';
 import { makeMessengerTestEnv, makeValidTestEnv } from '../test-helpers.js';
 import { MESSENGER_ADMIN_ROUTES } from './admin-routes.js';
 import { CONTACT_ROUTES } from './contact-routes.js';
+import { DEVICE_ROUTES } from './device-routes.js';
+import { IDENTITY_CHECK_ROUTES } from './identity-check-routes.js';
+import { createMemoryResetStore } from './memory-reset-store.js';
 import { createMemorySafetyStore } from './memory-safety-store.js';
 import { createMemoryReportStore, type ReportStore } from './report-store.js';
+import type { ResetStore } from './reset-store.js';
+import { RESET_WAIT_ROUTES } from './reset-wait-routes.js';
 import type { SafetyStore } from './safety-store.js';
 import type { MessengerStore } from './store.js';
 import { createMessengerHarness, type MessengerHarness, type SignedIn } from './test-harness.js';
 
 vi.mock('./memory-safety-store.js', { spy: true });
 vi.mock('./report-store.js', { spy: true });
+vi.mock('./memory-reset-store.js', { spy: true });
 
 const EMAIL = 'person@example.test';
 const ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -41,6 +47,21 @@ const PHASE_2_ROUTES = [
   ['PUT', '/v1/admin/messenger/reports/:id/hold'],
 ] as const;
 const NAMES_PATH = '/v1/messenger/names';
+/** Every route that Phase 3 added, written out for the same reason. */
+const PHASE_3_ROUTES = [
+  ['GET', '/v1/messenger/identity-check'],
+  ['POST', '/v1/messenger/identity-check'],
+  ['POST', '/v1/messenger/reset-permissions'],
+  ['PUT', '/v1/messenger/reset-permissions/:id/key'],
+  ['GET', '/v1/messenger/devices'],
+  ['GET', '/v1/messenger/restart-mark'],
+  ['PUT', '/v1/messenger/restart-mark/:id/answer'],
+  ['POST', '/v1/messenger/reset-waits/check'],
+  ['POST', '/v1/messenger/reset-waits'],
+  ['POST', '/v1/messenger/reset-waits/stop'],
+  ['PUT', '/v1/messenger/reset-waits/:id/shown'],
+  ['DELETE', '/v1/messenger/reset-waits/:id'],
+] as const;
 const PHASE_1_PATHS = [
   '/v1/messenger/status',
   '/v1/messenger/session',
@@ -80,6 +101,7 @@ function forbidden() {
       messengerStore: store<MessengerStore>('messengerStore'),
       safetyStore: store<SafetyStore>('safetyStore'),
       reportStore: store<ReportStore>('reportStore'),
+      resetStore: store<ResetStore>('resetStore'),
       matrixFetch: async () => fail('matrixFetch'),
       enableMessengerWorker: true,
     },
@@ -87,7 +109,7 @@ function forbidden() {
 }
 
 describe('the relay with the messenger off', () => {
-  it('has a complete list of the routes of Phase 2', () => {
+  it('has a complete list of the routes of Phases 2 and 3', () => {
     const files = readdirSync(import.meta.dirname).filter(
       (name) => name.endsWith('.ts') && !name.endsWith('.test.ts'),
     );
@@ -97,8 +119,17 @@ describe('the relay with the messenger off', () => {
       ),
     );
     expect(new Set(paths.filter((path) => path?.includes('messenger')))).toEqual(
-      new Set([...PHASE_1_PATHS, NAMES_PATH, ...PHASE_2_ROUTES.map(([, path]) => path)]),
+      new Set([
+        ...PHASE_1_PATHS,
+        NAMES_PATH,
+        ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES].map(([, path]) => path),
+      ]),
     );
+    expect(PHASE_3_ROUTES).toEqual([
+      ...IDENTITY_CHECK_ROUTES,
+      ...DEVICE_ROUTES,
+      ...RESET_WAIT_ROUTES,
+    ]);
     expect(PHASE_2_ROUTES).toEqual([
       ...CONTACT_ROUTES,
       ['POST', '/v1/messenger/reports'],
@@ -106,7 +137,7 @@ describe('the relay with the messenger off', () => {
     ]);
   });
 
-  it('hides every route of Phase 2 in the same way as those of Phase 1', async () => {
+  it('hides every route of Phases 2 and 3 in the same way as those of Phase 1', async () => {
     const { used, options } = forbidden();
     const h = await createMessengerHarness({ isEnabled: false, options });
     open.push(h);
@@ -142,7 +173,8 @@ describe('the relay with the messenger off', () => {
         type: 'application/json; charset=utf-8',
         cache: 'no-store',
       });
-      for (const [method, path] of [...PHASE_2_ROUTES, ['POST', NAMES_PATH] as const]) {
+      const later = [...PHASE_2_ROUTES, ...PHASE_3_ROUTES, ['POST', NAMES_PATH] as const];
+      for (const [method, path] of later) {
         expect(await ask(method, path), `${method} ${path} as ${name}`).toEqual(phase1);
       }
     }
@@ -151,7 +183,11 @@ describe('the relay with the messenger off', () => {
 
   it('builds no store of its own', async () => {
     const checks = { checkDb: async () => true, checkRedis: async () => true };
-    const built = [vi.mocked(createMemorySafetyStore), vi.mocked(createMemoryReportStore)];
+    const built = [
+      vi.mocked(createMemorySafetyStore),
+      vi.mocked(createMemoryReportStore),
+      vi.mocked(createMemoryResetStore),
+    ];
     for (const create of built) create.mockClear();
 
     const off = await buildServer({ config: loadConfig(makeValidTestEnv()), ...checks });

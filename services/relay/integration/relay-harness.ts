@@ -11,6 +11,7 @@ import { checkDbHealth, createDbPool } from '../src/db/pool.js';
 import { createPostgresRepository, type RelayRepository } from '../src/db/repository.js';
 import { createMemoryMailer, type MemoryMailer } from '../src/mail/mailer.js';
 import type { MatrixFetch } from '../src/messenger/matrix-client.js';
+import { createPostgresResetStore } from '../src/messenger/postgres-reset-store.js';
 import { createPostgresSafetyStore } from '../src/messenger/postgres-safety-store.js';
 import { createPostgresMessengerStore } from '../src/messenger/postgres-store.js';
 import { createPostgresReportStore } from '../src/messenger/report-store.js';
@@ -152,6 +153,7 @@ export async function createLiveRelay(
     messengerStore,
     safetyStore: safety,
     reportStore: createPostgresReportStore(pool, config.messenger.safety),
+    resetStore: createPostgresResetStore(pool),
     matrixFetch: recordingFetch(exchanged, async () => {
       const run = loginHook;
       loginHook = null;

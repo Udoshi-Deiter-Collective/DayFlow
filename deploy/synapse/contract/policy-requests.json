@@ -58,5 +58,17 @@
     "action": "send_to_device",
     "userId": "@a:localhost",
     "targetUserIds": ["@b:localhost", "@c:localhost"]
+  },
+  {
+    "action": "replace_identity",
+    "userId": "@a:localhost",
+    "masterKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "recoverySetup": "never"
+  },
+  {
+    "action": "identity_outcome",
+    "userId": "@a:localhost",
+    "masterKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "outcome": "replaced"
   }
 ]

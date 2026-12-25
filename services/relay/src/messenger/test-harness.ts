@@ -9,12 +9,17 @@ import {
   type MemoryRelayStore,
   type RelayRepository,
 } from '../db/repository.js';
-import { createMemoryMailer } from '../mail/mailer.js';
+import { createMemoryMailer, type MemoryMailer } from '../mail/mailer.js';
 import { type BuildServerOptions, buildServer } from '../server.js';
 import { makeMessengerTestEnv, makeValidTestEnv } from '../test-helpers.js';
 import type { MessengerConfig } from './config.js';
 import { createFakeMatrix, type FakeMatrix } from './fake-matrix.js';
 import { createMatrixClient, type MatrixFetch } from './matrix-client.js';
+import {
+  createMemoryResetData,
+  createMemoryResetStore,
+  type MemoryResetData,
+} from './memory-reset-store.js';
 import {
   type BandChange,
   createMemorySafetyData,
@@ -33,6 +38,7 @@ import {
   type MemoryReportData,
   type ReportStore,
 } from './report-store.js';
+import type { ResetStore } from './reset-store.js';
 import { createRevocationWorker } from './revocation-worker.js';
 import type { SafetyStore } from './safety-store.js';
 import type { MessengerStore } from './store.js';
@@ -86,6 +92,12 @@ export interface MessengerHarness {
   bandChanges(): readonly BandChange[];
   /** The report tables. */
   readonly reportData: MemoryReportData;
+  /** The permissions to start again. */
+  readonly resetData: MemoryResetData;
+  /** The store over them, as the relay has it, without what a test wrapped around it. */
+  readonly reset: ResetStore;
+  /** Every email the relay sent, oldest first. */
+  readonly mailer: MemoryMailer;
   readonly fake: FakeMatrix;
   /** Sign in on a new device. A second device of an account stays pending, as for real users. */
   signIn(email: string, options?: SignInOptions): Promise<SignedIn>;
@@ -111,6 +123,7 @@ interface World {
   readonly state: MemoryMessengerState;
   readonly safetyData: MemorySafetyData;
   readonly reportData: MemoryReportData;
+  readonly resetData: MemoryResetData;
   readonly fake: FakeMatrix;
   /** Let time pass for the messenger stores. */
   advance(ms: number): void;
@@ -129,6 +142,7 @@ function createWorld(isEnabled: boolean, overrides: Record<string, string>): Wor
     state: createMemoryMessengerState(() => Date.now() + skewMs),
     safetyData: createMemorySafetyData(),
     reportData: createMemoryReportData(),
+    resetData: createMemoryResetData(),
     fake: createFakeMatrix({ ...config, publicKey: createPublicKey(config.jwtPrivateKey) }),
     advance: (ms) => {
       skewMs += ms;
@@ -159,6 +173,7 @@ interface HarnessOptions {
   readonly wrapStore?: (store: MessengerStore) => MessengerStore;
   readonly wrapSafety?: (store: SafetyStore) => SafetyStore;
   readonly wrapReports?: (store: ReportStore) => ReportStore;
+  readonly wrapReset?: (store: ResetStore) => ResetStore;
   readonly options?: Partial<BuildServerOptions>;
 }
 
@@ -183,6 +198,7 @@ async function startHarness(
     wrapStore = (store) => store,
     wrapSafety = (store) => store,
     wrapReports = (store) => store,
+    wrapReset = (store) => store,
     options = {},
   } = harnessOptions;
   const { relay, repo, adminRepo, state, fake } = world;
@@ -197,6 +213,7 @@ async function startHarness(
     data: world.safetyData,
   });
   const matrixFetch = wrapFetch(fake.fetch);
+  const reset = createMemoryResetStore({ relay, state, data: world.resetData, admin: adminRepo });
   const app = await buildServer({
     config,
     checkDb: async () => true,
@@ -209,6 +226,7 @@ async function startHarness(
     reportStore: wrapReports(
       createMemoryReportStore({ state, settings: messenger.safety, data: world.reportData }),
     ),
+    resetStore: wrapReset(reset),
     matrixFetch,
     ...options,
   });
@@ -262,6 +280,9 @@ async function startHarness(
     safety,
     bandChanges: () => world.safetyData.bandChanges,
     reportData: world.reportData,
+    resetData: world.resetData,
+    reset,
+    mailer,
     fake,
     signIn,
     signInAdmin: async () => {
