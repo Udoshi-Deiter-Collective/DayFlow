@@ -5,32 +5,32 @@
  */
 
 :root {
-  --df-surface-page: #eef3f9;
-  --df-ui-surface: #ffffff;
-  --df-ui-outline: #64748b;
-  --df-ink-primary: #0b1320;
-  --df-ink-secondary: #3e4e63;
-  --df-ui-primary-strong: #0c4b96;
-  --df-ui-cta-top: #1a5fb0;
-  --df-ui-cta-bottom: #0c3266;
-  --df-ui-on-cta: #ffffff;
-  --df-ui-error-container: #ffe4e6;
-  --df-ui-on-error-container: #881337;
+  --df-surface-page: #eef3f9; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-surface: #ffffff; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-outline: #64748b; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ink-primary: #0b1320; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ink-secondary: #3e4e63; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-primary-strong: #0c4b96; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-cta-top: #1a5fb0; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-cta-bottom: #0c3266; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-on-cta: #ffffff; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-error-container: #ffe4e6; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+  --df-ui-on-error-container: #881337; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --df-surface-page: #080809;
-    --df-ui-surface: #111214;
-    --df-ui-outline: #5c6068;
-    --df-ink-primary: #f3f4f6;
-    --df-ink-secondary: #a6aab2;
-    --df-ui-primary-strong: #56b4ff;
-    --df-ui-cta-top: #2174d6;
-    --df-ui-cta-bottom: #154d94;
-    --df-ui-on-cta: #ffffff;
-    --df-ui-error-container: #380b17;
-    --df-ui-on-error-container: #fecdd3;
+    --df-surface-page: #080809; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-surface: #111214; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-outline: #5c6068; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ink-primary: #f3f4f6; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ink-secondary: #a6aab2; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-primary-strong: #56b4ff; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-cta-top: #2174d6; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-cta-bottom: #154d94; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-on-cta: #ffffff; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-error-container: #380b17; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
+    --df-ui-on-error-container: #fecdd3; /* palette-allow: a copy of the token, which stop-page.test.ts compares */
   }
 }
 
