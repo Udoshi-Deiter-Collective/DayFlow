@@ -1,0 +1,16 @@
+[Unit]
+Description=DayFlow Messenger: way from Synapse's container to the relay on this host
+Documentation=file:///home/smudoshi/Github/UDC/DayFlow/deploy/synapse/TRIAL.md
+After=network-online.target docker.service
+
+[Socket]
+# The address of docker0. Never 0.0.0.0: this port also leads to the relay's internal paths.
+ListenStream=172.17.0.1:18787
+# docker0 may come later than this unit.
+FreeBind=true
+# Docker's own networks. Check with step 5 of TRIAL.md that the one of the messenger is among them.
+IPAddressDeny=any
+IPAddressAllow=172.16.0.0/12
+
+[Install]
+WantedBy=sockets.target

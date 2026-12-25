@@ -1,0 +1,12 @@
+# Overlay for a relay that runs on the host, beside Synapse in a container. That relay listens on
+# 127.0.0.1:8787 only, which no container can reach. dayflow-messenger-policy.socket (deploy/systemd)
+# listens on Docker's own address and passes the policy module's questions on.
+#
+# Usage: see deploy/synapse/TRIAL.md. Not needed if the relay runs in Compose too.
+
+services:
+  synapse:
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    environment:
+      SYNAPSE_POLICY_URL: http://host.docker.internal:18787/v1/internal/messenger/policy

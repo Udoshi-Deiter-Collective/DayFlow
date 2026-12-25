@@ -1,0 +1,16 @@
+[Unit]
+Description=DayFlow Messenger: passes Synapse's policy questions to the relay on 127.0.0.1:8787
+Requires=dayflow-messenger-policy.socket
+After=dayflow-messenger-policy.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:8787
+DynamicUser=true
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+UMask=0077

@@ -1,0 +1,37 @@
+# EXAMPLE, NOT ENABLED. What www.dayflow.my needs before the messenger is switched on.
+#
+# 1. Copy the marked block into BOTH HTTPS hosts named www.dayflow.my in www.dayflow.my-le-ssl.conf
+#    (WAN 192.168.1.72:18443 and LAN *:443), above their ProxyPass lines.
+# 2. In the same two hosts, replace the CustomLog line with the one at the end of this file. A second
+#    CustomLog line would only add a log and leave the old one as it is.
+#
+# Needs mod_authz_core, mod_log_config and mod_setenvif.
+
+# BEGIN dayflow-www-messenger
+# The relay's internal paths are for Synapse alone (as in relay-internal-block.conf.example).
+<LocationMatch "^/v1/internal(/|$)">
+    Require all denied
+</LocationMatch>
+
+# These paths would show who made contact with, blocked or reported someone, and when. So they stay
+# out of the access log, and out of the error log unless the server itself is in trouble.
+SetEnvIf Request_URI "^/v1/messenger(/|$)" dayflow_private
+<LocationMatch "^/v1/messenger(/|$)">
+    LogLevel crit
+    # ModSecurity's audit log would hold whole requests: names, invites and reports.
+    <IfModule security2_module>
+        SecAuditEngine Off
+    </IfModule>
+</LocationMatch>
+
+# A report quotes insults and threats, and can have 2.5 MB. Neither may keep it from arriving.
+<LocationMatch "^/v1/messenger/reports$">
+    <IfModule security2_module>
+        SecRuleEngine Off
+    </IfModule>
+</LocationMatch>
+# END dayflow-www-messenger
+
+# In place of: CustomLog ${APACHE_LOG_DIR}/dayflow-ssl-access.log combined
+#
+#   CustomLog ${APACHE_LOG_DIR}/dayflow-ssl-access.log combined env=!dayflow_private
