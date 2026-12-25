@@ -37,7 +37,7 @@ function prefersReducedMotion(): boolean {
  * Split Liquid Glass Auth Showcase (`/next/login` and `/next/request-account`),
  * ported from Alpha with React 19 `useActionState`, zero small logo on left panel,
  * large two-tone DayFlow wordmark + centered transparent logo + bottom marketing pills
- * on right panel, and GPU-composited filter-free `LoginSwirl` backdrop.
+ * on right panel, and interactive galaxy particle `LoginSwirl` canvas backdrop.
  */
 export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps): JSX.Element {
   const {
