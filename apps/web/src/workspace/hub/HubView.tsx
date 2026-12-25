@@ -121,6 +121,7 @@ export interface HubViewProps {
   readonly onOpenGlancePrompt: (prompt: string) => void;
   readonly onOpenScenarios: () => void;
   readonly onNavigateLogin: () => void;
+  readonly onOpenMessages: () => void;
 }
 
 type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'tasks' | 'notebook' | 'workspace';
@@ -140,6 +141,7 @@ export function HubView({
   onOpenGlancePrompt,
   onOpenScenarios,
   onNavigateLogin,
+  onOpenMessages,
 }: HubViewProps): JSX.Element {
   const { account, hasLiveSession, getAccessToken } = useAuth();
   const { state: boardState, toggleBookmark, setHubSignals } = useBoard();
@@ -1307,6 +1309,17 @@ export function HubView({
           teamsAvailable={teamsAvailable}
           slackAvailable={slackAvailable}
           masked={masked}
+          connected={{
+            slack: slackStatus.connected,
+            teams: microsoftStatus.connected && microsoftStatus.teams,
+            gdrive: googleStatus.connected && googleStatus.drive,
+            onedrive: microsoftStatus.connected && microsoftStatus.drive,
+            dropbox: dropboxStatus.connected,
+            canvas: canvasStatus.connected,
+            classroom: googleStatus.connected && googleStatus.classroom,
+            github: githubStatus.connected,
+          }}
+          onOpenMessages={onOpenMessages}
           onOpenConnections={openConnections}
           onOpenScenarios={onOpenScenarios}
         />

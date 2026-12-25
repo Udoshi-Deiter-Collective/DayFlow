@@ -3295,3 +3295,7 @@ a.df-hub-file:focus-visible {
     animation: none;
   }
 }
+
+.df-cmd-empty .df-hub-item__actions {
+  justify-content: center;
+}
