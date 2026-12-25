@@ -530,11 +530,14 @@ export async function rotateRefreshSession(
       ? await ctx.repo.getDevice(existing.accountId, existing.deviceId)
       : null;
     clearRefreshCookie(reply, ctx.config);
+    if (device?.approvalStatus === 'revoked') {
+      reply.code(401).send({
+        error: { code: 'DEVICE_REVOKED', message: 'This device has been revoked.' },
+      });
+      return;
+    }
     reply.code(401).send({
-      error:
-        device?.approvalStatus === 'revoked'
-          ? { code: 'DEVICE_REVOKED', message: 'This device has been revoked.' }
-          : { code: 'SESSION_EXPIRED', message: 'Session has been revoked or expired.' },
+      error: { code: 'SESSION_EXPIRED', message: 'Session has been revoked or expired.' },
     });
   };
 

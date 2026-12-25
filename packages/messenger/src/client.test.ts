@@ -236,7 +236,8 @@ describe('the end of a running client', () => {
     isTokenKnown = false;
     expect(await client.closed).toBe('ended');
     expect(await databases()).toEqual([]);
-    expect(await local.hasNote()).toBe(false);
+    // It names nobody, and lets the app say why the messages are gone.
+    expect(await local.hasNote()).toBe(true);
   });
 
   it('by wipe: deletes everything and lets others in', async () => {
