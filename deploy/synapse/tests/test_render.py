@@ -112,6 +112,7 @@ EXPECTED: dict[str, Any] = {
         "account": {"per_second": 1, "burst_count": 30},
     },
     "rc_message": {"per_second": 1, "burst_count": 40},
+    "caches": {"sync_response_cache_duration": "0s"},
     "rc_invites": {"per_user": {"per_second": 0.01, "burst_count": 20}},
     "database": {
         "name": "psycopg2",
@@ -394,6 +395,9 @@ class MainTest(unittest.TestCase):
         message, invites = limits.rc_message, limits.rc_invites_per_user
         self.assertEqual((message.per_second, message.burst_count), (1, 40))
         self.assertEqual((invites.per_second, invites.burst_count), (0.01, 20))
+
+    def test_synapse_never_answers_a_first_sync_from_memory(self) -> None:
+        self.assertFalse(self.config.caches.sync_response_cache_duration)
 
     def test_synapse_hides_rooms_and_people(self) -> None:
         directory = self.config.roomdirectory
