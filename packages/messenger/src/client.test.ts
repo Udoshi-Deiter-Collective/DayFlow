@@ -7,6 +7,7 @@ import type { RelaySession, SessionResult } from './contract.js';
 import { type FakeRelay, fakeLocks, fakeRelay, fakeStorage } from './fakes.test-support.js';
 import { promised } from './local/databases.js';
 import { openOwnerState } from './local/local-state.js';
+import { newStoreKey, type WrappedKey } from './local/store-key.js';
 import { takeOwnership } from './session/owner-lock.js';
 import { wipeLocalData } from './session/sign-out.js';
 
@@ -190,6 +191,56 @@ describe('createMessengerClient', () => {
     await open(relay);
     expect(relay.asked).toEqual([null]);
     expect(await local.kept('ann')).toEqual([]);
+  });
+
+  /** Gives the store of D1 a key that does not open it: what a damaged entry looks like. */
+  const damageKey = async (change: (wrapped: WrappedKey) => WrappedKey): Promise<void> => {
+    const { wrapped } = await newStoreKey();
+    const db = await promised(indexedDB.open('dayflow-messenger', 1));
+    const stores = db.transaction('stores', 'readwrite').objectStore('stores');
+    const entry: unknown = await promised(stores.get(['ann', D1]));
+    await promised(stores.put({ ...(entry as object), wrapped: change(wrapped) }, ['ann', D1]));
+    db.close();
+  };
+  const encryptionStores = async (): Promise<readonly string[]> =>
+    (await databases()).filter((name) => name.includes('::'));
+
+  it.each([
+    ['another key', (wrapped: WrappedKey) => wrapped],
+    [
+      'a key that cannot be read',
+      (wrapped: WrappedKey) => ({ ...wrapped, data: new ArrayBuffer(48) }),
+    ],
+  ])('keeps a store with %s, and opens a new device beside it', async (_name, change) => {
+    await (await open(fakeRelay(session(D1)))).close();
+    const before = await encryptionStores();
+    await damageKey(change);
+
+    const relay = fakeRelay(session(D1), session(D2));
+    const client = await open(relay);
+    expect(relay.asked).toEqual([D1, null]);
+    expect((await local.current('ann'))?.deviceId).toBe(D2);
+    expect((await local.kept('ann')).map((d) => d.deviceId)).toEqual([D1]);
+    expect(await encryptionStores()).toEqual(expect.arrayContaining([...before]));
+    expect(client.keys.hasKeptStore.getSnapshot()).toBe(true);
+
+    // The next opening is an ordinary one, with the new device.
+    await client.close();
+    const again = fakeRelay(session(D2));
+    await open(again);
+    expect(again.asked).toEqual([D2]);
+    expect(await encryptionStores()).toEqual(expect.arrayContaining([...before]));
+  });
+
+  it('stays closed if the relay gives no new device for a store that cannot be opened', async () => {
+    await (await open(fakeRelay(session(D1)))).close();
+    const before = await databases();
+    await damageKey((wrapped) => wrapped);
+
+    const relay = fakeRelay(session(D1), { kind: 'unreachable', retryAfterMs: null });
+    expect(await connect(relay)).toEqual({ kind: 'unavailable' });
+    expect(await databases()).toEqual(before);
+    expect((await local.current('ann'))?.deviceId).toBe(D1);
   });
 
   it.each([

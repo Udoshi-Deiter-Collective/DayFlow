@@ -18,31 +18,42 @@ import type {
 import { MessengerError } from './errors.js';
 import { createBackupWatch } from './keys/backup-state.js';
 import { createKeyRing } from './keys/key-ring.js';
-import { createKeys, type OpenedKeys } from './keys/keys.js';
+import { createKeys } from './keys/keys.js';
 import { readOldStore } from './keys/old-store.js';
 import { createRescue } from './keys/rescue.js';
 import { chatDatabase, deleteDatabases, existingDatabases } from './local/databases.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
 import { createObservable } from './observable.js';
-import { createConversations, type RunningConversations } from './rooms/conversations.js';
+import { createConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
+import { createIdentityGate } from './session/identity-gate.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
 import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js';
 import { onLetGo } from './session/tab-channel.js';
 import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
+import { createComparisons, EMOJI_METHOD } from './trust/emoji.js';
+import { createOwnDevices } from './trust/own-devices.js';
+
+/** When to look at this device again after a comparison confirmed it. */
+const AFTER_CONFIRMED_MS = [0, 2_000, 5_000, 10_000, 20_000];
 
 export { MessengerError, type MessengerErrorCode } from './errors.js';
 
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'unsent' | 'wipe'
-> & {
-  readonly keys: OpenedKeys;
-  readonly trust: RunningConversations['trust'];
-};
+  | 'backup'
+  | 'closed'
+  | 'close'
+  | 'conversations'
+  | 'keys'
+  | 'pauseSending'
+  | 'trust'
+  | 'unsent'
+  | 'wipe'
+>;
 
 /**
  * Without Web Locks two tabs could write to one encryption store, so there is no degraded mode
@@ -104,9 +115,31 @@ async function open(
   }
   if (session === null) return { kind: 'unavailable' };
 
-  const running = await start(options, local, session);
+  const running = await start(options, local, session).catch(async (error: unknown) => {
+    if (!(error instanceof UnreadableStore)) throw error;
+    // Damaged, or its key is another (plan 04). It stays as a kept store, so that the rescue can try
+    // it and say what was lost. Nothing is deleted here.
+    const fresh = await newDevice(options, local);
+    return fresh === null ? null : start(options, local, fresh);
+  });
+  if (running === null) return { kind: 'unavailable' };
   await local.setNote(true);
   return { kind: 'open', client: lifecycle(running, options, local, release) };
+}
+
+/** A store that existed before and does not open now. A new device has nothing that could fail so. */
+class UnreadableStore extends Error {}
+
+/** A device beside the one whose store cannot be opened. Null: no answer; nothing changed. */
+async function newDevice(
+  { relay, accountScope: scope }: MessengerOptions,
+  local: OwnerState,
+): Promise<RelaySession | null> {
+  const answer = await askRelay(relay, null);
+  if (answer.kind !== 'session') return null;
+  const { userId, deviceId } = answer.session;
+  await local.addDevice(scope, userId, deviceId);
+  return answer.session;
 }
 
 /** The device in use, if its store is still here. Deletes nothing but the entry of a lost store. */
@@ -199,7 +232,10 @@ async function openChat(
     for (const old of [...(await local.kept(scope))].reverse()) {
       const name = chatDatabase(old.prefix);
       if (old.deviceId === deviceId || !existing.has(name)) continue;
-      const before = await openChatStore(name, await local.storageKey(scope, old.deviceId));
+      const oldKey = await local.storageKey(scope, old.deviceId).catch(() => null);
+      // Without its key nobody can read it. It stays, and goes with its store.
+      if (oldKey === null) continue;
+      const before = await openChatStore(name, oldKey);
       try {
         await chat.adopt(before.records());
         await before.clear();
@@ -222,7 +258,11 @@ async function start(
   session: RelaySession,
 ): Promise<Running> {
   const { homeserverUrl: baseUrl, userId, deviceId, accessToken } = session;
-  const storageKey = await local.storageKey(scope, deviceId);
+  const hadStore = await local.holdsStore(scope);
+  const unreadable = (error: unknown): never => {
+    throw hadStore ? new UnreadableStore() : error;
+  };
+  const storageKey = await local.storageKey(scope, deviceId).catch(unreadable);
   const stopping = new AbortController();
   const backup = createBackupWatch();
 
@@ -239,6 +279,7 @@ async function start(
     onToken: (token) => matrix?.setAccessToken(token),
     onEnd,
   });
+  const gate = createIdentityGate(relay);
   const ring = createKeyRing(() => {
     if (matrix === undefined) throw new MessengerError('no_encryption');
     return matrix;
@@ -257,7 +298,7 @@ async function start(
       userId,
       deviceId,
       accessToken,
-      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens, stopping.signal)),
+      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens, stopping.signal, gate)),
       logger: silentLogger,
       disableVoip: true,
       // Our outbox repeats, because it also does so after the browser was closed.
@@ -265,11 +306,12 @@ async function start(
       // In memory: the SDK's own store on disk is not encrypted (D-08).
       store: new MemoryStore(),
       cryptoCallbacks: ring.callbacks,
+      // Emoji only: no QR code, and nothing that the screens do not explain (D-21).
+      verificationMethods: [EMOJI_METHOD],
     });
-    await matrix.initRustCrypto({
-      cryptoDatabasePrefix: `dayflow-messenger-${deviceId}`,
-      storageKey,
-    });
+    await matrix
+      .initRustCrypto({ cryptoDatabasePrefix: `dayflow-messenger-${deviceId}`, storageKey })
+      .catch(unreadable);
     // Before the first sync: keys go only to devices that their owner confirmed (D-20).
     const crypto = matrix.getCrypto();
     if (crypto === undefined) throw new MessengerError('no_encryption');
@@ -283,8 +325,9 @@ async function start(
       readStore: async (old) => readOldStore(old, await local.storageKey(scope, old.deviceId)),
       deleteStore: (id) => local.deleteKept(scope, id),
     });
-    const { keys, ownBlock } = createKeys({
-      ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
+    const { keys, ownBlock, lookAgain } = createKeys({
+      ...{ matrix, crypto, ring, gate, local, scope, now, stopped, whenSynced, rescue },
+      backupState: backup.state,
     });
     const block = createObservable<SendBlock | null>(ownBlock.getSnapshot());
     let isPaused = false;
@@ -295,9 +338,21 @@ async function start(
       updateBlock();
     };
     chat = await openChat(local, scope, deviceId, storageKey);
-    const { conversations, trust, unsent } = createConversations({
+    const {
+      conversations,
+      trust: people,
+      unsent,
+    } = createConversations({
       ...{ matrix, now, ownBlock: block, chat, relay, stopped },
     });
+    const comparisons = createComparisons({
+      ...{ matrix, crypto, stopped },
+      // The keys of the identity reach a newly confirmed device a moment after the confirmation.
+      onConfirmed: () => {
+        for (const ms of AFTER_CONFIRMED_MS) setTimeout(lookAgain, ms);
+      },
+    });
+    const trust = { ...people, ...comparisons, ownDevices: createOwnDevices({ matrix, crypto }) };
     await matrix.startClient({ initialSyncLimit: 30 });
     return {
       ...{ backup: backup.state, conversations, keys, pauseSending, trust, unsent },

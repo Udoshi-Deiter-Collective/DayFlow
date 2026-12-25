@@ -2,6 +2,7 @@ import { type MatrixClient, MatrixError } from 'matrix-js-sdk';
 import type { CryptoApi } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import type { UIAuthCallback } from 'matrix-js-sdk/lib/interactive-auth.js';
 import { MessengerError } from '../errors.js';
+import type { IdentityGate } from '../session/identity-gate.js';
 import { askServer } from './server-answers.js';
 
 const FIRST_PAUSE_MS = 2_000;
@@ -37,13 +38,14 @@ function pause(ms: number, stopped: AbortSignal): Promise<void> {
  * nobody. Synapse accepts the same keys again.
  */
 export const untilAnswered =
-  (stopped: AbortSignal): UIAuthCallback<void> =>
+  (stopped: AbortSignal, isRefused: () => boolean = () => false): UIAuthCallback<void> =>
   async (upload) => {
     for (let wait = FIRST_PAUSE_MS; ; wait = Math.min(LONGEST_PAUSE_MS, wait * 2)) {
       try {
         return await upload(null);
       } catch (error) {
-        if (isClearAnswer(error)) throw error;
+        // `isRefused`: the upload never left, and no repeat of it will (D-35).
+        if (isClearAnswer(error) || isRefused()) throw error;
         await pause(wait, stopped);
       }
     }
@@ -61,12 +63,15 @@ export const refuseNewIdentity: UIAuthCallback<void> = async () => {
 export async function createIdentity(
   matrix: MatrixClient,
   crypto: CryptoApi,
+  gate: Pick<IdentityGate, 'duringFirst'>,
   stopped: AbortSignal,
 ): Promise<void> {
   const { identity } = await askServer(matrix);
   if (identity !== null) throw new MessengerError('no_new_identity');
-  await crypto.bootstrapCrossSigning({
-    setupNewCrossSigning: true,
-    authUploadDeviceSigningKeys: untilAnswered(stopped),
-  });
+  await gate.duringFirst(() =>
+    crypto.bootstrapCrossSigning({
+      setupNewCrossSigning: true,
+      authUploadDeviceSigningKeys: untilAnswered(stopped),
+    }),
+  );
 }

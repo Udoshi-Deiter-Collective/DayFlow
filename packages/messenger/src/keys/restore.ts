@@ -56,18 +56,25 @@ export async function confirmDevice(
   if (!(await isDeviceSigned(matrix, crypto))) throw new MessengerError('no_answer');
 }
 
+/** `unopenable`: entries of this version that the right key cannot open, if all else came back. */
+export interface FetchedBackup {
+  readonly kind: Fetched;
+  readonly version: string | null;
+  readonly unopenable: number;
+}
+
 /** Fetches the backup. Needs no recovery key: `confirmDevice` has stored the key of the backup. */
 export async function fetchBackup(
   { matrix, crypto }: RestoreDeps,
   onProgress: Progress,
-): Promise<Fetched> {
+): Promise<FetchedBackup> {
   onProgress(null);
   const onServer = await askForBackup(matrix);
-  if (onServer === null) return 'restored';
+  if (onServer === null) return { kind: 'restored', version: null, unopenable: 0 };
   const active = await crypto.getActiveSessionBackupVersion();
   if (active !== onServer.version) throw new MessengerError('no_answer');
   let failures = 0;
-  await crypto.restoreKeyBackup({
+  const { total, imported } = await crypto.restoreKeyBackup({
     progressCallback: (progress) => {
       if (progress.stage !== ImportRoomKeyStage.LoadKeys) return;
       failures = progress.failures;
@@ -76,5 +83,9 @@ export async function fetchBackup(
     },
   });
   // Entries that the right key cannot open are no failures here: nobody can open them.
-  return failures === 0 ? 'restored' : 'partly';
+  return {
+    kind: failures === 0 ? 'restored' : 'partly',
+    version: active,
+    unopenable: Math.max(0, total - imported - failures),
+  };
 }

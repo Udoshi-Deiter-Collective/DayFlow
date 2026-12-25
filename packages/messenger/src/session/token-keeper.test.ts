@@ -84,6 +84,7 @@ describe('renewal', () => {
       'https://matrix.test',
       keeper,
       new AbortController().signal,
+      { check: async () => undefined, answered: () => undefined },
     );
     const answers = await Promise.all(
       Array.from({ length: 10 }, () =>

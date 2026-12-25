@@ -5,6 +5,7 @@ import { createMessengerClient, MessengerError, type OpenedClient } from '../src
 import type {
   BackupState,
   KeyDraft,
+  KeyPath,
   PersonName,
   RelayPort,
   RelaySession,
@@ -104,7 +105,26 @@ async function groupNames(roomId: string): Promise<readonly PersonName[] | null>
   return ((await response.json()) as { readonly people: readonly PersonName[] }).people;
 }
 
-const relay: RelayPort = { openSession, groupNames, bindIdentityReset: async () => false };
+/** True only for the relay's plain yes. Everything else, also no answer, is not a yes (D-35). */
+async function bindIdentityReset(permissionId: string, masterKey: string): Promise<boolean> {
+  const response = await fetch(
+    `/v1/messenger/reset-permissions/${encodeURIComponent(permissionId)}/key`,
+    {
+      method: 'PUT',
+      headers: {
+        'x-forwarded-for': window.messengerAddress ?? '127.0.0.1',
+        'content-type': 'application/json',
+        ...(accessToken === null ? {} : { authorization: `Bearer ${accessToken}` }),
+      },
+      body: JSON.stringify({ masterKey }),
+    },
+  ).catch(() => null);
+  return response?.ok === true;
+}
+
+const relay: RelayPort = { openSession, groupNames, bindIdentityReset };
+let scopeNow = '';
+let steps: readonly number[] = [];
 
 const opened = (): OpenedClient => {
   if (client === null) throw new Error('not open');
@@ -116,6 +136,7 @@ const codeOf = (error: unknown): string =>
 
 window.messengerLab = {
   open: async (scope) => {
+    scopeNow = scope;
     const local = openLocalState(now);
     await local.expire(now());
     const ended = await refresh().catch(() => ({ status: 0, body: null }));
@@ -180,6 +201,7 @@ window.messengerLab = {
   setDraft: (roomId, text) => opened().conversations.setDraft(roomId, text),
   person: (userId) => opened().trust.person(userId).getSnapshot(),
   sendWithoutChecking: (userId) => opened().trust.sendWithoutChecking(userId),
+  ownDevices: () => opened().trust.ownDevices(),
 
   trustEveryDevice: () => {
     modified().getCrypto()?.setDeviceIsolationMode(new AllDevicesIsolationMode(false));
@@ -192,12 +214,23 @@ window.messengerLab = {
     await opened().trust.person(userId);
   },
   replaceIdentity: async () => {
-    await modified()
-      .getCrypto()
-      ?.bootstrapCrossSigning({
-        setupNewCrossSigning: true,
-        authUploadDeviceSigningKeys: async (upload) => void (await upload(null)),
-      });
+    // A modified client has no gate of ours before the upload of an identity.
+    const http = modified().http as unknown as { readonly opts: { fetchFn: typeof fetch } };
+    const gated = http.opts.fetchFn;
+    http.opts.fetchFn = (input, init) =>
+      String(input).endsWith('/keys/device_signing/upload')
+        ? fetch(input, init)
+        : gated(input, init);
+    try {
+      await modified()
+        .getCrypto()
+        ?.bootstrapCrossSigning({
+          setupNewCrossSigning: true,
+          authUploadDeviceSigningKeys: async (upload) => void (await upload(null)),
+        });
+    } finally {
+      http.opts.fetchFn = gated;
+    }
   },
   kickAnyway: (roomId, userId) => statusOf(modified().kick(roomId, userId)),
   sendAnything: async (roomId, content) => {
@@ -215,9 +248,38 @@ window.messengerLab = {
     return draft.text;
   },
   confirm: (lastTwoGroups) => draft?.confirms(lastTwoGroups) ?? false,
-  run: async (kind) => {
+  run: async (kind, permissionId = '') => {
     if (draft === null) throw new Error('no key prepared');
-    return opened().keys.run({ kind }, draft.prepared, () => undefined);
+    steps = [];
+    const path: KeyPath =
+      kind === 'setup' || kind === 'finish'
+        ? { kind }
+        : kind === 'start_again'
+          ? { kind, permissionId }
+          : { kind: 'new_key', reason: kind };
+    return opened().keys.run(path, draft.prepared, (step) => {
+      steps = [...steps, step];
+    });
+  },
+  steps: () => steps,
+  resume: () => opened().keys.resume(),
+  forgetRecord: () => openLocalState(now).setRecord(scopeNow, null),
+  newKeyConditions: () => opened().keys.newKeyConditions(),
+  replaceBackupAnyway: async () => {
+    // It fails after the replacement, when it wants to lock the new key away without a recovery key.
+    await modified()
+      .getCrypto()
+      ?.resetKeyBackup()
+      .catch(() => undefined);
+  },
+
+  comparison: () => opened().trust.comparison.getSnapshot(),
+  compareWithPerson: (userId) => opened().trust.compareWithPerson(userId).catch(codeOf),
+  compareWithDevice: (deviceId) => opened().trust.compareWithDevice(deviceId).catch(codeOf),
+  answerComparison: (answer) => {
+    const { trust } = opened();
+    const calls = { accept: trust.accept, same: trust.same, different: trust.different };
+    return (answer === 'stop' ? trust.stop() : calls[answer]()).then(() => 'done', codeOf);
   },
   checkText: (text) => opened().keys.checkText(text),
   restore: (text) => opened().keys.restore(text, () => undefined),

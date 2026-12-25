@@ -15,14 +15,20 @@ let current: string | null = 'old';
 const renewAfter = vi.fn(async (): Promise<string | null> => 'new');
 let stopping = new AbortController();
 const tokens = { accessToken: () => current, renewAfter };
+const gate = {
+  check: vi.fn(async (_body: unknown): Promise<void> => undefined),
+  answered: vi.fn(),
+};
 const matrixFetch: typeof fetch = (...request) =>
-  createMatrixFetch(HOME, tokens, stopping.signal)(...request);
+  createMatrixFetch(HOME, tokens, stopping.signal, gate)(...request);
 
 beforeEach(() => {
   current = 'old';
   stopping = new AbortController();
   network.mockReset().mockImplementation(async () => Response.json({}));
   renewAfter.mockReset().mockResolvedValue('new');
+  gate.check.mockReset().mockResolvedValue(undefined);
+  gate.answered.mockReset();
   vi.stubGlobal('fetch', network);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -143,5 +149,38 @@ describe('the token', () => {
     current = null;
     await expect(matrixFetch(SYNC, AUTH)).rejects.toThrow('no_valid_token');
     expect(network).not.toHaveBeenCalled();
+  });
+});
+
+describe('an upload of a public identity', () => {
+  const UPLOAD = `${HOME}/_matrix/client/v3/keys/device_signing/upload`;
+  const init = { ...AUTH, method: 'POST', body: '{"master_key":{}}' };
+
+  it('leaves only after the gate has seen its body, and the gate hears the answer', async () => {
+    await matrixFetch(UPLOAD, init);
+    expect(gate.check).toHaveBeenCalledWith(init.body);
+    expect(gate.check.mock.invocationCallOrder[0]).toBeLessThan(
+      network.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(gate.answered).toHaveBeenCalledWith(true);
+  });
+
+  it('does not leave if the gate refuses', async () => {
+    gate.check.mockRejectedValue(new Error('no_new_identity'));
+    await expect(matrixFetch(UPLOAD, init)).rejects.toThrow('no_new_identity');
+    expect(network).not.toHaveBeenCalled();
+    expect(gate.answered).not.toHaveBeenCalled();
+  });
+
+  it('tells the gate about a refusal of the server', async () => {
+    network.mockResolvedValue(Response.json({ errcode: 'M_FORBIDDEN' }, { status: 403 }));
+    await matrixFetch(UPLOAD, init);
+    expect(gate.answered).toHaveBeenCalledWith(false);
+  });
+
+  it('is the only request the gate sees', async () => {
+    await matrixFetch(`${HOME}/_matrix/client/v3/keys/signatures/upload`, init);
+    await matrixFetch(SYNC, AUTH);
+    expect(gate.check).not.toHaveBeenCalled();
   });
 });
