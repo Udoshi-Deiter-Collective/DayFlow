@@ -236,3 +236,74 @@ export async function traceOf(live: LiveRelay, accountId: string, id: string): P
   );
   return { state: state ?? null, marks: marks.length, audit };
 }
+
+const V3 = '/_matrix/client/v3';
+/** The four secrets of a recovery setup, as account data, and the key that locks them. */
+export const SECRETS = [
+  'm.cross_signing.master',
+  'm.cross_signing.self_signing',
+  'm.cross_signing.user_signing',
+  'm.megolm_backup.v1',
+] as const;
+const dataPath = (who: Session, type: string): string =>
+  `${V3}/user/${encodeURIComponent(who.userId)}/account_data/${type}`;
+
+/** Stores one piece of account data as any Matrix session can. `{}` is how clients delete it. */
+export const storeData = (who: Session, type: string, content: Json): Promise<Answer> =>
+  matrix('PUT', dataPath(who, type), { token: who.token, body: content });
+
+/** A new version of the key backup, without any key in it. Returns its number. */
+export async function newBackup(who: Session): Promise<string> {
+  const answer = await matrix('POST', `${V3}/room_keys/version`, {
+    token: who.token,
+    body: {
+      algorithm: 'm.megolm_backup.v1.curve25519-aes-sha2',
+      auth_data: { public_key: newPair().publicKey, signatures: {} },
+    },
+  });
+  expect(answer.status).toBe(200);
+  return text(answer.json['version']);
+}
+
+export const deleteBackup = (who: Session, version: string): Promise<Answer> =>
+  matrix('DELETE', `${V3}/room_keys/version/${version}`, { token: who.token });
+
+/** A complete recovery setup: key storage with its four secrets, and a key backup. */
+export async function recoverySetup(who: Session): Promise<{ readonly version: string }> {
+  const key = 'm.secret_storage.key.test';
+  const stored = [
+    await storeData(who, key, { algorithm: 'm.secret_storage.v1.aes-hmac-sha2' }),
+    await storeData(who, 'm.secret_storage.default_key', { key: 'test' }),
+  ];
+  for (const secret of SECRETS) {
+    stored.push(await storeData(who, secret, { encrypted: { test: { ciphertext: 'x' } } }));
+  }
+  expect(stored.map((answer) => answer.status)).toEqual(stored.map(() => 200));
+  return { version: await newBackup(who) };
+}
+
+/** Everything of it that a plain Matrix session can delete. */
+export async function deleteRecoverySetup(who: Session, version: string): Promise<void> {
+  const types = ['m.secret_storage.key.test', 'm.secret_storage.default_key', ...SECRETS];
+  for (const type of types) expect((await storeData(who, type, {})).status).toBe(200);
+  expect((await deleteBackup(who, version)).status).toBe(200);
+}
+
+/** What Synapse's own tables hold of a recovery setup of this person. No user ID is returned. */
+export async function setupRows(
+  sql: (statement: string) => Promise<string>,
+  who: Session,
+): Promise<{ readonly data: string; readonly backups: string }> {
+  const name = who.userId.replaceAll("'", "''");
+  const data = await sql(
+    `SELECT count(*) || ' rows, ' || count(*) FILTER (WHERE content = '{}') || ' emptied'
+     FROM account_data WHERE user_id = '${name}'
+       AND (account_data_type LIKE 'm.secret\\_storage.%' OR account_data_type LIKE 'm.cross\\_signing.%'
+            OR account_data_type LIKE 'm.megolm\\_backup.%')`,
+  );
+  const backups = await sql(
+    `SELECT count(*) || ' rows, ' || count(*) FILTER (WHERE deleted = 1) || ' marked deleted'
+     FROM e2e_room_keys_versions WHERE user_id = '${name}'`,
+  );
+  return { data: data.trim(), backups: backups.trim() };
+}
