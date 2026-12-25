@@ -32,6 +32,11 @@ export interface MessengerHooks {
    * for Synapse, so a revocation in DayFlow cannot fail because of the messenger.
    */
   endSessions(accountId: string, deviceId?: string): Promise<void>;
+  /**
+   * What the answer to a sign-in refresh adds for an approved device: optional fields, present only
+   * while there is something to say. Never rejects.
+   */
+  warnings?(accountId: string, deviceId: string): Promise<object>;
 }
 
 export interface MessengerService extends MessengerHooks {

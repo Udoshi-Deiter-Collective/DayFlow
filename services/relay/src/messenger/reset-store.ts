@@ -46,6 +46,16 @@ export interface RestartMark {
   readonly answer: 'me' | 'not_me' | null;
 }
 
+/** A DayFlow device that has a messaging session, as its owner is told of it. */
+export interface MessagingDevice {
+  readonly deviceId: string;
+  readonly label: string;
+  readonly matrixDeviceId: string;
+  readonly lastSeenAt: string;
+  /** From the clock of the store, like the time of a mark. */
+  readonly approvedAt: string | null;
+}
+
 /** What an email can say: what Synapse reported, or that it has not reported yet. */
 export type NoticeKind = RestartOutcome | 'unknown';
 
@@ -110,8 +120,8 @@ export interface ResetStore {
   readMark(accountId: string, deviceId: string): Promise<RestartMark | null>;
   /**
    * A device answers the newest mark. Only a device that is asked may: approved before the mark,
-   * and not the one that started again. `not_me` stays; `me` can still become `not_me`. True if the
-   * stored answer is now the one given.
+   * and not the one that started again. The answer is the device's own and can be changed, also
+   * from `not_me` to `me` ("It was me after all"); a newer mark asks again. True if it was stored.
    */
   answerMark(
     accountId: string,
@@ -121,6 +131,11 @@ export interface ResetStore {
       readonly answer: 'me' | 'not_me';
     },
   ): Promise<boolean>;
+  /**
+   * The approved devices of the account that have a messaging session, oldest first. A device that
+   * is pending, revoked or signed out of messages is missing.
+   */
+  listDevices(accountId: string): Promise<readonly MessagingDevice[]>;
   /**
    * The emails that are due, each with what is known by now. A claimed one comes back after a
    * growing pause unless `finishNotice` is called, so a crash can send one twice, never not at all.

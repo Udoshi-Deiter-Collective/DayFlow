@@ -59,6 +59,13 @@ async function createMemoryResetDriver(): Promise<ResetDriver> {
       state.localparts.set(accountId, localpart);
       return localpart;
     },
+    openSession: async (accountId, deviceId) => {
+      const localpart = state.localparts.get(accountId) ?? `u${randomBytes(16).toString('hex')}`;
+      state.localparts.set(accountId, localpart);
+      const matrixDeviceId = randomBytes(16).toString('hex');
+      state.map(deviceId, { accountId, device: { localpart, matrixDeviceId } });
+      return matrixDeviceId;
+    },
     marks: async (accountId) => {
       await store.claimNotices(0); // lets the store drop what went with a device or an account
       return [...data.marks.values()]

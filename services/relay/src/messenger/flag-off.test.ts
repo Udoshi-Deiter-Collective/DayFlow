@@ -5,6 +5,7 @@ import { buildServer } from '../server.js';
 import { makeMessengerTestEnv, makeValidTestEnv } from '../test-helpers.js';
 import { MESSENGER_ADMIN_ROUTES } from './admin-routes.js';
 import { CONTACT_ROUTES } from './contact-routes.js';
+import { DEVICE_ROUTES } from './device-routes.js';
 import { IDENTITY_CHECK_ROUTES } from './identity-check-routes.js';
 import { createMemoryResetStore } from './memory-reset-store.js';
 import { createMemorySafetyStore } from './memory-safety-store.js';
@@ -51,6 +52,9 @@ const PHASE_3_ROUTES = [
   ['POST', '/v1/messenger/identity-check'],
   ['POST', '/v1/messenger/reset-permissions'],
   ['PUT', '/v1/messenger/reset-permissions/:id/key'],
+  ['GET', '/v1/messenger/devices'],
+  ['GET', '/v1/messenger/restart-mark'],
+  ['PUT', '/v1/messenger/restart-mark/:id/answer'],
 ] as const;
 const PHASE_1_PATHS = [
   '/v1/messenger/status',
@@ -115,7 +119,7 @@ describe('the relay with the messenger off', () => {
         ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES].map(([, path]) => path),
       ]),
     );
-    expect(PHASE_3_ROUTES).toEqual(IDENTITY_CHECK_ROUTES);
+    expect(PHASE_3_ROUTES).toEqual([...IDENTITY_CHECK_ROUTES, ...DEVICE_ROUTES]);
     expect(PHASE_2_ROUTES).toEqual([
       ...CONTACT_ROUTES,
       ['POST', '/v1/messenger/reports'],

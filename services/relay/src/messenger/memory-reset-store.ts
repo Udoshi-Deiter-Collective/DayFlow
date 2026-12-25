@@ -77,7 +77,7 @@ export function createMemoryResetStore({
 }: {
   readonly relay: MemoryRelayStore;
   /** Knows the time, and the Matrix name of each account. */
-  readonly state: Pick<MemoryMessengerState, 'now' | 'localparts'>;
+  readonly state: Pick<MemoryMessengerState, 'now' | 'localparts' | 'mappings'>;
   readonly data?: MemoryResetData;
   /** What administrators did. Without it, a factor that one of them removed is not seen as lost. */
   readonly admin?: Pick<AdminRepository, 'listAdminAudit'>;
@@ -330,10 +330,30 @@ export function createMemoryResetStore({
       const device = approvedDevice(accountId, deviceId);
       if (!mark || !device || mark.id !== markId) return false;
       if (!isAsked(mark, device) || mark.deviceId === deviceId) return false;
-      const stored = mark.answers.get(deviceId) === 'not_me' ? 'not_me' : answer;
-      marks.set(mark.id, { ...mark, answers: new Map([...mark.answers, [deviceId, stored]]) });
-      return stored === answer;
+      marks.set(mark.id, { ...mark, answers: new Map([...mark.answers, [deviceId, answer]]) });
+      return true;
     },
+
+    listDevices: async (accountId) =>
+      [...state.mappings]
+        .filter(([, mapping]) => mapping.accountId === accountId)
+        .flatMap(([deviceId, { device }]) => {
+          const known = approvedDevice(accountId, deviceId);
+          if (!known) return [];
+          const { label, lastSeenAt, approvedAt, createdAt } = known;
+          const { matrixDeviceId } = device;
+          return [{ deviceId, label, matrixDeviceId, lastSeenAt, approvedAt, createdAt }];
+        })
+        .sort((a, b) =>
+          a.createdAt === b.createdAt
+            ? a.deviceId < b.deviceId
+              ? -1
+              : 1
+            : a.createdAt < b.createdAt
+              ? -1
+              : 1,
+        )
+        .map(({ createdAt: _createdAt, ...device }) => device),
 
     claimNotices: async (limit) => {
       prune();

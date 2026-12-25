@@ -184,9 +184,12 @@ BEGIN
   ELSIF p_outcome = 'refused' AND v_permission.state IN ('granted', 'used') THEN
     UPDATE messenger_reset_permissions SET state = 'voided' WHERE id = v_permission.id;
     DELETE FROM messenger_restart_marks WHERE id = v_permission.id;
-    INSERT INTO audit_events (id, account_id, device_id, event_type, metadata)
+    -- The time of the clock, not of the transaction's start: a refusal that waited for the yes
+    -- began before it, and the security log must still show it after it.
+    INSERT INTO audit_events (id, account_id, device_id, event_type, metadata, created_at)
     VALUES (p_audit_id, v_permission.account_id, v_permission.device_id,
-            'messenger.restart_refused', jsonb_build_object('method', v_permission.method));
+            'messenger.restart_refused', jsonb_build_object('method', v_permission.method),
+            clock_timestamp());
     INSERT INTO messenger_security_notices (id, account_id, outcome, due_at)
     VALUES (v_permission.id, v_permission.account_id, 'refused', NOW())
     ON CONFLICT (id) DO UPDATE SET outcome = 'refused', due_at = NOW()
@@ -228,8 +231,8 @@ AS $$
 $$;
 
 -- One device answers the newest mark. Only a device that is asked may answer: approved before the
--- mark, and not the one that started again. "not_me" stays; "me" can still become "not_me". True if
--- the stored answer is now the one that was given.
+-- mark, and not the one that started again. The answer is the device's own and can be changed, also
+-- from "not_me" to "me" ("It was me after all"). True if it was stored.
 CREATE OR REPLACE FUNCTION messenger_answer_restart_mark(
   p_device TEXT,
   p_mark   TEXT,
@@ -242,8 +245,7 @@ SET search_path = public, pg_temp
 SET row_security = off
 AS $$
 DECLARE
-  v_me     TEXT := messenger_me();
-  v_stored TEXT;
+  v_me TEXT := messenger_me();
 BEGIN
   PERFORM messenger_lock_account(v_me);
   IF p_answer IS NULL OR p_answer NOT IN ('me', 'not_me') OR NOT EXISTS (
@@ -267,11 +269,9 @@ BEGIN
   INSERT INTO messenger_restart_answers (mark_id, device_id, answer)
   VALUES (p_mark, p_device, p_answer)
   ON CONFLICT (mark_id, device_id) DO UPDATE
-    SET answer = 'not_me', answered_at = NOW()
-    WHERE messenger_restart_answers.answer = 'me' AND EXCLUDED.answer = 'not_me';
-  SELECT answer INTO v_stored FROM messenger_restart_answers
-  WHERE mark_id = p_mark AND device_id = p_device;
-  RETURN v_stored = p_answer;
+    SET answer = EXCLUDED.answer, answered_at = NOW()
+    WHERE messenger_restart_answers.answer <> EXCLUDED.answer;
+  RETURN TRUE;
 END;
 $$;
 

@@ -608,12 +608,19 @@ export async function rotateRefreshSession(
   });
 
   const account = await ctx.repo.getAccount(existing.accountId);
+  // After the rotation, and never part of it: the warnings cannot fail a sign-in (T-03-53). With
+  // the messenger off there is no hook, and the answer is as it always was.
+  const warnings =
+    device.approvalStatus === 'approved' && ctx.messenger?.warnings
+      ? await ctx.messenger.warnings(existing.accountId, device.id)
+      : {};
   reply.code(200).send({
     accessToken: signed.token,
     expiresInSeconds: signed.expiresInSeconds,
     account: account ? toPublicAccount(account, ctx.config) : null,
     device: toPublicDevice(device),
     deviceStatus: device.approvalStatus === 'approved' ? 'approved' : 'pending_approval',
+    ...warnings,
   });
 }
 
