@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, it } from 'vitest';
 import { addDevice, type Device, openMessenger, turnOn, useBrowsers } from './browser.js';
-import { dialogOf, openApp, pressIn, seesChats, seesHeading } from './browser-app.js';
-import { useRealRelay } from './real-relay.js';
+import { confirmKey, dialogOf, openApp, pressIn, seesChats, seesHeading } from './browser-app.js';
+import { synapseSql, useRealRelay } from './real-relay.js';
 import { eventually } from './relay-harness.js';
 import { text } from './support.js';
 
@@ -19,6 +19,18 @@ const rows = (page: Page): Locator => dialogOf(page).locator('.df-msg-device');
 const heading = (page: Page, name: RegExp): Promise<void> =>
   dialogOf(page).getByRole('heading', { name, level: 3 }).waitFor({ timeout: 60_000 });
 
+/** D1 in the app, with the keyboard only. */
+async function toDevices(device: Device): Promise<Page> {
+  const page = await openApp(device);
+  await page.getByRole('button', { name: 'DayFlow Messenger' }).first().press('Enter');
+  await seesChats(page);
+  await page.getByRole('button', { name: 'Messages menu' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Message settings', exact: true }).press('Enter');
+  await pressIn(page, 'Devices and recovery key');
+  await seesHeading(page, 'Devices and recovery key');
+  return page;
+}
+
 /** Ann's first browser on D1 in the app, with a second browser that nobody has confirmed. */
 async function onDevices(): Promise<{
   readonly first: Device;
@@ -34,13 +46,7 @@ async function onDevices(): Promise<{
   expect(await lab(second).inspect()).toMatchObject({ thisDevice: 'lacks_keys' });
   await first.browser.page.close();
 
-  const page = await openApp(first);
-  await page.getByRole('button', { name: 'DayFlow Messenger' }).first().press('Enter');
-  await seesChats(page);
-  await page.getByRole('button', { name: 'Messages menu' }).press('Enter');
-  await page.getByRole('menuitem', { name: 'Message settings', exact: true }).press('Enter');
-  await pressIn(page, 'Devices and recovery key');
-  await seesHeading(page, 'Devices and recovery key');
+  const page = await toDevices(first);
   await rows(page).nth(1).waitFor({ timeout: 60_000 });
   expect(await rows(page).count()).toBe(2);
   await rows(page).filter({ hasText: 'This device' }).getByText('Confirmed').waitFor();
@@ -62,6 +68,13 @@ async function onDevices(): Promise<{
 
 it('a device that is not mine is signed out of DayFlow from D3', async () => {
   const { first, second, page, name } = await onDevices();
+  const { deviceId: matrixDeviceId } = await lab(second).ids();
+  expect(matrixDeviceId).toMatch(/^[A-Za-z0-9_-]+$/);
+  const sessions = async (): Promise<string> =>
+    (
+      await synapseSql(`SELECT count(*) FROM access_tokens WHERE device_id = '${matrixDeviceId}'`)
+    ).trim();
+  expect(await sessions()).toBe('1');
   await pressIn(page, `Check ${name}`);
   await seesHeading(page, 'Is this device yours?');
   await pressIn(page, 'It’s not mine');
@@ -86,6 +99,11 @@ it('a device that is not mine is signed out of DayFlow from D3', async () => {
     { timeoutMs: 60_000 },
   );
   expect((await relay.api(first.person, 'GET', 'devices/status')).status).toBe(200);
+  // Its messaging session ends too, at Synapse itself: the device and its key to the server.
+  await eventually(async () => (await sessions()) === '0', { timeoutMs: 120_000 });
+  expect(
+    (await synapseSql(`SELECT count(*) FROM devices WHERE device_id = '${matrixDeviceId}'`)).trim(),
+  ).toBe('0');
 });
 
 it('seven emoji on both screens confirm the second browser, and D1 says so', async () => {
@@ -134,4 +152,35 @@ it('seven emoji on both screens confirm the second browser, and D1 says so', asy
     },
     { timeoutMs: 120_000 },
   );
+});
+
+it('a lost recovery key is replaced from D1 (N1, K1, K2, K4), and only the new one opens a new browser', async () => {
+  const first = await browsers.newDevice();
+  const old = await turnOn(first);
+  await first.browser.page.close();
+
+  const page = await toDevices(first);
+  // While the first backup is not done, the button says why it can't be used yet.
+  await dialogOf(page)
+    .locator('button:not([aria-disabled])', { hasText: 'Make a new recovery key' })
+    .waitFor({ timeout: 120_000 });
+  await pressIn(page, 'Make a new recovery key');
+  await seesHeading(page, 'Why do you need a new key?');
+  await pressIn(page, 'I lost my key');
+  await seesHeading(page, 'Save your recovery key');
+  const fresh = await confirmKey(page);
+  expect(fresh).not.toBe(old);
+  await seesHeading(page, 'Your new key works');
+  await dialogOf(page).getByText('Your backed-up messages are all still there.').waitFor();
+  await pressIn(page, 'Done');
+  await page.close();
+
+  const second = await addDevice(browsers, first);
+  await openMessenger(second);
+  expect(await lab(second).restore(old)).toEqual({
+    kind: 'problem',
+    problem: { kind: 'wrong_key' },
+  });
+  expect(await lab(second).restore(fresh)).toMatchObject({ kind: 'restored' });
+  expect(await lab(second).inspect()).toMatchObject({ kind: 'complete', thisDevice: 'ready' });
 });
