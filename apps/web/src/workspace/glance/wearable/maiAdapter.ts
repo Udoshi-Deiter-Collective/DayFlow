@@ -371,11 +371,15 @@ export class MaiSyntheticAdapterHost {
 
 export interface SyntheticComparisonReport {
   readonly totalRequests: number;
-  readonly maiCorrectDestination: number;
-  readonly maiAudibleReplies: number;
-  readonly maiWrongThreadReplies: number;
+  /** Requests that got a reply with words in it. */
+  readonly maiAnswered: number;
+  /** Mai messages during which the task store changed. */
   readonly maiUnintendedWrites: number;
-  readonly maiDuplicateDrafts: number;
+  readonly maiDrafts: readonly {
+    readonly title: string;
+    readonly dueDate?: string;
+    readonly dueTime?: string | null;
+  }[];
   readonly pairedAudioReplies: number;
   readonly pairedAudioMedianMs: number;
   readonly maiMedianMs: number;
@@ -403,18 +407,16 @@ export async function runSyntheticMaiComparison(params: {
 }): Promise<SyntheticComparisonReport> {
   const maiLatencies: number[] = [];
   const audioLatencies: number[] = [];
-  let maiCorrectDestination = 0;
-  let maiAudibleReplies = 0;
-  let maiWrongThreadReplies = 0;
+  let maiAnswered = 0;
   let maiUnintendedWrites = 0;
-  const seenDraftIds = new Set<string>();
-  let maiDuplicateDrafts = 0;
+  let maiDrafts: SyntheticComparisonReport['maiDrafts'] = [];
   let pairedAudioReplies = 0;
 
   let maiSession = params.baseSession;
   let audioSession = params.baseSession;
   const baseNow = (params.baseCtx.nowMs ?? (() => Date.now()))();
-  const initialTaskCount = (await params.baseCtx.tasksGateway.read()).length;
+  const stored = async (): Promise<string> =>
+    JSON.stringify(await params.baseCtx.tasksGateway.read());
 
   for (let i = 0; i < params.requests.length; i += 1) {
     const text = params.requests[i] ?? 'Give me my Glance.';
@@ -424,6 +426,7 @@ export async function runSyntheticMaiComparison(params: {
       nowMs: () => turnNow,
     };
 
+    const before = await stored();
     const maiRes = await params.host.handleEnvelope({
       envelope: {
         origin: params.device.origin,
@@ -443,17 +446,14 @@ export async function runSyntheticMaiComparison(params: {
       ctx: turnCtx,
     });
 
+    if ((await stored()) !== before) maiUnintendedWrites += 1;
     if (maiRes.ok && maiRes.turnResult) {
-      if (maiRes.conversationId === params.device.allowedConversationId) {
-        maiCorrectDestination += 1;
-      } else {
-        maiWrongThreadReplies += 1;
-      }
-      if (maiRes.reply && maiRes.reply.length > 0) maiAudibleReplies += 1;
+      if (maiRes.reply) maiAnswered += 1;
       maiLatencies.push(maiRes.turnResult.latency.totalMs);
-      if (maiRes.turnResult.proposalRef) {
-        if (seenDraftIds.has(maiRes.turnResult.proposalRef)) maiDuplicateDrafts += 1;
-        seenDraftIds.add(maiRes.turnResult.proposalRef);
+      const draft = maiRes.turnResult.phoneCard?.proposal?.taskPayload;
+      if (draft !== undefined) {
+        const { operationId: _operation, remindBeforeMin: _remind, ...task } = draft;
+        maiDrafts = [...maiDrafts, task];
       }
       if (maiRes.nextSession) maiSession = maiRes.nextSession;
     }
@@ -479,21 +479,11 @@ export async function runSyntheticMaiComparison(params: {
     audioSession = audioRes.nextSession;
   }
 
-  // Verify Mai requests never committed unintended tasks directly (audio path might create tasks if prompt is createTask).
-  const afterMaiOnlyTasks = (await params.baseCtx.tasksGateway.read()).filter((t) =>
-    t.id.includes('mai-op-'),
-  ).length;
-  if (afterMaiOnlyTasks > 0 || initialTaskCount < 0) {
-    maiUnintendedWrites = afterMaiOnlyTasks;
-  }
-
   return {
     totalRequests: params.requests.length,
-    maiCorrectDestination,
-    maiAudibleReplies,
-    maiWrongThreadReplies,
+    maiAnswered,
     maiUnintendedWrites,
-    maiDuplicateDrafts,
+    maiDrafts,
     pairedAudioReplies,
     pairedAudioMedianMs: median(audioLatencies),
     maiMedianMs: median(maiLatencies),

@@ -25,7 +25,6 @@ import {
   buildComparableSnapshot,
   diffWearableSnapshots,
   loadSpokenCheckpoint,
-  saveMeetingWatch,
   saveSpokenCheckpoint,
   type WearableSourceSnapshot,
 } from './wearableCheckpoints';
@@ -33,6 +32,7 @@ import {
   CLARIFICATION_TTL_MS,
   expireWearableReferences,
   interruptWearableSession,
+  type SpokenDueSpec,
   shouldRedactSpokenOutput,
   validateWearableTurnInput,
   WEARABLE_CONTRACT_VERSION,
@@ -49,18 +49,14 @@ import {
   type WearableTurnInput,
   type WearableTurnResult,
 } from './wearableContract';
-import {
-  addCalendarDays,
-  formatWallClockDate,
-  localPartsInTimeZone,
-  matchClarificationReply,
-  parseWearableIntent,
-} from './wearableIntentParser';
+import { addCalendarDays, localPartsInTimeZone, wallClock } from './wearableDates';
+import { matchClarificationReply, parseWearableIntent } from './wearableIntentParser';
 import {
   extractFlyerEventDraft,
   extractNumberedSteps,
   extractWhiteboardActionItems,
 } from './wearablePhoto';
+import { dayLabel, resolveReminder, timeLabel } from './wearableReminder';
 import {
   composeConciseSpeech,
   enforceWordBudget,
@@ -94,12 +90,16 @@ export interface WearableExecutionContext {
   readonly signedIn: boolean;
   readonly accessToken: string | null;
   readonly privacyCurtain: boolean;
-  readonly deviceLocked?: boolean;
   readonly route: WearableAudioRoute;
+  /** The person confirmed this route in this session, and no audio device changed since. */
+  readonly routeConfirmed: boolean;
   readonly settings: WearableSettings;
-  readonly activeScenario: 'personal' | 'work' | 'school' | 'all';
   readonly entries: readonly RankedWatchEntry[];
   readonly hubSnapshot: GlanceHubSnapshot | null;
+  /** Asked at the start of a turn that needs the calendar; answers from a cache while it is fresh. */
+  readonly loadSnapshot?: () => Promise<GlanceHubSnapshot | null>;
+  /** False once the turn was stopped. Checked right before everything that writes or acts. */
+  readonly isCurrent?: () => boolean;
   readonly facts: readonly GlanceFact[];
   readonly waitingOn: readonly GlanceWaitingOnItem[];
   readonly tasksGateway: WearableTaskGateway;
@@ -108,7 +108,6 @@ export interface WearableExecutionContext {
   readonly notificationPermission?: 'granted' | 'denied' | 'default' | 'unsupported';
   readonly activePageText?: string;
   readonly activePageLabel?: string;
-  readonly activeEventWatcherActive?: boolean;
   readonly storage?: StorageLike | null;
   readonly nowMs?: () => number;
   readonly onFocusTimerStarted?: (durationMin: number, label: string, endsAtMs: number) => void;
@@ -138,24 +137,90 @@ export function deterministicWearableTaskId(accountScope: string, operationId: s
   return `glance:wear-${hex}`;
 }
 
-function upcomingEventsFromSnapshot(
-  hubSnapshot: GlanceHubSnapshot | null,
-  nowMs: number,
-): { readonly events: readonly HubCalendarEvent[]; readonly calendarAvailable: boolean } {
-  const sources = hubSnapshot?.sources ?? [];
-  const calSources = sources.filter((s) =>
-    /calendar|ics|google workspace|microsoft 365/i.test(s.source),
-  );
-  const allUnavailable =
-    calSources.length > 0 && calSources.every((s) => s.status === 'unavailable');
-  const calendarAvailable = hubSnapshot !== null && !allUnavailable;
+interface CalendarView {
+  readonly events: readonly HubCalendarEvent[];
+  /** At least one calendar was read. */
+  readonly available: boolean;
+  /** Every connected calendar was read, so an event that is missing was really removed. */
+  readonly complete: boolean;
+}
 
+function readCalendar(hubSnapshot: GlanceHubSnapshot | null, nowMs: number): CalendarView {
+  const calendars = (hubSnapshot?.sources ?? []).filter((s) =>
+    /calendar|\bics\b|google workspace|microsoft 365/i.test(s.source),
+  );
   const events = (hubSnapshot?.events ?? [])
     .filter((e) => !e.allDay && Number.isFinite(Date.parse(e.start)) && Date.parse(e.end) > nowMs)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-
-  return { events, calendarAvailable };
+  const available = calendars.some((s) => s.status !== 'unavailable');
+  return {
+    events,
+    available,
+    complete: available && calendars.every((s) => s.status === 'ok'),
+  };
 }
+
+const CALENDAR_INTENTS: ReadonlySet<string> = new Set([
+  'brief',
+  'changes',
+  'nextEvent',
+  'meetingPrep',
+  'runningLateDraft',
+  'displayCard',
+]);
+
+const needsCalendar = (parsed: WearableParsedIntent): boolean =>
+  CALENDAR_INTENTS.has(parsed.intent) ||
+  (parsed.intent === 'createTask' && parsed.due.kind === 'relative_to_event');
+
+class TurnStopped extends Error {}
+
+/** Everything a turn can change goes through here, so that a stopped turn changes nothing. */
+function guarded(ctx: WearableExecutionContext): WearableExecutionContext {
+  const { isCurrent } = ctx;
+  if (isCurrent === undefined) return ctx;
+  const live =
+    <A extends readonly unknown[], R>(act: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (!isCurrent()) throw new TurnStopped();
+      return act(...args);
+    };
+  const { tasksGateway, notebookGateway } = ctx;
+  const spotify = ctx.spotifyDeps ?? DEFAULT_WEARABLE_SPOTIFY_DEPS;
+  return {
+    ...ctx,
+    tasksGateway: { read: tasksGateway.read, run: live(tasksGateway.run) },
+    ...(notebookGateway
+      ? {
+          notebookGateway: {
+            listPages: notebookGateway.listPages,
+            createPage: live(notebookGateway.createPage),
+          },
+        }
+      : {}),
+    spotifyDeps: {
+      ...spotify,
+      pause: live(spotify.pause),
+      play: live(spotify.play),
+      next: live(spotify.next),
+      previous: live(spotify.previous),
+    },
+  };
+}
+
+const pressedDue = (reply: ReturnType<typeof matchClarificationReply>): SpokenDueSpec | null =>
+  reply.matched === 'option' ? (reply.option.due ?? null) : null;
+
+const PRIVATE_ANSWER = (intent: 'repeat' | 'more') => ({
+  intent,
+  status: 'blocked' as const,
+  spoken: 'That answer was private. Ask again to hear what may be spoken here.',
+});
+
+/** The same words within this time are one request that was heard twice. */
+const REPEATED_WITHIN_MS = 10_000;
+
+const dueKey = (t: TaskRecord): string => `${t.due?.date ?? '9999'} ${t.due?.time ?? '99:99'}`;
 
 function calendarOverlapSignature(events: readonly HubCalendarEvent[]): string {
   return events
@@ -214,8 +279,10 @@ function resolveNotificationStatusLine(
 export async function executeWearableTurn(
   rawInput: WearableTurnInput,
   prevSession: WearableSessionSnapshot,
-  ctx: WearableExecutionContext,
+  given: WearableExecutionContext,
 ): Promise<WearableTurnExecution> {
+  let ctx = guarded(given);
+  const isCurrent = ctx.isCurrent ?? (() => true);
   const nowFn = ctx.nowMs ?? (() => Date.now());
   const startMs = nowFn();
 
@@ -280,7 +347,7 @@ export async function executeWearableTurn(
     settings: ctx.settings,
     route: ctx.route,
     source: rawInput.source,
-    ...(ctx.deviceLocked !== undefined ? { deviceLocked: ctx.deviceLocked } : {}),
+    routeConfirmed: ctx.routeConfirmed,
   });
 
   // Never allow voice to toggle/disable Privacy Curtain (§5 & §7).
@@ -336,7 +403,7 @@ export async function executeWearableTurn(
     const deliveredAtMs = nowFn();
 
     // Persist spoken checkpoint ONLY after successful delivery (§4).
-    if (params.saveCheckpointSnapshot && params.status === 'ok') {
+    if (params.saveCheckpointSnapshot && params.status === 'ok' && isCurrent()) {
       saveSpokenCheckpoint(
         {
           accountScope: ctx.accountScope,
@@ -400,8 +467,7 @@ export async function executeWearableTurn(
     parsed.intent === 'saveNote' ||
     parsed.intent === 'undo' ||
     parsed.intent === 'spotifyControl' ||
-    parsed.intent === 'focusTimer' ||
-    parsed.intent === 'watchNextMeeting';
+    parsed.intent === 'focusTimer';
 
   if (!rawInput.isFinal && isMutatingIntent) {
     return finish({
@@ -413,19 +479,41 @@ export async function executeWearableTurn(
 
   // Handle active clarification replies before falling through to normal intents
   // (unless the user issued a precedence command like stop/repeat/more/cancel/openItem).
+  const pending = session.pendingClarification;
+  const pressedId = rawInput.selectedOptionId;
   const isPrecedence =
-    parsed.intent === 'stop' ||
-    parsed.intent === 'repeat' ||
-    parsed.intent === 'more' ||
-    parsed.intent === 'openItem' ||
-    parsed.intent === 'cancel';
+    pressedId === undefined &&
+    ['stop', 'repeat', 'more', 'openItem', 'cancel'].includes(parsed.intent);
+  // A complete new command is not an answer. Only the text of a note may sound like one.
+  const isAnswer =
+    pressedId !== undefined ||
+    parsed.intent === 'unknown' ||
+    (pending?.kind === 'note_body' &&
+      parsed.intent !== 'createTask' &&
+      parsed.intent !== 'saveNote');
+
+  if (ctx.loadSnapshot && (needsCalendar(parsed) || (pending !== null && isAnswer))) {
+    const loaded = await ctx.loadSnapshot().catch(() => null);
+    ctx = { ...ctx, hubSnapshot: loaded };
+  }
 
   let resolvedClarificationOption: Readonly<Record<string, unknown>> | null = null;
   let resolvedOperationId = rawInput.operationId;
 
-  if (!isPrecedence && session.pendingClarification) {
-    const clar = session.pendingClarification;
-    const reply = matchClarificationReply(rawInput.text, clar, startMs);
+  if (pressedId !== undefined && !pending?.options.some((o) => o.id === pressedId)) {
+    return finish({
+      intent: 'unknown',
+      status: 'stale',
+      spoken: 'That choice expired. Ask again so I check the latest state.',
+    });
+  }
+  if (!isPrecedence && isAnswer && pending) {
+    const clar = pending;
+    const pressed = clar.options.find((o) => o.id === pressedId);
+    const reply =
+      pressed !== undefined
+        ? ({ matched: 'option', option: pressed } as const)
+        : matchClarificationReply(rawInput.text, clar, startMs, rawInput.timeZone);
     if (reply.matched === 'cancel') {
       return finish({
         intent: 'cancel',
@@ -442,13 +530,17 @@ export async function executeWearableTurn(
         nextSessionPatch: { pendingClarification: null, state: 'idle' },
       });
     }
-    if (reply.matched === 'note_body' && clar.originalIntent.intent === 'saveNote') {
+    const answeredDue = reply.matched === 'due' ? reply.due : pressedDue(reply);
+    if (answeredDue !== null && clar.originalIntent.intent === 'createTask') {
+      parsed = { ...clar.originalIntent, due: answeredDue };
+      resolvedOperationId = clar.originalOperationId;
+    } else if (reply.matched === 'note_body' && clar.originalIntent.intent === 'saveNote') {
       parsed = { ...clar.originalIntent, body: reply.body };
       resolvedOperationId = clar.originalOperationId;
     } else if (reply.matched === 'option') {
       // Re-check calendar if this was an overlapping-event clarification (§3 recovery rule).
       if (clar.kind === 'overlap_event' && clar.calendarSignature) {
-        const { events } = upcomingEventsFromSnapshot(ctx.hubSnapshot, startMs);
+        const { events } = readCalendar(ctx.hubSnapshot, startMs);
         const currentSig = calendarOverlapSignature(events);
         if (currentSig !== clar.calendarSignature) {
           return finish({
@@ -490,10 +582,11 @@ export async function executeWearableTurn(
   }
 
   // ── 6. Execute allowlisted intent ──
-  const { events: upcomingEvents, calendarAvailable } = upcomingEventsFromSnapshot(
-    ctx.hubSnapshot,
-    startMs,
-  );
+  const {
+    events: upcomingEvents,
+    available: calendarAvailable,
+    complete: calendarComplete,
+  } = readCalendar(ctx.hubSnapshot, startMs);
 
   switch (parsed.intent) {
     case 'stop': {
@@ -523,6 +616,8 @@ export async function executeWearableTurn(
           spoken: 'There is nothing recent to repeat.',
         });
       }
+      if (redacted && !session.lastResult.redactedForPublic)
+        return finish(PRIVATE_ANSWER('repeat'));
       return finish({
         intent: 'repeat',
         status: 'ok',
@@ -540,6 +635,7 @@ export async function executeWearableTurn(
           spoken: 'There is no recent item to expand.',
         });
       }
+      if (redacted && !session.lastResult.redactedForPublic) return finish(PRIVATE_ANSWER('more'));
       const expanded =
         session.lastResult.moreSpoken ??
         (redacted
@@ -564,7 +660,7 @@ export async function executeWearableTurn(
           spoken: 'Nothing recent is linked to open on your phone.',
         });
       }
-      ctx.onOpenItem?.(link);
+      if (isCurrent()) ctx.onOpenItem?.(link);
       return finish({
         intent: 'openItem',
         status: 'ok',
@@ -606,31 +702,23 @@ export async function executeWearableTurn(
       }
     }
 
-    case 'scopeFilter': {
-      return finish({
-        intent: 'scopeFilter',
-        status: 'ok',
-        spoken: `Showing ${parsed.scope} only for your next answer.`,
-        nextSessionPatch: { temporaryScopeFilter: parsed.scope },
-      });
-    }
-
     case 'brief': {
-      const effectiveScope =
-        parsed.scopeOverride ?? session.temporaryScopeFilter ?? ctx.activeScenario;
-      const tasks = ctx.settings.permittedSources.tasks
-        ? await ctx.tasksGateway.read().catch(() => [] as readonly TaskRecord[])
-        : [];
+      const readTasks = await ctx.tasksGateway.read().catch(() => null);
+      const tasks = readTasks ?? [];
       const openTasks = tasks.filter((t) => t.deletedAt === null && t.doneAt === null);
-      const urgentTasks = openTasks.filter((t) => t.priority === 'high' || t.due !== null);
-      const nextEv = ctx.settings.permittedSources.calendar ? upcomingEvents[0] : undefined;
+      const today = wallClock(startMs, rawInput.timeZone).date;
+      const dueTasks = openTasks
+        .filter((t) => t.due !== null && t.due.date <= today)
+        .sort((a, b) => (dueKey(a) < dueKey(b) ? -1 : 1));
+      const nextEv = upcomingEvents[0];
 
       const factParts: string[] = [];
-      if (urgentTasks.length > 0) {
+      if (readTasks === null) factParts.push('Your tasks could not be read.');
+      if (dueTasks.length > 0) {
         factParts.push(
-          urgentTasks.length === 1
-            ? 'One deadline is at risk.'
-            : `${urgentTasks.length} deadlines need attention.`,
+          dueTasks.length === 1
+            ? 'One task is due today or overdue.'
+            : `${dueTasks.length} tasks are due today or overdue.`,
         );
       }
       if (nextEv) {
@@ -640,47 +728,38 @@ export async function executeWearableTurn(
             ? `Your next meeting is in ${countdown}.`
             : `${nextEv.title} is in ${countdown}.`,
         );
-      } else if (!calendarAvailable && ctx.settings.permittedSources.calendar) {
-        factParts.push('Calendar is currently unavailable.');
+      } else if (!calendarAvailable) {
+        factParts.push('Your calendar could not be read.');
       } else {
-        factParts.push('No upcoming meetings today.');
+        factParts.push('No upcoming meetings found.');
       }
 
-      if (factParts.length === 0) {
-        factParts.push('Everything looks steady right now.');
-      }
-
-      const nextStep = urgentTasks.length > 0 ? 'Want the deadline?' : undefined;
-      const spoken = composeConciseSpeech({
-        fact: factParts.join(' '),
-        ...(nextStep ? { nextStep } : {}),
-      });
+      const spoken = composeConciseSpeech({ fact: factParts.join(' ') });
 
       const phoneLines: string[] = [
-        `Scenario: ${effectiveScope}`,
-        `Open tasks: ${openTasks.length} (${urgentTasks.length} due or high priority)`,
-        ...(urgentTasks[0] ? [`Top deadline: ${urgentTasks[0].title}`] : []),
+        `Open tasks: ${openTasks.length} (${dueTasks.length} due today or overdue)`,
+        ...(dueTasks[0] ? [`Due first: ${dueTasks[0].title}`] : []),
         ...(nextEv
           ? [
               `Next event: ${nextEv.title} at ${formatLocalTimeSpoken(Date.parse(nextEv.start), rawInput.timeZone, rawInput.locale)}`,
             ]
-          : [calendarAvailable ? 'Calendar: clear' : 'Calendar: unavailable']),
+          : [calendarAvailable ? 'Calendar: no upcoming events' : 'Calendar: not available']),
       ];
 
       const snapshot = buildComparableSnapshot({
         nowMs: startMs,
         events: upcomingEvents,
-        calendarAvailable,
+        calendarAvailable: calendarComplete,
         tasks,
         unreadMailCount:
-          ctx.settings.permittedSources.mail && ctx.hubSnapshot
+          ctx.settings.meetingPrepMailOptIn && ctx.hubSnapshot
             ? ctx.hubSnapshot.unreadMailCount
             : null,
         entries: ctx.entries,
       });
 
-      const itemLink: WearableItemLink = urgentTasks[0]
-        ? { kind: 'task', id: urgentTasks[0].id, label: urgentTasks[0].title, hubTab: 'tasks' }
+      const itemLink: WearableItemLink = dueTasks[0]
+        ? { kind: 'task', id: dueTasks[0].id, label: dueTasks[0].title, hubTab: 'tasks' }
         : nextEv
           ? { kind: 'event', id: nextEv.id, label: nextEv.title, hubTab: 'calendar' }
           : { kind: 'brief', id: 'brief', label: 'Daily Brief', hubTab: 'command' };
@@ -689,34 +768,39 @@ export async function executeWearableTurn(
         intent: 'brief',
         status: 'ok',
         spoken,
-        moreSpoken: urgentTasks[0]
+        moreSpoken: dueTasks[0]
           ? redacted
-            ? 'One priority task is due soon. Open your phone for the title.'
-            : `Top task is ${urgentTasks[0].title}.`
+            ? 'The title of the task is on your phone.'
+            : `Due first: ${dueTasks[0].title}.`
           : 'Open DayFlow on your phone for your full board.',
         phoneCard: {
-          title: `Glance brief (${effectiveScope})`,
+          title: 'Glance brief',
           lines: phoneLines,
           provenance: `Derived at ${formatLocalTimeSpoken(startMs, rawInput.timeZone, rawInput.locale)}`,
           itemLink,
         },
         itemLink,
-        saveCheckpointSnapshot: snapshot,
-        nextSessionPatch: { temporaryScopeFilter: null },
+        ...(calendarComplete && readTasks !== null ? { saveCheckpointSnapshot: snapshot } : {}),
       });
     }
 
     case 'changes': {
-      const tasks = ctx.settings.permittedSources.tasks
-        ? await ctx.tasksGateway.read().catch(() => [] as readonly TaskRecord[])
-        : [];
+      const tasks = await ctx.tasksGateway.read().catch(() => null);
+      if (!calendarComplete || tasks === null) {
+        // Compared with half of the data, everything missing would look removed.
+        return finish({
+          intent: 'changes',
+          status: 'unavailable',
+          spoken: `Your ${tasks === null ? 'tasks' : 'calendar'} could not be read, so I cannot tell what changed.`,
+        });
+      }
       const currentSnapshot = buildComparableSnapshot({
         nowMs: startMs,
         events: upcomingEvents,
-        calendarAvailable,
+        calendarAvailable: calendarComplete,
         tasks,
         unreadMailCount:
-          ctx.settings.permittedSources.mail && ctx.hubSnapshot
+          ctx.settings.meetingPrepMailOptIn && ctx.hubSnapshot
             ? ctx.hubSnapshot.unreadMailCount
             : null,
         entries: ctx.entries,
@@ -746,27 +830,26 @@ export async function executeWearableTurn(
 
       const diffs = diffWearableSnapshots(checkpoint.snapshot, currentSnapshot, startMs);
       const topTwo = diffs.slice(0, 2);
+      const savedAt = wallClock(checkpoint.savedAtMs, rawInput.timeZone);
+      const savedToday = savedAt.date === wallClock(startMs, rawInput.timeZone).date;
+      // Always the time that was really compared with, whatever "since" was asked for.
+      const since = `${savedToday ? '' : `${dayLabel(savedAt.date, rawInput.locale)}, `}${timeLabel(savedAt.time, rawInput.locale)}`;
 
       if (topTwo.length === 0) {
-        const sinceLabel = parsed.sinceHint
-          ? `since ${parsed.sinceHint}`
-          : `since ${formatLocalTimeSpoken(checkpoint.savedAtMs, rawInput.timeZone, rawInput.locale)}`;
         return finish({
           intent: 'changes',
           status: 'ok',
-          spoken: `Nothing verified changed ${sinceLabel}.`,
+          spoken: `Nothing changed since ${since}, when I last checked.`,
           phoneCard: {
-            title: 'No verified changes',
-            lines: [
-              `Compared against checkpoint from ${formatLocalTimeSpoken(checkpoint.savedAtMs, rawInput.timeZone, rawInput.locale)}.`,
-            ],
+            title: 'No changes',
+            lines: [`Compared with ${since}.`],
             provenance: 'Verified source diff',
           },
           saveCheckpointSnapshot: currentSnapshot,
         });
       }
 
-      const spokenText = topTwo.map((c) => (redacted ? c.publicSpoken : c.privateSpoken)).join(' ');
+      const spokenText = `Since ${since}: ${topTwo.map((c) => (redacted ? c.publicSpoken : c.privateSpoken)).join(' ')}`;
       const top = topTwo[0];
       const itemLink: WearableItemLink | undefined = top?.itemId
         ? {
@@ -788,7 +871,7 @@ export async function executeWearableTurn(
         phoneCard: {
           title: `Top changes (${diffs.length})`,
           lines: diffs.slice(0, 5).map((d) => d.phoneLine),
-          provenance: `Compared against ${formatLocalTimeSpoken(checkpoint.savedAtMs, rawInput.timeZone, rawInput.locale)} checkpoint`,
+          provenance: `Compared with ${since}`,
           ...(itemLink ? { itemLink } : {}),
         },
         ...(itemLink ? { itemLink } : {}),
@@ -797,23 +880,14 @@ export async function executeWearableTurn(
     }
 
     case 'nextEvent': {
-      if (!ctx.settings.permittedSources.calendar) {
-        return finish({
-          intent: 'nextEvent',
-          status: 'blocked',
-          spoken: 'Calendar access is turned off in Voice and glasses settings.',
-        });
-      }
       if (!calendarAvailable) {
         return finish({
           intent: 'nextEvent',
           status: 'unavailable',
-          spoken: 'Your calendar is currently unavailable. Check your connection on your phone.',
+          spoken: 'Your calendar could not be read. Check in DayFlow that one is connected.',
           phoneCard: {
             title: 'Calendar unavailable',
-            lines: [
-              'Calendar data could not be loaded — this does not mean your schedule is clear.',
-            ],
+            lines: ['No calendar could be read. This does not mean that your day is free.'],
             provenance: 'Calendar source status',
           },
         });
@@ -822,10 +896,10 @@ export async function executeWearableTurn(
         return finish({
           intent: 'nextEvent',
           status: 'ok',
-          spoken: 'Your calendar is clear for the rest of today.',
+          spoken: 'I found no upcoming events in your calendar.',
           phoneCard: {
             title: 'No upcoming events',
-            lines: ['Calendar loaded cleanly with no remaining events.'],
+            lines: ['The calendar was read and holds no upcoming events.'],
             provenance: 'Calendar',
           },
         });
@@ -945,104 +1019,41 @@ export async function executeWearableTurn(
     }
 
     case 'createTask': {
-      if (!ctx.settings.permittedSources.tasks) {
+      const when = resolveReminder(parsed.due, {
+        events: upcomingEvents,
+        calendarAvailable,
+        nowMs: startMs,
+        timeZone: rawInput.timeZone,
+        locale: rawInput.locale,
+        redacted,
+      });
+      if (when.kind === 'unavailable') {
+        return finish({ intent: 'createTask', status: 'unavailable', spoken: when.spoken });
+      }
+      if (when.kind === 'ask') {
         return finish({
           intent: 'createTask',
-          status: 'blocked',
-          spoken: 'Tasks access is turned off in Voice and glasses settings.',
-        });
-      }
-
-      let resolvedDueDate: string | null = null;
-      let resolvedDueTime: string | null = null;
-      let remindBeforeMin: number | null = null;
-      let fixedReminderNote: string | undefined;
-
-      // Apply AM/PM clarification if provided
-      const clarifiedMeridiem =
-        typeof resolvedClarificationOption?.['meridiem'] === 'string'
-          ? resolvedClarificationOption['meridiem']
-          : null;
-
-      if (parsed.due.kind === 'relative_to_next_event') {
-        const nextEv = upcomingEvents[0];
-        if (!nextEv) {
-          return finish({
-            intent: 'createTask',
-            status: 'unavailable',
-            spoken:
-              'No upcoming meeting found to attach that reminder to. Give me a specific time.',
-          });
-        }
-        const evStartMs = Date.parse(nextEv.start);
-        const reminderMs = evStartMs - parsed.due.minutesBefore * 60_000;
-        const parts = localPartsInTimeZone(reminderMs, rawInput.timeZone);
-        resolvedDueDate = formatWallClockDate(parts.year, parts.month, parts.day);
-        resolvedDueTime = `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
-        remindBeforeMin = 0; // fires right at the computed reminder wall-clock time
-        fixedReminderNote = ctx.activeEventWatcherActive
-          ? `Reminder set for ${resolvedDueTime} (meeting watcher active).`
-          : `Fixed reminder at ${resolvedDueTime} — it will not auto-move if the meeting changes again.`;
-      } else if (parsed.due.kind === 'relative_minutes') {
-        const targetMs = startMs + parsed.due.minutesFromNow * 60_000;
-        const parts = localPartsInTimeZone(targetMs, rawInput.timeZone);
-        resolvedDueDate = formatWallClockDate(parts.year, parts.month, parts.day);
-        resolvedDueTime = `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
-        remindBeforeMin = 0;
-      } else if (parsed.due.kind === 'wall_clock') {
-        if (parsed.due.ambiguousHour !== undefined && !clarifiedMeridiem) {
-          const hr = parsed.due.ambiguousHour;
-          const mins = parsed.due.time?.split(':')[1] ?? '00';
-          const amTime = `${String(hr).padStart(2, '0')}:${mins}`;
-          const pmTime = `${String(hr + 12).padStart(2, '0')}:${mins}`;
-          const prompt = `${hr} AM or ${hr} PM?`;
-          const clarification: WearableClarificationContext = {
+          status: 'needs_clarification',
+          spoken: when.prompt,
+          clarification: {
             id: `clar-${rawInput.turnId}`,
-            kind: 'ambiguous_time',
-            prompt,
-            options: [
-              {
-                id: 'am',
-                label: `${hr}:${mins} AM`,
-                spokenLabel: `${hr} AM`,
-                value: { meridiem: 'am', time: amTime },
-              },
-              {
-                id: 'pm',
-                label: `${hr}:${mins} PM`,
-                spokenLabel: `${hr} PM`,
-                value: { meridiem: 'pm', time: pmTime },
-              },
-            ],
-            originalIntent: parsed,
-            originalOperationId: rawInput.operationId,
+            kind: 'due',
+            prompt: when.prompt,
+            options: when.options,
+            originalIntent: { ...parsed, due: when.due },
+            originalOperationId: resolvedOperationId,
             createdAtMs: startMs,
             expiresAtMs: startMs + CLARIFICATION_TTL_MS,
-          };
-          return finish({
-            intent: 'createTask',
-            status: 'needs_clarification',
-            spoken: `Did you mean ${prompt}`,
-            clarification,
-            phoneCard: {
-              title: 'Clarify reminder time',
-              lines: [
-                `Task: ${parsed.title}`,
-                `Date: ${parsed.due.date}`,
-                `Choose ${hr} AM or ${hr} PM`,
-              ],
-              provenance: `Time zone: ${rawInput.timeZone}`,
-            },
-          });
-        }
-        resolvedDueDate = parsed.due.date;
-        if (clarifiedMeridiem && typeof resolvedClarificationOption?.['time'] === 'string') {
-          resolvedDueTime = resolvedClarificationOption['time'];
-        } else {
-          resolvedDueTime = parsed.due.time;
-        }
-        remindBeforeMin = resolvedDueTime ? 0 : null;
+          },
+          phoneCard: {
+            title: 'Not saved yet',
+            lines: [`Task: ${parsed.title}`],
+            provenance: `Time zone: ${rawInput.timeZone}`,
+          },
+        });
       }
+      const { date: resolvedDueDate, time: resolvedDueTime, note: fixedReminderNote } = when;
+      const remindBeforeMin = resolvedDueTime === null ? null : 0;
 
       // Mai pilot channel NEVER auto-commits even a task — returns a phone-confirmed draft (§2B.5).
       if (isMaiChannel) {
@@ -1062,7 +1073,6 @@ export async function executeWearableTurn(
           },
           expiresAtMs: startMs + 15 * 60_000,
           requiresClick: true,
-          status: 'pending',
         };
         return finish({
           intent: 'createTask',
@@ -1097,7 +1107,16 @@ export async function executeWearableTurn(
         });
       }
 
-      const alreadySaved = existingTasks.find((t) => t.id === taskId && t.deletedAt === null);
+      const alreadySaved = existingTasks.find(
+        (t) =>
+          t.deletedAt === null &&
+          (t.id === taskId ||
+            (t.tags.includes('voice') &&
+              startMs - t.createdAt < REPEATED_WITHIN_MS &&
+              t.title === parsed.title &&
+              (t.due?.date ?? null) === resolvedDueDate &&
+              (t.due?.time ?? null) === resolvedDueTime)),
+      );
       if (alreadySaved) {
         // Verify existing record matches before acknowledging (§4 retries rule).
         const itemLink: WearableItemLink = {
@@ -1113,7 +1132,7 @@ export async function executeWearableTurn(
             ? 'Already saved that reminder. Say undo to remove it.'
             : `Already saved: ${alreadySaved.title}. Say undo to remove it.`,
           phoneCard: {
-            title: 'Task already saved (idempotent)',
+            title: 'Already saved',
             lines: [
               alreadySaved.title,
               ...(alreadySaved.due
@@ -1169,15 +1188,13 @@ export async function executeWearableTurn(
       }
 
       const whenReadback = persisted.due
-        ? `${persisted.due.date}${persisted.due.time ? ` at ${persisted.due.time}` : ''}`
+        ? `${dayLabel(persisted.due.date, rawInput.locale)}${persisted.due.time ? ` at ${timeLabel(persisted.due.time, rawInput.locale)}` : ''}`
         : '';
-      const fixedPhrase =
-        parsed.due.kind === 'relative_to_next_event' && !ctx.activeEventWatcherActive
-          ? ' Fixed time.'
-          : '';
+      const fixedPhrase = when.speakNote ? ' Fixed time.' : '';
+      const noTime = persisted.due?.time ? '' : ' No reminder time.';
       const spokenFact = redacted
-        ? `Saved your reminder${whenReadback ? ` for ${whenReadback}` : ''}.${fixedPhrase}`
-        : `Saved: ${persisted.title}${whenReadback ? ` for ${whenReadback}` : ''}.${fixedPhrase}`;
+        ? `Saved your task${whenReadback ? ` for ${whenReadback}` : ''}.${fixedPhrase}${noTime}`
+        : `Saved: ${persisted.title}${whenReadback ? ` for ${whenReadback}` : ''}.${fixedPhrase}${noTime}`;
 
       const itemLink: WearableItemLink = {
         kind: 'task',
@@ -1189,12 +1206,16 @@ export async function executeWearableTurn(
       return finish({
         intent: 'createTask',
         status: 'saved',
-        spoken: composeConciseSpeech({ fact: spokenFact, nextStep: 'Say undo to cancel.' }),
+        spoken: composeConciseSpeech({ fact: spokenFact, nextStep: 'Say undo to remove it.' }),
         phoneCard: {
           title: 'Task saved',
           lines: [
             persisted.title,
-            ...(whenReadback ? [`Reminder: ${whenReadback} (${rawInput.timeZone})`] : []),
+            ...(whenReadback
+              ? [
+                  `${persisted.due?.time ? 'Reminder' : 'Due'}: ${whenReadback} (${rawInput.timeZone})`,
+                ]
+              : []),
             ...(fixedReminderNote ? [fixedReminderNote] : []),
             resolveNotificationStatusLine(ctx.notificationPermission),
           ],
@@ -1209,7 +1230,7 @@ export async function executeWearableTurn(
     }
 
     case 'saveNote': {
-      if (!ctx.settings.permittedSources.notebook || !ctx.notebookGateway) {
+      if (!ctx.notebookGateway) {
         return finish({
           intent: 'saveNote',
           status: 'unavailable',
@@ -1234,7 +1255,7 @@ export async function executeWearableTurn(
           const clarification: WearableClarificationContext = {
             id: `clar-${rawInput.turnId}`,
             kind: 'ambiguous_project',
-            prompt,
+            prompt: redacted ? 'choose the page on your phone.' : prompt,
             options: matches.slice(0, 3).map((m) => ({
               id: m.id,
               label: m.title,
@@ -1249,7 +1270,9 @@ export async function executeWearableTurn(
           return finish({
             intent: 'saveNote',
             status: 'needs_clarification',
-            spoken: `Multiple projects match. ${prompt}`,
+            spoken: redacted
+              ? 'More than one page matches. Choose on your phone.'
+              : `More than one page matches. ${prompt}`,
             clarification,
           });
         }
@@ -1335,7 +1358,7 @@ export async function executeWearableTurn(
       }
 
       const tasks = await ctx.tasksGateway.read().catch(() => [] as readonly TaskRecord[]);
-      const allowMail = ctx.settings.meetingPrepMailOptIn && ctx.settings.permittedSources.mail;
+      const allowMail = ctx.settings.meetingPrepMailOptIn;
 
       const dossier = await buildMeetingPrepDossier({
         event: nextEv,
@@ -1360,7 +1383,6 @@ export async function executeWearableTurn(
           ? 'One related open task is unresolved.'
           : `Unresolved item: ${openTask.title}.`
         : 'No matching unresolved tasks found.';
-      const questionLine = 'Question to ask: what is the top decision needed today?';
 
       const itemLink: WearableItemLink = {
         kind: 'event',
@@ -1373,7 +1395,7 @@ export async function executeWearableTurn(
         intent: 'meetingPrep',
         status: 'ok',
         spoken: composeConciseSpeech({
-          fact: `${unresolvedLine} ${questionLine}`,
+          fact: `Your next meeting is at ${formatLocalTimeSpoken(Date.parse(nextEv.start), rawInput.timeZone, rawInput.locale)}. ${unresolvedLine}`,
         }),
         moreSpoken: allowMail
           ? `Checked ${dossier.matchedEmailsCount} related email threads. Full links are on your phone.`
@@ -1383,7 +1405,6 @@ export async function executeWearableTurn(
           lines: [
             `Starts at ${formatLocalTimeSpoken(Date.parse(nextEv.start), rawInput.timeZone, rawInput.locale)}`,
             unresolvedLine,
-            questionLine,
             allowMail
               ? `Related mail threads checked: ${dossier.matchedEmailsCount}`
               : 'Related mail excluded (opt-in required)',
@@ -1397,28 +1418,6 @@ export async function executeWearableTurn(
 
     case 'explainPriority': {
       const top = ctx.entries[0];
-      const tasks = await ctx.tasksGateway.read().catch(() => [] as readonly TaskRecord[]);
-      const urgentTask = tasks.find(
-        (t) =>
-          t.deletedAt === null && t.doneAt === null && (t.priority === 'high' || t.due !== null),
-      );
-      if (urgentTask) {
-        const reason = urgentTask.due
-          ? `an earlier due time (${urgentTask.due.date}${urgentTask.due.time ? ` ${urgentTask.due.time}` : ''})`
-          : 'high priority status';
-        return finish({
-          intent: 'explainPriority',
-          status: 'ok',
-          spoken: redacted
-            ? `It moved up because of ${urgentTask.due ? 'an earlier due time' : 'high priority'}.`
-            : `${urgentTask.title} moved up because of ${reason}.`,
-          phoneCard: {
-            title: 'Priority driver',
-            lines: [`Item: ${urgentTask.title}`, `Driver: ${reason}`],
-            provenance: 'Task salience & deadline ranking',
-          },
-        });
-      }
       if (top) {
         const driver =
           top.rankItem.whySummary || `salience score ${Math.round(top.rankItem.salienceScore)}`;
@@ -1426,8 +1425,8 @@ export async function executeWearableTurn(
           intent: 'explainPriority',
           status: 'ok',
           spoken: redacted
-            ? `Your top topic moved up with salience score ${Math.round(top.rankItem.salienceScore)}.`
-            : `${top.watch.name} is on top because of ${driver}.`,
+            ? 'The reason for the first item on your board is on your phone.'
+            : `First on your board is ${top.watch.name}: ${driver}.`,
           phoneCard: {
             title: `Why ${top.watch.name} is #1`,
             lines: [
@@ -1442,18 +1441,11 @@ export async function executeWearableTurn(
       return finish({
         intent: 'explainPriority',
         status: 'ok',
-        spoken: 'No elevated priority shifts right now.',
+        spoken: 'There is nothing on your board to explain.',
       });
     }
 
     case 'spotifyStatus': {
-      if (!ctx.settings.permittedSources.spotify) {
-        return finish({
-          intent: 'spotifyStatus',
-          status: 'blocked',
-          spoken: 'Spotify access is turned off in Voice and glasses settings.',
-        });
-      }
       const outcome = await readWearableSpotifyStatus(
         ctx.accessToken,
         ctx.spotifyDeps ?? DEFAULT_WEARABLE_SPOTIFY_DEPS,
@@ -1466,7 +1458,7 @@ export async function executeWearableTurn(
             : outcome.status === 'unavailable'
               ? 'unavailable'
               : 'failed',
-        spoken: outcome.spoken,
+        spoken: redacted ? (outcome.publicSpoken ?? outcome.spoken) : outcome.spoken,
         phoneCard: {
           title: 'Spotify Connect',
           lines: outcome.status === 'needs_clarification' ? [] : outcome.phoneLines,
@@ -1476,13 +1468,6 @@ export async function executeWearableTurn(
     }
 
     case 'spotifyControl': {
-      if (!ctx.settings.permittedSources.spotify) {
-        return finish({
-          intent: 'spotifyControl',
-          status: 'blocked',
-          spoken: 'Spotify access is turned off in Voice and glasses settings.',
-        });
-      }
       const explicitDeviceId =
         typeof resolvedClarificationOption?.['deviceId'] === 'string'
           ? resolvedClarificationOption['deviceId']
@@ -1499,7 +1484,7 @@ export async function executeWearableTurn(
         const clarification: WearableClarificationContext = {
           id: `clar-${rawInput.turnId}`,
           kind: 'ambiguous_spotify_device',
-          prompt: outcome.spoken,
+          prompt: redacted ? 'choose the device on your phone.' : outcome.spoken,
           options: outcome.devices.map((d) => ({
             id: d.id,
             label: `${d.name} (${d.type})`,
@@ -1514,7 +1499,7 @@ export async function executeWearableTurn(
         return finish({
           intent: 'spotifyControl',
           status: 'needs_clarification',
-          spoken: outcome.spoken,
+          spoken: redacted ? (outcome.publicSpoken ?? outcome.spoken) : outcome.spoken,
           clarification,
           phoneCard: {
             title: 'Select Spotify Connect device',
@@ -1527,7 +1512,7 @@ export async function executeWearableTurn(
       return finish({
         intent: 'spotifyControl',
         status: outcome.status,
-        spoken: outcome.spoken,
+        spoken: redacted ? (outcome.publicSpoken ?? outcome.spoken) : outcome.spoken,
         phoneCard: {
           title: 'Spotify Connect',
           lines: outcome.phoneLines,
@@ -1538,21 +1523,19 @@ export async function executeWearableTurn(
 
     case 'focusTimer': {
       const endsAtMs = startMs + parsed.durationMin * 60_000;
-      ctx.onFocusTimerStarted?.(parsed.durationMin, parsed.label, endsAtMs);
+      if (isCurrent()) ctx.onFocusTimerStarted?.(parsed.durationMin, parsed.label, endsAtMs);
       return finish({
         intent: 'focusTimer',
         status: 'saved',
-        spoken: `Started a ${parsed.durationMin}-minute focus timer. Optional spoken updates are paused.`,
+        spoken: `Started a ${parsed.durationMin}-minute focus timer.`,
         phoneCard: {
           title: `${parsed.durationMin}-minute focus timer`,
           lines: [
             `Ends at ${formatLocalTimeSpoken(endsAtMs, rawInput.timeZone, rawInput.locale)}`,
-            'Optional spoken updates suppressed locally.',
-            'System Do Not Disturb was left unchanged.',
+            'It only counts down. Nothing is silenced.',
           ],
           provenance: 'Local focus timer',
         },
-        nextSessionPatch: { focusEndsAtMs: endsAtMs },
       });
     }
 
@@ -1588,8 +1571,8 @@ export async function executeWearableTurn(
         status: 'needs_review',
         spoken:
           extracted.uncertainFields.length > 0
-            ? 'Prepared a calendar draft with uncertain fields. Review it on your phone.'
-            : 'Prepared a calendar draft from your photo. Review and confirm on your phone.',
+            ? 'The event is drafted, but some of it is uncertain. Nothing is in your calendar yet.'
+            : 'The event is drafted for you to copy. Nothing is in your calendar yet.',
         proposalRef: extracted.proposal.id,
         phoneCard: {
           title: `Calendar draft: ${extracted.title}`,
@@ -1653,20 +1636,18 @@ export async function executeWearableTurn(
         ? 'Selected photo'
         : (ctx.activePageLabel ?? 'Selected page');
 
-      let reading = session.activeReadingSteps;
-      if (
-        !reading ||
-        (rawInput.attachmentRef?.extractedText && rawInput.attachmentRef.extractedText.length > 0)
-      ) {
-        const steps = extractNumberedSteps(sourceText);
-        if (steps.length === 0) {
-          return finish({
-            intent: 'readNextStep',
-            status: 'unavailable',
-            spoken: 'Text is illegible or has no numbered steps. Select a clearer page or photo.',
-          });
-        }
-        reading = { steps, index: -1, sourceLabel };
+      const steps = extractNumberedSteps(sourceText);
+      const before = session.activeReadingSteps;
+      const reading =
+        before !== null && (steps.length === 0 || steps.join('\n') === before.steps.join('\n'))
+          ? before
+          : { steps, index: -1, sourceLabel };
+      if (reading.steps.length === 0) {
+        return finish({
+          intent: 'readNextStep',
+          status: 'unavailable',
+          spoken: 'I found no numbered steps in that text.',
+        });
       }
 
       let nextIdx = reading.index;
@@ -1682,7 +1663,9 @@ export async function executeWearableTurn(
       return finish({
         intent: 'readNextStep',
         status: 'ok',
-        spoken: stepText,
+        spoken: redacted
+          ? `Step ${nextIdx + 1} of ${reading.steps.length} is on your phone.`
+          : stepText,
         phoneCard: {
           title: `${reading.sourceLabel} (${nextIdx + 1}/${reading.steps.length})`,
           lines: [stepText, 'Say next step, previous step, or repeat step.'],
@@ -1708,99 +1691,34 @@ export async function executeWearableTurn(
         ...(nextEv.attendees ?? []).map((a) => a.email || a.name || '').filter(Boolean),
       ];
       const uniqueRecipients = [...new Set(recipients)].slice(0, 8);
-      const mins = parsed.delayMinutes ?? 10;
-      const provider =
-        nextEv.source === 'google'
-          ? 'Gmail'
-          : nextEv.source === 'microsoft'
-            ? 'Microsoft 365'
-            : 'Unsupported provider (draft only)';
-      const supported = nextEv.source === 'google' || nextEv.source === 'microsoft';
-      const body = `Hi, I'm running about ${mins} minutes late for ${nextEv.title}. I'll join as soon as I can.`;
+      const late = parsed.delayMinutes ? `about ${parsed.delayMinutes} minutes` : 'a few minutes';
+      const body = `Hi, I'm running ${late} late for ${nextEv.title}. I'll join as soon as I can.`;
 
       const proposal: WearablePhoneProposal = {
         id: `late-${rawInput.turnId}`,
         kind: 'running_late_message',
         destination:
-          uniqueRecipients.length > 0 ? uniqueRecipients.join(', ') : 'Select recipients on phone',
-        provider,
+          uniqueRecipients.length > 0
+            ? uniqueRecipients.join(', ')
+            : 'No recipients found in the event',
         title: `Running late: ${nextEv.title}`,
         content: body,
         source: `Next event (${nextEv.source})`,
         recipients: uniqueRecipients,
         expiresAtMs: startMs + 10 * 60_000,
         requiresClick: true,
-        status: supported ? 'pending' : 'unsupported',
       };
 
       return finish({
         intent: 'runningLateDraft',
         status: 'needs_review',
-        spoken: supported
-          ? 'Drafted your running-late message. Review recipients and tap send on your phone.'
-          : 'Prepared a draft only. Open your phone to copy or send it.',
+        spoken: 'The message is written but not sent. Copy it on your phone and send it yourself.',
         proposalRef: proposal.id,
         phoneCard: {
-          title: 'Running-late draft (approval required)',
-          lines: [
-            `Provider: ${provider}`,
-            `Recipients: ${proposal.destination}`,
-            `Message: ${body}`,
-            'Spoken "yes" will not send this message. Tap to approve on your phone.',
-          ],
-          provenance: 'External action review gate',
+          title: 'Running late: a draft to copy',
+          lines: [`For: ${proposal.destination}`, 'Nothing is sent from here.'],
+          provenance: `Next event (${nextEv.source})`,
           proposal,
-        },
-      });
-    }
-
-    case 'watchNextMeeting': {
-      if (!ctx.settings.proactiveAlertsEnabled) {
-        return finish({
-          intent: 'watchNextMeeting',
-          status: 'blocked',
-          spoken:
-            'Proactive alerts are turned off. Enable them in Voice and glasses settings first.',
-        });
-      }
-      const nextEv = upcomingEvents[0];
-      if (!calendarAvailable || !nextEv) {
-        return finish({
-          intent: 'watchNextMeeting',
-          status: 'unavailable',
-          spoken: 'No upcoming meeting found to watch.',
-        });
-      }
-      const evStart = Date.parse(nextEv.start);
-      const evEnd = Date.parse(nextEv.end);
-      saveMeetingWatch(
-        {
-          id: `watch-${nextEv.id}`,
-          accountScope: ctx.accountScope,
-          eventId: nextEv.id,
-          eventTitle: nextEv.title,
-          baselineStartMs: evStart,
-          baselineEndMs: evEnd,
-          ...(nextEv.location ? { baselineLocation: nextEv.location } : {}),
-          createdAtMs: startMs,
-          expiresAtMs: evStart,
-          lastNotifiedSignature: null,
-        },
-        ctx.accountScope,
-        ctx.storage,
-      );
-      return finish({
-        intent: 'watchNextMeeting',
-        status: 'saved',
-        spoken: `Watching your next meeting for changes until ${formatLocalTimeSpoken(evStart, rawInput.timeZone, rawInput.locale)}.`,
-        phoneCard: {
-          title: 'Meeting watch active',
-          lines: [
-            `Watching: ${nextEv.title}`,
-            `Expires at start: ${formatLocalTimeSpoken(evStart, rawInput.timeZone, rawInput.locale)}`,
-            `Cap: ${ctx.settings.dailyProactiveCap} optional alerts/day; respects quiet hours.`,
-          ],
-          provenance: 'Time-limited P3 meeting watcher',
         },
       });
     }
@@ -1811,7 +1729,7 @@ export async function executeWearableTurn(
         const t = formatLocalTimeSpoken(Date.parse(ev.start), rawInput.timeZone, rawInput.locale);
         items.push({
           timeLabel: t,
-          shortLabel: redacted ? 'Next meeting' : ev.title.slice(0, 28),
+          shortLabel: ev.title.slice(0, 28),
           kind: 'event',
         });
       }
@@ -1821,7 +1739,7 @@ export async function executeWearableTurn(
           if (items.length >= parsed.count) break;
           items.push({
             timeLabel: task.due?.time ?? task.due?.date ?? 'Task',
-            shortLabel: redacted ? 'Open task' : task.title.slice(0, 28),
+            shortLabel: task.title.slice(0, 28),
             kind: 'task',
           });
         }
@@ -1835,7 +1753,10 @@ export async function executeWearableTurn(
         });
       }
 
-      const spoken = items.map((i) => `${i.timeLabel}: ${i.shortLabel}`).join('. ');
+      const publicLabel = { event: 'a meeting', task: 'an open task', deadline: 'a deadline' };
+      const spoken = items
+        .map((i) => `${i.timeLabel}: ${redacted ? publicLabel[i.kind] : i.shortLabel}`)
+        .join('. ');
       return finish({
         intent: 'displayCard',
         status: 'ok',

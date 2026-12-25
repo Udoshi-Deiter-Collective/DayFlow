@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskCommand, TaskRecord } from '../../../content-host/task-types';
 import type { HubCalendarEvent } from '../../hub/hubApi';
+import { newTask } from '../../tasks/taskModel';
 import {
   MAI_UPSTREAM_COMMIT,
   MaiSyntheticAdapterHost,
@@ -41,8 +42,6 @@ function makeContext(): {
     ...DEFAULT_WEARABLE_SETTINGS,
     enabled: true,
     syntheticMaiEnabled: true,
-    audioRouteConfirmed: true,
-    confirmedRouteKind: 'paired_headset',
   };
   return {
     getTasks: () => tasks,
@@ -52,8 +51,8 @@ function makeContext(): {
       accessToken: 'tok-mai',
       privacyCurtain: false,
       route: 'paired_headset',
+      routeConfirmed: true,
       settings,
-      activeScenario: 'work',
       entries: [],
       hubSnapshot: {
         accountKey: 'acct-mai',
@@ -234,9 +233,9 @@ describe('Section 2B / ADR-0016 — Synthetic Mai pairing & origin-checked adapt
     expect(afterHalt.dropReason).toBe('live_halted');
   });
 
-  it('passes the 30-request synthetic comparison benchmark with zero wrong-thread replies, unintended writes, or duplicate drafts', async () => {
+  it('answers 30 requests, drafts exactly the tasks that were asked for, and writes none of them', async () => {
     const host = new MaiSyntheticAdapterHost([ORIGIN]);
-    const { ctx } = makeContext();
+    const { ctx, getTasks } = makeContext();
     const code = host.issuePairingCode({
       accountScope: 'acct-mai',
       allowedConversationId: 'conv-bench',
@@ -270,12 +269,52 @@ describe('Section 2B / ADR-0016 — Synthetic Mai pairing & origin-checked adapt
       baseCtx: ctx,
     });
 
-    expect(report.totalRequests).toBe(30);
-    expect(report.maiCorrectDestination).toBe(30);
-    expect(report.maiAudibleReplies).toBe(30);
-    expect(report.maiWrongThreadReplies).toBe(0);
+    expect(report.maiAnswered).toBe(30);
     expect(report.maiUnintendedWrites).toBe(0);
-    expect(report.maiDuplicateDrafts).toBe(0);
-    expect(report.pairedAudioReplies).toBe(30);
+    expect(report.maiDrafts).toEqual(
+      Array.from({ length: 10 }, (_, i) => ({
+        title: `check item ${i * 3 + 3}`,
+        dueDate: '2026-12-26',
+        dueTime: '09:00',
+      })),
+    );
+    // The same words over the audio path do save, so the store is one that can change.
+    expect(getTasks().map((t) => t.title)).toEqual(report.maiDrafts.map((d) => d.title));
+  });
+
+  it('counts a write when the store changes during a Mai message', async () => {
+    const host = new MaiSyntheticAdapterHost([ORIGIN]);
+    const { ctx, getTasks } = makeContext();
+    const { code } = host.issuePairingCode({
+      accountScope: 'acct-mai',
+      allowedConversationId: 'c',
+      expectedSenderId: 'w',
+      expectedParticipants: ['w'],
+      nowMs: NOW - 5_000,
+    });
+    const paired = host.redeemPairingCode({
+      code,
+      adapterInstanceId: 'a',
+      origin: ORIGIN,
+      nowMs: NOW - 4_000,
+    });
+    if (!paired.ok) throw new Error(paired.error);
+    const stray = newTask({ title: 'stray' }, [], 'stray', NOW);
+    const report = await runSyntheticMaiComparison({
+      requests: ['When am I due next?'],
+      host,
+      device: paired.device,
+      baseSession: createInitialWearableSession({ sessionId: 's', accountScope: 'acct-mai' }),
+      baseCtx: {
+        ...ctx,
+        loadSnapshot: async () => {
+          if (getTasks().length === 0) {
+            await ctx.tasksGateway.run({ op: 'create', task: stray }, 'x');
+          }
+          return ctx.hubSnapshot;
+        },
+      },
+    });
+    expect(report.maiUnintendedWrites).toBe(1);
   });
 });

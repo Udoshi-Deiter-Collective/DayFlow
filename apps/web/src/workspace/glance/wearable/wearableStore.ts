@@ -11,8 +11,7 @@ import {
   type WearableAudioRoute,
   type WearableSettings,
 } from './wearableContract';
-
-const WEARABLE_SETTINGS_KEY = 'df_glance_wearable_settings_v1';
+import { WEARABLE_SETTINGS_KEY } from './wearableEnabled';
 
 export function loadWearableSettings(
   accountScope: string,
@@ -57,9 +56,13 @@ export interface DetectedAudioRouteInfo {
  * Never claims a generic browser audio output is verified Meta glasses.
  */
 export function classifyBrowserAudioDevices(
-  devices: readonly Pick<MediaDeviceInfo, 'kind' | 'label'>[],
+  devices: readonly (Pick<MediaDeviceInfo, 'kind' | 'label'> & { readonly deviceId?: string })[],
 ): DetectedAudioRouteInfo {
-  const outputs = devices.filter((d) => d.kind === 'audiooutput' || d.kind === 'audioinput');
+  // Where the browser names the output in use, a headset that is merely connected does not count.
+  const inUse = devices.filter((d) => d.kind === 'audiooutput' && d.deviceId === 'default');
+  const outputs = inUse.some((d) => d.label.trim() !== '')
+    ? inUse
+    : devices.filter((d) => d.kind === 'audiooutput' || d.kind === 'audioinput');
   const labels = outputs.map((d) => d.label.trim()).filter(Boolean);
   if (labels.length === 0) {
     return {
@@ -68,10 +71,13 @@ export function classifyBrowserAudioDevices(
       verifiable: false,
     };
   }
-  const headsetMatch = labels.find((l) =>
-    /\b(airpods|headset|headphone|earbud|bluetooth|ray-ban|meta|jabra|bose|sony|beats|hands-free)\b/i.test(
-      l,
-    ),
+  // "Headset earpiece" is what Android calls the phone's own earpiece.
+  const headsetMatch = labels.find(
+    (l) =>
+      !/earpiece/i.test(l) &&
+      /\b(airpods|headset|headphone|earbud|bluetooth|ray-ban|meta|jabra|bose|sony|beats|hands-free)\b/i.test(
+        l,
+      ),
   );
   if (headsetMatch) {
     // Even if a label says "Ray-Ban" or "Meta", browser Web Audio cannot cryptographically verify
@@ -101,21 +107,24 @@ export async function probeBrowserAudioRoute(): Promise<DetectedAudioRouteInfo> 
   }
 }
 
-/**
- * Subscribes to browser audio route changes (`devicechange`) and invokes `onChange` so active
- * private speech is cancelled immediately before audio leaks to a loudspeaker (§4 & §5).
- */
-export function subscribeAudioRouteChanges(
-  onChange: (info: DetectedAudioRouteInfo) => void,
-): () => void {
-  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) {
-    return () => {};
+/** Calls `onChange` at once when any audio device comes or goes, before it is known which. */
+export function subscribeAudioRouteChanges(onChange: () => void): () => void {
+  const devices = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+  if (!devices?.addEventListener) return () => {};
+  devices.addEventListener('devicechange', onChange);
+  return () => devices.removeEventListener('devicechange', onChange);
+}
+
+/** Browsers name audio devices only to pages that were allowed to use the microphone. */
+export async function probeAfterPermission(): Promise<DetectedAudioRouteInfo> {
+  const before = await probeBrowserAudioRoute();
+  if (before.route !== 'unverified') return before;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const info = await probeBrowserAudioRoute();
+    for (const track of stream.getTracks()) track.stop();
+    return info;
+  } catch {
+    return before;
   }
-  const handler = (): void => {
-    void probeBrowserAudioRoute().then(onChange);
-  };
-  navigator.mediaDevices.addEventListener('devicechange', handler);
-  return () => {
-    navigator.mediaDevices.removeEventListener('devicechange', handler);
-  };
 }

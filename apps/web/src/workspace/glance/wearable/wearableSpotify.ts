@@ -57,19 +57,33 @@ export type WearableSpotifyOutcome =
   | {
       readonly status: 'ok';
       readonly spoken: string;
+      /** Said instead where others may listen: no track, artist or device names. */
+      readonly publicSpoken?: string;
       readonly phoneLines: readonly string[];
       readonly deviceName?: string;
     }
   | {
       readonly status: 'needs_clarification';
       readonly spoken: string;
+      /** Said instead where others may listen: no track, artist or device names. */
+      readonly publicSpoken?: string;
       readonly devices: readonly SpotifyDeviceSummary[];
     }
   | {
       readonly status: 'unavailable' | 'failed';
       readonly spoken: string;
+      /** Said instead where others may listen: no track, artist or device names. */
+      readonly publicSpoken?: string;
       readonly phoneLines: readonly string[];
     };
+
+const PICK_DEVICE = 'More than one Spotify device is available. Choose on your phone.';
+const DONE = {
+  pause: 'Paused Spotify.',
+  play: 'Resumed Spotify.',
+  next: 'Skipped to the next track.',
+  previous: 'Went back a track.',
+} as const;
 
 export async function readWearableSpotifyStatus(
   accessToken: string | null,
@@ -115,6 +129,7 @@ export async function readWearableSpotifyStatus(
   return {
     status: 'ok',
     spoken: `${verb} ${track.name} by ${artist} on ${devName}.`,
+    publicSpoken: `Spotify is ${pb.data.isPlaying ? 'playing' : 'paused'}.`,
     phoneLines: [
       `${verb}: ${track.name} — ${track.artists.join(', ') || 'Unknown artist'}`,
       `Spotify Connect device: ${devName}`,
@@ -179,6 +194,7 @@ export async function runWearableSpotifyCommand(params: {
       return {
         status: 'needs_clarification',
         spoken: `Which Spotify device: ${matches[0]?.name} or ${matches[1]?.name}?`,
+        publicSpoken: PICK_DEVICE,
         devices: matches.slice(0, 3),
       };
     }
@@ -202,6 +218,7 @@ export async function runWearableSpotifyCommand(params: {
       return {
         status: 'needs_clarification',
         spoken: `Multiple Spotify devices available: ${devices[0]?.name} or ${devices[1]?.name}?`,
+        publicSpoken: PICK_DEVICE,
         devices: devices.slice(0, 3),
       };
     }
@@ -222,6 +239,7 @@ export async function runWearableSpotifyCommand(params: {
     return {
       status: 'ok',
       spoken: `Spotify is already paused on ${targetDevice.name}.`,
+      publicSpoken: 'Spotify is already paused.',
       phoneLines: [`Device: ${targetDevice.name} (already paused)`],
       deviceName: targetDevice.name,
     };
@@ -242,6 +260,7 @@ export async function runWearableSpotifyCommand(params: {
     return {
       status: 'failed',
       spoken: `Spotify rejected that command on ${targetDevice.name}.`,
+      publicSpoken: 'Spotify rejected that command.',
       phoneLines: [res.error, `Device: ${targetDevice.name}`],
     };
   }
@@ -258,6 +277,7 @@ export async function runWearableSpotifyCommand(params: {
   return {
     status: 'ok',
     spoken: label,
+    publicSpoken: DONE[params.command],
     phoneLines: [label],
     deviceName: targetDevice.name,
   };

@@ -157,7 +157,7 @@ export async function stripPhotoExifInBrowser(
   if (!precheck.ok) return { ok: false, error: precheck.error ?? 'Invalid image.' };
 
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
-    return { ok: true, blob: file, width: 0, height: 0, exifStripped: true };
+    return { ok: true, blob: file, width: 0, height: 0, exifStripped: false };
   }
 
   const objectUrl = pool.registerObjectUrl(URL.createObjectURL(file));
@@ -278,7 +278,6 @@ export function extractFlyerEventDraft(params: {
     uncertainFields,
     expiresAtMs: params.nowMs + 15 * 60_000,
     requiresClick: true,
-    status: 'pending',
   };
 
   return {
@@ -358,7 +357,6 @@ export function extractWhiteboardActionItems(params: {
       : {}),
     expiresAtMs: params.nowMs + 15 * 60_000,
     requiresClick: true,
-    status: 'pending',
   };
 
   return { candidates, proposal };

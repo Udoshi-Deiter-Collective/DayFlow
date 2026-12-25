@@ -181,6 +181,7 @@ export interface GlanceDrawerProps {
 }
 
 import type { GlanceWearablePanelProps } from './wearable/GlanceWearablePanel';
+import { isWearableEnabled } from './wearable/wearableEnabled';
 
 type GlanceView = 'chat' | 'tools' | 'memory' | 'threads' | 'wearable';
 
@@ -198,6 +199,7 @@ interface SpeechRecognitionLike {
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
@@ -272,7 +274,8 @@ export function GlanceDrawer({
     };
   });
   const [view, setView] = useState<GlanceView>('chat');
-  const [wearableEnabled, setWearableEnabled] = useState<boolean>(false);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [WearablePanel, setWearablePanel] =
     useState<ComponentType<GlanceWearablePanelProps> | null>(null);
 
@@ -322,6 +325,9 @@ export function GlanceDrawer({
   const abortRef = useRef<AbortController | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const wakeRecRef = useRef<SpeechRecognitionLike | null>(null);
+  const wearableStopRef = useRef<(() => void) | null>(null);
+  /** Counts up when the microphone is taken away, so that one still starting does not stay open. */
+  const micRef = useRef(0);
   const dictationRef = useRef<GeminiDictationHandle | null>(null);
   const liveRef = useRef<GeminiLiveSessionHandle | null>(null);
   /** The press that is starting Live, or keeps it going. Null once it was hung up. */
@@ -392,29 +398,47 @@ export function GlanceDrawer({
   const motion = useGlanceMotion(open, boardState.tuning.stillMotion);
   const quietNow = useMemo(() => isQuietHoursNow(store.prefs, nowTick), [nowTick, store.prefs]);
 
-  const cancelInFlight = useCallback((): void => {
-    generationRef.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    recRef.current?.stop();
+  /** Ends Glance Live, dictation and speech. Words that were already heard are not sent. */
+  const releaseAudio = useCallback((): void => {
+    micRef.current += 1;
+    const rec = recRef.current;
     recRef.current = null;
+    if (rec !== null) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      rec.abort();
+    }
     dictationRef.current?.cancel();
     dictationRef.current = null;
     liveAttemptRef.current = null;
     liveRef.current?.stop();
     liveRef.current = null;
-    if (syncTimerRef.current) {
-      clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
-    }
     stopGlanceSpeech();
-    setStreaming(false);
     setListening(false);
     setSpeech(null);
     setInterimText('');
     setLiveState('closed');
     setLiveLevel(0);
   }, []);
+
+  const cancelInFlight = useCallback((): void => {
+    generationRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    wearableStopRef.current?.();
+    releaseAudio();
+    setStreaming(false);
+  }, [releaseAudio]);
+
+  // Voice & glasses has its own microphone. An answer still being written goes on, silently.
+  useEffect(() => {
+    if (view === 'wearable') releaseAudio();
+  }, [releaseAudio, view]);
 
   const effectiveLang = useCallback((): string => {
     const l = storeRef.current.prefs.lang;
@@ -425,12 +449,22 @@ export function GlanceDrawer({
         : 'en-US';
   }, []);
 
+  const setWearableStop = useCallback((stop: (() => void) | null): void => {
+    wearableStopRef.current = stop;
+  }, []);
+
   /** `force`: somebody pressed for it, so say why when nothing can be heard. */
   const speakReply = useCallback(
-    (text: string, allowFollowUp = false, force = false, key: string | null = null): void => {
+    (
+      text: string,
+      allowFollowUp = false,
+      force = false,
+      key: string | null = null,
+      onDeviceOnly = false,
+    ): void => {
       const s = storeRef.current;
       if (boardState.tuning.privacy) return;
-      if (!force && isQuietHoursNow(s.prefs)) return;
+      if (!force && (isQuietHoursNow(s.prefs) || viewRef.current === 'wearable')) return;
       if (s.prefs.volume <= 0) {
         if (force) showToast('The volume of Glance is at zero. Turn it up to hear this.');
         return;
@@ -446,6 +480,7 @@ export function GlanceDrawer({
         relayTtsEnabled: relay.ttsEnabled,
         privacyCurtain: boardState.tuning.privacy,
         accessToken: getAccessToken(),
+        onDeviceOnly,
         onPhase: (phase) => setSpeech({ key, phase }),
       }).then((outcome) => {
         if (outcome === 'stopped') return; // Whatever stopped it has already said so.
@@ -1704,6 +1739,7 @@ export function GlanceDrawer({
       setLiveMuted(false);
       setLiveLevel(0);
     };
+    wearableStopRef.current?.();
     liveAttemptRef.current = attempt;
     stopGlanceSpeech();
     setSpeech(null);
@@ -2502,7 +2538,9 @@ export function GlanceDrawer({
         dictationRef.current = null;
         setListening(false);
         setInterimText('Transcribing audio…');
+        const mine = micRef.current;
         const text = await handle.stopAndTranscribe();
+        if (micRef.current !== mine) return;
         setInterimText('');
         if (text) {
           setInput(text);
@@ -2516,6 +2554,8 @@ export function GlanceDrawer({
       return;
     }
 
+    wearableStopRef.current?.();
+    setView((prev) => (prev === 'wearable' ? 'chat' : prev));
     stopGlanceSpeech();
     setSpeech(null);
 
@@ -2525,12 +2565,17 @@ export function GlanceDrawer({
       (storeRef.current.prefs.sttMode === 'auto' && !Ctor && relay.stt);
 
     if (preferGemini) {
+      const mine = micRef.current;
       try {
         const voiceMod = await import('./glanceVoice');
         const handle = await voiceMod.startGeminiDictation({
           accessToken: getAccessToken(),
           lang: effectiveLang(),
         });
+        if (micRef.current !== mine) {
+          handle.cancel();
+          return;
+        }
         dictationRef.current = handle;
         setListening(true);
         setInterimText('Listening via Gemini Audio STT — click mic or release Alt+G to send');
@@ -3893,15 +3938,13 @@ export function GlanceDrawer({
           ) : view === 'wearable' ? (
             WearablePanel ? (
               <WearablePanel
+                key={taskScope}
                 accountScope={taskScope}
                 signedIn={Boolean(getAccessToken())}
                 accessToken={getAccessToken()}
                 privacyCurtain={privacyActive}
-                activeScenario={
-                  (scenarioState.active[0] as 'personal' | 'work' | 'school' | undefined) ?? 'all'
-                }
                 entries={entries}
-                hubSnapshot={hubSnapshot}
+                loadSnapshot={refreshRailSnapshot}
                 facts={store.facts}
                 waitingOn={store.waitingOn}
                 tasksGateway={{
@@ -3933,8 +3976,14 @@ export function GlanceDrawer({
                     });
                   },
                 }}
-                onSpeakText={(spoken) => speakReply(spoken, false, true)}
-                onStopSpeech={() => stopGlanceSpeech()}
+                onSpeakText={(spoken, onDeviceOnly) =>
+                  speakReply(spoken, false, true, null, onDeviceOnly)
+                }
+                onStopSpeech={() => {
+                  stopGlanceSpeech();
+                  setSpeech(null);
+                }}
+                onStopReady={setWearableStop}
                 onStartFocusTimer={(durationMin, label, endsAtMs) =>
                   commit((prev) => ({
                     ...prev,
@@ -3952,7 +4001,6 @@ export function GlanceDrawer({
                 }
                 onOpenNotebookPage={handleOpenNotebookPage}
                 onSwitchHubTab={handleSwitchHubTab}
-                onEnabledChange={setWearableEnabled}
               />
             ) : (
               <div className="df-glance-body df-bento-muted">Loading Voice &amp; glasses…</div>
@@ -3963,7 +4011,7 @@ export function GlanceDrawer({
               facts={store.facts}
               patternSummary={patternSummary}
               anomalies={anomalies}
-              wearableEnabled={wearableEnabled}
+              wearableEnabled={isWearableEnabled(taskScope)}
               onOpenWearable={() => setView('wearable')}
               recommendedSite={recommendedSite}
               relay={relay}

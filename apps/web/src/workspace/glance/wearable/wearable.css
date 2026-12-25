@@ -82,6 +82,8 @@
 }
 
 .df-wearable__display-card {
+  margin: 0;
+  list-style: none;
   padding: 10px 12px;
   border-radius: var(--df-shape-md);
   border: 1px solid var(--df-ui-primary);
@@ -116,8 +118,33 @@
   gap: 8px;
 }
 
-.df-wearable__devices {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.df-wearable__form .df-glance-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.df-wearable__about {
+  display: block;
+}
+
+.df-wearable__file {
+  max-width: 100%;
+}
+
+.df-wearable fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-wearable .df-glance-chips {
+  flex-wrap: wrap;
+}
+
+.df-wearable .df-glance-chip {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
 }

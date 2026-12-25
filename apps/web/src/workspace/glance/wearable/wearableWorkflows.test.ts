@@ -1,20 +1,13 @@
 /**
  * End-to-end verification of the Section 1 Demo Flow, 100-duplicate idempotency & fault injection,
- * overlapping-event recovery, P1 workflows (Notebook, Meeting Prep, Spotify, Focus), and P3 Watcher.
+ * overlapping-event recovery, P1 workflows (Notebook, Meeting Prep, Spotify, Focus).
  */
 
 import { describe, expect, it } from 'vitest';
 import type { TaskCommand, TaskRecord } from '../../../content-host/task-types';
 import type { HubCalendarEvent } from '../../hub/hubApi';
 import type { GlanceHubSnapshot } from '../glanceHubEngine';
-import {
-  buildComparableSnapshot,
-  countProactiveAlertsToday,
-  evaluateMeetingWatch,
-  loadMeetingWatch,
-  recordProactiveAlertSent,
-  saveSpokenCheckpoint,
-} from './wearableCheckpoints';
+import { buildComparableSnapshot, saveSpokenCheckpoint } from './wearableCheckpoints';
 import {
   CLARIFICATION_TTL_MS,
   createInitialWearableSession,
@@ -71,13 +64,11 @@ function enabledSettings(patch?: Partial<WearableSettings>): WearableSettings {
   return {
     ...DEFAULT_WEARABLE_SETTINGS,
     enabled: true,
-    audioRouteConfirmed: true,
-    confirmedRouteKind: 'paired_headset',
     ...patch,
   };
 }
 
-describe('Section 1 Demo Flow — meeting shift, fixed reminder, reload survival, undo, watcher', () => {
+describe('Section 1 Demo Flow — meeting shift, fixed reminder, reload survival, undo', () => {
   it('detects a 10-min earlier meeting shift, creates a fixed reminder surviving reload, and opens it', async () => {
     const storage = makeStorage();
     const tgw = makeTaskGateway();
@@ -138,8 +129,8 @@ describe('Section 1 Demo Flow — meeting shift, fixed reminder, reload survival
       accessToken: 'tok',
       privacyCurtain: false,
       route: 'paired_headset',
+      routeConfirmed: true,
       settings: enabledSettings(),
-      activeScenario: 'work',
       entries: [],
       hubSnapshot,
       facts: [],
@@ -203,8 +194,7 @@ describe('Section 1 Demo Flow — meeting shift, fixed reminder, reload survival
     session = created.nextSession;
     expect(created.result.status).toBe('saved');
     expect(created.result.spoken).toMatch(/Fixed time/i);
-    expect(created.result.phoneCard?.fixedReminderNote).toMatch(/Fixed reminder/i);
-    expect(created.result.phoneCard?.fixedReminderNote).toMatch(/10:07/); // 10:12 - 5 min = 10:07 EST!
+    expect(created.result.phoneCard?.fixedReminderNote).toMatch(/does not move/i);
 
     // Verify task persisted once with exact reminder and survives reload (fresh read)
     const afterReload = await tgw.gateway.read();
@@ -245,8 +235,8 @@ describe('Section 7 — 100-duplicate idempotency & fault injection', () => {
       accessToken: 'tok',
       privacyCurtain: false,
       route: 'paired_headset',
+      routeConfirmed: true,
       settings: enabledSettings(),
-      activeScenario: 'work',
       entries: [],
       hubSnapshot: null,
       facts: [],
@@ -286,7 +276,7 @@ describe('Section 7 — 100-duplicate idempotency & fault injection', () => {
     expect(tgw.getTasks()).toHaveLength(1);
     expect(tgw.getWriteAttempts()).toBe(1);
 
-    // Two intentional identical requests with different operationIds remain possible
+    // The same request later on is a second task.
     const second = await executeWearableTurn(
       {
         version: WEARABLE_CONTRACT_VERSION,
@@ -301,7 +291,7 @@ describe('Section 7 — 100-duplicate idempotency & fault injection', () => {
         isFinal: true,
       },
       session,
-      ctx,
+      { ...ctx, nowMs: () => T0 + 20_000 },
     );
     expect(second.result.status).toBe('saved');
     expect(tgw.getTasks()).toHaveLength(2);
@@ -315,8 +305,8 @@ describe('Section 7 — 100-duplicate idempotency & fault injection', () => {
       accessToken: 'tok',
       privacyCurtain: false,
       route: 'paired_headset',
+      routeConfirmed: true,
       settings: enabledSettings(),
-      activeScenario: 'work',
       entries: [],
       hubSnapshot: null,
       facts: [],
@@ -415,11 +405,10 @@ describe('Section 3 — Overlap recovery, stale-calendar revalidation, and 60s e
       accessToken: 'tok',
       privacyCurtain: false,
       route: 'paired_headset',
+      routeConfirmed: true,
       settings: enabledSettings({
         publicListening: false,
-        allowPrivateSpeechOnVerifiedRoute: true,
       }),
-      activeScenario: 'work',
       entries: [],
       hubSnapshot: baseSnap,
       facts: [],
@@ -514,163 +503,5 @@ describe('Section 3 — Overlap recovery, stale-calendar revalidation, and 60s e
       { ...baseCtx, nowMs: () => T0 + CLARIFICATION_TTL_MS + 1_000 },
     );
     expect(expiredReply.nextSession.pendingClarification).toBeNull();
-  });
-});
-
-describe('P3 Meeting-Change Watcher — dedupe, quiet hours, daily cap, and auto-expiry', () => {
-  it('notifies once per meaningful change, deduplicates repeats, obeys daily cap and expires at start', async () => {
-    const storage = makeStorage();
-    const ev: HubCalendarEvent = {
-      id: 'ev-watch',
-      title: 'Board Sync',
-      start: new Date(T0 + 40 * 60_000).toISOString(),
-      end: new Date(T0 + 70 * 60_000).toISOString(),
-      allDay: false,
-      location: '',
-      url: '',
-      meetingUrl: '',
-      source: 'google',
-    };
-    const ctx: WearableExecutionContext = {
-      accountScope: 'acct-w',
-      signedIn: true,
-      accessToken: 'tok',
-      privacyCurtain: false,
-      route: 'paired_headset',
-      settings: enabledSettings({ proactiveAlertsEnabled: true, dailyProactiveCap: 2 }),
-      activeScenario: 'work',
-      entries: [],
-      hubSnapshot: {
-        accountKey: 'acct-w',
-        fetchedAt: T0,
-        events: [ev],
-        emails: [],
-        unreadMailCount: 0,
-        assignments: [],
-        github: [],
-        slack: [],
-        teams: [],
-        sources: [{ source: 'Google Calendar', status: 'ok', fetchedAt: T0 }],
-      },
-      facts: [],
-      waitingOn: [],
-      tasksGateway: makeTaskGateway().gateway,
-      storage,
-      nowMs: () => T0,
-    };
-
-    const s0 = createInitialWearableSession({ sessionId: 'ws', accountScope: 'acct-w' });
-    const armed = await executeWearableTurn(
-      {
-        version: WEARABLE_CONTRACT_VERSION,
-        source: 'paired_headset',
-        sessionId: 'ws',
-        turnId: 'w1',
-        operationId: 'wop1',
-        text: 'Only tell me if my next meeting changes.',
-        locale: 'en-US',
-        timeZone: TZ,
-        capturedAtMs: T0,
-        isFinal: true,
-      },
-      s0,
-      ctx,
-    );
-    expect(armed.result.status).toBe('saved');
-
-    const watch = loadMeetingWatch('acct-w', storage);
-    expect(watch).not.toBeNull();
-
-    // Move start earlier by 10 min → notifies once
-    const movedStart = T0 + 30 * 60_000;
-    const eval1 = evaluateMeetingWatch({
-      watch: watch!,
-      currentEvents: [
-        {
-          id: 'ev-watch',
-          title: 'Board Sync',
-          startMs: movedStart,
-          endMs: movedStart + 30 * 60_000,
-        },
-      ],
-      nowMs: T0 + 5 * 60_000,
-      redacted: true,
-      quietHoursEnabled: true,
-      quietStart: '22:00',
-      quietEnd: '07:00',
-      timeZone: TZ,
-      dailySentCount: countProactiveAlertsToday('acct-w', T0 + 5 * 60_000, storage),
-      dailyCap: 2,
-    });
-    expect(eval1.status).toBe('notify');
-    expect(eval1.spoken).toContain('moved up 10 minutes');
-    recordProactiveAlertSent('acct-w', T0 + 5 * 60_000, storage);
-
-    // Same snapshot again → unchanged/duplicate (no repeat spam)
-    const eval2 = evaluateMeetingWatch({
-      watch: eval1.nextWatch!,
-      currentEvents: [
-        {
-          id: 'ev-watch',
-          title: 'Board Sync',
-          startMs: movedStart,
-          endMs: movedStart + 30 * 60_000,
-        },
-      ],
-      nowMs: T0 + 6 * 60_000,
-      redacted: true,
-      quietHoursEnabled: true,
-      quietStart: '22:00',
-      quietEnd: '07:00',
-      timeZone: TZ,
-      dailySentCount: 1,
-      dailyCap: 2,
-    });
-    expect(eval2.status).toBe('unchanged');
-
-    // Cap reached → suppressed
-    const evalCap = evaluateMeetingWatch({
-      watch: eval1.nextWatch!,
-      currentEvents: [
-        {
-          id: 'ev-watch',
-          title: 'Board Sync',
-          startMs: movedStart + 5 * 60_000,
-          endMs: movedStart + 35 * 60_000,
-        },
-      ],
-      nowMs: T0 + 7 * 60_000,
-      redacted: true,
-      quietHoursEnabled: true,
-      quietStart: '22:00',
-      quietEnd: '07:00',
-      timeZone: TZ,
-      dailySentCount: 2,
-      dailyCap: 2,
-    });
-    expect(evalCap.status).toBe('suppressed_cap');
-
-    // Past meeting start → expires automatically
-    const evalExp = evaluateMeetingWatch({
-      watch: eval1.nextWatch!,
-      currentEvents: [
-        {
-          id: 'ev-watch',
-          title: 'Board Sync',
-          startMs: movedStart,
-          endMs: movedStart + 30 * 60_000,
-        },
-      ],
-      nowMs: movedStart + 1_000,
-      redacted: true,
-      quietHoursEnabled: false,
-      quietStart: '22:00',
-      quietEnd: '07:00',
-      timeZone: TZ,
-      dailySentCount: 0,
-      dailyCap: 2,
-    });
-    expect(evalExp.status).toBe('expired');
-    expect(evalExp.nextWatch).toBeNull();
   });
 });

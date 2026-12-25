@@ -9,7 +9,6 @@ import type { HubSurfaceScreen } from '../glanceSurfaceContext';
 export const WEARABLE_CONTRACT_VERSION = 1 as const;
 export const CLARIFICATION_TTL_MS = 60_000;
 export const DEFAULT_SPOKEN_WORD_BUDGET = 25;
-export const DEFAULT_DAILY_PROACTIVE_CAP = 2;
 
 export type WearableSource =
   'phone_browser' | 'paired_headset' | 'meta_sdk_session' | 'synthetic_mai';
@@ -36,7 +35,6 @@ export const ALLOWLISTED_WEARABLE_INTENTS = [
   'saveNote',
   'meetingPrep',
   'explainPriority',
-  'scopeFilter',
   'spotifyControl',
   'spotifyStatus',
   'focusTimer',
@@ -45,8 +43,7 @@ export const ALLOWLISTED_WEARABLE_INTENTS = [
   'photoActionItems',
   'readNextStep',
   'runningLateDraft',
-  // P3 alerts & display
-  'watchNextMeeting',
+  // P3 display
   'displayCard',
 ] as const;
 
@@ -58,119 +55,37 @@ export function isAllowlistedWearableIntent(value: unknown): value is WearableIn
   return typeof value === 'string' && ALLOWLIST_SET.has(value);
 }
 
-/**
- * Independent per-capability kill switches and privacy controls for Glance → Voice & glasses.
- * Starts disabled by default per §5 and §6 of DayFlow-Meta-Glasses-Plan.md.
- */
+/** The choices of Glance → Voice & glasses, kept on this device. Everything starts off. */
 export interface WearableSettings {
   readonly enabled: boolean;
-  readonly language: string;
-  /** Speak times and counts only unless route is verified private headset/glasses. */
+  /** Speak times and counts only, even into a confirmed headset. */
   readonly publicListening: boolean;
-  /** Allow verified private route to speak event titles & task summaries. */
-  readonly allowPrivateSpeechOnVerifiedRoute: boolean;
+  /** Off: only voices and speech recognition that run on this device. */
   readonly cloudSpeechEnabled: boolean;
-  readonly cloudModelAssistEnabled: boolean;
   readonly meetingPrepMailOptIn: boolean;
   readonly photoCaptureEnabled: boolean;
-  readonly keepOriginalPhotos: boolean;
-  readonly proactiveAlertsEnabled: boolean;
-  readonly quietHoursEnabled: boolean;
-  readonly quietStart: string;
-  readonly quietEnd: string;
-  readonly dailyProactiveCap: number;
   readonly syntheticMaiEnabled: boolean;
-  readonly audioRouteConfirmed: boolean;
-  readonly confirmedRouteKind: WearableAudioRoute;
-  readonly permittedSources: {
-    readonly calendar: boolean;
-    readonly tasks: boolean;
-    readonly notebook: boolean;
-    readonly mail: boolean;
-    readonly spotify: boolean;
-  };
 }
 
 export const DEFAULT_WEARABLE_SETTINGS: WearableSettings = {
   enabled: false,
-  language: 'auto',
   publicListening: true,
-  allowPrivateSpeechOnVerifiedRoute: false,
   cloudSpeechEnabled: false,
-  cloudModelAssistEnabled: false,
   meetingPrepMailOptIn: false,
   photoCaptureEnabled: false,
-  keepOriginalPhotos: false,
-  proactiveAlertsEnabled: false,
-  quietHoursEnabled: true,
-  quietStart: '22:00',
-  quietEnd: '07:00',
-  dailyProactiveCap: DEFAULT_DAILY_PROACTIVE_CAP,
   syntheticMaiEnabled: false,
-  audioRouteConfirmed: false,
-  confirmedRouteKind: 'unverified',
-  permittedSources: {
-    calendar: true,
-    tasks: true,
-    notebook: true,
-    mail: false,
-    spotify: true,
-  },
 };
 
 export function normalizeWearableSettings(raw: unknown): WearableSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_WEARABLE_SETTINGS;
   const r = raw as Record<string, unknown>;
-  const ps =
-    r['permittedSources'] && typeof r['permittedSources'] === 'object'
-      ? (r['permittedSources'] as Record<string, unknown>)
-      : {};
-  const route = r['confirmedRouteKind'];
-  const validRoute: WearableAudioRoute =
-    route === 'phone_speaker' ||
-    route === 'paired_headset' ||
-    route === 'meta_glasses' ||
-    route === 'unverified'
-      ? route
-      : 'unverified';
-
-  const cap =
-    typeof r['dailyProactiveCap'] === 'number' && Number.isFinite(r['dailyProactiveCap'])
-      ? Math.max(0, Math.min(10, Math.round(r['dailyProactiveCap'])))
-      : DEFAULT_DAILY_PROACTIVE_CAP;
-
   return {
-    enabled: Boolean(r['enabled']),
-    language: typeof r['language'] === 'string' && r['language'].trim() ? r['language'] : 'auto',
-    publicListening: r['publicListening'] !== undefined ? Boolean(r['publicListening']) : true,
-    allowPrivateSpeechOnVerifiedRoute: Boolean(r['allowPrivateSpeechOnVerifiedRoute']),
-    cloudSpeechEnabled: Boolean(r['cloudSpeechEnabled']),
-    cloudModelAssistEnabled: Boolean(r['cloudModelAssistEnabled']),
-    meetingPrepMailOptIn: Boolean(r['meetingPrepMailOptIn']),
-    photoCaptureEnabled: Boolean(r['photoCaptureEnabled']),
-    keepOriginalPhotos: Boolean(r['keepOriginalPhotos']),
-    proactiveAlertsEnabled: Boolean(r['proactiveAlertsEnabled']),
-    quietHoursEnabled:
-      r['quietHoursEnabled'] !== undefined ? Boolean(r['quietHoursEnabled']) : true,
-    quietStart:
-      typeof r['quietStart'] === 'string' && /^\d\d:\d\d$/.test(r['quietStart'])
-        ? r['quietStart']
-        : '22:00',
-    quietEnd:
-      typeof r['quietEnd'] === 'string' && /^\d\d:\d\d$/.test(r['quietEnd'])
-        ? r['quietEnd']
-        : '07:00',
-    dailyProactiveCap: cap,
-    syntheticMaiEnabled: Boolean(r['syntheticMaiEnabled']),
-    audioRouteConfirmed: Boolean(r['audioRouteConfirmed']),
-    confirmedRouteKind: validRoute,
-    permittedSources: {
-      calendar: ps['calendar'] !== undefined ? Boolean(ps['calendar']) : true,
-      tasks: ps['tasks'] !== undefined ? Boolean(ps['tasks']) : true,
-      notebook: ps['notebook'] !== undefined ? Boolean(ps['notebook']) : true,
-      mail: Boolean(ps['mail']),
-      spotify: ps['spotify'] !== undefined ? Boolean(ps['spotify']) : true,
-    },
+    enabled: r['enabled'] === true,
+    publicListening: r['publicListening'] !== false,
+    cloudSpeechEnabled: r['cloudSpeechEnabled'] === true,
+    meetingPrepMailOptIn: r['meetingPrepMailOptIn'] === true,
+    photoCaptureEnabled: r['photoCaptureEnabled'] === true,
+    syntheticMaiEnabled: r['syntheticMaiEnabled'] === true,
   };
 }
 
@@ -199,7 +114,6 @@ export interface WearableAttachmentRef {
   readonly extractedText?: string;
   readonly exifStripped: boolean;
   readonly consentConfirmed: boolean;
-  readonly keepOriginal: boolean;
   readonly sourceKind: 'picker' | 'share_sheet' | 'fixture';
 }
 
@@ -220,6 +134,8 @@ export interface WearableTurnInput {
   readonly capturedAtMs: number;
   readonly isFinal: boolean;
   readonly recognitionMs?: number;
+  /** Set when an option of the pending question was pressed instead of spoken. */
+  readonly selectedOptionId?: string;
 }
 
 export interface TurnValidationResult {
@@ -278,15 +194,26 @@ export function validateWearableTurnInput(input: unknown): TurnValidationResult 
 
 export type SpokenDueSpec =
   | { readonly kind: 'none' }
-  | { readonly kind: 'relative_to_next_event'; readonly minutesBefore: number }
+  | {
+      readonly kind: 'relative_to_event';
+      readonly minutesBefore: number;
+      /** The words that named the event; absent for "before the meeting". */
+      readonly eventHint?: string;
+      readonly eventId?: string;
+    }
   | { readonly kind: 'relative_minutes'; readonly minutesFromNow: number }
   | {
       readonly kind: 'wall_clock';
       readonly date: string; // YYYY-MM-DD
+      /** False when only a time was said and today was assumed. */
+      readonly dateSaid: boolean;
+      /** The days that "next Friday" can mean. */
+      readonly dateChoices?: readonly string[];
       readonly time: string | null; // HH:MM
       readonly ambiguousHour?: number; // e.g. 9 when AM/PM omitted
-      readonly label: string;
-    };
+    }
+  /** Something about time was said that cannot be read for certain. */
+  | { readonly kind: 'unclear'; readonly phrase: string };
 
 export type WearableParsedIntent =
   | { readonly intent: 'stop' }
@@ -295,8 +222,8 @@ export type WearableParsedIntent =
   | { readonly intent: 'openItem'; readonly target?: string }
   | { readonly intent: 'cancel' }
   | { readonly intent: 'undo' }
-  | { readonly intent: 'brief'; readonly scopeOverride?: 'work' | 'personal' | 'school' | 'all' }
-  | { readonly intent: 'changes'; readonly sinceHint?: string; readonly sinceMs?: number }
+  | { readonly intent: 'brief' }
+  | { readonly intent: 'changes' }
   | { readonly intent: 'nextEvent' }
   | {
       readonly intent: 'createTask';
@@ -307,7 +234,6 @@ export type WearableParsedIntent =
   | { readonly intent: 'saveNote'; readonly projectHint?: string; readonly body?: string }
   | { readonly intent: 'meetingPrep'; readonly durationSec: number }
   | { readonly intent: 'explainPriority'; readonly subjectHint?: string }
-  | { readonly intent: 'scopeFilter'; readonly scope: 'work' | 'personal' | 'school' | 'all' }
   | {
       readonly intent: 'spotifyControl';
       readonly command: 'pause' | 'play' | 'next' | 'previous';
@@ -319,7 +245,6 @@ export type WearableParsedIntent =
   | { readonly intent: 'photoActionItems' }
   | { readonly intent: 'readNextStep'; readonly direction: 'next' | 'back' | 'repeat' }
   | { readonly intent: 'runningLateDraft'; readonly delayMinutes?: number }
-  | { readonly intent: 'watchNextMeeting' }
   | { readonly intent: 'displayCard'; readonly count: number }
   | { readonly intent: 'unknown'; readonly rawText: string };
 
@@ -350,14 +275,8 @@ export interface WearableSourceTimestamp {
 
 export interface WearablePhoneProposal {
   readonly id: string;
-  readonly kind:
-    | 'calendar_draft'
-    | 'running_late_message'
-    | 'task_draft'
-    | 'whiteboard_tasks'
-    | 'routine_approval';
+  readonly kind: 'calendar_draft' | 'running_late_message' | 'task_draft' | 'whiteboard_tasks';
   readonly destination: string;
-  readonly provider?: string;
   readonly title: string;
   readonly content: string;
   readonly source: string;
@@ -377,7 +296,6 @@ export interface WearablePhoneProposal {
   };
   readonly expiresAtMs: number;
   readonly requiresClick: true;
-  readonly status: 'pending' | 'approved' | 'dismissed' | 'expired' | 'unsupported';
 }
 
 export interface WearableDisplayCardItem {
@@ -402,13 +320,15 @@ export interface WearableClarificationOption {
   readonly label: string;
   readonly spokenLabel: string;
   readonly value: Readonly<Record<string, unknown>>;
+  /** What this option makes of the time that was asked about. */
+  readonly due?: SpokenDueSpec;
 }
 
 export interface WearableClarificationContext {
   readonly id: string;
   readonly kind:
     | 'overlap_event'
-    | 'ambiguous_time'
+    | 'due'
     | 'ambiguous_project'
     | 'ambiguous_spotify_device'
     | 'note_body';
@@ -458,11 +378,9 @@ export interface WearableSessionSnapshot {
   readonly state: WearableSessionState;
   readonly route: WearableAudioRoute;
   readonly source: WearableSource;
-  readonly temporaryScopeFilter: 'work' | 'personal' | 'school' | 'all' | null;
   readonly pendingClarification: WearableClarificationContext | null;
   readonly lastResult: WearableTurnResult | null;
   readonly lastResultExpiresAtMs: number;
-  readonly focusEndsAtMs: number | null;
   readonly activeReadingSteps: {
     readonly steps: readonly string[];
     readonly index: number;
@@ -483,11 +401,9 @@ export function createInitialWearableSession(params: {
     state: 'idle',
     route: params.route ?? 'unverified',
     source: params.source ?? 'phone_browser',
-    temporaryScopeFilter: null,
     pendingClarification: null,
     lastResult: null,
     lastResultExpiresAtMs: 0,
-    focusEndsAtMs: null,
     activeReadingSteps: null,
     lastInterruptReason: null,
   };
@@ -511,8 +427,6 @@ export function interruptWearableSession(
     pendingClarification: clearContext ? null : session.pendingClarification,
     lastResult: clearContext ? null : session.lastResult,
     lastResultExpiresAtMs: clearContext ? 0 : session.lastResultExpiresAtMs,
-    temporaryScopeFilter: clearContext ? null : session.temporaryScopeFilter,
-    focusEndsAtMs: clearContext ? null : session.focusEndsAtMs,
     activeReadingSteps: clearContext ? null : session.activeReadingSteps,
     lastInterruptReason: reason,
   };
@@ -525,8 +439,7 @@ export function expireWearableReferences(
   const clarificationExpired =
     session.pendingClarification !== null && nowMs >= session.pendingClarification.expiresAtMs;
   const resultExpired = session.lastResult !== null && nowMs >= session.lastResultExpiresAtMs;
-  const focusExpired = session.focusEndsAtMs !== null && nowMs >= session.focusEndsAtMs;
-  if (!clarificationExpired && !resultExpired && !focusExpired) {
+  if (!clarificationExpired && !resultExpired) {
     return session;
   }
   return {
@@ -535,7 +448,6 @@ export function expireWearableReferences(
     pendingClarification: clarificationExpired ? null : session.pendingClarification,
     lastResult: resultExpired ? null : session.lastResult,
     lastResultExpiresAtMs: resultExpired ? 0 : session.lastResultExpiresAtMs,
-    focusEndsAtMs: focusExpired ? null : session.focusEndsAtMs,
   };
 }
 
@@ -546,18 +458,12 @@ export function shouldRedactSpokenOutput(params: {
   readonly privacyCurtain: boolean;
   readonly settings: WearableSettings;
   readonly route: WearableAudioRoute;
+  /** The person confirmed this route, and it has not changed since. */
+  readonly routeConfirmed: boolean;
   readonly source: WearableSource;
-  readonly deviceLocked?: boolean;
 }): boolean {
-  if (params.privacyCurtain) return true;
-  if (params.deviceLocked) return true;
-  if (params.source === 'synthetic_mai') return true;
-  const verifiedPrivateRoute =
-    params.settings.audioRouteConfirmed &&
-    (params.route === 'paired_headset' || params.route === 'meta_glasses');
-  if (!verifiedPrivateRoute) return true;
-  if (params.settings.publicListening && !params.settings.allowPrivateSpeechOnVerifiedRoute) {
-    return true;
-  }
-  return false;
+  if (params.privacyCurtain || params.source === 'synthetic_mai') return true;
+  const privateRoute =
+    params.routeConfirmed && (params.route === 'paired_headset' || params.route === 'meta_glasses');
+  return !privateRoute || params.settings.publicListening;
 }
