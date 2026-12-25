@@ -97,6 +97,8 @@ const CI_JOBS = [
       ['pnpm', 'run', 'security:deps'],
       ['pnpm', 'run', 'security:licenses'],
       ['node', '--test', 'scripts/check-web-licenses.test.mjs'],
+      ['pnpm', 'run', 'security:bridges'],
+      ['node', '--test', 'scripts/check-no-bridges.test.mjs'],
       ['pnpm', 'run', 'security:workflows'],
       ['pnpm', 'audit', '--audit-level', 'high', '--prod'],
     ],

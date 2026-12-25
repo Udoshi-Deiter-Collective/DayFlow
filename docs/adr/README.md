@@ -20,7 +20,8 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 | [0012](#adr-0012) | Official @sqlite.org/sqlite-wasm + opfs-sahpool VFS for the web store, deviating from PRD §14.1's wa-sqlite | Accepted | Phase-02 research + D-12 |
 | [0013](#adr-0013) | Emberline foundations and shared design tokens for an independently packaged Orbit demo | Accepted | Product owner, 2026-12-16 |
 | [0014](#adr-0014) | Orbit and Glance ambient-motion exemption to DESIGN.md's no-unprompted-spinning rule | Accepted | Phase 5 D-02, 2026-12-20 |
-| [0015](#adr-0015) | DayFlow Messenger on a private Matrix homeserver; no bridges to outside networks | Proposed | PRD Amendment A2, 2026-12-24 |
+| [0015](#adr-0015) | DayFlow Messenger on a private Matrix homeserver; no bridges to outside networks (narrow pilot exception in ADR-0016) | Proposed | PRD Amendment A2 / A3, 2026-12-25 |
+| [0016](#adr-0016) | Narrow isolated Glance command channel exception for a platform-authorized Meta glasses (Mai) pilot | Accepted (pilot-scoped) | PRD Amendment A3, 2026-12-25 |
 
 ---
 
@@ -213,7 +214,7 @@ As of acceptance the shipped code honours reduced motion and *Still motion* on e
 5. **End-to-end encryption always.** The web client uses `matrix-js-sdk` with its Rust crypto module, in a lazily loaded chunk. Keys are backed up under a recovery key that only the person holds. The relay never receives keys, and it receives message content in one case only: when a person reports someone, the messages they select are sent to the relay as text and stored encrypted there.
 6. **Calls use MatrixRTC with a LiveKit SFU**, not a DayFlow signalling protocol. DayFlow builds the call interface on `matrix-js-sdk` and `livekit-client`. A time-boxed spike opens the calls phase; if media encryption or key rotation cannot be made reliable, we serve unmodified Element Call from its own origin in an iframe instead.
 7. **The board sees state, not messages.** Signals are derived on the device and carry counts and ages only.
-8. **Outside networks are handoff only.** DayFlow opens the other app or shares a call link through it. No bridge code, configuration or instructions ship in this repository.
+8. **Outside networks are handoff only.** DayFlow opens the other app or shares a call link through it. No bridge code, configuration or instructions ship in this repository. *(Amended 2026-12-25 by [ADR-0016](#adr-0016): permits an isolated, platform-authorized, opt-in Glance command channel pilot for one paired wearer and one dedicated conversation, keeping DayFlow Messenger, general inboxes, session cookies, and Matrix bridges out of scope.)*
 9. **License boundary.** Synapse, the LiveKit authorization service and Element Call are AGPL-3.0; LiveKit, `livekit-client` and `matrix-js-sdk` are Apache-2.0. AGPL components stay separate services with source links. Our Synapse module imports Synapse code, so it is AGPL-3.0 in its own directory. CI refuses AGPL packages in the web bundle.
 
 **Rejected.**
@@ -237,3 +238,28 @@ As of acceptance the shipped code honours reduced motion and *Still motion* on e
 - [ADR-0008](#adr-0008) is unchanged. The homeserver stores ciphertext; the relay stores contacts, policy and the reports described in point 5, but no other message content.
 
 **Verified 2026-12-24.** Synapse v1.167.1 accepts EdDSA-signed tokens (tested in the published image). Signing in as the same device and calling `/logout` removes that device and both its tokens, so the relay needs no homeserver admin credential; server admins would bypass the policy module, so none is created. `user_may_invite` and `user_may_create_room` exist in its module API. Licenses and versions were read from each project's repository: Synapse v1.167.1, LiveKit v1.14.1, lk-jwt-service v0.11.0, Element Call v0.30.2, `matrix-js-sdk` 45.4.0, `livekit-client` 2.26.3.
+
+<a id="adr-0016"></a>
+### ADR-0016 — Narrow Glance command channel exception for Meta glasses (Mai) pilot
+
+**Accepted 2026-12-25 (pilot-scoped)** at the product owner's direction. Amends [ADR-0015](#adr-0015) decision 8 and implements [PRD Amendment A3](../DayFlow-PRD.md) (§15.5, DF-172) for the pilot described in [DayFlow-Meta-Glasses-Plan.md](../DayFlow-Meta-Glasses-Plan.md) §2A–2B.
+
+**Context.** Meta glasses users can address a named chat by voice while walking with a locked phone, whereas browser-based paired audio is constrained by OS background suspension and browser audio routing. Evaluating whether a dedicated named-chat command channel materially reduces phone touches requires a bounded pilot comparison without weakening DayFlow's ban on messaging bridges, inbox scraping, or session-cookie harvesting.
+
+**Decision.**
+
+1. **Narrow pilot exception to DF-172.** Outside messaging networks remain handoff only except for a documented, platform-authorized Glance pilot. The pilot may process new commands deliberately addressed to the paired assistant in one dedicated conversation for one paired wearer and return bounded replies to that same conversation.
+2. **Strict exclusions.** General inboxes, unrelated threads, contact discovery, group monitoring, historical import, DayFlow Messenger private conversations, and Matrix bridging remain permanently out of scope.
+3. **Zero credentials or scrapers in this repository.** No external messaging credentials, session cookies, cookie-harvesting code, general-purpose bridges, or broad-permission browser extensions (`<all_urls>`) may enter the DayFlow repository. Any experimental browser extension lives in a separate repository and still requires documented prior platform authorization before live use; moving code elsewhere does not itself authorize use.
+4. **In-repo synthetic seam only.** The DayFlow repository may contain only the authenticated pairing capability manager, origin-checked message contract, and synthetic/fixture test adapter (disabled by default, individually revocable per account, and restricted to generic status, next-event countdown, and phone-confirmed task drafts).
+5. **Mechanical CI enforcement.** `scripts/check-no-bridges.mjs` (`pnpm security:bridges`) enforces DF-172 and this ADR in CI.
+
+**Pilot governance record.**
+
+- **Pilot owner:** S. Udoshi (Product Owner)
+- **Pilot window:** 2026-12-25 through 2027-03-25 (re-evaluate or retire at end date)
+- **Permitted participants:** 5–10 consenting internal DayFlow pilot users (explicit opt-in; disabled by default)
+- **Live-access gate:** Live external platform processing stays blocked unless documented prior authorization from the messaging platform is recorded for the exact read/reply mechanism
+- **Stop conditions:** Halt immediately on any wrong-thread reply, unintended write, duplicate draft, privacy disclosure, unverified sender identity, or unauthorized session-cookie collection
+
+**Consequences.** DayFlow Messenger and PRD §18.1's prohibition on credential/session-cookie scraping remain intact. If platform authorization is not granted or the comparison does not materially outperform paired phone audio on privacy and reliability, the pilot seam is removed at pilot close.

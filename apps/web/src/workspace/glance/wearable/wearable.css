@@ -1,0 +1,150 @@
+/*
+ * Glance Voice & Meta Glasses panel styles — lazy-loaded strictly with GlanceWearablePanel.
+ * Uses canonical --df-* design tokens exclusively (zero raw colors, zero ambient loops).
+ */
+
+.df-wearable {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-wearable__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.df-wearable__listen-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.df-wearable__form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.df-wearable__spoken {
+  margin: 6px 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--df-ink-primary);
+}
+
+.df-wearable__phone-card {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-glass-border);
+  background: var(--df-ui-surface-container-low);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-wearable__lines {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.86rem;
+  color: var(--df-ink-secondary);
+}
+
+.df-wearable__proposal {
+  padding-top: 8px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-wearable__candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-wearable__check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--df-ink-primary);
+}
+
+.df-wearable__display-card {
+  margin: 0;
+  list-style: none;
+  padding: 10px 12px;
+  border-radius: var(--df-shape-md);
+  border: 1px solid var(--df-ui-primary);
+  background: var(--df-ui-glass-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-wearable__display-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.92rem;
+}
+
+.df-wearable__display-time {
+  font-weight: 700;
+  color: var(--df-ui-primary);
+}
+
+.df-wearable__display-label {
+  color: var(--df-ink-primary);
+}
+
+.df-wearable__mai-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--df-ui-glass-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-wearable__form .df-glance-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.df-wearable__about {
+  display: block;
+}
+
+.df-wearable__file {
+  max-width: 100%;
+}
+
+.df-wearable fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.df-wearable .df-glance-chips {
+  flex-wrap: wrap;
+}
+
+.df-wearable .df-glance-chip {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}

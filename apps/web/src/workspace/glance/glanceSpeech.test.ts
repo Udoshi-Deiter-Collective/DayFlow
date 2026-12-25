@@ -48,6 +48,8 @@ const browserVoice = (works: boolean): void => {
   vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
   vi.stubGlobal('speechSynthesis', {
     getVoices: () => [],
+    addEventListener: (_: string, heard: () => void) => heard(),
+    removeEventListener: () => {},
     cancel: () => {},
     speak: (u: FakeUtterance) => {
       spoken.push(u.text);
@@ -118,5 +120,21 @@ describe('speakGlanceText', () => {
     send(new Response('sound'));
     expect(await done).toBe('stopped');
     expect(spoken).toEqual([]);
+  });
+
+  it('on the device only, it asks no relay and uses no voice from the network', async () => {
+    browserVoice(true);
+    relay(async () => new Response('sound'));
+    expect(await speakGlanceText(options({ onDeviceOnly: true }))).toBe('failed');
+    const voices = [
+      { name: 'Cloud', lang: 'en-US', localService: false },
+      { name: 'Here', lang: 'en-GB', localService: true },
+    ];
+    Object.assign(globalThis.speechSynthesis, { getVoices: () => voices.slice(0, 1) });
+    expect(await speakGlanceText(options({ onDeviceOnly: true }))).toBe('failed');
+    expect(spoken).toEqual([]);
+    Object.assign(globalThis.speechSynthesis, { getVoices: () => voices });
+    expect(await speakGlanceText(options({ onDeviceOnly: true }))).toBe('spoken');
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
