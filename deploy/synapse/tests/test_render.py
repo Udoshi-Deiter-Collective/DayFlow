@@ -392,7 +392,7 @@ class MainTest(unittest.TestCase):
     def test_synapse_lets_a_conversation_flow(self) -> None:
         limits = self.config.ratelimiting
         message, invites = limits.rc_message, limits.rc_invites_per_user
-        self.assertEqual((message.per_second, message.burst_count), (1, 30))
+        self.assertEqual((message.per_second, message.burst_count), (1, 40))
         self.assertEqual((invites.per_second, invites.burst_count), (0.01, 20))
 
     def test_synapse_hides_rooms_and_people(self) -> None:
