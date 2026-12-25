@@ -469,6 +469,108 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
       }
     }, 60_000);
 
+    describe('a wait that is ready', () => {
+      const DAY = 86_400_000;
+      let waits: ReturnType<typeof createWaitActors>;
+      let tablet: Person;
+      /** A wait of this round alone: the limit of three in 30 days is not what this is about. */
+      const ready = async () => {
+        await owner.query('DELETE FROM messenger_reset_waits WHERE account_id = $1', [
+          ann.accountId,
+        ]);
+        const wait = await waits.start(ann);
+        expect(wait.result).toBe('begun');
+        await driver.advance(DAY);
+        return { ...wait, way: { way: 'after_wait', waitId: wait.id } as const };
+      };
+      beforeEach(async () => {
+        waits = createWaitActors(driver);
+        tablet = { ...ann, deviceId: await actors.addDevice(ann.accountId) };
+        await driver.advance(60_000);
+      });
+
+      it('leaves one permission open for two proofs that arrive together, 20 times', async () => {
+        for (let round = 0; round < 20; round += 1) {
+          const { way } = await ready();
+          const given = await Promise.all([
+            waits.permit(ann, way, 'email').catch(() => null),
+            waits.permit(tablet, way, 'email').catch(() => null),
+          ]);
+          const stored = await driver.permissions(ann.accountId);
+          expect(
+            stored.filter((p) => p.state === 'granted'),
+            `round ${round}`,
+          ).toHaveLength(1);
+          const yes = [];
+          for (const permission of given) {
+            if (permission && (await actors.use(permission))) yes.push(permission);
+          }
+          expect(yes.length, `round ${round}`).toBeLessThanOrEqual(1);
+          for (const permission of yes) await actors.report(permission, 'refused');
+        }
+      }, 60_000);
+
+      it('never lets a stop and an upload both win unseen, 20 times', async () => {
+        for (let round = 0; round < 20; round += 1) {
+          const { id, tokenHash, way } = await ready();
+          const permission = await waits.permit(ann, way, 'email');
+          if (!permission) throw new Error('no permission');
+          const byLink = round % 2 === 0;
+          const [isAllowed, stopped] = await Promise.all([
+            actors.use(permission),
+            byLink ? driver.store.stopWait({ tokenHash }) : waits.stop(tablet, id),
+          ]);
+          // Whoever stops it either prevented the upload, or is told that it may be too late.
+          expect(stopped, `round ${round}`).toEqual({ stopped: true, used: isAllowed });
+          expect(await actors.stateOf(ann.accountId, permission.id)).toBe(
+            isAllowed ? 'used' : 'voided',
+          );
+          expect(await waits.permit(ann, way, 'email').catch(() => null)).toBeNull();
+          if (isAllowed) await actors.report(permission, 'refused');
+        }
+      }, 60_000);
+
+      it('is stopped once by a link and a device that arrive together, 20 times', async () => {
+        for (let round = 0; round < 20; round += 1) {
+          const { id, tokenHash } = await ready();
+          const results = await Promise.all([
+            driver.store.stopWait({ tokenHash }),
+            waits.stop(tablet, id),
+            driver.store.stopWait({ tokenHash }),
+          ]);
+          expect(
+            results.filter((r) => r.stopped),
+            `round ${round}`,
+          ).toHaveLength(1);
+        }
+        const stoppedEvents = (await waits.waitEvents(ann.accountId)).filter(
+          (event) => event.eventType === 'messenger.wait_stopped',
+        );
+        expect(stoppedEvents).toHaveLength(20);
+      }, 60_000);
+
+      it('refuses a claimed first setup once for 20 questions together', async () => {
+        const permission = await waits.permit(ann, { way: 'first_setup' }, 'email');
+        if (!permission) throw new Error('no permission');
+        const { localpart, masterKey } = permission;
+        const answers = await Promise.all(
+          Array.from({ length: 20 }, (_unused, index) =>
+            driver.store.usePermission({
+              localpart,
+              masterKey,
+              recoverySetup: index === 7 ? 'never' : 'exists',
+            }),
+          ),
+        );
+        // At most the one that says `never` can win, and only if it came first.
+        expect(answers.filter(Boolean).length).toBeLessThanOrEqual(1);
+        expect(answers.filter((yes, index) => yes && index !== 7)).toEqual([]);
+        const traces = await actors.traces(ann.accountId, permission.id);
+        expect(traces.state).toBe(answers[7] ? 'used' : 'voided');
+        expect(traces.marks).toHaveLength(answers[7] ? 1 : 0);
+      });
+    });
+
     it('measures a wait by the clock of the database, not of the relay process', async () => {
       const waits = createWaitActors(driver);
       const { id } = await waits.start(ann);
