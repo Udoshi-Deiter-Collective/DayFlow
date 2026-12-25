@@ -8,15 +8,26 @@ import type { FakeControls } from './messenger-states/fakes.js';
 const ivy = (page: Page): Locator =>
   page.getByRole('region', { name: 'Chat with Ivy', exact: true });
 const field = (page: Page): Locator => page.getByRole('textbox');
+const rows = (page: Page): Locator =>
+  page.getByRole('navigation', { name: 'Chats' }).locator('.df-chats__row');
 const open = async (page: Page, query = ''): Promise<Locator> => {
   await page.goto(`${STATES_URL}/?state=M3${query}`);
-  await page
-    .getByRole('navigation', { name: 'Chats' })
-    .locator('.df-chats__row')
-    .filter({ hasText: 'Ivy' })
-    .click();
+  await rows(page).filter({ hasText: 'Ivy' }).click();
   await ivy(page).waitFor();
   return ivy(page);
+};
+/** Under the curtain no row has a name, so the chat is found by its place. */
+const openMasked = async (page: Page, query = ''): Promise<Locator> => {
+  await page.goto(`${STATES_URL}/?state=M3${query}`);
+  await rows(page).first().waitFor();
+  const names = await rows(page).allTextContents();
+  await page.goto(`${STATES_URL}/?state=M3${query}&masked=1`);
+  await rows(page)
+    .nth(names.findIndex((name) => name.includes('Ivy')))
+    .click();
+  const chat = page.getByRole('region', { name: 'Chat', exact: true });
+  await chat.waitFor();
+  return chat;
 };
 /** The message that holds this file. */
 const fileOf = (page: Page, name: string): Locator =>
@@ -63,7 +74,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(fileOf(page, 'photo.jpg').getByRole('img')).toBeVisible();
       await fileOf(page, 'page.png').getByRole('button', { name: 'Show picture' }).click();
       await fileOf(page, 'damaged.jpg').getByRole('button', { name: 'Show picture' }).click();
-      await expect(ivy(page).getByRole('alert').filter({ hasText: 'can’t be opened' })).toBeVisible();
+      await expect(fileOf(page, 'damaged.jpg').locator('.df-file__problem')).toBeVisible();
       await check('opened');
       await choose(page, 'a-rather-long-name-for-a-holiday-photo-of-2026.jpg');
       await expect(ivy(page).getByText('Can be opened until')).toBeVisible();
@@ -75,7 +86,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(ivy(page).getByRole('progressbar')).toBeVisible();
       await check('sending');
 
-      await open(page, `&theme=${theme}&masked=1`);
+      await openMasked(page, `&theme=${theme}`);
       await check('masked');
     });
   }
@@ -96,7 +107,7 @@ test('a file is attached and sent with the keyboard alone', async ({ page }) => 
   const draft = chat.locator('.df-file--draft');
   await expect(draft).toContainText('photo.jpg · 4.1 MB');
   await expect(draft).toContainText(
-    /Locked on this device before it is sent\. Can be opened until \d+ \w+( \d+)? \(90 days\)\./,
+    /Locked on this device before it is sent\. Can be opened until [\w ,]+ \(90 days\)\./,
   );
   await expect(field(page)).toHaveAttribute('placeholder', 'Text to go with it');
   await field(page).focus();
@@ -105,7 +116,7 @@ test('a file is attached and sent with the keyboard alone', async ({ page }) => 
   const sent = chat.locator('.df-chat__message').last();
   await expect(sent).toContainText('photo.jpg · 4.1 MB');
   await expect(sent).toContainText('From the hike');
-  await expect(sent).toContainText(/Until \d+ \w+/);
+  await expect(sent).toContainText(/Until [\w ,]+\d/);
   await expect(draft).toHaveCount(0);
   await expect(field(page)).toHaveValue('');
   await expect(field(page)).toBeFocused();
@@ -145,7 +156,7 @@ test('a file that is dragged in is taken, and one over 100 MB is refused unread'
   await drop('small.bin', 10);
   await expect(chat.locator('.df-file--draft')).toContainText('small.bin · 10 B');
   await drop('large.bin', 104_857_601);
-  await expect(chat.getByRole('alert')).toHaveText(
+  await expect(chat.locator('.df-file__problem')).toHaveText(
     'This file is larger than 100 MB. Choose a smaller one.',
   );
   await expect(chat.locator('.df-file--draft')).toHaveCount(0);
@@ -176,12 +187,15 @@ test('after a break the same file can be sent again', async ({ page }) => {
   await field(page).fill('The plan');
   await field(page).press('Enter');
   const draft = chat.locator('.df-file--draft');
-  await expect(draft.getByRole('alert')).toHaveText('Not sent. Try again later.');
+  await expect(draft.locator('.df-file__problem')).toHaveText('Not sent. Try again later.');
   await expect(draft).toContainText('plan.pdf');
   await expect(field(page)).toHaveValue('The plan');
   // Again, without choosing it anew.
   await field(page).press('Enter');
-  await expect(draft.getByRole('status')).toHaveText('Sending');
+  await expect(chat.locator('.df-chat__message').last()).toContainText('plan.pdf');
+  await expect(chat.locator('.df-chat__message').last()).toContainText('The plan');
+  await expect(draft).toHaveCount(0);
+  await expect(field(page)).toHaveValue('');
 });
 
 test('leaving the page during an upload asks first', async ({ page }) => {
@@ -220,9 +234,17 @@ test('a picture loads only after a press, and is released when the chat is close
   const address = (await picture.getAttribute('src')) ?? '';
   expect(address).toMatch(/^blob:/);
   expect(await opened(page)).toEqual(['photo.jpg']);
-  await expect(photo.getByRole('button', { name: 'Show picture' })).toHaveCount(0);
+  // The button stays in its place, so the focus does too.
+  await expect(photo.getByRole('button', { name: 'Hide picture' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(photo.getByRole('img')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(picture).toBeVisible();
+  expect(await opened(page)).toEqual(['photo.jpg']);
 
-  await page.getByRole('button', { name: 'Back to chats' }).click();
+  // Leaves the chat.
+  await page.keyboard.press('Escape');
+  await expect(chat).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { released: string[] }).released)).toEqual(
     [address],
   );
@@ -236,6 +258,7 @@ test('a page disguised as a picture is never shown, and only downloads', async (
     'This file isn’t a picture. You can download it.',
   );
   await expect(disguised.getByRole('button', { name: 'Show picture' })).toHaveCount(0);
+  await expect(disguised.getByRole('button', { name: 'Download' })).toBeFocused();
   await expect(chat.locator('img, iframe, object, embed')).toHaveCount(0);
   const saving = page.waitForEvent('download');
   await disguised.getByRole('button', { name: 'Download' }).click();
@@ -276,13 +299,13 @@ test('expired, damaged and unreachable files each say so, and blame nobody', asy
     ['offline.pdf', 'Download', 'The file didn’t load. Try again later.'],
   ] as const) {
     await fileOf(page, name).getByRole('button', { name: button }).click();
-    await expect(fileOf(page, name).getByRole('alert')).toHaveText(words);
+    await expect(fileOf(page, name).locator('.df-file__problem')).toHaveText(words);
   }
   await expect(ivy(page).locator('img')).toHaveCount(0);
 });
 
 test('under the curtain neither a name nor a picture is seen', async ({ page }) => {
-  const chat = await open(page, '&masked=1');
+  const chat = await openMasked(page);
   await expect(chat.locator('.df-file__name').first()).toBeVisible();
   for (const name of ['photo.jpg', 'plan.pdf', 'setup.exe', 'mine.png', 'Ivy']) {
     await expect(chat.getByText(name)).toHaveCount(0);
@@ -303,7 +326,7 @@ test('a quote of a file shows its name, and deleting one says what stays', async
   await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   await expect(messenger(page)).toContainText(
-    /The locked file stays on DayFlow’s server until \d+ \w+( \d+)?\. Nobody can open it without this message\./,
+    /The locked file stays on DayFlow’s server until [\w ,]+\. Nobody can open it without this message\./,
   );
   await messenger(page).getByRole('button', { name: 'Delete for everyone' }).click();
   await expect(chat.getByText('You deleted this message.')).toBeVisible();

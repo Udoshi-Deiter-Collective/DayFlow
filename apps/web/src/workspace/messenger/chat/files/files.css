@@ -2,11 +2,14 @@
 
 .df-file {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--df-space-xs);
   min-width: 0;
+  max-width: 100%;
 }
 
 .df-file--draft {
+  box-sizing: border-box;
   flex: 1 0 100%;
   padding: var(--df-space-sm) var(--df-space-md);
   border: 1px solid var(--df-ui-outline-variant);

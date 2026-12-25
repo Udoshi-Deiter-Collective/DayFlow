@@ -1,5 +1,5 @@
 import type { TimelineBody } from '@dayflow/messenger';
-import { type JSX, useState } from 'react';
+import { type JSX, useEffect, useRef, useState } from 'react';
 import { MaskedText } from '../../../privacy/MaskedText';
 import { Icon } from '../../../ui/Icon';
 import {
@@ -40,21 +40,34 @@ export function FileMessage(props: FileMessageProps): JSX.Element {
   const { name, shows, text } = body;
   const file = useOpenedFile(open ?? never, name);
   const [seconds, setSeconds] = useState<number | null>(null);
+  const [isHidden, setIsHidden] = useState(false);
+  const download = useRef<HTMLButtonElement>(null);
   const now = Date.now();
   const who = masked ? 'this person' : sender;
   const label = fileLabel(shows, isMine ? 'you' : who, masked ? 'file' : name);
-  const button = (words: string, onPress: () => void): JSX.Element => (
+  const isLoading = file.percent !== null;
+  /** They stay where they are while a file loads, so that the focus is never lost. */
+  const button = (words: string, onPress: () => void, isOff = isLoading): JSX.Element => (
     <button
       type="button"
       className="df-auth-btn df-auth-btn--soft"
       tabIndex={tabIndex}
-      onClick={onPress}
+      aria-disabled={isOff || undefined}
+      onClick={() => (isOff ? undefined : onPress())}
     >
       {words}
     </button>
   );
-  const { shown } = file;
-  const isLoading = file.percent !== null;
+  const shown = isHidden ? null : file.shown;
+  const toggle = (kind: 'image' | 'audio') => (): void => {
+    if (file.shown === null) void file.show(kind);
+    setIsHidden(file.shown !== null && !isHidden);
+  };
+  const { isOther } = file;
+  useEffect(() => {
+    // Its button is gone, and what is left to do is to save it.
+    if (isOther) download.current?.focus();
+  }, [isOther]);
 
   return (
     <div className="df-file">
@@ -65,6 +78,7 @@ export function FileMessage(props: FileMessageProps): JSX.Element {
         <audio
           className="df-file__sound"
           controls
+          autoPlay
           src={shown.url}
           tabIndex={tabIndex}
           aria-label={seconds === null ? label : `${label}, ${clock(seconds)}`}
@@ -88,23 +102,33 @@ export function FileMessage(props: FileMessageProps): JSX.Element {
           {body.mayRun && !isMine ? <p className="df-file__warning">{runWarning(who)}</p> : null}
           {masked ? (
             <p className="df-file__note">{COVERED}</p>
-          ) : open === null ? null : isLoading ? (
+          ) : open === null ? null : (
+            <div className="df-file__actions">
+              {shows === 'picture' && !isOther
+                ? button(shown === null ? 'Show picture' : 'Hide picture', toggle('image'))
+                : null}
+              {shows === 'audio' && !isOther
+                ? button(shown === null ? 'Play voice note' : 'Close voice note', toggle('audio'))
+                : null}
+              <button
+                ref={download}
+                type="button"
+                className="df-auth-btn df-auth-btn--soft"
+                tabIndex={tabIndex}
+                aria-disabled={isLoading || undefined}
+                onClick={() => (isLoading ? undefined : void file.download())}
+              >
+                Download
+              </button>
+            </div>
+          )}
+          {isLoading && !masked ? (
             <div className="df-file__progress">
               <progress max={100} value={file.percent ?? 0} aria-label="Getting the file" />
               <span role="status">Getting the file…</span>
-              {button('Stop', file.stop)}
+              {button('Stop', file.stop, false)}
             </div>
-          ) : (
-            <div className="df-file__actions">
-              {shows === 'picture' && shown === null && !file.isOther
-                ? button('Show picture', () => void file.show('image'))
-                : null}
-              {shows === 'audio' && shown === null && !file.isOther
-                ? button('Play voice note', () => void file.show('audio'))
-                : null}
-              {button('Download', () => void file.download())}
-            </div>
-          )}
+          ) : null}
           {file.isOther ? (
             <p role="status" className="df-file__note">
               {shows === 'audio' ? NO_SOUND : NO_PICTURE}

@@ -206,7 +206,7 @@ export interface FakeOptions {
   readonly isOffline: boolean;
   /** `send` rejects. */
   readonly refuses: boolean;
-  /** A chat with Ivy that holds files. `slow`: transfers take seconds. `breaks`: uploads fail. */
+  /** A chat with Ivy that holds files. `slow`: transfers take seconds. `breaks`: the first upload fails. */
   readonly files?: 'there' | 'slow' | 'breaks' | undefined;
 }
 
@@ -258,6 +258,8 @@ export function fakeClient(
     setChat(roomId, { last: { senderId: item.senderId, text, at: item.sentAt } });
   };
   const marked: string[] = [];
+  /** `breaks`: the first upload only. */
+  let hasBroken = false;
   /** Names of the files that were asked for. */
   const opened: string[] = [];
   const drafts: Record<string, string> = {};
@@ -335,7 +337,10 @@ export function fakeClient(
       ]) {
         onProgress(phase, percent);
         await pause(step, stop);
-        if (options.files === 'breaks' && percent === 50) throw coded('not_sent');
+        if (options.files === 'breaks' && percent === 50 && !hasBroken) {
+          hasBroken = true;
+          throw coded('not_sent');
+        }
       }
       const shows = /\.(jpg|png)$/.test(name) ? 'picture' : 'download';
       const body = { ...fileBody(name, shows, Date.now(), { text }), size: file.size };
