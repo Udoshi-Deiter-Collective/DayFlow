@@ -24,6 +24,8 @@ const freePort = (): Promise<number> =>
 beforeAll(async () => {
   dist = mkdtempSync(join(tmpdir(), 'dayflow-web-server-'));
   mkdirSync(join(dist, 'alpha'));
+  mkdirSync(join(dist, 'discover'));
+  writeFileSync(join(dist, 'discover/index.html'), 'product tour');
   writeFileSync(join(dist, 'index.html'), 'the app');
   writeFileSync(join(dist, 'alpha/publishers.json'), '[]');
   const port = await freePort();
@@ -45,6 +47,15 @@ beforeAll(async () => {
 afterAll(() => {
   server.kill();
   rmSync(dist, { recursive: true, force: true });
+});
+
+it('serves the public product tour separately from the workspace', async () => {
+  for (const path of ['/discover', '/discover/', '/discover?source=demo']) {
+    const response = await fetch(origin + path);
+    expect(await response.text()).toBe('product tour');
+    expect(response.headers.get('content-type')).toContain('text/html');
+  }
+  expect(await (await fetch(origin + '/')).text()).toBe('the app');
 });
 
 it('answers every page of the app with the app, and lets browsers ask again', async () => {

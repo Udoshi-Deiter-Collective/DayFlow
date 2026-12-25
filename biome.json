@@ -60,6 +60,14 @@
           "style": { "noDefaultExport": "off" }
         }
       }
+    },
+    {
+      "includes": ["apps/web/public/discover/index.html"],
+      "linter": {
+        "rules": {
+          "a11y": { "useSemanticElements": "off" }
+        }
+      }
     }
   ]
 }

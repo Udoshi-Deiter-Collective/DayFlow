@@ -1376,7 +1376,10 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  const candidate = resolve(DIST_DIR, `.${decodedPath}`);
+  const candidate =
+    canonicalPath === '/discover'
+      ? join(DIST_DIR, 'discover', 'index.html')
+      : resolve(DIST_DIR, `.${decodedPath}`);
   if (candidate !== DIST_DIR && !candidate.startsWith(`${DIST_DIR}/`)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');

@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite';
 import { alphaNews } from './alpha-news.ts';
 import { alphaQr } from './alpha-qr.ts';
 import { alphaVersion } from './alpha-version.ts';
@@ -8,8 +8,23 @@ import { englishOnly } from './english-only.ts';
 
 const relayTarget = process.env['VITE_RELAY_URL'] ?? 'http://127.0.0.1:8787';
 
+function serveDiscover(server: ViteDevServer | PreviewServer) {
+  server.middlewares.use((req, _res, next) => {
+    if (req.url) req.url = req.url.replace(/^\/discover\/?(?=\?|$)/, '/discover/index.html');
+    next();
+  });
+}
+
 export default defineConfig({
-  plugins: [englishOnly(), react(), alphaNews(), alphaQr(), alphaVersion(), buildId()],
+  plugins: [
+    { name: 'discover', configureServer: serveDiscover, configurePreviewServer: serveDiscover },
+    englishOnly(),
+    react(),
+    alphaNews(),
+    alphaQr(),
+    alphaVersion(),
+    buildId(),
+  ],
   // The DB worker (src/store-host/db-worker.ts) is spawned as `new Worker(new URL('./db-worker.ts',
   // import.meta.url), { type: 'module' })`. Vite handles that form natively and bundles the worker
   // as its own ES-module chunk; `worker.format: 'es'` is set explicitly so the worker chunk is an ES
