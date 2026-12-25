@@ -31,12 +31,9 @@ Shortest path: 03-05, 03-06, 03-07, 03-19 (half), 03-21, 03-22, 03-23, 03-24 (ha
 Conflicts of the design: 1 → 04-02; 2 → 04-01; 3 → 04-03; 4, 6, 8 → 04-06 (words); 5 → stays for before launch; 7 → 04-08; 9, 10 → 04-04.
 Provider of cryptography: 04-03 extends D-04 to local chat records (WebCrypto), 04-08 adds `matrix-encrypt-attachment`. Nothing of our own.
 
-## Needed from the product owner
-1. **Where the trial runs.** On `www.dayflow.my` the whole branch with its migrations goes live, against "production is not touched before Phase 8", and the server name is used up for good. Recommended: an address of its own, `trial.dayflow.my`, with its own database and Synapse from the same files. It needs two DNS names (`trial.` and `matrix.trial.dayflow.my`), and its data can be thrown away.
-2. **Trial without comparing emoji?** Recommended: yes. The entry is then missing from the contact menu until it is built.
-3. **Server name** (H-2): `dayflow.my`, only when the trial runs on the live site. It can never change.
-4. **Three or more adult test accounts,** approved, each with a mailbox, and the word to switch on.
-5. Before Part B ends: files are deleted 90 days after they were **last opened** (180 days at most). PRD §13.8 says 90.
+## Settled by the product owner, 2026-12-24
+Live site with a list of test accounts, server name `dayflow.my`, no emoji comparison in the trial, files up to 180 days (D-10 to D-13).
+**Still needed:** a DNS entry `matrix.dayflow.my`, three or more adult test accounts, and the word before the merge and before switching on.
 
 ## For a trial on the live site, test accounts only
 | Part | What |

@@ -10,3 +10,7 @@
 - **D-07** Speed: only what blocks progress, loses data, or is a real security or safety hole is fixed at once. Everything else goes to BOOKMARKS.md.
 - **D-08** Who blocks someone leaves every shared room (Phase 2, 02-13). Before confirming, the client lists them.
 - **D-09** Order: Phase 3 basics, then the chat for test accounts, then start again and the wait. Nothing goes live without the product owner's word.
+- **D-10** The first trial runs on the live site `www.dayflow.my`, which the product owner treats as a pre-production server, and not on a separate address (the recommendation was `trial.dayflow.my`). This replaces "production is not touched before Phase 8" for this trial. Only accounts on the list `DAYFLOW_MESSENGER_ACCOUNTS` see the messenger. Merge, migrations and switching on each still need the product owner's word.
+- **D-11** Server name `dayflow.my`, address `matrix.dayflow.my` (H-2), as follows from D-10. It cannot change once accounts with data that must stay exist.
+- **D-12** The trial starts without the emoji comparison. It is built before the messenger opens to everyone.
+- **D-13** Files are deleted 90 days after they were last opened, 180 days at most. The PRD text (§13.8) follows with 04-08.
