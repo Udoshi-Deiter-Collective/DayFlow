@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | ACUM-PRD-DF-001 |
-| Version | 1.2 (Draft for review — Amendments A1 and A2 applied) |
+| Version | 1.3 (Draft for review — Amendments A1, A2, and A3 applied) |
 | Status | Proposed — pending stakeholder sign-off |
 | Date | 2026-12-14 |
 | Author | Dr. Sanjay M. Udoshi, MD — Udoshi Deiter Collective |
@@ -22,6 +22,7 @@
 | 1.0 | 2026-12-14 | S. Udoshi | Full PRD: architecture, engine spec, design system, roadmap |
 | 1.1 | 2026-12-14 | S. Udoshi | **Amendment A1** — youth-media & fintech research incorporated (`.planning/research/`): §15.3 catalog rewritten on verified grounds (Instagram/Facebook/Snapchat: no personal-account API; TikTok/YouTube → Tier B with caveats), self-custody/crypto/Gemini/manual-import connectors added, SnapTrade added, two certification rules added (§15.4), social-validation metrics refusal added (§21.4), Money catalog extended (§10.2) |
 | 1.2 | 2026-12-24 | S. Udoshi | **Amendment A2 (proposed)** — DayFlow Messenger: people on DayFlow can chat, call, hold video conferences and exchange files, end-to-end encrypted, on a DayFlow-run Matrix homeserver ([ADR-0015](adr/README.md#adr-0015)). Narrows two non-goals (§4.3); adds §15.5, threats T-13 to T-19 (§17.1), §18.6, retention classes (§13.8), risks R-19 to R-22, questions Q-11 to Q-15 and requirements DF-150 to DF-174 (A.7). WhatsApp, Messenger, Instagram and iMessage stay in Tier C; §18.1 is unchanged |
+| 1.3 | 2026-12-25 | S. Udoshi | **Amendment A3 (pilot-scoped)** — Meta glasses Glance pilot ([ADR-0016](adr/README.md#adr-0016)): amends §15.5 and DF-172 to allow a documented, platform-authorized, opt-in isolated Glance command channel pilot for one paired wearer and one dedicated conversation; clarifies §18.1 that session-cookie collection, unauthorized scraping, and external credentials remain non-mergeable and outside this repository |
 
 ### Contents
 
@@ -1384,6 +1385,7 @@ Architecturally significant decisions live in `docs/adr/` using a lightweight AD
 | ADR-0009 | No pie/donut charts and no dual-axis charts, ever | Accepted (§8.3) |
 | ADR-0010 | Self-host build is functionally complete | Accepted (§13.5) |
 | ADR-0015 | DayFlow Messenger on a private Matrix homeserver; no bridges to outside networks | Proposed (§15.5) |
+| ADR-0016 | Narrow isolated Glance command channel exception for a platform-authorized Meta glasses pilot | Accepted — pilot-scoped (§15.5, DF-172) |
 
 ---
 
@@ -1593,7 +1595,7 @@ Every connector — first-party or community — must pass before shipping:
 
 **How it touches the board.** Messages reach the engine as state derived **on the device**: how many people are waiting for a reply, how long the oldest has waited, missed calls. These signals carry no message text and are never sent to the relay. A conversation is not a widget, and unread totals are never shown as a count to clear.
 
-**Outside networks.** DayFlow does not read or send WhatsApp, Messenger, Instagram or iMessage messages. It offers *handoff*: open a chat with someone in that app, or share a DayFlow call link through it. This uses each platform's published links and the system share sheet.
+**Outside networks.** Outside messaging networks remain handoff only except for a documented, platform-authorized Glance pilot ([ADR-0016](adr/README.md#adr-0016)). DayFlow offers *handoff* to open a chat or share a call link using each platform's published links and the system share sheet. Under ADR-0016, a pilot may process new commands deliberately addressed to the paired assistant in one dedicated conversation and return bounded replies to that same conversation; it must be individually revocable, disabled by default, and keep DayFlow Messenger, general inboxes, session cookies, and general-purpose bridges strictly out of scope. No external messaging credentials or bridges enter DayFlow.
 
 **What the operator can and cannot see.** Message text, file contents and call media are end-to-end encrypted. The operator **can** see which accounts are in contact, which rooms they share, message times and sizes, file sizes, call times and participants, and IP addresses in transit. The operator can also see each person's age band, the name they chose for messages, and whom they have blocked. The privacy page says so in those words.
 
@@ -1763,7 +1765,7 @@ Mirroring the clearest practice in this space: these are **non-mergeable**. A co
 - **Surveillance of another person.** No widget, connector, or feature whose purpose is monitoring an individual who is not the account holder. This includes partner location tracking, employee monitoring, and covert child monitoring.
 - **Covert operation.** No hidden mode, no invisible install, no disabled app icon, no silent background collection. If DayFlow is running on a device, the person holding that device can see that it is running and see exactly what it collects.
 - **Face recognition, biometric identification, or named-person search** of anyone.
-- **Scraping behind another party's authentication.** No credential-based bank scraping, no circumventing an API's absence by automating someone's logged-in session.
+- **Scraping behind another party's authentication.** No credential-based bank scraping, no session-cookie harvesting, and no circumventing an API's absence by automating someone's logged-in session. *(A3)* Any live external command channel under [ADR-0016](adr/README.md#adr-0016) requires documented prior platform authorization, collects no session cookies or external credentials, and keeps experimental extension code outside this repository.
 - **Engagement-maximizing mechanics.** No infinite scroll, no variable-ratio reward schedules, no streaks with loss framing, no artificial scarcity, no badge inflation, no notification sent to re-engage rather than to inform.
 - **Dark patterns in consent, pricing, or deletion.** No pre-checked consent, no confirm-shaming, no deletion flow longer than the signup flow, no subscription that is harder to cancel than to start.
 - **Inferring protected characteristics** — health conditions, pregnancy, sexual orientation, religion, immigration status — from signal patterns, for any purpose including "helpful" suggestions.
@@ -2530,7 +2532,7 @@ MoSCoW: **M**ust · **S**hould · **C**ould · **W**on't (v1). "Gate" marks a re
 | DF-169 | Calls: 1:1 and up to 12 people with audio, video and screen share, media E2EE | M **Gate** | Encrypted-frame check at the SFU; load test |
 | DF-170 | Camera and microphone need a user action each call and always show an indicator | M **Gate** | E2E: no capture before the action; tracks stop at hang-up |
 | DF-171 | Guest links expire, need host admission and expose no other conversation | M **Gate** | Expiry, replay and denied-admission tests |
-| DF-172 | Outside networks are handoff only | M **Gate** | No bridge code or credentials in the repository |
+| DF-172 | Outside messaging networks remain handoff only except for a documented, platform-authorized Glance pilot ([ADR-0016](adr/README.md#adr-0016)); individually revocable, disabled by default, no external messaging credentials or general-purpose bridges in DayFlow | M **Gate** | CI bridge guard (`pnpm security:bridges`): no bridge code, session-cookie scrapers, `<all_urls>` extension manifests, or external messaging credentials in the repository |
 | DF-173 | Export and deletion cover messages, files, contacts and homeserver account | M **Gate** | Deletion verified in homeserver storage |
 | DF-174 | Counsel sign-off, staffed report queue, external security review and restore drill before any public release | M **Gate** | Signed launch record |
 

@@ -1,4 +1,5 @@
 import {
+  type ComponentType,
   type FormEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -158,7 +159,9 @@ export interface GlanceDrawerProps {
   readonly onSearchBoard?: (query: string) => void;
 }
 
-type GlanceView = 'chat' | 'tools' | 'memory' | 'threads';
+import type { GlanceWearablePanelProps } from './wearable/GlanceWearablePanel';
+
+type GlanceView = 'chat' | 'tools' | 'memory' | 'threads' | 'wearable';
 
 interface SpeechRecognitionResultLike {
   readonly isFinal?: boolean;
@@ -237,6 +240,20 @@ export function GlanceDrawer({
     };
   });
   const [view, setView] = useState<GlanceView>('chat');
+  const [wearableEnabled, setWearableEnabled] = useState<boolean>(false);
+  const [WearablePanel, setWearablePanel] =
+    useState<ComponentType<GlanceWearablePanelProps> | null>(null);
+
+  useEffect(() => {
+    if (view !== 'wearable' || WearablePanel !== null) return;
+    let active = true;
+    void import('./wearable/GlanceWearablePanel').then((m) => {
+      if (active) setWearablePanel(() => m.GlanceWearablePanel);
+    });
+    return () => {
+      active = false;
+    };
+  }, [view, WearablePanel]);
   const [toolsSubTab, setToolsSubTab] = useState<GlanceToolsSubTab>('overview');
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
@@ -2960,7 +2977,7 @@ export function GlanceDrawer({
       </header>
 
       <fieldset className="df-glance-tabs" aria-label="Glance sections">
-        {(['chat', 'tools', 'memory', 'threads'] as const).map((tab) => (
+        {(['chat', 'tools', 'memory', 'threads', 'wearable'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -2974,7 +2991,9 @@ export function GlanceDrawer({
                 ? `Tools (${openTaskCount + openWaitCount})`
                 : tab === 'memory'
                   ? 'Memory'
-                  : `Threads (${store.threads.length})`}
+                  : tab === 'wearable'
+                    ? 'Voice & glasses'
+                    : `Threads (${store.threads.length})`}
           </button>
         ))}
       </fieldset>
@@ -3692,12 +3711,81 @@ export function GlanceDrawer({
                 showToast('Syncing Google Calendar…');
               }}
             />
+          ) : view === 'wearable' ? (
+            WearablePanel ? (
+              <WearablePanel
+                accountScope={taskScope}
+                signedIn={Boolean(getAccessToken())}
+                accessToken={getAccessToken()}
+                privacyCurtain={privacyActive}
+                activeScenario={
+                  (scenarioState.active[0] as 'personal' | 'work' | 'school' | undefined) ?? 'all'
+                }
+                entries={entries}
+                hubSnapshot={hubSnapshot}
+                facts={store.facts}
+                waitingOn={store.waitingOn}
+                tasksGateway={{
+                  read: () => taskPort.read(),
+                  run: async (command, opId) => {
+                    await tasksStoreFor(taskScope).run(command, opId);
+                  },
+                }}
+                notebookGateway={{
+                  listPages: async () => {
+                    const pages = await contentClient().request<
+                      readonly {
+                        readonly id: string;
+                        readonly title: string;
+                        readonly deletedAt: number | null;
+                      }[]
+                    >('pages-list', { scope: taskScope });
+                    return pages
+                      .filter((p) => p.deletedAt === null)
+                      .map((p) => ({ id: p.id, title: p.title }));
+                  },
+                  createPage: async (input) => {
+                    const mod = await import('./glanceNotebookWrite');
+                    return mod.createGlanceNotebookPage({
+                      scope: taskScope,
+                      title: input.title,
+                      body: input.body,
+                      ...(input.tags ? { tags: input.tags } : {}),
+                    });
+                  },
+                }}
+                onSpeakText={(spoken) => speakReply(spoken, false, true)}
+                onStopSpeech={() => stopGlanceSpeech()}
+                onStartFocusTimer={(durationMin, label, endsAtMs) =>
+                  commit((prev) => ({
+                    ...prev,
+                    timers: [
+                      {
+                        id: makeGlanceId('timer'),
+                        label,
+                        durationSec: durationMin * 60,
+                        endsAt: endsAtMs,
+                        createdAt: Date.now(),
+                      },
+                      ...prev.timers,
+                    ].slice(0, 20),
+                  }))
+                }
+                onOpenNotebookPage={handleOpenNotebookPage}
+                onSwitchHubTab={handleSwitchHubTab}
+                onEnabledChange={setWearableEnabled}
+              />
+            ) : (
+              <div className="df-glance-body df-bento-muted">Loading Voice &amp; glasses…</div>
+            )
           ) : view === 'memory' ? (
             <GlanceMemoryPanel
               prefs={store.prefs}
               facts={store.facts}
               patternSummary={patternSummary}
               anomalies={anomalies}
+              wearableEnabled={wearableEnabled}
+              onOpenWearable={() => setView('wearable')}
               recommendedSite={recommendedSite}
               relay={relay}
               google={google}

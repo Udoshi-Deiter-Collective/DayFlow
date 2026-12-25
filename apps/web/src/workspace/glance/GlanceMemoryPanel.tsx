@@ -44,6 +44,8 @@ export interface GlanceMemoryPanelProps {
   readonly onPinRecommendedSite: (name: string) => void;
   readonly onClearChat: () => void;
   readonly onResetPatterns: () => void;
+  readonly wearableEnabled?: boolean;
+  readonly onOpenWearable?: () => void;
 }
 
 export function GlanceMemoryPanel({
@@ -72,6 +74,8 @@ export function GlanceMemoryPanel({
   onPinRecommendedSite,
   onClearChat,
   onResetPatterns,
+  wearableEnabled = false,
+  onOpenWearable,
 }: GlanceMemoryPanelProps): JSX.Element {
   const [newFactText, setNewFactText] = useState('');
   const [newFactCategory, setNewFactCategory] = useState<GlanceFactCategory>('General');
@@ -418,6 +422,17 @@ export function GlanceMemoryPanel({
             {prefs.wakeWord ? 'On' : 'Off'}
           </button>
         </div>
+        {onOpenWearable ? (
+          <div className="df-glance-row">
+            <span>
+              Voice &amp; glasses{' '}
+              <span className="df-glance-badge">{wearableEnabled ? 'On' : 'Off'}</span>
+            </span>
+            <button type="button" className="df-glance-chip" onClick={onOpenWearable}>
+              Open Voice &amp; glasses
+            </button>
+          </div>
+        ) : null}
       </section>
 
       {/* Awareness & Accessibility */}

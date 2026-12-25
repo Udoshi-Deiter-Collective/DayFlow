@@ -15,7 +15,7 @@ The following are **non-mergeable**. A PR implementing one is closed, not revise
 | 1 | **Surveillance of another person** | Partner location tracking, employee monitoring, covert child monitoring, any widget whose purpose is observing someone who is not the account holder |
 | 2 | **Covert operation** | Hidden modes, icon hiding, disguised app names, silent-launch, undisclosed background collection |
 | 3 | **Biometric identification** | Face recognition, voice identification, gait analysis, named-person search of anyone |
-| 4 | **Authenticated scraping** | Credential-based bank scraping, automating someone's logged-in session to work around a missing API |
+| 4 | **Authenticated scraping** | Credential-based bank scraping, session-cookie harvesting, automating someone's logged-in session to work around a missing API *(see [ADR-0016](adr/README.md#adr-0016): even the narrow Glance pilot requires documented platform authorization, keeps experimental extension code out of this repo, and forbids session cookies or external credentials)* |
 | 5 | **Engagement mechanics** | Streaks with loss framing, variable-ratio rewards, artificial scarcity, badge inflation, infinite scroll, notifications sent to retrieve a user rather than inform them |
 | 6 | **Dark patterns** | Pre-checked consent, confirm-shaming, a deletion flow longer than signup, cancellation harder than subscription |
 | 7 | **Protected-characteristic inference** | Deriving health conditions, pregnancy, sexual orientation, religion, or immigration status from signal patterns — including for "helpful" suggestions |

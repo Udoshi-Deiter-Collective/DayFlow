@@ -403,6 +403,12 @@ jobs:
           pnpm security:licenses
           node --test scripts/check-web-licenses.test.mjs
 
+      # Gate 2c — DF-172 / ADR-0015 D-8 / ADR-0016 bridge & session-cookie scraper guard.
+      - name: No outside messaging bridges or cookie scrapers (DF-172)
+        run: |
+          pnpm security:bridges
+          node --test scripts/check-no-bridges.test.mjs
+
       # Gate 3 — dependency audit. docs/TESTING.md sets the Security gate at "Zero high/critical", so
       # `high` is the threshold; `--prod` scopes the BLOCKING check to what actually ships.
       - name: Production dependency audit (blocking)

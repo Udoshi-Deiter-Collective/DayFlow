@@ -197,7 +197,7 @@ Ticked items pass on feature/messenger; not yet merged. They cover the server on
 - [ ] Guest name labelled as unverified; guest links off for people under 18
 - [ ] "Message on WhatsApp", Messenger, Instagram and iMessage links with graceful fallback
 - [ ] Share a call link through the system share sheet
-- [ ] CI check that no bridge code or credentials enter the repository
+- [x] CI check that no bridge code, session-cookie scrapers, or external messaging credentials enter the repository (`pnpm security:bridges`; aligned with [ADR-0016](adr/README.md#adr-0016))
 
 ### Phase 8: Launch readiness
 
