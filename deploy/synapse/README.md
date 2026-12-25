@@ -148,3 +148,29 @@ done
 ## Upgrading Synapse
 
 Change the version and digest together in `docker-compose.yml` and above, then run both test sets and `pnpm test:messenger:integration`. Synapse refuses to start if a private method the module needs is missing or takes other arguments. That does not catch every change, so `to-device-guard.itest.ts` and `strangers.itest.ts` must pass too. If they fail, do not upgrade. Recheck the private interfaces named in [`dayflow_policy/README.md`](dayflow_policy/README.md).
+
+### What to check at an upgrade
+
+The module puts its own check before these methods of Synapse's handlers. They are private: an upgrade may rename them, give them other arguments, or do the same work by another path.
+
+| Handler | Method the module replaces | Why |
+|---|---|---|
+| Device messages | `send_device_message` | Room keys only reach people who share a room, in the form that is allowed |
+| Profile | `dispatch_set_profile_field` | Nobody sets a display name or picture at Synapse |
+| Keys | `query_devices` | Device lists only of people one may see; an empty entry for everybody else |
+| Keys | `claim_one_time_keys` | The same rule for the keys that start an encrypted session |
+| Keys | `check_cross_signing_setup` | A changed identity needs the relay's permission, not Synapse's own check |
+| Keys | `upload_signing_keys_for_user` | The one way from a client to a new identity; the relay is asked first and told the outcome |
+
+It calls, without replacing them: `get_event`, `do_users_share_a_room`, `get_rooms_for_local_user_where_membership_is` and `get_e2e_cross_signing_key` on the store, `has_different_keys` on the keys handler, `get_clock`, and `Linearizer` of `synapse.util.async_helpers`.
+
+It reads two tables itself, to tell an account that never had a recovery setup from one that deleted it:
+
+| Table | Columns read | Read again at an upgrade |
+|---|---|---|
+| `account_data` | `user_id`, `account_data_type` | `remove_account_data_for_user` in `storage/databases/main/account_data.py`, and who calls `purge_account_data_for_user` |
+| `e2e_room_keys_versions` | `user_id` | `delete_e2e_room_keys_version` in `storage/databases/main/e2e_room_keys.py`, and who calls `bulk_delete_backup_keys_and_versions_for_user` |
+
+If a signed-in person can make such rows disappear, "never set up" is worth nothing, and the exception for an interrupted first setup must go. Synapse does not start if a method is missing, takes other arguments, or if a table lacks one of these columns. A missing or changed method is shown in the module's own tests; a missing column also against a real Synapse (`synapse-start.itest.ts`).
+
+At the shipped log level Synapse writes no request line. It does write the body of a request that is not JSON (`Unable to parse JSON`), up to its full length. The messenger's client never sends such a body, but a broken or modified client can put text of its own into Synapse's log that way.
