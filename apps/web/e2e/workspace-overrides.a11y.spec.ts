@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { expectCleanAxe } from './fixtures/axe.js';
+import { expectCleanAxeAtRest } from './fixtures/axe.js';
 import { advanceTicks, installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
 
@@ -160,7 +160,7 @@ test('three stacked undo toasts are axe-clean and each keeps its own Undo', asyn
   ]) {
     await expect(page.getByRole('button', { name: `Undo: ${text}` })).toBeVisible();
   }
-  await expectCleanAxe(page, '/ (three undo toasts)');
+  await expectCleanAxeAtRest(page, '/ (three undo toasts)');
 
   // A fourth action evicts the oldest toast without running its undo.
   await muteFromInspector(page, 'Tech & work');
