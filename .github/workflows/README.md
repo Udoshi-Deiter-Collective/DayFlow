@@ -67,7 +67,8 @@ Several test runs fit on one machine: `DAYFLOW_TEST_SLOT=n` (a whole number from
 anything else is refused) before `pnpm test:relay:database`, `pnpm test:messenger:integration`,
 `pnpm test:a11y` or `pnpm test:forms` adds 100 × n to every port on 127.0.0.1 and ends the names of the
 Compose project, the containers and the result folders in `-sn` (`scripts/test-slot.mjs`). One run per
-slot: a second one stops at the first port that is taken.
+slot: a second messenger run in a slot first removes the containers of the first, as leftovers. The
+other two stop at the name or port that is taken.
 
 ## Pins and maintenance
 
