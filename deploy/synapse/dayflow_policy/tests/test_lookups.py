@@ -16,6 +16,9 @@ from twisted.internet import defer
 from dayflow_policy.lookups import guard_keys, guard_profiles
 
 ANN, BEN, STRANGER = (f"@{name}:localhost" for name in ("ann", "ben", "stranger"))
+INVITED, LEFT, UNKNOWN = (f"@{name}:localhost" for name in ("invited", "left", "unknown"))
+
+SIGNING = ("master_keys", "self_signing_keys", "user_signing_keys")
 
 
 def device(name: str) -> dict[str, Any]:
@@ -32,8 +35,10 @@ class Keys:
         self, query_body: Any, timeout: int, from_user_id: str, from_device_id: str | None
     ) -> Any:
         self.asked.append((query_body, timeout, from_user_id, from_device_id))
-        found = {name: {"D": device("HEY"), "E": {"keys": {}}} for name in query_body["device_keys"]}
-        return {"device_keys": found, "master_keys": {}, "failures": {}}
+        names = query_body["device_keys"]
+        found = {name: {"D": device("HEY"), "E": {"keys": {}}} for name in names}
+        signing = {part: {name: {"usage": [part]} for name in names} for part in SIGNING}
+        return {"device_keys": found, **signing, "failures": {}}
 
     async def claim_one_time_keys(
         self, query: Any, user: Any, timeout: int | None, always_include_fallback_keys: bool
@@ -75,7 +80,7 @@ class KeysTest(unittest.TestCase):
     def guard(self, store: Store) -> None:
         guard_keys(api_with(get_e2e_keys_handler=self.keys, store=store))
 
-    def test_a_query_leaves_out_strangers_and_device_names(self) -> None:
+    def test_a_query_shows_nothing_of_strangers_and_no_device_names(self) -> None:
         self.guard(Store())
         body = {"device_keys": {ANN: [], BEN: ["D"], STRANGER: []}, "x": 1}
         answer = result_of(self.keys.query_devices(body, 5, ANN, "D"))
@@ -83,10 +88,31 @@ class KeysTest(unittest.TestCase):
             self.keys.asked, [({"device_keys": {ANN: [], BEN: ["D"]}, "x": 1}, 5, ANN, "D")]
         )
         bare = {"D": {"keys": {"ed25519:D": "k"}, "unsigned": {"other": 1}}, "E": {"keys": {}}}
+        # With no entry for the stranger, a client would ask again without end.
         self.assertEqual(
-            answer["device_keys"], {ANN: {"D": device("HEY"), "E": {"keys": {}}}, BEN: bare}
+            answer["device_keys"],
+            {ANN: {"D": device("HEY"), "E": {"keys": {}}}, BEN: bare, STRANGER: {}},
         )
-        self.assertEqual(set(answer), {"device_keys", "master_keys", "failures"})
+        self.assertEqual(set(answer), {"device_keys", *SIGNING, "failures"})
+
+    def test_everyone_hidden_gets_the_same_empty_entry(self) -> None:
+        self.guard(Store())
+        hidden = (STRANGER, INVITED, LEFT, UNKNOWN)
+        body = {"device_keys": {name: [] for name in (BEN, *hidden)}}
+        together = result_of(self.keys.query_devices(body, 5, ANN, "D"))
+        seen = {name: keys for name, keys in together["device_keys"].items() if name != BEN}
+        self.assertEqual(seen, {name: {} for name in hidden})
+        for part in (*SIGNING, "failures"):
+            self.assertLessEqual(set(together[part]), {BEN}, part)
+
+        nothing = {part: {} for part in (*SIGNING, "failures")}
+        for name in hidden:
+            alone = result_of(self.keys.query_devices({"device_keys": {name: ["D"]}}, 5, ANN, "D"))
+            self.assertEqual(alone, {"device_keys": {name: {}}, **nothing})
+        # Synapse itself was never asked about any of them.
+        self.assertEqual(
+            [list(asked["device_keys"]) for asked, *_ in self.keys.asked], [[BEN], [], [], [], []]
+        )
 
     def test_a_claim_leaves_out_strangers(self) -> None:
         self.guard(Store())

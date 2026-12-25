@@ -37,7 +37,7 @@ There are two ways to fail, and they differ on purpose:
 
 ### Keys, devices and profiles
 
-Keys and devices are shown only to people who are in a room together. Names of devices are shown to nobody else, and no profile field can be set, because both would be readable text.
+Keys and devices are shown only to people who are in a room together. In the answer to `/keys/query`, everyone else gets an empty entry, whether they exist or not, because a missing one makes clients ask without end. Names of devices are shown to nobody else, and no profile field can be set, because both would be readable text.
 
 ### The contract
 

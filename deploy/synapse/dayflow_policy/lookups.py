@@ -72,7 +72,10 @@ def guard_keys(api: ModuleApi) -> None:
             else {device_id: _without_name(device) for device_id, device in keys.items()}
             for user_id, keys in answer["device_keys"].items()
         }
-        return {**answer, "device_keys": devices}
+        # A client takes a missing person for "not answered yet" and asks again at once, without end.
+        # Synapse too gives an empty entry for a local name that does not exist.
+        hidden: dict[str, Any] = {user_id: {} for user_id in asked if user_id not in allowed}
+        return {**answer, "device_keys": {**hidden, **devices}}
 
     async def claim(
         query: dict[str, Any], user: Any, timeout: int | None, always_include_fallback_keys: bool

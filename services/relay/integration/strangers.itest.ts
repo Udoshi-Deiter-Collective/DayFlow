@@ -62,6 +62,17 @@ const claim = (by: Session, whom: Session, version = 'v3'): Promise<Answer> =>
   });
 const devicesIn = ({ json }: Answer, { userId }: Session): readonly string[] =>
   Object.keys(object(object(json['device_keys'])[userId]));
+/**
+ * What the module says about someone whose keys are hidden, and about someone who does not exist. The
+ * empty entry must be there, because without it a client asks again without end.
+ */
+const hiddenAnswer = (userId: string): Answer => ({
+  status: 200,
+  json: {
+    device_keys: { [userId]: {} },
+    ...{ master_keys: {}, self_signing_keys: {}, user_signing_keys: {}, failures: {} },
+  },
+});
 const claimedIn = ({ json }: Answer, { userId }: Session): readonly string[] =>
   Object.keys(object(object(json['one_time_keys'])[userId]));
 
@@ -77,7 +88,8 @@ describe('the keys and devices of a person', () => {
     expect(JSON.stringify([asked.json, claimed.json])).not.toContain(ann.deviceId);
     // The same answer as for someone who does not exist.
     const nobody = `@${newLocalpart()}:localhost`;
-    expect(asked).toEqual(await query(stranger, nobody, version));
+    expect(asked).toEqual(hiddenAnswer(ann.userId));
+    expect(await query(stranger, nobody, version)).toEqual(hiddenAnswer(nobody));
     // The key was not used up either.
     expect(claimedIn(await claim(ben, ann), ann)).toEqual([ann.deviceId]);
   });
@@ -88,18 +100,18 @@ describe('the keys and devices of a person', () => {
     // In no room yet.
     expect(devicesIn(await query(ann, ann.userId), ann)).toEqual([ann.deviceId]);
     // Asked before they share a room, so that an answer which Synapse remembers would show.
-    expect(devicesIn(await query(ben, ann.userId), ann)).toEqual([]);
+    expect(await query(ben, ann.userId)).toEqual(hiddenAnswer(ann.userId));
     const roomId = await sharedRoom('group', ann, ben);
     expect((await invite(ann, roomId, dan)).status).toBe(200);
     for (const who of [ann, ben]) {
       expect(devicesIn(await query(who, ann.userId), ann)).toEqual([ann.deviceId]);
     }
-    expect(devicesIn(await query(dan, ann.userId), ann)).toEqual([]);
+    expect(await query(dan, ann.userId)).toEqual(hiddenAnswer(ann.userId));
     expect((await join(dan, roomId)).status).toBe(200);
     expect(devicesIn(await query(dan, ann.userId), ann)).toEqual([ann.deviceId]);
 
     expect((await leave(ben, roomId)).status).toBe(200);
-    expect(devicesIn(await query(ben, ann.userId), ann)).toEqual([]);
+    expect(await query(ben, ann.userId)).toEqual(hiddenAnswer(ann.userId));
     expect(claimedIn(await claim(ben, ann), ann)).toEqual([]);
     expect(claimedIn(await claim(dan, ann), ann)).toEqual([ann.deviceId]);
   });
