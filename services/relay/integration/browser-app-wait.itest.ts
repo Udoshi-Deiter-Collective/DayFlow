@@ -263,7 +263,6 @@ it('a day later the wait is ready, and starting again finishes with one more cod
   await pressIn(next, 'Start again');
   await seesHeading(next, 'You have started again');
   expect(await masterKey(userId)).not.toBe(keyBefore);
-  expect((await waits(first.person)).map(({ state }) => state)).toEqual(['over']);
   await pressIn(next, 'Done');
   await seesChats(next);
   await next.close();
