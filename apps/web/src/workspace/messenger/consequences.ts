@@ -93,3 +93,16 @@ export const AFTER_THIS: Readonly<Record<Consequences['afterThis'], string | nul
   may_be_gone: 'After this step, your earlier messages may be gone for good.',
   no_warning: null,
 };
+
+/**
+ * What W1 may say about a wait. One that was used counts like a start again that was tried, whatever
+ * else is known: the earlier messages may be gone, and what is left is to finish.
+ */
+export function waitSays(
+  wait: { readonly used: boolean },
+  said: Pick<Consequences, 'soFar'>,
+): { readonly soFar: Consequences['soFar']; readonly finishes: boolean } {
+  return wait.used
+    ? { soFar: 'may_be_gone', finishes: true }
+    : { soFar: said.soFar, finishes: false };
+}

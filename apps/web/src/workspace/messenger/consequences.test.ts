@@ -1,6 +1,6 @@
 import type { RealState } from '@dayflow/messenger';
 import { describe, expect, it } from 'vitest';
-import { type ConsequenceFacts, consequences } from './consequences';
+import { type ConsequenceFacts, consequences, waitSays } from './consequences';
 
 const MARKS = { storageKeyId: null, identityKey: null, backupVersion: null };
 const COMPLETE: RealState = { kind: 'complete', thisDevice: 'lacks_keys', marks: MARKS };
@@ -147,5 +147,21 @@ describe('over every combination', () => {
       expect(each.real?.kind, JSON.stringify(each)).not.toBe('complete');
       expect(each.oldStoreHere || each.refusedAfterI1).toBe(false);
     }
+  });
+});
+
+describe('waitSays', () => {
+  it('a wait that was used says that the messages may be gone, and that it can be finished', () => {
+    expect(waitSays({ used: true }, { soFar: 'nothing_deleted' })).toEqual({
+      soFar: 'may_be_gone',
+      finishes: true,
+    });
+  });
+
+  it('a wait that was not used says what is true of the time before', () => {
+    expect(waitSays({ used: false }, { soFar: 'wait_deletes_nothing' })).toEqual({
+      soFar: 'wait_deletes_nothing',
+      finishes: false,
+    });
   });
 });

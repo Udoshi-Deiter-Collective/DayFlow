@@ -1,5 +1,5 @@
 import { type JSX, useState } from 'react';
-import { type Consequences, SO_FAR, THIS_TRY } from '../consequences';
+import { type Consequences, SO_FAR, THIS_TRY, waitSays } from '../consequences';
 import type { Wait } from '../identityCheck';
 import { MessengerScreen, type ScreenAction } from '../MessengerScreen';
 import type { AskWait, NoStart, WaitState } from '../waitFlow';
@@ -307,7 +307,8 @@ export function WaitStandIn({
       </MessengerScreen>
     );
   }
-  const soFar = SO_FAR[wait.used ? 'may_be_gone' : said.soFar];
+  const says = waitSays(wait, said);
+  const soFar = SO_FAR[says.soFar];
   const method = NEEDED[wait.method];
   // W1 offers to stop it here. Until it is built, the link in the email is the only way.
   const notHere = wait.startedHere ? null : (
@@ -336,7 +337,7 @@ export function WaitStandIn({
   }
   return (
     <MessengerScreen
-      heading={wait.used ? 'You can finish starting again' : 'You can start again now'}
+      heading={says.finishes ? 'You can finish starting again' : 'You can start again now'}
       actions={[
         { label: 'Go on', style: 'primary', onPress: onGoOn },
         { label: 'Not now', onPress: onClose },
@@ -344,7 +345,7 @@ export function WaitStandIn({
     >
       {notHere}
       <p>
-        {wait.used
+        {says.finishes
           ? `${SO_FAR.may_be_gone} You can finish until ${dayAndTime(wait.usableUntil)}.`
           : `The wait is over. ${said.soFar === 'nothing_deleted' ? 'Nothing has been deleted yet.' : (soFar ?? '')} You can go on until ${dayAndTime(wait.usableUntil)}.`}
       </p>
