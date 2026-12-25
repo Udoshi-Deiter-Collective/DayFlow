@@ -230,9 +230,31 @@ export type ActiveComparison = Comparison & {
   readonly withDeviceId: string | null;
 };
 
+/** A device of my own that has keys on the server. */
+export interface OwnDevice {
+  readonly matrixDeviceId: string;
+  readonly isThisDevice: boolean;
+  /**
+   * My identity signed it, and this device knows that identity to be mine: it holds its keys, or
+   * emoji were compared. The only mark that may be shown as "Confirmed".
+   */
+  readonly confirmed: boolean;
+  /**
+   * The identity that the server names signed it. A device without the keys cannot know more, so
+   * this is enough to offer a comparison with that device (R1, L1), and never to call it confirmed.
+   */
+  readonly signed: boolean;
+}
+
 export interface MessengerTrust {
   person(userId: string): Readable<PersonTrust>;
   sendWithoutChecking(userId: string): Promise<void>;
+  /**
+   * Every device of mine that has keys on the server, this one first, from a fresh answer each
+   * time. Null without one: the list is never guessed. A device that only the relay knows has no
+   * keys yet and is missing here.
+   */
+  ownDevices(): Promise<readonly OwnDevice[] | null>;
   /**
    * Both answer with the ID of the comparison, and reject with `MessengerError` if none can begin:
    * one is running, the person shares no chat with me, or has no confirmed device. The reason is

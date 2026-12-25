@@ -70,6 +70,9 @@ export const startAgain = (
     const found = await findOut(matrix, crypto);
     if (!found.holdsKeys) return UNCERTAIN;
     await signIfNeeded(deps, found);
-    const stored = await storeSafely(deps, key, ruleFor({ kind: 'start_again' }), () => onStep(3));
+    // Saving is one step here, the third: the second was the server's yes to the identity.
+    const stored = await storeSafely(deps, key, ruleFor({ kind: 'start_again' }), (step) => {
+      if (step === 2) onStep(3);
+    });
     return typeof stored === 'string' ? 'start_again' : stored;
   });

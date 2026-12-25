@@ -66,6 +66,17 @@ describe('a comparison with a device of my own', () => {
     await openMessenger(second);
     expect(await lab(second).inspect()).toMatchObject({ thisDevice: 'lacks_keys' });
     const first = (await lab(ann).ids()).deviceId;
+    const added = (await lab(second).ids()).deviceId;
+    // The new device cannot know yet that the identity is Ann's: it may offer the comparison, and
+    // calls nothing confirmed. The first one sees a device that nobody signed.
+    expect(await lab(second).ownDevices()).toEqual([
+      { matrixDeviceId: added, isThisDevice: true, confirmed: false, signed: false },
+      { matrixDeviceId: first, isThisDevice: false, confirmed: false, signed: true },
+    ]);
+    expect(await lab(ann).ownDevices()).toEqual([
+      { matrixDeviceId: first, isThisDevice: true, confirmed: true, signed: true },
+      { matrixDeviceId: added, isThisDevice: false, confirmed: false, signed: false },
+    ]);
 
     await toEmoji(second, ann, () => lab(second).compareWithDevice(first));
     expect(await lab(second).comparison()).toMatchObject({ withDeviceId: first });
@@ -77,6 +88,10 @@ describe('a comparison with a device of my own', () => {
     expect(await lab(ann).answerComparison('same')).toBe('done');
     await until(ann, 'confirmed');
     await until(second, 'confirmed');
+    for (const device of [ann, second]) {
+      const listed = await lab(device).ownDevices();
+      expect(listed?.map(({ confirmed, signed }) => confirmed && signed)).toEqual([true, true]);
+    }
 
     await eventually(
       async () => {

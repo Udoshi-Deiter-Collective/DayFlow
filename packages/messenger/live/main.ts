@@ -201,6 +201,7 @@ window.messengerLab = {
   setDraft: (roomId, text) => opened().conversations.setDraft(roomId, text),
   person: (userId) => opened().trust.person(userId).getSnapshot(),
   sendWithoutChecking: (userId) => opened().trust.sendWithoutChecking(userId),
+  ownDevices: () => opened().trust.ownDevices(),
 
   trustEveryDevice: () => {
     modified().getCrypto()?.setDeviceIsolationMode(new AllDevicesIsolationMode(false));

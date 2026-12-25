@@ -34,6 +34,7 @@ import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js'
 import { onLetGo } from './session/tab-channel.js';
 import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 import { createComparisons, EMOJI_METHOD } from './trust/emoji.js';
+import { createOwnDevices } from './trust/own-devices.js';
 
 /** When to look at this device again after a comparison confirmed it. */
 const AFTER_CONFIRMED_MS = [0, 2_000, 5_000, 10_000, 20_000];
@@ -351,7 +352,7 @@ async function start(
         for (const ms of AFTER_CONFIRMED_MS) setTimeout(lookAgain, ms);
       },
     });
-    const trust = { ...people, ...comparisons };
+    const trust = { ...people, ...comparisons, ownDevices: createOwnDevices({ matrix, crypto }) };
     await matrix.startClient({ initialSyncLimit: 30 });
     return {
       ...{ backup: backup.state, conversations, keys, pauseSending, trust, unsent },
