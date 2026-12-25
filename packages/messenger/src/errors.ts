@@ -9,7 +9,19 @@ export type MessengerErrorCode =
   /** A request to a path that our proxy refuses. */
   | 'path_not_allowed'
   /** The sign-in could not be renewed yet, or the client is closed. */
-  | 'no_valid_token';
+  | 'no_valid_token'
+  /** The SDK has no encryption. */
+  | 'no_encryption'
+  /** `blockedBy` says why. */
+  | 'sending_blocked'
+  /** The message is not one that failed. */
+  | 'not_waiting'
+  /** The devices of someone who joined are not known yet. */
+  | 'member_keys_missing'
+  /** The server has not answered, or not completely. */
+  | 'no_answer'
+  /** Keys exist on the server, so no new identity may be made. */
+  | 'no_new_identity';
 
 export class MessengerError extends Error {
   readonly code: MessengerErrorCode;
