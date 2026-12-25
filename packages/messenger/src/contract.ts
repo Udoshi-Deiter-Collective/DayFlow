@@ -201,8 +201,30 @@ export type OutgoingContent =
   | { readonly kind: 'text'; readonly text: string; readonly replyTo?: string }
   | { readonly kind: 'edit'; readonly target: string; readonly text: string };
 
+/** One file for each message. `text` goes with it and may be empty. At most 100 MB. */
+export interface OutgoingFile {
+  readonly file: Blob;
+  readonly name: string;
+  readonly text: string;
+  readonly replyTo?: string;
+}
+
 export type TimelineBody =
   | { readonly kind: 'text'; readonly text: string }
+  /**
+   * `shows` follows what the sender stated, until `openFile` has looked at the content: the type of
+   * the `Blob` it answers with decides. `until`: after it the file is not asked for any more.
+   */
+  | {
+      readonly kind: 'file';
+      readonly name: string;
+      readonly size: number;
+      readonly shows: 'picture' | 'audio' | 'download';
+      /** Its name says that opening it can run a program. */
+      readonly mayRun: boolean;
+      readonly until: number;
+      readonly text: string;
+    }
   | {
       readonly kind: 'waiting_for_key' | 'unreadable' | 'unprotected' | 'unsupported' | 'deleted';
     }
@@ -218,6 +240,8 @@ export interface Quote {
   readonly eventId: string;
   readonly senderId: string | null;
   readonly text: string | null;
+  /** If the message is a file. */
+  readonly fileName?: string;
 }
 
 export interface TimelineItem {
@@ -291,6 +315,27 @@ export interface MessengerConversations {
   join(roomId: string): Promise<void>;
   /** Answers with the item's `key`, once the message is stored on this device. */
   send(roomId: string, content: OutgoingContent): Promise<string>;
+  /**
+   * Locks the file on this device, uploads it, and then writes the message. Answers with the item's
+   * `key`. Rejects with `file_too_large`, `stopped` or `not_sent`; nothing was sent then.
+   */
+  sendFile(
+    roomId: string,
+    file: OutgoingFile,
+    onProgress: (step: 'locking' | 'sending', percent: number) => void,
+    stop: AbortSignal,
+  ): Promise<string>;
+  /**
+   * Downloads, checks and unlocks a file. The type of the answer is `image/…` or `audio/…` only if
+   * the content begins like one we show; otherwise `application/octet-stream`, to be saved only.
+   * Rejects with `expired`, `damaged`, `no_answer` or `stopped`.
+   */
+  openFile(
+    roomId: string,
+    eventId: string,
+    onProgress: (percent: number) => void,
+    stop: AbortSignal,
+  ): Promise<Blob>;
   retry(key: string): Promise<void>;
   discard(key: string): Promise<void>;
   /** Pressing one's own again removes it. */

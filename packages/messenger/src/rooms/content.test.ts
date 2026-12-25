@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { SentFile } from '../chat/files.js';
 import {
   MESSAGE_TYPE,
   newMessageId,
@@ -11,6 +12,15 @@ import {
 
 const ID = '0123456789abcdef0123456789abcdef';
 const T = '$target';
+const FILE: SentFile = {
+  ...{ kind: 'file', name: 'photo.jpg', text: 'Look', size: 1_024, type: 'image/jpeg' },
+  source: {
+    url: 'mxc://dayflow.test/AbCdEf123',
+    key: 'A'.repeat(43),
+    iv: 'B'.repeat(22),
+    sha256: 'C'.repeat(43),
+  },
+};
 const samples: readonly SentContent[] = [
   { kind: 'text', text: 'Hello' },
   { kind: 'text', text: 'Yes', replyTo: T },
@@ -18,6 +28,8 @@ const samples: readonly SentContent[] = [
   { kind: 'reaction', target: T, reaction: 'heart' },
   { kind: 'deletion', target: T },
   { kind: 'group_name', name: 'Hiking', setAt: 5 },
+  FILE,
+  { ...FILE, text: '', type: 'application/octet-stream', replyTo: T },
 ];
 const read = (content: unknown) => readContent(MESSAGE_TYPE, content);
 
@@ -61,6 +73,57 @@ describe('the content of a message', () => {
     expect(read(content).kind).toBe(kind);
   });
 
+  describe('a file', () => {
+    const wire = () =>
+      JSON.parse(JSON.stringify(writeContent(ID, FILE))) as Record<string, unknown>;
+    const file = (over: object) => ({
+      ...wire(),
+      file: { ...(wire()['file'] as object), ...over },
+    });
+
+    it('holds name, type, size and key only inside the message', () => {
+      expect(wire()).toMatchObject({
+        ...{ msgtype: 'm.file', body: 'Look', filename: 'photo.jpg' },
+        info: { mimetype: 'image/jpeg', size: 1_024 },
+        file: { v: 'v2', key: { kty: 'oct', alg: 'A256CTR', k: FILE.source.key } },
+      });
+    });
+
+    it.each([
+      ['a path in the name', { ...wire(), filename: '../../photo\u202Egpj.exe' }, 'photogpj.exe'],
+      ['no name', { ...wire(), filename: '' }, 'file'],
+    ])('with %s gets a safe one', (_case, content, name) => {
+      expect(read(content)).toMatchObject({ kind: 'file', name });
+    });
+
+    it('with a type we never show only downloads', () => {
+      for (const mimetype of ['image/svg+xml', 'text/html', 'application/pdf', 5, undefined]) {
+        const content = { ...wire(), info: { size: 1, mimetype } };
+        expect(read(content)).toMatchObject({ type: 'application/octet-stream' });
+      }
+    });
+
+    it.each([
+      ['another server', file({ url: 'https://elsewhere.test/x' })],
+      ['a path in the address', file({ url: 'mxc://dayflow.test/../admin' })],
+      ['a short key', file({ key: { kty: 'oct', alg: 'A256CTR', k: 'AAAA' } })],
+      ['another cipher', file({ key: { kty: 'oct', alg: 'A128CBC', k: 'A'.repeat(43) } })],
+      ['no hash', file({ hashes: {} })],
+      ['an old version', file({ v: 'v1' })],
+      ['no size', { ...wire(), info: {} }],
+      ['a size over 100 MB', { ...wire(), info: { size: 104_857_601 } }],
+      ['a negative size', { ...wire(), info: { size: -1 } }],
+      ['no key at all', { ...wire(), file: null }],
+      ['a readable relation', { ...wire(), 'm.relates_to': {} }],
+      [
+        'a relation that is no reply',
+        { ...wire(), 'my.dayflow.relation': { kind: 'edit', event_id: T } },
+      ],
+    ])('with %s is not shown', (_case, content) => {
+      expect(read(content).kind).toBe('unsupported');
+    });
+  });
+
   it('never throws', () => {
     const relation = fc.record(
       {
@@ -73,13 +136,19 @@ describe('the content of a message', () => {
     const content = fc.record(
       {
         msgtype: fc.oneof(
-          fc.constantFrom('m.text', 'my.dayflow.reaction', 'my.dayflow.group_name'),
+          fc.constantFrom('m.text', 'm.file', 'my.dayflow.reaction', 'my.dayflow.group_name'),
           fc.anything(),
         ),
         body: fc.anything(),
         'my.dayflow.relation': fc.oneof(relation, fc.anything()),
         name: fc.anything(),
         set_at: fc.anything(),
+        filename: fc.anything(),
+        info: fc.anything(),
+        file: fc.oneof(
+          fc.record({ v: fc.anything(), url: fc.anything(), key: fc.anything() }),
+          fc.anything(),
+        ),
       },
       { requiredKeys: [] },
     );

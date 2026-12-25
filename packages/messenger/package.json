@@ -17,6 +17,10 @@
       "types": "./dist/chat/index.d.ts",
       "default": "./dist/chat/index.js"
     },
+    "./files": {
+      "types": "./dist/chat/files.d.ts",
+      "default": "./dist/chat/files.js"
+    },
     "./local": {
       "types": "./dist/local/index.d.ts",
       "default": "./dist/local/index.js"
@@ -31,6 +35,7 @@
   },
   "dependencies": {
     "loglevel": "1.9.2",
+    "matrix-encrypt-attachment": "1.0.3",
     "matrix-js-sdk": "45.4.0"
   },
   "devDependencies": {

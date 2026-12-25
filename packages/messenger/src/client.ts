@@ -26,6 +26,7 @@ import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/loca
 import type { StoredDevice } from './local/records.js';
 import { createObservable } from './observable.js';
 import { createConversations, type RunningConversations } from './rooms/conversations.js';
+import { createFileTransfer } from './rooms/file-transfer.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
@@ -295,8 +296,10 @@ async function start(
       updateBlock();
     };
     chat = await openChat(local, scope, deviceId, storageKey);
+    const serverName = userId.slice(userId.indexOf(':') + 1);
+    const files = createFileTransfer({ homeserverUrl: baseUrl, serverName, tokens, stopped });
     const { conversations, trust, unsent } = createConversations({
-      ...{ matrix, now, ownBlock: block, chat, relay, stopped },
+      ...{ matrix, now, ownBlock: block, chat, relay, files, stopped },
     });
     await matrix.startClient({ initialSyncLimit: 30 });
     return {

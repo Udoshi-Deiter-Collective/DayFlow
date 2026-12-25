@@ -1,3 +1,10 @@
+import {
+  isFileSize,
+  readFileSource,
+  readFileType,
+  type SentFile,
+  safeFileName,
+} from '../chat/files.js';
 import type { OutgoingContent, Reaction } from '../contract.js';
 
 /**
@@ -15,6 +22,7 @@ export const REACTIONS: readonly Reaction[] = [
 
 export type SentContent =
   | OutgoingContent
+  | SentFile
   | { readonly kind: 'reaction'; readonly target: string; readonly reaction: Reaction }
   /**
    * Goes out before a deletion. The server empties whatever is deleted, so without this nobody could
@@ -52,6 +60,24 @@ export function writeContent(id: string, content: SentContent): WireContent {
         ...{ msgtype: 'm.text', body: content.text, [ID]: id },
         ...relation({ kind: 'edit', event_id: content.target }),
       };
+    case 'file': {
+      const { url, key, iv, sha256 } = content.source;
+      const jwk = {
+        kty: 'oct',
+        alg: 'A256CTR',
+        k: key,
+        key_ops: ['encrypt', 'decrypt'],
+        ext: true,
+      };
+      return {
+        ...{ msgtype: 'm.file', body: content.text, filename: content.name, [ID]: id },
+        info: { mimetype: content.type, size: content.size },
+        file: { v: 'v2', url, key: jwk, iv, hashes: { sha256 } },
+        ...(content.replyTo === undefined
+          ? {}
+          : relation({ kind: 'reply', event_id: content.replyTo })),
+      };
+    }
     case 'reaction':
       return {
         ...{ msgtype: 'my.dayflow.reaction', body: '', [ID]: id },
@@ -101,6 +127,27 @@ export function readContent(type: string, content: unknown): ReadContent {
       if (target === null) return unsupported;
       if (isRelated('reply')) return { kind: 'text', id, text, replyTo: target };
       return isRelated('edit') ? { kind: 'edit', id, text, target } : unsupported;
+    }
+    case 'm.file': {
+      const [file, info] = [fieldsOf(fields['file']), fieldsOf(fields['info'])];
+      const key = fieldsOf(file?.['key']);
+      const hashes = fieldsOf(file?.['hashes']);
+      const source = readFileSource({
+        ...{ url: file?.['url'], iv: file?.['iv'], sha256: hashes?.['sha256'] },
+        key: key?.['kty'] === 'oct' && key['alg'] === 'A256CTR' ? key['k'] : null,
+      });
+      const { body: text, filename } = fields;
+      const size = info?.['size'];
+      const isFile = file?.['v'] === 'v2' && typeof text === 'string' && isFileSize(size);
+      if (source === null || !isFile || typeof filename !== 'string') return unsupported;
+      if ('m.relates_to' in fields) return unsupported;
+      const isReply = RELATION in fields;
+      if (isReply && (target === null || !isRelated('reply'))) return unsupported;
+      return {
+        ...{ kind: 'file', id, name: safeFileName(filename), text, size },
+        ...{ type: readFileType(info?.['mimetype']), source },
+        ...(isReply && target !== null ? { replyTo: target } : {}),
+      };
     }
     case 'my.dayflow.reaction': {
       const reaction = relation?.['reaction'];

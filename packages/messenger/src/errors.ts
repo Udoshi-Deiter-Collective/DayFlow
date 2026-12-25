@@ -25,7 +25,17 @@ export type MessengerErrorCode =
   /** The server has not answered, or not completely. */
   | 'no_answer'
   /** Keys exist on the server, so no new identity may be made. */
-  | 'no_new_identity';
+  | 'no_new_identity'
+  /** Over 100 MB. Nothing of it was read. */
+  | 'file_too_large'
+  /** The upload broke off, so no message was written. */
+  | 'not_sent'
+  /** Stopped on request. Nothing is sent afterwards. */
+  | 'stopped'
+  /** Older than 90 days, or the server has it no more. */
+  | 'expired'
+  /** The file is not the one that was sent. No byte of it is handed out. */
+  | 'damaged';
 
 export class MessengerError extends Error {
   readonly code: MessengerErrorCode;

@@ -1,3 +1,4 @@
+import { fileView } from '../chat/files.js';
 import type { Delivery, Quote, TimelineBody, TimelineItem } from '../contract.js';
 import { REACTIONS, type ReadContent } from './content.js';
 
@@ -138,6 +139,11 @@ export function joinUp(
     switch (content.kind) {
       case 'text':
         return { kind: 'text', text: textOf(event) ?? '' };
+      case 'file': {
+        const { name, size, text, type } = content;
+        const view = fileView({ name, statedType: type, sentAt: event.at });
+        return { kind: 'file', name, size, ...view, text };
+      }
       case 'removed':
         return announced.has(event) ? { kind: 'deleted' } : null;
       case 'group_name': {
@@ -157,12 +163,14 @@ export function joinUp(
     }
   };
   const quoteOf = ({ content }: Received): Quote | null => {
-    if (content.kind !== 'text' || content.replyTo === undefined) return null;
+    if (content.kind !== 'text' && content.kind !== 'file') return null;
+    if (content.replyTo === undefined) return null;
     const target = byEventId.get(content.replyTo);
     return {
       eventId: content.replyTo,
       senderId: target?.senderId ?? senders?.get(content.replyTo) ?? null,
       text: target === undefined ? null : textOf(target),
+      ...(target?.content.kind === 'file' ? { fileName: target.content.name } : {}),
     };
   };
   const itemOf = (event: Received, body: TimelineBody): TimelineItem => {

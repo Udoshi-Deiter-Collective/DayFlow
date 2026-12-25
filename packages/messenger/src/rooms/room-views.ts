@@ -22,6 +22,13 @@ const NO_MESSAGE: ReadonlySet<TimelineBody['kind']> = new Set([
 ]);
 export const isMessage = ({ body }: TimelineItem): boolean => !NO_MESSAGE.has(body.kind);
 
+/** Of a file: what was written to go with it, or else its name. */
+const textOfLast = (body: TimelineBody): string | null => {
+  if (body.kind === 'text') return body.text;
+  if (body.kind !== 'file') return null;
+  return body.text.trim() === '' ? body.name : body.text;
+};
+
 export const kindOf = (room: Room): Conversation['kind'] =>
   room.currentState.getStateEvents('m.room.create', '')?.getContent()[ROOM_KIND] === 'direct'
     ? 'direct'
@@ -89,7 +96,7 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
           ? null
           : {
               senderId: last.senderId,
-              text: last.body.kind === 'text' ? last.body.text : null,
+              text: textOfLast(last.body),
               at: last.sentAt,
             },
     };
