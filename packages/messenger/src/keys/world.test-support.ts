@@ -83,6 +83,8 @@ export interface Fake {
   readonly bind: ReturnType<typeof vi.fn<(id: string, key: string) => Promise<boolean>>>;
   readonly bootstrap: ReturnType<typeof vi.fn<(options: { setupNewKeyBackup?: boolean }) => void>>;
   readonly sign: ReturnType<typeof vi.fn<() => void>>;
+  /** The SDK was told that none of its message keys is in a backup. */
+  readonly forget: ReturnType<typeof vi.fn<() => void>>;
   /** Runs before the SDK looks at the backup again: the moment between two looks of a path. */
   beforeLook: (nth: number) => void;
   /** What `resetEncryption` does. `authenticate` is ours, and gets the upload that the SDK sends. */
@@ -100,6 +102,7 @@ export function fake(world: World = complete()): Fake {
   const bind = vi.fn(async (_id: string, _key: string): Promise<boolean> => true);
   const bootstrap = vi.fn((_options: { setupNewKeyBackup?: boolean }): void => undefined);
   const sign = vi.fn((): void => undefined);
+  const forget = vi.fn((): void => undefined);
   const stopping = new AbortController();
   const gate = createIdentityGate({ bindIdentityReset: bind });
   let looks = 0;
@@ -171,10 +174,11 @@ export function fake(world: World = complete()): Fake {
       }
     },
     resetEncryption: (authenticate: Authenticate) => hooks.reset(authenticate),
+    backupManager: { disableKeyBackup: async () => forget() },
   } as unknown as CryptoApi;
 
   return Object.assign(hooks, {
-    ...{ world, backupState, bind, bootstrap, sign, stopping, upload },
+    ...{ world, backupState, bind, bootstrap, sign, forget, stopping, upload },
     deps: {
       ...{
         matrix,
