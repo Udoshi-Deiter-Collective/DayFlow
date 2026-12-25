@@ -222,7 +222,7 @@ async function start(
       ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
     });
     const conversations = createConversations({ matrix, now, ownBlock });
-    await matrix.startClient({ initialSyncLimit: 20 });
+    await matrix.startClient({ initialSyncLimit: 30 });
     return { backup: backup.state, conversations, keys, sessionEnd, stop };
   } catch (error) {
     stop();
