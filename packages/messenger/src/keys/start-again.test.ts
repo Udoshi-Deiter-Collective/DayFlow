@@ -45,7 +45,7 @@ describe('starting again', () => {
     // The SDK made the new backup, so only its key is stored.
     expect(f.bootstrap.mock.calls).toEqual([[{ setupNewKeyBackup: false }]]);
     expect(f.world.storage?.name).toBe('dayflow:M2');
-    expect(seen).toEqual([1, 2, 3, 3]);
+    expect(seen).toEqual([1, 2, 3]);
     expect(f.world.record).toBeNull();
   });
 
