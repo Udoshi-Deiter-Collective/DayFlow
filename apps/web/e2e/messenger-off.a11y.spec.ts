@@ -91,8 +91,11 @@ async function watch(
   const relay = await openApp(page, OFF);
   await expect(page.locator('main').first()).toBeVisible();
   await steps(page, relay);
-  // What a step set off may arrive a moment later.
-  await page.waitForLoadState('networkidle');
+  // What a step set off may arrive a moment later. Not "network idle": a busy machine never is.
+  for (let seen = -1, tries = 0; seen !== all.length && tries < 20; tries += 1) {
+    seen = all.length;
+    await page.waitForTimeout(750);
+  }
   const inPage = await page.evaluate(async () => ({
     stored: [
       ...Object.keys(localStorage),
@@ -143,10 +146,11 @@ const STEPS: Readonly<Record<string, (page: Page, relay: AppRelay) => Promise<vo
   },
   'a deletion, scheduled and cancelled': async (page, relay) => {
     await openAccount(page);
+    const remove = account(page).getByRole('button', { name: /^Delete account/ });
+    // The dialog has the account as it is now. The answer changes only after that.
+    await expect(remove).toBeVisible();
     relay.answers = { ...relay.answers, 'GET /v1/account': accountSetToGo('2027-01-23T00:00:00Z') };
-    await account(page)
-      .getByRole('button', { name: /^Delete account/ })
-      .click();
+    await remove.click();
     const cancel = account(page).getByRole('button', { name: 'Cancel deletion' });
     await expect(cancel).toBeVisible();
     relay.answers = { ...relay.answers, 'GET /v1/account': accountSetToGo(null) };
