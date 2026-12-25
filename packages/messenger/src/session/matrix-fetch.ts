@@ -1,4 +1,5 @@
 import { MessengerError } from '../errors.js';
+import type { IdentityGate } from './identity-gate.js';
 import type { TokenKeeper } from './token-keeper.js';
 
 /**
@@ -26,6 +27,9 @@ const NOT_OFFERED =
 
 /** Room events leave encrypted or not at all, whatever the SDK thinks of the room (D-19). */
 const READABLE_EVENT = /^\/_matrix\/client\/[^/]+\/rooms\/[^/]+\/send\/(?!m\.room\.encrypted\/)/;
+
+/** The one request that can replace who a person is. */
+const IDENTITY_UPLOAD = /^\/_matrix\/client\/[^/]+\/keys\/device_signing\/upload$/;
 
 /** As Apache compares: decoded, but an encoded slash stays encoded. */
 function isAllowed(pathname: string): boolean {
@@ -62,14 +66,34 @@ async function isUnknownToken(response: Response): Promise<boolean> {
  *
  * For Phase 4: `uploadContent` uses `XMLHttpRequest` and never comes here. It takes the token from
  * `setAccessToken`, so an upload that outlasts the token fails and must be repeated by its caller.
+ *
+ * An upload of a public identity leaves only through the gate: outside a first setup or a start
+ * again it is refused here, whatever the SDK intends (T-03-39).
  */
 export function createMatrixFetch(
   homeserverUrl: string,
   tokens: Pick<TokenKeeper, 'accessToken' | 'renewAfter'>,
   stopped: AbortSignal,
+  gate: Pick<IdentityGate, 'check' | 'answered'>,
 ): typeof globalThis.fetch {
   const { origin } = new URL(homeserverUrl);
+  const send = sender(origin, tokens, stopped);
 
+  return async (input, init) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    if (!IDENTITY_UPLOAD.test(pathname)) return send(input, init);
+    await gate.check(init?.body);
+    const response = await send(input, init);
+    gate.answered(response.ok);
+    return response;
+  };
+}
+
+function sender(
+  origin: string,
+  tokens: Pick<TokenKeeper, 'accessToken' | 'renewAfter'>,
+  stopped: AbortSignal,
+): typeof globalThis.fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     // Another origin must never see the token.

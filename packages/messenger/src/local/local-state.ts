@@ -40,6 +40,12 @@ export interface LocalState {
    */
   isRestoring(scope: string): Promise<boolean>;
   setRestoring(scope: string, on: boolean): Promise<void>;
+  /**
+   * After a restore that brought back everything it could: how many entries of this backup version
+   * nobody can open, with the right key either. Null: no such restore here.
+   */
+  unopenable(scope: string): Promise<Unopenable | null>;
+  setUnopenable(scope: string, found: Unopenable): Promise<void>;
   /** The IDs and the encryption databases of the device in use both exist, also after an end. */
   holdsStore(scope: string): Promise<boolean>;
   /** After `signed_out`: stops use of the stores of this scope and notes the time. Deletes nothing. */
@@ -68,11 +74,17 @@ export interface OwnerState extends LocalState {
   forgetLostDevice(scope: string, deviceId: string): Promise<void>;
 }
 
+export interface Unopenable {
+  readonly version: string;
+  readonly count: number;
+}
+
 export const KEPT_AFTER_END_MS = 7 * 24 * 60 * 60 * 1000;
 
 const NOTE = 'dayflow-messenger-note';
 const SIGN_OUT = 'dayflow-messenger-sign-out';
 const RESTORING = 'dayflow-messenger-restoring';
+const RESTORED = 'dayflow-messenger-restored';
 const STORES = 'stores';
 const RECORDS = 'records';
 
@@ -176,9 +188,25 @@ function readNote(): 'on' | number | null {
 
 const writeEnd = (at: number): void => localStorage.setItem(NOTE, `ended:${Math.trunc(at)}`);
 
+/** Null also for what cannot be read: then nothing is known to be restored. */
+function readRestored(): (Unopenable & { readonly scope: string }) | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(RESTORED) ?? 'null');
+    const { scope, version, count } = (value ?? {}) as Readonly<Record<string, unknown>>;
+    const isWhole =
+      typeof scope === 'string' && typeof version === 'string' && Number.isInteger(count);
+    return isWhole ? { scope, version, count: count as number } : null;
+  } catch {
+    return null;
+  }
+}
+
 const forgetRestoring = (isOver: (scope: string) => boolean): void => {
   const scope = localStorage.getItem(RESTORING);
   if (scope !== null && isOver(scope)) localStorage.removeItem(RESTORING);
+  if (localStorage.getItem(RESTORED) === null) return;
+  const restored = readRestored();
+  if (restored === null || isOver(restored.scope)) localStorage.removeItem(RESTORED);
 };
 
 export function openOwnerState(now: () => number): OwnerState {
@@ -223,8 +251,18 @@ export function openOwnerState(now: () => number): OwnerState {
         : localStorage.setItem(SIGN_OUT, JSON.stringify({ ...mark, at: now() })),
 
     isRestoring: async (scope) => localStorage.getItem(RESTORING) === scope,
-    setRestoring: async (scope, on) =>
-      on ? localStorage.setItem(RESTORING, scope) : forgetRestoring((s) => s === scope),
+    setRestoring: async (scope, on) => {
+      if (on) localStorage.setItem(RESTORING, scope);
+      else if (localStorage.getItem(RESTORING) === scope) localStorage.removeItem(RESTORING);
+    },
+    unopenable: async (scope) => {
+      const restored = readRestored();
+      return restored?.scope === scope
+        ? { version: restored.version, count: restored.count }
+        : null;
+    },
+    setUnopenable: async (scope, { version, count }) =>
+      localStorage.setItem(RESTORED, JSON.stringify({ scope, version, count })),
 
     holdsStore: async (scope) => {
       const entry = (await entries(scope)).find((e) => e.current);

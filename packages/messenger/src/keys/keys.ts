@@ -1,55 +1,43 @@
 import type {
-  KeyPath,
+  BackupState,
   KeyProblem,
   MessengerKeys,
+  NewKeyConditions,
   PathResult,
   Progress,
   Readable,
   RescueResult,
   RestoreResult,
+  Resume,
   SendBlock,
 } from '../contract.js';
 import { MessengerError } from '../errors.js';
 import type { LocalState } from '../local/local-state.js';
 import { createObservable } from '../observable.js';
-import { inspect } from './inspect.js';
+import { findOut, inspect, marksOf } from './inspect.js';
+import { conditionsNow, type NewKeyDeps, newKey, newKeyRule } from './new-key.js';
 import { confirmedKey, type KeyBytes, prepareKey, readKeyText } from './recovery-key.js';
 import type { Rescue } from './rescue.js';
 import { confirmDevice, fetchBackup, problemWith } from './restore.js';
-import { finish, type KeyPathDeps, setUp } from './setup.js';
+import { type Judged, judge, UNREADABLE } from './resume.js';
+import { type BackupRule, type Ended, finish, type OnStep, ruleFor, setUp } from './setup.js';
+import { startAgain } from './start-again.js';
 
 const FIRST_LOOK_AGAIN_MS = 2_000;
 const LONGEST_LOOK_AGAIN_MS = 60_000;
 
 type HasProblem = { readonly kind: 'problem' };
 
-/** The paths that exist so far. The others come with plans 12 and 18. */
-export type OpenedKeys = Pick<
-  MessengerKeys,
-  | 'inspect'
-  | 'prepare'
-  | 'checkText'
-  | 'restore'
-  | 'continueRestore'
-  | 'rescue'
-  | 'settleKeptStores'
-  | 'hasKeptStore'
-> & {
-  run(
-    path: Extract<KeyPath, { readonly kind: 'setup' | 'finish' }>,
-    ...rest: Parameters<MessengerKeys['run']> extends [unknown, ...infer Rest] ? Rest : never
-  ): ReturnType<MessengerKeys['run']>;
-};
-
-export interface KeysOptions extends KeyPathDeps {
-  readonly local: KeyPathDeps['local'] & Pick<LocalState, 'setRestoring'>;
+export interface KeysOptions extends NewKeyDeps {
+  readonly local: NewKeyDeps['local'] & Pick<LocalState, 'setRestoring' | 'setUnopenable'>;
   /** Resolves after the first sync, when this device's own keys are on the server. */
   readonly whenSynced: Promise<void>;
   readonly rescue: Rescue;
+  readonly backupState: Readable<BackupState>;
 }
 
 export interface RunningKeys {
-  readonly keys: OpenedKeys;
+  readonly keys: MessengerKeys;
   /** Why this device may not send, or null (D-10, D-32). `offline` until the server has answered. */
   readonly ownBlock: Readable<SendBlock | null>;
 }
@@ -105,9 +93,13 @@ export function createKeys(options: KeysOptions): RunningKeys {
     try {
       await local.setRestoring(scope, true);
       if (entered !== null) await confirmDevice(options, entered);
-      const kind = await fetchBackup(options, onProgress);
+      const { kind, version, unopenable } = await fetchBackup(options, onProgress);
       const saved = await rescue.run();
-      if (kind === 'restored') entered = null;
+      if (kind === 'restored') {
+        entered = null;
+        // "Someone may have seen my key" is open only to a device that has all of the backup.
+        if (version !== null) await local.setUnopenable(scope, { version, count: unopenable });
+      }
       // What a setup left behind here is void now.
       await local.setRecord(scope, null);
       await local.setRestoring(scope, false);
@@ -116,6 +108,51 @@ export function createKeys(options: KeysOptions): RunningKeys {
       return { kind: 'paused' };
     }
   };
+
+  /** A change that stopped half way goes on by the rule of the path that began it. */
+  const ruleOfRecord = async (): Promise<BackupRule> => {
+    const record = await local.record(scope);
+    if (record?.path === 'start_again') return ruleFor({ kind: 'start_again' });
+    if (record?.path === 'new_key' && record.reason !== null) {
+      return newKeyRule(options, record.reason, false);
+    }
+    return ruleFor({ kind: 'setup' });
+  };
+  const walk = async (
+    path: Parameters<MessengerKeys['run']>[0],
+    key: KeyBytes,
+    onStep: OnStep,
+  ): Promise<Ended> => {
+    switch (path.kind) {
+      case 'setup':
+        return setUp(options, key, onStep);
+      case 'finish':
+        return finish(
+          options,
+          key,
+          await ruleOfRecord().catch(() => ruleFor({ kind: 'setup' })),
+          onStep,
+        );
+      case 'new_key':
+        return newKey(options, key, path.reason, onStep);
+      case 'start_again':
+        return startAgain(options, key, path.permissionId, onStep);
+    }
+  };
+  /** Fresh answers, with the signature of this device added if only that is missing. */
+  const judged = async (record: Parameters<typeof judge>[0]): Promise<Judged> => {
+    const fresh = () => findOut(matrix, crypto).catch(() => null);
+    let found = await fresh();
+    if (found?.state.kind === 'complete' && found.state.thisDevice === 'unsigned') {
+      await crypto.crossSignDevice(matrix.getDeviceId() ?? '').catch(() => undefined);
+      found = await fresh();
+    }
+    return judge(
+      record,
+      found === null ? null : { state: found.state, marks: marksOf(found.answers) },
+    );
+  };
+  const NO_ANSWER: Judged = { kind: 'no_answer' };
 
   const problem = (found: KeyProblem) => ({ kind: 'problem', problem: found }) as const;
   return {
@@ -126,22 +163,35 @@ export function createKeys(options: KeysOptions): RunningKeys {
         return inspect(matrix, crypto);
       },
       prepare: () => prepareKey(crypto),
+      resume: async (): Promise<Resume | null> => {
+        // Unknown is never "absent": a record that cannot be read stays, and nothing is certain.
+        const record = await local.record(scope).catch(() => 'unreadable' as const);
+        if (record === 'unreadable') return UNREADABLE;
+        if (record === null) return null;
+        const { path, reason } = record;
+        const found = await alone(() => judged(record), NO_ANSWER).catch(() => NO_ANSWER);
+        if (found.kind === 'obsolete') await local.setRecord(scope, null);
+        return { path, reason, ...found };
+      },
       run: async (path, prepared, onStep) => {
         const key = confirmedKey(prepared);
         if (key === null) return { kind: 'refused' };
-        const run = path.kind === 'setup' ? setUp : finish;
         return alone<PathResult>(
           async () => {
-            const result = await run(options, key, onStep);
-            if (result !== 'done') return result;
+            const variant = await walk(path, key, onStep);
+            if (typeof variant !== 'string') return variant;
             // The key works by now. To finish again repeats only the test and the rescue.
             return rescue.run().then(
-              (saved) => ({ kind: 'done', variant: 'setup', rescue: saved }),
+              (saved) => ({ kind: 'done', variant, rescue: saved }),
               () => ({ kind: 'uncertain' }),
             );
           },
           { kind: 'refused' },
         );
+      },
+      newKeyConditions: async (): Promise<NewKeyConditions> => {
+        const busy: NewKeyConditions = { lost: 'offline', seen: 'offline', hasBackup: false };
+        return alone(() => conditionsNow(options), busy).catch(() => busy);
       },
       checkText: (text) => {
         const read = readKeyText(text);

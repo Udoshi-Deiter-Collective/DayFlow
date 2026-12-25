@@ -18,7 +18,7 @@ import type {
 import { MessengerError } from './errors.js';
 import { createBackupWatch } from './keys/backup-state.js';
 import { createKeyRing } from './keys/key-ring.js';
-import { createKeys, type OpenedKeys } from './keys/keys.js';
+import { createKeys } from './keys/keys.js';
 import { readOldStore } from './keys/old-store.js';
 import { createRescue } from './keys/rescue.js';
 import { chatDatabase, deleteDatabases, existingDatabases } from './local/databases.js';
@@ -27,6 +27,7 @@ import type { StoredDevice } from './local/records.js';
 import { createObservable } from './observable.js';
 import { createConversations, type RunningConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
+import { createIdentityGate } from './session/identity-gate.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
 import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js';
@@ -38,9 +39,8 @@ export { MessengerError, type MessengerErrorCode } from './errors.js';
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'unsent' | 'wipe'
+  'backup' | 'closed' | 'close' | 'conversations' | 'keys' | 'pauseSending' | 'unsent' | 'wipe'
 > & {
-  readonly keys: OpenedKeys;
   readonly trust: RunningConversations['trust'];
 };
 
@@ -268,6 +268,7 @@ async function start(
     onToken: (token) => matrix?.setAccessToken(token),
     onEnd,
   });
+  const gate = createIdentityGate(relay);
   const ring = createKeyRing(() => {
     if (matrix === undefined) throw new MessengerError('no_encryption');
     return matrix;
@@ -286,7 +287,7 @@ async function start(
       userId,
       deviceId,
       accessToken,
-      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens, stopping.signal)),
+      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens, stopping.signal, gate)),
       logger: silentLogger,
       disableVoip: true,
       // Our outbox repeats, because it also does so after the browser was closed.
@@ -312,7 +313,8 @@ async function start(
       deleteStore: (id) => local.deleteKept(scope, id),
     });
     const { keys, ownBlock } = createKeys({
-      ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
+      ...{ matrix, crypto, ring, gate, local, scope, now, stopped, whenSynced, rescue },
+      backupState: backup.state,
     });
     const block = createObservable<SendBlock | null>(ownBlock.getSnapshot());
     let isPaused = false;
