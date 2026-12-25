@@ -1,4 +1,5 @@
 import type { TimelineItem } from '@dayflow/messenger';
+import { reportText } from '../chat/files/fileText';
 
 /**
  * A report as the relay takes it: exactly what `JSON.stringify` writes. The preview is read from
@@ -105,11 +106,14 @@ export function readPreview(bytes: Uint8Array, nameOf: (userId: string) => strin
 
 /** Readable, on the server, and as the others have it: not an own edit that has not gone out. */
 export const reportable = (items: readonly TimelineItem[]): readonly ReportableMessage[] =>
-  items.flatMap(({ eventId, senderId, sentAt, body, isMine, delivery }) =>
-    eventId === null || body.kind !== 'text' || (isMine && delivery !== 'sent')
-      ? []
-      : [{ eventId, senderId, sentAt, text: body.text }],
-  );
+  items.flatMap(({ eventId, senderId, sentAt, body, isMine, delivery }) => {
+    if (eventId === null || (isMine && delivery !== 'sent')) return [];
+    if (body.kind === 'text') return [{ eventId, senderId, sentAt, text: body.text }];
+    // A file is named. Neither the file nor anything that opens it goes into a report.
+    return body.kind === 'file'
+      ? [{ eventId, senderId, sentAt, text: reportText(body.name, body.text) }]
+      : [];
+  });
 
 /**
  * Adds what is new and keeps the rest as it was first seen here. Whoever is being reported must not

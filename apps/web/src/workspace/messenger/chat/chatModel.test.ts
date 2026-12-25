@@ -183,7 +183,25 @@ describe('the conversation', () => {
 
 describe('the menu of a message', () => {
   const mine = { senderId: 'me', delivery: 'sent' } as const;
+  const file = {
+    body: {
+      kind: 'file',
+      name: 'a.jpg',
+      size: 1,
+      shows: 'picture',
+      mayRun: false,
+      until: 0,
+      text: '',
+    },
+  } as const;
   it.each([
+    ['a file of others', file, true, ['reply', 'react']],
+    [
+      'a file of mine: its text cannot be changed',
+      { ...mine, ...file },
+      true,
+      ['reply', 'react', 'delete'],
+    ],
     ['of others', {}, true, ['reply', 'react', 'copy']],
     ['of mine', mine, true, ['reply', 'react', 'copy', 'edit', 'delete']],
     ['after the chat has ended', mine, false, ['copy', 'delete']],

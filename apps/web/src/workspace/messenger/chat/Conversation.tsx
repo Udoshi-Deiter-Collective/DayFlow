@@ -35,6 +35,9 @@ import {
   shownFrom,
   titleOf,
 } from './chatModel';
+import { FileDraft } from './files/FileDraft';
+import { deleteNote, fileLabel } from './files/fileText';
+import { useFileDraft } from './files/useFileDraft';
 import { discardLabel, MessageItem } from './MessageItem';
 import { useComposer } from './useComposer';
 import { useMessageScroll } from './useMessageScroll';
@@ -98,9 +101,11 @@ export function Conversation(props: ConversationProps): JSX.Element {
   const [deleting, setDeleting] = useState<TimelineItem | null>(null);
   const [unchecked, setUnchecked] = useState<{
     readonly userId: string;
-    readonly content: OutgoingContent;
+    /** `file`: the chosen file with the text in the field. */
+    readonly content: OutgoingContent | 'file';
   } | null>(null);
   const composer = useComposer(conversations, roomId, field);
+  const fileDraft = useFileDraft(conversations, roomId);
 
   // ---- Reading ----
 
@@ -170,16 +175,22 @@ export function Conversation(props: ConversationProps): JSX.Element {
     chat.memberIds.find(
       (id) => id !== me && trust.person(id).getSnapshot().changedAfterConfirmed,
     ) ?? null;
-  const send = (content: OutgoingContent): void => {
+  const sendFile = async (): Promise<void> => {
+    const answered = composer.replyTo?.eventId ?? null;
+    // The text leaves the field only once the file is on its way with it.
+    if (await fileDraft.send(composer.text.trim(), answered)) await composer.clear();
+  };
+  const send = (content: OutgoingContent | 'file'): void => {
     const userId = changed();
     if (userId !== null) setUnchecked({ userId, content });
-    else void composer.send(content);
+    else void (content === 'file' ? sendFile() : composer.send(content));
   };
   const submit = (): void => {
-    const content = composer.content();
+    if (fileDraft.isUploading) return;
+    const content = fileDraft.file !== null && !composer.isEditing ? 'file' : composer.content();
     if (content !== null) send(content);
   };
-  const sendAnyway = async (userId: string, content: OutgoingContent): Promise<void> => {
+  const sendAnyway = async (userId: string, content: OutgoingContent | 'file'): Promise<void> => {
     setUnchecked(null);
     try {
       await trust.sendWithoutChecking(userId);
@@ -375,6 +386,9 @@ export function Conversation(props: ConversationProps): JSX.Element {
               onTryAgain={() => attempt(conversations.retry(entry.item.key))}
               onDiscard={() => attempt(conversations.discard(entry.item.key))}
               onQuote={goTo}
+              onOpenFile={(onProgress, stop) =>
+                conversations.openFile(roomId, entry.item.eventId ?? '', onProgress, stop)
+              }
             />
           </Fragment>
         ))}
@@ -410,9 +424,14 @@ export function Conversation(props: ConversationProps): JSX.Element {
               onText={composer.type}
               isEditing={composer.isEditing}
               isOff={isOff}
-              isBusy={composer.isBusy}
+              isBusy={composer.isBusy || fileDraft.isUploading}
               masked={masked}
               field={field}
+              attach={{
+                draft: <FileDraft draft={fileDraft} masked={masked} />,
+                hasFile: fileDraft.file !== null,
+                onFile: fileDraft.choose,
+              }}
               onSend={submit}
               onCancel={composer.cancel}
               about={
@@ -423,6 +442,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
                     <p>
                       Reply to {who(replyTo.senderId)}:{' '}
                       {replyTo.body.kind === 'text' ? replyTo.body.text : ''}
+                      {replyTo.body.kind === 'file' ? replyTo.body.name : ''}
                     </p>
                     <button
                       type="button"
@@ -446,6 +466,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
       </footer>
       {deleting === null ? null : (
         <DeleteMessage
+          note={deleting.body.kind === 'file' ? deleteNote(deleting.body.until, Date.now()) : null}
           isOffline={blockedBy === 'offline'}
           onDelete={() => conversations.deleteForEveryone(roomId, deleting.eventId ?? '')}
           onClose={() => setDeleting(null)}
@@ -540,10 +561,13 @@ function Hint({
 }
 
 function DeleteMessage({
+  note,
   isOffline,
   onDelete,
   onClose,
 }: {
+  /** What stays of a file. */
+  readonly note: string | null;
   readonly isOffline: boolean;
   readonly onDelete: () => Promise<void>;
   readonly onClose: () => void;
@@ -581,6 +605,7 @@ function DeleteMessage({
           It disappears from this chat for everyone who is still in it. Someone may already have
           read or copied it.
         </p>
+        {note === null ? null : <p>{note}</p>}
       </MessengerScreen>
     </Dialog>
   );
@@ -597,9 +622,14 @@ function useAnnouncements(
   const failed = useRef<ReadonlySet<string> | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the messages is news.
   useEffect(() => {
-    const news = arrivedAfter(items, last.current).map(({ senderId, body }) =>
-      masked || body.kind !== 'text' ? 'New message' : `${nameOf(senderId)}: ${body.text}`,
-    );
+    const news = arrivedAfter(items, last.current).map(({ senderId, body }) => {
+      if (masked) return 'New message';
+      if (body.kind === 'file' && body.text.trim() === '') {
+        return fileLabel(body.shows, nameOf(senderId), body.name);
+      }
+      const isRead = body.kind === 'text' || body.kind === 'file';
+      return isRead ? `${nameOf(senderId)}: ${body.text}` : 'New message';
+    });
     last.current = items.at(-1)?.key ?? null;
     const failing = new Set(
       items.filter(({ delivery }) => delivery === 'not_sent').map(({ key }) => key),
