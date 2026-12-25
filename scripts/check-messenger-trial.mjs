@@ -108,6 +108,7 @@ export async function checkTrial({ domain, container, tokens }, ports = realPort
       `closed: ${www}/v1/internal/`,
       () => expectStatus(403, `https://${www}/v1/internal/messenger/policy`, { method: 'POST' }),
     ],
+    ['the site opens /messages', () => expectStatus(200, `https://${www}/messages`)],
     ['the relay answers the public', () => expectStatus(401, `https://${www}/v1/messenger/status`)],
     [
       `server name is ${domain}`,

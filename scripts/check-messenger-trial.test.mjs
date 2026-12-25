@@ -13,6 +13,7 @@ const answer = (url, { token } = {}) => {
     if (token === undefined) return { status: 401, body: null };
     return { status: 200, body: { available: token === TOKENS.listed } };
   }
+  if (pathname === '/messages') return { status: 200, body: null };
   const isOpen = host === 'matrix.example.test' && pathname === '/_matrix/client/versions';
   return { status: isOpen ? 200 : 403, body: null };
 };

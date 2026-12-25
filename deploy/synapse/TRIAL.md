@@ -35,14 +35,26 @@ docker exec -i dayflow-postgres-1 pg_restore --list < "$BACKUP/relay.dump" | wc 
 
 ### 3. Merge, migrate, new version of the site (messenger still off)
 
-After the merge to `main`:
+People have the site open, so never run `pnpm build` here: it empties the folder that is being served. After the merge to `main`:
 
 ```bash
-git pull --ff-only && pnpm install --frozen-lockfile && pnpm build
+cp -a services/relay/dist "$BACKUP/relay-dist"
+git pull --ff-only && pnpm install --frozen-lockfile
+pnpm exec turbo run build --filter='!@dayflow/web'
+pnpm --filter @dayflow/web exec vite build --outDir dist-next   # beside the live folder, not into it
+mv apps/web/dist-next "$BACKUP/web-new"
+
 node --env-file=.env services/relay/dist/db/migrate.js     # adds 007, 008, 009 and 013
-sudo systemctl restart dayflow-relay dayflow-web
-curl -fsS https://www.dayflow.my/v1/health
+sudo systemctl restart dayflow-relay && sleep 3 && curl -fsS https://www.dayflow.my/v1/health
+
+web() { node scripts/deploy-web-dist.mjs --to apps/web/dist "$@"; }
+web --from "$BACKUP/web-new" --backup "$BACKUP/web-dist"          # writes nothing, says what it would do
+web --from "$BACKUP/web-new" --backup "$BACKUP/web-dist" --go
+sudo systemctl restart dayflow-web
+curl -fsS -o /dev/null -w '%{http_code}\n' https://www.dayflow.my/messages    # 200
 ```
+
+The script keeps a copy of the old files, deletes none, and puts the pages and `version.json` in place last. Open tabs go on working and then offer the new version.
 
 ### 4. Certificate and Apache
 
@@ -140,7 +152,7 @@ To go on later: the flag back to 1, `dc start synapse-postgres synapse`, restart
 
 | Step | Undone by |
 |------|-----------|
-| 3 site and tables | `git checkout "$(cat $BACKUP/commit)"`, `pnpm install --frozen-lockfile && pnpm build`, restart both services. The new tables stay and disturb nothing. Restore the dump only if data is damaged: it loses everything since |
+| 3 site and tables | `web --from "$BACKUP/web-dist" --backup "$BACKUP/web-dist-2" --go`, `git checkout "$(cat $BACKUP/commit)"`, `pnpm install --frozen-lockfile`, `pnpm exec turbo run build --filter='!@dayflow/web'`, restart both services. The new tables stay and disturb nothing. Restore the dump only if data is damaged: it loses everything since |
 | 4 Apache | `sudo a2dissite matrix.dayflow.my`, copy the two files back from the backup, reload. The certificate can stay |
 | 5 way to the relay | `sudo systemctl disable --now dayflow-messenger-policy.socket dayflow-messenger-policy.service`, `sudo ufw delete allow in proto tcp from 172.16.0.0/12 to 172.17.0.1 port 18787` |
 | 6 settings | They do nothing while the flag is 0. Keep the keys as long as Synapse's data exists |
