@@ -63,6 +63,22 @@ export type AppTrust = Pick<MessengerTrust, 'person' | 'sendWithoutChecking'> &
     /** Null: no fresh answer. Missing: the package can't say yet. */
     readonly ownDevices?: () => Promise<readonly OwnDeviceTrust[] | null>;
   };
+/** Null: the package can't compare emoji yet. */
+export function comparingOf(trust: AppTrust): AppComparing | null {
+  const { compareWithPerson, compareWithDevice, comparison, accept, same, different, stop } = trust;
+  if (
+    compareWithPerson === undefined ||
+    compareWithDevice === undefined ||
+    comparison === undefined ||
+    accept === undefined ||
+    same === undefined ||
+    different === undefined ||
+    stop === undefined
+  ) {
+    return null;
+  }
+  return { compareWithPerson, compareWithDevice, comparison, accept, same, different, stop };
+}
 export interface AppClient
   extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending' | 'unsent'> {
   readonly keys: AppKeys;

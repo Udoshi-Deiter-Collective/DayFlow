@@ -1,5 +1,16 @@
-import { type JSX, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  type JSX,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { CompareTarget } from './CompareView';
+import {
+  type AppTrust,
+  comparingOf,
   keySession,
   loadStep,
   restoreSession,
@@ -7,6 +18,8 @@ import {
   stoppedTry,
 } from './clientHolder';
 import { THIS_TRY } from './consequences';
+import { DevicesView } from './DevicesView';
+import { devicesOf, type MessengerStart, otherDevicesOf, signOutOtherDevice } from './devicesPlace';
 import { type KeyExit, visibleScreen } from './keyFlow';
 import { createKeySession, type KeySession } from './keySession';
 import type { CloseGuard } from './MessengerDialog';
@@ -53,6 +66,8 @@ export interface MessengerFlowProps {
   readonly onGuard: (guard: CloseGuard | null) => void;
   readonly onSignIn: () => void;
   readonly onOpenAccount: () => void;
+  /** Opens at the devices or at a comparison, in place of what routing would show. */
+  readonly startAt?: MessengerStart | undefined;
 }
 
 /** The screens of DayFlow Messenger, downloaded only once the relay offers it. */
@@ -70,6 +85,17 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   );
   useEndsWithDialog(startAgain);
 
+  /** D1, N1 or a comparison, shown in place of what routing found. */
+  const [devicesAt, setDevicesAt] = useState<MessengerStart | null>(props.startAt ?? null);
+  const inside = look?.inside ?? null;
+  const incoming = useIncoming(inside?.trust ?? null);
+  const isBusy = session !== null || startAgain !== null;
+  useEffect(() => {
+    // Not over a running key or identity screen, and not over another comparison.
+    if (incoming === null || isBusy) return;
+    setDevicesAt((now) => (now?.at === 'compare' ? now : { at: 'compare', target: incoming }));
+  }, [incoming, isBusy]);
+
   const leave = (exit: StartAgainExit): void => {
     switch (exit.to) {
       case 'closed':
@@ -81,17 +107,34 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
         signOutRequest.set({ kind: 'sign_out' });
         onClose();
         break;
+      case 'E1':
+        setDevicesAt({
+          at: 'compare',
+          target: {
+            kind: 'device',
+            matrixDeviceId: exit.device.matrixDeviceId,
+            name: exit.device.name,
+          },
+        });
+        void lookAgain();
+        break;
       case 'R1':
       case 'back':
-      // With the emoji comparison (E1), which the package does not offer yet.
-      case 'E1':
         void lookAgain();
         break;
     }
   };
   const keys = look?.keys ?? null;
   const begin =
-    keys === null ? null : (entry: StartAgainEntry) => beginStartAgain(keys, entry, leave);
+    keys === null
+      ? null
+      : (entry: StartAgainEntry) =>
+          beginStartAgain(
+            keys,
+            entry,
+            leave,
+            inside === null ? undefined : otherDevicesOf(inside.trust),
+          );
 
   if (session !== null) {
     return (
@@ -100,7 +143,12 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
         session={session}
         isLed={startAgain !== null}
         onSetUpAgain={begin === null ? null : () => begin({ at: 'I1' })}
-        onRoute={lookAgain}
+        onDevices={(at) => setDevicesAt(at)}
+        onRoute={() => {
+          // A key that is done leads on to the chats, also one that was made from D1.
+          setDevicesAt(null);
+          return lookAgain();
+        }}
       />
     );
   }
@@ -118,11 +166,16 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
       restore.setShown(false);
       void lookAgain();
     };
+    const toDevices = (): void => {
+      restore.setShown(false);
+      setDevicesAt({ at: 'D1' });
+    };
     return (
       <RestoreView
         session={restore}
         onClose={onClose}
         onDone={finish}
+        onDevices={inside === null ? undefined : toDevices}
         onNoKey={() => begin?.({ at: 'L1', origin: 'R1' })}
         onGuard={props.onGuard}
       />
@@ -130,6 +183,44 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   }
   if (look === null || look.screen.id === 'load') {
     return <Loading step={isOpening ? step : null} onClose={onClose} />;
+  }
+  const unsigned = look.screen.id === 'D1' && reasonOf(look.screen) === 'unsigned';
+  const place = devicesAt ?? (unsigned ? ({ at: 'D1' } as const) : null);
+  if (place !== null && keys !== null && inside !== null) {
+    const begins = (start: KeyStart): void => keySession.set(createKeySession(keys, ...start));
+    const noKeyWorks = look.facts.real?.kind === 'no_usable_setup';
+    const restores = (reason: RestoreReason | null): void => {
+      const next = createRestoreSession(keys, reason, () => {
+        if (restoreSession.getSnapshot() === next) restoreSession.set(null);
+      });
+      restoreSession.set(next);
+    };
+    return (
+      <DevicesView
+        key={place.at}
+        keys={keys}
+        trust={inside.trust}
+        backup={inside.backup}
+        source={devicesOf(inside.trust)}
+        signOutOther={signOutOtherDevice}
+        start={place}
+        masked={props.masked}
+        isThisUnsigned={unsigned}
+        isKeyBroken={noKeyWorks}
+        onNewKey={(reason) => begins([{ kind: 'new_key', reason }, null])}
+        onEnterKey={noKeyWorks ? undefined : () => restores('new_device')}
+        onOtherDevice={
+          noKeyWorks && begin !== null ? () => begin({ at: 'L1', origin: 'row12' }) : undefined
+        }
+        onContinueRestore={() => restores(null)}
+        onDone={() => {
+          if (devicesAt === null || props.startAt !== undefined) return onClose();
+          // A comparison may have confirmed this device, so routing looks again.
+          setDevicesAt(null);
+          void lookAgain();
+        }}
+      />
+    );
   }
   if (look.screen.id === 'T1') {
     return (
@@ -157,6 +248,20 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
     </>
   );
 }
+
+const reasonOf = (screen: Screen): unknown => ('reason' in screen ? screen.reason : undefined);
+
+const NOBODY = { getSnapshot: () => null, subscribe: () => () => undefined };
+/** The one who asks to compare emoji right now, or null. */
+function useIncoming(trust: AppTrust | null): CompareTarget | null {
+  const comparison = (trust === null ? null : comparingOf(trust))?.comparison ?? NOBODY;
+  const now = useSyncExternalStore(comparison.subscribe, comparison.getSnapshot);
+  const isAsked = now?.kind === 'incoming';
+  // The same object while the request stands, so that nothing begins twice.
+  return useMemo(() => (isAsked ? INCOMING : null), [isAsked]);
+}
+/** Names of contacts are known to the chats only, which are not open here. */
+const INCOMING: CompareTarget = { kind: 'incoming', nameOf: () => null };
 
 /** The dialog is gone: what has not begun to work ends with it, whatever screen showed it. */
 function useEndsWithDialog(session: { dialogClosed(): void } | null): void {
@@ -431,6 +536,7 @@ export function KeyFlow({
   onRoute,
   isLed = false,
   onSetUpAgain = null,
+  onDevices = null,
 }: Pick<MessengerFlowProps, 'masked' | 'onClose' | 'onGuard'> & {
   readonly session: KeySession;
   readonly onRoute: () => Promise<void>;
@@ -438,6 +544,8 @@ export function KeyFlow({
   readonly isLed?: boolean;
   /** "Set up again" on I1. Null: nothing can begin here. */
   readonly onSetUpAgain?: (() => void) | null;
+  /** D1 after K4, or N1 after a new key that the last check stopped. Null: they can't open here. */
+  readonly onDevices?: ((at: MessengerStart) => void) | null;
 }): JSX.Element {
   const state = useSyncExternalStore(session.state.subscribe, session.state.getSnapshot);
   const text = useSyncExternalStore(session.text.subscribe, session.text.getSnapshot);
@@ -467,9 +575,21 @@ export function KeyFlow({
       exit.to === 'route' || (exit.to === 'closed' && session.state.getSnapshot().done);
     if (exit.to === 'closed' && !goesOn) onClose();
     else if (goesOn) void onRoute().finally(() => endSession(session));
+    else if ((exit.to === 'D1' || exit.to === 'N1') && onDevices !== null) {
+      const notice = exit.to === 'N1' ? exit.notice : null;
+      onDevices(
+        exit.to === 'D1'
+          ? { at: 'D1' }
+          : {
+              at: 'N1',
+              notice: notice === 'nothing_changed' || notice === 'backup_kept' ? notice : null,
+            },
+      );
+      endSession(session);
+    }
     // P1, and L2 or W1 after a refusal, are shown by the course that leads.
     else if (!isLed || exit.to === 'D1' || exit.to === 'N1') setGoesTo(exit);
-  }, [exit, session, isLed, onClose, onRoute]);
+  }, [exit, session, isLed, onClose, onRoute, onDevices]);
 
   // A key that nobody has confirmed is gone with the dialog, however that disappears.
   const isShown = useRef(false);
@@ -493,7 +613,7 @@ export function KeyFlow({
     if (session.state.getSnapshot().exit === null) onClose();
   };
   if (goesTo !== null) {
-    // D1 and N1 come with plan 25.
+    // Nothing here can show where this leads.
     return <Unavailable onTryAgain={onRoute} onClose={onClose} />;
   }
   switch (screen) {
@@ -517,8 +637,7 @@ export function KeyFlow({
           key="K4"
           done={state.done}
           onDone={() => send({ type: 'done' })}
-          // With D1.
-          onDevices={undefined}
+          onDevices={onDevices === null ? undefined : () => send({ type: 'devices' })}
         />
       );
     case 'K5':

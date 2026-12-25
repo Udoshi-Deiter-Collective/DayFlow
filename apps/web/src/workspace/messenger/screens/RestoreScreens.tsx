@@ -144,15 +144,21 @@ export function Restoring({
 export const Restored = ({
   state: { isWhole, someLost },
   onDone,
+  onDevices,
 }: {
   readonly state: Extract<RestoreState, { readonly screen: 'R3' }>;
   readonly onDone: () => void;
+  readonly onDevices?: (() => void) | undefined;
 }): JSX.Element => (
   <MessengerScreen
     icon={isWhole ? 'circle-check' : 'circle-help'}
     heading={isWhole ? 'Your messages are back' : 'Most of your messages are back'}
-    // "Devices and recovery key" comes with D1 (plan 25).
-    actions={[{ label: 'Done', style: 'primary', onPress: onDone }]}
+    actions={[
+      { label: 'Done', style: 'primary', onPress: onDone },
+      ...(onDevices === undefined
+        ? []
+        : [{ label: 'Devices and recovery key', onPress: onDevices }]),
+    ]}
   >
     <p>
       {isWhole

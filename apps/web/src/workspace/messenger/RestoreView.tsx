@@ -9,6 +9,7 @@ export function RestoreView({
   session,
   onClose,
   onDone,
+  onDevices,
   onNoKey,
   onGuard,
 }: {
@@ -16,6 +17,8 @@ export function RestoreView({
   readonly onClose: () => void;
   /** Everything that can be brought back is here. */
   readonly onDone: () => void;
+  /** "Devices and recovery key" on R3. Missing where that place can't open. */
+  readonly onDevices?: (() => void) | undefined;
   /** "I don't have my key": L1 takes over. */
   readonly onNoKey: () => void;
   readonly onGuard: (guard: CloseGuard | null) => void;
@@ -60,7 +63,7 @@ export function RestoreView({
     case 'R2':
       return <Restoring key="R2" state={state} onTryAgain={session.tryAgain} />;
     case 'R3':
-      return <Restored key="R3" state={state} onDone={onDone} />;
+      return <Restored key="R3" state={state} onDone={onDone} onDevices={onDevices} />;
     case 'left':
       return <Loading step={null} onClose={onClose} />;
   }

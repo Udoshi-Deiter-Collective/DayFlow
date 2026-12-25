@@ -4,6 +4,7 @@ import { relayClient } from '../api/relayClient';
 import type { WorkspaceRoute } from '../router';
 import { Dialog } from '../ui/Dialog';
 import { createContactsApi } from './contacts/contactsApi';
+import type { MessengerStart } from './devicesPlace';
 import { MessengerBoundary } from './MessengerBoundary';
 import { MessengerDialog } from './MessengerDialog';
 import { readyMessenger, showReady } from './messengerHost';
@@ -26,18 +27,39 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
   const ready = useSyncExternalStore(readyMessenger.subscribe, readyMessenger.getSnapshot);
   // The client may have closed between the look and this, so the dialog looks again.
   const [looks, setLooks] = useState(0);
+  /** The devices or a comparison, over the chats. */
+  const [place, setPlace] = useState<MessengerStart | null>(null);
   const isMine = signIn.accountId === null || signIn.accountId === ready?.scope;
+  const toAccount = (): void => {
+    onNavigate('overview');
+    onOpenAccount();
+  };
   if (ready !== null && isMine && signIn.kind !== 'none') {
+    const closePlace = (): void => setPlace(null);
     return (
-      <Suspense fallback={null}>
-        <ChatsPage
-          key={ready.scope}
-          scope={ready.scope}
-          client={ready.client}
-          api={contactsApi}
-          masked={masked}
-        />
-      </Suspense>
+      <>
+        <Suspense fallback={null}>
+          <ChatsPage
+            key={ready.scope}
+            scope={ready.scope}
+            client={ready.client}
+            api={contactsApi}
+            masked={masked}
+            // One at a time: what is open stays until it is closed.
+            onPlace={(next) => setPlace((now) => now ?? next)}
+          />
+        </Suspense>
+        {place === null ? null : (
+          <MessengerDialog
+            masked={masked}
+            startAt={place}
+            onClose={closePlace}
+            onReady={closePlace}
+            onSignIn={() => onNavigate('login')}
+            onOpenAccount={toAccount}
+          />
+        )}
+      </>
     );
   }
   return (
@@ -51,10 +73,7 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
         });
       }}
       onSignIn={() => onNavigate('login')}
-      onOpenAccount={() => {
-        onNavigate('overview');
-        onOpenAccount();
-      }}
+      onOpenAccount={toAccount}
     />
   );
 }

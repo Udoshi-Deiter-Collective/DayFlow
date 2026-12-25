@@ -22,5 +22,7 @@ it('every place that ends the sign-in or the account asks before', () => {
     ['../state/authStore.tsx', 1, 0],
     // The question itself.
     ['./SignOutGuard.tsx', 4, 0],
+    // D3 asks, and D1 offers it for another device only.
+    ['./devicesPlace.ts', 1, 0],
   ]);
 });

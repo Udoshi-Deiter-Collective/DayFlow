@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { relayClient } from '../api/relayClient';
 import { useAuth } from '../state/authStore';
 import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
-import { type AppKeys, openClient } from './clientHolder';
+import { type AppClient, type AppKeys, openClient } from './clientHolder';
 import { type LocalFacts, type SignIn, settleLocalData } from './localData';
 import { type AgeBand, createMessengerApi, type SavedProfile } from './messengerApi';
 import { type RoutingFacts, type Screen, screenFor } from './routing';
@@ -90,6 +90,8 @@ export interface Look {
   readonly whenFree: Promise<void> | null;
   /** Of the open client. */
   readonly keys: AppKeys | null;
+  /** Of the open client: whom it trusts, and what its backup does. */
+  readonly inside: Pick<AppClient, 'trust' | 'backup'> | null;
   /** Resolves when the open client has stopped by itself. */
   readonly whenClosed: Promise<unknown> | null;
 }
@@ -101,6 +103,7 @@ const lookOf = (facts: RoutingFacts, more: Partial<Look> = {}): Look => ({
   isRestoreUnfinished: false,
   whenFree: null,
   keys: null,
+  inside: null,
   whenClosed: null,
   ...more,
 });
@@ -131,7 +134,7 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
       return lookOf({ ...facts, ...left, hasNote: true, signIn: 'ended' });
     }
     case 'open': {
-      const { keys, closed } = opened.client;
+      const { keys, closed, trust, backup } = opened.client;
       const noAnswer: RealState = { kind: 'no_answer' };
       const real = await keys.inspect().catch(() => noAnswer);
       const [kept, record, isRestoring] = await Promise.all([
@@ -145,6 +148,7 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
           isSetupUnfinished: record?.path === 'setup',
           isRestoreUnfinished: isRestoring || kept.length > 0,
           keys,
+          inside: { trust, backup },
           whenClosed: closed,
         },
       );

@@ -3,6 +3,7 @@ import { lazyPart } from '../../version/lazyPart';
 import { workspaceStorage } from '../state/storage';
 import { Dialog } from '../ui/Dialog';
 import { hasHeldInvite } from './contacts/inviteLink';
+import type { MessengerStart } from './devicesPlace';
 import { SignInForInvite } from './screens/GeneralScreens';
 import { isMessengerOffered, useSignIn } from './useMessenger';
 import './messenger.css';
@@ -20,6 +21,8 @@ export interface MessengerDialogProps {
   readonly masked: boolean;
   readonly onSignIn: () => void;
   readonly onOpenAccount: () => void;
+  /** Opens at the devices or at a comparison, in place of what routing would show. */
+  readonly startAt?: MessengerStart | undefined;
 }
 
 /** What a screen does with the wish to close. While one is set, a click outside does nothing. */
@@ -36,6 +39,7 @@ export function MessengerDialog({
   masked,
   onSignIn,
   onOpenAccount,
+  startAt,
 }: MessengerDialogProps): JSX.Element {
   const signIn = useSignIn();
   const { kind } = signIn;
@@ -82,6 +86,7 @@ export function MessengerDialog({
             onGuard={guardClosing}
             onSignIn={onSignIn}
             onOpenAccount={onOpenAccount}
+            startAt={startAt}
           />
         </Suspense>
       )}
