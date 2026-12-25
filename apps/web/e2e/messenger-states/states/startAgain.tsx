@@ -9,11 +9,16 @@ import {
   NoWay,
   StartAgain,
 } from '../../../src/workspace/messenger/screens/StartAgainScreens';
+import {
+  ProtectAccount,
+  StartedAgain,
+} from '../../../src/workspace/messenger/screens/StartedAgainScreens';
 import { TheWait, type TheWaitProps } from '../../../src/workspace/messenger/screens/WaitScreen';
 import { dayAndTime } from '../../../src/workspace/messenger/screens/when';
 import type { Origin, WaitPlan } from '../../../src/workspace/messenger/startAgainFlow';
 import type {
   StartAgainEntry,
+  StartAgainExit,
   StartAgainView,
 } from '../../../src/workspace/messenger/startAgainSession';
 import { type AskWait, openWait, type WaitState } from '../../../src/workspace/messenger/waitFlow';
@@ -243,7 +248,69 @@ const w1 = (
   });
 const ORIGINS: Readonly<Record<string, Origin>> = { first: 'I1', a2: 'A2' };
 
+const MARK_AT = Date.UTC(2026, 11, 24, 14, 10);
+const holdsEarlier = ask.has('copy');
+const a1 = (more: { readonly isSaving?: boolean; readonly isNotSaved?: boolean } = {}) =>
+  still(() => (
+    <StartedAgain
+      at={MARK_AT}
+      holdsEarlier={holdsEarlier}
+      isSaving={false}
+      isNotSaved={false}
+      onNo={nothing}
+      onYes={nothing}
+      {...more}
+    />
+  ));
+
+const FROM_A2: StartAgainEntry = { at: 'L2', origin: 'A2', notice: null };
+
+/** A2 and the course that "Start again" opens from it, as the app ties them together. */
+function AfterNo({
+  close,
+  guard,
+  isNotSaved = false,
+}: {
+  readonly close: () => void;
+  readonly guard: (g: CloseGuard | null) => void;
+  readonly isNotSaved?: boolean;
+}): JSX.Element {
+  const [at, setAt] = useState('A2');
+  // The same from one render to the next, or the course would begin anew each time.
+  const onExit = useCallback(
+    (exit: StartAgainExit): void => {
+      if (exit.to === 'closed') return close();
+      setAt(exit.to === 'back' ? 'A2' : `Led to ${exit.to}`);
+    },
+    [close],
+  );
+  if (at === 'course') {
+    return <WholeStartAgain entry={FROM_A2} close={close} guard={guard} onExit={onExit} />;
+  }
+  if (at !== 'A2') return <p>{at}</p>;
+  return (
+    <ProtectAccount
+      holdsEarlier={holdsEarlier}
+      isSaving={false}
+      isNotSaved={isNotSaved}
+      onOpenAccount={() => setAt('Opened Account & devices')}
+      onStartAgain={() => setAt('course')}
+      onWasMe={() => setAt('Led to R1')}
+    />
+  );
+}
+const a2 = (isNotSaved: boolean) => (): JSX.Element => (
+  <InDialog>
+    {(close, guard) => <AfterNo close={close} guard={guard} isNotSaved={isNotSaved} />}
+  </InDialog>
+);
+
 export const STATES: Readonly<Record<string, () => JSX.Element>> = {
+  A1: a1(),
+  'A1-saving': a1({ isSaving: true }),
+  'A1-not-saved': a1({ isNotSaved: true }),
+  A2: a2(false),
+  'A2-not-saved': a2(true),
   'start-again-flow': whole({ at: 'L1', origin: 'R1' }),
   'start-again-flow-I1': whole({ at: 'I1' }),
   L1: l1(false, false),

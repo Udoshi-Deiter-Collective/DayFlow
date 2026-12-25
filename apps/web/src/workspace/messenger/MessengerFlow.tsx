@@ -1,3 +1,4 @@
+import { openLocalState } from '@dayflow/messenger/local';
 import {
   type JSX,
   type ReactNode,
@@ -27,6 +28,7 @@ import { type KeyExit, visibleScreen } from './keyFlow';
 import { createKeySession, type KeySession } from './keySession';
 import type { CloseGuard } from './MessengerDialog';
 import type { AgeBand } from './messengerApi';
+import type { Mark } from './notices';
 import { RestoreView } from './RestoreView';
 import type { RestoreReason } from './restoreFlow';
 import { createRestoreSession } from './restoreSession';
@@ -49,10 +51,12 @@ import {
   StartAgainUnclear,
 } from './screens/KeyResultScreens';
 import { ConfirmKey, SaveKey, StopKey, Working } from './screens/KeyScreens';
-import { signOutRequest } from './signOutRequest';
+import { ProtectAccount, StartedAgain } from './screens/StartedAgainScreens';
+import { messengerNote, signOutRequest } from './signOutRequest';
 import { beginStartAgain } from './startAgain';
 import type { StartAgainEntry, StartAgainExit } from './startAgainSession';
-import { type Look, type SignInState, useMessenger } from './useMessenger';
+import { holdsEarlierKeys } from './startedAgain';
+import { type Look, marks, type SignInState, useMessenger } from './useMessenger';
 import { STOPPED_WAIT } from './waitView';
 
 /** X1 ignores a second Escape that belongs to the first one. */
@@ -496,20 +500,117 @@ function RoutedScreen({
         return <Ready scope={signIn.accountId} onReady={onReady} onClose={onClose} />;
       }
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
-    // A1 and A2 come with plan 30. The others need a record of an interrupted change, which
-    // nothing reads before plan 12.
+    case 'A1':
+    case 'A2':
+      return (
+        <AfterMark
+          at={id}
+          mark={look.mark}
+          scope={signIn.accountId}
+          onStartAgain={onStartAgain}
+          onTryAgain={onTryAgain}
+          onOpenAccount={onOpenAccount}
+          onClose={onClose}
+        />
+      );
+    // These are shown before the table is asked here, or need a record of an interrupted change.
     case 'T1':
     case 'K1':
     case 'K4':
     case 'K5':
     case 'K6':
     case 'U1':
-    case 'A1':
-    case 'A2':
     case 'N1':
     case 'R1':
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
   }
+}
+
+/**
+ * A1 and A2: messages were started again on another device. Each device answers for itself, and
+ * the relay keeps the answer, so the question returns until it is answered.
+ */
+function AfterMark({
+  at,
+  mark,
+  scope,
+  onStartAgain,
+  onTryAgain,
+  onOpenAccount,
+  onClose,
+}: Pick<MessengerFlowProps, 'onOpenAccount' | 'onClose'> & {
+  readonly at: 'A1' | 'A2';
+  readonly mark: Mark | null;
+  readonly scope: string | null;
+  readonly onStartAgain: ((entry: StartAgainEntry) => void) | null;
+  readonly onTryAgain: () => Promise<void>;
+}): JSX.Element {
+  const [isSaving, setIsSaving] = useState(false);
+  const [isNotSaved, setIsNotSaved] = useState(false);
+  const [holdsEarlier, setHoldsEarlier] = useState(false);
+  const [cannotStart, setCannotStart] = useState(false);
+  const isHere = useRef(true);
+  useEffect(() => {
+    isHere.current = true;
+    void holdsEarlierKeys(openLocalState(), scope).then((holds) => {
+      if (isHere.current) setHoldsEarlier(holds);
+    });
+    return () => {
+      isHere.current = false;
+    };
+  }, [scope]);
+
+  if (mark === null || cannotStart) {
+    const again = (): Promise<void> => {
+      setCannotStart(false);
+      return onTryAgain();
+    };
+    return <Unavailable onTryAgain={again} onClose={onClose} />;
+  }
+  const answer = (said: 'me' | 'not_me'): void => {
+    if (isSaving) return;
+    setIsSaving(true);
+    setIsNotSaved(false);
+    void marks
+      .answerMark(mark.id, said)
+      .catch(() => 'unclear' as const)
+      .then(async (result) => {
+        if (result === 'unclear') {
+          if (!isHere.current) return;
+          setIsSaving(false);
+          return setIsNotSaved(true);
+        }
+        // The notice above the board asked the same question.
+        if (result === 'saved') messengerNote.set(undefined);
+        // The table decides what follows: R1 after "Yes", A2 after "No", or a newer mark.
+        await onTryAgain();
+        if (isHere.current) setIsSaving(false);
+      });
+  };
+  const answering = { isSaving, isNotSaved };
+  if (at === 'A1') {
+    return (
+      <StartedAgain
+        at={mark.at}
+        holdsEarlier={holdsEarlier}
+        onNo={() => answer('not_me')}
+        onYes={() => answer('me')}
+        {...answering}
+      />
+    );
+  }
+  return (
+    <ProtectAccount
+      holdsEarlier={holdsEarlier}
+      onOpenAccount={onOpenAccount}
+      onStartAgain={() => {
+        if (onStartAgain === null) return setCannotStart(true);
+        onStartAgain({ at: 'L2', origin: 'A2', notice: null });
+      }}
+      onWasMe={() => answer('me')}
+      {...answering}
+    />
+  );
 }
 
 /** Where W1 stands in place of another screen: after "No", where no key works, or anywhere else. */

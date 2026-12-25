@@ -1,15 +1,24 @@
-import { type JSX, type KeyboardEvent, Suspense, useState, useSyncExternalStore } from 'react';
+import {
+  type JSX,
+  type KeyboardEvent,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import { relayClient } from '../api/relayClient';
 import type { WorkspaceRoute } from '../router';
 import { Dialog } from '../ui/Dialog';
+import { restartMark } from './clientHolder';
 import { createContactsApi } from './contacts/contactsApi';
 import type { MessengerStart } from './devicesPlace';
 import { MessengerBoundary } from './MessengerBoundary';
 import { MessengerDialog } from './MessengerDialog';
 import { readyMessenger, showReady } from './messengerHost';
 import { Unavailable } from './screens/GeneralScreens';
-import { useSignIn } from './useMessenger';
+import { needsMarkAnswer } from './startedAgain';
+import { marks, useSignIn } from './useMessenger';
 
 const ChatsPage = lazyPart(() => import('./ChatsPage').then((m) => m.ChatsPage));
 const contactsApi = createContactsApi(relayClient);
@@ -30,11 +39,28 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
   /** The devices or a comparison, over the chats. */
   const [place, setPlace] = useState<MessengerStart | null>(null);
   const isMine = signIn.accountId === null || signIn.accountId === ready?.scope;
+  // "Was that you?" comes before the chats, also on a device that is ready (routing rows 7 and 9).
+  const mark = useSyncExternalStore(restartMark.subscribe, restartMark.getSnapshot);
+  const { accountId, kind } = signIn;
+  // Only a device that is ready asks here. Everywhere else the dialog asks as it looks, and with
+  // the messenger off nobody does.
+  const isReady = ready !== null;
+  useEffect(() => {
+    if (kind !== 'in' || accountId === null) return restartMark.set(null);
+    if (!isReady) return;
+    let isCurrent = true;
+    void marks.mark().then((told) => {
+      if (isCurrent && told !== 'unknown') restartMark.set(told);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [accountId, kind, isReady]);
   const toAccount = (): void => {
     onNavigate('overview');
     onOpenAccount();
   };
-  if (ready !== null && isMine && signIn.kind !== 'none') {
+  if (ready !== null && isMine && signIn.kind !== 'none' && !needsMarkAnswer(mark)) {
     const closePlace = (): void => setPlace(null);
     return (
       <>

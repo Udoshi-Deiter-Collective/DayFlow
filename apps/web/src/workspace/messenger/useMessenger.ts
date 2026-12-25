@@ -4,15 +4,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { relayClient } from '../api/relayClient';
 import { useAuth } from '../state/authStore';
 import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
-import { type AppClient, type AppKeys, openClient } from './clientHolder';
+import { type AppClient, type AppKeys, openClient, restartMark } from './clientHolder';
 import { type LocalFacts, type SignIn, settleLocalData } from './localData';
 import { type AgeBand, createMessengerApi, type SavedProfile } from './messengerApi';
-import { holdsKeys, type RoutingFacts, type Screen, screenFor } from './routing';
+import { createNoticeApi, type Mark } from './notices';
+import { holdsKeys, isAdmitted, type RoutingFacts, type Screen, screenFor } from './routing';
 import type { WaitFact } from './waitView';
 
 const LOCAL_RETRY_MS = 5000;
 
 const api = createMessengerApi(relayClient);
+export const marks = createNoticeApi(relayClient);
 
 /** Only a device without keys asks, so the screens of starting again load only for it. */
 const askWait = async (): Promise<WaitFact> => {
@@ -76,7 +78,7 @@ const factsFrom = (
     isLoaded: false,
     deletionScheduled: false,
     otherTab: false,
-    // The wait is asked for once the package has looked; the mark comes with plan 30.
+    // Both are asked for later: the mark with the profile, the wait once the package has looked.
     mark: null,
     wait: null,
     hasRecord: false,
@@ -105,6 +107,8 @@ export interface Look {
   readonly inside: Pick<AppClient, 'trust' | 'backup'> | null;
   /** Resolves when the open client has stopped by itself. */
   readonly whenClosed: Promise<unknown> | null;
+  /** The mark that messages were started again elsewhere, with its time and ID. */
+  readonly mark: Mark | null;
 }
 
 const lookOf = (facts: RoutingFacts, more: Partial<Look> = {}): Look => ({
@@ -116,6 +120,7 @@ const lookOf = (facts: RoutingFacts, more: Partial<Look> = {}): Look => ({
   keys: null,
   inside: null,
   whenClosed: null,
+  mark: null,
   ...more,
 });
 
@@ -186,14 +191,21 @@ async function lookAround(
   }
   const offered = known === true ? true : await api.isOffered();
   if (offered !== true) return lookOf({ ...first, offered });
-  const [profile, deletionScheduled] = await Promise.all([
+  const [profile, deletionScheduled, told] = await Promise.all([
     api.profile(),
     api.isDeletionScheduled(),
+    marks.mark(),
   ]);
-  const facts: RoutingFacts = { ...first, offered, profile, deletionScheduled };
-  if (screenFor(facts).id !== 'load') return lookOf(facts);
+  // Without an answer nothing is asked about a mark. The notice and the email do not depend on it.
+  const mark = told === 'unknown' ? null : told;
+  restartMark.set(mark);
+  const facts: RoutingFacts = { ...first, offered, profile, deletionScheduled, mark };
+  const { id } = screenFor(facts);
+  // After "No" the way on is to start again, and that needs the package where it may be used.
+  const opens = id === 'load' || (id === 'A2' && isAdmitted(facts));
+  if (!opens) return lookOf(facts, { mark });
   onOpening();
-  return lookInside(accountId, facts);
+  return { ...(await lookInside(accountId, facts)), mark };
 }
 
 export interface Messenger {

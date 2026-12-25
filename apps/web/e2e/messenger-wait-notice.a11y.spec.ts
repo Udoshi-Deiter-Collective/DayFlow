@@ -191,7 +191,7 @@ test('a wait that is over shows nothing', async ({ page }) => {
 const WAIT = { id: 'w1', endsAt: '2026-12-25T15:40:00.000Z', state: 'waiting', used: false };
 const renewedWith = (more: Readonly<Record<string, unknown>>) =>
   ok({ ...(RENEWED.body as Readonly<Record<string, unknown>>), ...more });
-const STATUS = { 'GET /v1/messenger/status': ok({ enabled: true }) };
+const STATUS = { 'GET /v1/messenger/status': ok({ available: true }) };
 const noticeFiles = ({ files }: AppRelay): readonly string[] =>
   files.filter((path) => /MessengerNotices|MessengerParts/.test(path));
 

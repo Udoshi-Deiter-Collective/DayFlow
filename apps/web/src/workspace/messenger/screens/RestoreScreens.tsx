@@ -3,6 +3,7 @@ import { type JSX, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Field } from '../../ui/Field';
 import { MessengerScreen } from '../MessengerScreen';
 import type { RestoreReason, RestoreState } from '../restoreFlow';
+import { STAY_SIGNED_IN } from '../startedAgain';
 import { useFocusOnProblem } from './IntroScreens';
 
 /** R1 to R3: the way back with the recovery key. */
@@ -89,6 +90,8 @@ export function EnterKey({
           onChange={setTyped}
         />
       </div>
+      {/* This device has another identity than the server, so it holds keys of the earlier setup. */}
+      {reason === 'set_up_again' ? <p>{STAY_SIGNED_IN}</p> : null}
     </MessengerScreen>
   );
 }

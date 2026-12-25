@@ -116,7 +116,7 @@ export const holdsKeys = (real: RealState | null): boolean | null => {
   return real.thisDevice === 'ready' || real.thisDevice === 'unsigned';
 };
 /** The relay has said yes to everything that comes before the package. */
-const isAdmitted = ({ offered, signIn, profile }: RoutingFacts): boolean =>
+export const isAdmitted = ({ offered, signIn, profile }: RoutingFacts): boolean =>
   offered === true && signIn === 'in' && profile === 'allowed';
 /** Nothing that destroys or begins anew may open on such facts. */
 const isUncertain = ({ offered, signIn, profile }: RoutingFacts): boolean =>

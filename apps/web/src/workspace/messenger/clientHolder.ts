@@ -12,6 +12,7 @@ import type {
 import type { Consequences } from './consequences';
 import type { KeySession } from './keySession';
 import { loadMessenger } from './loadMessenger';
+import type { Mark } from './notices';
 import { createObservable } from './observable';
 import type { RestoreSession } from './restoreSession';
 import type { StartAgainSession } from './startAgainSession';
@@ -107,6 +108,9 @@ export const startAgainSession = createObservable<StartAgainSession | null>(null
 export const stoppedTry = createObservable<Consequences['thisTry'] | null>(null);
 /** A wait was stopped on W1. The next screen says once what that means. */
 export const stoppedWait = createObservable<StoppedWait | null>(null);
+
+/** The mark that messages were started again, as the relay last told it. Null: none, or not known. */
+export const restartMark = createObservable<Mark | null>(null);
 
 const release = (mine: Held): void => {
   if (held !== mine) return;
