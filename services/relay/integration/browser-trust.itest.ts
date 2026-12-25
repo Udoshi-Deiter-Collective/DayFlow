@@ -15,13 +15,17 @@ import {
   turnOn,
   useBrowsers,
 } from './browser.js';
-import { synapseSql, useRealRelay } from './real-relay.js';
+import { useRealRelay } from './real-relay.js';
 import { eventually } from './relay-harness.js';
+import { DAY_MS } from './wait-steps.js';
+import { ways } from './ways.js';
 
 /** Keys go only to devices that their owner confirmed, and nobody is replaced unnoticed (D-12, D-20). */
 
 const relay = useRealRelay();
 const browsers = useBrowsers(relay);
+const { begun, later, permitted, startsAgain } = ways(relay);
+const HOUR_MS = 60 * 60 * 1000;
 
 async function annAndBen() {
   const [ann, ben] = [await browsers.newDevice(), await browsers.newDevice()];
@@ -33,14 +37,14 @@ async function annAndBen() {
   return { ann, ben, key, roomId, annId };
 }
 /**
- * As after starting again, which is not built yet: Synapse forgets the identity, so that it accepts
- * another one.
+ * Starting again as it is: the wait of a day, which the test database moves, then a new identity
+ * with the relay's permission. Without it Synapse refuses every other identity.
  */
-async function replaceIdentity({ browser }: Device): Promise<void> {
-  const { userId } = await browser.lab.ids();
-  await synapseSql(`DELETE FROM e2e_cross_signing_keys WHERE user_id = '${userId}'`);
-  // It fails after the upload, when it wants to lock the new keys away without a recovery key.
-  await browser.lab.replaceIdentity().catch(() => undefined);
+async function replaceIdentity(device: Device): Promise<void> {
+  const wait = await begun(device.person, []);
+  await later(device.person, DAY_MS + HOUR_MS);
+  const permissionId = await permitted(device.person, { way: 'after_wait', waitId: wait['id'] });
+  await startsAgain(device, permissionId);
 }
 
 describe('devices', () => {
