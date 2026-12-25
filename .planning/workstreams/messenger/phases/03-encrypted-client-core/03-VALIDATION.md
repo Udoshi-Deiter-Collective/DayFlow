@@ -75,7 +75,7 @@ All are planned in full.
 | Decision | Subject | Plan and task | Status |
 |---|---|---|---|
 | D-01 | Rules of Phases 1 and 2, flag off unchanged | all plans; 32 T1 | pending |
-| D-02 | Empty entry for hidden people, live count | 01 T1, T2 | pending |
+| D-02 | Empty entry for hidden people, live count | 01 T1, T2 | passed |
 | D-03 | Reset permission, fail closed | 08 T1; 09 T1, T3; 10 T1; 11 T1, T2 | pending |
 | D-04 | One package imports the SDK | 02 T1, T2 | pending |
 | D-05 | Lazy, budgets, no AGPL | 03 T1, T2 | pending |
