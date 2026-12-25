@@ -19,6 +19,7 @@ import type {
   Readable,
   RelayPort,
   SendBlock,
+  Unsent,
 } from '../contract.js';
 import { MessengerError } from '../errors.js';
 import { createObservable } from '../observable.js';
@@ -56,6 +57,7 @@ export interface RoomsOptions {
 export interface RunningConversations {
   readonly conversations: MessengerConversations;
   readonly trust: Pick<MessengerTrust, 'person' | 'sendWithoutChecking'>;
+  readonly unsent: Readable<Unsent>;
 }
 
 export function createConversations(options: RoomsOptions): RunningConversations {
@@ -228,10 +230,19 @@ export function createConversations(options: RoomsOptions): RunningConversations
         .inTurn(roomId, () => sender.send(roomId, id, content))
         .then(() => ({ kind: 'done' }) as const, resultOf),
     onChange: (roomId) => {
+      countUnsent();
       views.touch(roomId);
       views.flush();
     },
   });
+  const unsent = createObservable<Unsent>({ messages: 0, drafts: 0 });
+  const countUnsent = (): void => {
+    const drafts = [...chat.all('draft').values()].filter(
+      (text) => typeof text === 'string' && text.trim() !== '',
+    );
+    unsent.set({ messages: outbox.count(), drafts: drafts.length });
+  };
+  countUnsent();
   const names = createNames({ chat, relay, stopped });
   const groups = createGroups({ matrix, chat, sender, now, stopped });
   stopped.addEventListener('abort', () => {
@@ -245,6 +256,7 @@ export function createConversations(options: RoomsOptions): RunningConversations
     const kinds = ['draft', 'hidden', 'group_name'] as const;
     const all = [outbox.forget(roomId), ...kinds.map((kind) => chat.remove(kind, roomId))];
     await Promise.allSettled(all);
+    countUnsent();
   };
 
   /** The entry behind the key of an item. An edit that failed belongs to the item it changes. */
@@ -411,11 +423,14 @@ export function createConversations(options: RoomsOptions): RunningConversations
       const text = chat.get('draft', roomId);
       return typeof text === 'string' ? text : '';
     },
-    setDraft: (roomId, text) =>
-      text === '' ? chat.remove('draft', roomId) : chat.put('draft', roomId, text),
+    setDraft: async (roomId, text) => {
+      await (text === '' ? chat.remove('draft', roomId) : chat.put('draft', roomId, text));
+      countUnsent();
+    },
   };
   return {
     conversations,
+    unsent,
     trust: { person: people.person, sendWithoutChecking: people.sendWithoutChecking },
   };
 }

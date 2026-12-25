@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatStore, openChatStore } from '../chat/chat-store.js';
-import type { MessengerConversations, RelayPort, SendBlock } from '../contract.js';
+import type {
+  MessengerConversations,
+  Readable,
+  RelayPort,
+  SendBlock,
+  Unsent,
+} from '../contract.js';
 import { createObservable } from '../observable.js';
 import { silenceGlobalLoggers } from '../session/silent-loggers.js';
 import { createConversations } from './conversations.js';
@@ -10,6 +16,7 @@ const [CEM, DAN] = ['@cem:test', '@dan:test'];
 const R = '!one:test';
 let server: FakeHomeserver;
 let chats: MessengerConversations;
+let unsent: Readable<Unsent>;
 let chat: ChatStore;
 let stopping: AbortController;
 const groupNames = vi.fn<NonNullable<RelayPort['groupNames']>>();
@@ -34,10 +41,12 @@ beforeEach(async () => {
   server = await startHomeserver();
   chat = await openChatStore(`chat-${++count}`, new Uint8Array(32));
   stopping = new AbortController();
-  chats = createConversations({
+  const running = createConversations({
     ...{ matrix: server.matrix, now: Date.now, chat, relay: { groupNames } },
     ...{ ownBlock: createObservable<SendBlock | null>(null), stopped: stopping.signal },
-  }).conversations;
+  });
+  chats = running.conversations;
+  unsent = running.unsent;
   server.addRoom(R, 'direct', [ANN, BEN]);
   await server.matrix.startClient({ initialSyncLimit: 30 });
   await until(() => expect(chatOf(R)?.blockedBy).toBeNull());
@@ -59,6 +68,22 @@ describe('sending', () => {
     await until(() => expect(items().map((i) => i.delivery)).toEqual(['sent', 'sent']));
     expect(items().map((i) => i.body)).toMatchObject([{ text: 'one' }, { text: 'two' }]);
     expect(items()[0]?.key).toBe(key);
+  });
+
+  it('counts what a deletion of the local data would lose', async () => {
+    const seen: Unsent[] = [];
+    unsent.subscribe(() => seen.push(unsent.getSnapshot()));
+    server.answer = () => refusal(403);
+    const key = await chats.send(R, { kind: 'text', text: 'one' });
+    await chats.send(R, { kind: 'text', text: 'two' });
+    await chats.setDraft(R, 'three');
+    await until(() => expect(items()[0]?.delivery).toBe('not_sent'));
+    expect(unsent.getSnapshot()).toEqual({ messages: 2, drafts: 1 });
+    server.answer = () => null;
+    await chats.retry(key);
+    await chats.setDraft(R, '');
+    await until(() => expect(unsent.getSnapshot()).toEqual({ messages: 0, drafts: 0 }));
+    expect(seen.length).toBeGreaterThan(2);
   });
 
   it('removes a refused message only here', async () => {

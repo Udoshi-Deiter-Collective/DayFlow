@@ -32,6 +32,8 @@ export interface OutboxOptions {
 export interface Outbox {
   /** Of one chat, in the order they were written. */
   of(roomId: string): readonly OutboxEntry[];
+  /** In all chats. */
+  count(): number;
   isSending(id: string): boolean;
   /** Resolves with its ID once it is stored. */
   add(id: string, roomId: string, content: OutgoingContent): Promise<void>;
@@ -154,6 +156,7 @@ export function createOutbox({ store, send, now, onChange }: OutboxOptions): Out
 
   return {
     of,
+    count: () => all().length,
     wake,
     isSending: (id) => sending.has(id),
     add: async (id, roomId, content) => {

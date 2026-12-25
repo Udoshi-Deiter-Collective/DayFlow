@@ -38,7 +38,7 @@ export { MessengerError, type MessengerErrorCode } from './errors.js';
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'wipe'
+  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'unsent' | 'wipe'
 > & {
   readonly keys: OpenedKeys;
   readonly trust: RunningConversations['trust'];
@@ -158,7 +158,10 @@ async function settleEnd(
 }
 
 interface Running
-  extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys' | 'pauseSending' | 'trust'> {
+  extends Pick<
+    OpenedClient,
+    'backup' | 'conversations' | 'keys' | 'pauseSending' | 'trust' | 'unsent'
+  > {
   readonly sessionEnd: Promise<SessionEnd>;
   /** Stops syncing, closes the encryption store and forgets the tokens. */
   readonly stop: () => void;
@@ -292,11 +295,14 @@ async function start(
       updateBlock();
     };
     chat = await openChat(local, scope, deviceId, storageKey);
-    const { conversations, trust } = createConversations({
+    const { conversations, trust, unsent } = createConversations({
       ...{ matrix, now, ownBlock: block, chat, relay, stopped },
     });
     await matrix.startClient({ initialSyncLimit: 30 });
-    return { backup: backup.state, conversations, keys, pauseSending, trust, sessionEnd, stop };
+    return {
+      ...{ backup: backup.state, conversations, keys, pauseSending, trust, unsent },
+      ...{ sessionEnd, stop },
+    };
   } catch (error) {
     stop();
     throw error;
@@ -304,7 +310,7 @@ async function start(
 }
 
 function lifecycle(
-  { backup, conversations, keys, pauseSending, trust, sessionEnd, stop }: Running,
+  { backup, conversations, keys, pauseSending, trust, unsent, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -345,6 +351,7 @@ function lifecycle(
     conversations,
     keys,
     trust,
+    unsent,
     pauseSending,
     closed,
     close: () => finish('closed'),

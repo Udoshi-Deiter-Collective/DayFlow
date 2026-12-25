@@ -327,11 +327,20 @@ export interface MessengerConversations {
   setDraft(roomId: string, text: string): Promise<void>;
 }
 
+/** What a deletion of the local data would lose for good. */
+export interface Unsent {
+  /** Waiting, being sent or refused. */
+  readonly messages: number;
+  /** Chats with text that was not sent. */
+  readonly drafts: number;
+}
+
 export interface MessengerClient {
   readonly conversations: MessengerConversations;
   readonly keys: MessengerKeys;
   readonly trust: MessengerTrust;
   readonly backup: Readable<BackupState>;
+  readonly unsent: Readable<Unsent>;
   /**
    * Resolves once the client has stopped and the local data is settled. `closed`: on request.
    * `mismatch`: open again to get a new device; the old store is kept.

@@ -174,6 +174,7 @@ describe('createMessengerClient', () => {
     const relay = fakeRelay({ kind: 'mismatch' }, session(D2));
     const second = await open(relay);
     expect(await second.conversations.draft('!room')).toBe('not sent yet');
+    expect(second.unsent.getSnapshot()).toEqual({ messages: 0, drafts: 1 });
     expect(relay.asked).toEqual([D1, null]);
     expect((await local.kept('ann')).map((d) => d.deviceId)).toEqual([D1]);
     expect((await local.current('ann'))?.deviceId).toBe(D2);
