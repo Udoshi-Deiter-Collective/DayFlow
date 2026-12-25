@@ -60,6 +60,8 @@ function deliveryOf(event: MatrixEvent, outgoing: Outgoing | undefined): Deliver
   }
 }
 
+const NOTHING_MORE = { replyTo: null, isEdited: false, readBy: [], reactions: [] } as const;
+
 export function timelineItems(
   events: readonly MatrixEvent[],
   outgoing: ReadonlyMap<string, Outgoing>,
@@ -82,6 +84,7 @@ export function timelineItems(
       sentAt: event.getTs(),
       body: bodyOf(event, mine),
       delivery: senderId === me ? deliveryOf(event, mine) : null,
+      ...NOTHING_MORE,
     };
   });
   const known = new Set(items.map(({ key }) => key));
@@ -97,6 +100,7 @@ export function timelineItems(
         sentAt: writtenAt,
         body: { kind: 'text', text },
         delivery: hasFailed ? 'not_sent' : 'encrypting',
+        ...NOTHING_MORE,
       }),
     ),
   ];

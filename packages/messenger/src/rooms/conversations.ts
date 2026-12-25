@@ -30,6 +30,12 @@ const ONLINE: ReadonlySet<SyncState | null> = new Set([
   SyncState.Catchup,
 ]);
 
+/** What works so far. The rest comes with the next steps of plans 04-01 and 04-03. */
+export type OpenedConversations = Pick<
+  MessengerConversations,
+  'list' | 'timeline' | 'createDirect' | 'join' | 'send' | 'retry' | 'discard'
+>;
+
 export interface RoomsOptions {
   readonly matrix: MatrixClient;
   readonly now: () => number;
@@ -42,11 +48,7 @@ const kindOf = (room: Room): Conversation['kind'] =>
     ? 'direct'
     : 'group';
 
-export function createConversations({
-  matrix,
-  now,
-  ownBlock,
-}: RoomsOptions): MessengerConversations {
+export function createConversations({ matrix, now, ownBlock }: RoomsOptions): OpenedConversations {
   const crypto = matrix.getCrypto();
   if (crypto === undefined) throw new MessengerError('no_encryption');
   const me = matrix.getSafeUserId();
@@ -70,6 +72,12 @@ export function createConversations({
   const conversationOf = (room: Room): Conversation => ({
     roomId: room.roomId,
     kind: kindOf(room),
+    name: null,
+    creatorId: room.getCreator() ?? '',
+    inviterId: null,
+    joinedIds: [],
+    invitedIds: [],
+    ...{ isWaitingForMe: false, hasNew: false, firstNewKey: null, last: null },
     isInvitation: room.getMyMembership() === 'invite',
     memberIds: room
       .getMembers()

@@ -31,6 +31,16 @@ export interface RelayPort {
   openSession(resumeDeviceId: string | null): Promise<SessionResult>;
   /** Ties a reset permission to the new public identity key. The same key from the same device again: true. */
   bindIdentityReset(permissionId: string, masterKey: string): Promise<boolean>;
+  /**
+   * The names of all who are in a group (`POST /v1/messenger/names`). Null: no answer or refused.
+   * Without this function only the names of contacts are known.
+   */
+  groupNames?(roomId: string): Promise<readonly PersonName[] | null>;
+}
+
+export interface PersonName {
+  readonly userId: string;
+  readonly displayName: string;
 }
 
 export interface MessengerOptions {
@@ -183,15 +193,32 @@ export interface MessengerTrust {
 }
 
 // ---- Conversations ----
-// A new kind of content, or a relation, is one more member of these unions (Phase 4).
+/** A closed list: anything else that arrives is not shown. */
+export type Reaction = 'thumbs_up' | 'heart' | 'laughing' | 'surprised' | 'sad' | 'thank_you';
 
-export type OutgoingContent = { readonly kind: 'text'; readonly text: string };
+/** Messages are named by their `eventId`, so only what the server has can be answered or edited. */
+export type OutgoingContent =
+  | { readonly kind: 'text'; readonly text: string; readonly replyTo?: string }
+  | { readonly kind: 'edit'; readonly target: string; readonly text: string };
 
 export type TimelineBody =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'waiting_for_key' | 'unreadable' | 'unprotected' | 'unsupported' };
+  | {
+      readonly kind: 'waiting_for_key' | 'unreadable' | 'unprotected' | 'unsupported' | 'deleted';
+    }
+  /** Groups only. */
+  | { readonly kind: 'joined' | 'left'; readonly userId: string }
+  | { readonly kind: 'renamed'; readonly name: string };
 
-export type Delivery = 'encrypting' | 'sending' | 'sent' | 'not_sent';
+/** `waiting`: stored on this device, and goes out by itself. */
+export type Delivery = 'waiting' | 'encrypting' | 'sending' | 'sent' | 'not_sent';
+
+/** The message as it stands now. Both are null if it is not loaded; `text` also if it is gone. */
+export interface Quote {
+  readonly eventId: string;
+  readonly senderId: string | null;
+  readonly text: string | null;
+}
 
 export interface TimelineItem {
   /** Stays the same after the server has given the message an ID. */
@@ -201,7 +228,16 @@ export interface TimelineItem {
   readonly isMine: boolean;
   readonly sentAt: number;
   readonly body: TimelineBody;
+  /** Of my message, or of my last edit of it. */
   readonly delivery: Delivery | null;
+  readonly replyTo: Quote | null;
+  readonly isEdited: boolean;
+  /** Who has read this message of mine. Empty while read marks are off. */
+  readonly readBy: readonly string[];
+  readonly reactions: readonly {
+    readonly reaction: Reaction;
+    readonly userIds: readonly string[];
+  }[];
 }
 
 export type SendBlock =
@@ -209,29 +245,79 @@ export type SendBlock =
   | 'no_recovery_key'
   | 'unconfirmed_device'
   | 'waiting_for_member'
+  /** Nobody else is in the chat any more. */
+  | 'left_alone'
+  /** `trust.person` of the members tells who has a new identity. */
   | 'check_contact'
   | 'signing_out';
 
 export interface Conversation {
   readonly roomId: string;
   readonly kind: 'direct' | 'group';
+  /** Of a group, once this device could read it. */
+  readonly name: string | null;
+  readonly creatorId: string;
   /** I was invited and have not joined yet. */
   readonly isInvitation: boolean;
+  /** Who invited me, while `isInvitation`. */
+  readonly inviterId: string | null;
   /** Joined or invited. */
   readonly memberIds: readonly string[];
+  readonly joinedIds: readonly string[];
+  readonly invitedIds: readonly string[];
+  /**
+   * With `offline` and `waiting_for_member` one can write: the message waits on this device. With
+   * every other block `send` rejects.
+   */
   readonly blockedBy: SendBlock | null;
+  readonly isWaitingForMe: boolean;
+  readonly hasNew: boolean;
+  /** `key` of the first message that I have not read. */
+  readonly firstNewKey: string | null;
+  /** `text` is null for anything without a readable text. */
+  readonly last: {
+    readonly senderId: string;
+    readonly text: string | null;
+    readonly at: number;
+  } | null;
 }
 
 export interface MessengerConversations {
+  /** Waiting for me first, the longest wait on top; then the others, newest on top. */
   readonly list: Readable<readonly Conversation[]>;
   timeline(roomId: string): Readable<readonly TimelineItem[]>;
-  /** Answers with the ID of the room. */
+  /** Answers with the ID of the room. Opens the chat with this person if there is one. */
   createDirect(userId: string): Promise<string>;
   join(roomId: string): Promise<void>;
-  /** Answers with the item's `key`. */
+  /** Answers with the item's `key`, once the message is stored on this device. */
   send(roomId: string, content: OutgoingContent): Promise<string>;
   retry(key: string): Promise<void>;
   discard(key: string): Promise<void>;
+  /** Pressing one's own again removes it. */
+  react(roomId: string, eventId: string, reaction: Reaction): Promise<void>;
+  /** My messages only. Rejects if a part is left; to repeat it finishes the rest. */
+  deleteForEveryone(roomId: string, eventId: string): Promise<void>;
+  /** Adds at least 30 items. `all`: there is nothing before. */
+  showEarlier(roomId: string): Promise<'more' | 'all'>;
+  /** Everything that `timeline` shows now. */
+  markRead(roomId: string): Promise<void>;
+  /** Works both ways (D-04). The same on every device of this person. */
+  readonly readMarks: Readable<boolean>;
+  setReadMarks(on: boolean): Promise<void>;
+  /** Takes the chat out of "Waiting for you" until the next message that would put it there. */
+  nothingToAnswer(roomId: string): Promise<void>;
+  /** 1 to 10 people. Answers with the ID of the room. */
+  createGroup(name: string, userIds: readonly string[]): Promise<string>;
+  invite(roomId: string, userId: string): Promise<void>;
+  /** Only for the person who made the group. */
+  removeFromGroup(roomId: string, userId: string): Promise<void>;
+  /** Also declines an invitation. */
+  leave(roomId: string): Promise<void>;
+  /** Off the list at once, for example after a block (D-03). */
+  hide(roomIds: readonly string[]): Promise<void>;
+  /** Text that was not sent yet, kept encrypted on this device. */
+  draft(roomId: string): Promise<string>;
+  setDraft(roomId: string, text: string): Promise<void>;
 }
 
 export interface MessengerClient {

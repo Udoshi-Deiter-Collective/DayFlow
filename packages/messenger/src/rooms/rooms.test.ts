@@ -41,7 +41,7 @@ describe('a new room', () => {
 describe('the timeline', () => {
   it('shows a decrypted text', async () => {
     const content = { msgtype: 'm.text', body: 'Hello' };
-    expect(items([await decrypted({ type: 'm.room.message', content })])).toEqual([
+    expect(items([await decrypted({ type: 'm.room.message', content })])).toMatchObject([
       {
         ...{ key: '$1', eventId: '$1', senderId: '@ben:test', isMine: false, sentAt: 5 },
         ...{ body: { kind: 'text', text: 'Hello' }, delivery: null },

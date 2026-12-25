@@ -14,6 +14,8 @@ export type MessengerErrorCode =
   | 'no_encryption'
   /** `blockedBy` says why. */
   | 'sending_blocked'
+  /** Someone else's message, or none that can be changed. */
+  | 'not_yours'
   /** The message is not one that failed. */
   | 'not_waiting'
   /** The devices of someone who joined are not known yet. */

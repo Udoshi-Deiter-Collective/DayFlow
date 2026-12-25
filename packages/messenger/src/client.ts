@@ -16,7 +16,7 @@ import { readOldStore } from './keys/old-store.js';
 import { createRescue } from './keys/rescue.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
-import { createConversations } from './rooms/conversations.js';
+import { createConversations, type OpenedConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
@@ -26,11 +26,9 @@ import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 export { MessengerError, type MessengerErrorCode } from './errors.js';
 
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
-export type OpenedClient = Pick<
-  MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'wipe'
-> & {
+export type OpenedClient = Pick<MessengerClient, 'backup' | 'closed' | 'close' | 'wipe'> & {
   readonly keys: OpenedKeys;
+  readonly conversations: OpenedConversations;
 };
 
 /**
