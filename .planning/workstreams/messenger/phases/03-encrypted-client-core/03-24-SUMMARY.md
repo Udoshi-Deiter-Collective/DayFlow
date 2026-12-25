@@ -31,8 +31,8 @@ new device; page closed in the middle; lost answer to the sign-in, with a messag
 - Checks: 144 unit tests for the three modules; `messenger-start-again.a11y.spec.ts` (24) with axe at 1280 and 320px in both themes.
 
 ## Not built or not live
-- Live now (`browser-app-start-again.itest.ts`, `browser-app-wait.itest.ts`): L1, L2, K1, K2, P1 with an authenticator app or after a wait, K3, K4. Not live: a passkey on P1, a closed page during P1 or K3, the I1 way, a relay that stops at P1.
-- L1 lists other devices only if the package says which are confirmed. It has no such list yet, so the list is empty in the app.
+- Live now (`browser-app-start-again.itest.ts`, `browser-app-wait.itest.ts`): L1, L2, K1, K2, P1 with an authenticator app or after a wait, K3, K4. The I1 way is live since `browser-app-wait-used.itest.ts` (lane together). Not live: a passkey on P1, a closed page during P1 or K3 from L2, a relay that stops at P1.
+- L1 lists the devices that the identity signed and the relay knows (`266b405`); live in `browser-app-other-device.itest.ts`. With several, "Use one of these devices" takes the first.
 - The audit labels of the new events are not in `authApi.ts`: the first load has fewer than 30 bytes left.
 - P1 says "We sent you a new code." after "Send a new code". These words are not in UI-SPEC.
 
