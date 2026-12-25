@@ -1,0 +1,282 @@
+diff --git a/scripts/test-messenger-integration.mjs b/scripts/test-messenger-integration.mjs
+index 14a6038..4f36e09 100644
+--- a/scripts/test-messenger-integration.mjs
++++ b/scripts/test-messenger-integration.mjs
+@@ -242,6 +242,19 @@ async function buildPage(folder) {
+   return outDir;
+ }
+ 
++/** The web app, for the files that need it: `browser-app*.itest.ts`. */
++async function buildApp(folder) {
++  const files = process.argv.slice(2).filter((argument) => argument.includes('.itest'));
++  if (files.length > 0 && !files.some((file) => file.includes('browser-app'))) return '';
++  const outDir = path.join(folder, 'app');
++  await run(
++    'pnpm',
++    ['--filter', '@dayflow/web', 'exec', 'vite', 'build', '--logLevel', 'warn', '--outDir', outDir],
++    { env: childEnv },
++  );
++  return outDir;
++}
++
+ /** People's codes are read from this sink, so it must never be the one of production. */
+ async function assertOwnMailSink(compose) {
+   const id = (await compose(['ps', '-q', 'mail-sink'], { capture: true })).trim();
+@@ -251,7 +264,7 @@ async function assertOwnMailSink(compose) {
+     throw new StepError('The mail sink is not the one of the tests', 1);
+ }
+ 
+-function runLiveTests({ envFile, settings }, pageFolder) {
++function runLiveTests({ envFile, settings }, pageFolder, appFolder) {
+   const database = (user, password) => `postgres://${user}:${password}@127.0.0.1:28432/dayflow`;
+   return run(
+     'pnpm',
+@@ -276,6 +289,7 @@ function runLiveTests({ envFile, settings }, pageFolder) {
+         MESSENGER_IT_MAIL_URL: 'http://127.0.0.1:28025',
+         MESSENGER_IT_PAGE_ORIGIN: PAGE_ORIGIN,
+         MESSENGER_IT_PAGE_DIR: pageFolder,
++        MESSENGER_IT_APP_DIR: appFolder,
+       },
+     },
+   );
+@@ -302,6 +316,7 @@ async function main() {
+ 
+     await writeFile(context.settings.MESSENGER_IT_HTTPD_CONF, await renderHttpdConf());
+     const pageFolder = await buildPage(folder);
++    const appFolder = await buildApp(folder);
+     await compose(['up', '-d', '--wait', ...SERVICES]);
+     await assertOwnMailSink(compose);
+     await compose(['exec', '-T', 'postgres', 'sh', '-s'], {
+@@ -311,7 +326,7 @@ async function main() {
+     if (process.argv.length === 2) await runPythonTests();
+     // Only built here: a test starts it, once the tables exist.
+     await compose(['build', '--quiet', 'relay']);
+-    await runLiveTests(context, pageFolder);
++    await runLiveTests(context, pageFolder, appFolder);
+   } catch (error) {
+     exitCode = error instanceof StepError ? error.code : 1;
+     console.error(`\nMessenger integration: ${error instanceof Error ? error.message : error}`);
+diff --git a/services/relay/integration/browser-app-setup.itest.ts b/services/relay/integration/browser-app-setup.itest.ts
+new file mode 100644
+index 0000000..b25784d
+--- /dev/null
++++ b/services/relay/integration/browser-app-setup.itest.ts
+@@ -0,0 +1,127 @@
++import type { Request } from '@playwright/test';
++import { expect, it } from 'vitest';
++import {
++  connectPeople,
++  interruptAt,
++  isMatrix,
++  openMessenger,
++  pathOf,
++  say,
++  startRoom,
++  turnOn,
++  useBrowsers,
++} from './browser.js';
++import {
++  backToTestPage,
++  confirmKey,
++  dialogOf,
++  introduce,
++  openApp,
++  openDialog,
++  pressIn,
++  readKey,
++  seesHeading,
++} from './browser-app.js';
++import { useRealRelay } from './real-relay.js';
++import { newEmail } from './relay-harness.js';
++
++/** Messages are turned on in the app itself, by a person who has never used them. */
++
++const relay = useRealRelay();
++const { newDevice } = useBrowsers(relay);
++
++const isIdentityUpload = (r: Request): boolean => pathOf(r).endsWith('/device_signing/upload');
++const isPackage = (r: Request): boolean =>
++  /chunk-client-[\w-]+\.js$|rust-crypto|matrix_sdk_crypto/.test(pathOf(r));
++
++it('leads from the button to messages that a contact can read', async () => {
++  const ann = await newDevice(newEmail());
++  const { browser } = ann;
++  await browser.page.close();
++  const page = await openApp(ann);
++  await openDialog(page);
++  await seesHeading(page, 'Turn on messages');
++  expect(browser.requests().filter(isPackage)).toEqual([]);
++  await introduce(page, 'Ann');
++
++  await seesHeading(page, 'Save your recovery key');
++  expect(browser.requests().some(isPackage)).toBe(true);
++  const key = await readKey(page);
++  await pressIn(page, 'I’ve saved the key');
++  await page.keyboard.press('Tab');
++  await page.keyboard.type(key.slice(0, 9));
++  await page.keyboard.press('Enter');
++  await dialogOf(page).getByRole('alert').waitFor();
++  expect(browser.requests().filter(isIdentityUpload)).toEqual([]);
++
++  await page.keyboard.press('ControlOrMeta+a');
++  await page.keyboard.type(key.slice(-9));
++  await page.keyboard.press('Enter');
++  await seesHeading(page, 'Messages are on');
++  expect(browser.requests().filter(isIdentityUpload)).toHaveLength(1);
++  await pressIn(page, 'Done');
++  await page.close();
++
++  const annsLab = await backToTestPage(ann);
++  await openMessenger(annsLab);
++  const ben = await newDevice();
++  await connectPeople(relay, ann.person, ben.person);
++  await turnOn(ben);
++  const roomId = await startRoom(annsLab, ben);
++  await say(annsLab, ben, roomId, 'Hello Ben');
++  await say(ben, annsLab, roomId, 'Hello Ann');
++
++  // Neither the key nor two of its groups in a row, written with or without the space.
++  const places = {
++    storage: await annsLab.browser.lab.storedText(),
++    console: browser.consoleText(),
++    requests: browser
++      .requests()
++      .map((r) => `${r.url()} ${r.postData() ?? ''}`)
++      .join('\n'),
++  };
++  const groups = key.split(' ');
++  for (const [place, text] of Object.entries(places)) {
++    const found = groups.slice(1).some((group, i) => {
++      const pair = [groups[i], group];
++      return text.includes(pair.join(' ')) || text.includes(pair.join(''));
++    });
++    // Not the text itself, which would put the key into the log.
++    expect(found, `part of the key in: ${place}`).toBe(false);
++  }
++});
++
++it('can be finished after the page was closed in the middle', async () => {
++  const ann = await newDevice(newEmail());
++  await ann.browser.page.close();
++  const first = await openApp(ann);
++  await openDialog(first);
++  await introduce(first, 'Ann');
++  const cut = await interruptAt(
++    first,
++    (r) => isMatrix(r) && r.method() === 'POST' && pathOf(r).endsWith('/room_keys/version'),
++    'close',
++  );
++  const lostKey = await confirmKey(first);
++  await cut.happened;
++
++  const page = await openApp(ann);
++  await openDialog(page);
++  await seesHeading(page, 'Save your recovery key');
++  const notice = 'Your last setup didn’t finish. The key you saved then doesn’t work.';
++  await dialogOf(page).getByText(notice).waitFor();
++  const isSameKey = (await confirmKey(page)) === lostKey;
++  expect(isSameKey).toBe(false);
++  await seesHeading(page, 'Messages are on');
++});
++
++/** Last, because it starts the relay with other settings. */
++it('says that messages are not there yet while they are off', async () => {
++  const ann = await newDevice(newEmail());
++  await ann.browser.page.close();
++  await relay.start({ DAYFLOW_MESSENGER_ENABLED: '0' });
++  const page = await openApp(ann);
++  const dialog = await openDialog(page);
++  await dialog.getByText('Messenger isn’t available yet').waitFor();
++  expect(ann.browser.requests().filter(isPackage)).toEqual([]);
++});
+diff --git a/services/relay/integration/browser-app.ts b/services/relay/integration/browser-app.ts
+new file mode 100644
+index 0000000..81d32a8
+--- /dev/null
++++ b/services/relay/integration/browser-app.ts
+@@ -0,0 +1,85 @@
++import path from 'node:path';
++import type { Locator, Page } from '@playwright/test';
++import { expect } from 'vitest';
++import { type Device, PAGE_ORIGIN } from './browser.js';
++import { required } from './support.js';
++
++/**
++ * The web app as built, in a browser that is signed in already. It takes the place of the test page
++ * under the same origin, so both share the sign-in and the encryption store.
++ */
++
++const APP_DIR = required('MESSENGER_IT_APP_DIR');
++
++export async function openApp({ browser, person }: Device): Promise<Page> {
++  const { context } = browser;
++  await context.unrouteAll();
++  await context.route(`${PAGE_ORIGIN}/**`, async (route, request) => {
++    const { pathname } = new URL(request.url());
++    if (pathname.startsWith('/v1/')) return route.fallback();
++    // A service worker would answer in place of this route.
++    if (pathname === '/sw.js') return route.fulfill({ status: 404 });
++    const file = path.join(APP_DIR, pathname === '/' ? 'index.html' : path.normalize(pathname));
++    return route.fulfill({ path: file }).catch(() => route.fulfill({ status: 404 }));
++  });
++  const page = await context.newPage();
++  await page.addInitScript((accountId: string) => {
++    localStorage.setItem('df_alpha_live_account', accountId);
++  }, person.accountId);
++  await page.goto(PAGE_ORIGIN);
++  return page;
++}
++
++/** The test page again. The app has to be closed, because one page owns the messenger. */
++export async function backToTestPage({ browser, person }: Device): Promise<Device> {
++  await browser.context.unrouteAll();
++  const tab = await browser.newTab();
++  return { person, browser: { ...browser, ...tab } };
++}
++
++export const dialogOf = (page: Page): Locator =>
++  page.getByRole('dialog', { name: 'DayFlow Messenger' });
++
++export async function openDialog(page: Page): Promise<Locator> {
++  await page.getByRole('button', { name: 'DayFlow Messenger' }).first().press('Enter');
++  await dialogOf(page).waitFor();
++  return dialogOf(page);
++}
++
++export const seesHeading = (page: Page, name: string): Promise<void> =>
++  dialogOf(page).getByRole('heading', { name, level: 3 }).waitFor({ timeout: 60_000 });
++
++/** From K1. Reads the key from the screen, as a person would. */
++export async function readKey(page: Page): Promise<string> {
++  const groups = dialogOf(page).locator('.df-msg__key [aria-hidden="true"]');
++  await groups.first().waitFor();
++  const key = (await groups.allInnerTexts()).map((group) => group.trim()).join(' ');
++  expect(key).toMatch(/^(\w{4} ){11}\w{4}$/);
++  return key;
++}
++
++export const pressIn = (page: Page, name: string): Promise<void> =>
++  dialogOf(page).getByRole('button', { name, exact: true }).press('Enter');
++
++/** From K1 through K2, with the right confirmation. */
++export async function confirmKey(page: Page): Promise<string> {
++  const key = await readKey(page);
++  await pressIn(page, 'I’ve saved the key');
++  await page.keyboard.press('Tab');
++  await page.keyboard.type(key.slice(-9));
++  await page.keyboard.press('Enter');
++  return key;
++}
++
++/** T1 to T3, with the keyboard only. */
++export async function introduce(page: Page, name: string): Promise<void> {
++  await seesHeading(page, 'Turn on messages');
++  await pressIn(page, 'Start setup');
++  await seesHeading(page, 'Choose the name people see');
++  await page.keyboard.press('Tab');
++  await page.keyboard.type(name);
++  await page.keyboard.press('Enter');
++  await seesHeading(page, 'Choose your age group');
++  await dialogOf(page).getByLabel('18 or older').press('Space');
++  await pressIn(page, 'Continue');
++}
