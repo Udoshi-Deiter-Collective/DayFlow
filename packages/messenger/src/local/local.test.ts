@@ -251,3 +251,28 @@ describe('a store that the browser deleted', () => {
     expect(await local.current('ann')).toBeNull();
   });
 });
+
+it('remembers an unfinished restore for its own account only, and until its stores are gone', async () => {
+  const begin = async (): Promise<void> => {
+    await addWithStore('ann', `d${time}`);
+    await local.setRestoring('ann', true);
+    expect([await local.isRestoring('ann'), await local.isRestoring('ben')]).toEqual([true, false]);
+  };
+  await begin();
+  await local.setRestoring('ben', false);
+  await local.settleAfterSignIn('ann');
+  expect(await local.isRestoring('ann')).toBe(true);
+  await local.setRestoring('ann', false);
+  expect(await local.isRestoring('ann')).toBe(false);
+
+  await begin();
+  await local.settleAfterSignIn('ben');
+  expect(localStorage).toHaveLength(0);
+  await begin();
+  await local.wipe('ann');
+  expect(localStorage).toHaveLength(0);
+  await begin();
+  await local.markEnded('ann', time);
+  await local.expire(time + KEPT_AFTER_END_MS);
+  expect(await local.isRestoring('ann')).toBe(false);
+});
