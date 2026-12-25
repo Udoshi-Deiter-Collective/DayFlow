@@ -8,6 +8,7 @@ import type {
 import type { KeySession } from './keySession';
 import { loadMessenger } from './loadMessenger';
 import { createObservable } from './observable';
+import type { RestoreSession } from './restoreSession';
 
 /**
  * The one open client of this tab. It outlives the dialog, so that a setup, a restore or a backup
@@ -17,7 +18,14 @@ import { createObservable } from './observable';
 /** What the package can do with keys before starting again exists. */
 export type AppKeys = Pick<
   MessengerKeys,
-  'inspect' | 'prepare' | 'settleKeptStores' | 'hasKeptStore'
+  | 'inspect'
+  | 'prepare'
+  | 'checkText'
+  | 'restore'
+  | 'continueRestore'
+  | 'rescue'
+  | 'settleKeptStores'
+  | 'hasKeptStore'
 > & {
   run(
     path: Extract<KeyPath, { readonly kind: 'setup' | 'finish' }>,
@@ -26,7 +34,7 @@ export type AppKeys = Pick<
   ): ReturnType<MessengerKeys['run']>;
 };
 export interface AppClient extends Pick<MessengerClient, 'close' | 'closed' | 'wipe'> {
-  readonly keys: AppKeys | null;
+  readonly keys: AppKeys;
 }
 export type LoadStep = 'downloading' | 'opening' | 'connecting';
 
@@ -39,12 +47,16 @@ let held: Held | null = null;
 export const loadStep = createObservable<LoadStep>('downloading');
 /** The course of the key screens, while one is running. */
 export const keySession = createObservable<KeySession | null>(null);
+/** The course of R1 to R3, likewise. */
+export const restoreSession = createObservable<RestoreSession | null>(null);
 
 const release = (mine: Held): void => {
   if (held !== mine) return;
   held = null;
   keySession.getSnapshot()?.stop();
   keySession.set(null);
+  restoreSession.getSnapshot()?.stop();
+  restoreSession.set(null);
 };
 
 async function create(accountScope: string, relay: RelayPort): Promise<OpenResult<AppClient>> {
@@ -58,12 +70,10 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
   });
   if (result.kind !== 'open') return result;
   const { client } = result;
-  // The package gets its keys with plan 03-07; until then nothing can be found out about them.
-  const keys = 'keys' in client ? (client.keys as AppKeys) : null;
   return {
     kind: 'open',
     client: {
-      keys,
+      keys: client.keys,
       closed: client.closed,
       close: () => client.close(),
       wipe: () => client.wipe(),

@@ -1,9 +1,12 @@
 import { type JSX, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { keySession, loadStep } from './clientHolder';
+import { keySession, loadStep, restoreSession } from './clientHolder';
 import { type KeyExit, type KeyState, visibleScreen } from './keyFlow';
 import { createKeySession, type KeySession } from './keySession';
 import type { CloseGuard } from './MessengerDialog';
 import type { AgeBand } from './messengerApi';
+import { RestoreView } from './RestoreView';
+import type { RestoreReason } from './restoreFlow';
+import { createRestoreSession } from './restoreSession';
 import type { Screen } from './routing';
 import {
   DeletionScheduled,
@@ -49,9 +52,13 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   const { look, isOpening, lookAgain } = messenger;
   const step = useSyncExternalStore(loadStep.subscribe, loadStep.getSnapshot);
   const session = useSyncExternalStore(keySession.subscribe, keySession.getSnapshot);
+  const restore = useSyncExternalStore(restoreSession.subscribe, restoreSession.getSnapshot);
 
   if (session !== null) {
     return <KeyFlow {...props} session={session} onRoute={lookAgain} />;
+  }
+  if (restore !== null) {
+    return <RestoreView session={restore} onClose={onClose} onGuard={props.onGuard} />;
   }
   if (look === null || look.screen.id === 'load') {
     return <Loading step={isOpening ? step : null} onClose={onClose} />;
@@ -65,7 +72,9 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
       />
     );
   }
-  if (startOf(look) !== null) return <StartKeyFlow key="start" look={look} />;
+  if (startOf(look) !== null || restoreOf(look) !== undefined) {
+    return <StartFlow key="start" look={look} />;
+  }
   return (
     <RoutedScreen
       {...props}
@@ -92,15 +101,38 @@ function startOf({ screen, facts: { real }, isSetupUnfinished, keys }: Look): Ke
   return null;
 }
 
+const RESTORE_REASONS: readonly unknown[] = [
+  ...(['new_device', 'store_cleared', 'mismatch', 'set_up_again'] satisfies RestoreReason[]),
+];
+const isRestoreReason = (reason: unknown): reason is RestoreReason =>
+  RESTORE_REASONS.includes(reason);
+
+/** Why this device needs the key. Null: a restore goes on without it. Undefined: neither. */
+function restoreOf({ screen, isRestoreUnfinished, keys }: Look): RestoreReason | null | undefined {
+  if (keys === null) return undefined;
+  const reason = 'reason' in screen ? screen.reason : undefined;
+  if (screen.id === 'R1') return isRestoreReason(reason) ? reason : 'new_device';
+  // Such a device is confirmed, so by the facts alone it would count as ready.
+  return screen.id === 'D1' && reason === undefined && isRestoreUnfinished ? null : undefined;
+}
+
 /** What a look found holds only until something was done with it. */
 const usedLooks = new WeakSet<Look>();
 
-function StartKeyFlow({ look }: { readonly look: Look }): null {
+function StartFlow({ look }: { readonly look: Look }): null {
   useEffect(() => {
     const start = startOf(look);
-    if (start === null || look.keys === null || usedLooks.has(look)) return;
+    const reason = restoreOf(look);
+    if (look.keys === null || usedLooks.has(look)) return;
     usedLooks.add(look);
-    keySession.set(createKeySession(look.keys, ...start));
+    if (start !== null) {
+      keySession.set(createKeySession(look.keys, ...start));
+    } else if (reason !== undefined) {
+      const session = createRestoreSession(look.keys, reason, () => {
+        if (restoreSession.getSnapshot() === session) restoreSession.set(null);
+      });
+      restoreSession.set(session);
+    }
   }, [look]);
   return null;
 }
@@ -163,7 +195,7 @@ function RoutedScreen({
     case 'D1':
       if (reason === undefined) return <MessagesAreOn onClose={onClose} />;
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
-    // A1, A2, N1, R1 and W1 come with later plans. The others need a record of an interrupted change,
+    // A1, A2, N1 and W1 come with later plans. The others need a record of an interrupted change,
     // which nothing reads before plan 12.
     case 'T1':
     case 'K1':

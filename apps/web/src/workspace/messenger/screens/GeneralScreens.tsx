@@ -176,7 +176,7 @@ export const DeletionScheduled = ({
 );
 
 /**
- * Until starting again exists (plans 08 to 17 and 24). `noKeyWorks`: the person comes from a setup
+ * Until starting again exists (plans 08 to 17, and L2, P1 and P2 of plan 24). `noKeyWorks`: the person comes from a setup
  * whose key never worked, so nothing may tell them to look for one.
  */
 export const StartAgainLater = ({

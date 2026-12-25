@@ -79,6 +79,8 @@ export interface Look {
   readonly screen: Screen;
   /** A first setup was begun here and has not ended well. */
   readonly isSetupUnfinished: boolean;
+  /** This device is confirmed, but its earlier messages or those of an old store are not all here. */
+  readonly isRestoreUnfinished: boolean;
   /** Resolves when the other tab has let go. */
   readonly whenFree: Promise<void> | null;
   /** Of the open client. */
@@ -91,6 +93,7 @@ const lookOf = (facts: RoutingFacts, more: Partial<Look> = {}): Look => ({
   facts,
   screen: screenFor(facts),
   isSetupUnfinished: false,
+  isRestoreUnfinished: false,
   whenFree: null,
   keys: null,
   whenClosed: null,
@@ -125,11 +128,20 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
     case 'open': {
       const { keys, closed } = opened.client;
       const noAnswer: RealState = { kind: 'no_answer' };
-      const real = keys === null ? noAnswer : await keys.inspect().catch(() => noAnswer);
-      const [kept, record] = await Promise.all([local.kept(scope), local.record(scope)]);
+      const real = await keys.inspect().catch(() => noAnswer);
+      const [kept, record, isRestoring] = await Promise.all([
+        local.kept(scope),
+        local.record(scope),
+        local.isRestoring(scope),
+      ]);
       return lookOf(
         { ...facts, real, mismatch: kept.length > 0, storeWasCleared },
-        { isSetupUnfinished: record?.path === 'setup', keys, whenClosed: closed },
+        {
+          isSetupUnfinished: record?.path === 'setup',
+          isRestoreUnfinished: isRestoring || kept.length > 0,
+          keys,
+          whenClosed: closed,
+        },
       );
     }
   }
