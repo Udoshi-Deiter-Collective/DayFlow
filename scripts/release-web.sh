@@ -15,7 +15,7 @@ port=${DAYFLOW_WEB_PORT:-4180}
 
 cd "$root"
 bundle() {
-  pnpm --filter @dayflow/web exec vite build --config server.bundle.config.ts --logLevel warn \
+  pnpm --filter @dayflow/web exec vite build --config server.vite.config.ts --logLevel warn \
     --outDir "$root/apps/web/.server-dist" --emptyOutDir
   cp apps/web/.server-dist/server.mjs "$1"
 }
