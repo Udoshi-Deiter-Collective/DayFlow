@@ -30,6 +30,8 @@ Compose supplies defaults for the server name (`localhost`) and the policy URL. 
 (umask 077; node scripts/messenger-keys.mjs >> .env)
 ```
 
+The relay also needs `DAYFLOW_MESSENGER_ACCOUNTS`: the IDs of the accounts that may use messages, or `everyone`. The script leaves it out, and the relay refuses to start without it.
+
 `DAYFLOW_SYNAPSE_PORT` (default 8008) is the loopback port on the host.
 
 The secrets end up in `/data/homeserver.yaml`, readable only by Synapse, and are removed from the Synapse process's environment. `docker inspect` still shows them, so treat access to Docker as access to the secrets.

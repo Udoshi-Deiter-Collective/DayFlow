@@ -32,6 +32,7 @@ export function makeMessengerTestEnv(
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   return makeValidTestEnv({
     DAYFLOW_MESSENGER_ENABLED: '1',
+    DAYFLOW_MESSENGER_ACCOUNTS: 'everyone',
     DAYFLOW_MATRIX_SERVER_NAME: 'localhost',
     DAYFLOW_MATRIX_PUBLIC_URL: 'http://127.0.0.1:8008',
     DAYFLOW_MATRIX_INTERNAL_URL: 'http://127.0.0.1:8008',

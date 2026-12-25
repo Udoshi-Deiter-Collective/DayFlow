@@ -3,7 +3,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
 import { newUlid } from '../crypto/ulid.js';
-import type { MessengerConfig } from './config.js';
+import { isOnFor, type MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, noStore, refuse } from './http.js';
 import { localpartOf } from './identifiers.js';
 import type { ReportStore } from './report-store.js';
@@ -37,8 +37,8 @@ export function registerMessengerReportRoute(
     app.post(PATH, { onRequest: [noStore, hideRoute] }, hideRoute);
     return;
   }
-  const { serverName } = messenger.config;
-  const { reports } = messenger;
+  const { config, reports } = messenger;
+  const { serverName } = config;
 
   // A plugin of its own, so that the other routes keep their parser. This one hands over the bytes,
   // because a report is stored exactly as it was sent.
@@ -64,6 +64,14 @@ export function registerMessengerReportRoute(
         // Without a look at the age band: someone whose messaging was turned off may need to report.
         const person = await authenticateRequest(ctx, request, reply, { allowPending: false });
         if (!person) return reply;
+        if (!isOnFor(config, person.accountId)) {
+          return refuse(
+            reply,
+            403,
+            'MESSENGER_NOT_AVAILABLE',
+            'Messages are not available for this account.',
+          );
+        }
         const raw = Buffer.isBuffer(request.body) ? request.body : null;
         const report = raw && readReport(raw, serverName);
         const reportedLocalpart = report && localpartOf(report.reportedUserId, serverName);

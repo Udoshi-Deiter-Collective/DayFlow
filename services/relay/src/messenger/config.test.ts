@@ -254,9 +254,16 @@ describe('the list of test accounts', () => {
   const NAME = 'DAYFLOW_MESSENGER_ACCOUNTS';
   const [ONE, TWO] = ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01BX5ZZKBKACTAV9WEVGEMMVRZ'];
 
-  it.each([undefined, '', '  '])('is everyone when it is %j', (value) => {
-    const env = makeMessengerTestEnv(value === undefined ? {} : { [NAME]: value });
-    expect(loadConfig(env).messenger?.accounts).toBeNull();
+  it.each([undefined, '', '  '])('stops the start when it is %j', (value) => {
+    expect(issuesOf(makeMessengerTestEnv({ [NAME]: value }))).toEqual([
+      `${NAME} is required when DAYFLOW_MESSENGER_ENABLED=1: account IDs, or "everyone"`,
+    ]);
+  });
+
+  it('is everyone only when it says so', () => {
+    const cfg = loadConfig(makeMessengerTestEnv({ [NAME]: 'everyone' }));
+    expect(cfg.messenger).not.toBeNull();
+    expect(cfg.messenger?.accounts).toBeNull();
   });
 
   it('holds the named accounts', () => {
@@ -264,20 +271,29 @@ describe('the list of test accounts', () => {
     expect(cfg.messenger?.accounts).toEqual(new Set([ONE, TWO]));
   });
 
-  it.each([',', `${ONE},`, `${ONE} ${TWO}`, 'person@example.test', ONE.toLowerCase(), `${ONE}X`])(
-    'stops the start for %s, without repeating it',
-    (value) => {
-      expect(issuesOf(makeMessengerTestEnv({ [NAME]: value }))).toEqual([
-        `${NAME} must be account IDs, separated by commas`,
-      ]);
-    },
-  );
+  it.each([
+    ',',
+    'Everyone',
+    `everyone,${ONE}`,
+    `${ONE},`,
+    `${ONE} ${TWO}`,
+    'person@example.test',
+    ONE.toLowerCase(),
+    `${ONE}X`,
+  ])('stops the start for %s, without repeating it', (value) => {
+    expect(issuesOf(makeMessengerTestEnv({ [NAME]: value }))).toEqual([
+      `${NAME} must be account IDs, separated by commas, or "everyone"`,
+    ]);
+  });
 });
 
 describe('scripts/messenger-keys.mjs', () => {
   it('produces settings the relay accepts, with a matching public key', () => {
     const made = generateMessengerEnv();
-    const cfg = loadConfig({ ...makeValidTestEnv(), ...made, DAYFLOW_MESSENGER_ENABLED: '1' });
+    const env = { ...makeValidTestEnv(), ...made, DAYFLOW_MESSENGER_ENABLED: '1' };
+    // Who may use messages is the operator's decision, so the script leaves it out.
+    expect(issuesOf(env)).toEqual([expect.stringContaining('DAYFLOW_MESSENGER_ACCOUNTS')]);
+    const cfg = loadConfig({ ...env, DAYFLOW_MESSENGER_ACCOUNTS: 'everyone' });
     expect(cfg.messenger?.serverName).toBe('localhost');
 
     const decode = (value: string): string => Buffer.from(value, 'base64').toString('utf8');

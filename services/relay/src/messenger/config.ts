@@ -35,7 +35,7 @@ export interface MessengerConfig {
   /** Shared with the policy module inside Synapse. */
   readonly policySecret: string;
   readonly safety: SafetySettings;
-  /** The only accounts that may use messages, for a trial. Null: everyone. */
+  /** The only accounts that may use messages, for a trial. Null: everyone, by explicit choice. */
   readonly accounts: ReadonlySet<string> | null;
 }
 
@@ -122,13 +122,22 @@ function parseLimit(raw: string | undefined, label: string, fallback: number): n
   return Number(value);
 }
 
+const EVERYONE = 'everyone';
+
 function parseAccounts(raw: string | undefined): ReadonlySet<string> | null {
+  const label = 'DAYFLOW_MESSENGER_ACCOUNTS';
+  // Never a default: a forgotten list must not open the messenger to everyone.
   const value = raw?.trim();
-  if (!value) return null;
+  if (!value) {
+    throw new Error(
+      `${label} is required when DAYFLOW_MESSENGER_ENABLED=1: account IDs, or "${EVERYONE}"`,
+    );
+  }
+  if (value === EVERYONE) return null;
   const ids = value.split(',').map((id) => id.trim());
   // Also an empty entry: a slip here must never open the messenger to everyone.
   if (!ids.every((id) => ACCOUNT_ID.test(id))) {
-    throw new Error('DAYFLOW_MESSENGER_ACCOUNTS must be account IDs, separated by commas');
+    throw new Error(`${label} must be account IDs, separated by commas, or "${EVERYONE}"`);
   }
   return new Set(ids);
 }

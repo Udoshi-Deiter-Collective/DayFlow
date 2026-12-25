@@ -29,10 +29,10 @@ Commits: `f657e2b` (module, limits), `59bb7a6` (route, list), `aeb772d` (live te
 2. The path was added to `isUnrecordedPath` in `http.ts`, so that preflights and wrong methods leave no record either.
 3. An answer "under 13" from an account outside the list still turns messages off if the account has a profile.
 4. An empty entry in the list, such as a trailing comma, stops the start.
+5. Changed later: with the messenger on, an empty or missing list stops the start too; only `everyone` opens it to all.
 
 ## Bookmarked
 - Taking an account off the list ends no open session, and with a saved profile its contact routes still work. Revoke its sessions in the admin pages.
-- `POST /v1/messenger/reports` does not look at the list. It stores a report and shows nothing.
 - `proxy.itest.ts` checks that the proxy refuses `shared_rooms`; the same line for `group_people` is missing.
 
 ## Self-Check: PASSED (except the live test, see above)
