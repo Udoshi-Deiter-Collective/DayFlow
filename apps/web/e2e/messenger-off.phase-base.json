@@ -1,0 +1,152 @@
+{
+  "the board": {
+    "requests": [
+      "GET /v1/auth/providers",
+      "GET /v1/forecast",
+      "GET /v1/integrations/canvas/status",
+      "GET /v1/integrations/github/status",
+      "GET /v1/integrations/google/status",
+      "GET /v1/integrations/microsoft/status",
+      "GET /v1/preferences/locale",
+      "GET /v1/sync/vault",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "database dayflow-sync",
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_alpha_live_account",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": []
+  },
+  "the messenger dialog": {
+    "requests": [
+      "GET /v1/auth/providers",
+      "GET /v1/forecast",
+      "GET /v1/integrations/canvas/status",
+      "GET /v1/integrations/github/status",
+      "GET /v1/integrations/google/status",
+      "GET /v1/integrations/microsoft/status",
+      "GET /v1/preferences/locale",
+      "GET /v1/sync/vault",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "database dayflow-sync",
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_alpha_live_account",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": ["DayFlow Messenger"]
+  },
+  "sign-out from the menu": {
+    "requests": [
+      "GET /v1/auth/providers",
+      "GET /v1/forecast",
+      "GET /v1/preferences/locale",
+      "GET /v1/sync/vault",
+      "POST /v1/auth/logout",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "database dayflow-sync",
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": []
+  },
+  "sign-out in Account & devices": {
+    "requests": [
+      "GET /v1/account",
+      "GET /v1/account/audit",
+      "GET /v1/auth/providers",
+      "GET /v1/devices",
+      "GET /v1/forecast",
+      "GET /v1/preferences/locale",
+      "GET /v1/sync/vault",
+      "POST /v1/auth/logout",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "database dayflow-sync",
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_alpha_live_account",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": ["Account & devices"]
+  },
+  "sign-out of this device in the list": {
+    "requests": [
+      "DELETE /v1/devices/device-1",
+      "GET /v1/account",
+      "GET /v1/account/audit",
+      "GET /v1/auth/providers",
+      "GET /v1/devices",
+      "GET /v1/forecast",
+      "GET /v1/preferences/locale",
+      "GET /v1/sync/vault",
+      "POST /v1/auth/logout",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "database dayflow-sync",
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_alpha_live_account",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": ["Account & devices"]
+  },
+  "sign-out on the login page": {
+    "requests": [
+      "GET /v1/auth/providers",
+      "GET /v1/forecast",
+      "GET /v1/preferences/locale",
+      "POST /v1/auth/logout",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": []
+  },
+  "a deletion, scheduled and cancelled": {
+    "requests": [
+      "DELETE /v1/account",
+      "GET /v1/account",
+      "GET /v1/account/audit",
+      "GET /v1/auth/providers",
+      "GET /v1/devices",
+      "GET /v1/forecast",
+      "GET /v1/integrations/canvas/status",
+      "GET /v1/integrations/github/status",
+      "GET /v1/integrations/google/status",
+      "GET /v1/integrations/microsoft/status",
+      "GET /v1/preferences/locale",
+      "GET /v1/sync/vault",
+      "POST /v1/account/delete/cancel",
+      "POST /v1/auth/refresh"
+    ],
+    "stored": [
+      "database dayflow-sync",
+      "df-theme",
+      "df_alpha_account_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "df_alpha_live_account",
+      "df_tuning_core_v1",
+      "df_tuning_core_v1:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    ],
+    "questions": ["Account & devices"]
+  }
+}

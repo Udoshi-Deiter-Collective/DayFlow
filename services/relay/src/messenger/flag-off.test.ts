@@ -14,7 +14,12 @@ import type { ResetStore } from './reset-store.js';
 import { RESET_WAIT_ROUTES } from './reset-wait-routes.js';
 import type { SafetyStore } from './safety-store.js';
 import type { MessengerStore } from './store.js';
-import { createMessengerHarness, type MessengerHarness, type SignedIn } from './test-harness.js';
+import {
+  cookieFrom,
+  createMessengerHarness,
+  type MessengerHarness,
+  type SignedIn,
+} from './test-harness.js';
 
 vi.mock('./memory-safety-store.js', { spy: true });
 vi.mock('./report-store.js', { spy: true });
@@ -232,6 +237,34 @@ describe('the relay with the messenger off', () => {
 
     expect(used).toEqual([]);
     expect(timers).not.toHaveBeenCalled();
+  });
+
+  it('answers a refresh with the fields of before, and a removed device hears only that its session ended', async () => {
+    const { used, options } = forbidden();
+    const h = await createMessengerHarness({ isEnabled: false, options });
+    open.push(h);
+    const phone = await h.signIn(EMAIL);
+    const laptop = await h.signIn(EMAIL, { approve: true });
+    const refresh = (cookie: string) =>
+      h.app.inject({ method: 'POST', url: '/v1/auth/refresh', headers: { cookie } });
+
+    const renewed = await refresh(laptop.refreshCookie);
+    expect(renewed.statusCode).toBe(200);
+    // Nothing of a wait or of messages started again, which the messenger adds when it has to.
+    expect(Object.keys(renewed.json()).sort()).toEqual([
+      ...['accessToken', 'account', 'device', 'deviceStatus', 'expiresInSeconds'],
+    ]);
+
+    const removed = await h.app.inject({
+      method: 'DELETE',
+      url: `/v1/devices/${laptop.deviceId}`,
+      headers: { authorization: `Bearer ${phone.accessToken}` },
+    });
+    expect(removed.statusCode).toBe(200);
+    const ended = await refresh(`df_refresh=${cookieFrom(renewed, 'df_refresh')}`);
+    // DEVICE_REVOKED lets a browser delete its messages (D-33). With the messenger off nobody is told.
+    expect([ended.statusCode, ended.json().error.code]).toEqual([401, 'SESSION_EXPIRED']);
+    expect(used).toEqual([]);
   });
 
   it('would notice a use: with the messenger on, the same stores stop the start', async () => {

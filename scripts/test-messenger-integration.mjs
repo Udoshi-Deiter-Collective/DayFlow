@@ -278,10 +278,10 @@ async function buildPage(folder) {
   return outDir;
 }
 
-/** The web app, for the files that need it: `browser-app*.itest.ts`. */
+/** The web app, for the files that need it: `browser-app*.itest.ts` and `browser-canary.itest.ts`. */
 async function buildApp(folder) {
   const files = process.argv.slice(2).filter((argument) => argument.includes('.itest'));
-  if (files.length > 0 && !files.some((file) => file.includes('browser-app'))) return '';
+  if (files.length > 0 && !files.some((file) => /browser-(app|canary)/.test(file))) return '';
   const outDir = path.join(folder, 'app');
   await run('pnpm', ['--filter', '@dayflow/web', 'exec', ...BUILD, '--outDir', outDir], {
     env: childEnv,
