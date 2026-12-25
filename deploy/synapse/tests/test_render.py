@@ -111,6 +111,8 @@ EXPECTED: dict[str, Any] = {
         "address": {"per_second": 20, "burst_count": 200},
         "account": {"per_second": 1, "burst_count": 30},
     },
+    "rc_message": {"per_second": 1, "burst_count": 30},
+    "rc_invites": {"per_user": {"per_second": 0.01, "burst_count": 20}},
     "database": {
         "name": "psycopg2",
         "args": {
@@ -386,6 +388,12 @@ class MainTest(unittest.TestCase):
         account = self.config.ratelimiting.rc_login_account
         self.assertEqual((address.per_second, address.burst_count), (20, 200))
         self.assertEqual((account.per_second, account.burst_count), (1, 30))
+
+    def test_synapse_lets_a_conversation_flow(self) -> None:
+        limits = self.config.ratelimiting
+        message, invites = limits.rc_message, limits.rc_invites_per_user
+        self.assertEqual((message.per_second, message.burst_count), (1, 30))
+        self.assertEqual((invites.per_second, invites.burst_count), (0.01, 20))
 
     def test_synapse_hides_rooms_and_people(self) -> None:
         directory = self.config.roomdirectory

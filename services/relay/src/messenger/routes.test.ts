@@ -72,6 +72,22 @@ describe('messenger routes with the flag on', () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
+  it('look switched off to accounts that are not on the list of a trial', async () => {
+    h = await createMessengerHarness();
+    const [listed, other] = [await h.signIn(EMAIL), await h.signIn('other@example.test')];
+    h = await h.restart({ DAYFLOW_MESSENGER_ACCOUNTS: listed.accountId });
+    expect((await status(listed)).json()).toEqual({ available: true });
+    expect((await status(other)).json()).toEqual({ available: false });
+    expect((await h.requestSession(listed)).statusCode).toBe(200);
+    const asked = h.fake.requests.length;
+    const refused = await h.requestSession(other);
+    expect([refused.statusCode, refused.json().error.code]).toEqual([
+      403,
+      'MESSENGER_NOT_AVAILABLE',
+    ]);
+    expect(h.fake.requests).toHaveLength(asked);
+  });
+
   it('give an approved device a session, and never the signed token', async () => {
     h = await createMessengerHarness();
     const res = await h.requestSession(await h.signIn(EMAIL));

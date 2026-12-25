@@ -201,8 +201,11 @@ class DecisionTest(PolicyTestCase):
                 self.assertEqual(decision, Codes.FORBIDDEN)
                 self.assertEqual(api.http_client.requests, [])
 
-    def test_answers_the_relay_at_one_path_that_no_proxy_opens(self) -> None:
-        self.assertEqual(list(load(replying({})).resources), ["/_synapse/dayflow/shared_rooms"])
+    def test_answers_the_relay_at_paths_that_no_proxy_opens(self) -> None:
+        self.assertEqual(
+            list(load(replying({})).resources),
+            ["/_synapse/dayflow/shared_rooms", "/_synapse/dayflow/group_people"],
+        )
 
     def test_a_synapse_without_the_private_interface_does_not_start(self) -> None:
         api = FakeApi(replying({"allow": True}))

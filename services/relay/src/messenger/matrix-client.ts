@@ -12,6 +12,8 @@ const REQUEST_TIMEOUT_MS = 5000;
 const CLIENT_API = '/_matrix/client/v3';
 /** Answered by the policy module (shared_rooms.py). No client can reach it through the proxy. */
 const SHARED_ROOMS = '/_synapse/dayflow/shared_rooms';
+/** Answered by the policy module (group_people.py). */
+const GROUP_PEOPLE = '/_synapse/dayflow/group_people';
 const IGNORE_LIST = 'm.ignored_user_list';
 
 export interface MatrixSession {
@@ -69,7 +71,15 @@ export interface MatrixSessions {
   endSession(device: MatrixDevice): Promise<MatrixResult<null>>;
 }
 
-export interface MatrixClient extends MatrixSessions {
+export interface MatrixGroups {
+  /**
+   * The Matrix IDs of everyone who has joined a group. Null when `userId` has not joined it, or it is
+   * no group. Never throws.
+   */
+  groupPeople(userId: string, roomId: string): Promise<MatrixResult<readonly string[] | null>>;
+}
+
+export interface MatrixClient extends MatrixSessions, MatrixGroups {
   /**
    * Signs in on the device, runs `work` and always signs out. Succeeds only when both `work` and the
    * logout did. Never throws, also when `work` does. If the relay dies in between, the next call for
@@ -104,6 +114,8 @@ const sharedRoomsAnswer = z.strictObject({
     }),
   ),
 });
+/** The shape in deploy/synapse/contract/group-people.json. */
+const groupPeopleAnswer = z.strictObject({ members: z.array(z.string()).nullable() });
 const errorAnswer = z.object({
   errcode: z
     .string()
@@ -261,6 +273,14 @@ export function createMatrixClient({
   };
 
   return {
+    groupPeople: async (userId, roomId) => {
+      const answer = await read(groupPeopleAnswer, 'POST', '', {
+        api: GROUP_PEOPLE,
+        token: config.policySecret,
+        body: { userId, roomId },
+      });
+      return answer.ok ? { ok: true, value: answer.value.members } : answer;
+    },
     startSession: (device) =>
       guarded(async () => {
         const result = await login(device, true, sessionAnswer);

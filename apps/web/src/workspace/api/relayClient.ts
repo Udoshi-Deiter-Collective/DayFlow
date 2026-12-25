@@ -24,7 +24,8 @@ export interface RelayRequestOptions {
 export interface RelayClientConfig {
   readonly fetchImpl?: typeof fetch;
   readonly getAccessToken?: () => string | null;
-  readonly onRefreshToken?: () => Promise<string | null>;
+  /** `firstCode`: what the refused request said. The refresh after it may say less. */
+  readonly onRefreshToken?: (firstCode: string) => Promise<string | null>;
   readonly onUnauthorized?: () => void;
 }
 
@@ -48,7 +49,7 @@ function defaultFetch(): typeof fetch {
 export class RelayClient {
   private readonly fetchImpl: typeof fetch;
   private getAccessToken: () => string | null;
-  private onRefreshToken: (() => Promise<string | null>) | undefined;
+  private onRefreshToken: ((firstCode: string) => Promise<string | null>) | undefined;
   private onUnauthorized: (() => void) | undefined;
   private refreshInFlight: Promise<string | null> | null = null;
 
@@ -61,7 +62,7 @@ export class RelayClient {
 
   configureAuth(handlers: {
     getAccessToken?: () => string | null;
-    onRefreshToken?: () => Promise<string | null>;
+    onRefreshToken?: (firstCode: string) => Promise<string | null>;
     onUnauthorized?: () => void;
   }): void {
     if (handlers.getAccessToken) this.getAccessToken = handlers.getAccessToken;
@@ -73,7 +74,8 @@ export class RelayClient {
     const response = await this.executeFetch(path, options, this.getAccessToken());
 
     if (response.status === 401 && !options.skipAuthRefresh && this.onRefreshToken) {
-      const freshToken = await this.refreshOnce();
+      const cause: unknown = await this.parseResponse(response.clone()).catch((e) => e);
+      const freshToken = await this.refreshOnce(cause instanceof RelayApiError ? cause.code : '');
       if (freshToken) {
         const retryResponse = await this.executeFetch(path, options, freshToken);
         return this.parseResponse<T>(retryResponse);
@@ -157,10 +159,10 @@ export class RelayClient {
     return this.fetchImpl(path, init);
   }
 
-  private async refreshOnce(): Promise<string | null> {
+  private async refreshOnce(firstCode: string): Promise<string | null> {
     if (!this.onRefreshToken) return null;
     if (!this.refreshInFlight) {
-      this.refreshInFlight = this.onRefreshToken()
+      this.refreshInFlight = this.onRefreshToken(firstCode)
         .catch(() => null)
         .finally(() => {
           this.refreshInFlight = null;

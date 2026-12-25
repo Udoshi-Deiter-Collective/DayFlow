@@ -35,7 +35,13 @@ export interface MessengerConfig {
   /** Shared with the policy module inside Synapse. */
   readonly policySecret: string;
   readonly safety: SafetySettings;
+  /** The only accounts that may use messages, for a trial. Null: everyone, by explicit choice. */
+  readonly accounts: ReadonlySet<string> | null;
 }
+
+/** Whether the messenger is on for this account. */
+export const isOnFor = ({ accounts }: MessengerConfig, accountId: string): boolean =>
+  accounts === null || accounts.has(accountId);
 
 export interface MessengerEnv {
   readonly DAYFLOW_MESSENGER_ENABLED: '0' | '1';
@@ -51,10 +57,13 @@ export interface MessengerEnv {
   readonly DAYFLOW_MESSENGER_PENDING_REQUESTS_MAX?: string | undefined;
   readonly DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR?: string | undefined;
   readonly DAYFLOW_MESSENGER_REPORTS_PER_DAY?: string | undefined;
+  readonly DAYFLOW_MESSENGER_ACCOUNTS?: string | undefined;
 }
 
 const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/;
 const POLICY_SECRET = /^[A-Za-z0-9_-]{43,}$/;
+/** As `newUlid` makes them. */
+const ACCOUNT_ID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 const MAX_LIMIT = 1000;
 const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -111,6 +120,26 @@ function parseLimit(raw: string | undefined, label: string, fallback: number): n
     throw new Error(`${label} must be a whole number from 1 to ${MAX_LIMIT}`);
   }
   return Number(value);
+}
+
+const EVERYONE = 'everyone';
+
+function parseAccounts(raw: string | undefined): ReadonlySet<string> | null {
+  const label = 'DAYFLOW_MESSENGER_ACCOUNTS';
+  // Never a default: a forgotten list must not open the messenger to everyone.
+  const value = raw?.trim();
+  if (!value) {
+    throw new Error(
+      `${label} is required when DAYFLOW_MESSENGER_ENABLED=1: account IDs, or "${EVERYONE}"`,
+    );
+  }
+  if (value === EVERYONE) return null;
+  const ids = value.split(',').map((id) => id.trim());
+  // Also an empty entry: a slip here must never open the messenger to everyone.
+  if (!ids.every((id) => ACCOUNT_ID.test(id))) {
+    throw new Error(`${label} must be account IDs, separated by commas, or "${EVERYONE}"`);
+  }
+  return new Set(ids);
 }
 
 const publicPart = (key: KeyObject): Buffer =>
@@ -182,6 +211,8 @@ export function parseMessengerConfig(
     DEFAULT_SAFETY.wrongCodesPerHour,
   );
   const reportsPerDay = limit('DAYFLOW_MESSENGER_REPORTS_PER_DAY', DEFAULT_SAFETY.reportsPerDay);
+  // Checked by the number of issues below, because null is a valid value.
+  const accounts = attempt(() => parseAccounts(env.DAYFLOW_MESSENGER_ACCOUNTS));
 
   // The name can never change later, so a public server must not start on the development default.
   if (serverName?.split(':')[0] === 'localhost' && publicUrl?.startsWith('https:')) {
@@ -223,6 +254,7 @@ export function parseMessengerConfig(
         wrongCodesPerHour,
         reportsPerDay,
       },
+      accounts,
     },
     issues,
     secrets: [

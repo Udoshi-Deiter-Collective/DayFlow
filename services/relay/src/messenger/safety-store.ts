@@ -47,6 +47,11 @@ export interface Block {
   readonly createdAt: string;
 }
 
+export interface MessagingName {
+  readonly localpart: string;
+  readonly displayName: string;
+}
+
 export type BlockTarget = { readonly contactId: string } | { readonly localpart: string };
 
 /**
@@ -126,6 +131,13 @@ export interface SafetyStore {
   unblock(accountId: string, blockId: string): Promise<boolean>;
   listBlocks(accountId: string): Promise<readonly Block[]>;
 
+  /** The Matrix name of this account, or null if it has none yet. */
+  localpartOf(accountId: string): Promise<string | null>;
+  /**
+   * The names that these people chose for messaging. Deleted accounts are missing. A block, a
+   * suspension or a review changes nothing, because the answer would show it.
+   */
+  messagingNames(localparts: readonly string[]): Promise<readonly MessagingName[]>;
   /** Puts each of `localparts` into `people` or into `deleted` (D-48). */
   policyFacts(localparts: readonly string[]): Promise<PolicyFacts>;
   /**

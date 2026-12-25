@@ -21,6 +21,7 @@ const MIGRATIONS = fileURLToPath(new URL('../db/migrations', import.meta.url));
 const FILE = '007_messenger.sql';
 const CONTACTS_FILE = '008_messenger_contacts.sql';
 const REPORTS_FILE = '009_messenger_reports.sql';
+const NAMES_FILE = '013_messenger_names.sql';
 const DAY = 86_400_000;
 const TABLES = ['accounts', 'devices', 'refresh_sessions'];
 
@@ -224,7 +225,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     try {
       await other.query('BEGIN');
       await other.query("UPDATE accounts SET updated_at = updated_at WHERE id = 'acct_1'");
-      expect((await runMigrations(owner)).applied).toEqual([REPORTS_FILE]);
+      expect((await runMigrations(owner)).applied).toEqual([REPORTS_FILE, NAMES_FILE]);
     } finally {
       await other.query('ROLLBACK');
       other.release();

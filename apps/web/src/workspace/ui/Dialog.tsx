@@ -8,6 +8,8 @@ export interface DialogProps {
   readonly title: string;
   readonly description?: string;
   readonly className?: string;
+  /** Off where a slip of the mouse would lose what was typed. */
+  readonly closeOnBackdrop?: boolean;
   readonly children: ReactNode;
 }
 
@@ -21,6 +23,7 @@ export function Dialog({
   title,
   description,
   className,
+  closeOnBackdrop = true,
   children,
 }: DialogProps): JSX.Element | null {
   const titleId = useId();
@@ -64,8 +67,16 @@ export function Dialog({
         ev.preventDefault();
         onClose();
       }}
+      onClose={(ev) => {
+        // Some browsers close it in spite of `preventDefault`, for example at a second Escape or
+        // Android's back gesture. It stays open for as long as the app says so.
+        const el = ev.currentTarget;
+        if (ev.target !== el || el.open || !el.isConnected) return;
+        el.showModal();
+        onClose();
+      }}
       onClick={(ev) => {
-        if (ev.target === dialogRef.current) onClose();
+        if (closeOnBackdrop && ev.target === dialogRef.current) onClose();
       }}
       onKeyDown={(ev) => {
         if (ev.key === 'Escape') {

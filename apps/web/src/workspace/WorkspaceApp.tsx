@@ -310,7 +310,7 @@ function WorkspaceInner(): JSX.Element {
   const { route, basePath, navigate: rawNavigate } = useWorkspaceRoute();
   const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
-  const { account, hasLiveSession, getAccessToken, signOut } = useAuth();
+  const { account, accountId, failedRefresh, hasLiveSession, getAccessToken, signOut } = useAuth();
   const {
     state,
     entries,
@@ -331,6 +331,14 @@ function WorkspaceInner(): JSX.Element {
   } = useBoard();
   const { kioskMode, setKioskMode, toggleKiosk } = useKioskMode();
   const { snapshot: liveMarkets } = useLiveMarketQuotes();
+
+  // Messages were on in this browser: a sign-in that begins or ends decides what stays (D-33).
+  useEffect(() => {
+    if (localStorage.getItem('dayflow-messenger-note') === null) return;
+    void import('./messenger/localData')
+      .then((m) => m.settleLocalData({ accountId, failedRefresh }))
+      .catch(() => undefined);
+  }, [accountId, failedRefresh]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -1151,7 +1159,15 @@ function WorkspaceInner(): JSX.Element {
           <MessengerDialog
             open={messengerOpen}
             onClose={() => setMessengerOpen(false)}
-            available={false}
+            masked={state.tuning.privacy}
+            onSignIn={() => {
+              setMessengerOpen(false);
+              navigate('login');
+            }}
+            onOpenAccount={() => {
+              setMessengerOpen(false);
+              setAccountOpen(true);
+            }}
           />
         </Suspense>
       ) : null}

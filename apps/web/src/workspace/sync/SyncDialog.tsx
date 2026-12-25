@@ -1,8 +1,9 @@
 import { newRecoveryCode, PASSPHRASE_MIN, WrongSecretError } from '@dayflow/sync';
-import { type FormEvent, type JSX, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, type JSX, useState } from 'react';
 import { RelayApiError } from '../api/relayClient';
 import { downloadFile } from '../state/contentFiles';
 import { Dialog } from '../ui/Dialog';
+import { ErrorLine, Field } from '../ui/Field';
 import { LossError, type SetUpIntent, type SyncController } from './controller';
 import type { SyncProblem, SyncStatus } from './syncStatus';
 import '../tasks/tasks.css';
@@ -56,45 +57,6 @@ const useAction = () => {
   };
   return { busy, error, setError, run };
 };
-
-function Field(props: {
-  readonly label: string;
-  readonly hint?: string;
-  readonly type?: 'text' | 'password';
-  readonly autoComplete: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}): JSX.Element {
-  const id = useId();
-  const { label, hint, type = 'text', autoComplete, value, onChange } = props;
-  return (
-    <div className="df-tasks__field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        className="df-tasks__input"
-        type={type}
-        autoComplete={autoComplete}
-        spellCheck={false}
-        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {hint === undefined ? null : (
-        <p id={`${id}-hint`} className="df-tasks__hint">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
-}
-
-const ErrorLine = ({ children }: { readonly children: ReactNode }): JSX.Element | null =>
-  children === null ? null : (
-    <p className="df-tasks__error" role="alert">
-      {children}
-    </p>
-  );
 
 /** Choose a passphrase, save the recovery code, prove it was saved, then turn sync on. */
 function SetUp({

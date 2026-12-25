@@ -76,6 +76,18 @@ describe('reporting a person', () => {
     }
   });
 
+  it('stores nothing for an account that is not on the list', async () => {
+    h = await createMessengerHarness();
+    const listed = await h.signIn(EMAIL);
+    const other = await h.signIn('other@example.test');
+    h = await h.restart({ DAYFLOW_MESSENGER_ACCOUNTS: listed.accountId });
+    const refused = await send(other);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error.code).toBe('MESSENGER_NOT_AVAILABLE');
+    expect(stored()).toHaveLength(0);
+    expect((await send(listed)).statusCode).toBe(202);
+  });
+
   it('needs a signed-in, approved device', async () => {
     h = await createMessengerHarness();
     await h.signIn(EMAIL);

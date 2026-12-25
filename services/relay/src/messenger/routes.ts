@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
-import type { MessengerConfig } from './config.js';
+import { isOnFor, type MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, noStore, refuse } from './http.js';
 import type { MessengerService, StartSessionResult } from './service.js';
 
@@ -50,7 +50,7 @@ export function registerMessengerRoutes(
   app.get('/v1/messenger/status', options(60), async (request, reply) => {
     const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
     if (!principal) return reply;
-    return { available: messenger !== null };
+    return { available: messenger !== null && isOnFor(messenger.config, principal.accountId) };
   });
 
   if (messenger === null) {
@@ -74,6 +74,7 @@ export function registerMessengerRoutes(
       );
     }
 
+    if (!isOnFor(config, principal.accountId)) return refuse(reply, ...REFUSALS.not_available);
     const result = await service.startSession(
       principal.accountId,
       principal.deviceId,

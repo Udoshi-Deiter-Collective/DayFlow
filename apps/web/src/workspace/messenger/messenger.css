@@ -1,0 +1,160 @@
+/* Screens of DayFlow Messenger. The overrides of shared classes hold only in its dialog (03-UI-SPEC). */
+
+.df-msg-dialog .df-ws-icon-btn {
+  flex: none;
+  width: var(--df-layout-target);
+  height: var(--df-layout-target);
+}
+
+.df-msg-dialog .df-auth-btn {
+  min-height: var(--df-layout-target);
+  padding-block: var(--df-space-sm);
+}
+
+.df-msg-dialog .df-auth-btn[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.df-msg-dialog .df-tune-radio {
+  align-items: center;
+  min-height: var(--df-layout-target);
+}
+
+.df-msg-dialog .df-tune-radio input {
+  margin-top: 0;
+}
+
+.df-msg-dialog .df-tune-radio__label {
+  font: var(--df-font-body-md);
+}
+
+.df-msg-dialog :is(.df-auth-btn, .df-ws-icon-btn, .df-tune-radio input):focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+.df-msg {
+  display: grid;
+  gap: var(--df-space-lg);
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+}
+
+.df-msg :is(p, ul, ol) {
+  max-width: 60ch;
+  margin: 0;
+}
+
+.df-msg ul {
+  padding-inline-start: var(--df-space-xl);
+}
+
+.df-msg p + ul {
+  margin-top: calc(-1 * var(--df-space-md));
+}
+
+.df-msg .df-msg__step {
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+.df-msg__step + .df-msg__heading {
+  margin-top: calc(-1 * var(--df-space-md));
+}
+
+.df-msg__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--df-space-sm);
+  margin: 0;
+  font: var(--df-font-headline-sm);
+}
+
+.df-msg__heading:focus {
+  outline: none;
+}
+
+.df-msg__heading svg,
+.df-msg__warning svg {
+  flex: none;
+}
+
+.df-msg .df-msg__status {
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+/* Always in the page, so that a change is read out, but without a gap while it is empty. */
+.df-msg__status:empty {
+  margin-top: calc(-1 * var(--df-space-lg));
+}
+
+.df-msg__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+.df-msg__actions:empty {
+  display: none;
+}
+
+.df-msg > .df-msg__actions:last-child {
+  margin-top: var(--df-space-sm);
+}
+
+.df-msg__warning {
+  display: flex;
+  gap: var(--df-space-md);
+  padding: var(--df-space-md);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+}
+
+.df-msg__warning--danger {
+  border-color: var(--df-ui-error);
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+}
+
+.df-msg__progress {
+  width: 100%;
+  height: var(--df-space-sm);
+  accent-color: var(--df-ui-primary);
+}
+
+.df-msg__key {
+  padding: var(--df-space-lg);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-msg__key ol {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--df-space-md);
+  max-width: none;
+  padding: 0;
+  list-style: none;
+  font: var(--df-font-headline-sm);
+}
+
+.df-msg__key li {
+  position: relative;
+}
+
+@media (max-width: 760px) {
+  .df-msg__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 479px) {
+  .df-msg__key ol {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

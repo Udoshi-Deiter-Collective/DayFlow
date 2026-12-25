@@ -40,6 +40,7 @@ const config = {
   jwtPrivateKey: privateKey,
   policySecret: 'unused',
   safety: DEFAULT_SAFETY,
+  accounts: null,
 };
 
 type Started = Extract<StartSessionResult, { readonly kind: 'started' }>;

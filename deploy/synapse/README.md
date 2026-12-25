@@ -30,6 +30,8 @@ Compose supplies defaults for the server name (`localhost`) and the policy URL. 
 (umask 077; node scripts/messenger-keys.mjs >> .env)
 ```
 
+The relay also needs `DAYFLOW_MESSENGER_ACCOUNTS`: the IDs of the accounts that may use messages, or `everyone`. The script leaves it out, and the relay refuses to start without it.
+
 `DAYFLOW_SYNAPSE_PORT` (default 8008) is the loopback port on the host.
 
 The secrets end up in `/data/homeserver.yaml`, readable only by Synapse, and are removed from the Synapse process's environment. `docker inspect` still shows them, so treat access to Docker as access to the secrets.
@@ -118,7 +120,7 @@ What the messenger does not do, or cannot promise. The rules on ages and contact
 - **Maintenance mode stops messaging.** The relay then answers Synapse with 503, so nothing can be sent, and nobody can be invited or join. People cannot block or report either. Those who are signed in can still read, and leave a room.
 - **With the messenger switched off,** old reports are not deleted. See [Turning the messenger off](#turning-the-messenger-off).
 - **Push addresses are refused** by the example proxy only, because push is not designed yet. The policy module does not check them, so never expose Synapse without those proxy rules.
-- **Shared rooms.** The module answers the relay at `/_synapse/dayflow/shared_rooms`, with the policy secret only. The example proxy does not pass this path on. Leave it closed.
+- **Shared rooms and people of a group.** The module answers the relay at `/_synapse/dayflow/shared_rooms` and `/_synapse/dayflow/group_people`, with the policy secret only. The example proxy does not pass these paths on. Leave them closed.
 - **Relay and module go together.** Update Synapse's module before the relay. With an older module, the relay cannot leave rooms after a block, and keeps trying.
 - **Upgrades.** The policy module replaces private parts of Synapse. Recheck them on every upgrade, see [Upgrading Synapse](#upgrading-synapse).
 

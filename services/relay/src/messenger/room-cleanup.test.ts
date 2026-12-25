@@ -22,6 +22,7 @@ const config: MessengerConfig = {
   jwtPrivateKey: privateKey,
   policySecret: 'unused',
   safety: DEFAULT_SAFETY,
+  accounts: null,
 };
 const { serverName } = config;
 const actor = newMatrixIdentifiers();

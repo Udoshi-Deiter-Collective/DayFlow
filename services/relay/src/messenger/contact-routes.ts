@@ -6,7 +6,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
-import type { MessengerConfig } from './config.js';
+import { isOnFor, type MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, isPlainId, noStore, refuse } from './http.js';
 import { localpartOf, matrixUserId } from './identifiers.js';
 import { inviteTokenHmac, newCode, newLinkToken, readInviteToken } from './invite-tokens.js';
@@ -166,6 +166,9 @@ export function registerMessengerContactRoutes(
       if (await safety.requireReview(accountId)) service.kick();
       return refuseBand(reply);
     }
+    // After the answer under 13, which must count also for someone who is no longer on the list.
+    // Without a profile, no other route of the messenger does anything.
+    if (!isOnFor(config, accountId)) return refuseBand(reply);
     const displayName = readMessagingName(body.data.displayName);
     if (displayName === null) {
       return refuse(

@@ -26,6 +26,7 @@ const config: MessengerConfig = {
   jwtPrivateKey: privateKey,
   policySecret: 'policy-secret',
   safety: DEFAULT_SAFETY,
+  accounts: null,
 };
 const device = newMatrixIdentifiers();
 const goodAnswer = {
@@ -400,6 +401,36 @@ describe('withSession', () => {
     ]) {
       expect(await ask(body), JSON.stringify(body)).toEqual(unavailable(200));
     }
+  });
+
+  it('asks who has joined a group as the shared contract says, without signing in', async () => {
+    const contract = JSON.parse(
+      readFileSync(
+        new URL('../../../../deploy/synapse/contract/group-people.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const { userId, roomId } = contract.request;
+    const fetch = vi.fn(answering(contract.answer));
+    const { members } = contract.answer;
+    expect(await clientWith(fetch).groupPeople(userId, roomId)).toEqual({
+      ok: true,
+      value: members,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('http://synapse:8008/_synapse/dayflow/group_people');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer policy-secret');
+    expect(JSON.parse(String(init?.body))).toEqual(contract.request);
+    expect(init?.redirect).toBe('error');
+
+    const ask = (body: unknown, status?: number) =>
+      clientWith(answering(body, status)).groupPeople(userId, roomId);
+    expect(await ask(contract.refusal)).toEqual({ ok: true, value: null });
+    for (const body of [{}, [], '<html>', { members: [1] }, { members: [], more: 1 }]) {
+      expect(await ask(body), JSON.stringify(body)).toEqual(unavailable(200));
+    }
+    expect(await ask({ error: userId }, 503)).toEqual(unavailable(503));
   });
 
   it('leaves a room and rejects an invitation with the same empty request', async () => {

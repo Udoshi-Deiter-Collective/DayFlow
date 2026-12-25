@@ -2,13 +2,13 @@
 phase: 4
 slug: chat-and-files
 workstream: messenger
-status: draft
+status: accepted
 shadcn_initialized: false
 preset: none
 created: 2026-12-24
 ---
 
-# Phase 4: UI Design Contract (draft for mock-ups)
+# Phase 4: UI Design Contract (accepted by the product owner on 2026-12-24)
 
 > **Text inside the wireframes is proposed final wording.** `{braces}` are filled in at run time. `[ Button ]`, `[[ Primary ]]`, `[! Destructive !]`. Order on the page is order in the DOM.
 > **[T]** = needed for the first trial by adult test accounts. **[L]** = later in Phase 4.

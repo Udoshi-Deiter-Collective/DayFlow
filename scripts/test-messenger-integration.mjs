@@ -242,6 +242,19 @@ async function buildPage(folder) {
   return outDir;
 }
 
+/** The web app, for the files that need it: `browser-app*.itest.ts`. */
+async function buildApp(folder) {
+  const files = process.argv.slice(2).filter((argument) => argument.includes('.itest'));
+  if (files.length > 0 && !files.some((file) => file.includes('browser-app'))) return '';
+  const outDir = path.join(folder, 'app');
+  await run(
+    'pnpm',
+    ['--filter', '@dayflow/web', 'exec', 'vite', 'build', '--logLevel', 'warn', '--outDir', outDir],
+    { env: childEnv },
+  );
+  return outDir;
+}
+
 /** People's codes are read from this sink, so it must never be the one of production. */
 async function assertOwnMailSink(compose) {
   const id = (await compose(['ps', '-q', 'mail-sink'], { capture: true })).trim();
@@ -251,7 +264,7 @@ async function assertOwnMailSink(compose) {
     throw new StepError('The mail sink is not the one of the tests', 1);
 }
 
-function runLiveTests({ envFile, settings }, pageFolder) {
+function runLiveTests({ envFile, settings }, pageFolder, appFolder) {
   const database = (user, password) => `postgres://${user}:${password}@127.0.0.1:28432/dayflow`;
   return run(
     'pnpm',
@@ -276,6 +289,7 @@ function runLiveTests({ envFile, settings }, pageFolder) {
         MESSENGER_IT_MAIL_URL: 'http://127.0.0.1:28025',
         MESSENGER_IT_PAGE_ORIGIN: PAGE_ORIGIN,
         MESSENGER_IT_PAGE_DIR: pageFolder,
+        MESSENGER_IT_APP_DIR: appFolder,
       },
     },
   );
@@ -302,6 +316,7 @@ async function main() {
 
     await writeFile(context.settings.MESSENGER_IT_HTTPD_CONF, await renderHttpdConf());
     const pageFolder = await buildPage(folder);
+    const appFolder = await buildApp(folder);
     await compose(['up', '-d', '--wait', ...SERVICES]);
     await assertOwnMailSink(compose);
     await compose(['exec', '-T', 'postgres', 'sh', '-s'], {
@@ -311,7 +326,7 @@ async function main() {
     if (process.argv.length === 2) await runPythonTests();
     // Only built here: a test starts it, once the tables exist.
     await compose(['build', '--quiet', 'relay']);
-    await runLiveTests(context, pageFolder);
+    await runLiveTests(context, pageFolder, appFolder);
   } catch (error) {
     exitCode = error instanceof StepError ? error.code : 1;
     console.error(`\nMessenger integration: ${error instanceof Error ? error.message : error}`);

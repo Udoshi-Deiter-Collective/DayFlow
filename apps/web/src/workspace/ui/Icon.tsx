@@ -82,6 +82,7 @@ export type IconName =
   | 'sun'
   | 'trash-2'
   | 'trending-up'
+  | 'triangle-alert'
   | 'undo-2'
   | 'user'
   | 'users'
@@ -563,6 +564,13 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
     <>
       <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
       <polyline points="16 7 22 7 22 13" />
+    </>
+  ),
+  'triangle-alert': (
+    <>
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
     </>
   ),
   'undo-2': (
