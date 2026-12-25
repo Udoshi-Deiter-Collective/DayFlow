@@ -1,0 +1,229 @@
+version: 2.1
+
+executors:
+  node:
+    docker:
+      - image: cimg/node:24.14.0
+    resource_class: medium
+  playwright:
+    docker:
+      - image: mcr.microsoft.com/playwright:v1.66.0-noble
+    resource_class: medium
+  database:
+    # The relay harness binds both containers to the runner's loopback interface.
+    machine:
+      image: ubuntu-2404:2026.12.1
+    resource_class: medium
+
+commands:
+  prepare:
+    steps:
+      - checkout:
+          method: full
+      - run:
+          name: Install the workspace toolchain and dependencies
+          command: |
+            # The machine and Playwright images ship their own Node versions.
+            export PATH="$HOME/dayflow-tools/bin:$PATH"
+            echo 'export PATH="$HOME/dayflow-tools/bin:$PATH"' >> "$BASH_ENV"
+            if [[ "$(node -p 'process.versions.node.split(".")[0]')" != "$(cat .nvmrc)" ]]; then
+              npm install --prefix "$HOME/dayflow-tools" node@24.14.0
+            fi
+            npm install --prefix "$HOME/dayflow-tools" "$(node -p 'require("./package.json").packageManager')"
+            pnpm install --frozen-lockfile
+  browser-reports:
+    steps:
+      - store_artifacts:
+          path: playwright-report
+      - store_artifacts:
+          path: test-results
+
+jobs:
+  lint:
+    executor: node
+    steps:
+      - prepare
+      - run: pnpm lint
+
+  typecheck:
+    executor: node
+    steps:
+      - prepare
+      - run: pnpm typecheck
+
+  boundaries:
+    executor: node
+    steps:
+      - prepare
+      - run: |
+          pnpm typecheck
+          pnpm boundaries
+          pnpm boundaries:core-purity
+          pnpm check:actions
+          pnpm test:check-actions
+          pnpm exec vitest run --project boundaries
+
+  palette:
+    executor: node
+    steps:
+      - prepare
+      - run: |
+          pnpm typecheck
+          pnpm tokens:check
+          pnpm validate:palette
+      - store_artifacts:
+          path: packages/tokens/palette-report.json
+
+  unit:
+    executor: node
+    steps:
+      - prepare
+      - run:
+          no_output_timeout: 15m
+          command: |
+            pnpm typecheck
+            pnpm test
+            pnpm test:core:coverage
+      - store_artifacts:
+          path: coverage
+
+  build:
+    executor: node
+    steps:
+      - prepare
+      - run: |
+          pnpm build
+          test -f apps/web/dist/index.html
+      - store_artifacts:
+          path: apps/web/dist
+
+  visual:
+    executor: playwright
+    steps:
+      - prepare
+      - run:
+          no_output_timeout: 20m
+          command: |
+            pnpm build
+            pnpm test:forms
+      - browser-reports
+
+  a11y-shard:
+    executor: playwright
+    parallelism: 10
+    steps:
+      - prepare
+      - run:
+          no_output_timeout: 20m
+          command: |
+            pnpm build
+            pnpm test:a11y --shard="$((CIRCLE_NODE_INDEX + 1))/$CIRCLE_NODE_TOTAL"
+      - browser-reports
+
+  a11y:
+    executor: playwright
+    steps:
+      - prepare
+      - run: |
+          pnpm build
+          node scripts/package-web-alpha.mjs
+          node scripts/check-mobile-alpha.mjs
+
+  perf:
+    executor: node
+    steps:
+      - prepare
+      - run: |
+          pnpm build
+          pnpm test:perf
+          node scripts/engine-bench.mjs
+          pnpm test:bundle
+      - run:
+          name: Record bundle measurements
+          when: always
+          command: node scripts/check-perf-budgets.mjs --json | tee perf-report.json
+      - store_artifacts:
+          path: perf-report.json
+
+  security:
+    executor: node
+    steps:
+      - prepare
+      - run:
+          name: Verify gitleaks and scan the full history
+          command: |
+            VERSION=8.30.1
+            ASSET="gitleaks_${VERSION}_linux_x64.tar.gz"
+            BASE="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}"
+            curl -fsSL -o "$ASSET" "$BASE/$ASSET"
+            curl -fsSL -o gitleaks_checksums.txt "$BASE/gitleaks_${VERSION}_checksums.txt"
+            grep " ${ASSET}\$" gitleaks_checksums.txt | sha256sum --check -
+            tar -xzf "$ASSET" gitleaks
+            ./gitleaks detect --source . --config .gitleaks.toml --redact --exit-code 1 --no-banner
+      - run: |
+          pnpm security:deps
+          pnpm security:licenses
+          node --test scripts/check-web-licenses.test.mjs
+          pnpm audit --audit-level high --prod
+          pnpm security:workflows
+      - run:
+          name: Dev dependency advisories (informational)
+          command: pnpm audit --audit-level high || true
+
+  integration:
+    executor: node
+    steps:
+      - prepare
+      - run:
+          no_output_timeout: 15m
+          command: |
+            pnpm typecheck
+            pnpm test:store
+            pnpm test:connectors
+
+  relay-database:
+    executor: database
+    steps:
+      - prepare
+      - run:
+          no_output_timeout: 15m
+          command: |
+            pnpm typecheck
+            pnpm test:relay:database
+
+  ci-ok:
+    executor: node
+    steps:
+      - run: echo "All required suites passed."
+
+workflows:
+  ci:
+    jobs:
+      - lint
+      - typecheck
+      - boundaries
+      - palette
+      - unit
+      - build
+      - visual
+      - a11y-shard
+      - a11y:
+          requires: [a11y-shard]
+      - perf
+      - security
+      - integration
+      - relay-database
+      - ci-ok:
+          requires:
+            - lint
+            - typecheck
+            - boundaries
+            - palette
+            - unit
+            - build
+            - visual
+            - a11y
+            - perf
+            - security
+            - integration
+            - relay-database
