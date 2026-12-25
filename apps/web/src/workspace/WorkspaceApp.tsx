@@ -100,9 +100,7 @@ const LocationPickerDialog = lazyPart(() =>
 const GlanceDrawer = lazyPart(() => import('./glance/GlanceDrawer').then((m) => m.GlanceDrawer));
 const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) => m.SpotifyModal));
 const SignOutGuard = lazyPart(() => import('./messenger/SignOutGuard').then((m) => m.SignOutGuard));
-const MessengerDialog = lazyPart(() =>
-  import('./messenger/MessengerDialog').then((m) => m.MessengerDialog),
-);
+const MessagesPage = lazyView(() => import('./messenger/MessagesPage').then((m) => m.MessagesPage));
 const CommandPalette = lazyPart(() =>
   import('./palette/CommandPalette').then((m) => m.CommandPalette),
 );
@@ -338,10 +336,10 @@ function WorkspaceInner(): JSX.Element {
   useEffect(() => {
     if (!Object.keys(localStorage).some((key) => key.startsWith('dayflow-messenger-'))) return;
     const isFresh = failedRefresh === null;
-    void import('./messenger/localData')
-      .then((m) => m.settleLocalData({ accountId, failedRefresh, isFresh }))
+    void import('./messenger/messengerHost')
+      .then((m) => m.startMessenger({ accountId, failedRefresh, isFresh }, hasLiveSession))
       .catch(() => undefined);
-  }, [accountId, failedRefresh]);
+  }, [accountId, failedRefresh, hasLiveSession]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -354,7 +352,6 @@ function WorkspaceInner(): JSX.Element {
   const [briefOpen, setBriefOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
-  const [messengerOpen, setMessengerOpen] = useState(false);
   const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
@@ -641,7 +638,6 @@ function WorkspaceInner(): JSX.Element {
     briefOpen ||
     locationOpen ||
     spotifyOpen ||
-    messengerOpen ||
     signingOut !== null;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
   // The Why popover is a small dialog: no single keys act on the board under it.
@@ -975,8 +971,6 @@ function WorkspaceInner(): JSX.Element {
         stillMotion={state.tuning.stillMotion}
         spotifyOpen={spotifyOpen}
         onOpenSpotify={() => setSpotifyOpen((v) => !v)}
-        messengerOpen={messengerOpen}
-        onOpenMessenger={() => setMessengerOpen((v) => !v)}
         onTune={() => dispatch('tune:open', { source: 'button' })}
       >
         {route === 'watches' ? (
@@ -1000,6 +994,14 @@ function WorkspaceInner(): JSX.Element {
               }}
               onOpenScenarios={() => dispatch('scenarios:open', { source: 'button' })}
               onNavigateLogin={() => dispatch('auth:sign-in', { source: 'button' })}
+            />
+          </Suspense>
+        ) : route === 'messages' ? (
+          <Suspense fallback={null}>
+            <MessagesPage
+              masked={state.tuning.privacy}
+              onNavigate={navigate}
+              onOpenAccount={() => setAccountOpen(true)}
             />
           </Suspense>
         ) : route === 'orbit' ? (
@@ -1172,24 +1174,6 @@ function WorkspaceInner(): JSX.Element {
             onClose={() => setSpotifyOpen(false)}
             masked={state.tuning.privacy}
             onNavigateLogin={() => navigate('login')}
-          />
-        </Suspense>
-      ) : null}
-
-      {messengerOpen ? (
-        <Suspense fallback={null}>
-          <MessengerDialog
-            open={messengerOpen}
-            onClose={() => setMessengerOpen(false)}
-            masked={state.tuning.privacy}
-            onSignIn={() => {
-              setMessengerOpen(false);
-              navigate('login');
-            }}
-            onOpenAccount={() => {
-              setMessengerOpen(false);
-              setAccountOpen(true);
-            }}
           />
         </Suspense>
       ) : null}

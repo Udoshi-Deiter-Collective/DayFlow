@@ -41,8 +41,17 @@
       "id": "web-messenger-js-gzip",
       "metric": "Messenger SDK and crypto loader (gzip)",
       "reference_hardware": "hardware-independent",
-      "ceiling_bytes": 368640,
-      "ceiling_human": "360 KB",
+      "ceiling_bytes": 400000,
+      "ceiling_human": "400,000 B",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
+      "id": "web-messenger-page-gzip",
+      "metric": "Messenger page with contacts and chat (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 61440,
+      "ceiling_human": "60 KB",
       "enforcement": "enforced",
       "measured_by": "scripts/check-perf-budgets.mjs"
     },

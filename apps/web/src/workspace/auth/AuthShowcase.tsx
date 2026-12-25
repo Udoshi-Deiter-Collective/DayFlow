@@ -1,5 +1,6 @@
 import { type FormEvent, type JSX, useActionState, useEffect, useRef, useState } from 'react';
 import { methodLabel, type OAuthProviderId } from '../api/authApi';
+import { hasHeldInvite } from '../messenger/contacts/inviteLink';
 import { asksBeforeSignOut } from '../messenger/signOutRequest';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
@@ -38,7 +39,7 @@ function prefersReducedMotion(): boolean {
  * large two-tone DayFlow wordmark + centered transparent logo + bottom marketing pills
  * on right panel, and GPU-composited filter-free `LoginSwirl` backdrop.
  */
-export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Element {
+export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps): JSX.Element {
   const {
     account,
     accountId,
@@ -57,6 +58,10 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
     recoverPendingDevice,
     signOut,
   } = useAuth();
+
+  /** Whoever came with an invite goes on with it after signing in. */
+  const onNavigate: typeof navigate = (route) =>
+    navigate(route === 'overview' && hasHeldInvite() ? 'messages' : route);
 
   const handleSignOut = (): void => {
     // Without an account, as with "Cancel sign-in", signing out deletes no messages.
@@ -577,7 +582,7 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
                 className="df-auth-btn df-auth-btn--soft df-auth-btn--guest"
                 onClick={() => {
                   continueAsGuest();
-                  onNavigate('overview');
+                  navigate('overview');
                 }}
               >
                 <span>Explore as a Guest</span>

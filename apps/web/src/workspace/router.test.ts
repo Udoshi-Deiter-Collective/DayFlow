@@ -39,6 +39,7 @@ describe('workspace router (Wave 8A strict canonical routing)', () => {
     expect(detectWorkspaceBasePath('/next/orbit')).toBe('/next');
     expect(buildWorkspacePath('overview', '')).toBe('/overview');
     expect(buildWorkspacePath('orbit', '')).toBe('/orbit');
+    expect(buildWorkspacePath('messages', '')).toBe('/messages');
     expect(buildWorkspacePath('login', '/next')).toBe('/next/login');
 
     expect(parseGoogleCallback('', '#glance?google=ok')).toEqual({ status: 'ok' });

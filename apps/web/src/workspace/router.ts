@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type WorkspaceRoute =
-  'overview' | 'orbit' | 'watches' | 'saved' | 'hub' | 'login' | 'request-account';
+  'overview' | 'orbit' | 'watches' | 'saved' | 'hub' | 'messages' | 'login' | 'request-account';
 
 export const WORKSPACE_ROUTES: readonly WorkspaceRoute[] = [
   'overview',
@@ -9,6 +9,7 @@ export const WORKSPACE_ROUTES: readonly WorkspaceRoute[] = [
   'watches',
   'saved',
   'hub',
+  'messages',
   'login',
   'request-account',
 ];

@@ -11,7 +11,6 @@ import type { Screen } from './routing';
 import {
   DeletionScheduled,
   Loading,
-  MessagesAreOn,
   Offline,
   OtherTab,
   SignInEnded,
@@ -39,6 +38,7 @@ export interface MessengerFlowProps {
   /** Today's text, for when the relay says no meanwhile. */
   readonly today: ReactNode;
   readonly onClose: () => void;
+  readonly onReady: (scope: string) => void;
   /** What the dialog asks before it closes. Null: nothing can be lost. */
   readonly onGuard: (guard: CloseGuard | null) => void;
   readonly onSignIn: () => void;
@@ -58,7 +58,13 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
     return <KeyFlow {...props} session={session} onRoute={lookAgain} />;
   }
   if (restore !== null) {
-    return <RestoreView session={restore} onClose={onClose} onGuard={props.onGuard} />;
+    const finish = (): void => {
+      restore.setShown(false);
+      void lookAgain();
+    };
+    return (
+      <RestoreView session={restore} onClose={onClose} onDone={finish} onGuard={props.onGuard} />
+    );
   }
   if (look === null || look.screen.id === 'load') {
     return <Loading step={isOpening ? step : null} onClose={onClose} />;
@@ -73,7 +79,7 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
     );
   }
   if (startOf(look) !== null || restoreOf(look) !== undefined) {
-    return <StartFlow key="start" look={look} />;
+    return <StartFlow key="start" look={look} onClose={onClose} />;
   }
   return (
     <RoutedScreen
@@ -119,7 +125,13 @@ function restoreOf({ screen, isRestoreUnfinished, keys }: Look): RestoreReason |
 /** What a look found holds only until something was done with it. */
 const usedLooks = new WeakSet<Look>();
 
-function StartFlow({ look }: { readonly look: Look }): null {
+function StartFlow({
+  look,
+  onClose,
+}: {
+  readonly look: Look;
+  readonly onClose: () => void;
+}): JSX.Element {
   useEffect(() => {
     const start = startOf(look);
     const reason = restoreOf(look);
@@ -134,7 +146,23 @@ function StartFlow({ look }: { readonly look: Look }): null {
       restoreSession.set(session);
     }
   }, [look]);
-  return null;
+  return <Loading step={null} onClose={onClose} />;
+}
+
+/** Row 16. The chats take the place of the dialog. */
+function Ready({
+  scope,
+  onReady,
+  onClose,
+}: {
+  readonly scope: string | null;
+  readonly onReady: (scope: string) => void;
+  readonly onClose: () => void;
+}): JSX.Element {
+  useEffect(() => {
+    if (scope !== null) onReady(scope);
+  }, [scope, onReady]);
+  return <Loading step={null} onClose={onClose} />;
 }
 
 const endSession = (session: KeySession): void => {
@@ -146,8 +174,10 @@ function RoutedScreen({
   screen,
   look,
   today,
+  signIn,
   onTryAgain,
   onClose,
+  onReady,
   onSignIn,
   onOpenAccount,
 }: MessengerFlowProps & {
@@ -193,7 +223,9 @@ function RoutedScreen({
     case 'L2':
       return <StartAgainLater noKeyWorks={reason === 'no_key_works'} onClose={onClose} />;
     case 'D1':
-      if (reason === undefined) return <MessagesAreOn onClose={onClose} />;
+      if (reason === undefined) {
+        return <Ready scope={signIn.accountId} onReady={onReady} onClose={onClose} />;
+      }
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
     // A1, A2, N1 and W1 come with later plans. The others need a record of an interrupted change,
     // which nothing reads before plan 12.
@@ -301,8 +333,11 @@ export function KeyFlow({
   const { exit } = state;
   useEffect(() => {
     if (exit === null) return;
-    if (exit.to === 'closed') onClose();
-    else if (exit.to === 'route') void onRoute().finally(() => endSession(session));
+    // After a finished setup the chats open.
+    const goesOn =
+      exit.to === 'route' || (exit.to === 'closed' && session.state.getSnapshot().done);
+    if (exit.to === 'closed' && !goesOn) onClose();
+    else if (goesOn) void onRoute().finally(() => endSession(session));
     else setGoesTo(exit);
   }, [exit, session, onClose, onRoute]);
 
