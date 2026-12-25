@@ -24,7 +24,7 @@ const MALFORMED = {
   DAYFLOW_MATRIX_SERVER_NAME: 'Not A Server',
   DAYFLOW_MATRIX_PUBLIC_URL: 'not-a-url',
   DAYFLOW_MATRIX_INTERNAL_URL: 'ftp://synapse.internal',
-  DAYFLOW_MATRIX_JWT_PRIVATE_KEY: 'bm90IGEga2V5',
+  DAYFLOW_MATRIX_JWT_PRIVATE_KEY: 'bm90IGEga2V5', // gitleaks:allow, says "not a key"
   DAYFLOW_MATRIX_POLICY_SECRET: 'far-too-short',
 } as const;
 const NAMES = Object.keys(MALFORMED);
