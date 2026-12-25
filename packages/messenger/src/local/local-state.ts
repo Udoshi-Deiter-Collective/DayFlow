@@ -54,6 +54,8 @@ export interface OwnerState extends LocalState {
   /** Remembers a new device with a key of its own. The one before it is kept. */
   addDevice(scope: string, userId: string, deviceId: string): Promise<StoredDevice>;
   storageKey(scope: string, deviceId: string): Promise<Uint8Array<ArrayBuffer>>;
+  /** Deletes one store that was kept after a mismatch. Rejects for the one in use. */
+  deleteKept(scope: string, deviceId: string): Promise<void>;
   /** Forgets a device whose databases are certainly gone. Rejects if one is left. */
   forgetLostDevice(scope: string, deviceId: string): Promise<void>;
 }
@@ -285,6 +287,11 @@ export function openOwnerState(now: () => number): OwnerState {
       const entry = (await entries(scope)).find((e) => e.deviceId === deviceId);
       if (entry === undefined) throw new MessengerError('local_record_unreadable');
       return openStoreKey(entry.wrapped);
+    },
+    deleteKept: async (scope, deviceId) => {
+      const entry = (await entries(scope)).find((e) => e.deviceId === deviceId);
+      if (entry === undefined || entry.current) throw new MessengerError('local_record_unreadable');
+      await deleteStore([scope, deviceId]);
     },
     forgetLostDevice: async (scope, deviceId) => {
       const existing = await existingDatabases();
