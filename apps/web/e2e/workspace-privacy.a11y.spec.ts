@@ -189,7 +189,7 @@ test('a Watch marked private is masked on its tile, spread, Why popover, Why ove
   await expect(popover).toHaveCount(0);
 
   // The spread: title, forms and stories masked.
-  await world.click({ position: { x: 12, y: 60 } });
+  await world.press('Enter');
   const spread = page.getByRole('dialog', { name: 'Hidden watch' });
   await expect(spread).toBeVisible();
   await expect(spread.locator('[data-spread-id="world"]')).toHaveAttribute('data-masked', 'true');

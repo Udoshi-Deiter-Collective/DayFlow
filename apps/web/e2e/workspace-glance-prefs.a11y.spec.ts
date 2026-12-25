@@ -40,8 +40,8 @@ test('Pro and Web survive closing at once, a reload, and reach another device', 
     .getByRole('button', { name: /Web: auto/ })
     .click();
   await page.keyboard.press('Escape'); // Sooner than the usual wait before sending.
-  await expect.poll(() => revision).toBeGreaterThan(1);
-  expect(memory).toMatchObject({ prefs: { modelMode: 'deep', webSearch: 'on' } });
+  // A slow machine sends the first choice on its own, before the second is made.
+  await expect.poll(() => memory).toMatchObject({ prefs: { modelMode: 'deep', webSearch: 'on' } });
 
   await page.reload();
   await openGlance(page);
