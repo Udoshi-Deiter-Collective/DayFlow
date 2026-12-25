@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect } from 'vitest';
@@ -24,7 +25,9 @@ export async function openApp({ browser, person }: Device, address = '/'): Promi
     // The server answers every page of the app with the same file.
     const isPage = path.extname(pathname) === '';
     const file = path.join(APP_DIR, isPage ? 'index.html' : path.normalize(pathname));
-    return route.fulfill({ path: file }).catch(() => route.fulfill({ status: 404 }));
+    const answer = existsSync(file) ? { path: file } : { status: 404 };
+    // It only fails if the page has been closed in the meantime.
+    return route.fulfill(answer).catch(() => undefined);
   });
   const page = await context.newPage();
   await page.addInitScript((accountId: string) => {
