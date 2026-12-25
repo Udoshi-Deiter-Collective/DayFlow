@@ -1,8 +1,9 @@
+import { mergeRemotePrefs, prefsForCloud, type SyncedPrefs } from './glancePrefs';
 import type {
   GlanceFact,
   GlanceNote,
   GlancePersistedStore,
-  GlancePrefs,
+  GlancePrefsAt,
   GlanceTask,
   GlanceWaitingOnItem,
 } from './glanceStore';
@@ -19,18 +20,8 @@ const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60_000; // 30 days
 export interface GlanceCloudMemoryPayload {
   readonly v: 4;
   readonly syncedAt: number;
-  readonly prefs: Pick<
-    GlancePrefs,
-    | 'persona'
-    | 'autoSpeak'
-    | 'ttsVoice'
-    | 'volume'
-    | 'sttMode'
-    | 'modelMode'
-    | 'webSearch'
-    | 'largeText'
-    | 'appLaunchPrefs'
-  >;
+  readonly prefs: SyncedPrefs;
+  readonly prefsAt: GlancePrefsAt;
   readonly facts: readonly GlanceFact[];
   readonly tasks: readonly GlanceTask[];
   readonly waitingOn: readonly GlanceWaitingOnItem[];
@@ -111,17 +102,7 @@ export function buildCloudMemoryPayload(
   const payload: GlanceCloudMemoryPayload = {
     v: 4,
     syncedAt: now,
-    prefs: {
-      persona: store.prefs.persona,
-      autoSpeak: store.prefs.autoSpeak,
-      ttsVoice: store.prefs.ttsVoice,
-      volume: store.prefs.volume,
-      sttMode: store.prefs.sttMode,
-      modelMode: store.prefs.modelMode,
-      webSearch: store.prefs.webSearch,
-      largeText: store.prefs.largeText,
-      appLaunchPrefs: store.prefs.appLaunchPrefs,
-    },
+    ...prefsForCloud(store),
     facts: store.facts,
     tasks: store.tasks,
     waitingOn: store.waitingOn,
@@ -154,13 +135,7 @@ export function mergeCloudMemoryIntoStore(
 
   return {
     ...local,
-    prefs: {
-      ...local.prefs,
-      appLaunchPrefs: {
-        ...normalizedRemote.prefs.appLaunchPrefs,
-        ...local.prefs.appLaunchPrefs,
-      },
-    },
+    ...mergeRemotePrefs(local, normalizedRemote, now),
     facts: mergeTimestampedRecords(local.facts, normalizedRemote.facts, tombstones, 60),
     tasks: mergeTimestampedRecords(local.tasks, normalizedRemote.tasks, tombstones, 80),
     waitingOn: mergeTimestampedRecords(local.waitingOn, normalizedRemote.waitingOn, tombstones, 60),
