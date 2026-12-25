@@ -8,9 +8,10 @@ After=network-online.target docker.service
 ListenStream=172.17.0.1:18787
 # docker0 may come later than this unit.
 FreeBind=true
-# Docker's own networks. Check with step 5 of TRIAL.md that the one of the messenger is among them.
+# The messenger's own network, as fixed in docker-compose.messenger-host-relay.yml. Behind this port
+# is the whole relay, so no other container on this host may reach it.
 IPAddressDeny=any
-IPAddressAllow=172.16.0.0/12
+IPAddressAllow=10.187.64.0/24
 
 [Install]
 WantedBy=sockets.target

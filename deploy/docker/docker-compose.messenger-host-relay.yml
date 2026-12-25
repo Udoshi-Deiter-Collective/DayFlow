@@ -10,3 +10,12 @@ services:
       - 'host.docker.internal:host-gateway'
     environment:
       SYNAPSE_POLICY_URL: http://host.docker.internal:18787/v1/internal/messenger/policy
+
+# Known in advance, because the socket and the firewall let in this network and no other container.
+# Outside the ranges that Docker hands out by itself (172.17 to 172.31 and 192.168). Only here, not in
+# docker-compose.yml: the live tests run several copies of that file side by side.
+networks:
+  messenger:
+    ipam:
+      config:
+        - subnet: 10.187.64.0/24
