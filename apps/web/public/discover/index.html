@@ -8,7 +8,7 @@
       name="description"
       content="Experience DayFlow: a self-organizing personal operating surface that turns the waterfall of digital life into a calm, explainable orbital glance."
     />
-    <meta name="theme-color" content="#06080f" />
+    <meta name="theme-color" content="#06080f" /> <!-- /* palette-allow: a meta tag cannot read a style variable */ -->
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/discover/story.css" />
     <script defer src="/discover/story.js"></script>
@@ -114,13 +114,13 @@
                   aria-hidden="true"
                 >
                   <g transform="rotate(-22)">
-                    <path d="M-470 0A470 128 0 0 1 470 0" stroke="rgba(125,211,252,0.42)" stroke-width="1.3" />
-                    <path d="M-555 0A555 186 0 0 1 555 0" stroke="rgba(86,180,255,0.28)" stroke-width="1.2" />
+                    <path d="M-470 0A470 128 0 0 1 470 0" stroke-width="1.3" style="stroke:color-mix(in srgb, var(--c-7dd3fc) 42%, transparent)" />
+                    <path d="M-555 0A555 186 0 0 1 555 0" stroke-width="1.2" style="stroke:color-mix(in srgb, var(--c-56b4ff) 28%, transparent)" />
                     <path
                       d="M-640 0A640 244 0 0 1 640 0"
-                      stroke="rgba(148,197,255,0.22)"
+                     
                       stroke-width="1.1"
-                      stroke-dasharray="4 8"
+                      stroke-dasharray="4 8" style="stroke:color-mix(in srgb, var(--c-94c5ff) 22%, transparent)"
                     />
                   </g>
                 </svg>
@@ -149,13 +149,13 @@
                   aria-hidden="true"
                 >
                   <g transform="rotate(-22)">
-                    <path d="M-470 0A470 128 0 0 0 470 0" stroke="rgba(224,242,254,0.72)" stroke-width="1.45" />
-                    <path d="M-555 0A555 186 0 0 0 555 0" stroke="rgba(125,211,252,0.38)" stroke-width="1.2" />
+                    <path d="M-470 0A470 128 0 0 0 470 0" stroke-width="1.45" style="stroke:color-mix(in srgb, var(--c-e0f2fe) 72%, transparent)" />
+                    <path d="M-555 0A555 186 0 0 0 555 0" stroke-width="1.2" style="stroke:color-mix(in srgb, var(--c-7dd3fc) 38%, transparent)" />
                     <path
                       d="M-640 0A640 244 0 0 0 640 0"
-                      stroke="rgba(148,197,255,0.24)"
+                     
                       stroke-width="1.1"
-                      stroke-dasharray="4 8"
+                      stroke-dasharray="4 8" style="stroke:color-mix(in srgb, var(--c-94c5ff) 24%, transparent)"
                     />
                   </g>
                 </svg>
@@ -175,11 +175,11 @@
                     <svg aria-hidden="true" width="34" height="30" viewBox="0 0 52 48">
                       <defs>
                         <linearGradient id="df-cloud" x2=".32" y2="1">
-                          <stop stop-color="#fff" />
-                          <stop offset="1" stop-color="#9ccfff" />
+                          <stop style="stop-color:var(--c-ffffff)" />
+                          <stop offset="1" style="stop-color:var(--c-9ccfff)" />
                         </linearGradient>
                       </defs>
-                      <circle cx="33" cy="16" r="11" fill="#fbbf24" />
+                      <circle cx="33" cy="16" r="11" style="fill:var(--c-fbbf24)" />
                       <path
                         d="M12 41a10 10 0 0 1-1-19A13.5 13.5 0 0 1 38 25a8.5 8.5 0 0 1 0 16Z"
                         fill="url(#df-cloud)"
@@ -209,17 +209,17 @@
                   <svg class="mini-spark" width="66" height="28" viewBox="0 0 84 36" aria-hidden="true">
                     <defs>
                       <linearGradient id="df-spark" x2="0" y2="1">
-                        <stop stop-color="#34d399" stop-opacity=".42" />
-                        <stop offset="1" stop-color="#34d399" stop-opacity="0" />
+                        <stop stop-opacity=".42" style="stop-color:var(--c-34d399)" />
+                        <stop offset="1" stop-opacity="0" style="stop-color:var(--c-34d399)" />
                       </linearGradient>
                     </defs>
                     <path
                       d="M1 30L8 24L14 26L21 19L25 22L31 20L38 11L42 13L47 10L53 18L61 12L66 14L74 5L78 7L83 3"
                       fill="none"
-                      stroke="#34d399"
+                     
                       stroke-width="2.2"
                       stroke-linecap="round"
-                      stroke-linejoin="round"
+                      stroke-linejoin="round" style="stroke:var(--c-34d399)"
                     />
                     <path
                       d="M1 30L8 24L14 26L21 19L25 22L31 20L38 11L42 13L47 10L53 18L61 12L66 14L74 5L78 7L83 3V36H1Z"
@@ -430,7 +430,7 @@
                     <span class="sig-source"><i class="dot dot-muted"></i>Newsletter</span>
                     <span class="sig-age num">1m ago</span>
                   </div>
-                  <strong>Weekly SaaS Growth Digest #214</strong>
+                  <strong>Weekly SaaS Growth Digest 214</strong>
                   <p>Routine cadence — shelved automatically.</p>
                   <div class="why-xray" hidden>
                     <span>Novelty <b>Low</b></span>
@@ -516,21 +516,21 @@
               <svg class="sun-arc" viewBox="0 0 600 240" preserveAspectRatio="xMidYMax meet" fill="none" aria-hidden="true">
                 <path
                   d="M 48 216 Q 300 -72 552 216"
-                  stroke="rgba(255,255,255,0.42)"
+                 
                   stroke-width="1.5"
-                  stroke-dasharray="4 7"
+                  stroke-dasharray="4 7" style="stroke:color-mix(in srgb, var(--c-ffffff) 42%, transparent)"
                 />
-                <circle cx="48" cy="216" r="3.5" fill="rgba(255,255,255,0.75)" />
-                <circle cx="552" cy="216" r="3.5" fill="rgba(255,255,255,0.75)" />
+                <circle cx="48" cy="216" r="3.5" style="fill:color-mix(in srgb, var(--c-ffffff) 75%, transparent)" />
+                <circle cx="552" cy="216" r="3.5" style="fill:color-mix(in srgb, var(--c-ffffff) 75%, transparent)" />
                 <g id="sun-orb" transform="translate(128, 134)">
                   <circle r="34" fill="url(#sun-halo)" />
-                  <circle r="11" fill="#fffceb" />
+                  <circle r="11" style="fill:var(--c-fffceb)" />
                 </g>
                 <defs>
                   <radialGradient id="sun-halo">
-                    <stop offset="0%" stop-color="#fff8cc" stop-opacity="0.95" />
-                    <stop offset="45%" stop-color="#ffb870" stop-opacity="0.45" />
-                    <stop offset="100%" stop-color="#ffb870" stop-opacity="0" />
+                    <stop offset="0%" stop-opacity="0.95" style="stop-color:var(--c-fff8cc)" />
+                    <stop offset="45%" stop-opacity="0.45" style="stop-color:var(--c-ffb870)" />
+                    <stop offset="100%" stop-opacity="0" style="stop-color:var(--c-ffb870)" />
                   </radialGradient>
                 </defs>
               </svg>
@@ -1005,10 +1005,10 @@
                 <em class="lt-badge" data-lumen-badge>Observed · Focus goal</em>
               </div>
               <svg viewBox="0 0 220 68" class="lumen-svg" aria-hidden="true">
-                <rect x="8" y="22" width="204" height="24" rx="4" fill="rgba(255,255,255,0.06)" />
-                <rect x="8" y="22" width="142" height="24" rx="4" fill="rgba(86,180,255,0.12)" />
+                <rect x="8" y="22" width="204" height="24" rx="4" style="fill:color-mix(in srgb, var(--c-ffffff) 6%, transparent)" />
+                <rect x="8" y="22" width="142" height="24" rx="4" style="fill:color-mix(in srgb, var(--c-56b4ff) 12%, transparent)" />
                 <rect x="8" y="28" width="166" height="12" rx="3" class="bullet-bar" />
-                <line x1="178" y1="16" x2="178" y2="52" stroke="#f8fbff" stroke-width="2.5" />
+                <line x1="178" y1="16" x2="178" y2="52" stroke-width="2.5" style="stroke:var(--c-f8fbff)" />
               </svg>
               <div class="lt-foot">
                 <strong class="num">3.4h</strong>

@@ -28,32 +28,130 @@
   font-display: swap;
 }
 
+/* The only colours of this page. Everything below refers to them. It does not load the app's
+   tokens, because it is a page of its own with one fixed dark look. */
+:root {
+  --c-000000: #000000; /* palette-allow: a colour of the standalone tour page */
+  --c-031326: #031326; /* palette-allow: a colour of the standalone tour page */
+  --c-04060c: #04060c; /* palette-allow: a colour of the standalone tour page */
+  --c-04060d: #04060d; /* palette-allow: a colour of the standalone tour page */
+  --c-040710: #040710; /* palette-allow: a colour of the standalone tour page */
+  --c-050810: #050810; /* palette-allow: a colour of the standalone tour page */
+  --c-050812: #050812; /* palette-allow: a colour of the standalone tour page */
+  --c-06080f: #06080f; /* palette-allow: a colour of the standalone tour page */
+  --c-060a14: #060a14; /* palette-allow: a colour of the standalone tour page */
+  --c-060c1a: #060c1a; /* palette-allow: a colour of the standalone tour page */
+  --c-06285a: #06285a; /* palette-allow: a colour of the standalone tour page */
+  --c-070b16: #070b16; /* palette-allow: a colour of the standalone tour page */
+  --c-070d1b: #070d1b; /* palette-allow: a colour of the standalone tour page */
+  --c-071022: #071022; /* palette-allow: a colour of the standalone tour page */
+  --c-071326: #071326; /* palette-allow: a colour of the standalone tour page */
+  --c-080a10: #080a10; /* palette-allow: a colour of the standalone tour page */
+  --c-080c16: #080c16; /* palette-allow: a colour of the standalone tour page */
+  --c-080d19: #080d19; /* palette-allow: a colour of the standalone tour page */
+  --c-080d28: #080d28; /* palette-allow: a colour of the standalone tour page */
+  --c-081c40: #081c40; /* palette-allow: a colour of the standalone tour page */
+  --c-091833: #091833; /* palette-allow: a colour of the standalone tour page */
+  --c-0a0e18: #0a0e18; /* palette-allow: a colour of the standalone tour page */
+  --c-0a0f1a: #0a0f1a; /* palette-allow: a colour of the standalone tour page */
+  --c-0a1222: #0a1222; /* palette-allow: a colour of the standalone tour page */
+  --c-0b0f19: #0b0f19; /* palette-allow: a colour of the standalone tour page */
+  --c-0c101a: #0c101a; /* palette-allow: a colour of the standalone tour page */
+  --c-0d1630: #0d1630; /* palette-allow: a colour of the standalone tour page */
+  --c-0e131f: #0e131f; /* palette-allow: a colour of the standalone tour page */
+  --c-0e182e: #0e182e; /* palette-allow: a colour of the standalone tour page */
+  --c-0f1420: #0f1420; /* palette-allow: a colour of the standalone tour page */
+  --c-101624: #101624; /* palette-allow: a colour of the standalone tour page */
+  --c-101626: #101626; /* palette-allow: a colour of the standalone tour page */
+  --c-121620: #121620; /* palette-allow: a colour of the standalone tour page */
+  --c-14498e: #14498e; /* palette-allow: a colour of the standalone tour page */
+  --c-1460d4: #1460d4; /* palette-allow: a colour of the standalone tour page */
+  --c-161b28: #161b28; /* palette-allow: a colour of the standalone tour page */
+  --c-165cbe: #165cbe; /* palette-allow: a colour of the standalone tour page */
+  --c-183e72: #183e72; /* palette-allow: a colour of the standalone tour page */
+  --c-1872da: #1872da; /* palette-allow: a colour of the standalone tour page */
+  --c-199e70: #199e70; /* palette-allow: a colour of the standalone tour page */
+  --c-1a2d54: #1a2d54; /* palette-allow: a colour of the standalone tour page */
+  --c-1b72be: #1b72be; /* palette-allow: a colour of the standalone tour page */
+  --c-1c2436: #1c2436; /* palette-allow: a colour of the standalone tour page */
+  --c-1c2c48: #1c2c48; /* palette-allow: a colour of the standalone tour page */
+  --c-1f1302: #1f1302; /* palette-allow: a colour of the standalone tour page */
+  --c-2278de: #2278de; /* palette-allow: a colour of the standalone tour page */
+  --c-2e2412: #2e2412; /* palette-allow: a colour of the standalone tour page */
+  --c-32141e: #32141e; /* palette-allow: a colour of the standalone tour page */
+  --c-34d399: #34d399; /* palette-allow: a colour of the standalone tour page */
+  --c-388af0: #388af0; /* palette-allow: a colour of the standalone tour page */
+  --c-3a1f14: #3a1f14; /* palette-allow: a colour of the standalone tour page */
+  --c-442b72: #442b72; /* palette-allow: a colour of the standalone tour page */
+  --c-514073: #514073; /* palette-allow: a colour of the standalone tour page */
+  --c-543412: #543412; /* palette-allow: a colour of the standalone tour page */
+  --c-56b4ff: #56b4ff; /* palette-allow: a colour of the standalone tour page */
+  --c-64748b: #64748b; /* palette-allow: a colour of the standalone tour page */
+  --c-66bfff: #66bfff; /* palette-allow: a colour of the standalone tour page */
+  --c-7dd3fc: #7dd3fc; /* palette-allow: a colour of the standalone tour page */
+  --c-8bd4ff: #8bd4ff; /* palette-allow: a colour of the standalone tour page */
+  --c-8c99af: #8c99af; /* palette-allow: a colour of the standalone tour page */
+  --c-94a3b8: #94a3b8; /* palette-allow: a colour of the standalone tour page */
+  --c-94c5ff: #94c5ff; /* palette-allow: a colour of the standalone tour page */
+  --c-96d2ff: #96d2ff; /* palette-allow: a colour of the standalone tour page */
+  --c-9ad4ff: #9ad4ff; /* palette-allow: a colour of the standalone tour page */
+  --c-9ccfff: #9ccfff; /* palette-allow: a colour of the standalone tour page */
+  --c-a78bfa: #a78bfa; /* palette-allow: a colour of the standalone tour page */
+  --c-a7f3d0: #a7f3d0; /* palette-allow: a colour of the standalone tour page */
+  --c-b4bfd2: #b4bfd2; /* palette-allow: a colour of the standalone tour page */
+  --c-cee8ff: #cee8ff; /* palette-allow: a colour of the standalone tour page */
+  --c-d2f5ff: #d2f5ff; /* palette-allow: a colour of the standalone tour page */
+  --c-d5b4ff: #d5b4ff; /* palette-allow: a colour of the standalone tour page */
+  --c-d66784: #d66784; /* palette-allow: a colour of the standalone tour page */
+  --c-d8eeff: #d8eeff; /* palette-allow: a colour of the standalone tour page */
+  --c-d97706: #d97706; /* palette-allow: a colour of the standalone tour page */
+  --c-ddd6fe: #ddd6fe; /* palette-allow: a colour of the standalone tour page */
+  --c-e0f2fe: #e0f2fe; /* palette-allow: a colour of the standalone tour page */
+  --c-e2f2ff: #e2f2ff; /* palette-allow: a colour of the standalone tour page */
+  --c-e89c6a: #e89c6a; /* palette-allow: a colour of the standalone tour page */
+  --c-f3f6fb: #f3f6fb; /* palette-allow: a colour of the standalone tour page */
+  --c-f59e6c: #f59e6c; /* palette-allow: a colour of the standalone tour page */
+  --c-f8fbff: #f8fbff; /* palette-allow: a colour of the standalone tour page */
+  --c-fb7185: #fb7185; /* palette-allow: a colour of the standalone tour page */
+  --c-fbbf24: #fbbf24; /* palette-allow: a colour of the standalone tour page */
+  --c-fde68a: #fde68a; /* palette-allow: a colour of the standalone tour page */
+  --c-fecdd3: #fecdd3; /* palette-allow: a colour of the standalone tour page */
+  --c-ffb870: #ffb870; /* palette-allow: a colour of the standalone tour page */
+  --c-ffca9d: #ffca9d; /* palette-allow: a colour of the standalone tour page */
+  --c-ffd4a8: #ffd4a8; /* palette-allow: a colour of the standalone tour page */
+  --c-fff8cc: #fff8cc; /* palette-allow: a colour of the standalone tour page */
+  --c-fffceb: #fffceb; /* palette-allow: a colour of the standalone tour page */
+  --c-ffffff: #ffffff; /* palette-allow: a colour of the standalone tour page */
+}
+
 :root {
   color-scheme: dark;
-  --bg: #06080f;
-  --bg-elevated: #0b0f19;
-  --surface: rgba(18, 22, 32, 0.76);
-  --surface-strong: rgba(22, 27, 40, 0.88);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-specular: rgba(255, 255, 255, 0.24);
-  --glass-rim: rgba(255, 255, 255, 0.18);
-  --ink: #f3f6fb;
-  --ink-secondary: #b4bfd2;
-  --ink-muted: #8c99af;
-  --primary: #56b4ff;
-  --primary-soft: #96d2ff;
-  --cta-top: #2278de;
-  --cta-bottom: #14498e;
-  --emerald: #34d399;
-  --amber: #fbbf24;
-  --rose: #fb7185;
-  --violet: #a78bfa;
+  --bg: var(--c-06080f);
+  --bg-elevated: var(--c-0b0f19);
+  --surface: color-mix(in srgb, var(--c-121620) 76%, transparent);
+  --surface-strong: color-mix(in srgb, var(--c-161b28) 88%, transparent);
+  --glass-border: color-mix(in srgb, var(--c-ffffff) 12%, transparent);
+  --glass-specular: color-mix(in srgb, var(--c-ffffff) 24%, transparent);
+  --glass-rim: color-mix(in srgb, var(--c-ffffff) 18%, transparent);
+  --ink: var(--c-f3f6fb);
+  --ink-secondary: var(--c-b4bfd2);
+  --ink-muted: var(--c-8c99af);
+  --primary: var(--c-56b4ff);
+  --primary-soft: var(--c-96d2ff);
+  --cta-top: var(--c-2278de);
+  --cta-bottom: var(--c-14498e);
+  --emerald: var(--c-34d399);
+  --amber: var(--c-fbbf24);
+  --rose: var(--c-fb7185);
+  --violet: var(--c-a78bfa);
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 22px;
   --radius-xl: 28px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --shadow-card: 0 20px 52px -14px rgba(0, 0, 0, 0.68), 0 2px 8px rgba(0, 0, 0, 0.42);
+  --shadow-card:
+    0 20px 52px -14px color-mix(in srgb, var(--c-000000) 68%, transparent),
+    0 2px 8px color-mix(in srgb, var(--c-000000) 42%, transparent);
 }
 
 *,
@@ -141,7 +239,7 @@ svg {
   left: 16px;
   z-index: 100;
   background: var(--primary);
-  color: #031326;
+  color: var(--c-031326);
   font-weight: 600;
   padding: 10px 16px;
   border-radius: 999px;
@@ -162,7 +260,11 @@ svg {
 
 /* Liquid Glass Primitive */
 .glass-card {
-  background: linear-gradient(155deg, rgba(28, 36, 54, 0.72), rgba(12, 16, 26, 0.84));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--c-1c2436) 72%, transparent),
+    color-mix(in srgb, var(--c-0c101a) 84%, transparent)
+  );
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow:
@@ -184,36 +286,36 @@ svg {
 .dot.live,
 .dot-emerald {
   background: var(--emerald);
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-34d399) 65%, transparent);
 }
 
 .dot-azure {
   background: var(--primary);
-  box-shadow: 0 0 10px rgba(86, 180, 255, 0.65);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-56b4ff) 65%, transparent);
 }
 
 .dot-amber {
   background: var(--amber);
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-fbbf24) 65%, transparent);
 }
 
 .dot-rose {
   background: var(--rose);
-  box-shadow: 0 0 10px rgba(251, 113, 133, 0.65);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-fb7185) 65%, transparent);
 }
 
 .dot-violet {
   background: var(--violet);
-  box-shadow: 0 0 10px rgba(167, 139, 250, 0.65);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-a78bfa) 65%, transparent);
 }
 
 .dot-world {
-  background: #199e70;
-  box-shadow: 0 0 10px rgba(25, 158, 112, 0.65);
+  background: var(--c-199e70);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-199e70) 65%, transparent);
 }
 
 .dot-muted {
-  background: #64748b;
+  background: var(--c-64748b);
 }
 
 kbd {
@@ -228,10 +330,10 @@ kbd {
   font-weight: 600;
   line-height: 1;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--c-ffffff) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 22%, transparent);
   border-radius: 6px;
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--c-000000) 35%, transparent);
 }
 
 /* ==========================================================================
@@ -255,11 +357,11 @@ kbd {
   gap: 16px;
   padding: 8px 12px 8px 16px;
   border-radius: 999px;
-  background: rgba(11, 15, 25, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: color-mix(in srgb, var(--c-0b0f19) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 13%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 12px 32px rgba(0, 0, 0, 0.45);
+    inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 16%, transparent),
+    0 12px 32px color-mix(in srgb, var(--c-000000) 45%, transparent);
   backdrop-filter: blur(22px) saturate(165%);
   -webkit-backdrop-filter: blur(22px) saturate(165%);
 }
@@ -297,7 +399,7 @@ kbd {
 
 .topbar-nav a:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--c-ffffff) 8%, transparent);
 }
 
 .topbar-actions {
@@ -320,7 +422,7 @@ kbd {
 
 .nav-link:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--c-ffffff) 7%, transparent);
 }
 
 .glass-chip {
@@ -333,8 +435,8 @@ kbd {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 16%, transparent);
   transition:
     background 150ms var(--ease),
     border-color 150ms var(--ease),
@@ -342,14 +444,14 @@ kbd {
 }
 
 .glass-chip:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--c-ffffff) 12%, transparent);
+  border-color: color-mix(in srgb, var(--c-ffffff) 28%, transparent);
 }
 
 .glass-chip[aria-pressed="true"] {
-  background: rgba(86, 180, 255, 0.22);
-  border-color: rgba(86, 180, 255, 0.65);
-  color: #e2f2ff;
+  background: color-mix(in srgb, var(--c-56b4ff) 22%, transparent);
+  border-color: color-mix(in srgb, var(--c-56b4ff) 65%, transparent);
+  color: var(--c-e2f2ff);
 }
 
 .cta-pill {
@@ -362,12 +464,12 @@ kbd {
   border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--c-ffffff);
   background: linear-gradient(180deg, var(--cta-top), var(--cta-bottom));
-  border: 1px solid rgba(154, 212, 255, 0.52);
+  border: 1px solid color-mix(in srgb, var(--c-9ad4ff) 52%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 8px 26px rgba(24, 114, 218, 0.42);
+    inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 34%, transparent),
+    0 8px 26px color-mix(in srgb, var(--c-1872da) 42%, transparent);
   transition:
     transform 150ms var(--ease),
     filter 150ms var(--ease),
@@ -379,8 +481,8 @@ kbd {
   filter: brightness(1.1);
   transform: translateY(-1px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 12px 32px rgba(34, 120, 222, 0.55);
+    inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 42%, transparent),
+    0 12px 32px color-mix(in srgb, var(--c-2278de) 55%, transparent);
 }
 
 .cta-pill.cta-lg {
@@ -400,16 +502,16 @@ kbd {
   font-size: 15px;
   font-weight: 600;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 16%, transparent);
   transition:
     background 150ms var(--ease),
     border-color 150ms var(--ease);
 }
 
 .ghost-pill:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.32);
+  background: color-mix(in srgb, var(--c-ffffff) 12%, transparent);
+  border-color: color-mix(in srgb, var(--c-ffffff) 32%, transparent);
 }
 
 /* ==========================================================================
@@ -477,9 +579,17 @@ section[id] {
 
 .band-dark {
   background:
-    radial-gradient(ellipse 64% 48% at 50% 0%, rgba(34, 120, 222, 0.11), transparent 70%),
-    linear-gradient(180deg, rgba(10, 15, 26, 0.92), rgba(6, 8, 15, 0.98));
-  border-block: 1px solid rgba(255, 255, 255, 0.08);
+    radial-gradient(
+      ellipse 64% 48% at 50% 0%,
+      color-mix(in srgb, var(--c-2278de) 11%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--c-0a0f1a) 92%, transparent),
+      color-mix(in srgb, var(--c-06080f) 98%, transparent)
+    );
+  border-block: 1px solid color-mix(in srgb, var(--c-ffffff) 8%, transparent);
 }
 
 .section-head {
@@ -514,12 +624,16 @@ html.still .flight {
   background:
     radial-gradient(
       ellipse 56% 64% at 72% 48%,
-      rgba(22, 92, 190, 0.32),
-      rgba(8, 28, 64, 0.16) 52%,
+      color-mix(in srgb, var(--c-165cbe) 32%, transparent),
+      color-mix(in srgb, var(--c-081c40) 16%, transparent) 52%,
       transparent 78%
     ),
-    radial-gradient(ellipse 46% 52% at 16% 24%, rgba(56, 138, 240, 0.12), transparent 68%),
-    linear-gradient(160deg, #040710 0%, #070d1b 55%, #06080f 100%);
+    radial-gradient(
+      ellipse 46% 52% at 16% 24%,
+      color-mix(in srgb, var(--c-388af0) 12%, transparent),
+      transparent 68%
+    ),
+    linear-gradient(160deg, var(--c-040710) 0%, var(--c-070d1b) 55%, var(--c-06080f) 100%);
 }
 
 .sky::after {
@@ -594,8 +708,8 @@ h1 {
 .metric-pill {
   padding: 12px 14px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .metric-pill strong {
@@ -635,8 +749,8 @@ h1 {
   border-radius: 50%;
   background: radial-gradient(
     circle at 32% 30%,
-    rgba(125, 211, 252, 0.32),
-    rgba(20, 96, 212, 0.18) 54%,
+    color-mix(in srgb, var(--c-7dd3fc) 32%, transparent),
+    color-mix(in srgb, var(--c-1460d4) 18%, transparent) 54%,
     transparent 72%
   );
   filter: blur(26px);
@@ -700,7 +814,7 @@ h1 {
 
 .rings-front {
   z-index: 3;
-  filter: drop-shadow(0 0 6px rgba(86, 180, 255, 0.55));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c-56b4ff) 55%, transparent));
 }
 
 .glint {
@@ -711,10 +825,10 @@ h1 {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--c-ffffff);
   box-shadow:
-    0 0 14px 5px rgba(210, 245, 255, 0.85),
-    0 0 38px 16px rgba(86, 180, 255, 0.45);
+    0 0 14px 5px color-mix(in srgb, var(--c-d2f5ff) 85%, transparent),
+    0 0 38px 16px color-mix(in srgb, var(--c-56b4ff) 45%, transparent);
   pointer-events: none;
 }
 
@@ -727,11 +841,15 @@ h1 {
   gap: 10px;
   padding: 9px 14px;
   border-radius: 16px;
-  background: linear-gradient(145deg, rgba(28, 44, 72, 0.78), rgba(10, 18, 34, 0.88));
-  border: 1px solid rgba(154, 212, 255, 0.3);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--c-1c2c48) 78%, transparent),
+    color-mix(in srgb, var(--c-0a1222) 88%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--c-9ad4ff) 30%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 14px 32px rgba(0, 0, 0, 0.48);
+    inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 24%, transparent),
+    0 14px 32px color-mix(in srgb, var(--c-000000) 48%, transparent);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   text-align: left;
@@ -743,18 +861,18 @@ h1 {
 }
 
 .sat:hover {
-  border-color: rgba(154, 212, 255, 0.65);
+  border-color: color-mix(in srgb, var(--c-9ad4ff) 65%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 16px 36px rgba(24, 114, 218, 0.35);
+    inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 35%, transparent),
+    0 16px 36px color-mix(in srgb, var(--c-1872da) 35%, transparent);
 }
 
 .sat.is-focused {
   border-color: var(--primary);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    0 0 0 2px rgba(86, 180, 255, 0.28),
-    0 18px 40px rgba(24, 114, 218, 0.42);
+    inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 36%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--c-56b4ff) 28%, transparent),
+    0 18px 40px color-mix(in srgb, var(--c-1872da) 42%, transparent);
 }
 
 .sat-body {
@@ -792,7 +910,7 @@ h1 {
   height: 22px;
   border-radius: 50%;
   background: var(--primary);
-  color: #031326;
+  color: var(--c-031326);
   font-size: 12px;
   font-weight: 600;
 }
@@ -889,7 +1007,7 @@ h1 {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 25%, transparent);
   font-size: 15px;
 }
 
@@ -915,8 +1033,8 @@ h1 {
   display: inline-flex;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--c-ffffff) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 14%, transparent);
 }
 
 .lens-btn {
@@ -935,16 +1053,16 @@ h1 {
 }
 
 .lens-btn.is-active {
-  background: rgba(86, 180, 255, 0.2);
+  background: color-mix(in srgb, var(--c-56b4ff) 20%, transparent);
   color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 22%, transparent);
 }
 
 .count-badge {
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .collapse-stage {
@@ -959,7 +1077,7 @@ h1 {
   gap: 16px;
   flex-wrap: wrap;
   padding-bottom: 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .collapse-status {
@@ -989,8 +1107,8 @@ h1 {
   border-radius: 999px;
   font-size: 13px;
   color: var(--ink-secondary);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .kpi-pill b {
@@ -1010,13 +1128,13 @@ h1 {
   gap: 12px;
   padding: 14px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--c-ffffff) 2.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 7%, transparent);
 }
 
 .col-active {
-  background: rgba(86, 180, 255, 0.06);
-  border-color: rgba(86, 180, 255, 0.24);
+  background: color-mix(in srgb, var(--c-56b4ff) 6%, transparent);
+  border-color: color-mix(in srgb, var(--c-56b4ff) 24%, transparent);
 }
 
 .col-label {
@@ -1047,8 +1165,8 @@ h1 {
 .signal-card {
   padding: 14px 16px;
   border-radius: 14px;
-  background: rgba(15, 20, 32, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-0f1420) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   transition:
     border-color 180ms var(--ease),
     opacity 220ms var(--ease),
@@ -1056,13 +1174,21 @@ h1 {
 }
 
 .signal-card.is-urgent {
-  border-color: rgba(251, 191, 36, 0.45);
-  background: linear-gradient(145deg, rgba(46, 36, 18, 0.46), rgba(15, 20, 32, 0.88));
+  border-color: color-mix(in srgb, var(--c-fbbf24) 45%, transparent);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--c-2e2412) 46%, transparent),
+    color-mix(in srgb, var(--c-0f1420) 88%, transparent)
+  );
 }
 
 .signal-card.is-deadline {
-  border-color: rgba(251, 113, 133, 0.45);
-  background: linear-gradient(145deg, rgba(50, 20, 30, 0.46), rgba(15, 20, 32, 0.88));
+  border-color: color-mix(in srgb, var(--c-fb7185) 45%, transparent);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--c-32141e) 46%, transparent),
+    color-mix(in srgb, var(--c-0f1420) 88%, transparent)
+  );
 }
 
 .signal-card.is-quiet {
@@ -1102,7 +1228,7 @@ h1 {
 .shelf-summary {
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border: 1px dashed color-mix(in srgb, var(--c-ffffff) 18%, transparent);
   font-size: 13px;
   color: var(--ink-muted);
   text-align: center;
@@ -1134,8 +1260,8 @@ h1 {
   gap: 14px;
   flex-wrap: wrap;
   opacity: 1;
-  background: rgba(255, 255, 255, 0.035);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 3.5%, transparent);
+  border-color: color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 /* Reorder visually by recency in waterfall mode so urgent items get buried! */
@@ -1182,10 +1308,10 @@ h1 {
   margin-top: 10px;
   padding: 7px 10px;
   border-radius: 10px;
-  background: rgba(86, 180, 255, 0.13);
-  border: 1px solid rgba(86, 180, 255, 0.36);
+  background: color-mix(in srgb, var(--c-56b4ff) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 36%, transparent);
   font-size: 12px;
-  color: #d8eeff;
+  color: var(--c-d8eeff);
 }
 
 .why-xray[hidden],
@@ -1195,7 +1321,7 @@ h1 {
 
 .why-xray b,
 .row-why b {
-  color: #ffffff;
+  color: var(--c-ffffff);
   font-weight: 600;
 }
 
@@ -1216,12 +1342,12 @@ h1 {
   color: var(--primary-soft);
   text-decoration: underline;
   text-underline-offset: 5px;
-  text-decoration-color: rgba(150, 210, 255, 0.4);
+  text-decoration-color: color-mix(in srgb, var(--c-96d2ff) 40%, transparent);
   padding: 4px 0;
 }
 
 .jump a:hover {
-  color: #ffffff;
+  color: var(--c-ffffff);
   text-decoration-color: var(--primary);
 }
 
@@ -1260,19 +1386,43 @@ h1 {
 
 .sky-dawn {
   opacity: 1;
-  background: linear-gradient(180deg, #091833 0%, #514073 42%, #e89c6a 68%, #071022 86%);
+  background: linear-gradient(
+    180deg,
+    var(--c-091833) 0%,
+    var(--c-514073) 42%,
+    var(--c-e89c6a) 68%,
+    var(--c-071022) 86%
+  );
 }
 
 .sky-midday {
-  background: linear-gradient(180deg, #06285a 0%, #1b72be 44%, #8bd4ff 68%, #071326 86%);
+  background: linear-gradient(
+    180deg,
+    var(--c-06285a) 0%,
+    var(--c-1b72be) 44%,
+    var(--c-8bd4ff) 68%,
+    var(--c-071326) 86%
+  );
 }
 
 .sky-dusk {
-  background: linear-gradient(180deg, #080d28 0%, #442b72 44%, #d66784 68%, #071022 86%);
+  background: linear-gradient(
+    180deg,
+    var(--c-080d28) 0%,
+    var(--c-442b72) 44%,
+    var(--c-d66784) 68%,
+    var(--c-071022) 86%
+  );
 }
 
 .sky-night {
-  background: linear-gradient(180deg, #04060d 0%, #0d1630 50%, #1a2d54 72%, #050812 88%);
+  background: linear-gradient(
+    180deg,
+    var(--c-04060d) 0%,
+    var(--c-0d1630) 50%,
+    var(--c-1a2d54) 72%,
+    var(--c-050812) 88%
+  );
 }
 
 .day-scene[data-phase="1"] .sky-midday,
@@ -1286,7 +1436,12 @@ h1 {
   inset: 58% 0 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, transparent 0%, rgba(5, 8, 16, 0.88) 72%, #050812 100%),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--c-050810) 88%, transparent) 72%,
+      var(--c-050812) 100%
+    ),
     url("/discover/planet.webp") center top / 155% auto no-repeat;
   opacity: 0.9;
   pointer-events: none;
@@ -1301,7 +1456,7 @@ h1 {
 }
 
 .day-clock {
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 4px 20px color-mix(in srgb, var(--c-000000) 45%, transparent);
 }
 
 .day-weekday {
@@ -1310,7 +1465,7 @@ h1 {
   font-weight: 600;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.82);
+  color: color-mix(in srgb, var(--c-ffffff) 82%, transparent);
 }
 
 .day-clock b {
@@ -1325,8 +1480,8 @@ h1 {
   display: inline-flex;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(6, 10, 20, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--c-060a14) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 16%, transparent);
   backdrop-filter: blur(16px);
 }
 
@@ -1335,15 +1490,15 @@ h1 {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.68);
+  color: color-mix(in srgb, var(--c-ffffff) 68%, transparent);
   transition:
     background 250ms var(--ease),
     color 250ms var(--ease);
 }
 
 .sc-pill.is-active {
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--c-ffffff) 18%, transparent);
+  color: var(--c-ffffff);
 }
 
 .sun-arc {
@@ -1360,9 +1515,9 @@ h1 {
 .day-live-card {
   padding: 18px 20px;
   border-radius: 18px;
-  background: rgba(8, 13, 25, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--c-080d19) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 18%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 20%, transparent);
   backdrop-filter: blur(22px);
 }
 
@@ -1380,7 +1535,7 @@ h1 {
   margin-left: auto;
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--c-ffffff) 8%, transparent);
   text-transform: none;
   letter-spacing: 0;
   color: var(--ink);
@@ -1405,7 +1560,7 @@ h1 {
   gap: 6px;
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .lumen-horizon-mini span {
@@ -1426,17 +1581,17 @@ h1 {
   height: var(--h, 40%);
   margin-bottom: 4px;
   border-radius: 4px 4px 2px 2px;
-  background: rgba(86, 180, 255, 0.35);
+  background: color-mix(in srgb, var(--c-56b4ff) 35%, transparent);
 }
 
 .lumen-horizon-mini span.is-peak::before {
-  background: linear-gradient(180deg, #fbbf24, #d97706);
+  background: linear-gradient(180deg, var(--c-fbbf24), var(--c-d97706));
 }
 
 .day-scrubber {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 14%, transparent);
 }
 
 .day-stops {
@@ -1451,8 +1606,8 @@ h1 {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.06);
+  color: color-mix(in srgb, var(--c-ffffff) 72%, transparent);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
   border: 1px solid transparent;
   transition:
     background 150ms var(--ease),
@@ -1461,9 +1616,9 @@ h1 {
 }
 
 .day-stops button[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.35);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--c-ffffff) 20%, transparent);
+  border-color: color-mix(in srgb, var(--c-ffffff) 35%, transparent);
+  color: var(--c-ffffff);
 }
 
 .day-scrubber input[type="range"] {
@@ -1479,7 +1634,7 @@ h1 {
 
 .moment {
   padding-block: 38px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   transition: opacity 260ms var(--ease);
 }
 
@@ -1508,16 +1663,16 @@ html.scenic .moment.is-current {
 }
 
 .t-dawn {
-  color: #ffca9d;
+  color: var(--c-ffca9d);
 }
 .t-midday {
-  color: #96d2ff;
+  color: var(--c-96d2ff);
 }
 .t-dusk {
-  color: #d5b4ff;
+  color: var(--c-d5b4ff);
 }
 .t-night {
-  color: #94a3b8;
+  color: var(--c-94a3b8);
 }
 
 .moment h3 {
@@ -1540,8 +1695,8 @@ html.scenic .moment.is-current {
   margin-top: 20px;
   padding: 16px 18px;
   border-radius: 16px;
-  background: rgba(16, 22, 36, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--c-101624) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 12%, transparent);
 }
 
 .inline-sample small {
@@ -1592,8 +1747,8 @@ html.scenic .moment.is-current {
   display: inline-flex;
   padding: 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 14%, transparent);
 }
 
 .segmented button {
@@ -1610,8 +1765,8 @@ html.scenic .moment.is-current {
 }
 
 .segmented button[aria-pressed="true"] {
-  background: rgba(86, 180, 255, 0.24);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--c-56b4ff) 24%, transparent);
+  color: var(--c-ffffff);
 }
 
 .tour-shell {
@@ -1626,8 +1781,8 @@ html.scenic .moment.is-current {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(8, 12, 22, 0.72);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
+  background: color-mix(in srgb, var(--c-080c16) 72%, transparent);
   flex-wrap: wrap;
 }
 
@@ -1640,7 +1795,7 @@ html.scenic .moment.is-current {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--c-ffffff) 20%, transparent);
 }
 
 .tour-tabs {
@@ -1664,13 +1819,13 @@ html.scenic .moment.is-current {
 
 .tour-tabs button:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
 }
 
 .tour-tabs button[aria-selected="true"] {
-  background: rgba(86, 180, 255, 0.2);
-  color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  background: color-mix(in srgb, var(--c-56b4ff) 20%, transparent);
+  color: var(--c-ffffff);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 24%, transparent);
 }
 
 .expand-btn {
@@ -1680,13 +1835,13 @@ html.scenic .moment.is-current {
   font-size: 13px;
   font-weight: 600;
   color: var(--primary-soft);
-  border: 1px solid rgba(86, 180, 255, 0.34);
-  background: rgba(86, 180, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 34%, transparent);
+  background: color-mix(in srgb, var(--c-56b4ff) 8%, transparent);
 }
 
 .expand-btn:hover {
-  background: rgba(86, 180, 255, 0.18);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--c-56b4ff) 18%, transparent);
+  color: var(--c-ffffff);
 }
 
 .tour-views {
@@ -1699,7 +1854,7 @@ html.scenic .moment.is-current {
   gap: clamp(20px, 3vw, 38px);
   align-items: center;
   padding-block: 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .tour-panel:first-child {
@@ -1750,17 +1905,17 @@ html.scenic .moment.is-current {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-secondary);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--c-ffffff) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 12%, transparent);
 }
 
 .tour-media {
   position: relative;
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #080a10;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 14%, transparent);
+  background: var(--c-080a10);
+  box-shadow: 0 24px 60px color-mix(in srgb, var(--c-000000) 55%, transparent);
 }
 
 .media-link {
@@ -1790,12 +1945,12 @@ html.scenic .moment.is-current {
   place-items: center;
   font-size: 18px;
   font-weight: 600;
-  color: #031326;
+  color: var(--c-031326);
   background: var(--primary);
-  border: 2px solid #ffffff;
+  border: 2px solid var(--c-ffffff);
   box-shadow:
-    0 0 0 6px rgba(86, 180, 255, 0.25),
-    0 6px 18px rgba(0, 0, 0, 0.5);
+    0 0 0 6px color-mix(in srgb, var(--c-56b4ff) 25%, transparent),
+    0 6px 18px color-mix(in srgb, var(--c-000000) 50%, transparent);
   transition:
     transform 150ms var(--ease),
     background 150ms var(--ease);
@@ -1804,7 +1959,7 @@ html.scenic .moment.is-current {
 .hotspot:hover,
 .hotspot[aria-expanded="true"] {
   transform: translate(-50%, -50%) scale(1.12);
-  background: #ffffff;
+  background: var(--c-ffffff);
 }
 
 .hotspot-tooltip {
@@ -1814,7 +1969,7 @@ html.scenic .moment.is-current {
   z-index: 12;
   max-width: 320px;
   padding: 14px 16px;
-  border-color: rgba(86, 180, 255, 0.5);
+  border-color: color-mix(in srgb, var(--c-56b4ff) 50%, transparent);
 }
 
 .hotspot-tooltip strong {
@@ -1865,8 +2020,8 @@ html.scenic .moment.is-current {
 .lumen-tile {
   padding: 16px;
   border-radius: 16px;
-  background: rgba(10, 14, 24, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-0a0e18) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   transition:
     opacity 200ms var(--ease),
     border-color 200ms var(--ease);
@@ -1888,7 +2043,7 @@ html.scenic .moment.is-current {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(86, 180, 255, 0.14);
+  background: color-mix(in srgb, var(--c-56b4ff) 14%, transparent);
   color: var(--primary-soft);
 }
 
@@ -1899,11 +2054,11 @@ html.scenic .moment.is-current {
 }
 
 .band-fill {
-  fill: rgba(86, 180, 255, 0.14);
+  fill: color-mix(in srgb, var(--c-56b4ff) 14%, transparent);
 }
 
 .band-mid {
-  stroke: rgba(255, 255, 255, 0.2);
+  stroke: color-mix(in srgb, var(--c-ffffff) 20%, transparent);
   stroke-width: 1;
 }
 
@@ -1915,13 +2070,13 @@ html.scenic .moment.is-current {
 }
 
 .lumen-dot {
-  fill: #ffffff;
+  fill: var(--c-ffffff);
   stroke: var(--primary);
   stroke-width: 2.5;
 }
 
 .arc-track {
-  stroke: rgba(86, 180, 255, 0.2);
+  stroke: color-mix(in srgb, var(--c-56b4ff) 20%, transparent);
 }
 
 .arc-fill {
@@ -1968,8 +2123,8 @@ html.scenic .moment.is-current {
 }
 
 .lumen-grid[data-state="forecast"] .lt-badge {
-  background: rgba(251, 191, 36, 0.18);
-  color: #fde68a;
+  background: color-mix(in srgb, var(--c-fbbf24) 18%, transparent);
+  color: var(--c-fde68a);
 }
 
 .lumen-grid[data-state="provisional"] .band-fill {
@@ -1980,8 +2135,8 @@ html.scenic .moment.is-current {
 }
 
 .lumen-grid[data-state="provisional"] .lt-badge {
-  background: rgba(167, 139, 250, 0.2);
-  color: #ddd6fe;
+  background: color-mix(in srgb, var(--c-a78bfa) 20%, transparent);
+  color: var(--c-ddd6fe);
 }
 
 .lumen-grid[data-state="stale"] .lumen-svg {
@@ -1989,8 +2144,8 @@ html.scenic .moment.is-current {
 }
 
 .lumen-grid[data-state="stale"] .lt-badge {
-  background: rgba(251, 113, 133, 0.2);
-  color: #fecdd3;
+  background: color-mix(in srgb, var(--c-fb7185) 20%, transparent);
+  color: var(--c-fecdd3);
 }
 
 /* ==========================================================================
@@ -2023,9 +2178,9 @@ html.scenic .moment.is-current {
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 999px;
-  color: #fde68a;
-  background: rgba(251, 191, 36, 0.15);
-  border: 1px solid rgba(251, 191, 36, 0.32);
+  color: var(--c-fde68a);
+  background: color-mix(in srgb, var(--c-fbbf24) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-fbbf24) 32%, transparent);
 }
 
 .lab-controls p {
@@ -2037,9 +2192,9 @@ html.scenic .moment.is-current {
 .noscript-note {
   padding: 10px 14px;
   border-radius: 10px;
-  background: rgba(251, 191, 36, 0.14);
+  background: color-mix(in srgb, var(--c-fbbf24) 14%, transparent);
   margin-bottom: 14px;
-  color: #fde68a;
+  color: var(--c-fde68a);
 }
 
 .slider-label {
@@ -2079,7 +2234,7 @@ html.scenic .moment.is-current {
   bottom: 2px;
   width: 2px;
   background: var(--amber);
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c-fbbf24) 85%, transparent);
   pointer-events: none;
   z-index: 1;
 }
@@ -2094,7 +2249,7 @@ html.scenic .moment.is-current {
 .lab-toggles {
   margin-top: 26px;
   padding-top: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -2119,20 +2274,20 @@ html.scenic .moment.is-current {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 16%, transparent);
 }
 
 .pill-toggle[aria-pressed="true"] {
-  background: rgba(86, 180, 255, 0.22);
+  background: color-mix(in srgb, var(--c-56b4ff) 22%, transparent);
   border-color: var(--primary);
 }
 
 .budget-meter {
   padding: 14px 16px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .bm-info {
@@ -2149,7 +2304,7 @@ html.scenic .moment.is-current {
 .bm-bar {
   height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   overflow: hidden;
 }
 
@@ -2171,10 +2326,10 @@ html.scenic .moment.is-current {
   padding: 11px 14px;
   margin-bottom: 14px;
   border-radius: 14px;
-  background: rgba(86, 180, 255, 0.12);
-  border: 1px solid rgba(86, 180, 255, 0.34);
+  background: color-mix(in srgb, var(--c-56b4ff) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 34%, transparent);
   font-size: 13px;
-  color: #e2f2ff;
+  color: var(--c-e2f2ff);
 }
 
 .reflow-msg {
@@ -2195,14 +2350,14 @@ html.scenic .moment.is-current {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--c-ffffff) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 18%, transparent);
 }
 
 .mini-btn[aria-pressed="true"] {
   background: var(--amber);
-  color: #1f1302;
-  border-color: #fde68a;
+  color: var(--c-1f1302);
+  border-color: var(--c-fde68a);
 }
 
 /* Priority Board Rows */
@@ -2218,22 +2373,30 @@ html.scenic .moment.is-current {
   gap: 14px;
   padding: 16px 18px;
   border-radius: 16px;
-  background: rgba(14, 19, 31, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-0e131f) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   transition:
     border-color 220ms var(--ease),
     background 220ms var(--ease);
 }
 
 .row:first-child {
-  background: linear-gradient(135deg, rgba(24, 62, 114, 0.65), rgba(14, 24, 46, 0.92));
-  border-color: rgba(86, 180, 255, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--c-183e72) 65%, transparent),
+    color-mix(in srgb, var(--c-0e182e) 92%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--c-56b4ff) 55%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ffffff) 22%, transparent);
 }
 
 .row.alert:first-child {
-  background: linear-gradient(135deg, rgba(84, 52, 18, 0.55), rgba(16, 22, 38, 0.94));
-  border-color: rgba(251, 191, 36, 0.6);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--c-543412) 55%, transparent),
+    color-mix(in srgb, var(--c-101626) 94%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--c-fbbf24) 60%, transparent);
 }
 
 .row-rank {
@@ -2262,7 +2425,7 @@ html.scenic .moment.is-current {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--c-ffffff) 8%, transparent);
   color: var(--ink-secondary);
 }
 
@@ -2275,7 +2438,7 @@ html.scenic .moment.is-current {
 .row-score {
   padding: 5px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
   font-size: 14px;
   font-weight: 600;
   color: var(--primary-soft);
@@ -2327,7 +2490,7 @@ html.scenic .moment.is-current {
   gap: 8px;
   flex-wrap: wrap;
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .pane-tab {
@@ -2336,12 +2499,12 @@ html.scenic .moment.is-current {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-muted);
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--c-ffffff) 4%, transparent);
 }
 
 .pane-tab.is-active {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--c-ffffff) 12%, transparent);
 }
 
 .sample-badge {
@@ -2368,8 +2531,8 @@ html.scenic .moment.is-current {
   place-items: center;
   font-size: 14px;
   font-weight: 600;
-  background: linear-gradient(135deg, #ffd4a8, #f59e6c);
-  color: #3a1f14;
+  background: linear-gradient(135deg, var(--c-ffd4a8), var(--c-f59e6c));
+  color: var(--c-3a1f14);
   flex-shrink: 0;
 }
 
@@ -2402,8 +2565,8 @@ html.scenic .moment.is-current {
   margin-top: 18px;
   padding: 8px 13px;
   border-radius: 12px;
-  background: rgba(86, 180, 255, 0.09);
-  border: 1px solid rgba(86, 180, 255, 0.24);
+  background: color-mix(in srgb, var(--c-56b4ff) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 24%, transparent);
   font-size: 13px;
   color: var(--ink-secondary);
   width: fit-content;
@@ -2427,8 +2590,8 @@ html.scenic .moment.is-current {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 16%, transparent);
   transition:
     background 150ms var(--ease),
     border-color 150ms var(--ease),
@@ -2436,13 +2599,13 @@ html.scenic .moment.is-current {
 }
 
 .commands button:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--c-ffffff) 12%, transparent);
 }
 
 .commands button[aria-pressed="true"] {
   background: var(--primary);
   border-color: var(--primary);
-  color: #031326;
+  color: var(--c-031326);
 }
 
 /* Glance Drawer Pane */
@@ -2461,7 +2624,11 @@ html.scenic .moment.is-current {
   position: absolute;
   inset: 8%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(86, 180, 255, 0.45), transparent 72%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--c-56b4ff) 45%, transparent),
+    transparent 72%
+  );
   filter: blur(14px);
 }
 
@@ -2494,7 +2661,7 @@ html.scenic .moment.is-current {
   gap: 12px;
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   font-size: 13px;
   color: var(--ink-muted);
 }
@@ -2509,8 +2676,8 @@ html.scenic .moment.is-current {
 .reply-card {
   padding: 18px 20px;
   border-radius: 16px;
-  background: rgba(7, 11, 22, 0.86);
-  border: 1px solid rgba(86, 180, 255, 0.28);
+  background: color-mix(in srgb, var(--c-070b16) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 28%, transparent);
   flex: 1;
 }
 
@@ -2539,8 +2706,8 @@ html.scenic .moment.is-current {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(52, 211, 153, 0.16);
-  color: #a7f3d0;
+  background: color-mix(in srgb, var(--c-34d399) 16%, transparent);
+  color: var(--c-a7f3d0);
 }
 
 .reply-card strong {
@@ -2559,7 +2726,7 @@ html.scenic .moment.is-current {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   color: var(--primary-soft);
-  background: rgba(86, 180, 255, 0.12);
+  background: color-mix(in srgb, var(--c-56b4ff) 12%, transparent);
   padding: 1px 6px;
   border-radius: 5px;
 }
@@ -2577,9 +2744,9 @@ html.scenic .moment.is-current {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--c-ffffff);
   background: linear-gradient(180deg, var(--cta-top), var(--cta-bottom));
-  border: 1px solid rgba(154, 212, 255, 0.45);
+  border: 1px solid color-mix(in srgb, var(--c-9ad4ff) 45%, transparent);
 }
 
 .save-feedback {
@@ -2624,8 +2791,8 @@ html.scenic .moment.is-current {
   display: grid;
   place-items: center;
   color: var(--primary-soft);
-  background: rgba(86, 180, 255, 0.12);
-  border: 1px solid rgba(86, 180, 255, 0.25);
+  background: color-mix(in srgb, var(--c-56b4ff) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 25%, transparent);
 }
 
 .conn-card h4 {
@@ -2653,8 +2820,8 @@ html.scenic .moment.is-current {
   font-weight: 600;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--c-ffffff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
   color: var(--ink-secondary);
 }
 
@@ -2704,7 +2871,7 @@ html.scenic .moment.is-current {
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .md-head small {
@@ -2720,13 +2887,13 @@ html.scenic .moment.is-current {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--c-ffffff) 8%, transparent);
   color: var(--ink-secondary);
 }
 
 .mask-demo[data-curtain="closed"] .md-state {
-  background: rgba(86, 180, 255, 0.22);
-  color: #e2f2ff;
+  background: color-mix(in srgb, var(--c-56b4ff) 22%, transparent);
+  color: var(--c-e2f2ff);
 }
 
 .md-row {
@@ -2735,7 +2902,7 @@ html.scenic .moment.is-current {
   justify-content: space-between;
   gap: 14px;
   padding: 15px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 8%, transparent);
 }
 
 .md-row:first-of-type {
@@ -2764,8 +2931,8 @@ html.scenic .moment.is-current {
 .md-row.is-private.is-veiled strong {
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(86, 180, 255, 0.14);
-  border: 1px solid rgba(86, 180, 255, 0.32);
+  background: color-mix(in srgb, var(--c-56b4ff) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-56b4ff) 32%, transparent);
   color: var(--primary-soft);
   font-size: 13px;
 }
@@ -2859,12 +3026,12 @@ html.scenic .moment.is-current {
 }
 
 .faq-list details {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-ffffff) 11%, transparent);
   padding: 20px 0;
 }
 
 .faq-list details:first-child {
-  border-top: 1px solid rgba(255, 255, 255, 0.11);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 11%, transparent);
 }
 
 .faq-list summary {
@@ -2912,15 +3079,24 @@ html.scenic .moment.is-current {
   position: relative;
   padding: clamp(72px, 10vw, 140px) 0;
   overflow: hidden;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 8%, transparent);
 }
 
 .horizon-backdrop {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 68% 58% at 50% 100%, rgba(34, 120, 222, 0.36), transparent 72%),
-    linear-gradient(180deg, var(--bg) 0%, rgba(6, 12, 26, 0.45) 60%, rgba(6, 8, 15, 0.92) 100%),
+    radial-gradient(
+      ellipse 68% 58% at 50% 100%,
+      color-mix(in srgb, var(--c-2278de) 36%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      var(--bg) 0%,
+      color-mix(in srgb, var(--c-060c1a) 45%, transparent) 60%,
+      color-mix(in srgb, var(--c-06080f) 92%, transparent) 100%
+    ),
     url("/discover/planet.webp") center 18% / min(1300px, 130%) auto no-repeat;
   pointer-events: none;
 }
@@ -2961,7 +3137,7 @@ html.scenic .moment.is-current {
   gap: 20px;
   flex-wrap: wrap;
   padding-block: 30px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--c-ffffff) 8%, transparent);
   font-size: 14px;
   color: var(--ink-secondary);
 }
@@ -2984,13 +3160,13 @@ html.scenic .moment.is-current {
   padding: 0;
   border: 1px solid var(--glass-specular);
   border-radius: 22px;
-  background: rgba(10, 14, 24, 0.95);
+  background: color-mix(in srgb, var(--c-0a0e18) 95%, transparent);
   color: var(--ink);
-  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.82);
+  box-shadow: 0 32px 90px color-mix(in srgb, var(--c-000000) 82%, transparent);
 }
 
 .lightbox::backdrop {
-  background: rgba(4, 6, 12, 0.8);
+  background: color-mix(in srgb, var(--c-04060c) 80%, transparent);
   backdrop-filter: blur(12px);
 }
 
@@ -3000,7 +3176,7 @@ html.scenic .moment.is-current {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-ffffff) 10%, transparent);
 }
 
 .lightbox-body {

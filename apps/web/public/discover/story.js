@@ -28,6 +28,9 @@
     const height = Math.max(1, Math.round(sky.clientHeight * dpr));
     starCanvas.width = width;
     starCanvas.height = height;
+    const palette = getComputedStyle(root);
+    const glow = palette.getPropertyValue('--c-66bfff').trim();
+    ctx.fillStyle = palette.getPropertyValue('--c-cee8ff').trim();
     let seed = 73;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
@@ -39,10 +42,10 @@
       const y = rand() * height;
       const mag = rand() ** 5;
       const radius = (0.45 + mag * 1.45) * dpr * 0.72;
-      ctx.fillStyle = `rgba(206, 232, 255, ${(0.18 + mag * 0.72).toFixed(3)})`;
+      ctx.globalAlpha = 0.18 + mag * 0.72;
       if (mag > 0.75) {
         ctx.shadowBlur = 8 * dpr;
-        ctx.shadowColor = '#66bfff';
+        ctx.shadowColor = glow;
       } else {
         ctx.shadowBlur = 0;
       }

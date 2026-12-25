@@ -28,6 +28,7 @@ Run `cd apps/web && pnpm dev` and open [/discover](http://localhost:5173/discove
 
 - Assets live under `apps/web/public/discover/` (`index.html`, `story.css`, `story.js`, `planet.webp`, `glance.webp`, `orbit-fullscreen.webp`, `overview-dark.webp`, `overview-light.webp`, `watches.webp`, `hub.webp`, `why-overlay.webp`, `glance-drawer.webp`, `forms-gallery.webp`). The WebGL2 Earth streams `/textures/earth-day-4k.jpg`, `/textures/earth-night-4k.jpg`, and `/textures/earth-clouds-fallback.jpg`. All demos are local illustrations and never call external email, assistant, or account APIs.
 - To refresh a screenshot asset, export the corresponding PNG from `docs/screenshots` to WebP at up to 1680 px wide, quality 86. Check the source for personal data before publishing.
+- Colours are listed once, at the top of `story.css`. Add a new one there and refer to it; `pnpm validate:palette` refuses colours written anywhere else.
 - Verification commands:
   - `pnpm exec biome check --diagnostic-level=error apps/web/public/discover/story.js apps/web/public/discover/story.css`
   - `pnpm --filter @dayflow/web exec vitest run server.test.ts`
