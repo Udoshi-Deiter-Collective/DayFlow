@@ -1,7 +1,7 @@
 ---
 phase: 03-encrypted-client-core
 plan: 29
-status: task 1 done; task 2 live for three courses; task 3 not begun
+status: task 1 done; task 2 live for three courses; task 3 live for five cases (lane together)
 completed: 2026-12-25
 ---
 # Phase 3 Plan 29: The Page Behind the Link Summary
@@ -31,8 +31,14 @@ The link of the announcement opens a page with one button, outside the app and w
 - 400 is shown as "This link is not complete"; 429 and everything unclear as "We couldn't reach DayFlow" with "Try again".
 - The page is English only, like the messenger.
 
+## Added on `messenger/together`
+- `f15d292`: routing row 12 had no answer about other devices and always opened U1, which says that nothing was deleted, also after a used wait; I1 could not open in the app at all. `useMessenger.ts` now asks the devices list (`hasDeviceToAsk`): unknown without a fresh answer of relay and package.
+- `768b89e`, `f5d5231`: `browser-app-waiting.ts` (shared steps), `browser-app-wait-used.itest.ts` (4 of 4 live, slot 0): I1 with only an email address goes K1, K2, P1 "Confirm and set up again", K4 without a wait row; a used wait that was cut off opens "You can finish starting again" with the sentence that it was already tried, without "Enter my key", and finishes without a second wait; the link then says "maybe too late"; the other browser gets the question of A1 and no "Nothing was changed".
+- `78344bd`: the copied colours of the page carry `palette-allow`, so `validate:palette` passes.
+
 ## Not built or not live
-- Task 2, the rest: two waits, passkey and authenticator both lost, "I can't use this any more" and the passkey after all, the mail sink off, the lost answer (`interruptAt`), and the start from another browser.
-- Task 3 (`browser-app-wait-used.itest.ts`): a wait that was used, and the interrupted first setup. The relay's part came with plans 15 and 16 at the end of this lane.
-- Whether Apache on the live host serves the page as itself, with these headers, was not looked at: that configuration is outside this lane.
+- Task 2, the rest: two waits in the app, "I can't use this any more" and the passkey after all, the mail sink off, the lost answer, the start from another browser. At the level of the test page, `browser-start-again-wait.itest.ts` (plan 17) covers two waits and the passkey after all.
+- Task 3, the rest: I1 with a passkey in the app, a false claim that leads to W0, the unknown result with "Enter my key", finished on another device, after "No, protect my account".
+- After a used wait was stopped, the browser that waited opens I1 ("Setup didn't finish") and not W1 with "The wait was stopped. Starting again was already tried": the record of the cut-off try decides first (row 8). Nothing untrue is said; the stop itself is not mentioned.
+- Whether Apache on the live host serves the page as itself, with these headers, was not looked at.
 - `index.html` and `vite.config.ts` are still not inputs of the build in `turbo.json`.

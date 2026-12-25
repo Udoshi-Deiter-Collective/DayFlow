@@ -32,7 +32,8 @@ K4 and R3 ("Devices and recovery key"), a new key that the last check stopped (N
 - After D3 the list on D1 still had two rows for 60 s in the live run. The relay listed one. Not searched further.
 - "Revoke" in `AccountSecurityDialog` does not ask D3's question: that file is in the workspace chunk, and the first load has fewer than 30 bytes left.
 - O1's "Make a new recovery key" is not connected. A request to compare is not held back while O1 is open.
-- After E4 on a new device the app looks again by routing; that this leads to R2 is not tested.
+- `266b405` (lane together): L1 and R1 offer the devices that the identity signed and the relay knows (`otherToCompareWith`), because a browser without keys confirms nothing itself. `browser-app-other-device.itest.ts` (1 of 1 live): L1 "Use this device", E1 to E4 from the keyless browser, the identity stays, the keys and the earlier messages arrive, the next opening shows the chats.
+- After E4 on a new device "Done" opens R1 again ("Enter your recovery key") until the keys have arrived; nothing tells the person to wait. Seen live, not changed.
 
 ## Deviations
 - "Enter my recovery key" from D1 or N1 opens R1 with the text for a new device.

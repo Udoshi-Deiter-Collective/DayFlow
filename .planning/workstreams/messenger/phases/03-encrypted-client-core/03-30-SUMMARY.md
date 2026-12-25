@@ -1,7 +1,7 @@
 ---
 phase: 03-encrypted-client-core
 plan: 30
-status: tasks 1 and 2 done; task 3 (one spec over all screens) not begun
+status: tasks 1 and 2 done; task 3 done without the focus check (lane together)
 completed: 2026-12-25
 ---
 # Phase 3 Plan 30: Started Again Elsewhere Summary
@@ -37,6 +37,10 @@ After messages were started again, every other browser of the person asks "Was t
 - R1 shows "Stay signed in here" for every reason `set_up_again`.
 - A2's "Start again" on a device where the package cannot open shows the screen that it is unavailable.
 
+## Added on `messenger/together`
+- `7e8fde5`: `messenger-all-screens.a11y.spec.ts` (17 tests). Every ID of UI-SPEC sections 5 and 6 (T1 to O1, U1, G1 to G6) must have a state; every such state is opened in both themes at 320 px, has no serious axe finding, does not scroll sideways, and uses none of the words that section 7 replaces. New states K2, C1 and C2; the states page names its states in `globalThis.messengerStates`.
+- Words: "sync recovery code", "its recovery codes" (authenticator) and "passed the identity check" (M1's own text) are allowed.
+
 ## Not built or not live
-- Task 3, `messenger-all-screens.a11y.spec.ts`.
+- Task 3: the spec does not check that a heading has the focus (the files per screen do); S1 and the emails M1 are not states of this page.
 - Live: "Yes" to R1 and the earlier messages; that the email and the notice show the same minute (the test compares the day).
