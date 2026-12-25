@@ -1,0 +1,85 @@
+import path from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import { expect } from 'vitest';
+import { type Device, PAGE_ORIGIN } from './browser.js';
+import { required } from './support.js';
+
+/**
+ * The web app as built, in a browser that is signed in already. It takes the place of the test page
+ * under the same origin, so both share the sign-in and the encryption store.
+ */
+
+const APP_DIR = required('MESSENGER_IT_APP_DIR');
+
+export async function openApp({ browser, person }: Device): Promise<Page> {
+  const { context } = browser;
+  await context.unrouteAll();
+  await context.route(`${PAGE_ORIGIN}/**`, async (route, request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/v1/')) return route.fallback();
+    // A service worker would answer in place of this route.
+    if (pathname === '/sw.js') return route.fulfill({ status: 404 });
+    const file = path.join(APP_DIR, pathname === '/' ? 'index.html' : path.normalize(pathname));
+    return route.fulfill({ path: file }).catch(() => route.fulfill({ status: 404 }));
+  });
+  const page = await context.newPage();
+  await page.addInitScript((accountId: string) => {
+    localStorage.setItem('df_alpha_live_account', accountId);
+  }, person.accountId);
+  await page.goto(PAGE_ORIGIN);
+  return page;
+}
+
+/** The test page again. The app has to be closed, because one page owns the messenger. */
+export async function backToTestPage({ browser, person }: Device): Promise<Device> {
+  await browser.context.unrouteAll();
+  const tab = await browser.newTab();
+  return { person, browser: { ...browser, ...tab } };
+}
+
+export const dialogOf = (page: Page): Locator =>
+  page.getByRole('dialog', { name: 'DayFlow Messenger' });
+
+export async function openDialog(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'DayFlow Messenger' }).first().press('Enter');
+  await dialogOf(page).waitFor();
+  return dialogOf(page);
+}
+
+export const seesHeading = (page: Page, name: string): Promise<void> =>
+  dialogOf(page).getByRole('heading', { name, level: 3 }).waitFor({ timeout: 60_000 });
+
+/** From K1. Reads the key from the screen, as a person would. */
+export async function readKey(page: Page): Promise<string> {
+  const groups = dialogOf(page).locator('.df-msg__key [aria-hidden="true"]');
+  await groups.first().waitFor();
+  const key = (await groups.allInnerTexts()).map((group) => group.trim()).join(' ');
+  expect(key).toMatch(/^(\w{4} ){11}\w{4}$/);
+  return key;
+}
+
+export const pressIn = (page: Page, name: string): Promise<void> =>
+  dialogOf(page).getByRole('button', { name, exact: true }).press('Enter');
+
+/** From K1 through K2, with the right confirmation. */
+export async function confirmKey(page: Page): Promise<string> {
+  const key = await readKey(page);
+  await pressIn(page, 'I’ve saved the key');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type(key.slice(-9));
+  await page.keyboard.press('Enter');
+  return key;
+}
+
+/** T1 to T3, with the keyboard only. */
+export async function introduce(page: Page, name: string): Promise<void> {
+  await seesHeading(page, 'Turn on messages');
+  await pressIn(page, 'Start setup');
+  await seesHeading(page, 'Choose the name people see');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  await seesHeading(page, 'Choose your age group');
+  await dialogOf(page).getByLabel('18 or older').press('Space');
+  await pressIn(page, 'Continue');
+}
