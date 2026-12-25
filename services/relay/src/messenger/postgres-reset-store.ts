@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { newUlid } from '../crypto/ulid.js';
 import { withAccountTx } from '../db/pool.js';
 import type { FactorFacts } from './factors.js';
-import type { NoticeKind, ResetPermission, ResetStore } from './reset-store.js';
+import type { MessagingDevice, NoticeKind, ResetPermission, ResetStore } from './reset-store.js';
 
 /** `methodFor` decides on this, so a changed or partial answer must fail here. */
 const factsSchema = z.strictObject({
@@ -25,6 +25,14 @@ const markSchema = z.strictObject({
   approvedBefore: z.boolean(),
   answer: z.enum(['me', 'not_me']).nullable(),
 });
+
+interface DeviceRecord {
+  readonly device_id: string;
+  readonly label: string;
+  readonly matrix_device_id: string;
+  readonly last_seen_at: Date;
+  readonly approved_at: Date | null;
+}
 
 interface NoticeRecord {
   readonly id: string;
@@ -118,6 +126,25 @@ export function createPostgresResetStore(pool: Pool): ResetStore {
         'SELECT messenger_answer_restart_mark($1, $2, $3) AS result',
         [deviceId, markId, answer],
       )) === true,
+    // Both tables are open to the relay role under RLS, for the caller's account only (001, 007).
+    listDevices: async (accountId) =>
+      withAccountTx(pool, accountId, async (client): Promise<readonly MessagingDevice[]> => {
+        const res = await client.query<DeviceRecord>(
+          `SELECT d.id AS device_id, d.label, m.matrix_device_id, d.last_seen_at, d.approved_at
+           FROM matrix_devices m
+           JOIN devices d ON d.id = m.device_id AND d.account_id = m.account_id
+           WHERE m.account_id = $1 AND d.approval_status = 'approved'
+           ORDER BY d.created_at, d.id`,
+          [accountId],
+        );
+        return res.rows.map((row) => ({
+          deviceId: row.device_id,
+          label: row.label,
+          matrixDeviceId: row.matrix_device_id,
+          lastSeenAt: row.last_seen_at.toISOString(),
+          approvedAt: row.approved_at?.toISOString() ?? null,
+        }));
+      }),
     claimNotices: async (limit) => {
       const res = await pool.query<NoticeRecord>(
         'SELECT id, email, kind, happened_at_ms, attempts FROM messenger_claim_security_notices($1)',

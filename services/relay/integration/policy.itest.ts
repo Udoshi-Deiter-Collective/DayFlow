@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { newIdentity, storedMasterKey, upload } from './identity.js';
+import { eventually } from './relay-harness.js';
 import {
   createRoom,
   deviceInbox,
@@ -237,17 +239,14 @@ describe('what leaves Synapse', () => {
       ),
     );
     if (!Array.isArray(contract)) throw new Error('The contract is not a list');
-    /** What this test makes Synapse ask. */
-    const triggered = ['create_room', 'invite', 'join_room', 'send_event', 'send_to_device'];
-    /** Every other action, with the file that proves its shape. None may go unproven. */
-    const provenElsewhere: Readonly<Record<string, string>> = {
-      replace_identity: 'deploy/synapse/dayflow_policy/tests/test_identity.py',
-      identity_outcome: 'deploy/synapse/dayflow_policy/tests/test_identity.py',
-    };
+    /** What this test makes Synapse ask. No action of the contract may go unproven. */
+    const triggered = [
+      ...['create_room', 'invite', 'join_room', 'send_event', 'send_to_device'],
+      ...['replace_identity', 'identity_outcome'],
+    ];
     const actionOf = (body: unknown): string => text(object(body)['action']);
     const compared = contract.filter((body) => triggered.includes(actionOf(body)));
-    const others = contract.filter((body) => !triggered.includes(actionOf(body)));
-    expect([...new Set(others.map(actionOf))].sort()).toEqual(Object.keys(provenElsewhere).sort());
+    expect(contract.filter((body) => !triggered.includes(actionOf(body)))).toEqual([]);
     const typeOf = (value: unknown): unknown => {
       if (Array.isArray(value)) return [typeOf(value[0])];
       if (typeof value !== 'object' || value === null) return typeof value;
@@ -264,7 +263,11 @@ describe('what leaves Synapse', () => {
 
     const [anna, ben] = await twoPeople();
     const roomId = await newRoom(anna);
-    await setPolicy('allow'); // only what follows is on record
+    const [first, second] = [newIdentity(anna.userId), newIdentity(anna.userId)];
+    expect((await upload(anna, first.body)).status).toBe(200);
+    await setPolicy('allow_reset'); // only what follows is on record
+    expect((await upload(anna, second.body)).status).toBe(200);
+    expect(await storedMasterKey(anna)).toBe(second.masterKey);
     const created = await createRoom(anna, createRoomBody('direct', [ben.userId]));
     rooms.push(text(created.json['room_id']));
     expect((await invite(anna, roomId, ben)).status).toBe(200);
@@ -287,8 +290,34 @@ describe('what leaves Synapse', () => {
       roomKind: 'direct',
       invitees: [ben.userId],
     });
-    expect(compared).toHaveLength(8);
-    expect(shapes(requests)).toEqual(shapes(compared));
+    expect(requests).toContainEqual({
+      action: 'replace_identity',
+      userId: anna.userId,
+      masterKey: second.masterKey,
+    });
+    expect(compared).toHaveLength(10);
+    // The report of the outcome leaves Synapse after the answer to the upload.
+    await eventually(async () =>
+      (await policyRequests()).some((b) => b['action'] === 'identity_outcome'),
+    );
+    expect(shapes(await policyRequests())).toEqual(shapes(compared));
+  });
+
+  it('lets no mode of the stub but one replace an identity, and no answer but a clear yes', async () => {
+    const [anna] = await twoPeople();
+    const first = newIdentity(anna.userId);
+    expect((await upload(anna, first.body)).status).toBe(200);
+    for (const mode of ['allow', 'deny', 'error', 'malformed', 'truthy', 'slow'] as const) {
+      await setPolicy(mode);
+      const answer = await upload(anna, newIdentity(anna.userId).body);
+      expect([mode, answer.status, answer.json['errcode']]).toEqual([mode, 403, 'M_FORBIDDEN']);
+      expect(await storedMasterKey(anna)).toBe(first.masterKey);
+    }
+    // The module repeats its reports until one is recorded. Let them end here, not in a later test.
+    await setPolicy('allow');
+    const reported = async () =>
+      (await policyRequests()).filter((body) => body['action'] === 'identity_outcome').length;
+    await eventually(async () => (await reported()) >= 4, { timeoutMs: 90_000 });
   });
 
   it('is nothing about aliases, publishing or invitations by email, which are refused', async () => {

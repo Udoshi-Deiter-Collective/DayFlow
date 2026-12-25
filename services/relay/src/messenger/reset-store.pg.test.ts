@@ -123,6 +123,20 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
         );
         return res.rows[0]?.localpart ?? '';
       },
+      openSession: async (accountId, deviceId) => {
+        const matrixDeviceId = randomBytes(16).toString('hex');
+        await owner.query(
+          `INSERT INTO matrix_identities (account_id, localpart) VALUES ($1, $2)
+           ON CONFLICT (account_id) DO NOTHING`,
+          [accountId, `u${randomBytes(16).toString('hex')}`],
+        );
+        await owner.query(
+          `INSERT INTO matrix_devices (device_id, account_id, localpart, matrix_device_id)
+           SELECT $2, i.account_id, i.localpart, $3 FROM matrix_identities i WHERE i.account_id = $1`,
+          [accountId, deviceId, matrixDeviceId],
+        );
+        return matrixDeviceId;
+      },
       marks: async (accountId) => {
         const res = await owner.query<{ id: string; deviceId: string | null }>(
           `SELECT id, device_id AS "deviceId" FROM messenger_restart_marks

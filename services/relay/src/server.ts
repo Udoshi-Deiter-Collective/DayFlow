@@ -34,6 +34,7 @@ import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
+import { createRefreshWarnings, registerMessengerDeviceRoutes } from './messenger/device-routes.js';
 import { isUnrecordedPath } from './messenger/http.js';
 import { registerMessengerIdentityCheckRoutes } from './messenger/identity-check-routes.js';
 import {
@@ -360,7 +361,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     mailer,
     adminRepo,
     telemetry,
-    ...(messenger ? { messenger } : {}),
+    ...(messenger
+      ? {
+          messenger: {
+            ...messenger,
+            ...(reset ? { warnings: createRefreshWarnings({ reset, log: app.log }) } : {}),
+          },
+        }
+      : {}),
   };
 
   const adminCtx: AdminContext = {
@@ -420,6 +428,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerMessengerNameRoute(app, authCtx, messengerDeps);
   registerMessengerReportRoute(app, authCtx, messengerDeps);
   registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);
+  registerMessengerDeviceRoutes(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(
     app,

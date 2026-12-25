@@ -53,6 +53,8 @@ export interface ResetDriver {
   deleteDevice(accountId: string, deviceId: string): Promise<void>;
   /** The Matrix name of the account, given now if it has none. */
   nameOf(accountId: string): Promise<string>;
+  /** A messaging session on this device, as `openDevice` of the messenger store records it. */
+  openSession(accountId: string, deviceId: string): Promise<string>;
   /** As stored, oldest first. */
   marks(accountId: string): Promise<readonly { id: string; deviceId: string | null }[]>;
   notices(accountId: string): Promise<readonly StoredNotice[]>;
@@ -735,6 +737,51 @@ export function describeResetStore(name: string, createDriver: () => Promise<Res
       });
     });
 
+    describe('the devices with messages', () => {
+      it('lists the approved devices of one account that have a messaging session', async () => {
+        const ben = await actors.person();
+        expect(await store.listDevices(ann.accountId)).toEqual([]);
+        const first = await driver.openSession(ann.accountId, ann.deviceId);
+        await driver.openSession(ben.accountId, ben.deviceId);
+        await driver.advance(HOUR);
+        const tablet = await actors.addDevice(ann.accountId);
+        const second = await driver.openSession(ann.accountId, tablet);
+        await actors.addDevice(ann.accountId); // approved, without messages
+        const pending = await actors.addDevice(ann.accountId, 'pending');
+        await driver.openSession(ann.accountId, pending);
+
+        const listed = await store.listDevices(ann.accountId);
+        expect(listed).toEqual([
+          {
+            deviceId: ann.deviceId,
+            label: 'Laptop',
+            matrixDeviceId: first,
+            lastSeenAt: expect.any(String),
+            approvedAt: expect.any(String),
+          },
+          expect.objectContaining({ deviceId: tablet, matrixDeviceId: second }),
+        ]);
+        expect(Date.parse(listed[0]?.approvedAt ?? '')).toBeLessThan(
+          Date.parse(listed[1]?.approvedAt ?? ''),
+        );
+        expect((await store.listDevices(ben.accountId)).map((d) => d.deviceId)).toEqual([
+          ben.deviceId,
+        ]);
+      });
+
+      it('drops a device that was revoked or removed', async () => {
+        const tablet = await actors.addDevice(ann.accountId);
+        await driver.openSession(ann.accountId, ann.deviceId);
+        await driver.openSession(ann.accountId, tablet);
+        await driver.repo.revokeDevice(ann.accountId, tablet);
+        expect((await store.listDevices(ann.accountId)).map((d) => d.deviceId)).toEqual([
+          ann.deviceId,
+        ]);
+        await driver.deleteDevice(ann.accountId, ann.deviceId);
+        expect(await store.listDevices(ann.accountId)).toEqual([]);
+      });
+    });
+
     describe('the mark', () => {
       /** Ann with a tablet beside her laptop, both approved a while ago, and messages started again. */
       const startedAgain = async () => {
@@ -796,7 +843,7 @@ export function describeResetStore(name: string, createDriver: () => Promise<Res
         ).toBe(false);
       });
 
-      it('keeps one answer for each device that is asked; "not me" stays', async () => {
+      it('keeps one answer for each device that is asked, which that device can change', async () => {
         const { tablet, permission } = await startedAgain();
         const laptop = { ...ann, deviceId: await actors.addDevice(ann.accountId) };
         expect(await read(laptop)).toMatchObject({ approvedBefore: false });
@@ -809,8 +856,14 @@ export function describeResetStore(name: string, createDriver: () => Promise<Res
         expect(await read(tablet)).toMatchObject({ answer: 'me' });
         expect(await read(ann)).toMatchObject({ answer: null });
         expect(await answer(tablet, permission.id, 'not_me')).toBe(true);
-        expect(await answer(tablet, permission.id, 'me')).toBe(false);
         expect(await read(tablet)).toMatchObject({ answer: 'not_me' });
+        // "It was me after all": the answer is the device's own, and it can take it back.
+        expect(await answer(tablet, permission.id, 'me')).toBe(true);
+        expect(await read(tablet)).toMatchObject({ answer: 'me' });
+        expect(await answer(tablet, permission.id, 'not_me')).toBe(true);
+        expect(await answer(tablet, permission.id, 'not_me')).toBe(true);
+        expect(await read(tablet)).toMatchObject({ answer: 'not_me' });
+        expect(await read(ann)).toMatchObject({ answer: null });
       });
 
       it('asks everyone again when messages are started again once more', async () => {

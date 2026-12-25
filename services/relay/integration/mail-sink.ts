@@ -33,3 +33,15 @@ export async function mailsTo(email: string): Promise<readonly string[]> {
   const { messages } = await read(`search?query=${encodeURIComponent(`to:"${email}"`)}`);
   return Array.isArray(messages) ? messages.map((mail) => text(object(mail)['ID'])) : [];
 }
+
+export interface Mail {
+  readonly subject: string;
+  readonly text: string;
+}
+
+/** Every mail to this address, oldest first. */
+export async function mailsFor(email: string): Promise<readonly Mail[]> {
+  const ids = [...(await mailsTo(email))].reverse();
+  const mails = await Promise.all(ids.map((id) => read(`message/${id}`)));
+  return mails.map((mail) => ({ subject: text(mail['Subject']), text: text(mail['Text']) }));
+}
