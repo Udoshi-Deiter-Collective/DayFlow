@@ -374,7 +374,12 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
               </details>
             </div>
           ) : otpChallengeId ? (
-            <form className="df-auth-stack" noValidate onSubmit={(e) => void handleOtpSubmit(e)}>
+            <form
+              className="df-auth-stack"
+              noValidate
+              data-unsaved=""
+              onSubmit={(e) => void handleOtpSubmit(e)}
+            >
               <label className="df-auth-label" htmlFor="df-auth-otp-code">
                 Enter the 6-digit code sent to {email}
               </label>

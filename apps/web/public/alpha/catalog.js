@@ -210,7 +210,14 @@ window.alphaCatalog = (() => {
     const panels = [...form.querySelectorAll('.cat-page')];
     const tabs = [...form.querySelectorAll('[data-tab]')];
     let refreshPins;
+    // A reload asks first while choices are not applied yet.
+    const choicesMade = () =>
+      JSON.stringify([[...selected].sort(), pins.map((p) => p.name), hidden, triggers]);
+    const atStart = choicesMade();
+    const markUnsaved = () => form.toggleAttribute('data-unsaved', choicesMade() !== atStart);
+    form.addEventListener('change', markUnsaved);
     function draw() {
+      markUnsaved();
       const chosen = pool.filter((w) => selected.has(w.id));
       form.querySelector('output').textContent =
         `${chosen.length} interests · ${pins.length} satellites`;

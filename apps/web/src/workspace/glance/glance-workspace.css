@@ -25,7 +25,7 @@
 .df-glance-anchor[data-placement="corner-bottom-right"] {
   position: fixed;
   top: auto;
-  bottom: 20px;
+  bottom: calc(20px + var(--version-notice-height, 0px));
   right: 20px;
   z-index: 88;
 }
@@ -459,7 +459,7 @@
   right: 0;
   z-index: 90;
   width: min(440px, calc(100vw - 32px));
-  height: min(580px, calc(100svh - 116px));
+  height: min(580px, calc(100svh - 116px - var(--version-notice-height, 0px)));
   transform-origin: bottom right;
   animation: df-glance-pop-up var(--df-layout-popover) var(--df-layout-ease);
 }
@@ -477,18 +477,18 @@
 
 .df-glance-bubble--corner-expanded {
   width: min(820px, calc(100vw - 40px));
-  height: min(680px, calc(100svh - 116px));
+  height: min(680px, calc(100svh - 116px - var(--version-notice-height, 0px)));
 }
 
 /* Floating fallback when opened from non-Orbit/non-Hub routes (Watches, Saved) */
 .df-glance-bubble--floating {
   position: fixed;
   top: auto;
-  bottom: 20px;
+  bottom: calc(20px + var(--version-notice-height, 0px));
   right: 20px;
   z-index: 95;
   width: min(440px, calc(100vw - 32px));
-  height: min(580px, calc(100svh - 96px));
+  height: min(580px, calc(100svh - 96px - var(--version-notice-height, 0px)));
   transform-origin: bottom right;
 }
 

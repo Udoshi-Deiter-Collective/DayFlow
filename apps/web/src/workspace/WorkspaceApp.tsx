@@ -2,7 +2,6 @@ import { CURTAIN_LABEL, MASK } from '@dayflow/ui';
 import {
   createContext,
   type JSX,
-  lazy,
   type ReactNode,
   Suspense,
   useCallback,
@@ -14,6 +13,7 @@ import {
   useSyncExternalStore,
   useTransition,
 } from 'react';
+import { lazyPart, lazyView } from '../version/lazyPart';
 import { ActionDispatchProvider, useActionPipeline } from './actions/ActionDispatchProvider';
 import type { WorkspaceUiCommands } from './actions/types';
 import { useLiveMarketQuotes } from './api/marketApi';
@@ -71,55 +71,45 @@ import {
 } from './why/whyOverlayStore';
 import './workspace.css';
 
-const AuthShowcase = lazy(() =>
-  import('./auth/AuthShowcase').then((m) => ({ default: m.AuthShowcase })),
+const AuthShowcase = lazyView(() => import('./auth/AuthShowcase').then((m) => m.AuthShowcase));
+const AccountSecurityDialog = lazyPart(() =>
+  import('./auth/AccountSecurityDialog').then((m) => m.AccountSecurityDialog),
 );
-const AccountSecurityDialog = lazy(() =>
-  import('./auth/AccountSecurityDialog').then((m) => ({ default: m.AccountSecurityDialog })),
+const PrivacyManifestDialog = lazyPart(() =>
+  import('./auth/PrivacyManifestDialog').then((m) => m.PrivacyManifestDialog),
 );
-const PrivacyManifestDialog = lazy(() =>
-  import('./auth/PrivacyManifestDialog').then((m) => ({ default: m.PrivacyManifestDialog })),
+const TuneBoardDialog = lazyPart(() =>
+  import('./overview/TuneBoardDialog').then((m) => m.TuneBoardDialog),
 );
-const TuneBoardDialog = lazy(() =>
-  import('./overview/TuneBoardDialog').then((m) => ({ default: m.TuneBoardDialog })),
+const OrbitFullscreenView = lazyView(() =>
+  import('./orbit/OrbitFullscreenView').then((m) => m.OrbitFullscreenView),
 );
-const OrbitFullscreenView = lazy(() =>
-  import('./orbit/OrbitFullscreenView').then((m) => ({ default: m.OrbitFullscreenView })),
+const CatalogDialog = lazyPart(() =>
+  import('./catalog/CatalogDialog').then((m) => m.CatalogDialog),
 );
-const CatalogDialog = lazy(() =>
-  import('./catalog/CatalogDialog').then((m) => ({ default: m.CatalogDialog })),
+const ScenariosDialog = lazyPart(() =>
+  import('./scenarios/ScenariosDialog').then((m) => m.ScenariosDialog),
 );
-const ScenariosDialog = lazy(() =>
-  import('./scenarios/ScenariosDialog').then((m) => ({ default: m.ScenariosDialog })),
+const DailyBriefDialog = lazyPart(() =>
+  import('./briefing/DailyBriefDialog').then((m) => m.DailyBriefDialog),
 );
-const DailyBriefDialog = lazy(() =>
-  import('./briefing/DailyBriefDialog').then((m) => ({ default: m.DailyBriefDialog })),
+const LocationPickerDialog = lazyPart(() =>
+  import('./briefing/LocationPickerDialog').then((m) => m.LocationPickerDialog),
 );
-const LocationPickerDialog = lazy(() =>
-  import('./briefing/LocationPickerDialog').then((m) => ({ default: m.LocationPickerDialog })),
+const GlanceDrawer = lazyPart(() => import('./glance/GlanceDrawer').then((m) => m.GlanceDrawer));
+const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) => m.SpotifyModal));
+const MessengerDialog = lazyPart(() =>
+  import('./messenger/MessengerDialog').then((m) => m.MessengerDialog),
 );
-const GlanceDrawer = lazy(() =>
-  import('./glance/GlanceDrawer').then((m) => ({ default: m.GlanceDrawer })),
+const CommandPalette = lazyPart(() =>
+  import('./palette/CommandPalette').then((m) => m.CommandPalette),
 );
-const SpotifyModal = lazy(() =>
-  import('./spotify/SpotifyModal').then((m) => ({ default: m.SpotifyModal })),
-);
-const MessengerDialog = lazy(() =>
-  import('./messenger/MessengerDialog').then((m) => ({ default: m.MessengerDialog })),
-);
-const CommandPalette = lazy(() =>
-  import('./palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
-);
-const HubView = lazy(() => import('./hub/HubView').then((m) => ({ default: m.HubView })));
-const ReminderHost = lazy(() =>
-  import('./tasks/ReminderHost').then((m) => ({ default: m.ReminderHost })),
-);
-const SyncHost = lazy(() => import('./sync/SyncHost').then((m) => ({ default: m.SyncHost })));
-const WidgetSpread = lazy(() =>
-  import('./board/WidgetSpread').then((m) => ({ default: m.WidgetSpread })),
-);
-const WhyOverlay = lazy(() => import('./why/WhyOverlay').then((m) => ({ default: m.WhyOverlay })));
-const WhyPopover = lazy(() => import('./why/WhyPopover').then((m) => ({ default: m.WhyPopover })));
+const HubView = lazyView(() => import('./hub/HubView').then((m) => m.HubView));
+const ReminderHost = lazyPart(() => import('./tasks/ReminderHost').then((m) => m.ReminderHost));
+const SyncHost = lazyPart(() => import('./sync/SyncHost').then((m) => m.SyncHost));
+const WidgetSpread = lazyPart(() => import('./board/WidgetSpread').then((m) => m.WidgetSpread));
+const WhyOverlay = lazyPart(() => import('./why/WhyOverlay').then((m) => m.WhyOverlay));
+const WhyPopover = lazyPart(() => import('./why/WhyPopover').then((m) => m.WhyPopover));
 
 /**
  * The Why overlay and popover (05-22, BOARD-03/04): hand the overlay the board's rows in salience

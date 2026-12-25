@@ -2782,7 +2782,7 @@ dialog .index-row + .index-row {
 
 #toast:not(:empty) {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--version-notice-height, 0px));
   left: 50%;
   transform: translateX(-50%);
   background: var(--df-ui-surface-container-high);

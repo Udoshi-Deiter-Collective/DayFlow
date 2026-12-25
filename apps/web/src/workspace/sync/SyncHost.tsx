@@ -1,13 +1,14 @@
-import { type JSX, lazy, Suspense, useEffect, useState } from 'react';
+import { type JSX, Suspense, useEffect, useState } from 'react';
 import { readAttachment } from '../../content-host/attachment-files';
 import { contentClient } from '../../content-host/content-client';
+import { lazyPart } from '../../version/lazyPart';
 import { relayClient } from '../api/relayClient';
 import { createSyncController, type SyncController } from './controller';
 import { browserKeyStore } from './keyStore';
 import { createVaultApi } from './remotePort';
 import { closeSyncDialog, setSyncStatus, useSyncState } from './syncStatus';
 
-const SyncDialog = lazy(() => import('./SyncDialog').then((m) => ({ default: m.SyncDialog })));
+const SyncDialog = lazyPart(() => import('./SyncDialog').then((m) => m.SyncDialog));
 
 /** Mounted for the whole workspace while an account is signed in, so sync runs on every page. */
 export function SyncHost({ scope }: { readonly scope: string }): JSX.Element | null {

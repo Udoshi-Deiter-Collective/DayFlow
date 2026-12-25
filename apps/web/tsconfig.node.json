@@ -13,6 +13,9 @@
     "alpha-news.ts",
     "english-only.ts",
     "alpha-qr.ts",
+    "alpha-version.ts",
+    "build-id.ts",
+    "build-id.test.ts",
     "public/alpha/publishers.json"
   ]
 }

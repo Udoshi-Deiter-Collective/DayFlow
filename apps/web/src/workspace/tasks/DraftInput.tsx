@@ -90,6 +90,8 @@ export function DraftInput({
     value: draft,
     maxLength,
     'aria-invalid': error !== null,
+    // Text that was refused stays a draft, so a reload has to ask first.
+    'data-self-saving': error === null ? '' : undefined,
     ...(error === null ? {} : { 'aria-describedby': `${id}-error` }),
     onBlur: () => commit(draft),
     onChange: (e: { readonly target: { readonly value: string } }): void => {

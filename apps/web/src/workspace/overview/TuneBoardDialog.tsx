@@ -1,4 +1,5 @@
-import { type JSX, lazy, Suspense, useEffect } from 'react';
+import { type JSX, Suspense, useEffect } from 'react';
+import { lazyView } from '../../version/lazyPart';
 import type { AppearanceMode } from '../state/appearanceBridge';
 import { useBoard } from '../state/boardStore';
 import {
@@ -13,12 +14,8 @@ import { showToast } from '../ui/Toast';
 
 // Each disclosure level is its own chunk (TUNE-03: ~0 KB on the main bundle). The board loads the
 // L1 drawer for Simple and the L2 studio only once someone asks for Advanced.
-const TuneDrawer = lazy(() =>
-  import('../tune/TuneDrawer').then((m) => ({ default: m.TuneDrawer })),
-);
-const TuneStudio = lazy(() =>
-  import('../tune/TuneStudio').then((m) => ({ default: m.TuneStudio })),
-);
+const TuneDrawer = lazyView(() => import('../tune/TuneDrawer').then((m) => m.TuneDrawer));
+const TuneStudio = lazyView(() => import('../tune/TuneStudio').then((m) => m.TuneStudio));
 
 export interface TuneBoardDialogProps {
   readonly open: boolean;

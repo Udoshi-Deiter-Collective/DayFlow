@@ -1,5 +1,6 @@
-import { type JSX, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type JSX, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toLocalDate } from '../../content-host/task-dates';
+import { lazyView } from '../../version/lazyPart';
 import {
   EMPTY_SPOTIFY_HUB_STATUS,
   fetchSpotifyStatus,
@@ -109,12 +110,10 @@ import {
 import { type MailComposeSeed, MailStudio } from './MailStudio';
 import './hub.css';
 
-const HubNotebookTab = lazy(() =>
-  import('../notebook/HubNotebookTab').then((m) => ({ default: m.HubNotebookTab })),
+const HubNotebookTab = lazyView(() =>
+  import('../notebook/HubNotebookTab').then((m) => m.HubNotebookTab),
 );
-const HubTasksTab = lazy(() =>
-  import('../tasks/HubTasksTab').then((m) => ({ default: m.HubTasksTab })),
-);
+const HubTasksTab = lazyView(() => import('../tasks/HubTasksTab').then((m) => m.HubTasksTab));
 
 export interface HubViewProps {
   readonly glanceOpen: boolean;

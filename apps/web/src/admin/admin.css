@@ -193,7 +193,7 @@
 .adm-sidebar {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh - var(--version-notice-height, 0px));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -459,7 +459,7 @@
 
 .adm-toast {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--version-notice-height, 0px));
   right: 24px;
   z-index: 60;
   padding: 11px 18px;

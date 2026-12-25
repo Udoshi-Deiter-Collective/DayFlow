@@ -2,12 +2,14 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { alphaNews } from './alpha-news.ts';
 import { alphaQr } from './alpha-qr.ts';
+import { alphaVersion } from './alpha-version.ts';
+import { buildId } from './build-id.ts';
 import { englishOnly } from './english-only.ts';
 
 const relayTarget = process.env['VITE_RELAY_URL'] ?? 'http://127.0.0.1:8787';
 
 export default defineConfig({
-  plugins: [englishOnly(), react(), alphaNews(), alphaQr()],
+  plugins: [englishOnly(), react(), alphaNews(), alphaQr(), alphaVersion(), buildId()],
   // The DB worker (src/store-host/db-worker.ts) is spawned as `new Worker(new URL('./db-worker.ts',
   // import.meta.url), { type: 'module' })`. Vite handles that form natively and bundles the worker
   // as its own ES-module chunk; `worker.format: 'es'` is set explicitly so the worker chunk is an ES

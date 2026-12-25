@@ -481,7 +481,7 @@
 .df-ws-toast-region {
   position: fixed;
   left: 50%;
-  bottom: 22px;
+  bottom: calc(22px + var(--version-notice-height, 0px));
   transform: translateX(-50%);
   z-index: 220;
   pointer-events: none;
@@ -542,7 +542,8 @@
   .df-ws-root:has(.df-bento-deck),
   .df-ws-root:has(.df-orbit-fs-layout),
   .df-ws-root:has(.df-hub--viewport-fit) {
-    height: 100dvh;
+    height: calc(100dvh - var(--version-notice-height, 0px));
+    min-height: 0;
     overflow: hidden;
   }
 

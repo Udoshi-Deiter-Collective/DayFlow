@@ -155,6 +155,11 @@ async function runWithAuthLock<T>(task: () => Promise<T>): Promise<T> {
   return task();
 }
 
+/** Signing in without a page load is a good moment to look for a new version. */
+const tellSignedIn = (): void => {
+  window.dispatchEvent(new Event('dayflow:signed-in'));
+};
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export interface AuthProviderProps {
@@ -476,6 +481,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
       setAuthError('');
       const data = await authApi.verifyEmailCode(challengeId, code);
       applyLiveSuccess(data, 'email');
+      tellSignedIn();
       return data;
     },
     [applyLiveSuccess],
@@ -507,6 +513,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
 
       const payload = await runBrowserPasskeyLogin(authApi, email, opts);
       applyLiveSuccess(payload, 'passkey');
+      tellSignedIn();
       return { mode: 'live', pending: payload.deviceStatus === 'pending_approval' };
     },
     [account, applyLiveSuccess, probeRelay],

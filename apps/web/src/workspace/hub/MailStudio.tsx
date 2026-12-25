@@ -1416,7 +1416,10 @@ export function MailStudio({
                   />
                 </label>
 
-                <div className="df-compose__attachments">
+                <div
+                  className="df-compose__attachments"
+                  data-unsaved={attachments.length > 0 ? '' : undefined}
+                >
                   <div className="df-compose__attachments-head">
                     <span className="df-hub-item__meta">
                       {attachments.length > 0
