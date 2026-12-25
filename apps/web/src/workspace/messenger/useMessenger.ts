@@ -8,12 +8,21 @@ import { type AppClient, type AppKeys, openClient } from './clientHolder';
 import { type LocalFacts, type SignIn, settleLocalData } from './localData';
 import { type AgeBand, createMessengerApi, type SavedProfile } from './messengerApi';
 import { holdsKeys, type RoutingFacts, type Screen, screenFor } from './routing';
-import { identityCheck } from './startAgain';
-import { waitFact } from './waitView';
+import type { WaitFact } from './waitView';
 
 const LOCAL_RETRY_MS = 5000;
 
 const api = createMessengerApi(relayClient);
+
+/** Only a device without keys asks, so the screens of starting again load only for it. */
+const askWait = async (): Promise<WaitFact> => {
+  const [{ identityCheck }, { waitFact }] = await Promise.all([
+    import('./startAgain'),
+    import('./waitView'),
+  ]);
+  return waitFact(await identityCheck.choiceNow().catch(() => null));
+};
+
 export const openMessengerClient = (scope: string) =>
   openClient(
     scope,
@@ -140,10 +149,7 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
       const noAnswer: RealState = { kind: 'no_answer' };
       const real = await keys.inspect().catch(() => noAnswer);
       // A wait matters only where this device lacks its keys, so only then is the relay asked.
-      const wait =
-        holdsKeys(real) === false
-          ? waitFact(await identityCheck.choiceNow().catch(() => null))
-          : null;
+      const wait = holdsKeys(real) === false ? await askWait() : null;
       const [kept, record, isRestoring] = await Promise.all([
         local.kept(scope),
         local.record(scope),

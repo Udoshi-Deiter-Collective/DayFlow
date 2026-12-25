@@ -1,6 +1,7 @@
 import type { PersonName, RelayPort, SessionResult } from '@dayflow/messenger';
 import { readSessionAnswer } from '@dayflow/messenger/local';
 import { RelayApiError, type RelayClient, type RelayRequestOptions } from '../api/relayClient';
+import { codeOf, field } from './answerField';
 
 /**
  * The messenger's questions to the relay. An answer that does not look as agreed counts as no
@@ -29,11 +30,7 @@ export interface Answer {
   readonly body: unknown;
 }
 
-export const field = (value: unknown, name: string): unknown =>
-  typeof value === 'object' && value !== null
-    ? (value as Readonly<Record<string, unknown>>)[name]
-    : undefined;
-export const codeOf = (body: unknown): unknown => field(field(body, 'error'), 'code');
+export { codeOf, field };
 
 function readProfile(body: unknown): Profile {
   const [ageBand, isAvailable, isReviewPending] = ['ageBand', 'isAvailable', 'isReviewPending'].map(

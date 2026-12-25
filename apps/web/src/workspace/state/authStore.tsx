@@ -21,6 +21,7 @@ import {
   runBrowserPasskeyLogin,
 } from '../api/authApi';
 import { RelayApiError, relayClient } from '../api/relayClient';
+import { messengerNote } from '../messenger/signOutRequest';
 import { STORAGE_KEYS, workspaceStorage } from './storage';
 
 export type AlertPresetId = 'emergencies' | 'important' | 'keep_me_posted';
@@ -224,6 +225,8 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
   const applyLiveSuccess = useCallback((payload: LiveAuthPayload, method: AuthMethod): void => {
     const id = payload.account?.id;
     if (!id) return;
+    // The mark comes first, and never both.
+    messengerNote.set(payload.startedAgain ?? payload.startAgainWait);
     accessTokenRef.current = payload.accessToken ?? null;
     liveAccountIdRef.current = id;
     const status: DeviceApprovalStatus = payload.deviceStatus ?? 'approved';
