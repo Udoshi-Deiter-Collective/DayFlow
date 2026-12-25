@@ -1,3 +1,5 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   type Browser,
   type BrowserContext,
@@ -78,13 +80,49 @@ const addressOf = new WeakMap<BrowserContext, string>();
 /** Written by Chromium, not by a page: a request that failed or was answered with an error. */
 const NETWORK_LINE = /^(Failed to load resource:|Access to fetch at )/;
 
-export function useBrowsers(relay: Pick<RealRelay, 'api'>): Browsers {
+/** The built app behind the web server of the live site, with nothing in between. */
+async function startSite(): Promise<ChildProcess> {
+  const site = spawn(
+    process.execPath,
+    [fileURLToPath(new URL('../../../apps/web/server.mjs', import.meta.url))],
+    {
+      env: {
+        DAYFLOW_WEB_DIST: required('MESSENGER_IT_APP_DIR'),
+        DAYFLOW_WEB_PORT: new URL(PAGE_ORIGIN).port,
+        DAYFLOW_RELAY_INTERNAL_URL: RELAY_URL,
+      },
+      stdio: 'ignore',
+    },
+  );
+  await eventually(() =>
+    fetch(`${PAGE_ORIGIN}/healthz`).then(
+      ({ ok }) => ok,
+      () => false,
+    ),
+  );
+  return site;
+}
+
+/** `site`: what answers under the origin. With `app` there is no `lab`. */
+export function useBrowsers(
+  relay: Pick<RealRelay, 'api'>,
+  site: 'test page' | 'app' = 'test page',
+): Browsers {
   let chrome: Browser | null = null;
   let server: Awaited<ReturnType<typeof preview>> | null = null;
+  let app: ChildProcess | null = null;
   const open: BrowserContext[] = [];
   let contexts = 0;
 
   beforeAll(async () => {
+    // The network of containers that have just started changes for a moment. Chromium then ends
+    // every open request with ERR_NETWORK_CHANGED, also those to this computer.
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    chrome = await chromium.launch();
+    if (site === 'app') {
+      app = await startSite();
+      return;
+    }
     server = await preview({
       configFile: false,
       root: PAGE_DIR,
@@ -97,7 +135,6 @@ export function useBrowsers(relay: Pick<RealRelay, 'api'>): Browsers {
         proxy: { '/v1': { target: RELAY_URL, changeOrigin: false } },
       },
     });
-    chrome = await chromium.launch();
   });
   afterEach(async () => {
     await Promise.all(open.splice(0).map((context) => context.close()));
@@ -105,6 +142,7 @@ export function useBrowsers(relay: Pick<RealRelay, 'api'>): Browsers {
   afterAll(async () => {
     await chrome?.close();
     await server?.close();
+    app?.kill();
   });
 
   const newBrowser = async (): Promise<TestBrowser> => {
