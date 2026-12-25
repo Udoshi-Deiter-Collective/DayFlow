@@ -2,16 +2,20 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from '@playwright/test';
 import { expect, it } from 'vitest';
 import { codeOf } from '../src/auth/step-up-harness.js';
+import { utcDateTime } from '../src/messenger/security-notice-worker.js';
 import {
   addDevice,
   connectPeople,
   type Device,
+  openMessenger,
+  reads,
   say,
   startRoom,
   turnOn,
   useBrowsers,
 } from './browser.js';
 import {
+  backToTestPage,
   confirmKey,
   dialogOf,
   openApp,
@@ -111,7 +115,22 @@ async function startAgainFromR1(page: Page, app: Authenticator): Promise<string>
   return key;
 }
 
-it('starts again in a new browser without the key, and asks the first browser "Was that you?"', async () => {
+interface Elsewhere {
+  readonly ben: Device;
+  /** Ann's first browser, which holds the keys of the earlier setup. Its page is closed. */
+  readonly first: Device;
+  /** The browser that started again. Its page is closed. */
+  readonly second: Device;
+  readonly roomId: string;
+  readonly userId: string;
+  readonly app: Authenticator;
+  readonly newKey: string;
+  /** The identity in Matrix after the start. */
+  readonly after: string;
+}
+
+/** Ann wrote with Ben, then a new browser of hers started again without the key. */
+async function startedAgainElsewhere(): Promise<Elsewhere> {
   const [ann, ben] = [await browsers.newDevice(), await browsers.newDevice()];
   await connectPeople(relay, ann.person, ben.person);
   const oldKey = await turnOn(ann);
@@ -145,6 +164,12 @@ it('starts again in a new browser without the key, and asks the first browser "W
   expect(await markOf(second.person)).toMatchObject({ byThisDevice: true, mustAnswer: false });
   await expect.poll(() => notice(page).count()).toBe(0);
   await page.close();
+  return { ben, first, second, roomId, userId, app, newKey, after };
+}
+
+it('starts again in a new browser without the key, and asks the first browser "Was that you?"', async () => {
+  const { first, second, userId, app, newKey, after } = await startedAgainElsewhere();
+  const ann = first;
 
   // ---- The relay tells the other browser, and the email arrives ----
   const mark = await markOf(first.person);
@@ -212,4 +237,50 @@ it('starts again in a new browser without the key, and asks the first browser "W
   const warned = await openApp(second);
   await notice(warned).waitFor({ timeout: 60_000 });
   await warned.close();
+});
+
+it('"Yes, that was me" asks for the new key, and this browser keeps its earlier messages', async () => {
+  const { ben, first, roomId, newKey, after, userId } = await startedAgainElsewhere();
+  const mark = await markOf(first.person);
+  const at = text(mark?.['at']);
+  const minute = `:${String(new Date(at).getUTCMinutes()).padStart(2, '0')}`;
+
+  // The email and the notice name the same minute: the relay's, in UTC there and local time here.
+  await eventually(async () => (await notices(first.person.email)) === 1, { timeoutMs: 60_000 });
+  const mail = (await mailsFor(first.person.email)).find(({ subject }) => subject === SUBJECT);
+  expect(mail?.text).toContain(`On ${utcDateTime(at)},`);
+  const board = await openApp(first);
+  await notice(board).waitFor({ timeout: 60_000 });
+  // A browser may write the hour in two ways; the minute is the same in both.
+  expect(await notice(board).getByRole('status').innerText()).toMatch(
+    new RegExp(`${minute}( [AP]M)?\\. Was that you\\?$`),
+  );
+
+  await notice(board).getByRole('button', { name: 'Check now' }).press('Enter');
+  await seesHeading(board, 'Your messages were started again');
+  await pressIn(board, 'Yes, that was me');
+  await seesHeading(board, 'Enter your recovery key');
+  expect(await markOf(first.person)).toMatchObject({ answer: 'me', mustAnswer: false });
+  await dialogOf(board)
+    .getByText('This device may be the only one that still has your earlier messages.')
+    .waitFor({ timeout: 30_000 });
+  await expect.poll(() => notice(board).count()).toBe(0);
+
+  // The new key makes this browser a device of the new setup, and nothing here is deleted for it.
+  await dialogOf(board).getByLabel('Recovery key').focus();
+  await board.keyboard.type(newKey);
+  await pressIn(board, 'Open my messages');
+  await seesHeading(board, 'Your messages are back').catch(async (error: unknown) => {
+    throw new Error(`After the new key: ${await dialogOf(board).innerText()}`, { cause: error });
+  });
+  await pressIn(board, 'Done');
+  await seesChats(board);
+  await board.close();
+  expect(await masterKey(userId)).toBe(after);
+
+  const here = await backToTestPage(first);
+  await openMessenger(here);
+  expect(await here.browser.lab.inspect()).toMatchObject({ kind: 'complete', thisDevice: 'ready' });
+  await reads(here.browser, roomId, 'before');
+  await say(here, ben, roomId, 'after');
 });
