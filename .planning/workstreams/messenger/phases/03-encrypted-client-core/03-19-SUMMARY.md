@@ -4,6 +4,7 @@ plan: 19
 provides:
   - "trust: person, sendWithoutChecking"
   - "trust: compareWithPerson, compareWithDevice, comparison, accept, same, different, stop"
+  - "trust: ownDevices"
   - "blockedBy: check_contact"
 affects: [03-27, 03-28, 04-04, 04-05]
 completed: 2026-12-25
@@ -13,7 +14,7 @@ completed: 2026-12-25
 
 **Keys go only to devices that their owner confirmed; two people, or two devices of one person, compare seven emoji; a compared contact with a new identity stops sending until the person decides**
 
-Commits: `f287fd1` (people), the commit of 04-03 (sending), `b1fc676` (contract), `36514f0` and `03c26e6` (emoji), `16d5523` (live tests).
+Commits: `f287fd1` (people), the commit of 04-03 (sending), `b1fc676` (contract), `36514f0` and `03c26e6` (emoji), `16d5523` (live tests), `26be9c2` and `7d173fc` (own devices).
 
 ## Evidence, live (browser-trust.itest.ts 3 passed, browser-emoji.itest.ts 8 passed, slot 3)
 - Unconfirmed device: visible to the other person, gets no keys; counter-test with the SDK's other mode. New identity never compared: only shown. After a comparison: `check_contact`, nothing leaves, also after a reload; `sendWithoutChecking` ends it.
@@ -32,6 +33,11 @@ Commits: `f287fd1` (people), the commit of 04-03 (sending), `b1fc676` (contract)
 - 10 minutes without an end: `ended`.
 - `confirmed` needs my "the same", the SDK's `done`, and a fresh answer of the server: for a device, the signatures of both devices after a new query of my keys; for a contact, the identity key that the server names now must be the one that was compared.
 - After `confirmed` the client looks at its own device again for 20 seconds, because the keys of the identity arrive after the confirmation.
+
+## Own devices (`trust.ownDevices()`, added for D1, L1 and R1)
+- Answers `{ matrixDeviceId, isThisDevice, confirmed, signed }[]`, this device first, from a new query of my keys each time; `null` without an answer, never an empty or old list. A device that only the relay knows has no keys and is missing.
+- `confirmed`: my identity signed the device **and** this device knows the identity to be mine. `signed`: the identity that the server names signed it. A browser without the keys sees the others as `signed` and nothing as `confirmed`; that is enough to offer `compareWithDevice`, and not to show "Confirmed".
+- Live, in the own-device case: before the comparison the new browser lists itself as neither and the first as `signed` only, the first lists the new one as neither; after it both list both as `confirmed`. Unit tests: `own-devices.test.ts`, 7.
 
 ## Deviations
 1. Unit tests only (`emoji.test.ts`, 34): the 10 minutes, the lost connection, numbers in place of emoji, an identity that changes during the comparison.
