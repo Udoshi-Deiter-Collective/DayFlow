@@ -268,7 +268,7 @@ describe('the other person', () => {
     // With a third person. Ann leaves it by a block, and stays after a removal (D-62).
     const cem = await newMember({ name: 'Cem' });
     await connect(ann, cem);
-    await connect(ben, cem); // or these two could not go on when she has left (D-56)
+    const withCem = await connect(ben, cem); // or these two could not go on when she has left (D-56)
     const group = await sharedRoom('group', ann, ben);
     expect((await invite(ann, group, cem)).status).toBe(200);
     expect((await join(cem, group)).status).toBe(200);
@@ -304,6 +304,7 @@ describe('the other person', () => {
       [pair, '!pair'],
       [offered, '!offered'],
       [contactId, 'contact'],
+      [withCem, 'contact with cem'],
     ]);
     const first = await as(ben, 'GET', `${V3}/${freshSync('')}`);
     const read = async () => {
