@@ -11,8 +11,6 @@ import {
 } from './real-relay.js';
 import { bothEnded, eventually, type Person, renew } from './relay-harness.js';
 import {
-  as,
-  at,
   createRoom,
   deviceInbox,
   expectDelivered,
@@ -27,7 +25,6 @@ import {
   patiently,
   sendToDevice,
   sharedRoom,
-  V3,
   write,
 } from './rooms.js';
 import {
@@ -301,58 +298,15 @@ describe('a group', () => {
     await connect(ann, ben);
     await connect(ann, mia, 'code');
     const contactId = await connect(ben, mia, 'code');
-    const rooms = [await newGroup(ann, ben), await newGroup(ann, ben)] as const;
-    for (const roomId of rooms) expect((await invite(ann, roomId, mia)).status).toBe(200);
-    expect((await join(mia, rooms[0])).status).toBe(200);
+    const group = await newGroup(ann, ben);
+    expect((await invite(ann, group, mia)).status).toBe(200);
 
     await removeContact(ben, contactId);
-    await expectNoEffect(ann, rooms[1], () => join(mia, rooms[1]));
-    // Where both are already, neither writes to the other.
-    await expectNoEffect(ann, rooms[0], () => write(ben, rooms[0]));
-    await expectNoEffect(ann, rooms[0], () => write(mia, rooms[0]));
-    await expectDelivered(ann, ben, rooms[0]);
-  });
-
-  it('goes on for a minor who blocks an adult, and not for the adult', async () => {
-    const [ann, ben, mia] = [await newMember(), await newMember(), await newMember(YOUNGER)];
-    await connect(ann, ben);
-    await connect(ann, mia, 'code');
-    const contactId = await connect(ben, mia, 'code');
-    const group = await newGroup(ann, ben, mia);
-    await expectDelivered(ben, mia, group);
-
-    expect((await api(mia.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
-    await expectNoEffect(ann, group, () => write(ben, group));
-    expect((await write(mia, group)).status).toBe(200);
-    await expectDelivered(ann, mia, group);
-    await expectDelivered(mia, ann, group);
-  });
-
-  // Their contact is not needed to share a group, so here only the block itself can refuse.
-  it('goes on for a minor who blocks another minor, and not for the other', async () => {
-    const [kim, mia, leo] = [
-      await newMember(YOUNGER),
-      await newMember(OLDER),
-      await newMember(YOUNGER),
-    ];
-    const contactId = await connect(kim, mia);
-    await connect(kim, leo);
-    const group = await newGroup(kim, mia, leo);
-    await expectDelivered(mia, leo, group); // not contacts of each other
-    expect((await api(kim.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
-    await expectNoEffect(kim, group, () => write(mia, group));
-    expect((await write(kim, group)).status).toBe(200);
-    await expectDelivered(leo, kim, group);
-    const [atKim, atMia] = [deviceInbox(kim), deviceInbox(mia)];
-    await atKim();
-    await atMia();
-    for (const [from, to] of [
-      [kim, mia],
-      [mia, kim],
-    ] as const) {
-      expect((await sendToDevice(from, to)).status).toBe(200);
-    }
-    expect([await atKim(), await atMia()]).toEqual([[], []]);
+    await expectNoEffect(ann, group, () => join(mia, group));
+    // She never was in there, so Ben has nothing to leave.
+    await eventually(async () => (await jobsOf(relay.live(), ben)) === 0);
+    expect(await joinedRooms(ben)).toEqual([group]);
+    await expectDelivered(ann, ben, group);
   });
 
   const expectToGrow = async (by: Member, group: string): Promise<void> => {
@@ -373,22 +327,6 @@ describe('a group', () => {
     await expectDelivered(ann, ben, group);
     await expectDelivered(ben, ann, group);
     await expectDelivered(cem, ann, group);
-    await expectToGrow(ben, group);
-  });
-
-  it('of three adults goes on after a block, and hides the blocked one', async () => {
-    const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
-    const contactId = await connect(ann, ben);
-    await connect(ann, cem);
-    const group = await newGroup(ann, ben, cem);
-    expect((await api(ann.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
-    const list = `${V3}/user/${at(ann.userId)}/account_data/m.ignored_user_list`;
-    await eventually(async () => (await as(ann, 'GET', list)).status === 200);
-    expect((await as(ann, 'GET', list)).json).toEqual({ ignored_users: { [ben.userId]: {} } });
-    expect((await write(ben, group)).status).toBe(200);
-    await expectDelivered(ann, ben, group);
-    await expectDelivered(ben, cem, group);
-    expect((await memberContent(ann, group, ben))['membership']).toBe('join');
     await expectToGrow(ben, group);
   });
 

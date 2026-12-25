@@ -243,6 +243,35 @@ export const questionsIn = (log: string): number =>
 export const synapseLog = (): Promise<string> =>
   compose('logs', '--no-color', '--no-log-prefix', 'synapse');
 
+const RELEASE = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+  WHERE pid <> pg_backend_pid() AND query LIKE '%pg_sleep(100)%'`;
+/** Synapse can read this table, and every write to it waits. Returns the way to end that. */
+export async function holdWrites(table: 'events' | 'account_data'): Promise<() => Promise<void>> {
+  const held = synapseSql(
+    `BEGIN; LOCK TABLE ${table} IN EXCLUSIVE MODE; SELECT pg_sleep(100); ROLLBACK`,
+  ).catch(() => undefined);
+  await eventually(
+    async () =>
+      (
+        await synapseSql(
+          `SELECT count(*) FROM pg_locks WHERE granted AND mode = 'ExclusiveLock'
+           AND relation = '${table}'::regclass`,
+        )
+      ).trim() === '1',
+  );
+  return async () => {
+    await synapseSql(RELEASE);
+    await held;
+  };
+}
+/** Whether a write to the table that `holdWrites` holds is waiting. */
+export const isWriteWaiting = async (table: 'events' | 'account_data'): Promise<boolean> =>
+  (
+    await synapseSql(
+      `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = '${table}'::regclass`,
+    )
+  ).trim() !== '0';
+
 /** Runs SQL in Synapse's own database. */
 export const synapseSql = (sql: string): Promise<string> =>
   compose(
@@ -250,10 +279,15 @@ export const synapseSql = (sql: string): Promise<string> =>
     ...['psql', '-U', 'synapse', '-d', 'synapse', '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql],
   );
 
-/** Room jobs that wait for this person to act on Synapse. */
+/** Room jobs of this person that have not succeeded yet. Each runs once more after that. */
 export const jobsOf = async (live: LiveRelay, who: Session): Promise<number> =>
+  countJobs(live, who, 'AND NOT done_once');
+/** Also those that wait for their second run. */
+export const allJobsOf = (live: LiveRelay, who: Session): Promise<number> =>
+  countJobs(live, who, '');
+const countJobs = async (live: LiveRelay, who: Session, more: string): Promise<number> =>
   (
-    await live.owner.query('SELECT 1 FROM messenger_room_jobs WHERE actor_localpart = $1', [
+    await live.owner.query(`SELECT 1 FROM messenger_room_jobs WHERE actor_localpart = $1 ${more}`, [
       who.localpart,
     ])
   ).rows.length;

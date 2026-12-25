@@ -97,10 +97,12 @@ export async function sharedRoom(
   creator: Session,
   member: Session,
 ): Promise<string> {
-  const { status, json } = await createRoom(creator, createRoomBody(kind, [member.userId]));
+  const { status, json } = await patiently(() =>
+    createRoom(creator, createRoomBody(kind, [member.userId])),
+  );
   expect(status).toBe(200);
   const roomId = text(json['room_id']);
-  expect((await join(member, roomId)).status).toBe(200);
+  expect((await patiently(() => join(member, roomId))).status).toBe(200);
   return roomId;
 }
 

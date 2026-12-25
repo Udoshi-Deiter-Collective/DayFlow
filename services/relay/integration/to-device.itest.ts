@@ -109,7 +109,8 @@ describe('room keys', () => {
     const contactId = await connect(ben, mia, 'code');
     await groupOf(ann, ben, mia);
     expect(await exchange(ben, mia)).toEqual(BOTH);
-    expect((await api(mia.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
+    // While she is still in the group.
+    await endWithoutJob(relay.live(), mia, contactId);
     expect(await exchange(ben, mia)).toEqual(NEITHER);
     expect(await exchange(ann, mia)).toEqual(BOTH);
   });
@@ -141,13 +142,14 @@ describe('room keys', () => {
     await release();
   });
 
-  it('in a group of adults stop only on the way to the person who blocked', async () => {
+  it('in a group of adults stop both ways after a block (D-62)', async () => {
     const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
     await connect(ann, cem);
     await groupOf(ann, ben, cem);
-    expect((await api(ann.person, 'POST', 'messenger/blocks', { contactId })).status).toBe(200);
-    expect(await exchange(ann, ben)).toEqual({ toOne: 0, toOther: 1 });
+    await endWithoutJob(relay.live(), ann, contactId);
+    expect(await exchange(ann, ben)).toEqual(NEITHER);
+    expect(await exchange(ann, cem)).toEqual(BOTH);
   });
 
   it.each(['removal', 'block'] as const)(

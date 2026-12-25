@@ -97,6 +97,7 @@ describe('matrix proxy', () => {
       '/_matrix/media/v3/download/a/b',
       '/_synapse/admin/v1/users',
       '/_synapse/client/x',
+      '/_synapse/dayflow/shared_rooms',
       '/_matrix/federation/v1/version',
       '/_matrix/key/v2/server',
       '/',

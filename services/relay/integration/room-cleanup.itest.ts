@@ -121,52 +121,68 @@ const devicesOf = async (who: Member): Promise<readonly unknown[]> => {
 interface Job {
   readonly deviceId: string;
   readonly attempts: number;
+  /** It succeeded, and runs once more. */
+  readonly isDoneOnce: boolean;
 }
 const jobsOf = async (who: Member): Promise<readonly Job[]> => {
   const { rows } = await relay.owner.query<Job>(
-    `SELECT matrix_device_id AS "deviceId", attempts
+    `SELECT matrix_device_id AS "deviceId", attempts, done_once AS "isDoneOnce"
      FROM messenger_room_jobs WHERE actor_localpart = $1`,
     [who.session.userId.slice(1).split(':')[0]],
   );
   return rows;
 };
 const settled = (who: Member, since?: number): Promise<number> =>
-  eventually(async () => (await jobsOf(who)).length === 0, since === undefined ? {} : { since });
+  eventually(
+    async () => (await jobsOf(who)).every(({ isDoneOnce }) => isDoneOnce),
+    since === undefined ? {} : { since },
+  );
 /** The person still has the session of their own client, and no other. */
 const expectNothingLeftBehind = async (...members: readonly Member[]): Promise<void> => {
-  for (const who of members) expect(await devicesOf(who)).toEqual([who.session.deviceId]);
+  for (const who of members) {
+    await eventually(async () => (await jobsOf(who)).length === 0);
+    expect(await devicesOf(who)).toEqual([who.session.deviceId]);
+  }
   const log = relay.logText();
   expect([...relay.exchanged].filter((value) => log.includes(value))).toHaveLength(0);
 };
 
 describe('a block', () => {
-  it('ends the rooms of two, rejects invitations and hides the person in a larger group', async () => {
+  it('ends every shared room, rejects invitations and hides the person (D-62)', async () => {
     const [ann, ben] = [await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
     const direct = await sharedRoom(ann, 'direct', ben);
     const cem = await newMember();
     await connect(ann, cem);
+    await connect(ben, cem);
     const pair = await sharedRoom(ann, 'group', ben);
     const group = await sharedRoom(ann, 'group', ben);
     await bringIn(ann, group, cem);
     const openDirect = await newRoom(ben, 'direct', ann);
     const openGroup = await newRoom(ben, 'group', ann);
+    const apart = await sharedRoom(ann, 'group', cem);
+    const message = async (n: number) => {
+      const send = `rooms/${at(group)}/send/m.room.encrypted/${n}`;
+      const sent = await as(ben, 'PUT', send, encryptedEvent());
+      expect(sent.status).toBe(200);
+      return `rooms/${at(group)}/event/${at(text(sent.json['event_id']))}`;
+    };
+    const earlier = await message(1);
     const before = { ignored_users: { [STRANGER]: { note: 1 } }, 'x.note': 'kept' };
     expect((await as(ann, 'PUT', ignorePath(ann), before)).status).toBe(200);
 
     await act(ann, 'POST', 'blocks', { contactId });
     await settled(ann);
 
-    expect(await roomsOf(ann)).toEqual([group]);
+    expect(await roomsOf(ann)).toEqual([apart]);
     expect(await roomsOf(ben)).toEqual(expect.arrayContaining([direct, group, pair]));
     const members = await as(ben, 'GET', `rooms/${at(direct)}/joined_members`);
     expect(Object.keys(object(members.json['joined']))).toEqual([ben.session.userId]);
-    for (const roomId of [direct, pair, openDirect, openGroup]) {
+    for (const roomId of [direct, pair, group, openDirect, openGroup]) {
       const event = await memberEvent(ben, roomId, ann);
       expect(event['membership']).toBe('leave');
       expect(event).not.toHaveProperty('reason');
     }
-    expect((await memberEvent(ann, group, ben))['membership']).toBe('join');
     expect(await ignoreList(ann)).toEqual({
       ...before,
       ignored_users: { [STRANGER]: { note: 1 }, [ben.session.userId]: {} },
@@ -181,24 +197,23 @@ describe('a block', () => {
     );
     expect([alone.status, alone.json['errcode']]).toEqual([403, 'M_FORBIDDEN']);
 
-    // What the list is for: Ann does not get what Ben writes in the group.
-    const send = `rooms/${at(group)}/send/m.room.encrypted/one`;
-    const sent = await as(ben, 'PUT', send, encryptedEvent());
-    expect(sent.status).toBe(200);
-    const message = `rooms/${at(group)}/event/${at(text(sent.json['event_id']))}`;
-    expect((await as(ben, 'GET', message)).status).toBe(200);
-    expect((await as(ann, 'GET', message)).status).toBe(404);
+    // The group goes on without Ann, and she can read nothing new in it.
+    const later = await message(2);
+    expect((await as(cem, 'GET', later)).status).toBe(200);
+    expect((await as(ann, 'GET', later)).status).toBeOneOf([403, 404]);
+    expect((await as(ann, 'GET', earlier)).status).toBe(404); // from someone on the list
 
     const [found] = (await api(ann, 'GET', 'blocks')).json().blocks;
     await act(ann, 'DELETE', `blocks/${found.id}`);
     await settled(ann);
     expect(await ignoreList(ann)).toEqual(before);
-    expect((await as(ann, 'GET', message)).status).toBe(200);
+    expect((await as(ann, 'GET', earlier)).status).toBe(200); // she was there
     expect((await api(ann, 'GET', 'contacts')).json().contacts).toMatchObject([
       { userId: cem.session.userId },
     ]);
-    expect(await roomsOf(ann)).toEqual([group]);
+    // An unblock brings nobody back.
     await expectNothingLeftBehind(ann, ben);
+    expect(await roomsOf(ann)).toEqual([apart]);
   });
 
   // The create event is then far behind what a sync reads. Missing it would leave the room unnoticed.
@@ -252,73 +267,38 @@ describe('a removal', () => {
   });
 });
 
-// Synapse leaves invitations from ignored people out of a sync, so the job cannot reject them (D-53).
+// Synapse leaves invitations from ignored people out of a sync. The policy module names them (D-62).
 describe('an invitation from someone who was already ignored', () => {
-  /** Ben has invited Ann to two rooms, and Ann has put him on her list with her own client. */
-  const invitedAndIgnoring = async () => {
-    const [ann, ben] = [await newMember(), await newMember()];
+  it.each(['block', 'removal'] as const)('is rejected after a %s', async (end) => {
+    const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
+    await connect(ann, cem);
     const invitations = [await newRoom(ben, 'direct', ann), await newRoom(ben, 'group', ann)];
     const list = { ignored_users: { [ben.session.userId]: {} } };
     expect((await as(ann, 'PUT', ignorePath(ann), list)).status).toBe(200);
     const sync = object((await as(ann, 'GET', 'sync?timeout=0')).json['rooms']);
     expect(Object.keys(object(sync['invite']))).toEqual([]);
-    return { ann, ben, contactId, invitations };
-  };
-  const failures = async (): Promise<number> =>
-    (await compose('logs', '--no-color', '--no-log-prefix', 'synapse')).split('Policy check failed')
-      .length;
-  /** By both paths that lead into a room. */
-  const joins = async (who: Member, roomId: string): Promise<readonly Answer[]> => [
-    await as(who, 'POST', `join/${at(roomId)}`, {}),
-    await as(who, 'PUT', `rooms/${at(roomId)}/state/m.room.member/${at(who.session.userId)}`, {
-      membership: 'join',
-    }),
-  ];
-  const expectNoWayIn = async (who: Member, host: Member, roomId: string): Promise<void> => {
-    for (const { status, json } of await joins(who, roomId)) {
-      expect([status, json['errcode']]).toEqual([403, 'M_FORBIDDEN']);
-    }
-    expect((await memberEvent(host, roomId, who))['membership']).toBe('invite');
-    expect(await roomsOf(who)).not.toContain(roomId);
-  };
-
-  it.each(['block', 'removal'] as const)('cannot be accepted after a %s', async (end) => {
-    const { ann, ben, contactId, invitations } = await invitedAndIgnoring();
-    const cem = await newMember();
-    await connect(ann, cem);
-    const fromAnn = await newRoom(ann, 'group', ben);
-    await bringIn(ann, fromAnn, cem);
+    // Ben is only invited to these. Ann stays where somebody else is, and he is not let in.
+    const larger = await newRoom(ann, 'group', ben);
+    await bringIn(ann, larger, cem);
     const forTwo = await newRoom(ann, 'group', ben);
-    const before = await failures();
 
     if (end === 'block') await act(ann, 'POST', 'blocks', { contactId });
     else await act(ann, 'DELETE', `contacts/${contactId}`);
     await settled(ann);
 
-    // The invitations are still open, so only the policy stands in the way.
-    for (const roomId of invitations) await expectNoWayIn(ann, ben, roomId);
-    // Nor can Ben accept what Ann had offered.
-    await expectNoWayIn(ben, ann, fromAnn);
-    // What was offered to him alone is gone: Ann has left, and nobody is in there (D-56).
-    expect(await roomsOf(ann)).toEqual([fromAnn]);
-    for (const { status } of await joins(ben, forTwo)) expect(status).toBeOneOf([403, 404]);
-    expect(await roomsOf(ben)).not.toContain(forTwo);
-    if (end === 'block') {
-      const [found] = (await api(ann, 'GET', 'blocks')).json().blocks;
-      await act(ann, 'DELETE', `blocks/${found.id}`);
-      await settled(ann);
-      for (const roomId of invitations) await expectNoWayIn(ann, ben, roomId);
-    }
-    // The relay said no each time. It was not silent.
-    expect(await failures()).toBe(before);
-  });
-
-  it('can be accepted while the two are still contacts', async () => {
-    const { ann, invitations } = await invitedAndIgnoring();
     for (const roomId of invitations) {
-      expect((await as(ann, 'POST', `join/${at(roomId)}`, {})).status).toBe(200);
+      expect(await memberEvent(ben, roomId, ann)).toMatchObject({ membership: 'leave' });
+      expect((await as(ann, 'POST', `join/${at(roomId)}`, {})).status).toBe(403);
     }
+    expect(await roomsOf(ann)).toEqual([larger]);
+    for (const roomId of [larger, forTwo]) {
+      // Nobody is left in the second one, so Synapse may not know it any more (D-56).
+      const { status } = await as(ben, 'POST', `join/${at(roomId)}`, {});
+      expect(status).toBeOneOf(roomId === larger ? [403] : [403, 404]);
+    }
+    expect((await memberEvent(ann, larger, ben))['membership']).toBe('invite');
+    expect(await ignoreList(ann)).toEqual(list);
   });
 });
 
