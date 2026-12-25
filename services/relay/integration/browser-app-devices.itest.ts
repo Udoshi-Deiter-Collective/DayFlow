@@ -222,3 +222,52 @@ it('a lost recovery key is replaced from D1 (N1, K1, K2, K4), and only the new o
   expect(await lab(second).restore(fresh)).toMatchObject({ kind: 'restored' });
   expect(await lab(second).inspect()).toMatchObject({ kind: 'complete', thisDevice: 'ready' });
 });
+
+it('a key that someone may have seen is replaced together with its backup (N1, K1, K2, K4)', async () => {
+  const first = await browsers.newDevice();
+  const old = await turnOn(first);
+  const { userId } = await lab(first).ids();
+  await first.browser.page.close();
+  /** The versions of the backup that the server has not deleted. */
+  const versions = async (): Promise<readonly string[]> =>
+    (
+      await synapseSql(
+        `SELECT version FROM e2e_room_keys_versions WHERE user_id = '${userId}' AND deleted = 0`,
+      )
+    )
+      .split('\n')
+      .filter((line) => line.trim() !== '');
+
+  const page = await toDevices(first);
+  await dialogOf(page)
+    .locator('button:not([aria-disabled])', { hasText: 'Make a new recovery key' })
+    .waitFor({ timeout: 120_000 });
+  const before = await versions();
+  expect(before).toHaveLength(1);
+  await pressIn(page, 'Make a new recovery key');
+  await seesHeading(page, 'Why do you need a new key?');
+  await dialogOf(page)
+    .locator('button:not([aria-disabled])', { hasText: 'Someone may have seen my key' })
+    .waitFor({ timeout: 120_000 });
+  await pressIn(page, 'Someone may have seen my key');
+  await seesHeading(page, 'Save your recovery key');
+  const fresh = await confirmKey(page);
+  expect(fresh).not.toBe(old);
+  await seesHeading(page, 'Your new key works');
+  await dialogOf(page).getByText('Your backup is being made again.', { exact: false }).waitFor();
+  // The old backup is gone from the server, and one new one stands in its place.
+  const after = await versions();
+  expect(after).toHaveLength(1);
+  expect(after).not.toEqual(before);
+  await pressIn(page, 'Done');
+  await page.close();
+
+  const second = await addDevice(browsers, first);
+  await openMessenger(second);
+  expect(await lab(second).restore(old)).toEqual({
+    kind: 'problem',
+    problem: { kind: 'wrong_key' },
+  });
+  expect(await lab(second).restore(fresh)).toMatchObject({ kind: 'restored' });
+  expect(await lab(second).inspect()).toMatchObject({ kind: 'complete', thisDevice: 'ready' });
+});
