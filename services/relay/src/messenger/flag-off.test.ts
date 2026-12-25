@@ -40,6 +40,7 @@ const PHASE_2_ROUTES = [
   ['POST', '/v1/admin/messenger/reports/:id/close'],
   ['PUT', '/v1/admin/messenger/reports/:id/hold'],
 ] as const;
+const NAMES_PATH = '/v1/messenger/names';
 const PHASE_1_PATHS = [
   '/v1/messenger/status',
   '/v1/messenger/session',
@@ -55,6 +56,7 @@ const INVALID_SETTINGS = {
   DAYFLOW_MESSENGER_PENDING_REQUESTS_MAX: '1001',
   DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR: '1.5',
   DAYFLOW_MESSENGER_REPORTS_PER_DAY: 'none',
+  DAYFLOW_MESSENGER_ACCOUNTS: 'someone',
 };
 
 const open: MessengerHarness[] = [];
@@ -95,7 +97,7 @@ describe('the relay with the messenger off', () => {
       ),
     );
     expect(new Set(paths.filter((path) => path?.includes('messenger')))).toEqual(
-      new Set([...PHASE_1_PATHS, ...PHASE_2_ROUTES.map(([, path]) => path)]),
+      new Set([...PHASE_1_PATHS, NAMES_PATH, ...PHASE_2_ROUTES.map(([, path]) => path)]),
     );
     expect(PHASE_2_ROUTES).toEqual([
       ...CONTACT_ROUTES,
@@ -140,7 +142,7 @@ describe('the relay with the messenger off', () => {
         type: 'application/json; charset=utf-8',
         cache: 'no-store',
       });
-      for (const [method, path] of PHASE_2_ROUTES) {
+      for (const [method, path] of [...PHASE_2_ROUTES, ['POST', NAMES_PATH] as const]) {
         expect(await ask(method, path), `${method} ${path} as ${name}`).toEqual(phase1);
       }
     }

@@ -52,6 +52,8 @@ const loginBody = z.strictObject({
 
 const sharedRoomsBody = z.strictObject({ userId: z.string(), otherUserId: z.string() });
 
+const groupPeopleBody = z.strictObject({ userId: z.string(), roomId: z.string() });
+
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), {
     status,
@@ -148,6 +150,17 @@ export function createFakeMatrix({
     return json(200, { rooms: shared });
   };
 
+  /** As the policy module answers: who has joined, for someone who has joined too. */
+  const groupPeople = (raw: unknown): Response => {
+    const body = groupPeopleBody.safeParse(raw);
+    if (!body.success) return json(400, { errcode: 'M_BAD_JSON' });
+    const { userId, roomId } = body.data;
+    const room = rooms.get(roomId);
+    const isMine = room?.kind === 'group' && room.members[userId] === 'join';
+    const joined = Object.entries(room?.members ?? {}).filter(([, state]) => state === 'join');
+    return json(200, { members: isMine ? joined.map(([member]) => member).sort() : null });
+  };
+
   const leave = (userId: string, roomId: string): Response => {
     const room = rooms.get(roomId);
     if (!room) return json(404, { errcode: 'M_UNKNOWN' });
@@ -207,6 +220,11 @@ export function createFakeMatrix({
       if (request.method === 'POST' && path === '/_synapse/dayflow/shared_rooms') {
         return authorization === `Bearer ${policySecret}`
           ? sharedRooms(body)
+          : json(401, { errcode: 'M_MISSING_TOKEN' });
+      }
+      if (request.method === 'POST' && path === '/_synapse/dayflow/group_people') {
+        return authorization === `Bearer ${policySecret}`
+          ? groupPeople(body)
           : json(401, { errcode: 'M_MISSING_TOKEN' });
       }
       const userId = userOf(authorization);

@@ -250,6 +250,30 @@ describe('messenger safety settings', () => {
   });
 });
 
+describe('the list of test accounts', () => {
+  const NAME = 'DAYFLOW_MESSENGER_ACCOUNTS';
+  const [ONE, TWO] = ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01BX5ZZKBKACTAV9WEVGEMMVRZ'];
+
+  it.each([undefined, '', '  '])('is everyone when it is %j', (value) => {
+    const env = makeMessengerTestEnv(value === undefined ? {} : { [NAME]: value });
+    expect(loadConfig(env).messenger?.accounts).toBeNull();
+  });
+
+  it('holds the named accounts', () => {
+    const cfg = loadConfig(makeMessengerTestEnv({ [NAME]: ` ${ONE}, ${TWO} ` }));
+    expect(cfg.messenger?.accounts).toEqual(new Set([ONE, TWO]));
+  });
+
+  it.each([',', `${ONE},`, `${ONE} ${TWO}`, 'person@example.test', ONE.toLowerCase(), `${ONE}X`])(
+    'stops the start for %s, without repeating it',
+    (value) => {
+      expect(issuesOf(makeMessengerTestEnv({ [NAME]: value }))).toEqual([
+        `${NAME} must be account IDs, separated by commas`,
+      ]);
+    },
+  );
+});
+
 describe('scripts/messenger-keys.mjs', () => {
   it('produces settings the relay accepts, with a matching public key', () => {
     const made = generateMessengerEnv();

@@ -681,6 +681,29 @@ describe('the messaging profile', () => {
     expect((await profileOf(who)).ageBand).toBeNull();
   });
 
+  it('cannot be saved outside the list of a trial, and nothing else works without it', async () => {
+    h = await createMessengerHarness({ env: ENV });
+    const ann = await person('Ann');
+    const ben = await person('', { ageBand: null });
+    h = await h.restart({ DAYFLOW_MESSENGER_ACCOUNTS: ann.accountId });
+    const { token } = await invite(ann);
+    for (const body of [
+      { ageBand: '18+', displayName: 'Ben' },
+      { ageBand: '18+', displayName: '' },
+      { ageBand: 'under-13' },
+    ]) {
+      const res = await call(ben, 'PUT', 'profile', body);
+      expect([res.statusCode, res.json().error.code]).toEqual([403, 'MESSENGER_AGE_BAND_REFUSED']);
+    }
+    expect((await profileOf(ben)).ageBand).toBeNull();
+    expect((await call(ben, 'POST', 'invites', { kind: 'link' })).statusCode).toBe(403);
+    expect((await redeem(ben, token)).statusCode).toBe(403);
+    expect(await contactsOf(ann)).toEqual([]);
+    expect(
+      (await call(ann, 'PUT', 'profile', { ageBand: '18+', displayName: 'Anna' })).statusCode,
+    ).toBe(200);
+  });
+
   describe('after the answer under 13', () => {
     const answer = (who: SignedIn) => put(who, { ageBand: 'under-13' });
 

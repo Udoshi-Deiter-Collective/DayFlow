@@ -454,6 +454,12 @@ export function createMemorySafetyStore({
           }),
         ),
 
+    localpartOf: async (accountId) => localparts.get(accountId) ?? null,
+    messagingNames: async (asked) =>
+      [...new Set(asked)].flatMap((localpart) => {
+        const displayName = profiles.get(accountOf(localpart) ?? '')?.displayName;
+        return displayName === undefined ? [] : [{ localpart, displayName }];
+      }),
     policyFacts: async (asked) => {
       const names = [...new Set(asked)];
       const who = names.flatMap((localpart) => {

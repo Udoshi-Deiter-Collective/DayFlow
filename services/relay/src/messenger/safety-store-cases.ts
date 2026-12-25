@@ -814,6 +814,46 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
       });
     });
 
+    describe('messagingNames', () => {
+      it('names everyone as before a block, a suspension or a review, but no deleted account', async () => {
+        const people = [
+          await actors.person('18+', 'Ann'),
+          await actors.person('18+', 'Ben'),
+          await actors.person('16-17', 'Cem'),
+          await actors.person('18+', 'Dan'),
+          await actors.person('18+', 'Eve'),
+        ] as const;
+        const [ann, ben, cem, dan, eve] = people;
+        const names = await Promise.all(people.map(actors.nameOf));
+        const ask = async () =>
+          [...(await store.messagingNames([...names, newMatrixIdentifiers().localpart]))]
+            .map(({ localpart, displayName }) => [names.indexOf(localpart), displayName])
+            .sort();
+        const all = [
+          [0, 'Ann'],
+          [1, 'Ben'],
+          [2, 'Cem'],
+          [3, 'Dan'],
+          [4, 'Eve'],
+        ];
+        expect(await ask()).toEqual(all);
+        await store.block(ann, { localpart: await actors.nameOf(ben) });
+        await driver.admin.updateAccount(cem, { suspend: true });
+        await store.requireReview(dan);
+        await driver.repo.requestAccountDeletion(eve, new Date(Date.now() + DAY));
+        expect(await ask()).toEqual(all);
+        await driver.admin.manageAccountDeletion(eve, 'purge');
+        expect(await ask()).toEqual(all.slice(0, 4));
+        expect(await store.messagingNames([])).toEqual([]);
+      });
+
+      it('knows the Matrix name of an account that has one', async () => {
+        const ann = await actors.person();
+        expect(await store.localpartOf(ann)).toBe(await actors.nameOf(ann));
+        expect(await store.localpartOf(await actors.person(null))).toBeNull();
+      });
+    });
+
     describe('policyFacts', () => {
       it('answers for everyone it was asked about (D-48)', async () => {
         const [ann, ben, mia, nobody, gone] = [

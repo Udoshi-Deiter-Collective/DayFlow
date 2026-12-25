@@ -11,6 +11,7 @@ import {
   type Contact,
   INVITE_TTL_SECONDS,
   type Invite,
+  type MessagingName,
   type MessagingProfile,
   type RoomJob,
   type SafetyStore,
@@ -37,8 +38,9 @@ const factsSchema = z.strictObject({
 const iso = (at: Date): string => at.toISOString();
 
 /**
- * Each method is one call of one function in 008_messenger_contacts.sql, which holds the rules. The
- * relay role has no access to the tables. The caller goes into the transaction setting, and the
+ * Each method is one call of one function in 008_messenger_contacts.sql, which holds the rules, or in
+ * 013_messenger_names.sql. The relay role has no access to the tables, except to the caller's own
+ * Matrix name. The caller goes into the transaction setting, and the
  * functions take it only from there.
  */
 export function createPostgresSafetyStore(pool: Pool, settings: SafetySettings): SafetyStore {
@@ -198,6 +200,21 @@ export function createPostgresSafetyStore(pool: Pool, settings: SafetySettings):
       return rows.map((row): Block => ({ ...row, createdAt: iso(row.createdAt) }));
     },
 
+    localpartOf: async (accountId) => {
+      const [row] = await queryAs<{ localpart: string }>(
+        accountId,
+        'SELECT localpart FROM matrix_identities WHERE account_id = $1',
+        [accountId],
+      );
+      return row?.localpart ?? null;
+    },
+    messagingNames: async (localparts) => {
+      const res = await pool.query<MessagingName>(
+        'SELECT localpart, display_name AS "displayName" FROM messenger_names($1)',
+        [[...localparts]],
+      );
+      return res.rows;
+    },
     policyFacts: async (localparts) =>
       factsSchema.parse(
         await call<unknown>('SELECT messenger_policy_facts($1) AS result', [[...localparts]]),

@@ -35,12 +35,17 @@ import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { isUnrecordedPath } from './messenger/http.js';
-import { createMatrixClient, type MatrixFetch } from './messenger/matrix-client.js';
+import {
+  createMatrixClient,
+  type MatrixClient,
+  type MatrixFetch,
+} from './messenger/matrix-client.js';
 import { createMemorySafetyStore } from './messenger/memory-safety-store.js';
 import {
   createMemoryMessengerState,
   createMemoryMessengerStore,
 } from './messenger/memory-store.js';
+import { registerMessengerNameRoute } from './messenger/name-routes.js';
 import { ruleTable } from './messenger/pair-rules.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createReportPurge } from './messenger/report-purge.js';
@@ -274,30 +279,32 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   let safety: SafetyStore | null = null;
   let rooms: RoomWorker | null = null;
   let reports: ReportStore | null = null;
+  let matrix: MatrixClient | null = null;
   if (config.messenger) {
     const { store, safetyStore, ...others } = messengerStores(
       options,
       config.messenger.safety,
       sharedMemoryStore,
     );
-    const matrix = createMatrixClient({
+    const client = createMatrixClient({
       config: config.messenger,
       fetch: options.matrixFetch ?? fetch,
       now: Date.now,
     });
-    const worker = createRevocationWorker({ store, matrix, log: app.log });
+    matrix = client;
+    const worker = createRevocationWorker({ store, matrix: client, log: app.log });
     messenger = createMessengerService({
       repo,
       store,
       safety: safetyStore,
-      matrix,
+      matrix: client,
       worker,
       log: app.log,
       now: Date.now,
     });
     const roomWorker = createRoomWorker({
       store: safetyStore,
-      matrix,
+      matrix: client,
       serverName: config.messenger.serverName,
       log: app.log,
     });
@@ -377,11 +384,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
   const messengerDeps =
-    config.messenger && messenger && safety && rooms && reports
-      ? { config: config.messenger, service: messenger, safety, rooms, reports }
+    config.messenger && messenger && safety && rooms && reports && matrix
+      ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix }
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
+  registerMessengerNameRoute(app, authCtx, messengerDeps);
   registerMessengerReportRoute(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(

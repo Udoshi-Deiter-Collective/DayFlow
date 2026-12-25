@@ -20,7 +20,7 @@ export const noStore = async (_request: FastifyRequest, reply: FastifyReply): Pr
  * quiet themselves. This also covers what has no route: a browser's preflight, or a wrong method.
  */
 export const isUnrecordedPath = (url: string): boolean =>
-  /^\/v1\/messenger\/(profile|invites|contacts|blocks|reports)(?![^/?])/i.test(url);
+  /^\/v1\/messenger\/(profile|invites|contacts|blocks|reports|names)(?![^/?])/i.test(url);
 
 /** Whether a text can be an ID of ours. Postgres rejects some others, such as a null character. */
 export const isPlainId = (id: string): boolean => /^[0-9A-Za-z_-]{1,64}$/.test(id);
