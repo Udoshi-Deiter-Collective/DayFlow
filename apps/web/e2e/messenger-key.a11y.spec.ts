@@ -104,6 +104,26 @@ test('the Privacy Curtain hides the key until the person asks for it', async ({ 
   await expect(messenger(page).getByText('EsT7')).toBeVisible();
 });
 
+test('K4 leads to the devices where they can open', async ({ page }) => {
+  await showState(page, 'key-flow', '&devices=1');
+  await press(page, 'I’ve saved the key');
+  await messenger(page).getByLabel('Last two groups').fill('Rt9KmNb4');
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Messages are on')).toBeFocused();
+  await press(page, 'Devices and recovery key');
+  await expect(messenger(page)).toContainText('Went to: D1');
+
+  // Without that place the button is not there.
+  await showState(page, 'key-flow');
+  await press(page, 'I’ve saved the key');
+  await messenger(page).getByLabel('Last two groups').fill('Rt9KmNb4');
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Messages are on')).toBeFocused();
+  await expect(
+    messenger(page).getByRole('button', { name: 'Devices and recovery key' }),
+  ).toHaveCount(0);
+});
+
 test('a first setup works with the keyboard only', async ({ page }) => {
   await showState(page, 'key-flow');
   await expect(heading(page, 'Save your recovery key')).toBeFocused();

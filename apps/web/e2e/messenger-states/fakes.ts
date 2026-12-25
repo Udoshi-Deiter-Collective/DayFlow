@@ -1,4 +1,5 @@
 import type {
+  ActiveComparison,
   Conversation,
   Delivery,
   OutgoingContent,
@@ -184,12 +185,16 @@ export interface FakeOptions {
   readonly isOffline: boolean;
   /** `send` rejects. */
   readonly refuses: boolean;
+  /** The package can compare emoji. */
+  readonly compares?: boolean;
 }
 
 /** `window.fake` lets a test act as the others. */
 export interface FakeControls {
   say(name: string, text: string): void;
   wait(name: string): void;
+  /** Somebody asks to compare emoji. */
+  asks(name: string): void;
   readonly marked: string[];
   readonly drafts: Record<string, string>;
 }
@@ -347,6 +352,10 @@ export function fakeClient(
     trusts.set(userId, added);
     return added;
   };
+  const comparison = createObservable<ActiveComparison | null>(null);
+  const never = async (): Promise<never> => {
+    throw new Error('not in this state');
+  };
   return {
     userId: ME,
     conversations,
@@ -354,8 +363,21 @@ export function fakeClient(
       person,
       sendWithoutChecking: async (userId) =>
         person(userId).set({ ...person(userId).getSnapshot(), changedAfterConfirmed: false }),
+      ...(options.compares === true
+        ? {
+            comparison,
+            compareWithPerson: never,
+            compareWithDevice: never,
+            accept: never,
+            same: never,
+            different: never,
+            stop: async () => comparison.set(null),
+          }
+        : {}),
     },
     controls: {
+      asks: (name) =>
+        comparison.set({ id: 'c1', kind: 'incoming', withUserId: id(name), withDeviceId: null }),
       say: (name, text) => add(`!${name}:x.test`, message(id(name), text, Date.now())),
       wait: (name) => setChat(`!${name}:x.test`, { isWaitingForMe: true }),
       ...{ marked, drafts },

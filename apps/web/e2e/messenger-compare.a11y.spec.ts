@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
-import { expectFits, messenger, showState } from './fixtures/messenger.js';
+import { expectFits, messenger, STATES_URL, showState } from './fixtures/messenger.js';
 
 /** Comparing seven emoji with a device of one's own or with a contact: E1 to E5 (plan 25). */
 
@@ -187,4 +187,50 @@ test('a request from the other side asks first, and can be refused', async ({ pa
   await expect(heading(page, 'Your other device wants to compare emoji')).toBeVisible();
   await press(page, 'Not now');
   await expect(page.getByText('Closed')).toBeVisible();
+});
+
+/** The chats, where the devices and a comparison open from. */
+const chats = async (page: Page): Promise<void> => {
+  await page.goto(`${STATES_URL}/?state=M1&more=1&place=1`);
+  await page.getByRole('navigation', { name: 'Chats' }).waitFor();
+};
+
+test('the settings of the chats lead to the devices', async ({ page }) => {
+  await chats(page);
+  await page.getByRole('button', { name: 'Messages menu' }).press('Enter');
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  await page.getByRole('menuitem', { name: 'Message settings' }).press('Enter');
+  await press(page, 'Devices and recovery key');
+  await expect(page.getByText('Place: D1')).toBeVisible();
+  // One dialog at a time.
+  await expect(messenger(page)).toHaveCount(0);
+});
+
+test('a request to compare opens while the chats are open, with the name the chats know', async ({
+  page,
+}) => {
+  await chats(page);
+  await expect(page.getByText(/^Place:/)).toHaveCount(0);
+  await page.evaluate(() =>
+    (window as unknown as { fake: { asks(n: string): void } }).fake.asks('ben'),
+  );
+  await expect(page.getByText('Place: asked by Ben')).toBeVisible();
+});
+
+test('C1 offers the comparison, and it opens for that contact', async ({ page }) => {
+  await chats(page);
+  await page
+    .getByRole('navigation', { name: 'Chats' })
+    .locator('.df-chats__row')
+    .filter({ has: page.locator('.df-chats__name', { hasText: 'Eva' }) })
+    .press('Enter');
+  await page.locator('.df-chat').waitFor();
+  await page.keyboard.type('Hello Eva');
+  await page.keyboard.press('Enter');
+  // "Don't send yet" stays first.
+  await expect(messenger(page).locator('.df-msg__actions button').first()).toHaveText(
+    'Don’t send yet',
+  );
+  await press(page, 'Compare emoji with Eva');
+  await expect(page.getByText('Place: compare with Eva')).toBeVisible();
 });

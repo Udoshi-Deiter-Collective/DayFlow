@@ -125,11 +125,15 @@ const FROM_I1 = { at: 'I1' } as const;
 function WholeKeyFlow(): JSX.Element {
   const [session] = useState(() => createKeySession(pretendKeys(), { kind: 'setup' }, null));
   const [isAgain, setIsAgain] = useState(false);
+  const [went, setWent] = useState<string | null>(null);
   useEffect(() => keySession.set(session), [session]);
   return (
     <InDialog>
       {(close, guard) =>
-        isAgain ? (
+        went !== null ? (
+          // The place of devices, which the app shows from here.
+          <p>Went to: {went}</p>
+        ) : isAgain ? (
           // "Set up again" on I1 begins the course of starting again, as in the app.
           <WholeStartAgain entry={FROM_I1} close={close} guard={guard} />
         ) : (
@@ -139,6 +143,7 @@ function WholeKeyFlow(): JSX.Element {
             onClose={close}
             onGuard={guard}
             onSetUpAgain={() => setIsAgain(true)}
+            onDevices={ask.has('devices') ? ({ at }) => setWent(at) : null}
             onRoute={async () => close()}
           />
         )
