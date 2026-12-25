@@ -228,6 +228,9 @@ describe('a way that is not open', () => {
       choice: { kind: 'none' },
       maskedEmail: 'a•••@example.test',
       afterLoss: [],
+      starts: { left: 3, oneFrom: null, twoFrom: null },
+      wait: null,
+      firstSetupRefused: false,
     });
     expect(await unknown.start(who)).toMatchObject(NOT_OPEN);
     expect(await unknown.permit(who, 'x'.repeat(43))).toMatchObject(REFUSED);
@@ -275,6 +278,9 @@ describe('reading the choice', () => {
       choice: { kind: 'after_wait', method: 'email', why: 'only_email' },
       maskedEmail: 'a•••@example.test',
       afterLoss: [],
+      starts: { left: 3, oneFrom: null, twoFrom: null },
+      wait: null,
+      firstSetupRefused: false,
     });
     expect(h.mailer.sent).toHaveLength(sent);
     expect(await h.audits(who)).toEqual([]);

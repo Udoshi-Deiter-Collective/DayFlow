@@ -28,6 +28,7 @@ import {
   waysAfterLoss,
 } from './identity-check.js';
 import { MASTER_KEY_PATTERN, type ResetStore } from './reset-store.js';
+import { startsAnswer, waitAnswer } from './reset-wait-plan.js';
 
 /** Every route of this file. Hidden while the messenger is off. */
 export const IDENTITY_CHECK_ROUTES = [
@@ -127,11 +128,19 @@ export function registerMessengerIdentityCheckRoutes(
   app.get('/v1/messenger/identity-check', options(READS), async (request, reply) => {
     const caller = await callerOf(request, reply);
     if (!caller) return reply;
-    const facts = await factsOf(caller.session);
+    const { accountId, deviceId } = caller.session;
+    const [facts, waits] = await Promise.all([
+      factsOf(caller.session),
+      reset.readWaits(accountId, deviceId),
+    ]);
     return {
       choice: viewOf(choiceFor(facts)),
       maskedEmail: maskEmail(caller.account.email),
       afterLoss: waysAfterLoss(facts),
+      // How many of the 3 starts in 30 days are free. Asking sends no code.
+      starts: startsAnswer(waits),
+      wait: waitAnswer(waits.wait),
+      firstSetupRefused: waits.firstSetupRefused,
     };
   });
 

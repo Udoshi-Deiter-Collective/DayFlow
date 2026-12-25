@@ -45,25 +45,30 @@ export const markView = (mark: RestartMark): MarkView => ({
 /** What the answer to a sign-in refresh adds while there is something to say. */
 export interface RefreshWarnings {
   readonly startedAgain?: { readonly id: string; readonly at: string };
+  /** A wait that another device started, and that this one can stop. */
+  readonly startAgainWait?: {
+    readonly id: string;
+    readonly endsAt: string;
+    readonly state: 'waiting' | 'ready';
+    readonly used: boolean;
+  };
 }
 
 /**
  * The warnings for one approved device, for the answer to a sign-in refresh. Never rejects: a
  * sign-in must work whatever happens to the messenger's tables (T-03-53). A failure is logged
- * without the account, and the answer then has no warning.
+ * without the account, and the answer then lacks that warning; the other one is still told.
  */
 export function createRefreshWarnings({
   reset,
   log,
 }: {
-  readonly reset: Pick<ResetStore, 'readMark'>;
+  readonly reset: Pick<ResetStore, 'readMark' | 'readWaits'>;
   readonly log: Pick<FastifyBaseLogger, 'warn'>;
 }): (accountId: string, deviceId: string) => Promise<RefreshWarnings> {
-  return async (accountId, deviceId) => {
+  const orNothing = async (read: () => Promise<RefreshWarnings>): Promise<RefreshWarnings> => {
     try {
-      const mark = await reset.readMark(accountId, deviceId);
-      const view = mark === null ? null : markView(mark);
-      return view?.mustAnswer ? { startedAgain: { id: view.id, at: view.at } } : {};
+      return await read();
     } catch (error) {
       log.warn(
         { error: error instanceof Error ? error.name : 'unknown' },
@@ -71,6 +76,24 @@ export function createRefreshWarnings({
       );
       return {};
     }
+  };
+  return async (accountId, deviceId) => {
+    const [mark, wait] = await Promise.all([
+      orNothing(async () => {
+        const stored = await reset.readMark(accountId, deviceId);
+        const view = stored === null ? null : markView(stored);
+        return view?.mustAnswer ? { startedAgain: { id: view.id, at: view.at } } : {};
+      }),
+      orNothing(async () => {
+        const { wait: now } = await reset.readWaits(accountId, deviceId);
+        // Not while it is only starting, not when it is over, and not where it was started.
+        if (now === null || now.state === 'starting' || now.state === 'over') return {};
+        if (now.startedHere) return {};
+        const { id, state, used } = now;
+        return { startAgainWait: { id, endsAt: new Date(now.endsAt).toISOString(), state, used } };
+      }),
+    ]);
+    return { ...mark, ...wait };
   };
 }
 

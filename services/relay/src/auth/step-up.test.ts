@@ -264,6 +264,50 @@ describe('fresh identity check', () => {
       expect((await use(late.body['proof'])).code).toBe('STEP_UP_REQUIRED');
     });
 
+    it('counts email beside an authenticator for the wait only, when opened and when used', async () => {
+      const all = Object.keys(STEP_UP_PURPOSES) as StepUpPurpose[];
+      // A further purpose with this exception must be added here on purpose.
+      expect(all.filter((purpose) => purposeRule(purpose).emailDespiteAuthenticator)).toEqual([
+        'messenger.start_wait',
+      ]);
+      for (const purpose of all) {
+        const rule = purposeRule(purpose);
+        // The browser can never open a check in which email beats an authenticator.
+        if (rule.emailDespiteAuthenticator)
+          expect(rule, purpose).toMatchObject({ openedBy: 'server' });
+      }
+      const owner = await h.openSession();
+      await h.addAuthenticator(owner.accountId);
+      for (const purpose of all) {
+        const isExcepted = purposeRule(purpose).emailDespiteAuthenticator;
+        const opened = await h.call(owner.token, 'POST', '/test/open', { purpose });
+        const { checkId, methods } = opened.body;
+        expect(methods, purpose).toEqual(
+          isExcepted ? ['totp', 'recovery_code', 'email'] : ['totp', 'recovery_code'],
+        );
+        const start = await h.call(owner.token, 'POST', '/v1/auth/step-up/email/start', {
+          checkId,
+        });
+        expect(start.status, purpose).toBe(isExcepted ? 202 : 400);
+        if (!isExcepted) continue;
+        const passed = await h.call(owner.token, 'POST', '/v1/auth/step-up/verify', {
+          checkId,
+          method: 'email',
+          code: h.mailer.sent.at(-1)?.code,
+        });
+        expect(passed.status, purpose).toBe(200);
+        const { proof } = passed.body;
+        // Worth nothing for any other purpose, and that does not use it up.
+        for (const other of all.filter((name) => name !== purpose)) {
+          const use = await h.call(owner.token, 'POST', '/test/use', { purpose: other, proof });
+          expect(use.code, `${purpose} for ${other}`).toBe('STEP_UP_REQUIRED');
+        }
+        const use = await h.call(owner.token, 'POST', '/test/use', { purpose, proof });
+        expect(use, purpose).toMatchObject({ status: 200 });
+        expect(h.result(), purpose).toMatchObject({ method: 'email', source: 'check' });
+      }
+    });
+
     it('accepts an authenticator code once, and a recovery code uses that code up', async () => {
       const owner = await h.openSession();
       const { secret, recoveryCodes } = await h.addAuthenticator(owner.accountId);
