@@ -12,11 +12,12 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
+from synapse.logging.context import make_deferred_yieldable, run_in_background
 from synapse.module_api import ModuleApi
 from synapse.module_api.errors import Codes, ConfigError, SynapseError
-from synapse.util.async_helpers import Linearizer
+from synapse.util.async_helpers import Linearizer, timeout_deferred
 
-from .private_api import checked_method, private_part, store_of
+from .private_api import check_columns, checked_method, private_part, store_of
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,18 @@ CLOSED_SECONDS = 600.0
 CLOSED_MAX = 8
 FIRST_RETRY_SECONDS = 1.0
 LAST_RETRY_SECONDS = 30.0
+
+# The reading of Synapse's records, before the relay is asked. After it, the answer is "unknown".
+READ_SECONDS = 1.0
+# What a recovery setup leaves in Synapse: stored secrets, and versions of the key backup. A
+# deletion empties such a row or marks it, and leaves it there. Only the end of the account
+# removes rows (read in Synapse 1.167.1: account_data.py, e2e_room_keys.py, deactivate_account.py).
+# `_` stands for any one character in LIKE. That can only find more, which is the safe side.
+SETUP_TYPES = ("m.secret_storage.%", "m.cross_signing.%", "m.megolm_backup.%")
+READ_COLUMNS = {
+    "account_data": ("user_id", "account_data_type"),
+    "e2e_room_keys_versions": ("user_id",),
+}
 
 PARTS = {"master_key": "master", "self_signing_key": "self_signing", "user_signing_key": "user_signing"}
 PUBLIC_KEY = re.compile(r"[A-Za-z0-9+/]{43}")
@@ -46,6 +59,19 @@ def public_key(key: Any) -> str | None:
     if not isinstance(value, str) or not PUBLIC_KEY.fullmatch(value) or name != f"ed25519:{value}":
         return None
     return value
+
+
+def has_setup_rows(txn: Any, user_id: str) -> bool:
+    """Whether Synapse ever stored a part of a recovery setup for this person. Reads only."""
+    types = " OR ".join("account_data_type LIKE ?" for _ in SETUP_TYPES)
+    txn.execute(
+        f"SELECT 1 FROM account_data WHERE user_id = ? AND ({types}) LIMIT 1",
+        (user_id, *SETUP_TYPES),
+    )
+    if txn.fetchone() is not None:
+        return True
+    txn.execute("SELECT 1 FROM e2e_room_keys_versions WHERE user_id = ? LIMIT 1", (user_id,))
+    return txn.fetchone() is not None
 
 
 def _refusal() -> SynapseError:
@@ -95,8 +121,26 @@ def guard_identity(api: ModuleApi, ask: Ask) -> None:
     checked_method(handler, "has_different_keys", ("user_id", "body"))
     upload = checked_method(handler, "upload_signing_keys_for_user", ("user_id", "keys"))
     stored_key = checked_method(store_of(api), "get_e2e_cross_signing_key", ("user_id", "key_type"))
+    check_columns(api, READ_COLUMNS)
     lock = _lock(clock)
     closed = Closed(clock.time)
+
+    async def recovery_setup(user_id: str) -> str:
+        """`never` only if that was read. An error, a late or an odd answer is `unknown`."""
+        try:
+            read = run_in_background(
+                api.run_db_interaction, "dayflow_recovery_setup", has_setup_rows, user_id
+            )
+            limited = timeout_deferred(deferred=read, timeout=READ_SECONDS, clock=clock)
+            found = await make_deferred_yieldable(limited)
+        except (Exception, asyncio.CancelledError) as error:
+            logger.warning(
+                "The records of a recovery setup could not be read: error=%s", type(error).__name__
+            )
+            return "unknown"
+        if found is True:
+            return "exists"
+        return "never" if found is False else "unknown"
 
     async def stored(user_id: str) -> dict[str, Any]:
         """Empty only if there is certainly no identity."""
@@ -181,7 +225,13 @@ def guard_identity(api: ModuleApi, ask: Ask) -> None:
         master = public_key(sent.get("master_key", found["master_key"]))
         if master is None or closed.has(user_id, master) or closed.is_full(user_id):
             raise _refusal()
-        question = {"action": "replace_identity", "userId": user_id, "masterKey": master}
+        question = {
+            "action": "replace_identity",
+            "userId": user_id,
+            "masterKey": master,
+            # The relay lets an interrupted first setup through only for "never" (D-46).
+            "recoverySetup": await recovery_setup(user_id),
+        }
         if not await tell(question, "allow"):
             close(user_id, master, "refused")
             raise _refusal()

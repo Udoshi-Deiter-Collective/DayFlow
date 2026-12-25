@@ -62,7 +62,8 @@
   {
     "action": "replace_identity",
     "userId": "@a:localhost",
-    "masterKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "masterKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "recoverySetup": "never"
   },
   {
     "action": "identity_outcome",
