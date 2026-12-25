@@ -276,3 +276,43 @@ it('remembers an unfinished restore for its own account only, and until its stor
   await local.expire(time + KEPT_AFTER_END_MS);
   expect(await local.isRestoring('ann')).toBe(false);
 });
+
+it('remembers what a restore could not open for its own account only, and until its stores are gone', async () => {
+  const found = { version: '3', count: 2 };
+  const begin = async (): Promise<void> => {
+    await addWithStore('ann', `d${time}`);
+    await local.setUnopenable('ann', found);
+    expect([await local.unopenable('ann'), await local.unopenable('ben')]).toEqual([found, null]);
+  };
+  await begin();
+  // The end of a restore does not take it away.
+  await local.setRestoring('ann', true);
+  await local.setRestoring('ann', false);
+  await local.settleAfterSignIn('ann');
+  expect(await local.unopenable('ann')).toEqual(found);
+
+  await local.settleAfterSignIn('ben');
+  expect(localStorage).toHaveLength(0);
+  await begin();
+  await local.wipe('ann');
+  expect(localStorage).toHaveLength(0);
+  await begin();
+  await local.markEnded('ann', time);
+  await local.expire(time + KEPT_AFTER_END_MS);
+  expect(await local.unopenable('ann')).toBeNull();
+});
+
+it.each([
+  '{',
+  '{"scope":"ann","version":3,"count":1}',
+  '{"scope":"ann","version":"3","count":1.5}',
+])(
+  'takes a memory of a restore that it cannot read for none, and deletes it with the rest: %s',
+  async (text) => {
+    await addWithStore('ann', 'd1');
+    localStorage.setItem('dayflow-messenger-restored', text);
+    expect(await local.unopenable('ann')).toBeNull();
+    await local.wipe('ann');
+    expect(localStorage).toHaveLength(0);
+  },
+);
