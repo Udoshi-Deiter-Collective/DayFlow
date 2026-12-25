@@ -83,3 +83,88 @@ test('scanPackageManifest catches meta-glasses-api dependency', () => {
   assert.equal(hits.length, 1);
   assert.match(hits[0], /meta-glasses-api/);
 });
+
+const hitsIn = (t, files) =>
+  scanRepository(makeTempRepo(t, { 'package.json': '{"name":"x"}', ...files })).violations;
+
+for (const [what, code] of [
+  ['a dynamic import', "const b = await import('baileys');"],
+  ['a dynamic import with a comment', "import(/* @vite-ignore */ 'whatsapp-web.js');"],
+  ['a bare import', "import 'fca-unofficial';"],
+  ['a path inside the package', "import { x } from '@whiskeysockets/baileys/lib/x';"],
+  ['a fork under another scope', "export * from '@someone/baileys';"],
+  ['require', "const b = require ( 'facebook-chat-api' );"],
+  ['require.resolve', 'require.resolve("ws3-fca")'],
+  ['cookies in brackets', "chrome['cookies'].getAll({});"],
+  ['cookies behind ?.', 'globalThis.browser?.cookies?.get({});'],
+  ['destructured cookies', 'const { runtime, cookies: jar } = chrome;'],
+  ['cookies kept in a variable', 'const jar = chrome.cookies;'],
+  ['a Messenger cookie by name', "jar.get('c_user')"],
+  ['a broad pattern in a script', "matches: ['*://*/*']"],
+]) {
+  test(`fails on ${what}`, (t) => {
+    assert.equal(hitsIn(t, { 'apps/web/src/bad.ts': code }).length, 1);
+  });
+}
+
+for (const [what, manifest] of [
+  ['an npm alias', { dependencies: { chat: 'npm:@whiskeysockets/baileys@6.0.0' } }],
+  ['a git address', { dependencies: { chat: 'github:WhiskeySockets/Baileys#main' } }],
+  ['an override', { pnpm: { overrides: { ws: 'npm:baileys@6' } } }],
+]) {
+  test(`fails on ${what} in package.json`, (t) => {
+    assert.equal(hitsIn(t, { 'apps/web/package.json': JSON.stringify(manifest) }).length, 1);
+  });
+}
+
+for (const [what, part] of [
+  ['host_permissions', { host_permissions: ['*://*/*'] }],
+  ['optional_host_permissions', { optional_host_permissions: ['https://*/*'] }],
+  ['permissions of version 2', { permissions: ['tabs', 'http://*/*'] }],
+  ['matches of a content script', { content_scripts: [{ matches: ['https://*.com/*'] }] }],
+  ['the cookies permission', { permissions: ['cookies'] }],
+]) {
+  test(`fails on an extension with ${what}`, (t) => {
+    const json = JSON.stringify({ manifest_version: 3, ...part }, null, 2);
+    assert.equal(hitsIn(t, { 'tools/extension/manifest.json': json }).length, 1);
+  });
+}
+
+test('document.cookie is forbidden in an extension, and only there', (t) => {
+  const code = 'send(document.cookie);';
+  const hits = hitsIn(t, {
+    'apps/ext/manifest.json': '{"manifest_version":3,"host_permissions":["https://a.example/*"]}',
+    'apps/ext/src/content.js': code,
+    'apps/web/src/notice.ts': code,
+  });
+  assert.equal(hits.length, 1);
+  assert.match(hits[0], /apps\/ext\/src\/content\.js/);
+});
+
+test('fails on the lockfile and on Python requirements', (t) => {
+  for (const [file, content] of [
+    ['pnpm-lock.yaml', "packages:\n\n  '@whiskeysockets/baileys@6.7.0':\n    resolution: {}\n"],
+    ['pnpm-lock.yaml', 'packages:\n\n  whatsapp-web.js@1.26.0:\n    resolution: {}\n'],
+    ['services/ai/requirements.txt', 'fastapi==0.1\nmautrix[all]>=0.20\n'],
+    ['services/ai/requirements-dev.txt', 'fbchat~=1.9\n'],
+    ['services/ai/pyproject.toml', '[project]\ndependencies = ["mautrix>=0.20"]\n'],
+    ['services/ai/bot.py', 'from mautrix.client import Client\n'],
+  ]) {
+    assert.equal(hitsIn(t, { [file]: content }).length, 1, `${file}: ${content}`);
+  }
+});
+
+test('raises no false alarm', (t) => {
+  const hits = hitsIn(t, {
+    'package.json': JSON.stringify({
+      dependencies: { 'baileys-irish-cream': '1.0.0', 'not-mautrix': '1.0.0' },
+    }),
+    'pnpm-lock.yaml': 'packages:\n\n  baileys-irish-cream@1.0.0:\n    resolution: {}\n',
+    'services/ai/requirements.txt': 'fastapi\n# no mautrix here\n',
+    'apps/web/src/a.ts':
+      "import { x } from './baileys-notes';\nconst q = \"sb='x'\";\nreq.cookies.get('sid');\ndocument.cookie;",
+    'apps/web/public/manifest.json': '{"name":"DayFlow","permissions":["cookies"]}',
+    'apps/ext/manifest.json': '{"manifest_version":3,"host_permissions":["https://a.example/*"]}',
+  });
+  assert.deepEqual(hits, []);
+});
