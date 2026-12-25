@@ -226,3 +226,13 @@ test('"Delete account" asks too, and deletes nothing here', async ({ page }) => 
   await expect(account(page).getByRole('button', { name: 'Cancel deletion' })).toBeFocused();
   expect(await stores(page)).toBe(2);
 });
+
+test('the login page asks too', async ({ page }) => {
+  await withMessages(page);
+  const seen = logouts(page);
+  await page.goto('/#login');
+  await page.reload();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter');
+  await expect(question(page).getByRole('heading', { name: FIRST })).toBeVisible();
+  expect(seen).not.toContain('POST /v1/auth/logout');
+});

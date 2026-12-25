@@ -903,12 +903,28 @@ function WorkspaceInner(): JSX.Element {
     );
   }, [entries, searchQuery]);
 
+  // The login page has a "Sign out" of its own.
+  const signOutGuard = signingOut ? (
+    <Suspense fallback={null}>
+      <SignOutGuard
+        request={signingOut}
+        onClose={() => signOutRequest.set(null)}
+        onSignedOut={() => {
+          signOutRequest.set(null);
+          setAccountOpen(false);
+          navigate('login');
+        }}
+      />
+    </Suspense>
+  ) : null;
+
   if (isAuthRoute) {
     return (
       <>
         <Suspense fallback={<div className="df-page__lede">Loading DayFlow sign-in…</div>}>
           <AuthShowcase mode={route} onNavigate={navigate} />
         </Suspense>
+        {signOutGuard}
         <ToastViewport />
       </>
     );
@@ -1178,19 +1194,7 @@ function WorkspaceInner(): JSX.Element {
         </Suspense>
       ) : null}
 
-      {signingOut ? (
-        <Suspense fallback={null}>
-          <SignOutGuard
-            request={signingOut}
-            onClose={() => signOutRequest.set(null)}
-            onSignedOut={() => {
-              signOutRequest.set(null);
-              setAccountOpen(false);
-              navigate('login');
-            }}
-          />
-        </Suspense>
-      ) : null}
+      {signOutGuard}
 
       {glanceOpen ? (
         <Suspense fallback={null}>
