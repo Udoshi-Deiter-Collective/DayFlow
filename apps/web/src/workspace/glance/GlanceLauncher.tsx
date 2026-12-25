@@ -4,6 +4,7 @@ import { useGlanceMotion } from './glanceMotion';
 import {
   flashGlanceMood,
   type GlanceAnchorPlacement,
+  type GlancePresenceHint,
   readLightweightGlanceStatus,
   registerGlanceAnchor,
   setGlancePresence,
@@ -11,12 +12,18 @@ import {
 } from './glancePresence';
 import './glance-workspace.css';
 
+export interface GlanceOffer {
+  readonly text: string;
+  readonly prompt: string;
+}
+
 export interface GlanceLauncherProps {
   readonly open: boolean;
   readonly placement?: GlanceAnchorPlacement;
   readonly privacyActive?: boolean;
   readonly stillMotion?: boolean;
-  readonly promptHint?: string;
+  /** Shown instead of Glance's own hints, for as long as it is given. */
+  readonly offer?: GlanceOffer | undefined;
   readonly onToggle: () => void;
   readonly onRunPrompt?: (prompt: string) => void;
 }
@@ -33,13 +40,17 @@ export function GlanceLauncher({
   placement = 'orbit-top-right',
   privacyActive = false,
   stillMotion = false,
-  promptHint,
+  offer,
   onToggle,
   onRunPrompt,
 }: GlanceLauncherProps): JSX.Element {
   const presence = useGlancePresence();
   const motion = useGlanceMotion(open, stillMotion);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<readonly unknown[]>([]);
+  const dismiss = (): void => {
+    setDismissed([...dismissed, offer]);
+    setGlancePresence({ badge: false, hint: null });
+  };
 
   const attachAnchor = useCallback(
     (el: HTMLDivElement | null) => {
@@ -100,8 +111,8 @@ export function GlanceLauncher({
     };
   }, [motion, presence.mood, presence.state]);
 
-  const activeHint = promptHint ? { text: promptHint, prompt: '/brief' } : presence.hint;
-  const showToast = !open && !dismissed && !privacyActive && activeHint !== null;
+  const activeHint: GlancePresenceHint | null = offer ?? presence.hint;
+  const showToast = !open && !dismissed.includes(offer) && !privacyActive && activeHint !== null;
   const effectiveMood = privacyActive ? 'shield' : presence.mood;
 
   return (
@@ -120,7 +131,7 @@ export function GlanceLauncher({
           type="button"
           className="df-glance-trigger"
           aria-expanded={open}
-          aria-label="Ask Glance, your personal assistant"
+          aria-label={offer ? `Ask Glance: ${offer.text}` : 'Ask Glance, your personal assistant'}
           title="Ask Glance (G · Hold Alt+G to talk)"
           onClick={() => {
             setGlancePresence({ badge: false });
@@ -155,8 +166,7 @@ export function GlanceLauncher({
             type="button"
             className="df-glance-toast__btn"
             onClick={() => {
-              setDismissed(true);
-              setGlancePresence({ badge: false, hint: null });
+              dismiss();
               if (onRunPrompt) onRunPrompt(activeHint.prompt);
               else onToggle();
             }}
@@ -167,10 +177,7 @@ export function GlanceLauncher({
             type="button"
             className="df-glance-toast__close"
             aria-label="Dismiss Glance summary tip"
-            onClick={() => {
-              setDismissed(true);
-              setGlancePresence({ hint: null });
-            }}
+            onClick={dismiss}
           >
             <Icon name="x" size={14} />
           </button>

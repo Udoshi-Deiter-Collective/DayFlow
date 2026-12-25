@@ -28,13 +28,14 @@ import type { AppearanceMode } from '../state/appearanceBridge';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
 import { DEFAULT_SATELLITES, loadSatellites, saveSatellites } from '../state/satellitesStore';
-import { workspaceStorage } from '../state/storage';
+import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
 import { createTaskActions } from '../tasks/taskActions';
 import { tasksStoreFor, useTasks } from '../tasks/tasksStore';
 import { Icon } from '../ui/Icon';
 import { ServiceLogo } from '../ui/ServiceLogo';
 import { showToast } from '../ui/Toast';
 import { GlanceMessageExtras } from './GlanceCards';
+import { GlanceDictationPanel } from './GlanceDictationPanel';
 import { GlanceMemoryPanel } from './GlanceMemoryPanel';
 import { GlanceRail } from './GlanceRail';
 import { GlanceToolsPanel, type GlanceToolsSubTab } from './GlanceToolsPanel';
@@ -59,9 +60,6 @@ import {
   probeGlanceRelay,
   probeGoogleIntegration,
   pushCloudGlanceMemory,
-  setActiveGlanceVolume,
-  speakGlanceText,
-  stopGlanceSpeech,
   streamGlanceChat,
 } from './glanceApi';
 import {
@@ -70,6 +68,14 @@ import {
   launchGlanceApp,
   matchGlanceApp,
 } from './glanceApps';
+import {
+  DICTATION_TOOLS,
+  dictationCommand,
+  dictationContext,
+  isDictationTool,
+  runDictationTool,
+  type SavedDictation,
+} from './glanceDictation';
 import { matchHubSlashCommand, runGlanceHubCommand } from './glanceHubCommands';
 import {
   buildGlanceContextPacket,
@@ -106,11 +112,25 @@ import {
   updateMetricBaselines,
 } from './glancePatterns';
 import {
+  hasNewerPrefs,
+  loadGlanceWithPrefs,
+  stampPrefs,
+  syncedPrefsChanged,
+  withStoredPrefs,
+} from './glancePrefs';
+import {
   flashGlanceMood,
   setGlancePresence,
   subscribeGlancePtt,
   useGlancePresence,
 } from './glancePresence';
+import {
+  primeGlanceSpeech,
+  type SpeechPhase,
+  setActiveGlanceVolume,
+  speakGlanceText,
+  stopGlanceSpeech,
+} from './glanceSpeech';
 import {
   createGlanceThread,
   defaultGlancePatterns,
@@ -130,6 +150,7 @@ import {
   saveGlanceStore,
 } from './glanceStore';
 import {
+  type DictationKind,
   type HubSurfaceScreen,
   requestHubSurfaceTab,
   useGlanceHubSurface,
@@ -183,6 +204,17 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return typeof ctor === 'function' ? (ctor as new () => SpeechRecognitionLike) : null;
 }
 
+/** Where a task or a note is typed on the Hub tab behind Glance. */
+function focusTypedEntry(kind: DictationKind): void {
+  requestAnimationFrame(() => {
+    const tab = document.querySelector(kind === 'task' ? '.df-tasks' : '.df-notebook');
+    const field = tab?.querySelector<HTMLElement>(
+      kind === 'task' ? '.df-tasks__quick-add input' : '.df-notebook__new',
+    );
+    field?.focus();
+  });
+}
+
 function formatAvatarTimer(endsAt: number, now: number): string {
   const rem = Math.max(0, Math.ceil((endsAt - now) / 1000));
   const m = Math.floor(rem / 60);
@@ -206,7 +238,7 @@ export function GlanceDrawer({
   onNavigateHub,
   onSearchBoard,
 }: GlanceDrawerProps): JSX.Element | null {
-  const { getAccessToken, account } = useAuth();
+  const { getAccessToken, account, hasLiveSession } = useAuth();
   const {
     state: boardState,
     entries,
@@ -230,7 +262,7 @@ export function GlanceDrawer({
   hubSurfaceRef.current = hubSurface;
 
   const [store, setStore] = useState<GlancePersistedStore>(() => {
-    const loaded = loadGlanceStore();
+    const loaded = loadGlanceWithPrefs();
     return {
       ...loaded,
       patterns: recordSessionStart(loaded.patterns, loaded.prefs.tracking),
@@ -241,7 +273,11 @@ export function GlanceDrawer({
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [listening, setListening] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [speech, setSpeech] = useState<{
+    readonly key: string | null;
+    readonly phase: SpeechPhase;
+  } | null>(null);
+  const speaking = speech?.phase === 'speaking';
   const [interimText, setInterimText] = useState('');
   const [relay, setRelay] = useState<GlanceRelayStatus>(INITIAL_RELAY_STATUS);
   const [google, setGoogle] = useState<GoogleIntegrationStatus>(INITIAL_GOOGLE_STATUS);
@@ -261,6 +297,8 @@ export function GlanceDrawer({
   const [liveTurns, setLiveTurns] = useState<
     readonly { readonly userText: string; readonly modelText: string }[]
   >([]);
+  const [dictating, setDictating] = useState<DictationKind | null>(null);
+  const [dictated, setDictated] = useState<readonly SavedDictation[]>([]);
   const [syncStatus, setSyncStatus] = useState<string>('Idle');
   const [satellites, setSatellites] = useState(() => loadSatellites());
 
@@ -269,6 +307,9 @@ export function GlanceDrawer({
   const wakeRecRef = useRef<SpeechRecognitionLike | null>(null);
   const dictationRef = useRef<GeminiDictationHandle | null>(null);
   const liveRef = useRef<GeminiLiveSessionHandle | null>(null);
+  /** The press that is starting Live, or keeps it going. Null once it was hung up. */
+  const liveAttemptRef = useRef<symbol | null>(null);
+  const saveFailedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bubbleRef = useRef<HTMLElement | null>(null);
@@ -342,6 +383,7 @@ export function GlanceDrawer({
     recRef.current = null;
     dictationRef.current?.cancel();
     dictationRef.current = null;
+    liveAttemptRef.current = null;
     liveRef.current?.stop();
     liveRef.current = null;
     if (syncTimerRef.current) {
@@ -351,7 +393,7 @@ export function GlanceDrawer({
     stopGlanceSpeech();
     setStreaming(false);
     setListening(false);
-    setSpeaking(false);
+    setSpeech(null);
     setInterimText('');
     setLiveState('closed');
     setLiveLevel(0);
@@ -366,11 +408,16 @@ export function GlanceDrawer({
         : 'en-US';
   }, []);
 
+  /** `force`: somebody pressed for it, so say why when nothing can be heard. */
   const speakReply = useCallback(
-    (text: string, allowFollowUp = false, force = false): void => {
+    (text: string, allowFollowUp = false, force = false, key: string | null = null): void => {
       const s = storeRef.current;
       if (boardState.tuning.privacy) return;
       if (!force && isQuietHoursNow(s.prefs)) return;
+      if (s.prefs.volume <= 0) {
+        if (force) showToast('The volume of Glance is at zero. Turn it up to hear this.');
+        return;
+      }
       void speakGlanceText({
         text,
         voice: s.prefs.ttsVoice,
@@ -382,24 +429,36 @@ export function GlanceDrawer({
         relayTtsEnabled: relay.ttsEnabled,
         privacyCurtain: boardState.tuning.privacy,
         accessToken: getAccessToken(),
-        onStart: () => setSpeaking(true),
-        onEnd: () => {
-          setSpeaking(false);
-          if (
-            allowFollowUp &&
-            storeRef.current.prefs.handsFree &&
-            !boardState.tuning.privacy &&
-            !isQuietHoursNow(storeRef.current.prefs)
-          ) {
-            setTimeout(() => {
-              void startVoiceListeningRef.current?.();
-            }, 260);
-          }
-        },
+        onPhase: (phase) => setSpeech({ key, phase }),
+      }).then((outcome) => {
+        if (outcome === 'stopped') return; // Whatever stopped it has already said so.
+        setSpeech(null);
+        if (outcome === 'failed') {
+          showToast('This could not be read aloud. Check the sound settings of your browser.');
+          return;
+        }
+        if (
+          allowFollowUp &&
+          storeRef.current.prefs.handsFree &&
+          !boardState.tuning.privacy &&
+          !isQuietHoursNow(storeRef.current.prefs)
+        ) {
+          setTimeout(() => {
+            void startVoiceListeningRef.current?.();
+          }, 260);
+        }
       });
     },
     [boardState.tuning.privacy, effectiveLang, getAccessToken, relay.ttsEnabled],
   );
+
+  const writeStore = useCallback((next: GlancePersistedStore): void => {
+    const failed = !saveGlanceStore(next);
+    if (failed && !saveFailedRef.current) {
+      showToast('Glance could not save this on your device. Its browser storage may be full.');
+    }
+    saveFailedRef.current = failed;
+  }, []);
 
   const syncCloud = useCallback(
     async (mode: 'pull' | 'push'): Promise<void> => {
@@ -408,6 +467,7 @@ export function GlanceDrawer({
       const myAcct = accountKeyRef.current;
       setSyncStatus('Syncing…');
 
+      let ahead = false;
       const merge = async (memory: Record<string, unknown>): Promise<boolean> => {
         const remote = normalizeGlanceStore(memory);
         await taskPort.applyRemote(remote.tasks, remote.tombstones);
@@ -416,7 +476,8 @@ export function GlanceDrawer({
         const merged = { ...mergeCloudMemoryIntoStore(local, memory), tasks: local.tasks };
         storeRef.current = merged;
         setStore(merged);
-        saveGlanceStore(merged);
+        writeStore(merged);
+        ahead = hasNewerPrefs(local, remote);
         return true;
       };
       const build = async (): Promise<ReturnType<typeof buildCloudMemoryPayload>> => {
@@ -429,7 +490,8 @@ export function GlanceDrawer({
         });
       };
 
-      if (mode === 'pull') {
+      // Never write over a copy this device has not seen.
+      if (mode === 'pull' || cloudRevRef.current === null) {
         const fetched = await fetchCloudGlanceMemory(token);
         if (accountKeyRef.current !== myAcct) return;
         if (!fetched.ok) {
@@ -437,9 +499,10 @@ export function GlanceDrawer({
           return;
         }
         if (fetched.memory && !(await merge(fetched.memory))) return;
+        if (!fetched.memory) ahead = Object.keys(storeRef.current.prefsAt).length > 0;
         cloudRevRef.current = fetched.revision;
         setSyncStatus('Synced');
-        return;
+        if (mode === 'pull' && !ahead) return;
       }
 
       const built = await build();
@@ -485,7 +548,7 @@ export function GlanceDrawer({
       }
       setSyncStatus(pushed.error);
     },
-    [getAccessToken, taskPort],
+    [getAccessToken, taskPort, writeStore],
   );
 
   const runCloudSync = useCallback(
@@ -508,6 +571,14 @@ export function GlanceDrawer({
       void runCloudSync('push');
     }, 1500);
   }, [getAccessToken, runCloudSync]);
+
+  /** Glance is closing: send now what was waiting to be sent. */
+  const flushCloudPush = useCallback((): void => {
+    if (syncTimerRef.current === null) return;
+    clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = null;
+    void runCloudSync('push');
+  }, [runCloudSync]);
 
   const saveTaskEdits = useCallback(
     async (before: readonly GlanceTask[], after: readonly GlanceTask[]): Promise<void> => {
@@ -541,18 +612,18 @@ export function GlanceDrawer({
       const { view: currentTasks } = tasksRef.current;
       const before = opts?.assistant ? currentTasks.filter(isGlanceTask) : currentTasks;
       const edited = updater({ ...prev, tasks: before });
-      const next = { ...edited, tasks: prev.tasks };
+      const next = stampPrefs(prev, { ...edited, tasks: prev.tasks });
       storeRef.current = next;
       setStore(next);
-      saveGlanceStore(next);
+      writeStore(next);
       if (edited.tasks !== before) void saveTaskEdits(before, edited.tasks);
-      if (opts?.sync) scheduleCloudPush();
+      if (opts?.sync || syncedPrefsChanged(prev, next)) scheduleCloudPush();
     },
-    [saveTaskEdits, scheduleCloudPush],
+    [saveTaskEdits, scheduleCloudPush, writeStore],
   );
 
   const rehydrate = useCallback((): void => {
-    const loaded = loadGlanceStore();
+    const loaded = loadGlanceWithPrefs();
     storeRef.current = loaded;
     setStore(loaded);
   }, []);
@@ -592,6 +663,26 @@ export function GlanceDrawer({
     });
   }, [cancelInFlight, rehydrate]);
 
+  // A choice made in another tab must not be undone by this one.
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent): void => {
+      if (ev.key !== workspaceStorage.key(STORAGE_KEYS.glance)) return;
+      const next = withStoredPrefs(storeRef.current);
+      storeRef.current = next;
+      setStore(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Closed from outside, such as with the G key: hang up, and send what was waiting.
+  const leaveRef = useRef((): void => {});
+  leaveRef.current = () => {
+    flushCloudPush();
+    cancelInFlight();
+  };
+  useEffect(() => () => leaveRef.current(), []);
+
   // Privacy Curtain hard kill
   useEffect(() => {
     if (privacyActive) {
@@ -603,10 +694,11 @@ export function GlanceDrawer({
 
   // Pull & merge encrypted cloud memory on open when signed in
   useEffect(() => {
-    if (open && store.prefs.syncEnabled && getAccessToken() && cloudRevRef.current === null) {
+    // `hasLiveSession`: Glance may have been opened before the sign-in was restored.
+    if (open && hasLiveSession && store.prefs.syncEnabled && cloudRevRef.current === null) {
       void runCloudSync('pull');
     }
-  }, [getAccessToken, open, runCloudSync, store.prefs.syncEnabled]);
+  }, [hasLiveSession, open, runCloudSync, store.prefs.syncEnabled]);
 
   // Handle Google OAuth return flag
   useEffect(() => {
@@ -650,7 +742,7 @@ export function GlanceDrawer({
       liveRef.current?.setVolume(clamped);
       if (clamped <= 0) {
         stopGlanceSpeech();
-        setSpeaking(false);
+        setSpeech(null);
       }
       commit(
         (prev) => ({
@@ -1181,7 +1273,7 @@ export function GlanceDrawer({
         liveRef.current?.setVolume(volume);
         if (volume <= 0) {
           stopGlanceSpeech();
-          setSpeaking(false);
+          setSpeech(null);
         }
       },
       onSyncGoogleCalendar: () => {
@@ -1430,9 +1522,10 @@ export function GlanceDrawer({
       showToast('Finish or discard your proposal edit/dispatch before closing Glance.');
       return;
     }
+    flushCloudPush();
     cancelInFlight();
     onClose();
-  }, [cancelInFlight, hasPendingDispatchOrEdit, onClose]);
+  }, [cancelInFlight, flushCloudPush, hasPendingDispatchOrEdit, onClose]);
 
   const handleUndoEntry = useCallback(
     (messageId: string, undoId: string): void => {
@@ -1575,53 +1668,93 @@ export function GlanceDrawer({
     ],
   );
 
-  const toggleLiveVoice = useCallback(async (): Promise<void> => {
-    if (liveRef.current) {
-      liveRef.current.stop();
-      liveRef.current = null;
-      return;
-    }
+  /** Listens until it is hung up. Resolves to the reason when it could not start. */
+  const startLive = async (
+    dictation: DictationKind | null,
+    onFailed: (reason: string) => void,
+  ): Promise<void> => {
     if (boardState.tuning.privacy) {
-      showToast('Gemini Live voice is disabled while Privacy Curtain is active.');
+      onFailed('Glance does not listen while the Privacy Curtain is on.');
       return;
     }
-    if (!relay.liveVoice) {
-      showToast('Gemini Live voice requires Gemini to be configured on Relay.');
-      return;
-    }
+    const attempt = Symbol('live');
+    const isOver = (): boolean => liveAttemptRef.current !== attempt;
+    const end = (): void => {
+      if (isOver()) return;
+      liveAttemptRef.current = null;
+      liveRef.current = null;
+      setLiveState('closed');
+      setLiveMuted(false);
+      setLiveLevel(0);
+    };
+    liveAttemptRef.current = attempt;
+    stopGlanceSpeech();
+    setSpeech(null);
+    setView('chat');
+    setDictating(dictation);
+    setDictated([]);
+    setLiveTurns([]);
+    setLiveUserCaption('');
+    setLiveModelCaption('');
+    setLiveState('connecting');
+    let ready = false;
     try {
+      const status = relay.checked ? relay : await probeGlanceRelay();
+      if (isOver()) return;
+      setRelay(status);
+      if (!status.liveVoice) throw new Error('Glance Live is not available right now.');
+      if (dictation !== null && !getAccessToken() && !status.localSetupAllowed) {
+        throw new Error('Sign in to dictate to Glance.');
+      }
       const voiceMod = await import('./glanceVoice');
       const latestStore = storeRef.current;
-      const generation = generationRef.current;
-      const ownTasks = await assistantTasks();
-      if (generationRef.current !== generation) return;
-      const livePacket = buildGlanceContextPacket({
-        localeName: boardState.locale.name,
-        weatherSummary,
-        scenarios: scenarioState.active,
-        focusedWatchName: focusedEntry?.watch.name ?? null,
-        watches: watchSummaries,
-        tasks: ownTasks,
-        waitingOn: latestStore.waitingOn,
-        timers: latestStore.timers,
-        facts: latestStore.facts,
-        hubSignals,
-        hubSnapshot,
-        hubSurface: hubSurfaceRef.current,
-        privacyCurtain: false,
-        maxBytes: MAX_LIVE_CONTEXT_BYTES,
-      });
-      setLiveTurns([]);
-      setLiveUserCaption('');
-      setLiveModelCaption('');
+      const describeBoard = async (): Promise<string> =>
+        buildGlanceContextPacket({
+          localeName: boardState.locale.name,
+          weatherSummary,
+          scenarios: scenarioState.active,
+          focusedWatchName: focusedEntry?.watch.name ?? null,
+          watches: watchSummaries,
+          tasks: await assistantTasks(),
+          waitingOn: latestStore.waitingOn,
+          timers: latestStore.timers,
+          facts: latestStore.facts,
+          hubSignals,
+          hubSnapshot,
+          hubSurface: hubSurfaceRef.current,
+          privacyCurtain: false,
+          maxBytes: MAX_LIVE_CONTEXT_BYTES,
+        }).context;
+      // Dictation needs nothing of the board, so nothing of it is sent.
+      const context =
+        dictation === null
+          ? await describeBoard()
+          : dictationContext(
+              dictation,
+              Boolean(hubSurfaceRef.current.activeNotebookPage),
+              new Date(),
+            );
+      const dictationPort =
+        dictation === null
+          ? null
+          : (await import('./glanceDictationSave')).createDictationPort(
+              tasksStoreFor(taskScope),
+              taskActions,
+            );
+      if (isOver()) return;
       const handle = await voiceMod.startGeminiLiveSession({
         voice: latestStore.prefs.ttsVoice,
         persona: latestStore.prefs.persona,
         volume: latestStore.prefs.volume,
-        context: livePacket.context,
+        context,
+        ...(dictation === null ? {} : { tools: DICTATION_TOOLS }),
         privacyCurtain: boardState.tuning.privacy,
         accessToken: getAccessToken(),
-        onState: setLiveState,
+        onState: (state) => {
+          if (isOver()) return;
+          if (state === 'listening') ready = true;
+          if (state !== 'closed') setLiveState(state);
+        },
         onLevel: setLiveLevel,
         onUserTranscript: setLiveUserCaption,
         onModelTranscript: setLiveModelCaption,
@@ -1633,6 +1766,12 @@ export function GlanceDrawer({
           setLiveModelCaption('');
         },
         onToolCall: (call) => {
+          if (dictationPort !== null && isDictationTool(call)) {
+            return runDictationTool(call, dictationPort, (saved) => {
+              setDictated((prev) => [saved, ...prev].slice(0, 5));
+              if (saved.kind === 'Task') scheduleCloudPush();
+            });
+          }
           const args = call.args ?? {};
           const actionType = typeof args['type'] === 'string' ? args['type'].trim() : '';
           const target = typeof args['target'] === 'string' ? args['target'].trim() : undefined;
@@ -1663,34 +1802,56 @@ export function GlanceDrawer({
           );
           return { ok: true, executed: actionType };
         },
-        onError: (msg) => showToast(msg),
-        onClose: () => {
-          liveRef.current = null;
-          setLiveState('closed');
-          setLiveMuted(false);
-          setLiveLevel(0);
+        onError: (msg) => {
+          if (isOver()) return;
+          if (ready) showToast(msg);
+          else {
+            end();
+            onFailed(msg);
+          }
+        },
+        onClose: end,
+      });
+      // Closed while the microphone was being asked for: nobody is waiting for it any more.
+      if (isOver()) handle.stop();
+      else liveRef.current = handle;
+    } catch (err) {
+      if (isOver()) return;
+      end();
+      onFailed(err instanceof Error ? err.message : 'Glance Live could not start.');
+    }
+  };
+
+  const hangUp = (): void => {
+    liveAttemptRef.current = null;
+    liveRef.current?.stop();
+    liveRef.current = null;
+    setLiveState('closed');
+    setLiveMuted(false);
+    setLiveLevel(0);
+  };
+  const toggleLive = (): void => {
+    if (liveAttemptRef.current !== null) hangUp();
+    else void startLive(null, showToast);
+  };
+  const dictate = (kind: DictationKind): void => {
+    if (liveAttemptRef.current !== null) hangUp();
+    void startLive(kind, (reason) => {
+      const typed = kind === 'task' ? 'Type the task here instead.' : 'Start a new page instead.';
+      showToast(`${reason} ${typed}`, {
+        action: {
+          label: 'Open Glance',
+          onClick: () => dispatch('glance:toggle', { source: 'glance' }),
         },
       });
-      liveRef.current = handle;
-    } catch (err) {
-      setLiveState('closed');
-      showToast(err instanceof Error ? err.message : 'Could not start Gemini Live voice.');
-    }
-  }, [
-    actionHandlers,
-    assistantTasks,
-    boardState.locale.name,
-    boardState.tuning.privacy,
-    commit,
-    focusedEntry?.watch.name,
-    getAccessToken,
-    hubSignals,
-    hubSnapshot,
-    relay.liveVoice,
-    scenarioState.active,
-    watchSummaries,
-    weatherSummary,
-  ]);
+      onClose();
+      focusTypedEntry(kind);
+    });
+  };
+  // One stable pair for the callbacks below, which would otherwise change with every render.
+  const liveActionsRef = useRef({ toggleLive, dictate });
+  liveActionsRef.current = { toggleLive, dictate };
+  const toggleLiveVoice = useCallback((): void => liveActionsRef.current.toggleLive(), []);
 
   const sendPrompt = useCallback(
     async (rawText: string, fromVoice = false): Promise<void> => {
@@ -1704,7 +1865,9 @@ export function GlanceDrawer({
       setCmdIndex(0);
       setView('chat');
       stopGlanceSpeech();
-      setSpeaking(false);
+      setSpeech(null);
+      // The answer comes too long after this press to start making sound then.
+      if (fromVoice || storeRef.current.prefs.autoSpeak) primeGlanceSpeech();
 
       // Inline one-shot modifiers: /deep <q> and /search <q>
       let reqMode = storeRef.current.prefs.modelMode;
@@ -1737,8 +1900,14 @@ export function GlanceDrawer({
         return;
       }
 
+      const dictation = dictationCommand(cleanText);
+      if (dictation !== null) {
+        liveActionsRef.current.dictate(dictation);
+        return;
+      }
+
       if (cleanText.toLowerCase() === '/live') {
-        void toggleLiveVoice();
+        toggleLiveVoice();
         return;
       }
 
@@ -1928,7 +2097,7 @@ export function GlanceDrawer({
           downloadThreadMarkdown(activeThread);
         }
         if (res.specialCommand === 'start_live') {
-          void toggleLiveVoice();
+          toggleLiveVoice();
         }
 
         let undoEntries: GlanceMessage['undoEntries'];
@@ -2331,7 +2500,7 @@ export function GlanceDrawer({
     }
 
     stopGlanceSpeech();
-    setSpeaking(false);
+    setSpeech(null);
 
     const Ctor = getSpeechRecognitionCtor();
     const preferGemini =
@@ -2507,7 +2676,7 @@ export function GlanceDrawer({
       const target = ev.target as HTMLElement | null;
       if (!target) return;
       if (bubbleRef.current?.contains(target)) return;
-      if (target.closest('.df-glance-trigger, .df-glance-anchor')) return;
+      if (target.closest('.df-glance-trigger, .df-glance-anchor, .df-ws-toast')) return;
       handleSafeDismiss();
     };
     document.addEventListener('pointerdown', onPointerDown);
@@ -2876,7 +3045,7 @@ export function GlanceDrawer({
                 const restoredVol = next && store.prefs.volume <= 0 ? 0.8 : store.prefs.volume;
                 if (!next) {
                   stopGlanceSpeech();
-                  setSpeaking(false);
+                  setSpeech(null);
                 } else {
                   setActiveGlanceVolume(restoredVol);
                   liveRef.current?.setVolume(restoredVol);
@@ -3038,7 +3207,7 @@ export function GlanceDrawer({
                     }}
                   >
                     <Icon name="globe" size={12} /> Web:{' '}
-                    {privacyActive ? 'Off' : !relay.enabled ? 'Off' : store.prefs.webSearch}
+                    {privacyActive ? 'Off' : store.prefs.webSearch}
                   </button>
                   <button
                     type="button"
@@ -3056,7 +3225,7 @@ export function GlanceDrawer({
                           ? geminiDisabledTip
                           : 'Start read-only Gemini Live voice conversation'
                     }
-                    onClick={() => void toggleLiveVoice()}
+                    onClick={() => toggleLiveVoice()}
                   >
                     <Icon name="audio-lines" size={12} />{' '}
                     {liveState === 'closed' ? 'Live' : 'End Live'}
@@ -3097,20 +3266,6 @@ export function GlanceDrawer({
                           : 'Listening'}
                     </span>
                     <div className="df-glance-toolbar__group">
-                      <div className="df-glance-vol-wrap">
-                        <Icon name={store.prefs.volume > 0 ? 'volume-2' : 'volume-x'} size={13} />
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={5}
-                          className="df-glance-vol-slider df-glance-vol-slider--compact"
-                          aria-label="Gemini Live volume"
-                          title={`Live volume: ${Math.round(store.prefs.volume * 100)}%`}
-                          value={Math.round(store.prefs.volume * 100)}
-                          onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
-                        />
-                      </div>
                       <div className="df-glance-vol-wrap">
                         <Icon name={store.prefs.volume > 0 ? 'volume-2' : 'volume-x'} size={13} />
                         <input
@@ -3175,7 +3330,7 @@ export function GlanceDrawer({
                       <button
                         type="button"
                         className="df-glance-chip"
-                        onClick={() => void toggleLiveVoice()}
+                        onClick={() => toggleLiveVoice()}
                       >
                         Hang up
                       </button>
@@ -3201,7 +3356,19 @@ export function GlanceDrawer({
                       />
                     ))}
                   </div>
-                  {liveUserCaption || liveModelCaption ? (
+                  {dictating !== null ? (
+                    <>
+                      <GlanceDictationPanel
+                        kind={dictating}
+                        connecting={liveState === 'connecting'}
+                        words={liveUserCaption || (liveTurns.at(-1)?.userText ?? '')}
+                        saved={dictated}
+                      />
+                      {liveModelCaption ? (
+                        <div className="df-bento-muted">Glance: {liveModelCaption}</div>
+                      ) : null}
+                    </>
+                  ) : liveUserCaption || liveModelCaption ? (
                     <div className="df-bento-muted">
                       {liveUserCaption ? <div>You: {liveUserCaption}</div> : null}
                       {liveModelCaption ? <div>Glance: {liveModelCaption}</div> : null}
@@ -3394,10 +3561,19 @@ export function GlanceDrawer({
                               <button
                                 type="button"
                                 className="df-glance-chip"
-                                aria-label="Read message aloud"
-                                onClick={() => speakReply(msg.text, false, true)}
+                                aria-label={
+                                  speech?.key === msg.id
+                                    ? 'Stop reading message aloud'
+                                    : 'Read message aloud'
+                                }
+                                onClick={() => {
+                                  if (speech?.key === msg.id) {
+                                    stopGlanceSpeech();
+                                    setSpeech(null);
+                                  } else speakReply(msg.text, false, true, msg.id);
+                                }}
                               >
-                                Speak
+                                {speech?.key === msg.id ? 'Stop' : 'Speak'}
                               </button>
                             ) : null}
                           </div>
@@ -3421,16 +3597,19 @@ export function GlanceDrawer({
                 ))}
               </section>
 
-              {interimText || speaking ? (
+              {interimText || speech ? (
                 <div className="df-glance-interim" role="status">
-                  <span>{interimText || 'Glance is speaking…'}</span>
+                  <span>
+                    {interimText ||
+                      (speaking ? 'Glance is speaking…' : 'Getting ready to read aloud…')}
+                  </span>
                   <button
                     type="button"
                     className="df-glance-chip"
                     onClick={() => {
                       if (listening) void toggleVoiceInput();
                       stopGlanceSpeech();
-                      setSpeaking(false);
+                      setSpeech(null);
                       setInterimText('');
                     }}
                   >

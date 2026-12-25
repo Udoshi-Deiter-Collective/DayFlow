@@ -5,7 +5,6 @@ import type {
   GlanceMessage,
   GlanceModelMode,
   GlancePersona,
-  GlanceVoiceEngine,
   GlanceWebSearchMode,
 } from './glanceStore';
 
@@ -486,127 +485,6 @@ export async function cancelExternalProposal(params: {
   }
 }
 
-let activeNeuralAudio: { audio: HTMLAudioElement; objectUrl: string } | null = null;
-let ttsAbortController: AbortController | null = null;
-
-function clampVolume(v: number | undefined): number {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
-  return Math.max(0, Math.min(1, v));
-}
-
-/** Updates the volume of any currently playing Gemini HD neural TTS audio element in real time. */
-export function setActiveGlanceVolume(volume: number): void {
-  if (activeNeuralAudio) {
-    try {
-      activeNeuralAudio.audio.volume = clampVolume(volume);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-export function stopGlanceSpeech(): void {
-  ttsAbortController?.abort();
-  ttsAbortController = null;
-  if (activeNeuralAudio) {
-    try {
-      activeNeuralAudio.audio.pause();
-      activeNeuralAudio.audio.currentTime = 0;
-    } catch {
-      // ignore
-    }
-    try {
-      URL.revokeObjectURL(activeNeuralAudio.objectUrl);
-    } catch {
-      // ignore
-    }
-    activeNeuralAudio = null;
-  }
-  stopBrowserSpeech();
-}
-
-/**
- * Gemini Native HD Neural TTS via `/v1/assistant/tts`, with clean cancellation,
- * engine/browser voice preference support, and automatic fallback to browser `speechSynthesis`.
- * Always a no-op while Privacy Curtain is active.
- */
-export async function speakGlanceText(params: {
-  readonly text: string;
-  readonly voice: string;
-  readonly voiceEngine?: GlanceVoiceEngine;
-  readonly browserVoiceName?: string;
-  readonly lang?: string;
-  readonly volume?: number;
-  readonly persona: GlancePersona;
-  readonly relayTtsEnabled: boolean;
-  readonly privacyCurtain: boolean;
-  readonly accessToken: string | null;
-  readonly onStart?: () => void;
-  readonly onEnd?: () => void;
-}): Promise<void> {
-  const vol = clampVolume(params.volume);
-  if (params.privacyCurtain || !params.text.trim() || vol <= 0) return;
-  stopGlanceSpeech();
-
-  const useNeural = params.relayTtsEnabled && params.voiceEngine !== 'browser';
-
-  if (useNeural) {
-    const controller = new AbortController();
-    ttsAbortController = controller;
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (params.accessToken) headers['Authorization'] = `Bearer ${params.accessToken}`;
-      const res = await fetch('/v1/assistant/tts', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          text: params.text.replace(/[#*_`[\]]/g, '').slice(0, 1100),
-          voice: params.voice,
-          persona: params.persona,
-        }),
-        signal: controller.signal,
-      });
-      if (res.ok && !controller.signal.aborted) {
-        const blob = await res.blob();
-        if (controller.signal.aborted) return;
-        const objectUrl = URL.createObjectURL(blob);
-        const audio = new Audio(objectUrl);
-        audio.volume = vol;
-        activeNeuralAudio = { audio, objectUrl };
-        audio.onended = () => {
-          if (activeNeuralAudio?.objectUrl === objectUrl) {
-            URL.revokeObjectURL(objectUrl);
-            activeNeuralAudio = null;
-          }
-          params.onEnd?.();
-        };
-        audio.onerror = () => {
-          if (activeNeuralAudio?.objectUrl === objectUrl) {
-            URL.revokeObjectURL(objectUrl);
-            activeNeuralAudio = null;
-          }
-          params.onEnd?.();
-        };
-        params.onStart?.();
-        await audio.play();
-        return;
-      }
-    } catch {
-      if (controller.signal.aborted) return;
-    } finally {
-      if (ttsAbortController === controller) ttsAbortController = null;
-    }
-  }
-
-  speakBrowserText(params.text, {
-    volume: vol,
-    ...(params.browserVoiceName ? { voiceName: params.browserVoiceName } : {}),
-    ...(params.lang && params.lang !== 'auto' ? { lang: params.lang } : {}),
-    ...(params.onStart ? { onStart: params.onStart } : {}),
-    ...(params.onEnd ? { onEnd: params.onEnd } : {}),
-  });
-}
-
 export async function transcribeGlanceAudio(params: {
   readonly audioBase64: string;
   readonly mimeType: string;
@@ -756,53 +634,5 @@ export async function pushCloudGlanceMemory(params: {
     };
   } catch {
     return { ok: false, conflict: false, error: 'Network error during cloud sync.' };
-  }
-}
-
-export function speakBrowserText(
-  text: string,
-  opts?: {
-    readonly volume?: number;
-    readonly voiceName?: string;
-    readonly lang?: string;
-    readonly onStart?: () => void;
-    readonly onEnd?: () => void;
-  },
-): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    opts?.onEnd?.();
-    return;
-  }
-  const vol = clampVolume(opts?.volume);
-  if (vol <= 0) {
-    opts?.onEnd?.();
-    return;
-  }
-  try {
-    window.speechSynthesis.cancel();
-    const clean = text.replace(/[#*_`[\]]/g, '').slice(0, 520);
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.rate = 1.03;
-    utter.volume = vol;
-    if (opts?.lang) utter.lang = opts.lang;
-    if (opts?.voiceName) {
-      const match = window.speechSynthesis.getVoices().find((v) => v.name === opts.voiceName);
-      if (match) utter.voice = match;
-    }
-    utter.onstart = () => opts?.onStart?.();
-    utter.onend = () => opts?.onEnd?.();
-    utter.onerror = () => opts?.onEnd?.();
-    window.speechSynthesis.speak(utter);
-  } catch {
-    opts?.onEnd?.();
-  }
-}
-
-export function stopBrowserSpeech(): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // ignore
   }
 }

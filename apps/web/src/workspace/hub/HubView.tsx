@@ -9,6 +9,7 @@ import {
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import {
   clearGlanceHubSurface,
+  DICTATION_OFFERS,
   setGlanceHubSurface,
   subscribeHubSurfaceTabRequests,
 } from '../glance/glanceSurfaceContext';
@@ -763,11 +764,15 @@ export function HubView({
 
   useEffect(() => () => clearGlanceHubSurface(), []);
 
+  // On these tabs a press on Glance starts taking a task or a note down at once.
+  const offer = DICTATION_OFFERS[hubTab];
   const isViewportFitTab = hubTab === 'command' || hubTab === 'workspace';
 
   return (
     <section
-      className={isViewportFitTab ? 'df-hub df-hub--viewport-fit' : 'df-hub'}
+      className={
+        isViewportFitTab ? 'df-hub df-hub--viewport-fit' : offer ? 'df-hub df-hub--offer' : 'df-hub'
+      }
       aria-label="DayFlow Application Hub"
     >
       {/* Unified Liquid Glass Command + Live Pulse Bar */}
@@ -1354,7 +1359,8 @@ export function HubView({
         open={glanceOpen}
         privacyActive={masked}
         stillMotion={boardState.tuning.stillMotion}
-        onToggle={onToggleGlance}
+        offer={offer}
+        onToggle={offer && !glanceOpen ? () => onOpenGlancePrompt(offer.prompt) : onToggleGlance}
         onRunPrompt={onOpenGlancePrompt}
       />
     </section>

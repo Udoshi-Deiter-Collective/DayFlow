@@ -57,6 +57,16 @@ export const HUB_SCREEN_LABELS: Readonly<Record<HubSurfaceScreen, string>> = {
   workspace: 'Hub · Workspace',
 };
 
+export type DictationKind = 'task' | 'note';
+
+/** What Glance offers on the tabs where it can take something down, and the command that starts it. */
+export const DICTATION_OFFERS: Readonly<
+  Partial<Record<HubSurfaceScreen, { readonly text: string; readonly prompt: string }>>
+> = {
+  tasks: { text: 'Can I help with a task?', prompt: '/dictate task' },
+  notebook: { text: 'Can I help with a note?', prompt: '/dictate note' },
+};
+
 const INACTIVE_SURFACE: GlanceHubSurfaceContext = {
   active: false,
   screen: 'command',
