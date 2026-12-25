@@ -35,11 +35,13 @@ import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { isUnrecordedPath } from './messenger/http.js';
+import { registerMessengerIdentityCheckRoutes } from './messenger/identity-check-routes.js';
 import {
   createMatrixClient,
   type MatrixClient,
   type MatrixFetch,
 } from './messenger/matrix-client.js';
+import { createMemoryResetStore } from './messenger/memory-reset-store.js';
 import { createMemorySafetyStore } from './messenger/memory-safety-store.js';
 import {
   createMemoryMessengerState,
@@ -51,10 +53,15 @@ import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createReportPurge } from './messenger/report-purge.js';
 import { registerMessengerReportRoute } from './messenger/report-routes.js';
 import { createMemoryReportStore, type ReportStore } from './messenger/report-store.js';
+import type { ResetStore } from './messenger/reset-store.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
 import type { SafetyStore } from './messenger/safety-store.js';
+import {
+  createSecurityNoticeWorker,
+  type SecurityNoticeWorker,
+} from './messenger/security-notice-worker.js';
 import { createMessengerService, type MessengerService } from './messenger/service.js';
 import type { MessengerStore } from './messenger/store.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
@@ -114,28 +121,36 @@ export interface BuildServerOptions {
   readonly messengerStore?: MessengerStore;
   readonly safetyStore?: SafetyStore;
   readonly reportStore?: ReportStore;
+  /** Give it together with the other three, or none of the four. */
+  readonly resetStore?: ResetStore;
   readonly matrixFetch?: MatrixFetch;
   readonly enableMessengerWorker?: boolean;
 }
 
 /** The given stores, or memory ones that share their data, so that a review ends sessions. */
 function messengerStores(
-  { messengerStore, safetyStore, reportStore }: BuildServerOptions,
+  { messengerStore, safetyStore, reportStore, resetStore }: BuildServerOptions,
   settings: SafetySettings,
   relay: MemoryRelayStore | undefined,
+  admin: AdminRepository,
 ): {
   readonly store: MessengerStore;
   readonly safetyStore: SafetyStore;
   readonly reports: ReportStore;
+  readonly reset: ResetStore;
 } {
-  if (messengerStore && safetyStore && reportStore) {
-    return { store: messengerStore, safetyStore, reports: reportStore };
+  if (messengerStore && safetyStore && reportStore && resetStore) {
+    return { store: messengerStore, safetyStore, reports: reportStore, reset: resetStore };
   }
-  if (messengerStore || safetyStore || reportStore) {
-    throw new Error('messengerStore, safetyStore and reportStore must be given together');
+  if (messengerStore || safetyStore || reportStore || resetStore) {
+    throw new Error(
+      'messengerStore, safetyStore, reportStore and resetStore must be given together',
+    );
   }
   const state = createMemoryMessengerState();
   return {
+    // Without the accounts it knows nobody, and so allows nobody.
+    reset: createMemoryResetStore({ relay: relay ?? createMemoryRelayStore(), state, admin }),
     store: createMemoryMessengerStore({ state, ...(relay ? { relay } : {}) }),
     // Without the accounts it knows nobody, and so allows nobody.
     safetyStore: createMemorySafetyStore({
@@ -275,17 +290,22 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     await telemetry.stop();
   });
 
+  const mailer = options.mailer ?? createMemoryMailer();
   let messenger: MessengerService | null = null;
   let safety: SafetyStore | null = null;
   let rooms: RoomWorker | null = null;
   let reports: ReportStore | null = null;
   let matrix: MatrixClient | null = null;
+  let reset: ResetStore | null = null;
+  let notices: SecurityNoticeWorker | null = null;
   if (config.messenger) {
     const { store, safetyStore, ...others } = messengerStores(
       options,
       config.messenger.safety,
       sharedMemoryStore,
+      adminRepo,
     );
+    reset = others.reset;
     const client = createMatrixClient({
       config: config.messenger,
       fetch: options.matrixFetch ?? fetch,
@@ -309,8 +329,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       log: app.log,
     });
     const reportPurge = createReportPurge({ store: others.reports, log: app.log });
+    const noticeWorker = createSecurityNoticeWorker({ store: others.reset, mailer, log: app.log });
+    notices = noticeWorker;
     app.addHook('onClose', async () => {
-      await Promise.all([worker.stop(), roomWorker.stop(), reportPurge.stop()]);
+      await Promise.all([
+        worker.stop(),
+        roomWorker.stop(),
+        reportPurge.stop(),
+        noticeWorker.stop(),
+      ]);
     });
     safety = safetyStore;
     rooms = roomWorker;
@@ -322,6 +349,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       worker.start();
       roomWorker.start();
       reportPurge.start();
+      noticeWorker.start();
     }
   }
 
@@ -329,7 +357,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     config,
     repo,
     challenges,
-    mailer: options.mailer ?? createMemoryMailer(),
+    mailer,
     adminRepo,
     telemetry,
     ...(messenger ? { messenger } : {}),
@@ -384,13 +412,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
   const messengerDeps =
-    config.messenger && messenger && safety && rooms && reports && matrix
-      ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix }
+    config.messenger && messenger && safety && rooms && reports && matrix && reset
+      ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix, reset }
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
   registerMessengerNameRoute(app, authCtx, messengerDeps);
   registerMessengerReportRoute(app, authCtx, messengerDeps);
+  registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(
     app,
@@ -399,6 +428,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       serverName: messengerDeps.config.serverName,
       store: messengerDeps.safety,
       rules: ruleTable(messengerDeps.config.safety.minorsEnabled),
+      reset: messengerDeps.reset,
+      // Only where the workers run: elsewhere the relay that runs them finds the job by itself.
+      ...(options.enableMessengerWorker && notices ? { onNotice: notices.kick } : {}),
     },
   );
 
