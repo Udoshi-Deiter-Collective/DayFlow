@@ -15,8 +15,11 @@ from twisted.internet import defer
 
 from dayflow_policy.to_device import guard_to_device
 
+from .device_samples import DEVICE, encrypted
+
 ANN, BEN, CEM, STRANGER = (f"@{name}:localhost" for name in ("ann", "ben", "cem", "stranger"))
-KEYS = {"DEVICE": {"key": "canary-key"}}
+KEYS = {"DEVICE": encrypted()}
+TEXT = {"DEVICE": {"body": "canary-text"}}
 
 
 class Handler:
@@ -68,11 +71,13 @@ class GuardTest(unittest.TestCase):
             return value
 
         guard_to_device(api_with(self.handler, store), ask)
-        requester = create_requester(UserID.from_string(ANN))
+        messages = {target: KEYS for target in targets}
+        return self.send_messages("m.room.encrypted", messages)
+
+    def send_messages(self, message_type: str, messages: Any) -> Any:
+        requester = create_requester(UserID.from_string(ANN), device_id=DEVICE)
         results: list[Any] = []
-        call = self.handler.send_device_message(
-            requester, "m.room.encrypted", {target: KEYS for target in targets}
-        )
+        call = self.handler.send_device_message(requester, message_type, messages)
         defer.ensureDeferred(call).addBoth(results.append)  # type: ignore[arg-type]
         self.assertEqual(len(results), 1)
         return getattr(results[0], "value", results[0])
@@ -152,6 +157,50 @@ class GuardTest(unittest.TestCase):
     def test_a_refusal_is_not_logged(self) -> None:
         with self.assertNoLogs("dayflow_policy"):
             self.send([BEN], {"deliverTo": []}, Store([BEN]))
+
+    def guard(self, store: Store) -> None:
+        async def ask(sender: str, asked: list[str]) -> Any:
+            self.questions.append((sender, asked))
+            return {"deliverTo": asked}
+
+        guard_to_device(api_with(self.handler, store), ask)
+
+    def test_text_for_others_is_left_out_and_their_keys_arrive(self) -> None:
+        self.guard(Store([BEN, CEM]))
+        mixed = {"ONE": KEYS["DEVICE"], "TWO": TEXT["DEVICE"]}
+        with self.assertLogs("dayflow_policy") as logs:
+            result = self.send_messages("m.room.encrypted", {ANN: TEXT, BEN: mixed, CEM: TEXT})
+        self.assertIsNone(result)
+        self.assertEqual(self.questions, [(ANN, [BEN])])
+        self.assertEqual(self.handler.delivered, [{ANN: TEXT, BEN: {"ONE": KEYS["DEVICE"]}}])
+        self.assertEqual(len(logs.output), 1)
+        for private in (ANN, BEN, CEM, "canary", "ONE", "TWO", "m.room"):
+            self.assertNotIn(private, logs.output[0])
+
+    def test_other_types_reach_only_the_own_devices(self) -> None:
+        self.guard(Store([BEN]))
+        for message_type in ("m.secret.request", "m.room_key_request", "canary.text"):
+            with self.assertLogs("dayflow_policy") as logs:
+                self.assertIsNone(self.send_messages(message_type, {ANN: TEXT, BEN: KEYS}))
+            self.assertEqual(self.handler.delivered.pop(), {ANN: TEXT})
+            self.assertNotIn(message_type, logs.output[0])
+        self.assertEqual(self.questions, [])
+
+    def test_text_is_no_error_even_while_the_relay_is_down(self) -> None:
+        store = Store([BEN], RuntimeError("down"))
+        self.guard(store)
+        with self.assertLogs("dayflow_policy"):
+            self.assertIsNone(self.send_messages("m.room.encrypted", {ANN: KEYS, BEN: TEXT}))
+        self.assertEqual(self.handler.delivered, [{ANN: KEYS}])
+        self.assertEqual(store.asked, [])
+
+    def test_odd_messages_for_one_person_do_not_hold_up_another(self) -> None:
+        self.guard(Store([BEN, CEM]))
+        for odd in (None, 7, "x", [], ["x"], {"DEVICE": None}, {"DEVICE": [1]}):
+            with self.subTest(odd=odd), self.assertLogs("dayflow_policy"):
+                result = self.send_messages("m.room.encrypted", {BEN: odd, CEM: KEYS})
+                self.assertIsNone(result)
+                self.assertEqual(self.handler.delivered.pop(), {CEM: KEYS})
 
     def test_messages_in_another_form_are_refused(self) -> None:
         async def ask(_sender: str, _asked: list[str]) -> Any:

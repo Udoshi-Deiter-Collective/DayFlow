@@ -1,10 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { as, deviceInbox, sharedRoom, threePeople, toDeviceBody, V3 } from './rooms.js';
+import {
+  as,
+  deviceInbox,
+  deviceMessages,
+  olmMessage,
+  sharedRoom,
+  threePeople,
+  toDeviceBody,
+  V3,
+} from './rooms.js';
 import {
   type Answer,
   compose,
   createRoomBody,
+  type Json,
   login,
   type PolicyMode,
   policyRequests,
@@ -58,7 +68,7 @@ async function cast(): Promise<Cast> {
 const newPath = (version = 'v3'): string =>
   `/_matrix/client/${version}/sendToDevice/m.room.encrypted/${randomUUID()}`;
 const sendToAll = ({ ann, annToo, ben, dan, stranger }: Cast, path = newPath()): Promise<Answer> =>
-  as(ann, 'PUT', path, toDeviceBody(ann, [stranger, annToo, ben, dan]));
+  as(ann, 'PUT', path, toDeviceBody([stranger, annToo, ben, dan]));
 
 function expectRetry(answer: Answer, { ann, ben, dan, stranger }: Cast): void {
   expect([answer.status, answer.json['errcode']]).toEqual([503, 'M_UNKNOWN']);
@@ -90,7 +100,7 @@ describe('a message to devices', () => {
     expect(await people.arrived()).toEqual(['annToo', 'ben']);
 
     const { ann, ben, dan, stranger } = people;
-    const toEvery = toDeviceBody(ann, [stranger, ben, dan], () => '*');
+    const toEvery = toDeviceBody([stranger, ben, dan], () => '*');
     expect((await as(ann, 'PUT', newPath(version), toEvery)).status).toBe(200);
     expect(await people.arrived()).toEqual(['ben']);
 
@@ -102,7 +112,7 @@ describe('a message to devices', () => {
   it('has no other way in', async () => {
     const people = await cast();
     const { ann, ben, stranger } = people;
-    const body = toDeviceBody(ann, [stranger, ben]);
+    const body = toDeviceBody([stranger, ben]);
     const start = '/_matrix/client';
     const dehydrated = `${start}/unstable/org.matrix.msc3814.v1/dehydrated_device`;
     for (const [method, path] of [
@@ -128,6 +138,79 @@ describe('a message to devices', () => {
     const refused = await sendToAll(people);
     expect(await people.arrived()).toEqual(['annToo']);
     expect(refused).toEqual(allowed);
+  });
+});
+
+describe('what a message to another person holds (D-61)', () => {
+  const typePath = (type: string): string =>
+    `${V3}/sendToDevice/${encodeURIComponent(type)}/${randomUUID()}`;
+  const flow = { transaction_id: randomUUID().replaceAll('-', '') };
+  const cancelled = { code: 'm.user', reason: 'The user cancelled the verification.', ...flow };
+
+  /** Sends the same to Ann's second device, to Ben and to a stranger. Who got it, and as what? */
+  const sendAndSee = async (type: string, content: Json) => {
+    const { ann, annToo, ben, stranger } = await cast();
+    const inboxes = [annToo, ben, stranger].map(deviceMessages);
+    for (const inbox of inboxes) await inbox();
+    const body = toDeviceBody([annToo, ben, stranger], undefined, () => content);
+    const { status, json } = await as(ann, 'PUT', typePath(type), body);
+    expect([status, json]).toEqual([200, {}]);
+    const own = { type, content, sender: ann.userId };
+    const [atAnnToo, atBen, atStranger] = await Promise.all(inboxes.map((inbox) => inbox()));
+    expect(atAnnToo).toEqual([own]);
+    expect(atStranger).toEqual([]);
+    return { atBen, own, asked: (await policyRequests()).length };
+  };
+
+  it.each<readonly [string, string, Json]>([
+    ['a room key', 'm.room.encrypted', olmMessage()],
+    ['a comparison of emoji', 'm.key.verification.done', flow],
+    ['the end of a comparison', 'm.key.verification.cancel', cancelled],
+  ])('passes on %s', async (_name, type, content) => {
+    const { atBen, own, asked } = await sendAndSee(type, content);
+    expect(atBen).toEqual([own]);
+    expect(asked).toBe(1);
+  });
+
+  const hello = { body: 'hello', msgtype: 'm.text' };
+  it.each<readonly [string, string, Json]>([
+    ['a readable message', 'm.room.message', hello],
+    ['a type of its own', 'my.chat', hello],
+    ['text as a type', 'hello, this is me', {}],
+    ['text called encrypted', 'm.room.encrypted', hello],
+    ['text beside a room key', 'm.room.encrypted', { ...olmMessage(), note: 'hello' }],
+    ['text as an ID', 'm.key.verification.done', { transaction_id: 'hello, this is me' }],
+    ['text as a reason', 'm.key.verification.cancel', { ...cancelled, reason: 'hello' }],
+    ['a request for a secret', 'm.secret.request', { name: 'm.megolm_backup.v1', ...flow }],
+    ['nothing', 'm.room.encrypted', {}],
+  ])('drops %s, and says nothing to the sender', async (_name, type, content) => {
+    const { atBen, asked } = await sendAndSee(type, content);
+    expect(atBen).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it('is judged for each device: a key arrives beside text for another one', async () => {
+    const { ann, ben } = await cast();
+    const benToo = await login(ben.localpart);
+    const inboxes = [ben, benToo].map(deviceMessages);
+    for (const inbox of inboxes) await inbox();
+    const key = olmMessage();
+    const messages = { [ben.userId]: { [ben.deviceId]: hello, [benToo.deviceId]: key } };
+    expect((await as(ann, 'PUT', newPath(), { messages })).status).toBe(200);
+    const [atBen, atBenToo] = await Promise.all(inboxes.map((inbox) => inbox()));
+    expect(atBen).toEqual([]);
+    expect(atBenToo?.map(({ content }) => content)).toEqual([key]);
+  });
+
+  it.each(
+    [null, 'hello', [], ['hello'], { DEVICE: 'hello' }, { DEVICE: null }].map((odd) => [odd]),
+  )('does not fail for a list of devices that is none: %j', async (odd) => {
+    const people = await cast();
+    const { ann, ben, annToo } = people;
+    const { messages } = toDeviceBody([annToo]) as { messages: Json };
+    const body = { messages: { ...messages, [ben.userId]: odd } };
+    expect((await as(ann, 'PUT', newPath(), body)).status).toBe(200);
+    expect(await people.arrived()).toEqual(['annToo']);
   });
 });
 
@@ -168,7 +251,7 @@ describe('with the policy service stopped', () => {
     const people = await cast();
     const { ann, annToo } = people;
     await compose('stop', 'policy-stub');
-    const { status } = await as(ann, 'PUT', newPath(), toDeviceBody(ann, [annToo]));
+    const { status } = await as(ann, 'PUT', newPath(), toDeviceBody([annToo]));
     expect(status).toBe(200);
     expect(await people.arrived()).toEqual(['annToo']);
   });

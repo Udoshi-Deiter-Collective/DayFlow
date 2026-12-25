@@ -100,6 +100,10 @@ Not in this phase: any interface (Phase 4), encryption client (Phase 3), calls (
 - **D-58:** No contact, invite or block route appears in the request log or in `http_request_logs`.
 - **D-59:** The room worker takes at most one job per person at a time and takes the next as soon as one ends. The delay for a job that keeps failing grows to one hour at most. A person's new block is never delayed by the backoff of their older jobs. Settled during execution: while Synapse itself does not answer, the delay stays at 30 seconds at most, so that a block still takes effect within 60 seconds of its return (D-14).
 
+### Added after the goal verification (plan 02-12; these win over anything above)
+- **D-60 (completes D-56):** If exactly two living people have joined a group and their contact has ended, by a removal, a block or a rule on age bands, nobody can be invited to it or join it, also not with an older invitation. Whoever is only invited does not count, or an open offer could freeze a group. A pause, such as a suspension or a review, does not count as an end. The refusal is the same 403 as every other.
+- **D-61 (completes D-28, D-42):** Device messages to other people pass only in the types and the exact form that matrix-js-sdk 45.4.0 sends to them. Everything else is dropped without an error and before the relay is asked. Messages to one's own devices stay as they are. Comparing emoji between two people is included, because Phase 3 plan 03-19 needs it.
+
 ### Claude's Discretion
 - Table layout, endpoint paths and module structure, following existing patterns
 </decisions>

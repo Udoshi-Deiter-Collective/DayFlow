@@ -173,7 +173,7 @@ describe('room keys', () => {
     const inbox = () => newTo(ben);
     await inbox();
     const path = `${V3}/sendToDevice/m.room.encrypted/${randomUUID()}`;
-    const again = () => as(ann, 'PUT', path, toDeviceBody(ann, [ben]));
+    const again = () => as(ann, 'PUT', path, toDeviceBody([ben]));
 
     await relay.stop();
     expect((await again()).status).toBe(503);

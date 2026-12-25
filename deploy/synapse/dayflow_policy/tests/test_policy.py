@@ -17,6 +17,8 @@ from twisted.internet import defer, task
 
 from dayflow_policy import DayFlowPolicy, PolicyConfig
 
+from .device_samples import DEVICE, encrypted
+
 URL = "http://relay:8787/v1/internal/messenger/policy"
 SECRET = "canary-policy-secret"
 USER = "@a:localhost"
@@ -260,12 +262,12 @@ class RequestTest(PolicyTestCase):
     def test_to_device_question_and_answer_match_the_contract(self) -> None:
         [expected] = [entry for entry in CONTRACT if entry["action"] == "send_to_device"]
         api = load(replying(ANSWERS["send_to_device"]))
-        messages = {user_id: {"DEVICE": {}} for user_id in expected["targetUserIds"]}
-        requester = create_requester(UserID.from_string(expected["userId"]))
+        messages = {user_id: {"DEVICE": encrypted()} for user_id in expected["targetUserIds"]}
+        requester = create_requester(UserID.from_string(expected["userId"]), device_id=DEVICE)
         call = api.handler.send_device_message(requester, "m.room.encrypted", messages)
         self.assertIsNone(self.result(defer.ensureDeferred(call)))  # type: ignore[arg-type]
         self.assertEqual([body for _, body, _ in api.http_client.requests], [expected])
-        self.assertEqual(api.handler.delivered, [{TARGET: {"DEVICE": {}}}])
+        self.assertEqual(api.handler.delivered, [{TARGET: {"DEVICE": encrypted()}}])
 
     def test_sends_the_secret_as_bearer_token_to_the_configured_url(self) -> None:
         api = load(replying({"allow": True}))

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
 import {
@@ -153,27 +153,45 @@ export async function expectNoEffect(
   else expect(answer.status).toBe(status);
 }
 
+const randomKey = (): string => randomBytes(32).toString('base64').replace(/=+$/, '');
+
+/** Of the form in which a client sends a room key. The module passes nothing else on (D-61). */
+export const olmMessage = (): Json => {
+  // Version 3, and the first field with a key of 32 bytes.
+  const body = Buffer.concat([Buffer.from([3, 10, 32]), randomBytes(300)]);
+  return {
+    algorithm: 'm.olm.v1.curve25519-aes-sha2',
+    sender_key: randomKey(),
+    ciphertext: { [randomKey()]: { type: 0, body: body.toString('base64') } },
+    'org.matrix.msgid': randomBytes(16).toString('hex'),
+  };
+};
+
 /** With one message for each named device, or for all of a person's devices with `*`. */
 export const toDeviceBody = (
-  from: Session,
   to: readonly Session[],
   device: (who: Session) => string = ({ deviceId }) => deviceId,
+  content: () => Json = olmMessage,
 ): Json => ({
-  messages: Object.fromEntries(
-    to.map((who) => [who.userId, { [device(who)]: { from: from.userId } }]),
-  ),
+  messages: Object.fromEntries(to.map((who) => [who.userId, { [device(who)]: content() }])),
 });
 /** As a client sends a room key. */
 export const sendToDevice = (by: Session, ...to: readonly Session[]): Promise<Answer> =>
-  as(by, 'PUT', `${V3}/sendToDevice/m.room.encrypted/${randomUUID()}`, toDeviceBody(by, to));
+  as(by, 'PUT', `${V3}/sendToDevice/m.room.encrypted/${randomUUID()}`, toDeviceBody(to));
 
-/** Reads what arrives at this device, each message once: the senders since the last call. */
+/** The senders of what `deviceMessages` would return. */
 export function deviceInbox(who: Session): () => Promise<readonly unknown[]> {
+  const messages = deviceMessages(who);
+  return async () => (await messages()).map(({ sender }) => sender);
+}
+
+/** Reads what arrives at this device, each message once: those since the last call. */
+export function deviceMessages(who: Session): () => Promise<readonly Json[]> {
   // Without `since`, Synapse would answer the same request from its cache.
   let since = '';
   return async () => {
     const { json } = await as(who, 'GET', `${V3}/sync?timeout=0${since}`);
     since = `&since=${at(text(json['next_batch']))}`;
-    return list(object(json['to_device'])['events']).map((event) => object(event)['sender']);
+    return list(object(json['to_device'])['events']).map(object);
   };
 }

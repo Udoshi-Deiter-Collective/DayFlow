@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Decides who gets a to-device message. Synapse itself lets anyone send these to anyone.
+"""Decides who gets which to-device message. Synapse itself lets anyone send anything to anyone.
 
 They carry room keys and verification requests, and no callback for modules sees them (D-28).
 """
@@ -12,6 +12,7 @@ from typing import Any
 from synapse.module_api import ModuleApi
 from synapse.module_api.errors import Codes, SynapseError
 
+from .device_messages import allowed_messages
 from .private_api import checked_method, private_part, store_of
 
 logger = logging.getLogger(__name__)
@@ -50,8 +51,19 @@ def guard_to_device(api: ModuleApi, ask: Ask) -> None:
         if not isinstance(messages, dict):
             raise SynapseError(400, "The messages are not valid.", Codes.BAD_JSON)
         sender = requester.user.to_string()
+        # One's own devices get everything: among them, clients also ask for keys and secrets.
+        own = {name: m for name, m in messages.items() if name == sender}
+        others = {
+            name: allowed_messages(message_type, by_device, requester.device_id)
+            for name, by_device in messages.items()
+            if name != sender
+        }
+        if any(by_device != messages[name] for name, by_device in others.items()):
+            # The client hears nothing of it (D-61). This line is for whoever upgrades the client.
+            logger.warning("A device message has a form that is not allowed, left out")
+        others = {name: by_device for name, by_device in others.items() if by_device}
         try:
-            reached = await reachable(sender, [target for target in messages if target != sender])
+            reached = await reachable(sender, list(others))
         # asyncio's CancelledError is not an Exception; Twisted's is.
         except (Exception, asyncio.CancelledError) as error:
             logger.warning(
@@ -61,7 +73,7 @@ def guard_to_device(api: ModuleApi, ask: Ask) -> None:
             # word, its receiver could never read the messages that need it (D-42).
             raise SynapseError(503, "Try again shortly.", Codes.UNKNOWN) from None
         # Whoever is left out is not mentioned, or a blocked person could tell.
-        kept = {name: m for name, m in messages.items() if name == sender or name in reached}
-        await deliver(requester, message_type, kept)
+        kept = {name: m for name, m in others.items() if name in reached}
+        await deliver(requester, message_type, {**own, **kept})
 
     handler.send_device_message = guarded
