@@ -172,8 +172,9 @@ it('a new name reaches everybody, also who joins later, and the QR code invites 
   expect(scanned).toBe(link);
   await meetByLink(a, d, DAN, scanned);
 
+  // Ann has contacts and no chat yet, so the list offers "New chat" twice: in its head and in its middle.
   await closeDialog(a);
-  await list(a).getByRole('button', { name: 'New chat' }).click();
+  await list(a).getByRole('button', { name: 'New chat' }).first().click();
   await pressIn(a, 'New group');
   await dialogOf(a).getByLabel('Name of the group').fill(GROUP);
   for (const name of [BEN, CEM]) await dialogOf(a).getByLabel(name).check();
