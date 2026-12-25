@@ -63,6 +63,12 @@ local run and the PR gate cannot drift. The job-name array in that script is the
 unless `RUN_BROWSER=1` is set (they need a Playwright browser); CI always runs them in the container.
 `relay-database` needs Docker, and the ports 28460 and 28461 on 127.0.0.1.
 
+Several test runs fit on one machine: `DAYFLOW_TEST_SLOT=n` (a whole number from 0 to 5; without it 0,
+anything else is refused) before `pnpm test:relay:database`, `pnpm test:messenger:integration`,
+`pnpm test:a11y` or `pnpm test:forms` adds 100 × n to every port on 127.0.0.1 and ends the names of the
+Compose project, the containers and the result folders in `-sn` (`scripts/test-slot.mjs`). One run per
+slot: a second one stops at the first port that is taken.
+
 ## Pins and maintenance
 
 Every third-party action is pinned to a full 40-character commit SHA with a trailing version comment,
