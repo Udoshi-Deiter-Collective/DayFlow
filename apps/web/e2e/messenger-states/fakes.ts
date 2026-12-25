@@ -15,6 +15,7 @@ import type {
   Invite,
 } from '../../src/workspace/messenger/contacts/contactsApi';
 import { createObservable, type Observable } from '../../src/workspace/messenger/observable';
+import { coded, fakeContent, fileBody, pause } from './fakeFiles';
 
 /** A package and a relay that live in this page only. They keep to the contract. */
 
@@ -103,6 +104,27 @@ const long = Array.from({ length: 75 }, (_, i) =>
   message(i % 3 === 0 ? ME : id('dan'), `Message ${i + 1}`, now - (80 - i) * 60_000),
 );
 
+const IVY = id('ivy');
+const files = [
+  message(IVY, fileBody('photo.jpg', 'picture', noon(2, 10, 0)), noon(2, 10, 0)),
+  message(
+    IVY,
+    fileBody('plan.pdf', 'download', noon(2, 10, 1), { text: 'The plan' }),
+    noon(2, 10, 1),
+  ),
+  message(IVY, fileBody('setup.exe', 'download', noon(2, 10, 2), { mayRun: true }), noon(2, 10, 2)),
+  message(IVY, fileBody('old.zip', 'download', now - 100 * DAY), now - 100 * DAY),
+  message(IVY, fileBody('page.png', 'picture', noon(2, 10, 4)), noon(2, 10, 4)),
+  message(IVY, fileBody('damaged.jpg', 'picture', noon(2, 10, 5)), noon(2, 10, 5)),
+  message(IVY, fileBody('gone.pdf', 'download', noon(2, 10, 6)), noon(2, 10, 6)),
+  message(IVY, fileBody('offline.pdf', 'download', noon(2, 10, 7)), noon(2, 10, 7)),
+  message(IVY, fileBody('voice.webm', 'audio', noon(2, 10, 8), { size: 51_200 }), noon(2, 10, 8)),
+  message(ME, fileBody('mine.png', 'picture', noon(2, 10, 9), { text: 'Mine' }), noon(2, 10, 9)),
+  message(IVY, 'Nice one', noon(2, 10, 10), {
+    replyTo: { eventId: `$e${made}`, senderId: ME, text: null, fileName: 'mine.png' },
+  }),
+].sort((a, b) => a.sentAt - b.sentAt);
+
 const chat = (name: string, items: readonly TimelineItem[], more: Partial<Conversation> = {}) => {
   const last = items.at(-1);
   const members = [ME, id(name)];
@@ -172,7 +194,7 @@ const MORE = [
   chat('dan', long),
 ];
 const NAMES: Readonly<Record<string, string>> = Object.fromEntries(
-  ['Maria', 'Ben', 'Tom', 'Lea', 'Ann', 'Cem', 'Eva', 'Dan'].map((name) => [
+  ['Maria', 'Ben', 'Tom', 'Lea', 'Ann', 'Cem', 'Eva', 'Dan', 'Ivy'].map((name) => [
     id(name.toLowerCase()),
     name,
   ]),
@@ -184,6 +206,8 @@ export interface FakeOptions {
   readonly isOffline: boolean;
   /** `send` rejects. */
   readonly refuses: boolean;
+  /** A chat with Ivy that holds files. `slow`: transfers take seconds. `breaks`: the first upload fails. */
+  readonly files?: 'there' | 'slow' | 'breaks' | undefined;
 }
 
 /** `window.fake` lets a test act as the others. */
@@ -191,13 +215,21 @@ export interface FakeControls {
   say(name: string, text: string): void;
   wait(name: string): void;
   readonly marked: string[];
+  readonly opened: string[];
+  /** Name, type and whether there is anything in it. */
+  readonly sentFiles: string[];
   readonly drafts: Record<string, string>;
 }
 
 export function fakeClient(
   options: FakeOptions,
 ): Pick<AppClient, 'conversations' | 'trust' | 'userId'> & { readonly controls: FakeControls } {
-  const source = options.isEmpty ? [] : [...MOCK, INVITED, ...(options.hasMore ? MORE : [])];
+  const source = options.isEmpty
+    ? []
+    : [
+        ...[...MOCK, INVITED, ...(options.hasMore ? MORE : [])],
+        ...(options.files === undefined ? [] : [chat('ivy', files)]),
+      ];
   const list = createObservable<readonly Conversation[]>(
     source.map((entry) => ({
       ...entry.chat,
@@ -224,10 +256,15 @@ export function fakeClient(
     list.set(list.getSnapshot().map((c) => (c.roomId === roomId ? { ...c, ...more } : c)));
   const add = (roomId: string, item: TimelineItem): void => {
     timeline(roomId).set([...timeline(roomId).getSnapshot(), item]);
-    const text = item.body.kind === 'text' ? item.body.text : null;
+    const text = 'text' in item.body ? item.body.text : null;
     setChat(roomId, { last: { senderId: item.senderId, text, at: item.sentAt } });
   };
   const marked: string[] = [];
+  /** `breaks`: the first upload only. */
+  let hasBroken = false;
+  /** Names of the files that were asked for. */
+  const opened: string[] = [];
+  const sentFiles: string[] = [];
   const drafts: Record<string, string> = {};
 
   const send = async (roomId: string, content: OutgoingContent): Promise<string> => {
@@ -287,6 +324,48 @@ export function fakeClient(
     },
     join: async (roomId) => setChat(roomId, { isInvitation: false }),
     send,
+    sendFile: async (roomId, { file, name, text }, onProgress, stop) => {
+      if (options.refuses) throw coded('sending_blocked');
+      const step = options.files === 'slow' ? 400 : 5;
+      for (const [phase, percent] of [
+        ...([
+          ['locking', 0],
+          ['locking', 100],
+          ['sending', 0],
+        ] as const),
+        ...([
+          ['sending', 50],
+          ['sending', 100],
+        ] as const),
+      ]) {
+        onProgress(phase, percent);
+        await pause(step, stop);
+        if (options.files === 'breaks' && percent === 50 && !hasBroken) {
+          hasBroken = true;
+          throw coded('not_sent');
+        }
+      }
+      const shows = /\.(jpg|png)$/.test(name)
+        ? 'picture'
+        : file.type.startsWith('audio/')
+          ? 'audio'
+          : 'download';
+      sentFiles.push(`${name} ${file.type} ${file.size > 0 ? 'with sound' : 'empty'}`);
+      const body = { ...fileBody(name, shows, Date.now(), { text }), size: file.size };
+      const item = message(ME, body, Date.now(), { delivery: 'sending', eventId: null });
+      add(roomId, item);
+      setTimeout(() => change(roomId, item.key, { delivery: 'sent', eventId: `$${item.key}` }), 50);
+      return item.key;
+    },
+    openFile: async (roomId, eventId, onProgress, stop) => {
+      const { body } = byEvent(roomId, eventId) ?? {};
+      if (body?.kind !== 'file') throw coded('not_possible');
+      opened.push(body.name);
+      onProgress(0);
+      await pause(options.files === 'slow' ? 1500 : 5, stop);
+      onProgress(100);
+      return fakeContent(body.name);
+    },
     retry: async (key) => {
       for (const [roomId] of lines) change(roomId, key, { delivery: 'sent', eventId: `$${key}` });
     },
@@ -318,6 +397,10 @@ export function fakeClient(
       return added.roomId;
     },
     invite: async () => undefined,
+    renameGroup: async (roomId, name) => {
+      setChat(roomId, { name });
+      add(roomId, message(ME, { kind: 'renamed', name }, Date.now()));
+    },
     removeFromGroup: async (roomId, userId) => {
       const others = list.getSnapshot().find((c) => c.roomId === roomId)?.joinedIds ?? [];
       const joinedIds = others.filter((other) => other !== userId);
@@ -358,7 +441,7 @@ export function fakeClient(
     controls: {
       say: (name, text) => add(`!${name}:x.test`, message(id(name), text, Date.now())),
       wait: (name) => setChat(`!${name}:x.test`, { isWaitingForMe: true }),
-      ...{ marked, drafts },
+      ...{ marked, opened, sentFiles, drafts },
     },
   };
 }

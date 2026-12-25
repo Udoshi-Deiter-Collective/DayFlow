@@ -121,6 +121,17 @@ describe('joining up', () => {
     ]);
   });
 
+  it('shows the same name and the same line for two names of the same moment', () => {
+    const name = (position: number, from: string, words: string, setAt: number) =>
+      at(position, from, { kind: 'group_name', name: words, setAt });
+    const events = [name(1, ANN, 'A', 10), name(2, BEN, 'B', 20), name(3, ANN, 'C', 20)];
+    for (const order of [events, [...events].reverse()]) {
+      const joined = joinUp(order, { me: ANN });
+      expect(joined.name?.name).toBe('C');
+      expect(joined.items.map((i) => i.body).at(-1)).toEqual({ kind: 'renamed', name: 'C' });
+    }
+  });
+
   it('does not depend on the order in which events arrive', () => {
     const target = fc.constantFrom('$0', '$1', '$2', '$3');
     const kind = fc.oneof(

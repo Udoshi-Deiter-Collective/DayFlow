@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatStore, openChatStore } from '../chat/chat-store.js';
+import { createOutbox } from '../chat/outbox.js';
 import type {
   MessengerConversations,
   Readable,
@@ -10,6 +11,7 @@ import type {
 import { createObservable } from '../observable.js';
 import { silenceGlobalLoggers } from '../session/silent-loggers.js';
 import { createConversations } from './conversations.js';
+import { createFileTransfer, type UploadRequest } from './file-transfer.js';
 import { ANN, BEN, type FakeHomeserver, startHomeserver } from './homeserver.test-support.js';
 
 const [CEM, DAN] = ['@cem:test', '@dan:test'];
@@ -34,15 +36,53 @@ const sent = async (text: string, roomId = R): Promise<string> => {
 const sends = () => server.writes.filter((w) => w.path.includes('/send/m.room.encrypted'));
 const refusal = (status: number) => Response.json({ errcode: 'M_UNKNOWN' }, { status });
 
+/** A server for files that keeps what it gets, and gives it back unless a test says otherwise. */
+const uploads: ArrayBuffer[] = [];
+let uploadAnswer: () => 'ok' | 'broken' | 'hang' = () => 'ok';
+let clock = 0;
+class FakeUpload implements UploadRequest {
+  status = 0;
+  responseText = '';
+  upload: UploadRequest['upload'] = { onprogress: null };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
+  open = (): void => undefined;
+  setRequestHeader = (): void => undefined;
+  abort = (): void => queueMicrotask(() => this.onabort?.());
+  send(blob: Blob): void {
+    const answer = uploadAnswer();
+    void blob.arrayBuffer().then((body) => {
+      if (answer === 'hang') return;
+      if (answer === 'broken') return this.onerror?.();
+      uploads.push(body);
+      this.status = 200;
+      this.responseText = JSON.stringify({ content_uri: `mxc://test/File${uploads.length}` });
+      this.onload?.();
+    });
+  }
+}
+const files = createFileTransfer({
+  ...{ homeserverUrl: 'https://matrix.test', serverName: 'test' },
+  tokens: { accessToken: () => 'token', renewAfter: async () => null },
+  stopped: new AbortController().signal,
+  newRequest: () => new FakeUpload(),
+});
+
 let count = 0;
 beforeEach(async () => {
+  vi.stubGlobal('window', globalThis);
+  uploads.length = 0;
+  uploadAnswer = () => 'ok';
+  clock = 0;
   silenceGlobalLoggers();
   groupNames.mockReset().mockResolvedValue(null);
   server = await startHomeserver();
   chat = await openChatStore(`chat-${++count}`, new Uint8Array(32));
   stopping = new AbortController();
   const running = createConversations({
-    ...{ matrix: server.matrix, now: Date.now, chat, relay: { groupNames } },
+    ...{ matrix: server.matrix, now: () => Date.now() + clock, chat, relay: { groupNames }, files },
     ...{ ownBlock: createObservable<SendBlock | null>(null), stopped: stopping.signal },
   });
   chats = running.conversations;
@@ -52,6 +92,7 @@ beforeEach(async () => {
   await until(() => expect(chatOf(R)?.blockedBy).toBeNull());
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   stopping.abort();
   server.matrix.stopClient();
   chat.close();
@@ -178,6 +219,35 @@ describe('groups', () => {
     await until(() => expect(kinds()).toEqual(['joined', 'joined', 'joined']));
   });
 
+  it('are renamed by a message that only their people read, once for each new name', async () => {
+    await chat.put('group_name', G, { name: 'Hiking', setAt: 5 });
+    server.addRoom(G, 'group', [ANN, BEN]);
+    await until(() => expect(chatOf(G)?.name).toBe('Hiking'));
+    const before = Date.now();
+    await chats.renameGroup(G, '  Hiking 2027 ');
+    expect(sends()).toHaveLength(1);
+    expect(JSON.stringify(server.writes)).not.toContain('Hiking');
+    const stored = chat.get('group_name', G) as { readonly name: string; readonly setAt: number };
+    expect(stored.name).toBe('Hiking 2027');
+    expect(stored.setAt).toBeGreaterThanOrEqual(before);
+    await until(() => expect(chatOf(G)?.name).toBe('Hiking 2027'));
+    // The same name again says nothing to anybody.
+    await chats.renameGroup(G, 'Hiking 2027');
+    expect(sends()).toHaveLength(1);
+    // A name is never empty, never longer than 100 signs, and only a group has one.
+    await expect(chats.renameGroup(G, '   ')).rejects.toMatchObject({ code: 'not_possible' });
+    await expect(chats.renameGroup(R, 'Two')).rejects.toMatchObject({ code: 'not_possible' });
+    await chats.renameGroup(G, 'x'.repeat(150));
+    expect((chat.get('group_name', G) as { readonly name: string }).name).toHaveLength(100);
+    // Newer than the one before, even on a clock that stands still.
+    clock = -10 * 60_000;
+    await chats.renameGroup(G, 'Later');
+    const last = chat.get('group_name', G) as { readonly name: string; readonly setAt: number };
+    expect(last.name).toBe('Later');
+    expect(last.setAt).toBeGreaterThan(stored.setAt);
+    await until(() => expect(chatOf(G)?.name).toBe('Later'));
+  });
+
   it('get the names of their people from the relay, and keep them', async () => {
     groupNames.mockResolvedValue([{ userId: BEN, displayName: 'Ben B.' }]);
     server.addRoom(G, 'group', [ANN, BEN]);
@@ -284,5 +354,136 @@ describe('reactions', () => {
     await chats.react(R, id, 'heart');
     await until(() => expect(items()[0]?.reactions).toEqual([]));
     expect(server.writes.at(-1)?.path).toContain('/redact/');
+  });
+});
+
+describe('files', () => {
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7];
+  const photo = (name = 'photo.png') => ({
+    file: new Blob([new Uint8Array(PNG)], { type: 'image/png' }),
+    ...{ name, text: 'Look' },
+  });
+  const never = new AbortController().signal;
+  const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
+  const sendFile = (file = photo(), stop = never) =>
+    chats.sendFile(R, file, () => undefined, stop).catch(codeOf);
+  const arrived = async () => {
+    await until(() => expect(items().at(-1)).toMatchObject({ delivery: 'sent' }));
+    return items().at(-1)?.eventId ?? '';
+  };
+  const DAY = 24 * 60 * 60 * 1_000;
+
+  it('go out as one message with their text, after the upload, and can be opened', async () => {
+    await sendFile();
+    const eventId = await arrived();
+    expect(items()).toHaveLength(1);
+    const { sentAt } = items()[0] ?? { sentAt: 0 };
+    expect(items()[0]?.body).toEqual({
+      ...{ kind: 'file', name: 'photo.png', size: PNG.length, text: 'Look' },
+      ...{ shows: 'picture', mayRun: false, until: sentAt + 90 * DAY },
+    });
+    expect(chatOf(R)?.last?.text).toBe('Look');
+    expect(sends()).toHaveLength(1);
+
+    vi.stubGlobal('fetch', async () => new Response(uploads[0]));
+    const opened = await chats.openFile(R, eventId, () => undefined, never);
+    expect([...new Uint8Array(await opened.arrayBuffer())]).toEqual(PNG);
+    expect(opened.type).toBe('image/png');
+  });
+
+  it('lose a path and hidden characters in their name', async () => {
+    await sendFile(photo('C:\\Users\\me\\photo\u202Egnp.exe'));
+    await arrived();
+    expect(items()[0]?.body).toMatchObject({
+      name: 'photognp.exe',
+      shows: 'download',
+      mayRun: true,
+    });
+  });
+
+  it('write no message after a broken upload', async () => {
+    uploadAnswer = () => 'broken';
+    expect(await sendFile()).toBe('not_sent');
+    expect(items()).toHaveLength(0);
+    expect(unsent.getSnapshot().messages).toBe(0);
+    expect(sends()).toHaveLength(0);
+  });
+
+  it('write no message after a stop, also if it comes when the upload is done', async () => {
+    uploadAnswer = () => 'hang';
+    const stop = new AbortController();
+    const sending = sendFile(photo(), stop.signal);
+    stop.abort();
+    expect(await sending).toBe('stopped');
+
+    uploadAnswer = () => 'ok';
+    const late = new AbortController();
+    const progress = (step: string, percent: number): void => {
+      if (step === 'sending' && percent === 100) late.abort();
+    };
+    expect(await chats.sendFile(R, photo(), progress, late.signal).catch(codeOf)).toBe('stopped');
+    expect(items()).toHaveLength(0);
+    expect(sends()).toHaveLength(0);
+  });
+
+  it('over 100 MB are refused before anything is read', async () => {
+    const arrayBuffer = vi.fn();
+    const file = { size: 104_857_601, type: '', arrayBuffer } as unknown as Blob;
+    expect(await sendFile({ file, name: 'large.bin', text: '' })).toBe('file_too_large');
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it('are refused where nothing can be written', async () => {
+    expect(await chats.sendFile('!other:test', photo(), () => undefined, never).catch(codeOf)).toBe(
+      'sending_blocked',
+    );
+    expect(uploads).toHaveLength(0);
+  });
+
+  it('wait like a text while nobody else is there, and are kept through a new start', async () => {
+    server.member(R, BEN, 'leave', BEN);
+    server.member(R, BEN, 'invite', ANN);
+    await until(() => expect(chatOf(R)?.blockedBy).toBe('waiting_for_member'));
+    await sendFile();
+    await until(() =>
+      expect(items().at(-1)).toMatchObject({ body: { kind: 'file' }, delivery: 'waiting' }),
+    );
+    expect(unsent.getSnapshot().messages).toBe(1);
+    const again = createOutbox({
+      ...{ store: chat, now: Date.now, onChange: () => undefined },
+      send: async () => ({ kind: 'later' }),
+    });
+    expect(again.of(R)).toMatchObject([{ content: { kind: 'file', name: 'photo.png' } }]);
+  });
+
+  it('are not asked for after 90 days', async () => {
+    await sendFile();
+    const eventId = await arrived();
+    const fetched = vi.fn();
+    vi.stubGlobal('fetch', fetched);
+    clock = 90 * DAY + 60_000;
+    await expect(chats.openFile(R, eventId, () => undefined, never).catch(codeOf)).resolves.toBe(
+      'expired',
+    );
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('cannot be opened once their message is deleted, and a text is no file', async () => {
+    await sendFile();
+    const eventId = await arrived();
+    await chats.deleteForEveryone(R, eventId);
+    await until(() => expect(items().at(-1)?.body.kind).toBe('deleted'));
+    const open = (id: string) => chats.openFile(R, id, () => undefined, never).catch(codeOf);
+    expect(await open(eventId)).toBe('not_possible');
+    expect(await open(await sent('a text'))).toBe('not_possible');
+  });
+
+  it('are quoted by their name', async () => {
+    await sendFile({ ...photo(), text: '' });
+    const eventId = await arrived();
+    expect(chatOf(R)?.last?.text).toBe('photo.png');
+    await chats.send(R, { kind: 'text', text: 'Nice', replyTo: eventId });
+    await until(() => expect(items().at(-1)).toMatchObject({ delivery: 'sent' }));
+    expect(items().at(-1)?.replyTo).toMatchObject({ text: null, fileName: 'photo.png' });
   });
 });

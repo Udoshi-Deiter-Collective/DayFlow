@@ -1362,7 +1362,7 @@ Four paths, all converging on the same application and the same local data locat
 | Briefs | Indefinite | Yes | The product's memory; user-deletable |
 | Relay ring buffer | **72 h hard**, deleted on delivery | No | Non-negotiable; see §13.3 |
 | *(A2)* Encrypted messages on the homeserver | 365 days | Yes, per deployment | Ciphertext. Proposed default, open as Q-12. The relay holds none (ADR-0008) |
-| *(A2)* Encrypted attachments on the homeserver | 90 days | Yes, per deployment | Ciphertext; the interface states the expiry before a file is sent |
+| *(A2)* Encrypted attachments on the homeserver | 90 days after last opened, 180 days at most | Yes, per deployment | Ciphertext; the interface states the expiry before a file is sent. The client opens no file older than 90 days (decided 2026-12-24) |
 | *(A2)* Abuse reports, including content the reporter chose to disclose | 180 days after closure | Legal minimum applies | Restricted to the safety role; every read is audited |
 
 GC runs on idle, is incremental, and is interruptible. A `VACUUM` never blocks the UI thread.

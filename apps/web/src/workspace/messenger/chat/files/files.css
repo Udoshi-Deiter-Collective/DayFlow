@@ -1,0 +1,99 @@
+/* M3: a file before it is sent, and in the chat. */
+
+.df-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--df-space-xs);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.df-file--draft {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  padding: var(--df-space-sm) var(--df-space-md);
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+}
+
+.df-file__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.df-file__name svg {
+  flex: none;
+}
+
+.df-file__name > span {
+  flex: 1 1 12ch;
+  min-width: 0;
+}
+
+.df-file__note,
+.df-file__warning {
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+.df-file__warning {
+  color: var(--df-ink-primary);
+  font-weight: 600;
+}
+
+.df-file__actions,
+.df-file__progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-sm);
+}
+
+.df-file__progress progress {
+  flex: 1 1 8ch;
+  min-width: 0;
+  accent-color: var(--df-ui-primary-strong);
+}
+
+.df-file__problem {
+  flex: 1 0 100%;
+  padding: var(--df-space-xs) var(--df-space-md);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+  font: var(--df-font-body-sm);
+}
+
+.df-file__problem svg {
+  vertical-align: -3px;
+}
+
+.df-file__picture {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  border-radius: var(--df-shape-lg);
+  object-fit: contain;
+}
+
+.df-file__sound {
+  width: 100%;
+  min-width: 0;
+}
+
+.df-chat__attach {
+  flex: none;
+}
+
+.df-voice__dot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--df-status-critical);
+}

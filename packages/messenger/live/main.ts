@@ -12,7 +12,7 @@ import type {
   SessionResult,
 } from '../src/contract.js';
 import { isCertainEnd, openLocalState, readSessionAnswer } from '../src/local/index.js';
-import type { Lab } from './lab.js';
+import type { Lab, LabFile } from './lab.js';
 import { deleteDatabase, deleteEncryptionStores, storedNames, storedText } from './stored.js';
 
 declare global {
@@ -122,6 +122,31 @@ async function bindIdentityReset(permissionId: string, masterKey: string): Promi
   return response?.ok === true;
 }
 
+/** The same bytes for the same seed, in every browser. */
+function madeFile({
+  size,
+  seed,
+  head,
+}: Pick<LabFile, 'size' | 'seed' | 'head'>): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  const words = new Uint32Array(bytes.buffer, 0, size >>> 2);
+  let x = seed | 1;
+  for (let i = 0; i < words.length; i += 1) {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    words[i] = x;
+  }
+  bytes.set(new TextEncoder().encode(head).subarray(0, size));
+  return bytes;
+}
+const hashOf = async (bytes: BufferSource): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+let fileSteps: readonly string[] = [];
+let fileStop = new AbortController();
+
 const relay: RelayPort = { openSession, groupNames, bindIdentityReset };
 let scopeNow = '';
 let steps: readonly number[] = [];
@@ -176,6 +201,32 @@ window.messengerLab = {
   join: (roomId) => opened().conversations.join(roomId),
   send: (roomId, text) => opened().conversations.send(roomId, { kind: 'text', text }).catch(codeOf),
   sendContent: (roomId, content) => opened().conversations.send(roomId, content).catch(codeOf),
+  sendFile: (roomId, made) => {
+    fileStop = new AbortController();
+    const file = new File([madeFile(made)], made.name, { type: made.type });
+    return opened()
+      .conversations.sendFile(
+        roomId,
+        { file, name: made.name, text: made.text },
+        (step, percent) => {
+          fileSteps = [...fileSteps, `${step} ${percent}`];
+        },
+        fileStop.signal,
+      )
+      .catch(codeOf);
+  },
+  fileSteps: () => fileSteps,
+  stopFile: () => fileStop.abort(),
+  openFile: async (roomId, eventId) => {
+    try {
+      const never = new AbortController().signal;
+      const blob = await opened().conversations.openFile(roomId, eventId, () => undefined, never);
+      return { size: blob.size, type: blob.type, sha256: await hashOf(await blob.arrayBuffer()) };
+    } catch (error) {
+      return codeOf(error);
+    }
+  },
+  hashOfFile: async (made) => hashOf(madeFile(made)),
   retry: (key) => opened().conversations.retry(key),
   react: (roomId, eventId, reaction) => opened().conversations.react(roomId, eventId, reaction),
   deleteForEveryone: (roomId, eventId) =>

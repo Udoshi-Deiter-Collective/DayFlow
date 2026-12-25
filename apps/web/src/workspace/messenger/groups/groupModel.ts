@@ -4,6 +4,15 @@ import type { Conversation } from '@dayflow/messenger';
 
 export const MOST_AT_ONCE = 10;
 export const MOST_IN_GROUP = 50;
+export const NAME_MAX = 100;
+
+/** Why a group cannot get this name, or null. The name it has now is no new name. */
+export function nameProblem(name: string, current: string | null): string | null {
+  const given = name.trim();
+  if (given === '') return 'Give the group a name.';
+  if ([...given].length > NAME_MAX) return `A name can have up to ${NAME_MAX} characters.`;
+  return given === current ? 'The group has this name already.' : null;
+}
 
 export interface GroupPerson {
   readonly userId: string;

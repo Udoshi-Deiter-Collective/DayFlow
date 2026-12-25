@@ -5,6 +5,8 @@ import { Icon } from '../../ui/Icon';
 import { ActionMenu, type MenuEntry } from '../ActionMenu';
 import { TrustNotice } from '../TrustNotice';
 import { clockTime, isLine, type Placed, reactionName } from './chatModel';
+import { FileMessage } from './files/FileMessage';
+import type { OpenFile } from './files/useOpenedFile';
 
 const SENDING_AFTER_MS = 1000;
 
@@ -28,6 +30,8 @@ export interface MessageItemProps {
   readonly onTryAgain: () => void;
   readonly onDiscard: () => void;
   readonly onQuote: (eventId: string) => void;
+  /** Gets the file of this message. */
+  readonly onOpenFile: OpenFile;
 }
 
 /** "Sending…" would only flicker for most messages. */
@@ -109,12 +113,12 @@ export function MessageItem(props: MessageItemProps): JSX.Element {
                 tabIndex={tab}
                 onClick={() => props.onQuote(replyTo.eventId)}
               >
-                {replyTo.text === null ? (
+                {(replyTo.text ?? replyTo.fileName) === undefined ? (
                   'The earlier message isn’t available'
                 ) : (
                   <>
                     {replyTo.senderId === null ? null : <>{name(replyTo.senderId)}: </>}
-                    <MaskedText text={replyTo.text} masked={masked} />
+                    <MaskedText text={replyTo.fileName ?? replyTo.text ?? ''} masked={masked} />
                   </>
                 )}
               </button>
@@ -123,6 +127,15 @@ export function MessageItem(props: MessageItemProps): JSX.Element {
               <span className="df-chat__text">
                 <MaskedText text={body.text} masked={masked} />
               </span>
+            ) : body.kind === 'file' ? (
+              <FileMessage
+                body={body}
+                open={item.eventId === null ? null : props.onOpenFile}
+                sender={nameOf(item.senderId)}
+                isMine={isMine}
+                masked={masked}
+                tabIndex={tab}
+              />
             ) : body.kind === 'deleted' ? (
               <span className="df-chat__gone">{name(item.senderId)} deleted this message.</span>
             ) : body.kind === 'unsupported' ? (

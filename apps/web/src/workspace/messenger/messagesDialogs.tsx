@@ -143,6 +143,7 @@ export function MessagesDialogs(props: MessagesDialogsProps): JSX.Element {
           contacts={contacts}
           masked={masked}
           onInvite={(userId) => conversations.invite(roomId, userId)}
+          onRename={(name) => conversations.renameGroup(roomId, name)}
           onRemove={(userId) => conversations.removeFromGroup(roomId, userId)}
           onWrite={(userId) => {
             onClose();

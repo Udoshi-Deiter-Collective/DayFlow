@@ -82,7 +82,16 @@ export function useComposer(
     setIsBusy(false);
     focusField();
   };
+  /** A file went out with the text. */
+  const clear = async (): Promise<void> => {
+    setText('');
+    setReplyTo(null);
+    keeper.set('');
+    await keeper.flush();
+    focusField();
+  };
   return {
+    clear,
     text: edit?.text ?? text,
     ...{ replyTo, isEditing: edit !== null, isBusy, hasFailed },
     ...{ type, cancel, content, send },

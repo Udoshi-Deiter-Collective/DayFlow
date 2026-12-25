@@ -104,6 +104,14 @@ EXPECTED: dict[str, Any] = {
     "encryption_enabled_by_default_for_room_type": "all",
     "presence": {"enabled": False},
     "max_upload_size": "100M",
+    "media_retention": {"local_media_lifetime": "90d"},
+    "retention": {
+        "enabled": True,
+        "default_policy": {"min_lifetime": "1d", "max_lifetime": "365d"},
+        "allowed_lifetime_min": "1d",
+        "allowed_lifetime_max": "365d",
+        "purge_jobs": [{"interval": "1d"}],
+    },
     "report_stats": False,
     "require_auth_for_profile_requests": True,
     "limit_profile_requests_to_users_who_share_rooms": True,
@@ -418,6 +426,17 @@ class MainTest(unittest.TestCase):
         )
         self.assertEqual(self.config.media.max_upload_size, 104_857_600)
         self.assertFalse(self.config.media.url_preview_enabled)
+
+    def test_synapse_deletes_files_and_messages(self) -> None:
+        day = 24 * 60 * 60 * 1000
+        self.assertEqual(self.config.media.media_retention_local_media_lifetime_ms, 90 * day)
+        self.assertIsNone(self.config.media.media_retention_remote_media_lifetime_ms)
+        self.assertTrue(self.config.retention.retention_enabled)
+        self.assertEqual(self.config.retention.retention_default_max_lifetime, 365 * day)
+        self.assertEqual(self.config.retention.retention_allowed_lifetime_max, 365 * day)
+        self.assertEqual(
+            [job.interval for job in self.config.retention.retention_purge_jobs], [day]
+        )
         self.assertFalse(self.config.registration.enable_3pid_lookup)
         self.assertFalse(self.config.registration.enable_3pid_changes)
         self.assertFalse(self.config.registration.enable_set_displayname)

@@ -83,6 +83,7 @@ export function ContactsDialog(props: ContactsDialogProps): JSX.Element {
           <ShowInvite
             key={view.made.invite.id}
             made={view.made}
+            masked={masked}
             onAnother={() => setView({ kind: 'invite' })}
             onDone={toList}
           />

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
 import { expectFits, messenger, showState } from './fixtures/messenger.js';
+import { scanQr } from './fixtures/qr.js';
 
 /** M4: contacts and invites. */
 
@@ -11,6 +12,7 @@ const STATES = [
   'M4-new-chat',
   'M4-invite',
   'M4-link',
+  'M4-link&masked=1',
   'M4-code',
   'M4-use',
   'M4-request',
@@ -38,6 +40,24 @@ test('an invite is made with the keyboard, and its link is shown once', async ({
   await dialog.getByRole('button', { name: 'Done' }).press('Enter');
   await expect(dialog.getByRole('heading', { name: 'Contacts', exact: true })).toBeFocused();
   await expect(dialog).not.toContainText('xxxx');
+});
+
+test('the QR code holds exactly the link, in both themes, and not under the curtain', async ({
+  page,
+}) => {
+  for (const theme of ['light', 'dark']) {
+    const dialog = await showState(page, 'M4-link', `&theme=${theme}`);
+    const link = await dialog.getByLabel('Your link').inputValue();
+    const code = dialog.getByRole('img', { name: /^QR code of this invite/ });
+    expect(await scanQr(page, code), theme).toBe(link);
+    await expect(dialog).toContainText('It is the same link.');
+  }
+  // A camera reads it from across a room. The link stays, for the one at the screen.
+  const dialog = await showState(page, 'M4-link', '&masked=1');
+  await expect(dialog.getByRole('img')).toHaveCount(0);
+  await expect(dialog.locator('svg.df-contacts__qr')).toHaveCount(0);
+  await expect(dialog).toContainText('Turn off Privacy Curtain to show the QR code.');
+  await expect(dialog.getByLabel('Your link')).toHaveValue(/\/messages#invite=x{43}$/);
 });
 
 test('a typed code is sent, and every refusal reads the same', async ({ page }) => {

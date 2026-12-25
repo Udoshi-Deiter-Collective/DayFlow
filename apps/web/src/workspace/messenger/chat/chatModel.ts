@@ -230,13 +230,13 @@ export function actionsFor(
   canWrite: boolean,
 ): readonly [readonly MessageAction[], readonly MessageAction[]] {
   const isText = body.kind === 'text';
-  const isThere = eventId !== null && isText;
+  const isThere = eventId !== null && (isText || body.kind === 'file');
   const failed: readonly MessageAction[] = delivery === 'not_sent' ? ['try_again', 'discard'] : [];
   const own: readonly MessageAction[] = [
     ...failed,
     ...(isThere && canWrite ? (['reply', 'react'] as const) : []),
     ...(isText ? (['copy'] as const) : []),
-    ...(isMine && isThere && canWrite ? (['edit'] as const) : []),
+    ...(isMine && isThere && isText && canWrite ? (['edit'] as const) : []),
     ...(isMine && eventId !== null && body.kind !== 'deleted' ? (['delete'] as const) : []),
   ];
   return [own, isMine ? ['leave', 'people'] : ['report', 'block', 'leave']];

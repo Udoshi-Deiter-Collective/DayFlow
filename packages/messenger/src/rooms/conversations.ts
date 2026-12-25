@@ -9,6 +9,7 @@ import {
   SyncState,
 } from 'matrix-js-sdk';
 import type { ChatStore } from '../chat/chat-store.js';
+import { FILE_MAX_BYTES, isFileExpired, safeFileName } from '../chat/files.js';
 import { type OrderedChat, orderChats, waitingSince } from '../chat/order.js';
 import { createOutbox } from '../chat/outbox.js';
 import type {
@@ -26,6 +27,7 @@ import { createObservable } from '../observable.js';
 import { createPeople } from '../trust/people.js';
 import { newMessageId } from './content.js';
 import { directRoom } from './create-room.js';
+import type { FileTransfer } from './file-transfer.js';
 import { createGroups } from './groups.js';
 import { trailOf } from './join-up.js';
 import { createNames } from './names.js';
@@ -52,6 +54,7 @@ export interface RoomsOptions {
   readonly ownBlock: Readable<SendBlock | null>;
   readonly chat: ChatStore;
   readonly relay: Pick<RelayPort, 'groupNames'>;
+  readonly files: FileTransfer;
   readonly stopped: AbortSignal;
 }
 export interface RunningConversations {
@@ -61,7 +64,7 @@ export interface RunningConversations {
 }
 
 export function createConversations(options: RoomsOptions): RunningConversations {
-  const { matrix, now, ownBlock, chat, relay, stopped } = options;
+  const { matrix, now, ownBlock, chat, relay, files, stopped } = options;
   const crypto = matrix.getCrypto();
   if (crypto === undefined) throw new MessengerError('no_encryption');
   const me = matrix.getSafeUserId();
@@ -365,6 +368,29 @@ export function createConversations(options: RoomsOptions): RunningConversations
       await outbox.add(id, roomId, content);
       return id;
     },
+    sendFile: async (roomId, { file, name, text, replyTo }, onProgress, stop) => {
+      if (file.size > FILE_MAX_BYTES) throw new MessengerError('file_too_large');
+      checkRoom(roomId);
+      const locked = await files.send(file, onProgress, stop);
+      // The upload took its time: the chat may be left by now, or the person has pressed "Stop".
+      checkRoom(roomId);
+      if (stop.aborted) throw new MessengerError('stopped');
+      const id = newMessageId();
+      // File and text are one message, and it is written only now that the server has the file.
+      await outbox.add(id, roomId, {
+        ...{ kind: 'file', name: safeFileName(name), text, ...locked },
+        ...(replyTo === undefined ? {} : { replyTo }),
+      });
+      return id;
+    },
+    openFile: async (roomId, eventId, onProgress, stop) => {
+      views.flush();
+      const found = views.of(roomId).received.find((r) => r.eventId === eventId);
+      if (found?.content.kind !== 'file') throw new MessengerError('not_possible');
+      // The server may still have it, but nobody was promised more.
+      if (isFileExpired(found.at, now())) throw new MessengerError('expired');
+      return files.open(found.content, onProgress, stop);
+    },
     retry: async (key) => outbox.retry(failedOf(key)),
     discard: async (key) => outbox.discard(failedOf(key)),
     react: (roomId, eventId, reaction) =>
@@ -400,6 +426,10 @@ export function createConversations(options: RoomsOptions): RunningConversations
       await matrix.setRoomAccountData(roomId, ANSWERED as never, content as never);
     },
     createGroup: groups.create,
+    renameGroup: async (roomId, name) => {
+      await groups.rename(groupOf(roomId).roomId, name, views.of(roomId).name);
+      updateList();
+    },
     invite: async (roomId, userId) => void (await matrix.invite(groupOf(roomId).roomId, userId)),
     removeFromGroup: async (roomId, userId) => {
       if (groupOf(roomId).getCreator() !== me || userId === me) {

@@ -1,3 +1,4 @@
+import { fileView } from '../chat/files.js';
 import type { Delivery, Quote, TimelineBody, TimelineItem } from '../contract.js';
 import { REACTIONS, type ReadContent } from './content.js';
 
@@ -95,7 +96,8 @@ function renames(all: readonly Received[]): ReadonlyMap<Received, string> {
     if (event.content.kind !== 'group_name') continue;
     const { name } = event.content;
     const setAt = Math.min(event.content.setAt, event.at);
-    if (current !== null && setAt <= current.setAt) continue;
+    // Of two names of the same moment the later one counts, as in `newestName`.
+    if (current !== null && setAt < current.setAt) continue;
     if (current !== null && current.name !== name) lines.set(event, name);
     current = { name, setAt };
   }
@@ -138,6 +140,11 @@ export function joinUp(
     switch (content.kind) {
       case 'text':
         return { kind: 'text', text: textOf(event) ?? '' };
+      case 'file': {
+        const { name, size, text, type } = content;
+        const view = fileView({ name, statedType: type, sentAt: event.at });
+        return { kind: 'file', name, size, ...view, text };
+      }
       case 'removed':
         return announced.has(event) ? { kind: 'deleted' } : null;
       case 'group_name': {
@@ -157,12 +164,14 @@ export function joinUp(
     }
   };
   const quoteOf = ({ content }: Received): Quote | null => {
-    if (content.kind !== 'text' || content.replyTo === undefined) return null;
+    if (content.kind !== 'text' && content.kind !== 'file') return null;
+    if (content.replyTo === undefined) return null;
     const target = byEventId.get(content.replyTo);
     return {
       eventId: content.replyTo,
       senderId: target?.senderId ?? senders?.get(content.replyTo) ?? null,
       text: target === undefined ? null : textOf(target),
+      ...(target?.content.kind === 'file' ? { fileName: target.content.name } : {}),
     };
   };
   const itemOf = (event: Received, body: TimelineBody): TimelineItem => {

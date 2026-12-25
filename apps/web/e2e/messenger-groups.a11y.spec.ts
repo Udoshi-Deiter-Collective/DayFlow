@@ -97,6 +97,43 @@ test('the details show who is there, and only the maker can remove', async ({ pa
   await expect(dialog).toContainText('You can’t write in this group right now.');
 });
 
+test('everybody can rename a group, with the keyboard, and a failure changes nothing', async ({
+  page,
+}) => {
+  const dialog = await showState(page, 'M5-details');
+  await press(page, 'Rename');
+  await expect(dialog.getByRole('heading', { name: 'Rename group' })).toBeFocused();
+  const name = dialog.getByLabel('Name of the group');
+  await expect(name).toHaveValue('Hiking group');
+  await expectCleanAxe(page);
+  // The same name, and no name, are no new name.
+  await name.press('Enter');
+  await expect(dialog.getByText('The group has this name already.')).toBeVisible();
+  await name.fill('   ');
+  await name.press('Enter');
+  await expect(dialog.getByText('Give the group a name.')).toBeVisible();
+  await expect(asked(page)).toHaveText('');
+  await name.fill('Hiking 2027');
+  await name.press('Enter');
+  await expect(asked(page)).toHaveText('rename Hiking 2027');
+  await expect(dialog.getByRole('heading', { name: 'Hiking group' })).toBeFocused();
+
+  await showState(page, 'M5-details', '&refused=1');
+  await press(page, 'Rename');
+  await dialog.getByLabel('Name of the group').fill('Other');
+  await press(page, 'Save name');
+  await expect(dialog.getByRole('alert')).toHaveText('The name wasn’t changed. Try again later.');
+  await expect(dialog.getByLabel('Name of the group')).toHaveValue('Other');
+  await press(page, 'Back');
+  await expect(dialog.getByRole('heading', { name: 'Hiking group' })).toBeFocused();
+
+  // Under the curtain there is no name to change.
+  await showState(page, 'M5-details', '&masked=1');
+  await press(page, 'Rename');
+  await expect(dialog.getByLabel('Name of the group')).toHaveCount(0);
+  await expect(dialog).not.toContainText('Hiking');
+});
+
 test('people are added later, and a refusal is said', async ({ page }) => {
   const dialog = await showState(page, 'M5-details', '&refused=1');
   await press(page, 'Add people');

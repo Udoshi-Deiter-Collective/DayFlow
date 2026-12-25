@@ -43,6 +43,14 @@ The secrets end up in `/data/homeserver.yaml`, readable only by Synapse, and are
 - **The database needs the C locale.** Synapse refuses any other. Compose sets it when the volume is created; it has no effect on an existing database.
 - **Keep the `synapse_data` volume.** It holds the server's signing key and uploaded files.
 
+## How long files and messages stay
+
+- **Files: 90 days after they were last asked for, so 180 days at most.** Synapse counts `media_retention.local_media_lifetime` (90 days) from the last download, not from the upload. DayFlow's client asks for no file that was sent more than 90 days ago, and says "until" that day on the screen. A changed client could keep asking, and so keep a file it can open on the server for longer.
+- **A file is locked before it is uploaded.** The server holds bytes without a name and without a type; both stand inside the encrypted message, beside the key. The server does learn the size of a file, who uploaded it and when, and who asked for it and when.
+- **Deleting a message does not delete its file at once.** The key is gone with the message, so nobody can open the file any more. The locked bytes stay until the 90 days are over.
+- **Messages: 365 days.** `retention` is on with a purge job once a day. Synapse keeps the last event of every room, whatever its age.
+- Both jobs run inside Synapse. The policy module deletes nothing.
+
 ## Starting
 
 From the repository root:

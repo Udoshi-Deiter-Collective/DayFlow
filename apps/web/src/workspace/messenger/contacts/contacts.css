@@ -75,3 +75,22 @@
     flex-basis: 100%;
   }
 }
+
+.df-contacts__scan {
+  display: grid;
+  gap: var(--df-space-xs);
+  margin: 0;
+}
+
+.df-contacts__qr {
+  display: block;
+  width: min(100%, 200px);
+  background: white; /* palette-allow: cameras need a QR code to be black on white */
+  border-radius: var(--df-shape-xs);
+  shape-rendering: crispEdges;
+  forced-color-adjust: none;
+}
+
+.df-contacts__qr path {
+  fill: black; /* palette-allow: cameras need a QR code to be black on white */
+}

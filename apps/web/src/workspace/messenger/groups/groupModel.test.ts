@@ -4,6 +4,7 @@ import {
   invitedMore,
   madeBy,
   makerHasLeft,
+  nameProblem,
   peopleChosen,
   peopleIn,
 } from './groupModel';
@@ -64,5 +65,16 @@ describe('a group in which nobody can write', () => {
   });
   it('is not claimed while the contacts are unknown', () => {
     expect(cannotWrite(of(['me', 'lea']), 'me', null)).toBe(false);
+  });
+});
+
+describe('nameProblem', () => {
+  it('wants a new name of 1 to 100 signs', () => {
+    expect(nameProblem('  ', 'Hiking')).toBe('Give the group a name.');
+    expect(nameProblem(' Hiking ', 'Hiking')).toBe('The group has this name already.');
+    expect(nameProblem('x'.repeat(101), null)).toBe('A name can have up to 100 characters.');
+    expect(nameProblem('🙂'.repeat(100), null)).toBeNull();
+    expect(nameProblem('Hiking 2027', 'Hiking')).toBeNull();
+    expect(nameProblem('Hiking', null)).toBeNull();
   });
 });

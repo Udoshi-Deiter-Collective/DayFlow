@@ -37,6 +37,19 @@ export interface Lab {
   /** The key of the message, or the code of the error. */
   send(roomId: string, text: string): Promise<string>;
   sendContent(roomId: string, content: OutgoingContent): Promise<string>;
+  /**
+   * Sends a file that the page makes from a seed, so that no large file lies anywhere: `size` bytes
+   * that begin with `head`. The key of the message, or the code of the error.
+   */
+  sendFile(roomId: string, file: LabFile): Promise<string>;
+  /** Every step of the uploads so far, as `sending 50`. */
+  fileSteps(): readonly string[];
+  /** Presses "Stop" for the upload that is running. */
+  stopFile(): void;
+  /** What `openFile` hands out, or the code of the error. */
+  openFile(roomId: string, eventId: string): Promise<OpenedFile | string>;
+  /** Of the file that `sendFile` makes. */
+  hashOfFile(file: Pick<LabFile, 'size' | 'seed' | 'head'>): Promise<string>;
   retry(key: string): Promise<void>;
   react(roomId: string, eventId: string, reaction: Reaction): Promise<void>;
   /** `done`, or the code of the error. */
@@ -115,6 +128,22 @@ export interface Lab {
   storedText(): Promise<string>;
   /** As a browser does that needs the space. Only while the messenger is closed. */
   deleteEncryptionStores(): Promise<void>;
+}
+
+export interface LabFile {
+  readonly name: string;
+  /** What the browser would say about it. */
+  readonly type: string;
+  readonly size: number;
+  readonly seed: number;
+  readonly head: string;
+  readonly text: string;
+}
+export interface OpenedFile {
+  readonly size: number;
+  readonly type: string;
+  /** In hex. */
+  readonly sha256: string;
 }
 
 export type LabCall = {

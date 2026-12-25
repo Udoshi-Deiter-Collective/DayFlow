@@ -1,7 +1,7 @@
 import type { MatrixClient, Room } from 'matrix-js-sdk';
 import type { ChatStore } from '../chat/chat-store.js';
 import { MessengerError } from '../errors.js';
-import { newMessageId } from './content.js';
+import { groupNameOf, newMessageId } from './content.js';
 import { groupRoom } from './create-room.js';
 import type { GroupName, Received } from './join-up.js';
 import type { Sender } from './sender.js';
@@ -14,6 +14,11 @@ export interface Groups {
   create(name: string, userIds: readonly string[]): Promise<string>;
   /** The newest name that this device has seen. */
   nameOf(roomId: string, shown: GroupName | null): GroupName | null;
+  /**
+   * Gives the group another name, as a message that only its people can read. Everybody in the
+   * group may: the chat says who it was. The same name again does nothing.
+   */
+  rename(roomId: string, name: string, shown: GroupName | null): Promise<void>;
   /** Sends the name if somebody whom I invited has joined since it was sent last. */
   tell(room: Room, received: readonly Received[], shown: GroupName | null): void;
 }
@@ -86,13 +91,25 @@ export function createGroups({ matrix, chat, sender, now, stopped }: GroupsOptio
   return {
     nameOf,
     tell,
+    rename: async (roomId, name, shown) => {
+      const given = groupNameOf(name);
+      if (given === '' || stopped.aborted) throw new MessengerError('not_possible');
+      const current = nameOf(roomId, shown);
+      if (current?.name === given) return;
+      // Newer than the name before, whatever this device's clock says.
+      const next = { name: given, setAt: Math.max(now(), (current?.setAt ?? 0) + 1) };
+      await sender.inTurn(roomId, () =>
+        sender.send(roomId, newMessageId(), { kind: 'group_name', ...next }),
+      );
+      await chat.put('group_name', roomId, next);
+    },
     create: async (name, userIds) => {
       const people = [...new Set(userIds)].filter((userId) => userId !== me);
       if (people.length === 0 || people.length > MOST_PEOPLE) {
         throw new MessengerError('not_possible');
       }
       const { room_id: roomId } = await matrix.createRoom(groupRoom(people));
-      const given = name.trim();
+      const given = groupNameOf(name);
       if (given !== '') await chat.put('group_name', roomId, { name: given, setAt: now() });
       return roomId;
     },

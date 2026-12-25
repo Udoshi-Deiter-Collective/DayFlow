@@ -1,12 +1,16 @@
 import type { OutgoingContent } from '../contract.js';
 import { MessengerError } from '../errors.js';
 import type { ChatStore } from './chat-store.js';
+import { isFileSize, readFileSource, type SentFile } from './files.js';
+
+/** A file gets here only after its upload is complete. */
+export type WaitingContent = OutgoingContent | SentFile;
 
 export interface OutboxEntry {
   /** Also the ID inside the message and of the transaction. */
   readonly id: string;
   readonly roomId: string;
-  readonly content: OutgoingContent;
+  readonly content: WaitingContent;
   readonly writtenAt: number;
   readonly state: 'waiting' | 'failed';
   /** In which order they were written, on every clock. */
@@ -36,7 +40,7 @@ export interface Outbox {
   count(): number;
   isSending(id: string): boolean;
   /** Resolves with its ID once it is stored. */
-  add(id: string, roomId: string, content: OutgoingContent): Promise<void>;
+  add(id: string, roomId: string, content: WaitingContent): Promise<void>;
   retry(id: string): Promise<void>;
   discard(id: string): Promise<void>;
   /** I have left this chat: nothing of it can be sent any more. */
@@ -58,11 +62,15 @@ function readEntry(value: unknown): OutboxEntry | null {
   if (typeof value !== 'object' || value === null) return null;
   const entry = value as OutboxEntry;
   const { content } = entry;
+  const isFile = (file: Partial<SentFile>): boolean =>
+    isText(file.name) && isFileSize(file.size) && readFileSource(file.source) !== null;
   const isContent =
     typeof content === 'object' &&
     content !== null &&
     isText(content.text) &&
-    (content.kind === 'text' || (content.kind === 'edit' && isText(content.target)));
+    (content.kind === 'text' ||
+      (content.kind === 'edit' && isText(content.target)) ||
+      (content.kind === 'file' && isFile(content)));
   const isEntry = isText(entry.id) && isText(entry.roomId) && Number.isFinite(entry.order);
   return isContent && isEntry ? entry : null;
 }

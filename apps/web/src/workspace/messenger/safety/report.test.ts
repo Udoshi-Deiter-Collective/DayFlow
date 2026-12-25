@@ -122,6 +122,30 @@ describe('which messages can be chosen', () => {
     expect(reportable(items).map((m) => m.text)).toEqual(['t1', 't6']);
   });
 
+  it('names a file, and holds neither the file nor anything that opens it', () => {
+    const file = { kind: 'file', size: 9, shows: 'picture', mayRun: false, until: 0 } as const;
+    const items = [
+      item(1, { body: { ...file, name: 'photo.jpg', text: '' } }),
+      item(2, { body: { ...file, name: 'plan.pdf', text: 'Read this' } }),
+    ];
+    const messages = reportable(items);
+    expect(messages.map((m) => m.text)).toEqual([
+      'File: photo.jpg. The file itself isn’t sent.',
+      'File: plan.pdf. The file itself isn’t sent.\nRead this',
+    ]);
+    const written = writeReport({
+      ...{ reportedUserId: USER(1), category: 'spam', reason: 'x', messages },
+    });
+    if (!('bytes' in written)) throw new Error('not written');
+    // The preview is read from the bytes, and the relay takes them.
+    expect(readPreview(written.bytes, nameOf).messages.map((m) => m.text)).toEqual(
+      messages.map((m) => m.text),
+    );
+    expect(readReport(Buffer.from(written.bytes), 'example.test')).not.toBeNull();
+    const sent = new TextDecoder().decode(written.bytes);
+    expect(sent).not.toMatch(/mxc:|"key"|"url"|sha256/);
+  });
+
   it('keeps what was seen when it is deleted or changed meanwhile', () => {
     const seen = reportable([item(5), item(6)]);
     const later = [item(2), item(5, { body: { kind: 'deleted' } })];
