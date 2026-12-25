@@ -170,3 +170,103 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* D1: the parts of the screen, and one row for each device. */
+.df-msg .df-msg__part {
+  margin: 0;
+  font: var(--df-font-body-md);
+  font-weight: 600;
+}
+
+.df-msg .df-msg-devices {
+  display: grid;
+  gap: var(--df-space-sm);
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+
+.df-msg-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-sm) var(--df-space-md);
+  padding: var(--df-space-md);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-lg);
+}
+
+.df-msg-device > svg {
+  flex: none;
+}
+
+.df-msg-device__words {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.df-msg-device__trust {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--df-space-sm);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+.df-msg-device__trust svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.df-msg-device__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+/* N1: an answer and what it means, close together. */
+.df-msg-answer {
+  display: grid;
+  gap: var(--df-space-sm);
+  justify-items: start;
+}
+
+/* E3: seven pictures with their names, four in a row where they fit. */
+.df-msg .df-msg-emoji {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+  max-width: 24rem;
+  padding: 0;
+  list-style: none;
+}
+
+.df-msg-emoji li {
+  display: grid;
+  flex: 0 0 5.5rem;
+  box-sizing: border-box;
+  align-content: start;
+  justify-items: center;
+  gap: var(--df-space-sm);
+  padding: var(--df-space-sm);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-lg);
+  font: var(--df-font-body-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.df-msg-emoji__picture {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.df-msg__waiting:focus {
+  outline: none;
+}
+
+/* In a dialog a link is pressed like a button, so it is as tall as one. */
+.df-msg .df-msg-link {
+  min-height: var(--df-layout-target);
+}
