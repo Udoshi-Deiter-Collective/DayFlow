@@ -65,6 +65,7 @@ Plans:
 - [x] 02-10-PLAN.md — Flag-off test, full run and records (wave 10)
 - [x] 02-11-PLAN.md — Close the findings of the code review (wave 11)
 - [x] 02-12-PLAN.md — Close the warnings of the goal verification (wave 12)
+- [x] 02-13-PLAN.md — The person who blocks leaves the shared groups (wave 13)
 
 ### Phase 3: Encrypted Client Core
 **Goal**: A browser can send, read and restore encrypted messages, and no server ever sees plaintext
@@ -79,6 +80,8 @@ Plans:
 **Plans**: 32 plans
 
 Plans:
+**Order changed on 2026-12-24 (speed):** first the basics: 03-02 to 03-07, 03-18 (new key only), 03-19, 03-20 (device list only), 03-21 to 03-23, 03-24 (restore only), 03-25, 03-26. Then Phase 4 for test accounts. Then start again and the wait: 03-08 to 03-17, the rest of 03-18, 03-20 and 03-24, 03-27 to 03-32. Phase 3 closes only after those, and the messenger opens to users only after Phase 3 is closed. This order overrides `depends_on` in the plans. See BOOKMARKS.md.
+
 - [x] 03-01-PLAN.md — Key-query fix and start conditions (wave 1)
 - [ ] 03-02-PLAN.md — Package and its boundary (wave 2)
 - [ ] 03-03-PLAN.md — Licences and size budgets (wave 3)
