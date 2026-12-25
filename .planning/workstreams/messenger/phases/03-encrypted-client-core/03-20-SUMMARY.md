@@ -26,8 +26,7 @@ answer of the sign-in refresh, so that no new request is needed at the start of 
 | `PUT /v1/messenger/restart-mark/:id/answer` `{ answer: 'me' or 'not_me' }` | `{ mark }`; 404 if there is none; 409 `NOT_ASKED` or `MARK_CHANGED` |
 | `POST /v1/auth/refresh` | adds `startedAgain: { id, at }` only while `mustAnswer`, and `startAgainWait: { id, endsAt, state, used }` only for a wait that is `waiting` or `ready` and was started by another device |
 
-- `mustAnswer`: another device did it, this device was approved before the mark, and it has not
-  answered. Times and the comparison are the database's.
+- `mustAnswer`: another device did it, this one was approved before the mark and has not answered.
 - The mark and its answer are also served where messages are not allowed, as the stop of a wait is:
   they are about the safety of the account. The device list is not.
 - All three routes are unrecorded, `no-store`, and 404 while the messenger is off. With the flag
