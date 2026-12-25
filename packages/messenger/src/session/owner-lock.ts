@@ -3,6 +3,8 @@ export type Ownership =
   | { readonly kind: 'other_tab'; readonly whenFree: Promise<void> }
   | { readonly kind: 'unsupported' };
 
+export const ownerLock = (scope: string): string => `dayflow-messenger:${scope}`;
+
 /**
  * One tab owns the client of an account (D-07). Two would damage the encryption store, so unlike the
  * board's leader there is no degraded owner without Web Locks. The browser frees the lock when the
@@ -11,7 +13,7 @@ export type Ownership =
 export async function takeOwnership(scope: string): Promise<Ownership> {
   const locks = globalThis.navigator?.locks;
   if (locks === undefined) return { kind: 'unsupported' };
-  const name = `dayflow-messenger:${scope}`;
+  const name = ownerLock(scope);
 
   return new Promise((resolve, reject) => {
     const held = locks.request(name, { ifAvailable: true }, (lock) => {

@@ -11,6 +11,7 @@ import {
   readResultRecord,
   readSignOutMark,
   readStoreEntry,
+  type SignOutMark,
   type StoredDevice,
   type StoreEntry,
 } from './records.js';
@@ -30,8 +31,8 @@ export interface LocalState {
   /** "Messages were on here". Names nobody. */
   hasNote(): Promise<boolean>;
   setNote(on: boolean): Promise<void>;
-  signOutMark(): Promise<{ readonly scope: string; readonly at: number } | null>;
-  setSignOutMark(scope: string | null): Promise<void>;
+  signOutMark(): Promise<SignOutMark | null>;
+  setSignOutMark(mark: Pick<SignOutMark, 'scope' | 'isCertain'> | null): Promise<void>;
   /**
    * A restore has begun here and has not ended. The device counts as ready long before its earlier
    * messages are back, so only this tells that they are still missing.
@@ -214,10 +215,10 @@ export function openOwnerState(now: () => number): OwnerState {
         throw new MessengerError('local_record_unreadable');
       }
     },
-    setSignOutMark: async (scope) =>
-      scope === null
+    setSignOutMark: async (mark) =>
+      mark === null
         ? localStorage.removeItem(SIGN_OUT)
-        : localStorage.setItem(SIGN_OUT, JSON.stringify({ scope, at: now() })),
+        : localStorage.setItem(SIGN_OUT, JSON.stringify({ ...mark, at: now() })),
 
     isRestoring: async (scope) => localStorage.getItem(RESTORING) === scope,
     setRestoring: async (scope, on) =>

@@ -133,8 +133,8 @@ describe('records', () => {
 
   it('keeps the sign-out mark and the note', async () => {
     expect(await local.signOutMark()).toBeNull();
-    await local.setSignOutMark('ann');
-    expect(await local.signOutMark()).toEqual({ scope: 'ann', at: time });
+    await local.setSignOutMark({ scope: 'ann', isCertain: true });
+    expect(await local.signOutMark()).toEqual({ scope: 'ann', isCertain: true, at: time });
     await local.setSignOutMark(null);
     expect(await local.signOutMark()).toBeNull();
     await local.setNote(true);

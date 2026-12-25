@@ -85,6 +85,13 @@ const read =
 
 export const readResultRecord = read<ResultRecord>(isResultRecord);
 export const readStoreEntry = read<StoreEntry>(isStoreEntry);
-export const readSignOutMark = read<{ readonly scope: string; readonly at: number }>(
-  shape({ scope: isText, at: isTime }),
+/** A chosen sign-out that has not been finished. */
+export interface SignOutMark {
+  readonly scope: string;
+  readonly at: number;
+  /** The sign-in is over for certain, so everything of this account has to go. */
+  readonly isCertain: boolean;
+}
+export const readSignOutMark = read<SignOutMark>(
+  shape({ scope: isText, at: isTime, isCertain: oneOf(true, false) }),
 );

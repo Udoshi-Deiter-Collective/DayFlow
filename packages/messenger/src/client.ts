@@ -7,7 +7,13 @@ import {
   preloadRustCrypto,
 } from 'matrix-js-sdk';
 import { OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
-import type { MessengerClient, MessengerOptions, OpenResult, RelaySession } from './contract.js';
+import type {
+  MessengerClient,
+  MessengerOptions,
+  OpenResult,
+  RelaySession,
+  SendBlock,
+} from './contract.js';
 import { MessengerError } from './errors.js';
 import { createBackupWatch } from './keys/backup-state.js';
 import { createKeyRing } from './keys/key-ring.js';
@@ -16,11 +22,13 @@ import { readOldStore } from './keys/old-store.js';
 import { createRescue } from './keys/rescue.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
+import { createObservable } from './observable.js';
 import { createConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
 import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js';
+import { onLetGo } from './session/tab-channel.js';
 import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 
 export { MessengerError, type MessengerErrorCode } from './errors.js';
@@ -28,7 +36,7 @@ export { MessengerError, type MessengerErrorCode } from './errors.js';
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'wipe'
+  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'wipe'
 > & {
   readonly keys: OpenedKeys;
 };
@@ -50,14 +58,25 @@ export async function createMessengerClient(
   const ownership = await takeOwnership(options.accountScope);
   if (ownership.kind !== 'owner') return ownership;
 
-  let result: OpenResult<OpenedClient>;
+  let result: OpenResult<OpenedClient> | null = null;
+  let isAskedToLetGo = false;
+  const stopListening = onLetGo(options.accountScope, () => {
+    isAskedToLetGo = true;
+    if (result?.kind === 'open') void result.client.close().catch(() => undefined);
+  });
   try {
     result = await open(options, ownership.release);
   } catch {
     // The cause may hold IDs, so it stays here.
     result = { kind: 'unavailable' };
   }
-  if (result.kind !== 'open') await ownership.release();
+  if (result.kind !== 'open') {
+    stopListening();
+    await ownership.release();
+    return result;
+  }
+  void result.client.closed.then(stopListening);
+  if (isAskedToLetGo) await result.client.close();
   return result;
 }
 
@@ -135,7 +154,7 @@ async function settleEnd(
   }
 }
 
-interface Running extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys'> {
+interface Running extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys' | 'pauseSending'> {
   readonly sessionEnd: Promise<SessionEnd>;
   /** Stops syncing, closes the encryption store and forgets the tokens. */
   readonly stop: () => void;
@@ -223,9 +242,17 @@ async function start(
     const { keys, ownBlock } = createKeys({
       ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
     });
-    const conversations = createConversations({ matrix, now, ownBlock });
+    const block = createObservable<SendBlock | null>(ownBlock.getSnapshot());
+    let isPaused = false;
+    const updateBlock = (): void => block.set(isPaused ? 'signing_out' : ownBlock.getSnapshot());
+    ownBlock.subscribe(updateBlock);
+    const pauseSending = (next: boolean): void => {
+      isPaused = next;
+      updateBlock();
+    };
+    const conversations = createConversations({ matrix, now, ownBlock: block });
     await matrix.startClient({ initialSyncLimit: 20 });
-    return { backup: backup.state, conversations, keys, sessionEnd, stop };
+    return { backup: backup.state, conversations, keys, pauseSending, sessionEnd, stop };
   } catch (error) {
     stop();
     throw error;
@@ -233,7 +260,7 @@ async function start(
 }
 
 function lifecycle(
-  { backup, conversations, keys, sessionEnd, stop }: Running,
+  { backup, conversations, keys, pauseSending, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -273,6 +300,7 @@ function lifecycle(
     backup,
     conversations,
     keys,
+    pauseSending,
     closed,
     close: () => finish('closed'),
     wipe: async () => {

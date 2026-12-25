@@ -1,6 +1,6 @@
 import type { RelayPort, SessionResult } from './contract.js';
 
-/** Web Locks as far as the package uses them: exclusive, shared, and `ifAvailable`. */
+/** Web Locks as far as the package uses them: exclusive, shared, `ifAvailable` and `signal`. */
 export function fakeLocks(): Pick<LockManager, 'request'> {
   type Mode = LockMode;
   interface Wait {
@@ -22,7 +22,16 @@ export function fakeLocks(): Pick<LockManager, 'request'> {
     await Promise.resolve();
     if (!free(state.held, mode)) {
       if (options.ifAvailable) return callback(null);
-      await new Promise<void>((start) => state.waiting.push({ mode, start }));
+      await new Promise<void>((start, reject) => {
+        const wait = { mode, start };
+        state.waiting.push(wait);
+        const giveUp = (): void => {
+          state.waiting = state.waiting.filter((other) => other !== wait);
+          reject(options.signal?.reason);
+        };
+        options.signal?.addEventListener('abort', giveUp);
+        if (options.signal?.aborted) giveUp();
+      });
     }
     state.held.push(mode);
     try {
