@@ -53,8 +53,8 @@ claimed first setup only `never` can win. From plan 13: two starts, and a factor
 
 **Deviations and open points:**
 - An ended wait is shown only on the device that started it; other devices see none (live test).
-- The two-step live case seeds its factors in the database. The page behind the link is plan 29.
+- The two-step live case seeds its factors here. Joined branch: both steps to the upload with a real
+  authenticator code are live in `browser-start-again-wait.itest.ts`, the link's page in `browser-app-wait`.
 
-**Checks:** `pnpm lint`, `typecheck`, `boundaries`: exit 0. `pnpm test:relay`: exit 0, 1959 passed.
-Slot 1 `reset-store.pg.test.ts` + `upgrade.pg.test.ts`: exit 0, 125 passed. Live file: two runs failed
-on wrong expectations of the test (2, then 1), the third: exit 0. Commits `dbf2732`, `8025e48`.
+**Checks:** `pnpm lint`, `typecheck`, `boundaries`, `pnpm test:relay` (1959 passed): exit 0. Slot 1
+database files: exit 0, 125 passed. Live file: exit 0 at the third run (test faults). `dbf2732`, `8025e48`.

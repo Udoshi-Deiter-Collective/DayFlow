@@ -51,8 +51,8 @@ Two browsers, the second signed in at the shipped relay with the code from a mai
   messaging session, each with its Matrix device ID.
 
 **Deviations and open points:**
-- No real browser and no screen: the test speaks HTTP as the app does (cookie in, cookie out). The
-  Devices screen and the banners are the screens lane's (plans 21 and 29).
+- This test speaks HTTP as the app does (cookie in, cookie out). Joined branch: the Devices screen
+  and both banners are live in real browsers (`browser-app-devices`, `-start-again`, `-wait`).
 - The first two live runs failed on the test itself: a refresh cookie of the in-process relay does
   not work at the container, and the list has only devices with a messaging session, as planned.
 

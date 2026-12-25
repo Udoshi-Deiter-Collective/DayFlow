@@ -44,7 +44,7 @@ Commits: `b1fc676` (contract), `fec7486` (damaged store), `3166798` (start again
 1. Starting again is refused only when the server has no keys at all (that is a setup).
 2. The record is deleted at `done`, before the rescue; UI-SPEC says when K4 is left.
 3. With the page open nothing ended `uncertain`, so "finish with the key in memory" was not reached live for a start again; unit tests have it.
-4. Not in the live test: the mark and the email after the relay's yes (relay tests of plan 10 have them), an interruption during the rescue, and the bodies of a repeated upload compared at the proxy (the setup's live test compares them in the browser).
+4. Not in the live test: an interruption during the rescue, and the bodies of a repeated upload compared at the proxy (the setup's live test compares them in the browser). The mark and the email after the relay's yes are live since the join, from the real app: `browser-app-start-again.itest.ts` (2 of 2).
 
 ## Bookmarked
 - The old chat database of a store whose key cannot be read stays until its store goes.
