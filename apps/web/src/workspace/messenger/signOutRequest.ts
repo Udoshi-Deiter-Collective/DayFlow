@@ -37,10 +37,12 @@ export function hasMark(name?: string): boolean | null {
 export async function asksBeforeSignOut(request: SignOutRequest): Promise<boolean> {
   try {
     // Without the note, the stores themselves tell.
-    const isAsked = hasMark('dayflow-messenger-note') ?? has(await indexedDB.databases());
-    if (isAsked) signOutRequest.set(request);
+    if (hasMark('dayflow-messenger-note') ?? has(await indexedDB.databases())) {
+      signOutRequest.set(request);
+      return true;
+    }
   } catch {
     // Nothing can be read, so nothing is known that could be lost.
   }
-  return signOutRequest.getSnapshot() !== null;
+  return false;
 }
