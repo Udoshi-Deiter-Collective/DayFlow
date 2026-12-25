@@ -242,8 +242,15 @@ describe('decodeTuningCode (round-trip + hardening, T-04-07)', () => {
           },
           attention: { ...profile().attention, privacyCurtainActive: true },
         });
-        const code = encodeTuningCode(p);
-        return secrets.every((secret) => !code.includes(secret));
+        // The same code as without them, so nothing of them is in it. Looking for the strings
+        // themselves would fail on one that is part of a field's name, such as "otyp".
+        const gate = { ...p.intake.intentionalGate, gatedSourceIds: [] };
+        const without = {
+          ...p,
+          intake: { ...p.intake, intentionalGate: gate },
+          attention: { ...p.attention, privacyCurtainActive: false },
+        };
+        expect(encodeTuningCode(p)).toBe(encodeTuningCode(without));
       }),
     );
   });

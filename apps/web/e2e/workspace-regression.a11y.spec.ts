@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { expectCleanAxe } from './fixtures/axe.js';
+import { expectCleanAxe, expectCleanAxeAtRest } from './fixtures/axe.js';
 import { installClock } from './fixtures/clock.js';
 import { stubNetwork } from './fixtures/routes.js';
 
@@ -161,7 +161,7 @@ test('Glance: G opens the drawer and Escape closes it', async ({ page }) => {
 
   await page.keyboard.press('Escape');
   await expect(glance).toHaveCount(0);
-  await expectCleanAxe(page, '/ after Glance');
+  await expectCleanAxeAtRest(page, '/ after Glance');
 });
 
 test('Theme: ?theme= override beats storage; invalid falls back', async ({ page }) => {

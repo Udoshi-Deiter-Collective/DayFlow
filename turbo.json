@@ -8,6 +8,19 @@
       "inputs": ["src/**", "public/**", "tsconfig.json", "package.json"],
       "outputs": ["dist/**"]
     },
+    "@dayflow/web#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "index.html",
+        "*.ts",
+        "server.mjs",
+        "tsconfig*.json",
+        "package.json"
+      ],
+      "outputs": ["dist/**"]
+    },
     "test": {
       "dependsOn": ["^build"],
       "inputs": ["src/**", "tsconfig.json", "tsconfig.test.json", "package.json"],

@@ -92,6 +92,8 @@ test('a message is written, answered and edited with the keyboard', async ({ pag
     .getByRole('button', { name: /^Actions for your message/ })
     .last()
     .press('Enter');
+  // The menu puts the focus on its first entry, and that must not happen between focus and Enter.
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).press('Enter');
   await expect(field(page)).toBeFocused();
   await page.keyboard.press('ControlOrMeta+a');

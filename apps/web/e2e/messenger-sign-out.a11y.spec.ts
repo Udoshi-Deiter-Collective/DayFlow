@@ -140,6 +140,18 @@ const logouts = (page: Page): string[] => {
   return seen;
 };
 
+test('a server that is slow to answer does not cost the sign-in', async ({ page }) => {
+  await openApp(page, {
+    ...ANSWERS,
+    'GET /v1/auth/providers': async () => {
+      await new Promise((done) => setTimeout(done, 2500));
+      return ok({ email: true });
+    },
+  });
+  await openAccount(page);
+  await expect(account(page).getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+});
+
 test('without messages, signing out asks nothing and loads nothing more', async ({ page }) => {
   const relay: AppRelay = await openApp(page, ANSWERS);
   await openAccount(page);

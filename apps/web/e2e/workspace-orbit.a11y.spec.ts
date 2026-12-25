@@ -124,6 +124,27 @@ test('Orbit node DOM order equals the In-orbit list and precedes the satellites'
   await expectCleanAxe(page, '/orbit (orbit order)');
 });
 
+/**
+ * The middle of the docked node, measured from its stage and at one moment: the notice of a reorder
+ * comes in above the stage and moves all of it down.
+ */
+const placeOnStage = async (page: Page) => {
+  const docked = await dockedNode(page).elementHandle();
+  const place = await docked?.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const around = node.closest('.df-orbit-stage')?.getBoundingClientRect();
+    if (!around) return null;
+    return {
+      x: Math.round(box.x + box.width / 2 - around.x),
+      y: Math.round(box.y + box.height / 2 - around.y),
+      stageWidth: Math.round(around.width),
+      stageHeight: Math.round(around.height),
+    };
+  });
+  if (!place) throw new Error('no docked node on a stage');
+  return place;
+};
+
 test('the hero is docked front-center and focusing another node does not move it', async ({
   page,
 }) => {
@@ -134,14 +155,10 @@ test('the hero is docked front-center and focusing another node does not move it
   await expect(hero).toHaveClass(/df-orb--xl/);
   await expect(hero).toHaveAttribute('aria-label', /^1\. .+, hero, \d+ updates?$/);
   const heroId = await hero.getAttribute('data-widget-id');
-  const before = await hero.boundingBox();
-  const stageBox = await stage(page).boundingBox();
-  if (!before || !stageBox) throw new Error('no boxes');
+  const before = await placeOnStage(page);
   // Front-center: horizontally centred, below the globe midline.
-  const cx = before.x + before.width / 2 - stageBox.x;
-  const cy = before.y + before.height / 2 - stageBox.y;
-  expect(Math.abs(cx - stageBox.width / 2)).toBeLessThan(2);
-  expect(cy).toBeGreaterThan(stageBox.height / 2);
+  expect(Math.abs(before.x - before.stageWidth / 2)).toBeLessThan(2);
+  expect(before.y).toBeGreaterThan(before.stageHeight / 2);
 
   const other = nodesGroup(page).locator('button[data-hero="false"]:not(.df-orb--dimmed)').first();
   const otherId = await other.getAttribute('data-widget-id');
@@ -157,8 +174,7 @@ test('the hero is docked front-center and focusing another node does not move it
   await expect(page.locator('dialog.df-spread')).toHaveCount(0);
 
   await expect(dockedNode(page)).toHaveAttribute('data-widget-id', heroId ?? '');
-  const after = await dockedNode(page).boundingBox();
-  expect(after).toEqual(before);
+  expect(await placeOnStage(page)).toEqual(before);
   await expectCleanAxe(page, '/ (focused non-hero)');
 });
 
