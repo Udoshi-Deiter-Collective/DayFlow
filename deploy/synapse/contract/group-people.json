@@ -1,0 +1,5 @@
+{
+  "request": { "userId": "@a:localhost", "roomId": "!group:localhost" },
+  "answer": { "members": ["@a:localhost", "@b:localhost"] },
+  "refusal": { "members": null }
+}

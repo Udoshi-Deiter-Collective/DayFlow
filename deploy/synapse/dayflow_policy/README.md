@@ -10,6 +10,7 @@ A Synapse module that enforces DayFlow's contact rules on the server, so they al
 | `device_messages.py` | What such a message may hold |
 | `lookups.py` | Who may see someone's keys and devices, and that profiles stay empty |
 | `shared_rooms.py` | Nothing. It tells the relay which rooms two people share |
+| `group_people.py` | Nothing. It tells the relay who has joined a group |
 | `private_api.py` | Nothing. It checks at the start that the private parts of Synapse are as expected |
 
 ### Decided here, without asking
@@ -31,6 +32,10 @@ In a group of three or more, a block refuses only the person who blocked. The ot
 
 `POST /_synapse/dayflow/shared_rooms` with `{"userId", "otherUserId"}` and the policy secret lists the rooms that hold both people, and open invitations of the first from the second, each with its kind and members. The relay needs this after a block. A sync would not do: it names nobody in a room that one is only invited to, and leaves out invitations from ignored people. The secret is the only protection, so no proxy may pass this path on. An error is a 503 and never an empty list, or the relay would take its work for done.
 
+### People of a group
+
+`POST /_synapse/dayflow/group_people` with `{"userId", "roomId"}` and the policy secret lists who has joined a group, if `userId` has joined it too. The relay gives these people each other's names. `{"members": null}` stands for every other case: a direct room, a room that does not exist, and someone who is only invited, has left or was never there. People who are only invited are not listed. The same rules hold as for shared rooms: no proxy may pass this path on, and an error is a 503.
+
 ### To-device messages
 
 They carry room keys. They reach the sender's own devices, and people who share a room with the sender and whom the relay names.
@@ -48,7 +53,7 @@ Keys and devices are shown only to people who are in a room together. In the ans
 
 ### The contract
 
-The questions are in [`policy-requests.json`](../contract/policy-requests.json), the answers in [`policy-answers.json`](../contract/policy-answers.json). [`shared-rooms.json`](../contract/shared-rooms.json) holds the question and answer about shared rooms. The relay's tests read the same files. Message content is never sent.
+The questions are in [`policy-requests.json`](../contract/policy-requests.json), the answers in [`policy-answers.json`](../contract/policy-answers.json). [`shared-rooms.json`](../contract/shared-rooms.json) holds the question and answer about shared rooms, [`group-people.json`](../contract/group-people.json) those about the people of a group. The relay's tests read the same files. Message content is never sent.
 
 ## Settings
 
