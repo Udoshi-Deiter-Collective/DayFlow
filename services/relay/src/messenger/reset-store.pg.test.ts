@@ -15,6 +15,7 @@ import {
   type StoredNotice,
   type StoredPermission,
 } from './reset-store-cases.js';
+import { createWaitActors, describeResetWaits } from './reset-wait-cases.js';
 
 const MIGRATE_URL = process.env['TEST_DATABASE_MIGRATE_URL'];
 const APP_URL = process.env['TEST_DATABASE_APP_URL'];
@@ -24,6 +25,8 @@ const TABLES = [
   ['messenger_restart_marks', 'id'],
   ['messenger_restart_answers', 'mark_id'],
   ['messenger_security_notices', 'id'],
+  ['messenger_reset_waits', 'id'],
+  ['messenger_reset_first_setup_refusals', 'device_id'],
 ] as const;
 const ROUNDS = 30;
 
@@ -38,6 +41,10 @@ const TIMES: Readonly<Record<string, readonly [string, readonly string[]]>> = {
   messenger_reset_permissions: ['account_id', ['created_at', 'expires_at', 'tied_at', 'used_at']],
   messenger_restart_marks: ['account_id', ['created_at']],
   messenger_security_notices: ['account_id', ['happened_at', 'due_at', 'sent_at']],
+  messenger_reset_waits: [
+    'account_id',
+    ['created_at', 'counted_at', 'started_at', 'ends_at', 'usable_until', 'ended_at', 'shown_at'],
+  ],
 };
 
 describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
@@ -145,6 +152,23 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
         );
         return res.rows;
       },
+      waits: async (accountId) => {
+        const res = await owner.query<{
+          id: string;
+          state: string;
+          reason: string | null;
+          weight: number;
+          step: number;
+        }>(
+          `SELECT id, state, reason, weight, step FROM messenger_reset_waits
+           WHERE account_id = $1 ORDER BY created_at, id`,
+          [accountId],
+        );
+        return res.rows;
+      },
+      deleteAccount: async (accountId) => {
+        await owner.query('DELETE FROM accounts WHERE id = $1', [accountId]);
+      },
       notices: async (accountId) => {
         const res = await owner.query<StoredNotice>(
           `SELECT id, outcome, sent_as AS "sentAs", attempts FROM messenger_security_notices
@@ -157,6 +181,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
   };
 
   describeResetStore('Postgres reset store', createDriver);
+  describeResetWaits('Postgres reset store', createDriver);
 
   describe('the database itself', () => {
     let driver: ResetDriver;
@@ -223,7 +248,13 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
     it('does nothing without an account in the transaction', async () => {
       for (const call of [
         "messenger_factor_facts('fam')",
-        "messenger_grant_reset_permission('id', 'dev', 'passkey')",
+        "messenger_grant_reset_permission('id', 'dev', 'passkey', 'now', NULL)",
+        "messenger_reset_wait_overview('dev')",
+        "messenger_create_reset_wait('id', 'dev', 'email', '{}', 1, NULL, 'hash')",
+        "messenger_begin_reset_wait('id')",
+        "messenger_drop_reset_wait('id')",
+        "messenger_stop_reset_wait('id', 'dev', NULL)",
+        "messenger_reset_wait_shown('id', 'dev')",
         `messenger_tie_reset_permission('id', 'dev', '${newMasterKey()}')`,
         "messenger_void_reset_permission('id')",
         "messenger_restart_mark('dev')",
@@ -239,12 +270,11 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
       await expect(actors.tie(ann, id, `${newMasterKey()}=`)).rejects.toMatchObject({
         code: '23514',
       });
+      const other = { id: 'other', deviceId: ann.deviceId, method: 'sms' as 'email' };
+      // At once, only a passkey or an authenticator counts; on any way, only a known method.
+      expect(await driver.store.grantPermission(ann.accountId, other)).toBeNull();
       await expect(
-        driver.store.grantPermission(ann.accountId, {
-          id: 'other',
-          deviceId: ann.deviceId,
-          method: 'sms' as 'email',
-        }),
+        driver.store.grantPermission(ann.accountId, { ...other, way: { way: 'first_setup' } }),
       ).rejects.toMatchObject({ code: '23514' });
       // The failed grant ended nothing: its transaction was rolled back.
       expect(await driver.permissions(ann.accountId)).toMatchObject([
@@ -368,7 +398,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
       try {
         await slow.query('BEGIN');
         const yes = await slow.query<{ allowed: boolean }>(
-          'SELECT messenger_use_reset_permission($1, $2, $3) AS allowed',
+          "SELECT messenger_use_reset_permission($1, $2, $3, 'unknown') AS allowed",
           [localpart, masterKey, `slow-${permission.id}`],
         );
         expect(yes.rows[0]?.allowed).toBe(true);
@@ -393,6 +423,71 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
       });
       expect(await actors.use(permission)).toBe(false);
     }, 20_000);
+
+    it('makes one wait of two starts that arrive together, 20 times', async () => {
+      const waits = createWaitActors(driver);
+      const tablet = { ...ann, deviceId: await actors.addDevice(ann.accountId) };
+      for (let round = 0; round < 20; round += 1) {
+        const results = await Promise.all([waits.start(ann), waits.start(tablet)]);
+        expect(results.map((r) => r.result).sort(), `round ${round}`).toEqual(['begun', 'exists']);
+        const stored = await driver.waits(ann.accountId);
+        expect(stored.filter((w) => w.state !== 'over')).toMatchObject([{ state: 'waiting' }]);
+        const [winner] = results.filter((r) => r.result === 'begun');
+        expect(await waits.stop(ann, winner?.id ?? '')).toEqual({ stopped: true, used: false });
+        // The limit of three in 30 days is not what this is about.
+        await owner.query('DELETE FROM messenger_reset_waits WHERE account_id = $1', [
+          ann.accountId,
+        ]);
+      }
+      const started = (await waits.waitEvents(ann.accountId)).filter(
+        (event) => event.eventType === 'messenger.wait_started',
+      );
+      expect(started).toHaveLength(20);
+    });
+
+    it('lets no change of a factor hide between the email and the start, 20 times each', async () => {
+      const waits = createWaitActors(driver);
+      const changes = [
+        () => actors.addPasskey(ann.accountId),
+        () => actors.addAuthenticator(ann.accountId),
+        () => actors.adminDid('user.force_verified', ann.accountId, {}),
+      ];
+      for (const change of changes) {
+        for (let round = 0; round < 20; round += 1) {
+          const id = `wait-${randomBytes(8).toString('hex')}`;
+          expect(await waits.create(ann, { id })).toBe('created');
+          const [begun] = await Promise.all([driver.store.beginWait(ann.accountId, id), change()]);
+          const { wait } = await waits.read(ann);
+          // Either no wait began, or the one that began is over at the first look.
+          if (begun === 'refused') expect(wait).toBeNull();
+          else expect(wait).toMatchObject({ id, state: 'over', reason: 'factor_changed' });
+          await owner.query('DELETE FROM messenger_reset_waits WHERE account_id = $1', [
+            ann.accountId,
+          ]);
+          await owner.query('DELETE FROM totp_factors WHERE account_id = $1', [ann.accountId]);
+        }
+      }
+    }, 60_000);
+
+    it('measures a wait by the clock of the database, not of the relay process', async () => {
+      const waits = createWaitActors(driver);
+      const { id } = await waits.start(ann);
+      const realNow = Date.now;
+      Date.now = () => realNow() + 2 * 86_400_000;
+      try {
+        expect(await waits.waitOf(ann)).toMatchObject({ id, state: 'waiting' });
+        expect(
+          await driver.store.grantPermission(ann.accountId, {
+            id: 'early',
+            deviceId: ann.deviceId,
+            method: 'email',
+            way: { way: 'after_wait', waitId: id },
+          }),
+        ).toBeNull();
+      } finally {
+        Date.now = realNow;
+      }
+    });
 
     it('gives one yes to 20 questions from 20 connections', async () => {
       for (let round = 0; round < 5; round += 1) {

@@ -5,6 +5,7 @@ import { createMemoryRelayStore, createMemoryRepository } from '../db/repository
 import { createMemoryResetData, createMemoryResetStore } from './memory-reset-store.js';
 import { createMemoryMessengerState } from './memory-store.js';
 import { describeResetStore, HOUR, type ResetDriver } from './reset-store-cases.js';
+import { describeResetWaits } from './reset-wait-cases.js';
 
 let accounts = 0;
 
@@ -72,6 +73,22 @@ async function createMemoryResetDriver(): Promise<ResetDriver> {
         .filter((mark) => mark.accountId === accountId)
         .map(({ id, deviceId }) => ({ id, deviceId }));
     },
+    waits: async (accountId) => {
+      await store.claimNotices(0);
+      return [...data.waits.values()]
+        .filter((wait) => wait.accountId === accountId)
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map(({ id, state: stored, reason, weight, step }) => ({
+          id,
+          state: stored,
+          reason,
+          weight,
+          step,
+        }));
+    },
+    deleteAccount: async (accountId) => {
+      relay.accounts.delete(accountId);
+    },
     notices: async (accountId) => {
       await store.claimNotices(0);
       return [...data.notices.values()]
@@ -89,3 +106,4 @@ afterEach(() => {
 });
 
 describeResetStore('memory reset store', createMemoryResetDriver);
+describeResetWaits('memory reset store', createMemoryResetDriver);

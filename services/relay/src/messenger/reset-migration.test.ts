@@ -18,6 +18,10 @@ interface Expected {
   readonly relayFunctions: readonly string[];
   /** Work on rows of many accounts, each row locked by itself. */
   readonly queueFunctions: readonly string[];
+  /** Helpers that change rows for a caller that holds the lock of the account already. */
+  readonly lockedByCaller?: readonly string[];
+  /** What the file removes: only functions and triggers that it makes anew, never data. */
+  readonly drops?: readonly string[];
 }
 
 const MIGRATIONS: readonly Expected[] = [
@@ -47,12 +51,49 @@ const MIGRATIONS: readonly Expected[] = [
     ],
     queueFunctions: ['messenger_claim_security_notices', 'messenger_finish_security_notice'],
   },
+  {
+    file: '012_messenger_reset_waits.sql',
+    tables: ['messenger_reset_waits', 'messenger_reset_first_setup_refusals'],
+    helpers: [
+      'messenger_factors_changed',
+      'messenger_account_stopped',
+      'messenger_wait_usable_until',
+      'messenger_end_reset_wait',
+      'messenger_settle_reset_waits',
+      'messenger_device_may_act',
+      'messenger_reset_wait_json',
+      'messenger_forget_first_setup_refusals',
+    ],
+    personFunctions: [
+      'messenger_reset_wait_overview',
+      'messenger_create_reset_wait',
+      'messenger_begin_reset_wait',
+      'messenger_drop_reset_wait',
+      'messenger_reset_wait_shown',
+      'messenger_grant_reset_permission',
+    ],
+    // Stopping also works with the token of the email, which names no account.
+    relayFunctions: ['messenger_stop_reset_wait', 'messenger_use_reset_permission'],
+    queueFunctions: [],
+    lockedByCaller: [
+      'messenger_end_reset_wait',
+      'messenger_settle_reset_waits',
+      'messenger_forget_first_setup_refusals',
+    ],
+    // The two functions get more arguments. Their old forms must go: they know nothing of a wait.
+    drops: [
+      'DROP FUNCTION IF EXISTS messenger_grant_reset_permission(TEXT, TEXT, TEXT)',
+      'DROP FUNCTION IF EXISTS messenger_use_reset_permission(TEXT, TEXT, TEXT)',
+      'DROP TRIGGER IF EXISTS messenger_reset_permissions_replaced ON messenger_reset_permissions',
+    ],
+  },
 ];
 
 const sorted = (names: readonly string[]): readonly string[] => [...names].sort();
 
 describe.each(MIGRATIONS)('$file', (expected) => {
   const { file, tables, helpers, personFunctions, relayFunctions, queueFunctions } = expected;
+  const { lockedByCaller = [], drops = [] } = expected;
   const code = readFileSync(`${DIR}/${file}`, 'utf8').replace(/--.*$/gm, '');
   const functions = code
     .split('CREATE OR REPLACE FUNCTION ')
@@ -86,7 +127,8 @@ describe.each(MIGRATIONS)('$file', (expected) => {
 
   it('waits only briefly for the tables it needs to lock, and destroys nothing', () => {
     expect(code.trim().startsWith("SET LOCAL lock_timeout = '5s';")).toBe(true);
-    expect(code).not.toMatch(/\bDROP\b|\bTRUNCATE\b/i);
+    expect(code).not.toMatch(/\bTRUNCATE\b|\bDROP\s+(TABLE|COLUMN|SCHEMA|INDEX)\b/i);
+    expect([...code.matchAll(/\bDROP\b[^;]*/gi)].map((m) => m[0])).toEqual(drops);
   });
 
   it('pins the search path of every function, and makes it fail where RLS would hide rows', () => {
@@ -116,8 +158,13 @@ describe.each(MIGRATIONS)('$file', (expected) => {
   });
 
   it('takes the lock of the account before it changes a row', () => {
+    // A helper whose caller holds the lock is no function of the relay role.
+    for (const name of lockedByCaller) expect(helpers, name).toContain(name);
     const changing = functions.filter(
-      (f) => /\b(UPDATE|INSERT|DELETE)\b/.test(f.text) && !queueFunctions.includes(f.name),
+      (f) =>
+        /\b(UPDATE|INSERT|DELETE)\b/.test(f.text) &&
+        !queueFunctions.includes(f.name) &&
+        !lockedByCaller.includes(f.name),
     );
     expect(changing.length).toBeGreaterThan(0);
     for (const { name, text } of changing) {
@@ -159,6 +206,29 @@ describe('Postgres reset store', () => {
       (s) => s.tiePermission('acct', { permissionId: 'id', deviceId: 'dev', masterKey: KEY }),
     ],
     ['void_reset_permission', (s) => s.voidPermission('acct', 'id')],
+    ['reset_wait_overview', (s) => s.readWaits('acct', 'dev').catch(() => null)],
+    [
+      'create_reset_wait',
+      (s) =>
+        s
+          .createWait('acct', {
+            id: 'id',
+            deviceId: 'dev',
+            method: 'email',
+            lost: [],
+            steps: 1,
+            previousId: null,
+            tokenHash: 'hash',
+          })
+          .catch(() => null),
+    ],
+    ['begin_reset_wait', (s) => s.beginWait('acct', 'id').catch(() => null)],
+    ['drop_reset_wait', (s) => s.dropWait('acct', 'id')],
+    [
+      'stop_reset_wait',
+      (s) => s.stopWait({ accountId: 'acct', deviceId: 'dev', waitId: 'id' }).catch(() => null),
+    ],
+    ['reset_wait_shown', (s) => s.markWaitShown('acct', { waitId: 'id', deviceId: 'dev' })],
     ['restart_mark', (s) => s.readMark('acct', 'dev')],
     [
       'answer_restart_mark',

@@ -5,6 +5,7 @@ import type { FactorFacts, Method } from './factors.js';
 import type { MemoryMessengerState } from './memory-store.js';
 import {
   LOSS_WINDOW_MS,
+  type LostFactor,
   MASTER_KEY_PATTERN,
   NOTICE_GIVE_UP_MS,
   NOTICE_RETRY_MS,
@@ -14,7 +15,19 @@ import {
   type ResetPermission,
   type ResetStore,
   type RestartOutcome,
+  type WaitView,
 } from './reset-store.js';
+import {
+  ANNOUNCING_MS,
+  earliestAt,
+  STARTS_MAX,
+  STARTS_WINDOW_MS,
+  USABLE_MS,
+  usableUntilOf,
+  WAIT_MS,
+  type WaitEnd,
+  waitState,
+} from './reset-wait.js';
 
 export interface PermissionRow {
   readonly id: string;
@@ -25,6 +38,34 @@ export interface PermissionRow {
   readonly masterKey: string | null;
   readonly createdAt: number;
   readonly expiresAt: number;
+  /** The wait it rests on. */
+  readonly waitId: string | null;
+  readonly scope: 'any' | 'first_setup_only';
+  /** When Synapse was told yes. */
+  readonly usedAt: number | null;
+}
+
+export interface WaitRow {
+  readonly id: string;
+  readonly accountId: string;
+  readonly deviceId: string | null;
+  readonly method: 'totp' | 'email';
+  readonly lost: readonly LostFactor[];
+  readonly step: 1 | 2;
+  readonly steps: 1 | 2;
+  readonly previousId: string | null;
+  /** How many of the 3 starts in 30 days it takes. */
+  readonly weight: number;
+  /** announcing: the email is on its way. failed: the email went out and no wait began. */
+  readonly state: 'announcing' | 'waiting' | 'over' | 'failed';
+  readonly reason: WaitEnd | null;
+  readonly tokenHash: string;
+  readonly createdAt: number;
+  readonly countedAt: number | null;
+  readonly startedAt: number | null;
+  readonly endsAt: number | null;
+  readonly usableUntil: number | null;
+  readonly shownAt: number | null;
 }
 
 export interface MarkRow {
@@ -51,12 +92,22 @@ export interface MemoryResetData {
   readonly permissions: Map<string, PermissionRow>;
   readonly marks: Map<string, MarkRow>;
   readonly notices: Map<string, NoticeRow>;
+  readonly waits: Map<string, WaitRow>;
+  /** By device: the account whose claimed first setup was refused there. */
+  readonly firstSetupRefusals: Map<string, string>;
 }
 export const createMemoryResetData = (): MemoryResetData => ({
   permissions: new Map(),
   marks: new Map(),
   notices: new Map(),
+  waits: new Map(),
+  firstSetupRefusals: new Map(),
 });
+
+/** Events of the account that add, remove or replace a factor. */
+const FACTOR_EVENTS = ['passkey.added', 'passkey.removed', 'totp.disabled', 'totp.replaced'];
+const FACTOR_ADMIN_ACTIONS = ['user.totp_reset', 'user.force_verified'];
+const STOPPING_ADMIN_ACTIONS = ['user.suspended', 'user.deletion_schedule'];
 
 const LOSSES: Readonly<Record<string, 'passkey' | 'totp'>> = {
   'passkey.removed': 'passkey',
@@ -82,7 +133,7 @@ export function createMemoryResetStore({
   /** What administrators did. Without it, a factor that one of them removed is not seen as lost. */
   readonly admin?: Pick<AdminRepository, 'listAdminAudit'>;
 }): ResetStore {
-  const { permissions, marks, notices } = data;
+  const { permissions, marks, notices, waits, firstSetupRefusals } = data;
   const view = ({ id, expiresAt }: PermissionRow): ResetPermission => ({
     permissionId: id,
     expiresAt: new Date(expiresAt).toISOString(),
@@ -106,6 +157,20 @@ export function createMemoryResetStore({
     }
     for (const [id, row] of notices) {
       if (!relay.accounts.has(row.accountId)) notices.delete(id);
+    }
+    for (const [id, row] of waits) {
+      if (!relay.accounts.has(row.accountId)) waits.delete(id);
+      else if (row.deviceId !== null && !relay.devices.has(row.deviceId)) {
+        waits.set(id, { ...row, deviceId: null });
+      }
+    }
+    for (const [id, row] of permissions) {
+      if (row.waitId !== null && !waits.has(row.waitId)) permissions.delete(id);
+    }
+    for (const [deviceId, accountId] of firstSetupRefusals) {
+      if (!relay.accounts.has(accountId) || !relay.devices.has(deviceId)) {
+        firstSetupRefusals.delete(deviceId);
+      }
     }
   };
   /** The newest permission of this person that is tied to this key. */
@@ -153,6 +218,145 @@ export function createMemoryResetStore({
     });
   };
 
+  const note = (
+    accountId: string,
+    deviceId: string | null,
+    eventType: string,
+    metadata: Record<string, unknown>,
+  ): void => {
+    relay.audits.unshift({
+      id: newUlid(),
+      accountId,
+      deviceId,
+      eventType,
+      ipHash: null,
+      metadata,
+      createdAt: new Date(state.now()).toISOString(),
+    });
+  };
+  const adminEvents = async () => (await admin?.listAdminAudit({ limit: 500 }))?.items ?? [];
+  /** The last time a passkey, authenticator or address was added, removed or replaced. */
+  const lastFactorChange = async (accountId: string): Promise<number | null> => {
+    const account = relay.accounts.get(accountId);
+    const totp = relay.totpFactors.get(accountId);
+    const times = [
+      ...[...relay.passkeys.values()]
+        .filter((pk) => pk.accountId === accountId)
+        .map((pk) => ms(pk.createdAt)),
+      ...(totp?.verifiedAt ? [ms(totp.verifiedAt)] : []),
+      ...(account?.emailVerifiedAt ? [ms(account.emailVerifiedAt)] : []),
+      ...relay.audits
+        .filter((e) => e.accountId === accountId && FACTOR_EVENTS.includes(e.eventType))
+        .map((e) => ms(e.createdAt)),
+      ...(await adminEvents())
+        .filter(
+          ({ action, targetId, details }) =>
+            (FACTOR_ADMIN_ACTIONS.includes(action) && targetId === accountId) ||
+            (action === 'user.passkey_removed' && details['accountId'] === accountId),
+        )
+        .map((e) => ms(e.createdAt)),
+    ];
+    return times.length === 0 ? null : Math.max(...times);
+  };
+  const mayActNow = (accountId: string): boolean => {
+    const account = relay.accounts.get(accountId);
+    return (
+      account !== undefined && account.suspendedAt === null && account.deletionScheduledFor === null
+    );
+  };
+  /** Not suspended and not due for deletion, now and at every moment since then. */
+  const wasAllowedSince = async (accountId: string, since: number): Promise<boolean> =>
+    mayActNow(accountId) &&
+    !relay.audits.some(
+      (e) =>
+        e.accountId === accountId &&
+        e.eventType === 'account.deletion_requested' &&
+        ms(e.createdAt) >= since,
+    ) &&
+    !(await adminEvents()).some(
+      ({ action, targetId, createdAt }) =>
+        STOPPING_ADMIN_ACTIONS.includes(action) && targetId === accountId && ms(createdAt) >= since,
+    );
+  const deviceMayAct = (accountId: string, deviceId: string): boolean =>
+    mayActNow(accountId) && approvedDevice(accountId, deviceId) !== null;
+  /** Whether a permission of this wait reached Synapse without a certain refusal, and when first. */
+  const usesOf = (waitId: string): readonly number[] =>
+    [...permissions.values()]
+      .filter((p) => p.waitId === waitId && (p.state === 'used' || p.state === 'replaced'))
+      .flatMap((p) => (p.usedAt === null ? [] : [p.usedAt]));
+  const firstUsedAt = (waitId: string): number | null => {
+    const uses = usesOf(waitId);
+    return uses.length === 0 ? null : Math.min(...uses);
+  };
+  /** Ends a wait that runs, with its entry in the security log, and what rests on it. */
+  const endWait = (row: WaitRow, reason: WaitEnd, byDevice: string | null): void => {
+    waits.set(row.id, { ...row, state: 'over', reason });
+    for (const [id, permission] of permissions) {
+      if (permission.waitId === row.id && permission.state === 'granted') {
+        permissions.set(id, { ...permission, state: 'voided' });
+      }
+    }
+    if (reason === 'stopped') {
+      note(row.accountId, byDevice, 'messenger.wait_stopped', {
+        by: byDevice === null ? 'link' : 'device',
+      });
+    } else {
+      note(row.accountId, null, 'messenger.wait_ended', { reason });
+    }
+  };
+  const runningWait = (accountId: string): WaitRow | null =>
+    [...waits.values()].find((w) => w.accountId === accountId && w.state === 'waiting') ?? null;
+  /** A wait that runs, as the pure rule reads it. */
+  const stored = (row: WaitRow) => ({
+    createdAt: row.createdAt,
+    endsAt: row.endsAt ?? 0,
+    usableUntil: row.usableUntil ?? 0,
+    reason: row.reason,
+    firstUsedAt: firstUsedAt(row.id),
+  });
+  /** Brings the waits of an account up to date, as messenger_settle_reset_waits does. */
+  const settle = async (accountId: string): Promise<void> => {
+    prune();
+    const now = state.now();
+    for (const [id, row] of waits) {
+      if (
+        row.accountId === accountId &&
+        row.state === 'announcing' &&
+        row.createdAt <= now - ANNOUNCING_MS
+      ) {
+        waits.delete(id);
+      }
+    }
+    const row = runningWait(accountId);
+    if (!row) return;
+    const found = waitState(stored(row), {
+      now,
+      lastFactorChangeAt: await lastFactorChange(accountId),
+      accountAllowed: await wasAllowedSince(accountId, row.createdAt),
+    });
+    if (found.kind === 'over') endWait(row, found.reason, null);
+  };
+  const viewOfWait = (row: WaitRow, deviceId: string): WaitView => {
+    const endsAt = row.endsAt ?? 0;
+    return {
+      id: row.id,
+      state: row.state === 'over' ? 'over' : state.now() >= endsAt ? 'ready' : 'waiting',
+      method: row.method,
+      lost: row.lost,
+      step: { at: row.step, of: row.steps },
+      startedAt: row.startedAt ?? 0,
+      endsAt,
+      usableUntil: usableUntilOf(stored(row)),
+      earliestAt: earliestAt(endsAt, { at: row.step, of: row.steps }),
+      startedHere: row.deviceId !== null && row.deviceId === deviceId,
+      used: usesOf(row.id).length > 0,
+      reason: row.reason,
+    };
+  };
+  /** Newest first. Rows of the same moment keep the order in which they were stored. */
+  const newestFirst = <Row extends { readonly createdAt: number }>(rows: readonly Row[]): Row[] =>
+    [...rows].reverse().sort((a, b) => b.createdAt - a.createdAt);
+
   return {
     readFacts: async (accountId, familyId) => {
       const account = relay.accounts.get(accountId);
@@ -185,25 +389,30 @@ export function createMemoryResetStore({
       };
     },
 
-    grantPermission: async (accountId, { id, deviceId, method }) => {
-      prune();
-      const account = relay.accounts.get(accountId);
-      const device = relay.devices.get(deviceId);
-      if (
-        !account ||
-        account.suspendedAt !== null ||
-        account.deletionScheduledFor !== null ||
-        device?.accountId !== accountId ||
-        device.approvalStatus !== 'approved'
-      ) {
-        return null;
+    grantPermission: async (accountId, { id, deviceId, method, way = { way: 'now' } }) => {
+      await settle(accountId);
+      if (!deviceMayAct(accountId, deviceId)) return null;
+      const now = state.now();
+      if (way.way === 'after_wait') {
+        const wait = waits.get(way.waitId);
+        if (
+          wait?.accountId !== accountId ||
+          wait.state !== 'waiting' ||
+          now < (wait.endsAt ?? 0) ||
+          wait.method !== method
+        ) {
+          return null;
+        }
+      } else if (way.way === 'now') {
+        if (method === 'email') return null;
+        const running = runningWait(accountId);
+        if (running) endWait(running, 'stronger_used', null);
       }
       for (const [key, row] of permissions) {
         if (row.accountId === accountId && row.state === 'granted') {
           permissions.set(key, { ...row, state: 'voided' });
         }
       }
-      const createdAt = state.now();
       const row: PermissionRow = {
         id,
         accountId,
@@ -211,8 +420,11 @@ export function createMemoryResetStore({
         method,
         state: 'granted',
         masterKey: null,
-        createdAt,
-        expiresAt: createdAt + RESET_PERMISSION_TTL_MS,
+        createdAt: now,
+        expiresAt: now + RESET_PERMISSION_TTL_MS,
+        waitId: way.way === 'after_wait' ? way.waitId : null,
+        scope: way.way === 'first_setup' ? 'first_setup_only' : 'any',
+        usedAt: null,
       };
       permissions.set(id, row);
       return view(row);
@@ -244,22 +456,41 @@ export function createMemoryResetStore({
       return true;
     },
 
-    usePermission: async ({ localpart, masterKey }) => {
+    usePermission: async ({ localpart, masterKey, recoverySetup = 'unknown' }) => {
       const row = tiedPermission(localpart, masterKey);
-      const account = row ? relay.accounts.get(row.accountId) : undefined;
       const now = state.now();
       if (
         !row ||
-        !account ||
         row.state !== 'granted' ||
         row.expiresAt <= now ||
-        account.suspendedAt !== null ||
-        account.deletionScheduledFor !== null ||
-        approvedDevice(row.accountId, row.deviceId) === null
+        !deviceMayAct(row.accountId, row.deviceId)
       ) {
         return false;
       }
-      permissions.set(row.id, { ...row, state: 'used' });
+      if (row.scope === 'first_setup_only' && recoverySetup !== 'never') {
+        // A certain refusal: nothing reached Synapse's keys. The device learns that it was no outage.
+        permissions.set(row.id, { ...row, state: 'voided' });
+        audit(row, 'messenger.restart_refused');
+        if (!notices.has(row.id)) {
+          notices.set(row.id, {
+            id: row.id,
+            accountId: row.accountId,
+            happenedAt: now,
+            outcome: 'refused',
+            dueAt: now,
+            attempts: 0,
+            sentAs: null,
+          });
+        }
+        firstSetupRefusals.set(row.deviceId, row.accountId);
+        return false;
+      }
+      if (row.waitId !== null) {
+        await settle(row.accountId);
+        const wait = waits.get(row.waitId);
+        if (wait?.state !== 'waiting' || now < (wait.endsAt ?? 0)) return false;
+      }
+      permissions.set(row.id, { ...row, state: 'used', usedAt: now });
       audit(row, 'messenger.restarted');
       marks.set(row.id, {
         id: row.id,
@@ -288,6 +519,9 @@ export function createMemoryResetStore({
       const isUnsent = notice !== undefined && notice.sentAs === null;
       if (outcome === 'replaced' && row.state === 'used') {
         permissions.set(row.id, { ...row, state: 'replaced' });
+        for (const [deviceId, accountId] of firstSetupRefusals) {
+          if (accountId === row.accountId) firstSetupRefusals.delete(deviceId);
+        }
         if (isUnsent) notices.set(row.id, { ...notice, outcome, dueAt: now });
       } else if (outcome === 'refused' && (row.state === 'granted' || row.state === 'used')) {
         permissions.set(row.id, { ...row, state: 'voided' });
@@ -331,6 +565,173 @@ export function createMemoryResetStore({
       if (!mark || !device || mark.id !== markId) return false;
       if (!isAsked(mark, device) || mark.deviceId === deviceId) return false;
       marks.set(mark.id, { ...mark, answers: new Map([...mark.answers, [deviceId, answer]]) });
+      return true;
+    },
+
+    readWaits: async (accountId, deviceId) => {
+      await settle(accountId);
+      const now = state.now();
+      const mine = [...waits.values()].filter((w) => w.accountId === accountId);
+      const rank = (w: WaitRow): number =>
+        w.state === 'announcing' ? 2 : w.state === 'waiting' ? 1 : 0;
+      const [newest] = newestFirst(mine.filter((w) => w.state !== 'failed')).sort(
+        (a, b) => rank(b) - rank(a),
+      );
+      const isShownOver = (w: WaitRow): boolean =>
+        w.deviceId === deviceId &&
+        w.shownAt === null &&
+        ![...permissions.values()].some(
+          (p) =>
+            p.accountId === accountId &&
+            p.state === 'replaced' &&
+            p.usedAt !== null &&
+            p.usedAt >= w.createdAt,
+        );
+      const told = (): WaitView | { readonly state: 'starting' } | null => {
+        if (!newest || approvedDevice(accountId, deviceId) === null) return null;
+        if (newest.state === 'announcing') return { state: 'starting' };
+        if (newest.state === 'waiting') return viewOfWait(newest, deviceId);
+        return isShownOver(newest) ? viewOfWait(newest, deviceId) : null;
+      };
+      return {
+        now,
+        starts: mine
+          .filter((w) => w.weight > 0 && w.countedAt !== null)
+          .flatMap((w) => (w.countedAt === null ? [] : [{ at: w.countedAt, weight: w.weight }]))
+          .filter((start) => start.at > now - STARTS_WINDOW_MS)
+          .sort((a, b) => a.at - b.at),
+        wait: told(),
+        firstSetupRefused: firstSetupRefusals.get(deviceId) === accountId,
+      };
+    },
+
+    createWait: async (accountId, wait) => {
+      await settle(accountId);
+      if (!deviceMayAct(accountId, wait.deviceId)) return 'refused';
+      const mine = [...waits.values()].filter((w) => w.accountId === accountId);
+      if (mine.some((w) => w.state === 'announcing')) return 'exists';
+      const now = state.now();
+      const running = runningWait(accountId);
+      const isSecond = wait.previousId !== null;
+      if (!isSecond && running) return 'exists';
+      if (isSecond) {
+        if (!running) return 'refused';
+        const canFollow =
+          running.id === wait.previousId &&
+          now >= (running.endsAt ?? 0) &&
+          running.step === 1 &&
+          wait.steps === 2;
+        if (!canFollow) return 'exists';
+      }
+      // The first of two steps has kept the second start free.
+      const weight = isSecond ? (running?.steps === 2 ? 0 : 1) : wait.steps;
+      const taken = mine
+        .filter((w) => w.countedAt !== null && w.countedAt > now - STARTS_WINDOW_MS)
+        .reduce((sum, w) => sum + w.weight, 0);
+      if (taken + weight > STARTS_MAX) return 'limit';
+      if ([...waits.values()].some((w) => w.tokenHash === wait.tokenHash)) {
+        throw new Error('The token is in use');
+      }
+      waits.set(wait.id, {
+        id: wait.id,
+        accountId,
+        deviceId: wait.deviceId,
+        method: wait.method,
+        lost: [...wait.lost],
+        step: isSecond ? 2 : 1,
+        steps: wait.steps,
+        previousId: wait.previousId,
+        weight,
+        state: 'announcing',
+        reason: null,
+        tokenHash: wait.tokenHash,
+        createdAt: now,
+        countedAt: null,
+        startedAt: null,
+        endsAt: null,
+        usableUntil: null,
+        shownAt: null,
+      });
+      return 'created';
+    },
+
+    beginWait: async (accountId, waitId) => {
+      await settle(accountId);
+      const row = waits.get(waitId);
+      if (row?.accountId !== accountId || row.state !== 'announcing') return 'gone';
+      const now = state.now();
+      const previous = row.previousId === null ? null : waits.get(row.previousId);
+      const changedAt = await lastFactorChange(accountId);
+      const isRefused =
+        row.deviceId === null ||
+        !deviceMayAct(accountId, row.deviceId) ||
+        !(await wasAllowedSince(accountId, row.createdAt)) ||
+        (changedAt !== null && changedAt >= row.createdAt) ||
+        (row.previousId !== null &&
+          !(previous?.state === 'waiting' && now >= (previous.endsAt ?? 0))) ||
+        (row.previousId === null && runningWait(accountId) !== null);
+      if (isRefused) {
+        // The email is out, so this start counts.
+        waits.set(waitId, { ...row, state: 'failed', countedAt: now });
+        return 'refused';
+      }
+      if (previous) endWait(previous, 'continued', null);
+      waits.set(waitId, {
+        ...row,
+        state: 'waiting',
+        countedAt: now,
+        startedAt: now,
+        endsAt: now + WAIT_MS,
+        usableUntil: now + WAIT_MS + USABLE_MS,
+      });
+      note(accountId, row.deviceId, 'messenger.wait_started', {
+        method: row.method,
+        step: row.step,
+        of: row.steps,
+      });
+      if (row.deviceId !== null) firstSetupRefusals.delete(row.deviceId);
+      return 'begun';
+    },
+
+    dropWait: async (accountId, waitId) => {
+      const row = waits.get(waitId);
+      if (row?.accountId !== accountId || row.state !== 'announcing') return false;
+      waits.delete(waitId);
+      return true;
+    },
+
+    stopWait: async (by) => {
+      prune();
+      const nothing = { stopped: false, used: false };
+      const found =
+        'tokenHash' in by
+          ? [...waits.values()].find((w) => w.tokenHash === by.tokenHash)
+          : waits.get(by.waitId);
+      if (!found) return nothing;
+      if (!('tokenHash' in by)) {
+        if (found.accountId !== by.accountId) return nothing;
+        if (approvedDevice(by.accountId, by.deviceId) === null) return nothing;
+      }
+      await settle(found.accountId);
+      const row = waits.get(found.id);
+      if (row?.state !== 'waiting') return nothing;
+      const used = usesOf(row.id).length > 0;
+      endWait(row, 'stopped', 'tokenHash' in by ? null : by.deviceId);
+      return { stopped: true, used };
+    },
+
+    markWaitShown: async (accountId, { waitId, deviceId }) => {
+      await settle(accountId);
+      const row = waits.get(waitId);
+      if (
+        row?.accountId !== accountId ||
+        row.deviceId !== deviceId ||
+        row.state !== 'over' ||
+        row.shownAt !== null
+      ) {
+        return false;
+      }
+      waits.set(waitId, { ...row, shownAt: state.now() });
       return true;
     },
 

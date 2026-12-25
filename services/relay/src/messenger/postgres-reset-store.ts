@@ -3,7 +3,15 @@ import { z } from 'zod';
 import { newUlid } from '../crypto/ulid.js';
 import { withAccountTx } from '../db/pool.js';
 import type { FactorFacts } from './factors.js';
-import type { MessagingDevice, NoticeKind, ResetPermission, ResetStore } from './reset-store.js';
+import type {
+  MessagingDevice,
+  NoticeKind,
+  ResetPermission,
+  ResetStore,
+  WaitBegun,
+  WaitCreated,
+  WaitOverview,
+} from './reset-store.js';
 
 /** `methodFor` decides on this, so a changed or partial answer must fail here. */
 const factsSchema = z.strictObject({
@@ -25,6 +33,37 @@ const markSchema = z.strictObject({
   approvedBefore: z.boolean(),
   answer: z.enum(['me', 'not_me']).nullable(),
 });
+
+const WAIT_ENDS = [
+  'stopped',
+  'factor_changed',
+  'account',
+  'stronger_used',
+  'expired',
+  'continued',
+] as const;
+const waitSchema = z.strictObject({
+  id: z.string(),
+  state: z.enum(['waiting', 'ready', 'over']),
+  method: z.enum(['totp', 'email']),
+  lost: z.array(z.enum(['passkey', 'totp'])),
+  step: z.strictObject({ at: z.number().int(), of: z.number().int() }),
+  startedAt: z.number().int(),
+  endsAt: z.number().int(),
+  usableUntil: z.number().int(),
+  earliestAt: z.number().int(),
+  startedHere: z.boolean(),
+  used: z.boolean(),
+  reason: z.enum(WAIT_ENDS).nullable(),
+});
+/** The routes decide on this, so a changed or partial answer must fail here. */
+const overviewSchema = z.strictObject({
+  now: z.number().int(),
+  starts: z.array(z.strictObject({ at: z.number().int(), weight: z.number().int() })),
+  wait: z.union([waitSchema, z.strictObject({ state: z.literal('starting') })]).nullable(),
+  firstSetupRefused: z.boolean(),
+});
+const stoppedSchema = z.strictObject({ stopped: z.boolean(), used: z.boolean() });
 
 interface DeviceRecord {
   readonly device_id: string;
@@ -74,13 +113,13 @@ export function createPostgresResetStore(pool: Pool): ResetStore {
       );
       return facts === null ? null : factsSchema.parse(facts);
     },
-    grantPermission: async (accountId, { id, deviceId, method }) =>
+    grantPermission: async (accountId, { id, deviceId, method, way = { way: 'now' } }) =>
       permission(
         id,
         await callAs<Date>(
           accountId,
-          'SELECT messenger_grant_reset_permission($1, $2, $3) AS result',
-          [id, deviceId, method],
+          'SELECT messenger_grant_reset_permission($1, $2, $3, $4, $5) AS result',
+          [id, deviceId, method, way.way, way.way === 'after_wait' ? way.waitId : null],
         ),
       ),
     tiePermission: async (accountId, { permissionId, deviceId, masterKey }) =>
@@ -97,11 +136,12 @@ export function createPostgresResetStore(pool: Pool): ResetStore {
         permissionId,
       ])) === true,
 
-    usePermission: async ({ localpart, masterKey }) =>
-      (await call<boolean>('SELECT messenger_use_reset_permission($1, $2, $3) AS result', [
+    usePermission: async ({ localpart, masterKey, recoverySetup = 'unknown' }) =>
+      (await call<boolean>('SELECT messenger_use_reset_permission($1, $2, $3, $4) AS result', [
         localpart,
         masterKey,
         newUlid(),
+        recoverySetup,
       ])) === true,
     reportOutcome: async ({ localpart, masterKey, outcome }) =>
       (await call<boolean>('SELECT messenger_report_reset_outcome($1, $2, $3, $4) AS result', [
@@ -126,6 +166,57 @@ export function createPostgresResetStore(pool: Pool): ResetStore {
         'SELECT messenger_answer_restart_mark($1, $2, $3) AS result',
         [deviceId, markId, answer],
       )) === true,
+    readWaits: async (accountId, deviceId): Promise<WaitOverview> =>
+      overviewSchema.parse(
+        await callAs<unknown>(accountId, 'SELECT messenger_reset_wait_overview($1) AS result', [
+          deviceId,
+        ]),
+      ),
+    createWait: async (accountId, wait): Promise<WaitCreated> =>
+      z
+        .enum(['created', 'exists', 'limit', 'refused'])
+        .parse(
+          await callAs<string>(
+            accountId,
+            'SELECT messenger_create_reset_wait($1, $2, $3, $4, $5, $6, $7) AS result',
+            [
+              wait.id,
+              wait.deviceId,
+              wait.method,
+              [...wait.lost],
+              wait.steps,
+              wait.previousId,
+              wait.tokenHash,
+            ],
+          ),
+        ),
+    beginWait: async (accountId, waitId): Promise<WaitBegun> =>
+      z
+        .enum(['begun', 'refused', 'gone'])
+        .parse(
+          await callAs<string>(accountId, 'SELECT messenger_begin_reset_wait($1) AS result', [
+            waitId,
+          ]),
+        ),
+    dropWait: async (accountId, waitId) =>
+      (await callAs<boolean>(accountId, 'SELECT messenger_drop_reset_wait($1) AS result', [
+        waitId,
+      ])) === true,
+    stopWait: async (by) => {
+      const sql = 'SELECT messenger_stop_reset_wait($1, $2, $3) AS result';
+      // The token names no account, so that call runs for none.
+      const stopped =
+        'tokenHash' in by
+          ? await call<unknown>(sql, [null, null, by.tokenHash])
+          : await callAs<unknown>(by.accountId, sql, [by.waitId, by.deviceId, null]);
+      return stoppedSchema.parse(stopped);
+    },
+    markWaitShown: async (accountId, { waitId, deviceId }) =>
+      (await callAs<boolean>(accountId, 'SELECT messenger_reset_wait_shown($1, $2) AS result', [
+        waitId,
+        deviceId,
+      ])) === true,
+
     // Both tables are open to the relay role under RLS, for the caller's account only (001, 007).
     listDevices: async (accountId) =>
       withAccountTx(pool, accountId, async (client): Promise<readonly MessagingDevice[]> => {

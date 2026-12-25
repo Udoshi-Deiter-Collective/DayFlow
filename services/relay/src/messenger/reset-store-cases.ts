@@ -58,6 +58,18 @@ export interface ResetDriver {
   /** As stored, oldest first. */
   marks(accountId: string): Promise<readonly { id: string; deviceId: string | null }[]>;
   notices(accountId: string): Promise<readonly StoredNotice[]>;
+  /** Every start and wait of the account as stored, oldest first. */
+  waits(accountId: string): Promise<
+    readonly {
+      readonly id: string;
+      readonly state: string;
+      readonly reason: string | null;
+      readonly weight: number;
+      readonly step: number;
+    }[]
+  >;
+  /** Removes the account itself, as the purge does. */
+  deleteAccount(accountId: string): Promise<void>;
 }
 
 export interface Person {
@@ -845,6 +857,9 @@ export function describeResetStore(name: string, createDriver: () => Promise<Res
 
       it('keeps one answer for each device that is asked, which that device can change', async () => {
         const { tablet, permission } = await startedAgain();
+        // A moment later: the test writes the approval in milliseconds, the database the mark in
+        // microseconds, so within one millisecond the later of the two could look like the earlier.
+        await driver.advance(MINUTE);
         const laptop = { ...ann, deviceId: await actors.addDevice(ann.accountId) };
         expect(await read(laptop)).toMatchObject({ approvedBefore: false });
         // Not the device that did it, and not one that was approved afterwards.
