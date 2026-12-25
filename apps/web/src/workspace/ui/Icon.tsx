@@ -1,7 +1,6 @@
 import type { JSX, ReactNode } from 'react';
 
 export type IconName =
-  | 'activity'
   | 'archive'
   | 'arrow-left'
   | 'arrow-right'
@@ -11,9 +10,6 @@ export type IconName =
   | 'bell'
   | 'bell-off'
   | 'bookmark'
-  | 'brain'
-  | 'briefcase'
-  | 'cable'
   | 'calendar-days'
   | 'chart-no-axes-combined'
   | 'check'
@@ -42,7 +38,6 @@ export type IconName =
   | 'layers'
   | 'layout-grid'
   | 'link-2'
-  | 'list-filter'
   | 'list-music'
   | 'mail'
   | 'map-pin'
@@ -81,7 +76,6 @@ export type IconName =
   | 'star'
   | 'sun'
   | 'trash-2'
-  | 'trending-up'
   | 'triangle-alert'
   | 'undo-2'
   | 'user'
@@ -93,9 +87,6 @@ export type IconName =
   | 'x';
 
 const ICON_SHAPES: Record<IconName, ReactNode> = {
-  activity: (
-    <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
-  ),
   archive: (
     <>
       <rect width="20" height="5" x="2" y="3" rx="1" />
@@ -153,23 +144,6 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
   ),
   bookmark: (
     <path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" />
-  ),
-  briefcase: (
-    <>
-      <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-      <rect width="20" height="14" x="2" y="6" rx="2" />
-    </>
-  ),
-  cable: (
-    <>
-      <path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" />
-      <path d="M17 21v-2" />
-      <path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" />
-      <path d="M21 21v-2" />
-      <path d="M3 5V3" />
-      <path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" />
-      <path d="M7 5V3" />
-    </>
   ),
   'calendar-days': (
     <>
@@ -357,13 +331,6 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="M9 17H7A5 5 0 0 1 7 7h2" />
       <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
       <line x1="8" x2="16" y1="12" y2="12" />
-    </>
-  ),
-  'list-filter': (
-    <>
-      <path d="M2 5h20" />
-      <path d="M6 12h12" />
-      <path d="M9 19h6" />
     </>
   ),
   mail: (
@@ -560,12 +527,6 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
     </>
   ),
-  'trending-up': (
-    <>
-      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-      <polyline points="16 7 22 7 22 13" />
-    </>
-  ),
   'triangle-alert': (
     <>
       <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
@@ -611,13 +572,6 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
       <line x1="22" x2="16" y1="9" y2="15" />
       <line x1="16" x2="22" y1="9" y2="15" />
-    </>
-  ),
-  brain: (
-    <>
-      <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-      <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-      <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
     </>
   ),
   mic: (

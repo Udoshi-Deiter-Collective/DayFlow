@@ -47,7 +47,7 @@ def b64(value: bytes) -> str:
 
 PUBLIC_PEM = public_pem(NEW_KEY).decode()
 POLICY_URL = "http://relay:8787/v1/internal/messenger/policy"
-POLICY_SECRET = "canary-policy-secret-0123456789-0123456789-x"
+POLICY_SECRET = "canary-policy-secret-0123456789-0123456789-x"  # gitleaks:allow, made up
 
 ENV: dict[str, str] = {
     "DAYFLOW_MATRIX_SERVER_NAME": "localhost",

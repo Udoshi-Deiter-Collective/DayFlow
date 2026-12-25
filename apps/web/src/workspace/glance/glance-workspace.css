@@ -1810,3 +1810,33 @@
 .df-glance-bubble[data-motion="frozen"] .df-glance-live-dot {
   animation: none;
 }
+
+/* What is heard and saved while a task or a note is dictated. */
+.df-glance-dictation {
+  display: grid;
+  gap: 8px;
+}
+
+.df-glance-dictation__words {
+  max-height: 9.5em;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+  overflow-wrap: anywhere;
+}
+
+.df-glance-dictation__words[data-empty="true"] {
+  color: var(--df-ink-secondary);
+}
+
+.df-glance-dictation__saved {
+  display: grid;
+  gap: 4px;
+  max-height: 8em;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

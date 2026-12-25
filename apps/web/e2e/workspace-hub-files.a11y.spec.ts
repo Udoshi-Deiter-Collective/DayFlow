@@ -156,7 +156,8 @@ test('the Dropbox connection explains itself before it can be used', async ({ pa
   const card = page.getByRole('dialog').locator('section', { hasText: 'Dropbox (Recent Files)' });
   const openCard = async (): Promise<void> => {
     await openWorkspaceTab(page);
-    await page.getByRole('button', { name: 'Dropbox', exact: true }).click();
+    await page.getByRole('button', { name: /^Files \(/ }).click();
+    await page.getByRole('button', { name: 'Connect Dropbox', exact: true }).click();
   };
   await openCard();
   await expect(card).toContainText('Not yet enabled by your workspace administrator');
@@ -164,6 +165,39 @@ test('the Dropbox connection explains itself before it can be used', async ({ pa
   await openCard();
   await expect(card).toContainText('Sign in to your DayFlow account to connect Dropbox');
   await expectCleanAxe(page, 'Connections dialog with Dropbox');
+});
+
+test('Chat, Files and Work each suggest their own services', async ({ page }) => {
+  await stubNetwork(page);
+  await page.route('**/v1/integrations/github/status', (route) =>
+    route.fulfill({ json: { configured: true, connected: true, email: null } }),
+  );
+  await openWorkspaceTab(page);
+  const card = page.getByRole('article').filter({
+    has: page.getByRole('group', { name: 'Filter workspace activity' }),
+  });
+  const offers = card.locator('.df-cmd-empty').locator('button, a');
+  const names = async (filter: string): Promise<string[]> => {
+    await card.getByRole('button', { name: new RegExp(`^${filter} \\(`) }).click();
+    return offers.allInnerTexts();
+  };
+  expect(await names('Files')).toEqual([
+    'Connect Google Drive',
+    'Connect OneDrive',
+    'Connect Dropbox',
+  ]);
+  // GitHub is connected already.
+  expect(await names('Work')).toEqual(['Connect Canvas', 'Connect Google Classroom']);
+  expect(await names('Chat')).toEqual([
+    'DayFlow Messenger',
+    'Connect Slack',
+    'Connect Microsoft Teams',
+    'Open Discord',
+  ]);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expectCleanAxe(page, 'the Chat filter at 320 px');
+  await card.getByRole('button', { name: 'DayFlow Messenger' }).click();
+  await expect(page).toHaveURL(/\/messages$/);
 });
 
 test('Workspace services and configure panels show official logos on the right side of buttons', async ({
@@ -194,7 +228,7 @@ test('Workspace services and configure panels show official logos on the right s
   }
 
   // Empty-state connect buttons in Workspace have official logos on the right side.
-  for (const label of ['Connect Slack', 'Canvas LMS', 'GitHub', 'Drive / OneDrive', 'Dropbox']) {
+  for (const label of ['Connect Slack', 'Connect Google Drive', 'Connect Canvas']) {
     const btn = page.getByRole('button', { name: label, exact: true });
     const labelBox = await btn.locator('> span').first().boundingBox();
     const logoBox = await btn.locator('svg[data-service-logo]').last().boundingBox();

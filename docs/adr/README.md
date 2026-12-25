@@ -70,6 +70,8 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Consequence.** A documented deviation from house standards. Postgres 17 + Redis 7 remain per standard.
 
+<a id="adr-0006"></a>
+
 ### ADR-0006 — Custom form renderer
 
 **Context.** The visual grammar is nine fixed forms with strict mark specs, and three of them (bullet, baseline band, horizon strip) are not well served by general libraries anyway.
@@ -88,6 +90,8 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 
 **Consequence.** **Losing the passphrase without a recovery code means the synced data is unrecoverable.** We say so plainly and require the recovery code to be saved before sync activates. An E2EE product with a reset link is not an E2EE product.
 
+<a id="adr-0008"></a>
+
 ### ADR-0008 — The relay is never a signal history
 
 **Decision.** The relay's signal ring buffer exists only to bridge a webhook arriving and the device next connecting. Entries are **deleted on delivery and hard-expire at 72 hours** regardless.
@@ -102,6 +106,8 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 **Rationale.** Dual-axis charts invent correlations — the alignment of two scales is arbitrary, so the chart asserts a relationship not present in the data. Pies and donuts fail at comparing close values and at more than ~6 segments. A single ratio is a meter or a bullet; part-to-whole is a horizontal stacked bar.
 
 **Consequence.** Some requests will be refused. The refusal is the point.
+
+<a id="adr-0010"></a>
 
 ### ADR-0010 — The self-host build is functionally complete
 
@@ -123,6 +129,8 @@ As implementation begins, each record below moves to its own `NNNN-slug.md` file
 **Rationale.** Tritanopia and tritanomaly affect ≈ 1 in 10 000 people and are not sex-linked, versus ≈ 1 in 12 men for red-green deficiency. Normative rule 5 already supplies directional texture fill (45°/135°) as the backup identity channel, and the mark spec mandates direct labels from the 4th series onward — both cover slots 4 and 5 specifically, so identity for the affected pair never rides on hue alone. Rule 3 already concedes the full eight cannot clear all-pairs CVD separation.
 
 **Consequence.** [DESIGN.md §2](../../DESIGN.md#2-color-palette--roles) carries the amendment to state the gate's true scope (red-green-complete; tritanopia-exempt at slots 4–5) and to link the exemption. Reversing this exemption — restoring a strict tritanopia gate on slots 4–5 — requires revising the slot values, which is a change to a normative table and therefore a new ADR.
+
+<a id="adr-0012"></a>
 
 ### ADR-0012 — Official sqlite-wasm + opfs-sahpool for the web store
 

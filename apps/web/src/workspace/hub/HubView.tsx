@@ -9,6 +9,7 @@ import {
 import { GlanceLauncher } from '../glance/GlanceLauncher';
 import {
   clearGlanceHubSurface,
+  DICTATION_OFFERS,
   setGlanceHubSurface,
   subscribeHubSurfaceTabRequests,
 } from '../glance/glanceSurfaceContext';
@@ -121,6 +122,7 @@ export interface HubViewProps {
   readonly onOpenGlancePrompt: (prompt: string) => void;
   readonly onOpenScenarios: () => void;
   readonly onNavigateLogin: () => void;
+  readonly onOpenMessages: () => void;
 }
 
 type HubSurfaceTab = 'command' | 'mail' | 'calendar' | 'tasks' | 'notebook' | 'workspace';
@@ -140,6 +142,7 @@ export function HubView({
   onOpenGlancePrompt,
   onOpenScenarios,
   onNavigateLogin,
+  onOpenMessages,
 }: HubViewProps): JSX.Element {
   const { account, hasLiveSession, getAccessToken } = useAuth();
   const { state: boardState, toggleBookmark, setHubSignals } = useBoard();
@@ -761,11 +764,15 @@ export function HubView({
 
   useEffect(() => () => clearGlanceHubSurface(), []);
 
+  // On these tabs a press on Glance starts taking a task or a note down at once.
+  const offer = DICTATION_OFFERS[hubTab];
   const isViewportFitTab = hubTab === 'command' || hubTab === 'workspace';
 
   return (
     <section
-      className={isViewportFitTab ? 'df-hub df-hub--viewport-fit' : 'df-hub'}
+      className={
+        isViewportFitTab ? 'df-hub df-hub--viewport-fit' : offer ? 'df-hub df-hub--offer' : 'df-hub'
+      }
       aria-label="DayFlow Application Hub"
     >
       {/* Unified Liquid Glass Command + Live Pulse Bar */}
@@ -1307,6 +1314,17 @@ export function HubView({
           teamsAvailable={teamsAvailable}
           slackAvailable={slackAvailable}
           masked={masked}
+          connected={{
+            slack: slackStatus.connected,
+            teams: microsoftStatus.connected && microsoftStatus.teams,
+            gdrive: googleStatus.connected && googleStatus.drive,
+            onedrive: microsoftStatus.connected && microsoftStatus.drive,
+            dropbox: dropboxStatus.connected,
+            canvas: canvasStatus.connected,
+            classroom: googleStatus.connected && googleStatus.classroom,
+            github: githubStatus.connected,
+          }}
+          onOpenMessages={onOpenMessages}
           onOpenConnections={openConnections}
           onOpenScenarios={onOpenScenarios}
         />
@@ -1341,7 +1359,8 @@ export function HubView({
         open={glanceOpen}
         privacyActive={masked}
         stillMotion={boardState.tuning.stillMotion}
-        onToggle={onToggleGlance}
+        offer={offer}
+        onToggle={offer && !glanceOpen ? () => onOpenGlancePrompt(offer.prompt) : onToggleGlance}
         onRunPrompt={onOpenGlancePrompt}
       />
     </section>

@@ -188,7 +188,7 @@ test('closing the World news faucet is a ledger entry, the spread says so, and t
     .getByRole('group', { name: 'Interests in orbit' })
     .locator('button[data-widget-id="world"]');
   await expect(worldNode).toHaveCount(1);
-  await worldNode.click();
+  await worldNode.press('Enter');
   const spread = page.locator('dialog.df-spread');
   await expect(spread.locator('[data-spread-id="world"]')).toBeVisible();
   // The Why can also carry a "Held in place" note while the board settles, so match this one by text.

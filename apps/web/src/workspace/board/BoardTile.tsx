@@ -8,9 +8,9 @@
  * hidden, so a screen reader gets every value as text (ACCESSIBILITY.md table-twin rule). Text from
  * the store reaches the DOM only as React text nodes (T-05-19-01).
  *
- * The tile is a focusable region so Tab and J/K reach it in salience order. Enter on the tile, or a
- * click anywhere on it outside its controls, dispatches `widget:open` and opens the shared spread
- * (05-21, D-13). Its header carries the D-12 action cluster, revealed on hover or focus inside the
+ * The tile is a focusable region so Tab and J/K reach it in salience order. A click outside its
+ * controls shows the Watch in the panel beside the board. Enter on the tile dispatches `widget:open`
+ * and opens the shared spread (05-21, D-13). Its header carries the D-12 action cluster, revealed on hover or focus inside the
  * tile (05-20). While the board-wide Why overlay is open (05-22, BOARD-04) the header shows a small
  * visual badge, "rank · dominant term", from the same rows the overlay panel lists.
  *
@@ -52,6 +52,7 @@ import { useWhyOverlay } from '../why/whyOverlayStore';
 import { ActionCluster } from './ActionCluster';
 import { bindCardForms, bindHeroForm, type CardTier, type WatchCardData } from './cardBinding';
 import type { GridItem } from './gridLayout';
+import { showInPanel } from './showInPanel';
 import { useCardDataState } from './useCardData';
 import { bindingFor, isHubSignalId, isSampleWatch } from './watchBindings';
 
@@ -240,7 +241,7 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
   const style: CSSProperties = { gridColumn: item.gridColumn, gridRow: item.gridRow };
   const hub = isHubSignalId(entry.watch.id);
   const hubBody = useMemo(() => (hub ? hubForms(entry) : null), [hub, entry]);
-  const { coreTuning, state } = useBoard();
+  const { coreTuning, state, focusWatch, focusedEntry } = useBoard();
   const masked = isCurtained(entry.watch, state.tuning.privacy);
   const desk = hub ? null : bindingFor(entry.watch.id).desk;
   const sourceClosed =
@@ -263,7 +264,8 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
     if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
     const control = target.closest(TILE_CONTROLS);
     if (control !== null && event.currentTarget.contains(control)) return;
-    openSpread();
+    focusWatch(watchId);
+    showInPanel();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
@@ -284,6 +286,7 @@ export function BoardTile({ entry, item, version, now, lens }: BoardTileProps): 
       data-private={entry.watch.private ? 'true' : undefined}
       data-masked={masked ? 'true' : undefined}
       aria-labelledby={headingId}
+      aria-current={focusedEntry?.watch.id === watchId ? 'true' : undefined}
       data-action="widget:open"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard stop in salience order (see above)
       tabIndex={0}

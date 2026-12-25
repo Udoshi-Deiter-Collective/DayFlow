@@ -293,8 +293,9 @@ export function openOwnerState(now: () => number): OwnerState {
           const ended = (await entriesOf(tx, scope)).filter((e) => e.endedAt !== null);
           await Promise.all(ended.map((e) => put(tx, { ...e, endedAt: null })));
         });
-      }
-      localStorage.removeItem(NOTE);
+        // Never without the note while messages are here: a sign-out would delete them unasked.
+        localStorage.setItem(NOTE, 'on');
+      } else localStorage.removeItem(NOTE);
     },
     expire: async (time) => {
       const note = readNote();

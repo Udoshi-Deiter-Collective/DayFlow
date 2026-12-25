@@ -284,6 +284,11 @@ function gateInitialGrowth() {
   const main = bundleMeasurement.gzip_bytes - base.main_bytes;
   const workspace = workspaceMeasurement.gzip_bytes - base.workspace_bytes;
   const parts = `main ${main} B, workspace ${workspace} B since ${base.commit}`;
+  // gzip sizes differ by some 250 B between Node versions, so another version can hide a breach.
+  const wanted = readFileSync(new URL('../.nvmrc', import.meta.url), 'utf8').trim();
+  if (process.versions.node.split('.')[0] !== wanted) {
+    console.warn(`    ${id}: measured with Node ${process.versions.node}; CI uses Node ${wanted}.`);
+  }
   return gateTotal(id, main + workspace, ceiling, parts);
 }
 

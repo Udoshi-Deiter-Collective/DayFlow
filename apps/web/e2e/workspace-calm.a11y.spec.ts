@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { expectCleanAxe } from './fixtures/axe.js';
+import { expectCleanAxe, expectCleanAxeAtRest } from './fixtures/axe.js';
 import { advanceTicks, installClock } from './fixtures/clock.js';
 import { FIXED_NOW_MS, stubNetwork } from './fixtures/routes.js';
 
@@ -194,34 +194,6 @@ async function recordOrders(page: Page): Promise<() => Promise<string[][]>> {
   return () => page.evaluate(() => (window as unknown as { __dfOrders: string[][] }).__dfOrders);
 }
 
-/** Let two animation frames run, so the stage has placed its nodes for the current layout. */
-const nextFrames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => done()));
-      }),
-  );
-
-/**
- * axe on a board that holds still. A reorder changes the node sizes and the stage height at once,
- * and the nodes move on the next frame, before it paints; axe can measure the moment in between. So
- * a scan counts only if no engine version landed during it. On a settled board every finding fails.
- */
-async function expectCleanAxeAtRest(page: Page, label: string): Promise<void> {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const before = await engineVersion(page);
-    await nextFrames(page);
-    const failure = await expectCleanAxe(page, label).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    if (failure === null) return;
-    if ((await engineVersion(page)) === before) throw failure;
-  }
-  throw new Error(`the board never held still for axe on ${label}`);
-}
-
 /** The Watch whose In-orbit position changed most between two orders (ties: the earlier one). */
 const biggestMover = (before: readonly string[], after: readonly string[]): string => {
   let best = '';
@@ -277,6 +249,37 @@ test('the first engine reorder is narrated in place, and [Why?] opens the moved 
   await expect(narration(page)).toHaveCount(0);
 });
 
+test('on a phone the narration has the width of the stage, and covers none of its buttons', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const news = await openWorkspace(page);
+  await firstReorder(page, news);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const note = narration(page);
+  await note.scrollIntoViewIfNeeded();
+  const box = await note.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThan(280);
+  // Nothing lies over it, such as Glance's robot or greeting.
+  const covered = await note.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [0.05, 0.5, 0.95]
+      .flatMap((x) =>
+        [0.1, 0.5, 0.9].map((y) =>
+          document.elementFromPoint(r.x + r.width * x, r.y + r.height * y),
+        ),
+      )
+      .filter((top) => !el.contains(top)).length;
+  });
+  expect(covered).toBe(0);
+  for (const name of ['Why?', 'Keep it still', 'Got it']) {
+    await note.getByRole('button', { name }).click({ trial: true });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
 test('narration shows once per profile; later reorders get a chip whose Undo restores the order', async ({
   page,
 }) => {
@@ -293,15 +296,15 @@ test('narration shows once per profile; later reorders get a chip whose Undo res
   await page.reload({ waitUntil: 'networkidle' });
   await expectEngineLive(page);
   await expect(narration(page)).toHaveCount(0);
-  let prior = await inOrbitOrder(page);
+  const orders = await recordOrders(page);
   await refreshWith(page, news, deskSpike('social', 'a'));
   await page.waitForTimeout(300);
-  if (!(await chip(page).isVisible())) {
-    prior = await tickUntil(page, () => chip(page).isVisible());
-  }
+  if (!(await chip(page).isVisible())) await tickUntil(page, () => chip(page).isVisible());
   await expect(narration(page)).toHaveCount(0);
   const reordered = await inOrbitOrder(page);
-  expect(reordered).not.toEqual(prior);
+  // Undo takes back the latest reorder. On a slow machine the board may have moved twice by now.
+  const prior = (await orders()).findLast((o) => o.join('|') !== reordered.join('|')) ?? [];
+  expect(prior).toHaveLength(reordered.length);
   await expect(chip(page)).toHaveAttribute('data-action', 'board:undo-reflow');
   await expectCleanAxe(page, '/ (Board updated chip)');
 
@@ -329,7 +332,7 @@ test('narration shows once per profile; later reorders get a chip whose Undo res
     movedName,
   );
   expect(movedId).not.toBe('');
-  await page.locator(`button.df-orb-node[data-widget-id="${movedId}"]`).click();
+  await page.locator(`button.df-orb-node[data-widget-id="${movedId}"]`).press('Enter');
   await expect(spread(page).getByRole('heading', { level: 2 })).toHaveText(movedName);
   const history = spread(page).locator('.df-spread__history-row');
   await expect(history.filter({ hasText: 'Layout restored' })).toHaveCount(1, { timeout: 10_000 });

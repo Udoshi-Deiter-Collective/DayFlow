@@ -146,12 +146,15 @@ test('the hero is docked front-center and focusing another node does not move it
   const other = nodesGroup(page).locator('button[data-hero="false"]:not(.df-orb--dimmed)').first();
   const otherId = await other.getAttribute('data-widget-id');
   await other.click();
-  // 05-21 (D-04): activating a node also opens its spread; close it to look at the stage.
-  await expect(page.locator('dialog.df-spread')).toBeVisible();
-  await page.keyboard.press('Escape');
+  // A click shows the interest in the panel on the right, and opens nothing over the page.
   await expect(page.locator('dialog.df-spread')).toHaveCount(0);
   await expect(orbitNode(page, otherId ?? '')).toHaveAttribute('aria-current', 'true');
   await expect(orbitNode(page, otherId ?? '')).toHaveClass(/is-focused/);
+  const chosen = await orbitNode(page, otherId ?? '')
+    .locator('.df-orb-node__label')
+    .innerText();
+  await expect(page.locator('.df-inspector-card')).toContainText(chosen);
+  await expect(page.locator('dialog.df-spread')).toHaveCount(0);
 
   await expect(dockedNode(page)).toHaveAttribute('data-widget-id', heroId ?? '');
   const after = await dockedNode(page).boundingBox();
@@ -466,4 +469,16 @@ test('on a short window the stage never slides under the Orbit/Grid switch', asy
       })
       .toBeGreaterThanOrEqual(0);
   }
+});
+
+test('in fullscreen too, a click on an interest only shows it in the panel', async ({ page }) => {
+  await stubNetwork(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Expand Orbit fullscreen' }).click();
+  await expect(page.locator('.df-orbit-fs-rail.df-inspector-card')).toBeVisible();
+  const node = page.locator('button.df-orb-node[data-widget-id="world"]');
+  await node.click();
+  await expect(node).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.df-inspector-card')).toContainText('World news');
+  await expect(page.locator('dialog.df-spread')).toHaveCount(0);
 });

@@ -3,7 +3,9 @@ import type { CustomScenarioService, ScenarioId } from '../scenarios/scenariosSt
 import { Icon } from '../ui/Icon';
 import { resolveServiceLogoId, ServiceLogo } from '../ui/ServiceLogo';
 import type { ConnectionProviderSection } from './ConnectionsDialog';
+import { HubActivityOffers } from './HubActivityOffers';
 import { HubFileGrid } from './HubFileGrid';
+import type { ActivityFilter, HubConnected } from './hubActivityOffers';
 import {
   formatEventTime,
   type HubAssignment,
@@ -31,6 +33,8 @@ export interface HubWorkspaceTabProps {
   readonly teamsAvailable: boolean;
   readonly slackAvailable: boolean;
   readonly masked: boolean;
+  readonly connected: HubConnected;
+  readonly onOpenMessages: () => void;
   readonly onOpenConnections: (section?: ConnectionProviderSection) => void;
   readonly onOpenScenarios: () => void;
 }
@@ -43,8 +47,6 @@ const DOCK_CATEGORY_ORDER: readonly HubToolCategory[] = [
   'Projects & dev',
   'Payroll & HR',
 ];
-
-type ActivityFilter = 'all' | 'files' | 'work' | 'messaging';
 
 /**
  * Dedicated home for the App Dock, Custom Org/Campus Portals, Messaging & Video threads,
@@ -64,6 +66,8 @@ export function HubWorkspaceTab({
   teamsAvailable,
   slackAvailable,
   masked,
+  connected,
+  onOpenMessages,
   onOpenConnections,
   onOpenScenarios,
 }: HubWorkspaceTabProps): JSX.Element {
@@ -121,6 +125,12 @@ export function HubWorkspaceTab({
   const workCount = assignments.length + githubItems.length;
   const filesCount = driveFiles.length;
   const totalActivityCount = messagingCount + workCount + filesCount;
+
+  const isEmpty =
+    (activityTab === 'all' && totalActivityCount === 0 && !filesLoading) ||
+    (activityTab === 'messaging' && messagingCount === 0) ||
+    (activityTab === 'files' && filesCount === 0 && !filesLoading) ||
+    (activityTab === 'work' && workCount === 0);
 
   const showFiles = activityTab === 'all' || activityTab === 'files';
   const showWork = activityTab === 'all' || activityTab === 'work';
@@ -479,62 +489,14 @@ export function HubWorkspaceTab({
               </section>
             ) : null}
 
-            {(activityTab === 'all' && totalActivityCount === 0 && !filesLoading) ||
-            (activityTab === 'messaging' && messagingCount === 0) ||
-            (activityTab === 'files' && filesCount === 0 && !filesLoading) ||
-            (activityTab === 'work' && workCount === 0) ? (
-              <div className="df-cmd-empty">
-                <h3>Connect collaboration tools</h3>
-                <p>
-                  Connect Slack, Microsoft Teams, Google Drive, OneDrive, Dropbox, Canvas LMS, or
-                  GitHub to surface live threads, recent files, coursework, and PR reviews here.
-                </p>
-                <div className="df-hub-item__actions">
-                  <button
-                    type="button"
-                    className="df-bento-cta"
-                    onClick={() => onOpenConnections('slack')}
-                  >
-                    <span>Connect Slack</span>
-                    <ServiceLogo id="slack" size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => onOpenConnections('canvas')}
-                  >
-                    <span>Canvas LMS</span>
-                    <ServiceLogo id="canvas" size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => onOpenConnections('github')}
-                  >
-                    <span>GitHub</span>
-                    <ServiceLogo id="github" size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => onOpenConnections('google')}
-                  >
-                    <span>Drive / OneDrive</span>
-                    <span className="df-service-logo-pair" aria-hidden="true">
-                      <ServiceLogo id="gdrive" size={14} />
-                      <ServiceLogo id="onedrive" size={14} />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="df-bento-pill-btn"
-                    onClick={() => onOpenConnections('dropbox')}
-                  >
-                    <span>Dropbox</span>
-                    <ServiceLogo id="dropbox" size={15} />
-                  </button>
-                </div>
-              </div>
+            {isEmpty || activityTab === 'messaging' ? (
+              <HubActivityOffers
+                filter={activityTab}
+                connected={connected}
+                empty={isEmpty}
+                onOpenMessages={onOpenMessages}
+                onOpenConnections={onOpenConnections}
+              />
             ) : null}
           </div>
         </div>
