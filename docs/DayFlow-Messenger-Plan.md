@@ -25,7 +25,7 @@ Code cannot settle these. Start the long ones now.
 | H-3 | DNS records for `matrix.` and `rtc.dayflow.my`, plus certificates | Operator | Phase 6 on the public host | Two records to the existing host |
 | H-4 | Router and firewall: forward UDP 7882 and TCP 7881 to the host | Operator | Phase 6 on the public host | One multiplexed UDP port, not a wide range |
 | H-5 | Counsel review: online-safety duties, child-safety reporting, age bands, launch countries, AGPL | Product owner | Phase 8; **start now** | Launch in one country first |
-| H-6 | Named owner for abuse reports, with a response target | Product owner | Phase 8 | One business day; immediate for child safety or threat to life |
+| H-6 | Abuse reports. Decided 2026-12-24: the product owner takes the queue. Open: a deputy, a contact address, a response target, and a safety role so that only the named people open reports | Product owner | Phase 8 | One business day; immediate for child safety or threat to life |
 | H-7 | Retention defaults (Q-12) and pricing (Q-13) | Product owner | Phase 8 | 365 days for messages, 90 for files |
 | H-8 | External security reviewer | Product owner | Phase 8; **book during Phase 4** | Cover sign-in, policy module and calls |
 

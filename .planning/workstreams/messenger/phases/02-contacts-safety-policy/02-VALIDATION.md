@@ -17,13 +17,15 @@ created: 2026-12-24
 | **Config file** | `services/relay/vitest.config.ts`; `services/relay/vitest.integration.config.ts` (both exist) |
 | **Quick run command** | `pnpm test:relay` |
 | **Full suite command** | `pnpm lint && pnpm typecheck && pnpm boundaries && pnpm test:relay` |
+| **Database command** | `pnpm test:relay:database` (all relay tests with a throwaway Postgres 17; also the CI job `relay-database`) |
 | **Integration command** | `pnpm test:messenger:integration` (own Compose project, removed afterwards; also runs the Python tests) |
 
 ## Sampling Rate
 
 - After every task commit: full suite command
-- At the end of plans 02 to 07 and 09 to 11: integration command
+- At the end of plans 02 to 07 and 09 to 12: integration command
 - Before `/gsd-verify-work`: both green
+- **Before merging to main:** the integration command, run by hand on the commit that is merged, with exit 0. CI does not run it, because it starts a whole homeserver
 
 ## Per-Requirement Verification Map
 
@@ -40,6 +42,8 @@ created: 2026-12-24
 | MSG-156 | To-device stops at a block; 200 on refusal, 503 without the relay | 01, 05, 06, 09 | unit + unittest + integration | both | passed 2026-12-24 |
 | MSG-156 | Block ends the direct room, also after an outage | 04 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | In a group that holds only two people, a block or a removal stops messages both ways at once, and the job leaves it (D-56) | 11 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | Once the contact has ended, nobody can be brought into a group that holds only two people, also before the job runs (D-60) | 12 | unit + integration | both | pending |
+| MSG-155 | A device message to another person holds only what an encrypted client sends (D-61) | 12 | unittest + integration | `pnpm test:messenger:integration` | pending |
 | MSG-156 | A group of three adults goes on after a block or a removal (D-30) | 11 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | Slow or failing jobs of one person hold up neither others nor a new block (D-59) | 11 | unit + Postgres | both | passed 2026-12-24 |
 | MSG-156 | No contact, invite or block route in any request log (D-58) | 11 | unit + integration | both | passed 2026-12-24 |
@@ -72,6 +76,7 @@ The Phase 1 harness covers most needs. Each item is created by the plan that fir
 |---|---|---|
 | Bands, pair rules, launch countries, under-13 retries | Legal question | H-5 |
 | A blocked person may infer a block in a group with a minor (D-45) | Safety choice | Product owner |
+| In a group of three or more adults, messages go on after a removal, and a blocked person still reads the one who blocked them (D-30, D-56) | Safety choice | Product owner |
 | Deputy for the report queue, contact address, safety role | Staffing | H-6 |
 | Proxy log and web application firewall in front of the relay | Host configuration | Phase 8 |
 | 180 days, length of a legal hold | Legal question | H-7 |

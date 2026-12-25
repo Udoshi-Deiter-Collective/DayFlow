@@ -103,25 +103,31 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 - [Phase 8, D-58]: The proxy log for www.dayflow.my must also leave out /v1/messenger/contacts, /invites and /blocks, with everything below them
 - [Phase 8, D-57]: ModSecurity is active on the host and could refuse large reports or reports by their words. Make an exception for /v1/messenger/reports and test it with a real report
 
+#### After the goal verification (plan 02-12)
+
+- [Phase 2, D-60]: Once the contact of two people has ended, nobody can enter a group that holds only them. Two people who never were contacts and are the last in a larger group cannot add anyone either; one of them has to leave
+- [Phase 3, D-61]: Device messages to other people pass only in the exact form that matrix-js-sdk 45.4.0 sends. Anything else is dropped without an error, so a new version of the SDK needs a check of `deploy/synapse/dayflow_policy/device_messages.py` first
+- [Phase 6, D-61]: Calls send device messages of their own (MatrixRTC keys). They must be added to that file
+
 ### Pending Todos
 
 None yet.
 
 ### Blockers/Concerns
 
-- Human decisions H-1 to H-8 in docs/DayFlow-Messenger-Plan.md. None blocks Phase 1. H-2 (server name) must be settled before any real account; H-5 (counsel) is long-lead
+- Human decisions H-1 to H-8 in docs/DayFlow-Messenger-Plan.md. None blocks the code of Phase 3. H-2 (server name) must be settled before any real account; H-5 (counsel) is long-lead
 - The DayFlow sign-out/refresh race is fixed on main (2cdbb8b), live since 2026-12-24, and merged here
-- One live run got an unexplained 403 on creating a room (policy.itest.ts). It refused access, and 16 repeats did not reproduce it
-- GitHub CI on main is green again at ab7bc31
+- [Merge]: CI runs the relay's tests on Postgres 17 (job `relay-database`, plan 02-12), but not the live suite. Run `pnpm test:messenger:integration` by hand before merging
 - [H-5, counsel]: Confirm the age bands, the pair rules, the launch countries, retries after an answer under 13, and whether a stated age is enough. Messaging for minors stays off until then
-- [H-6]: Name an owner for the report queue and define a safety role. No owner, no launch
+- [H-6]: The product owner takes the report queue (2026-12-24). Still needed before a launch: a deputy, a contact address, a response target, and a safety role
 - [H-7]: Confirm 180 days after closing, the length of a legal hold, and how long access records are kept
 - [Counsel]: Who registers to report child sexual abuse material, and when does a report count as knowledge?
 - [Product owner, D-45]: Please confirm. In a group with a minor, a blocked person may work out that they were blocked, because their messages are refused there. We accept this for safety; it limits "the blocked person is not told"
+- [Product owner, D-30 and D-56]: Please confirm. In a shared group of three or more adults, the server goes on delivering messages after a removal or a block. After a block, the ignore list hides the blocked person's messages from the one who blocked, but the blocked person still reads the other's. DF-156 says "blocking stops messages" without this exception; only PRD §18.6, still proposed, states it
 - [H-1]: ADR-0015 and Amendment A2 are aligned with what was built, but still proposed
 - [Not proven in Phase 2]: Behaviour under load, an event already on its way when a block lands (D-36), and a policy request whose idle connection closes at that moment
 
 ## Session Continuity
 
-Stopped at: Phase 1 complete; next 02-01-PLAN.md
+Stopped at: Phase 2 plans complete, with gap plan 02-12; next Phase 3, 03-01-PLAN.md
 Resume file: None
