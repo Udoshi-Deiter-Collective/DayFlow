@@ -209,6 +209,23 @@ function maySend(who: Relations, { user, roomKind, members }: RequestOf<'send'>)
   );
 }
 
+/**
+ * Is this a group of two people whose contact has ended (D-60)? Nobody may enter it any more: a
+ * third person, perhaps a second account of one of them, would make it a larger group, in which
+ * both can write again (D-30). The relay leaves such a room soon, but no rule may wait for that.
+ *
+ * Someone who is only invited does not count. A suspension or a review is a pause, not an end.
+ */
+function hasEnded(who: Relations, members: readonly Member[]): boolean {
+  const [p, q, ...more] = members.filter(
+    ({ localpart, membership }) => membership === 'join' && !who.isDeleted(localpart),
+  );
+  if (p === undefined || q === undefined || more.length > 0) return false;
+  return (
+    !who.isConnected(p.localpart, q.localpart) || who.isBlockedEitherWay(p.localpart, q.localpart)
+  );
+}
+
 /** The rules for a newcomer, the same when they are invited and when they join. */
 function mayEnter(
   who: Relations,
@@ -223,6 +240,7 @@ function mayEnter(
   if (roomKind === 'direct') return present.length === 1;
   return (
     roomKind === 'group' &&
+    !hasEnded(who, members) &&
     present.length < GROUP_LIMIT &&
     present.every((member) => who.isDeleted(member) || mayShareGroup(who, newcomer, member))
   );

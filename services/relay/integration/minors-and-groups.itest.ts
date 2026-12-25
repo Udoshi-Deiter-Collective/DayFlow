@@ -355,6 +355,14 @@ describe('a group', () => {
     expect([await atKim(), await atMia()]).toEqual([[], []]);
   });
 
+  const expectToGrow = async (by: Member, group: string): Promise<void> => {
+    const dan = await newMember();
+    await connect(by, dan);
+    expect((await patiently(() => invite(by, group, dan))).status).toBe(200);
+    expect((await patiently(() => join(dan, group))).status).toBe(200);
+    await expectDelivered(dan, by, group);
+  };
+
   it('of three adults goes on after a removal between two of them', async () => {
     const [ann, ben, cem] = [await newMember(), await newMember(), await newMember()];
     const contactId = await connect(ann, ben);
@@ -365,6 +373,7 @@ describe('a group', () => {
     await expectDelivered(ann, ben, group);
     await expectDelivered(ben, ann, group);
     await expectDelivered(cem, ann, group);
+    await expectToGrow(ben, group);
   });
 
   it('of three adults goes on after a block, and hides the blocked one', async () => {
@@ -380,6 +389,56 @@ describe('a group', () => {
     await expectDelivered(ann, ben, group);
     await expectDelivered(ben, cem, group);
     expect((await memberContent(ann, group, ben))['membership']).toBe('join');
+    await expectToGrow(ben, group);
+  });
+
+  it('of two people takes in nobody once their contact has ended, before the job runs (D-60)', async () => {
+    const answersAfter = async (end: 'removal' | 'block') => {
+      // Ben Two stands for a second account of Ben's.
+      const [ann, ben, benTwo, dan] = [
+        await newMember(),
+        await newMember(),
+        await newMember(),
+        await newMember(),
+      ];
+      const contactId = await connect(ann, ben);
+      await connect(ben, benTwo);
+      await connect(ann, dan);
+      const later = await newGroup(ann, ben);
+      const earlier = await newGroup(ben, ann);
+      expect((await patiently(() => invite(ben, earlier, benTwo))).status).toBe(200);
+
+      const release = await endWithoutJob(relay.live(), ann, contactId, end);
+      const attempts = [
+        [later, () => invite(ben, later, benTwo)],
+        [later, () => invite(ann, later, dan)],
+        [earlier, () => join(benTwo, earlier)],
+        [later, () => write(ben, later)],
+        [earlier, () => write(ben, earlier)],
+      ] as const;
+      const answers: Answer[] = [];
+      for (const [roomId, attempt] of attempts) {
+        await expectNoEffect(ann, roomId, async () => {
+          const answer = await patiently(attempt);
+          answers.push(answer);
+          return answer;
+        });
+      }
+      expect((await memberContent(ben, later, ann))['membership']).toBe('join');
+
+      await release();
+      await eventually(async () => (await jobsOf(relay.live(), ann)) === 0);
+      expect(await joinedRooms(ann)).toEqual([]);
+      // Ben is alone there now, and may go on without her.
+      expect((await patiently(() => join(benTwo, earlier))).status).toBe(200);
+      expect((await patiently(() => invite(ben, later, benTwo))).status).toBe(200);
+      return answers;
+    };
+    const removal = await answersAfter('removal');
+    expect(await answersAfter('block')).toEqual(removal);
+    // Ben learns no more from it than from his own refused message.
+    const [invited, , , written] = removal;
+    expect(invited).toEqual(written);
   });
 
   // Without the job, because the decision may not depend on it. Then with it.

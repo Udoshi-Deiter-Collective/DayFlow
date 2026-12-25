@@ -593,16 +593,18 @@ describe('send in a group that holds only two people (D-56)', () => {
 describe('member_invite', () => {
   const many = crowd(49);
   const big: World = { ...ab, people: adults(many) };
+  // The two who are in the room are contacts, or nobody could enter it (D-60).
+  const abc: World = { contacts: ['a b', 'a c'] };
   check([
     ['direct: a contact', memberInvite('direct', 'a', 'b', joined('a')), ab, true],
     ['direct: a stranger', memberInvite('direct', 'a', 'c', joined('a')), ab, false],
-    ['direct: into a full room', memberInvite('direct', 'a', 'b', joined('a', 'c')), ab, false],
-    ['group: a contact', memberInvite('group', 'a', 'b', joined('a', 'c')), ab, true],
-    ['group: a stranger', memberInvite('group', 'a', 'd', joined('a', 'c')), ab, false],
+    ['direct: into a full room', memberInvite('direct', 'a', 'b', joined('a', 'c')), abc, false],
+    ['group: a contact', memberInvite('group', 'a', 'b', joined('a', 'c')), abc, true],
+    ['group: a stranger', memberInvite('group', 'a', 'd', joined('a', 'c')), abc, false],
     [
       'group: a contact of another member',
       memberInvite('group', 'c', 'b', joined('a', 'c')),
-      ab,
+      abc,
       false,
     ],
     [
@@ -699,7 +701,7 @@ describe('member_invite', () => {
     [
       'group: beside an adult who blocked them',
       memberInvite('group', 'a', 'b', joined('a', 'c')),
-      { ...ab, blocks: ['c b'] },
+      { ...abc, blocks: ['c b'] },
       true,
     ],
     [
@@ -750,16 +752,18 @@ describe('member_invite', () => {
 describe('member_join', () => {
   const many = crowd(49);
   const big: World = { ...ab, people: adults(many) };
+  // The two who are in the room are contacts, or nobody could enter it (D-60).
+  const abc: World = { contacts: ['a b', 'a c'] };
   const waiting = (...others: readonly string[]): Members => [
     ...joined('a', ...others),
     ...invited('b'),
   ];
   check([
     ['direct: invited by a contact', memberJoin('direct', 'b', 'a', waiting()), ab, true],
-    ['direct: with a third member', memberJoin('direct', 'b', 'a', waiting('c')), ab, false],
+    ['direct: with a third member', memberJoin('direct', 'b', 'a', waiting('c')), abc, false],
     ['direct: invited by a stranger', memberJoin('direct', 'b', 'a', waiting()), {}, false],
-    ['group: invited by a contact', memberJoin('group', 'b', 'a', waiting('c')), ab, true],
-    ['group: invited by a stranger', memberJoin('group', 'b', 'c', waiting('c')), ab, false],
+    ['group: invited by a contact', memberJoin('group', 'b', 'a', waiting('c')), abc, true],
+    ['group: invited by a stranger', memberJoin('group', 'b', 'c', waiting('c')), abc, false],
     ['group: without an invitation', memberJoin('group', 'b', 'a', joined('a')), ab, false],
     ['group: when already joined', memberJoin('group', 'b', 'a', joined('a', 'b')), ab, false],
     [
@@ -832,25 +836,142 @@ describe('member_join', () => {
     [
       'group: beside an adult they blocked',
       memberJoin('group', 'b', 'a', waiting('c')),
-      { ...ab, blocks: ['b c'] },
+      { ...abc, blocks: ['b c'] },
       true,
     ],
     [
       'group: an adult beside an unknown minor',
       memberJoin('group', 'b', 'a', waiting('m')),
-      ab,
+      { contacts: ['a b', 'a m'] },
       false,
     ],
     [
       'group: an adult beside a minor contact',
       memberJoin('group', 'b', 'a', waiting('m')),
-      { contacts: ['a b', 'b m'] },
+      { contacts: ['a b', 'a m', 'b m'] },
       true,
     ],
     [
       'group: an adult beside a minor who blocked them',
       memberJoin('group', 'b', 'a', waiting('m')),
-      { contacts: ['a b', 'b m'], blocks: ['m b'] },
+      { contacts: ['a b', 'a m', 'b m'], blocks: ['m b'] },
+      false,
+    ],
+  ]);
+});
+
+/**
+ * D-60. Ann (a) and Ben (b) have ended their contact, and the relay has not left their room yet.
+ * Cem (c) is a contact of both, and could be a second account of either.
+ */
+describe('a third person in a group that holds only two people (D-60)', () => {
+  const others = ['a c', 'b c'];
+  const both: World = { contacts: ['a b', ...others] };
+  const relations: readonly (readonly [string, World, boolean])[] = [
+    ['contacts', both, true],
+    ['after a removal, or never contacts', { contacts: others }, false],
+    ['after one blocked', { contacts: others, blocks: ['a b'] }, false],
+    ['after the other blocked', { contacts: others, blocks: ['b a'] }, false],
+    ['after both blocked', { contacts: others, blocks: ['a b', 'b a'] }, false],
+    ['contacts in the facts, but one blocked', { ...both, blocks: ['a b'] }, false],
+    ['contacts in the facts, but the other blocked', { ...both, blocks: ['b a'] }, false],
+    // One is an adult now, and a link is not enough for an adult and a minor.
+    [
+      'contacts by a method their bands no longer allow',
+      { contacts: ['a b link', ...others], people: { b: '16-17', c: '16-17' } },
+      false,
+    ],
+  ];
+  const gone: World = { deleted: ['gone', 'gone2'] };
+  const rooms: readonly (readonly [string, Members])[] = [
+    ['alone', joined('a', 'b')],
+    ['beside deleted members', joined('gone', 'a', 'b', 'gone2')],
+    ['beside an open invitation to a fourth', [...joined('a', 'b'), ...invited('d')]],
+    ['beside a deleted person who is invited', [...joined('a', 'b'), ...invited('gone')]],
+  ];
+  for (const [room, members] of rooms) {
+    for (const by of ['a', 'b']) {
+      check(
+        relations.flatMap(([relation, world, isAllowed]): readonly Case[] => [
+          [
+            `${relation}; ${room}: ${by} invites`,
+            memberInvite('group', by, 'c', members),
+            { ...gone, ...world },
+            isAllowed,
+          ],
+          [
+            `${relation}; ${room}: joins, invited earlier by ${by}`,
+            memberJoin('group', 'c', by, [...members, ...invited('c')]),
+            { ...gone, ...world },
+            isAllowed,
+          ],
+        ]),
+      );
+    }
+  }
+  // Nothing of this may disturb a larger group, someone alone, or two whose contact is only paused.
+  const removed: World = { contacts: [...others, 'a d', 'b d', 'c d'] };
+  check(
+    [removed, { ...removed, blocks: ['a b'] }].flatMap((world): readonly Case[] => [
+      [
+        'three who joined: invites',
+        memberInvite('group', 'b', 'd', joined('a', 'b', 'c')),
+        world,
+        true,
+      ],
+      [
+        'three who joined: joins',
+        memberJoin('group', 'd', 'b', [...joined('a', 'b', 'c'), ...invited('d')]),
+        world,
+        true,
+      ],
+      [
+        'one joined, the other only invited: invites',
+        memberInvite('group', 'a', 'c', [...joined('a'), ...invited('b')]),
+        world,
+        true,
+      ],
+      [
+        'one joined, the other only invited: joins',
+        memberJoin('group', 'c', 'a', [...joined('a'), ...invited('b', 'c')]),
+        world,
+        true,
+      ],
+      [
+        'one left: invites',
+        memberInvite('group', 'b', 'c', joined('b', 'gone')),
+        { ...gone, ...world },
+        true,
+      ],
+      [
+        'one left: joins',
+        memberJoin('group', 'c', 'b', [...joined('b', 'gone'), ...invited('c')]),
+        { ...gone, ...world },
+        true,
+      ],
+    ]),
+  );
+  check(
+    ['gone', 'ghost'].map(
+      (name): Case => [
+        `beside ${name}, who is not named as living`,
+        memberInvite('group', 'a', 'c', joined('a', name)),
+        { ...gone, ...both },
+        name === 'gone',
+      ],
+    ),
+  );
+  check([
+    [
+      'the other is suspended or under review: invites',
+      memberInvite('group', 'a', 'c', joined('a', 'b')),
+      { ...both, inactive: ['b'] },
+      true,
+    ],
+    [
+      'the other has no band: invites',
+      memberInvite('group', 'a', 'c', joined('a', 'b')),
+      { ...both, people: { b: null } },
       false,
     ],
   ]);
