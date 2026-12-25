@@ -7,6 +7,8 @@
  * Without them, vitest skips the tests that need one. This starts throwaway ones in Docker, creates
  * the roles of the database as a real installation does, and removes both at the end. A skipped test
  * is a failure here, or this gate could become empty without anyone noticing.
+ *
+ * Several runs at once: give each its own DAYFLOW_TEST_SLOT, 0 to 5 (scripts/test-slot.mjs).
  */
 
 import { spawnSync } from 'node:child_process';
@@ -16,16 +18,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { slotName, slotPort, testSlotOrExit } from './test-slot.mjs';
 
+const SLOT = testSlotOrExit();
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const IMAGE =
   'postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428';
-const CONTAINER = 'dayflow-relay-test-postgres';
-const PORT = 28460;
+const CONTAINER = slotName(SLOT, 'dayflow-relay-test-postgres');
+const PORT = slotPort(SLOT, 28460);
 const REDIS_IMAGE =
   'redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99';
-const REDIS_CONTAINER = 'dayflow-relay-test-redis';
-const REDIS_PORT = 28461;
+const REDIS_CONTAINER = slotName(SLOT, 'dayflow-relay-test-redis');
+const REDIS_PORT = slotPort(SLOT, 28461);
 const START_ATTEMPTS = 120;
 
 const [ownerPassword, appPassword] = [0, 1].map(() => randomBytes(24).toString('base64url'));

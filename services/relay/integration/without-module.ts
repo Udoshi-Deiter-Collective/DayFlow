@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { compose, restartProxy, synapseHealthy } from './support.js';
+import { compose, PROJECT, restartProxy, synapseHealthy } from './support.js';
 
-const CONTAINER = 'dayflow-messenger-test-open-synapse';
+const CONTAINER = `${PROJECT}-open-synapse`;
 
 /** The entrypoint as shipped, except that the configuration names no module. */
 const START = `

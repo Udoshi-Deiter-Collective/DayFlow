@@ -1,10 +1,11 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import { STATES_URL } from './slot.js';
 
 /** The messenger in the built app, with a pretended relay. */
 
 export const ACCOUNT_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 export const NOTE = 'dayflow-messenger-note';
-export const STATES_URL = 'http://127.0.0.1:4174';
+export { STATES_URL };
 
 export interface Reply {
   readonly status: number;

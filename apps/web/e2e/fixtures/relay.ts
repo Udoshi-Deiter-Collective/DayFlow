@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
+import { WEB_URL } from './slot.js';
 
 /**
  * The real relay on a free local port, with its data in memory. Playwright hands it the browser's sync
@@ -40,7 +41,7 @@ export interface TestRelay {
 }
 
 export interface TestRelayOptions {
-  /** Passkeys need a host name, so their tests use `http://localhost:4173`. */
+  /** Passkeys need a host name, so their tests use `ORIGIN` of `account.ts`. */
   readonly origin?: string;
   /** Pass the account and sign-in routes on too, with a sign-in that is no longer recent. */
   readonly account?: boolean;
@@ -48,7 +49,7 @@ export interface TestRelayOptions {
 
 export const startRelay = async (
   email: string,
-  { origin: webOrigin = 'http://127.0.0.1:4173', account = false }: TestRelayOptions = {},
+  { origin: webOrigin = WEB_URL, account = false }: TestRelayOptions = {},
 ): Promise<TestRelay> => {
   const relay = (await import(RELAY)) as RelayModule;
   const { privateKey } = generateKeyPairSync('ed25519');
