@@ -8,7 +8,8 @@ import { XMLParser } from 'fast-xml-parser';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
-const DIST_DIR = resolve(HERE, 'dist');
+// Another folder is for tests, which must not depend on the last build.
+const DIST_DIR = resolve(process.env['DAYFLOW_WEB_DIST'] ?? join(HERE, 'dist'));
 
 function readRootEnvKey(keys) {
   for (const key of keys) {
@@ -1153,6 +1154,7 @@ const server = createServer(async (req, res) => {
     canonicalPath === '/watches' ||
     canonicalPath === '/saved' ||
     canonicalPath === '/hub' ||
+    canonicalPath === '/messages' ||
     canonicalPath === '/login' ||
     canonicalPath === '/request-account' ||
     canonicalPath === '/sentinel' ||

@@ -16,6 +16,7 @@
     "alpha-version.ts",
     "build-id.ts",
     "build-id.test.ts",
+    "server.test.ts",
     "public/alpha/publishers.json"
   ]
 }
