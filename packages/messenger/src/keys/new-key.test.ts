@@ -20,6 +20,7 @@ describe('a new recovery key', () => {
     const { seen, onStep } = steps();
     expect(await newKey(f.deps, KEY, 'lost', onStep)).toBe('lost');
     expect(f.bootstrap.mock.calls).toEqual([[{ setupNewKeyBackup: false }]]);
+    expect(f.forget).not.toHaveBeenCalled();
     expect(f.world.backup).toEqual({ version: '1', count: 4 });
     expect(f.world.storage?.name).toBe('dayflow:M1');
     expect(seen).toEqual([1, 2, 3]);
@@ -31,6 +32,23 @@ describe('a new recovery key', () => {
     expect(await newKey(f.deps, KEY, 'seen', () => undefined)).toBe('seen');
     expect(f.bootstrap.mock.calls).toEqual([[{ setupNewKeyBackup: true }]]);
     expect(f.world.backup?.version).not.toBe('1');
+  });
+
+  it('before a new backup, no message key counts as backed up, so that all of them go into it', async () => {
+    const f = fake();
+    await newKey(f.deps, KEY, 'seen', () => undefined);
+    expect(f.forget).toHaveBeenCalledTimes(1);
+    expect(f.forget.mock.invocationCallOrder[0]).toBeLessThan(
+      f.bootstrap.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('makes no new backup if the SDK cannot be told so', async () => {
+    const f = fake();
+    Object.assign(f.deps.crypto, { backupManager: undefined });
+    expect(await newKey(f.deps, KEY, 'seen', () => undefined)).toEqual({ kind: 'uncertain' });
+    expect(f.bootstrap).not.toHaveBeenCalled();
+    expect(f.world.backup).toEqual({ version: '1', count: 4 });
   });
 
   it('without a backup one is made', async () => {

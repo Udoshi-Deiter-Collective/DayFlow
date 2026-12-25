@@ -35,6 +35,9 @@ import { onLetGo } from './session/tab-channel.js';
 import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 import { createComparisons, EMOJI_METHOD } from './trust/emoji.js';
 
+/** When to look at this device again after a comparison confirmed it. */
+const AFTER_CONFIRMED_MS = [0, 2_000, 5_000, 10_000, 20_000];
+
 export { MessengerError, type MessengerErrorCode } from './errors.js';
 
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
@@ -341,7 +344,13 @@ async function start(
     } = createConversations({
       ...{ matrix, now, ownBlock: block, chat, relay, stopped },
     });
-    const comparisons = createComparisons({ matrix, crypto, stopped, onConfirmed: lookAgain });
+    const comparisons = createComparisons({
+      ...{ matrix, crypto, stopped },
+      // The keys of the identity reach a newly confirmed device a moment after the confirmation.
+      onConfirmed: () => {
+        for (const ms of AFTER_CONFIRMED_MS) setTimeout(lookAgain, ms);
+      },
+    });
     const trust = { ...people, ...comparisons };
     await matrix.startClient({ initialSyncLimit: 30 });
     return {

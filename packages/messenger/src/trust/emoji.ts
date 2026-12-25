@@ -35,7 +35,10 @@ export type Comparisons = Pick<
 >;
 
 export interface ComparisonsOptions {
-  readonly matrix: Pick<MatrixClient, 'on' | 'getSafeUserId' | 'getDeviceId' | 'getRooms'>;
+  readonly matrix: Pick<
+    MatrixClient,
+    'on' | 'getSafeUserId' | 'getDeviceId' | 'getRooms' | 'downloadKeysForUsers'
+  >;
   readonly crypto: CryptoApi;
   readonly stopped: AbortSignal;
   /** Both sides are confirmed: what depends on that looks again. */
@@ -129,11 +132,17 @@ export function createComparisons(options: ComparisonsOptions): Comparisons {
   };
   /** From a fresh answer of the server, not from what the comparison left in memory. */
   const isConfirmed = async ({ withUserId, withDeviceId }: Run): Promise<boolean> => {
-    await crypto.userHasCrossSigningKeys(withUserId, true);
-    if (withDeviceId === null) {
-      return (await crypto.getUserVerificationStatus(withUserId)).isCrossSigningVerified();
+    if (withDeviceId !== null) {
+      await crypto.userHasCrossSigningKeys(me, true);
+      return (await isSigned(me, withDeviceId)) && (await isSigned(me, matrix.getDeviceId() ?? ''));
     }
-    return (await isSigned(me, withDeviceId)) && (await isSigned(me, matrix.getDeviceId() ?? ''));
+    // The identity that the server names now must be the one that was compared.
+    const answer = await matrix.downloadKeysForUsers([withUserId]);
+    const fresh = Object.values(answer.master_keys?.[withUserId]?.keys ?? {})[0];
+    const held = await crypto.getUserCrossSigningKeys(withUserId);
+    const compared = Object.values(held?.master_key?.keys ?? {})[0];
+    if (fresh === undefined || fresh !== compared) return false;
+    return (await crypto.getUserVerificationStatus(withUserId)).isCrossSigningVerified();
   };
   const conclude = async (run: Run): Promise<void> => {
     for (let waited = 0; waited <= SIGNATURE_WAIT_MS; waited += LOOK_EVERY_MS) {
@@ -294,7 +303,9 @@ export function createComparisons(options: ComparisonsOptions): Comparisons {
     },
     compareWithPerson: async (userId) => {
       if (userId === me || !isContact(userId)) return refuse();
-      const devices = (await crypto.getUserDeviceInfo([userId]).catch(() => null))?.get(userId);
+      const devices = (await crypto.getUserDeviceInfo([userId], true).catch(() => null))?.get(
+        userId,
+      );
       const ids = [...(devices?.keys() ?? [])];
       const statuses = await Promise.all(
         ids.map((id) => crypto.getDeviceVerificationStatus(userId, id).catch(() => null)),

@@ -14,7 +14,11 @@ const readContract = (name: string): unknown =>
   JSON.parse(
     readFileSync(new URL(`../../../../deploy/synapse/contract/${name}`, import.meta.url), 'utf8'),
   );
-const REQUESTS = readContract('policy-requests.json') as readonly Body[];
+/** The two requests about identity keys have their own file: policy-identity-route.test.ts. */
+const IDENTITY_ACTIONS = ['replace_identity', 'identity_outcome'];
+const REQUESTS = (readContract('policy-requests.json') as readonly Body[]).filter(
+  ({ action }) => !IDENTITY_ACTIONS.includes(action),
+);
 const ANSWERS = readContract('policy-answers.json') as Readonly<Record<string, object>>;
 
 const titleOf = ({ action, eventType, membership }: Body): string =>

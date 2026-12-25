@@ -1135,7 +1135,11 @@ export interface MemoryRelayStore {
   readonly devices: Map<string, DeviceRecord>;
   readonly refreshSessions: Map<
     string,
-    RefreshSessionLookup & { readonly tokenHash: string; reuseDetectedAt: string | null }
+    RefreshSessionLookup & {
+      readonly tokenHash: string;
+      reuseDetectedAt: string | null;
+      readonly createdAt: string;
+    }
   >;
   readonly preferences: Map<string, PreferencesRecord>;
   readonly assistantMemory: Map<string, { ciphertext: Buffer; updatedAt: string }>;
@@ -1483,6 +1487,7 @@ export function createMemoryRepository(
         rotatedAt: null,
         revokedAt: null,
         reuseDetectedAt: null,
+        createdAt: new Date().toISOString(),
       });
     },
 
@@ -1503,6 +1508,7 @@ export function createMemoryRepository(
         rotatedAt: null,
         revokedAt: null,
         reuseDetectedAt: null,
+        createdAt: now,
       });
       return true;
     },

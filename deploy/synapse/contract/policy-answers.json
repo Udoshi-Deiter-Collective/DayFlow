@@ -1,4 +1,6 @@
 {
   "decision": { "allow": true },
-  "send_to_device": { "deliverTo": ["@b:localhost"] }
+  "send_to_device": { "deliverTo": ["@b:localhost"] },
+  "replace_identity": { "allow": true },
+  "identity_outcome": { "recorded": true }
 }

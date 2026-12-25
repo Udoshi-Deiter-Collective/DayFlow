@@ -50,6 +50,21 @@ export const ruleFor =
  * must be here: the SDK would leave out missing ones without an error. Answers with what became of
  * the backup.
  */
+/**
+ * The SDK notes for each message key that it is in "the" backup, whichever that was, and forgets the
+ * notes only when it sees its own backup go. After a page that closed in between, or a backup that
+ * another device deleted, a new backup would stay empty and look complete. So no key counts as
+ * backed up before a new one is made. The SDK has no public name for this; false if it is gone.
+ */
+async function forgetBackedUp(crypto: CryptoApi): Promise<boolean> {
+  const { backupManager } = crypto as unknown as {
+    readonly backupManager?: { disableKeyBackup?(): Promise<void> };
+  };
+  if (typeof backupManager?.disableKeyBackup !== 'function') return false;
+  await backupManager.disableKeyBackup();
+  return true;
+}
+
 export async function storeSafely(
   deps: KeyPathDeps,
   key: KeyBytes,
@@ -81,6 +96,7 @@ export async function storeSafely(
       halfDone: now.state.kind !== 'complete',
     };
   }
+  if (decision === 'replace' && !(await forgetBackedUp(crypto))) return UNCERTAIN;
   await ring.during(key, () =>
     crypto.bootstrapSecretStorage({
       setupNewSecretStorage: true,
