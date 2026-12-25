@@ -112,6 +112,26 @@ export type NewKeyConditions = {
 
 export type RescueResult = 'nothing_to_do' | 'saved' | 'some_lost';
 
+/**
+ * What became of a change of the keys that this browser began and did not see end, judged from fresh
+ * answers (03-UI-SPEC, table "Real state found"). `path` and `reason` are those of the record.
+ *
+ * - `done`: the new setup is complete and this device is ready (K4). `variant` is what really
+ *   happened: "lost" that ended with a new backup is `no_backup`.
+ * - `unchanged`: all three public marks are those from before the change.
+ * - `finish`: no usable setup, and this device holds its keys: `run({ kind: 'finish' })`.
+ * - `needs_reset`: no usable setup, and this device does not hold them (I1).
+ * - `obsolete`: a complete setup that this device cannot use. The record is deleted by this call.
+ * - `no_answer`: nothing is known, also if the record cannot be read (U1, K5, K6).
+ */
+export type Resume = {
+  readonly path: 'setup' | 'new_key' | 'start_again';
+  readonly reason: NewKeyReason | null;
+} & (
+  | { readonly kind: 'done'; readonly variant: PathVariant }
+  | { readonly kind: 'unchanged' | 'finish' | 'needs_reset' | 'obsolete' | 'no_answer' }
+);
+
 export type KeyProblem =
   | { readonly kind: 'length'; readonly found: number }
   | { readonly kind: 'typo' | 'sync_code' | 'wrong_key' | 'no_answer' };
@@ -138,14 +158,32 @@ export type Progress = (percent: number | null) => void;
 export interface MessengerKeys {
   /** Fresh answers only. Without them: `no_answer`. */
   inspect(): Promise<RealState>;
+  /**
+   * Null: this account has no open record here. Every opening with a record starts with this call.
+   * It deletes the record only for `obsolete`; otherwise the app does, with `setRecord(scope, null)`
+   * of the local state, at the points that 03-UI-SPEC names.
+   */
+  resume(): Promise<Resume | null>;
   prepare(): Promise<KeyDraft>;
-  /** Refuses a key that the person has not confirmed. */
+  /**
+   * Refuses a key that the person has not confirmed.
+   *
+   * `start_again` (D-12, D-29): the permission is tied to the new identity before anything changes
+   * on the server. `refused`: certainly nothing changed, and the permission is void. `uncertain`:
+   * ask `resume`. `new_key`: `conditions_changed` if a condition of `newKeyConditions` fails
+   * immediately before the call; `halfDone` tells whether the old recovery key still works.
+   */
   run(path: KeyPath, key: PreparedKey, onStep: (step: 1 | 2 | 3) => void): Promise<PathResult>;
   /** Length, typing errors and sync codes. Sends nothing. */
   checkText(text: string): KeyProblem | null;
   restore(text: string, onProgress: Progress): Promise<RestoreResult>;
   /** Goes on with a restore that did not get everything. */
   continueRestore(onProgress: Progress): Promise<'restored' | 'partly' | 'paused'>;
+  /**
+   * Which way to a new recovery key is open now, and the first obstacle if not (N1). Without a
+   * backup on the server `hasBackup` is false and only `lost` counts: null means that
+   * `{ kind: 'new_key', reason: 'no_backup' }` can run.
+   */
   newKeyConditions(): Promise<NewKeyConditions>;
   /** Tries every kept store. Safe to repeat. Deletes nothing. */
   rescue(): Promise<RescueResult>;
@@ -165,6 +203,16 @@ export interface PersonTrust {
   readonly hasUnconfirmedDevice: boolean;
 }
 
+/**
+ * One comparison of seven emoji (E1 to E5), with a device of one's own or with a contact.
+ *
+ * - `starting`: asked, no answer yet. `waiting`: the other side has the request (E2).
+ * - `incoming`: the other side asks; `accept` or `stop`.
+ * - `compare`: both show `emoji`; `same` or `different`. `iAgreed`: waiting for the other side.
+ * - `confirmed`: both agreed, and a fresh answer of the server shows the signature (E4).
+ * - `different`: one side said so; nobody is confirmed (E5).
+ * - `ended`: stopped, no answer for 10 minutes, or the connection was lost. Nobody is confirmed.
+ */
 export type Comparison =
   | {
       readonly id: string;
@@ -177,18 +225,34 @@ export type Comparison =
       readonly iAgreed: boolean;
     };
 
+export type ActiveComparison = Comparison & {
+  readonly withUserId: string;
+  readonly withDeviceId: string | null;
+};
+
 export interface MessengerTrust {
   person(userId: string): Readable<PersonTrust>;
   sendWithoutChecking(userId: string): Promise<void>;
-  /** Both answer with the ID of the comparison. */
+  /**
+   * Both answer with the ID of the comparison, and reject with `MessengerError` if none can begin:
+   * one is running, the person shares no chat with me, or has no confirmed device. The reason is
+   * never told (D-18).
+   */
   compareWithPerson(userId: string): Promise<string>;
+  /** A device of my own. */
   compareWithDevice(deviceId: string): Promise<string>;
-  readonly comparison: Readable<
-    (Comparison & { readonly withUserId: string; readonly withDeviceId: string | null }) | null
-  >;
+  /**
+   * The one comparison of the moment, or null. `withDeviceId` is null for a contact. A request from
+   * anyone but my own devices and people I share a chat with never shows up here.
+   */
+  readonly comparison: Readable<ActiveComparison | null>;
+  /** Answers an `incoming` one. */
   accept(): Promise<void>;
+  /** "They are the same." */
   same(): Promise<void>;
+  /** "They are different." Ends it on both sides. */
   different(): Promise<void>;
+  /** Ends it at any point, and takes a result that was shown (`confirmed`, `different`, `ended`) away. */
   stop(): Promise<void>;
 }
 
