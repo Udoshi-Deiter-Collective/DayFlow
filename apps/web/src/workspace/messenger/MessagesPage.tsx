@@ -8,11 +8,11 @@ import {
 } from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import { relayClient } from '../api/relayClient';
-import type { WorkspaceRoute } from '../router';
 import { Dialog } from '../ui/Dialog';
 import { restartMark } from './clientHolder';
 import { createContactsApi } from './contacts/contactsApi';
 import type { MessengerStart } from './devicesPlace';
+import { MessagesWindow } from './MessagesWindow';
 import { MessengerBoundary } from './MessengerBoundary';
 import { MessengerDialog } from './MessengerDialog';
 import { readyMessenger, showReady } from './messengerHost';
@@ -27,12 +27,14 @@ const contactsApi = createContactsApi(relayClient);
 export interface MessagesPageProps {
   /** The Privacy Curtain. */
   readonly masked: boolean;
-  readonly onNavigate: (route: WorkspaceRoute) => void;
+  /** Closed or minimized: the button in the top bar opens it again. */
+  readonly onClose: () => void;
+  readonly onSignIn: () => void;
   readonly onOpenAccount: () => void;
 }
 
-/** `/messages`: the chats on a device that is ready, and until then the dialog that leads there. */
-function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Element {
+/** The chats on a device that is ready, and until then the dialog that leads there. */
+function Page({ masked, onClose, onSignIn, onOpenAccount }: MessagesPageProps): JSX.Element {
   const signIn = useSignIn();
   const ready = useSyncExternalStore(readyMessenger.subscribe, readyMessenger.getSnapshot);
   // The client may have closed between the look and this, so the dialog looks again.
@@ -66,31 +68,33 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
   }, [asked, isReady]);
   useEffect(() => () => placeRequest.set(null), []);
   const toAccount = (): void => {
-    onNavigate('overview');
+    onClose();
     onOpenAccount();
   };
   if (ready !== null && isMine && signIn.kind !== 'none' && !needsMarkAnswer(mark)) {
     const closePlace = (): void => setPlace(null);
     return (
       <>
-        <Suspense fallback={null}>
-          <ChatsPage
-            key={ready.scope}
-            scope={ready.scope}
-            client={ready.client}
-            api={contactsApi}
-            masked={masked}
-            // One at a time: what is open stays until it is closed.
-            onPlace={(next) => setPlace((now) => now ?? next)}
-          />
-        </Suspense>
+        <MessagesWindow onMinimize={onClose}>
+          <Suspense fallback={null}>
+            <ChatsPage
+              key={ready.scope}
+              scope={ready.scope}
+              client={ready.client}
+              api={contactsApi}
+              masked={masked}
+              // One at a time: what is open stays until it is closed.
+              onPlace={(next) => setPlace((now) => now ?? next)}
+            />
+          </Suspense>
+        </MessagesWindow>
         {place === null ? null : (
           <MessengerDialog
             masked={masked}
             startAt={place}
             onClose={closePlace}
             onReady={closePlace}
-            onSignIn={() => onNavigate('login')}
+            onSignIn={onSignIn}
             onOpenAccount={toAccount}
           />
         )}
@@ -101,13 +105,13 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
     <MessengerDialog
       key={looks}
       masked={masked}
-      onClose={() => onNavigate('overview')}
+      onClose={onClose}
       onReady={(scope) => {
         void showReady(scope).then((isOpen) => {
           if (!isOpen) setLooks((n) => n + 1);
         });
       }}
-      onSignIn={() => onNavigate('login')}
+      onSignIn={onSignIn}
       onOpenAccount={toAccount}
     />
   );
@@ -121,15 +125,13 @@ const keepKeys = (event: KeyboardEvent): void => {
 };
 
 export function MessagesPage(props: MessagesPageProps): JSX.Element {
-  const leave = (): void => props.onNavigate('overview');
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps keys from going further.
-    <div className="df-chats-page" onKeyDown={keepKeys}>
-      <h1 className="df-visually-hidden">DayFlow Messenger</h1>
+    <div onKeyDown={keepKeys}>
       <MessengerBoundary
         fallback={(retry) => (
-          <Dialog open onClose={leave} title="DayFlow Messenger" className="df-msg-dialog">
-            <Unavailable onTryAgain={async () => retry()} onClose={leave} />
+          <Dialog open onClose={props.onClose} title="DayFlow Messenger" className="df-msg-dialog">
+            <Unavailable onTryAgain={async () => retry()} onClose={props.onClose} />
           </Dialog>
         )}
       >

@@ -36,7 +36,7 @@ Everything in `03-UI-SPEC.md` sections 1 to 4 applies: one screen for "no" (U1),
 **Reused:** `Dialog`, `Field`, `ErrorLine`, `.df-auth-btn`, `.df-tasks__notice`, `MaskedText`, `TrustNotice`, `MessengerScreen`, `Icon`. No new UI library. Icons `messages-square`, `users`, `plus`, `reply`, `ellipsis`, `paperclip`, `send`, `trash-2`, `arrow-left`, `link-2` exist; `triangle-alert` comes with Phase 3.
 **New:** `ChatList`, `Conversation`, `MessageItem`, `MessageMenu`, `Composer`, `ReportPreview`. Everything else is a `Dialog` made of existing parts.
 
-**Where it lives.** `/messages` is a page of the workspace. Phase 3's setup, recovery and device screens stay in the dialog. Once this device is ready, the topbar button opens `/messages` instead of D1; D1 is reached from the page's menu "…".
+**Where it lives.** A modal window over the view that is open (the owner's decision of 2026-12-25; before, a full page). The topbar button opens it, and "Minimize" or Escape takes it back there; the open chat is remembered. `/messages`, as in invite links, opens the window over the board. Phase 3's setup, recovery and device screens stay in the dialog. Once this device is ready, the topbar button opens this window instead of D1; D1 is reached from the page's menu "…".
 
 ## 2. M1. Chat list and conversation [T]
 

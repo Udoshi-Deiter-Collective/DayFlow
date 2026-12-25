@@ -165,10 +165,9 @@ it('leads someone without the key to a new one, and signs nobody out', async () 
   await press(question(page), 'Continue');
   await press(question(page), 'Make a new recovery key');
 
-  // The question is gone, and the messages page asks why. Nothing was deleted or ended.
+  // The question is gone, and the messenger's window asks why. Nothing was deleted or ended.
   const dialog = page.getByRole('dialog', { name: 'DayFlow Messenger' });
   await dialog.getByRole('heading', { name: 'Why do you need a new key?' }).waitFor();
-  expect(new URL(page.url()).pathname).toBe('/messages');
   expect(await left(page)).not.toEqual([]);
   const tokens = await synapseSql(
     `SELECT count(*) FROM access_tokens WHERE user_id = '${ids.userId}' AND device_id = '${ids.deviceId}'`,

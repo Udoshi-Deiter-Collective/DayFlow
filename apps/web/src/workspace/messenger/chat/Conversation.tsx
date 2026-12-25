@@ -306,7 +306,9 @@ export function Conversation(props: ConversationProps): JSX.Element {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
     // React also brings the keys of this chat's dialogs here.
-    if (event.target instanceof Element && event.target.closest('dialog') !== null) return;
+    const dialogOf = (el: EventTarget): Element | null =>
+      el instanceof Element ? el.closest('dialog') : null;
+    if (dialogOf(event.target) !== dialogOf(event.currentTarget)) return;
     event.preventDefault();
     onBack();
   };

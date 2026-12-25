@@ -1,8 +1,4 @@
-/* The page /messages: chat list and conversation (04-UI-SPEC, M1 and M2). */
-
-.df-chats-page {
-  min-width: 0;
-}
+/* Chat list and conversation (04-UI-SPEC, M1 and M2). */
 
 .df-chats {
   display: grid;

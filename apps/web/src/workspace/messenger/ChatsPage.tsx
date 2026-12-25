@@ -21,6 +21,7 @@ import { FAILED } from './contacts/InviteDialogs';
 import { heldInvite } from './contacts/inviteLink';
 import { usePeople } from './contacts/usePeople';
 import type { MessengerStart } from './devicesPlace';
+import { lastChat } from './lastChat';
 import type { PageDialog } from './messagesDialogs';
 import { type ReportSource, sourceFor, sourceFrom } from './safety/reportSource';
 import '../auth/auth.css';
@@ -50,7 +51,11 @@ export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProp
     conversations.names.getSnapshot,
   );
   const people = usePeople(api);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => {
+    const was = lastChat.get(scope);
+    return conversations.list.getSnapshot().some(({ roomId }) => roomId === was) ? was : null;
+  });
+  useEffect(() => lastChat.set(scope, openId), [scope, openId]);
   const [isStarting, setIsStarting] = useState(false);
   const [status, setStatus] = useState('');
   const [view, setView] = useState<ContactsView | null>(() => {

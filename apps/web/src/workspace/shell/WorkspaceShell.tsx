@@ -69,6 +69,8 @@ export interface WorkspaceShellProps {
   readonly tickerSpeed?: TickerSpeed;
   readonly stillMotion?: boolean;
   readonly spotifyOpen?: boolean;
+  readonly messengerOpen: boolean;
+  readonly onOpenMessenger: () => void;
   readonly onOpenSpotify?: () => void;
   /** The ticker's Customize link. NavMenu items dispatch their own registry actions (D-18). */
   readonly onTune: () => void;
@@ -131,6 +133,8 @@ export function WorkspaceShell({
   stillMotion = false,
   spotifyOpen = false,
   onOpenSpotify,
+  messengerOpen,
+  onOpenMessenger,
   onTune,
   children,
 }: WorkspaceShellProps): JSX.Element {
@@ -245,9 +249,10 @@ export function WorkspaceShell({
               type="button"
               className="df-ws-messenger-btn"
               aria-label="DayFlow Messenger"
-              aria-current={route === 'messages' ? 'page' : undefined}
+              aria-haspopup="dialog"
+              aria-expanded={messengerOpen}
               title="DayFlow Messenger"
-              onClick={() => onNavigate('messages')}
+              onClick={onOpenMessenger}
             >
               <img src="/dayflow-messenger.webp" alt="" width={18} height={18} />
             </button>

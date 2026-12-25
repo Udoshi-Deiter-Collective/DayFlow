@@ -6,6 +6,7 @@ import {
 } from '../../../src/workspace/messenger/contacts/ContactsDialog';
 import { usePeople } from '../../../src/workspace/messenger/contacts/usePeople';
 import type { MessengerStart } from '../../../src/workspace/messenger/devicesPlace';
+import { MessagesWindow } from '../../../src/workspace/messenger/MessagesWindow';
 import { type FakeControls, fakeClient, fakeContacts } from '../fakes';
 
 /** M1, M2 and M4. The query says what is different: `masked`, `offline`, `more`, `refuses`. */
@@ -55,6 +56,35 @@ const page = (isEmpty: boolean, hasContacts: boolean) => (): JSX.Element => {
   );
 };
 
+/** The chats as the app shows them: in a window that is opened from a button and goes back to it. */
+const windowed = (): JSX.Element => {
+  const [client] = useState(() => {
+    const fake = fakeClient({
+      isEmpty: false,
+      hasMore: ask.has('more'),
+      isOffline: false,
+      refuses: false,
+    });
+    (window as unknown as { fake: FakeControls }).fake = fake.controls;
+    return fake;
+  });
+  const [api] = useState(() => fakeContacts(false, contactsAnswer));
+  const [isOpen, setIsOpen] = useState(true);
+  return (
+    <main>
+      <h1>Messenger states</h1>
+      <button type="button" onClick={() => setIsOpen(true)}>
+        Open the window
+      </button>
+      {isOpen ? (
+        <MessagesWindow onMinimize={() => setIsOpen(false)}>
+          <ChatsPage scope="states" client={client} api={api} masked={ask.has('masked')} />
+        </MessagesWindow>
+      ) : null}
+    </main>
+  );
+};
+
 const contacts =
   (first: ContactsView, isEmpty = false) =>
   (): JSX.Element => {
@@ -84,6 +114,7 @@ export const STATES: Readonly<Record<string, () => JSX.Element>> = {
   M1: page(false, true),
   'M1-no-contacts': page(true, false),
   'M1-no-chats': page(true, true),
+  'M1-window': windowed,
   M4: contacts({ kind: 'list' }),
   'M4-empty': contacts({ kind: 'list' }, true),
   'M4-new-chat': contacts({ kind: 'new_chat' }),

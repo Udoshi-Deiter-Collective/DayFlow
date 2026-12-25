@@ -258,7 +258,7 @@ for (const [name, refresh, isLeft, words] of [
     if (name === 'revoked' || name === 'reused') {
       // Also at the next start, when nothing is asked any more.
       await page.reload();
-      await expect(messenger(page)).toContainText(words);
+      await expect(await openMessenger(page)).toContainText(words);
       await messenger(page).getByRole('button', { name: 'Sign in' }).click();
       await expect(messenger(page)).toBeHidden();
     } else {

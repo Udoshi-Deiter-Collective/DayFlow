@@ -46,6 +46,7 @@ export type IconName =
   | 'mic'
   | 'mic-off'
   | 'minimize-2'
+  | 'minus'
   | 'monitor'
   | 'moon'
   | 'music-2'
@@ -367,6 +368,7 @@ const ICON_SHAPES: Record<IconName, ReactNode> = {
       <line x1="3" x2="10" y1="21" y2="14" />
     </>
   ),
+  minus: <path d="M5 12h14" />,
   monitor: (
     <>
       <rect width="20" height="14" x="2" y="3" rx="2" />

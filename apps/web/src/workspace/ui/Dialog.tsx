@@ -10,6 +10,8 @@ export interface DialogProps {
   readonly className?: string;
   /** Off where a slip of the mouse would lose what was typed. */
   readonly closeOnBackdrop?: boolean;
+  /** A window that comes back as it was is minimized, not closed. */
+  readonly closeAs?: 'close' | 'minimize';
   readonly children: ReactNode;
 }
 
@@ -24,6 +26,7 @@ export function Dialog({
   description,
   className,
   closeOnBackdrop = true,
+  closeAs = 'close',
   children,
 }: DialogProps): JSX.Element | null {
   const titleId = useId();
@@ -64,6 +67,8 @@ export function Dialog({
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onCancel={(ev) => {
+        // React also brings the events of a dialog that was opened from inside this one.
+        if (ev.target !== ev.currentTarget) return;
         ev.preventDefault();
         onClose();
       }}
@@ -79,7 +84,10 @@ export function Dialog({
         if (closeOnBackdrop && ev.target === dialogRef.current) onClose();
       }}
       onKeyDown={(ev) => {
-        if (ev.key === 'Escape') {
+        const isOwn =
+          ev.target instanceof Element && ev.target.closest('dialog') === ev.currentTarget;
+        // An Escape that something inside has used, such as a menu, is spent.
+        if (ev.key === 'Escape' && isOwn && !ev.defaultPrevented) {
           ev.preventDefault();
           onClose();
         }
@@ -100,10 +108,10 @@ export function Dialog({
           <button
             type="button"
             className="df-ws-icon-btn"
-            aria-label="Close dialog"
+            aria-label={closeAs === 'minimize' ? 'Minimize' : 'Close dialog'}
             onClick={onClose}
           >
-            <Icon name="x" size={16} />
+            <Icon name={closeAs === 'minimize' ? 'minus' : 'x'} size={16} />
           </button>
         </header>
         <div className="df-ws-dialog__body">{children}</div>

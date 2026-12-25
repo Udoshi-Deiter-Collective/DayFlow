@@ -197,7 +197,8 @@ test('Chat, Files and Work each suggest their own services', async ({ page }) =>
   await page.setViewportSize({ width: 320, height: 900 });
   await expectCleanAxe(page, 'the Chat filter at 320 px');
   await card.getByRole('button', { name: 'DayFlow Messenger' }).click();
-  await expect(page).toHaveURL(/\/messages$/);
+  await expect(page.getByRole('dialog', { name: 'DayFlow Messenger' })).toBeVisible();
+  await expect(page).toHaveURL(/\/hub$/);
 });
 
 test('Workspace services and configure panels show official logos on the right side of buttons', async ({

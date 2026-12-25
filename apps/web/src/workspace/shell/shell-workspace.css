@@ -75,7 +75,7 @@
 }
 
 .df-ws-messenger-btn:hover,
-.df-ws-messenger-btn[aria-current="page"] {
+.df-ws-messenger-btn[aria-expanded="true"] {
   background: var(--df-ui-glass-hover);
   border-color: color-mix(in srgb, var(--df-ui-primary) 52%, transparent);
 }

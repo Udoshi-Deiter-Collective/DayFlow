@@ -107,7 +107,7 @@ const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) =>
 const MessengerParts = lazyPart(() =>
   import('./messenger/MessengerParts').then((m) => m.MessengerParts),
 );
-const MessagesPage = lazyView(() => import('./messenger/MessagesPage').then((m) => m.MessagesPage));
+const MessagesPage = lazyPart(() => import('./messenger/MessagesPage').then((m) => m.MessagesPage));
 const CommandPalette = lazyPart(() =>
   import('./palette/CommandPalette').then((m) => m.CommandPalette),
 );
@@ -314,7 +314,9 @@ function useShelfFocusOutsideGrid(
 }
 
 function WorkspaceInner(): JSX.Element {
-  const { route, basePath, navigate: rawNavigate } = useWorkspaceRoute();
+  const { route: address, basePath, navigate: rawNavigate } = useWorkspaceRoute();
+  // `/messages`, as in the link of an invite, is the board with the messenger's window over it.
+  const route = address === 'messages' ? 'overview' : address;
   const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
   const { account, accountId, hasLiveSession, getAccessToken, signOut } = useAuth();
@@ -350,6 +352,14 @@ function WorkspaceInner(): JSX.Element {
   const [briefOpen, setBriefOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [messengerOpen, setMessengerOpen] = useState(false);
+  useEffect(() => {
+    if (address === 'messages') setMessengerOpen(true);
+  }, [address]);
+  const closeMessenger = useCallback((): void => {
+    setMessengerOpen(false);
+    if (address === 'messages') rawNavigate('overview', { replace: true });
+  }, [address, rawNavigate]);
   const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
@@ -399,6 +409,12 @@ function WorkspaceInner(): JSX.Element {
 
   const navigate = useCallback(
     (next: WorkspaceRoute): void => {
+      const isAtSignIn = routeRef.current === 'login' || routeRef.current === 'request-account';
+      if (next === 'messages' && !isAtSignIn) {
+        setMessengerOpen(true);
+        return;
+      }
+      if (next === 'login' || next === 'request-account') setMessengerOpen(false);
       startTransition(() => {
         rawNavigate(next);
       });
@@ -636,6 +652,7 @@ function WorkspaceInner(): JSX.Element {
     briefOpen ||
     locationOpen ||
     spotifyOpen ||
+    messengerOpen ||
     signingOut !== null;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
   // The Why popover is a small dialog: no single keys act on the board under it.
@@ -717,6 +734,7 @@ function WorkspaceInner(): JSX.Element {
           setScenariosOpen(false);
           setBriefOpen(false);
           setLocationOpen(false);
+          closeMessenger();
           setGlanceOpen(false);
           setPaletteOpen(false);
           whyPopoverStore.close();
@@ -780,7 +798,7 @@ function WorkspaceInner(): JSX.Element {
           break;
       }
     },
-    [closeSpread, dispatch, navigate, setKioskMode],
+    [closeMessenger, closeSpread, dispatch, navigate, setKioskMode],
   );
 
   useWorkspaceShortcuts({
@@ -963,6 +981,8 @@ function WorkspaceInner(): JSX.Element {
         stillMotion={state.tuning.stillMotion}
         spotifyOpen={spotifyOpen}
         onOpenSpotify={() => setSpotifyOpen((v) => !v)}
+        messengerOpen={messengerOpen}
+        onOpenMessenger={() => setMessengerOpen(true)}
         onTune={() => dispatch('tune:open', { source: 'button' })}
       >
         {messengerParts}
@@ -988,14 +1008,6 @@ function WorkspaceInner(): JSX.Element {
               onOpenScenarios={() => dispatch('scenarios:open', { source: 'button' })}
               onNavigateLogin={() => dispatch('auth:sign-in', { source: 'button' })}
               onOpenMessages={() => navigate('messages')}
-            />
-          </Suspense>
-        ) : route === 'messages' ? (
-          <Suspense fallback={null}>
-            <MessagesPage
-              masked={state.tuning.privacy}
-              onNavigate={navigate}
-              onOpenAccount={() => setAccountOpen(true)}
             />
           </Suspense>
         ) : route === 'orbit' ? (
@@ -1032,6 +1044,17 @@ function WorkspaceInner(): JSX.Element {
           />
         )}
       </WorkspaceShell>
+
+      {messengerOpen ? (
+        <Suspense fallback={null}>
+          <MessagesPage
+            masked={state.tuning.privacy}
+            onClose={closeMessenger}
+            onSignIn={() => navigate('login')}
+            onOpenAccount={() => setAccountOpen(true)}
+          />
+        </Suspense>
+      ) : null}
 
       {paletteOpen ? (
         <Suspense fallback={null}>
