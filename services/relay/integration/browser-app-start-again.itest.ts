@@ -71,8 +71,12 @@ async function withOldAuthenticator(person: Person): Promise<Authenticator> {
   return { secret, usedStep };
 }
 
-/** A code that was not used yet, typed into P1 with the keyboard. */
+/** A code that was not used yet, typed into P1 with the keyboard, once the screen is ready for it. */
 async function typeCode(page: Page, app: Authenticator): Promise<void> {
+  // While the relay is asked which proof counts, the button says that it can't be used yet.
+  await dialogOf(page)
+    .locator('button:not([aria-disabled])', { hasText: /^Start again$/ })
+    .waitFor({ timeout: 60_000 });
   while (Math.floor(Date.now() / TOTP_STEP_MS) + 1 <= app.usedStep) await sleep(1_000);
   app.usedStep = Math.floor(Date.now() / TOTP_STEP_MS) + 1;
   await dialogOf(page).getByLabel('Code', { exact: true }).focus();
