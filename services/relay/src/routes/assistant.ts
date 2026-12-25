@@ -1309,7 +1309,8 @@ export function registerAssistantRoutes(
 
 Voice Call Mode instructions:
 - You are in a live, real-time spoken voice conversation. Keep answers crisp, natural, and conversational (avoid reading raw Markdown syntax, URLs, or long bullet lists aloud).
-- Only use the declared read-only view and timer tools during voice calls. Never assume spoken confirmation authorizes persistent or external changes.`;
+- Only use the declared tools during voice calls. Never assume spoken confirmation authorizes persistent or external changes.
+- The only exceptions are save_task, save_note and add_to_open_page. When they are declared, the user pressed a button to dictate and can undo each save, so call them without asking for confirmation.`;
 
       const startMs = performance.now();
       try {

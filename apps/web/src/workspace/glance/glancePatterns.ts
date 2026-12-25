@@ -354,6 +354,13 @@ export interface ProactiveHint {
   readonly urgent?: boolean;
 }
 
+/** A date without a time is over when its day is, where the person is. */
+export const isPastDue = (dueAt: string | undefined, now: number): boolean => {
+  if (!dueAt) return false;
+  const end = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(dueAt) ? `${dueAt}T23:59:59.999` : dueAt);
+  return end < now;
+};
+
 export function computeProactiveHint(input: {
   readonly patterns: GlancePatterns;
   readonly tasks: readonly GlanceTask[];
@@ -374,11 +381,7 @@ export function computeProactiveHint(input: {
     };
   }
 
-  const overdue = input.tasks.filter((t) => {
-    if (t.done || !t.dueAt) return false;
-    const ts = Date.parse(t.dueAt);
-    return Number.isFinite(ts) && ts < now;
-  });
+  const overdue = input.tasks.filter((t) => !t.done && isPastDue(t.dueAt, now));
   if (overdue.length > 0) {
     return {
       text: `${overdue.length} overdue task${overdue.length === 1 ? '' : 's'} — "${overdue[0]!.text.slice(0, 36)}"`,

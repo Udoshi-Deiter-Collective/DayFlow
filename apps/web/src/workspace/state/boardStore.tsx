@@ -181,7 +181,11 @@ const makeCoreTuningStore = (board: PersistedBoardState): CoreTuningStore =>
       workspaceStorage.getItem(STORAGE_KEYS.board) !== null,
     now: () => Date.now(),
     ulid: ledgerId,
-    onPersistError: () => showToast('Tuning kept for this session; it could not be saved'),
+    onPersistError: (err) => {
+      // Signing in starts a new engine. The mirror is saved by then, and the new engine gets it too.
+      if (err instanceof Error && err.message === 'engine stopped') return;
+      showToast('Tuning kept for this session; it could not be saved');
+    },
   });
 
 export function BoardProvider({

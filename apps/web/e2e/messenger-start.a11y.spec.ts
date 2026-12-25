@@ -274,7 +274,7 @@ test('another account that signs in finds nothing of the one before', async ({ p
   await seedStore(page, '01BX5ZZKBKACTAV9WEVGEMMVRZ');
   await page.reload();
   await expect.poll(() => stores(page)).toBe(0);
-  expect(await page.evaluate((key) => localStorage.getItem(key), NOTE)).toBeNull();
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), NOTE)).toBeNull();
   expect(packageFiles(relay)).toEqual([]);
 });
 

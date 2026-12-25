@@ -990,6 +990,7 @@ function WorkspaceInner(): JSX.Element {
               }}
               onOpenScenarios={() => dispatch('scenarios:open', { source: 'button' })}
               onNavigateLogin={() => dispatch('auth:sign-in', { source: 'button' })}
+              onOpenMessages={() => navigate('messages')}
             />
           </Suspense>
         ) : route === 'messages' ? (

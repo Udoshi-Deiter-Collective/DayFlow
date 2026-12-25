@@ -329,7 +329,7 @@ test('narration shows once per profile; later reorders get a chip whose Undo res
     movedName,
   );
   expect(movedId).not.toBe('');
-  await page.locator(`button.df-orb-node[data-widget-id="${movedId}"]`).click();
+  await page.locator(`button.df-orb-node[data-widget-id="${movedId}"]`).press('Enter');
   await expect(spread(page).getByRole('heading', { level: 2 })).toHaveText(movedName);
   const history = spread(page).locator('.df-spread__history-row');
   await expect(history.filter({ hasText: 'Layout restored' })).toHaveCount(1, { timeout: 10_000 });

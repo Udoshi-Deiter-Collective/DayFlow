@@ -318,9 +318,13 @@ export interface GlancePrefs {
   readonly appLaunchPrefs: Readonly<Record<string, 'desktop' | 'web'>>;
 }
 
+/** When each preference was last chosen. One without a time was never chosen, or is from before. */
+export type GlancePrefsAt = Readonly<Partial<Record<keyof GlancePrefs, number>>>;
+
 export interface GlancePersistedStore {
   readonly v: 4;
   readonly prefs: GlancePrefs;
+  readonly prefsAt: GlancePrefsAt;
   readonly activeThreadId: string;
   readonly threads: readonly GlanceThread[];
   readonly notes: readonly GlanceNote[];
@@ -441,6 +445,7 @@ export function defaultGlanceStore(): GlancePersistedStore {
       quietEnd: '07:00',
       appLaunchPrefs: {},
     },
+    prefsAt: {},
     activeThreadId: initial.id,
     threads: [initial],
     notes: [],
@@ -838,6 +843,14 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
     appLaunchPrefs: normalizeAppLaunchPrefs(rawPrefs['appLaunchPrefs']),
   };
 
+  const rawTimes: object =
+    obj['prefsAt'] && typeof obj['prefsAt'] === 'object' ? obj['prefsAt'] : {};
+  const prefsAt: GlancePrefsAt = Object.fromEntries(
+    Object.entries(rawTimes).filter(
+      ([key, at]) => key in prefs && typeof at === 'number' && Number.isFinite(at) && at > 0,
+    ),
+  );
+
   let threads: GlanceThread[] = [];
   if (Array.isArray(obj['threads']) && obj['threads'].length > 0) {
     threads = obj['threads']
@@ -1080,6 +1093,7 @@ export function normalizeGlanceStore(raw: unknown): GlancePersistedStore {
   return {
     v: 4,
     prefs,
+    prefsAt,
     activeThreadId,
     threads,
     notes,
@@ -1099,9 +1113,10 @@ export function loadGlanceStore(): GlancePersistedStore {
   return normalizeGlanceStore(raw);
 }
 
-export function saveGlanceStore(store: GlancePersistedStore): void {
+/** False when the browser did not store it, such as when its space for DayFlow is full. */
+export function saveGlanceStore(store: GlancePersistedStore): boolean {
   const active = store.threads.find((t) => t.id === store.activeThreadId) ?? store.threads[0];
-  workspaceStorage.setJson(STORAGE_KEYS.glance, {
+  return workspaceStorage.setJson(STORAGE_KEYS.glance, {
     ...store,
     messages: active?.messages ?? [],
   });

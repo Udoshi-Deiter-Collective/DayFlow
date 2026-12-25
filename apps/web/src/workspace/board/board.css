@@ -361,3 +361,8 @@
     outline: 2px solid Highlight;
   }
 }
+
+/* The interest shown in the panel beside the board. */
+.df-tile[aria-current="true"] {
+  border-color: var(--df-ui-primary);
+}

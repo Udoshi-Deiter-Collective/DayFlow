@@ -8,6 +8,13 @@ export interface LiveToolCall {
   readonly args?: Record<string, unknown>;
 }
 
+/** A function the model may call, in the form Gemini expects. */
+export interface LiveToolDeclaration {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: Readonly<Record<string, unknown>>;
+}
+
 export interface GeminiLiveSessionHandle {
   readonly stop: () => void;
   readonly setMuted: (muted: boolean) => void;
@@ -22,6 +29,8 @@ export interface StartGeminiLiveOptions {
   readonly context: string;
   readonly privacyCurtain: boolean;
   readonly accessToken: string | null;
+  /** Offered to the model beside the tools the relay allows. */
+  readonly tools?: readonly LiveToolDeclaration[];
   readonly onState: (state: LiveVoiceState) => void;
   readonly onLevel: (rms: number) => void;
   readonly onUserTranscript: (text: string) => void;
@@ -79,13 +88,47 @@ function base64ToInt16(base64: string): Int16Array {
   return new Int16Array(bytes.buffer);
 }
 
+/** One piece of microphone sound. Newer Live models close the connection on `mediaChunks`. */
+export const liveAudioMessage = (pcm: Int16Array): string =>
+  JSON.stringify({
+    realtimeInput: {
+      audio: {
+        mimeType: 'audio/pcm;rate=16000',
+        data: arrayBufferToBase64(pcm.buffer as ArrayBuffer),
+      },
+    },
+  });
+
+const openMicrophone = async (): Promise<MediaStream> => {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : '';
+    throw new Error(
+      name === 'NotAllowedError'
+        ? 'The microphone is blocked. Allow it for DayFlow in your browser.'
+        : name === 'NotFoundError'
+          ? 'No microphone was found.'
+          : 'The microphone could not be used.',
+    );
+  }
+};
+
 /**
- * Lazy-loaded full-duplex Gemini Live voice session (Phase 3 — read-only + timers).
+ * Lazy-loaded full-duplex Gemini Live voice session (read-only + timers).
  * Security invariants:
  * - Refuses to start when Privacy Curtain is active.
  * - Flushes scheduled Web Audio playback immediately on barge-in (`interrupted`).
  * - Releases all microphone tracks and closes AudioContexts deterministically on `stop()`.
- * - Spoken confirmation NEVER authorizes persistent or external Hub writes.
+ * - Spoken confirmation NEVER authorizes external Hub writes. The only writes are the tools the
+ *   caller passes in, which it does when somebody pressed to dictate a task or a note.
  */
 export async function startGeminiLiveSession(
   opts: StartGeminiLiveOptions,
@@ -127,14 +170,7 @@ export async function startGeminiLiveSession(
     throw new Error('This browser does not support live microphone audio.');
   }
 
-  const micStream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-    },
-  });
+  const micStream = await openMicrophone();
 
   const captureCtx = new AudioCtxCtor();
   const playCtx = new AudioCtxCtor({ sampleRate: 24000 });
@@ -215,7 +251,7 @@ export async function startGeminiLiveSession(
           systemInstruction: {
             parts: [{ text: sessionCfg.systemInstruction }],
           },
-          tools: [{ functionDeclarations: sessionCfg.tools ?? [] }],
+          tools: [{ functionDeclarations: [...(sessionCfg.tools ?? []), ...(opts.tools ?? [])] }],
           inputAudioTranscription: {},
           outputAudioTranscription: {},
         },
@@ -314,18 +350,7 @@ export async function startGeminiLiveSession(
 
     const down = resampleLinear(input, captureCtx.sampleRate, 16000);
     const pcm = floatTo16BitPcm(down);
-    ws.send(
-      JSON.stringify({
-        realtimeInput: {
-          mediaChunks: [
-            {
-              mimeType: 'audio/pcm;rate=16000',
-              data: arrayBufferToBase64(pcm.buffer as ArrayBuffer),
-            },
-          ],
-        },
-      }),
-    );
+    ws.send(liveAudioMessage(pcm));
   };
 
   const stop = (): void => {
@@ -365,9 +390,11 @@ export async function startGeminiLiveSession(
   };
 
   ws.onerror = () => {
+    if (closed || !setupComplete) return; // `onclose` follows and says it.
     opts.onError('Gemini Live voice connection encountered an error.');
   };
   ws.onclose = () => {
+    if (!closed && !setupComplete) opts.onError('Gemini Live ended before it could listen.');
     stop();
   };
 
