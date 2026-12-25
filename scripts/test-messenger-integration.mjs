@@ -4,6 +4,8 @@
  *
  *   pnpm test:messenger:integration [vitest arguments]
  *
+ * With arguments, for example one file, it skips the module's Python tests.
+ *
  * Opt-in: not part of `check` or `ci`. It starts its own Compose project with its own ports and
  * volumes, and removes them at the end, also after a failure or an interrupt. The project name is
  * fixed, because `down -v` with another name could delete real data. The first run needs the network
@@ -12,11 +14,12 @@
 
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { constants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
 import { generateMessengerEnv } from './messenger-keys.mjs';
 
 const PROJECT = 'dayflow-messenger-test';
@@ -26,8 +29,13 @@ const COMPOSE_FILES = [
   path.join(ROOT, 'deploy/docker/docker-compose.yml'),
   path.join(ROOT, 'deploy/docker/docker-compose.messenger-test.yml'),
 ];
-const SERVICES = ['postgres', 'synapse-postgres', 'synapse', 'policy-stub', 'matrix-proxy'];
-const PORTS = [28432, 28008, 28080, 28081, 28082, 28787];
+const SERVICES = [
+  ...['postgres', 'synapse-postgres', 'synapse', 'policy-stub', 'matrix-proxy', 'mail-sink'],
+];
+const PORTS = [28025, 28173, 28432, 28008, 28080, 28081, 28082, 28787];
+/** By name, not by address: WebAuthn accepts no IP address. */
+const PAGE_ORIGIN = 'http://localhost:28173';
+const PAGE_CONFIG = path.join(ROOT, 'packages/messenger/live/vite.config.ts');
 const KILL_AFTER_MS = 15_000;
 
 // Compose prefers these over the env file, so a setting from the caller's shell could redirect a
@@ -143,7 +151,8 @@ async function writeSettings(folder) {
   const settings = {
     ...generateMessengerEnv(),
     ...relayEnv(),
-    DAYFLOW_MATRIX_PUBLIC_URL: 'http://127.0.0.1:28008',
+    // The proxy, as browsers will see it: a path that it refuses must fail here too.
+    DAYFLOW_MATRIX_PUBLIC_URL: 'http://127.0.0.1:28081',
     DAYFLOW_MATRIX_INTERNAL_URL: 'http://127.0.0.1:28008',
     DAYFLOW_SYNAPSE_PORT: '28008',
     SYNAPSE_POLICY_URL: 'http://policy-stub:8080/v1/internal/messenger/policy',
@@ -215,7 +224,34 @@ async function runPythonTests() {
   }
 }
 
-function runLiveTests({ envFile, settings }) {
+/** Two people in two browsers need a browser. Installing one is the caller's decision. */
+async function assertBrowser() {
+  await access(chromium.executablePath()).catch(() => {
+    throw new StepError('Chromium is missing. Run: pnpm exec playwright install chromium', 1);
+  });
+}
+
+/** Built, not served by the dev server, so that the wasm loads as in production. */
+async function buildPage(folder) {
+  const outDir = path.join(folder, 'page');
+  await run(
+    'pnpm',
+    ['exec', 'vite', 'build', '--logLevel', 'warn', '--config', PAGE_CONFIG, '--outDir', outDir],
+    { env: childEnv },
+  );
+  return outDir;
+}
+
+/** People's codes are read from this sink, so it must never be the one of production. */
+async function assertOwnMailSink(compose) {
+  const id = (await compose(['ps', '-q', 'mail-sink'], { capture: true })).trim();
+  const label = '{{index .Config.Labels "com.docker.compose.project"}}';
+  const project = await run('docker', ['inspect', '--format', label, id], { capture: true });
+  if (project.trim() !== PROJECT)
+    throw new StepError('The mail sink is not the one of the tests', 1);
+}
+
+function runLiveTests({ envFile, settings }, pageFolder) {
   const database = (user, password) => `postgres://${user}:${password}@127.0.0.1:28432/dayflow`;
   return run(
     'pnpm',
@@ -237,6 +273,9 @@ function runLiveTests({ envFile, settings }) {
         DAYFLOW_MATRIX_POLICY_SECRET: settings.DAYFLOW_MATRIX_POLICY_SECRET,
         DAYFLOW_JWT_PRIVATE_KEY: settings.DAYFLOW_JWT_PRIVATE_KEY,
         MESSENGER_IT_BUILT_RELAY_URL: 'http://127.0.0.1:28787',
+        MESSENGER_IT_MAIL_URL: 'http://127.0.0.1:28025',
+        MESSENGER_IT_PAGE_ORIGIN: PAGE_ORIGIN,
+        MESSENGER_IT_PAGE_DIR: pageFolder,
       },
     },
   );
@@ -255,21 +294,24 @@ async function main() {
   let compose = null;
   let exitCode = 0;
   try {
+    await assertBrowser();
     const context = await writeSettings(folder);
     compose = composeWith(context.envFile);
     await removeEverything(compose); // leftovers of a run that was killed
     for (const port of PORTS) await assertPortFree(port);
 
     await writeFile(context.settings.MESSENGER_IT_HTTPD_CONF, await renderHttpdConf());
+    const pageFolder = await buildPage(folder);
     await compose(['up', '-d', '--wait', ...SERVICES]);
+    await assertOwnMailSink(compose);
     await compose(['exec', '-T', 'postgres', 'sh', '-s'], {
       input: await readFile(path.join(ROOT, 'deploy/docker/postgres-init/01-roles.sh')),
       capture: true,
     });
-    await runPythonTests();
+    if (process.argv.length === 2) await runPythonTests();
     // Only built here: a test starts it, once the tables exist.
     await compose(['build', '--quiet', 'relay']);
-    await runLiveTests(context);
+    await runLiveTests(context, pageFolder);
   } catch (error) {
     exitCode = error instanceof StepError ? error.code : 1;
     console.error(`\nMessenger integration: ${error instanceof Error ? error.message : error}`);
