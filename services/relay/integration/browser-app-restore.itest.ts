@@ -19,6 +19,7 @@ import {
   openApp,
   openDialog,
   pressIn,
+  seesChats,
   seesHeading,
 } from './browser-app.js';
 import { backedUp, loseRefresh, PRECIOUS, withPrecious } from './browser-stores.js';
@@ -77,8 +78,7 @@ it('brings earlier messages to a new device, and leaves no trace of the key', as
   await enterKey(page, key);
   await seesHeading(page, 'Your messages are back');
   await pressIn(page, 'Done');
-  await openDialog(page);
-  await seesHeading(page, 'Messages are on');
+  await seesChats(page);
   await page.close();
   await readsAfterwards(second, roomId, 'from before');
 

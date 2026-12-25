@@ -11,7 +11,7 @@ import { required } from './support.js';
 
 const APP_DIR = required('MESSENGER_IT_APP_DIR');
 
-export async function openApp({ browser, person }: Device): Promise<Page> {
+export async function openApp({ browser, person }: Device, address = '/'): Promise<Page> {
   const { context } = browser;
   await context.unrouteAll();
   // To Chromium a page that a route has answered comes from the internet, not from this machine.
@@ -21,14 +21,16 @@ export async function openApp({ browser, person }: Device): Promise<Page> {
     if (pathname.startsWith('/v1/')) return route.fallback();
     // A service worker would answer in place of this route.
     if (pathname === '/sw.js') return route.fulfill({ status: 404 });
-    const file = path.join(APP_DIR, pathname === '/' ? 'index.html' : path.normalize(pathname));
+    // The server answers every page of the app with the same file.
+    const isPage = path.extname(pathname) === '';
+    const file = path.join(APP_DIR, isPage ? 'index.html' : path.normalize(pathname));
     return route.fulfill({ path: file }).catch(() => route.fulfill({ status: 404 }));
   });
   const page = await context.newPage();
   await page.addInitScript((accountId: string) => {
     localStorage.setItem('df_alpha_live_account', accountId);
   }, person.accountId);
-  await page.goto(PAGE_ORIGIN);
+  await page.goto(new URL(address, PAGE_ORIGIN).href);
   return page;
 }
 
@@ -47,6 +49,10 @@ export async function openDialog(page: Page): Promise<Locator> {
   await dialogOf(page).waitFor();
   return dialogOf(page);
 }
+
+/** The page with the chats, once messages work on this device. */
+export const seesChats = (page: Page): Promise<void> =>
+  page.getByRole('navigation', { name: 'Chats' }).waitFor({ timeout: 60_000 });
 
 export const seesHeading = (page: Page, name: string): Promise<void> =>
   dialogOf(page).getByRole('heading', { name, level: 3 }).waitFor({ timeout: 60_000 });
