@@ -132,6 +132,10 @@ it('saves a message that was never backed up, after a lost answer to the sign-in
   await enterKey(page, key);
   await seesHeading(page, 'Your messages are back');
   await pressIn(page, 'Done');
+  // The app deletes the old store behind the screen, which takes a while on a busy disk.
+  const count = `indexedDB.databases().then((all) =>
+    all.filter(({ name }) => name.endsWith('::matrix-sdk-crypto')).length)`;
+  await eventually(async () => (await page.evaluate(count)) === 1, { timeoutMs: 60_000 });
   await page.close();
   await readsAfterwards(again, roomId, PRECIOUS);
   const stores = (await names(again)).filter((name) => name.endsWith('::matrix-sdk-crypto'));
