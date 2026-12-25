@@ -92,6 +92,8 @@ interface Setup {
   /** What a fresh answer of the server says. */
   signed: Set<string>;
   confirmedPeople: Set<string>;
+  /** The identity of Ben that the server names, and the one that this device compared. */
+  identityOnServer: string | null;
   devices: Map<string, readonly [deviceId: string, signedByOwner: boolean][]>;
   failToSend: boolean;
   receive(request: FakeRequest): void;
@@ -103,9 +105,13 @@ function setup(): Setup {
   const sent: FakeRequest[] = [];
   const onConfirmed = vi.fn((): void => undefined);
   const stopping = new AbortController();
-  const state: Pick<Setup, 'signed' | 'confirmedPeople' | 'devices' | 'failToSend'> = {
+  const state: Pick<
+    Setup,
+    'signed' | 'confirmedPeople' | 'devices' | 'failToSend' | 'identityOnServer'
+  > = {
     signed: new Set(),
     confirmedPeople: new Set(),
+    identityOnServer: 'identity-1',
     devices: new Map([[BEN, [['B1', true]]]]),
     failToSend: false,
   };
@@ -126,11 +132,13 @@ function setup(): Setup {
       return true;
     },
     getUserVerificationStatus: async (userId: string) => ({
-      isCrossSigningVerified: () => refreshed.includes(userId) && state.confirmedPeople.has(userId),
+      isCrossSigningVerified: () => state.confirmedPeople.has(userId),
     }),
+    getUserCrossSigningKeys: async () => ({ master_key: { keys: { 'ed25519:x': 'identity-1' } } }),
     getDeviceVerificationStatus: async (userId: string, deviceId: string) => {
       const own = state.devices.get(userId)?.find(([id]) => id === deviceId);
-      const isSigned = userId === ME ? state.signed.has(deviceId) : own?.[1] === true;
+      const isOwnSigned = refreshed.includes(ME) && state.signed.has(deviceId);
+      const isSigned = userId === ME ? isOwnSigned : own?.[1] === true;
       return { signedByOwner: isSigned, crossSigningVerified: isSigned };
     },
     getUserDeviceInfo: async ([userId]: readonly string[]) =>
@@ -141,6 +149,12 @@ function setup(): Setup {
       getSafeUserId: () => ME,
       getDeviceId: () => 'A1',
       getRooms: () => [room],
+      downloadKeysForUsers: async ([userId]: readonly string[]) => ({
+        master_keys:
+          state.identityOnServer === null
+            ? {}
+            : { [userId ?? '']: { keys: { 'ed25519:x': state.identityOnServer } } },
+      }),
     }) as unknown as MatrixClient,
     crypto,
     stopped: stopping.signal,
@@ -510,13 +524,19 @@ describe('a comparison with a contact', () => {
     expect(s.kind()).toBe('ended');
   });
 
-  it('is not confirmed if the identity is another when it is done', async () => {
+  it.each([
+    ['the server names another identity when it is done', 'identity-2', true],
+    ['the server names no identity when it is done', null, true],
+    ['this device did not sign the identity', 'identity-1', false],
+  ])('is not confirmed if %s', async (_name, onServer, isSignedHere) => {
     const s = setup();
     await s.trust.compareWithPerson(BEN);
     s.sent[0]?.to(VerificationPhase.Ready);
     await settle();
     s.sent[0]?.verifier?.showEmoji();
     await s.trust.same();
+    s.identityOnServer = onServer;
+    s.confirmedPeople = new Set(isSignedHere ? [BEN] : []);
     s.sent[0]?.to(VerificationPhase.Done);
     await vi.advanceTimersByTimeAsync(11_000);
     expect(s.kind()).toBe('ended');

@@ -239,7 +239,11 @@ export interface MessengerTrust {
    * never told (D-18).
    */
   compareWithPerson(userId: string): Promise<string>;
-  /** A device of my own. */
+  /**
+   * A device of my own. On a device that lacked the keys, `confirmed` brings them within seconds:
+   * `keys.inspect()` then says `ready`, and `keys.continueRestore()` fetches the earlier messages
+   * without a recovery key (it answers `paused` until the keys are here).
+   */
   compareWithDevice(deviceId: string): Promise<string>;
   /**
    * The one comparison of the moment, or null. `withDeviceId` is null for a contact. A request from
