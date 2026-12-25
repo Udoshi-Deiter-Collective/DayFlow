@@ -54,7 +54,6 @@ the account changes. All times and the limit of 3 starts in 30 days come from Po
 - No permission can rest on a wait yet (`used` is always false): plan 15. Attacks and the live run:
   plan 14. The page behind the link is plan 29; the relay has no GET that changes or tells anything.
 - The web app has no `AUDIT_LABELS` for `messenger.wait_started`, `_stopped`, `_ended` (screens lane).
-- The second step is started with a code by email only, as the table of steps says.
 
 **Checks:** `pnpm lint`, `pnpm typecheck`, `pnpm boundaries`: exit 0. `pnpm test:relay`: exit 0, 69
 files, 1881 passed. Slot 1, `reset-store.pg.test.ts` + `upgrade.pg.test.ts`: exit 0, 103 passed; with
