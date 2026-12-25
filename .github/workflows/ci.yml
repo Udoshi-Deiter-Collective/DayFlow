@@ -397,6 +397,12 @@ jobs:
       - name: No install scripts in runtime dependencies
         run: pnpm security:deps
 
+      # Gate 2b — no AGPL code in the web build (ADR-0015), and the gate's own test.
+      - name: No AGPL package in the web app
+        run: |
+          pnpm security:licenses
+          node --test scripts/check-web-licenses.test.mjs
+
       # Gate 3 — dependency audit. docs/TESTING.md sets the Security gate at "Zero high/critical", so
       # `high` is the threshold; `--prod` scopes the BLOCKING check to what actually ships.
       - name: Production dependency audit (blocking)

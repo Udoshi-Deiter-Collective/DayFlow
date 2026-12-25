@@ -37,6 +37,7 @@ const GATES = [
   'test:perf',
   'test:bundle',
   'security:deps',
+  'security:licenses',
   'security:workflows',
 ];
 

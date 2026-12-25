@@ -42,6 +42,7 @@
     "validate:palette": "node scripts/validate-palette.mjs",
     "validate:palette:update-baseline": "node scripts/validate-palette.mjs --update-baseline",
     "security:deps": "node scripts/check-no-postinstall.mjs",
+    "security:licenses": "node scripts/check-web-licenses.mjs",
     "security:workflows": "node scripts/check-workflow-hygiene.mjs",
     "check": "node scripts/check.mjs",
     "ci": "node scripts/ci-local.mjs"

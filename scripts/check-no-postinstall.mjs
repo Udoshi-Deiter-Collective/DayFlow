@@ -23,13 +23,17 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare'];
 const REPO_ROOT = process.cwd();
-const LOCKFILE = join(REPO_ROOT, 'pnpm-lock.yaml');
-const STORE = join(REPO_ROOT, 'node_modules', '.pnpm');
+export const LOCKFILE = join(REPO_ROOT, 'pnpm-lock.yaml');
+export const STORE = join(REPO_ROOT, 'node_modules', '.pnpm');
 
-main();
+// scripts/check-web-licenses.mjs imports the lockfile functions below without running this gate.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}
 
 function main() {
   if (!existsSync(LOCKFILE)) {
@@ -179,7 +183,21 @@ function readOnlyBuiltDependencies() {
  * @returns {Set<string>}
  */
 function collectRuntimeRoots(lock) {
-  const roots = new Set();
+  const all = [...readImporters(lock).values()].flat();
+  return new Set(
+    all.filter((d) => !d.version.startsWith('link:')).map((d) => `${d.name}@${d.version}`),
+  );
+}
+
+/**
+ * The `dependencies:` of every workspace importer, by its path. A workspace member has the version
+ * `link:<relative path>`; every other version comes without its peer suffix.
+ * @param {string} lock
+ * @returns {Map<string, { name: string; version: string }[]>}
+ */
+export function readImporters(lock) {
+  /** @type {Map<string, { name: string; version: string }[]>} */
+  const importers = new Map();
   const lines = lock.split(/\r?\n/);
   const importersStart = lines.findIndex((l) => l === 'importers:');
   const packagesStart = lines.findIndex((l) => l === 'packages:');
@@ -190,6 +208,7 @@ function collectRuntimeRoots(lock) {
   // Walk importer blocks. Each importer is `  <path>:` at 2-space indent; within it, a
   // `    dependencies:` block at 4-space indent whose members are `      <name>:` at 6-space indent
   // followed by `        version: <ver>` at 8-space indent. We ignore `devDependencies`.
+  let current = [];
   let inDeps = false;
   let pendingName = null;
   for (let i = importersStart + 1; i < packagesStart; i++) {
@@ -204,8 +223,10 @@ function collectRuntimeRoots(lock) {
       pendingName = null;
       continue;
     }
-    if (/^ {2}\S/.test(line)) {
-      // New importer path — reset.
+    const importerMatch = line.match(/^ {2}(\S.*?):/);
+    if (importerMatch) {
+      current = [];
+      importers.set(importerMatch[1].replace(/^['"]|['"]$/g, ''), current);
       inDeps = false;
       pendingName = null;
       continue;
@@ -220,16 +241,13 @@ function collectRuntimeRoots(lock) {
     }
     const verMatch = line.match(/^ {8}version:\s*(.+)\s*$/);
     if (verMatch && pendingName) {
-      const version = verMatch[1].trim();
-      if (!version.startsWith('link:')) {
-        // Strip peer-dep suffix "(react@19.3.1)" to get the base version for the store key.
-        const base = version.replace(/\(.*\)$/, '').trim();
-        roots.add(`${pendingName}@${base}`);
-      }
+      // Strip peer-dep suffix "(react@19.3.1)" to get the base version for the store key.
+      const version = verMatch[1].trim().replace(/\(.*\)$/, '');
+      current.push({ name: pendingName, version: version.trim() });
       pendingName = null;
     }
   }
-  return roots;
+  return importers;
 }
 
 /**
@@ -239,7 +257,7 @@ function collectRuntimeRoots(lock) {
  * @param {string} lock
  * @returns {Map<string,string[]>}
  */
-function parseSnapshots(lock) {
+export function parseSnapshots(lock) {
   /** @type {Map<string,string[]>} */
   const map = new Map();
   const lines = lock.split(/\r?\n/);
@@ -305,7 +323,7 @@ function pushChild(map, key, child) {
  * @param {Map<string,string[]>} snapshots
  * @returns {Set<string>}
  */
-function resolveClosure(roots, snapshots) {
+export function resolveClosure(roots, snapshots) {
   const closure = new Set();
   const queue = [...roots];
   while (queue.length > 0) {
@@ -325,7 +343,7 @@ function resolveClosure(roots, snapshots) {
 }
 
 /** Split a `name@version` key (name may be scoped `@scope/pkg@version`). */
-function splitKey(key) {
+export function splitKey(key) {
   const at = key.lastIndexOf('@');
   return { name: key.slice(0, at), version: key.slice(at + 1) };
 }
@@ -338,7 +356,7 @@ function splitKey(key) {
  * @param {string} name package name
  * @returns {string|null}
  */
-function locatePackageJson(key, name) {
+export function locatePackageJson(key, name) {
   const { version } = splitKey(key.replace(/\(.*\)$/, ''));
   const mangledName = name.replace('/', '+');
   const prefix = `${mangledName}@${version}`;

@@ -92,9 +92,11 @@ const CI_JOBS = [
   {
     job: 'security',
     // gitleaks runs only in CI (it downloads a pinned, checksum-verified binary there). Locally the
-    // security suite is the three gate scripts that need no network; `pnpm audit` is advisory here.
+    // security suite is the gate scripts that need no network; `pnpm audit` is advisory here.
     cmds: [
       ['pnpm', 'run', 'security:deps'],
+      ['pnpm', 'run', 'security:licenses'],
+      ['node', '--test', 'scripts/check-web-licenses.test.mjs'],
       ['pnpm', 'run', 'security:workflows'],
       ['pnpm', 'audit', '--audit-level', 'high', '--prod'],
     ],
