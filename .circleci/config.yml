@@ -6,6 +6,7 @@ executors:
       - image: cimg/node:24.14.0
     resource_class: medium
   playwright:
+    # Playwright detects the host CPU count. Each medium executor gets two CPUs.
     docker:
       - image: mcr.microsoft.com/playwright:v1.66.0-noble
     resource_class: medium
@@ -106,7 +107,7 @@ jobs:
           no_output_timeout: 20m
           command: |
             pnpm build
-            pnpm test:forms
+            pnpm test:forms --workers=2
       - browser-reports
 
   a11y-shard:
@@ -118,7 +119,7 @@ jobs:
           no_output_timeout: 20m
           command: |
             pnpm build
-            pnpm test:a11y --shard="$((CIRCLE_NODE_INDEX + 1))/$CIRCLE_NODE_TOTAL"
+            pnpm test:a11y --workers=2 --shard="$((CIRCLE_NODE_INDEX + 1))/$CIRCLE_NODE_TOTAL"
       - browser-reports
 
   a11y:
