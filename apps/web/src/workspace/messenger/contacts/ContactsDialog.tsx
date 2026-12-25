@@ -9,9 +9,12 @@ import { forgetInvite } from './inviteLink';
 import type { People } from './usePeople';
 import './contacts.css';
 
-/** What the list hands on. A missing one hides its entry. Plan 04-07 connects the rest. */
+/** What the list hands on. A missing one hides its entry. */
 export interface ContactActions {
   readonly onWrite?: (contact: Contact) => void;
+  readonly onNewGroup?: () => void;
+  /** Without a message of this person there is nothing to report. */
+  readonly canReport?: (contact: Contact) => boolean;
   readonly onReport?: (contact: Contact) => void;
   readonly onRemove?: (contact: Contact) => void;
   readonly onBlock?: (contact: Contact) => void;
@@ -47,7 +50,7 @@ const entriesFor = (contact: Contact, actions: ContactActions): readonly MenuEnt
   (
     [
       ['Compare emoji', actions.onCompare],
-      ['Report', actions.onReport],
+      ['Report', actions.canReport?.(contact) === false ? undefined : actions.onReport],
       ['Remove contact', actions.onRemove],
       ['Block', actions.onBlock],
     ] as const
@@ -364,7 +367,12 @@ function NewChat({
   return (
     <MessengerScreen
       heading="New chat"
-      actions={[{ label: 'Invite someone', onPress: () => onView({ kind: 'invite' }) }]}
+      actions={[
+        ...(actions.onNewGroup === undefined || accepted.length === 0
+          ? []
+          : [{ label: 'New group', onPress: actions.onNewGroup }]),
+        { label: 'Invite someone', onPress: () => onView({ kind: 'invite' }) },
+      ]}
     >
       {accepted.length === 0 ? (
         <p>

@@ -17,6 +17,7 @@ import { ActionMenu, type MenuEntry } from '../ActionMenu';
 import { ChangedContactQuestion } from '../ChangedContactQuestion';
 import type { AppConversations, AppTrust } from '../clientHolder';
 import { FAILED } from '../contacts/InviteDialogs';
+import { CANNOT_WRITE, cannotWrite } from '../groups/groupModel';
 import { MessengerScreen } from '../MessengerScreen';
 import { TrustNotice } from '../TrustNotice';
 import { Composer } from './Composer';
@@ -39,10 +40,11 @@ import { useComposer } from './useComposer';
 import { useMessageScroll } from './useMessageScroll';
 import { useRovingFocus } from './useRovingFocus';
 
-/** Plan 04-07 connects these. A missing one hides its entry. */
+/** A missing one hides its entry. */
 export interface MessageActions {
   readonly onReport?: (item: TimelineItem) => void;
-  readonly onBlock?: (userId: string) => void;
+  /** Whoever wrote this message. */
+  readonly onBlock?: (item: TimelineItem) => void;
   readonly onLeave?: () => void;
   /** The person in a chat of two, the people in a group. */
   readonly onPeople?: () => void;
@@ -55,6 +57,8 @@ export interface ConversationProps {
   readonly trust: AppTrust;
   readonly me: string;
   readonly nameOf: (userId: string) => string;
+  /** Accepted contacts. Null while they are not known. */
+  readonly contactIds: ReadonlySet<string> | null;
   readonly masked: boolean;
   readonly actions: MessageActions;
   /** Back to the list, on every screen width. */
@@ -69,7 +73,7 @@ const REACTION_NAMES = Object.entries(REACTIONS) as [keyof typeof REACTIONS, str
 
 /** One chat. Give it the room's ID as its `key`, because everything here belongs to one opening. */
 export function Conversation(props: ConversationProps): JSX.Element {
-  const { chat, conversations, trust, me, nameOf, masked, actions, onBack } = props;
+  const { chat, conversations, trust, me, nameOf, contactIds, masked, actions, onBack } = props;
   const { roomId, blockedBy } = chat;
   const isGroup = chat.kind === 'group';
   const title = titleOf(chat, me, nameOf);
@@ -158,7 +162,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
   // ---- Writing ----
 
   const partner = partnerOf(chat, me);
-  const isOver = blockedBy === 'left_alone';
+  const isOver = blockedBy === 'left_alone' || cannotWrite(chat, me, contactIds);
   const isOff = blockedBy === 'signing_out' || isOwnProblem(blockedBy);
   const canWrite = !isOver && !isOff && !chat.isInvitation;
   /** C1: someone who was compared once and has another identity now. */
@@ -232,7 +236,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
       case 'report':
         return one('Report', actions.onReport && (() => actions.onReport?.(item)));
       case 'block':
-        return one(`Block ${who}`, actions.onBlock && (() => actions.onBlock?.(item.senderId)));
+        return one(`Block ${who}`, actions.onBlock && (() => actions.onBlock?.(item)));
       case 'leave':
         return one('Leave this chat', actions.onLeave);
       case 'people':
@@ -397,7 +401,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
         <p role="status" className="df-chat__status">
           {status}
         </p>
-        <Hint chat={chat} name={<MaskedText text={title} masked={masked} />} />
+        <Hint chat={chat} isOver={isOver} name={<MaskedText text={title} masked={masked} />} />
         {isOver || chat.isInvitation ? null : (
           <>
             <Composer
@@ -495,24 +499,23 @@ function PartnerNotice({
 /** Why a message waits, or why the field is gone. Never a reason about the other person. */
 function Hint({
   chat: { kind, blockedBy, isInvitation },
+  isOver,
   name,
 }: {
   readonly chat: Chat;
+  readonly isOver: boolean;
   readonly name: JSX.Element;
 }): JSX.Element | null {
   const isGroup = kind === 'group';
   if (isInvitation) return <p className="df-chat__hint">Opening this chat…</p>;
+  if (isOver) {
+    return (
+      <p className="df-chat__hint">
+        {isGroup ? CANNOT_WRITE : <>{name} left this chat. You can’t write here any more.</>}
+      </p>
+    );
+  }
   switch (blockedBy) {
-    case 'left_alone':
-      return (
-        <p className="df-chat__hint">
-          {isGroup ? (
-            'You can’t write in this group right now. You can still read it or leave.'
-          ) : (
-            <>{name} left this chat. You can’t write here any more.</>
-          )}
-        </p>
-      );
     case 'waiting_for_member':
       return (
         <p className="df-chat__hint">

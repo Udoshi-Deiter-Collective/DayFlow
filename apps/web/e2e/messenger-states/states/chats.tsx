@@ -1,5 +1,5 @@
 import { type JSX, useState } from 'react';
-import { ChatsPage, type PageActions } from '../../../src/workspace/messenger/ChatsPage';
+import { ChatsPage } from '../../../src/workspace/messenger/ChatsPage';
 import {
   ContactsDialog,
   type ContactsView,
@@ -13,16 +13,8 @@ const ask = new URLSearchParams(location.search);
 const say = (what: string) => (): void => {
   document.title = what;
 };
-/** Until plan 04-07 connects them, they only say that they were called. */
-const actions: PageActions = {
-  onReport: say('report'),
-  onBlock: say('block'),
-  onLeave: say('leave'),
-  onPeople: say('people'),
-  onInvitation: say('invitation'),
-  onSettings: say('settings'),
-  contact: { onReport: say('report'), onRemove: say('remove'), onBlock: say('block') },
-};
+/** The dialog of the contacts alone: its ways out only say that they were called. */
+const actions = { onReport: say('report'), onRemove: say('remove'), onBlock: say('block') };
 const answer = ask.get('answer');
 const contactsAnswer = answer === 'refused' || answer === 'failed' ? answer : 'yes';
 
@@ -41,13 +33,7 @@ const page = (isEmpty: boolean, hasContacts: boolean) => (): JSX.Element => {
   return (
     <main style={{ padding: 'min(16px, 2vw)' }}>
       <h1 className="df-visually-hidden">Messenger states</h1>
-      <ChatsPage
-        scope="states"
-        client={client}
-        api={api}
-        masked={ask.has('masked')}
-        {...(ask.has('bare') ? {} : { actions })}
-      />
+      <ChatsPage scope="states" client={client} api={api} masked={ask.has('masked')} />
     </main>
   );
 };
@@ -66,7 +52,7 @@ const contacts =
           <ContactsDialog
             api={api}
             people={people}
-            actions={{ onWrite: say('write'), ...actions.contact }}
+            actions={{ onWrite: say('write'), ...actions }}
             masked={ask.has('masked')}
             first={first}
             onClose={() => setIsOpen(false)}

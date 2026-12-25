@@ -9,6 +9,7 @@ import type {
 } from '@dayflow/messenger';
 import type { AppClient, AppConversations } from '../../src/workspace/messenger/clientHolder';
 import type {
+  Block,
   Contact,
   ContactsApi,
   Invite,
@@ -268,6 +269,12 @@ export function fakeClient(
       reactions: next.length === 0 ? others : [...others, { reaction, userIds: next }],
     });
   };
+  const readMarks = createObservable(true);
+  const drop = async (gone: readonly string[]): Promise<void> => {
+    // As the real one: a moment after the question.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    list.set(list.getSnapshot().filter((c) => !gone.includes(c.roomId)));
+  };
   const conversations: AppConversations = {
     list,
     timeline,
@@ -298,14 +305,26 @@ export function fakeClient(
       marked.push(roomId);
       setChat(roomId, { hasNew: false, firstNewKey: null });
     },
-    readMarks: createObservable(true),
-    setReadMarks: async () => undefined,
+    readMarks,
+    setReadMarks: async (isOn) => readMarks.set(isOn),
     nothingToAnswer: async (roomId) => setChat(roomId, { isWaitingForMe: false }),
-    createGroup: async () => '',
+    createGroup: async (name, userIds) => {
+      const members = [ME, ...userIds];
+      const { chat: added } = chat('new-group', [], {
+        ...{ kind: 'group', name, memberIds: members, joinedIds: [ME], invitedIds: userIds },
+        blockedBy: 'waiting_for_member',
+      });
+      list.set([...list.getSnapshot(), added]);
+      return added.roomId;
+    },
     invite: async () => undefined,
-    removeFromGroup: async () => undefined,
-    leave: async () => undefined,
-    hide: async () => undefined,
+    removeFromGroup: async (roomId, userId) => {
+      const others = list.getSnapshot().find((c) => c.roomId === roomId)?.joinedIds ?? [];
+      const joinedIds = others.filter((other) => other !== userId);
+      setChat(roomId, { joinedIds, memberIds: joinedIds });
+    },
+    leave: async (roomId) => drop([roomId]),
+    hide: drop,
     names: createObservable(NAMES),
     rememberNames: async () => undefined,
     draft: async (roomId) => drafts[roomId] ?? '',
@@ -371,6 +390,7 @@ export function fakeContacts(
         contact('Cem'),
       ];
   let invites: readonly Invite[] = isEmpty ? [] : [{ id: 'i1', kind: 'link', expiresAt: FAR }];
+  let blocked: readonly Block[] = [];
   const drop = async (gone: string): Promise<boolean> => {
     contacts = contacts.filter((c) => c.id !== gone);
     invites = invites.filter((i) => i.id !== gone);
@@ -399,9 +419,20 @@ export function fakeContacts(
     },
     decline: drop,
     remove: drop,
-    blocks: async () => [],
-    block: async () => true,
-    unblock: async () => true,
+    blocks: async () => blocked,
+    block: async (target) => {
+      const isTarget = (c: Contact): boolean =>
+        'userId' in target ? c.userId === target.userId : c.id === target.contactId;
+      const displayName = contacts.find(isTarget)?.displayName ?? null;
+      contacts = contacts.filter((c) => !isTarget(c));
+      const userId = 'userId' in target ? target.userId : null;
+      blocked = [...blocked, { id: 'b1', displayName, userId, createdAt: FAR }];
+      return true;
+    },
+    unblock: async (gone) => {
+      blocked = blocked.filter((b) => b.id !== gone);
+      return true;
+    },
     sendReport: async () => 'sent',
   };
 }

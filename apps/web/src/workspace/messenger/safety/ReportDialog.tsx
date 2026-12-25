@@ -2,6 +2,7 @@ import type { TimelineItem } from '@dayflow/messenger';
 import { type JSX, useCallback, useEffect, useId, useState } from 'react';
 import '../../tune/tune.css';
 import { ErrorLine, Field } from '../../ui/Field';
+import type { SentReport } from '../contacts/contactsApi';
 import { CurtainUp, FAILED, Failure, MessageDialog, type Person } from '../MessageDialog';
 import { MessengerScreen } from '../MessengerScreen';
 import { ReportPreview } from './ReportPreview';
@@ -17,9 +18,6 @@ import {
   reportable,
   writeReport,
 } from './report';
-
-/** As in `contactsApi.ts`. */
-export type SentReport = 'sent' | 'too_large' | 'limit' | 'failed';
 
 export interface ReportFormProps {
   readonly person: Person;

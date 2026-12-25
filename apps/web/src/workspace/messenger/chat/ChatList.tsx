@@ -25,8 +25,7 @@ export interface ChatListProps {
   readonly hasContacts: boolean | null;
   readonly onOpen: (roomId: string) => void;
   readonly onRequest: (contact: Contact) => void;
-  /** Plan 04-07. Without it, invitations to groups are not listed. */
-  readonly onInvitation?: ((chat: Conversation) => void) | undefined;
+  readonly onInvitation: (chat: Conversation) => void;
   readonly onNewChat: () => void;
   readonly onContacts: () => void;
   readonly onInvite: () => void;
@@ -118,7 +117,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
       </section>
     ) : null;
 
-  const invitations = props.onInvitation === undefined ? [] : invitationsIn(chats);
+  const invitations = invitationsIn(chats);
   return (
     <nav className="df-chats__list" aria-label="Chats">
       <header>
@@ -212,7 +211,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
                       aria-label={
                         masked ? 'Look at the invitation' : `Look at the invitation from ${who}`
                       }
-                      onClick={() => props.onInvitation?.(chat)}
+                      onClick={() => props.onInvitation(chat)}
                     >
                       Look
                     </button>

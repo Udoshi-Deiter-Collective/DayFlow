@@ -1,6 +1,7 @@
-import type { Conversation as Chat, TimelineItem } from '@dayflow/messenger';
+import type { Conversation as Chat } from '@dayflow/messenger';
 import {
   type JSX,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -8,51 +9,35 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { ActionMenu, type MenuEntry } from './ActionMenu';
+import { lazyPart } from '../../version/lazyPart';
+import { ActionMenu } from './ActionMenu';
 import { ChatList } from './chat/ChatList';
 import { Conversation, type MessageActions } from './chat/Conversation';
 import { partnerOf, UNKNOWN_NAME } from './chat/chatModel';
 import type { AppClient } from './clientHolder';
-import { type ContactActions, ContactsDialog, type ContactsView } from './contacts/ContactsDialog';
-import type { ContactsApi } from './contacts/contactsApi';
+import { ContactsDialog, type ContactsView } from './contacts/ContactsDialog';
+import type { Contact, ContactsApi } from './contacts/contactsApi';
 import { FAILED } from './contacts/InviteDialogs';
 import { heldInvite } from './contacts/inviteLink';
 import { usePeople } from './contacts/usePeople';
+import type { PageDialog } from './messagesDialogs';
+import { type ReportSource, sourceFor, sourceFrom } from './safety/reportSource';
 import '../auth/auth.css';
 import '../tasks/tasks.css';
 import './messenger.css';
 import './chat/chat.css';
 
-/** What opens the dialogs of plan 04-06. Plan 04-07 connects them; a missing one hides its entry. */
-export interface PageActions {
-  readonly onReport?: (chat: Chat, item: TimelineItem) => void;
-  readonly onBlock?: (userId: string, chat: Chat) => void;
-  readonly onLeave?: (chat: Chat) => void;
-  readonly onPeople?: (chat: Chat) => void;
-  readonly onCompare?: (userId: string) => void;
-  readonly onInvitation?: (chat: Chat) => void;
-  readonly onSettings?: () => void;
-  readonly contact?: Omit<ContactActions, 'onWrite'>;
-}
+const MessagesDialogs = lazyPart(() => import('./messagesDialogs').then((m) => m.MessagesDialogs));
 
 export interface ChatsPageProps {
   readonly scope: string;
   readonly client: Pick<AppClient, 'conversations' | 'trust' | 'userId'>;
   readonly api: ContactsApi;
   readonly masked: boolean;
-  readonly actions?: PageActions;
 }
 
-const NO_ACTIONS: PageActions = {};
-
 /** The list and the chat side by side. Up to 760px wide, one at a time. */
-export function ChatsPage({
-  scope,
-  client,
-  api,
-  masked,
-  actions = NO_ACTIONS,
-}: ChatsPageProps): JSX.Element {
+export function ChatsPage({ scope, client, api, masked }: ChatsPageProps): JSX.Element {
   const { conversations, trust, userId: me } = client;
   const chats = useSyncExternalStore(conversations.list.subscribe, conversations.list.getSnapshot);
   const names = useSyncExternalStore(
@@ -67,6 +52,12 @@ export function ChatsPage({
     const secret = heldInvite(scope);
     return secret === null ? null : { kind: 'use', secret };
   });
+  const [dialog, setDialog] = useState<PageDialog | null>(null);
+  /** One dialog at a time. */
+  const show = (next: PageDialog): void => {
+    setView(null);
+    setDialog(next);
+  };
   const box = useRef<HTMLDivElement>(null);
 
   // The same link again, or another one, while the page is open.
@@ -137,18 +128,50 @@ export function ChatsPage({
   };
 
   const chat = chats.find(({ roomId }) => roomId === openId) ?? null;
+  const isThere = chat !== null;
+  const lastThere = useRef<string | null>(null);
+  useEffect(() => {
+    if (isThere) lastThere.current = openId;
+    // Left, blocked, or taken out of the group.
+    else if (openId !== null && lastThere.current === openId) setOpenId(null);
+  }, [isThere, openId]);
+
+  // A dialog gives the focus back to where it came from. If that is gone too, the list gets it.
+  const wasUsed = useRef(false);
+  useEffect(() => {
+    if (dialog !== null || view !== null || openId !== null) wasUsed.current = true;
+    if (dialog !== null || view !== null || !wasUsed.current) return;
+    const timer = setTimeout(() => {
+      const now = document.activeElement;
+      if (now !== null && now !== document.body) return;
+      (
+        box.current?.querySelector<HTMLElement>('.df-chats__row[tabindex="0"]') ??
+        box.current?.querySelector<HTMLElement>('.df-chats__list button')
+      )?.focus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [dialog, view, openId]);
+
   const contacts = people.contacts;
+  const contactIds = useMemo(
+    () => (contacts === null ? null : new Set(known.keys())),
+    [contacts, known],
+  );
+  const sourceOf = (userId: string, roomId: string | null): ReportSource | null =>
+    sourceFor(chats, (id) => conversations.timeline(id).getSnapshot(), userId, roomId);
   const messageActions = (of: Chat): MessageActions => ({
-    ...(actions.onReport && { onReport: (item) => actions.onReport?.(of, item) }),
-    ...(actions.onBlock && { onBlock: (userId) => actions.onBlock?.(userId, of) }),
-    ...(actions.onLeave && { onLeave: () => actions.onLeave?.(of) }),
-    ...(actions.onPeople && { onPeople: () => actions.onPeople?.(of) }),
-    ...(actions.onCompare && { onCompare: actions.onCompare }),
+    onReport: (item) =>
+      show({ kind: 'report', userId: item.senderId, source: sourceFrom(of.roomId, item) }),
+    onBlock: (item) => {
+      const { senderId: userId } = item;
+      const target = { name: nameOf(userId), userId, contactId: null };
+      show({ kind: 'block', target, source: sourceFrom(of.roomId, item) });
+    },
+    onLeave: () => show({ kind: 'leave', chat: of }),
+    onPeople: () => show({ kind: of.kind === 'group' ? 'group' : 'person', chat: of }),
   });
-  const pageEntries: readonly MenuEntry[] =
-    actions.onSettings === undefined
-      ? []
-      : [{ label: 'Message settings', onSelect: actions.onSettings }];
+  const sourceOfContact = ({ userId }: Contact): ReportSource | null =>
+    userId === null ? null : sourceOf(userId, null);
   return (
     <div ref={box} className="df-chats" data-open={openId === null ? undefined : ''}>
       <ChatList
@@ -161,12 +184,18 @@ export function ChatsPage({
         hasContacts={contacts === null ? null : contacts.some((c) => c.status === 'accepted')}
         onOpen={open}
         onRequest={(contact) => setView({ kind: 'request', contact })}
-        onInvitation={actions.onInvitation}
+        onInvitation={(of) => show({ kind: 'invitation', chat: of })}
         onNewChat={() => setView({ kind: 'new_chat' })}
         onContacts={() => setView({ kind: 'list' })}
         onInvite={() => setView({ kind: 'invite' })}
         onUseInvite={() => setView({ kind: 'use', secret: '' })}
-        menu={<ActionMenu name="Messages menu" title="Messages" entries={pageEntries} />}
+        menu={
+          <ActionMenu
+            name="Messages menu"
+            title="Messages"
+            entries={[{ label: 'Message settings', onSelect: () => show({ kind: 'settings' }) }]}
+          />
+        }
       />
       {chat === null ? (
         <div className="df-chats__nothing">
@@ -186,6 +215,7 @@ export function ChatsPage({
           trust={trust}
           me={me}
           nameOf={nameOf}
+          contactIds={contactIds}
           masked={masked}
           actions={messageActions(chat)}
           onBack={back}
@@ -200,15 +230,51 @@ export function ChatsPage({
           api={api}
           people={people}
           actions={{
-            ...actions.contact,
             onWrite: ({ userId }) => {
               if (userId !== null) void write(userId);
             },
+            onNewGroup: () => show({ kind: 'new_group' }),
+            canReport: (contact) => sourceOfContact(contact) !== null,
+            onReport: (contact) => {
+              const source = sourceOfContact(contact);
+              const { userId } = contact;
+              if (userId !== null && source !== null) show({ kind: 'report', userId, source });
+            },
+            onRemove: (contact) => show({ kind: 'remove', contact }),
+            onBlock: (contact) =>
+              show({
+                kind: 'block',
+                target: {
+                  name: contact.displayName,
+                  userId: contact.userId,
+                  contactId: contact.id,
+                },
+                source: sourceOfContact(contact),
+              }),
           }}
           masked={masked}
           first={view}
           onClose={() => setView(null)}
         />
+      )}
+      {dialog === null ? null : (
+        <Suspense fallback={null}>
+          <MessagesDialogs
+            dialog={dialog}
+            conversations={conversations}
+            chats={chats}
+            people={people}
+            api={api}
+            me={me}
+            nameOf={(userId) => known.get(userId) ?? names[userId] ?? null}
+            masked={masked}
+            sourceOf={sourceOf}
+            onShow={show}
+            onOpenChat={setOpenId}
+            onWrite={(userId) => void write(userId)}
+            onClose={() => setDialog(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

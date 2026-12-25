@@ -1,12 +1,10 @@
 import type { TimelineItem } from '@dayflow/messenger';
 import { type JSX, useEffect, useState } from 'react';
+import type { SentReport } from '../../../src/workspace/messenger/contacts/contactsApi';
 import { MessageSettings } from '../../../src/workspace/messenger/MessageSettings';
 import { BlockDialog } from '../../../src/workspace/messenger/safety/BlockDialog';
 import { RemoveContactDialog } from '../../../src/workspace/messenger/safety/RemoveContactDialog';
-import {
-  ReportDialog,
-  type SentReport,
-} from '../../../src/workspace/messenger/safety/ReportDialog';
+import { ReportDialog } from '../../../src/workspace/messenger/safety/ReportDialog';
 import type { SharedChat } from '../../../src/workspace/messenger/safety/sharedChats';
 
 /**

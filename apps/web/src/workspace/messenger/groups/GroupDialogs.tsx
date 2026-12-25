@@ -25,7 +25,7 @@ import {
   peopleIn,
 } from './groupModel';
 
-/** M5. Everything comes in as props; plan 04-07 connects it. */
+/** M5. Everything comes in as props. */
 
 /** Said before anyone makes or fills a group (D-02). An invitation says it in its own words. */
 const NamesAreSeen = (): JSX.Element => (
