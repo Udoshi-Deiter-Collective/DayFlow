@@ -50,7 +50,7 @@ Plans:
   3. Blocking stops messages, calls and invitations at the server, and the blocked person is not told
   4. Messaging cannot be enabled without an age band, and the under-18 defaults of PRD §18.6 hold for every pairing
   5. A report contains exactly the messages the reporter selected, and every read of it is audited
-**Plans**: 10 plans
+**Plans**: 12 plans
 
 Plans:
 - [x] 02-01-PLAN.md — Settings, the table of age-band pairs, and the pure decision functions (wave 1)
@@ -64,6 +64,7 @@ Plans:
 - [x] 02-09-PLAN.md — Live proof with the real relay image, Postgres and Synapse (wave 9)
 - [x] 02-10-PLAN.md — Flag-off test, full run and records (wave 10)
 - [x] 02-11-PLAN.md — Close the findings of the code review (wave 11)
+- [x] 02-12-PLAN.md — Close the warnings of the goal verification (wave 12)
 
 ### Phase 3: Encrypted Client Core
 **Goal**: A browser can send, read and restore encrypted messages, and no server ever sees plaintext
@@ -177,7 +178,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Homeserver & Sessions | 7/7 | Complete | 2026-12-24 |
-| 2. Contacts & Safety Policy | 11/11 | Complete   | 2026-12-24 |
+| 2. Contacts & Safety Policy | 12/12 | Complete   | 2026-12-25 |
 | 3. Encrypted Client Core | 0/32 | Not started | - |
 | 4. Chat & Files | 0/TBD | Not started | - |
 | 5. Board & Alerts | 0/TBD | Not started | - |
