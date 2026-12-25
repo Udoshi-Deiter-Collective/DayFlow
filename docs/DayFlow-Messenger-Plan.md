@@ -139,15 +139,17 @@ Ticked items pass on feature/messenger; not yet merged. They cover the server on
 
 ### Phase 3: Encrypted client core
 
-- [ ] `packages/messenger`: typed service interface, so the interface never imports `matrix-js-sdk` directly
-- [ ] Lazy chunk with a bundle budget; AGPL package check in CI
-- [ ] Session start, token refresh and sign-out, including clearing local crypto data
-- [ ] One owning tab at a time, reusing the board engine's Web Locks approach
-- [ ] Rust crypto store in IndexedDB, with a clear message when storage is unavailable or evicted
-- [ ] Recovery key created and confirmed before messaging activates; restore on a new device
-- [ ] Cross-signing and device verification by emoji or QR code
-- [ ] Rooms always created encrypted; unencrypted events refused and flagged
-- [ ] Canary test: known plaintext never appears in the relay, Synapse database or logs
+Ticked items pass on feature/messenger; not yet merged. They were run on `messenger/together`, the branch that joins the lanes of feature/messenger. The test behind each tick is in `03-32-SUMMARY.md`.
+
+- [x] `packages/messenger`: typed service interface, so the interface never imports `matrix-js-sdk` directly
+- [x] Lazy chunk with a bundle budget; AGPL package check in CI
+- [x] Session start, token refresh and sign-out, including clearing local crypto data
+- [x] One owning tab at a time, reusing the board engine's Web Locks approach
+- [ ] Rust crypto store in IndexedDB, with a clear message when storage is unavailable or evicted. The encrypted store in IndexedDB is shown. No test names the message for storage that is unavailable or was evicted, so this stays open
+- [x] Recovery key created and confirmed before messaging activates; restore on a new device
+- [x] Cross-signing and device verification by emoji. A QR code is not part of this phase (D-21)
+- [x] Rooms always created encrypted; unencrypted events refused and flagged
+- [x] Canary test: known plaintext never appears in the relay, Synapse database or logs
 
 ### Phase 4: Chat and files
 
