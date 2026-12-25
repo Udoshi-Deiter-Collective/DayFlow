@@ -91,10 +91,12 @@ describe('the devices with messages', () => {
   });
 
   it('leaves out a device that is pending, revoked or signed out of messages', async () => {
-    const laptop = await h.enter(ANN);
-    await h.openSession(laptop);
+    const first = await h.enter(ANN);
+    await h.openSession(first);
+    h.later(MINUTE); // the list is in the order in which the devices were added
     const tablet = await secondDevice(h, ANN);
     await h.openSession(tablet);
+    const laptop = await h.renew(first);
     const pending = { ...(await h.signIn(ANN)), email: ANN };
     const ids = async (): Promise<unknown> =>
       ((await h.call(laptop, 'GET', DEVICES)).body['devices'] as { deviceId: string }[]).map(
