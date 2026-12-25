@@ -4,9 +4,9 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createDbPool } from '../src/db/pool.js';
-import { compose, composeWith, required, restartProxy } from './support.js';
+import { compose, composeWith, PROJECT, required, restartProxy } from './support.js';
 
-const CONTAINER = 'dayflow-messenger-test-policy-relay';
+const CONTAINER = `${PROJECT}-policy-relay`;
 const URL = 'http://relay:8787';
 
 /**

@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
+import { STATES_URL } from './fixtures/slot.js';
 
 /** The shared pieces under the messenger's screens, on the page with prepared states. */
 
-test.use({ baseURL: 'http://127.0.0.1:4174' });
+test.use({ baseURL: STATES_URL });
 
 const show = async (page: Page, state: string, theme: 'light' | 'dark' = 'light') => {
   await page.goto(`/?state=${state}&theme=${theme}`);
