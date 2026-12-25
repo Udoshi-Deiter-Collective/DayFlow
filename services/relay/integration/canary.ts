@@ -308,14 +308,13 @@ const first = ({ browsers }: World): TestBrowser => {
   if (watched === undefined) throw new Error('No browser to look at');
   return watched.browser;
 };
-/** A page of the first browser that is open, on the origin. */
-const anOpenPage = (world: World): Page => {
-  const page = first(world)
-    .context.pages()
+/** A page on the origin: one that is open, or a new one in the first browser. */
+async function aPage(world: World): Promise<Page> {
+  const open = world.browsers
+    .flatMap(({ browser }) => browser.context.pages())
     .find((candidate) => candidate.url().startsWith(PAGE_ORIGIN));
-  if (page === undefined) throw new Error('The first browser has no open page');
-  return page;
-};
+  return open ?? blankPage(first(world).context);
+}
 
 /** The ciphertext of the newest message that the browser with this Matrix device sent. */
 async function ciphertextFrom(deviceId: string): Promise<string> {
@@ -449,10 +448,11 @@ export const PLACES: readonly Place[] = [
     read: async ({ browsers }) => browsers.map(({ browser }) => browser.everyLine()).join('\n'),
     putControl: async (world) => {
       const control = newControl();
-      await anOpenPage(world).evaluate((line: string) => console.debug(line), control);
-      await eventually(async () => first(world).everyLine().includes(control), {
-        timeoutMs: 10_000,
-      });
+      const page = await aPage(world);
+      await page.evaluate((line: string) => console.debug(line), control);
+      const isThere = async (): Promise<boolean> =>
+        world.browsers.some(({ browser }) => browser.everyLine().includes(control));
+      await eventually(isThere, { timeoutMs: 10_000 });
       return control;
     },
   },
