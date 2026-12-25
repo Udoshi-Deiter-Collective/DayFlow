@@ -20,6 +20,7 @@ from synapse.util.async_helpers import timeout_deferred
 
 from . import structure
 from .group_people import GROUP_PEOPLE_PATH, GroupPeople
+from .identity import guard_identity
 from .lookups import guard_keys, guard_profiles
 from .private_api import checked_method, store_of
 from .shared_rooms import PATH, SharedRooms
@@ -183,6 +184,7 @@ class DayFlowPolicy:
         guard_to_device(api, self._ask_who_may_receive)
         guard_profiles(api)
         guard_keys(api)
+        guard_identity(api, self._ask)
         api.register_web_resource(PATH, SharedRooms(api, config.secret))
         api.register_web_resource(GROUP_PEOPLE_PATH, GroupPeople(api, config.secret))
         # Sees every event of every room, by whatever path it comes (D-23).
