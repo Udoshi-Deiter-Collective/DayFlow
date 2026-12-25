@@ -19,7 +19,11 @@ export async function openApp({ browser, person }: Device, address = '/'): Promi
   await context.grantPermissions(['local-network-access'], { origin: PAGE_ORIGIN });
   await context.route(`${PAGE_ORIGIN}/**`, async (route, request) => {
     const { pathname } = new URL(request.url());
-    if (pathname.startsWith('/v1/')) return route.fallback();
+    if (pathname.startsWith('/v1/')) {
+      // Everybody has an address of their own, or together they use up what one address may do.
+      const headers = { ...request.headers(), 'x-forwarded-for': person.remoteAddress };
+      return route.continue({ headers }).catch(() => undefined);
+    }
     // A service worker would answer in place of this route.
     if (pathname === '/sw.js') return route.fulfill({ status: 404 });
     // The server answers every page of the app with the same file.
