@@ -7,8 +7,8 @@ import { addCustomWatch } from './fixtures/watches.js';
 
 /**
  * 05-21: the shared widget spread (D-13, D-14, BOARD-03) and the M0 proof on device-direct sources
- * (D-31, D-32). One spread opens from a grid tile, an Orbit node and an In-orbit row through
- * `widget:open`. It renders the full forms with their visible table twins, a Why section from the
+ * (D-31, D-32). One spread opens with Enter on a grid tile or an Orbit node, through `widget:open`.
+ * A click on either only shows the interest in the panel beside the board. It renders the full forms with their visible table twins, a Why section from the
  * engine's decomposition, the action cluster, stories, History and an honest provenance footer.
  *
  * Every test runs the live engine with the device-direct connectors stubbed from their Phase 2
@@ -150,6 +150,8 @@ test("M0: Space & science opened from an Orbit node shows its story volume from 
   await expect(node).toHaveCount(1);
   await node.click();
   await expect(node).toHaveAttribute('aria-current', 'true');
+  await expect(spread(page)).toHaveCount(0);
+  await node.press('Enter');
 
   const body = spreadFor(page, '4');
   await expect(body).toBeVisible();
@@ -188,7 +190,7 @@ test('In-orbit list on /orbit focuses without a modal; World news spread says th
 
   const node = orbitNode(page, 'world');
   await expect(node).toHaveCount(1);
-  await node.click();
+  await node.press('Enter');
 
   await expect(spreadFor(page, 'world')).toBeVisible();
   await expect(footer(page)).toContainText('gathered by the DayFlow server');
@@ -251,8 +253,12 @@ test('Pin and Unpin from the spread are recorded in its History, newest first', 
   await showGrid(page);
   const tile = tileById(page, 'culture');
   await expect(tile).toBeVisible();
-  // A click on the tile body (not its cluster) opens the spread.
+  // A click on the tile body (not its cluster) only shows it in the panel; Enter opens the spread.
   await tile.locator('.df-tile__name').click();
+  await expect(tile).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.df-inspector-card')).toContainText('Culture');
+  await expect(spread(page)).toHaveCount(0);
+  await tile.press('Enter');
   await expect(spreadFor(page, 'culture')).toBeVisible();
   await expect(spread(page).getByText('No changes yet.')).toBeVisible({ timeout: 10_000 });
 

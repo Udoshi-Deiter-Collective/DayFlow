@@ -1,6 +1,7 @@
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from '../actions/ActionDispatchProvider';
 import type { WorkspaceLocale } from '../api/newsApi';
+import { showInPanel } from '../board/showInPanel';
 import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
 import { MaskedText } from '../privacy/MaskedText';
 import { type RankedWatchEntry, useBoard } from '../state/boardStore';
@@ -1553,13 +1554,15 @@ export function OrbitStageIsland({
                   data-tier={entry.rankItem.tier}
                   data-hero={docked ? 'true' : 'false'}
                   data-masked={masked ? 'true' : undefined}
-                  data-action="widget:open"
                   aria-label={accessibleName}
                   title={dimmed && shelfLabel ? `${name} · ${shelfLabel}` : undefined}
                   aria-current={isFocused ? 'true' : undefined}
-                  onClick={() => {
+                  onClick={(event) => {
                     onSelectWatch(entry.watch.id);
-                    dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
+                    // A pointer only shows the interest in the panel. Enter also opens its details.
+                    if (event.detail === 0) {
+                      dispatch('widget:open', { targetId: entry.watch.id, source: 'button' });
+                    } else showInPanel();
                   }}
                 >
                   {whyRow !== undefined ? (

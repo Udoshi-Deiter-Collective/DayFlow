@@ -151,7 +151,7 @@ async function openSurface(
   if (surface === 'spread') {
     await open(page, '/', viewport);
     await showGrid(page);
-    await page.locator('.df-tile').first().click();
+    await page.locator('.df-tile').first().press('Enter');
     await expect(page.locator('dialog.df-spread')).toBeVisible();
     return 'dialog.df-spread';
   }
