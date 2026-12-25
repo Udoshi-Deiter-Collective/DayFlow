@@ -277,6 +277,37 @@ test('the first engine reorder is narrated in place, and [Why?] opens the moved 
   await expect(narration(page)).toHaveCount(0);
 });
 
+test('on a phone the narration has the width of the stage, and covers none of its buttons', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const news = await openWorkspace(page);
+  await firstReorder(page, news);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const note = narration(page);
+  await note.scrollIntoViewIfNeeded();
+  const box = await note.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThan(280);
+  // Nothing lies over it, such as Glance's robot or greeting.
+  const covered = await note.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [0.05, 0.5, 0.95]
+      .flatMap((x) =>
+        [0.1, 0.5, 0.9].map((y) =>
+          document.elementFromPoint(r.x + r.width * x, r.y + r.height * y),
+        ),
+      )
+      .filter((top) => !el.contains(top)).length;
+  });
+  expect(covered).toBe(0);
+  for (const name of ['Why?', 'Keep it still', 'Got it']) {
+    await note.getByRole('button', { name }).click({ trial: true });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
 test('narration shows once per profile; later reorders get a chip whose Undo restores the order', async ({
   page,
 }) => {
