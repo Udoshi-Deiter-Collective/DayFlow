@@ -19,6 +19,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const MAX_NAME_LENGTH = 40;
 const MAX_REVIEWS = 100;
+const SECOND_RUN_AFTER = 10_000;
 
 interface ProfileRow {
   readonly ageBand: AgeBand;
@@ -62,6 +63,7 @@ interface JobRow {
   readonly otherLocalpart: string;
   readonly matrixDeviceId: string;
   readonly isUnignore: boolean;
+  readonly isDoneOnce: boolean;
   readonly nextAttemptAt: number;
 }
 export interface BandChange {
@@ -175,6 +177,7 @@ export function createMemorySafetyStore({
         version: known.version + 1,
         failures: 0,
         isUnignore: known.isUnignore || isUnignore,
+        isDoneOnce: false,
         nextAttemptAt: now(),
       });
       return;
@@ -189,6 +192,7 @@ export function createMemorySafetyStore({
       otherLocalpart,
       matrixDeviceId: randomUUID().replaceAll('-', ''),
       isUnignore,
+      isDoneOnce: false,
       nextAttemptAt: now(),
     });
   };
@@ -476,6 +480,11 @@ export function createMemorySafetyStore({
             ? [{ blocker: p.localpart, blocked: q.localpart }]
             : [],
         ),
+        leaving: pairs.flatMap(([p, q]) =>
+          jobs.has(directed(p.localpart, q.localpart))
+            ? [{ who: p.localpart, from: q.localpart }]
+            : [],
+        ),
         deleted: names.filter((name) => !known.has(name)),
       };
     },
@@ -514,7 +523,10 @@ export function createMemorySafetyStore({
     },
     completeRoomJob: async (id, version) => {
       const found = jobAs(id, version);
-      if (found) jobs.delete(found[0]);
+      if (!found) return;
+      const [key, job] = found;
+      if (job.isDoneOnce) jobs.delete(key);
+      else jobs.set(key, { ...job, isDoneOnce: true, nextAttemptAt: now() + SECOND_RUN_AFTER });
     },
     rescheduleRoomJob: async (id, version, delayMs, isOwnFailure) => {
       const found = jobAs(id, version);

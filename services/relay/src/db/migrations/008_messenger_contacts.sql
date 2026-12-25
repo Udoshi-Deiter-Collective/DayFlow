@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS messenger_room_jobs (
   -- Fixed for the life of the row, so that retries reuse one Matrix device.
   matrix_device_id TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text, '-', ''),
   unignore         BOOLEAN NOT NULL,
+  -- It succeeded, and runs once more: see messenger_complete_room_job.
+  done_once        BOOLEAN NOT NULL DEFAULT FALSE,
   version          BIGINT NOT NULL DEFAULT 1,
   attempts         INTEGER NOT NULL DEFAULT 0,
   -- Attempts that failed although Synapse answered. Only these make the waits long.
@@ -229,6 +231,7 @@ AS $$
   SET version = messenger_room_jobs.version + 1,
       failures = 0,
       next_attempt_at = NOW(),
+      done_once = FALSE,
       unignore = messenger_room_jobs.unignore OR EXCLUDED.unignore;
 $$;
 
@@ -872,6 +875,13 @@ AS $$
       JOIN messenger_blocks b ON b.blocker_account_id = x.account_id
       JOIN who y ON y.account_id = b.blocked_account_id
     ), '[]'),
+    -- x has ended things with y, and the relay has not yet finished taking x out of their rooms.
+    'leaving', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('who', x.localpart, 'from', y.localpart))
+      FROM who x
+      JOIN messenger_room_jobs j ON j.actor_localpart = x.localpart
+      JOIN who y ON y.localpart = j.other_localpart
+    ), '[]'),
     'deleted', COALESCE((
       SELECT jsonb_agg(DISTINCT asked.localpart)
       FROM unnest(p_localparts) AS asked(localpart)
@@ -964,6 +974,9 @@ BEGIN
 END;
 $$;
 
+-- The first time, the job is only put off for 10 seconds. The policy may have allowed an invitation or
+-- a join just before a block, and Synapse stored it after the job had looked. Policy answers take 2
+-- seconds at most, so the second run finds it.
 CREATE OR REPLACE FUNCTION messenger_complete_room_job(p_id BIGINT, p_version BIGINT)
 RETURNS VOID
 LANGUAGE sql
@@ -971,7 +984,10 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 SET row_security = off
 AS $$
-  DELETE FROM messenger_room_jobs WHERE id = p_id AND version = p_version;
+  DELETE FROM messenger_room_jobs WHERE id = p_id AND version = p_version AND done_once;
+  UPDATE messenger_room_jobs
+  SET done_once = TRUE, next_attempt_at = NOW() + INTERVAL '10 seconds'
+  WHERE id = p_id AND version = p_version;
 $$;
 
 CREATE OR REPLACE FUNCTION messenger_reschedule_room_job(

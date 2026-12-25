@@ -30,6 +30,7 @@ const factsSchema = z.strictObject({
     z.strictObject({ a: z.string(), b: z.string(), method: z.enum(['link', 'code']) }),
   ),
   blocks: z.array(z.strictObject({ blocker: z.string(), blocked: z.string() })),
+  leaving: z.array(z.strictObject({ who: z.string(), from: z.string() })),
   deleted: z.array(z.string()),
 });
 

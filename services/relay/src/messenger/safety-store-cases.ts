@@ -434,8 +434,11 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         const [ann, ben] = [await actors.person(), await actors.person()];
         await store.block(ann, { contactId: await actors.connect(ann, ben) });
         const id = (await store.listBlocks(ann))[0]?.id ?? '';
-        const [job] = await store.claimRoomJobs(10, HOUR);
-        await store.completeRoomJob(job?.id ?? '', job?.version ?? '');
+        for (let run = 0; run < 2; run += 1) {
+          const [job] = await store.claimRoomJobs(10, HOUR);
+          await store.completeRoomJob(job?.id ?? '', job?.version ?? '');
+          await driver.advance(11_000);
+        }
         expect(await store.unblock(ben, id)).toBe(false);
         expect(await store.unblock(ann, id)).toBe(true);
         expect(await store.unblock(ann, id)).toBe(false);
@@ -854,10 +857,12 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
           [`${[a, b].sort().join(' ')} link`, `${[a, m].sort().join(' ')} code`].sort(),
         );
         expect(facts.blocks).toEqual([{ blocker: b, blocked: m }]);
+        expect(facts.leaving).toEqual([{ who: b, from: m }]);
         expect(await store.policyFacts([])).toEqual({
           people: [],
           contacts: [],
           blocks: [],
+          leaving: [],
           deleted: [],
         });
       });
@@ -927,9 +932,6 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         expect(await store.claimRoomJobs(10, HOUR)).toEqual([]);
         await driver.advance(11_000);
         expect(await claim()).toEqual({ ...first, attempts: 3 });
-        await store.completeRoomJob(first.id, first.version);
-        await driver.advance(2 * HOUR);
-        expect(await store.claimRoomJobs(10, HOUR)).toEqual([]);
       });
 
       it('keep a newer request when an older attempt finishes', async () => {
@@ -1025,6 +1027,57 @@ export function describeSafetyStore(name: string, createDriver: () => Promise<Sa
         await store.block(ann, { localpart: await actors.nameOf(ben) });
         await driver.admin.manageAccountDeletion(ben, 'purge');
         expect(await claim()).toMatchObject({ isBlocked: false, isContact: false });
+      });
+
+      it('are done twice, the second time 10 seconds later (D-62)', async () => {
+        const [ann, ben] = [await actors.person(), await actors.person()];
+        await store.block(ann, { localpart: await actors.nameOf(ben) });
+        const first = await claim();
+        await store.completeRoomJob(first.id, first.version);
+        await driver.advance(9_000);
+        expect(await store.claimRoomJobs(10, HOUR)).toEqual([]);
+        await driver.advance(2_000);
+        const second = await claim();
+        expect(second).toEqual({ ...first, attempts: 2 });
+        // Queued again, it starts over.
+        const [found] = await store.listBlocks(ann);
+        await store.unblock(ann, found?.id ?? '');
+        for (const waits of [11_000, 2 * HOUR]) {
+          const job = await claim();
+          expect(job).toMatchObject({ isUnignore: true });
+          await store.completeRoomJob(job.id, job.version);
+          await driver.advance(waits);
+        }
+        expect(await store.claimRoomJobs(10, HOUR)).toEqual([]);
+      });
+
+      it('show in the facts who is leaving whom, until they are done (D-62)', async () => {
+        const [ann, ben, cem] = [
+          await actors.person(),
+          await actors.person(),
+          await actors.person(),
+        ];
+        const names = [
+          await actors.nameOf(ann),
+          await actors.nameOf(ben),
+          await actors.nameOf(cem),
+        ];
+        const leaving = async () => (await store.policyFacts(names)).leaving;
+        await actors.connect(ann, cem);
+        expect(await leaving()).toEqual([]);
+        await store.removeContact(ann, await actors.connect(ann, ben));
+        const pair = { who: names[0], from: names[1] };
+        expect(await leaving()).toEqual([pair]);
+        expect((await store.policyFacts([names[0] ?? '', names[2] ?? ''])).leaving).toEqual([]);
+        const job = await claim();
+        await store.rescheduleRoomJob(job.id, job.version, 0, true);
+        expect(await leaving()).toEqual([pair]);
+        const again = await claim();
+        await store.completeRoomJob(again.id, again.version);
+        await driver.advance(11_000);
+        const last = await claim();
+        await store.completeRoomJob(last.id, last.version);
+        expect(await leaving()).toEqual([]);
       });
     });
 

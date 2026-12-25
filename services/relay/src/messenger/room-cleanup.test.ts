@@ -161,7 +161,13 @@ describe('runCleanup', () => {
     policyFacts: async (names: readonly string[]) => {
       asked.push(names);
       if (isStoreDown) throw new Error('no database');
-      return { people: [], contacts: [], blocks: [], deleted: names.filter((n) => gone.has(n)) };
+      return {
+        people: [],
+        contacts: [],
+        blocks: [],
+        leaving: [],
+        deleted: names.filter((n) => gone.has(n)),
+      };
     },
   };
   const direct = () => fake.addRoom({ kind: 'direct', members: { [me]: 'join', [other]: 'join' } });

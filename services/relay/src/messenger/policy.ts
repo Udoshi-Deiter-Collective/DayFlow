@@ -53,6 +53,8 @@ export interface PolicyFacts {
     readonly method: ContactMethod;
   }[];
   readonly blocks: readonly { readonly blocker: string; readonly blocked: string }[];
+  /** `who` has ended things with `from`, and the relay still has to take them out of shared rooms. */
+  readonly leaving: readonly { readonly who: string; readonly from: string }[];
   /**
    * Names without an account. Only these may be passed over in a group. Someone in neither list
    * means that the lookup was faulty, and it must not loosen a rule.
@@ -73,11 +75,13 @@ interface Relations {
   isConnected(p: string, q: string): boolean;
   hasBlocked(blocker: string, blocked: string): boolean;
   isBlockedEitherWay(p: string, q: string): boolean;
-  /** A missing band could be a minor's, so it counts as one. */
-  isMinor(p: string): boolean;
+  isLeaving(who: string, from: string): boolean;
   /** One adult and one minor. A missing band could make any pair mixed, so it does. */
   isMixed(p: string, q: string): boolean;
 }
+
+const isMixedPair = (p: AgeBand | null, q: AgeBand | null): boolean =>
+  p === null || q === null || isMinorBand(p) !== isMinorBand(q);
 
 const directed = (from: string, to: string): string => JSON.stringify([from, to]);
 
@@ -91,6 +95,7 @@ function relate(facts: PolicyFacts, rules: RuleTable): Relations {
   );
   const deleted = new Set(facts.deleted);
   const blocks = new Set(facts.blocks.map(({ blocker, blocked }) => directed(blocker, blocked)));
+  const leaving = new Set(facts.leaving.map(({ who, from }) => directed(who, from)));
 
   const bandOf = (p: string): AgeBand | null => people.get(p)?.band ?? null;
   const hasBlocked = (blocker: string, blocked: string): boolean =>
@@ -110,14 +115,8 @@ function relate(facts: PolicyFacts, rules: RuleTable): Relations {
     },
     hasBlocked,
     isBlockedEitherWay: (p, q) => hasBlocked(p, q) || hasBlocked(q, p),
-    isMinor: (p) => {
-      const band = bandOf(p);
-      return band === null || isMinorBand(band);
-    },
-    isMixed: (p, q) => {
-      const [bandP, bandQ] = [bandOf(p), bandOf(q)];
-      return bandP === null || bandQ === null || isMinorBand(bandP) !== isMinorBand(bandQ);
-    },
+    isLeaving: (who, from) => leaving.has(directed(who, from)),
+    isMixed: (p, q) => isMixedPair(bandOf(p), bandOf(q)),
   };
 }
 
@@ -126,31 +125,26 @@ const mayContact = (who: Relations, p: string, q: string): boolean =>
   who.isActive(p) && who.isActive(q) && who.isConnected(p, q) && !who.isBlockedEitherWay(p, q);
 
 /**
- * May these two be put into one group (D-25)? Two adults may, even strangers or after a block.
- * As soon as one is a minor, a block keeps them apart, and an adult must be their contact.
+ * May these two be put into one group? Not after a block (D-62), and an adult and a minor only as
+ * contacts (D-25). Otherwise yes, even strangers.
  */
 const mayShareGroup = (who: Relations, p: string, q: string): boolean =>
-  (!who.isMixed(p, q) || who.isConnected(p, q)) &&
-  ((!who.isMinor(p) && !who.isMinor(q)) || !who.isBlockedEitherWay(p, q));
+  !who.isBlockedEitherWay(p, q) && (!who.isMixed(p, q) || who.isConnected(p, q));
 
 /**
- * May `sender` write in a group that holds `other`?
+ * May `sender` write in a group of three or more that `other` has joined too?
  *
- * Only the sender's own pairs are checked (D-38). D-25 asks that every adult and minor in a group
- * are contacts, but applied to all pairs here, one block would silence the whole group, while D-30
- * stops only the person who was blocked. Invitations and joins do check every new pair.
+ * Whoever blocks somebody, or ends the contact between an adult and a minor, leaves their shared
+ * groups (D-62). Until the relay has done that, they may not write there. The other one may: a
+ * refusal would show what happened.
  *
- * A minor who blocked someone may keep writing. An adult who blocks a minor may not, because the
- * block ended the contact that let the adult reach them. A blocked person can therefore work out
- * that a minor in the group blocked them. That is accepted (D-45): safety outweighs secrecy here.
+ * An adult and a minor can also lack a contact because of a change of age band. Then nobody is
+ * leaving, and neither writes to the other. Only the sender's own pairs are checked, or two people
+ * could silence a whole group (D-38).
  */
-function mayWrite(who: Relations, sender: string, other: string): boolean {
-  if (!who.isMinor(sender) && !who.isMinor(other)) return true;
-  if (who.hasBlocked(other, sender)) return false;
-  if (!who.isMixed(sender, other)) return true;
-  if (who.hasBlocked(sender, other)) return who.isMinor(sender);
-  return who.isConnected(sender, other);
-}
+const mayWrite = (who: Relations, sender: string, other: string): boolean =>
+  !who.hasBlocked(sender, other) &&
+  (!who.isMixed(sender, other) || who.isConnected(sender, other) || who.isLeaving(other, sender));
 
 const isUnique = (names: readonly string[]): boolean => new Set(names).size === names.length;
 
@@ -205,14 +199,17 @@ function maySend(who: Relations, { user, roomKind, members }: RequestOf<'send'>)
     roomKind === 'group' &&
     members.length <= GROUP_LIMIT &&
     (partner === undefined || mayContact(who, user, partner.localpart)) &&
-    living.every(({ localpart }) => mayWrite(who, user, localpart))
+    // Someone who is only invited reads nothing, and is not let in while they may not share a group.
+    living.every(
+      ({ localpart, membership }) => membership !== 'join' || mayWrite(who, user, localpart),
+    )
   );
 }
 
 /**
  * Is this a group of two people whose contact has ended (D-60)? Nobody may enter it any more: a
  * third person, perhaps a second account of one of them, would make it a larger group, in which
- * both can write again (D-30). The relay leaves such a room soon, but no rule may wait for that.
+ * both could go on. The relay leaves such a room soon, but no rule may wait for that.
  *
  * Someone who is only invited does not count. A suspension or a review is a pause, not an end.
  */
@@ -296,9 +293,5 @@ export function deviceTargets(
 ): readonly string[] {
   const who = relate(facts, rules);
   if (!who.isActive(user)) return [];
-  // Between two adults the blocker still reaches the blocked person: their shared group goes on.
-  return targets.filter(
-    (target) =>
-      who.isKnown(target) && !who.hasBlocked(target, user) && mayShareGroup(who, user, target),
-  );
+  return targets.filter((target) => who.isKnown(target) && mayShareGroup(who, user, target));
 }

@@ -41,9 +41,14 @@ describe('room worker', () => {
   let log: { readonly warn: ReturnType<typeof vi.fn>; readonly error: ReturnType<typeof vi.fn> };
   let worker: RoomWorker;
 
+  /** Without the second run of each job, which has a test of its own. */
+  const completeForGood: SafetyStore['completeRoomJob'] = async (id, version) => {
+    await store.completeRoomJob(id, version);
+    await store.completeRoomJob(id, version);
+  };
   const build = (over: Partial<SafetyStore> = {}): RoomWorker =>
     createRoomWorker({
-      store: { ...store, ...over },
+      store: { ...store, completeRoomJob: completeForGood, ...over },
       matrix: { withSession },
       serverName: 'matrix.example.test',
       log: log as unknown as FastifyBaseLogger,
@@ -208,6 +213,21 @@ describe('room worker', () => {
     expect(await remaining()).toBe(0);
   });
 
+  it('does each job a second time after it succeeded, and then no more (D-62)', async () => {
+    worker = build({ completeRoomJob: store.completeRoomJob });
+    await queue(1);
+    worker.start();
+    worker.kick();
+    await vi.advanceTimersByTimeAsync(9 * SECOND);
+    expect(withSession).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    expect(withSession).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(withSession).toHaveBeenCalledTimes(2);
+    const [first, second] = withSession.mock.calls;
+    expect(second?.[0]).toEqual(first?.[0]);
+  });
+
   it('takes over the job of a relay that crashed, on the same device', async () => {
     await queue(1);
     const [crashed] = await store.claimRoomJobs(1, MINUTE);
@@ -251,7 +271,9 @@ describe('room worker', () => {
     async (method) => {
       await queue(1);
       if (method === 'rescheduleRoomJob') withSession.mockResolvedValueOnce(failure());
-      const original = store[method] as (...args: unknown[]) => Promise<never>;
+      const original = { ...store, completeRoomJob: completeForGood }[method] as (
+        ...args: unknown[]
+      ) => Promise<never>;
       const broken = vi
         .fn((...args: unknown[]) => original(...args))
         .mockRejectedValueOnce(new Error('secret detail'));

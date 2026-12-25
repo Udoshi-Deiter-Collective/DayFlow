@@ -207,7 +207,7 @@ describe('Postgres safety store', () => {
   });
 
   it('refuses facts that lack a part', async () => {
-    const answer = { people: [], contacts: [], blocks: [] };
+    const answer = { people: [], contacts: [], blocks: [], leaving: [] };
     const poolWith = (result: unknown) =>
       ({ query: async () => ({ rows: [{ result }] }) }) as unknown as Pool;
     const read = (result: unknown) =>

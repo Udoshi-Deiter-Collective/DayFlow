@@ -50,7 +50,7 @@ export interface Block {
 export type BlockTarget = { readonly contactId: string } | { readonly localpart: string };
 
 /**
- * Work to do on Synapse as `actorLocalpart`: leave the direct room with the other person and keep
+ * Work to do on Synapse as `actorLocalpart`: leave the rooms shared with the other person and keep
  * the ignore list right. The flags describe the pair at the time of the claim. `version` works as in
  * `PendingRevocation`.
  */
@@ -137,6 +137,10 @@ export interface SafetyStore {
     leaseMs: number,
     busy?: readonly string[],
   ): Promise<readonly RoomJob[]>;
+  /**
+   * The first time, this only puts the job off for 10 seconds. The second run finds an invitation or
+   * a join that Synapse was already processing when the job was queued (D-62).
+   */
   completeRoomJob(id: string, version: string): Promise<void>;
   /** `isOwnFailure` when Synapse answered, so that the trouble is with this job. */
   rescheduleRoomJob(

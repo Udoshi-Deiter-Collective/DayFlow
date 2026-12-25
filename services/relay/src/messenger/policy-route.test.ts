@@ -349,7 +349,7 @@ describe('policy route', () => {
       expect(await ask3([ben, cem, dora])).toEqual({ deliverTo: [ben.userId, dora.userId] });
       expect(await ask3([cem])).toEqual({ deliverTo: [] });
       const back = { action: 'send_to_device', userId: cem.userId, targetUserIds: [ann.userId] };
-      expect(await answer(back)).toEqual({ deliverTo: [ann.userId] });
+      expect(await answer(back)).toEqual({ deliverTo: [] }); // nor to the one who was blocked
     });
 
     it('applies the setting for minors', async () => {
@@ -371,6 +371,7 @@ describe('policy route', () => {
       people: names.map((localpart) => ({ localpart, band: '18+', isActive: true })),
       contacts: names.slice(1).map((name) => ({ a: names[0] ?? '', b: name, method: 'link' })),
       blocks: [],
+      leaving: [],
       deleted: [],
     });
     const group = (size: number): Body => {
