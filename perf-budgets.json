@@ -38,6 +38,39 @@
       "measured_by": "scripts/check-perf-budgets.mjs"
     },
     {
+      "id": "web-messenger-js-gzip",
+      "metric": "Messenger SDK and crypto loader (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 368640,
+      "ceiling_human": "360 KB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
+      "id": "web-messenger-wasm-gzip",
+      "metric": "Messenger crypto wasm (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 1992294,
+      "ceiling_human": "1.9 MB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
+      "id": "web-initial-growth-gzip",
+      "metric": "Growth of the initial chunks through the messenger (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 1024,
+      "ceiling_human": "1 KB",
+      "base": {
+        "commit": "95beb3c",
+        "main_bytes": 93582,
+        "workspace_bytes": 64067,
+        "reason": "main merged into feature/messenger before the first messenger code of Phase 3"
+      },
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
       "id": "web-per-widget-incremental-gzip",
       "metric": "Per-widget incremental bundle",
       "reference_hardware": "R1",

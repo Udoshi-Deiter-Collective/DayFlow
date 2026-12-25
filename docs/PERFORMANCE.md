@@ -39,6 +39,9 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Web workspace chunk (gzip) | **< 72 KB** | — | — | — |
 | Hub Tasks tab (gzip) | **< 120 KB** | — | — | — |
 | Hub Notebook tab (gzip) | **< 288 KB** | — | — | — |
+| Messenger SDK and crypto loader (gzip) | **< 360 KB** | — | — | — |
+| Messenger crypto wasm (gzip) | **< 1.9 MB** | — | — | — |
+| Growth of the initial chunks through the messenger (gzip) | **< 1 KB** | — | — | — |
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 
@@ -59,6 +62,12 @@ The Hub Tasks and Notebook tabs are gated at 120 KB and 288 KB: the lazy chunk p
 statically imports that the boot path has not already loaded. Moving code into a shared chunk
 therefore cannot hide it. The Notebook's size is mostly its rich-text editor, which downloads only
 when that tab opens; the Markdown converter downloads only on export.
+
+**Messenger.** The Matrix SDK, its crypto loader and the wasm download only when someone opens the
+messenger. `main` and the workspace chunk together may be at most 1,024 bytes larger than at the
+commit in `perf-budgets.json`. Do not raise that base or the limit: move code out of the two chunks
+instead. Measure the base again only when work outside the messenger changed the two sizes, and write
+the reason beside it.
 
 **Raised 2026-12-23, by the owner's decision.** The workspace chunk went from 60 to 72 KB and the
 Notebook from 256 to 288 KB. Both were at 99% of their limits before notebook attachments and notes

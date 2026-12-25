@@ -1148,7 +1148,11 @@ function WorkspaceInner(): JSX.Element {
 
       {messengerOpen ? (
         <Suspense fallback={null}>
-          <MessengerDialog open={messengerOpen} onClose={() => setMessengerOpen(false)} />
+          <MessengerDialog
+            open={messengerOpen}
+            onClose={() => setMessengerOpen(false)}
+            available={false}
+          />
         </Suspense>
       ) : null}
 

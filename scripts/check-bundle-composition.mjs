@@ -172,6 +172,52 @@ for (const asset of contentWorkers) {
   if (/prosemirror|tiptap/i.test(read(asset))) errors.push(`editor code leaked into ${asset}.`);
 }
 
+// The Matrix SDK and its crypto loader: only in their own two chunks, and nothing that the app loads
+// at its start imports those (D-05). `main` and the workspace chunk hold no messenger logic (D-37).
+const SDK_CHUNKS = [
+  { name: 'client', marker: 'm.megolm.v1.aes-sha2' },
+  { name: 'rust-crypto', marker: 'matrix_sdk_crypto_wasm_bg' },
+];
+const MESSENGER_LOGIC = ['/v1/messenger/identity-check', '/v1/messenger/session', 'MESSENGER_'];
+
+/** Every asset loaded with `entry`: itself and its static imports, all the way down. */
+const staticClosure = (entry, seen = new Set()) => {
+  if (seen.has(entry)) return seen;
+  seen.add(entry);
+  for (const [, next] of read(entry).matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) {
+    staticClosure(next, seen);
+  }
+  return seen;
+};
+const loadedAtStart = new Set(bootPath.flatMap(({ asset }) => [...staticClosure(asset)]));
+const sdkChunks = SDK_CHUNKS.flatMap(({ name }) => chunkFor(name));
+
+for (const { name, marker } of SDK_CHUNKS) {
+  const chunks = chunkFor(name);
+  if (chunks.length !== 1) {
+    errors.push(`messenger: expected exactly one ${name}-*.js chunk, found ${chunks.length}.`);
+  } else if (!read(chunks[0]).includes(marker)) {
+    errors.push(`messenger: the marker "${marker}" is not in ${chunks[0]}.`);
+  }
+  for (const asset of assets) {
+    if (!sdkChunks.includes(asset) && read(asset).includes(marker)) {
+      errors.push(`Matrix SDK code (marker "${marker}") leaked into ${asset}.`);
+    }
+  }
+}
+for (const asset of sdkChunks) {
+  if (loadedAtStart.has(asset)) errors.push(`${asset} is loaded at the start of the app.`);
+}
+const wasmFiles = readdirSync(DIST_ASSETS).filter((f) => /^matrix_sdk_crypto.*\.wasm$/.test(f));
+if (wasmFiles.length !== 1) {
+  errors.push(`expected exactly one crypto wasm file, found ${wasmFiles.length}.`);
+}
+for (const { asset, source } of bootPath) {
+  for (const text of MESSENGER_LOGIC) {
+    if (source.includes(text)) errors.push(`messenger logic ("${text}") leaked into ${asset}.`);
+  }
+}
+
 for (const { asset, source } of bootPath.filter((b) => mains.includes(b.asset))) {
   for (const text of MAIN_FORBIDDEN_TEXT) {
     if (source.includes(text)) errors.push(`"${text}" leaked into the main bundle ${asset}.`);
