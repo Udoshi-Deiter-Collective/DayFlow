@@ -28,8 +28,9 @@ K4 and R3 ("Devices and recovery key"), a new key that the last check stopped (N
 
 ## Not built
 - Task 3, `browser-app-devices.itest.ts` (2 of 2 live): D1 with the relay's names, D2, D3 signs the other browser out of DayFlow, E1 to E4 confirm it and it gets the keys. The second browser answers from the test page: the app shows an incoming comparison only on a device that is ready, so a keyless one cannot accept in the app.
-- Not live: a comparison with a contact (row 9), "They are different", N1 to K4, N1 on a partly restored device, the buttons from K4, R3, R1 and L1.
+- Not live: a comparison with a contact (row 9), "They are different", N1 for "Someone may have seen my key", N1 on a partly restored device, the buttons from K4, R3 and R1.
 - After D3 the list on D1 still had two rows for 60 s in the live run. The relay listed one. Not searched further.
+- `8768d1f` (lane together, 3 of 3 live): after D3 Synapse holds no session and no device of the signed-out browser; D1 "Make a new recovery key", N1 "I lost my key", K1, K2, K4 "Your new key works", and a new browser opens with the new key and not with the old one.
 - "Revoke" in `AccountSecurityDialog` does not ask D3's question: that file is in the workspace chunk, and the first load has fewer than 30 bytes left.
 - O1's "Make a new recovery key" is not connected. A request to compare is not held back while O1 is open.
 - `266b405` (lane together): L1 and R1 offer the devices that the identity signed and the relay knows (`otherToCompareWith`), because a browser without keys confirms nothing itself. `browser-app-other-device.itest.ts` (1 of 1 live): L1 "Use this device", E1 to E4 from the keyless browser, the identity stays, the keys and the earlier messages arrive, the next opening shows the chats.

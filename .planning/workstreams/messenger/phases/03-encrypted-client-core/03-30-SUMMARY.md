@@ -43,4 +43,4 @@ After messages were started again, every other browser of the person asks "Was t
 
 ## Not built or not live
 - Task 3: the spec does not check that a heading has the focus (the files per screen do); S1 and the emails M1 are not states of this page.
-- Live: "Yes" to R1 and the earlier messages; that the email and the notice show the same minute (the test compares the day).
+- `b45f2fb` (lane together, 2 of 2 live): "Yes, that was me" opens R1 with "Stay signed in here", the relay keeps the answer `me`, the new key gives "Your messages are back", the identity in Matrix stays the new one, and this browser still reads the message from before and sends the next one. The email names the mark's minute in UTC and the notice the same minute in local time.
