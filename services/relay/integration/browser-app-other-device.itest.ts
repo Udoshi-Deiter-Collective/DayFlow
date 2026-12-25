@@ -81,6 +81,21 @@ it('a new browser without the key compares emoji with the first one, and gets th
 
   // Nothing was started again: the identity is the one from before, and the keys come over.
   expect(await masterKey(userId)).toBe(identity);
+  // The keys come over while the app is open. Until then it asks for the recovery key.
+  const chats = page.getByRole('navigation', { name: 'Chats' });
+  await eventually(
+    async () => {
+      if (await chats.isVisible()) return true;
+      await page.keyboard.press('Escape');
+      await dialogOf(page).waitFor({ state: 'hidden' });
+      await openDialog(page);
+      return chats.waitFor({ timeout: 8_000 }).then(
+        () => true,
+        () => false,
+      );
+    },
+    { timeoutMs: 180_000 },
+  );
   await page.close();
   const back = await backToTestPage(second);
   await openMessenger(back);
@@ -91,6 +106,10 @@ it('a new browser without the key compares emoji with the first one, and gets th
     },
     { timeoutMs: 120_000 },
   );
+  // The key of the backup came with the keys of the identity: no recovery key is asked for.
+  await eventually(async () => (await lab(back).continueRestore()) === 'restored', {
+    timeoutMs: 120_000,
+  });
   await eventually(
     async () => (await textsIn(back.browser, roomId)).includes('before the new browser'),
     { timeoutMs: 120_000 },
@@ -102,4 +121,4 @@ it('a new browser without the key compares emoji with the first one, and gets th
   const again = await openApp(back);
   await openDialog(again);
   await seesChats(again);
-});
+}, 300_000);
