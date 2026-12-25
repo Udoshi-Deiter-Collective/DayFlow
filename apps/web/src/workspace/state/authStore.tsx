@@ -433,8 +433,11 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
       }
 
       const persistedLiveId = workspaceStorage.getItem(STORAGE_KEYS.liveAccount, { scoped: false });
-      if (probed.reachable && persistedLiveId) {
-        await refreshSession();
+      if (persistedLiveId) {
+        // Also after a probe without an answer: it waits two seconds only, and a slow connection
+        // must not look like a sign-out. A renewal without an answer changes nothing.
+        const restored = await refreshSession();
+        if (active && restored && !probed.reachable) void probeRelay(true);
       }
     })();
 
