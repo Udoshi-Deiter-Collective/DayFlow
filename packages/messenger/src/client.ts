@@ -25,7 +25,7 @@ import { chatDatabase, deleteDatabases, existingDatabases } from './local/databa
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
 import { createObservable } from './observable.js';
-import { createConversations, type RunningConversations } from './rooms/conversations.js';
+import { createConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createIdentityGate } from './session/identity-gate.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
@@ -33,16 +33,23 @@ import { takeOwnership } from './session/owner-lock.js';
 import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js';
 import { onLetGo } from './session/tab-channel.js';
 import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
+import { createComparisons, EMOJI_METHOD } from './trust/emoji.js';
 
 export { MessengerError, type MessengerErrorCode } from './errors.js';
 
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'keys' | 'pauseSending' | 'unsent' | 'wipe'
-> & {
-  readonly trust: RunningConversations['trust'];
-};
+  | 'backup'
+  | 'closed'
+  | 'close'
+  | 'conversations'
+  | 'keys'
+  | 'pauseSending'
+  | 'trust'
+  | 'unsent'
+  | 'wipe'
+>;
 
 /**
  * Without Web Locks two tabs could write to one encryption store, so there is no degraded mode
@@ -295,6 +302,8 @@ async function start(
       // In memory: the SDK's own store on disk is not encrypted (D-08).
       store: new MemoryStore(),
       cryptoCallbacks: ring.callbacks,
+      // Emoji only: no QR code, and nothing that the screens do not explain (D-21).
+      verificationMethods: [EMOJI_METHOD],
     });
     await matrix
       .initRustCrypto({ cryptoDatabasePrefix: `dayflow-messenger-${deviceId}`, storageKey })
@@ -312,7 +321,7 @@ async function start(
       readStore: async (old) => readOldStore(old, await local.storageKey(scope, old.deviceId)),
       deleteStore: (id) => local.deleteKept(scope, id),
     });
-    const { keys, ownBlock } = createKeys({
+    const { keys, ownBlock, lookAgain } = createKeys({
       ...{ matrix, crypto, ring, gate, local, scope, now, stopped, whenSynced, rescue },
       backupState: backup.state,
     });
@@ -325,9 +334,15 @@ async function start(
       updateBlock();
     };
     chat = await openChat(local, scope, deviceId, storageKey);
-    const { conversations, trust, unsent } = createConversations({
+    const {
+      conversations,
+      trust: people,
+      unsent,
+    } = createConversations({
       ...{ matrix, now, ownBlock: block, chat, relay, stopped },
     });
+    const comparisons = createComparisons({ matrix, crypto, stopped, onConfirmed: lookAgain });
+    const trust = { ...people, ...comparisons };
     await matrix.startClient({ initialSyncLimit: 30 });
     return {
       ...{ backup: backup.state, conversations, keys, pauseSending, trust, unsent },

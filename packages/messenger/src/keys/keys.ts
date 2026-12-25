@@ -40,6 +40,8 @@ export interface RunningKeys {
   readonly keys: MessengerKeys;
   /** Why this device may not send, or null (D-10, D-32). `offline` until the server has answered. */
   readonly ownBlock: Readable<SendBlock | null>;
+  /** Something outside the paths changed what this device is, for example a comparison of emoji. */
+  readonly lookAgain: () => void;
 }
 
 export function createKeys(options: KeysOptions): RunningKeys {
@@ -157,6 +159,7 @@ export function createKeys(options: KeysOptions): RunningKeys {
   const problem = (found: KeyProblem) => ({ kind: 'problem', problem: found }) as const;
   return {
     ownBlock,
+    lookAgain: () => void lookAgain().catch(() => undefined),
     keys: {
       inspect: async () => {
         await whenSynced;
