@@ -31,6 +31,8 @@ const STATES = [
   'G4-kept',
   'G5',
   'G6',
+  'ready',
+  'fault',
   'start-again-later',
   'start-again-later-no-key',
 ];
@@ -51,6 +53,16 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('a fault shows U1 instead of a blank page, and can be tried again', async ({ page }) => {
+  const dialog = await showState(page, 'fault');
+  await expect(page.getByRole('heading', { name: 'Messenger states', level: 1 })).toBeAttached();
+  await expect(dialog).toContainText('Messages aren’t available right now');
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog).toContainText('Your messages are set up on this device. Chats come next.');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByText('Closed')).toBeVisible();
+});
 
 test('G4 says "deleted" only if messages were deleted', async ({ page }) => {
   await expect(await showState(page, 'G4-deleted')).toContainText('were deleted');

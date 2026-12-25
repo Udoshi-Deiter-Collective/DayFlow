@@ -55,6 +55,16 @@ export function Unavailable({
   );
 }
 
+/** For a device that is ready, until its conversations open here (plan 04-04). */
+export const MessagesAreOn = ({ onClose }: Closable): JSX.Element => (
+  <MessengerScreen
+    heading="Messages are on"
+    actions={[{ label: 'Close', style: 'primary', onPress: onClose }]}
+  >
+    <p>Your messages are set up on this device. Chats come next.</p>
+  </MessengerScreen>
+);
+
 const STEPS: Readonly<Record<LoadStep, string>> = {
   downloading: 'Downloading',
   opening: 'Opening',

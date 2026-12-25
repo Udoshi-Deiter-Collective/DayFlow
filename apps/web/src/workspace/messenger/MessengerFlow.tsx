@@ -4,10 +4,11 @@ import { type KeyExit, type KeyState, visibleScreen } from './keyFlow';
 import { createKeySession, type KeySession } from './keySession';
 import type { CloseGuard } from './MessengerDialog';
 import type { AgeBand } from './messengerApi';
-import type { Screen, ScreenId } from './routing';
+import type { Screen } from './routing';
 import {
   DeletionScheduled,
   Loading,
+  MessagesAreOn,
   Offline,
   OtherTab,
   SignInEnded,
@@ -24,24 +25,6 @@ import {
 } from './screens/KeyResultScreens';
 import { ConfirmKey, SaveKey, StopKey, Working } from './screens/KeyScreens';
 import { type Look, type SignInState, useMessenger } from './useMessenger';
-
-/**
- * Screens that a later plan builds, and which. Reaching one throws: the messenger opens to nobody
- * before they exist. Each plan takes its own out. `L1` and `L2` have a stand-in until then.
- */
-const NOT_BUILT = {
-  R1: '03-24',
-  D1: '03-25',
-  N1: '03-25',
-  W1: '03-28',
-  A1: '03-29',
-  A2: '03-29',
-} as const satisfies Partial<Record<ScreenId, string>>;
-const isBuilt = (id: ScreenId): boolean => !Object.hasOwn(NOT_BUILT, id);
-
-const NotBuilt = ({ id }: { readonly id: keyof typeof NOT_BUILT }): never => {
-  throw new Error(`Messenger screen ${id} comes with plan ${NOT_BUILT[id]}`);
-};
 
 /** X1 ignores a second Escape that belongs to the first one. */
 const SAME_PRESS_MS = 500;
@@ -177,16 +160,23 @@ function RoutedScreen({
     case 'L1':
     case 'L2':
       return <StartAgainLater noKeyWorks={reason === 'no_key_works'} onClose={onClose} />;
-    // The rest needs a record of an interrupted change, which nothing reads before plan 12.
+    case 'D1':
+      if (reason === undefined) return <MessagesAreOn onClose={onClose} />;
+      return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
+    // A1, A2, N1, R1 and W1 come with later plans. The others need a record of an interrupted change,
+    // which nothing reads before plan 12.
     case 'T1':
     case 'K1':
     case 'K4':
     case 'K5':
     case 'K6':
     case 'U1':
+    case 'A1':
+    case 'A2':
+    case 'N1':
+    case 'R1':
+    case 'W1':
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
-    default:
-      return <NotBuilt id={id} />;
   }
 }
 
@@ -303,7 +293,9 @@ export function KeyFlow({
     send({ type: 'close' });
     if (session.state.getSnapshot().exit === null) onClose();
   };
-  if (goesTo !== null) return <Beyond exit={goesTo} state={state} onClose={onClose} />;
+  if (goesTo !== null) {
+    return <Beyond exit={goesTo} state={state} onTryAgain={onRoute} onClose={onClose} />;
+  }
   switch (screen) {
     case 'K1':
       return text === null ? (
@@ -325,7 +317,8 @@ export function KeyFlow({
           key="K4"
           done={state.done}
           onDone={() => send({ type: 'done' })}
-          onDevices={isBuilt('D1') ? () => send({ type: 'devices' }) : undefined}
+          // With D1.
+          onDevices={undefined}
         />
       );
     case 'K5':
@@ -362,17 +355,19 @@ export function KeyFlow({
 function Beyond({
   exit: { to },
   state: { path },
+  onTryAgain,
   onClose,
 }: {
   readonly exit: KeyExit;
   readonly state: KeyState;
+  readonly onTryAgain: () => Promise<void>;
   readonly onClose: () => void;
 }): JSX.Element {
   switch (to) {
     case 'D1':
     case 'N1':
     case 'W1':
-      return <NotBuilt id={to} />;
+      return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
     default:
       return (
         <StartAgainLater

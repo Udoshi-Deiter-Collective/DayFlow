@@ -7,11 +7,13 @@ import {
   startKeyFlow,
 } from '../../src/workspace/messenger/keyFlow';
 import { createKeySession } from '../../src/workspace/messenger/keySession';
+import { MessengerBoundary } from '../../src/workspace/messenger/MessengerBoundary';
 import type { CloseGuard } from '../../src/workspace/messenger/MessengerDialog';
 import { KeyFlow } from '../../src/workspace/messenger/MessengerFlow';
 import {
   DeletionScheduled,
   Loading,
+  MessagesAreOn,
   Offline,
   OtherTab,
   SignInEnded,
@@ -160,7 +162,37 @@ function Name({ close }: { readonly close: () => void }): JSX.Element {
   );
 }
 
+/** Breaks once, so that "Try again" can work. */
+function Fault(): JSX.Element {
+  const [isRepaired, setIsRepaired] = useState(false);
+  return (
+    <InDialog>
+      {(close) => (
+        <MessengerBoundary
+          fallback={(retry) => (
+            <Unavailable
+              onTryAgain={async () => {
+                setIsRepaired(true);
+                retry();
+              }}
+              onClose={close}
+            />
+          )}
+        >
+          <Breaks isRepaired={isRepaired} onClose={close} />
+        </MessengerBoundary>
+      )}
+    </InDialog>
+  );
+}
+function Breaks(props: { readonly isRepaired: boolean; readonly onClose: () => void }) {
+  if (!props.isRepaired) throw new Error('A fault in the messenger');
+  return <MessagesAreOn onClose={props.onClose} />;
+}
+
 export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
+  fault: Fault,
+  ready: still((close) => <MessagesAreOn onClose={close} />),
   T1: still((close) => <Introduction onStart={nothing} onClose={close} />),
   T2: still((close) => <Name close={close} />),
   T3: still(() => <ChooseAgeGroup onChosen={async () => undefined} onBack={nothing} />),
