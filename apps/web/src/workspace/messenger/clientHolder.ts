@@ -1,8 +1,12 @@
 import type {
   KeyPath,
   MessengerClient,
+  MessengerConversations,
   MessengerKeys,
+  MessengerTrust,
   OpenResult,
+  PersonName,
+  Readable,
   RelayPort,
 } from '@dayflow/messenger';
 import type { KeySession } from './keySession';
@@ -33,9 +37,19 @@ export type AppKeys = Pick<
     onStep: Parameters<MessengerKeys['run']>[2],
   ): ReturnType<MessengerKeys['run']>;
 };
+export interface AppConversations extends MessengerConversations {
+  /** By user ID: people in groups, also those seen before. For contacts the app has a fresher name. */
+  readonly names: Readable<Readonly<Record<string, string>>>;
+  rememberNames(names: readonly PersonName[]): Promise<void>;
+}
+export type AppTrust = Pick<MessengerTrust, 'person' | 'sendWithoutChecking'>;
 export interface AppClient
   extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending' | 'unsent'> {
   readonly keys: AppKeys;
+  readonly conversations: AppConversations;
+  readonly trust: AppTrust;
+  /** Of this person. The package does not say it. */
+  readonly userId: string;
 }
 export type LoadStep = 'downloading' | 'opening' | 'connecting';
 
@@ -63,9 +77,17 @@ const release = (mine: Held): void => {
 async function create(accountScope: string, relay: RelayPort): Promise<OpenResult<AppClient>> {
   loadStep.set('downloading');
   const messenger = await loadMessenger();
+  let userId = '';
   const result = await messenger.createMessengerClient({
     accountScope,
-    relay,
+    relay: {
+      ...relay,
+      openSession: async (resumeDeviceId) => {
+        const result = await relay.openSession(resumeDeviceId);
+        if (result.kind === 'session') userId = result.session.userId;
+        return result;
+      },
+    },
     now: Date.now,
     onStep: (step) => loadStep.set(step),
   });
@@ -74,7 +96,10 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
   return {
     kind: 'open',
     client: {
+      userId,
       keys: client.keys,
+      conversations: client.conversations,
+      trust: client.trust,
       closed: client.closed,
       close: () => client.close(),
       backup: client.backup,

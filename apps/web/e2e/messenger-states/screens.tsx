@@ -20,10 +20,10 @@ import {
 import {
   DeletionScheduled,
   Loading,
-  MessagesAreOn,
   Offline,
   OtherTab,
   SignInEnded,
+  SignInForInvite,
   StartAgainLater,
   Unavailable,
   Unsupported,
@@ -97,7 +97,8 @@ const still = (screen: (close: () => void) => JSX.Element) => (): JSX.Element =>
 /** The whole course with a pretended package. `?end=` is what the work ends with. */
 const pretendKeys = (): SetupKeys => {
   const end = ask.get('end');
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 400));
+  // Longer than the second between two looks of a test.
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 1100));
   return {
     inspect: async () =>
       end === 'interrupted'
@@ -132,7 +133,7 @@ function WholeKeyFlow(): JSX.Element {
           masked={masked}
           onClose={close}
           onGuard={guard}
-          onRoute={async () => undefined}
+          onRoute={async () => close()}
         />
       )}
     </InDialog>
@@ -174,7 +175,17 @@ function WholeRestore(): JSX.Element {
   return (
     <InDialog>
       {(close, guard) =>
-        session === null ? null : <RestoreView session={session} onClose={close} onGuard={guard} />
+        session === null ? null : (
+          <RestoreView
+            session={session}
+            onClose={close}
+            onDone={() => {
+              session.setShown(false);
+              close();
+            }}
+            onGuard={guard}
+          />
+        )
       }
     </InDialog>
   );
@@ -260,7 +271,7 @@ function Fault(): JSX.Element {
 }
 function Breaks(props: { readonly isRepaired: boolean; readonly onClose: () => void }) {
   if (!props.isRepaired) throw new Error('A fault in the messenger');
-  return <MessagesAreOn onClose={props.onClose} />;
+  return <SignInForInvite onSignIn={nothing} onClose={props.onClose} />;
 }
 
 const question = (kind: SignOutKind, close: () => void) => ({
@@ -307,7 +318,7 @@ export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   'O1-delete-key': still((close) => <HaveYourKey {...question('delete_account', close)} />),
   'O1-left': still((close) => <CopyLeft isWorking={false} onTryAgain={close} />),
   fault: Fault,
-  ready: still((close) => <MessagesAreOn onClose={close} />),
+  invited: still((close) => <SignInForInvite onSignIn={nothing} onClose={close} />),
   T1: still((close) => <Introduction onStart={nothing} onClose={close} />),
   T2: still((close) => <Name close={close} />),
   T3: still(() => <ChooseAgeGroup onChosen={async () => undefined} onBack={nothing} />),

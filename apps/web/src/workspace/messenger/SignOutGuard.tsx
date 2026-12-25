@@ -4,6 +4,7 @@ import { authApi } from '../api/authApi';
 import { useAuth } from '../state/authStore';
 import { Dialog } from '../ui/Dialog';
 import { closeClient, pauseSending } from './clientHolder';
+import { forgetInvite } from './contacts/inviteLink';
 import { alone, signOutSteps } from './localData';
 import { MessengerBoundary } from './MessengerBoundary';
 import {
@@ -117,6 +118,7 @@ function Question({ request, onClose, onSignedOut }: SignOutGuardProps): JSX.Ele
   );
 
   const leave = (): void => {
+    forgetInvite();
     onSignedOut();
     focusLoginPage();
   };

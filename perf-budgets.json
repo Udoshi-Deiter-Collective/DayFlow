@@ -47,6 +47,15 @@
       "measured_by": "scripts/check-perf-budgets.mjs"
     },
     {
+      "id": "web-messenger-page-gzip",
+      "metric": "Messenger page with contacts and chat (gzip)",
+      "reference_hardware": "hardware-independent",
+      "ceiling_bytes": 61440,
+      "ceiling_human": "60 KB",
+      "enforcement": "enforced",
+      "measured_by": "scripts/check-perf-budgets.mjs"
+    },
+    {
       "id": "web-messenger-wasm-gzip",
       "metric": "Messenger crypto wasm (gzip)",
       "reference_hardware": "hardware-independent",

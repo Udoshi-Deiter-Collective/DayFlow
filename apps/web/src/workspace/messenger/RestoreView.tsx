@@ -8,10 +8,13 @@ import { EnterKey, LookForKey, Restored, Restoring } from './screens/RestoreScre
 export function RestoreView({
   session,
   onClose,
+  onDone,
   onGuard,
 }: {
   readonly session: RestoreSession;
   readonly onClose: () => void;
+  /** Everything that can be brought back is here. */
+  readonly onDone: () => void;
   readonly onGuard: (guard: CloseGuard | null) => void;
 }): JSX.Element {
   const state = useSyncExternalStore(session.state.subscribe, session.state.getSnapshot);
@@ -67,7 +70,7 @@ export function RestoreView({
     case 'R2':
       return <Restoring key="R2" state={state} onTryAgain={session.tryAgain} />;
     case 'R3':
-      return <Restored key="R3" state={state} onDone={onClose} />;
+      return <Restored key="R3" state={state} onDone={onDone} />;
     case 'left':
       return <Loading step={null} onClose={onClose} />;
   }

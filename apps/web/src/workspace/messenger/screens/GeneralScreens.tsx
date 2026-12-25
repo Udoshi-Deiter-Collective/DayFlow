@@ -55,13 +55,16 @@ export function Unavailable({
   );
 }
 
-/** For a device that is ready, until its conversations open here (plan 04-04). */
-export const MessagesAreOn = ({ onClose }: Closable): JSX.Element => (
+/** For someone who opened an invite link before signing in. */
+export const SignInForInvite = ({
+  onSignIn,
+  onClose,
+}: Closable & { readonly onSignIn: () => void }): JSX.Element => (
   <MessengerScreen
-    heading="Messages are on"
-    actions={[{ label: 'Close', style: 'primary', onPress: onClose }]}
+    heading="Sign in to use the invite"
+    actions={[{ label: 'Sign in', style: 'primary', onPress: onSignIn }, closing(onClose)]}
   >
-    <p>Your messages are set up on this device. Chats come next.</p>
+    <p>The invite stays in this tab. You’ll see it again after signing in.</p>
   </MessengerScreen>
 );
 

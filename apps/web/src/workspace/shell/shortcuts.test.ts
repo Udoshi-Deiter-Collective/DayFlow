@@ -100,6 +100,15 @@ describe('resolveWorkspaceShortcut: ⌘K and rapid triage (D-18, D-19)', () => {
     );
   });
 
+  it('keeps single letters out of the chats, but not Ctrl K', () => {
+    for (const key of ['t', 'p', 'g', '/', '?']) {
+      expect(resolveWorkspaceShortcut(ctx({ key, route: 'messages' }))).toBeNull();
+    }
+    expect(resolveWorkspaceShortcut(ctx({ key: 'k', ctrlKey: true, route: 'messages' }))).toBe(
+      'open-palette',
+    );
+  });
+
   it('turns every single-character shortcut off when singleKeyEnabled is false (WCAG 2.1.4)', () => {
     for (const key of ['t', 'p', 'g', '/', 'j', 'k', 's', 'x', 'm', 'z', 'T', 'S']) {
       expect(resolveWorkspaceShortcut(ctx({ key, singleKeyEnabled: false }))).toBeNull();

@@ -1,4 +1,4 @@
-import type { RelayPort, SessionResult } from '@dayflow/messenger';
+import type { PersonName, RelayPort, SessionResult } from '@dayflow/messenger';
 import { readSessionAnswer } from '@dayflow/messenger/local';
 import { RelayApiError, type RelayClient, type RelayRequestOptions } from '../api/relayClient';
 
@@ -24,16 +24,16 @@ export interface MessengerApi {
   sessionPort(onDeletionScheduled: () => void): RelayPort;
 }
 
-interface Answer {
+export interface Answer {
   readonly status: number;
   readonly body: unknown;
 }
 
-const field = (value: unknown, name: string): unknown =>
+export const field = (value: unknown, name: string): unknown =>
   typeof value === 'object' && value !== null
     ? (value as Readonly<Record<string, unknown>>)[name]
     : undefined;
-const codeOf = (body: unknown): unknown => field(field(body, 'error'), 'code');
+export const codeOf = (body: unknown): unknown => field(field(body, 'error'), 'code');
 
 function readProfile(body: unknown): Profile {
   const [ageBand, isAvailable, isReviewPending] = ['ageBand', 'isAvailable', 'isReviewPending'].map(
@@ -45,9 +45,12 @@ function readProfile(body: unknown): Profile {
   return ageBand === null && !isReviewPending ? 'none' : 'not_allowed';
 }
 
-export function createMessengerApi(client: RelayClient): MessengerApi {
-  /** Null: no answer at all. */
-  const ask = async (path: string, options: RelayRequestOptions = {}): Promise<Answer | null> => {
+export type Ask = (path: string, options?: RelayRequestOptions) => Promise<Answer | null>;
+
+/** One question to the relay. Null: no answer. */
+export const asking =
+  (client: RelayClient): Ask =>
+  async (path, options = {}) => {
     try {
       const signal = AbortSignal.timeout(TIMEOUT_MS);
       return { status: 200, body: await client.request<unknown>(path, { ...options, signal }) };
@@ -57,6 +60,21 @@ export function createMessengerApi(client: RelayClient): MessengerApi {
     }
   };
 
+/** The names of all who are in a group, also of people one does not know (D-02). */
+async function groupNames(ask: Ask, roomId: string): Promise<readonly PersonName[] | null> {
+  const answer = await ask('/v1/messenger/names', { method: 'POST', body: { roomId } });
+  const people = answer?.status === 200 ? field(answer.body, 'people') : undefined;
+  if (!Array.isArray(people)) return null;
+  return people.flatMap((person: unknown) => {
+    const [userId, displayName] = [field(person, 'userId'), field(person, 'displayName')];
+    return typeof userId === 'string' && typeof displayName === 'string'
+      ? [{ userId, displayName }]
+      : [];
+  });
+}
+
+export function createMessengerApi(client: RelayClient): MessengerApi {
+  const ask = asking(client);
   return {
     isOffered: async () => {
       const answer = await ask('/v1/messenger/status');
@@ -92,6 +110,7 @@ export function createMessengerApi(client: RelayClient): MessengerApi {
       },
       // Starting again is not built yet (plan 24).
       bindIdentityReset: async () => false,
+      groupNames: (roomId) => groupNames(ask, roomId),
     }),
   };
 }

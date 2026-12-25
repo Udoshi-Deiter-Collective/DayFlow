@@ -257,18 +257,18 @@ const notebookMeasurement = gateSurfaceGzip(
   /^chunk-HubNotebookTab-.*\.js$/,
   'chunk-HubNotebookTab-*.js',
 );
-/** Gate the Matrix SDK and its crypto loader together. The SDK loads the second on demand. */
-function gateMessengerJs() {
-  const id = 'web-messenger-js-gzip';
-  const sdk = gateSurfaceGzip(id, /^chunk-client-.*\.js$/, 'chunk-client-*.js');
-  const loader = gateSurfaceGzip(id, /^chunk-rust-crypto-.*\.js$/, 'chunk-rust-crypto-*.js');
-  if (!sdk || !loader) return null;
-  const files = [...new Set([sdk.file, loader.file].flatMap((f) => f.split(', ')))];
+/** Gate two lazy chunks, of which one loads the other on demand, with everything they import. */
+function gatePair(id, first, second) {
+  const parts = [first, second].map((name) =>
+    gateSurfaceGzip(id, new RegExp(`^chunk-${name}-.*\\.js$`), `chunk-${name}-*.js`),
+  );
+  if (parts.includes(null)) return null;
+  const files = [...new Set(parts.flatMap(({ file }) => file.split(', ')))];
   const total = files.reduce(
     (sum, f) => sum + gzipSync(readFileSync(join(DIST_ASSETS, f))).length,
     0,
   );
-  return gateTotal(id, total, sdk.ceiling_bytes, files.join(', '));
+  return gateTotal(id, total, parts[0].ceiling_bytes, files.join(', '));
 }
 
 /** Gate how much `main` and the workspace chunk together grew since the base in the manifest. */
@@ -300,7 +300,8 @@ function gateTotal(budgetId, total, ceiling, file) {
   };
 }
 
-const messengerMeasurement = gateMessengerJs();
+const messengerMeasurement = gatePair('web-messenger-js-gzip', 'client', 'rust-crypto');
+const messengerPageMeasurement = gatePair('web-messenger-page-gzip', 'MessagesPage', 'ChatsPage');
 const wasmMeasurement = gateChunkGzip(
   'web-messenger-wasm-gzip',
   /^matrix_sdk_crypto_wasm_bg-.*\.wasm$/,
@@ -309,6 +310,7 @@ const wasmMeasurement = gateChunkGzip(
 const growthMeasurement = gateInitialGrowth();
 const chunkMeasurements = {
   'web-messenger-js-gzip': messengerMeasurement,
+  'web-messenger-page-gzip': messengerPageMeasurement,
   'web-messenger-wasm-gzip': wasmMeasurement,
   'web-initial-growth-gzip': growthMeasurement,
   'web-main-bundle-gzip': bundleMeasurement,
@@ -331,6 +333,7 @@ if (wantJson) {
         hub_tasks: tasksMeasurement,
         hub_notebook: notebookMeasurement,
         messenger_js: messengerMeasurement,
+        messenger_page: messengerPageMeasurement,
         messenger_wasm: wasmMeasurement,
         initial_growth: growthMeasurement,
         enforced: budgets.filter((b) => b.enforcement === 'enforced').map((b) => b.id),

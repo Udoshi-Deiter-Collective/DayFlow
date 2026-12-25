@@ -1,0 +1,105 @@
+import { type JSX, useState } from 'react';
+import { ChatsPage, type PageActions } from '../../../src/workspace/messenger/ChatsPage';
+import {
+  ContactsDialog,
+  type ContactsView,
+} from '../../../src/workspace/messenger/contacts/ContactsDialog';
+import { usePeople } from '../../../src/workspace/messenger/contacts/usePeople';
+import { type FakeControls, fakeClient, fakeContacts } from '../fakes';
+
+/** M1, M2 and M4. The query says what is different: `masked`, `offline`, `more`, `refuses`. */
+
+const ask = new URLSearchParams(location.search);
+const say = (what: string) => (): void => {
+  document.title = what;
+};
+/** Until plan 04-07 connects them, they only say that they were called. */
+const actions: PageActions = {
+  onReport: say('report'),
+  onBlock: say('block'),
+  onLeave: say('leave'),
+  onPeople: say('people'),
+  onInvitation: say('invitation'),
+  onSettings: say('settings'),
+  contact: { onReport: say('report'), onRemove: say('remove'), onBlock: say('block') },
+};
+const answer = ask.get('answer');
+const contactsAnswer = answer === 'refused' || answer === 'failed' ? answer : 'yes';
+
+const page = (isEmpty: boolean, hasContacts: boolean) => (): JSX.Element => {
+  const [client] = useState(() => {
+    const fake = fakeClient({
+      isEmpty,
+      hasMore: ask.has('more'),
+      isOffline: ask.has('offline'),
+      refuses: ask.has('refuses'),
+    });
+    (window as unknown as { fake: FakeControls }).fake = fake.controls;
+    return fake;
+  });
+  const [api] = useState(() => fakeContacts(!hasContacts, contactsAnswer));
+  return (
+    <main style={{ padding: 'min(16px, 2vw)' }}>
+      <h1 className="df-visually-hidden">Messenger states</h1>
+      <ChatsPage
+        scope="states"
+        client={client}
+        api={api}
+        masked={ask.has('masked')}
+        {...(ask.has('bare') ? {} : { actions })}
+      />
+    </main>
+  );
+};
+
+const contacts =
+  (first: ContactsView, isEmpty = false) =>
+  (): JSX.Element => {
+    const [api] = useState(() => fakeContacts(isEmpty, contactsAnswer));
+    const people = usePeople(api);
+    const [isOpen, setIsOpen] = useState(true);
+    return (
+      <main>
+        <h1>Messenger states</h1>
+        <p>{isOpen ? 'Open' : 'Closed'}</p>
+        {isOpen ? (
+          <ContactsDialog
+            api={api}
+            people={people}
+            actions={{ onWrite: say('write'), ...actions.contact }}
+            masked={ask.has('masked')}
+            first={first}
+            onClose={() => setIsOpen(false)}
+          />
+        ) : null}
+      </main>
+    );
+  };
+
+const LINK = { id: 'i1', kind: 'link', expiresAt: '2026-12-26T14:30:00.000Z' } as const;
+export const STATES: Readonly<Record<string, () => JSX.Element>> = {
+  M1: page(false, true),
+  'M1-no-contacts': page(true, false),
+  'M1-no-chats': page(true, true),
+  M4: contacts({ kind: 'list' }),
+  'M4-empty': contacts({ kind: 'list' }, true),
+  'M4-new-chat': contacts({ kind: 'new_chat' }),
+  'M4-invite': contacts({ kind: 'invite' }),
+  'M4-link': contacts({ kind: 'made', made: { invite: LINK, token: 'x'.repeat(43) } }),
+  'M4-code': contacts({
+    kind: 'made',
+    made: { invite: { ...LINK, kind: 'code' }, token: '7K2QF-M9XR4' },
+  }),
+  'M4-use': contacts({ kind: 'use', secret: '' }),
+  'M4-request': contacts({
+    kind: 'request',
+    contact: {
+      id: 'c-Ben',
+      status: 'requested',
+      isMineToAnswer: true,
+      displayName: 'Ben',
+      userId: null,
+      updatedAt: '2026-12-23T10:00:00.000Z',
+    },
+  }),
+};

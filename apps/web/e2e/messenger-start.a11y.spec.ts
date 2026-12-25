@@ -33,7 +33,7 @@ const STATES = [
   'G4-kept',
   'G5',
   'G6',
-  'ready',
+  'invited',
   'fault',
   'start-again-later',
   'start-again-later-no-key',
@@ -61,7 +61,7 @@ test('a fault shows U1 instead of a blank page, and can be tried again', async (
   await expect(page.getByRole('heading', { name: 'Messenger states', level: 1 })).toBeAttached();
   await expect(dialog).toContainText('Messages aren’t available right now');
   await dialog.getByRole('button', { name: 'Try again' }).click();
-  await expect(dialog).toContainText('Your messages are set up on this device. Chats come next.');
+  await expect(dialog).toContainText('The invite stays in this tab.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Closed')).toBeVisible();
 });
@@ -260,7 +260,7 @@ for (const [name, refresh, isLeft, words] of [
     if (name === 'revoked' || name === 'reused') {
       // Also at the next start, when nothing is asked any more.
       await page.reload();
-      await expect(await openMessenger(page)).toContainText(words);
+      await expect(messenger(page)).toContainText(words);
       await messenger(page).getByRole('button', { name: 'Sign in' }).click();
       await expect(messenger(page)).toBeHidden();
     } else {

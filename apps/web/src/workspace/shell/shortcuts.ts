@@ -103,7 +103,8 @@ export function resolveWorkspaceShortcut(ctx: ShortcutContext): WorkspaceShortcu
   if (ctx.dialogOpen || ctx.isEditableTarget || ctx.altKey || ctx.ctrlKey || ctx.metaKey) {
     return null;
   }
-  if (!ctx.singleKeyEnabled) return null;
+  // In a chat, a letter that opens something would be a slip.
+  if (!ctx.singleKeyEnabled || ctx.route === 'messages') return null;
   // Shift+T is still a character key (WCAG 2.1.4), so the single-key switch governs it too. It
   // wins over T: the L0 popover is the lighter surface; Caps Lock alone still opens the board.
   if (lower === 't' && ctx.shiftKey === true) return 'quick-tune';

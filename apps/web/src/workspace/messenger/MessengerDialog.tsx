@@ -2,8 +2,8 @@ import { type JSX, Suspense, useCallback, useEffect, useRef, useState } from 're
 import { lazyPart } from '../../version/lazyPart';
 import { workspaceStorage } from '../state/storage';
 import { Dialog } from '../ui/Dialog';
-import { MessengerBoundary } from './MessengerBoundary';
-import { Unavailable } from './screens/GeneralScreens';
+import { hasHeldInvite } from './contacts/inviteLink';
+import { SignInForInvite } from './screens/GeneralScreens';
 import { isMessengerOffered, useSignIn } from './useMessenger';
 import './messenger.css';
 
@@ -13,8 +13,9 @@ const MessengerFlow = lazyPart(() => import('./MessengerFlow').then((m) => m.Mes
 const NOTE = 'dayflow-messenger-note';
 
 export interface MessengerDialogProps {
-  readonly open: boolean;
   readonly onClose: () => void;
+  /** This device is ready, so the chats can open. */
+  readonly onReady: (scope: string) => void;
   /** The Privacy Curtain. */
   readonly masked: boolean;
   readonly onSignIn: () => void;
@@ -24,9 +25,14 @@ export interface MessengerDialogProps {
 /** What a screen does with the wish to close. While one is set, a click outside does nothing. */
 export type CloseGuard = () => void;
 
-function MessengerInDialog({
-  open,
+/**
+ * Everything before the chats: setup, recovery, and what keeps messages closed (ADR-0015). While the
+ * relay does not offer the messenger, this says so, after one question to the relay and without
+ * loading anything else (D-38).
+ */
+export function MessengerDialog({
   onClose,
+  onReady,
   masked,
   onSignIn,
   onOpenAccount,
@@ -38,20 +44,27 @@ function MessengerInDialog({
   const isAsked = useRef(false);
 
   useEffect(() => {
-    if (!open || kind !== 'in' || isAsked.current) return;
+    if (kind !== 'in' || isAsked.current) return;
     isAsked.current = true;
     void isMessengerOffered().then(setOffered);
-  }, [open, kind]);
+  }, [kind]);
   const guardClosing = useCallback((next: CloseGuard | null) => setGuard(() => next), []);
 
   const hasNote = workspaceStorage.getItem(NOTE, { scoped: false }) !== null;
   const isWaiting = kind === 'settling' || (kind === 'in' && offered === null);
   const isToday = kind === 'in' ? offered === false : !hasNote;
 
-  if (!isWaiting && isToday) return <Today open={open} onClose={onClose} />;
+  if (kind === 'none' && !hasNote && hasHeldInvite()) {
+    return (
+      <Dialog open onClose={onClose} title="DayFlow Messenger" className="df-msg-dialog">
+        <SignInForInvite onSignIn={onSignIn} onClose={onClose} />
+      </Dialog>
+    );
+  }
+  if (!isWaiting && isToday) return <Today onClose={onClose} />;
   return (
     <Dialog
-      open={open}
+      open
       onClose={guard ?? onClose}
       closeOnBackdrop={guard === null}
       title="DayFlow Messenger"
@@ -65,6 +78,7 @@ function MessengerInDialog({
             masked={masked}
             today={<TodayText />}
             onClose={onClose}
+            onReady={onReady}
             onGuard={guardClosing}
             onSignIn={onSignIn}
             onOpenAccount={onOpenAccount}
@@ -75,27 +89,6 @@ function MessengerInDialog({
   );
 }
 
-/**
- * The topbar's way into DayFlow Messenger (ADR-0015). While the relay does not offer it, this says
- * so, after one question to the relay and without loading anything else (D-38).
- */
-export const MessengerDialog = (props: MessengerDialogProps): JSX.Element => (
-  <MessengerBoundary
-    fallback={(retry) => (
-      <Dialog
-        open={props.open}
-        onClose={props.onClose}
-        title="DayFlow Messenger"
-        className="df-msg-dialog"
-      >
-        <Unavailable onTryAgain={async () => retry()} onClose={props.onClose} />
-      </Dialog>
-    )}
-  >
-    <MessengerInDialog {...props} />
-  </MessengerBoundary>
-);
-
 const TodayText = (): JSX.Element => (
   <>
     <p>Messenger isn’t available yet. We’re still building it.</p>
@@ -103,9 +96,9 @@ const TodayText = (): JSX.Element => (
   </>
 );
 
-const Today = ({ open, onClose }: Pick<MessengerDialogProps, 'open' | 'onClose'>): JSX.Element => (
+const Today = ({ onClose }: Pick<MessengerDialogProps, 'onClose'>): JSX.Element => (
   <Dialog
-    open={open}
+    open
     onClose={onClose}
     title="DayFlow Messenger"
     description="Private chat, calls and file sharing between DayFlow users."
