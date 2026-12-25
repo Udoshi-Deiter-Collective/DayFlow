@@ -3,11 +3,13 @@ import { decodeJwt } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { signAccessToken } from '../src/crypto/tokens.js';
 import type { SessionBody } from '../src/messenger/test-harness.js';
+import { codeFor } from './mail-sink.js';
 import {
   bothEnded,
   createLiveRelay,
   eventually,
   type LiveRelay,
+  newEmail,
   type Person,
   queuedRows,
   renew,
@@ -18,12 +20,12 @@ import {
   composeWith,
   createRoomBody,
   login,
+  MATRIX_PROXY_URL,
   matrix,
   POLICY_SECRET,
   required,
   restartProxy,
   type Session,
-  SYNAPSE_URL,
   setPolicy,
   text,
 } from './support.js';
@@ -68,8 +70,28 @@ describe('the built relay', () => {
     await eventually(async () => (await queuedRows(live.owner, ids)).length === 0);
   });
 
+  it('signs someone in with the code from a mail', async () => {
+    const email = newEmail();
+    const auth = `${RELAY_URL}/v1/auth/email`;
+    const post = async (step: string, body: object): Promise<Record<string, unknown>> => {
+      const res = await fetch(`${auth}/${step}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(res.ok).toBe(true);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    const { challengeId } = await post('start', { email });
+    const code = await codeFor(email, new Set());
+    expect(await post('verify', { challengeId, code })).toMatchObject({
+      account: { email },
+      deviceStatus: 'approved',
+    });
+  });
+
   it('opens a session, and ends it when the device is revoked', async () => {
-    // Mail does not work here, so the token is signed with the relay's key instead of a sign-in.
+    // Signed with the relay's key, because this person signed in through the other relay.
     const { token } = await signAccessToken(RELAY_KEY, {
       accountId: person.accountId,
       deviceId: person.deviceId,
@@ -82,7 +104,7 @@ describe('the built relay', () => {
 
     const { status, json } = await asPerson('POST', '/v1/messenger/session');
     expect(status).toBe(200);
-    expect(json['homeserverUrl']).toBe(SYNAPSE_URL);
+    expect(json['homeserverUrl']).toBe(MATRIX_PROXY_URL);
     const pair = await renew({
       accessToken: text(json['accessToken']),
       refreshToken: text(json['refreshToken']),

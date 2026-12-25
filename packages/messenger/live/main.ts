@@ -1,0 +1,149 @@
+import { createMessengerClient, MessengerError, type OpenedClient } from '../src/client.js';
+import type {
+  BackupState,
+  KeyDraft,
+  RelayPort,
+  RelaySession,
+  SessionResult,
+} from '../src/contract.js';
+import { isCertainEnd, openLocalState, readSessionAnswer } from '../src/local/index.js';
+import type { Lab } from './lab.js';
+import { deleteDatabase, deleteEncryptionStores, storedNames, storedText } from './stored.js';
+
+declare global {
+  interface Window {
+    messengerLab: Lab;
+    /** Set by the test: people have an address each, as behind the real proxy. */
+    messengerAddress?: string;
+  }
+}
+
+let accessToken: string | null = null;
+let session: RelaySession | null = null;
+let client: OpenedClient | null = null;
+let whenFree: Promise<void> | null = null;
+let draft: KeyDraft | null = null;
+let backupStates: readonly BackupState[] = [];
+let clockOffset = 0;
+const now = (): number => Date.now() + clockOffset;
+
+const ask = (path: string, body?: unknown): Promise<Response> =>
+  fetch(`/v1/${path}`, {
+    method: 'POST',
+    headers: {
+      'x-forwarded-for': window.messengerAddress ?? '127.0.0.1',
+      ...(accessToken === null ? {} : { authorization: `Bearer ${accessToken}` }),
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+/** Null: signed in again. Otherwise the answer that ended the sign-in. */
+async function refresh(): Promise<{ readonly status: number; readonly body: unknown } | null> {
+  accessToken = null;
+  const response = await ask('auth/refresh');
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) return { status: response.status, body };
+  accessToken = (body as { readonly accessToken: string }).accessToken;
+  return null;
+}
+
+async function openSession(resumeDeviceId: string | null): Promise<SessionResult> {
+  const askOnce = async (): Promise<readonly [number, unknown]> => {
+    const response = await ask(
+      'messenger/session',
+      resumeDeviceId === null ? undefined : { resumeDeviceId },
+    );
+    return [response.status, await response.json().catch(() => null)];
+  };
+  let [status, body] = await askOnce();
+  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  if (status === 401 && (code === 'INVALID_TOKEN' || code === 'UNAUTHORIZED')) {
+    const ended = await refresh();
+    if (ended !== null) return readSessionAnswer(ended.status, ended.body);
+    [status, body] = await askOnce();
+  }
+  const result = readSessionAnswer(status, body);
+  if (result.kind === 'session') session = result.session;
+  return result;
+}
+
+const relay: RelayPort = { openSession, bindIdentityReset: async () => false };
+
+const opened = (): OpenedClient => {
+  if (client === null) throw new Error('not open');
+  return client;
+};
+/** The one conversation, message or key that a test asks for without knowing more. */
+const codeOf = (error: unknown): string =>
+  error instanceof MessengerError ? error.code : 'unknown error';
+
+window.messengerLab = {
+  open: async (scope) => {
+    const local = openLocalState(now);
+    await local.expire(now());
+    const ended = await refresh().catch(() => ({ status: 0, body: null }));
+    if (ended !== null) {
+      const code = (ended.body as { error?: { code?: string } } | null)?.error?.code ?? '';
+      if (ended.status !== 401) return 'unreachable';
+      if (isCertainEnd(code)) {
+        await local.wipe(scope);
+        await local.setNote(true);
+      } else {
+        await local.markEnded(scope, now());
+      }
+      return `signed out: ${code}`;
+    }
+    const result = await createMessengerClient({ accountScope: scope, relay, now });
+    if (result.kind === 'open') {
+      client = result.client;
+      const { backup } = client;
+      const note = (): void => {
+        backupStates = [...backupStates, backup.getSnapshot()];
+      };
+      backupStates = [];
+      note();
+      backup.subscribe(note);
+    }
+    if (result.kind === 'other_tab') whenFree = result.whenFree;
+    return result.kind;
+  },
+  waitForOtherTab: async () => whenFree ?? undefined,
+  closed: () => opened().closed,
+  close: () => opened().close(),
+  ids: () => ({ userId: session?.userId ?? '', deviceId: session?.deviceId ?? '' }),
+
+  conversations: () => opened().conversations.list.getSnapshot(),
+  timeline: (roomId) => opened().conversations.timeline(roomId).getSnapshot(),
+  createDirect: (userId) => opened().conversations.createDirect(userId),
+  join: (roomId) => opened().conversations.join(roomId),
+  send: (roomId, text) => opened().conversations.send(roomId, { kind: 'text', text }).catch(codeOf),
+  retry: (key) => opened().conversations.retry(key),
+
+  inspect: () => opened().keys.inspect(),
+  prepare: async () => {
+    draft = await opened().keys.prepare();
+    return draft.text;
+  },
+  confirm: (lastTwoGroups) => draft?.confirms(lastTwoGroups) ?? false,
+  run: async (kind) => {
+    if (draft === null) throw new Error('no key prepared');
+    return opened().keys.run({ kind }, draft.prepared, () => undefined);
+  },
+  checkText: (text) => opened().keys.checkText(text),
+  restore: (text) => opened().keys.restore(text, () => undefined),
+  continueRestore: () => opened().keys.continueRestore(() => undefined),
+
+  backupStates: () => backupStates,
+  hasKeptStore: () => opened().keys.hasKeptStore.getSnapshot(),
+  rescue: () => opened().keys.rescue().catch(codeOf),
+  settleKeptStores: () => opened().keys.settleKeptStores(),
+
+  moveClock: (ms) => {
+    clockOffset += ms;
+  },
+  storedNames,
+  deleteDatabase,
+  storedText,
+  deleteEncryptionStores,
+};

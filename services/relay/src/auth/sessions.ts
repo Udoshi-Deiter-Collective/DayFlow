@@ -524,15 +524,25 @@ export async function rotateRefreshSession(
     return;
   }
 
-  const refuseEnded = (): void => {
+  const refuseEnded = async (): Promise<void> => {
+    // Only a certain end lets a browser delete its messages, so the messenger needs to be told (D-33).
+    const device = ctx.messenger
+      ? await ctx.repo.getDevice(existing.accountId, existing.deviceId)
+      : null;
     clearRefreshCookie(reply, ctx.config);
+    if (device?.approvalStatus === 'revoked') {
+      reply.code(401).send({
+        error: { code: 'DEVICE_REVOKED', message: 'This device has been revoked.' },
+      });
+      return;
+    }
     reply.code(401).send({
       error: { code: 'SESSION_EXPIRED', message: 'Session has been revoked or expired.' },
     });
   };
 
   if (existing.revokedAt !== null || new Date(existing.expiresAt).getTime() <= Date.now()) {
-    refuseEnded();
+    await refuseEnded();
     return;
   }
 
@@ -578,7 +588,7 @@ export async function rotateRefreshSession(
     // not send the member a security alert.
     const current = await ctx.repo.lookupRefreshSessionByHash(tokenHash);
     if (current && current.rotatedAt === null) {
-      refuseEnded();
+      await refuseEnded();
       return;
     }
     // Concurrent replay lost the atomic rotation check — revoke the whole family.

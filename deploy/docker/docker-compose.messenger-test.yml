@@ -25,8 +25,9 @@ services:
     env_file: !reset []
     ports: !override ['127.0.0.1:28787:8787']
     environment:
-      DAYFLOW_ALLOW_ORIGINS: http://127.0.0.1:5173
-      SMTP_URL: smtp://127.0.0.1:1
+      DAYFLOW_WEB_ORIGIN: http://localhost:28173
+      DAYFLOW_ALLOW_ORIGINS: http://localhost:28173
+      SMTP_URL: smtp://mail-sink:1025
       SMTP_FROM: DayFlow <no-reply@dayflow.local>
       LOG_LEVEL: debug
       DAYFLOW_MASTER_KEY: ${DAYFLOW_MASTER_KEY:-}
@@ -42,6 +43,15 @@ services:
       # each person of a test an address of their own.
       DAYFLOW_MESSENGER_MINORS_ENABLED: ${DAYFLOW_MESSENGER_MINORS_ENABLED:-0}
       DAYFLOW_TRUST_PROXY: ${DAYFLOW_TRUST_PROXY:-0}
+
+  # Takes the relay's mails, so that people can sign in with a code.
+  mail-sink:
+    image: axllent/mailpit:v1.24@sha256:3ad9483ac2dea937ae402b95435ab12c3355d2373a1002a49491db0be536d8fa
+    profiles: ['messenger']
+    restart: 'no'
+    ports: ['127.0.0.1:28025:8025']
+    networks:
+      - internal
 
   # Plays the relay's policy endpoint, so that a test can make it slow, broken or absent.
   policy-stub:

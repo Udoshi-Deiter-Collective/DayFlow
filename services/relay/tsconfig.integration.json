@@ -7,5 +7,9 @@
     "outDir": "../../.tsbuild/relay-integration"
   },
   "include": ["integration/**/*.ts"],
-  "references": [{ "path": "./tsconfig.json" }, { "path": "./tsconfig.test.json" }]
+  "references": [
+    { "path": "./tsconfig.json" },
+    { "path": "./tsconfig.test.json" },
+    { "path": "../../packages/messenger/tsconfig.live.json" }
+  ]
 }

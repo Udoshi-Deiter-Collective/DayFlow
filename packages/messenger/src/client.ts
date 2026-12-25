@@ -1,27 +1,37 @@
 import {
+  ClientEvent,
   createClient,
   type MatrixClient,
   MatrixScheduler,
   MemoryStore,
   preloadRustCrypto,
 } from 'matrix-js-sdk';
-import {
-  type CryptoCallbacks,
-  OnlySignedDevicesIsolationMode,
-} from 'matrix-js-sdk/lib/crypto-api/index.js';
+import { OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import type { MessengerClient, MessengerOptions, OpenResult, RelaySession } from './contract.js';
+import { MessengerError } from './errors.js';
+import { createBackupWatch } from './keys/backup-state.js';
+import { createKeyRing } from './keys/key-ring.js';
+import { createKeys, type OpenedKeys } from './keys/keys.js';
+import { readOldStore } from './keys/old-store.js';
+import { createRescue } from './keys/rescue.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
+import { createConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
 import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js';
-import { createTokenKeeper, type SessionEnd, type TokenKeeper } from './session/token-keeper.js';
+import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 
 export { MessengerError, type MessengerErrorCode } from './errors.js';
 
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
-export type OpenedClient = Pick<MessengerClient, 'closed' | 'close' | 'wipe'>;
+export type OpenedClient = Pick<
+  MessengerClient,
+  'backup' | 'closed' | 'close' | 'conversations' | 'wipe'
+> & {
+  readonly keys: OpenedKeys;
+};
 
 /**
  * Without Web Locks two tabs could write to one encryption store, so there is no degraded mode
@@ -115,14 +125,35 @@ async function settleEnd(
   end: 'ended' | 'signed_out',
 ): Promise<void> {
   if (end === 'signed_out') return local.markEnded(scope, now());
-  // What could not be deleted now is due at the next `expire`.
-  await local.wipe(scope).catch(() => local.markEnded(scope, now() - KEPT_AFTER_END_MS));
+  try {
+    await local.wipe(scope);
+    // The app says why messages are gone (G4). The note names nobody.
+    await local.setNote(true);
+  } catch {
+    // What could not be deleted now is due at the next `expire`.
+    await local.markEnded(scope, now() - KEPT_AFTER_END_MS);
+  }
 }
 
-interface Running {
-  readonly matrix: MatrixClient;
-  readonly tokens: TokenKeeper;
+interface Running extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys'> {
   readonly sessionEnd: Promise<SessionEnd>;
+  /** Stops syncing, closes the encryption store and forgets the tokens. */
+  readonly stop: () => void;
+}
+
+/** Rejects if the client stops before. */
+function firstSync(matrix: MatrixClient, stopped: AbortSignal): Promise<void> {
+  const synced = new Promise<void>((resolve, reject) => {
+    const look = (): void => {
+      if (!matrix.isInitialSyncComplete()) return;
+      matrix.off(ClientEvent.Sync, look);
+      resolve();
+    };
+    matrix.on(ClientEvent.Sync, look);
+    stopped.addEventListener('abort', () => reject(new MessengerError('no_answer')));
+  });
+  synced.catch(() => undefined);
+  return synced;
 }
 
 async function start(
@@ -132,8 +163,8 @@ async function start(
 ): Promise<Running> {
   const { homeserverUrl: baseUrl, userId, deviceId, accessToken } = session;
   const storageKey = await local.storageKey(scope, deviceId);
-  // Plan 06 fills these.
-  const cryptoCallbacks: CryptoCallbacks = {};
+  const stopping = new AbortController();
+  const backup = createBackupWatch();
 
   let onEnd: (end: SessionEnd) => void = () => undefined;
   const sessionEnd = new Promise<SessionEnd>((resolve) => {
@@ -147,44 +178,62 @@ async function start(
     onToken: (token) => matrix?.setAccessToken(token),
     onEnd,
   });
+  const ring = createKeyRing(() => {
+    if (matrix === undefined) throw new MessengerError('no_encryption');
+    return matrix;
+  });
+  const stop = (): void => {
+    stopping.abort();
+    tokens.stop();
+    if (matrix === undefined) return;
+    matrix.stopClient();
+    matrix.setAccessToken('');
+  };
   try {
     matrix = createClient({
       baseUrl,
       userId,
       deviceId,
       accessToken,
-      fetchFn: createMatrixFetch(baseUrl, tokens),
+      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens)),
       logger: silentLogger,
       disableVoip: true,
       scheduler: new MatrixScheduler(),
       // In memory: the SDK's own store on disk is not encrypted (D-08).
       store: new MemoryStore(),
-      cryptoCallbacks,
+      cryptoCallbacks: ring.callbacks,
     });
     await matrix.initRustCrypto({
       cryptoDatabasePrefix: `dayflow-messenger-${deviceId}`,
       storageKey,
     });
     // Before the first sync: keys go only to devices that their owner confirmed (D-20).
-    matrix.getCrypto()?.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode());
+    const crypto = matrix.getCrypto();
+    if (crypto === undefined) throw new MessengerError('no_encryption');
+    crypto.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode());
+    const stopped = stopping.signal;
+    const whenSynced = firstSync(matrix, stopped);
+    backup.start(matrix, crypto, stopped);
+    const rescue = createRescue({
+      ...{ crypto, backup, stopped },
+      kept: () => local.kept(scope),
+      readStore: async (old) => readOldStore(old, await local.storageKey(scope, old.deviceId)),
+      deleteStore: (id) => local.deleteKept(scope, id),
+    });
+    const { keys, ownBlock } = createKeys({
+      ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
+    });
+    const conversations = createConversations({ matrix, now, ownBlock });
     await matrix.startClient({ initialSyncLimit: 20 });
-    return { matrix, tokens, sessionEnd };
+    return { backup: backup.state, conversations, keys, sessionEnd, stop };
   } catch (error) {
-    stop(matrix, tokens);
+    stop();
     throw error;
   }
 }
 
-/** Stops syncing, closes the encryption store and forgets the tokens. */
-function stop(matrix: MatrixClient | undefined, tokens: TokenKeeper): void {
-  tokens.stop();
-  if (matrix === undefined) return;
-  matrix.stopClient();
-  matrix.setAccessToken('');
-}
-
 function lifecycle(
-  { matrix, tokens, sessionEnd }: Running,
+  { backup, conversations, keys, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -201,7 +250,7 @@ function lifecycle(
     settle: () => Promise<void> = async () => undefined,
   ): Promise<void> => {
     closing ??= (async () => {
-      stop(matrix, tokens);
+      stop();
       try {
         await settle();
       } finally {
@@ -221,6 +270,9 @@ function lifecycle(
     .catch(() => undefined);
 
   return {
+    backup,
+    conversations,
+    keys,
     closed,
     close: () => finish('closed'),
     wipe: async () => {
