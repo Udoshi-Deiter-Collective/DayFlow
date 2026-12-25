@@ -89,7 +89,10 @@ export interface AuthContextValue {
   readonly checkDeviceApproval: () => Promise<'approved' | 'pending'>;
   readonly recoverPendingDevice: (code: string) => Promise<boolean>;
   readonly updateLocalDisplayName: (displayName: string) => void;
-  readonly signOut: () => Promise<boolean>;
+  /** Like `refreshSession`, but it tells an ended sign-in from no answer. */
+  readonly askSignIn: () => Promise<'live' | FailedRefresh['kind']>;
+  /** `beforeCleared` runs once the relay has ended the sign-in, and before this app forgets it. */
+  readonly signOut: (beforeCleared?: () => Promise<void>) => Promise<boolean>;
 }
 
 const VALID_AUTH_METHODS: readonly AuthMethod[] = [
@@ -201,6 +204,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
   const liveAccountIdRef = useRef<string | null>(null);
   const sessionVersionRef = useRef(0);
   const refreshInFlightRef = useRef<Promise<boolean> | null>(null);
+  const failedRefreshRef = useRef<FailedRefresh['kind']>('no_answer');
   const probeInFlightRef = useRef<Promise<RelayProbeState> | null>(null);
   const relayRef = useRef(relay);
   relayRef.current = relay;
@@ -278,6 +282,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
             markLiveAccountId(null);
             clearLiveState();
           }
+          failedRefreshRef.current = failed.kind;
           if (isCurrent) setFailedRefresh(failed);
           return false;
         }
@@ -291,6 +296,11 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
     },
     [applyLiveSuccess, clearLiveState],
   );
+
+  const askSignIn = useCallback(async () => {
+    failedRefreshRef.current = 'no_answer';
+    return (await refreshSession()) ? 'live' : failedRefreshRef.current;
+  }, [refreshSession]);
 
   const probeRelay = useCallback((force = false): Promise<RelayProbeState> => {
     if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
@@ -600,22 +610,26 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
     });
   }, []);
 
-  const signOut = useCallback(async (): Promise<boolean> => {
-    if (liveAccountIdRef.current || accessTokenRef.current) {
-      try {
-        await runWithAuthLock(() => authApi.logout());
-      } catch {
-        return false;
+  const signOut = useCallback(
+    async (beforeCleared?: () => Promise<void>): Promise<boolean> => {
+      if (liveAccountIdRef.current || accessTokenRef.current) {
+        try {
+          await runWithAuthLock(() => authApi.logout());
+        } catch {
+          return false;
+        }
+        await beforeCleared?.();
+        markLiveAccountId(null);
+      } else {
+        workspaceStorage.removeItem(STORAGE_KEYS.account, { scoped: false });
       }
-      markLiveAccountId(null);
-    } else {
-      workspaceStorage.removeItem(STORAGE_KEYS.account, { scoped: false });
-    }
-    clearLiveState();
-    setFailedRefresh(null);
-    onSignedOut?.();
-    return true;
-  }, [clearLiveState, onSignedOut]);
+      clearLiveState();
+      setFailedRefresh(null);
+      onSignedOut?.();
+      return true;
+    },
+    [clearLiveState, onSignedOut],
+  );
 
   const hasLiveSession = Boolean(accessTokenRef.current && deviceStatus === 'approved');
 
@@ -635,6 +649,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
       clearAuthError: () => setAuthError(''),
       probeRelay,
       refreshSession,
+      askSignIn,
       applyLiveSuccess,
       startEmailSignIn,
       verifyEmailCode,
@@ -658,6 +673,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
       authError,
       probeRelay,
       refreshSession,
+      askSignIn,
       applyLiveSuccess,
       startEmailSignIn,
       verifyEmailCode,

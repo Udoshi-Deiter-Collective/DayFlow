@@ -7,6 +7,8 @@ import type { RelaySession, SessionResult } from './contract.js';
 import { type FakeRelay, fakeLocks, fakeRelay, fakeStorage } from './fakes.test-support.js';
 import { promised } from './local/databases.js';
 import { openOwnerState } from './local/local-state.js';
+import { takeOwnership } from './session/owner-lock.js';
+import { wipeLocalData } from './session/sign-out.js';
 
 /** The real SDK with its real encryption store, against a homeserver that knows nothing. */
 
@@ -212,7 +214,7 @@ describe('createMessengerClient', () => {
   });
 
   it('handles an interrupted sign-out before anything else', async () => {
-    await local.setSignOutMark('ann');
+    await local.setSignOutMark({ scope: 'ann', isCertain: false });
     const relay = fakeRelay(session(D1));
     expect(await connect(relay)).toEqual({ kind: 'unavailable' });
     expect(relay.asked).toEqual([]);
@@ -250,6 +252,30 @@ describe('the end of a running client', () => {
     expect(await client.closed).toBe('closed');
     expect(await databases()).toEqual([]);
     await open(fakeRelay(session(D2)));
+  });
+
+  it('by a sign-out in another tab: lets go, and then nothing is left', async () => {
+    const client = await open(fakeRelay(session(D1)));
+    client.pauseSending(true);
+    await wipeLocalData('ben');
+    expect(await local.holdsStore('ann')).toBe(true);
+    await wipeLocalData('ann');
+    expect(await client.closed).toBe('closed');
+    expect(await databases()).toEqual([]);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it('is not deleted under a tab that does not let go, and can be later', async () => {
+    await (await open(fakeRelay(session(D1)))).close();
+    const other = await takeOwnership('ann');
+    if (other.kind !== 'owner') throw new Error(other.kind);
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    await expect(wipeLocalData('ann')).rejects.toThrow();
+    expect(await local.holdsStore('ann')).toBe(true);
+    timeout.mockRestore();
+    await other.release();
+    await wipeLocalData('ann');
+    expect(await databases()).toEqual([]);
   });
 
   it('by close: no request leaves afterwards', async () => {

@@ -11,6 +11,9 @@ Rule of the product owner, 2026-12-24: move with speed. Fix at once only what bl
 - 02: no way to ask for a change of a locked age band until a contact address exists.
 - Live site, not messenger: device approval and device recovery need a stronger check.
 - 03-04: a local store that can no longer be opened (damaged or wrong key) keeps the messenger "unavailable" on that browser. It should become a kept store with a new device. Nothing is deleted.
+- Emoji comparison (rest of 03-19 and 03-25) and "make a new recovery key" (03-18, N1): after the trial.
+- 04-01, 04-03: no length check before sending; a group name older than 30 events is missing on a new device.
+- Setup: one lost answer at the identity upload with the page closed needs start again.
 
 ## Later
 - 02-13: a group of three that shrinks to two people who are not contacts can't write.

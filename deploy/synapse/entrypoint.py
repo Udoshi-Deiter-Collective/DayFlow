@@ -218,7 +218,7 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
             "account": {"per_second": 1, "burst_count": 30},
         },
         # The default allows one message in five seconds after ten, which stops a conversation.
-        "rc_message": {"per_second": 1, "burst_count": 30},
+        "rc_message": {"per_second": 1, "burst_count": 40},
         # Against invitations to strangers, but the policy module lets only contacts be invited. The
         # default would stop someone who sets up a few groups.
         "rc_invites": {"per_user": {"per_second": 0.01, "burst_count": 20}},

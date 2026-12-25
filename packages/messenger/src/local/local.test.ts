@@ -133,8 +133,8 @@ describe('records', () => {
 
   it('keeps the sign-out mark and the note', async () => {
     expect(await local.signOutMark()).toBeNull();
-    await local.setSignOutMark('ann');
-    expect(await local.signOutMark()).toEqual({ scope: 'ann', at: time });
+    await local.setSignOutMark({ scope: 'ann', isCertain: true });
+    expect(await local.signOutMark()).toEqual({ scope: 'ann', isCertain: true, at: time });
     await local.setSignOutMark(null);
     expect(await local.signOutMark()).toBeNull();
     await local.setNote(true);
@@ -250,4 +250,29 @@ describe('a store that the browser deleted', () => {
     await local.forgetLostDevice('ann', 'd1');
     expect(await local.current('ann')).toBeNull();
   });
+});
+
+it('remembers an unfinished restore for its own account only, and until its stores are gone', async () => {
+  const begin = async (): Promise<void> => {
+    await addWithStore('ann', `d${time}`);
+    await local.setRestoring('ann', true);
+    expect([await local.isRestoring('ann'), await local.isRestoring('ben')]).toEqual([true, false]);
+  };
+  await begin();
+  await local.setRestoring('ben', false);
+  await local.settleAfterSignIn('ann');
+  expect(await local.isRestoring('ann')).toBe(true);
+  await local.setRestoring('ann', false);
+  expect(await local.isRestoring('ann')).toBe(false);
+
+  await begin();
+  await local.settleAfterSignIn('ben');
+  expect(localStorage).toHaveLength(0);
+  await begin();
+  await local.wipe('ann');
+  expect(localStorage).toHaveLength(0);
+  await begin();
+  await local.markEnded('ann', time);
+  await local.expire(time + KEPT_AFTER_END_MS);
+  expect(await local.isRestoring('ann')).toBe(false);
 });

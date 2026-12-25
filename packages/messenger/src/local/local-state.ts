@@ -12,6 +12,7 @@ import {
   readResultRecord,
   readSignOutMark,
   readStoreEntry,
+  type SignOutMark,
   type StoredDevice,
   type StoreEntry,
 } from './records.js';
@@ -31,8 +32,14 @@ export interface LocalState {
   /** "Messages were on here". Names nobody. */
   hasNote(): Promise<boolean>;
   setNote(on: boolean): Promise<void>;
-  signOutMark(): Promise<{ readonly scope: string; readonly at: number } | null>;
-  setSignOutMark(scope: string | null): Promise<void>;
+  signOutMark(): Promise<SignOutMark | null>;
+  setSignOutMark(mark: Pick<SignOutMark, 'scope' | 'isCertain'> | null): Promise<void>;
+  /**
+   * A restore has begun here and has not ended. The device counts as ready long before its earlier
+   * messages are back, so only this tells that they are still missing.
+   */
+  isRestoring(scope: string): Promise<boolean>;
+  setRestoring(scope: string, on: boolean): Promise<void>;
   /** The IDs and the encryption databases of the device in use both exist, also after an end. */
   holdsStore(scope: string): Promise<boolean>;
   /** After `signed_out`: stops use of the stores of this scope and notes the time. Deletes nothing. */
@@ -65,6 +72,7 @@ export const KEPT_AFTER_END_MS = 7 * 24 * 60 * 60 * 1000;
 
 const NOTE = 'dayflow-messenger-note';
 const SIGN_OUT = 'dayflow-messenger-sign-out';
+const RESTORING = 'dayflow-messenger-restoring';
 const STORES = 'stores';
 const RECORDS = 'records';
 
@@ -168,6 +176,11 @@ function readNote(): 'on' | number | null {
 
 const writeEnd = (at: number): void => localStorage.setItem(NOTE, `ended:${Math.trunc(at)}`);
 
+const forgetRestoring = (isOver: (scope: string) => boolean): void => {
+  const scope = localStorage.getItem(RESTORING);
+  if (scope !== null && isOver(scope)) localStorage.removeItem(RESTORING);
+};
+
 export function openOwnerState(now: () => number): OwnerState {
   const allStores = (): Promise<readonly StoreId[]> => readOr<readonly StoreId[]>([], storeIds);
   const entries = (scope: string): Promise<readonly StoreEntry[]> =>
@@ -204,10 +217,14 @@ export function openOwnerState(now: () => number): OwnerState {
         throw new MessengerError('local_record_unreadable');
       }
     },
-    setSignOutMark: async (scope) =>
-      scope === null
+    setSignOutMark: async (mark) =>
+      mark === null
         ? localStorage.removeItem(SIGN_OUT)
-        : localStorage.setItem(SIGN_OUT, JSON.stringify({ scope, at: now() })),
+        : localStorage.setItem(SIGN_OUT, JSON.stringify({ ...mark, at: now() })),
+
+    isRestoring: async (scope) => localStorage.getItem(RESTORING) === scope,
+    setRestoring: async (scope, on) =>
+      on ? localStorage.setItem(RESTORING, scope) : forgetRestoring((s) => s === scope),
 
     holdsStore: async (scope) => {
       const entry = (await entries(scope)).find((e) => e.current);
@@ -232,6 +249,7 @@ export function openOwnerState(now: () => number): OwnerState {
       const all = await allStores();
       await deleteStores(all.filter(([owner]) => owner !== scope));
       await tidy((s) => s !== scope);
+      forgetRestoring((s) => s !== scope);
       if (all.some(([owner]) => owner === scope)) {
         await transact('readwrite', async (tx) => {
           const ended = (await entriesOf(tx, scope)).filter((e) => e.endedAt !== null);
@@ -257,10 +275,12 @@ export function openOwnerState(now: () => number): OwnerState {
       await deleteStores(over.map((e) => [e.scope, e.deviceId]));
       const left = new Set((await allStores()).map(([scope]) => scope));
       await tidy((s) => over.some((e) => e.scope === s) && !left.has(s));
+      forgetRestoring((s) => !left.has(s));
     },
     wipe: async (scope) => {
       await deleteStores((await allStores()).filter(([owner]) => owner === scope));
       await tidy((s) => s === scope);
+      forgetRestoring((s) => s === scope);
       localStorage.removeItem(NOTE);
     },
 

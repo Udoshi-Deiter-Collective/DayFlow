@@ -1,12 +1,13 @@
-import { type JSX, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { type JSX, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazyPart } from '../../version/lazyPart';
 import { workspaceStorage } from '../state/storage';
 import { Dialog } from '../ui/Dialog';
+import { MessengerBoundary } from './MessengerBoundary';
+import { Unavailable } from './screens/GeneralScreens';
 import { isMessengerOffered, useSignIn } from './useMessenger';
 import './messenger.css';
 
-const MessengerFlow = lazy(() =>
-  import('./MessengerFlow').then((m) => ({ default: m.MessengerFlow })),
-);
+const MessengerFlow = lazyPart(() => import('./MessengerFlow').then((m) => m.MessengerFlow));
 
 /** "Messages were on here" (`setNote` in the package). */
 const NOTE = 'dayflow-messenger-note';
@@ -23,11 +24,7 @@ export interface MessengerDialogProps {
 /** What a screen does with the wish to close. While one is set, a click outside does nothing. */
 export type CloseGuard = () => void;
 
-/**
- * The topbar's way into DayFlow Messenger (ADR-0015). While the relay does not offer it, this says
- * so, after one question to the relay and without loading anything else (D-38).
- */
-export function MessengerDialog({
+function MessengerInDialog({
   open,
   onClose,
   masked,
@@ -77,6 +74,27 @@ export function MessengerDialog({
     </Dialog>
   );
 }
+
+/**
+ * The topbar's way into DayFlow Messenger (ADR-0015). While the relay does not offer it, this says
+ * so, after one question to the relay and without loading anything else (D-38).
+ */
+export const MessengerDialog = (props: MessengerDialogProps): JSX.Element => (
+  <MessengerBoundary
+    fallback={(retry) => (
+      <Dialog
+        open={props.open}
+        onClose={props.onClose}
+        title="DayFlow Messenger"
+        className="df-msg-dialog"
+      >
+        <Unavailable onTryAgain={async () => retry()} onClose={props.onClose} />
+      </Dialog>
+    )}
+  >
+    <MessengerInDialog {...props} />
+  </MessengerBoundary>
+);
 
 const TodayText = (): JSX.Element => (
   <>

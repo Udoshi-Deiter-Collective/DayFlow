@@ -13,7 +13,9 @@ import {
   PROFILE,
   packageFiles,
   refusal,
+  seedStore,
   showState,
+  stores,
 } from './fixtures/messenger.js';
 
 /** The way into DayFlow Messenger: T1 to T3, U1 and G1 to G6. */
@@ -31,6 +33,8 @@ const STATES = [
   'G4-kept',
   'G5',
   'G6',
+  'ready',
+  'fault',
   'start-again-later',
   'start-again-later-no-key',
 ];
@@ -51,6 +55,16 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('a fault shows U1 instead of a blank page, and can be tried again', async ({ page }) => {
+  const dialog = await showState(page, 'fault');
+  await expect(page.getByRole('heading', { name: 'Messenger states', level: 1 })).toBeAttached();
+  await expect(dialog).toContainText('Messages aren’t available right now');
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog).toContainText('Your messages are set up on this device. Chats come next.');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByText('Closed')).toBeVisible();
+});
 
 test('G4 says "deleted" only if messages were deleted', async ({ page }) => {
   await expect(await showState(page, 'G4-deleted')).toContainText('were deleted');
@@ -226,46 +240,6 @@ test('offline, it waits and goes on by itself', async ({ page, context }) => {
   await context.setOffline(false);
   await expect(messenger(page)).toContainText('Turn on messages');
 });
-
-/** What the package leaves in a browser with messages. */
-const seedStore = (page: import('@playwright/test').Page, scope: string) =>
-  page.evaluate(async (owner) => {
-    const opened = <T>(request: IDBRequest<T>): Promise<T> =>
-      new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    const prefix = 'dayflow-messenger-d1';
-    for (const end of ['', '-meta']) {
-      (await opened(indexedDB.open(`${prefix}::matrix-sdk-crypto${end}`))).close();
-    }
-    const opening = indexedDB.open('dayflow-messenger', 1);
-    opening.onupgradeneeded = () => {
-      opening.result.createObjectStore('stores');
-      opening.result.createObjectStore('records');
-    };
-    const db = await opened(opening);
-    const entry = {
-      scope: owner,
-      userId: '@u:example.test',
-      deviceId: 'd1',
-      prefix,
-      addedAt: 1,
-      current: true,
-      endedAt: null,
-      wrapped: { key: {}, iv: new Uint8Array(12), data: {} },
-    };
-    const stores = db.transaction('stores', 'readwrite').objectStore('stores');
-    await opened(stores.put(entry, [owner, 'd1']));
-    db.close();
-    localStorage.setItem('dayflow-messenger-note', 'on');
-  }, scope);
-const stores = (page: import('@playwright/test').Page) =>
-  page.evaluate(
-    async () =>
-      (await indexedDB.databases()).filter(({ name }) => name?.includes('dayflow-messenger-d1'))
-        .length,
-  );
 
 for (const [name, refresh, isLeft, words] of [
   ['revoked', refusal(401, 'DEVICE_REVOKED'), 0, 'messages stored here were deleted'],

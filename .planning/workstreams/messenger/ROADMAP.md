@@ -107,7 +107,7 @@ Plans:
 - [x] 03-23-PLAN.md — Key screens (wave 23)
 - [ ] 03-24-PLAN.md — Restore and start again (wave 24)
 - [ ] 03-25-PLAN.md — Devices, emoji and contact screens (wave 25)
-- [ ] 03-26-PLAN.md — Sign-out (wave 26)
+- [x] 03-26-PLAN.md — Sign-out (wave 26)
 - [ ] 03-27-PLAN.md — What may be said, W0 (wave 27)
 - [ ] 03-28-PLAN.md — W1 and the notice (wave 28)
 - [ ] 03-29-PLAN.md — Stop page, wait in the real app (wave 29)
@@ -126,9 +126,9 @@ Plans:
   4. Block, report and leave are reachable within two actions of any message, by keyboard and by screen reader
   5. The message list is bounded and the conversation list is ordered by who is waiting
 **Plans**: 10 plans, order and state in phases/04-chat-and-files/04-OVERVIEW.md. The first trial is 04-01 to 04-07, on the live site for listed accounts only.
-- [ ] 04-01-PLAN.md — Relations inside the encryption, read marks
+- [x] 04-01-PLAN.md — Relations inside the encryption, read marks
 - [x] 04-02-PLAN.md — Names in groups, test accounts, limits
-- [ ] 04-03-PLAN.md — Waiting messages, groups, order
+- [x] 04-03-PLAN.md — Waiting messages, groups, order
 - [ ] 04-04-PLAN.md — Page /messages, contacts, invites
 - [ ] 04-05-PLAN.md — List, chat, message, writing
 - [ ] 04-06-PLAN.md — Dialogs for groups, block, remove, report

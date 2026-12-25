@@ -62,8 +62,10 @@ const readState = (real: RealState): Checked => {
 
 const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
 
+export type SetupKeys = Pick<AppKeys, 'inspect' | 'prepare' | 'run' | 'settleKeptStores'>;
+
 export function createKeySession(
-  keys: AppKeys,
+  keys: SetupKeys,
   path: Extract<KeyFlowPath, { readonly kind: 'setup' | 'finish' }>,
   notice: KeyNotice | null,
 ): KeySession {

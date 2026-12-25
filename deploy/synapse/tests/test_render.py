@@ -111,7 +111,7 @@ EXPECTED: dict[str, Any] = {
         "address": {"per_second": 20, "burst_count": 200},
         "account": {"per_second": 1, "burst_count": 30},
     },
-    "rc_message": {"per_second": 1, "burst_count": 30},
+    "rc_message": {"per_second": 1, "burst_count": 40},
     "rc_invites": {"per_user": {"per_second": 0.01, "burst_count": 20}},
     "database": {
         "name": "psycopg2",

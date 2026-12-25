@@ -123,7 +123,10 @@ export function useBrowsers(relay: Pick<RealRelay, 'api'>): Browsers {
       recordLine(name, line);
     };
     context.on('console', (message) => write(message.text()));
-    context.on('weberror', ({ error }) => write(`${error().name}: ${error().message}`));
+    context.on('weberror', (failure) => {
+      const { name, message } = failure.error();
+      write(`${name}: ${message}`);
+    });
     context.on('request', (request) => {
       requests.push(request);
       recordLine(name, `${request.method()} ${request.url()}`);

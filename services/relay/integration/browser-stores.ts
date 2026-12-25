@@ -5,6 +5,7 @@ import {
   type Browsers,
   connectPeople,
   type Device,
+  interruptAt,
   openMessenger,
   pathOf,
   reads,
@@ -60,6 +61,16 @@ export async function withPrecious(
     ...{ ann: first, ben, key, roomId, userId, deviceId },
     allowBackup: () => page.unroute('**/room_keys/keys**'),
   };
+}
+
+/** The relay renews the sign-in, but the browser never learns the new token. */
+export async function loseRefresh({ ann }: Precious): Promise<void> {
+  const { page, lab } = ann.browser;
+  await ann.browser.reload();
+  const cut = await interruptAt(page, (r) => pathOf(r) === '/v1/auth/refresh', 'lost');
+  expect(await lab.open(ann.person.accountId)).toBe('unreachable');
+  await cut.restore();
+  await page.close();
 }
 
 /** Another Matrix session of the same DayFlow device, so that the one in the browser is replaced. */

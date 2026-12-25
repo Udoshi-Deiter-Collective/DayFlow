@@ -23,6 +23,7 @@ import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
 import { emitGlancePtt } from './glance/glancePresence';
+import { asksBeforeSignOut, signOutRequest } from './messenger/signOutRequest';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
@@ -98,6 +99,7 @@ const LocationPickerDialog = lazyPart(() =>
 );
 const GlanceDrawer = lazyPart(() => import('./glance/GlanceDrawer').then((m) => m.GlanceDrawer));
 const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) => m.SpotifyModal));
+const SignOutGuard = lazyPart(() => import('./messenger/SignOutGuard').then((m) => m.SignOutGuard));
 const MessengerDialog = lazyPart(() =>
   import('./messenger/MessengerDialog').then((m) => m.MessengerDialog),
 );
@@ -334,9 +336,10 @@ function WorkspaceInner(): JSX.Element {
 
   // Messages were on in this browser: a sign-in that begins or ends decides what stays (D-33).
   useEffect(() => {
-    if (localStorage.getItem('dayflow-messenger-note') === null) return;
+    if (!Object.keys(localStorage).some((key) => key.startsWith('dayflow-messenger-'))) return;
+    const isFresh = failedRefresh === null;
     void import('./messenger/localData')
-      .then((m) => m.settleLocalData({ accountId, failedRefresh }))
+      .then((m) => m.settleLocalData({ accountId, failedRefresh, isFresh }))
       .catch(() => undefined);
   }, [accountId, failedRefresh]);
 
@@ -352,6 +355,7 @@ function WorkspaceInner(): JSX.Element {
   const [locationOpen, setLocationOpen] = useState(false);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
   const [messengerOpen, setMessengerOpen] = useState(false);
+  const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -637,7 +641,8 @@ function WorkspaceInner(): JSX.Element {
     briefOpen ||
     locationOpen ||
     spotifyOpen ||
-    messengerOpen;
+    messengerOpen ||
+    signingOut !== null;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
   // The Why popover is a small dialog: no single keys act on the board under it.
   const anyDialogOpen =
@@ -686,6 +691,7 @@ function WorkspaceInner(): JSX.Element {
       toggleAppearance,
       signIn: () => navigate('login'),
       signOut: () => {
+        if (accountId !== null && asksBeforeSignOut({ kind: 'sign_out' })) return;
         void signOut().then((ok) => {
           showToast(ok ? 'Signed out' : 'Could not sign out');
           if (ok) navigate('login');
@@ -698,7 +704,7 @@ function WorkspaceInner(): JSX.Element {
       },
       openSpread,
     }),
-    [navigate, openSpread, signOut, toggleAppearance, toggleKiosk],
+    [accountId, navigate, openSpread, signOut, toggleAppearance, toggleKiosk],
   );
   const actions = useActionPipeline(uiCommands);
   const { dispatch } = actions;
@@ -897,12 +903,28 @@ function WorkspaceInner(): JSX.Element {
     );
   }, [entries, searchQuery]);
 
+  // The login page has a "Sign out" of its own.
+  const signOutGuard = signingOut ? (
+    <Suspense fallback={null}>
+      <SignOutGuard
+        request={signingOut}
+        onClose={() => signOutRequest.set(null)}
+        onSignedOut={() => {
+          signOutRequest.set(null);
+          setAccountOpen(false);
+          navigate('login');
+        }}
+      />
+    </Suspense>
+  ) : null;
+
   if (isAuthRoute) {
     return (
       <>
         <Suspense fallback={<div className="df-page__lede">Loading DayFlow sign-in…</div>}>
           <AuthShowcase mode={route} onNavigate={navigate} />
         </Suspense>
+        {signOutGuard}
         <ToastViewport />
       </>
     );
@@ -1171,6 +1193,8 @@ function WorkspaceInner(): JSX.Element {
           />
         </Suspense>
       ) : null}
+
+      {signOutGuard}
 
       {glanceOpen ? (
         <Suspense fallback={null}>

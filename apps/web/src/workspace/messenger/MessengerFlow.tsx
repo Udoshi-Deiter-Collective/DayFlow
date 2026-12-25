@@ -1,13 +1,17 @@
 import { type JSX, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { keySession, loadStep } from './clientHolder';
+import { keySession, loadStep, restoreSession } from './clientHolder';
 import { type KeyExit, type KeyState, visibleScreen } from './keyFlow';
 import { createKeySession, type KeySession } from './keySession';
 import type { CloseGuard } from './MessengerDialog';
 import type { AgeBand } from './messengerApi';
-import type { Screen, ScreenId } from './routing';
+import { RestoreView } from './RestoreView';
+import type { RestoreReason } from './restoreFlow';
+import { createRestoreSession } from './restoreSession';
+import type { Screen } from './routing';
 import {
   DeletionScheduled,
   Loading,
+  MessagesAreOn,
   Offline,
   OtherTab,
   SignInEnded,
@@ -24,24 +28,6 @@ import {
 } from './screens/KeyResultScreens';
 import { ConfirmKey, SaveKey, StopKey, Working } from './screens/KeyScreens';
 import { type Look, type SignInState, useMessenger } from './useMessenger';
-
-/**
- * Screens that a later plan builds, and which. Reaching one throws: the messenger opens to nobody
- * before they exist. Each plan takes its own out. `L1` and `L2` have a stand-in until then.
- */
-const NOT_BUILT = {
-  R1: '03-24',
-  D1: '03-25',
-  N1: '03-25',
-  W1: '03-28',
-  A1: '03-29',
-  A2: '03-29',
-} as const satisfies Partial<Record<ScreenId, string>>;
-const isBuilt = (id: ScreenId): boolean => !Object.hasOwn(NOT_BUILT, id);
-
-const NotBuilt = ({ id }: { readonly id: keyof typeof NOT_BUILT }): never => {
-  throw new Error(`Messenger screen ${id} comes with plan ${NOT_BUILT[id]}`);
-};
 
 /** X1 ignores a second Escape that belongs to the first one. */
 const SAME_PRESS_MS = 500;
@@ -66,9 +52,13 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   const { look, isOpening, lookAgain } = messenger;
   const step = useSyncExternalStore(loadStep.subscribe, loadStep.getSnapshot);
   const session = useSyncExternalStore(keySession.subscribe, keySession.getSnapshot);
+  const restore = useSyncExternalStore(restoreSession.subscribe, restoreSession.getSnapshot);
 
   if (session !== null) {
     return <KeyFlow {...props} session={session} onRoute={lookAgain} />;
+  }
+  if (restore !== null) {
+    return <RestoreView session={restore} onClose={onClose} onGuard={props.onGuard} />;
   }
   if (look === null || look.screen.id === 'load') {
     return <Loading step={isOpening ? step : null} onClose={onClose} />;
@@ -82,7 +72,9 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
       />
     );
   }
-  if (startOf(look) !== null) return <StartKeyFlow key="start" look={look} />;
+  if (startOf(look) !== null || restoreOf(look) !== undefined) {
+    return <StartFlow key="start" look={look} />;
+  }
   return (
     <RoutedScreen
       {...props}
@@ -109,15 +101,38 @@ function startOf({ screen, facts: { real }, isSetupUnfinished, keys }: Look): Ke
   return null;
 }
 
+const RESTORE_REASONS: readonly unknown[] = [
+  ...(['new_device', 'store_cleared', 'mismatch', 'set_up_again'] satisfies RestoreReason[]),
+];
+const isRestoreReason = (reason: unknown): reason is RestoreReason =>
+  RESTORE_REASONS.includes(reason);
+
+/** Why this device needs the key. Null: a restore goes on without it. Undefined: neither. */
+function restoreOf({ screen, isRestoreUnfinished, keys }: Look): RestoreReason | null | undefined {
+  if (keys === null) return undefined;
+  const reason = 'reason' in screen ? screen.reason : undefined;
+  if (screen.id === 'R1') return isRestoreReason(reason) ? reason : 'new_device';
+  // Such a device is confirmed, so by the facts alone it would count as ready.
+  return screen.id === 'D1' && reason === undefined && isRestoreUnfinished ? null : undefined;
+}
+
 /** What a look found holds only until something was done with it. */
 const usedLooks = new WeakSet<Look>();
 
-function StartKeyFlow({ look }: { readonly look: Look }): null {
+function StartFlow({ look }: { readonly look: Look }): null {
   useEffect(() => {
     const start = startOf(look);
-    if (start === null || look.keys === null || usedLooks.has(look)) return;
+    const reason = restoreOf(look);
+    if (look.keys === null || usedLooks.has(look)) return;
     usedLooks.add(look);
-    keySession.set(createKeySession(look.keys, ...start));
+    if (start !== null) {
+      keySession.set(createKeySession(look.keys, ...start));
+    } else if (reason !== undefined) {
+      const session = createRestoreSession(look.keys, reason, () => {
+        if (restoreSession.getSnapshot() === session) restoreSession.set(null);
+      });
+      restoreSession.set(session);
+    }
   }, [look]);
   return null;
 }
@@ -177,16 +192,23 @@ function RoutedScreen({
     case 'L1':
     case 'L2':
       return <StartAgainLater noKeyWorks={reason === 'no_key_works'} onClose={onClose} />;
-    // The rest needs a record of an interrupted change, which nothing reads before plan 12.
+    case 'D1':
+      if (reason === undefined) return <MessagesAreOn onClose={onClose} />;
+      return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
+    // A1, A2, N1 and W1 come with later plans. The others need a record of an interrupted change,
+    // which nothing reads before plan 12.
     case 'T1':
     case 'K1':
     case 'K4':
     case 'K5':
     case 'K6':
     case 'U1':
+    case 'A1':
+    case 'A2':
+    case 'N1':
+    case 'R1':
+    case 'W1':
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
-    default:
-      return <NotBuilt id={id} />;
   }
 }
 
@@ -303,7 +325,9 @@ export function KeyFlow({
     send({ type: 'close' });
     if (session.state.getSnapshot().exit === null) onClose();
   };
-  if (goesTo !== null) return <Beyond exit={goesTo} state={state} onClose={onClose} />;
+  if (goesTo !== null) {
+    return <Beyond exit={goesTo} state={state} onTryAgain={onRoute} onClose={onClose} />;
+  }
   switch (screen) {
     case 'K1':
       return text === null ? (
@@ -325,7 +349,8 @@ export function KeyFlow({
           key="K4"
           done={state.done}
           onDone={() => send({ type: 'done' })}
-          onDevices={isBuilt('D1') ? () => send({ type: 'devices' }) : undefined}
+          // With D1.
+          onDevices={undefined}
         />
       );
     case 'K5':
@@ -362,17 +387,19 @@ export function KeyFlow({
 function Beyond({
   exit: { to },
   state: { path },
+  onTryAgain,
   onClose,
 }: {
   readonly exit: KeyExit;
   readonly state: KeyState;
+  readonly onTryAgain: () => Promise<void>;
   readonly onClose: () => void;
 }): JSX.Element {
   switch (to) {
     case 'D1':
     case 'N1':
     case 'W1':
-      return <NotBuilt id={to} />;
+      return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
     default:
       return (
         <StartAgainLater

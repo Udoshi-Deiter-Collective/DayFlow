@@ -1,17 +1,26 @@
 import { type JSX, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { type AppKeys, keySession } from '../../src/workspace/messenger/clientHolder';
+import { keySession } from '../../src/workspace/messenger/clientHolder';
 import {
   type KeyFlowPath,
   type KeyNotice,
   type KeyState,
   startKeyFlow,
 } from '../../src/workspace/messenger/keyFlow';
-import { createKeySession } from '../../src/workspace/messenger/keySession';
+import { createKeySession, type SetupKeys } from '../../src/workspace/messenger/keySession';
+import { MessengerBoundary } from '../../src/workspace/messenger/MessengerBoundary';
 import type { CloseGuard } from '../../src/workspace/messenger/MessengerDialog';
 import { KeyFlow } from '../../src/workspace/messenger/MessengerFlow';
+import { RestoreView } from '../../src/workspace/messenger/RestoreView';
+import type { RestoreReason } from '../../src/workspace/messenger/restoreFlow';
+import {
+  createRestoreSession,
+  type RestoreKeys,
+  type RestoreSession,
+} from '../../src/workspace/messenger/restoreSession';
 import {
   DeletionScheduled,
   Loading,
+  MessagesAreOn,
   Offline,
   OtherTab,
   SignInEnded,
@@ -31,6 +40,19 @@ import {
   StartAgainUnclear,
 } from '../../src/workspace/messenger/screens/KeyResultScreens';
 import { SaveKey, StopKey, Working } from '../../src/workspace/messenger/screens/KeyScreens';
+import {
+  EnterKey,
+  LookForKey,
+  Restored,
+  Restoring,
+} from '../../src/workspace/messenger/screens/RestoreScreens';
+import {
+  BackupUnfinished,
+  type BackupView,
+  CopyLeft,
+  HaveYourKey,
+} from '../../src/workspace/messenger/screens/SignOutScreens';
+import type { SignOutKind } from '../../src/workspace/messenger/signOutRequest';
 import { Dialog } from '../../src/workspace/ui/Dialog';
 
 /** The messenger's screens under their IDs from 03-UI-SPEC, each with the data it needs. */
@@ -73,7 +95,7 @@ const still = (screen: (close: () => void) => JSX.Element) => (): JSX.Element =>
 );
 
 /** The whole course with a pretended package. `?end=` is what the work ends with. */
-const pretendKeys = (): AppKeys => {
+const pretendKeys = (): SetupKeys => {
   const end = ask.get('end');
   const wait = () => new Promise((resolve) => setTimeout(resolve, 400));
   return {
@@ -96,7 +118,6 @@ const pretendKeys = (): AppKeys => {
         : { kind: 'uncertain' };
     },
     settleKeptStores: async () => undefined,
-    hasKeptStore: { getSnapshot: () => false, subscribe: () => nothing },
   };
 };
 
@@ -117,6 +138,60 @@ function WholeKeyFlow(): JSX.Element {
     </InDialog>
   );
 }
+
+/** `KEY` is right. `?end=paused` and `?end=partly` are what the work ends with at first. */
+const pretendBackup = (): RestoreKeys => {
+  const end = ask.get('end');
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 400));
+  return {
+    checkText: (text) => {
+      const found = text.replace(/\s/g, '').length;
+      return found === 48 ? null : { kind: 'length', found };
+    },
+    restore: async (text, onProgress) => {
+      await wait();
+      if (text.replace(/\s/g, '') !== KEY.replace(/\s/g, '')) {
+        return { kind: 'problem', problem: { kind: 'wrong_key' } };
+      }
+      onProgress(43);
+      await wait();
+      await wait();
+      if (end === 'paused') return { kind: 'paused' };
+      return end === 'partly'
+        ? { kind: 'partly', rescue: 'some_lost' }
+        : { kind: 'restored', rescue: 'nothing_to_do' };
+    },
+    continueRestore: async () => 'restored',
+    rescue: async () => 'nothing_to_do',
+    settleKeptStores: async () => {
+      document.title = 'settled';
+    },
+  };
+};
+function WholeRestore(): JSX.Element {
+  const [session, setSession] = useState<RestoreSession | null>(null);
+  useEffect(() => setSession(createRestoreSession(pretendBackup(), 'new_device', nothing)), []);
+  return (
+    <InDialog>
+      {(close, guard) =>
+        session === null ? null : <RestoreView session={session} onClose={close} onGuard={guard} />
+      }
+    </InDialog>
+  );
+}
+const enterKey = (reason: RestoreReason) =>
+  still(() => (
+    <EnterKey
+      reason={reason}
+      state={{ screen: 'R1', isChecking: false, problem: null, problems: 0 }}
+      onSubmit={nothing}
+      onHasText={nothing}
+      onOtherDevice={ask.has('other') ? nothing : undefined}
+      onNoKey={nothing}
+    />
+  ));
+const restoring = (isPaused: boolean) =>
+  still(() => <Restoring state={{ screen: 'R2', percent: 64, isPaused }} onTryAgain={nothing} />);
 
 const NEW_KEY: KeyFlowPath = { kind: 'new_key', reason: 'lost' };
 const AFTER_WAIT: KeyFlowPath = {
@@ -160,7 +235,78 @@ function Name({ close }: { readonly close: () => void }): JSX.Element {
   );
 }
 
+/** Breaks once, so that "Try again" can work. */
+function Fault(): JSX.Element {
+  const [isRepaired, setIsRepaired] = useState(false);
+  return (
+    <InDialog>
+      {(close) => (
+        <MessengerBoundary
+          fallback={(retry) => (
+            <Unavailable
+              onTryAgain={async () => {
+                setIsRepaired(true);
+                retry();
+              }}
+              onClose={close}
+            />
+          )}
+        >
+          <Breaks isRepaired={isRepaired} onClose={close} />
+        </MessengerBoundary>
+      )}
+    </InDialog>
+  );
+}
+function Breaks(props: { readonly isRepaired: boolean; readonly onClose: () => void }) {
+  if (!props.isRepaired) throw new Error('A fault in the messenger');
+  return <MessagesAreOn onClose={props.onClose} />;
+}
+
+const question = (kind: SignOutKind, close: () => void) => ({
+  kind,
+  isWorking: false,
+  problem: ask.has('failed') ? ('failed' as const) : null,
+  onStay: close,
+  onGo: nothing,
+});
+function Unfinished({
+  kind,
+  close,
+  first,
+}: {
+  readonly kind: SignOutKind;
+  readonly close: () => void;
+  readonly first: BackupView;
+}): JSX.Element {
+  const [backup, setBackup] = useState(first);
+  const [isSecond, setIsSecond] = useState(false);
+  // So that a test can let the backup finish.
+  useEffect(() => {
+    const finish = (): void => setBackup('complete');
+    window.addEventListener('backup-done', finish);
+    return () => window.removeEventListener('backup-done', finish);
+  }, []);
+  const props = question(kind, close);
+  return isSecond ? (
+    <HaveYourKey key="second" {...props} />
+  ) : (
+    <BackupUnfinished key="first" {...props} backup={backup} onContinue={() => setIsSecond(true)} />
+  );
+}
+const unfinished = (kind: SignOutKind, first: BackupView) =>
+  still((close) => <Unfinished kind={kind} close={close} first={first} />);
+
 export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
+  O1: unfinished('sign_out', 'running'),
+  'O1-old': unfinished('sign_out', 'old_store'),
+  'O1-complete': unfinished('sign_out', 'complete'),
+  'O1-key': still((close) => <HaveYourKey {...question('sign_out', close)} />),
+  'O1-delete': unfinished('delete_account', 'unreachable'),
+  'O1-delete-key': still((close) => <HaveYourKey {...question('delete_account', close)} />),
+  'O1-left': still((close) => <CopyLeft isWorking={false} onTryAgain={close} />),
+  fault: Fault,
+  ready: still((close) => <MessagesAreOn onClose={close} />),
   T1: still((close) => <Introduction onStart={nothing} onClose={close} />),
   T2: still((close) => <Name close={close} />),
   T3: still(() => <ChooseAgeGroup onChosen={async () => undefined} onBack={nothing} />),
@@ -178,6 +324,20 @@ export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   G6: still((close) => <DeletionScheduled onOpenAccount={nothing} onClose={close} />),
   'start-again-later': still((close) => <StartAgainLater noKeyWorks={false} onClose={close} />),
   'start-again-later-no-key': still((close) => <StartAgainLater noKeyWorks onClose={close} />),
+  'restore-flow': WholeRestore,
+  R1: enterKey('new_device'),
+  'R1-cleared': enterKey('store_cleared'),
+  'R1-mismatch': enterKey('mismatch'),
+  'R1-again': enterKey('set_up_again'),
+  R2: restoring(false),
+  'R2-paused': restoring(true),
+  R3: still((close) => (
+    <Restored state={{ screen: 'R3', isWhole: true, someLost: false }} onDone={close} />
+  )),
+  'R3-partly': still((close) => (
+    <Restored state={{ screen: 'R3', isWhole: false, someLost: true }} onDone={close} />
+  )),
+  L1: still(() => <LookForKey onEnterKey={nothing} onNothingLeft={nothing} />),
   'key-flow': WholeKeyFlow,
   K1: saveKey({ kind: 'setup' }),
   'K1-unfinished': saveKey({ kind: 'finish' }, 'setup_unfinished'),

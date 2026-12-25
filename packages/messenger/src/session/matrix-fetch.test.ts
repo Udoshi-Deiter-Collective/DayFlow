@@ -13,15 +13,27 @@ const sentTokens = (): (string | null)[] =>
   network.mock.calls.map(([, init]) => new Headers(init?.headers).get('Authorization'));
 let current: string | null = 'old';
 const renewAfter = vi.fn(async (): Promise<string | null> => 'new');
-const matrixFetch = createMatrixFetch(HOME, { accessToken: () => current, renewAfter });
+let stopping = new AbortController();
+const tokens = { accessToken: () => current, renewAfter };
+const matrixFetch: typeof fetch = (...request) =>
+  createMatrixFetch(HOME, tokens, stopping.signal)(...request);
 
 beforeEach(() => {
   current = 'old';
+  stopping = new AbortController();
   network.mockReset().mockImplementation(async () => Response.json({}));
   renewAfter.mockReset().mockResolvedValue('new');
   vi.stubGlobal('fetch', network);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('sends nothing after the end, also not what the SDK sends without a token', async () => {
+  stopping.abort();
+  for (const init of [AUTH, {}]) {
+    await expect(matrixFetch(SYNC, init)).rejects.toThrow('no_valid_token');
+  }
+  expect(network).not.toHaveBeenCalled();
+});
 
 describe('the paths', () => {
   it('are those of the proxy', () => {

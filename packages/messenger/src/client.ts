@@ -8,7 +8,13 @@ import {
 } from 'matrix-js-sdk';
 import { OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import { type ChatStore, openChatStore } from './chat/chat-store.js';
-import type { MessengerClient, MessengerOptions, OpenResult, RelaySession } from './contract.js';
+import type {
+  MessengerClient,
+  MessengerOptions,
+  OpenResult,
+  RelaySession,
+  SendBlock,
+} from './contract.js';
 import { MessengerError } from './errors.js';
 import { createBackupWatch } from './keys/backup-state.js';
 import { createKeyRing } from './keys/key-ring.js';
@@ -18,11 +24,13 @@ import { createRescue } from './keys/rescue.js';
 import { chatDatabase, deleteDatabases, existingDatabases } from './local/databases.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
+import { createObservable } from './observable.js';
 import { createConversations, type RunningConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
 import { silenceGlobalLoggers, silentLogger } from './session/silent-loggers.js';
+import { onLetGo } from './session/tab-channel.js';
 import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 
 export { MessengerError, type MessengerErrorCode } from './errors.js';
@@ -30,7 +38,7 @@ export { MessengerError, type MessengerErrorCode } from './errors.js';
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'wipe' | 'conversations'
+  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'wipe'
 > & {
   readonly keys: OpenedKeys;
   readonly trust: RunningConversations['trust'];
@@ -53,14 +61,25 @@ export async function createMessengerClient(
   const ownership = await takeOwnership(options.accountScope);
   if (ownership.kind !== 'owner') return ownership;
 
-  let result: OpenResult<OpenedClient>;
+  let result: OpenResult<OpenedClient> | null = null;
+  let isAskedToLetGo = false;
+  const stopListening = onLetGo(options.accountScope, () => {
+    isAskedToLetGo = true;
+    if (result?.kind === 'open') void result.client.close().catch(() => undefined);
+  });
   try {
     result = await open(options, ownership.release);
   } catch {
     // The cause may hold IDs, so it stays here.
     result = { kind: 'unavailable' };
   }
-  if (result.kind !== 'open') await ownership.release();
+  if (result.kind !== 'open') {
+    stopListening();
+    await ownership.release();
+    return result;
+  }
+  void result.client.closed.then(stopListening);
+  if (isAskedToLetGo) await result.client.close();
   return result;
 }
 
@@ -138,7 +157,8 @@ async function settleEnd(
   }
 }
 
-interface Running extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys' | 'trust'> {
+interface Running
+  extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys' | 'pauseSending' | 'trust'> {
   readonly sessionEnd: Promise<SessionEnd>;
   /** Stops syncing, closes the encryption store and forgets the tokens. */
   readonly stop: () => void;
@@ -234,7 +254,7 @@ async function start(
       userId,
       deviceId,
       accessToken,
-      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens)),
+      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens, stopping.signal)),
       logger: silentLogger,
       disableVoip: true,
       // Our outbox repeats, because it also does so after the browser was closed.
@@ -263,12 +283,20 @@ async function start(
     const { keys, ownBlock } = createKeys({
       ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
     });
+    const block = createObservable<SendBlock | null>(ownBlock.getSnapshot());
+    let isPaused = false;
+    const updateBlock = (): void => block.set(isPaused ? 'signing_out' : ownBlock.getSnapshot());
+    ownBlock.subscribe(updateBlock);
+    const pauseSending = (next: boolean): void => {
+      isPaused = next;
+      updateBlock();
+    };
     chat = await openChat(local, scope, deviceId, storageKey);
     const { conversations, trust } = createConversations({
-      ...{ matrix, now, ownBlock, chat, relay, stopped },
+      ...{ matrix, now, ownBlock: block, chat, relay, stopped },
     });
     await matrix.startClient({ initialSyncLimit: 30 });
-    return { backup: backup.state, conversations, keys, trust, sessionEnd, stop };
+    return { backup: backup.state, conversations, keys, pauseSending, trust, sessionEnd, stop };
   } catch (error) {
     stop();
     throw error;
@@ -276,7 +304,7 @@ async function start(
 }
 
 function lifecycle(
-  { backup, conversations, keys, trust, sessionEnd, stop }: Running,
+  { backup, conversations, keys, pauseSending, trust, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -317,6 +345,7 @@ function lifecycle(
     conversations,
     keys,
     trust,
+    pauseSending,
     closed,
     close: () => finish('closed'),
     wipe: async () => {

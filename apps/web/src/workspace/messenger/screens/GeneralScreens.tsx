@@ -55,6 +55,16 @@ export function Unavailable({
   );
 }
 
+/** For a device that is ready, until its conversations open here (plan 04-04). */
+export const MessagesAreOn = ({ onClose }: Closable): JSX.Element => (
+  <MessengerScreen
+    heading="Messages are on"
+    actions={[{ label: 'Close', style: 'primary', onPress: onClose }]}
+  >
+    <p>Your messages are set up on this device. Chats come next.</p>
+  </MessengerScreen>
+);
+
 const STEPS: Readonly<Record<LoadStep, string>> = {
   downloading: 'Downloading',
   opening: 'Opening',
@@ -166,7 +176,7 @@ export const DeletionScheduled = ({
 );
 
 /**
- * Until starting again exists (plans 08 to 17 and 24). `noKeyWorks`: the person comes from a setup
+ * Until starting again exists (plans 08 to 17, and L2, P1 and P2 of plan 24). `noKeyWorks`: the person comes from a setup
  * whose key never worked, so nothing may tell them to look for one.
  */
 export const StartAgainLater = ({

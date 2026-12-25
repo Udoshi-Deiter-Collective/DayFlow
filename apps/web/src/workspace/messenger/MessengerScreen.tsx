@@ -21,6 +21,8 @@ export interface MessengerScreenProps {
   /** Read out when it changes, and shown above the buttons. */
   readonly status?: string;
   readonly isForm?: boolean;
+  /** Below the buttons, so that nothing moves when it appears. */
+  readonly footer?: ReactNode;
   readonly children?: ReactNode;
 }
 
@@ -51,6 +53,7 @@ export function MessengerScreen({
   actions,
   status = '',
   isForm = false,
+  footer,
   children,
 }: MessengerScreenProps): JSX.Element {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -74,6 +77,7 @@ export function MessengerScreen({
           <ActionButton key={action.label} action={action} isSubmit={isForm && index === 0} />
         ))}
       </div>
+      {footer}
     </>
   );
   if (!isForm) return <div className="df-msg">{content}</div>;

@@ -10,6 +10,7 @@ import type {
   SendBlock,
 } from '../contract.js';
 import { MessengerError } from '../errors.js';
+import type { LocalState } from '../local/local-state.js';
 import { createObservable } from '../observable.js';
 import { inspect } from './inspect.js';
 import { confirmedKey, type KeyBytes, prepareKey, readKeyText } from './recovery-key.js';
@@ -41,6 +42,7 @@ export type OpenedKeys = Pick<
 };
 
 export interface KeysOptions extends KeyPathDeps {
+  readonly local: KeyPathDeps['local'] & Pick<LocalState, 'setRestoring'>;
   /** Resolves after the first sync, when this device's own keys are on the server. */
   readonly whenSynced: Promise<void>;
   readonly rescue: Rescue;
@@ -53,7 +55,7 @@ export interface RunningKeys {
 }
 
 export function createKeys(options: KeysOptions): RunningKeys {
-  const { matrix, crypto, rescue, stopped, whenSynced } = options;
+  const { matrix, crypto, local, rescue, scope, stopped, whenSynced } = options;
   const ownBlock = createObservable<SendBlock | null>('offline');
   /** Kept between "paused" and the next try, and until the client closes. */
   let entered: KeyBytes | null = null;
@@ -101,10 +103,14 @@ export function createKeys(options: KeysOptions): RunningKeys {
 
   const goOn = async (onProgress: Progress): Promise<Exclude<RestoreResult, HasProblem>> => {
     try {
+      await local.setRestoring(scope, true);
       if (entered !== null) await confirmDevice(options, entered);
       const kind = await fetchBackup(options, onProgress);
       const saved = await rescue.run();
       if (kind === 'restored') entered = null;
+      // What a setup left behind here is void now.
+      await local.setRecord(scope, null);
+      await local.setRestoring(scope, false);
       return { kind, rescue: saved };
     } catch {
       return { kind: 'paused' };

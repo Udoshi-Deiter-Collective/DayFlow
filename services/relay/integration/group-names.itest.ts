@@ -84,8 +84,9 @@ describe('names in a group', () => {
 });
 
 it('30 messages in a row are accepted', async () => {
-  // By someone who has only joined, so that nothing else has counted yet.
   const { cem, group } = await groupOfThree();
+  // Joining counts as one, and is forgotten after a second.
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
   const statuses: number[] = [];
   for (let i = 0; i < 30; i += 1) statuses.push((await write(cem, group)).status);
   expect(statuses).toEqual(Array(30).fill(200));

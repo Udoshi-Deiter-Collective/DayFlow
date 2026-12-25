@@ -158,6 +158,47 @@ it('says nothing certain while a store cannot be deleted, and deletes it later',
   expect(await signedOut(null)).toMatchObject({ hasNote: true, localCopy: 'deleted' });
 });
 
+const MARK = 'dayflow-messenger-sign-out';
+const mark = (scope: string, isCertain: boolean) =>
+  localStorage.setItem(MARK, JSON.stringify({ scope, isCertain, at: NOW }));
+
+it.each<[string, boolean, Parameters<typeof settleLocalData>[0], boolean, boolean]>([
+  // The name, whether the end was certain, the sign-in, whether messages and mark are left.
+  ['any 401', false, { accountId: null, failedRefresh: ended('SESSION_EXPIRED') }, false, false],
+  ['a certain end, and no answer', true, { accountId: null, failedRefresh: null }, false, false],
+  ['no answer', false, { accountId: null, failedRefresh: { kind: 'no_answer' } }, true, true],
+  ['nothing known yet', false, { accountId: null, failedRefresh: null }, true, true],
+  ['a renewed sign-in', false, { accountId: ANN, failedRefresh: null, isFresh: true }, true, false],
+  ['a sign-in from before', false, { accountId: ANN, failedRefresh: null }, true, true],
+  ['another person', false, { accountId: BEN, failedRefresh: null, isFresh: true }, false, false],
+])('ends an interrupted sign-out: %s', async (_name, isCertain, signIn, isKept, isMarked) => {
+  await seed(ANN);
+  mark(ANN, isCertain);
+  const facts = await settleLocalData(signIn);
+  expect(await databases()).toEqual(isKept ? ALL : []);
+  expect(localStorage.getItem(MARK) !== null).toBe(isMarked);
+  // Nobody is told about messages that a chosen sign-out has deleted.
+  expect(facts.hasNote).toBe(isKept);
+  expect(localStorage.getItem(NOTE)).toBe(isKept ? 'on' : null);
+});
+
+it('keeps the mark until everything is gone', async () => {
+  await seed(ANN);
+  mark(ANN, true);
+  const deleting = vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+    const request = {} as IDBOpenDBRequest;
+    queueMicrotask(() => request.onerror?.(new Event('error')));
+    return request;
+  });
+  await expect(signedOut(null)).rejects.toThrow();
+  await expect(settleLocalData({ accountId: BEN, failedRefresh: null })).rejects.toThrow();
+  expect(localStorage.getItem(MARK)).not.toBeNull();
+  deleting.mockRestore();
+  await signedOut(null);
+  expect(await databases()).toEqual([]);
+  expect(localStorage.getItem(MARK)).toBeNull();
+});
+
 it('makes nothing in a browser that never had messages', async () => {
   for (const accountId of [ANN, null]) {
     expect(await settleLocalData({ accountId, failedRefresh: ended('SESSION_EXPIRED') })).toEqual({

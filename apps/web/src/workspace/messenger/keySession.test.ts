@@ -1,7 +1,6 @@
 import type { KeyDraft, PathResult, RealState } from '@dayflow/messenger';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { AppKeys } from './clientHolder';
-import { createKeySession, problemWith } from './keySession';
+import { createKeySession, problemWith, type SetupKeys } from './keySession';
 import { keyFile, keyGroups, spelled } from './recoveryKeyText';
 
 const KEY = 'EsT7 k2Pq 9aBc dW4x EsT7 k2Pq 9aBc dW4x EsT7 k2Pq 9aBc dW4x';
@@ -25,7 +24,7 @@ const fakeKeys = (results: readonly PathResult[], states: readonly RealState[] =
     if (value === undefined) throw new Error('nothing prepared');
     return value;
   };
-  const keys: AppKeys = {
+  const keys: SetupKeys = {
     inspect: async () => {
       looks += 1;
       return at(states, looks - 1);
@@ -41,7 +40,6 @@ const fakeKeys = (results: readonly PathResult[], states: readonly RealState[] =
     settleKeptStores: async () => {
       settled += 1;
     },
-    hasKeptStore: { getSnapshot: () => false, subscribe: () => () => undefined },
   };
   return { keys, paths, settled: () => settled };
 };

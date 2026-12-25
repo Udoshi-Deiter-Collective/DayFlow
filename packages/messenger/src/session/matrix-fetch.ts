@@ -66,6 +66,7 @@ async function isUnknownToken(response: Response): Promise<boolean> {
 export function createMatrixFetch(
   homeserverUrl: string,
   tokens: Pick<TokenKeeper, 'accessToken' | 'renewAfter'>,
+  stopped: AbortSignal,
 ): typeof globalThis.fetch {
   const { origin } = new URL(homeserverUrl);
 
@@ -77,6 +78,9 @@ export function createMatrixFetch(
       return Response.json({ errcode: 'M_UNRECOGNIZED', error: 'Not offered' }, { status: 404 });
     }
     if (!isAllowed(url.pathname)) throw new MessengerError('path_not_allowed');
+
+    // After the end the SDK has no token, and would send what is still queued without one.
+    if (stopped.aborted) throw new MessengerError('no_valid_token');
 
     const headers = new Headers(init?.headers);
     if (!headers.has('Authorization')) return globalThis.fetch(url, init);

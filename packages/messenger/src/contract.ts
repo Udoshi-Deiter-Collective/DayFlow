@@ -337,8 +337,8 @@ export interface MessengerClient {
    * `mismatch`: open again to get a new device; the old store is kept.
    */
   readonly closed: Promise<'closed' | 'ended' | 'signed_out' | 'mismatch' | 'refused'>;
-  /** Stops sending, fetches what is waiting and finishes the backup. */
-  prepareSignOut(): Promise<void>;
+  /** Before a sign-out. Nothing is sent until `false`; the backup goes on. */
+  pauseSending(isPaused: boolean): void;
   /** Closes, then deletes everything local of this account. Rejects if something is left. */
   wipe(): Promise<void>;
   /** Stops and lets another tab take over. Deletes nothing. */
