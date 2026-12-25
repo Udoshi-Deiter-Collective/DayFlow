@@ -279,8 +279,8 @@ function AfterNo({
   // The same from one render to the next, or the course would begin anew each time.
   const onExit = useCallback(
     (exit: StartAgainExit): void => {
-      if (exit.to === 'closed') return close();
-      setAt(exit.to === 'back' ? 'A2' : `Led to ${exit.to}`);
+      if (exit.to === 'closed') close();
+      else setAt(exit.to === 'back' ? 'A2' : `Led to ${exit.to}`);
     },
     [close],
   );
