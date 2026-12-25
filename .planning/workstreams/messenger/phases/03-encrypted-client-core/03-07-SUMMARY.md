@@ -1,14 +1,11 @@
 ---
 phase: 03-encrypted-client-core
 plan: 07
-subsystem: messenger
-tags: [messenger, key-backup, rescue, sign-out]
 provides:
   - "backup: state of the backup"
   - "keys: rescue, settleKeptStores, hasKeptStore"
   - "relay: DEVICE_REVOKED at refresh while the messenger is on"
 affects: [03-18, 03-22, 03-26, 03-32]
-requirements-completed: []
 completed: 2026-12-24
 ---
 
@@ -16,7 +13,7 @@ completed: 2026-12-24
 
 **A browser that gets a new Matrix device keeps messages that were never backed up; only a certain end deletes anything**
 
-Commits: `96b542c` (backup state, rescue), `2b88d7a` (relay), `cdc44bf` (live tests), and a fix for both.
+Commits: `96b542c` (backup state, rescue), `2b88d7a` (relay), `cdc44bf` (live tests), `c97c3cd` (fix).
 
 ## Evidence, live
 - **The rescue works as the plan hoped.** The old store opens with its own device ID and a network function that always fails; its keys go to the new device in memory. Same states and result for replaced mapping, cancelled deletion, ended age review and own change of the age group. A further device then reads the message from the backup.
