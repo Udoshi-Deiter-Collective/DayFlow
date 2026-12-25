@@ -58,6 +58,10 @@ import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
 import type { SafetyStore } from './messenger/safety-store.js';
+import {
+  createSecurityNoticeWorker,
+  type SecurityNoticeWorker,
+} from './messenger/security-notice-worker.js';
 import { createMessengerService, type MessengerService } from './messenger/service.js';
 import type { MessengerStore } from './messenger/store.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
@@ -286,12 +290,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     await telemetry.stop();
   });
 
+  const mailer = options.mailer ?? createMemoryMailer();
   let messenger: MessengerService | null = null;
   let safety: SafetyStore | null = null;
   let rooms: RoomWorker | null = null;
   let reports: ReportStore | null = null;
   let matrix: MatrixClient | null = null;
   let reset: ResetStore | null = null;
+  let notices: SecurityNoticeWorker | null = null;
   if (config.messenger) {
     const { store, safetyStore, ...others } = messengerStores(
       options,
@@ -323,8 +329,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       log: app.log,
     });
     const reportPurge = createReportPurge({ store: others.reports, log: app.log });
+    const noticeWorker = createSecurityNoticeWorker({ store: others.reset, mailer, log: app.log });
+    notices = noticeWorker;
     app.addHook('onClose', async () => {
-      await Promise.all([worker.stop(), roomWorker.stop(), reportPurge.stop()]);
+      await Promise.all([
+        worker.stop(),
+        roomWorker.stop(),
+        reportPurge.stop(),
+        noticeWorker.stop(),
+      ]);
     });
     safety = safetyStore;
     rooms = roomWorker;
@@ -336,6 +349,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       worker.start();
       roomWorker.start();
       reportPurge.start();
+      noticeWorker.start();
     }
   }
 
@@ -343,7 +357,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     config,
     repo,
     challenges,
-    mailer: options.mailer ?? createMemoryMailer(),
+    mailer,
     adminRepo,
     telemetry,
     ...(messenger ? { messenger } : {}),
@@ -414,6 +428,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       serverName: messengerDeps.config.serverName,
       store: messengerDeps.safety,
       rules: ruleTable(messengerDeps.config.safety.minorsEnabled),
+      reset: messengerDeps.reset,
+      // Only where the workers run: elsewhere the relay that runs them finds the job by itself.
+      ...(options.enableMessengerWorker && notices ? { onNotice: notices.kick } : {}),
     },
   );
 

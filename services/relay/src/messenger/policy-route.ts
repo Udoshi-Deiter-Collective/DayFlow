@@ -7,6 +7,7 @@ import { handleMessengerError, hideRoute, refuse } from './http.js';
 import { localpartOf, matrixUserId } from './identifiers.js';
 import type { RuleTable } from './pair-rules.js';
 import { decide, deviceTargets, type PolicyFacts, type PolicyRequest } from './policy.js';
+import { MASTER_KEY_PATTERN, type ResetStore } from './reset-store.js';
 import type { SafetyStore } from './safety-store.js';
 
 /** More people than any request can need. Groups end at 50, which `decide` checks. */
@@ -49,7 +50,19 @@ const deviceRequest = z
     ({ userId, targetUserIds }) =>
       !targetUserIds.includes(userId) && new Set(targetUserIds).size === targetUserIds.length,
   );
-const policyRequest = z.union([decisionRequest, deviceRequest]);
+/** A new public identity key. Synapse sends it as the person's browser uploaded it. */
+const masterKey = z.string().regex(MASTER_KEY_PATTERN);
+/** Before Synapse lets someone replace their identity keys, and after it knows what came of it. */
+const identityRequest = z.union([
+  z.strictObject({ action: z.literal('replace_identity'), userId: id, masterKey }),
+  z.strictObject({
+    action: z.literal('identity_outcome'),
+    userId: id,
+    masterKey,
+    outcome: z.enum(['replaced', 'refused']),
+  }),
+]);
+const policyRequest = z.union([decisionRequest, deviceRequest, identityRequest]);
 
 type DecisionRequest = z.infer<typeof decisionRequest>;
 
@@ -111,6 +124,9 @@ export interface PolicyRouteDeps {
   readonly serverName: string;
   readonly store: Pick<SafetyStore, 'policyFacts'>;
   readonly rules: RuleTable;
+  readonly reset: Pick<ResetStore, 'usePermission' | 'reportOutcome'>;
+  /** An email may be due now. Must not wait for it: no mail is sent inside a request. */
+  readonly onNotice?: () => void;
 }
 
 /**
@@ -126,7 +142,7 @@ export function registerMessengerPolicyRoute(
     app.post(url, { onRequest: hideRoute }, hideRoute);
     return;
   }
-  const { serverName, store, rules } = deps;
+  const { serverName, store, rules, reset, onNotice = () => {} } = deps;
 
   // Digests have one length, so neither the length nor the content of the secret shows in the time.
   const expected = digest(`Bearer ${deps.policySecret}`);
@@ -173,6 +189,26 @@ export function registerMessengerPolicyRoute(
     );
   };
 
+  /**
+   * The yes is stored with its audit entry, its mark and the job for its email before it is given
+   * (D-31). A name that is not ours, an unknown key and a used permission all get the same no.
+   */
+  const answerIdentity = async (
+    body: z.infer<typeof identityRequest>,
+  ): Promise<{ readonly allow: boolean } | { readonly recorded: boolean }> => {
+    const localpart = localpartOf(body.userId, serverName);
+    const key = { localpart: localpart ?? '', masterKey: body.masterKey };
+    if (body.action === 'replace_identity') {
+      const allow = localpart !== null && (await reset.usePermission(key));
+      if (allow) onNotice();
+      return { allow };
+    }
+    const recorded =
+      localpart !== null && (await reset.reportOutcome({ ...key, outcome: body.outcome }));
+    if (recorded) onNotice();
+    return { recorded };
+  };
+
   app.post(
     url,
     {
@@ -188,6 +224,9 @@ export function registerMessengerPolicyRoute(
         return refuse(reply, 400, 'INVALID_REQUEST', 'The request is not valid.');
       }
       const body = parsed.data;
+      if (body.action === 'replace_identity' || body.action === 'identity_outcome') {
+        return answerIdentity(body);
+      }
       return body.action === 'send_to_device'
         ? { deliverTo: await deliverTo(request, body) }
         : { allow: await decideOn(request, body) };

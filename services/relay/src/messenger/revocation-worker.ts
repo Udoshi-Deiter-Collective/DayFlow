@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { MatrixFailure, MatrixSessions } from './matrix-client.js';
-import { createQueueLoop } from './queue-loop.js';
+import { createQueueLoop, logWaiting } from './queue-loop.js';
 import type { MessengerStore, PendingRevocation } from './store.js';
 
 /*
@@ -86,11 +86,9 @@ export function createRevocationWorker({
       nextExpiryAt = performance.now() + EXPIRY_INTERVAL_MS;
       await expireOnce();
     },
+    report: (failures) => logWaiting(log, failures, 'Matrix sessions could not be ended yet'),
     log,
-    messages: {
-      waiting: 'Matrix sessions could not be ended yet',
-      storeFailed: 'Matrix revocation queue is not available',
-    },
+    messages: { storeFailed: 'Matrix revocation queue is not available' },
     intervalMs,
   });
 

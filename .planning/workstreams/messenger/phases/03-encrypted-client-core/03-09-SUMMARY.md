@@ -32,40 +32,29 @@ is never enough here. Audit: `messenger.identity_check_passed` / `_failed`, with
 ## Attacks, each ending without a permission (test file, describe: result)
 
 `identity-check-attacks.test.ts`, 27 passed: stolen session (passkey; authenticator) · the patient
-attacker, with a stolen session alone (add; delete) · the same two changes with the proof of the
-rightful person · replacing a verified authenticator · step down, as the shared check allows it
-today (48 hours in all) · step up from the mailbox (D-45), with `accepted risk (D-45): a passkey
-added with an email code counts after 24 hours` · sign-in through a provider (existing account;
-new account) · nothing stronger than email, and a person who says that the passkey is lost ·
-another account · someone claims a finished wait or an interrupted first setup · an account or a
-device that may not act (suspended, deletion scheduled, revoked, pending).
+attacker with a stolen session (add; delete), and with the owner's proof · replacing an
+authenticator · step down (48 hours in all) · step up from the mailbox, with `accepted risk (D-45):
+a passkey added with an email code counts after 24 hours` · sign-in through a provider · nothing
+stronger than email · another account · a claimed wait or first setup · an account or device that
+may not act (suspended, deletion scheduled, revoked, pending).
 
-`identity-check-proof-attacks.test.ts`, 37 passed: two parallel ties, and a tie after a void (20
-rounds) · replay of a proof, a check and a permission request · two parallel requests (20 rounds
-each) · the relay is restarted between start and proof (Redis kept: once; Redis empty: refused) ·
-cross-use between purposes, both ways, for passkey, authenticator and email, sign-in and device
-recovery · something changes between proof and use · a factor is added between proof and use · the
-same changes between the start of the check and the proof · guessing.
+`identity-check-proof-attacks.test.ts`, 37 passed: parallel ties and a tie after a void (20 rounds)
+· replay of a proof, a check and a permission request · parallel requests (20 rounds) · restart of
+the relay between start and proof · cross-use between purposes, both ways, for every method ·
+a factor changed or added between proof and use, and between start and proof · guessing.
 
 `identity-check-routes.test.ts`, 32 passed. `reset-store.pg.test.ts` runs the parallel ties, grants
 and void-against-tie on Postgres (30 rounds). Live: `identity-check.itest.ts`, 2 passed in slot 1.
 
-## Limits, from the merged code
-
-Codes (authenticator, recovery, email) share 10 per 15 minutes and 20 per day **per device**, and
-100 per day per account, across all purposes. The plan said "per session"; the merged limit counts
-per device, so a new sign-in on the same device gives no new tries. A device that has used up its
-tries leaves another device of the owner free until the account reaches 100.
-
 ## Found on the way
 
+- Codes share 10 per 15 minutes and 20 per day **per device** (the plan said "per session"), and
+  100 per day per account, across all purposes: the merged limits.
 - A remaining settled passkey still gives a permission after another passkey was removed (plan 08).
-- No route makes an account with a provider and no verified address; the rule is tested on facts.
-- No route changes an address, so "another address added between proof and use" has no test.
+- No route makes an account with a provider and no verified address, and none changes an address:
+  the first rule is tested on facts, "another address added between proof and use" has no test.
 - Accepted class of D-45, narrower: a session stolen within 10 minutes of a complete sign-in, on an
   account without an authenticator, can add a passkey that counts after 24 hours and a sign-in with it.
 
-## Checks
-
-`pnpm lint`, `pnpm typecheck`, `pnpm boundaries`, `pnpm test:relay` (1690 passed, 294 skipped for
-lack of a database): exit 0. `services/relay/src/auth/*.test.ts` unchanged. Commit `10eaa0c`.
+**Checks:** `pnpm lint`, `pnpm typecheck`, `pnpm boundaries`, `pnpm test:relay` (1690 passed, 294
+skipped for lack of a database): exit 0. `src/auth/*.test.ts` unchanged. Commit `10eaa0c`.

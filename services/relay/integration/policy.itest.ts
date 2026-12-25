@@ -237,6 +237,17 @@ describe('what leaves Synapse', () => {
       ),
     );
     if (!Array.isArray(contract)) throw new Error('The contract is not a list');
+    /** What this test makes Synapse ask. */
+    const triggered = ['create_room', 'invite', 'join_room', 'send_event', 'send_to_device'];
+    /** Every other action, with the file that proves its shape. None may go unproven. */
+    const provenElsewhere: Readonly<Record<string, string>> = {
+      replace_identity: 'deploy/synapse/dayflow_policy/tests/test_identity.py',
+      identity_outcome: 'deploy/synapse/dayflow_policy/tests/test_identity.py',
+    };
+    const actionOf = (body: unknown): string => text(object(body)['action']);
+    const compared = contract.filter((body) => triggered.includes(actionOf(body)));
+    const others = contract.filter((body) => !triggered.includes(actionOf(body)));
+    expect([...new Set(others.map(actionOf))].sort()).toEqual(Object.keys(provenElsewhere).sort());
     const typeOf = (value: unknown): unknown => {
       if (Array.isArray(value)) return [typeOf(value[0])];
       if (typeof value !== 'object' || value === null) return typeof value;
@@ -276,8 +287,8 @@ describe('what leaves Synapse', () => {
       roomKind: 'direct',
       invitees: [ben.userId],
     });
-    expect(contract).toHaveLength(8);
-    expect(shapes(requests)).toEqual(shapes(contract));
+    expect(compared).toHaveLength(8);
+    expect(shapes(requests)).toEqual(shapes(compared));
   });
 
   it('is nothing about aliases, publishing or invitations by email, which are refused', async () => {
