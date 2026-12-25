@@ -339,9 +339,11 @@ export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   O1: unfinished('sign_out', 'running'),
   'O1-old': unfinished('sign_out', 'old_store'),
   'O1-complete': unfinished('sign_out', 'complete'),
-  'O1-key': still((close) => <HaveYourKey {...question('sign_out', close)} />),
+  'O1-key': still((close) => <HaveYourKey {...question('sign_out', close)} onNewKey={close} />),
   'O1-delete': unfinished('delete_account', 'unreachable'),
-  'O1-delete-key': still((close) => <HaveYourKey {...question('delete_account', close)} />),
+  'O1-delete-key': still((close) => (
+    <HaveYourKey {...question('delete_account', close)} onNewKey={close} />
+  )),
   'O1-left': still((close) => <CopyLeft isWorking={false} onTryAgain={close} />),
   fault: Fault,
   invited: still((close) => <SignInForInvite onSignIn={nothing} onClose={close} />),

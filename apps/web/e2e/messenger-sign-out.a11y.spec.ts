@@ -80,6 +80,23 @@ test('what was not sent is counted before a sign-out, and only there', async ({ 
   }
 });
 
+test('the second question offers a new key last, also before a deletion', async ({ page }) => {
+  for (const [state, go] of [
+    ['O1-key', 'I have my key, sign out'],
+    ['O1-delete-key', 'Delete account'],
+  ] as const) {
+    await page.goto(`${STATES_URL}/?state=${state}`);
+    const stay = state === 'O1-key' ? 'Stay signed in' : 'Keep my account';
+    await expect(messenger(page).locator('.df-msg__actions').getByRole('button')).toHaveText([
+      stay,
+      go,
+      'Make a new recovery key',
+    ]);
+    await messenger(page).getByRole('button', { name: 'Make a new recovery key' }).click();
+    await expect(messenger(page)).toBeHidden();
+  }
+});
+
 const DEVICE = { id: 'device-1', label: 'Test browser', status: 'approved', isCurrent: true };
 const ANSWERS: Readonly<Record<string, Answer>> = {
   'GET /v1/messenger/status': ok({ available: true }),

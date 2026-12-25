@@ -53,6 +53,10 @@ export function MessengerParts({ onNavigate, onAccount }: MessengerPartsProps): 
               onAccount(false);
               onNavigate('login');
             }}
+            onMessages={() => {
+              onAccount(false);
+              onNavigate('messages');
+            }}
           />
         </Suspense>
       ) : null}

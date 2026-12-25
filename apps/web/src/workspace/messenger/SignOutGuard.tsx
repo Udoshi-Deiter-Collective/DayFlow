@@ -7,6 +7,7 @@ import { closeClient, pauseSending } from './clientHolder';
 import { forgetInvite } from './contacts/inviteLink';
 import { alone, signOutSteps } from './localData';
 import { MessengerBoundary } from './MessengerBoundary';
+import { placeRequest } from './placeRequest';
 import {
   BackupUnfinished,
   type BackupView,
@@ -22,6 +23,8 @@ import './messenger.css';
 export interface SignOutGuardProps {
   readonly request: SignOutRequest;
   readonly onSignedOut: () => void;
+  /** Closes what is open above the workspace and shows the messages page. */
+  readonly onMessages: () => void;
 }
 
 const viewOf = (backup: BackupState, hasKeptStore: boolean): BackupView => {
@@ -94,7 +97,7 @@ function focusLoginPage(triesLeft = 20): void {
   } else if (triesLeft > 0) setTimeout(() => focusLoginPage(triesLeft - 1), 100);
 }
 
-function Question({ request, onSignedOut }: SignOutGuardProps): JSX.Element {
+function Question({ request, onSignedOut, onMessages }: SignOutGuardProps): JSX.Element {
   const { kind, deviceId, onScheduled } = request;
   const { accountId, askSignIn, signOut } = useAuth();
   // Whose messages these are, also after the sign-in is over.
@@ -170,6 +173,14 @@ function Question({ request, onSignedOut }: SignOutGuardProps): JSX.Element {
     );
   };
 
+  /** Nothing is signed out. The messages page asks why the key is needed, and says if it can't. */
+  const newKey = (): void => {
+    if (isWorking) return;
+    stay();
+    placeRequest.set({ at: 'N1', notice: null });
+    onMessages();
+  };
+
   const shared = { kind, unsent, isWorking, problem, onStay: stay, onGo: () => void go() };
   return (
     <Dialog
@@ -182,7 +193,8 @@ function Question({ request, onSignedOut }: SignOutGuardProps): JSX.Element {
       {isCopyLeft ? (
         <CopyLeft key="copy" isWorking={isWorking} onTryAgain={() => void tryAgain()} />
       ) : isSecond ? (
-        <HaveYourKey key="second" {...shared} />
+        // Without messages in this browser there is nothing that a new key would open.
+        <HaveYourKey key="second" {...shared} onNewKey={scope === null ? undefined : newKey} />
       ) : (
         <BackupUnfinished
           key="first"

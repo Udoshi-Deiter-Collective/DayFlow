@@ -16,6 +16,7 @@ import type { MessengerStart } from './devicesPlace';
 import { MessengerBoundary } from './MessengerBoundary';
 import { MessengerDialog } from './MessengerDialog';
 import { readyMessenger, showReady } from './messengerHost';
+import { placeRequest } from './placeRequest';
 import { Unavailable } from './screens/GeneralScreens';
 import { needsMarkAnswer } from './startedAgain';
 import { marks, useSignIn } from './useMessenger';
@@ -38,6 +39,7 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
   const [looks, setLooks] = useState(0);
   /** The devices or a comparison, over the chats. */
   const [place, setPlace] = useState<MessengerStart | null>(null);
+  const asked = useSyncExternalStore(placeRequest.subscribe, placeRequest.getSnapshot);
   const isMine = signIn.accountId === null || signIn.accountId === ready?.scope;
   // "Was that you?" comes before the chats, also on a device that is ready (routing rows 7 and 9).
   const mark = useSyncExternalStore(restartMark.subscribe, restartMark.getSnapshot);
@@ -56,6 +58,13 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
       isCurrent = false;
     };
   }, [accountId, kind, isReady]);
+  // Asked for from outside, by O1. Only a device that is ready has such a place.
+  useEffect(() => {
+    if (asked === null || !isReady) return;
+    placeRequest.set(null);
+    setPlace((now) => now ?? asked);
+  }, [asked, isReady]);
+  useEffect(() => () => placeRequest.set(null), []);
   const toAccount = (): void => {
     onNavigate('overview');
     onOpenAccount();

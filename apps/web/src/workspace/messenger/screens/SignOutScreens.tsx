@@ -16,6 +16,8 @@ export interface SignOutScreenProps {
   readonly problem: SignOutProblem;
   readonly onStay: () => void;
   readonly onGo: () => void;
+  /** On the second question: the way for someone who has no key. Absent: no such button. */
+  readonly onNewKey?: (() => void) | undefined;
 }
 
 const BACKUP: Readonly<Record<Exclude<BackupView, 'old_store'>, string>> = {
@@ -125,17 +127,23 @@ export function BackupUnfinished({
   );
 }
 
-/** "Make a new recovery key" comes with N1 (plan 25). */
+/** "Make a new recovery key" leaves the question and leads to N1, which says if it is possible. */
 export function HaveYourKey(props: SignOutScreenProps): JSX.Element {
   const isDelete = isDeleting(props.kind);
+  const { onNewKey, isWorking } = props;
+  const newKey: readonly ScreenAction[] =
+    onNewKey === undefined
+      ? []
+      : [{ label: 'Make a new recovery key', isBusy: isWorking, onPress: onNewKey }];
   return (
     <MessengerScreen
       heading="Do you have your recovery key?"
-      actions={
-        isDelete
+      actions={[
+        ...(isDelete
           ? actions(props, 'Delete account', 'danger')
-          : actions(props, 'I have my key, sign out')
-      }
+          : actions(props, 'I have my key, sign out')),
+        ...newKey,
+      ]}
     >
       <p>
         {isDelete

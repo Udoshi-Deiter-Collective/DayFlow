@@ -12,7 +12,7 @@ import {
   turnOn,
   useBrowsers,
 } from './browser.js';
-import { backToTestPage, openApp } from './browser-app.js';
+import { backToTestPage, openApp, readKey } from './browser-app.js';
 import { backedUp, loseRefresh, withPrecious } from './browser-stores.js';
 import { synapseSql, useRealRelay } from './real-relay.js';
 import { eventually } from './relay-harness.js';
@@ -153,6 +153,33 @@ it('deletes a store that was kept after an unclear end too', async () => {
   await fromMenu(page);
   await press(question(page), 'Sign out and lose them');
   await expectNothingLeft(page, again);
+});
+
+it('leads someone without the key to a new one, and signs nobody out', async () => {
+  const { ann, key, ids } = await withMessages();
+  const page = await openApp(ann);
+  await fromMenu(page);
+  await question(page)
+    .getByText('Your backup is done. You can continue.')
+    .waitFor({ timeout: 60_000 });
+  await press(question(page), 'Continue');
+  await press(question(page), 'Make a new recovery key');
+
+  // The question is gone, and the messages page asks why. Nothing was deleted or ended.
+  const dialog = page.getByRole('dialog', { name: 'DayFlow Messenger' });
+  await dialog.getByRole('heading', { name: 'Why do you need a new key?' }).waitFor();
+  expect(new URL(page.url()).pathname).toBe('/messages');
+  expect(await left(page)).not.toEqual([]);
+  const tokens = await synapseSql(
+    `SELECT count(*) FROM access_tokens WHERE user_id = '${ids.userId}' AND device_id = '${ids.deviceId}'`,
+  );
+  expect(Number(tokens)).toBeGreaterThan(0);
+
+  await press(dialog, 'I lost my key');
+  const spaceless = (text: string): string => text.replace(/\s+/g, '');
+  const shown = spaceless(await readKey(page));
+  expect(shown).toHaveLength(48);
+  expect(shown).not.toBe(spaceless(key));
 });
 
 it('waits for the key of a message that came while the messenger was closed', async () => {
