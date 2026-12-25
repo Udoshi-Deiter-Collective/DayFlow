@@ -42,8 +42,8 @@ created: 2026-12-24
 | MSG-156 | To-device stops at a block; 200 on refusal, 503 without the relay | 01, 05, 06, 09 | unit + unittest + integration | both | passed 2026-12-24 |
 | MSG-156 | Block ends the direct room, also after an outage | 04 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | In a group that holds only two people, a block or a removal stops messages both ways at once, and the job leaves it (D-56) | 11 | unit + integration | both | passed 2026-12-24 |
-| MSG-156 | Once the contact has ended, nobody can be brought into a group that holds only two people, also before the job runs (D-60) | 12 | unit + integration | both | pending |
-| MSG-155 | A device message to another person holds only what an encrypted client sends (D-61) | 12 | unittest + integration | `pnpm test:messenger:integration` | pending |
+| MSG-156 | Once the contact has ended, nobody can be brought into a group that holds only two people, also before the job runs (D-60) | 12 | unit + integration | both | passed 2026-12-24 |
+| MSG-155 | A device message to another person holds only what an encrypted client sends (D-61) | 12 | unittest + integration | `pnpm test:messenger:integration` | passed 2026-12-24 |
 | MSG-156 | A group of three adults goes on after a block or a removal (D-30) | 11 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | Slow or failing jobs of one person hold up neither others nor a new block (D-59) | 11 | unit + Postgres | both | passed 2026-12-24 |
 | MSG-156 | No contact, invite or block route in any request log (D-58) | 11 | unit + integration | both | passed 2026-12-24 |
