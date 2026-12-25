@@ -245,8 +245,9 @@ export const synapseLog = (): Promise<string> =>
 
 const RELEASE = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
   WHERE pid <> pg_backend_pid() AND query LIKE '%pg_sleep(100)%'`;
+type HeldTable = 'events' | 'account_data' | 'e2e_cross_signing_keys';
 /** Synapse can read this table, and every write to it waits. Returns the way to end that. */
-export async function holdWrites(table: 'events' | 'account_data'): Promise<() => Promise<void>> {
+export async function holdWrites(table: HeldTable): Promise<() => Promise<void>> {
   const held = synapseSql(
     `BEGIN; LOCK TABLE ${table} IN EXCLUSIVE MODE; SELECT pg_sleep(100); ROLLBACK`,
   ).catch(() => undefined);
@@ -265,7 +266,7 @@ export async function holdWrites(table: 'events' | 'account_data'): Promise<() =
   };
 }
 /** Whether a write to the table that `holdWrites` holds is waiting. */
-export const isWriteWaiting = async (table: 'events' | 'account_data'): Promise<boolean> =>
+export const isWriteWaiting = async (table: HeldTable): Promise<boolean> =>
   (
     await synapseSql(
       `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = '${table}'::regclass`,
