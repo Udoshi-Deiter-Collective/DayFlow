@@ -25,9 +25,9 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 
 ## Current Position
 
-Phase: 3 (encrypted-client-core) — READY TO EXECUTE
-Plan: 0 of 32
-Status: Phase 2 complete on the server side. Owner answers on D-45 and D-30/D-56 pending
+Phase: 3 (encrypted-client-core) — EXECUTING
+Plan: 1 of 32
+Status: Executing Phase 3. The owner rejected D-45 and D-30/D-56 on 2026-12-24; the new rule for shared groups after a block is being decided, and changes the Phase 2 policy before screens for blocking are built
 Last activity: 2026-12-24 -- Phase 2 complete
 
 Progress: [██░░░░░░░░] 2 of 8 phases
