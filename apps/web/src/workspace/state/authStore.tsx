@@ -42,9 +42,24 @@ export interface RelayProbeState {
   readonly providers: AuthProvidersResponse | null;
 }
 
+/** How the last refresh failed. The codes are passed on as they came; nobody judges them here. */
+export type FailedRefresh =
+  | {
+      readonly kind: 'ended';
+      readonly code: string;
+      readonly firstCode: string;
+      readonly accountId: string | null;
+    }
+  /** 403, 429, 503, a broken connection, anything else: no end of the sign-in. */
+  | { readonly kind: 'no_answer' };
+
 export interface AuthContextValue {
   readonly account: StoredAccount;
   readonly hasLiveSession: boolean;
+  /** Also while this device waits for approval. */
+  readonly accountId: string | null;
+  /** Null after a renewal, and after a chosen sign-out. */
+  readonly failedRefresh: FailedRefresh | null;
   readonly getAccessToken: () => string | null;
   readonly deviceStatus: DeviceApprovalStatus | null;
   readonly currentDevice: AuthDeviceSummary | null;
@@ -174,6 +189,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
   const [pendingVerificationCode, setPendingVerificationCode] = useState<string | null>(null);
   const [suggestPasskeyUpgrade, setSuggestPasskeyUpgrade] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [failedRefresh, setFailedRefresh] = useState<FailedRefresh | null>(null);
   const [relay, setRelay] = useState<RelayProbeState>({
     probed: false,
     reachable: false,
@@ -230,38 +246,51 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
     workspaceStorage.selectAccount(approved ? id : null);
     setAccount(next);
     setAuthError('');
+    setFailedRefresh(null);
   }, []);
 
-  const refreshSession = useCallback((): Promise<boolean> => {
-    if (refreshInFlightRef.current) return refreshInFlightRef.current;
-    const version = sessionVersionRef.current;
+  const refreshSession = useCallback(
+    (firstCode = ''): Promise<boolean> => {
+      if (refreshInFlightRef.current) return refreshInFlightRef.current;
+      const version = sessionVersionRef.current;
 
-    const run = async (): Promise<boolean> => {
-      if (version !== sessionVersionRef.current) return false;
-      try {
-        const data = await authApi.refreshSession();
+      const run = async (): Promise<boolean> => {
         if (version !== sessionVersionRef.current) return false;
-        if (!data?.accessToken || !data.account?.id) {
+        try {
+          const data = await authApi.refreshSession();
+          if (version !== sessionVersionRef.current) return false;
+          if (!data?.accessToken || !data.account?.id) {
+            setFailedRefresh({ kind: 'no_answer' });
+            return false;
+          }
+          const saved = loadStoredAccount(data.account.id);
+          applyLiveSuccess(data, saved.authMethod === 'guest' ? 'email' : saved.authMethod);
+          return true;
+        } catch (err) {
+          // A sign-out or another sign-in came first, so this says nothing about the present one.
+          const isCurrent = version === sessionVersionRef.current;
+          let failed: FailedRefresh = { kind: 'no_answer' };
+          if (err instanceof RelayApiError && err.status === 401) {
+            const accountId =
+              liveAccountIdRef.current ??
+              workspaceStorage.getItem(STORAGE_KEYS.liveAccount, { scoped: false });
+            failed = { kind: 'ended', code: err.code, firstCode, accountId };
+            markLiveAccountId(null);
+            clearLiveState();
+          }
+          if (isCurrent) setFailedRefresh(failed);
           return false;
         }
-        const saved = loadStoredAccount(data.account.id);
-        applyLiveSuccess(data, saved.authMethod === 'guest' ? 'email' : saved.authMethod);
-        return true;
-      } catch (err) {
-        if (err instanceof RelayApiError && err.status === 401) {
-          markLiveAccountId(null);
-          clearLiveState();
-        }
-        return false;
-      }
-    };
+      };
 
-    const promise = runWithAuthLock(run).finally(() => {
-      refreshInFlightRef.current = null;
-    });
-    refreshInFlightRef.current = promise;
-    return promise;
-  }, [applyLiveSuccess, clearLiveState]);
+      const promise = runWithAuthLock(run).finally(() => {
+        refreshInFlightRef.current = null;
+      });
+      refreshInFlightRef.current = promise;
+      return promise;
+    },
+    [applyLiveSuccess, clearLiveState],
+  );
 
   const probeRelay = useCallback((force = false): Promise<RelayProbeState> => {
     if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
@@ -302,8 +331,8 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
   useEffect(() => {
     relayClient.configureAuth({
       getAccessToken: () => accessTokenRef.current,
-      onRefreshToken: async () => {
-        const ok = await refreshSession();
+      onRefreshToken: async (firstCode) => {
+        const ok = await refreshSession(firstCode);
         return ok ? accessTokenRef.current : null;
       },
       onUnauthorized: () => {
@@ -416,6 +445,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
         return;
       }
       clearLiveState();
+      setFailedRefresh(null);
       if (!event.newValue) onSignedOut?.();
     };
     window.addEventListener('storage', onStorage);
@@ -582,6 +612,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
       workspaceStorage.removeItem(STORAGE_KEYS.account, { scoped: false });
     }
     clearLiveState();
+    setFailedRefresh(null);
     onSignedOut?.();
     return true;
   }, [clearLiveState, onSignedOut]);
@@ -592,6 +623,8 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
     () => ({
       account,
       hasLiveSession,
+      accountId: liveAccountIdRef.current,
+      failedRefresh,
       getAccessToken: () => accessTokenRef.current,
       deviceStatus,
       currentDevice,
@@ -616,6 +649,7 @@ export function AuthProvider({ onSignedOut, children }: AuthProviderProps): JSX.
     [
       account,
       hasLiveSession,
+      failedRefresh,
       deviceStatus,
       currentDevice,
       pendingVerificationCode,

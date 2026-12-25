@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -64,6 +65,14 @@ const connect = async (from: SignedIn, to: SignedIn, kind?: 'link' | 'code'): Pr
 const contactsOf = async (who: SignedIn) => (await call(who, 'GET', 'contacts')).json().contacts;
 const blocksOf = async (who: SignedIn) => (await call(who, 'GET', 'blocks')).json().blocks;
 const profileOf = async (who: SignedIn) => (await call(who, 'GET', 'profile')).json();
+
+/** The app's test reads the same file. */
+const EXAMPLES = JSON.parse(
+  readFileSync(new URL('./messaging-names.json', import.meta.url), 'utf8'),
+) as {
+  readonly allowed: readonly string[];
+  readonly refused: Readonly<Record<string, readonly string[]>>;
+};
 
 describe('with the flag off', () => {
   it('every path is 404, also with a valid token and a broken body', async () => {
@@ -971,5 +980,12 @@ describe('messaging names', () => {
     ['only an empty Braille cell', '\u2800'],
   ])('refuse %s', (_name, raw) => {
     expect(readMessagingName(raw)).toBeNull();
+  });
+
+  it('agrees with the examples that the app is tested against too', () => {
+    for (const name of EXAMPLES.allowed) expect(readMessagingName(name), name).not.toBeNull();
+    for (const name of Object.values(EXAMPLES.refused).flat()) {
+      expect(readMessagingName(name), JSON.stringify(name)).toBeNull();
+    }
   });
 });

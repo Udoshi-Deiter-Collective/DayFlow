@@ -10,6 +10,7 @@ export interface FieldProps {
   readonly multiline?: number;
   readonly type?: 'text' | 'password';
   readonly autoComplete: string;
+  readonly autoCapitalize?: 'none';
   readonly value: string;
   readonly onChange: (value: string) => void;
 }
@@ -25,6 +26,7 @@ export function Field(props: FieldProps): JSX.Element {
     id,
     className: 'df-tasks__input',
     autoComplete,
+    autoCapitalize: props.autoCapitalize,
     spellCheck: false,
     'aria-invalid': error === null ? undefined : true,
     'aria-describedby': describedBy.length === 0 ? undefined : describedBy.join(' '),

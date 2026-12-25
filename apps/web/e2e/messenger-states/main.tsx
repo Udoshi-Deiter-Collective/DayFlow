@@ -5,6 +5,7 @@ import { Dialog } from '../../src/workspace/ui/Dialog';
 import { Field } from '../../src/workspace/ui/Field';
 import { Icon } from '../../src/workspace/ui/Icon';
 import '../../src/workspace/workspace.css';
+import { SCREENS } from './screens';
 
 /**
  * Opened as `/?state=<name>&theme=dark`. Each screen of the messenger adds its states here, under the
@@ -57,6 +58,7 @@ function Frame({
 }
 
 const STATES: Readonly<Record<string, () => JSX.Element>> = {
+  ...SCREENS,
   field: () => (
     <Frame>
       <Typing />

@@ -67,6 +67,14 @@ export function Dialog({
         ev.preventDefault();
         onClose();
       }}
+      onClose={(ev) => {
+        // Some browsers close it in spite of `preventDefault`, for example at a second Escape or
+        // Android's back gesture. It stays open for as long as the app says so.
+        const el = ev.currentTarget;
+        if (ev.target !== el || el.open || !el.isConnected) return;
+        el.showModal();
+        onClose();
+      }}
       onClick={(ev) => {
         if (closeOnBackdrop && ev.target === dialogRef.current) onClose();
       }}
