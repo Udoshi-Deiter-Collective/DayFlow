@@ -31,9 +31,10 @@ ci-ok
 
 `ci-ok` is required *in addition to* the ten, not instead of them. Requiring it alone would let a
 suite that GitHub never scheduled (a renamed job, a workflow parse error) pass as "not failing"; it
-is the belt, the ten are the braces. Conversely, requiring only the ten would let a *newly added*
-eleventh suite be forgotten — `ci-ok` catches that because its `needs:` list is updated in the same
-PR that adds the job.
+is the belt, the ten are the braces. Two suites came later, `integration` and `relay-database`: they
+are required through `ci-ok`, whose `needs:` list names them, so the settings need no change.
+Conversely, requiring only the ten would let a *newly added* suite be forgotten — `ci-ok` catches that
+because its `needs:` list is updated in the same PR that adds the job.
 
 ## Settings
 

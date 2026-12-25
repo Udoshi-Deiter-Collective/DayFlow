@@ -1,10 +1,11 @@
 name: CI
 
-# Every PR to main runs the ten Phase-1 gate suites. FOUND-03's success criterion is that a breach
-# FAILS the build, not warns — so no job here may downgrade a failing step to a warning.
-# scripts/check-workflow-hygiene.mjs enforces that mechanically (see .github/workflows/README.md for
-# the full rationale). The job `name:` values are a contract: they are transcribed into
-# .github/BRANCH_PROTECTION.md character for character, and a mismatch there silently guards nothing.
+# Every PR to main runs twelve gate suites: ten of Phase 1, `integration` and `relay-database`.
+# FOUND-03's success criterion is that a breach FAILS the build, not warns — so no job here may
+# downgrade a failing step to a warning. scripts/check-workflow-hygiene.mjs enforces that mechanically
+# (see .github/workflows/README.md for the full rationale). The job `name:` values are a contract:
+# they are transcribed into .github/BRANCH_PROTECTION.md character for character, and a mismatch there
+# silently guards nothing.
 
 on:
   pull_request:
@@ -447,6 +448,29 @@ jobs:
       - name: Connector normalizer tests (CONN-01/02)
         run: pnpm test:connectors
 
+  # The relay's tests on a real Postgres 17. `unit` has no database and skips a good part of them.
+  # The script starts the pinned image, creates the roles of deploy/docker/postgres-init, and fails
+  # if any test was skipped. A `services:` container would need the roles and the image set up here a
+  # second time, and could not be run locally in the same way.
+  relay-database:
+    name: relay-database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build project references (workspace imports resolve to packages/*/dist)
+        run: pnpm typecheck
+      - name: Relay tests with Postgres 17
+        run: pnpm test:relay:database
+
   # The aggregator. Branch protection requires THIS one stable check alongside the suites, so a
   # job added to the workflow later cannot be forgotten in the protection config — if `ci-ok` is not
   # updated to `needs:` it, nothing changes, but if it IS (the normal case) the new job is enforced
@@ -458,7 +482,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: ${{ always() }}
-    needs: [lint, typecheck, boundaries, palette, unit, build, visual, a11y, perf, security, integration]
+    needs: [lint, typecheck, boundaries, palette, unit, build, visual, a11y, perf, security, integration, relay-database]
     steps:
       - name: Fail if any required suite did not succeed
         run: |

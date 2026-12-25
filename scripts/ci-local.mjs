@@ -108,6 +108,14 @@ const CI_JOBS = [
       ['pnpm', 'run', 'test:connectors'],
     ],
   },
+  {
+    // The relay's tests with a throwaway Postgres 17. Needs Docker.
+    job: 'relay-database',
+    cmds: [
+      ['pnpm', 'run', 'typecheck'],
+      ['pnpm', 'run', 'test:relay:database'],
+    ],
+  },
 ];
 
 // Exported for scripts/check-workflow-hygiene.mjs to read without executing anything.

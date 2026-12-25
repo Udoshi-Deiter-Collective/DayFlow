@@ -1,12 +1,12 @@
 # CI workflows
 
-`ci.yml` is the gate that stands between a pull request and `main`. It runs ten named suite jobs plus
+`ci.yml` is the gate that stands between a pull request and `main`. It runs twelve named suite jobs plus
 an aggregator (`ci-ok`). Every job is required; none may be bypassed; and — the point of this phase —
 **a gate that warns is not a gate**: no job is allowed to use `continue-on-error`, so a budget breach,
 a boundary violation, a palette failure, or a leaked secret *fails the PR* rather than printing a
 warning someone will scroll past.
 
-## The ten suite jobs
+## The twelve suite jobs
 
 | Job | Enforces | Command(s) | Timeout | What it asserts today |
 |---|---|---|---|---|
@@ -20,10 +20,14 @@ warning someone will scroll past.
 | `a11y` | A11Y-* / FOUND-03 | `a11y-shard` ×6: `pnpm build` → `pnpm exec playwright install --with-deps chromium` → `pnpm test:a11y --shard=n/6`; `a11y` fails unless all six pass | 20 min per shard | axe at WCAG 2.2 AA on all six surfaces, zero serious or critical |
 | `perf` | FOUND-03 | `pnpm build` → `pnpm test:perf` → `pnpm test:bundle` | 10 min | Hard 180 KB gzip ceiling, the undroppable budget-manifest invariant, the charting-library bundle scan; writes the bundle size to the job summary |
 | `security` | FOUND-03 (docs/TESTING.md) | gitleaks (pinned + checksum-verified) · `pnpm audit --audit-level high --prod` · `pnpm security:deps` · `pnpm security:workflows` | 10 min | Secret scan, production dependency audit, install-lifecycle-script ban, workflow-pinning hygiene |
+| `integration` | SIG-01..05, CONN-01/02 | `pnpm typecheck` → `pnpm test:store` → `pnpm test:connectors` | 15 min | Store SQL round-trips on `node:sqlite` and the connector normalizer matrix |
+| `relay-database` | MSG-155..159 | `pnpm typecheck` → `pnpm test:relay:database` | 15 min | All relay tests with a throwaway, pinned Postgres 17 and the roles of `deploy/docker/postgres-init`. Fails if any test was skipped |
 
-`ci-ok` (5 min) `needs:` all ten suites and fails if any result is `failure`, `cancelled`, **or
+The messenger's live suite, `pnpm test:messenger:integration`, is **not** part of CI: it starts a whole homeserver. Run it by hand before merging changes to the messenger.
+
+`ci-ok` (5 min) `needs:` all twelve suites and fails if any result is `failure`, `cancelled`, **or
 `skipped`** — a skipped required suite is indistinguishable from an unrun one. It gives branch
-protection a single stable check to require alongside the ten, so a job added later is not silently
+protection a single stable check to require alongside the suites, so a job added later is not silently
 forgotten in the protection config.
 
 ## Why no job may warn
@@ -46,7 +50,7 @@ visible in the diff and the textual assertion above stays clean.
 ## Reproduce the gate locally
 
 ```bash
-pnpm run ci            # runs the same ten suites, in order, stopping at the first failure
+pnpm run ci            # runs the same twelve suites, in order, stopping at the first failure
 RUN_BROWSER=1 pnpm run ci   # also runs the visual and a11y suites (needs a local Playwright browser)
 ```
 
@@ -57,6 +61,7 @@ command, which would NOT invoke our `scripts/ci-local.mjs`. The explicit `run` i
 local run and the PR gate cannot drift. The job-name array in that script is the one
 `check-workflow-hygiene` cross-checks against `ci.yml`. The `visual` and `a11y` suites skip locally
 unless `RUN_BROWSER=1` is set (they need a Playwright browser); CI always runs them in the container.
+`relay-database` needs Docker, and port 28460 on 127.0.0.1.
 
 ## Pins and maintenance
 
