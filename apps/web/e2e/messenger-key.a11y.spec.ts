@@ -221,9 +221,16 @@ for (const [end, title] of [
     await press(page, 'Turn on messages');
     await expect(heading(page, title)).toBeFocused();
     if (end === 'interrupted') {
+      // No key works after an interrupted setup: a new one is made, and none is asked for.
       await press(page, 'Set up again');
-      await expect(heading(page, 'Starting again isn’t possible yet')).toBeFocused();
+      await expect(heading(page, 'Save your recovery key')).toBeFocused();
       await expect(messenger(page)).not.toContainText('it still works');
+      await press(page, 'I’ve saved the key');
+      await messenger(page).getByLabel('Last two groups').fill('Rt9K mNb4');
+      await press(page, 'Continue');
+      await expect(heading(page, 'Confirm that it’s you')).toBeFocused();
+      await expect(messenger(page)).not.toContainText('gone for good');
+      await expect(messenger(page).getByRole('button', { name: 'Enter my key' })).toHaveCount(0);
     }
   });
 }

@@ -121,20 +121,28 @@ const pretendKeys = (): SetupKeys => {
   };
 };
 
+const FROM_I1 = { at: 'I1' } as const;
 function WholeKeyFlow(): JSX.Element {
   const [session] = useState(() => createKeySession(pretendKeys(), { kind: 'setup' }, null));
+  const [isAgain, setIsAgain] = useState(false);
   useEffect(() => keySession.set(session), [session]);
   return (
     <InDialog>
-      {(close, guard) => (
-        <KeyFlow
-          session={session}
-          masked={masked}
-          onClose={close}
-          onGuard={guard}
-          onRoute={async () => close()}
-        />
-      )}
+      {(close, guard) =>
+        isAgain ? (
+          // "Set up again" on I1 begins the course of starting again, as in the app.
+          <WholeStartAgain entry={FROM_I1} close={close} guard={guard} />
+        ) : (
+          <KeyFlow
+            session={session}
+            masked={masked}
+            onClose={close}
+            onGuard={guard}
+            onSetUpAgain={() => setIsAgain(true)}
+            onRoute={async () => close()}
+          />
+        )
+      }
     </InDialog>
   );
 }

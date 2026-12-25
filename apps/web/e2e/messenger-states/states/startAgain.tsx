@@ -31,7 +31,11 @@ const SAID: Readonly<Record<string, Partial<ConsequenceFacts>>> = {
   unknown: { used: 'unknown' },
   'no-key': { real: { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS } },
   first: { origin: 'I1', real: { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS } },
-  refused: { origin: 'I1', refusedAfterI1: true },
+  refused: {
+    origin: 'I1',
+    refusedAfterI1: true,
+    real: { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS },
+  },
   a2: { origin: 'A2' },
 };
 const hasOldStore = ask.has('old-store');

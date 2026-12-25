@@ -114,6 +114,9 @@ test('without the key, L1 comes before anything is given up', async ({ page }) =
   await expect(field(page)).toBeVisible();
   await messenger(page).getByRole('button', { name: 'I don’t have my key' }).click();
   await messenger(page).getByRole('button', { name: 'I have no key and no device' }).click();
-  await expect(heading(page, 'Starting again isn’t possible yet')).toBeFocused();
-  await expect(messenger(page)).toContainText('If you find your recovery key, it still works.');
+  // The relay is asked first, and nothing is given up before the last step.
+  await expect(heading(page, 'Start again without your old messages?')).toBeFocused();
+  await expect(messenger(page)).toContainText('Nothing is deleted until the last step.');
+  await messenger(page).getByRole('button', { name: 'Keep looking for my key' }).click();
+  await expect(heading(page, 'Look for your key first')).toBeFocused();
 });

@@ -264,6 +264,8 @@ export function createStartAgainSession(
       }
       if (now.screen === 'I1' && now.notice === 'set_up_again_refused') return void refusedSetup();
       if (now.exit?.to === 'L2' || now.exit?.to === 'W1') return void undone();
+      // Stopped on X1 or closed on I1: the key is gone with its session, and so is this course.
+      if (!isWorking && now.exit?.to === 'closed') return leave({ to: 'closed', stopped: null });
       // K4, or anything that the table "Which screen opens" decides: this course is over.
       if (now.done !== null || now.exit !== null) end();
     });

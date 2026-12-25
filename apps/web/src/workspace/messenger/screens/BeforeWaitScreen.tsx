@@ -3,6 +3,7 @@ import { type Consequences, SO_FAR, THIS_TRY } from '../consequences';
 import type { Wait } from '../identityCheck';
 import { MessengerScreen, type ScreenAction } from '../MessengerScreen';
 import type { AskWait, NoStart, WaitState } from '../waitFlow';
+import { useFocusOnProblem } from './IntroScreens';
 import { MethodField, wrongCode } from './StartAgainScreens';
 import { dayAndTime } from './when';
 
@@ -105,6 +106,7 @@ function AskForWait({
 }: BeforeWaitProps & { readonly wait: AskWait }): JSX.Element {
   const [code, setCode] = useState('');
   const { method, steps, isSecond, isWorking, isChecking, problem } = wait;
+  const fieldRef = useFocusOnProblem<HTMLDivElement>(problem === 'wrong_code' ? wait.problems : 0);
   const email = wait.maskedEmail ?? 'your email address';
   const isBusy = isWorking || isChecking;
   const told = problemText(wait, said);
@@ -130,7 +132,7 @@ function AskForWait({
       method={method}
       maskedEmail={wait.maskedEmail}
       error={problem === 'wrong_code' ? `${wrongCode(method)} The wait has not begun.` : null}
-      problems={problem === 'wrong_code' ? wait.problems : 0}
+      fieldRef={fieldRef}
       code={code}
       onCode={setCode}
     />

@@ -1,6 +1,6 @@
 import type { PathResult, RealState } from '@dayflow/messenger';
 import { type JSX, useEffect, useState, useSyncExternalStore } from 'react';
-import { keySession } from '../../src/workspace/messenger/clientHolder';
+import { keySession, startAgainSession } from '../../src/workspace/messenger/clientHolder';
 import type {
   Choice,
   IdentityCheck,
@@ -130,9 +130,10 @@ function pretendCheck(): IdentityCheck {
 
 const pretendKeys = () => {
   const end = ask.get('end');
-  const real: RealState = ask.has('interrupted')
-    ? { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS }
-    : { kind: 'complete', thisDevice: 'lacks_keys', marks: MARKS };
+  const real: RealState =
+    ask.has('interrupted') || end === 'interrupted'
+      ? { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS }
+      : { kind: 'complete', thisDevice: 'lacks_keys', marks: MARKS };
   const done: PathResult = { kind: 'done', variant: 'start_again', rescue: 'nothing_to_do' };
   return {
     inspect: async () => real,
@@ -187,7 +188,12 @@ export function WholeStartAgain({
       entry,
     );
     setSession(made);
-    return made.stop;
+    // As `beginStartAgain` does: the key screens look here to know that their key is kept.
+    startAgainSession.set(made);
+    return () => {
+      startAgainSession.set(null);
+      made.stop();
+    };
   }, [entry, close, onExit]);
   if (keys !== null) {
     return (

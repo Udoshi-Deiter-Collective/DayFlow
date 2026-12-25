@@ -1,4 +1,4 @@
-import { type JSX, useId, useState } from 'react';
+import { type JSX, type RefObject, useId, useState } from 'react';
 import { Field } from '../../ui/Field';
 import { AFTER_THIS, type Consequences, THIS_TRY } from '../consequences';
 import { MessengerScreen, type ScreenAction, Warning } from '../MessengerScreen';
@@ -187,20 +187,20 @@ export function MethodField({
   method,
   maskedEmail,
   error,
-  problems,
+  fieldRef,
   code,
   onCode,
 }: {
   readonly method: 'totp' | 'email';
   readonly maskedEmail: string | null;
   readonly error: string | null;
-  readonly problems: number;
+  /** Of `useFocusOnProblem`, called by the screen so that it comes after the heading's focus. */
+  readonly fieldRef: RefObject<HTMLDivElement | null>;
   readonly code: string;
   readonly onCode: (code: string) => void;
 }): JSX.Element {
-  const ref = useFocusOnProblem<HTMLDivElement>(problems);
   return (
-    <div ref={ref}>
+    <div ref={fieldRef}>
       <p>
         {method === 'totp'
           ? 'Enter the current 6-digit code from your authenticator app, or one of its recovery codes.'
@@ -242,6 +242,7 @@ export function ConfirmIdentity({
   readonly onSendNewCode: () => void;
 }): JSX.Element {
   const [code, setCode] = useState('');
+  const fieldRef = useFocusOnProblem<HTMLDivElement>(problem === 'wrong_code' ? problems : 0);
   const warning = AFTER_THIS[said.afterThis];
   const isGentle = isFirstSetup && warning === null;
   const changed = THIS_TRY[said.thisTry];
@@ -302,7 +303,7 @@ export function ConfirmIdentity({
           method={method}
           maskedEmail={maskedEmail}
           error={problem === 'wrong_code' ? wrongCode(method) : null}
-          problems={problem === 'wrong_code' ? problems : 0}
+          fieldRef={fieldRef}
           code={code}
           onCode={setCode}
         />

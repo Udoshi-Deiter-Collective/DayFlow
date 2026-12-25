@@ -231,6 +231,24 @@ describe('from L1 to the work', () => {
     expect(await run.on('W1')).toMatchObject({ wait: WAIT });
   });
 
+  it('stopping before the key is confirmed closes, and nothing was asked of the check', async () => {
+    const run = start(FROM_R1);
+    await run.on('L1');
+    run.session.ask();
+    await run.on('L2');
+    run.session.goOn();
+    await run.on('keys');
+    const key = run.shown.getSnapshot();
+    key?.send({ type: 'close' });
+    expect(key?.state.getSnapshot()).toMatchObject({
+      screen: 'X1',
+      path: { soFar: 'nothing_deleted' },
+    });
+    key?.send({ type: 'stop' });
+    expect(run.exits).toEqual([{ to: 'closed', stopped: null }]);
+    expect([run.shown.getSnapshot(), run.counts.over, run.calls]).toEqual([null, 1, []]);
+  });
+
   it('“Keep looking for my key” leads back to L1, and the key from there to R1', async () => {
     const run = start({ at: 'L2', origin: 'R1', notice: 'undone' });
     expect(await run.on('L2')).toMatchObject({ notice: 'undone' });
