@@ -16,7 +16,8 @@ from synapse.util.clock import Clock
 from synapse.util.duration import Duration
 from twisted.internet import defer, task
 
-from dayflow_policy.identity import CLOSED_MAX, guard_identity, public_key
+from dayflow_policy.identity import CLOSED_MAX, READ_SECONDS, guard_identity, public_key
+from dayflow_policy.tests.records import TABLES, Records
 
 ANN, BEN = "@a:localhost", "@b:localhost"
 FOLDER = Path(__file__).resolve().parents[2] / "contract"
@@ -120,10 +121,17 @@ class GuardTestCase(unittest.TestCase):
         self.store = Store()
         self.handler = Handler(self.store)
         self.relay = Relay()
+        self.records = Records()
+        self.addCleanup(self.records.close)
         self.api = self.api_with(self.handler, self.store)
         guard_identity(self.api, self.relay.ask)
 
-    def api_with(self, handler: Any, store: Any) -> Any:
+    def api_with(self, handler: Any, store: Any, records: Records | None = None) -> Any:
+        records = records or self.records
+        try:
+            store.db_pool = records.pool
+        except AttributeError:
+            pass  # a store that Synapse would not have either
         async def sleep(seconds: float) -> None:
             await self.clock.sleep(Duration(seconds=seconds))
 
@@ -135,7 +143,12 @@ class GuardTestCase(unittest.TestCase):
             get_datastores=lambda: SimpleNamespace(main=store),
             get_clock=lambda: self.clock,
         )
-        return SimpleNamespace(_hs=hs, sleep=sleep, run_as_background_process=in_background)
+        return SimpleNamespace(
+            _hs=hs,
+            sleep=sleep,
+            run_as_background_process=in_background,
+            run_db_interaction=records.run_db_interaction,
+        )
 
     def start(self, body: Any, user_id: str = ANN) -> "defer.Deferred[Any]":
         return defer.ensureDeferred(self.handler.upload_signing_keys_for_user(user_id, body))
@@ -380,6 +393,127 @@ class ReplaceTest(GuardTestCase):
             self.assertNotIn(private, output)
 
 
+SETUP_KINDS = (
+    "m.secret_storage.default_key",
+    "m.secret_storage.key.abc",
+    "m.cross_signing.master",
+    "m.cross_signing.self_signing",
+    "m.cross_signing.user_signing",
+    "m.megolm_backup.v1",
+)
+
+
+class RecoverySetupTest(GuardTestCase):
+    """What Synapse's own records say about an earlier recovery setup (D-46)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.store.put(ANN, identity(OLD))
+        self.relay.allow = YES
+
+    def said(self, new: str = NEW) -> str:
+        self.assertEqual(self.upload(identity(new)), {})
+        [question] = [q for q in self.relay.of("replace_identity") if q["masterKey"] == new]
+        return str(question["recoverySetup"])
+
+    def test_never_only_for_a_person_without_any_such_row(self) -> None:
+        self.records.store_data(BEN, "m.secret_storage.default_key")
+        self.records.store_backup(BEN)
+        for kind in ("m.push_rules", "m.direct", "m.secret_storage", "im.vector.setting", "m.cross"):
+            self.records.store_data(ANN, kind)
+        self.assertEqual(self.said(), "never")
+        self.assertEqual(self.records.reads, 1)
+
+    def test_every_kind_of_stored_secret_counts_also_emptied(self) -> None:
+        for kind in SETUP_KINDS:
+            for content in ('{"encrypted": {}}', "{}"):
+                with self.subTest(kind=kind, content=content):
+                    self.setUp()
+                    self.records.store_data(ANN, kind, content)
+                    self.assertEqual(self.said(), "exists")
+
+    def test_a_key_backup_counts_also_marked_as_deleted(self) -> None:
+        for deleted in (0, 1):
+            with self.subTest(deleted=deleted):
+                self.setUp()
+                self.records.store_backup(ANN, deleted)
+                self.assertEqual(self.said(), "exists")
+
+    def test_what_cannot_be_read_is_unknown_and_never_taken_for_nothing(self) -> None:
+        cases: dict[str, Callable[[], Any]] = {
+            "database error": lambda: setattr(self.records, "instead", RuntimeError("down")),
+            "cancelled": lambda: setattr(self.records, "instead", asyncio.CancelledError()),
+            "twisted cancelled": lambda: setattr(self.records, "instead", defer.CancelledError()),
+            "no table": lambda: self.records.db.execute("DROP TABLE e2e_room_keys_versions"),
+            "no column": lambda: self.records.db.execute(
+                "ALTER TABLE account_data RENAME COLUMN account_data_type TO kind"
+            ),
+            **{
+                f"answer {odd!r}": lambda odd=odd: setattr(self.records, "instead", (odd,))
+                for odd in (None, 0, 1, "never", [], [False])
+            },
+        }
+        for name, damage in cases.items():
+            with self.subTest(name=name):
+                self.setUp()
+                damage()
+                self.assertEqual(self.said(), "unknown")
+
+    def test_a_reading_that_takes_too_long_is_unknown_and_a_late_answer_changes_nothing(
+        self,
+    ) -> None:
+        slow: defer.Deferred[Any] = defer.Deferred()
+        self.records.instead = slow
+        attempt = self.start(identity(NEW))
+        self.reactor.advance(READ_SECONDS - 0.01)
+        self.assertEqual(self.relay.questions, [])
+        self.reactor.advance(0.01)
+        self.assertLessEqual(READ_SECONDS, 2.0)
+        self.assertEqual(attempt.result, {})
+        [question] = self.relay.of("replace_identity")
+        self.assertEqual(question["recoverySetup"], "unknown")
+        slow.callback(False)  # too late: nobody waits for it
+        self.reactor.advance(60)
+        self.assertEqual(len(self.relay.of("replace_identity")), 1)
+
+    def test_the_records_are_read_once_per_question_and_only_read(self) -> None:
+        self.records.store_backup(ANN)
+        del self.records.statements[:]
+        self.assertEqual(self.said(), "exists")
+        self.assertEqual(self.records.reads, 1)
+        self.assertEqual(len(self.records.statements), 2)
+        for statement in self.records.statements:
+            self.assertTrue(statement.startswith("SELECT 1 FROM "), statement)
+        # No question, no reading: the same keys again, and a first upload.
+        self.assertEqual(self.upload(identity(NEW)), {})
+        self.assertEqual(self.upload(identity(other("F")), BEN), {})
+        self.assertEqual(self.records.reads, 1)
+
+    def test_the_reading_is_under_the_lock_of_the_person(self) -> None:
+        slow: defer.Deferred[Any] = defer.Deferred()
+        self.records.instead = slow
+        first, second = self.start(identity(NEW)), self.start(identity(other("G")))
+        self.assertEqual(self.records.reads, 1)
+        self.records.instead = None
+        slow.callback(False)
+        self.reactor.advance(0)
+        self.assertEqual(first.result, {})
+        self.assertEqual(second.result, {})
+        self.assertEqual(self.records.reads, 2)
+        self.assertEqual(
+            [q["recoverySetup"] for q in self.relay.of("replace_identity")], ["never", "never"]
+        )
+
+    def test_a_failed_reading_is_logged_without_identifiers(self) -> None:
+        self.records.instead = RuntimeError(f"{ANN} {NEW}")
+        with self.assertLogs("dayflow_policy", "DEBUG") as logs:
+            self.assertEqual(self.said(), "unknown")
+        output = "\n".join(logs.output)
+        self.assertIn("RuntimeError", output)
+        for private in (ANN, NEW, OLD):
+            self.assertNotIn(private, output)
+
+
 class StartTest(GuardTestCase):
     """A Synapse that has changed must not start with half a guard."""
 
@@ -409,6 +543,30 @@ class StartTest(GuardTestCase):
             with self.assertRaises(ConfigError):
                 guard_identity(self.api_with(handler, store), self.relay.ask)
             self.assertEqual(set(vars(handler)) & set(names), set())
+
+    def test_tables_without_the_columns_that_are_read_stop_the_start(self) -> None:
+        broken = {
+            "no account data": TABLES.replace("CREATE TABLE account_data", "CREATE TABLE other"),
+            "no type": TABLES.replace("account_data_type", "kind"),
+            "no backups": TABLES.replace("e2e_room_keys_versions", "e2e_versions"),
+            "no person": TABLES.replace("user_id TEXT NOT NULL,\n    version", "owner TEXT,\n    version"),
+        }
+        for name, tables in broken.items():
+            with self.subTest(name=name):
+                records = Records(tables)
+                self.addCleanup(records.close)
+                handler = Handler(self.store)
+                with self.assertRaises(ConfigError):
+                    guard_identity(self.api_with(handler, self.store, records), self.relay.ask)
+                self.assertEqual(vars(handler).keys() & {"upload_signing_keys_for_user"}, set())
+        for pool in (None, object(), SimpleNamespace(engine=self.records.pool.engine)):
+            with self.subTest(pool=pool):
+                handler = Handler(self.store)
+                api = self.api_with(handler, self.store)
+                self.store.db_pool = pool  # type: ignore[attr-defined]
+                with self.assertRaises(ConfigError):
+                    guard_identity(api, self.relay.ask)
+                self.assertEqual(vars(handler).keys() & {"upload_signing_keys_for_user"}, set())
 
     def test_if_only_one_of_the_two_can_be_replaced_neither_is(self) -> None:
         for fixed in ("check_cross_signing_setup", "upload_signing_keys_for_user"):

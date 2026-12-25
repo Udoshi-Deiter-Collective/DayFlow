@@ -6,10 +6,12 @@ nothing is worse than an outage.
 """
 
 import inspect
+from collections.abc import Mapping
 from typing import Any
 
 from synapse.module_api import ModuleApi
 from synapse.module_api.errors import ConfigError
+from synapse.storage.database import make_conn
 
 
 def private_part(api: ModuleApi, getter: str) -> Any:
@@ -37,3 +39,26 @@ def checked_method(owner: Any, name: str, expected: tuple[str, ...]) -> Any:
     if tuple(required) != expected or not inspect.iscoroutinefunction(method):
         raise ConfigError(f"dayflow_policy: Synapse has changed {name}")
     return method
+
+
+def check_columns(api: ModuleApi, columns: Mapping[str, tuple[str, ...]]) -> None:
+    """Tables of Synapse that the module reads itself. Without these columns, no start.
+
+    Asked once, on a connection of its own, before Synapse listens. Nothing is written.
+    """
+    try:
+        pool = store_of(api).db_pool
+        connection = make_conn(
+            db_config=pool._database_config,
+            engine=pool.engine,
+            default_txn_name="dayflow_start",
+            server_name=pool.server_name,
+        )
+        try:
+            cursor = connection.cursor(txn_name="dayflow_start")
+            for table, names in columns.items():
+                cursor.execute(f"SELECT {', '.join(names)} FROM {table} WHERE 1 = 0")
+        finally:
+            connection.close()
+    except Exception:
+        raise ConfigError("dayflow_policy: Synapse's tables are not as expected") from None

@@ -1,19 +1,24 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  call,
+  deleteRecoverySetup,
   type Identity,
+  newBackup,
   newIdentity,
   type Owner,
   permissionFor,
+  recoverySetup,
   settledOwner,
+  storeData,
   storedMasterKey,
   traceOf,
   upload,
 } from './identity.js';
 import { type Mail, mailsFor } from './mail-sink.js';
-import { holdWrites, isWriteWaiting, useRealRelay } from './real-relay.js';
-import { eventually } from './relay-harness.js';
-import { compose, restartProxy, synapseHealthy } from './support.js';
+import { holdWrites, isWriteWaiting, type Member, useRealRelay } from './real-relay.js';
+import { eventually, type Person } from './relay-harness.js';
+import { compose, restartProxy, synapseHealthy, text } from './support.js';
 
 /**
  * Starting messages again, with Synapse, its module and the relay as they are shipped (D-03, D-31,
@@ -146,6 +151,97 @@ describe('starting again, the whole way', () => {
       marks: 0,
       audit: ['messenger.restarted', 'messenger.restart_refused'],
     });
+  });
+});
+
+describe('an interrupted first setup, by what Synapse knows (D-46)', () => {
+  const FIRST = { way: 'first_setup', lost: [] };
+  /** A new person with email alone, and identity keys in Synapse that no permission was needed for. */
+  async function newcomer(): Promise<{ who: Person; member: Member; old: Identity }> {
+    const who = await relay.newPerson();
+    const member = await relay.openSession(who);
+    const old = newIdentity(member.userId);
+    expect((await upload(member, old.body)).status).toBe(200);
+    return { who, member, old };
+  }
+  /** Check by a code by email, permission for a first setup, tied to this key. */
+  async function permissionForFirstSetup(who: Person, masterKey: string): Promise<string> {
+    const check = await call(live(), who, 'POST', '/v1/messenger/identity-check', FIRST);
+    expect(check.body).toMatchObject({ methods: ['email'] });
+    const { checkId } = check.body;
+    const sent = await call(live(), who, 'POST', '/v1/auth/step-up/email/start', { checkId });
+    expect(sent.status).toBe(202);
+    const mail = live()
+      .mailer.sent.filter((m) => m.kind === 'identity_check' && m.to === who.email)
+      .at(-1);
+    const passed = await call(live(), who, 'POST', '/v1/auth/step-up/verify', {
+      checkId,
+      method: 'email',
+      code: mail?.code,
+    });
+    expect(passed.status).toBe(200);
+    const permission = await call(live(), who, 'POST', '/v1/messenger/reset-permissions', {
+      ...FIRST,
+      stepUpProof: passed.body['proof'],
+    });
+    expect(permission.status).toBe(200);
+    const id = text(permission.body['permissionId']);
+    const key = `/v1/messenger/reset-permissions/${id}/key`;
+    expect((await call(live(), who, 'PUT', key, { masterKey })).status).toBe(200);
+    return id;
+  }
+  const refusedFirstSetup = async (who: Person): Promise<unknown> =>
+    (await call(live(), who, 'GET', '/v1/messenger/identity-check')).body['firstSetupRefused'];
+
+  it('lets someone go on who has keys and nothing after them, without a wait', async () => {
+    const { who, member } = await newcomer();
+    const next = newIdentity(member.userId);
+    const id = await permissionForFirstSetup(who, next.masterKey);
+    expect((await upload(member, next.body)).status).toBe(200);
+    expect(await storedMasterKey(member)).toBe(next.masterKey);
+    await eventually(async () => (await traceOf(live(), who.accountId, id)).state === 'replaced', {
+      timeoutMs: MAIL_MS,
+    });
+    expect(await refusedFirstSetup(who)).toBe(false);
+  });
+
+  it('refuses someone who deleted a complete setup with a plain Matrix token, and one who had a part of one', async () => {
+    const people = [
+      async (member: Member) => {
+        const { version } = await recoverySetup(member);
+        await deleteRecoverySetup(member, version);
+      },
+      async (member: Member) => {
+        expect((await storeData(member, 'm.cross_signing.master', { encrypted: {} })).status).toBe(
+          200,
+        );
+      },
+      async (member: Member) => {
+        await newBackup(member);
+      },
+    ];
+    for (const prepare of people) {
+      const { who, member, old } = await newcomer();
+      await prepare(member);
+      const next = newIdentity(member.userId);
+      const id = await permissionForFirstSetup(who, next.masterKey);
+      const answer = await upload(member, next.body);
+      expect(answer.status).toBe(403);
+      expect(answer.json).toEqual({
+        errcode: 'M_FORBIDDEN',
+        error: 'The identity keys cannot be replaced.',
+      });
+      expect(await storedMasterKey(member)).toBe(old.masterKey);
+      expect(await traceOf(live(), who.accountId, id)).toEqual({
+        state: 'voided',
+        marks: 0,
+        audit: ['messenger.restart_refused'],
+      });
+      expect(await refusedFirstSetup(who)).toBe(true);
+      // The normal rules are what is left: with email alone, a wait.
+      const choice = (await call(live(), who, 'GET', '/v1/messenger/identity-check')).body;
+      expect(choice['choice']).toMatchObject({ kind: 'after_wait', method: 'email' });
+    }
   });
 });
 

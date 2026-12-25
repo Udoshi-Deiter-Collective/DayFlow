@@ -146,7 +146,15 @@ describe('policy route, for identity keys', () => {
       async (_a, body) => {
         const broken = Object.keys(body).flatMap((key) => {
           const { [key]: _gone, ...rest } = body;
-          return [rest, { ...body, [key]: 7 }, { ...body, [key]: null }, { ...body, [key]: {} }];
+          const others = [
+            { ...body, [key]: 7 },
+            { ...body, [key]: null },
+            { ...body, [key]: {} },
+          ];
+          // The one field that may be missing: an older module does not send it (see below).
+          return key === 'recoverySetup'
+            ? [...others, { ...body, [key]: 'maybe' }]
+            : [rest, ...others];
         });
         const key = String(body['masterKey']);
         const badKeys = [`${key}=`, key.slice(1), `${key}A`, key.replace(/.$/, '-'), '', ` ${key}`];
@@ -167,6 +175,18 @@ describe('policy route, for identity keys', () => {
         expect(asked).toEqual([]);
       },
     );
+
+    it('takes a question without recoverySetup as one that says unknown', async () => {
+      const [, contract] = CASES.find(([action]) => action === 'replace_identity') ?? [];
+      const { recoverySetup, ...older } = contract ?? { action: 'replace_identity' };
+      expect(recoverySetup).toBe('never');
+      expect(await answer(older)).toEqual({ allow: false });
+      const { who, question, id } = await ready();
+      // A normal permission does not depend on it.
+      expect(await answer(question)).toEqual({ allow: true });
+      expect(stateOf(id)).toBe('used');
+      expect(await events(who)).toEqual(['messenger.restarted']);
+    });
 
     it('takes an outcome with the question for a key, and the reverse, for nothing', async () => {
       const { question, outcome, id } = await ready();

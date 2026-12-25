@@ -15,6 +15,7 @@ from synapse.types import RoomAlias, UserID, create_requester
 from synapse.util.clock import Clock
 from twisted.internet import defer, task
 
+from dayflow_policy.tests.records import Records
 from dayflow_policy import DayFlowPolicy, PolicyConfig
 
 from .device_samples import DEVICE, encrypted
@@ -141,6 +142,9 @@ class FakeApi:
         clock = Clock(self.reactor, server_name="localhost")  # type: ignore[arg-type]
         self.handler = FakeHandler()
         self.store = FakeStore()
+        self.records = Records()
+        self.store.db_pool = self.records.pool  # type: ignore[attr-defined]
+        self.run_db_interaction = self.records.run_db_interaction
         self.keys = FakeKeys()
         self._hs = SimpleNamespace(
             get_clock=lambda: clock,

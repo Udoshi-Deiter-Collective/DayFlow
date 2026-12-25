@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { newIdentity, storedMasterKey, upload } from './identity.js';
+import {
+  deleteBackup,
+  deleteRecoverySetup,
+  newBackup,
+  newIdentity,
+  recoverySetup,
+  SECRETS,
+  setupRows,
+  storeData,
+  storedMasterKey,
+  upload,
+} from './identity.js';
 import { eventually } from './relay-harness.js';
 import {
   createRoom,
@@ -35,6 +46,13 @@ const people: string[] = [];
 const rooms: string[] = [];
 
 /** New people for each case: Synapse limits invitations per person. */
+/** Runs SQL in Synapse's own database. */
+const synapseSql = (sql: string): Promise<string> =>
+  compose(
+    ...['exec', '-T', 'synapse-postgres'],
+    ...['psql', '-U', 'synapse', '-d', 'synapse', '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+  );
+
 async function twoPeople(): Promise<readonly [Session, Session]> {
   const pair = [await login(), await login()] as const;
   people.push(...pair.map(({ localpart }) => localpart));
@@ -294,6 +312,8 @@ describe('what leaves Synapse', () => {
       action: 'replace_identity',
       userId: anna.userId,
       masterKey: second.masterKey,
+      // Read from Synapse's own tables: nothing of a recovery setup was ever stored.
+      recoverySetup: 'never',
     });
     expect(compared).toHaveLength(10);
     // The report of the outcome leaves Synapse after the answer to the upload.
@@ -301,6 +321,65 @@ describe('what leaves Synapse', () => {
       (await policyRequests()).some((b) => b['action'] === 'identity_outcome'),
     );
     expect(shapes(await policyRequests())).toEqual(shapes(compared));
+  });
+
+  it('tells the relay what its own records know of a recovery setup, also after it was deleted', async () => {
+    /** What the module sent with the question about this new identity. */
+    const saidFor = async (who: Session): Promise<unknown> => {
+      const next = newIdentity(who.userId);
+      expect((await upload(who, next.body)).status).toBe(200);
+      const asked = (await policyRequests()).find((body) => body['masterKey'] === next.masterKey);
+      return asked?.['recoverySetup'];
+    };
+    const person = async (): Promise<Session> => {
+      const [who] = await twoPeople();
+      expect((await upload(who, newIdentity(who.userId).body)).status).toBe(200);
+      return who;
+    };
+    await setPolicy('allow_reset');
+
+    // Identity keys and nothing after them, and data that is no part of a setup.
+    const plain = await person();
+    expect((await storeData(plain, 'my.dayflow.test', { a: 1 })).status).toBe(200);
+    expect(await saidFor(plain)).toBe('never');
+    expect(await setupRows(synapseSql, plain)).toEqual({
+      data: '0 rows, 0 emptied',
+      backups: '0 rows, 0 marked deleted',
+    });
+
+    // One of the four secrets alone, also emptied again.
+    for (const secret of SECRETS) {
+      const who = await person();
+      expect((await storeData(who, secret, { encrypted: {} })).status).toBe(200);
+      expect([secret, await saidFor(who)]).toEqual([secret, 'exists']);
+      expect((await storeData(who, secret, {})).status).toBe(200);
+      expect([secret, await saidFor(who)]).toEqual([secret, 'exists']);
+    }
+
+    // A key backup without a key in it, also deleted again.
+    const backedUp = await person();
+    const version = await newBackup(backedUp);
+    expect(await saidFor(backedUp)).toBe('exists');
+    expect((await deleteBackup(backedUp, version)).status).toBe(200);
+    expect(await saidFor(backedUp)).toBe('exists');
+    expect(await setupRows(synapseSql, backedUp)).toEqual({
+      data: '0 rows, 0 emptied',
+      backups: '1 rows, 1 marked deleted',
+    });
+
+    // A complete setup, deleted with a plain Matrix token: every row is still there.
+    const complete = await person();
+    const setup = await recoverySetup(complete);
+    expect(await setupRows(synapseSql, complete)).toEqual({
+      data: '6 rows, 0 emptied',
+      backups: '1 rows, 0 marked deleted',
+    });
+    await deleteRecoverySetup(complete, setup.version);
+    expect(await setupRows(synapseSql, complete)).toEqual({
+      data: '6 rows, 6 emptied',
+      backups: '1 rows, 1 marked deleted',
+    });
+    expect(await saidFor(complete)).toBe('exists');
   });
 
   it('lets no mode of the stub but one replace an identity, and no answer but a clear yes', async () => {
