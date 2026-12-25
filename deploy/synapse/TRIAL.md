@@ -17,7 +17,7 @@ BACKUP=$(cat "$CURRENT"); (umask 077; mkdir -p "$BACKUP"); echo "Backup folder: 
 dc() { docker compose -p dayflow --env-file .env -f deploy/docker/docker-compose.yml \
   -f deploy/docker/docker-compose.dev.yml -f deploy/docker/docker-compose.messenger-host-relay.yml \
   --profile messenger "$@"; }
-web() { node scripts/deploy-web-dist.mjs --to apps/web/dist "$@"; }
+web() { node scripts/deploy-web-dist.mjs --to /srv/dayflow-web/dist "$@"; }
 db() { docker exec -i dayflow-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"; }
 # Adds lines to .env, also if its last line has no end.
 setting() { [ -z "$(tail -c1 .env)" ] || echo >> .env; printf '%s\n' "$@" >> .env; }

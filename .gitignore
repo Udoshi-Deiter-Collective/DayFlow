@@ -87,3 +87,4 @@ pnpm-debug.log*
 docs/*-HANDOFF.md
 art/
 videos/
+apps/web/.server-dist/

@@ -1,3 +1,5 @@
+# The live site has its own folder, so a build in a checkout does not change it.
+# scripts/release-web.sh fills it.
 [Unit]
 Description=DayFlow Web Frontend & RSS Feed Server — www.dayflow.my
 After=network-online.target
@@ -7,11 +9,12 @@ Wants=network-online.target
 Type=simple
 User=smudoshi
 Group=smudoshi
-WorkingDirectory=/home/smudoshi/Github/UDC/DayFlow
+WorkingDirectory=/srv/dayflow-web
 Environment=NODE_ENV=production
 Environment=DAYFLOW_WEB_BIND=127.0.0.1
 Environment=DAYFLOW_WEB_PORT=4180
-ExecStart=/usr/bin/node /home/smudoshi/Github/UDC/DayFlow/apps/web/server.mjs
+Environment=DAYFLOW_WEB_DIST=/srv/dayflow-web/dist
+ExecStart=/usr/bin/node /srv/dayflow-web/server/apps/web/server.mjs
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
