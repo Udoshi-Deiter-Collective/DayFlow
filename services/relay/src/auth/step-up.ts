@@ -36,6 +36,11 @@ export const STEP_UP_PURPOSES = {
   'passkey.add': { action: 'add a passkey', openedBy: 'client', recentSignIn: true },
   'passkey.remove': { action: 'remove a passkey', openedBy: 'client', recentSignIn: true },
   'totp.enroll': { action: 'set up an authenticator app', openedBy: 'client', recentSignIn: true },
+  'messenger.start_again': {
+    action: 'start your messages again',
+    openedBy: 'server',
+    recentSignIn: false,
+  },
 } as const satisfies Readonly<Record<string, PurposeRule>>;
 
 export type StepUpPurpose = keyof typeof STEP_UP_PURPOSES;

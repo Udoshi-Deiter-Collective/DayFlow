@@ -35,11 +35,13 @@ import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { isUnrecordedPath } from './messenger/http.js';
+import { registerMessengerIdentityCheckRoutes } from './messenger/identity-check-routes.js';
 import {
   createMatrixClient,
   type MatrixClient,
   type MatrixFetch,
 } from './messenger/matrix-client.js';
+import { createMemoryResetStore } from './messenger/memory-reset-store.js';
 import { createMemorySafetyStore } from './messenger/memory-safety-store.js';
 import {
   createMemoryMessengerState,
@@ -51,6 +53,7 @@ import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createReportPurge } from './messenger/report-purge.js';
 import { registerMessengerReportRoute } from './messenger/report-routes.js';
 import { createMemoryReportStore, type ReportStore } from './messenger/report-store.js';
+import type { ResetStore } from './messenger/reset-store.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
@@ -114,6 +117,11 @@ export interface BuildServerOptions {
   readonly messengerStore?: MessengerStore;
   readonly safetyStore?: SafetyStore;
   readonly reportStore?: ReportStore;
+  /**
+   * Give it together with the other three. Without it the relay builds one in memory, which knows
+   * only the accounts of a relay that runs in memory as a whole, and so allows nobody else.
+   */
+  readonly resetStore?: ResetStore;
   readonly matrixFetch?: MatrixFetch;
   readonly enableMessengerWorker?: boolean;
 }
@@ -280,7 +288,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   let rooms: RoomWorker | null = null;
   let reports: ReportStore | null = null;
   let matrix: MatrixClient | null = null;
+  let reset: ResetStore | null = null;
   if (config.messenger) {
+    reset =
+      options.resetStore ??
+      createMemoryResetStore({
+        relay: sharedMemoryStore ?? createMemoryRelayStore(),
+        state: { now: Date.now },
+        admin: adminRepo,
+      });
     const { store, safetyStore, ...others } = messengerStores(
       options,
       config.messenger.safety,
@@ -384,13 +400,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     options.syncStore ?? createMemorySyncStore(config.syncQuotaBytes),
   );
   const messengerDeps =
-    config.messenger && messenger && safety && rooms && reports && matrix
-      ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix }
+    config.messenger && messenger && safety && rooms && reports && matrix && reset
+      ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix, reset }
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
   registerMessengerNameRoute(app, authCtx, messengerDeps);
   registerMessengerReportRoute(app, authCtx, messengerDeps);
+  registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(
     app,
