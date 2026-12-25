@@ -3,6 +3,7 @@ import { MaskedText } from '../../privacy/MaskedText';
 import { ErrorLine, Field } from '../../ui/Field';
 import { MessengerScreen, type ScreenAction } from '../MessengerScreen';
 import type { Contact, ContactsApi, Invite, InviteKind } from './contactsApi';
+import { InviteQr } from './InviteQr';
 import { inviteLink, readInvite, spelledCode } from './inviteLink';
 
 export const FAILED = 'This didn’t work. Try again later.';
@@ -79,10 +80,12 @@ export function MakeInvite({
 /** The only time that the link or code is shown. */
 export function ShowInvite({
   made: { invite, token },
+  masked,
   onAnother,
   onDone,
 }: {
   readonly made: Made;
+  readonly masked: boolean;
   readonly onAnother: () => void;
   readonly onDone: () => void;
 }): JSX.Element {
@@ -135,6 +138,7 @@ export function ShowInvite({
         value={link}
         onFocus={(event) => event.target.select()}
       />
+      <InviteQr link={link} masked={masked} />
       <p>
         Send it only to the person you mean. Whoever opens it first can use it. You still decide
         before they become a contact.
