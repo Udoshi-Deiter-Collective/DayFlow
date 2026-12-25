@@ -1,48 +1,86 @@
 import type {
-  KeyPath,
   MessengerClient,
   MessengerConversations,
   MessengerKeys,
   MessengerTrust,
   OpenResult,
+  PathResult,
   PersonName,
   Readable,
   RelayPort,
 } from '@dayflow/messenger';
+import type { Consequences } from './consequences';
 import type { KeySession } from './keySession';
 import { loadMessenger } from './loadMessenger';
+import type { Mark } from './notices';
 import { createObservable } from './observable';
 import type { RestoreSession } from './restoreSession';
+import type { StartAgainSession } from './startAgainSession';
+import type { StoppedWait } from './waitView';
 
 /**
  * The one open client of this tab. It outlives the dialog, so that a setup, a restore or a backup
  * goes on after closing it.
  */
 
-/** What the package can do with keys before starting again exists. */
+/** The parts of the contract that the package may not have yet. Without them their screens say so. */
+type Later = Partial<Pick<MessengerKeys, 'resume' | 'newKeyConditions'>>;
+/** What the app uses of the package's keys. */
 export type AppKeys = Pick<
   MessengerKeys,
   | 'inspect'
   | 'prepare'
+  | 'run'
   | 'checkText'
   | 'restore'
   | 'continueRestore'
   | 'rescue'
   | 'settleKeptStores'
   | 'hasKeptStore'
-> & {
-  run(
-    path: Extract<KeyPath, { readonly kind: 'setup' | 'finish' }>,
-    key: Parameters<MessengerKeys['run']>[1],
-    onStep: Parameters<MessengerKeys['run']>[2],
-  ): ReturnType<MessengerKeys['run']>;
-};
+> &
+  Later;
 export interface AppConversations extends MessengerConversations {
   /** By user ID: people in groups, also those seen before. For contacts the app has a fresher name. */
   readonly names: Readable<Readonly<Record<string, string>>>;
   rememberNames(names: readonly PersonName[]): Promise<void>;
 }
-export type AppTrust = Pick<MessengerTrust, 'person' | 'sendWithoutChecking'>;
+/** The comparison of emoji, once the package has it. */
+export type AppComparing = Pick<
+  MessengerTrust,
+  | 'compareWithPerson'
+  | 'compareWithDevice'
+  | 'comparison'
+  | 'accept'
+  | 'same'
+  | 'different'
+  | 'stop'
+>;
+/** A device of this person, as the package judges it. */
+export interface OwnDeviceTrust {
+  readonly matrixDeviceId: string;
+  readonly confirmed: boolean;
+}
+export type AppTrust = Pick<MessengerTrust, 'person' | 'sendWithoutChecking'> &
+  Partial<AppComparing> & {
+    /** Null: no fresh answer. Missing: the package can't say yet. */
+    readonly ownDevices?: () => Promise<readonly OwnDeviceTrust[] | null>;
+  };
+/** Null: the package can't compare emoji yet. */
+export function comparingOf(trust: AppTrust): AppComparing | null {
+  const { compareWithPerson, compareWithDevice, comparison, accept, same, different, stop } = trust;
+  if (
+    compareWithPerson === undefined ||
+    compareWithDevice === undefined ||
+    comparison === undefined ||
+    accept === undefined ||
+    same === undefined ||
+    different === undefined ||
+    stop === undefined
+  ) {
+    return null;
+  }
+  return { compareWithPerson, compareWithDevice, comparison, accept, same, different, stop };
+}
 export interface AppClient
   extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending' | 'unsent'> {
   readonly keys: AppKeys;
@@ -64,6 +102,15 @@ export const loadStep = createObservable<LoadStep>('downloading');
 export const keySession = createObservable<KeySession | null>(null);
 /** The course of R1 to R3, likewise. */
 export const restoreSession = createObservable<RestoreSession | null>(null);
+/** Starting again, from L1 to the permission. It leads the key session that it shows. */
+export const startAgainSession = createObservable<StartAgainSession | null>(null);
+/** P1 was stopped with a new key saved. The next screen says what that try changed. */
+export const stoppedTry = createObservable<Consequences['thisTry'] | null>(null);
+/** A wait was stopped on W1. The next screen says once what that means. */
+export const stoppedWait = createObservable<StoppedWait | null>(null);
+
+/** The mark that messages were started again, as the relay last told it. Null: none, or not known. */
+export const restartMark = createObservable<Mark | null>(null);
 
 const release = (mine: Held): void => {
   if (held !== mine) return;
@@ -93,11 +140,20 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
   });
   if (result.kind !== 'open') return result;
   const { client } = result;
+  const later: Pick<MessengerKeys, 'inspect' | 'run'> & Later = client.keys;
+  const refused: PathResult = { kind: 'refused' };
   return {
     kind: 'open',
     client: {
       userId,
-      keys: client.keys,
+      keys: {
+        ...client.keys,
+        // A package from before these paths would take them for another one. Nothing runs then.
+        run: (path, key, onStep) =>
+          later.resume !== undefined || path.kind === 'setup' || path.kind === 'finish'
+            ? later.run(path, key, onStep)
+            : Promise.resolve(refused),
+      },
       conversations: client.conversations,
       trust: client.trust,
       closed: client.closed,

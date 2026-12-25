@@ -4,14 +4,27 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { relayClient } from '../api/relayClient';
 import { useAuth } from '../state/authStore';
 import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
-import { type AppKeys, openClient } from './clientHolder';
+import { type AppClient, type AppKeys, openClient, restartMark } from './clientHolder';
 import { type LocalFacts, type SignIn, settleLocalData } from './localData';
 import { type AgeBand, createMessengerApi, type SavedProfile } from './messengerApi';
-import { type RoutingFacts, type Screen, screenFor } from './routing';
+import { createNoticeApi, type Mark } from './notices';
+import { holdsKeys, isAdmitted, type RoutingFacts, type Screen, screenFor } from './routing';
+import type { WaitFact } from './waitView';
 
 const LOCAL_RETRY_MS = 5000;
 
 const api = createMessengerApi(relayClient);
+export const marks = createNoticeApi(relayClient);
+
+/** Only a device without keys asks, so the screens of starting again load only for it. */
+const askWait = async (): Promise<WaitFact> => {
+  const [{ identityCheck }, { waitFact }] = await Promise.all([
+    import('./startAgain'),
+    import('./waitView'),
+  ]);
+  return waitFact(await identityCheck.choiceNow().catch(() => null));
+};
+
 export const openMessengerClient = (scope: string) =>
   openClient(
     scope,
@@ -65,7 +78,7 @@ const factsFrom = (
     isLoaded: false,
     deletionScheduled: false,
     otherTab: false,
-    // Starting again and its wait come after the trial (plans 08 to 17), and with them these three.
+    // Both are asked for later: the mark with the profile, the wait once the package has looked.
     mark: null,
     wait: null,
     hasRecord: false,
@@ -90,8 +103,12 @@ export interface Look {
   readonly whenFree: Promise<void> | null;
   /** Of the open client. */
   readonly keys: AppKeys | null;
+  /** Of the open client: whom it trusts, and what its backup does. */
+  readonly inside: Pick<AppClient, 'trust' | 'backup'> | null;
   /** Resolves when the open client has stopped by itself. */
   readonly whenClosed: Promise<unknown> | null;
+  /** The mark that messages were started again elsewhere, with its time and ID. */
+  readonly mark: Mark | null;
 }
 
 const lookOf = (facts: RoutingFacts, more: Partial<Look> = {}): Look => ({
@@ -101,7 +118,9 @@ const lookOf = (facts: RoutingFacts, more: Partial<Look> = {}): Look => ({
   isRestoreUnfinished: false,
   whenFree: null,
   keys: null,
+  inside: null,
   whenClosed: null,
+  mark: null,
   ...more,
 });
 
@@ -131,20 +150,23 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
       return lookOf({ ...facts, ...left, hasNote: true, signIn: 'ended' });
     }
     case 'open': {
-      const { keys, closed } = opened.client;
+      const { keys, closed, trust, backup } = opened.client;
       const noAnswer: RealState = { kind: 'no_answer' };
       const real = await keys.inspect().catch(() => noAnswer);
+      // A wait matters only where this device lacks its keys, so only then is the relay asked.
+      const wait = holdsKeys(real) === false ? await askWait() : null;
       const [kept, record, isRestoring] = await Promise.all([
         local.kept(scope),
         local.record(scope),
         local.isRestoring(scope),
       ]);
       return lookOf(
-        { ...facts, real, mismatch: kept.length > 0, storeWasCleared },
+        { ...facts, real, wait, mismatch: kept.length > 0, storeWasCleared },
         {
           isSetupUnfinished: record?.path === 'setup',
           isRestoreUnfinished: isRestoring || kept.length > 0,
           keys,
+          inside: { trust, backup },
           whenClosed: closed,
         },
       );
@@ -169,14 +191,21 @@ async function lookAround(
   }
   const offered = known === true ? true : await api.isOffered();
   if (offered !== true) return lookOf({ ...first, offered });
-  const [profile, deletionScheduled] = await Promise.all([
+  const [profile, deletionScheduled, told] = await Promise.all([
     api.profile(),
     api.isDeletionScheduled(),
+    marks.mark(),
   ]);
-  const facts: RoutingFacts = { ...first, offered, profile, deletionScheduled };
-  if (screenFor(facts).id !== 'load') return lookOf(facts);
+  // Without an answer nothing is asked about a mark. The notice and the email do not depend on it.
+  const mark = told === 'unknown' ? null : told;
+  restartMark.set(mark);
+  const facts: RoutingFacts = { ...first, offered, profile, deletionScheduled, mark };
+  const { id } = screenFor(facts);
+  // After "No" the way on is to start again, and that needs the package where it may be used.
+  const opens = id === 'load' || (id === 'A2' && isAdmitted(facts));
+  if (!opens) return lookOf(facts, { mark });
   onOpening();
-  return lookInside(accountId, facts);
+  return { ...(await lookInside(accountId, facts)), mark };
 }
 
 export interface Messenger {

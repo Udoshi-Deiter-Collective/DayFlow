@@ -37,6 +37,10 @@ export interface LiveAuthPayload {
   readonly deviceStatus?: DeviceApprovalStatus;
   readonly verificationCode?: string;
   readonly suggestPasskeyUpgrade?: boolean;
+  /** Messages were started again on another device, and this one has not said whether it knows. */
+  readonly startedAgain?: unknown;
+  /** Someone waits to start the messages again, and it was not this device. */
+  readonly startAgainWait?: unknown;
 }
 
 export interface EmailStartResponse {

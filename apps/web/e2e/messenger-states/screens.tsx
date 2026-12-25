@@ -24,7 +24,6 @@ import {
   OtherTab,
   SignInEnded,
   SignInForInvite,
-  StartAgainLater,
   Unavailable,
   Unsupported,
 } from '../../src/workspace/messenger/screens/GeneralScreens';
@@ -42,7 +41,6 @@ import {
 import { SaveKey, StopKey, Working } from '../../src/workspace/messenger/screens/KeyScreens';
 import {
   EnterKey,
-  LookForKey,
   Restored,
   Restoring,
 } from '../../src/workspace/messenger/screens/RestoreScreens';
@@ -54,6 +52,7 @@ import {
 } from '../../src/workspace/messenger/screens/SignOutScreens';
 import type { SignOutKind } from '../../src/workspace/messenger/signOutRequest';
 import { Dialog } from '../../src/workspace/ui/Dialog';
+import { WholeStartAgain } from './startAgainFlow';
 
 /** The messenger's screens under their IDs from 03-UI-SPEC, each with the data it needs. */
 
@@ -122,20 +121,33 @@ const pretendKeys = (): SetupKeys => {
   };
 };
 
+const FROM_I1 = { at: 'I1' } as const;
 function WholeKeyFlow(): JSX.Element {
   const [session] = useState(() => createKeySession(pretendKeys(), { kind: 'setup' }, null));
+  const [isAgain, setIsAgain] = useState(false);
+  const [went, setWent] = useState<string | null>(null);
   useEffect(() => keySession.set(session), [session]);
   return (
     <InDialog>
-      {(close, guard) => (
-        <KeyFlow
-          session={session}
-          masked={masked}
-          onClose={close}
-          onGuard={guard}
-          onRoute={async () => close()}
-        />
-      )}
+      {(close, guard) =>
+        went !== null ? (
+          // The place of devices, which the app shows from here.
+          <p>Went to: {went}</p>
+        ) : isAgain ? (
+          // "Set up again" on I1 begins the course of starting again, as in the app.
+          <WholeStartAgain entry={FROM_I1} close={close} guard={guard} />
+        ) : (
+          <KeyFlow
+            session={session}
+            masked={masked}
+            onClose={close}
+            onGuard={guard}
+            onSetUpAgain={() => setIsAgain(true)}
+            onDevices={ask.has('devices') ? ({ at }) => setWent(at) : null}
+            onRoute={async () => close()}
+          />
+        )
+      }
     </InDialog>
   );
 }
@@ -169,13 +181,21 @@ const pretendBackup = (): RestoreKeys => {
     },
   };
 };
+const FROM_R1 = { at: 'L1', origin: 'R1' } as const;
 function WholeRestore(): JSX.Element {
   const [session, setSession] = useState<RestoreSession | null>(null);
-  useEffect(() => setSession(createRestoreSession(pretendBackup(), 'new_device', nothing)), []);
+  const [hasNoKey, setHasNoKey] = useState(false);
+  // R1 ends its session when it is hidden, so the way back begins a new one, as the app does.
+  useEffect(() => {
+    if (!hasNoKey) setSession(createRestoreSession(pretendBackup(), 'new_device', nothing));
+  }, [hasNoKey]);
+  const back = useCallback(() => setHasNoKey(false), []);
   return (
     <InDialog>
       {(close, guard) =>
-        session === null ? null : (
+        hasNoKey ? (
+          <WholeStartAgain entry={FROM_R1} close={close} guard={guard} onExit={back} />
+        ) : session === null ? null : (
           <RestoreView
             session={session}
             onClose={close}
@@ -183,6 +203,7 @@ function WholeRestore(): JSX.Element {
               session.setShown(false);
               close();
             }}
+            onNoKey={() => setHasNoKey(true)}
             onGuard={guard}
           />
         )
@@ -334,8 +355,6 @@ export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   )),
   G5: still((close) => <OtherTab onClose={close} />),
   G6: still((close) => <DeletionScheduled onOpenAccount={nothing} onClose={close} />),
-  'start-again-later': still((close) => <StartAgainLater noKeyWorks={false} onClose={close} />),
-  'start-again-later-no-key': still((close) => <StartAgainLater noKeyWorks onClose={close} />),
   'restore-flow': WholeRestore,
   R1: enterKey('new_device'),
   'R1-cleared': enterKey('store_cleared'),
@@ -349,7 +368,6 @@ export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   'R3-partly': still((close) => (
     <Restored state={{ screen: 'R3', isWhole: false, someLost: true }} onDone={close} />
   )),
-  L1: still(() => <LookForKey onEnterKey={nothing} onNothingLeft={nothing} />),
   'key-flow': WholeKeyFlow,
   K1: saveKey({ kind: 'setup' }),
   'K1-unfinished': saveKey({ kind: 'finish' }, 'setup_unfinished'),

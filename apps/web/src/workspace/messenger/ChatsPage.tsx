@@ -14,18 +14,21 @@ import { ActionMenu } from './ActionMenu';
 import { ChatList } from './chat/ChatList';
 import { Conversation, type MessageActions } from './chat/Conversation';
 import { partnerOf, UNKNOWN_NAME } from './chat/chatModel';
-import type { AppClient } from './clientHolder';
+import { type AppClient, comparingOf } from './clientHolder';
 import { ContactsDialog, type ContactsView } from './contacts/ContactsDialog';
 import type { Contact, ContactsApi } from './contacts/contactsApi';
 import { FAILED } from './contacts/InviteDialogs';
 import { heldInvite } from './contacts/inviteLink';
 import { usePeople } from './contacts/usePeople';
+import type { MessengerStart } from './devicesPlace';
 import type { PageDialog } from './messagesDialogs';
 import { type ReportSource, sourceFor, sourceFrom } from './safety/reportSource';
 import '../auth/auth.css';
 import '../tasks/tasks.css';
 import './messenger.css';
 import './chat/chat.css';
+
+const NO_COMPARISON = { getSnapshot: () => null, subscribe: () => () => undefined };
 
 const MessagesDialogs = lazyPart(() => import('./messagesDialogs').then((m) => m.MessagesDialogs));
 
@@ -34,10 +37,12 @@ export interface ChatsPageProps {
   readonly client: Pick<AppClient, 'conversations' | 'trust' | 'userId'>;
   readonly api: ContactsApi;
   readonly masked: boolean;
+  /** Opens the devices or a comparison of emoji over the chats. Missing: neither can open. */
+  readonly onPlace?: ((start: MessengerStart) => void) | undefined;
 }
 
 /** The list and the chat side by side. Up to 760px wide, one at a time. */
-export function ChatsPage({ scope, client, api, masked }: ChatsPageProps): JSX.Element {
+export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProps): JSX.Element {
   const { conversations, trust, userId: me } = client;
   const chats = useSyncExternalStore(conversations.list.subscribe, conversations.list.getSnapshot);
   const names = useSyncExternalStore(
@@ -157,6 +162,24 @@ export function ChatsPage({ scope, client, api, masked }: ChatsPageProps): JSX.E
     () => (contacts === null ? null : new Set(known.keys())),
     [contacts, known],
   );
+  const canCompare = onPlace !== undefined && comparingOf(trust) !== null;
+  const compare = canCompare
+    ? (person: { readonly userId: string; readonly name: string }): void =>
+        onPlace({ at: 'compare', target: { kind: 'person', ...person } })
+    : undefined;
+  // Somebody asks to compare: the question opens while the chats are open, and only then.
+  const asking = comparingOf(trust)?.comparison ?? NO_COMPARISON;
+  const isAsked = useSyncExternalStore(asking.subscribe, asking.getSnapshot)?.kind === 'incoming';
+  const now = useRef({ nameOf, onPlace });
+  now.current = { nameOf, onPlace };
+  useEffect(() => {
+    // Once for each request: one that was answered with "Not now" does not come back.
+    if (!isAsked) return;
+    now.current.onPlace?.({
+      at: 'compare',
+      target: { kind: 'incoming', nameOf: (userId) => now.current.nameOf(userId) },
+    });
+  }, [isAsked]);
   const sourceOf = (userId: string, roomId: string | null): ReportSource | null =>
     sourceFor(chats, (id) => conversations.timeline(id).getSnapshot(), userId, roomId);
   const messageActions = (of: Chat): MessageActions => ({
@@ -169,6 +192,9 @@ export function ChatsPage({ scope, client, api, masked }: ChatsPageProps): JSX.E
     },
     onLeave: () => show({ kind: 'leave', chat: of }),
     onPeople: () => show({ kind: of.kind === 'group' ? 'group' : 'person', chat: of }),
+    ...(compare === undefined
+      ? {}
+      : { onCompare: (userId: string) => compare({ userId, name: nameOf(userId) }) }),
   });
   const sourceOfContact = ({ userId }: Contact): ReportSource | null =>
     userId === null ? null : sourceOf(userId, null);
@@ -241,6 +267,15 @@ export function ChatsPage({ scope, client, api, masked }: ChatsPageProps): JSX.E
               if (userId !== null && source !== null) show({ kind: 'report', userId, source });
             },
             onRemove: (contact) => show({ kind: 'remove', contact }),
+            ...(compare === undefined
+              ? {}
+              : {
+                  onCompare: ({ userId, displayName }: Contact) => {
+                    if (userId === null) return;
+                    setView(null);
+                    compare({ userId, name: displayName });
+                  },
+                }),
             onBlock: (contact) =>
               show({
                 kind: 'block',
@@ -272,6 +307,14 @@ export function ChatsPage({ scope, client, api, masked }: ChatsPageProps): JSX.E
             onShow={show}
             onOpenChat={setOpenId}
             onWrite={(userId) => void write(userId)}
+            onDevices={
+              onPlace === undefined
+                ? null
+                : () => {
+                    setDialog(null);
+                    onPlace({ at: 'D1' });
+                  }
+            }
             onClose={() => setDialog(null)}
           />
         </Suspense>

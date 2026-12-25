@@ -64,3 +64,14 @@ it('answers every page of the app with the app, and lets browsers ask again', as
   }
   expect((await fetch(`${origin}/messages/other`)).status).toBe(404);
 });
+
+it('serves the stop page as itself, never the app, and tells nobody where the reader came from', async () => {
+  writeFileSync(join(dist, 'stop-start-again.html'), 'the stop page');
+  for (const path of ['/stop-start-again.html', '/stop-start-again.html?a=1']) {
+    const response = await fetch(origin + path, { redirect: 'manual' });
+    expect([path, response.status, await response.text()]).toEqual([path, 200, 'the stop page']);
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('cache-control')).toBe('no-cache');
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+  }
+});

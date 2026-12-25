@@ -1,0 +1,74 @@
+/* The notices of DayFlow Messenger above the board (03-UI-SPEC WN and A1). */
+
+.df-msg-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-md);
+  margin-bottom: var(--df-space-lg);
+  padding: var(--df-space-md);
+  border: 1px solid var(--df-ui-outline);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+  font: var(--df-font-body-md);
+}
+
+.df-msg-notice[data-good] {
+  background: var(--df-ui-surface-container-low);
+  color: var(--df-ink-primary);
+}
+
+.df-msg-notice > svg {
+  flex: none;
+}
+
+.df-msg-notice__text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.df-msg-notice__text p {
+  max-width: 75ch;
+  margin: 0;
+}
+
+.df-msg-notice__text p + p {
+  margin-top: var(--df-space-sm);
+}
+
+.df-msg-notice__text p:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+.df-msg-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-sm);
+}
+
+.df-msg-notice .df-auth-btn {
+  min-height: var(--df-layout-target);
+  padding-block: var(--df-space-sm);
+}
+
+.df-msg-notice .df-auth-btn[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.df-msg-notice .df-auth-btn:focus-visible {
+  outline: var(--df-layout-focus-width) solid var(--df-ui-primary-strong);
+  outline-offset: var(--df-layout-focus-offset);
+}
+
+@media (max-width: 480px) {
+  .df-msg-notice__actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+  }
+
+  .df-msg-notice__actions .df-auth-btn {
+    width: 100%;
+  }
+}

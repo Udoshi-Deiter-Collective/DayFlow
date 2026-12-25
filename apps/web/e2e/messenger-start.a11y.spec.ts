@@ -35,8 +35,6 @@ const STATES = [
   'G6',
   'invited',
   'fault',
-  'start-again-later',
-  'start-again-later-no-key',
 ];
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [1280, 320]) {

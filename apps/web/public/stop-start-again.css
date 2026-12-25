@@ -1,0 +1,136 @@
+/*
+ * The page behind the link in the email (03-UI-SPEC S1). It stands outside the app and loads
+ * nothing of it, so the few token values it needs are copied here. `stop-page.test.ts` compares
+ * each of them with packages/tokens/generated/themes.css.
+ */
+
+:root {
+  --df-surface-page: #eef3f9;
+  --df-ui-surface: #ffffff;
+  --df-ui-outline: #64748b;
+  --df-ink-primary: #0b1320;
+  --df-ink-secondary: #3e4e63;
+  --df-ui-primary-strong: #0c4b96;
+  --df-ui-cta-top: #1a5fb0;
+  --df-ui-cta-bottom: #0c3266;
+  --df-ui-on-cta: #ffffff;
+  --df-ui-error-container: #ffe4e6;
+  --df-ui-on-error-container: #881337;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --df-surface-page: #080809;
+    --df-ui-surface: #111214;
+    --df-ui-outline: #5c6068;
+    --df-ink-primary: #f3f4f6;
+    --df-ink-secondary: #a6aab2;
+    --df-ui-primary-strong: #56b4ff;
+    --df-ui-cta-top: #2174d6;
+    --df-ui-cta-bottom: #154d94;
+    --df-ui-on-cta: #ffffff;
+    --df-ui-error-container: #380b17;
+    --df-ui-on-error-container: #fecdd3;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px 16px;
+  background: var(--df-surface-page);
+  color: var(--df-ink-primary);
+  font:
+    400 16px / 24px "Source Sans 3",
+    system-ui,
+    sans-serif;
+}
+
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px;
+  border: 1px solid var(--df-ui-outline);
+  border-radius: 14px;
+  background: var(--df-ui-surface);
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  margin: 0 0 16px;
+  color: var(--df-ink-secondary);
+  font-weight: 600;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font:
+    600 24px / 32px "Source Sans 3",
+    system-ui,
+    sans-serif;
+}
+
+p {
+  margin: 0 0 16px;
+}
+
+#note {
+  margin: 0;
+  color: var(--df-ink-secondary);
+}
+
+#problem {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--df-ui-on-error-container);
+  border-radius: 14px;
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
+}
+
+#problem p:last-child {
+  margin: 0;
+}
+
+#problem:empty {
+  display: none;
+}
+
+button {
+  min-height: 44px;
+  padding: 8px 24px;
+  border: 1px solid var(--df-ui-cta-bottom);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--df-ui-cta-top), var(--df-ui-cta-bottom));
+  color: var(--df-ui-on-cta);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button[aria-disabled="true"] {
+  cursor: progress;
+}
+
+h1:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--df-ui-primary-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  body {
+    padding: 12px 8px;
+  }
+
+  main {
+    padding: 16px;
+  }
+
+  button {
+    width: 100%;
+  }
+}

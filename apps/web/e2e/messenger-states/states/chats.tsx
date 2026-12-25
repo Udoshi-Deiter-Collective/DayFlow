@@ -5,6 +5,7 @@ import {
   type ContactsView,
 } from '../../../src/workspace/messenger/contacts/ContactsDialog';
 import { usePeople } from '../../../src/workspace/messenger/contacts/usePeople';
+import type { MessengerStart } from '../../../src/workspace/messenger/devicesPlace';
 import { type FakeControls, fakeClient, fakeContacts } from '../fakes';
 
 /** M1, M2 and M4. The query says what is different: `masked`, `offline`, `more`, `refuses`. */
@@ -12,6 +13,12 @@ import { type FakeControls, fakeClient, fakeContacts } from '../fakes';
 const ask = new URLSearchParams(location.search);
 const say = (what: string) => (): void => {
   document.title = what;
+};
+const placeName = (start: MessengerStart): string => {
+  if (start.at !== 'compare') return start.at;
+  const { target } = start;
+  if (target.kind === 'incoming') return `asked by ${target.nameOf('@ben:x.test')}`;
+  return `compare with ${target.name}`;
 };
 /** The dialog of the contacts alone: its ways out only say that they were called. */
 const actions = { onReport: say('report'), onRemove: say('remove'), onBlock: say('block') };
@@ -25,15 +32,25 @@ const page = (isEmpty: boolean, hasContacts: boolean) => (): JSX.Element => {
       hasMore: ask.has('more'),
       isOffline: ask.has('offline'),
       refuses: ask.has('refuses'),
+      compares: ask.has('place'),
     });
     (window as unknown as { fake: FakeControls }).fake = fake.controls;
     return fake;
   });
   const [api] = useState(() => fakeContacts(!hasContacts, contactsAnswer));
+  const [place, setPlace] = useState<string | null>(null);
   return (
     <main style={{ padding: 'min(16px, 2vw)' }}>
       <h1 className="df-visually-hidden">Messenger states</h1>
-      <ChatsPage scope="states" client={client} api={api} masked={ask.has('masked')} />
+      <ChatsPage
+        scope="states"
+        client={client}
+        api={api}
+        masked={ask.has('masked')}
+        onPlace={ask.has('place') ? (start) => setPlace(placeName(start)) : undefined}
+      />
+      {/* The dialog that opens over the chats in the app. Here only where it would begin. */}
+      {place === null ? null : <p>Place: {place}</p>}
     </main>
   );
 };

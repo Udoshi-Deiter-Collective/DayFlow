@@ -1,14 +1,24 @@
-import { type JSX, type KeyboardEvent, Suspense, useState, useSyncExternalStore } from 'react';
+import {
+  type JSX,
+  type KeyboardEvent,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import { relayClient } from '../api/relayClient';
 import type { WorkspaceRoute } from '../router';
 import { Dialog } from '../ui/Dialog';
+import { restartMark } from './clientHolder';
 import { createContactsApi } from './contacts/contactsApi';
+import type { MessengerStart } from './devicesPlace';
 import { MessengerBoundary } from './MessengerBoundary';
 import { MessengerDialog } from './MessengerDialog';
 import { readyMessenger, showReady } from './messengerHost';
 import { Unavailable } from './screens/GeneralScreens';
-import { useSignIn } from './useMessenger';
+import { needsMarkAnswer } from './startedAgain';
+import { marks, useSignIn } from './useMessenger';
 
 const ChatsPage = lazyPart(() => import('./ChatsPage').then((m) => m.ChatsPage));
 const contactsApi = createContactsApi(relayClient);
@@ -26,18 +36,56 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
   const ready = useSyncExternalStore(readyMessenger.subscribe, readyMessenger.getSnapshot);
   // The client may have closed between the look and this, so the dialog looks again.
   const [looks, setLooks] = useState(0);
+  /** The devices or a comparison, over the chats. */
+  const [place, setPlace] = useState<MessengerStart | null>(null);
   const isMine = signIn.accountId === null || signIn.accountId === ready?.scope;
-  if (ready !== null && isMine && signIn.kind !== 'none') {
+  // "Was that you?" comes before the chats, also on a device that is ready (routing rows 7 and 9).
+  const mark = useSyncExternalStore(restartMark.subscribe, restartMark.getSnapshot);
+  const { accountId, kind } = signIn;
+  // Only a device that is ready asks here. Everywhere else the dialog asks as it looks, and with
+  // the messenger off nobody does.
+  const isReady = ready !== null;
+  useEffect(() => {
+    if (kind !== 'in' || accountId === null) return restartMark.set(null);
+    if (!isReady) return;
+    let isCurrent = true;
+    void marks.mark().then((told) => {
+      if (isCurrent && told !== 'unknown') restartMark.set(told);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [accountId, kind, isReady]);
+  const toAccount = (): void => {
+    onNavigate('overview');
+    onOpenAccount();
+  };
+  if (ready !== null && isMine && signIn.kind !== 'none' && !needsMarkAnswer(mark)) {
+    const closePlace = (): void => setPlace(null);
     return (
-      <Suspense fallback={null}>
-        <ChatsPage
-          key={ready.scope}
-          scope={ready.scope}
-          client={ready.client}
-          api={contactsApi}
-          masked={masked}
-        />
-      </Suspense>
+      <>
+        <Suspense fallback={null}>
+          <ChatsPage
+            key={ready.scope}
+            scope={ready.scope}
+            client={ready.client}
+            api={contactsApi}
+            masked={masked}
+            // One at a time: what is open stays until it is closed.
+            onPlace={(next) => setPlace((now) => now ?? next)}
+          />
+        </Suspense>
+        {place === null ? null : (
+          <MessengerDialog
+            masked={masked}
+            startAt={place}
+            onClose={closePlace}
+            onReady={closePlace}
+            onSignIn={() => onNavigate('login')}
+            onOpenAccount={toAccount}
+          />
+        )}
+      </>
     );
   }
   return (
@@ -51,10 +99,7 @@ function Page({ masked, onNavigate, onOpenAccount }: MessagesPageProps): JSX.Ele
         });
       }}
       onSignIn={() => onNavigate('login')}
-      onOpenAccount={() => {
-        onNavigate('overview');
-        onOpenAccount();
-      }}
+      onOpenAccount={toAccount}
     />
   );
 }

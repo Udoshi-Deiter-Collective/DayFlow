@@ -14,6 +14,7 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
 import type { OpenAuthenticatorSetup, SetupEnd } from './authenticatorCodes';
+import { MESSENGER_AUDIT_LABELS } from './messengerAuditLabels';
 import { usePasskeyClick } from './PasskeyClickDialog';
 import { PasskeySection, type SignInNotice } from './PasskeySection';
 import { useStepUp } from './StepUpDialog';
@@ -612,7 +613,11 @@ export function AccountSecurityDialog({
                         className="df-acct-row"
                       >
                         <div>
-                          <strong>{AUDIT_LABELS[ev.eventType] ?? ev.eventType}</strong>
+                          <strong>
+                            {AUDIT_LABELS[ev.eventType] ??
+                              MESSENGER_AUDIT_LABELS[ev.eventType] ??
+                              ev.eventType}
+                          </strong>
                           <small>{ev.createdAt.replace('T', ' ').slice(0, 16)} UTC</small>
                         </div>
                       </div>

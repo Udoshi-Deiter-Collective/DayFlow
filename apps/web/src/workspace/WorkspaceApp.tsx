@@ -23,7 +23,12 @@ import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
 import { emitGlancePtt } from './glance/glancePresence';
-import { asksBeforeSignOut, hasMark, signOutRequest } from './messenger/signOutRequest';
+import {
+  asksBeforeSignOut,
+  hasMark,
+  messengerNote,
+  signOutRequest,
+} from './messenger/signOutRequest';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
@@ -99,7 +104,9 @@ const LocationPickerDialog = lazyPart(() =>
 );
 const GlanceDrawer = lazyPart(() => import('./glance/GlanceDrawer').then((m) => m.GlanceDrawer));
 const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) => m.SpotifyModal));
-const SignOutGuard = lazyPart(() => import('./messenger/SignOutGuard').then((m) => m.SignOutGuard));
+const MessengerParts = lazyPart(() =>
+  import('./messenger/MessengerParts').then((m) => m.MessengerParts),
+);
 const MessagesPage = lazyView(() => import('./messenger/MessagesPage').then((m) => m.MessagesPage));
 const CommandPalette = lazyPart(() =>
   import('./palette/CommandPalette').then((m) => m.CommandPalette),
@@ -310,7 +317,7 @@ function WorkspaceInner(): JSX.Element {
   const { route, basePath, navigate: rawNavigate } = useWorkspaceRoute();
   const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
-  const { account, accountId, failedRefresh, hasLiveSession, getAccessToken, signOut } = useAuth();
+  const { account, accountId, hasLiveSession, getAccessToken, signOut } = useAuth();
   const {
     state,
     entries,
@@ -331,14 +338,6 @@ function WorkspaceInner(): JSX.Element {
   } = useBoard();
   const { kioskMode, setKioskMode, toggleKiosk } = useKioskMode();
   const { snapshot: liveMarkets } = useLiveMarketQuotes();
-
-  // Messages were on in this browser: a sign-in that begins or ends decides what stays (D-33).
-  useEffect(() => {
-    if (!hasMark()) return;
-    void import('./messenger/messengerHost')
-      .then((m) => m.startMessenger({ accountId, failedRefresh }, hasLiveSession))
-      .catch(() => undefined);
-  }, [accountId, failedRefresh, hasLiveSession]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -897,18 +896,15 @@ function WorkspaceInner(): JSX.Element {
     );
   }, [entries, searchQuery]);
 
-  // The login page has a "Sign out" of its own.
-  const signOutGuard = signingOut && (
-    <Suspense fallback={null}>
-      <SignOutGuard
-        request={signingOut}
-        onSignedOut={() => {
-          setAccountOpen(false);
-          navigate('login');
-        }}
-      />
-    </Suspense>
-  );
+  // What the messenger shows outside its page: the question before a sign-out, which the login
+  // page needs too, the notices above the board, and what a sign-in that begins or ends leaves of
+  // messages that were on in this browser (D-33). Loaded only where one of them applies.
+  const messengerParts =
+    signingOut || messengerNote.getSnapshot() || hasMark() ? (
+      <Suspense fallback={null}>
+        <MessengerParts onNavigate={navigate} onAccount={setAccountOpen} />
+      </Suspense>
+    ) : null;
 
   if (isAuthRoute) {
     return (
@@ -916,7 +912,7 @@ function WorkspaceInner(): JSX.Element {
         <Suspense fallback={<div className="df-page__lede">Loading DayFlow sign-in…</div>}>
           <AuthShowcase mode={route} onNavigate={navigate} />
         </Suspense>
-        {signOutGuard}
+        {messengerParts}
         <ToastViewport />
       </>
     );
@@ -969,6 +965,7 @@ function WorkspaceInner(): JSX.Element {
         onOpenSpotify={() => setSpotifyOpen((v) => !v)}
         onTune={() => dispatch('tune:open', { source: 'button' })}
       >
+        {messengerParts}
         {route === 'watches' ? (
           <WatchesView />
         ) : route === 'saved' ? (
@@ -1173,8 +1170,6 @@ function WorkspaceInner(): JSX.Element {
           />
         </Suspense>
       ) : null}
-
-      {signOutGuard}
 
       {glanceOpen ? (
         <Suspense fallback={null}>

@@ -14,6 +14,12 @@ export interface SignOutRequest {
 
 export const signOutRequest = createObservable<SignOutRequest | null>(null);
 
+/**
+ * What the last sign-in or refresh said about the account's messages: that they were started
+ * again elsewhere, or that someone waits to do so. Read only by the part that shows it.
+ */
+export const messengerNote = createObservable<unknown>(undefined);
+
 // Short, because every start of the app loads it.
 const has = (names: unknown, name = 'dayflow-messenger-'): boolean =>
   JSON.stringify(names).includes(name);

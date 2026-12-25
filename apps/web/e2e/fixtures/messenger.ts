@@ -86,6 +86,8 @@ export async function openApp(
       'POST /v1/auth/refresh': RENEWED,
       'POST /v1/auth/logout': ok({ ok: true }),
       'GET /v1/account': accountSetToGo(null),
+      // No wait runs. Without this answer a device without keys could open nothing but U1.
+      'GET /v1/messenger/identity-check': ok({ choice: { kind: 'none' }, afterLoss: [] }),
       ...relay.answers,
     };
     const answer = known[name];

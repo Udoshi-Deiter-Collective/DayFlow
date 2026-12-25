@@ -1,7 +1,7 @@
 ---
 phase: 03-encrypted-client-core
 plan: 24
-status: task 1 done; tasks 2 and 3 only for the restore
+status: tasks 1 and 2 done; task 3 (live) for the restore and for starting again with an authenticator app
 completed: 2026-12-25
 ---
 # Phase 3 Plan 24: Bring messages back with the recovery key Summary
@@ -22,15 +22,24 @@ R1 to R3 and L1 follow a pure state table (`restoreFlow.ts`); `restoreSession.ts
 Unit tests, browser tests with axe at 1280 and 320px in both themes, and live in the built app (5 of 5):
 new device; page closed in the middle; lost answer to the sign-in, with a message that was never backed up; the next person sees nothing; account deletion cancelled.
 
-## Not built, by decision
-L2, P1 and P2 (starting again). `StartAgainLater` stands in their place.
+## Starting again (lane `messenger/screens`, `cc1ee4b`, `1783ec2`, `4754897`, `d0d2bf1`)
+- `identityCheck.ts` asks the relay which way is open and proves it with the account's own check (passkey, authenticator, email code). `startAgainFlow.ts` is the table of where each answer leads.
+- `startAgainSession.ts` leads the course and outlives the dialog: L1, L2, K1 and K2 (a hidden key session), P1, then the permission and the work. A refusal after P1 comes back to L2 with "nothing was changed".
+- L1 puts another device first where one is certain. From routing row 12 it offers no key at all.
+- P1: the safe button comes first, the step is not a form, and Enter in the code field confirms nothing. After I1 the gentle wording is used, because nothing can be lost any more.
+- Stopping on P1 closes the dialog; the next screen says once "Nothing was changed. Throw away the new key you just saved."
+- Checks: 144 unit tests for the three modules; `messenger-start-again.a11y.spec.ts` (24) with axe at 1280 and 320px in both themes.
+
+## Not built or not live
+- Live now (`browser-app-start-again.itest.ts`, `browser-app-wait.itest.ts`): L1, L2, K1, K2, P1 with an authenticator app or after a wait, K3, K4. Not live: a passkey on P1, a closed page during P1 or K3, the I1 way, a relay that stops at P1.
+- L1 lists other devices only if the package says which are confirmed. It has no such list yet, so the list is empty in the app.
+- The audit labels of the new events are not in `authApi.ts`: the first load has fewer than 30 bytes left.
+- P1 says "We sent you a new code." after "Send a new code". These words are not in UI-SPEC.
 
 ## Fixed in the live test tools
 - Chromium blocks requests to this machine from a page that a route has answered. The tests now give that permission.
 - `DAYFLOW_MESSENGER_ENABLED` was fixed to 1 in the test Compose file, so "off" could not be tested.
 
 ## Bookmarked
-- L1 names "Devices and recovery key", which comes with D1 (plan 25). So do its list of other devices and the button on R3.
 - After a cleared store, reopening shows the text for a new device.
 - A restore that goes on after a closed page asks for the recovery key again if the backup key is missing.
-- D1 with the reason `unsigned` shows U1 until plan 25.

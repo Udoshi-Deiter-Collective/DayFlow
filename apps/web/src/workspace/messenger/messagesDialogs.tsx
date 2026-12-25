@@ -50,6 +50,8 @@ export interface MessagesDialogsProps {
   readonly onShow: (dialog: PageDialog) => void;
   readonly onOpenChat: (roomId: string) => void;
   readonly onWrite: (userId: string) => void;
+  /** D1. Null: it can't open here. */
+  readonly onDevices: (() => void) | null;
   readonly onClose: () => void;
 }
 
@@ -104,7 +106,7 @@ export function MessagesDialogs(props: MessagesDialogsProps): JSX.Element {
           readMarks={readMarks}
           onReadMarks={conversations.setReadMarks}
           myName={people.myName}
-          onDevices={null}
+          onDevices={props.onDevices}
           loadBlocked={api.blocks}
           onUnblock={api.unblock}
           masked={masked}

@@ -2,6 +2,7 @@ import { type JSX, useEffect, useState } from 'react';
 import type { LoadStep } from '../clientHolder';
 import { MessengerScreen, type ScreenAction } from '../MessengerScreen';
 import { StepProgress } from '../StepProgress';
+import { dayAndTime } from './when';
 
 /** U1 and G1 to G6: loading, offline, and everything that keeps messages closed. */
 
@@ -119,13 +120,6 @@ export const Unsupported = ({ onClose }: Closable): JSX.Element => (
   </MessengerScreen>
 );
 
-const dayAndTime = (at: number): string => {
-  const date = new Date(at);
-  const day = date.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return `${day} at ${time}`;
-};
-
 /** `keptUntil`: messages are still here, encrypted. Null: they were deleted for certain (D-33). */
 export const SignInEnded = ({
   keptUntil,
@@ -175,21 +169,5 @@ export const DeletionScheduled = ({
       Messages are off until you cancel the deletion in Account &amp; devices. After that you will
       need your recovery key.
     </p>
-  </MessengerScreen>
-);
-
-/**
- * Until starting again exists (plans 08 to 17, and L2, P1 and P2 of plan 24). `noKeyWorks`: the person comes from a setup
- * whose key never worked, so nothing may tell them to look for one.
- */
-export const StartAgainLater = ({
-  noKeyWorks,
-  onClose,
-}: Closable & { readonly noKeyWorks: boolean }): JSX.Element => (
-  <MessengerScreen
-    heading="Starting again isn’t possible yet"
-    actions={[{ label: 'Close', style: 'primary', onPress: onClose }]}
-  >
-    {noKeyWorks ? null : <p>If you find your recovery key, it still works.</p>}
   </MessengerScreen>
 );
