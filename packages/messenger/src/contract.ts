@@ -236,6 +236,11 @@ export interface MessengerClient {
   readonly keys: MessengerKeys;
   readonly trust: MessengerTrust;
   readonly backup: Readable<BackupState>;
+  /**
+   * Resolves once the client has stopped and the local data is settled. `closed`: on request.
+   * `mismatch`: open again to get a new device; the old store is kept.
+   */
+  readonly closed: Promise<'closed' | 'ended' | 'signed_out' | 'mismatch' | 'refused'>;
   /** Stops sending, fetches what is waiting and finishes the backup. */
   prepareSignOut(): Promise<void>;
   /** Closes, then deletes everything local of this account. Rejects if something is left. */

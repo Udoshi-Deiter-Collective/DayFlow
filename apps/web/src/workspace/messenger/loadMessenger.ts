@@ -1,8 +1,7 @@
-import type { MessengerOptions, OpenResult } from '@dayflow/messenger';
-
-export interface MessengerModule {
-  readonly createMessengerClient: (options: MessengerOptions) => Promise<OpenResult>;
-}
+type MessengerModule = Pick<
+  typeof import('@dayflow/messenger/client'),
+  'createMessengerClient' | 'MessengerError'
+>;
 
 /**
  * The only way to the encrypted client. It downloads about 2.2 MB, so call it only once the
