@@ -33,7 +33,8 @@ export type AppKeys = Pick<
     onStep: Parameters<MessengerKeys['run']>[2],
   ): ReturnType<MessengerKeys['run']>;
 };
-export interface AppClient extends Pick<MessengerClient, 'close' | 'closed' | 'wipe'> {
+export interface AppClient
+  extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending'> {
   readonly keys: AppKeys;
 }
 export type LoadStep = 'downloading' | 'opening' | 'connecting';
@@ -76,7 +77,8 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
       keys: client.keys,
       closed: client.closed,
       close: () => client.close(),
-      wipe: () => client.wipe(),
+      backup: client.backup,
+      pauseSending: (isPaused) => client.pauseSending(isPaused),
     },
   };
 }
@@ -105,4 +107,11 @@ export async function closeClient(except: string | null): Promise<void> {
   release(mine);
   const result = await mine.opening;
   if (result.kind === 'open') await result.client.close();
+}
+
+/** For a sign-out. Only this tab: another one stops when it is asked to let go. */
+export function pauseSending(isPaused: boolean): void {
+  void held?.opening.then((result) => {
+    if (result.kind === 'open') result.client.pauseSending(isPaused);
+  });
 }

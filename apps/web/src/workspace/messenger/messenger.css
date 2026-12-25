@@ -99,6 +99,10 @@
   display: none;
 }
 
+.df-msg__actions[data-empty] {
+  visibility: hidden;
+}
+
 .df-msg > .df-msg__actions:last-child {
   margin-top: var(--df-space-sm);
 }

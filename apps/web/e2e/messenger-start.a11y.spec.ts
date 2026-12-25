@@ -13,7 +13,9 @@ import {
   PROFILE,
   packageFiles,
   refusal,
+  seedStore,
   showState,
+  stores,
 } from './fixtures/messenger.js';
 
 /** The way into DayFlow Messenger: T1 to T3, U1 and G1 to G6. */
@@ -238,46 +240,6 @@ test('offline, it waits and goes on by itself', async ({ page, context }) => {
   await context.setOffline(false);
   await expect(messenger(page)).toContainText('Turn on messages');
 });
-
-/** What the package leaves in a browser with messages. */
-const seedStore = (page: import('@playwright/test').Page, scope: string) =>
-  page.evaluate(async (owner) => {
-    const opened = <T>(request: IDBRequest<T>): Promise<T> =>
-      new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    const prefix = 'dayflow-messenger-d1';
-    for (const end of ['', '-meta']) {
-      (await opened(indexedDB.open(`${prefix}::matrix-sdk-crypto${end}`))).close();
-    }
-    const opening = indexedDB.open('dayflow-messenger', 1);
-    opening.onupgradeneeded = () => {
-      opening.result.createObjectStore('stores');
-      opening.result.createObjectStore('records');
-    };
-    const db = await opened(opening);
-    const entry = {
-      scope: owner,
-      userId: '@u:example.test',
-      deviceId: 'd1',
-      prefix,
-      addedAt: 1,
-      current: true,
-      endedAt: null,
-      wrapped: { key: {}, iv: new Uint8Array(12), data: {} },
-    };
-    const stores = db.transaction('stores', 'readwrite').objectStore('stores');
-    await opened(stores.put(entry, [owner, 'd1']));
-    db.close();
-    localStorage.setItem('dayflow-messenger-note', 'on');
-  }, scope);
-const stores = (page: import('@playwright/test').Page) =>
-  page.evaluate(
-    async () =>
-      (await indexedDB.databases()).filter(({ name }) => name?.includes('dayflow-messenger-d1'))
-        .length,
-  );
 
 for (const [name, refresh, isLeft, words] of [
   ['revoked', refusal(401, 'DEVICE_REVOKED'), 0, 'messages stored here were deleted'],

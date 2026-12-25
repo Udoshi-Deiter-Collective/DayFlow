@@ -7,6 +7,7 @@ import {
   authApi,
 } from '../api/authApi';
 import { RelayApiError } from '../api/relayClient';
+import { asksBeforeSignOut } from '../messenger/signOutRequest';
 import { useAuth } from '../state/authStore';
 import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
@@ -53,6 +54,14 @@ export function AccountSecurityDialog({
   const [setup, setSetup] = useState<OpenAuthenticatorSetup | null>(null);
   const [endedSetup, setEndedSetup] = useState<EndedSetup | null>(null);
   const [notice, setNotice] = useState<SignInNotice | null>(null);
+  const cancelDeletion = useRef<HTMLButtonElement | null>(null);
+  const wantsCancel = useRef(false);
+  // The button that began the deletion is gone by now, and this one has taken its place.
+  useEffect(() => {
+    if (!wantsCancel.current || !profile?.account.deletionScheduledFor) return;
+    wantsCancel.current = false;
+    cancelDeletion.current?.focus();
+  }, [profile]);
   const signInHeading = useRef<HTMLHeadingElement | null>(null);
   const [totpDisableOpen, setTotpDisableOpen] = useState(false);
   const [totpDisableCode, setTotpDisableCode] = useState('');
@@ -240,6 +249,12 @@ export function AccountSecurityDialog({
   };
 
   const handleRevokeDevice = async (deviceId: string): Promise<void> => {
+    if (
+      currentDevice?.id === deviceId &&
+      asksBeforeSignOut({ kind: 'sign_out_device', deviceId })
+    ) {
+      return;
+    }
     try {
       await authApi.revokeDevice(deviceId);
       if (currentDevice && currentDevice.id === deviceId) {
@@ -273,6 +288,12 @@ export function AccountSecurityDialog({
   };
 
   const handleScheduleDelete = async (): Promise<void> => {
+    const onScheduled = (): void => {
+      showToast('Deletion scheduled (30-day grace period)');
+      wantsCancel.current = true;
+      void loadData();
+    };
+    if (asksBeforeSignOut({ kind: 'delete_account', onScheduled })) return;
     try {
       await authApi.scheduleAccountDeletion();
       showToast('Deletion scheduled (30-day grace period)');
@@ -293,6 +314,7 @@ export function AccountSecurityDialog({
   };
 
   const handleSignOut = async (): Promise<void> => {
+    if (asksBeforeSignOut({ kind: 'sign_out' })) return;
     const ok = await signOut();
     if (!ok) {
       showToast('Could not sign out. Please try again.');
@@ -343,6 +365,7 @@ export function AccountSecurityDialog({
                   period).
                 </span>
                 <button
+                  ref={cancelDeletion}
                   type="button"
                   className="df-auth-btn df-auth-btn--soft"
                   onClick={() => void handleCancelDelete()}

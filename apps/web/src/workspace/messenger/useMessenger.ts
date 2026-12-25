@@ -12,6 +12,11 @@ import { type RoutingFacts, type Screen, screenFor } from './routing';
 const LOCAL_RETRY_MS = 5000;
 
 const api = createMessengerApi(relayClient);
+export const openMessengerClient = (scope: string) =>
+  openClient(
+    scope,
+    api.sessionPort(() => undefined),
+  );
 export const isMessengerOffered = (): Promise<boolean | 'unknown'> => api.isOffered();
 
 /** Without the list of databases, no deletion could be proved (D-07). */

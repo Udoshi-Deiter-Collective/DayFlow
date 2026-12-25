@@ -46,6 +46,13 @@ import {
   Restored,
   Restoring,
 } from '../../src/workspace/messenger/screens/RestoreScreens';
+import {
+  BackupUnfinished,
+  type BackupView,
+  CopyLeft,
+  HaveYourKey,
+} from '../../src/workspace/messenger/screens/SignOutScreens';
+import type { SignOutKind } from '../../src/workspace/messenger/signOutRequest';
 import { Dialog } from '../../src/workspace/ui/Dialog';
 
 /** The messenger's screens under their IDs from 03-UI-SPEC, each with the data it needs. */
@@ -256,7 +263,48 @@ function Breaks(props: { readonly isRepaired: boolean; readonly onClose: () => v
   return <MessagesAreOn onClose={props.onClose} />;
 }
 
+const question = (kind: SignOutKind, close: () => void) => ({
+  kind,
+  isWorking: false,
+  problem: ask.has('failed') ? ('failed' as const) : null,
+  onStay: close,
+  onGo: nothing,
+});
+function Unfinished({
+  kind,
+  close,
+  first,
+}: {
+  readonly kind: SignOutKind;
+  readonly close: () => void;
+  readonly first: BackupView;
+}): JSX.Element {
+  const [backup, setBackup] = useState(first);
+  const [isSecond, setIsSecond] = useState(false);
+  // So that a test can let the backup finish.
+  useEffect(() => {
+    const finish = (): void => setBackup('complete');
+    window.addEventListener('backup-done', finish);
+    return () => window.removeEventListener('backup-done', finish);
+  }, []);
+  const props = question(kind, close);
+  return isSecond ? (
+    <HaveYourKey key="second" {...props} />
+  ) : (
+    <BackupUnfinished key="first" {...props} backup={backup} onContinue={() => setIsSecond(true)} />
+  );
+}
+const unfinished = (kind: SignOutKind, first: BackupView) =>
+  still((close) => <Unfinished kind={kind} close={close} first={first} />);
+
 export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
+  O1: unfinished('sign_out', 'running'),
+  'O1-old': unfinished('sign_out', 'old_store'),
+  'O1-complete': unfinished('sign_out', 'complete'),
+  'O1-key': still((close) => <HaveYourKey {...question('sign_out', close)} />),
+  'O1-delete': unfinished('delete_account', 'unreachable'),
+  'O1-delete-key': still((close) => <HaveYourKey {...question('delete_account', close)} />),
+  'O1-left': still((close) => <CopyLeft isWorking={false} onTryAgain={close} />),
   fault: Fault,
   ready: still((close) => <MessagesAreOn onClose={close} />),
   T1: still((close) => <Introduction onStart={nothing} onClose={close} />),

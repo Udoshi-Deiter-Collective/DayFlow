@@ -1,5 +1,6 @@
 import { type FormEvent, type JSX, useActionState, useEffect, useRef, useState } from 'react';
 import { methodLabel, type OAuthProviderId } from '../api/authApi';
+import { asksBeforeSignOut } from '../messenger/signOutRequest';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
 import { BrandWordmark } from '../ui/BrandWordmark';
@@ -40,6 +41,7 @@ function prefersReducedMotion(): boolean {
 export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Element {
   const {
     account,
+    accountId,
     hasLiveSession,
     deviceStatus,
     pendingVerificationCode,
@@ -55,6 +57,12 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
     recoverPendingDevice,
     signOut,
   } = useAuth();
+
+  const handleSignOut = (): void => {
+    // Without an account, as with "Cancel sign-in", signing out deletes no messages.
+    if (accountId !== null && asksBeforeSignOut({ kind: 'sign_out' })) return;
+    void signOut();
+  };
 
   const requestAccount = mode === 'request-account';
   const pendingDevice = deviceStatus === 'pending_approval';
@@ -338,7 +346,7 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
                 <button
                   type="button"
                   className="df-auth-btn df-auth-btn--soft"
-                  onClick={() => void signOut()}
+                  onClick={handleSignOut}
                 >
                   Cancel sign-in
                 </button>
@@ -559,7 +567,7 @@ export function AuthShowcase({ mode, onNavigate }: AuthShowcaseProps): JSX.Eleme
               <button
                 type="button"
                 className="df-auth-btn df-auth-btn--soft"
-                onClick={() => void signOut()}
+                onClick={handleSignOut}
               >
                 Sign out
               </button>
