@@ -116,6 +116,12 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 - [Phase 3, D-62]: A room can disappear from the person's own list because the relay left it for them. The client must take that as an ordinary leave, and drop what it has open for that room
 - [Phase 4, D-62]: In a group whose creator has left, nobody can remove others. The client must not offer it
 
+#### After the first trial build (plan 04-07)
+
+- [Phase 4, 04-07]: Synapse's memory of first syncs is off (`sync_response_cache_duration: 0s`). With it, a page reloaded within two minutes encrypted without a key for whoever had joined since
+- [Phase 4, 04-07]: The web build goes live with `scripts/deploy-web-dist.mjs`, never by building into `apps/web/dist`
+- [Phase 8]: The site sends no Content-Security-Policy yet. When it gets one, it must allow the homeserver, WebAssembly and the workers
+
 ### Pending Todos
 
 None yet.

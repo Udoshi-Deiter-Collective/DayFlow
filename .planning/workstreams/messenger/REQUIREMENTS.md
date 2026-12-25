@@ -18,12 +18,15 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 
 - [ ] **MSG-155**: No contact without mutual acceptance, enforced by the server — *Direct-API test bypassing the client is refused* (DF-155)
   - Shown for the server on 2026-12-24 (`contacts.itest.ts`, `create-room.itest.ts`, `room-attacks.itest.ts`, `strangers.itest.ts`). Open: inviting and accepting on the screen (Phase 4)
+  - Shown on the screen on 2026-12-25: inviting by link and by code, and accepting (`browser-app-three.itest.ts`)
 - [ ] **MSG-156**: Block stops messages, calls and invitations at the server and is not disclosed — *Two-account integration test* (DF-156)
   - Shown for the server: messages, invitations and room keys (`contacts.itest.ts`, `shared-rooms.itest.ts`, `to-device.itest.ts`). Open: calls (Phase 6). Known limit: the person who blocked leaves all shared groups at once, and nobody can bring the two together again; both can be noticed (D-62)
+  - Shown on the screen on 2026-12-25: what the blocked person sees and hears in the chats equals an ordinary leave (`browser-app-three.itest.ts`). Still open: calls
 - [ ] **MSG-158**: Age band is required to enable messaging and drives §18.6 defaults — *Policy matrix test* (DF-158)
   - Shown for the server: every pair of bands by link and code (`minors-and-groups.itest.ts`, `safety-store-cases.ts`). Open: the question on the screen, no guest links under 18 (Phase 7), and counsel's review of bands and rules (H-5). Messaging for minors stays off by default
 - [ ] **MSG-159**: Reporting discloses only what the reporter selects — *Payload equals the on-screen preview* (DF-159)
   - Shown for the server: the stored report equals the bytes sent (`reports.itest.ts`). Open: the preview itself (Phase 4)
+  - Shown on the screen on 2026-12-25: the opened report equals the preview (`browser-app-three.itest.ts`)
 
 ### Encrypted Client Core
 
@@ -36,8 +39,10 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 ### Chat & Files
 
 - [ ] **MSG-164**: Direct and group chat: send, reply, react, edit, delete, receipts — *Two-browser E2E* (DF-164)
+  - Shown for text on 2026-12-25 with two and three people (`browser-app-three.itest.ts`, `browser-app-chat.itest.ts`). Stays open until Part B of Phase 4
 - [ ] **MSG-165**: Encrypted file exchange up to 100 MB with safe handling — *Ciphertext at rest; HTML/SVG never rendered inline* (DF-165)
 - [ ] **MSG-166**: Offline sends queue and deliver once, in order — *Airplane-mode E2E* (DF-166)
+  - Shown for text (`browser-offline.itest.ts`). Stays open until Part B of Phase 4
 
 ### Board & Alerts
 
@@ -75,18 +80,18 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 | MSG-152 | Phase 1 | Complete |
 | MSG-153 | Phase 1 | Complete |
 | MSG-154 | Phase 1 | Complete |
-| MSG-155 | Phase 2 | Server shown; screens open (Phase 4) |
+| MSG-155 | Phase 2 | Server and screens shown; close with Phase 4 |
 | MSG-156 | Phase 2 | Server shown; calls open (Phase 6) |
 | MSG-157 | Phase 1 | Complete |
 | MSG-158 | Phase 2 | Server shown; screens, guest links and H-5 open |
-| MSG-159 | Phase 2 | Server shown; preview open (Phase 4) |
+| MSG-159 | Phase 2 | Server and preview shown; close with Phase 4 |
 | MSG-160 | Phase 3 | Pending |
 | MSG-161 | Phase 3 | Pending |
 | MSG-162 | Phase 3 | Pending |
 | MSG-163 | Phase 3 | Pending |
-| MSG-164 | Phase 4 | Pending |
+| MSG-164 | Phase 4 | Shown for text; Part B open |
 | MSG-165 | Phase 4 | Pending |
-| MSG-166 | Phase 4 | Pending |
+| MSG-166 | Phase 4 | Shown for text; Part B open |
 | MSG-167 | Phase 5 | Pending |
 | MSG-168 | Phase 5 | Pending |
 | MSG-169 | Phase 6 | Pending |
