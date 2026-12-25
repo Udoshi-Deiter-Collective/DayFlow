@@ -14,6 +14,8 @@ const APP_DIR = required('MESSENGER_IT_APP_DIR');
 export async function openApp({ browser, person }: Device): Promise<Page> {
   const { context } = browser;
   await context.unrouteAll();
+  // To Chromium a page that a route has answered comes from the internet, not from this machine.
+  await context.grantPermissions(['local-network-access'], { origin: PAGE_ORIGIN });
   await context.route(`${PAGE_ORIGIN}/**`, async (route, request) => {
     const { pathname } = new URL(request.url());
     if (pathname.startsWith('/v1/')) return route.fallback();
