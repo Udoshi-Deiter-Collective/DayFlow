@@ -3,13 +3,15 @@
 import { randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { newUlid } from '../crypto/ulid.js';
-import type { LostFactor, NewWait, ResetStore, WaitView } from './reset-store.js';
+import type { LostFactor, NewWait, PermissionWay, ResetStore, WaitView } from './reset-store.js';
 import {
   createResetActors,
   HOUR,
   MINUTE,
+  newMasterKey,
   type Person,
   type ResetDriver,
+  type Tied,
 } from './reset-store-cases.js';
 import { startsOf, USABLE_MS, WAIT_MS } from './reset-wait.js';
 
@@ -64,7 +66,25 @@ export function createWaitActors(driver: ResetDriver) {
       .map(({ eventType, deviceId, metadata }) => ({ eventType, deviceId, metadata }))
       .reverse();
 
-  return { ...actors, create, start, read, waitOf, stop, waitEvents, newToken };
+  /** A permission on a way of its own, tied to a new key; null if the store gives none. */
+  const permit = async (
+    who: Person,
+    way: PermissionWay,
+    method: 'passkey' | 'totp' | 'email',
+  ): Promise<Tied | null> => {
+    const given = await store.grantPermission(who.accountId, {
+      id: newUlid(),
+      deviceId: who.deviceId,
+      method,
+      way,
+    });
+    if (!given) return null;
+    const masterKey = newMasterKey();
+    if (!(await actors.tie(who, given.permissionId, masterKey))) throw new Error('not tied');
+    return { id: given.permissionId, masterKey, localpart: await driver.nameOf(who.accountId) };
+  };
+
+  return { ...actors, create, start, read, waitOf, stop, waitEvents, newToken, permit };
 }
 
 export function describeResetWaits(name: string, createDriver: () => Promise<ResetDriver>): void {
@@ -430,6 +450,205 @@ export function describeResetWaits(name: string, createDriver: () => Promise<Res
         expect(await actors.create(ann, { tokenHash: token })).toBe('created');
         expect(await store.stopWait({ tokenHash: token })).toEqual(nothing);
         expect((await actors.read(ann)).wait).toEqual({ state: 'starting' });
+      });
+    });
+
+    describe('a permission after the wait', () => {
+      const afterWait = (waitId: string): PermissionWay => ({ way: 'after_wait', waitId });
+      /** A permission of the wait that must exist, or the test fails. */
+      const permitted = async (who: Person, waitId: string) => {
+        const permission = await actors.permit(who, afterWait(waitId), 'email');
+        if (!permission) throw new Error('no permission');
+        return permission;
+      };
+
+      it('needs the wait to be over, the factor it was for, and its own account', async () => {
+        const { id } = await begun(ann);
+        const ben = await actors.person();
+        await driver.advance(WAIT_MS - MINUTE);
+        expect(await actors.permit(ann, afterWait(id), 'email')).toBeNull();
+        await driver.advance(2 * MINUTE);
+        expect(await actors.permit(ann, afterWait(id), 'totp')).toBeNull();
+        expect(await actors.permit(ann, afterWait(id), 'passkey')).toBeNull();
+        expect(await actors.permit(ben, afterWait(id), 'email')).toBeNull();
+        expect(await actors.permit(ann, afterWait(newUlid()), 'email')).toBeNull();
+        // Email never counts at once, with or without a wait beside it.
+        expect(await actors.permit(ann, { way: 'now' }, 'email')).toBeNull();
+        const permission = await permitted(ann, id);
+        expect(await actors.use(permission)).toBe(true);
+        expect(await actors.waitOf(ann)).toMatchObject({ id, state: 'ready', used: true });
+      });
+
+      it('is refused at the upload when the wait has ended since, however it ended', async () => {
+        const ends: readonly (readonly [string, (id: string) => Promise<unknown>])[] = [
+          ['stopped', (id) => actors.stop(ann, id)],
+          ['factor_changed', () => actors.addPasskey(ann.accountId)],
+          ['expired', () => driver.advance(USABLE_MS)],
+        ];
+        for (const [reason, end] of ends) {
+          const { id } = await begun(ann);
+          await driver.advance(WAIT_MS);
+          const permission = await permitted(ann, id);
+          await end(id);
+          expect(await actors.use(permission), reason).toBe(false);
+          expect(await actors.waitOf(ann), reason).toMatchObject({ id, reason, used: false });
+          expect(await driver.marks(ann.accountId)).toEqual([]);
+          // A day later the factors have settled again, and the next round can begin.
+          await driver.advance(2 * WAIT_MS);
+        }
+      });
+
+      it('stays ready after a certain refusal, and is usable for 24 hours after any other use', async () => {
+        const { id } = await begun(ann);
+        await driver.advance(WAIT_MS + HOUR);
+        const before = await actors.waitOf(ann);
+
+        const refused = await permitted(ann, id);
+        expect(await actors.use(refused)).toBe(true);
+        expect(await actors.waitOf(ann)).toMatchObject({ state: 'ready', used: true });
+        expect(await actors.report(refused, 'refused')).toBe(true);
+        // A certain refusal that arrives late makes it false again, and gives the time back.
+        expect(await actors.waitOf(ann)).toEqual(before);
+
+        await driver.advance(HOUR);
+        const used = await permitted(ann, id);
+        expect(await actors.use(used)).toBe(true);
+        const after = await actors.waitOf(ann);
+        expect(after).toMatchObject({ id, state: 'ready', used: true });
+        const { now } = await actors.read(ann);
+        expect(Math.abs(after.usableUntil - (now + WAIT_MS))).toBeLessThan(MINUTE);
+        // A second use within these 24 hours needs a permission of its own, and does not add time.
+        await driver.advance(HOUR);
+        const again = await permitted(ann, id);
+        expect(await actors.use(again)).toBe(true);
+        expect(await actors.report(again, 'replaced')).toBe(true);
+        const later = await actors.read(ann);
+        const left = (await actors.waitOf(ann)).usableUntil - later.now;
+        expect(Math.abs(left - (WAIT_MS - HOUR))).toBeLessThan(MINUTE);
+
+        await driver.advance(WAIT_MS);
+        expect(await actors.permit(ann, afterWait(id), 'email')).toBeNull();
+        expect(await rows()).toMatchObject([{ id, state: 'over', reason: 'expired' }]);
+        // Messages were started again since, so the old wait is no longer told to anyone.
+        expect((await actors.read(ann)).wait).toBeNull();
+      });
+
+      it('is never usable beyond its 7 days, also after a late use', async () => {
+        const { id } = await begun(ann);
+        await driver.advance(WAIT_MS + USABLE_MS - HOUR);
+        const permission = await permitted(ann, id);
+        expect(await actors.use(permission)).toBe(true);
+        const { usableUntil } = await actors.waitOf(ann);
+        const { now } = await actors.read(ann);
+        expect(Math.abs(usableUntil - (now + HOUR))).toBeLessThan(MINUTE);
+        await driver.advance(HOUR + MINUTE);
+        expect(await actors.waitOf(ann)).toMatchObject({ state: 'over', reason: 'expired' });
+      });
+
+      it('tells whoever stops it that it was used already, by device and by link', async () => {
+        for (const by of ['device', 'link'] as const) {
+          const { id, tokenHash } = await begun(ann);
+          await driver.advance(WAIT_MS);
+          expect(await actors.use(await permitted(ann, id))).toBe(true);
+          const stopped = by === 'device' ? actors.stop(ann, id) : store.stopWait({ tokenHash });
+          expect(await stopped, by).toEqual({ stopped: true, used: true });
+          expect(await actors.waitOf(ann)).toMatchObject({ id, reason: 'stopped', used: true });
+          await store.markWaitShown(ann.accountId, { waitId: id, deviceId: ann.deviceId });
+        }
+      });
+
+      it('gives way to a stronger factor, which ends the wait', async () => {
+        const { id } = await begun(ann);
+        await driver.advance(WAIT_MS);
+        const weaker = await permitted(ann, id);
+        const stronger = await actors.permit(ann, { way: 'now' }, 'passkey');
+        expect(stronger).not.toBeNull();
+        expect(await actors.waitOf(ann)).toMatchObject({
+          id,
+          state: 'over',
+          reason: 'stronger_used',
+        });
+        expect(await actors.use(weaker)).toBe(false);
+        expect(await actors.permit(ann, afterWait(id), 'email')).toBeNull();
+      });
+
+      it('leaves one permission open when two are asked for one wait', async () => {
+        const { id } = await begun(ann);
+        await driver.advance(WAIT_MS);
+        const first = await permitted(ann, id);
+        const second = await permitted(ann, id);
+        expect(await actors.stateOf(ann.accountId, first.id)).toBe('voided');
+        expect(await actors.use(first)).toBe(false);
+        expect(await actors.use(second)).toBe(true);
+      });
+    });
+
+    describe('a permission for an interrupted first setup', () => {
+      const FIRST: PermissionWay = { way: 'first_setup' };
+      const useWith = (
+        { localpart, masterKey }: Tied,
+        recoverySetup?: 'never' | 'exists' | 'unknown',
+      ) =>
+        store.usePermission({ localpart, masterKey, ...(recoverySetup ? { recoverySetup } : {}) });
+      const permitted = async (who: Person, method: 'passkey' | 'totp' | 'email' = 'email') => {
+        const permission = await actors.permit(who, FIRST, method);
+        if (!permission) throw new Error('no permission');
+        return permission;
+      };
+
+      it('counts only where Synapse never had a recovery setup', async () => {
+        const permission = await permitted(ann);
+        expect(await useWith(permission, 'never')).toBe(true);
+        expect(await actors.traces(ann.accountId, permission.id)).toMatchObject({
+          state: 'used',
+          events: ['messenger.restarted'],
+          marks: [permission.id],
+        });
+        expect((await actors.read(ann)).firstSetupRefused).toBe(false);
+      });
+
+      it.each(['exists', 'unknown', undefined] as const)(
+        'is refused and void for %s, and tells that device alone',
+        async (recoverySetup) => {
+          const tablet = { ...ann, deviceId: await actors.addDevice(ann.accountId) };
+          const permission = await permitted(ann, 'passkey');
+          expect(await useWith(permission, recoverySetup)).toBe(false);
+          expect(await actors.traces(ann.accountId, permission.id)).toEqual({
+            state: 'voided',
+            events: ['messenger.restart_refused'],
+            marks: [],
+            notices: [{ outcome: 'refused', sentAs: null }],
+          });
+          expect((await actors.read(ann)).firstSetupRefused).toBe(true);
+          expect((await actors.read(tablet)).firstSetupRefused).toBe(false);
+          // Void for good, also if Synapse says something else the next time.
+          expect(await useWith(permission, 'never')).toBe(false);
+          // Until that device starts a wait.
+          await begun(ann);
+          expect((await actors.read(ann)).firstSetupRefused).toBe(false);
+        },
+      );
+
+      it('is forgotten as refused once messages were started again', async () => {
+        expect(await useWith(await permitted(ann), 'exists')).toBe(false);
+        expect((await actors.read(ann)).firstSetupRefused).toBe(true);
+        const normal = await actors.tied(ann);
+        expect(await actors.use(normal)).toBe(true);
+        expect((await actors.read(ann)).firstSetupRefused).toBe(true);
+        expect(await actors.report(normal, 'replaced')).toBe(true);
+        expect((await actors.read(ann)).firstSetupRefused).toBe(false);
+      });
+
+      it('leaves every other permission alone, whatever Synapse says about a setup', async () => {
+        for (const recoverySetup of ['never', 'exists', 'unknown'] as const) {
+          expect(await useWith(await actors.tied(ann), recoverySetup), recoverySetup).toBe(true);
+        }
+        const { id } = await begun(ann);
+        await driver.advance(WAIT_MS);
+        const waited = await actors.permit(ann, { way: 'after_wait', waitId: id }, 'email');
+        if (!waited) throw new Error('no permission');
+        expect(await useWith(waited, 'exists')).toBe(true);
+        expect((await actors.read(ann)).firstSetupRefused).toBe(false);
       });
     });
 

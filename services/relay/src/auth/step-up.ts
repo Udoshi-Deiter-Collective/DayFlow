@@ -55,6 +55,18 @@ export const STEP_UP_PURPOSES = {
     ...SERVER,
     emailDespiteAuthenticator: false,
   },
+  /** After the wait of 24 hours, with the factor that the wait was for. */
+  'messenger.start_again_after_wait': {
+    action: 'start your messages again',
+    ...SERVER,
+    emailDespiteAuthenticator: true,
+  },
+  /** An interrupted first setup. Its permission counts only where Synapse never had a setup. */
+  'messenger.first_setup': {
+    action: 'set up your messages',
+    ...SERVER,
+    emailDespiteAuthenticator: true,
+  },
   /** Starts the wait only. Its proof gives no permission. */
   'messenger.start_wait': {
     action: 'ask to start your messages again',

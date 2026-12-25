@@ -268,6 +268,8 @@ describe('fresh identity check', () => {
       const all = Object.keys(STEP_UP_PURPOSES) as StepUpPurpose[];
       // A further purpose with this exception must be added here on purpose.
       expect(all.filter((purpose) => purposeRule(purpose).emailDespiteAuthenticator)).toEqual([
+        'messenger.start_again_after_wait',
+        'messenger.first_setup',
         'messenger.start_wait',
       ]);
       for (const purpose of all) {
