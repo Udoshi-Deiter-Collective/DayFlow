@@ -20,10 +20,11 @@ import {
   seesHeading,
 } from './browser-app.js';
 import { appWait, heading, notice, outside, ready, typeMailCode } from './browser-app-waiting.js';
-import { mailsFor, mailsTo } from './mail-sink.js';
+import { codeFor, mailsFor, mailsTo } from './mail-sink.js';
 import { useRealRelay } from './real-relay.js';
 import { eventually } from './relay-harness.js';
 import { masterKey } from './start-again.js';
+import { compose } from './support.js';
 
 /**
  * The wait of 24 hours in the app itself (W0, W1), the notice above the board of the person's
@@ -203,4 +204,40 @@ it('another browser of hers without a key says that the wait began elsewhere, an
   const back = await openApp(second);
   await openDialog(back);
   await seesHeading(back, 'The wait has ended');
+});
+
+it('with the mail server off W0 says that the wait has not begun, and a new code begins it later', async () => {
+  const { first, userId, keyBefore, page, known } = await beforeWaiting();
+  const { email } = first.person;
+  const code = await codeFor(email, known);
+  await compose('stop', 'mail-sink');
+  try {
+    await dialogOf(page).getByLabel('Code from the email', { exact: true }).focus();
+    await page.keyboard.type(code);
+    await page.keyboard.press('Enter');
+    // The announcement could not be sent, so there is no wait: not on the screen, not in the database.
+    await dialogOf(page)
+      .getByText(/We couldn’t send the email, so the wait has not begun\./)
+      .first()
+      .waitFor({ timeout: 60_000 });
+    expect(await waits(first.person)).toEqual([]);
+  } finally {
+    await compose('start', 'mail-sink');
+    await eventually(async () => Array.isArray(await mailsTo(email).catch(() => null)), {
+      timeoutMs: 60_000,
+    });
+  }
+
+  // The used code is never sent again: the next press only asks for a new one.
+  const before = new Set(await mailsTo(email));
+  await ready(page, 'Start the wait');
+  await pressIn(page, 'Start the wait');
+  await dialogOf(page).getByText('We sent you a new code.').first().waitFor({ timeout: 60_000 });
+  expect(await waits(first.person)).toEqual([]);
+  await typeMailCode(page, email, before);
+  await page.keyboard.press('Enter');
+  await heading(page, /^You can start again after /);
+  expect(await waits(first.person)).toEqual([{ state: 'waiting', reason: null }]);
+  expect(await masterKey(userId)).toBe(keyBefore);
+  await page.close();
 });
