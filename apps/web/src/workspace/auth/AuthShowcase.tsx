@@ -63,9 +63,9 @@ export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps):
   const onNavigate: typeof navigate = (route) =>
     navigate(route === 'overview' && hasHeldInvite() ? 'messages' : route);
 
-  const handleSignOut = (): void => {
+  const handleSignOut = async (): Promise<void> => {
     // Without an account, as with "Cancel sign-in", signing out deletes no messages.
-    if (accountId !== null && asksBeforeSignOut({ kind: 'sign_out' })) return;
+    if (accountId !== null && (await asksBeforeSignOut({ kind: 'sign_out' }))) return;
     void signOut();
   };
 

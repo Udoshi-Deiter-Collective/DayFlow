@@ -23,7 +23,7 @@ import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
 import { emitGlancePtt } from './glance/glancePresence';
-import { asksBeforeSignOut, signOutRequest } from './messenger/signOutRequest';
+import { asksBeforeSignOut, hasMark, signOutRequest } from './messenger/signOutRequest';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
@@ -334,10 +334,9 @@ function WorkspaceInner(): JSX.Element {
 
   // Messages were on in this browser: a sign-in that begins or ends decides what stays (D-33).
   useEffect(() => {
-    if (!Object.keys(localStorage).some((key) => key.startsWith('dayflow-messenger-'))) return;
-    const isFresh = failedRefresh === null;
+    if (!hasMark()) return;
     void import('./messenger/messengerHost')
-      .then((m) => m.startMessenger({ accountId, failedRefresh, isFresh }, hasLiveSession))
+      .then((m) => m.startMessenger({ accountId, failedRefresh }, hasLiveSession))
       .catch(() => undefined);
   }, [accountId, failedRefresh, hasLiveSession]);
 
@@ -686,12 +685,11 @@ function WorkspaceInner(): JSX.Element {
       navigate,
       toggleAppearance,
       signIn: () => navigate('login'),
-      signOut: () => {
-        if (accountId !== null && asksBeforeSignOut({ kind: 'sign_out' })) return;
-        void signOut().then((ok) => {
-          showToast(ok ? 'Signed out' : 'Could not sign out');
-          if (ok) navigate('login');
-        });
+      signOut: async () => {
+        if (accountId !== null && (await asksBeforeSignOut({ kind: 'sign_out' }))) return;
+        const ok = await signOut();
+        showToast(ok ? 'Signed out' : 'Could not sign out');
+        if (ok) navigate('login');
       },
       importTuneCode: () => setTuneOpen(true),
       openPalette: () => {
@@ -900,19 +898,17 @@ function WorkspaceInner(): JSX.Element {
   }, [entries, searchQuery]);
 
   // The login page has a "Sign out" of its own.
-  const signOutGuard = signingOut ? (
+  const signOutGuard = signingOut && (
     <Suspense fallback={null}>
       <SignOutGuard
         request={signingOut}
-        onClose={() => signOutRequest.set(null)}
         onSignedOut={() => {
-          signOutRequest.set(null);
           setAccountOpen(false);
           navigate('login');
         }}
       />
     </Suspense>
-  ) : null;
+  );
 
   if (isAuthRoute) {
     return (

@@ -66,7 +66,7 @@ export async function showReady(scope: string): Promise<boolean> {
 
 /** At every start of the app in a browser with messages, without the page. */
 export async function startMessenger(signIn: SignIn, isLive: boolean): Promise<void> {
-  await settleLocalData(signIn);
+  await settleLocalData({ isFresh: signIn.failedRefresh === null, ...signIn });
   const { accountId } = signIn;
   if (accountId === null || !isLive || localStorage.getItem(UNSENT) === null) return;
   if ((await isMessengerOffered()) !== true) return;

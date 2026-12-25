@@ -134,6 +134,27 @@ test('without messages, signing out asks nothing and loads nothing more', async 
   expect(relay.asked).toEqual([]);
 });
 
+test('with site data blocked, the app still opens', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', ({ message }) => errors.push(message));
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'indexedDB']) {
+      Object.defineProperty(window, name, {
+        get: () => {
+          throw new DOMException('Access is denied for this document.', 'SecurityError');
+        },
+      });
+    }
+  });
+  await page.route('**/v1/**', (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto('/overview');
+  await expect(page.locator('main').first()).toBeVisible();
+  // What was there first may be gone again once the effects have run.
+  await page.waitForTimeout(1_000);
+  await expect(page.locator('main').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the question can only be closed on purpose, and changes nothing then', async ({ page }) => {
   await withMessages(page);
   const seen = logouts(page);

@@ -251,7 +251,7 @@ export function AccountSecurityDialog({
   const handleRevokeDevice = async (deviceId: string): Promise<void> => {
     if (
       currentDevice?.id === deviceId &&
-      asksBeforeSignOut({ kind: 'sign_out_device', deviceId })
+      (await asksBeforeSignOut({ kind: 'sign_out_device', deviceId }))
     ) {
       return;
     }
@@ -293,7 +293,7 @@ export function AccountSecurityDialog({
       wantsCancel.current = true;
       void loadData();
     };
-    if (asksBeforeSignOut({ kind: 'delete_account', onScheduled })) return;
+    if (await asksBeforeSignOut({ kind: 'delete_account', onScheduled })) return;
     try {
       await authApi.scheduleAccountDeletion();
       showToast('Deletion scheduled (30-day grace period)');
@@ -314,7 +314,7 @@ export function AccountSecurityDialog({
   };
 
   const handleSignOut = async (): Promise<void> => {
-    if (asksBeforeSignOut({ kind: 'sign_out' })) return;
+    if (await asksBeforeSignOut({ kind: 'sign_out' })) return;
     const ok = await signOut();
     if (!ok) {
       showToast('Could not sign out. Please try again.');

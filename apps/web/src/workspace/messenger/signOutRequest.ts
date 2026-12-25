@@ -14,9 +14,27 @@ export interface SignOutRequest {
 
 export const signOutRequest = createObservable<SignOutRequest | null>(null);
 
+// Short, because every start of the app loads it.
+const has = (names: unknown, name = 'dayflow-messenger-'): boolean =>
+  JSON.stringify(names).includes(name);
+
+/** Whether the messenger left a mark here. Null: storage is blocked, which must stop nothing. */
+export function hasMark(name?: string): boolean | null {
+  try {
+    return has(Object.keys(localStorage), name);
+  } catch {
+    return null;
+  }
+}
+
 /** False: this browser has no messages, so the caller goes on by itself as ever. */
-export function asksBeforeSignOut(request: SignOutRequest): boolean {
-  if (localStorage.getItem('dayflow-messenger-note') === null) return false;
-  signOutRequest.set(request);
-  return true;
+export async function asksBeforeSignOut(request: SignOutRequest): Promise<boolean> {
+  try {
+    // Without the note, the stores themselves tell.
+    const isAsked = hasMark('dayflow-messenger-note') ?? has(await indexedDB.databases());
+    if (isAsked) signOutRequest.set(request);
+  } catch {
+    // Nothing can be read, so nothing is known that could be lost.
+  }
+  return signOutRequest.getSnapshot() !== null;
 }

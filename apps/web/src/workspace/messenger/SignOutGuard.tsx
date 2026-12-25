@@ -15,13 +15,12 @@ import {
   type SignOutProblem,
 } from './screens/SignOutScreens';
 import { deleteAfterEnd, resumeSignOut, runSignOut, type SignOutResult } from './signOutOrder';
-import type { SignOutRequest } from './signOutRequest';
+import { type SignOutRequest, signOutRequest } from './signOutRequest';
 import { openMessengerClient } from './useMessenger';
 import './messenger.css';
 
 export interface SignOutGuardProps {
   readonly request: SignOutRequest;
-  readonly onClose: () => void;
   readonly onSignedOut: () => void;
 }
 
@@ -30,6 +29,8 @@ const viewOf = (backup: BackupState, hasKeptStore: boolean): BackupView => {
   if (backup === 'complete' || backup === 'running') return backup;
   return backup === 'unknown' ? 'checking' : 'unreachable';
 };
+
+const onClose = (): void => signOutRequest.set(null);
 
 const NOTHING_UNSENT: Unsent = { messages: 0, drafts: 0 };
 
@@ -93,7 +94,7 @@ function focusLoginPage(triesLeft = 20): void {
   } else if (triesLeft > 0) setTimeout(() => focusLoginPage(triesLeft - 1), 100);
 }
 
-function Question({ request, onClose, onSignedOut }: SignOutGuardProps): JSX.Element {
+function Question({ request, onSignedOut }: SignOutGuardProps): JSX.Element {
   const { kind, deviceId, onScheduled } = request;
   const { accountId, askSignIn, signOut } = useAuth();
   // Whose messages these are, also after the sign-in is over.
@@ -119,6 +120,7 @@ function Question({ request, onClose, onSignedOut }: SignOutGuardProps): JSX.Ele
 
   const leave = (): void => {
     forgetInvite();
+    onClose();
     onSignedOut();
     focusLoginPage();
   };
@@ -195,12 +197,12 @@ function Question({ request, onClose, onSignedOut }: SignOutGuardProps): JSX.Ele
 
 /** O1, once for the whole workspace. Nobody signs out without knowing what it costs (D-16). */
 export const SignOutGuard = (props: SignOutGuardProps): JSX.Element => (
-  <MessengerBoundary fallback={() => <Closed onClose={props.onClose} />}>
+  <MessengerBoundary fallback={() => <Closed />}>
     <Question {...props} />
   </MessengerBoundary>
 );
 
-function Closed({ onClose }: { readonly onClose: () => void }): null {
-  useEffect(onClose, [onClose]);
+function Closed(): null {
+  useEffect(onClose, []);
   return null;
 }

@@ -14,7 +14,7 @@ export function createObservable<T>(initial: T): Observable<T> {
       return () => listeners.delete(listener);
     },
     set: (next) => {
-      if (Object.is(next, value)) return;
+      if (next === value) return;
       value = next;
       for (const listener of [...listeners]) listener();
     },
