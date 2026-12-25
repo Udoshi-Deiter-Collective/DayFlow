@@ -9,10 +9,12 @@ import type {
   Readable,
   RelayPort,
 } from '@dayflow/messenger';
+import type { Consequences } from './consequences';
 import type { KeySession } from './keySession';
 import { loadMessenger } from './loadMessenger';
 import { createObservable } from './observable';
 import type { RestoreSession } from './restoreSession';
+import type { StartAgainSession } from './startAgainSession';
 
 /**
  * The one open client of this tab. It outlives the dialog, so that a setup, a restore or a backup
@@ -82,6 +84,10 @@ export const loadStep = createObservable<LoadStep>('downloading');
 export const keySession = createObservable<KeySession | null>(null);
 /** The course of R1 to R3, likewise. */
 export const restoreSession = createObservable<RestoreSession | null>(null);
+/** Starting again, from L1 to the permission. It leads the key session that it shows. */
+export const startAgainSession = createObservable<StartAgainSession | null>(null);
+/** P1 was stopped with a new key saved. The next screen says what that try changed. */
+export const stoppedTry = createObservable<Consequences['thisTry'] | null>(null);
 
 const release = (mine: Held): void => {
   if (held !== mine) return;

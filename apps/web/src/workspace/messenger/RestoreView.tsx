@@ -1,24 +1,26 @@
-import { type JSX, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type JSX, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { CloseGuard } from './MessengerDialog';
 import type { RestoreSession } from './restoreSession';
-import { Loading, StartAgainLater } from './screens/GeneralScreens';
-import { EnterKey, LookForKey, Restored, Restoring } from './screens/RestoreScreens';
+import { Loading } from './screens/GeneralScreens';
+import { EnterKey, Restored, Restoring } from './screens/RestoreScreens';
 
-/** R1 to R3 and L1, on the session that outlives this dialog. */
+/** R1 to R3, on the session that outlives this dialog. */
 export function RestoreView({
   session,
   onClose,
   onDone,
+  onNoKey,
   onGuard,
 }: {
   readonly session: RestoreSession;
   readonly onClose: () => void;
   /** Everything that can be brought back is here. */
   readonly onDone: () => void;
+  /** "I don't have my key": L1 takes over. */
+  readonly onNoKey: () => void;
   readonly onGuard: (guard: CloseGuard | null) => void;
 }): JSX.Element {
   const state = useSyncExternalStore(session.state.subscribe, session.state.getSnapshot);
-  const [without, setWithout] = useState<'L1' | 'L2' | null>(null);
 
   const isShown = useRef(false);
   useEffect(() => {
@@ -37,24 +39,12 @@ export function RestoreView({
     (hasText: boolean) => onGuard(hasText ? onClose : null),
     [onGuard, onClose],
   );
-  const isTyping = state.screen === 'R1' && without === null;
+  const isTyping = state.screen === 'R1';
   useEffect(() => {
     if (!isTyping) onGuard(null);
     return () => onGuard(null);
   }, [isTyping, onGuard]);
 
-  if (state.screen === 'R1' && without === 'L1') {
-    return (
-      <LookForKey
-        key="L1"
-        onEnterKey={() => setWithout(null)}
-        onNothingLeft={() => setWithout('L2')}
-      />
-    );
-  }
-  if (state.screen === 'R1' && without === 'L2') {
-    return <StartAgainLater key="L2" noKeyWorks={false} onClose={onClose} />;
-  }
   switch (state.screen) {
     case 'R1':
       return (
@@ -64,7 +54,7 @@ export function RestoreView({
           state={state}
           onSubmit={session.submit}
           onHasText={guard}
-          onNoKey={() => setWithout('L1')}
+          onNoKey={onNoKey}
         />
       );
     case 'R2':

@@ -1,0 +1,237 @@
+import { type JSX, type ReactNode, useCallback, useState } from 'react';
+import { type ConsequenceFacts, consequences } from '../../../src/workspace/messenger/consequences';
+import type { CloseGuard } from '../../../src/workspace/messenger/MessengerDialog';
+import { BeforeWait, WaitStandIn } from '../../../src/workspace/messenger/screens/BeforeWaitScreen';
+import {
+  ConfirmIdentity,
+  LookForKey,
+  NoWay,
+  StartAgain,
+} from '../../../src/workspace/messenger/screens/StartAgainScreens';
+import type { WaitPlan } from '../../../src/workspace/messenger/startAgainFlow';
+import type {
+  StartAgainEntry,
+  StartAgainView,
+} from '../../../src/workspace/messenger/startAgainSession';
+import { type AskWait, openWait, type WaitState } from '../../../src/workspace/messenger/waitFlow';
+import { Dialog } from '../../../src/workspace/ui/Dialog';
+import { AT, DEVICES, pretendFacts, WAIT, WholeStartAgain } from '../startAgainFlow';
+
+/**
+ * L1, L2, P1, P2 and W0 (plans 24 and 27). `?said=` is what may be said: `used` after a wait was
+ * used, `no-key` where no key works, `first` after I1, `refused` after its refusal.
+ */
+
+const ask = new URLSearchParams(location.search);
+const nothing = (): void => undefined;
+const MARKS = { storageKeyId: null, identityKey: null, backupVersion: null };
+
+const SAID: Readonly<Record<string, Partial<ConsequenceFacts>>> = {
+  used: { used: true },
+  unknown: { used: 'unknown' },
+  'no-key': { real: { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS } },
+  first: { origin: 'I1', real: { kind: 'no_usable_setup', holdsKeys: false, marks: MARKS } },
+  refused: { origin: 'I1', refusedAfterI1: true },
+  a2: { origin: 'A2' },
+};
+const hasOldStore = ask.has('old-store');
+const said = consequences({
+  used: false,
+  origin: 'other',
+  real: { kind: 'complete', thisDevice: 'lacks_keys', marks: MARKS },
+  oldStoreHere: hasOldStore,
+  refusedAfterI1: false,
+  ...SAID[ask.get('said') ?? ''],
+});
+const isFirstSetup = ask.get('said') === 'first';
+const afterA2 = ask.get('said') === 'a2' ? nothing : undefined;
+
+function InDialog({
+  children,
+}: {
+  readonly children: (close: () => void, guard: (g: CloseGuard | null) => void) => ReactNode;
+}): JSX.Element {
+  const [open, setOpen] = useState(true);
+  const [guard, setGuard] = useState<CloseGuard | null>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const keep = useCallback((next: CloseGuard | null) => setGuard(() => next), []);
+  return (
+    <main>
+      <h1>Messenger states</h1>
+      <p>{open ? 'Open' : 'Closed'}</p>
+      <Dialog
+        open={open}
+        onClose={guard ?? close}
+        closeOnBackdrop={guard === null}
+        title="DayFlow Messenger"
+        className="df-msg-dialog"
+      >
+        {children(close, keep)}
+      </Dialog>
+    </main>
+  );
+}
+const still = (screen: (close: () => void) => JSX.Element) => (): JSX.Element => (
+  <InDialog>{(close) => screen(close)}</InDialog>
+);
+const whole = (entry: StartAgainEntry) => (): JSX.Element => (
+  <InDialog>
+    {(close, guard) => <WholeStartAgain entry={entry} close={close} guard={guard} />}
+  </InDialog>
+);
+
+type View<S extends StartAgainView['screen']> = Extract<StartAgainView, { readonly screen: S }>;
+
+const l1 = (devices: boolean, noKeyWorks: boolean) =>
+  still(() => (
+    <LookForKey
+      devices={devices ? DEVICES : []}
+      noKeyWorks={noKeyWorks}
+      isChecking={ask.has('checking')}
+      onEnterKey={nothing}
+      onUseDevice={nothing}
+      onNothingLeft={nothing}
+    />
+  ));
+const l2 = (view: Partial<View<'L2'>>) =>
+  still(() => (
+    <StartAgain
+      view={{
+        screen: 'L2',
+        answer: 'now',
+        method: 'passkey',
+        isChecking: false,
+        notice: null,
+        ...view,
+      }}
+      said={said}
+      hasOldStore={hasOldStore}
+      onBack={nothing}
+      onContinue={nothing}
+      onTryAgain={nothing}
+    />
+  ));
+const p1 = (view: Partial<View<'P1'>>) =>
+  still((close) => (
+    <ConfirmIdentity
+      view={{
+        screen: 'P1',
+        method: 'passkey',
+        maskedEmail: 'p•••@example.test',
+        isWorking: false,
+        problem: null,
+        problems: 0,
+        isCodeNew: false,
+        ...view,
+      }}
+      said={said}
+      isFirstSetup={isFirstSetup}
+      onConfirm={nothing}
+      onStop={close}
+      onCantUse={nothing}
+      onSendNewCode={nothing}
+    />
+  ));
+const p2 = (reason: View<'P2'>['reason'], more: Partial<View<'P2'>> = {}) =>
+  still((close) => (
+    <NoWay
+      view={{
+        screen: 'P2',
+        reason,
+        throwAwayKey: ask.has('key-saved'),
+        notFirst: false,
+        lostPasskey: false,
+        ...more,
+      }}
+      said={said}
+      hasOldStore={hasOldStore}
+      onEnterKey={nothing}
+      onSignOut={nothing}
+      onBack={afterA2}
+      onClose={close}
+    />
+  ));
+
+const ONLY_EMAIL: WaitPlan = { why: 'only_email', lost: [], method: 'email' };
+const LOST_PASSKEY: WaitPlan = { why: 'lost', lost: ['passkey'], method: 'totp' };
+const LOST_TOTP: WaitPlan = { why: 'lost', lost: ['totp'], method: 'email' };
+const LOST_BOTH: WaitPlan = { why: 'lost', lost: ['passkey', 'totp'], method: 'email' };
+const facts = pretendFacts();
+const w0 = (
+  plan: WaitPlan & { readonly isSecond?: boolean },
+  more: Partial<AskWait> = {},
+): (() => JSX.Element) =>
+  still((close) => {
+    if (facts === null) return <p>No facts</p>;
+    const opened = openWait(facts, {
+      ...plan,
+      usableUntil: AT,
+      throwAwayKey: ask.has('key-saved'),
+    });
+    const wait: WaitState = opened.kind === 'ask' ? { ...opened, ...more } : opened;
+    return (
+      <BeforeWait
+        wait={wait}
+        isCodeNew={false}
+        said={said}
+        onStart={nothing}
+        onLook={nothing}
+        onCantUse={nothing}
+        onSendNewCode={nothing}
+        onCheckAgain={nothing}
+        onOpenAccount={nothing}
+        onBack={plan.isSecond === true ? nothing : afterA2}
+        onClose={close}
+      />
+    );
+  });
+const w1 = (wait: Parameters<typeof WaitStandIn>[0]['wait']) =>
+  still((close) => <WaitStandIn wait={wait} said={said} onGoOn={nothing} onClose={close} />);
+
+export const STATES: Readonly<Record<string, () => JSX.Element>> = {
+  'start-again-flow': whole({ at: 'L1', origin: 'R1' }),
+  'start-again-flow-I1': whole({ at: 'I1' }),
+  L1: l1(false, false),
+  'L1-devices': l1(true, false),
+  'L1-row12': l1(true, true),
+  'L1-row12-alone': l1(false, true),
+  L2: l2({}),
+  'L2-totp': l2({ method: 'totp' }),
+  'L2-wait': l2({ answer: 'after_wait', method: null }),
+  'L2-none': l2({ answer: 'none', method: null }),
+  'L2-undone': l2({ notice: 'undone' }),
+  'L2-not-first': l2({ notice: 'not_first' }),
+  P1: p1({}),
+  'P1-totp': p1({ method: 'totp' }),
+  'P1-email': p1({ method: 'email' }),
+  'P1-working': p1({ isWorking: true }),
+  'P1-opening': p1({ method: null, isWorking: true }),
+  'P1-passkey-failed': p1({ problem: 'passkey_failed', problems: 1 }),
+  'P1-wrong-code': p1({ method: 'totp', problem: 'wrong_code', problems: 1 }),
+  'P1-wrong-email': p1({ method: 'email', problem: 'wrong_code', problems: 1 }),
+  'P1-refused': p1({ method: 'totp', problem: 'refused', problems: 1 }),
+  'P2-settling': p2({ kind: 'settling', until: AT }),
+  'P2-sign-in': p2({ kind: 'sign_in_again', method: 'totp' }),
+  'P2-no-next': p2({ kind: 'no_next_way', method: 'passkey' }, { lostPasskey: true }),
+  'P2-none': p2({ kind: 'none' }),
+  'P2-not-first': p2({ kind: 'none' }, { notFirst: true, throwAwayKey: true }),
+  W0: w0(ONLY_EMAIL),
+  'W0-lost-passkey': w0(LOST_PASSKEY),
+  'W0-lost-totp': w0(LOST_TOTP),
+  'W0-first-refused': w0({ ...ONLY_EMAIL, why: 'first_setup_refused' }),
+  'W0-two': w0(LOST_BOTH),
+  'W0-second': w0({ ...LOST_BOTH, isSecond: true }),
+  'W0-working': w0(ONLY_EMAIL, { isWorking: true }),
+  'W0-wrong-code': w0(LOST_PASSKEY, { problem: 'wrong_code', problems: 1 }),
+  'W0-email-failed': w0(ONLY_EMAIL, { problem: 'email_failed', problems: 1 }),
+  'W0-app-email-failed': w0(LOST_PASSKEY, { problem: 'email_failed', problems: 1 }),
+  'W0-refused': w0(ONLY_EMAIL, { problem: 'refused', problems: 1 }),
+  'W0-unclear': w0(ONLY_EMAIL, { problem: 'unclear', problems: 1 }),
+  'W0-not-begun': w0(ONLY_EMAIL, { problem: 'not_begun', problems: 2 }),
+  'W1-waiting': w1(WAIT),
+  'W1-ready': w1({ ...WAIT, state: 'ready' }),
+  'W1-used': w1({ ...WAIT, state: 'ready', used: true }),
+  'W1-elsewhere': w1({ ...WAIT, state: 'ready', startedHere: false }),
+  'W1-over': w1({ ...WAIT, state: 'over' }),
+  'W1-starting': w1('starting'),
+};

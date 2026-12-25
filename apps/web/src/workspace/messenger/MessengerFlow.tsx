@@ -1,6 +1,13 @@
 import { type JSX, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { keySession, loadStep, restoreSession } from './clientHolder';
-import { type KeyExit, type KeyState, visibleScreen } from './keyFlow';
+import {
+  keySession,
+  loadStep,
+  restoreSession,
+  startAgainSession,
+  stoppedTry,
+} from './clientHolder';
+import { THIS_TRY } from './consequences';
+import { type KeyExit, visibleScreen } from './keyFlow';
 import { createKeySession, type KeySession } from './keySession';
 import type { CloseGuard } from './MessengerDialog';
 import type { AgeBand } from './messengerApi';
@@ -8,13 +15,13 @@ import { RestoreView } from './RestoreView';
 import type { RestoreReason } from './restoreFlow';
 import { createRestoreSession } from './restoreSession';
 import type { Screen } from './routing';
+import { StartAgainView } from './StartAgainView';
 import {
   DeletionScheduled,
   Loading,
   Offline,
   OtherTab,
   SignInEnded,
-  StartAgainLater,
   Unavailable,
   Unsupported,
 } from './screens/GeneralScreens';
@@ -26,6 +33,9 @@ import {
   StartAgainUnclear,
 } from './screens/KeyResultScreens';
 import { ConfirmKey, SaveKey, StopKey, Working } from './screens/KeyScreens';
+import { signOutRequest } from './signOutRequest';
+import { beginStartAgain } from './startAgain';
+import type { StartAgainEntry, StartAgainExit } from './startAgainSession';
 import { type Look, type SignInState, useMessenger } from './useMessenger';
 
 /** X1 ignores a second Escape that belongs to the first one. */
@@ -54,8 +64,54 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   const session = useSyncExternalStore(keySession.subscribe, keySession.getSnapshot);
   const restore = useSyncExternalStore(restoreSession.subscribe, restoreSession.getSnapshot);
 
+  const startAgain = useSyncExternalStore(
+    startAgainSession.subscribe,
+    startAgainSession.getSnapshot,
+  );
+  useEndsWithDialog(startAgain);
+
+  const leave = (exit: StartAgainExit): void => {
+    switch (exit.to) {
+      case 'closed':
+        stoppedTry.set(exit.stopped);
+        onClose();
+        break;
+      case 'O1':
+        // O1 asks before anything happens.
+        signOutRequest.set({ kind: 'sign_out' });
+        onClose();
+        break;
+      case 'R1':
+      case 'back':
+      // With the emoji comparison (E1), which the package does not offer yet.
+      case 'E1':
+        void lookAgain();
+        break;
+    }
+  };
+  const keys = look?.keys ?? null;
+  const begin =
+    keys === null ? null : (entry: StartAgainEntry) => beginStartAgain(keys, entry, leave);
+
   if (session !== null) {
-    return <KeyFlow {...props} session={session} onRoute={lookAgain} />;
+    return (
+      <KeyFlow
+        {...props}
+        session={session}
+        isLed={startAgain !== null}
+        onSetUpAgain={begin === null ? null : () => begin({ at: 'I1' })}
+        onRoute={lookAgain}
+      />
+    );
+  }
+  if (startAgain !== null) {
+    return (
+      <StartAgainView
+        session={startAgain}
+        onOpenAccount={props.onOpenAccount}
+        onGuard={props.onGuard}
+      />
+    );
   }
   if (restore !== null) {
     const finish = (): void => {
@@ -63,7 +119,13 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
       void lookAgain();
     };
     return (
-      <RestoreView session={restore} onClose={onClose} onDone={finish} onGuard={props.onGuard} />
+      <RestoreView
+        session={restore}
+        onClose={onClose}
+        onDone={finish}
+        onNoKey={() => begin?.({ at: 'L1', origin: 'R1' })}
+        onGuard={props.onGuard}
+      />
     );
   }
   if (look === null || look.screen.id === 'load') {
@@ -82,13 +144,56 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
     return <StartFlow key="start" look={look} onClose={onClose} />;
   }
   return (
-    <RoutedScreen
-      {...props}
-      key={look.screen.id}
-      screen={look.screen}
-      look={look}
-      onTryAgain={lookAgain}
-    />
+    <>
+      <StoppedTry />
+      <RoutedScreen
+        {...props}
+        key={look.screen.id}
+        screen={look.screen}
+        look={look}
+        onStartAgain={begin}
+        onTryAgain={lookAgain}
+      />
+    </>
+  );
+}
+
+/** The dialog is gone: what has not begun to work ends with it, whatever screen showed it. */
+function useEndsWithDialog(session: { dialogClosed(): void } | null): void {
+  const isShown = useRef(false);
+  useEffect(() => {
+    if (session === null) return;
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+      // Later, because React's strict mode mounts everything twice.
+      queueMicrotask(() => {
+        if (!isShown.current) session.dialogClosed();
+      });
+    };
+  }, [session]);
+}
+
+const SEEN_AFTER_MS = 1000;
+
+/** What a stopped try left to say, once, above the next screen that is shown. */
+function StoppedTry(): JSX.Element | null {
+  const stopped = useSyncExternalStore(stoppedTry.subscribe, stoppedTry.getSnapshot);
+  useEffect(() => {
+    if (stopped === null) return;
+    let isSeen = false;
+    const timer = setTimeout(() => {
+      isSeen = true;
+    }, SEEN_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      if (isSeen) stoppedTry.set(null);
+    };
+  }, [stopped]);
+  return stopped === null ? null : (
+    <p role="status" className="df-msg__notice">
+      {THIS_TRY[stopped]} Throw away the new key you just saved.
+    </p>
   );
 }
 
@@ -180,15 +285,29 @@ function RoutedScreen({
   onReady,
   onSignIn,
   onOpenAccount,
+  onStartAgain,
 }: MessengerFlowProps & {
   readonly screen: Screen;
   readonly look: Look;
+  /** Null: the package is not open, so nothing can begin. */
+  readonly onStartAgain: ((entry: StartAgainEntry) => void) | null;
   readonly onTryAgain: () => Promise<void>;
 }): JSX.Element {
-  const [isStartingAgain, setIsStartingAgain] = useState(false);
   const { id } = screen;
   const reason = 'reason' in screen ? screen.reason : undefined;
-  if (isStartingAgain) return <StartAgainLater noKeyWorks onClose={onClose} />;
+  const notice = 'notice' in screen && screen.notice === 'start_again_undone' ? 'undone' : null;
+  // L1 and L2 belong to the course of starting again, which asks the relay as it opens.
+  const entry: StartAgainEntry | null =
+    id === 'L1'
+      ? { at: 'L1', origin: reason === 'no_key_works' ? 'row12' : 'R1' }
+      : id === 'L2'
+        ? { at: 'L2', origin: reason === 'no_key_works' ? 'row12' : 'R1', notice }
+        : null;
+  useEffect(() => {
+    if (entry === null || onStartAgain === null || usedLooks.has(look)) return;
+    usedLooks.add(look);
+    onStartAgain(entry);
+  });
   switch (id) {
     case 'today':
       return <>{today}</>;
@@ -215,13 +334,17 @@ function RoutedScreen({
       return (
         <SetupInterrupted
           wasRefused={false}
-          onSetUpAgain={() => setIsStartingAgain(true)}
+          onSetUpAgain={() => onStartAgain?.({ at: 'I1' })}
           onClose={onClose}
         />
       );
     case 'L1':
     case 'L2':
-      return <StartAgainLater noKeyWorks={reason === 'no_key_works'} onClose={onClose} />;
+      return onStartAgain === null ? (
+        <Unavailable onTryAgain={onTryAgain} onClose={onClose} />
+      ) : (
+        <Loading step={null} onClose={onClose} />
+      );
     case 'D1':
       if (reason === undefined) {
         return <Ready scope={signIn.accountId} onReady={onReady} onClose={onClose} />;
@@ -306,9 +429,15 @@ export function KeyFlow({
   onClose,
   onGuard,
   onRoute,
+  isLed = false,
+  onSetUpAgain = null,
 }: Pick<MessengerFlowProps, 'masked' | 'onClose' | 'onGuard'> & {
   readonly session: KeySession;
   readonly onRoute: () => Promise<void>;
+  /** Starting again leads this session: it shows what comes between the key screens. */
+  readonly isLed?: boolean;
+  /** "Set up again" on I1. Null: nothing can begin here. */
+  readonly onSetUpAgain?: (() => void) | null;
 }): JSX.Element {
   const state = useSyncExternalStore(session.state.subscribe, session.state.getSnapshot);
   const text = useSyncExternalStore(session.text.subscribe, session.text.getSnapshot);
@@ -338,8 +467,9 @@ export function KeyFlow({
       exit.to === 'route' || (exit.to === 'closed' && session.state.getSnapshot().done);
     if (exit.to === 'closed' && !goesOn) onClose();
     else if (goesOn) void onRoute().finally(() => endSession(session));
-    else setGoesTo(exit);
-  }, [exit, session, onClose, onRoute]);
+    // P1, and L2 or W1 after a refusal, are shown by the course that leads.
+    else if (!isLed || exit.to === 'D1' || exit.to === 'N1') setGoesTo(exit);
+  }, [exit, session, isLed, onClose, onRoute]);
 
   // A key that nobody has confirmed is gone with the dialog, however that disappears.
   const isShown = useRef(false);
@@ -351,7 +481,9 @@ export function KeyFlow({
       queueMicrotask(() => {
         const { screen: last } = session.state.getSnapshot();
         const isOver = last === 'K1' || last === 'K2' || last === 'X1' || last === 'left';
-        if (isOver && !isShown.current) endSession(session);
+        // While starting again leads, the key waits hidden for the identity check.
+        const isKept = startAgainSession.getSnapshot() !== null;
+        if (isOver && !isShown.current && !isKept) endSession(session);
       });
     };
   }, [session]);
@@ -361,7 +493,8 @@ export function KeyFlow({
     if (session.state.getSnapshot().exit === null) onClose();
   };
   if (goesTo !== null) {
-    return <Beyond exit={goesTo} state={state} onTryAgain={onRoute} onClose={onClose} />;
+    // D1 and N1 come with plan 25.
+    return <Unavailable onTryAgain={onRoute} onClose={onClose} />;
   }
   switch (screen) {
     case 'K1':
@@ -406,7 +539,12 @@ export function KeyFlow({
         <SetupInterrupted
           key="I1"
           wasRefused={state.notice === 'set_up_again_refused'}
-          onSetUpAgain={() => setGoesTo({ to: 'P1' })}
+          onSetUpAgain={() => {
+            // The course that leads makes the next key. Without one, a new course begins.
+            if (isLed) return send({ type: 'set_up_again' });
+            endSession(session);
+            onSetUpAgain?.();
+          }}
           onClose={close}
         />
       );
@@ -415,32 +553,5 @@ export function KeyFlow({
       return <Unavailable key="U1" onTryAgain={session.checkAgain} onClose={onClose} />;
     case 'left':
       return <Loading step={null} onClose={onClose} />;
-  }
-}
-
-/** Where a path leads that this flow does not show itself. */
-function Beyond({
-  exit: { to },
-  state: { path },
-  onTryAgain,
-  onClose,
-}: {
-  readonly exit: KeyExit;
-  readonly state: KeyState;
-  readonly onTryAgain: () => Promise<void>;
-  readonly onClose: () => void;
-}): JSX.Element {
-  switch (to) {
-    case 'D1':
-    case 'N1':
-    case 'W1':
-      return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
-    default:
-      return (
-        <StartAgainLater
-          noKeyWorks={path.kind === 'start_again' && path.origin === 'I1'}
-          onClose={onClose}
-        />
-      );
   }
 }

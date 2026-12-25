@@ -108,8 +108,11 @@ export function createMessengerApi(client: RelayClient): MessengerApi {
         if (codeOf(answer.body) === 'ACCOUNT_DELETION_SCHEDULED') onDeletionScheduled();
         return readSessionAnswer(answer.status, answer.body);
       },
-      // Starting again is not built yet (plan 24).
-      bindIdentityReset: async () => false,
+      bindIdentityReset: async (permissionId, masterKey) => {
+        const path = `/v1/messenger/reset-permissions/${encodeURIComponent(permissionId)}/key`;
+        const answer = await ask(path, { method: 'PUT', body: { masterKey } });
+        return answer?.status === 200;
+      },
       groupNames: (roomId) => groupNames(ask, roomId),
     }),
   };

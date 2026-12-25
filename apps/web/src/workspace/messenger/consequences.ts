@@ -76,3 +76,20 @@ export function consequences(facts: ConsequenceFacts): Consequences {
     mentionCompleteSetup: false,
   };
 }
+
+/** The words for it, the same on every screen (03-UI-SPEC). Null: the sentence is left out. */
+export const SO_FAR: Readonly<Record<Consequences['soFar'], string | null>> = {
+  nothing_deleted: 'Nothing has been deleted.',
+  wait_deletes_nothing: 'The wait itself deletes nothing.',
+  may_be_gone: 'Starting again was already tried. Your earlier messages may be gone for good.',
+  say_nothing: null,
+};
+export const THIS_TRY: Readonly<Record<Consequences['thisTry'], string>> = {
+  nothing_changed: 'Nothing was changed.',
+  this_try_changed_nothing: 'This try changed nothing.',
+};
+export const AFTER_THIS: Readonly<Record<Consequences['afterThis'], string | null>> = {
+  gone: 'After this step, your earlier messages are gone for good.',
+  may_be_gone: 'After this step, your earlier messages may be gone for good.',
+  no_warning: null,
+};

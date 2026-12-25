@@ -84,6 +84,14 @@
   font: var(--df-font-body-sm);
 }
 
+/* What an earlier try left to say, above the screen that follows it. */
+.df-msg__notice {
+  max-width: 60ch;
+  margin: 0 0 var(--df-space-lg);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
 /* Always in the page, so that a change is read out, but without a gap while it is empty. */
 .df-msg__status:empty {
   margin-top: calc(-1 * var(--df-space-lg));

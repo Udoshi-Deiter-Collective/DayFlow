@@ -2,11 +2,10 @@ import type { KeyProblem } from '@dayflow/messenger';
 import { type JSX, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Field } from '../../ui/Field';
 import { MessengerScreen } from '../MessengerScreen';
-import { KEY_FILE_NAME } from '../recoveryKeyText';
 import type { RestoreReason, RestoreState } from '../restoreFlow';
 import { useFocusOnProblem } from './IntroScreens';
 
-/** R1 to R3 and L1: the way back with the recovery key. */
+/** R1 to R3: the way back with the recovery key. */
 
 const BRINGS_BACK = 'Your recovery key brings back those that were backed up.';
 const REASONS: Readonly<Record<RestoreReason, JSX.Element>> = {
@@ -161,32 +160,5 @@ export const Restored = ({
         : 'Some older messages couldn’t be opened. They may have been sent while you were signed out everywhere, or before their backup was finished.'}
     </p>
     {someLost ? <p>Some messages that were only on this device couldn’t be saved.</p> : null}
-  </MessengerScreen>
-);
-
-/** The list of other devices and the way to them come with D1 and E1 (plan 25). */
-export const LookForKey = ({
-  onEnterKey,
-  onNothingLeft,
-}: {
-  readonly onEnterKey: () => void;
-  readonly onNothingLeft: () => void;
-}): JSX.Element => (
-  <MessengerScreen
-    heading="Look for your key first"
-    actions={[
-      { label: 'Enter my key', style: 'primary', onPress: onEnterKey },
-      { label: 'I have no key and no device', onPress: onNothingLeft },
-    ]}
-  >
-    <ul>
-      <li>Search your password manager for “DayFlow”.</li>
-      <li>Search your files for {KEY_FILE_NAME.replace(/\.txt$/, '')}.</li>
-      <li>Look where you keep important papers.</li>
-    </ul>
-    <p>
-      Do you have a device that still shows your messages? Then you don’t have to start again. Open
-      DayFlow Messenger there and choose “Devices and recovery key”, then “Make a new recovery key”.
-    </p>
   </MessengerScreen>
 );

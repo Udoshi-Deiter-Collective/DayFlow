@@ -92,6 +92,8 @@ export interface StartAgainState {
   readonly said: Consequences;
   /** An old local store is here, so "gone for good" would be too certain. */
   readonly hasOldStore: boolean;
+  /** After I1, and no refusal yet: nothing can be lost, so P1 asks without a warning. */
+  readonly isFirstSetup: boolean;
   readonly view: StartAgainView;
 }
 
@@ -129,6 +131,8 @@ export interface StartAgainSession {
   cantUse(): void;
   /** "Check again" on W0. */
   checkAgain(): void;
+  /** "Go on" on W1, once the wait is ready. */
+  useWait(): void;
   signOut(): void;
   /** Every button that closes, and "Stop, change nothing". */
   close(): void;
@@ -167,6 +171,7 @@ export function createStartAgainSession(
     origin,
     said: UNKNOWN,
     hasOldStore: false,
+    isFirstSetup: origin === 'I1',
     view: { screen: 'asking' },
   });
 
@@ -213,6 +218,8 @@ export function createStartAgainSession(
     onExit(exit);
   };
 
+  const isFirstSetup = (): boolean => origin === 'I1' && !refusedAfterI1;
+
   /** Fresh answers of the relay and of the package, and what may be said by them. */
   const look = async (): Promise<IdentityFacts | null> => {
     const [answer, real] = await Promise.all([
@@ -231,12 +238,15 @@ export function createStartAgainSession(
       refusedAfterI1,
     };
     if (!isOver) {
-      state.set({ ...state.getSnapshot(), said: consequences(given), hasOldStore: oldStoreHere });
+      state.set({
+        ...state.getSnapshot(),
+        said: consequences(given),
+        hasOldStore: oldStoreHere,
+        isFirstSetup: isFirstSetup(),
+      });
     }
     return answer;
   };
-
-  const isFirstSetup = (): boolean => origin === 'I1' && !refusedAfterI1;
 
   // ---- The key, and the work after the permission ----
 
@@ -631,6 +641,13 @@ export function createStartAgainSession(
         }
         w0({ type: 'checked', facts: answer });
       });
+    },
+    useWait: () => {
+      const now = view();
+      if (now.screen !== 'W1' || now.wait === 'starting' || now.wait.state !== 'ready') return;
+      const { id, method, lost: lostThen } = now.wait;
+      lost = lostThen;
+      follow({ to: 'P1', way: { way: 'after_wait', waitId: id }, method });
     },
     signOut: () => leave({ to: 'O1' }),
     close: () => {

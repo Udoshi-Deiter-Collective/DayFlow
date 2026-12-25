@@ -9,6 +9,8 @@ export interface ScreenAction {
   readonly style?: 'primary' | 'danger';
   /** It stays focusable, so that the focus is not lost while it works. */
   readonly isBusy?: boolean;
+  /** The ID of the text that says why it can't be used. It stays focusable, so that this is read. */
+  readonly unavailableBy?: string;
 }
 
 export interface MessengerScreenProps {
@@ -27,7 +29,7 @@ export interface MessengerScreenProps {
 }
 
 function ActionButton({
-  action: { label, onPress, style, isBusy = false },
+  action: { label, onPress, style, isBusy = false, unavailableBy },
   isSubmit,
 }: {
   readonly action: ScreenAction;
@@ -37,8 +39,9 @@ function ActionButton({
     <button
       type={isSubmit ? 'submit' : 'button'}
       className={`df-auth-btn df-auth-btn--${style ?? 'soft'}`}
-      aria-disabled={isBusy || undefined}
-      onClick={isSubmit || isBusy ? undefined : onPress}
+      aria-disabled={isBusy || unavailableBy !== undefined || undefined}
+      aria-describedby={unavailableBy}
+      onClick={isSubmit || isBusy || unavailableBy !== undefined ? undefined : onPress}
     >
       {label}
     </button>
@@ -83,7 +86,7 @@ export function MessengerScreen({
   if (!isForm) return <div className="df-msg">{content}</div>;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (first?.isBusy !== true) first?.onPress();
+    if (first?.isBusy !== true && first?.unavailableBy === undefined) first?.onPress();
   };
   return (
     <form className="df-msg" noValidate onSubmit={submit}>

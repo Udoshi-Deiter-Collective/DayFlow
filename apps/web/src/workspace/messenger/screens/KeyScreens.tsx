@@ -1,5 +1,6 @@
 import { type JSX, type ReactNode, useState } from 'react';
 import { Field } from '../../ui/Field';
+import { SO_FAR } from '../consequences';
 import {
   isFirstSetup,
   isUnfinished,
@@ -158,12 +159,16 @@ const stopWords = (state: KeyState): StopWords => {
         text: 'The new key will not be used, so throw away any copy. Your old key still works.',
         stop: 'Keep the old key',
       };
-    case 'start_again':
+    case 'start_again': {
+      // Once a wait was used, or where nothing can be said, "nothing has been deleted" is left out.
+      const soFar = SO_FAR[state.path.soFar ?? 'nothing_deleted'];
+      const rest = 'The key you just saw will never work, so throw away any copy.';
       return {
         heading: 'Stop starting again?',
-        text: 'Nothing has been deleted. The key you just saw will never work, so throw away any copy.',
-        stop: 'Stop, change nothing',
+        text: soFar === null ? rest : `${soFar} ${rest}`,
+        stop: state.path.soFar === 'may_be_gone' ? 'Stop' : 'Stop, change nothing',
       };
+    }
   }
 };
 
