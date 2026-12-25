@@ -120,3 +120,7 @@ All became stricter. None was removed.
 - Not touched: the rules for a block in a shared group (D-30, D-45 and D-56 of Phase 2).
 
 ## Self-Check: PASSED
+
+## Correction by the orchestrator: a newer base
+
+After this plan, `main` (125b2b5, the new version notice) was merged as `95beb3c`. It adds to the initial bundle for reasons that are not the messenger's. For all size limits (D-37) and for comparing older tests, `PHASE_BASE` is therefore `95beb3c`, with `main` 93,582 bytes and `WorkspaceApp` 64,067 bytes (gzip, clean build). Gap plan 02-13 comes after it and changes only the relay, the policy module and documents.
