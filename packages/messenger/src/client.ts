@@ -195,7 +195,7 @@ async function start(
       userId,
       deviceId,
       accessToken,
-      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens)),
+      fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens, stopping.signal)),
       logger: silentLogger,
       disableVoip: true,
       scheduler: new MatrixScheduler(),

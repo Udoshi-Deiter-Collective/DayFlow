@@ -80,7 +80,11 @@ describe('renewal', () => {
       const isNew = new Headers(init?.headers).get('Authorization') === 'Bearer a2';
       return isNew ? Response.json({}) : refused();
     });
-    const matrixFetch = createMatrixFetch('https://matrix.test', keeper);
+    const matrixFetch = createMatrixFetch(
+      'https://matrix.test',
+      keeper,
+      new AbortController().signal,
+    );
     const answers = await Promise.all(
       Array.from({ length: 10 }, () =>
         matrixFetch('https://matrix.test/_matrix/client/v3/sync', {
