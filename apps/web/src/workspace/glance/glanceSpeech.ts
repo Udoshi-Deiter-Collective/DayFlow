@@ -12,6 +12,7 @@ const SILENCE =
 const RELAY_TIMEOUT_MS = 20_000;
 /** A browser without any voice never says that it cannot speak. */
 const BROWSER_START_MS = 3_000;
+const VOICES_MS = 1_000;
 
 export type SpeechPhase = 'preparing' | 'speaking';
 /** `stopped`: somebody stopped it, or something else is read now. */
@@ -28,6 +29,8 @@ export interface SpeakOptions {
   readonly relayTtsEnabled: boolean;
   readonly privacyCurtain: boolean;
   readonly accessToken: string | null;
+  /** Send the text nowhere: no relay, and only voices that the device itself speaks with. */
+  readonly onDeviceOnly?: boolean;
   readonly onPhase?: (phase: SpeechPhase) => void;
 }
 
@@ -109,7 +112,38 @@ const playBlob = async (
   }
 };
 
-const speakInBrowser = (o: SpeakOptions, stop: AbortSignal): Promise<SpeechOutcome> => {
+/** The voices of the device itself. Browsers may list them only a moment after the first question. */
+const deviceVoices = async (synth: SpeechSynthesis): Promise<readonly SpeechSynthesisVoice[]> => {
+  if (synth.getVoices().length === 0) {
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(late);
+        synth.removeEventListener('voiceschanged', done);
+        resolve();
+      };
+      const late = setTimeout(done, VOICES_MS);
+      synth.addEventListener('voiceschanged', done);
+    });
+  }
+  return synth.getVoices().filter((v) => v.localService);
+};
+
+const speakOnDevice = async (o: SpeakOptions, stop: AbortSignal): Promise<SpeechOutcome> => {
+  const synth = globalThis.speechSynthesis;
+  if (synth === undefined) return 'failed';
+  const voices = await deviceVoices(synth);
+  if (stop.aborted) return 'stopped';
+  const voice =
+    voices.find((v) => v.name === o.browserVoiceName) ??
+    voices.find((v) => v.lang.slice(0, 2) === (o.lang ?? 'en').slice(0, 2));
+  return voice === undefined ? 'failed' : speakInBrowser(o, stop, voice);
+};
+
+const speakInBrowser = (
+  o: SpeakOptions,
+  stop: AbortSignal,
+  voice?: SpeechSynthesisVoice,
+): Promise<SpeechOutcome> => {
   const synth = globalThis.speechSynthesis;
   if (synth === undefined || typeof SpeechSynthesisUtterance === 'undefined') {
     return Promise.resolve('failed');
@@ -119,8 +153,9 @@ const speakInBrowser = (o: SpeakOptions, stop: AbortSignal): Promise<SpeechOutco
     utter.rate = 1.03;
     utter.volume = clampVolume(o.volume);
     if (o.lang && o.lang !== 'auto') utter.lang = o.lang;
-    const named = synth.getVoices().find((v) => v.name === o.browserVoiceName);
+    const named = voice ?? synth.getVoices().find((v) => v.name === o.browserVoiceName);
     if (named) utter.voice = named;
+    if (voice) utter.lang = voice.lang;
     const silent = setTimeout(() => {
       synth.cancel();
       resolve('failed');
@@ -152,6 +187,10 @@ export async function speakGlanceText(o: SpeakOptions): Promise<SpeechOutcome> {
   const { signal } = controller;
   current = controller;
   try {
+    if (o.onDeviceOnly) {
+      o.onPhase?.('preparing');
+      return await speakOnDevice(o, signal);
+    }
     const audio = o.relayTtsEnabled && o.voiceEngine !== 'browser' ? primeGlanceSpeech() : null;
     o.onPhase?.('preparing');
     if (audio !== null) {
