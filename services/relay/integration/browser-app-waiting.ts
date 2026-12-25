@@ -55,15 +55,19 @@ export async function typeMailCode(
   await page.keyboard.type(code);
 }
 
-export interface Waiting {
+export interface BeforeWaiting {
   readonly first: Device;
   readonly second: Device;
   readonly ben: Device;
   readonly roomId: string;
   readonly userId: string;
   readonly keyBefore: string;
-  /** The second browser, on W1. */
+  /** The second browser, on W0 and then on W1. */
   readonly page: Page;
+  /** The mails that were there before W0 sent its code. */
+  readonly known: ReadonlySet<string>;
+}
+export interface Waiting extends BeforeWaiting {
   readonly link: string;
 }
 
@@ -91,8 +95,8 @@ export function appWait(relay: RealRelay, browsers: Browsers) {
         )
     ).rows;
 
-  /** Ann has only her email address. A new browser of hers has no key, and starts the wait. */
-  async function startsWaiting(): Promise<Waiting> {
+  /** Ann has only her email address. A new browser of hers has no key, and stands on W0. */
+  async function beforeWaiting(): Promise<BeforeWaiting> {
     const [first, ben] = [await browsers.newDevice(), await browsers.newDevice()];
     await connectPeople(relay, first.person, ben.person);
     await turnOn(first);
@@ -120,6 +124,14 @@ export function appWait(relay: RealRelay, browsers: Browsers) {
     await seesHeading(page, 'First, a wait of about 24 hours');
     await ready(page, 'Start the wait');
     expect(await waits(first.person)).toEqual([]);
+    return { first, second, ben, roomId, userId, keyBefore, page, known };
+  }
+
+  /** The same, and she starts the wait. */
+  async function startsWaiting(): Promise<Waiting> {
+    const before = await beforeWaiting();
+    const { first, userId, keyBefore, page, known } = before;
+    const { email } = first.person;
     await typeMailCode(page, email, known);
     await page.keyboard.press('Enter');
     // ---- W1 ----
@@ -145,10 +157,10 @@ export function appWait(relay: RealRelay, browsers: Browsers) {
         `^${PAGE_ORIGIN.replaceAll('.', '\\.')}/stop-start-again\\.html#[A-Za-z0-9_-]{20,}$`,
       ),
     );
-    return { first, second, ben, roomId, userId, keyBefore, page, link };
+    return { ...before, link };
   }
 
-  return { aDayPasses, waits, startsWaiting };
+  return { aDayPasses, waits, beforeWaiting, startsWaiting };
 }
 
 /** A browser that is signed in nowhere, with the app's files as the web server hands them out. */

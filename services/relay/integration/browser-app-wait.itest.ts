@@ -1,5 +1,6 @@
+import type { Request } from '@playwright/test';
 import { expect, it } from 'vitest';
-import { openMessenger, reads, say, useBrowsers } from './browser.js';
+import { interruptAt, openMessenger, pathOf, reads, say, useBrowsers } from './browser.js';
 import {
   backToTestPage,
   confirmKey,
@@ -10,8 +11,8 @@ import {
   seesChats,
   seesHeading,
 } from './browser-app.js';
-import { appWait, notice, outside, ready, typeMailCode } from './browser-app-waiting.js';
-import { mailsTo } from './mail-sink.js';
+import { appWait, heading, notice, outside, ready, typeMailCode } from './browser-app-waiting.js';
+import { mailsFor, mailsTo } from './mail-sink.js';
 import { useRealRelay } from './real-relay.js';
 import { masterKey } from './start-again.js';
 
@@ -22,7 +23,7 @@ import { masterKey } from './start-again.js';
 
 const relay = useRealRelay();
 const browsers = useBrowsers(relay);
-const { aDayPasses, waits, startsWaiting } = appWait(relay, browsers);
+const { aDayPasses, waits, beforeWaiting, startsWaiting } = appWait(relay, browsers);
 
 it('the link in the email stops the wait, once, from a browser that is signed in nowhere', async () => {
   const { first, second, userId, keyBefore, page, link } = await startsWaiting();
@@ -125,4 +126,35 @@ it('a day later the wait is ready, and starting again finishes with one more cod
   await openMessenger(lab);
   await say(ben, lab, roomId, 'after the wait');
   await reads(lab.browser, roomId, 'after the wait');
+});
+
+it('a lost answer to "Start the wait" is said as it is, and "Check again" finds the one wait', async () => {
+  const { first, userId, keyBefore, page, known } = await beforeWaiting();
+  const { email } = first.person;
+  // The relay gets the request and begins the wait; its answer never arrives, and neither does
+  // the answer to the question that the app asks next, before it says a word about the wait.
+  const isStartOrLook = (request: Request): boolean =>
+    (request.method() === 'POST' && pathOf(request) === '/v1/messenger/reset-waits') ||
+    (request.method() === 'GET' && pathOf(request) === '/v1/messenger/identity-check');
+  const cut = await interruptAt(page, isStartOrLook, 'lost');
+  await typeMailCode(page, email, known);
+  await page.keyboard.press('Enter');
+  await cut.happened;
+  await dialogOf(page)
+    .getByText(/We don’t know yet if the wait has begun/)
+    .first()
+    .waitFor({ timeout: 60_000 });
+  expect(await waits(first.person)).toEqual([{ state: 'waiting', reason: null }]);
+
+  await cut.restore();
+  await pressIn(page, 'Check again');
+  await heading(page, /^You can start again after /);
+  // One wait and one announcement, whatever the screen had to ask twice.
+  expect(await waits(first.person)).toEqual([{ state: 'waiting', reason: null }]);
+  const told = (await mailsFor(email)).filter(({ subject }) =>
+    subject.includes('someone asked to start your messages again'),
+  );
+  expect(told).toHaveLength(1);
+  expect(await masterKey(userId)).toBe(keyBefore);
+  await page.close();
 });
