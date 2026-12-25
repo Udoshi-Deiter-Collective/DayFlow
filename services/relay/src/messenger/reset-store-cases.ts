@@ -215,8 +215,10 @@ export function describeResetStore(name: string, createDriver: () => Promise<Res
           expiresAt: new Date(Date.now() + HOUR),
         });
         const after = await actors.facts(ann);
-        expect(after.now - after.sessionStartedAt).toBeGreaterThanOrEqual(3 * HOUR);
-        expect(after.now - before.now).toBeGreaterThanOrEqual(3 * HOUR);
+        // The age of the sign-in has grown by the three hours, on either kind of clock.
+        const age = (facts: typeof before): number => facts.now - facts.sessionStartedAt;
+        expect(age(after)).toBeGreaterThanOrEqual(3 * HOUR);
+        expect(age(after) - age(before)).toBeGreaterThanOrEqual(3 * HOUR);
       });
 
       it('reports a factor that was added in this session, with its time', async () => {
