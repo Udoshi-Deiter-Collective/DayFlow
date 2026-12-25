@@ -423,7 +423,9 @@ export function fakeContacts(
     block: async (target) => {
       const isTarget = (c: Contact): boolean =>
         'userId' in target ? c.userId === target.userId : c.id === target.contactId;
-      const displayName = contacts.find(isTarget)?.displayName ?? null;
+      // As the relay does it: no name for a block by user ID, not even of a contact.
+      const displayName =
+        'userId' in target ? null : (contacts.find(isTarget)?.displayName ?? null);
       contacts = contacts.filter((c) => !isTarget(c));
       const userId = 'userId' in target ? target.userId : null;
       blocked = [...blocked, { id: 'b1', displayName, userId, createdAt: FAR }];

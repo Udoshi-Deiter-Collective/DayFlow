@@ -280,7 +280,11 @@ function Safety({
       masked={masked}
       report={userId === null || source === null ? null : reportOn(userId, name)}
       onBlock={async () => {
-        const target = userId === null ? { contactId: contactId ?? '' } : { userId };
+        // As a contact if possible: the list of blocked people has a name only for contacts.
+        const known =
+          contactId ?? people.contacts?.find((c) => userId !== null && c.userId === userId)?.id;
+        const target =
+          known === undefined && userId !== null ? { userId } : { contactId: known ?? '' };
         const isDone = await api.block(target);
         if (isDone) void people.refresh();
         return isDone;
