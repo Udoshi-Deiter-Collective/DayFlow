@@ -1,4 +1,4 @@
-import type { BackupState } from '@dayflow/messenger';
+import type { BackupState, Unsent } from '@dayflow/messenger';
 import { type JSX, useCallback, useEffect, useRef, useState } from 'react';
 import { authApi } from '../api/authApi';
 import { useAuth } from '../state/authStore';
@@ -30,12 +30,18 @@ const viewOf = (backup: BackupState, hasKeptStore: boolean): BackupView => {
   return backup === 'unknown' ? 'checking' : 'unreachable';
 };
 
+const NOTHING_UNSENT: Unsent = { messages: 0, drafts: 0 };
+
 /**
  * Opens the messenger if it is not open, because keys that arrived meanwhile still wait on the
  * server. "Complete" could be false without them.
  */
-function useBackup(scope: string | null): BackupView {
+function useMessagesHere(scope: string | null): {
+  readonly backup: BackupView;
+  readonly unsent: Unsent;
+} {
   const [view, setView] = useState<BackupView>('checking');
+  const [unsent, setUnsent] = useState(NOTHING_UNSENT);
   useEffect(() => {
     if (scope === null) return;
     let stop = (): void => undefined;
@@ -43,10 +49,12 @@ function useBackup(scope: string | null): BackupView {
     void openMessengerClient(scope).then((opened) => {
       if (isOver) return;
       if (opened.kind !== 'open') return setView('unreachable');
-      const { backup, keys, closed } = opened.client;
-      const look = (): void =>
+      const { backup, keys, closed, unsent: waiting } = opened.client;
+      const look = (): void => {
         setView(viewOf(backup.getSnapshot(), keys.hasKeptStore.getSnapshot()));
-      const leave = [backup.subscribe(look), keys.hasKeptStore.subscribe(look)];
+        setUnsent(waiting.getSnapshot());
+      };
+      const leave = [backup, keys.hasKeptStore, waiting].map((part) => part.subscribe(look));
       stop = () => {
         for (const unsubscribe of leave) unsubscribe();
       };
@@ -61,7 +69,7 @@ function useBackup(scope: string | null): BackupView {
       stop();
     };
   }, [scope]);
-  return view;
+  return { backup: view, unsent };
 }
 
 /** Whether the relay has scheduled the deletion, also if its answer was lost. */
@@ -89,7 +97,7 @@ function Question({ request, onClose, onSignedOut }: SignOutGuardProps): JSX.Ele
   const { accountId, askSignIn, signOut } = useAuth();
   // Whose messages these are, also after the sign-in is over.
   const [scope] = useState(accountId);
-  const backup = useBackup(scope);
+  const { backup, unsent } = useMessagesHere(scope);
   const [isSecond, setIsSecond] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [problem, setProblem] = useState<SignOutProblem>(null);
@@ -158,7 +166,7 @@ function Question({ request, onClose, onSignedOut }: SignOutGuardProps): JSX.Ele
     );
   };
 
-  const shared = { kind, isWorking, problem, onStay: stay, onGo: () => void go() };
+  const shared = { kind, unsent, isWorking, problem, onStay: stay, onGo: () => void go() };
   return (
     <Dialog
       open

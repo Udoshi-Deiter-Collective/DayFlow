@@ -26,9 +26,11 @@ const FIRST = 'Your messages aren’t fully backed up';
 const STATES = [
   'O1',
   'O1&failed=1',
+  'O1&unsent=2&drafts=1',
   'O1-old',
   'O1-complete',
   'O1-key',
+  'O1-key&unsent=1',
   'O1-delete',
   'O1-delete-key',
   'O1-left',
@@ -65,6 +67,17 @@ test('nothing moves when the backup finishes, and the way on is said', async ({ 
   await expect(
     messenger(page).getByRole('heading', { name: 'Do you have your recovery key?' }),
   ).toBeFocused();
+});
+
+test('what was not sent is counted before a sign-out, and only there', async ({ page }) => {
+  await page.goto(`${STATES_URL}/?state=O1&unsent=2&drafts=1`);
+  await expect(messenger(page)).toContainText(
+    'You have 2 messages that haven’t been sent yet. They are lost if you sign out. You have text in 1 chat that you haven’t sent. It is lost if you sign out.',
+  );
+  for (const state of ['O1', 'O1-delete&unsent=2']) {
+    await page.goto(`${STATES_URL}/?state=${state}`);
+    await expect(messenger(page)).not.toContainText('sent');
+  }
 });
 
 const DEVICE = { id: 'device-1', label: 'Test browser', status: 'approved', isCurrent: true };

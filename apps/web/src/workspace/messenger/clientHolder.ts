@@ -34,7 +34,7 @@ export type AppKeys = Pick<
   ): ReturnType<MessengerKeys['run']>;
 };
 export interface AppClient
-  extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending'> {
+  extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending' | 'unsent'> {
   readonly keys: AppKeys;
 }
 export type LoadStep = 'downloading' | 'opening' | 'connecting';
@@ -78,6 +78,7 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
       closed: client.closed,
       close: () => client.close(),
       backup: client.backup,
+      unsent: client.unsent,
       pauseSending: (isPaused) => client.pauseSending(isPaused),
     },
   };

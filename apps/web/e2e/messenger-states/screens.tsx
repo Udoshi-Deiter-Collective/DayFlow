@@ -266,6 +266,7 @@ function Breaks(props: { readonly isRepaired: boolean; readonly onClose: () => v
 const question = (kind: SignOutKind, close: () => void) => ({
   kind,
   isWorking: false,
+  unsent: { messages: Number(ask.get('unsent')), drafts: Number(ask.get('drafts')) },
   problem: ask.has('failed') ? ('failed' as const) : null,
   onStay: close,
   onGo: nothing,

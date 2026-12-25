@@ -1,3 +1,4 @@
+import type { Unsent } from '@dayflow/messenger';
 import type { JSX } from 'react';
 import { MessengerScreen, type ScreenAction, Warning } from '../MessengerScreen';
 import type { SignOutKind } from '../signOutRequest';
@@ -10,6 +11,7 @@ export type SignOutProblem = 'failed' | null;
 
 export interface SignOutScreenProps {
   readonly kind: SignOutKind;
+  readonly unsent: Unsent;
   readonly isWorking: boolean;
   readonly problem: SignOutProblem;
   readonly onStay: () => void;
@@ -51,6 +53,26 @@ const Problem = ({ kind, problem }: SignOutScreenProps): JSX.Element | null =>
         : 'We couldn’t sign you out. Nothing was deleted. Try again.'}
     </p>
   );
+/** Deleting the account keeps them, because the person may cancel that. */
+const NotSentYet = ({ kind, unsent }: SignOutScreenProps): JSX.Element | null => {
+  const { messages, drafts } = unsent;
+  if (isDeleting(kind) || (messages === 0 && drafts === 0)) return null;
+  return (
+    <Warning isDanger>
+      {messages === 0
+        ? null
+        : messages === 1
+          ? 'You have 1 message that hasn’t been sent yet. It is lost if you sign out.'
+          : `You have ${messages} messages that haven’t been sent yet. They are lost if you sign out.`}
+      {messages > 0 && drafts > 0 ? ' ' : null}
+      {drafts === 0
+        ? null
+        : drafts === 1
+          ? 'You have text in 1 chat that you haven’t sent. It is lost if you sign out.'
+          : `You have text in ${drafts} chats that you haven’t sent. It is lost if you sign out.`}
+    </Warning>
+  );
+};
 /** Which devices have messages is not known before plan 20, so this always stands here. */
 const OtherDevices = (): JSX.Element => (
   <p>
@@ -88,6 +110,7 @@ export function BackupUnfinished({
           ? 'If you delete your account now, you may lose some messages for good, even if you cancel later. Nobody can get them back.'
           : 'If you sign out now, you may lose some messages for good. Nobody can get them back.'}
       </Warning>
+      <NotSentYet {...props} />
       {backup === 'old_store' ? (
         <p>
           Some messages on this device may not be backed up yet. To back them up, open DayFlow
@@ -119,6 +142,7 @@ export function HaveYourKey(props: SignOutScreenProps): JSX.Element {
           ? 'Messages are off as soon as you choose “Delete account”. You can cancel for 30 days. After cancelling, you need your recovery key to open your messages.'
           : 'Signing out deletes the messages on this device. You need your recovery key to open them again.'}
       </p>
+      <NotSentYet {...props} />
       {isDelete ? <OtherDevices /> : null}
       <Problem {...props} />
     </MessengerScreen>
