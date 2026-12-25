@@ -200,14 +200,22 @@ export interface RelayRepository {
   deletePasskey(accountId: string, passkeyId: string): Promise<boolean>;
 
   // TOTP
-  upsertTotpFactor(
+  /**
+   * Store a confirmed authenticator in one statement. With `replaces`, that authenticator must still
+   * be there; without it, there must be none. False means that this changed and nothing was stored.
+   */
+  activateTotpFactor(
     accountId: string,
-    input: { readonly encryptedSecret: Buffer; readonly recoveryHashes: readonly string[] },
-  ): Promise<void>;
+    input: {
+      readonly encryptedSecret: Buffer;
+      readonly recoveryHashes: readonly string[];
+      readonly replaces: Buffer | null;
+    },
+  ): Promise<boolean>;
   getTotpFactor(accountId: string): Promise<TotpFactorRecord | null>;
-  verifyTotpFactor(accountId: string): Promise<void>;
   consumeRecoveryHash(accountId: string, hash: string): Promise<boolean>;
-  deleteTotpFactor(accountId: string): Promise<boolean>;
+  /** Remove the authenticator whose stored secret this is, and no other. */
+  deleteTotpFactor(accountId: string, encryptedSecret: Buffer): Promise<boolean>;
 
   // Devices
   countApprovedDevices(accountId: string): Promise<number>;
@@ -254,6 +262,8 @@ export interface RelayRepository {
     },
   ): Promise<boolean>;
   revokeRefreshFamily(accountId: string, familyId: string, reuseDetected: boolean): Promise<void>;
+  /** Whether this sign-in still has a usable refresh token. An access token outlives a sign-out. */
+  isRefreshFamilyActive(accountId: string, familyId: string): Promise<boolean>;
 
   // Preferences
   getPreferences(accountId: string): Promise<PreferencesRecord>;
@@ -694,18 +704,29 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
       });
     },
 
-    async upsertTotpFactor(accountId, input) {
-      await withAccountTx(pool, accountId, async (c) => {
-        await c.query(
+    async activateTotpFactor(accountId, input) {
+      return withAccountTx(pool, accountId, async (c) => {
+        if (input.replaces) {
+          const swapped = await c.query(
+            `UPDATE totp_factors
+             SET encrypted_secret = $2, verified_at = NOW(), recovery_hashes = $3, created_at = NOW()
+             WHERE account_id = $1 AND encrypted_secret = $4 AND verified_at IS NOT NULL`,
+            [accountId, input.encryptedSecret, [...input.recoveryHashes], input.replaces],
+          );
+          return (swapped.rowCount ?? 0) > 0;
+        }
+        const res = await c.query(
           `INSERT INTO totp_factors (account_id, encrypted_secret, verified_at, recovery_hashes)
-           VALUES ($1, $2, NULL, $3)
+           VALUES ($1, $2, NOW(), $3)
            ON CONFLICT (account_id) DO UPDATE
              SET encrypted_secret = EXCLUDED.encrypted_secret,
-                 verified_at = NULL,
+                 verified_at = EXCLUDED.verified_at,
                  recovery_hashes = EXCLUDED.recovery_hashes,
-                 created_at = NOW()`,
+                 created_at = NOW()
+             WHERE totp_factors.verified_at IS NULL`,
           [accountId, input.encryptedSecret, [...input.recoveryHashes]],
         );
+        return (res.rowCount ?? 0) > 0;
       });
     },
 
@@ -730,14 +751,6 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
       });
     },
 
-    async verifyTotpFactor(accountId) {
-      await withAccountTx(pool, accountId, async (c) => {
-        await c.query('UPDATE totp_factors SET verified_at = NOW() WHERE account_id = $1', [
-          accountId,
-        ]);
-      });
-    },
-
     async consumeRecoveryHash(accountId, hash) {
       return withAccountTx(pool, accountId, async (c) => {
         const res = await c.query(
@@ -750,9 +763,12 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
       });
     },
 
-    async deleteTotpFactor(accountId) {
+    async deleteTotpFactor(accountId, encryptedSecret) {
       return withAccountTx(pool, accountId, async (c) => {
-        const res = await c.query('DELETE FROM totp_factors WHERE account_id = $1', [accountId]);
+        const res = await c.query(
+          'DELETE FROM totp_factors WHERE account_id = $1 AND encrypted_secret = $2',
+          [accountId, encryptedSecret],
+        );
         return (res.rowCount ?? 0) > 0;
       });
     },
@@ -886,6 +902,19 @@ export function createPostgresRepository(pool: Pool): RelayRepository {
           ],
         );
         return true;
+      });
+    },
+
+    async isRefreshFamilyActive(accountId, familyId) {
+      return withAccountTx(pool, accountId, async (c) => {
+        const res = await c.query(
+          `SELECT 1 FROM refresh_sessions
+           WHERE account_id = $1 AND family_id = $2 AND rotated_at IS NULL
+             AND revoked_at IS NULL AND expires_at > NOW()
+           LIMIT 1`,
+          [accountId, familyId],
+        );
+        return (res.rowCount ?? 0) > 0;
       });
     },
 
@@ -1338,24 +1367,23 @@ export function createMemoryRepository(
       return true;
     },
 
-    async upsertTotpFactor(accountId, input) {
+    async activateTotpFactor(accountId, input) {
+      const cur = totpFactors.get(accountId);
+      const inUse = cur?.verifiedAt ? cur.encryptedSecret : null;
+      if (input.replaces ? !inUse?.equals(input.replaces) : inUse) return false;
+      const now = new Date().toISOString();
       totpFactors.set(accountId, {
         accountId,
         encryptedSecret: Buffer.from(input.encryptedSecret),
-        verifiedAt: null,
+        verifiedAt: now,
         recoveryHashes: [...input.recoveryHashes],
-        createdAt: new Date().toISOString(),
+        createdAt: now,
       });
+      return true;
     },
 
     async getTotpFactor(accountId) {
       return totpFactors.get(accountId) ?? null;
-    },
-
-    async verifyTotpFactor(accountId) {
-      const cur = totpFactors.get(accountId);
-      if (!cur) return;
-      totpFactors.set(accountId, { ...cur, verifiedAt: new Date().toISOString() });
     },
 
     async consumeRecoveryHash(accountId, hash) {
@@ -1368,7 +1396,8 @@ export function createMemoryRepository(
       return true;
     },
 
-    async deleteTotpFactor(accountId) {
+    async deleteTotpFactor(accountId, encryptedSecret) {
+      if (!totpFactors.get(accountId)?.encryptedSecret.equals(encryptedSecret)) return false;
       return totpFactors.delete(accountId);
     },
 
@@ -1476,6 +1505,17 @@ export function createMemoryRepository(
         reuseDetectedAt: null,
       });
       return true;
+    },
+
+    async isRefreshFamilyActive(accountId, familyId) {
+      return [...refreshSessions.values()].some(
+        (s) =>
+          s.accountId === accountId &&
+          s.familyId === familyId &&
+          s.rotatedAt === null &&
+          s.revokedAt === null &&
+          new Date(s.expiresAt).getTime() > Date.now(),
+      );
     },
 
     async revokeRefreshFamily(accountId, familyId, reuseDetected) {

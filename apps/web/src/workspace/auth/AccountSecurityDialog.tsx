@@ -1,18 +1,31 @@
-import { type FormEvent, type JSX, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, type JSX, useCallback, useEffect, useRef, useState } from 'react';
 import {
   type AccountProfileResponse,
   AUDIT_LABELS,
   type AuditEventSummary,
   type AuthDeviceSummary,
   authApi,
-  runBrowserPasskeyRegister,
-  type TotpEnrollmentResponse,
 } from '../api/authApi';
+import { RelayApiError } from '../api/relayClient';
 import { useAuth } from '../state/authStore';
 import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { showToast } from '../ui/Toast';
+import type { OpenAuthenticatorSetup, SetupEnd } from './authenticatorCodes';
+import { usePasskeyClick } from './PasskeyClickDialog';
+import { PasskeySection, type SignInNotice } from './PasskeySection';
+import { useStepUp } from './StepUpDialog';
+import './auth.css';
+
+/** Loaded with the first setup, because few visits need it and it brings a QR library. */
+const loadSetupPanel = () => import('./AuthenticatorSetup');
+type SetupPanel = Awaited<ReturnType<typeof loadSetupPanel>>;
+
+interface EndedSetup {
+  readonly end: SetupEnd;
+  readonly replacesCurrent: boolean;
+}
 
 export interface AccountSecurityDialogProps {
   readonly open: boolean;
@@ -36,51 +49,91 @@ export function AccountSecurityDialog({
   const [devices, setDevices] = useState<readonly AuthDeviceSummary[]>([]);
   const [audit, setAudit] = useState<readonly AuditEventSummary[]>([]);
   const [displayName, setDisplayName] = useState('');
-  const [totpEnrollment, setTotpEnrollment] = useState<TotpEnrollmentResponse | null>(null);
-  const [totpVerifyCode, setTotpVerifyCode] = useState('');
+  const [setupPanel, setSetupPanel] = useState<SetupPanel | null>(null);
+  const [setup, setSetup] = useState<OpenAuthenticatorSetup | null>(null);
+  const [endedSetup, setEndedSetup] = useState<EndedSetup | null>(null);
+  const [notice, setNotice] = useState<SignInNotice | null>(null);
+  const signInHeading = useRef<HTMLHeadingElement | null>(null);
   const [totpDisableOpen, setTotpDisableOpen] = useState(false);
   const [totpDisableCode, setTotpDisableCode] = useState('');
   const sync = useSyncState().status;
   const [removedOne, setRemovedOne] = useState(false);
+  const stepUp = useStepUp();
+  const passkeyClick = usePasskeyClick();
+  /** The unconfirmed authenticator, for code that runs when the dialog or the page goes away. */
+  const openSetup = useRef<OpenAuthenticatorSetup | null>(null);
+  const onScreen = useRef(false);
   const [approveCodes, setApproveCodes] = useState<Record<string, string>>({});
 
-  const loadData = useCallback(async (): Promise<void> => {
-    setLoading(true);
-    setError('');
-    if (!hasLiveSession) {
-      const restored = await refreshSession();
-      if (!restored) {
-        setLoading(false);
-        setProfile(null);
-        setError('Sign in to a connected DayFlow relay to manage your account.');
-        return;
-      }
-    }
+  /** Take the secret off the screen, and end the setup on the relay before someone else confirms it. */
+  const cancelTotpSetup = useCallback((leaving = false): void => {
+    const setupId = openSetup.current?.setupId;
+    openSetup.current = null;
+    setSetup(null);
+    if (setupId) void authApi.cancelTotpSetup(setupId, leaving).catch(() => {});
+  }, []);
 
-    try {
-      const [acct, devRes, auditRes] = await Promise.all([
-        authApi.getAccountProfile(),
-        authApi.listDevices().catch(() => ({ devices: [] })),
-        authApi.getAccountAudit().catch(() => ({ events: [] })),
-      ]);
-      setProfile(acct);
-      setDisplayName(acct.account.displayName);
-      setDevices(devRes.devices);
-      setAudit(auditRes.events);
-    } catch (err) {
-      setProfile(null);
-      setError(err instanceof Error ? err.message : 'Could not load account details.');
-    } finally {
-      setLoading(false);
-    }
-  }, [hasLiveSession, refreshSession]);
+  useEffect(() => {
+    if (!open) return;
+    onScreen.current = true;
+    const leave = (): void => cancelTotpSetup(true);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      onScreen.current = false;
+      window.removeEventListener('pagehide', leave);
+      cancelTotpSetup();
+    };
+  }, [open, cancelTotpSetup]);
+
+  /** Without `first`, what is on the screen stays there meanwhile, with its focus and its entries. */
+  const loadData = useCallback(
+    async (first = false): Promise<AccountProfileResponse | null> => {
+      if (first) setLoading(true);
+      setError('');
+      if (!hasLiveSession) {
+        const restored = await refreshSession();
+        if (!restored) {
+          setLoading(false);
+          setProfile(null);
+          setError('Sign in to a connected DayFlow relay to manage your account.');
+          return null;
+        }
+      }
+
+      try {
+        const [acct, devRes, auditRes] = await Promise.all([
+          authApi.getAccountProfile(),
+          authApi.listDevices().catch(() => ({ devices: [] })),
+          authApi.getAccountAudit().catch(() => ({ events: [] })),
+        ]);
+        setProfile(acct);
+        setDisplayName(acct.account.displayName);
+        setDevices(devRes.devices);
+        setAudit(auditRes.events);
+        return acct;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Could not load account details.';
+        if (first) {
+          setProfile(null);
+          setError(message);
+        } else showToast(message);
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [hasLiveSession, refreshSession],
+  );
 
   useEffect(() => {
     if (open) {
-      void loadData();
+      void loadData(true);
     } else {
-      setTotpEnrollment(null);
+      setSetup(null);
+      setEndedSetup(null);
+      setNotice(null);
       setTotpDisableOpen(false);
+      setTotpDisableCode('');
     }
   }, [open, loadData]);
 
@@ -98,55 +151,73 @@ export function AccountSecurityDialog({
     }
   };
 
-  const handleAddPasskey = async (): Promise<void> => {
-    try {
-      await runBrowserPasskeyRegister(authApi);
-      showToast('Passkey added on this device');
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not add passkey');
-    }
-  };
-
-  const handleDeletePasskey = async (id: string): Promise<void> => {
-    try {
-      await authApi.deletePasskey(id);
-      showToast('Passkey removed');
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not remove passkey');
-    }
-  };
-
   const handleEnrollTotp = async (): Promise<void> => {
+    setNotice(null);
     try {
-      const enrolled = await authApi.enrollTotp();
-      setTotpEnrollment(enrolled);
-      setTotpVerifyCode('');
+      // First, so that a failed download leaves no setup behind that nobody can see.
+      const panel = await loadSetupPanel();
+      setSetupPanel(panel);
+      await stepUp.guard('totp.enroll', async (stepUpProof) => {
+        const started = await authApi.enrollTotp(stepUpProof);
+        const next = { ...started, closesAt: panel.closingTime(started, Date.now()) };
+        openSetup.current = next;
+        if (!onScreen.current) {
+          cancelTotpSetup();
+          return;
+        }
+        setSetup(next);
+        setEndedSetup(null);
+        setTotpDisableOpen(false);
+      });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not start authenticator setup');
+      showToast(
+        err instanceof RelayApiError
+          ? err.message
+          : 'Could not start the setup. Check your connection and try again.',
+      );
     }
   };
 
-  const handleVerifyTotp = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    try {
-      await authApi.verifyTotp(totpVerifyCode.trim());
-      setTotpEnrollment(null);
-      setTotpVerifyCode('');
-      showToast('Authenticator app enabled');
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Code did not match');
-    }
+  const handleConfirmSetup = async (code: string): Promise<void> => {
+    const replacesCurrent = openSetup.current?.replacesCurrent === true;
+    await authApi.verifyTotp(code);
+    openSetup.current = null;
+    signInHeading.current?.focus();
+    setSetup(null);
+    setNotice({
+      text: replacesCurrent
+        ? 'Your new authenticator app is in use. The old one no longer works.'
+        : 'Your authenticator app is turned on.',
+    });
+    await loadData();
+  };
+
+  const handleCancelSetup = (): void => {
+    signInHeading.current?.focus();
+    setEndedSetup(null);
+    cancelTotpSetup();
+  };
+
+  /** The relay has forgotten this setup, so its secret leaves the page and nothing is to cancel. */
+  const handleSetupEnd = (end: SetupEnd): void => {
+    setEndedSetup({ end, replacesCurrent: openSetup.current?.replacesCurrent === true });
+    openSetup.current = null;
+    setSetup(null);
+    void loadData();
   };
 
   const handleDisableTotp = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    const code = totpDisableCode.trim();
+    if (code.length < 6 || code.length > 24) {
+      showToast('Enter the 6-digit code from the app, or one recovery code.');
+      return;
+    }
     try {
-      await authApi.disableTotp(totpDisableCode.trim());
+      await authApi.disableTotp(code);
       setTotpDisableOpen(false);
       setTotpDisableCode('');
+      setNotice(null);
       showToast('Authenticator app disabled');
       await loadData();
     } catch (err) {
@@ -233,366 +304,347 @@ export function AccountSecurityDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Account & devices"
-      description="Manage passkeys, authenticator recovery, approved devices (DF-141), and security log"
-      className="df-auth-dialog-wide"
-    >
-      {loading ? (
-        <p className="df-auth-copy">Loading account details…</p>
-      ) : error || !profile ? (
-        <div className="df-auth-stack">
-          <p className="df-auth-copy">{error || 'No active relay session.'}</p>
-          <div className="df-auth-dialog-foot">
-            <button
-              type="button"
-              className="df-auth-btn df-auth-btn--primary"
-              onClick={() => {
-                onClose();
-                onNavigateLogin();
-              }}
-            >
-              Sign in &amp; setup
-            </button>
-            <button type="button" className="df-auth-btn df-auth-btn--soft" onClick={onClose}>
-              Close
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="df-auth-stack">
-          {profile.account.deletionScheduledFor ? (
-            <div className="df-auth-danger-banner" role="alert">
-              <span>
-                Account deletion scheduled for{' '}
-                <strong>{profile.account.deletionScheduledFor.slice(0, 10)}</strong> (30-day grace
-                period).
-              </span>
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Account & devices"
+        description="Manage passkeys, authenticator recovery, approved devices (DF-141), and security log"
+        className="df-auth-dialog-wide"
+      >
+        {loading ? (
+          <p className="df-auth-copy">Loading account details…</p>
+        ) : error || !profile ? (
+          <div className="df-auth-stack">
+            <p className="df-auth-copy">{error || 'No active relay session.'}</p>
+            <div className="df-auth-dialog-foot">
               <button
                 type="button"
-                className="df-auth-btn df-auth-btn--soft"
-                onClick={() => void handleCancelDelete()}
+                className="df-auth-btn df-auth-btn--primary"
+                onClick={() => {
+                  onClose();
+                  onNavigateLogin();
+                }}
               >
-                Cancel deletion
+                Sign in &amp; setup
+              </button>
+              <button type="button" className="df-auth-btn df-auth-btn--soft" onClick={onClose}>
+                Close
               </button>
             </div>
-          ) : null}
-
-          <div className="df-acct-grid">
-            <section className="df-acct-card">
-              <div className="df-acct-card__head">
-                <span className="df-acct-card__title">
-                  <Icon name="badge-check" size={16} />
-                  <h3>Profile &amp; sign-in</h3>
+          </div>
+        ) : (
+          <div className="df-auth-stack">
+            {profile.account.deletionScheduledFor ? (
+              <div className="df-auth-danger-banner" role="alert">
+                <span>
+                  Account deletion scheduled for{' '}
+                  <strong>{profile.account.deletionScheduledFor.slice(0, 10)}</strong> (30-day grace
+                  period).
                 </span>
-                <span className="df-ws-badge">
-                  {profile.account.emailVerified ? 'Verified' : 'Unverified'}
-                </span>
-              </div>
-              <p className="df-auth-muted">{profile.account.email}</p>
-              <form className="df-auth-inline-row" onSubmit={(e) => void handleSaveName(e)}>
-                <input
-                  className="df-auth-input"
-                  type="text"
-                  maxLength={40}
-                  aria-label="Display name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-                <button type="submit" className="df-auth-btn df-auth-btn--soft">
-                  Save name
+                <button
+                  type="button"
+                  className="df-auth-btn df-auth-btn--soft"
+                  onClick={() => void handleCancelDelete()}
+                >
+                  Cancel deletion
                 </button>
-              </form>
-              {profile.identities.length > 0 ? (
-                <div className="df-acct-list">
-                  {profile.identities.map((id) => (
-                    <div key={id.provider} className="df-acct-row">
-                      <div>
-                        <strong>{id.provider.toUpperCase()}</strong>
-                        <small>{id.providerEmail || 'Linked'}</small>
-                      </div>
-                      <span className="df-ws-badge">Connected</span>
-                    </div>
-                  ))}
+              </div>
+            ) : null}
+
+            <div className="df-acct-grid">
+              <section className="df-acct-card">
+                <div className="df-acct-card__head">
+                  <span className="df-acct-card__title">
+                    <Icon name="badge-check" size={16} />
+                    <h3>Profile &amp; sign-in</h3>
+                  </span>
+                  <span className="df-ws-badge">
+                    {profile.account.emailVerified ? 'Verified' : 'Unverified'}
+                  </span>
                 </div>
-              ) : (
-                <small className="df-auth-muted">No third-party OAuth providers linked.</small>
-              )}
-            </section>
-
-            <section className="df-acct-card">
-              <div className="df-acct-card__head">
-                <span className="df-acct-card__title">
-                  <Icon name="shield-check" size={16} />
-                  <h3>Passkeys &amp; authenticator</h3>
-                </span>
-                <small className="df-auth-muted">
-                  {profile.passkeys.length} passkey{profile.passkeys.length === 1 ? '' : 's'}
-                </small>
-              </div>
-              <div className="df-acct-list">
-                {profile.passkeys.length > 0 ? (
-                  profile.passkeys.map((pk) => (
-                    <div key={pk.id} className="df-acct-row">
-                      <div>
-                        <strong>{pk.label}</strong>
-                        <small>
-                          {pk.backedUp ? 'Synced passkey' : 'Device passkey'} · Added{' '}
-                          {pk.createdAt.slice(0, 10)}
-                        </small>
+                <p className="df-auth-muted">{profile.account.email}</p>
+                <form className="df-auth-inline-row" onSubmit={(e) => void handleSaveName(e)}>
+                  <input
+                    className="df-auth-input"
+                    type="text"
+                    maxLength={40}
+                    aria-label="Display name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                  />
+                  <button type="submit" className="df-auth-btn df-auth-btn--soft">
+                    Save name
+                  </button>
+                </form>
+                {profile.identities.length > 0 ? (
+                  <div className="df-acct-list">
+                    {profile.identities.map((id) => (
+                      <div key={id.provider} className="df-acct-row">
+                        <div>
+                          <strong>{id.provider.toUpperCase()}</strong>
+                          <small>{id.providerEmail || 'Linked'}</small>
+                        </div>
+                        <span className="df-ws-badge">Connected</span>
                       </div>
-                      <button
-                        type="button"
-                        className="df-auth-btn df-auth-btn--danger"
-                        onClick={() => void handleDeletePasskey(pk.id)}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <small className="df-auth-muted">No passkeys registered yet.</small>
-                )}
-              </div>
-              <button
-                type="button"
-                className="df-auth-btn df-auth-btn--soft"
-                onClick={() => void handleAddPasskey()}
-              >
-                <Icon name="plus" size={15} />
-                <span>Add passkey on this device</span>
-              </button>
-
-              {totpEnrollment ? (
-                <div className="df-acct-totp-box">
-                  <strong>Save these 8 single-use recovery codes now</strong>
-                  <small>
-                    Secret key: <code>{totpEnrollment.secret}</code>
-                  </small>
-                  <div className="df-acct-recovery-grid">
-                    {totpEnrollment.recoveryCodes.map((code) => (
-                      <code key={code}>{code}</code>
                     ))}
                   </div>
-                  <form className="df-auth-inline-row" onSubmit={(e) => void handleVerifyTotp(e)}>
-                    <input
-                      className="df-auth-input"
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="6-digit app code"
-                      aria-label="6-digit authenticator code"
-                      value={totpVerifyCode}
-                      onChange={(e) => setTotpVerifyCode(e.target.value)}
-                    />
-                    <button type="submit" className="df-auth-btn df-auth-btn--primary">
-                      Confirm TOTP
-                    </button>
-                  </form>
-                </div>
-              ) : profile.totpEnabled ? (
-                <div className="df-auth-stack">
-                  <div className="df-acct-row">
-                    <div>
-                      <strong>Authenticator app active</strong>
-                      <small>
-                        {profile.totpRecoveryCodesRemaining} recovery codes remaining · Zero SMS 2FA
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="df-auth-btn df-auth-btn--danger"
-                      onClick={() => setTotpDisableOpen((prev) => !prev)}
-                    >
-                      Disable
-                    </button>
-                  </div>
-                  {totpDisableOpen ? (
-                    <form
-                      className="df-auth-inline-row"
-                      onSubmit={(e) => void handleDisableTotp(e)}
-                    >
-                      <input
-                        className="df-auth-input"
-                        type="text"
-                        placeholder="Current TOTP or recovery code"
-                        aria-label="Verification code to disable authenticator"
-                        value={totpDisableCode}
-                        onChange={(e) => setTotpDisableCode(e.target.value)}
-                      />
-                      <button type="submit" className="df-auth-btn df-auth-btn--danger">
-                        Confirm disable
-                      </button>
-                    </form>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="df-auth-stack">
-                  <p className="df-auth-muted">
-                    Add an optional authenticator app (RFC 6238 TOTP) for last-device-lost recovery.
-                    DayFlow never uses SMS 2FA.
-                  </p>
-                  <button
-                    type="button"
-                    className="df-auth-btn df-auth-btn--soft"
-                    onClick={() => void handleEnrollTotp()}
-                  >
-                    <Icon name="shield-check" size={15} />
-                    <span>Set up authenticator app</span>
-                  </button>
-                </div>
-              )}
-            </section>
+                ) : (
+                  <small className="df-auth-muted">No third-party OAuth providers linked.</small>
+                )}
+              </section>
 
-            <section className="df-acct-card">
-              <div className="df-acct-card__head">
-                <span className="df-acct-card__title">
-                  <Icon name="orbit" size={16} />
-                  <h3>Devices (DF-141)</h3>
-                </span>
-                <small className="df-auth-muted">{devices.length} active</small>
-              </div>
-              <p className="df-auth-muted">
-                New devices stay pending until you confirm their 6-digit code here. Revoking any
-                device kills its session immediately.
-              </p>
-              {removedOne && sync.kind === 'on' ? (
-                <div className="df-auth-stack" role="status">
-                  <p className="df-auth-muted">
-                    That device can no longer sync. Change your sync passphrase as well, so the keys
-                    it had no longer open your synced copy.
-                  </p>
-                  <button
-                    type="button"
-                    className="df-auth-btn df-auth-btn--primary"
-                    onClick={() => {
-                      onClose();
-                      openSyncDialog('replace');
-                    }}
-                  >
-                    Change sync passphrase
-                  </button>
+              <section className="df-acct-card">
+                <div className="df-acct-card__head">
+                  <span className="df-acct-card__title">
+                    <Icon name="shield-check" size={16} />
+                    <h3 ref={signInHeading} tabIndex={-1}>
+                      Passkeys &amp; authenticator
+                    </h3>
+                  </span>
+                  <small className="df-auth-muted">
+                    {profile.passkeys.length} passkey{profile.passkeys.length === 1 ? '' : 's'}
+                  </small>
                 </div>
-              ) : null}
-              <div className="df-acct-list">
-                {devices.map((dev) => (
-                  <div key={dev.id} className="df-acct-row df-acct-row--stack">
+                <PasskeySection
+                  profile={profile}
+                  notice={notice}
+                  onNotice={setNotice}
+                  reload={loadData}
+                  guard={stepUp.guard}
+                  askForClick={passkeyClick.askForClick}
+                  focusTitle={() => signInHeading.current?.focus()}
+                />
+
+                {setupPanel && setup ? (
+                  <setupPanel.AuthenticatorSetup
+                    key={setup.closesAt}
+                    setup={setup}
+                    onConfirm={handleConfirmSetup}
+                    onCancel={handleCancelSetup}
+                    onEnd={handleSetupEnd}
+                  />
+                ) : setupPanel && endedSetup ? (
+                  <setupPanel.EndedAuthenticatorSetup
+                    {...endedSetup}
+                    onRestart={() => void handleEnrollTotp()}
+                    onClose={handleCancelSetup}
+                  />
+                ) : profile.totpEnabled ? (
+                  <div className="df-auth-stack">
                     <div className="df-acct-row">
                       <div>
-                        <strong>
-                          {dev.label}
-                          {dev.isCurrent ? ' · This device' : ''}
-                        </strong>
-                        <small>
-                          {dev.platform ?? 'Browser'} ·{' '}
-                          {dev.approvalStatus === 'pending' ? 'Pending approval' : 'Approved'}
-                          {dev.lastSeenAt ? ` · Active ${dev.lastSeenAt.slice(0, 10)}` : ''}
-                        </small>
+                        <strong>Authenticator app active</strong>
+                        <small>{profile.totpRecoveryCodesRemaining} recovery codes left</small>
                       </div>
-                      <button
-                        type="button"
-                        className="df-auth-btn df-auth-btn--danger"
-                        onClick={() => void handleRevokeDevice(dev.id)}
-                      >
-                        {dev.isCurrent ? 'Sign out device' : 'Revoke'}
-                      </button>
+                      <div className="df-auth-inline-row">
+                        <button
+                          type="button"
+                          className="df-auth-btn df-auth-btn--soft"
+                          onClick={() => void handleEnrollTotp()}
+                        >
+                          Replace
+                        </button>
+                        <button
+                          type="button"
+                          className="df-auth-btn df-auth-btn--danger"
+                          onClick={() => setTotpDisableOpen((prev) => !prev)}
+                        >
+                          Disable
+                        </button>
+                      </div>
                     </div>
-                    {dev.approvalStatus === 'pending' ? (
+                    {totpDisableOpen ? (
                       <form
                         className="df-auth-inline-row"
-                        onSubmit={(e) => void handleApproveDevice(dev.id, e)}
+                        onSubmit={(e) => void handleDisableTotp(e)}
                       >
                         <input
                           className="df-auth-input"
                           type="text"
-                          inputMode="numeric"
-                          placeholder="123-456"
-                          aria-label={`6-digit approval code for ${dev.label}`}
-                          value={approveCodes[dev.id] ?? ''}
-                          onChange={(e) =>
-                            setApproveCodes((prev) => ({ ...prev, [dev.id]: e.target.value }))
-                          }
+                          placeholder="Code from the app or recovery code"
+                          aria-label="Verification code to disable authenticator"
+                          value={totpDisableCode}
+                          onChange={(e) => setTotpDisableCode(e.target.value)}
                         />
-                        <button type="submit" className="df-auth-btn df-auth-btn--primary">
-                          Approve device
+                        <button type="submit" className="df-auth-btn df-auth-btn--danger">
+                          Confirm disable
                         </button>
                       </form>
                     ) : null}
                   </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="df-acct-card">
-              <div className="df-acct-card__head">
-                <span className="df-acct-card__title">
-                  <Icon name="clock-3" size={16} />
-                  <h3>Security log &amp; data</h3>
-                </span>
-                <small className="df-auth-muted">{audit.length} recent</small>
-              </div>
-              <div className="df-acct-audit">
-                {audit.length > 0 ? (
-                  audit.slice(0, 12).map((ev, idx) => (
-                    <div
-                      key={ev.id ?? `${ev.eventType}-${ev.createdAt}-${idx}`}
-                      className="df-acct-row"
-                    >
-                      <div>
-                        <strong>{AUDIT_LABELS[ev.eventType] ?? ev.eventType}</strong>
-                        <small>{ev.createdAt.replace('T', ' ').slice(0, 16)} UTC</small>
-                      </div>
-                    </div>
-                  ))
                 ) : (
-                  <small className="df-auth-muted">No security events recorded yet.</small>
+                  <div className="df-auth-stack">
+                    <p className="df-auth-muted">
+                      An authenticator app on your phone shows codes that prove it is you, also when
+                      you have lost your other devices. It is optional. DayFlow never sends codes by
+                      text message.
+                    </p>
+                    <button
+                      type="button"
+                      className="df-auth-btn df-auth-btn--soft"
+                      onClick={() => void handleEnrollTotp()}
+                    >
+                      <Icon name="shield-check" size={15} />
+                      <span>Set up authenticator app</span>
+                    </button>
+                  </div>
                 )}
-              </div>
+              </section>
+
+              <section className="df-acct-card">
+                <div className="df-acct-card__head">
+                  <span className="df-acct-card__title">
+                    <Icon name="orbit" size={16} />
+                    <h3>Devices (DF-141)</h3>
+                  </span>
+                  <small className="df-auth-muted">{devices.length} active</small>
+                </div>
+                <p className="df-auth-muted">
+                  New devices stay pending until you confirm their 6-digit code here. Revoking any
+                  device kills its session immediately.
+                </p>
+                {removedOne && sync.kind === 'on' ? (
+                  <div className="df-auth-stack" role="status">
+                    <p className="df-auth-muted">
+                      That device can no longer sync. Change your sync passphrase as well, so the
+                      keys it had no longer open your synced copy.
+                    </p>
+                    <button
+                      type="button"
+                      className="df-auth-btn df-auth-btn--primary"
+                      onClick={() => {
+                        onClose();
+                        openSyncDialog('replace');
+                      }}
+                    >
+                      Change sync passphrase
+                    </button>
+                  </div>
+                ) : null}
+                <div className="df-acct-list">
+                  {devices.map((dev) => (
+                    <div key={dev.id} className="df-acct-row df-acct-row--stack">
+                      <div className="df-acct-row">
+                        <div>
+                          <strong>
+                            {dev.label}
+                            {dev.isCurrent ? ' · This device' : ''}
+                          </strong>
+                          <small>
+                            {dev.platform ?? 'Browser'} ·{' '}
+                            {dev.approvalStatus === 'pending' ? 'Pending approval' : 'Approved'}
+                            {dev.lastSeenAt ? ` · Active ${dev.lastSeenAt.slice(0, 10)}` : ''}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="df-auth-btn df-auth-btn--danger"
+                          onClick={() => void handleRevokeDevice(dev.id)}
+                        >
+                          {dev.isCurrent ? 'Sign out device' : 'Revoke'}
+                        </button>
+                      </div>
+                      {dev.approvalStatus === 'pending' ? (
+                        <form
+                          className="df-auth-inline-row"
+                          onSubmit={(e) => void handleApproveDevice(dev.id, e)}
+                        >
+                          <input
+                            className="df-auth-input"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="123-456"
+                            aria-label={`6-digit approval code for ${dev.label}`}
+                            value={approveCodes[dev.id] ?? ''}
+                            onChange={(e) =>
+                              setApproveCodes((prev) => ({ ...prev, [dev.id]: e.target.value }))
+                            }
+                          />
+                          <button type="submit" className="df-auth-btn df-auth-btn--primary">
+                            Approve device
+                          </button>
+                        </form>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="df-acct-card">
+                <div className="df-acct-card__head">
+                  <span className="df-acct-card__title">
+                    <Icon name="clock-3" size={16} />
+                    <h3>Security log &amp; data</h3>
+                  </span>
+                  <small className="df-auth-muted">{audit.length} recent</small>
+                </div>
+                {/* It scrolls, so the keyboard has to reach it. */}
+                {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above */}
+                <section className="df-acct-audit" aria-label="Security log" tabIndex={0}>
+                  {audit.length > 0 ? (
+                    audit.slice(0, 12).map((ev, idx) => (
+                      <div
+                        key={ev.id ?? `${ev.eventType}-${ev.createdAt}-${idx}`}
+                        className="df-acct-row"
+                      >
+                        <div>
+                          <strong>{AUDIT_LABELS[ev.eventType] ?? ev.eventType}</strong>
+                          <small>{ev.createdAt.replace('T', ' ').slice(0, 16)} UTC</small>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <small className="df-auth-muted">No security events recorded yet.</small>
+                  )}
+                </section>
+                <div className="df-auth-inline-row">
+                  <button
+                    type="button"
+                    className="df-auth-btn df-auth-btn--soft"
+                    onClick={onOpenPrivacyManifest}
+                  >
+                    What is this app collecting?
+                  </button>
+                  <button
+                    type="button"
+                    className="df-auth-btn df-auth-btn--soft"
+                    onClick={() => void handleExport()}
+                  >
+                    Export data (.json)
+                  </button>
+                </div>
+              </section>
+            </div>
+
+            <footer className="df-auth-dialog-foot df-auth-dialog-foot--split">
               <div className="df-auth-inline-row">
                 <button
                   type="button"
                   className="df-auth-btn df-auth-btn--soft"
-                  onClick={onOpenPrivacyManifest}
+                  onClick={() => void handleSignOut()}
                 >
-                  What is this app collecting?
+                  Sign out
                 </button>
-                <button
-                  type="button"
-                  className="df-auth-btn df-auth-btn--soft"
-                  onClick={() => void handleExport()}
-                >
-                  Export data (.json)
-                </button>
+                {!profile.account.deletionScheduledFor ? (
+                  <button
+                    type="button"
+                    className="df-auth-btn df-auth-btn--danger"
+                    onClick={() => void handleScheduleDelete()}
+                  >
+                    Delete account (30-day grace)
+                  </button>
+                ) : null}
               </div>
-            </section>
-          </div>
-
-          <footer className="df-auth-dialog-foot df-auth-dialog-foot--split">
-            <div className="df-auth-inline-row">
-              <button
-                type="button"
-                className="df-auth-btn df-auth-btn--soft"
-                onClick={() => void handleSignOut()}
-              >
-                Sign out
+              <button type="button" className="df-auth-btn df-auth-btn--primary" onClick={onClose}>
+                Done
               </button>
-              {!profile.account.deletionScheduledFor ? (
-                <button
-                  type="button"
-                  className="df-auth-btn df-auth-btn--danger"
-                  onClick={() => void handleScheduleDelete()}
-                >
-                  Delete account (30-day grace)
-                </button>
-              ) : null}
-            </div>
-            <button type="button" className="df-auth-btn df-auth-btn--primary" onClick={onClose}>
-              Done
-            </button>
-          </footer>
-        </div>
-      )}
-    </Dialog>
+            </footer>
+          </div>
+        )}
+      </Dialog>
+      {stepUp.dialog}
+      {passkeyClick.dialog}
+    </>
   );
 }

@@ -9,8 +9,8 @@ last_activity: 2026-12-24 -- Phase 2 complete, two owner questions open
 progress:
   total_phases: 8
   completed_phases: 2
-  total_plans: 51
-  completed_plans: 19
+  total_plans: 50
+  completed_plans: 18
   percent: 25
 ---
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * scripts/test-relay-database.mjs — runs all relay tests, with a real Postgres 17.
+ * scripts/test-relay-database.mjs — runs all relay tests, with a real Postgres 17 and Redis 7.
  *
  *   pnpm test:relay:database [vitest arguments]
  *
- * Without a database, vitest skips the tests in `*.pg.test.ts`. This starts a throwaway one in
- * Docker, creates its roles as a real installation does, and removes it at the end. A skipped test
+ * Without them, vitest skips the tests that need one. This starts throwaway ones in Docker, creates
+ * the roles of the database as a real installation does, and removes both at the end. A skipped test
  * is a failure here, or this gate could become empty without anyone noticing.
  */
 
@@ -22,6 +22,10 @@ const IMAGE =
   'postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428';
 const CONTAINER = 'dayflow-relay-test-postgres';
 const PORT = 28460;
+const REDIS_IMAGE =
+  'redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99';
+const REDIS_CONTAINER = 'dayflow-relay-test-redis';
+const REDIS_PORT = 28461;
 const START_ATTEMPTS = 120;
 
 const [ownerPassword, appPassword] = [0, 1].map(() => randomBytes(24).toString('base64url'));
@@ -56,6 +60,13 @@ function createPostgres() {
   );
 }
 
+function createRedis() {
+  docker([
+    ...['run', '-d', '--rm', '--name', REDIS_CONTAINER, '-p', `127.0.0.1:${REDIS_PORT}:6379`],
+    ...[REDIS_IMAGE, 'redis-server', '--save', '', '--appendonly', 'no'],
+  ]);
+}
+
 async function preparePostgres() {
   // Over TCP: while the image sets itself up, it answers only on its socket.
   const isReady = () =>
@@ -85,6 +96,7 @@ function runTests(folder) {
         ...process.env,
         TEST_DATABASE_MIGRATE_URL: urlFor('dayflow', ownerPassword),
         TEST_DATABASE_APP_URL: urlFor('dayflow_app', appPassword),
+        TEST_REDIS_URL: `redis://127.0.0.1:${REDIS_PORT}/0`,
       },
     },
   );
@@ -99,10 +111,12 @@ function runTests(folder) {
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {});
 
 const folder = mkdtempSync(path.join(tmpdir(), 'dayflow-relay-database-'));
-let isOurs = false;
+const ours = [];
 try {
   createPostgres();
-  isOurs = true;
+  ours.push(CONTAINER);
+  createRedis();
+  ours.push(REDIS_CONTAINER);
   await preparePostgres();
   process.exitCode = runTests(folder);
 } catch (error) {
@@ -111,5 +125,5 @@ try {
 } finally {
   rmSync(folder, { recursive: true, force: true });
   // Not after a failed start: the name may then belong to another run.
-  if (isOurs) run('docker', ['rm', '-f', CONTAINER], { stdio: 'ignore' });
+  for (const name of ours) run('docker', ['rm', '-f', name], { stdio: 'ignore' });
 }

@@ -17,7 +17,7 @@ created: 2026-12-24
 | **Config file** | `services/relay/vitest.config.ts`; `services/relay/vitest.integration.config.ts` (both exist) |
 | **Quick run command** | `pnpm test:relay` |
 | **Full suite command** | `pnpm lint && pnpm typecheck && pnpm boundaries && pnpm test:relay` |
-| **Database command** | `pnpm test:relay:database` (all relay tests with a throwaway Postgres 17; also the CI job `relay-database`) |
+| **Database command** | `pnpm test:relay:database` (all relay tests with a throwaway Postgres 17 and Redis 7; also the CI job `relay-database`) |
 | **Integration command** | `pnpm test:messenger:integration` (own Compose project, removed afterwards; also runs the Python tests) |
 
 ## Sampling Rate

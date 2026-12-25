@@ -20,10 +20,19 @@ export interface SecurityAlertMessage {
   readonly summary: string;
 }
 
+export interface IdentityCheckMessage {
+  readonly to: string;
+  readonly code: string;
+  /** Completes “Use this code to …”. */
+  readonly action: string;
+  readonly expiresMinutes: number;
+}
+
 export interface Mailer {
   sendEmailChallenge(msg: EmailChallengeMessage): Promise<void>;
   sendWelcome(msg: WelcomeMessage): Promise<void>;
   sendSecurityAlert(msg: SecurityAlertMessage): Promise<void>;
+  sendIdentityCheck(msg: IdentityCheckMessage): Promise<void>;
 }
 
 function escapeHtml(value: string): string {
@@ -75,8 +84,23 @@ function brandedEmail({
   </body></html>`;
 }
 
-export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
-  const transport: Transporter = nodemailer.createTransport(smtpUrl);
+/**
+ * A person waits for some of these emails, and nodemailer waits up to ten minutes by default. The
+ * SMTP URL can still set its own values. The web clients wait longer than the sum (45 seconds).
+ */
+export const SMTP_TIMEOUTS = {
+  dnsTimeout: 5_000,
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 15_000,
+} as const;
+
+export function createSmtpMailer(
+  smtpUrl: string,
+  from: string,
+  timeouts: Readonly<Record<keyof typeof SMTP_TIMEOUTS, number>> = SMTP_TIMEOUTS,
+): Mailer {
+  const transport: Transporter = nodemailer.createTransport({ url: smtpUrl, ...timeouts });
 
   return {
     async sendEmailChallenge(msg) {
@@ -136,11 +160,28 @@ export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
         ].join('\n'),
       });
     },
+
+    async sendIdentityCheck(msg) {
+      await transport.sendMail({
+        from,
+        to: msg.to,
+        subject: 'Confirm it is you in DayFlow',
+        text: [
+          `Use this code to ${msg.action} in DayFlow:`,
+          '',
+          msg.code,
+          '',
+          `It works for ${msg.expiresMinutes} minutes, only in the DayFlow window that asked for it. DayFlow never asks you to tell anyone this code.`,
+          '',
+          'If you did not ask for it, someone may be using your account. Do not share the code. Open Account & Devices in DayFlow and revoke any device you do not recognize.',
+        ].join('\n'),
+      });
+    },
   };
 }
 
 export interface RecordedEmail {
-  readonly kind: 'challenge' | 'security_alert' | 'welcome';
+  readonly kind: 'challenge' | 'security_alert' | 'welcome' | 'identity_check';
   readonly to: string;
   readonly code?: string;
   readonly magicLink?: string;
@@ -174,6 +215,9 @@ export function createMemoryMailer(): MemoryMailer {
         subject: msg.subject,
         summary: msg.summary,
       });
+    },
+    async sendIdentityCheck(msg) {
+      sent.push({ kind: 'identity_check', to: msg.to, code: msg.code, summary: msg.action });
     },
   };
 }

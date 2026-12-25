@@ -448,8 +448,8 @@ jobs:
       - name: Connector normalizer tests (CONN-01/02)
         run: pnpm test:connectors
 
-  # The relay's tests on a real Postgres 17. `unit` has no database and skips a good part of them.
-  # The script starts the pinned image, creates the roles of deploy/docker/postgres-init, and fails
+  # The relay's tests on a real Postgres 17 and Redis 7. `unit` has neither and skips a good part of them.
+  # The script starts the pinned images, creates the roles of deploy/docker/postgres-init, and fails
   # if any test was skipped. A `services:` container would need the roles and the image set up here a
   # second time, and could not be run locally in the same way.
   relay-database:
@@ -468,7 +468,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build project references (workspace imports resolve to packages/*/dist)
         run: pnpm typecheck
-      - name: Relay tests with Postgres 17
+      - name: Relay tests with Postgres 17 and Redis 7
         run: pnpm test:relay:database
 
   # The aggregator. Branch protection requires THIS one stable check alongside the suites, so a

@@ -342,10 +342,28 @@ export async function enrollDeviceForLogin(
   return { device, verificationCode: formattedCode };
 }
 
+/** A sign-in that just happened. `credentialId` is set only for a passkey. */
+export interface SignInProof {
+  readonly method: 'passkey' | 'email' | 'oauth';
+  readonly credentialId: string | null;
+}
+
+export const RECENT_SIGN_IN_TTL_SECONDS = 10 * 60;
+
+/** Written only by a complete sign-in. A token refresh keeps the family but never writes this. */
+export function recentSignInKey(accountId: string, familyId: string): string {
+  return `recent_sign_in:${accountId}:${familyId}`;
+}
+
 export async function issueSessionForDevice(
   ctx: AuthContext,
   reply: FastifyReply,
-  input: { readonly accountId: string; readonly device: DeviceRecord },
+  input: {
+    readonly accountId: string;
+    readonly device: DeviceRecord;
+    /** How the person just proved who they are, or null if that was not a complete check. */
+    readonly signIn: SignInProof | null;
+  },
 ): Promise<{ readonly accessToken: string; readonly expiresInSeconds: number }> {
   const familyId = newUlid();
   const sessionId = newUlid();
@@ -360,6 +378,14 @@ export async function issueSessionForDevice(
     tokenHash,
     expiresAt,
   });
+
+  if (input.signIn && input.device.approvalStatus === 'approved') {
+    await ctx.challenges.setJson(
+      recentSignInKey(input.accountId, familyId),
+      input.signIn,
+      RECENT_SIGN_IN_TTL_SECONDS,
+    );
+  }
 
   setRefreshCookie(reply, ctx.config, rawRefreshToken);
   rememberApprovedDevice(reply, ctx.config, input.accountId, input.device);

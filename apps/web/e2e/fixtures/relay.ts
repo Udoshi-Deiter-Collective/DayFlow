@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /**
  * The real relay on a free local port, with its data in memory. Playwright hands it the browser's sync
@@ -9,10 +9,15 @@ import type { Page } from '@playwright/test';
 // Loaded from its build by path: an app may not import a service as a module.
 const RELAY = new URL('../../../../services/relay/dist/index.js', import.meta.url).href;
 
+/** Starts the key under which the relay remembers a recent sign-in. */
+const RECENT_SIGN_IN = 'recent_sign_in:';
+
 interface RelayModule {
   loadConfig(env: Record<string, string>): unknown;
   createMemoryRepository(): unknown;
-  createMemoryChallengeStore(): unknown;
+  createMemoryChallengeStore(): {
+    setJson(key: string, value: unknown, ttlSeconds: number): Promise<void>;
+  };
   createMemoryMailer(): { readonly sent: readonly { readonly code?: string }[] };
   buildServer(options: object): Promise<{
     listen(options: { readonly host: string; readonly port: number }): Promise<string>;
@@ -23,23 +28,44 @@ interface RelayModule {
 export interface TestRelay {
   /** Sign a page in as a new, approved device of the account. Call before opening the app. */
   signIn(page: Page): Promise<void>;
+  /** The newest code sent by email. */
+  readonly lastCode: () => string;
   /** Every byte any page has sent to sync. */
   readonly sent: () => Buffer;
   /** Cut or restore the connection of all pages. */
   setOnline(online: boolean): void;
+  /** The relay does what the next request to this path asks, but the page gets another answer. */
+  replaceNextAnswer(path: string, answer: (route: Route) => Promise<void>): void;
   close(): Promise<void>;
 }
 
-export const startRelay = async (email: string): Promise<TestRelay> => {
+export interface TestRelayOptions {
+  /** Passkeys need a host name, so their tests use `http://localhost:4173`. */
+  readonly origin?: string;
+  /** Pass the account and sign-in routes on too, with a sign-in that is no longer recent. */
+  readonly account?: boolean;
+}
+
+export const startRelay = async (
+  email: string,
+  { origin: webOrigin = 'http://127.0.0.1:4173', account = false }: TestRelayOptions = {},
+): Promise<TestRelay> => {
   const relay = (await import(RELAY)) as RelayModule;
   const { privateKey } = generateKeyPairSync('ed25519');
   const key = (): string => randomBytes(32).toString('base64');
   const mailer = relay.createMemoryMailer();
+  const challenges = relay.createMemoryChallengeStore();
+  const setJson = challenges.setJson.bind(challenges);
+  if (account) {
+    challenges.setJson = async (key, value, ttl) => {
+      if (!key.startsWith(RECENT_SIGN_IN)) await setJson(key, value, ttl);
+    };
+  }
   const app = await relay.buildServer({
     config: relay.loadConfig({
       DAYFLOW_PUBLIC_URL: 'http://127.0.0.1:8787',
-      DAYFLOW_WEB_ORIGIN: 'http://127.0.0.1:4173',
-      DAYFLOW_ALLOW_ORIGINS: 'http://127.0.0.1:4173',
+      DAYFLOW_WEB_ORIGIN: webOrigin,
+      DAYFLOW_ALLOW_ORIGINS: webOrigin,
       LOG_LEVEL: 'silent',
       DATABASE_URL: 'postgres://nobody:unused@127.0.0.1:1/none',
       REDIS_URL: 'redis://127.0.0.1:1',
@@ -54,7 +80,7 @@ export const startRelay = async (email: string): Promise<TestRelay> => {
     checkDb: async () => true,
     checkRedis: async () => true,
     repo: relay.createMemoryRepository(),
-    challenges: relay.createMemoryChallengeStore(),
+    challenges,
     mailer,
   });
   const origin = await app.listen({ host: '127.0.0.1', port: 0 });
@@ -72,6 +98,7 @@ export const startRelay = async (email: string): Promise<TestRelay> => {
 
   let firstToken: string | null = null;
   let online = true;
+  let replaced: { readonly path: string; answer(route: Route): Promise<void> } | null = null;
   const sent: Buffer[] = [];
 
   return {
@@ -93,11 +120,17 @@ export const startRelay = async (email: string): Promise<TestRelay> => {
           route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
         if (!online) return route.abort('internetdisconnected');
         if (pathname.endsWith('/auth/refresh')) {
-          const account = { id: 'acct-e2e', email, displayName: 'Test' };
-          return json(200, { accessToken: token, account, deviceStatus: 'approved' });
+          const { account: owner, device } = session;
+          return json(200, {
+            accessToken: token,
+            account: owner,
+            device,
+            deviceStatus: 'approved',
+          });
         }
         if (pathname.endsWith('/auth/providers')) return json(200, { email: true });
-        if (!pathname.startsWith('/v1/sync/')) return json(503, { error: 'unavailable' });
+        const passOn = account ? /^\/v1\/(sync|auth|account|devices)\b/ : /^\/v1\/sync\//;
+        if (!passOn.test(pathname)) return json(503, { error: 'unavailable' });
         const body = request.postDataBuffer();
         if (body !== null) sent.push(body);
         const { authorization = '', 'content-type': type } = request.headers();
@@ -106,6 +139,11 @@ export const startRelay = async (email: string): Promise<TestRelay> => {
           headers: { authorization, ...(type === undefined ? {} : { 'content-type': type }) },
           ...(body === null ? {} : { body: new Uint8Array(body) }),
         });
+        if (replaced?.path === pathname) {
+          const { answer } = replaced;
+          replaced = null;
+          return answer(route);
+        }
         return route.fulfill({
           status: reply.status,
           contentType: reply.headers.get('content-type') ?? 'application/json',
@@ -113,9 +151,13 @@ export const startRelay = async (email: string): Promise<TestRelay> => {
         });
       });
     },
+    lastCode: () => mailer.sent.flatMap((m) => m.code ?? []).at(-1) ?? '',
     sent: () => Buffer.concat(sent),
     setOnline: (next) => {
       online = next;
+    },
+    replaceNextAnswer: (path, answer) => {
+      replaced = { path, answer };
     },
     close: () => app.close(),
   };

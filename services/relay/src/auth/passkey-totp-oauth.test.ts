@@ -1,4 +1,3 @@
-import { createHash, createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { computeTotpAtStep } from '../crypto/totp.js';
@@ -6,128 +5,8 @@ import { createMemoryRepository } from '../db/repository.js';
 import { createMemoryMailer } from '../mail/mailer.js';
 import { createMemoryChallengeStore } from '../redis/stores.js';
 import { buildServer } from '../server.js';
-import { makeValidTestEnv } from '../test-helpers.js';
+import { createVirtualPasskeyAuthenticator, makeValidTestEnv } from '../test-helpers.js';
 import type { OAuthTransport } from './oauth.js';
-
-/** Minimal CBOR encoder for generating real ES256 WebAuthn registration & assertion payloads in tests. */
-function cborUint(major: number, n: number): Buffer {
-  const m = major << 5;
-  if (n < 24) return Buffer.from([m | n]);
-  if (n < 256) return Buffer.from([m | 24, n]);
-  if (n < 65536) {
-    const b = Buffer.alloc(3);
-    b[0] = m | 25;
-    b.writeUInt16BE(n, 1);
-    return b;
-  }
-  throw new Error('CBOR uint too large for test helper');
-}
-
-function cborInt(n: number): Buffer {
-  return n >= 0 ? cborUint(0, n) : cborUint(1, -1 - n);
-}
-
-function cborBytes(buf: Buffer): Buffer {
-  return Buffer.concat([cborUint(2, buf.length), buf]);
-}
-
-function cborText(str: string): Buffer {
-  const buf = Buffer.from(str, 'utf8');
-  return Buffer.concat([cborUint(3, buf.length), buf]);
-}
-
-function cborMap(entries: readonly (readonly [Buffer, Buffer])[]): Buffer {
-  return Buffer.concat([cborUint(5, entries.length), ...entries.flat()]);
-}
-
-function createVirtualPasskeyAuthenticator(rpId: string, origin: string) {
-  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const jwk = publicKey.export({ format: 'jwk' });
-  const x = Buffer.from(jwk.x ?? '', 'base64url');
-  const y = Buffer.from(jwk.y ?? '', 'base64url');
-  const credId = randomBytes(16);
-  const credIdB64Url = credId.toString('base64url');
-  const rpIdHash = createHash('sha256').update(rpId, 'utf8').digest();
-
-  // COSE EC2 P-256 key map: { 1: 2 (EC2), 3: -7 (ES256), -1: 1 (P-256), -2: x, -3: y }
-  const cosePublicKey = cborMap([
-    [cborInt(1), cborInt(2)],
-    [cborInt(3), cborInt(-7)],
-    [cborInt(-1), cborInt(1)],
-    [cborInt(-2), cborBytes(x)],
-    [cborInt(-3), cborBytes(y)],
-  ]);
-
-  return {
-    credIdB64Url,
-
-    createRegistrationResponse(challenge: string, initialCounter = 1) {
-      const clientDataJSON = Buffer.from(
-        JSON.stringify({ type: 'webauthn.create', challenge, origin, crossOrigin: false }),
-        'utf8',
-      );
-      const flags = Buffer.from([0x45]); // UP (0x01) | UV (0x04) | AT (0x40)
-      const signCount = Buffer.alloc(4);
-      signCount.writeUInt32BE(initialCounter, 0);
-      const aaguid = Buffer.alloc(16, 0);
-      const credIdLen = Buffer.alloc(2);
-      credIdLen.writeUInt16BE(credId.length, 0);
-      const authData = Buffer.concat([
-        rpIdHash,
-        flags,
-        signCount,
-        aaguid,
-        credIdLen,
-        credId,
-        cosePublicKey,
-      ]);
-      const attestationObject = cborMap([
-        [cborText('fmt'), cborText('none')],
-        [cborText('attStmt'), cborMap([])],
-        [cborText('authData'), cborBytes(authData)],
-      ]);
-
-      return {
-        id: credIdB64Url,
-        rawId: credIdB64Url,
-        type: 'public-key',
-        response: {
-          clientDataJSON: clientDataJSON.toString('base64url'),
-          attestationObject: attestationObject.toString('base64url'),
-          transports: ['internal'],
-        },
-        clientExtensionResults: {},
-      };
-    },
-
-    createAuthenticationResponse(challenge: string, signCountValue: number) {
-      const clientDataJSON = Buffer.from(
-        JSON.stringify({ type: 'webauthn.get', challenge, origin, crossOrigin: false }),
-        'utf8',
-      );
-      const clientDataHash = createHash('sha256').update(clientDataJSON).digest();
-      const flags = Buffer.from([0x05]); // UP | UV
-      const signCount = Buffer.alloc(4);
-      signCount.writeUInt32BE(signCountValue, 0);
-      const authenticatorData = Buffer.concat([rpIdHash, flags, signCount]);
-      const signer = createSign('SHA256');
-      signer.update(Buffer.concat([authenticatorData, clientDataHash]));
-      const signature = signer.sign(privateKey);
-
-      return {
-        id: credIdB64Url,
-        rawId: credIdB64Url,
-        type: 'public-key',
-        response: {
-          clientDataJSON: clientDataJSON.toString('base64url'),
-          authenticatorData: authenticatorData.toString('base64url'),
-          signature: signature.toString('base64url'),
-        },
-        clientExtensionResults: {},
-      };
-    },
-  };
-}
 
 function extractCookie(setCookie: string | string[] | undefined, name: string): string | null {
   const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
@@ -300,8 +179,8 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
 
       // Replaying exact same 30s TOTP code must be rejected!
       const replay = await app.inject({
-        method: 'POST',
-        url: '/v1/auth/totp/verify',
+        method: 'DELETE',
+        url: '/v1/auth/totp',
         headers: { authorization: `Bearer ${session.accessToken}` },
         payload: { code: liveCode },
       });
@@ -315,7 +194,7 @@ describe('Slice 3 — Passkeys (WebAuthn), TOTP fallback, and Social OAuth', () 
         headers: { authorization: `Bearer ${session.accessToken}` },
         payload: { code: 'WRONG-CODE' },
       });
-      expect(badDisable.statusCode).toBe(401);
+      expect(badDisable.statusCode).toBe(400);
 
       // Valid recovery code disables TOTP cleanly
       const disableRes = await app.inject({

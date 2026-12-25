@@ -25,6 +25,9 @@ export default defineConfig({
   },
   webServer: {
     command: 'pnpm --filter @dayflow/web preview',
+    // The preview proxies /v1 to the relay, which on some machines is the live one. Requests that a
+    // closing page still sends get past the stubs, so they must lead nowhere (port 9 is closed).
+    env: { VITE_RELAY_URL: 'http://127.0.0.1:9' },
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env['CI'],
     timeout: 120_000,

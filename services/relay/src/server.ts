@@ -18,6 +18,7 @@ import { registerEmailAndSessionRoutes } from './auth/email.js';
 import { type OAuthTransport, registerOAuthRoutes } from './auth/oauth.js';
 import { registerPasskeyRoutes } from './auth/passkey.js';
 import type { AuthContext } from './auth/sessions.js';
+import { registerStepUpRoutes } from './auth/step-up-routes.js';
 import { registerTotpRoutes } from './auth/totp.js';
 import type { RelayConfig } from './config.js';
 import { type AdminRepository, createMemoryAdminRepository } from './db/admin-repository.js';
@@ -345,6 +346,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerAdminAuthRoutes(app, adminCtx);
   registerAdminRoutes(app, {
     ...adminCtx,
+    mailer: authCtx.mailer,
     oauthManager,
     aiManager,
     ...(options.assistantFetch ? { assistantFetch: options.assistantFetch } : {}),
@@ -352,6 +354,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     ...(options.internalFetch ? { internalFetch: options.internalFetch } : {}),
   });
   registerEmailAndSessionRoutes(app, authCtx);
+  registerStepUpRoutes(app, authCtx);
   registerPasskeyRoutes(app, authCtx);
   registerTotpRoutes(app, authCtx);
   registerOAuthRoutes(app, authCtx, options.oauthTransport);

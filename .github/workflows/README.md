@@ -21,7 +21,7 @@ warning someone will scroll past.
 | `perf` | FOUND-03 | `pnpm build` → `pnpm test:perf` → `pnpm test:bundle` | 10 min | Hard 180 KB gzip ceiling, the undroppable budget-manifest invariant, the charting-library bundle scan; writes the bundle size to the job summary |
 | `security` | FOUND-03 (docs/TESTING.md) | gitleaks (pinned + checksum-verified) · `pnpm audit --audit-level high --prod` · `pnpm security:deps` · `pnpm security:workflows` | 10 min | Secret scan, production dependency audit, install-lifecycle-script ban, workflow-pinning hygiene |
 | `integration` | SIG-01..05, CONN-01/02 | `pnpm typecheck` → `pnpm test:store` → `pnpm test:connectors` | 15 min | Store SQL round-trips on `node:sqlite` and the connector normalizer matrix |
-| `relay-database` | MSG-155..159 | `pnpm typecheck` → `pnpm test:relay:database` | 15 min | All relay tests with a throwaway, pinned Postgres 17 and the roles of `deploy/docker/postgres-init`. Fails if any test was skipped |
+| `relay-database` | MSG-155..159 | `pnpm typecheck` → `pnpm test:relay:database` | 15 min | All relay tests with a throwaway, pinned Postgres 17 and Redis 7, and the roles of `deploy/docker/postgres-init`. Fails if any test was skipped |
 
 The messenger's live suite, `pnpm test:messenger:integration`, is **not** part of CI: it starts a whole homeserver. Run it by hand before merging changes to the messenger.
 
@@ -61,7 +61,7 @@ command, which would NOT invoke our `scripts/ci-local.mjs`. The explicit `run` i
 local run and the PR gate cannot drift. The job-name array in that script is the one
 `check-workflow-hygiene` cross-checks against `ci.yml`. The `visual` and `a11y` suites skip locally
 unless `RUN_BROWSER=1` is set (they need a Playwright browser); CI always runs them in the container.
-`relay-database` needs Docker, and port 28460 on 127.0.0.1.
+`relay-database` needs Docker, and the ports 28460 and 28461 on 127.0.0.1.
 
 ## Pins and maintenance
 

@@ -9,8 +9,8 @@
   "include": [
     "src/**/*.test.ts",
     "src/test-helpers.ts",
-    "src/messenger/fake-matrix.ts",
-    "src/messenger/test-harness.ts"
+    "src/**/*-harness.ts",
+    "src/messenger/fake-matrix.ts"
   ],
   "references": [{ "path": "./tsconfig.json" }, { "path": "../../packages/core/tsconfig.json" }]
 }

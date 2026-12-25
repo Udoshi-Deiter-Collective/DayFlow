@@ -126,6 +126,7 @@ const LAZY_SURFACES = [
   { name: 'ReminderHost', marker: 'df-reminder__actions' },
   { name: 'SyncHost', marker: 'argon2id-m65536-t3-p4' },
   { name: 'SyncDialog', marker: 'df-sync__code' },
+  { name: 'AuthenticatorSetup', marker: 'df-setup__codes' },
 ];
 const MAIN_FORBIDDEN_TEXT = ['Tuning Studio', 'Command palette', 'Chronotype'];
 

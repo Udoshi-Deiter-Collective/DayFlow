@@ -526,6 +526,59 @@
   gap: 8px;
 }
 
+/* Identity check */
+.df-stepup-dialog {
+  max-width: min(480px, calc(100vw - 32px));
+}
+
+.df-stepup-methods {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.df-stepup-methods legend {
+  padding: 0 0 6px;
+  font: var(--df-font-label-md);
+  color: var(--df-ink-primary);
+}
+
+.df-stepup-methods label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 4px;
+  font: var(--df-font-body-md);
+  color: var(--df-ink-primary);
+  cursor: pointer;
+}
+
+.df-stepup-methods input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--df-ui-primary-strong);
+}
+
+.df-stepup-email {
+  overflow-wrap: anywhere;
+}
+
+.df-stepup-help summary {
+  padding: 12px 0;
+  font: var(--df-font-label-sm);
+  color: var(--df-ink-secondary);
+  cursor: pointer;
+}
+
+.df-stepup-help p {
+  padding-top: 6px;
+}
+
 /* Account & Devices Dialog */
 .df-auth-dialog-wide {
   max-width: min(920px, calc(100vw - 32px));
@@ -547,7 +600,7 @@
 
 .df-acct-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -618,21 +671,34 @@
   color: var(--df-ink-secondary);
 }
 
-.df-acct-totp-box {
+.df-acct-question {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border-radius: var(--df-shape-xl);
+  border-radius: var(--df-shape-lg);
   background: var(--df-ui-surface-container);
-  border: 1px solid var(--df-ui-glass-border-specular);
+  border: 1px solid var(--df-ui-error);
+  color: var(--df-ui-on-surface);
 }
 
-.df-acct-recovery-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  font-family: monospace;
-  font-size: 12px;
+.df-acct-question :is(h4, p) {
+  margin: 0;
+  color: var(--df-ui-on-surface);
+  font: var(--df-font-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.df-acct-question h4 {
+  font: var(--df-font-label-lg);
+}
+
+.df-acct-failure {
+  color: var(--df-ui-error);
+}
+
+/* An empty notice keeps its place for screen readers, but takes no room. */
+.df-acct-notice:empty {
+  margin-top: -12px;
 }
 
 .df-auth-manifest-list {

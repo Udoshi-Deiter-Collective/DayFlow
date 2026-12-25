@@ -112,14 +112,25 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('ending a session while its token is r
     });
   }
 
-  /** Waits until this many statements are stuck behind another transaction. */
-  async function waitForBlocked(count: number): Promise<void> {
+  /**
+   * Waits until this many statements are stuck behind the blocker, directly or in a queue. Other test
+   * files use the same database, and their waits must not count.
+   */
+  async function waitForBlocked(blockerPid: number, count: number): Promise<void> {
     await expect
       .poll(
         async () => {
           const res = await migratorPool.query<{ blocked: number }>(
-            `SELECT COUNT(*)::int AS blocked FROM pg_stat_activity
-             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+            `WITH RECURSIVE waits AS MATERIALIZED (
+               SELECT pid, pg_blocking_pids(pid) AS behind FROM pg_stat_activity
+               WHERE datname = current_database()
+             ), queue AS (
+               SELECT $1::int AS pid
+               UNION
+               SELECT waits.pid FROM waits JOIN queue ON queue.pid = ANY (waits.behind)
+             )
+             SELECT COUNT(*)::int - 1 AS blocked FROM queue`,
+            [blockerPid],
           );
           return res.rows[0]?.blocked;
         },
@@ -133,6 +144,8 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('ending a session while its token is r
     const blocker = await appPool.connect();
     try {
       // Hold the old session, so that the refresh is under way when the revocation starts.
+      const { rows } = await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+      const blockerPid = rows[0]?.pid ?? 0;
       await blocker.query('BEGIN');
       await blocker.query("SELECT set_config('app.current_account_id', $1, true)", [
         session.accountId,
@@ -141,9 +154,9 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('ending a session while its token is r
         session.sessionId,
       ]);
       const refreshing = refresh(session);
-      await waitForBlocked(1);
+      await waitForBlocked(blockerPid, 1);
       const revoking = revoke(stores, session);
-      await waitForBlocked(2);
+      await waitForBlocked(blockerPid, 2);
       await blocker.query('COMMIT');
 
       expect(await refreshing).toBe(true);

@@ -56,7 +56,7 @@ describe('the refresh family in access tokens', () => {
     const { accessToken } = await issueSessionForDevice(
       { config: h.config, repo: h.repo } as AuthContext,
       reply as unknown as FastifyReply,
-      { accountId, device },
+      { accountId, device, signIn: null },
     );
     const { fid } = decodeJwt(accessToken);
     expect(fid).toEqual(expect.any(String));

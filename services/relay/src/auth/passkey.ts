@@ -4,15 +4,14 @@ import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
   type RegistrationResponseJSON,
-  verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { newUlid } from '../crypto/ulid.js';
+import { notifyOwner } from './owner-notice.js';
 import {
   type AuthContext,
-  authenticateRequest,
   deriveDeviceLabel,
   detectDevicePlatform,
   enrollDeviceForLogin,
@@ -22,8 +21,22 @@ import {
   toPublicAccount,
   toPublicDevice,
 } from './sessions.js';
-
-const WEBAUTHN_CHALLENGE_TTL_SECONDS = 5 * 60; // 5 minutes
+import {
+  authenticateSession,
+  describeStepUp,
+  requireStepUp,
+  type StepUpResult,
+  type StepUpSession,
+  stepUpProofField,
+  stillHolds,
+} from './step-up.js';
+import {
+  checkPasskeyAnswer,
+  describePasskeys,
+  getRpConfig,
+  type StoredWebAuthnChallenge,
+  WEBAUTHN_CHALLENGE_TTL_SECONDS,
+} from './webauthn.js';
 
 const registerVerifyBodySchema = z.object({
   response: z.record(z.string(), z.unknown()),
@@ -47,21 +60,16 @@ const deletePasskeyParamsSchema = z.object({
   id: z.string().trim().min(10).max(64),
 });
 
-interface StoredWebAuthnChallenge {
-  readonly challenge: string;
+const registerOptionsBodySchema = z.object({ stepUpProof: stepUpProofField }).nullish();
+const deletePasskeyBodySchema = registerOptionsBodySchema;
+
+/** A registration belongs to the session that passed the check, and remembers which check. */
+interface StoredRegistration extends StoredWebAuthnChallenge {
+  readonly stepUp: StepUpResult;
 }
 
-function getRpConfig(webOrigin: string): {
-  readonly rpID: string;
-  readonly expectedOrigin: string;
-  readonly rpName: string;
-} {
-  const url = new URL(webOrigin);
-  return {
-    rpID: url.hostname,
-    expectedOrigin: url.origin,
-    rpName: 'DayFlow',
-  };
+function registrationKey(session: StepUpSession): string {
+  return `webauthn_reg:${session.accountId}:${session.familyId}`;
 }
 
 export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): void {
@@ -71,15 +79,30 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
     '/v1/auth/passkey/register/options',
     { config: { rateLimit: { max: 15, timeWindow: '1 hour' } } },
     async (request, reply) => {
-      const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+      const principal = await authenticateSession(ctx, request, reply);
       if (!principal) return;
 
+      const parsed = registerOptionsBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: { code: 'INVALID_REQUEST', message: 'Invalid passkey registration request.' },
+        });
+      }
       const account = await ctx.repo.getAccount(principal.accountId);
       if (!account) {
         return reply.code(404).send({
           error: { code: 'ACCOUNT_NOT_FOUND', message: 'Account not found.' },
         });
       }
+
+      const stepUp = await requireStepUp(
+        ctx,
+        reply,
+        principal,
+        'passkey.add',
+        parsed.data?.stepUpProof,
+      );
+      if (!stepUp) return;
 
       const existing = await ctx.repo.listPasskeys(account.id);
       const options = await generateRegistrationOptions({
@@ -102,9 +125,9 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         },
       });
 
-      const stored: StoredWebAuthnChallenge = { challenge: options.challenge };
+      const stored: StoredRegistration = { challenge: options.challenge, stepUp };
       await ctx.challenges.setJson(
-        `webauthn_reg:${account.id}`,
+        registrationKey(principal),
         stored,
         WEBAUTHN_CHALLENGE_TTL_SECONDS,
       );
@@ -117,7 +140,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
     '/v1/auth/passkey/register/verify',
     { config: { rateLimit: { max: 15, timeWindow: '1 hour' } } },
     async (request, reply) => {
-      const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+      const principal = await authenticateSession(ctx, request, reply);
       if (!principal) return;
 
       const parsed = registerVerifyBodySchema.safeParse(request.body);
@@ -127,10 +150,10 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         });
       }
 
-      const stored = await ctx.challenges.consumeJson<StoredWebAuthnChallenge>(
-        `webauthn_reg:${principal.accountId}`,
+      const stored = await ctx.challenges.consumeJson<StoredRegistration>(
+        registrationKey(principal),
       );
-      if (!stored) {
+      if (!stored || !(await stillHolds(ctx, stored.stepUp))) {
         return reply.code(400).send({
           error: {
             code: 'CHALLENGE_EXPIRED',
@@ -201,8 +224,18 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
           label: created.label,
           deviceType: created.deviceType,
           backedUp: created.backedUp,
+          verifiedVia: describeStepUp(stored.stepUp),
         },
       });
+      const account = await ctx.repo.getAccount(principal.accountId);
+      if (account) {
+        notifyOwner(ctx, request.log, account, {
+          event: 'passkey.added',
+          subject: 'A passkey was added',
+          summary:
+            'A new passkey can now sign in to your DayFlow account. If you added it, there is nothing to do. If you did not, remove it in Account & Devices and revoke the device that added it.',
+        });
+      }
 
       return reply.code(201).send({
         passkey: {
@@ -227,33 +260,17 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         });
       }
 
-      let allowCredentials:
-        | { id: string; transports?: AuthenticatorTransportFuture[] }[]
-        | undefined;
-      if (parsed.data?.email) {
-        const found = await ctx.repo.lookupAccountByEmail(normalizeEmail(parsed.data.email));
-        if (found) {
-          const pks = await ctx.repo.listPasskeys(found.accountId);
-          if (pks.length > 0) {
-            allowCredentials = pks.map((pk) => {
-              const transports = pk.transports.filter(Boolean) as AuthenticatorTransportFuture[];
-              // Omit empty transport lists and 'internal'-only hints so remote machines can
-              // still present synced passkeys or hybrid/QR cross-device sign-in.
-              const includeTransports =
-                transports.length > 0 && !(transports.length === 1 && transports[0] === 'internal');
-              return {
-                id: pk.credentialId,
-                ...(includeTransports ? { transports } : {}),
-              };
-            });
-          }
-        }
-      }
+      const found = parsed.data?.email
+        ? await ctx.repo.lookupAccountByEmail(normalizeEmail(parsed.data.email))
+        : null;
+      const allowCredentials = found
+        ? describePasskeys(await ctx.repo.listPasskeys(found.accountId))
+        : [];
 
       const options = await generateAuthenticationOptions({
         rpID,
         userVerification: 'preferred',
-        ...(allowCredentials ? { allowCredentials } : {}),
+        ...(allowCredentials.length > 0 ? { allowCredentials } : {}),
       });
 
       const challengeId = newUlid();
@@ -309,82 +326,27 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
       }
 
       const ipHash = hashClientIp(ctx.config, request.ip);
-      let verification: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
-      try {
-        verification = await verifyAuthenticationResponse({
-          response: responseObj,
-          expectedChallenge: stored.challenge,
-          expectedOrigin,
-          expectedRPID: rpID,
-          requireUserVerification: false,
-          credential: {
-            id: pk.credentialId,
-            publicKey: new Uint8Array(pk.publicKey),
-            counter: pk.counter,
-            transports: pk.transports as AuthenticatorTransportFuture[],
-          },
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (/counter/i.test(msg)) {
-          await ctx.repo.appendAuditEvent(pk.accountId, {
-            id: newUlid(),
-            deviceId: null,
-            eventType: 'passkey.counter_anomaly',
-            ipHash,
-            metadata: { storedCounter: pk.counter },
-          });
-          const acct = await ctx.repo.getAccount(pk.accountId);
-          if (acct) {
-            await ctx.mailer.sendSecurityAlert({
-              to: acct.email,
-              subject: 'Blocked suspicious passkey sign-in (counter anomaly)',
-              summary:
-                'A passkey sign-in was blocked because the authenticator sign counter did not advance as expected, which can indicate a cloned credential.',
-            });
-          }
-          return reply.code(401).send({
-            error: {
-              code: 'PASSKEY_COUNTER_ANOMALY',
-              message: 'Passkey sign-in was blocked due to an authenticator counter anomaly.',
-            },
-          });
-        }
+      const check = await checkPasskeyAnswer(ctx, request, {
+        answer: responseObj,
+        challenge: stored.challenge,
+        passkey: pk,
+        requireUserVerification: false,
+      });
+      if (!check.ok) {
         return reply.code(401).send({
-          error: {
-            code: 'PASSKEY_VERIFICATION_FAILED',
-            message: 'Passkey sign-in could not be verified.',
-          },
+          error:
+            check.reason === 'counter'
+              ? {
+                  code: 'PASSKEY_COUNTER_ANOMALY',
+                  message: 'Passkey sign-in was blocked due to an authenticator counter anomaly.',
+                }
+              : {
+                  code: 'PASSKEY_VERIFICATION_FAILED',
+                  message: 'Passkey sign-in could not be verified.',
+                },
         });
       }
 
-      if (!verification.verified) {
-        return reply.code(401).send({
-          error: {
-            code: 'PASSKEY_VERIFICATION_FAILED',
-            message: 'Passkey sign-in was not verified.',
-          },
-        });
-      }
-
-      const newCounter = verification.authenticationInfo.newCounter;
-      if (pk.counter > 0 && newCounter <= pk.counter) {
-        await ctx.repo.appendAuditEvent(pk.accountId, {
-          id: newUlid(),
-          deviceId: null,
-          eventType: 'passkey.counter_anomaly',
-          ipHash,
-          metadata: { storedCounter: pk.counter, reportedCounter: newCounter },
-        });
-        return reply.code(401).send({
-          error: {
-            code: 'PASSKEY_COUNTER_ANOMALY',
-            message: 'Passkey sign-in was blocked due to an authenticator counter anomaly.',
-          },
-        });
-      }
-
-      await ctx.repo.updatePasskeyCounter(pk.accountId, pk.credentialId, newCounter);
       const account = await ctx.repo.getAccount(pk.accountId);
       if (!account) {
         return reply.code(401).send({
@@ -405,6 +367,8 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
       const session = await issueSessionForDevice(ctx, reply, {
         accountId: account.id,
         device,
+        // Without user verification anyone holding the key could sign in, so it is no fresh check.
+        signIn: check.userVerified ? { method: 'passkey', credentialId: pk.credentialId } : null,
       });
 
       await ctx.repo.appendAuditEvent(account.id, {
@@ -431,11 +395,12 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
     '/v1/auth/passkeys/:id',
     { config: { rateLimit: { max: 15, timeWindow: '1 hour' } } },
     async (request, reply) => {
-      const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+      const principal = await authenticateSession(ctx, request, reply);
       if (!principal) return;
 
       const params = deletePasskeyParamsSchema.safeParse(request.params);
-      if (!params.success) {
+      const body = deletePasskeyBodySchema.safeParse(request.body);
+      if (!params.success || !body.success) {
         return reply.code(400).send({
           error: { code: 'INVALID_REQUEST', message: 'Invalid passkey id.' },
         });
@@ -471,13 +436,33 @@ export function registerPasskeyRoutes(app: FastifyInstance, ctx: AuthContext): v
         });
       }
 
-      await ctx.repo.deletePasskey(principal.accountId, params.data.id);
+      const stepUp = await requireStepUp(
+        ctx,
+        reply,
+        principal,
+        'passkey.remove',
+        body.data?.stepUpProof,
+      );
+      if (!stepUp) return;
+
+      const removed = await ctx.repo.deletePasskey(principal.accountId, params.data.id);
+      if (!removed) {
+        return reply.code(404).send({
+          error: { code: 'PASSKEY_NOT_FOUND', message: 'Passkey not found.' },
+        });
+      }
       await ctx.repo.appendAuditEvent(principal.accountId, {
         id: newUlid(),
         deviceId: principal.deviceId,
         eventType: 'passkey.removed',
         ipHash: hashClientIp(ctx.config, request.ip),
-        metadata: { passkeyId: params.data.id },
+        metadata: { passkeyId: params.data.id, verifiedVia: describeStepUp(stepUp) },
+      });
+      notifyOwner(ctx, request.log, account, {
+        event: 'passkey.removed',
+        subject: 'A passkey was removed',
+        summary:
+          'A passkey can no longer sign in to your DayFlow account. If you removed it, there is nothing to do. If you did not, open Account & Devices and revoke any device you do not recognize.',
       });
 
       return reply.code(200).send({ ok: true });
