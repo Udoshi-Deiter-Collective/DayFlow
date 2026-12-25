@@ -78,7 +78,7 @@ async function settle({ accountId, failedRefresh }: SignIn): Promise<LocalFacts>
     await local.settleAfterSignIn(accountId);
     // An old store with messages counts too, so that a sign-out asks and deletes it.
     const isOn = (await local.holdsStore(accountId)) || (await local.kept(accountId)).length > 0;
-    if (isOn) await local.setNote(true);
+    await local.setNote(isOn);
     return { hasNote: isOn, localCopy: 'none', keptUntil: null };
   }
 
