@@ -1,11 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestRelay } from './relay.js';
+import { WEB_NAMED_URL } from './slot.js';
 
 /** The account panel of both web clients, for tests against the real relay. */
 
 // Browsers refuse passkeys on a bare IP address.
-export const ORIGIN = 'http://localhost:4173';
+export const ORIGIN = WEB_NAMED_URL;
 export const EMAIL = 'owner@example.com';
 const TOTP = new URL('../../../../services/relay/dist/crypto/totp.js', import.meta.url).href;
 

@@ -1,11 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
-import { messenger } from './fixtures/messenger.js';
+import { messenger, STATES_URL } from './fixtures/messenger.js';
 import type { FakeControls } from './messenger-states/fakes.js';
 
 /** M1 and M2: the list and the conversation. */
 
-const STATES_PAGE = 'http://127.0.0.1:4174/';
+const STATES_PAGE = `${STATES_URL}/`;
 const list = (page: Page): Locator => page.getByRole('navigation', { name: 'Chats' });
 const chat = (page: Page, name: string): Locator =>
   page.getByRole('region', { name: `Chat with ${name}`, exact: true });
