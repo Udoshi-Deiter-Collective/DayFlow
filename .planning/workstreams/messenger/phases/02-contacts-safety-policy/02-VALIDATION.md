@@ -44,10 +44,12 @@ created: 2026-12-24
 | MSG-156 | In a group that holds only two people, a block or a removal stops messages both ways at once, and the job leaves it (D-56) | 11 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | Once the contact has ended, nobody can be brought into a group that holds only two people, also before the job runs (D-60) | 12 | unit + integration | both | passed 2026-12-24 |
 | MSG-155 | A device message to another person holds only what an encrypted client sends (D-61) | 12 | unittest + integration | `pnpm test:messenger:integration` | passed 2026-12-24 |
-| MSG-156 | A group of three adults goes on after a block or a removal (D-30) | 11 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | A group of three adults goes on after a removal (D-56) | 11 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | Slow or failing jobs of one person hold up neither others nor a new block (D-59) | 11 | unit + Postgres | both | passed 2026-12-24 |
 | MSG-156 | No contact, invite or block route in any request log (D-58) | 11 | unit + integration | both | passed 2026-12-24 |
-| MSG-156 | The blocked person sees the same as after a removal (except D-45) | 02, 03, 09 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | The blocked person sees the same as after a removal and an ordinary leave, and gets the same answers before the job has run (D-62) | 02, 03, 09, 13 | unit + integration | both | passed 2026-12-24 |
+| MSG-156 | Whoever blocks leaves every shared group, whatever the ages, and nobody can bring the two together again (D-62) | 13 | unit + unittest + integration | both | passed 2026-12-24 |
+| MSG-156 | Of an adult and a minor, whichever ends the contact leaves their groups, and the other is refused nothing (D-62) | 13 | unit + integration | both | passed 2026-12-24 |
 | MSG-156 | Accept against block has one safe result | 02 | Postgres | `pnpm test:messenger:integration` | passed 2026-12-24 |
 | MSG-158 | No allowed band, no session; minors off ends sessions | 03, 09 | unit + integration | both | passed 2026-12-24 |
 | MSG-158 | Every band pair and method follows the table | 01, 02, 09 | unit + Postgres + integration | both | passed 2026-12-24 |
@@ -75,8 +77,8 @@ The Phase 1 harness covers most needs. Each item is created by the plan that fir
 | Behavior | Why manual | Who |
 |---|---|---|
 | Bands, pair rules, launch countries, under-13 retries | Legal question | H-5 |
-| A blocked person may infer a block in a group with a minor (D-45) | Safety choice | Product owner |
-| In a group of three or more adults, messages go on after a removal, and a blocked person still reads the one who blocked them (D-30, D-56) | Safety choice | Product owner |
+| A third person may infer a block, because an invitation is refused (D-62) | Safety choice, decided 2026-12-24 | Product owner |
+| In a group of three or more adults, messages go on after a removal (D-56) | Safety choice, decided 2026-12-24 | Product owner |
 | Deputy for the report queue, contact address, safety role | Staffing | H-6 |
 | Proxy log and web application firewall in front of the relay | Host configuration | Phase 8 |
 | 180 days, length of a legal hold | Legal question | H-7 |

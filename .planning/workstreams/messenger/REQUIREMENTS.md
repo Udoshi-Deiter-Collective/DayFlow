@@ -19,7 +19,7 @@ Phase numbers here belong to this workstream only and are unrelated to the main 
 - [ ] **MSG-155**: No contact without mutual acceptance, enforced by the server — *Direct-API test bypassing the client is refused* (DF-155)
   - Shown for the server on 2026-12-24 (`contacts.itest.ts`, `create-room.itest.ts`, `room-attacks.itest.ts`, `strangers.itest.ts`). Open: inviting and accepting on the screen (Phase 4)
 - [ ] **MSG-156**: Block stops messages, calls and invitations at the server and is not disclosed — *Two-account integration test* (DF-156)
-  - Shown for the server: messages, invitations and room keys (`contacts.itest.ts`, `to-device.itest.ts`). Open: calls (Phase 6). Known limit: in a group with a minor, a blocked person may work out the block (D-45)
+  - Shown for the server: messages, invitations and room keys (`contacts.itest.ts`, `shared-rooms.itest.ts`, `to-device.itest.ts`). Open: calls (Phase 6). Known limit: the person who blocked leaves all shared groups at once, and nobody can bring the two together again; both can be noticed (D-62)
 - [ ] **MSG-158**: Age band is required to enable messaging and drives §18.6 defaults — *Policy matrix test* (DF-158)
   - Shown for the server: every pair of bands by link and code (`minors-and-groups.itest.ts`, `safety-store-cases.ts`). Open: the question on the screen, no guest links under 18 (Phase 7), and counsel's review of bands and rules (H-5). Messaging for minors stays off by default
 - [ ] **MSG-159**: Reporting discloses only what the reporter selects — *Payload equals the on-screen preview* (DF-159)

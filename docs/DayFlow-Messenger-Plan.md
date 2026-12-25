@@ -160,7 +160,7 @@ Ticked items pass on feature/messenger; not yet merged. They cover the server on
 - [ ] Offline queue: delivered once, in order, with visible failures and retry
 - [ ] Bounded history with an explicit "show earlier"; no infinite scroll
 - [ ] Block, report and leave within two actions of any message
-- [ ] The block step says that a block does not hide the person's own group messages from the blocked person
+- [ ] The block step lists the groups the person will leave, before they confirm. Before removing a contact, an adult and a minor see the same list
 - [ ] Reactions and room names travel encrypted; until then the server refuses both, because Matrix sends them readable
 - [ ] Turning messaging on asks for a name as well as an age band, and says that other people see that name
 - [ ] Privacy Curtain hides names, text and files

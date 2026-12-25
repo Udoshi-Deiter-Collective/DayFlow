@@ -165,6 +165,10 @@ All 21 artifacts named in plans 01 to 10 exist and are used. The GSD tool confir
 
 W-1 fits best as a small fix before Phase 3.
 
+
+## After this check
+
+- **2026-12-24, plan 02-13:** The product owner answered both open questions. D-45 and D-30 are rejected and replaced by D-62: whoever blocks someone leaves the groups they share. What this report says about shared groups after a block describes the earlier rules.
 ---
 
 _Verified: 2026-12-24_

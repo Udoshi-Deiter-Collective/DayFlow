@@ -9,6 +9,7 @@ A Synapse module that enforces DayFlow's contact rules on the server, so they al
 | `to_device.py` | Who gets a to-device message |
 | `device_messages.py` | What such a message may hold |
 | `lookups.py` | Who may see someone's keys and devices, and that profiles stay empty |
+| `shared_rooms.py` | Nothing. It tells the relay which rooms two people share |
 | `private_api.py` | Nothing. It checks at the start that the private parts of Synapse are as expected |
 
 ### Decided here, without asking
@@ -23,6 +24,12 @@ A Synapse module that enforces DayFlow's contact rules on the server, so they al
 ### Decided by the relay
 
 Whether these people may message each other now: for every new room, invitation, join, message and redaction. A group that holds only two people gets the answers of a direct room, and takes in nobody once their contact has ended. Only `{"allow": true}` allows it. Any other answer, an error, or no answer within 2 seconds is a refusal. Nothing is cached.
+
+In a group of three or more, a block refuses only the person who blocked. The other gets the same answers as before, and the relay takes the blocker out of the group.
+
+### Shared rooms
+
+`POST /_synapse/dayflow/shared_rooms` with `{"userId", "otherUserId"}` and the policy secret lists the rooms that hold both people, and open invitations of the first from the second, each with its kind and members. The relay needs this after a block. A sync would not do: it names nobody in a room that one is only invited to, and leaves out invitations from ignored people. The secret is the only protection, so no proxy may pass this path on. An error is a 503 and never an empty list, or the relay would take its work for done.
 
 ### To-device messages
 
@@ -41,7 +48,7 @@ Keys and devices are shown only to people who are in a room together. In the ans
 
 ### The contract
 
-The questions are in [`policy-requests.json`](../contract/policy-requests.json), the answers in [`policy-answers.json`](../contract/policy-answers.json). The relay's tests read the same files. Message content is never sent.
+The questions are in [`policy-requests.json`](../contract/policy-requests.json), the answers in [`policy-answers.json`](../contract/policy-answers.json). [`shared-rooms.json`](../contract/shared-rooms.json) holds the question and answer about shared rooms. The relay's tests read the same files. Message content is never sent.
 
 ## Settings
 
@@ -59,7 +66,7 @@ This directory is AGPL-3.0 (see [`LICENSE`](LICENSE)); the rest of DayFlow is Ap
 ## Rules for maintainers
 
 - **Never create a Synapse admin user.** Synapse skips these checks for admins, so an admin could contact anyone.
-- **Recheck Synapse's private interfaces on every upgrade.** `api._hs` is private. The clock behind the 2-second limit comes from it; without the clock, every question is refused. The module replaces `send_device_message`, `dispatch_set_profile_field`, `query_devices` and `claim_one_time_keys` on Synapse's handlers, and calls `get_event` and `do_users_share_a_room` on its store. If one is missing or takes other arguments, Synapse does not start. A Synapse that does the same work by another path would pass this check, so also run the live tests. `to-device-guard.itest.ts` and `strangers.itest.ts` are the canaries: if they fail, do not upgrade.
+- **Recheck Synapse's private interfaces on every upgrade.** `api._hs` is private. The clock behind the 2-second limit comes from it; without the clock, every question is refused. The module replaces `send_device_message`, `dispatch_set_profile_field`, `query_devices` and `claim_one_time_keys` on Synapse's handlers, and calls `get_event`, `do_users_share_a_room` and `get_rooms_for_local_user_where_membership_is` on its store. If one is missing or takes other arguments, Synapse does not start. A Synapse that does the same work by another path would pass this check, so also run the live tests. `to-device-guard.itest.ts` and `strangers.itest.ts` are the canaries: if they fail, do not upgrade.
 - **Log only the action and the error type.** Error messages can contain user IDs, and a client chooses the type of a device message.
 
 ## Good to know

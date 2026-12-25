@@ -55,7 +55,7 @@ Progress: [██░░░░░░░░] 2 of 8 phases
 - [Push phase, MSG-168]: The proxy refuses /pushers. When push is designed, allow only DayFlow's own gateway, and enforce that in the module, not only at the proxy
 - [Phase 3]: A client gets no keys for someone who is only invited. It must ask again after they join
 - [Phase 8]: A client can trigger an internal Synapse error that logs the room ID and what it sent
-- [Limits, plan 02-08]: Receipts and typing are not checked with the relay; a blocked person in a shared group still sees the other's devices and keys
+- [Limits, plan 02-08]: Receipts and typing are not checked with the relay; whoever shares a group with someone sees their devices and keys
 
 - [H-6]: Open reports are never deleted: the 180 days start when a report is closed. Any admin can open reports and release a legal hold alone until a report role exists
 - [H-7]: The record of who opened a report has no end date. Deleted reports stay in database backups until those expire
@@ -70,7 +70,7 @@ Progress: [██░░░░░░░░] 2 of 8 phases
 The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 
 - [Phase 2, D-37 and D-41]: A membership event may carry only `membership` and, as `displayname`, the person's own random Matrix name, which Synapse writes itself. No free text gets in, also not when leaving
-- [Phase 2, D-38]: Sending checks only the sender's own adult-minor pairs. Invitations and joins check all pairs of the newcomer. Otherwise one block could silence a whole group
+- [Phase 2, D-38]: Sending checks only the sender's own pairs. Invitations and joins check all pairs of the newcomer. Otherwise one block could silence a whole group
 - [Phase 2, D-42]: Room keys from a blocked person to the blocker are dropped, but the sender gets 200. Without an answer from the relay, the request gets 503 and nothing is delivered
 - [Phase 2, 02-10]: Ending Matrix sessions takes the account lock first too (extends D-52). Without it, a sign-out could deadlock with a starting relay; fixed in 9f505c2
 - [Phase 3]: To leave a room, the relay signs in for a moment as the person who acted, with a Matrix device that has no encryption keys. The client must not warn about that device
@@ -80,9 +80,9 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 - [Phase 3]: Joining a room one is already in is refused with 403
 - [Phase 3]: The key query leaves out people whose keys are hidden, and matrix-js-sdk then repeats it without end. Fix the module first (03-CONTEXT D-02)
 - [Phase 4]: Reactions, room names and message relations must travel encrypted (D-27). The server refuses the first two but cannot judge `m.relates_to`
-- [Phase 4]: The block step must say what a block does not hide in a shared group (D-30)
+- [Phase 4, D-62]: Before a block, the client lists the groups the person will leave. It knows them from its own room list: every room that both have joined, and invitations to rooms that hold the other
 - [Phase 4]: A group can hold people who are not one's contacts. No path returns their names yet
-- [Phase 4, D-38]: If a minor and an adult in a shared group end their contact by removal, neither can write there until one of them leaves. A minor who blocks still can. The screen must say this before a removal
+- [Phase 4, D-62]: If an adult and a minor are contacts, whichever ends the contact leaves their shared groups. The screen must list them before a removal. After a change of age band without a contact, neither can write until one has left
 - [Phase 4]: After a removal, contact needs a new invite. The creator of a group cannot delete what others wrote
 - [Phase 4]: One request can create a group with at most 10 invitees. A person can receive about 5 invitations in quick succession; Synapse then answers 429
 - [Phase 7]: Guests need a rule of their own, because the module refuses them
@@ -97,8 +97,8 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 
 - [H-6, 2026-12-24]: The product owner takes the report queue and helps people who answer "that wasn't me". Open: a deputy, a contact address, a response target, and a role so that only the named people open reports (`canReadReports`). Releasing a legal hold by two people needs the deputy first
 - [Phase 2, D-54 and D-55]: A band set by an admin is locked for the person without an end date, and a change to or from 18+ always waits for an admin. The app offers no way to ask for a change yet; that needs the contact address of H-6. Someone locked as a minor who turns 18 needs it too
-- [Phase 2, D-56]: A group that holds only two people follows the rules of a direct room and is left after a removal or a block. A group of three or more adults goes on
-- [Phase 4]: Before a removal, the screen must say that a shared group of three or more goes on, and that a group of two ends
+- [Phase 2, D-56 and D-62]: A group that holds only two people follows the rules of a direct room and is left after a removal or a block. A larger group is left after a block, and stays after a removal between two adults or two minors
+- [Phase 4]: Before a removal, the screen must say that a shared group of three or more goes on for two adults or two minors, and that a group of two ends
 - [Phase 4, D-57]: The client shortens a message of more than 8192 characters for a report, sets `isShortened: true`, and says so. On `MESSENGER_REPORT_TOO_LARGE` it asks for fewer messages
 - [Phase 8, D-58]: The proxy log for www.dayflow.my must also leave out /v1/messenger/contacts, /invites and /blocks, with everything below them
 - [Phase 8, D-57]: ModSecurity is active on the host and could refuse large reports or reports by their words. Make an exception for /v1/messenger/reports and test it with a real report
@@ -108,6 +108,13 @@ The full list of limits is under "Known limits" in `deploy/synapse/README.md`.
 - [Phase 2, D-60]: Once the contact of two people has ended, nobody can enter a group that holds only them. Two people who never were contacts and are the last in a larger group cannot add anyone either; one of them has to leave
 - [Phase 3, D-61]: Device messages to other people pass only in the exact form that matrix-js-sdk 45.4.0 sends. Anything else is dropped without an error, so a new version of the SDK needs a check of `deploy/synapse/dayflow_policy/device_messages.py` first
 - [Phase 6, D-61]: Calls send device messages of their own (MatrixRTC keys). They must be added to that file
+
+#### After the owner's decision on blocks (plan 02-13)
+
+- [Phase 2, D-62]: Whoever blocks someone leaves every group they share. The blocked person is refused nothing in a group of three or more, also not before the job has run. Nobody can bring the two together again
+- [Phase 2, D-62]: The relay asks the policy module which rooms two people share (`/_synapse/dayflow/shared_rooms`). Update Synapse's module before the relay, and never open that path in a proxy
+- [Phase 3, D-62]: A room can disappear from the person's own list because the relay left it for them. The client must take that as an ordinary leave, and drop what it has open for that room
+- [Phase 4, D-62]: In a group whose creator has left, nobody can remove others. The client must not offer it
 
 ### Pending Todos
 
@@ -122,8 +129,9 @@ None yet.
 - [H-6]: The product owner takes the report queue (2026-12-24). Still needed before a launch: a deputy, a contact address, a response target, and a safety role
 - [H-7]: Confirm 180 days after closing, the length of a legal hold, and how long access records are kept
 - [Counsel]: Who registers to report child sexual abuse material, and when does a report count as knowledge?
-- [Product owner, D-45]: Please confirm. In a group with a minor, a blocked person may work out that they were blocked, because their messages are refused there. We accept this for safety; it limits "the blocked person is not told"
-- [Product owner, D-30 and D-56]: Please confirm. In a shared group of three or more adults, the server goes on delivering messages after a removal or a block. After a block, the ignore list hides the blocked person's messages from the one who blocked, but the blocked person still reads the other's. DF-156 says "blocking stops messages" without this exception; only PRD §18.6, still proposed, states it
+- [Product owner, answered 2026-12-24]: D-45 is rejected. A blocked person must not learn of the block from refusals, also not in a group with a minor. The person who blocks leaves the groups they share, for all ages (D-62)
+- [Product owner, answered 2026-12-24]: D-30 is rejected: after a block the two are not kept apart inside one group. After a plain removal between two adults or two minors, a group of three or more goes on, as D-56 says
+- [Product owner, D-62]: For information. When the person who made a group leaves it by a block, nobody there can remove others any more, as today when they leave by themselves. Handing the right to someone would show the others that something happened, and give one of them power that nobody chose
 - [H-1]: ADR-0015 and Amendment A2 are aligned with what was built, but still proposed
 - [Not proven in Phase 2]: Behaviour under load, an event already on its way when a block lands (D-36), and a policy request whose idle connection closes at that moment
 
