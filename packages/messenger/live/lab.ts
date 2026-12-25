@@ -119,6 +119,9 @@ export interface Lab {
   rescue(): Promise<string>;
   settleKeptStores(): Promise<void>;
 
+  /** What must never leave this browser as it is. Read through the browser's own channel, never written out. */
+  secrets(): Promise<LabSecrets>;
+
   /** For everything that follows in this page. */
   moveClock(ms: number): void;
   /** Databases and storage keys, sorted. */
@@ -128,6 +131,18 @@ export interface Lab {
   storedText(): Promise<string>;
   /** As a browser does that needs the space. Only while the messenger is closed. */
   deleteEncryptionStores(): Promise<void>;
+}
+
+export interface LabSecrets {
+  /** The private keys of the identity, as the SDK hands them out. */
+  readonly identity: readonly string[];
+  readonly backupKey: string | null;
+  /** The keys of every room that this browser can read. */
+  readonly roomKeys: readonly string[];
+  /** Of the Matrix session: access and refresh. */
+  readonly matrixTokens: readonly string[];
+  /** The relay's access token of this page. */
+  readonly relayToken: string | null;
 }
 
 export interface LabFile {

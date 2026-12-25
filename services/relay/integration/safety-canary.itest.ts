@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { foundIn } from './canary.js';
 import { type Member, synapseLog, useRealRelay } from './real-relay.js';
 import { as, at, contentsOf, send, sharedRoom, V3 } from './rooms.js';
 import { compose, encryptedEvent, type Json, matrix, text } from './support.js';
@@ -16,22 +17,6 @@ const dumpOf = (service: string, user: string): Promise<string> =>
 const relayDump = () => dumpOf('postgres', 'dayflow');
 const synapseDump = () => dumpOf('synapse-postgres', 'synapse');
 const databaseLogs = () => compose('logs', '--no-color', 'postgres', 'synapse-postgres');
-
-/** As written, as hex, which is how a dump shows bytes, and as base64 at each of three offsets. */
-const formsOf = (value: string): readonly string[] => {
-  const bytes = Buffer.from(value);
-  const inBase64 = [0, 1, 2].map((offset) =>
-    Buffer.concat([Buffer.alloc(offset), bytes])
-      .toString('base64')
-      // The characters at the ends also depend on the neighbors.
-      .slice(offset === 0 ? 0 : 4, -4),
-  );
-  return [value, bytes.toString('hex'), ...inBase64];
-};
-const foundIn = (place: string, value: string): readonly string[] => {
-  const haystack = place.toLowerCase();
-  return formsOf(value).filter((form) => haystack.includes(form.toLowerCase()));
-};
 
 const twoContacts = async (): Promise<readonly [Member, Member, string]> => {
   const [ann, ben] = [await newMember({ name: 'Ann' }), await newMember({ name: 'Ben' })];

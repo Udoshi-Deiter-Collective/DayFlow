@@ -213,6 +213,16 @@ export async function composeWith(
   settings: Readonly<Record<string, string>>,
   ...args: readonly string[]
 ): Promise<string> {
+  return (await composeRun(settings, args)).toString('utf8');
+}
+
+/** What the command wrote, byte for byte: a file of a container, or a dump that is not text. */
+export const composeBytes = (...args: readonly string[]): Promise<Buffer> => composeRun({}, args);
+
+async function composeRun(
+  settings: Readonly<Record<string, string>>,
+  args: readonly string[],
+): Promise<Buffer> {
   const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith('COMPOSE_'));
   const env = { ...Object.fromEntries(inherited), ...settings };
   const { stdout } = await promisify(execFile)(
@@ -226,7 +236,7 @@ export async function composeWith(
       ...['--profile', 'messenger'],
       ...args,
     ],
-    { env, maxBuffer: 64 * 1024 * 1024 },
+    { env, maxBuffer: 512 * 1024 * 1024, encoding: 'buffer' },
   );
   return stdout;
 }

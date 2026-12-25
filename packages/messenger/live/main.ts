@@ -341,6 +341,20 @@ window.messengerLab = {
   rescue: () => opened().keys.rescue().catch(codeOf),
   settleKeptStores: () => opened().keys.settleKeptStores(),
 
+  secrets: async () => {
+    const crypto = modified().getCrypto();
+    // It throws while this device has no private keys of the identity.
+    const bundle = (await crypto?.exportSecretsBundle?.().catch(() => null)) ?? null;
+    const rooms = (await crypto?.exportRoomKeys().catch(() => [])) ?? [];
+    return {
+      identity: Object.values(bundle?.cross_signing ?? {}),
+      backupKey: bundle?.backup?.key ?? null,
+      roomKeys: rooms.map((room) => room.session_key),
+      matrixTokens: session === null ? [] : [session.accessToken, session.refreshToken],
+      relayToken: accessToken,
+    };
+  },
+
   moveClock: (ms) => {
     clockOffset += ms;
   },

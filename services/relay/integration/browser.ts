@@ -31,6 +31,10 @@ export interface TestBrowser {
   readonly lab: LabCall;
   /** Everything the pages of this context wrote, but not the browser's own lines about requests. */
   consoleText(): string;
+  /** Every line of every level, of pages and their workers, with the browser's own and page errors. */
+  everyLine(): string;
+  /** Every address that a page of this context has been at, in order: its history. */
+  addresses(): readonly string[];
   /** Every request since the context was made. */
   requests(): readonly Request[];
   /** The status of every answer since the context was made. */
@@ -164,11 +168,18 @@ export function useBrowsers(
     const lines: string[] = [];
     const requests: Request[] = [];
     const statuses: number[] = [];
+    const everything: string[] = [];
+    const addresses: string[] = [];
     const write = (line: string): void => {
+      everything.push(line);
       if (!NETWORK_LINE.test(line)) lines.push(line);
       recordLine(name, line);
     };
+    // Set before the first page exists, so nothing a page or a worker writes is missed.
     context.on('console', (message) => write(message.text()));
+    context.on('page', (opened) => {
+      opened.on('framenavigated', (frame) => addresses.push(frame.url()));
+    });
     context.on('weberror', (failure) => {
       const { name, message } = failure.error();
       write(`${name}: ${message}`);
@@ -197,6 +208,8 @@ export function useBrowsers(
       page,
       lab: labOf(page),
       consoleText: () => lines.join('\n'),
+      everyLine: () => everything.join('\n'),
+      addresses: () => addresses,
       requests: () => requests,
       statuses: () => statuses,
       reload: async () => void (await page.reload()),
