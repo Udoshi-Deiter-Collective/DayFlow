@@ -145,6 +145,7 @@ export const encryptedEvent = (): Json => ({
 
 export type PolicyMode =
   | 'allow'
+  | 'allow_reset'
   | 'deny'
   | 'deny_invite'
   | 'deny_join'

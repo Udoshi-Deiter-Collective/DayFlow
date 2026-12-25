@@ -20,6 +20,8 @@ MODES = frozenset(
     {
         *("allow", "deny", "slow", "error", "malformed", "truthy"),
         *("deny_invite", "deny_join", "deny_send", "deny_to_device"),
+        # Everything of "allow", and a new identity too. No other mode lets one be replaced.
+        "allow_reset",
     }
 )
 
@@ -66,6 +68,7 @@ def is_refused(mode: str, body: dict[str, Any]) -> bool:
     action, membership = body.get("action"), body.get("membership")
     return (
         mode == "deny"
+        or (action == "replace_identity" and mode != "allow_reset")
         or (mode == "deny_invite" and (action == "invite" or membership == "invite"))
         or (mode == "deny_join" and (action == "join_room" or membership == "join"))
         or (mode == "deny_send" and action == "send_event")
@@ -79,6 +82,8 @@ def answer(mode: str, body: dict[str, Any]) -> tuple[int, bytes]:
         # Names on allow, nobody on a refusal.
         names = [] if refused else body.get("targetUserIds")
         reply, truthy = json.dumps({"deliverTo": names}).encode(), b'{"deliverTo": "true"}'
+    elif body.get("action") == "identity_outcome":
+        reply, truthy = b'{"recorded": true}', b'{"recorded": "true"}'
     else:
         reply, truthy = DENY if refused else ALLOW, b'{"allow": "true"}'
     if mode == "slow":
