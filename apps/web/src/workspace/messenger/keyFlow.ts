@@ -16,6 +16,8 @@ export type KeyFlowPath =
       readonly origin: 'L2' | 'W1' | 'I1';
       /** The relay's time, if a wait was needed for it. */
       readonly waitUntil: string | null;
+      /** What X1 may say about the time before (`consequences`). Missing: nothing was deleted. */
+      readonly soFar?: 'nothing_deleted' | 'wait_deletes_nothing' | 'may_be_gone' | 'say_nothing';
     };
 
 export type KeyNotice =

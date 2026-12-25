@@ -1,4 +1,4 @@
-import type { KeyDraft, Readable, RealState } from '@dayflow/messenger';
+import type { KeyDraft, KeyPath, Readable, RealState, Resume } from '@dayflow/messenger';
 import type { AppKeys } from './clientHolder';
 import {
   type Checked,
@@ -26,6 +26,8 @@ export interface KeySession {
   send(event: KeyEvent): void;
   /** Null: right. The work starts at once. */
   confirm(typed: string): ConfirmProblem | null;
+  /** Starting again: the relay's permission, given after the identity check. The work begins. */
+  grant(permissionId: string): void;
   /** Asks the server again. Resolves with its answer. */
   checkAgain(): Promise<void>;
   /** Forgets the key. */
@@ -60,19 +62,29 @@ const readState = (real: RealState): Checked => {
   }
 };
 
+/** What became of a change that this browser began, by the package's own judgement. */
+const readResume = (resume: Resume | null): Checked => {
+  if (resume === null) return 'no_answer';
+  return resume.kind === 'done'
+    ? { done: { variant: resume.variant, someLost: false } }
+    : resume.kind;
+};
+
 const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
 
-export type SetupKeys = Pick<AppKeys, 'inspect' | 'prepare' | 'run' | 'settleKeptStores'>;
+export type SetupKeys = Pick<AppKeys, 'inspect' | 'prepare' | 'run' | 'settleKeptStores'> &
+  Partial<Pick<AppKeys, 'resume'>>;
 
 export function createKeySession(
   keys: SetupKeys,
-  path: Extract<KeyFlowPath, { readonly kind: 'setup' | 'finish' }>,
+  path: KeyFlowPath,
   notice: KeyNotice | null,
 ): KeySession {
   const state = createObservable<KeyState>(startKeyFlow(path, notice));
   const text = createObservable<string | null>(null);
   let draft: KeyDraft | null = null;
   let isStopped = false;
+  let permissionId: string | null = null;
 
   const makeKey = async (): Promise<void> => {
     draft = null;
@@ -87,9 +99,26 @@ export function createKeySession(
     text.set(null);
   };
 
+  /** What the package is asked to do. Null: nothing can run. */
+  const pathNow = (): KeyPath | null => {
+    const { path: current, wentOn } = state.getSnapshot();
+    switch (current.kind) {
+      case 'setup':
+      case 'finish':
+        return { kind: current.kind };
+      case 'new_key':
+        // After a look that found the change half done, only the rest is left.
+        return wentOn ? { kind: 'finish' } : { kind: 'new_key', reason: current.reason };
+      case 'start_again':
+        if (wentOn) return { kind: 'finish' };
+        return permissionId === null ? null : { kind: 'start_again', permissionId };
+    }
+  };
   const work = async (): Promise<void> => {
-    const { path: current } = state.getSnapshot();
-    if (draft === null || (current.kind !== 'setup' && current.kind !== 'finish')) return;
+    const current = pathNow();
+    if (draft === null || current === null) return;
+    // A permission works once.
+    permissionId = null;
     window.addEventListener('beforeunload', askBeforeLeaving);
     const result = await keys
       .run(current, draft.prepared, (step) => send({ type: 'step', step }))
@@ -98,6 +127,12 @@ export function createKeySession(
     send({ type: 'finished', result });
   };
   const check = async (): Promise<void> => {
+    const { kind } = state.getSnapshot().path;
+    // A change of an existing setup is judged by the marks from before it, which the package kept.
+    if (keys.resume !== undefined && (kind === 'new_key' || kind === 'start_again')) {
+      const resume = await keys.resume().catch(() => null);
+      return send({ type: 'checked', found: readResume(resume) });
+    }
     const real = await keys.inspect().catch((): RealState => ({ kind: 'no_answer' }));
     send({ type: 'checked', found: readState(real) });
   };
@@ -113,6 +148,8 @@ export function createKeySession(
     if (before.screen === 'K4') void keys.settleKeptStores().catch(() => undefined);
     if (after.screen === 'K3') void work();
     else if (after.screen === 'checking') void check();
+    // The key waits in memory while the person confirms that it's them.
+    else if (after.screen === 'left' && after.exit?.to === 'P1') return;
     else if (after.screen === 'K4' || after.screen === 'left') forget();
     // A key whose path did not go through is never shown again.
     else if (after.screen === 'K1' && before.screen !== 'K2' && before.screen !== 'X1') {
@@ -136,6 +173,11 @@ export function createKeySession(
       if (problem === null) send({ type: 'confirmed' });
       return problem;
     },
+    grant: (id) => {
+      if (state.getSnapshot().exit?.to !== 'P1') return;
+      permissionId = id;
+      send({ type: 'identity_confirmed' });
+    },
     checkAgain: () =>
       new Promise((resolve) => {
         send({ type: 'check_again' });
@@ -149,6 +191,7 @@ export function createKeySession(
       }),
     stop: () => {
       isStopped = true;
+      permissionId = null;
       forget();
     },
   };
