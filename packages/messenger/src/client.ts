@@ -104,9 +104,31 @@ async function open(
   }
   if (session === null) return { kind: 'unavailable' };
 
-  const running = await start(options, local, session);
+  const running = await start(options, local, session).catch(async (error: unknown) => {
+    if (!(error instanceof UnreadableStore)) throw error;
+    // Damaged, or its key is another (plan 04). It stays as a kept store, so that the rescue can try
+    // it and say what was lost. Nothing is deleted here.
+    const fresh = await newDevice(options, local);
+    return fresh === null ? null : start(options, local, fresh);
+  });
+  if (running === null) return { kind: 'unavailable' };
   await local.setNote(true);
   return { kind: 'open', client: lifecycle(running, options, local, release) };
+}
+
+/** A store that existed before and does not open now. A new device has nothing that could fail so. */
+class UnreadableStore extends Error {}
+
+/** A device beside the one whose store cannot be opened. Null: no answer; nothing changed. */
+async function newDevice(
+  { relay, accountScope: scope }: MessengerOptions,
+  local: OwnerState,
+): Promise<RelaySession | null> {
+  const answer = await askRelay(relay, null);
+  if (answer.kind !== 'session') return null;
+  const { userId, deviceId } = answer.session;
+  await local.addDevice(scope, userId, deviceId);
+  return answer.session;
 }
 
 /** The device in use, if its store is still here. Deletes nothing but the entry of a lost store. */
@@ -199,7 +221,10 @@ async function openChat(
     for (const old of [...(await local.kept(scope))].reverse()) {
       const name = chatDatabase(old.prefix);
       if (old.deviceId === deviceId || !existing.has(name)) continue;
-      const before = await openChatStore(name, await local.storageKey(scope, old.deviceId));
+      const oldKey = await local.storageKey(scope, old.deviceId).catch(() => null);
+      // Without its key nobody can read it. It stays, and goes with its store.
+      if (oldKey === null) continue;
+      const before = await openChatStore(name, oldKey);
       try {
         await chat.adopt(before.records());
         await before.clear();
@@ -222,7 +247,11 @@ async function start(
   session: RelaySession,
 ): Promise<Running> {
   const { homeserverUrl: baseUrl, userId, deviceId, accessToken } = session;
-  const storageKey = await local.storageKey(scope, deviceId);
+  const hadStore = await local.holdsStore(scope);
+  const unreadable = (error: unknown): never => {
+    throw hadStore ? new UnreadableStore() : error;
+  };
+  const storageKey = await local.storageKey(scope, deviceId).catch(unreadable);
   const stopping = new AbortController();
   const backup = createBackupWatch();
 
@@ -266,10 +295,9 @@ async function start(
       store: new MemoryStore(),
       cryptoCallbacks: ring.callbacks,
     });
-    await matrix.initRustCrypto({
-      cryptoDatabasePrefix: `dayflow-messenger-${deviceId}`,
-      storageKey,
-    });
+    await matrix
+      .initRustCrypto({ cryptoDatabasePrefix: `dayflow-messenger-${deviceId}`, storageKey })
+      .catch(unreadable);
     // Before the first sync: keys go only to devices that their owner confirmed (D-20).
     const crypto = matrix.getCrypto();
     if (crypto === undefined) throw new MessengerError('no_encryption');
