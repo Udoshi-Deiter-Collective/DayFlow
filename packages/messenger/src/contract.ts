@@ -215,6 +215,9 @@ export type SendBlock =
 export interface Conversation {
   readonly roomId: string;
   readonly kind: 'direct' | 'group';
+  /** I was invited and have not joined yet. */
+  readonly isInvitation: boolean;
+  /** Joined or invited. */
   readonly memberIds: readonly string[];
   readonly blockedBy: SendBlock | null;
 }

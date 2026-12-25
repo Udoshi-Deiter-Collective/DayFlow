@@ -54,6 +54,21 @@ describe('the paths', () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it('let no unencrypted room event out, however the path is written', async () => {
+    const send = (type: string): string => `${HOME}/_matrix/client/v3/rooms/!a/send/${type}/t1`;
+    for (const type of [
+      'm.room.message',
+      'm%2Eroom%2Emessage',
+      'm.reaction',
+      'm.room.encryptedx',
+    ]) {
+      await expect(matrixFetch(send(type), AUTH)).rejects.toThrow('path_not_allowed');
+    }
+    expect(network).not.toHaveBeenCalled();
+    await matrixFetch(send('m.room.encrypted'), AUTH);
+    expect(network).toHaveBeenCalledOnce();
+  });
+
   it('never leads to another origin', async () => {
     const other = 'https://other.test/_matrix/client/v3/sync';
     await expect(matrixFetch(other, AUTH)).rejects.toThrow('path_not_allowed');

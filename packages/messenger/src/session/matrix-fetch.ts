@@ -24,6 +24,9 @@ export const REFUSED_PATHS: readonly RegExp[] = [
 const NOT_OFFERED =
   /^\/_matrix\/client\/[^/]+(\/[^/]+)?\/(rtc\/transports|dehydrated_device)(\/|$)/;
 
+/** Room events leave encrypted or not at all, whatever the SDK thinks of the room (D-19). */
+const READABLE_EVENT = /^\/_matrix\/client\/[^/]+\/rooms\/[^/]+\/send\/(?!m\.room\.encrypted\/)/;
+
 /** As Apache compares: decoded, but an encoded slash stays encoded. */
 function isAllowed(pathname: string): boolean {
   let path: string;
@@ -32,6 +35,7 @@ function isAllowed(pathname: string): boolean {
   } catch {
     return false;
   }
+  if (READABLE_EVENT.test(path)) return false;
   return ALLOWED_PATHS.some((p) => p.test(path)) && !REFUSED_PATHS.some((p) => p.test(path));
 }
 
