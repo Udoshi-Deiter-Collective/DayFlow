@@ -86,9 +86,9 @@ Plans:
 - [x] 03-02-PLAN.md — Package and its boundary (wave 2)
 - [x] 03-03-PLAN.md — Licences and size budgets (wave 3)
 - [x] 03-04-PLAN.md — Local records and tokens (wave 4)
-- [ ] 03-05-PLAN.md — Two browsers, one message (wave 5)
-- [ ] 03-06-PLAN.md — Recovery key (wave 6)
-- [ ] 03-07-PLAN.md — Backup and rescue (wave 7)
+- [x] 03-05-PLAN.md — Two browsers, one message (wave 5)
+- [x] 03-06-PLAN.md — Recovery key (wave 6)
+- [x] 03-07-PLAN.md — Backup and rescue (wave 7)
 - [ ] 03-08-PLAN.md — Permission store and method (wave 8)
 - [ ] 03-09-PLAN.md — Identity check and attacks (wave 9)
 - [ ] 03-10-PLAN.md — Use of the permission, mark, emails (wave 10)
@@ -102,9 +102,9 @@ Plans:
 - [ ] 03-18-PLAN.md — New recovery key and other devices (wave 18)
 - [ ] 03-19-PLAN.md — Trust and emoji (wave 19)
 - [ ] 03-20-PLAN.md — Device list and warnings (wave 20)
-- [ ] 03-21-PLAN.md — Shared interface and routing (wave 21)
-- [ ] 03-22-PLAN.md — Connect app, relay and package (wave 22)
-- [ ] 03-23-PLAN.md — Key screens (wave 23)
+- [x] 03-21-PLAN.md — Shared interface and routing (wave 21)
+- [x] 03-22-PLAN.md — Connect app, relay and package (wave 22)
+- [x] 03-23-PLAN.md — Key screens (wave 23)
 - [ ] 03-24-PLAN.md — Restore and start again (wave 24)
 - [ ] 03-25-PLAN.md — Devices, emoji and contact screens (wave 25)
 - [ ] 03-26-PLAN.md — Sign-out (wave 26)
@@ -125,7 +125,17 @@ Plans:
   3. Messages written offline arrive once and in order after reconnecting
   4. Block, report and leave are reachable within two actions of any message, by keyboard and by screen reader
   5. The message list is bounded and the conversation list is ordered by who is waiting
-**Plans**: TBD
+**Plans**: 10 plans, order and state in phases/04-chat-and-files/04-OVERVIEW.md. The first trial is 04-01 to 04-07, on the live site for listed accounts only.
+- [ ] 04-01-PLAN.md — Relations inside the encryption, read marks
+- [x] 04-02-PLAN.md — Names in groups, test accounts, limits
+- [ ] 04-03-PLAN.md — Waiting messages, groups, order
+- [ ] 04-04-PLAN.md — Page /messages, contacts, invites
+- [ ] 04-05-PLAN.md — List, chat, message, writing
+- [ ] 04-06-PLAN.md — Dialogs for groups, block, remove, report
+- [ ] 04-07-PLAN.md — Connect, three accounts live, trial files (end of Part A)
+- [ ] 04-08-PLAN.md — Files in the package
+- [ ] 04-09-PLAN.md — Files and pictures
+- [ ] 04-10-PLAN.md — Voice notes, renaming, QR code (end of Part B)
 **UI hint**: yes
 
 ### Phase 5: Board & Alerts
