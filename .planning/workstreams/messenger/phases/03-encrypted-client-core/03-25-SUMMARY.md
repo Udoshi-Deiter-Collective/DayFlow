@@ -1,7 +1,7 @@
 ---
 phase: 03-encrypted-client-core
 plan: 25
-status: tasks 1 and 2 done in the states page; task 3 (live) not begun
+status: tasks 1 and 2 done; task 3 (live) for D1 to D3 and E1 to E4 with a device of one's own
 completed: 2026-12-25
 ---
 # Phase 3 Plan 25: Devices, a new key and emoji Summary
@@ -27,9 +27,9 @@ K4 and R3 ("Devices and recovery key"), a new key that the last check stopped (N
 11 unit tests for the join; `messenger-devices.a11y.spec.ts` (22) and `messenger-compare.a11y.spec.ts` (16): axe at 1280 and 320px in both themes, D1 and E3 at 200% zoom, E3 in forced colours, keyboard only.
 
 ## Not built
-- Task 3, `browser-app-devices.itest.ts`: needs the two answers below.
-- The relay has no `GET /v1/messenger/devices` yet (plan 20). Until then D1 says "We couldn't load your devices."
-- The package has no list of own devices with their trust. `clientHolder.ts` reads an optional `trust.ownDevices()`; without it "Check" (D2), L1's list and R1's "Use another device" never appear in the app.
+- Task 3, `browser-app-devices.itest.ts` (2 of 2 live): D1 with the relay's names, D2, D3 signs the other browser out of DayFlow, E1 to E4 confirm it and it gets the keys. The second browser answers from the test page: the app shows an incoming comparison only on a device that is ready, so a keyless one cannot accept in the app.
+- Not live: a comparison with a contact (row 9), "They are different", N1 to K4, N1 on a partly restored device, the buttons from K4, R3, R1 and L1.
+- After D3 the list on D1 still had two rows for 60 s in the live run. The relay listed one. Not searched further.
 - "Revoke" in `AccountSecurityDialog` does not ask D3's question: that file is in the workspace chunk, and the first load has fewer than 30 bytes left.
 - O1's "Make a new recovery key" is not connected. A request to compare is not held back while O1 is open.
 - After E4 on a new device the app looks again by routing; that this leads to R2 is not tested.
