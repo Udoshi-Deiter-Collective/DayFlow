@@ -60,7 +60,9 @@ export function Popover({
       const panelWidth = panel.offsetWidth || 248;
       const rawLeft = align === 'end' ? rect.right - panelWidth : rect.left;
       const clampedLeft = Math.max(12, Math.min(window.innerWidth - panelWidth - 12, rawLeft));
-      setPos({ top: rect.bottom + offset, left: clampedLeft });
+      // Near the lower edge it moves up, so that every entry can be reached.
+      const lowest = window.innerHeight - panel.offsetHeight - 12;
+      setPos({ top: Math.max(12, Math.min(lowest, rect.bottom + offset)), left: clampedLeft });
     };
 
     updatePosition();
