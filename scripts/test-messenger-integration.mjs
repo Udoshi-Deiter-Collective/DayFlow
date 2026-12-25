@@ -8,8 +8,11 @@
  *
  * Opt-in: not part of `check` or `ci`. It starts its own Compose project with its own ports and
  * volumes, and removes them at the end, also after a failure or an interrupt. The project name is
- * fixed, because `down -v` with another name could delete real data. The first run needs the network
- * and some minutes, to build the relay's image.
+ * one of six, because `down -v` with any other name could delete real data. The first run needs the
+ * network and some minutes, to build the relay's image.
+ *
+ * Several runs at once: give each its own DAYFLOW_TEST_SLOT, 0 to 5 (scripts/test-slot.mjs). The
+ * slot shifts every port and marks the project, so no run sees or removes what another started.
  */
 
 import { spawn } from 'node:child_process';
@@ -21,8 +24,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { generateMessengerEnv } from './messenger-keys.mjs';
+import { slotName, slotPort, testSlotOrExit } from './test-slot.mjs';
 
-const PROJECT = 'dayflow-messenger-test';
+const SLOT = testSlotOrExit();
+const PROJECT = slotName(SLOT, 'dayflow-messenger-test');
 const PYTHON_CONTAINER = `${PROJECT}-python`;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const COMPOSE_FILES = [
@@ -32,14 +37,27 @@ const COMPOSE_FILES = [
 const SERVICES = [
   ...['postgres', 'synapse-postgres', 'synapse', 'policy-stub', 'matrix-proxy', 'mail-sink'],
 ];
-const PORTS = [28025, 28173, 28432, 28008, 28080, 28081, 28082, 28787];
+/** On 127.0.0.1, as slot 0 has them. */
+const PORT = Object.fromEntries(
+  Object.entries({
+    mail: 28025,
+    page: 28173,
+    postgres: 28432,
+    synapse: 28008,
+    stub: 28080,
+    matrixProxy: 28081,
+    relayProxy: 28082,
+    relay: 28787,
+  }).map(([name, port]) => [name, slotPort(SLOT, port)]),
+);
+const local = (port) => `http://127.0.0.1:${port}`;
 /** By name, not by address: WebAuthn accepts no IP address. */
-const PAGE_ORIGIN = 'http://localhost:28173';
+const PAGE_ORIGIN = `http://localhost:${PORT.page}`;
 const PAGE_CONFIG = path.join(ROOT, 'packages/messenger/live/vite.config.ts');
 const KILL_AFTER_MS = 15_000;
 
 // Compose prefers these over the env file, so a setting from the caller's shell could redirect a
-// command or change what is tested.
+// command or change what is tested. That drops the slot too: what depends on it is passed by name.
 const childEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     ([name]) => !/^(COMPOSE|DAYFLOW|SYNAPSE|POSTGRES|MESSENGER_IT|TEST_DATABASE)_/.test(name),
@@ -131,7 +149,13 @@ function assertPortFree(port) {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', () =>
-      reject(new StepError(`Port ${port} on 127.0.0.1 is in use; the tests need it`, 1)),
+      reject(
+        new StepError(
+          `Port ${port} on 127.0.0.1 is in use; slot ${SLOT} of the tests needs it. ` +
+            'Another run may hold this slot: choose another with DAYFLOW_TEST_SLOT (0 to 5)',
+          1,
+        ),
+      ),
     );
     server.listen(port, '127.0.0.1', () => server.close(resolve));
   });
@@ -152,9 +176,17 @@ async function writeSettings(folder) {
     ...generateMessengerEnv(),
     ...relayEnv(),
     // The proxy, as browsers will see it: a path that it refuses must fail here too.
-    DAYFLOW_MATRIX_PUBLIC_URL: 'http://127.0.0.1:28081',
-    DAYFLOW_MATRIX_INTERNAL_URL: 'http://127.0.0.1:28008',
-    DAYFLOW_SYNAPSE_PORT: '28008',
+    DAYFLOW_MATRIX_PUBLIC_URL: local(PORT.matrixProxy),
+    DAYFLOW_MATRIX_INTERNAL_URL: local(PORT.synapse),
+    DAYFLOW_SYNAPSE_PORT: String(PORT.synapse),
+    // What docker-compose.messenger-test.yml publishes, and the origin that its relay accepts.
+    MESSENGER_IT_POSTGRES_PORT: String(PORT.postgres),
+    MESSENGER_IT_RELAY_PORT: String(PORT.relay),
+    MESSENGER_IT_MAIL_PORT: String(PORT.mail),
+    MESSENGER_IT_STUB_PORT: String(PORT.stub),
+    MESSENGER_IT_MATRIX_PROXY_PORT: String(PORT.matrixProxy),
+    MESSENGER_IT_RELAY_PROXY_PORT: String(PORT.relayProxy),
+    MESSENGER_IT_PAGE_ORIGIN: PAGE_ORIGIN,
     SYNAPSE_POLICY_URL: 'http://policy-stub:8080/v1/internal/messenger/policy',
     POSTGRES_PASSWORD: randomBytes(32).toString('base64url'),
     POSTGRES_APP_PASSWORD: randomBytes(32).toString('base64url'),
@@ -231,14 +263,18 @@ async function assertBrowser() {
   });
 }
 
+/**
+ * Each run builds into a folder of its own. So the lock that Vite puts on a project protects
+ * nothing here, and would only stop a run in another slot that builds at the same moment.
+ */
+const BUILD = ['vite', 'build', '--logLevel', 'warn', '--bypass-lock'];
+
 /** Built, not served by the dev server, so that the wasm loads as in production. */
 async function buildPage(folder) {
   const outDir = path.join(folder, 'page');
-  await run(
-    'pnpm',
-    ['exec', 'vite', 'build', '--logLevel', 'warn', '--config', PAGE_CONFIG, '--outDir', outDir],
-    { env: childEnv },
-  );
+  await run('pnpm', ['exec', ...BUILD, '--config', PAGE_CONFIG, '--outDir', outDir], {
+    env: childEnv,
+  });
   return outDir;
 }
 
@@ -247,11 +283,9 @@ async function buildApp(folder) {
   const files = process.argv.slice(2).filter((argument) => argument.includes('.itest'));
   if (files.length > 0 && !files.some((file) => file.includes('browser-app'))) return '';
   const outDir = path.join(folder, 'app');
-  await run(
-    'pnpm',
-    ['--filter', '@dayflow/web', 'exec', 'vite', 'build', '--logLevel', 'warn', '--outDir', outDir],
-    { env: childEnv },
-  );
+  await run('pnpm', ['--filter', '@dayflow/web', 'exec', ...BUILD, '--outDir', outDir], {
+    env: childEnv,
+  });
   return outDir;
 }
 
@@ -265,7 +299,8 @@ async function assertOwnMailSink(compose) {
 }
 
 function runLiveTests({ envFile, settings }, pageFolder, appFolder) {
-  const database = (user, password) => `postgres://${user}:${password}@127.0.0.1:28432/dayflow`;
+  const database = (user, password) =>
+    `postgres://${user}:${password}@127.0.0.1:${PORT.postgres}/dayflow`;
   return run(
     'pnpm',
     [
@@ -277,16 +312,18 @@ function runLiveTests({ envFile, settings }, pageFolder, appFolder) {
         ...childEnv,
         TEST_DATABASE_MIGRATE_URL: database('dayflow', settings.POSTGRES_PASSWORD),
         TEST_DATABASE_APP_URL: database('dayflow_app', settings.POSTGRES_APP_PASSWORD),
-        MESSENGER_IT_SYNAPSE_URL: 'http://127.0.0.1:28008',
-        MESSENGER_IT_STUB_URL: 'http://127.0.0.1:28080',
-        MESSENGER_IT_MATRIX_PROXY_URL: 'http://127.0.0.1:28081',
-        MESSENGER_IT_RELAY_PROXY_URL: 'http://127.0.0.1:28082',
+        MESSENGER_IT_SYNAPSE_URL: local(PORT.synapse),
+        MESSENGER_IT_STUB_URL: local(PORT.stub),
+        MESSENGER_IT_MATRIX_PROXY_URL: local(PORT.matrixProxy),
+        MESSENGER_IT_RELAY_PROXY_URL: local(PORT.relayProxy),
         MESSENGER_IT_ENV_FILE: envFile,
+        // The tests address their containers under this name, and no others.
+        MESSENGER_IT_PROJECT: PROJECT,
         DAYFLOW_MATRIX_JWT_PRIVATE_KEY: settings.DAYFLOW_MATRIX_JWT_PRIVATE_KEY,
         DAYFLOW_MATRIX_POLICY_SECRET: settings.DAYFLOW_MATRIX_POLICY_SECRET,
         DAYFLOW_JWT_PRIVATE_KEY: settings.DAYFLOW_JWT_PRIVATE_KEY,
-        MESSENGER_IT_BUILT_RELAY_URL: 'http://127.0.0.1:28787',
-        MESSENGER_IT_MAIL_URL: 'http://127.0.0.1:28025',
+        MESSENGER_IT_BUILT_RELAY_URL: local(PORT.relay),
+        MESSENGER_IT_MAIL_URL: local(PORT.mail),
         MESSENGER_IT_PAGE_ORIGIN: PAGE_ORIGIN,
         MESSENGER_IT_PAGE_DIR: pageFolder,
         MESSENGER_IT_APP_DIR: appFolder,
@@ -312,7 +349,7 @@ async function main() {
     const context = await writeSettings(folder);
     compose = composeWith(context.envFile);
     await removeEverything(compose); // leftovers of a run that was killed
-    for (const port of PORTS) await assertPortFree(port);
+    for (const port of Object.values(PORT)) await assertPortFree(port);
 
     await writeFile(context.settings.MESSENGER_IT_HTTPD_CONF, await renderHttpdConf());
     const pageFolder = await buildPage(folder);

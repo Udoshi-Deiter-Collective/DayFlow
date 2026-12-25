@@ -1,9 +1,11 @@
 # Throwaway services for the messenger tests. Always run with `-p dayflow-messenger-test`, together
-# with docker-compose.yml, and remove with `down -v`.
+# with docker-compose.yml, and remove with `down -v`. scripts/test-messenger-integration.mjs sets the
+# MESSENGER_IT_* values, so that runs in other slots (DAYFLOW_TEST_SLOT) get their own ports and a
+# project name that ends in `-s1` to `-s5`. The defaults are those of slot 0.
 services:
   postgres:
     restart: 'no'
-    ports: ['127.0.0.1:28432:5432']
+    ports: ['127.0.0.1:${MESSENGER_IT_POSTGRES_PORT:-28432}:5432']
     # Host umask 0007 makes the role script unreadable in the container; the test run pipes it in.
     volumes: !override
       - dayflow_pg_data:/var/lib/postgresql/data
@@ -23,10 +25,10 @@ services:
   relay:
     restart: 'no'
     env_file: !reset []
-    ports: !override ['127.0.0.1:28787:8787']
+    ports: !override ['127.0.0.1:${MESSENGER_IT_RELAY_PORT:-28787}:8787']
     environment:
-      DAYFLOW_WEB_ORIGIN: http://localhost:28173
-      DAYFLOW_ALLOW_ORIGINS: http://localhost:28173
+      DAYFLOW_WEB_ORIGIN: ${MESSENGER_IT_PAGE_ORIGIN:-http://localhost:28173}
+      DAYFLOW_ALLOW_ORIGINS: ${MESSENGER_IT_PAGE_ORIGIN:-http://localhost:28173}
       SMTP_URL: smtp://mail-sink:1025
       SMTP_FROM: DayFlow <no-reply@dayflow.local>
       LOG_LEVEL: debug
@@ -49,7 +51,7 @@ services:
     image: axllent/mailpit:v1.24@sha256:3ad9483ac2dea937ae402b95435ab12c3355d2373a1002a49491db0be536d8fa
     profiles: ['messenger']
     restart: 'no'
-    ports: ['127.0.0.1:28025:8025']
+    ports: ['127.0.0.1:${MESSENGER_IT_MAIL_PORT:-28025}:8025']
     networks:
       - internal
 
@@ -64,7 +66,7 @@ services:
       DAYFLOW_MATRIX_POLICY_SECRET: ${DAYFLOW_MATRIX_POLICY_SECRET:-}
     volumes:
       - ../synapse/testing:/stub:ro
-    ports: ['127.0.0.1:28080:8080']
+    ports: ['127.0.0.1:${MESSENGER_IT_STUB_PORT:-28080}:8080']
     healthcheck:
       test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/control", timeout=2)']
       interval: 2s
@@ -86,8 +88,8 @@ services:
     volumes:
       - ${MESSENGER_IT_HTTPD_CONF:-/dev/null}:/usr/local/apache2/conf/httpd.conf:ro
     ports:
-      - '127.0.0.1:28081:8081'
-      - '127.0.0.1:28082:8082'
+      - '127.0.0.1:${MESSENGER_IT_MATRIX_PROXY_PORT:-28081}:8081'
+      - '127.0.0.1:${MESSENGER_IT_RELAY_PROXY_PORT:-28082}:8082'
     healthcheck:
       test: ['CMD-SHELL', 'nc -z 127.0.0.1 8081 && nc -z 127.0.0.1 8082']
       interval: 2s

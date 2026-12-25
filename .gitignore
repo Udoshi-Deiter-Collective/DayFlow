@@ -51,6 +51,10 @@ coverage/
 .nyc_output/
 playwright-report/
 test-results/
+# The same of a run in another test slot (DAYFLOW_TEST_SLOT), and its build of the states page
+playwright-report-s[1-5]/
+test-results-s[1-5]/
+dist-s[1-5]/
 __snapshots__/*.actual.png
 maestro-output/
 # CI artifact (uploaded by the palette job); palette-baseline.json IS committed
