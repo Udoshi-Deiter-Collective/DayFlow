@@ -394,12 +394,15 @@ describe('someone claims a finished wait or an interrupted first setup', () => {
   it.each(states)('%s: no check and no permission', async (_name, make) => {
     const who = await make();
     const claims = [
-      { way: 'after_wait', waitId: SOME_ID },
+      { way: 'after_wait' },
+      { way: 'after_wait', waitId: SOME_ID, lost: [] },
       { way: 'waited', waitId: SOME_ID },
       { way: 'first_setup' },
       { way: 'first_setup', interrupted: true },
+      { way: 'first_setup', lost: [], waitId: SOME_ID },
       { way: 'now', waitId: SOME_ID },
       { way: 'now', firstSetup: true },
+      { way: 'now', lost: [] },
     ];
     for (const claim of claims) {
       const at = JSON.stringify(claim);
@@ -407,6 +410,19 @@ describe('someone claims a finished wait or an interrupted first setup', () => {
       const asked = await h.call(who, 'POST', PERMISSIONS, { ...claim, stepUpProof: JUNK });
       expect(asked, at).toMatchObject({ status: 400 });
     }
+    // A wait that does not exist opens nothing. The claim of a first setup is in its own file:
+    // it opens a check, and what comes of it counts only where Synapse never had a setup.
+    const waited = { way: 'after_wait', waitId: SOME_ID };
+    const sent = h.mailer.sent.length;
+    expect(await h.call(who, 'POST', CHECK, waited)).toMatchObject({
+      status: 409,
+      code: 'WAY_NOT_OPEN',
+    });
+    expect(await h.call(who, 'POST', PERMISSIONS, { ...waited, stepUpProof: JUNK })).toMatchObject({
+      status: 403,
+      code: 'STEP_UP_REQUIRED',
+    });
+    expect(h.mailer.sent).toHaveLength(sent);
     await tryEverything(who);
   });
 });

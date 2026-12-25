@@ -10,6 +10,7 @@ import {
   authenticateSession,
   openStepUp,
   requireStepUp,
+  type StepUpLimits,
   type StepUpSession,
 } from '../auth/step-up.js';
 import { STEP_UP_LIMITS, withinLimit } from '../auth/step-up-limits.js';
@@ -20,14 +21,18 @@ import { handleMessengerError, hideRoute, isPlainId, noStore, refuse } from './h
 import {
   choiceFor,
   isWithin,
+  limitsAfterWait,
   limitsFor,
+  limitsForFirstSetup,
   maskEmail,
+  PURPOSE_OF,
   START_AGAIN,
   viewOf,
-  WAYS,
+  type Way,
   waysAfterLoss,
 } from './identity-check.js';
 import { MASTER_KEY_PATTERN, type ResetStore } from './reset-store.js';
+import { LOST_LISTS, startsAnswer, waitAnswer } from './reset-wait-plan.js';
 
 /** Every route of this file. Hidden while the messenger is off. */
 export const IDENTITY_CHECK_ROUTES = [
@@ -41,11 +46,22 @@ const READS = 60;
 const WRITES = 10;
 
 // Strict: an unknown way, or a field that does not belong to it, is refused.
-const checkBody = z.strictObject({ way: z.enum(WAYS) });
-const permissionBody = z.strictObject({
-  way: z.enum(WAYS),
-  stepUpProof: z.string().min(20).max(128),
-});
+const waitId = z.string().regex(/^[0-9A-Za-z_-]{1,64}$/);
+const lost = z
+  .array(z.enum(['passkey', 'totp']))
+  .max(2)
+  .refine((list) => LOST_LISTS.some((known) => known.join(',') === list.join(',')));
+const stepUpProof = z.string().min(20).max(128);
+const checkBody = z.discriminatedUnion('way', [
+  z.strictObject({ way: z.literal('now') }),
+  z.strictObject({ way: z.literal('after_wait'), waitId }),
+  z.strictObject({ way: z.literal('first_setup'), lost }),
+]);
+const permissionBody = z.discriminatedUnion('way', [
+  z.strictObject({ way: z.literal('now'), stepUpProof }),
+  z.strictObject({ way: z.literal('after_wait'), waitId, stepUpProof }),
+  z.strictObject({ way: z.literal('first_setup'), lost, stepUpProof }),
+]);
 const keyBody = z.strictObject({ masterKey: z.string().regex(MASTER_KEY_PATTERN) });
 
 const badRequest = (reply: FastifyReply): FastifyReply =>
@@ -102,6 +118,18 @@ export function registerMessengerIdentityCheckRoutes(
     return { session, account };
   };
   const factsOf = ({ accountId, familyId }: StepUpSession) => reset.readFacts(accountId, familyId);
+  /**
+   * What may answer for the way that is named, from fresh facts. Empty if that way is not open;
+   * no other way is taken in its place.
+   */
+  const limitsOf = async (session: StepUpSession, way: Way): Promise<Required<StepUpLimits>> => {
+    if (way.way === 'after_wait') {
+      const { wait } = await reset.readWaits(session.accountId, session.deviceId);
+      return limitsAfterWait(wait, way.waitId);
+    }
+    const facts = await factsOf(session);
+    return way.way === 'now' ? limitsFor(choiceFor(facts)) : limitsForFirstSetup(facts, way.lost);
+  };
   /** The one refusal of the shared check, in its words. It never says what was wrong. */
   const refuseProof = async (
     reply: FastifyReply,
@@ -127,27 +155,36 @@ export function registerMessengerIdentityCheckRoutes(
   app.get('/v1/messenger/identity-check', options(READS), async (request, reply) => {
     const caller = await callerOf(request, reply);
     if (!caller) return reply;
-    const facts = await factsOf(caller.session);
+    const { accountId, deviceId } = caller.session;
+    const [facts, waits] = await Promise.all([
+      factsOf(caller.session),
+      reset.readWaits(accountId, deviceId),
+    ]);
     return {
       choice: viewOf(choiceFor(facts)),
       maskedEmail: maskEmail(caller.account.email),
       afterLoss: waysAfterLoss(facts),
+      // How many of the 3 starts in 30 days are free. Asking sends no code.
+      starts: startsAnswer(waits),
+      wait: waitAnswer(waits.wait),
+      firstSetupRefused: waits.firstSetupRefused,
     };
   });
 
   app.post('/v1/messenger/identity-check', options(WRITES), async (request, reply) => {
     const caller = await callerOf(request, reply);
     if (!caller) return reply;
-    if (!checkBody.safeParse(request.body).success) return badRequest(reply);
+    const body = checkBody.safeParse(request.body);
+    if (!body.success) return badRequest(reply);
     const { session } = caller;
 
-    const limits = limitsFor(choiceFor(await factsOf(session)));
+    const limits = await limitsOf(session, body.data);
     if (limits.methods.length === 0) {
       // Nothing is opened and no email goes out. The app reads the choice again.
       return refuse(reply, 409, 'WAY_NOT_OPEN', 'This way is not open now.');
     }
     if (!(await withinLimit(ctx, reply, session, STEP_UP_LIMITS.open))) return reply;
-    const opened = await openStepUp(ctx, session, START_AGAIN, limits);
+    const opened = await openStepUp(ctx, session, PURPOSE_OF[body.data.way], limits);
     // Empty if the factor went away in this very moment.
     if (!opened || opened.methods.length === 0) {
       return refuse(reply, 409, 'WAY_NOT_OPEN', 'This way is not open now.');
@@ -162,33 +199,29 @@ export function registerMessengerIdentityCheckRoutes(
     const body = permissionBody.safeParse(request.body);
     if (!body.success) return badRequest(reply);
     const { session } = caller;
+    const { stepUpProof: proof, ...way } = body.data;
 
     // The method is chosen again now. If the way has closed, the limits are empty: the proof is
     // used up all the same, and refused.
-    const choice = choiceFor(await factsOf(session));
-    const limits = limitsFor(choice);
-    const named = choice.kind === 'now' ? choice.method : null;
-    const result = await requireStepUp(
-      ctx,
-      reply,
-      session,
-      START_AGAIN,
-      body.data.stepUpProof,
-      limits,
-    );
+    const limits = await limitsOf(session, way);
+    const named = limits.methods[0] ?? null;
+    const result = await requireStepUp(ctx, reply, session, PURPOSE_OF[way.way], proof, limits);
     if (!result) {
       await record(request, session, 'failed', named);
       return reply;
     }
     // Once more after the proof was used: a factor may have changed while it was checked.
-    if (!isWithin(result, limitsFor(choiceFor(await factsOf(session))))) {
+    if (!isWithin(result, await limitsOf(session, way))) {
       await record(request, session, 'failed', named);
       return refuseProof(reply, session);
     }
+    // The store decides once more under its lock, and for a wait: still ready, and for this factor.
     const permission = await reset.grantPermission(session.accountId, {
       id: newUlid(),
       deviceId: session.deviceId,
-      method: result.method === 'passkey' ? 'passkey' : 'totp',
+      method:
+        result.method === 'passkey' ? 'passkey' : result.method === 'email' ? 'email' : 'totp',
+      way: way.way === 'after_wait' ? way : { way: way.way },
     });
     if (!permission) {
       await record(request, session, 'failed', named);

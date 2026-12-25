@@ -441,7 +441,7 @@ describe('methodForFirstSetup', () => {
     expect(methodForFirstSetup(removed, [])).toBeNull();
   });
 
-  it('is called by nothing yet: only the route for an interrupted first setup may', () => {
+  it('is called only for the route of an interrupted first setup', () => {
     const root = `${import.meta.dirname}/..`;
     const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
       (name) => name.endsWith('.ts') && !name.endsWith('.test.ts'),
@@ -449,6 +449,11 @@ describe('methodForFirstSetup', () => {
     const callers = files.filter((name) =>
       readFileSync(`${root}/${name}`, 'utf8').includes('methodForFirstSetup'),
     );
-    expect(callers).toEqual(['messenger/factors.ts']);
+    // `limitsForFirstSetup` there is its one caller, and the identity check routes its one user.
+    expect(callers).toEqual(['messenger/factors.ts', 'messenger/identity-check.ts']);
+    const users = files.filter((name) =>
+      readFileSync(`${root}/${name}`, 'utf8').includes('limitsForFirstSetup'),
+    );
+    expect(users).toEqual(['messenger/identity-check-routes.ts', 'messenger/identity-check.ts']);
   });
 });

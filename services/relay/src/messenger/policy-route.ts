@@ -54,7 +54,14 @@ const deviceRequest = z
 const masterKey = z.string().regex(MASTER_KEY_PATTERN);
 /** Before Synapse lets someone replace their identity keys, and after it knows what came of it. */
 const identityRequest = z.union([
-  z.strictObject({ action: z.literal('replace_identity'), userId: id, masterKey }),
+  z.strictObject({
+    action: z.literal('replace_identity'),
+    userId: id,
+    masterKey,
+    // What Synapse's own records say about an earlier recovery setup (D-46). The module sends it
+    // from plan 16 on. Missing counts as `unknown`, which refuses a claimed first setup.
+    recoverySetup: z.enum(['never', 'exists', 'unknown']).optional(),
+  }),
   z.strictObject({
     action: z.literal('identity_outcome'),
     userId: id,
@@ -199,7 +206,8 @@ export function registerMessengerPolicyRoute(
     const localpart = localpartOf(body.userId, serverName);
     const key = { localpart: localpart ?? '', masterKey: body.masterKey };
     if (body.action === 'replace_identity') {
-      const allow = localpart !== null && (await reset.usePermission(key));
+      const recoverySetup = body.recoverySetup ?? 'unknown';
+      const allow = localpart !== null && (await reset.usePermission({ ...key, recoverySetup }));
       if (allow) onNotice();
       return { allow };
     }

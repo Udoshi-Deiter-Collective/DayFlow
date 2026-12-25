@@ -11,6 +11,7 @@ import { createMemoryResetStore } from './memory-reset-store.js';
 import { createMemorySafetyStore } from './memory-safety-store.js';
 import { createMemoryReportStore, type ReportStore } from './report-store.js';
 import type { ResetStore } from './reset-store.js';
+import { RESET_WAIT_ROUTES } from './reset-wait-routes.js';
 import type { SafetyStore } from './safety-store.js';
 import type { MessengerStore } from './store.js';
 import { createMessengerHarness, type MessengerHarness, type SignedIn } from './test-harness.js';
@@ -55,6 +56,11 @@ const PHASE_3_ROUTES = [
   ['GET', '/v1/messenger/devices'],
   ['GET', '/v1/messenger/restart-mark'],
   ['PUT', '/v1/messenger/restart-mark/:id/answer'],
+  ['POST', '/v1/messenger/reset-waits/check'],
+  ['POST', '/v1/messenger/reset-waits'],
+  ['POST', '/v1/messenger/reset-waits/stop'],
+  ['PUT', '/v1/messenger/reset-waits/:id/shown'],
+  ['DELETE', '/v1/messenger/reset-waits/:id'],
 ] as const;
 const PHASE_1_PATHS = [
   '/v1/messenger/status',
@@ -119,7 +125,11 @@ describe('the relay with the messenger off', () => {
         ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES].map(([, path]) => path),
       ]),
     );
-    expect(PHASE_3_ROUTES).toEqual([...IDENTITY_CHECK_ROUTES, ...DEVICE_ROUTES]);
+    expect(PHASE_3_ROUTES).toEqual([
+      ...IDENTITY_CHECK_ROUTES,
+      ...DEVICE_ROUTES,
+      ...RESET_WAIT_ROUTES,
+    ]);
     expect(PHASE_2_ROUTES).toEqual([
       ...CONTACT_ROUTES,
       ['POST', '/v1/messenger/reports'],

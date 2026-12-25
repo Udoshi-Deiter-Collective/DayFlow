@@ -24,7 +24,11 @@ const CONTACTS_FILE = '008_messenger_contacts.sql';
 const REPORTS_FILE = '009_messenger_reports.sql';
 const NAMES_FILE = '013_messenger_names.sql';
 /** Numbered below 013, and written after it. */
-const RESET_FILES = ['010_messenger_identity_reset.sql', '011_messenger_restart_marks.sql'];
+const RESET_FILES = [
+  '010_messenger_identity_reset.sql',
+  '011_messenger_restart_marks.sql',
+  '012_messenger_reset_waits.sql',
+];
 const DAY = 86_400_000;
 const TABLES = ['accounts', 'devices', 'refresh_sessions'];
 

@@ -94,6 +94,8 @@ export interface MessengerHarness {
   readonly reportData: MemoryReportData;
   /** The permissions to start again. */
   readonly resetData: MemoryResetData;
+  /** The store over them, as the relay has it, without what a test wrapped around it. */
+  readonly reset: ResetStore;
   /** Every email the relay sent, oldest first. */
   readonly mailer: MemoryMailer;
   readonly fake: FakeMatrix;
@@ -211,6 +213,7 @@ async function startHarness(
     data: world.safetyData,
   });
   const matrixFetch = wrapFetch(fake.fetch);
+  const reset = createMemoryResetStore({ relay, state, data: world.resetData, admin: adminRepo });
   const app = await buildServer({
     config,
     checkDb: async () => true,
@@ -223,9 +226,7 @@ async function startHarness(
     reportStore: wrapReports(
       createMemoryReportStore({ state, settings: messenger.safety, data: world.reportData }),
     ),
-    resetStore: wrapReset(
-      createMemoryResetStore({ relay, state, data: world.resetData, admin: adminRepo }),
-    ),
+    resetStore: wrapReset(reset),
     matrixFetch,
     ...options,
   });
@@ -280,6 +281,7 @@ async function startHarness(
     bandChanges: () => world.safetyData.bandChanges,
     reportData: world.reportData,
     resetData: world.resetData,
+    reset,
     mailer,
     fake,
     signIn,

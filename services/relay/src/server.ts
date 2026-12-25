@@ -55,6 +55,7 @@ import { createReportPurge } from './messenger/report-purge.js';
 import { registerMessengerReportRoute } from './messenger/report-routes.js';
 import { createMemoryReportStore, type ReportStore } from './messenger/report-store.js';
 import type { ResetStore } from './messenger/reset-store.js';
+import { registerMessengerResetWaitRoutes } from './messenger/reset-wait-routes.js';
 import { createRevocationWorker } from './messenger/revocation-worker.js';
 import { createRoomWorker, type RoomWorker } from './messenger/room-worker.js';
 import { registerMessengerRoutes } from './messenger/routes.js';
@@ -429,6 +430,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerMessengerReportRoute(app, authCtx, messengerDeps);
   registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);
   registerMessengerDeviceRoutes(app, authCtx, messengerDeps);
+  registerMessengerResetWaitRoutes(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
   registerMessengerPolicyRoute(
     app,

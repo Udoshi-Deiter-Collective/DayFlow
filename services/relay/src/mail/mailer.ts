@@ -28,11 +28,44 @@ export interface IdentityCheckMessage {
   readonly expiresMinutes: number;
 }
 
+/** A security notice whose text is complete as it is: nothing is put around it. */
+export interface TimedNoticeMessage {
+  readonly to: string;
+  /** Follows "DayFlow security notice: ". */
+  readonly subject: string;
+  readonly text: string;
+}
+
 export interface Mailer {
   sendEmailChallenge(msg: EmailChallengeMessage): Promise<void>;
   sendWelcome(msg: WelcomeMessage): Promise<void>;
   sendSecurityAlert(msg: SecurityAlertMessage): Promise<void>;
   sendIdentityCheck(msg: IdentityCheckMessage): Promise<void>;
+  /**
+   * For an email that something waits for inside a request. Resolves when the mail server has taken
+   * the mail, and rejects if it has not within `TIMED_NOTICE_LIMIT_MS`, also if it may still do so
+   * later. Taken is all that can be known; nobody can know that it was read.
+   */
+  sendTimedNotice(msg: TimedNoticeMessage): Promise<void>;
+}
+
+export const TIMED_NOTICE_LIMIT_MS = 10_000;
+
+/** `sending`, or a rejection once `ms` have passed. The sending itself is not stopped by it. */
+export function takenWithin<T>(sending: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The mail server took too long')), ms);
+    sending.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error('The mail was not taken'));
+      },
+    );
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -99,6 +132,7 @@ export function createSmtpMailer(
   smtpUrl: string,
   from: string,
   timeouts: Readonly<Record<keyof typeof SMTP_TIMEOUTS, number>> = SMTP_TIMEOUTS,
+  timedNoticeLimitMs: number = TIMED_NOTICE_LIMIT_MS,
 ): Mailer {
   const transport: Transporter = nodemailer.createTransport({ url: smtpUrl, ...timeouts });
 
@@ -161,6 +195,22 @@ export function createSmtpMailer(
       });
     },
 
+    async sendTimedNotice(msg) {
+      const sending = transport.sendMail({
+        from,
+        to: msg.to,
+        subject: `DayFlow security notice: ${msg.subject}`,
+        text: msg.text,
+      });
+      const info: unknown = await takenWithin(sending, timedNoticeLimitMs);
+      // One address: a server that refuses it has taken nothing.
+      const { accepted, rejected } = (info ?? {}) as { accepted?: unknown; rejected?: unknown };
+      const isRefused = Array.isArray(rejected) && rejected.length > 0;
+      if (isRefused || (Array.isArray(accepted) && accepted.length === 0)) {
+        throw new Error('The mail server refused the address');
+      }
+    },
+
     async sendIdentityCheck(msg) {
       await transport.sendMail({
         from,
@@ -181,7 +231,7 @@ export function createSmtpMailer(
 }
 
 export interface RecordedEmail {
-  readonly kind: 'challenge' | 'security_alert' | 'welcome' | 'identity_check';
+  readonly kind: 'challenge' | 'security_alert' | 'welcome' | 'identity_check' | 'timed_notice';
   readonly to: string;
   readonly code?: string;
   readonly magicLink?: string;
@@ -218,6 +268,9 @@ export function createMemoryMailer(): MemoryMailer {
     },
     async sendIdentityCheck(msg) {
       sent.push({ kind: 'identity_check', to: msg.to, code: msg.code, summary: msg.action });
+    },
+    async sendTimedNotice(msg) {
+      sent.push({ kind: 'timed_notice', to: msg.to, subject: msg.subject, summary: msg.text });
     },
   };
 }
