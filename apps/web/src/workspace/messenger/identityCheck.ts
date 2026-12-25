@@ -289,11 +289,13 @@ export function createIdentityCheck(client: RelayClient, stepUp: StepUpPort): Id
     }
   };
 
+  /** The relay names every answer that its one method takes; the first is the method itself. */
   const readCheck = (reply: Reply | null): { checkId: string; method: Method | null } | null => {
     const checkId = reply?.status === 200 ? field(reply.body, 'checkId') : undefined;
     if (typeof checkId !== 'string') return null;
-    const method = field(reply?.body, 'method');
-    return { checkId, method: isMethod(method) ? method : null };
+    const methods: unknown = field(reply?.body, 'methods');
+    const named = Array.isArray(methods) ? methods.find(isMethod) : field(reply?.body, 'method');
+    return { checkId, method: isMethod(named) ? named : null };
   };
 
   return {
