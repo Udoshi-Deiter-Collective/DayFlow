@@ -83,9 +83,9 @@ Plans:
 **Order changed on 2026-12-24 (speed):** first the basics: 03-02 to 03-07, 03-18 (new key only), 03-19, 03-20 (device list only), 03-21 to 03-23, 03-24 (restore only), 03-25, 03-26. Then Phase 4 for test accounts. Then start again and the wait: 03-08 to 03-17, the rest of 03-18, 03-20 and 03-24, 03-27 to 03-32. Phase 3 closes only after those, and the messenger opens to users only after Phase 3 is closed. This order overrides `depends_on` in the plans. See BOOKMARKS.md.
 
 - [x] 03-01-PLAN.md — Key-query fix and start conditions (wave 1)
-- [ ] 03-02-PLAN.md — Package and its boundary (wave 2)
-- [ ] 03-03-PLAN.md — Licences and size budgets (wave 3)
-- [ ] 03-04-PLAN.md — Local records and tokens (wave 4)
+- [x] 03-02-PLAN.md — Package and its boundary (wave 2)
+- [x] 03-03-PLAN.md — Licences and size budgets (wave 3)
+- [x] 03-04-PLAN.md — Local records and tokens (wave 4)
 - [ ] 03-05-PLAN.md — Two browsers, one message (wave 5)
 - [ ] 03-06-PLAN.md — Recovery key (wave 6)
 - [ ] 03-07-PLAN.md — Backup and rescue (wave 7)
