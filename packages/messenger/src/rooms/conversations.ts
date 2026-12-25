@@ -1,10 +1,7 @@
 import {
   ClientEvent,
-  EventStatus,
   type MatrixClient,
-  type MatrixEvent,
   MatrixEventEvent,
-  MsgType,
   type Room,
   RoomEvent,
   RoomMemberEvent,
@@ -13,22 +10,41 @@ import {
 } from 'matrix-js-sdk';
 import type {
   Conversation,
+  Delivery,
   MessengerConversations,
+  OutgoingContent,
   Readable,
   SendBlock,
-  TimelineItem,
 } from '../contract.js';
 import { MessengerError } from '../errors.js';
-import { createObservable, isSameData, type Observable } from '../observable.js';
-import { directRoom, ROOM_KIND } from './create-room.js';
-import { createFreshKeys } from './fresh-keys.js';
-import { keyOf, type Outgoing, timelineItems } from './timeline.js';
+import { createObservable } from '../observable.js';
+import { newMessageId } from './content.js';
+import { directRoom } from './create-room.js';
+import { trailOf } from './join-up.js';
+import { createReceipts } from './receipts.js';
+import { createRoomViews, kindOf } from './room-views.js';
+import { createSender } from './sender.js';
+import type { Outgoing } from './timeline.js';
 
 const ONLINE: ReadonlySet<SyncState | null> = new Set([
   SyncState.Prepared,
   SyncState.Syncing,
   SyncState.Catchup,
 ]);
+const PAGE = 30;
+
+/** What works so far. The rest comes with plan 04-03. */
+export type OpenedConversations = Omit<
+  MessengerConversations,
+  | 'nothingToAnswer'
+  | 'createGroup'
+  | 'invite'
+  | 'removeFromGroup'
+  | 'leave'
+  | 'hide'
+  | 'draft'
+  | 'setDraft'
+>;
 
 export interface RoomsOptions {
   readonly matrix: MatrixClient;
@@ -37,47 +53,54 @@ export interface RoomsOptions {
   readonly ownBlock: Readable<SendBlock | null>;
 }
 
-const kindOf = (room: Room): Conversation['kind'] =>
-  room.currentState.getStateEvents('m.room.create', '')?.getContent()[ROOM_KIND] === 'direct'
-    ? 'direct'
-    : 'group';
-
-export function createConversations({
-  matrix,
-  now,
-  ownBlock,
-}: RoomsOptions): MessengerConversations {
+export function createConversations({ matrix, now, ownBlock }: RoomsOptions): OpenedConversations {
   const crypto = matrix.getCrypto();
   if (crypto === undefined) throw new MessengerError('no_encryption');
   const me = matrix.getSafeUserId();
-  const freshKeys = createFreshKeys(matrix, crypto);
   const list = createObservable<readonly Conversation[]>([]);
-  const timelines = new Map<string, Observable<readonly TimelineItem[]>>();
   let outgoing: ReadonlyMap<string, Outgoing> = new Map();
-  /** One message of a room after the other, so that they arrive in the order they were written. */
-  const queues = new Map<string, Promise<void>>();
+  /** Deleted here. The answer of the server comes a moment later. */
+  const removed = new Set<string>();
 
   // ---- What is there ----
 
-  const joinedOthers = (room: Room): boolean =>
-    room.getJoinedMembers().some(({ userId }) => userId !== me);
   const blockOf = (room: Room): SendBlock | null => {
     if (!ONLINE.has(matrix.getSyncState())) return 'offline';
     const own = ownBlock.getSnapshot();
     if (own !== null) return own;
-    return room.getMyMembership() === 'join' && joinedOthers(room) ? null : 'waiting_for_member';
+    const hasOthers = room.getJoinedMembers().some(({ userId }) => userId !== me);
+    return room.getMyMembership() === 'join' && hasOthers ? null : 'waiting_for_member';
   };
-  const conversationOf = (room: Room): Conversation => ({
-    roomId: room.roomId,
-    kind: kindOf(room),
-    isInvitation: room.getMyMembership() === 'invite',
-    memberIds: room
-      .getMembers()
-      .filter(({ membership }) => membership === 'join' || membership === 'invite')
-      .map(({ userId }) => userId)
-      .sort(),
-    blockedBy: blockOf(room),
+  const receipts = createReceipts(matrix, () => views.touchAll());
+  const views = createRoomViews({
+    ...{ matrix, receipts, removed },
+    outgoingOf: (roomId) => [...outgoing.values()].filter((o) => o.roomId === roomId),
+    onChange: () => updateList(),
   });
+  const conversationOf = (room: Room): Conversation => {
+    const { name, hasNew, firstNewKey, last } = views.of(room.roomId);
+    const idsOf = (membership: string): readonly string[] =>
+      room
+        .getMembers()
+        .filter((member) => member.membership === membership)
+        .map(({ userId }) => userId)
+        .sort();
+    const [joinedIds, invitedIds] = [idsOf('join'), idsOf('invite')];
+    const isInvitation = room.getMyMembership() === 'invite';
+    return {
+      roomId: room.roomId,
+      kind: kindOf(room),
+      name: name?.name ?? null,
+      creatorId: room.getCreator() ?? '',
+      isInvitation,
+      inviterId: isInvitation ? (room.getMember(me)?.events.member?.getSender() ?? null) : null,
+      memberIds: [...joinedIds, ...invitedIds].sort(),
+      ...{ joinedIds, invitedIds },
+      blockedBy: blockOf(room),
+      isWaitingForMe: false,
+      ...{ hasNew, firstNewKey, last },
+    };
+  };
   const updateList = (): void =>
     list.set(
       matrix
@@ -86,125 +109,166 @@ export function createConversations({
         .map(conversationOf),
     );
 
-  const itemsOf = (roomId: string, before: readonly TimelineItem[]): readonly TimelineItem[] => {
-    const events = matrix.getRoom(roomId)?.getLiveTimeline().getEvents() ?? [];
-    const old = new Map(before.map((item) => [item.key, item]));
-    // An item that did not change stays the same object, so that only the others are drawn again.
-    return timelineItems(events, outgoing, roomId, me).map((item) => {
-      const same = old.get(item.key);
-      return same !== undefined && isSameData(same, item) ? same : item;
-    });
-  };
-  const updateTimeline = (roomId: string | undefined): void => {
-    if (roomId === undefined) return;
-    const timeline = timelines.get(roomId);
-    timeline?.set(itemsOf(roomId, timeline.getSnapshot()));
-  };
-  const timeline = (roomId: string): Readable<readonly TimelineItem[]> => {
-    const known = timelines.get(roomId);
-    if (known !== undefined) return known;
-    const made = createObservable(itemsOf(roomId, []));
-    timelines.set(roomId, made);
-    return made;
-  };
-
   matrix.on(ClientEvent.Sync, updateList);
-  matrix.on(ClientEvent.Room, updateList);
-  matrix.on(RoomEvent.MyMembership, updateList);
-  matrix.on(RoomStateEvent.Events, updateList);
+  matrix.on(ClientEvent.Room, (room) => views.touch(room.roomId));
+  matrix.on(RoomEvent.MyMembership, (room) => views.touch(room.roomId));
+  matrix.on(RoomStateEvent.Events, (event) => views.touch(event.getRoomId()));
   matrix.on(RoomMemberEvent.Membership, (_event, { roomId, userId, membership }) => {
-    if (membership === 'join' && userId !== me) freshKeys.joined(roomId, userId);
-    updateList();
+    if (membership === 'join' && userId !== me) sender.joined(roomId, userId);
+    views.touch(roomId);
   });
-  matrix.on(RoomEvent.Timeline, (event) => updateTimeline(event.getRoomId()));
-  matrix.on(RoomEvent.TimelineReset, (room) => updateTimeline(room?.roomId));
-  matrix.on(RoomEvent.LocalEchoUpdated, (_event, room) => updateTimeline(room.roomId));
-  matrix.on(RoomEvent.Redaction, (_event, room) => updateTimeline(room.roomId));
-  matrix.on(MatrixEventEvent.Decrypted, (event) => updateTimeline(event.getRoomId()));
+  matrix.on(RoomEvent.Timeline, (event) => views.touch(event.getRoomId()));
+  matrix.on(RoomEvent.TimelineReset, (room) => views.touch(room?.roomId));
+  matrix.on(RoomEvent.LocalEchoUpdated, (_event, room) => views.touch(room.roomId));
+  matrix.on(RoomEvent.Redaction, (_event, room) => views.touch(room.roomId));
+  matrix.on(RoomEvent.Receipt, (_event, room) => views.touch(room.roomId));
+  matrix.on(MatrixEventEvent.Decrypted, (event) => views.touch(event.getRoomId()));
   ownBlock.subscribe(updateList);
 
   // ---- Sending ----
 
-  const change = (key: string, entry: Outgoing | null): void => {
-    const roomId = entry?.roomId ?? outgoing.get(key)?.roomId;
-    const others = [...outgoing].filter(([k]) => k !== key);
-    outgoing = new Map(entry === null ? others : [...others, [key, entry]]);
-    updateTimeline(roomId);
-  };
-  const eventOf = ({ key, roomId }: Outgoing): MatrixEvent | undefined =>
-    matrix
-      .getRoom(roomId)
-      ?.getLiveTimeline()
-      .getEvents()
-      .find((event) => event.getSender() === me && keyOf(event) === key);
-
-  /** The room, if a message may leave now. */
   const openRoom = (roomId: string): Room => {
     const room = matrix.getRoom(roomId);
     if (room === null || blockOf(room) !== null) throw new MessengerError('sending_blocked');
-    // The SDK sends plain text to a room that it does not take for encrypted.
-    if (!room.hasEncryptionStateEvent()) throw new MessengerError('sending_blocked');
     return room;
   };
+  const sender = createSender(matrix, crypto, openRoom);
 
-  const deliver = async (entry: Outgoing): Promise<void> => {
-    if (!outgoing.has(entry.key)) return; // discarded while it waited
+  const change = (key: string, entry: Outgoing | null): void => {
+    const roomId = entry?.roomId ?? outgoing.get(key)?.roomId;
+    outgoing =
+      entry === null
+        ? new Map([...outgoing].filter(([k]) => k !== key))
+        : new Map([...outgoing, [key, entry]]);
+    views.touch(roomId);
+    views.flush();
+  };
+  const setDelivery = (key: string, delivery: Delivery): void => {
+    const entry = outgoing.get(key);
+    if (entry !== undefined) change(key, { ...entry, delivery });
+  };
+  const deliver = async ({ key, roomId, content }: Outgoing): Promise<void> => {
+    if (!outgoing.has(key)) return; // discarded while it waited
     try {
-      openRoom(entry.roomId);
-      await freshKeys.prepare(entry.roomId);
-      const room = openRoom(entry.roomId);
-      if (!outgoing.has(entry.key)) return;
-      const event = eventOf(entry);
-      // The key is the transaction ID, so a message that arrived the first time stays one message.
-      if (event === undefined) {
-        const content = { msgtype: MsgType.Text as const, body: entry.text };
-        await matrix.sendMessage(entry.roomId, content, entry.key);
-      } else if (event.status === EventStatus.NOT_SENT) {
-        await matrix.resendEvent(event, room);
-      }
-      change(entry.key, null);
+      setDelivery(key, 'sending');
+      await sender.send(roomId, key, content);
+      change(key, null);
     } catch {
       // A refusal and an outage look the same (D-18).
-      if (outgoing.has(entry.key)) change(entry.key, { ...entry, hasFailed: true });
+      setDelivery(key, 'not_sent');
     }
   };
   const enqueue = (entry: Outgoing): void => {
     change(entry.key, entry);
-    const before = queues.get(entry.roomId) ?? Promise.resolve();
-    queues.set(
-      entry.roomId,
-      before.then(() => deliver(entry)),
-    );
+    void sender.inTurn(entry.roomId, () => deliver(entry));
+  };
+  /** The message behind the key of an item. An edit that failed belongs to the item it changes. */
+  const failedOf = (key: string): Outgoing => {
+    const failed = [...outgoing.values()].filter((o) => o.delivery === 'not_sent');
+    const isEditOf = ({ roomId, content }: Outgoing): boolean =>
+      content.kind === 'edit' &&
+      views.of(roomId).items.some((i) => i.key === key && i.eventId === content.target);
+    const entry = failed.find((o) => o.key === key) ?? failed.find(isEditOf);
+    if (entry === undefined) throw new MessengerError('not_waiting');
+    return entry;
+  };
+  const trail = (roomId: string, eventId: string) => {
+    views.flush();
+    return trailOf(views.of(roomId).received, me, eventId);
+  };
+  const checkContent = (roomId: string, content: OutgoingContent): void => {
+    if (content.kind !== 'edit') return;
+    const target = trail(roomId, content.target);
+    if (target?.isMine !== true || target.isRemoved) throw new MessengerError('not_yours');
+  };
+
+  const redact = async (roomId: string, eventId: string): Promise<void> => {
+    await sender.redact(roomId, eventId);
+    removed.add(eventId);
+    views.touch(roomId);
+  };
+  const deleteForEveryone = async (roomId: string, eventId: string): Promise<void> => {
+    const target = trail(roomId, eventId);
+    if (target?.isMine !== true) throw new MessengerError('not_yours');
+    const room = matrix.getRoom(roomId);
+    const block = room === null ? 'offline' : blockOf(room);
+    if (block === 'offline') throw new MessengerError('no_answer');
+    // Whatever else keeps a message from leaving must not keep one from being deleted. Then the
+    // others see that it is gone, but no line about it.
+    if (!target.isAnnounced && !target.isRemoved && block === null) {
+      await sender.send(roomId, newMessageId(), { kind: 'deletion', target: eventId });
+    }
+    // The edits first: they hold the text too, and only their message leads to them.
+    for (const id of target.rest) await redact(roomId, id);
+    if (!target.isRemoved) await redact(roomId, eventId);
+  };
+
+  /** Loads until there are enough new items, because a reaction or an edit is none. */
+  const showEarlier = async (roomId: string): Promise<'more' | 'all'> => {
+    const room = matrix.getRoom(roomId);
+    if (room === null) throw new MessengerError('no_answer');
+    const count = async (): Promise<number> => {
+      const events = room.getLiveTimeline().getEvents();
+      await Promise.all(
+        events.map((e) => (e.isBeingDecrypted() ? e.getDecryptionPromise() : null)),
+      );
+      views.touch(roomId);
+      views.flush();
+      return views.of(roomId).items.length;
+    };
+    const before = await count();
+    while (room.oldState.paginationToken !== null) {
+      await matrix.scrollback(room, PAGE);
+      if ((await count()) - before >= PAGE) break;
+    }
+    return room.oldState.paginationToken === null ? 'all' : 'more';
   };
 
   updateList();
   return {
     list,
-    timeline,
+    timeline: views.timeline,
     createDirect: async (userId) => (await matrix.createRoom(directRoom(userId))).room_id,
     join: async (roomId) => {
       // Whoever has joined gets messages, which a device without keys could never read.
       if (ownBlock.getSnapshot() !== null) throw new MessengerError('sending_blocked');
       await matrix.joinRoom(roomId);
     },
-    send: async (roomId, { text }) => {
+    send: async (roomId, content) => {
       openRoom(roomId);
-      const key = matrix.makeTxnId();
-      enqueue({ key, roomId, text, writtenAt: now(), hasFailed: false });
+      checkContent(roomId, content);
+      const key = newMessageId();
+      enqueue({ key, roomId, content, writtenAt: now(), delivery: 'encrypting' });
       return key;
     },
     retry: async (key) => {
-      const entry = outgoing.get(key);
-      if (entry?.hasFailed !== true) throw new MessengerError('not_waiting');
+      const entry = failedOf(key);
       openRoom(entry.roomId);
-      enqueue({ ...entry, hasFailed: false });
+      enqueue({ ...entry, delivery: 'encrypting' });
     },
-    discard: async (key) => {
-      const entry = outgoing.get(key);
-      if (entry?.hasFailed !== true) throw new MessengerError('not_waiting');
-      const event = eventOf(entry);
-      if (event?.status === EventStatus.NOT_SENT) matrix.cancelPendingEvent(event);
-      change(key, null);
+    discard: async (key) => change(failedOf(key).key, null),
+    react: (roomId, eventId, reaction) =>
+      sender.inTurn(roomId, async () => {
+        const target = trail(roomId, eventId);
+        if (target === null || target.isRemoved) throw new MessengerError('not_yours');
+        const own = target.reactions.filter((r) => r.reaction === reaction);
+        for (const { eventId: id } of own) await redact(roomId, id);
+        if (own.length > 0) return;
+        await sender.send(roomId, newMessageId(), { kind: 'reaction', target: eventId, reaction });
+      }),
+    deleteForEveryone: (roomId, eventId) =>
+      sender.inTurn(roomId, () => deleteForEveryone(roomId, eventId)),
+    showEarlier,
+    markRead: async (roomId) => {
+      views.flush();
+      const shown = views
+        .of(roomId)
+        .items.filter((i) => i.eventId !== null)
+        .at(-1)?.eventId;
+      const event = matrix.getRoom(roomId)?.findEventById(shown ?? '');
+      if (event !== undefined) await receipts.mark(event);
     },
+    readMarks: receipts.readMarks,
+    setReadMarks: receipts.setReadMarks,
   };
 }

@@ -1,14 +1,17 @@
 import { EventStatus, type MatrixEvent } from 'matrix-js-sdk';
 import { DecryptionFailureCode } from 'matrix-js-sdk/lib/crypto-api/index.js';
-import type { Delivery, TimelineBody, TimelineItem } from '../contract.js';
+import type { Delivery } from '../contract.js';
+import { readContent, type SentContent } from './content.js';
+import type { Received } from './join-up.js';
 
 /** A message of ours from the moment it was written until the server has it. */
 export interface Outgoing {
+  /** Of the item, of the transaction, and inside the message. */
   readonly key: string;
   readonly roomId: string;
-  readonly text: string;
+  readonly content: SentContent;
   readonly writtenAt: number;
-  readonly hasFailed: boolean;
+  readonly delivery: Delivery;
 }
 
 /** No key will come for these. With any other failure one still can, also from the backup. */
@@ -20,15 +23,19 @@ const NEVER_READABLE: ReadonlySet<string> = new Set([
   DecryptionFailureCode.SENDER_IDENTITY_PREVIOUSLY_VERIFIED,
 ]);
 
-/** The same before and after the server has given the message its ID. */
-export function keyOf(event: MatrixEvent): string {
-  const echoed = event.getUnsigned().transaction_id;
-  return event.getTxnId() ?? echoed ?? event.getId() ?? '';
-}
+/** Not the SDK's copy of a message on its way: those are drawn from our own list. */
+export const isOnServer = (event: MatrixEvent): boolean =>
+  event.status === null || event.status === EventStatus.SENT;
 
-function bodyOf(event: MatrixEvent, outgoing: Outgoing | undefined): TimelineBody {
-  // Not encrypted yet, and still only here.
-  if (outgoing !== undefined && event.status !== null) return { kind: 'text', text: outgoing.text };
+/** `getContent` would let an edit in the readable part replace what is inside the encryption. */
+const contentOf = (event: MatrixEvent) => readContent(event.getType(), event.getOriginalContent());
+
+/** Whether a message of ours with this ID has arrived. */
+export const hasId = (event: MatrixEvent, id: string): boolean =>
+  isOnServer(event) && event.isEncrypted() && !event.isRedacted() && contentOf(event).id === id;
+
+function messageOf(event: MatrixEvent, isRemoved: boolean): Received['content'] {
+  if (isRemoved) return { kind: 'removed' };
   // The text is dropped: whoever could send this was not stopped by the server (D-19).
   if (!event.isEncrypted()) return { kind: 'unprotected' };
   if (event.isDecryptionFailure()) {
@@ -36,68 +43,52 @@ function bodyOf(event: MatrixEvent, outgoing: Outgoing | undefined): TimelineBod
     return { kind: isOver ? 'unreadable' : 'waiting_for_key' };
   }
   if (event.getType() === 'm.room.encrypted') return { kind: 'waiting_for_key' };
-  const { msgtype, body } = event.getContent();
-  const isText =
-    event.getType() === 'm.room.message' &&
-    msgtype === 'm.text' &&
-    typeof body === 'string' &&
-    event.getRelation() === null;
-  return isText ? { kind: 'text', text: body } : { kind: 'unsupported' };
+  return contentOf(event);
 }
 
-function deliveryOf(event: MatrixEvent, outgoing: Outgoing | undefined): Delivery {
-  switch (event.status) {
-    case EventStatus.NOT_SENT:
-      // The next attempt has begun, but the SDK has not taken it up yet.
-      return outgoing?.hasFailed === false ? 'encrypting' : 'not_sent';
-    case EventStatus.ENCRYPTING:
-      return 'encrypting';
-    case EventStatus.SENDING:
-    case EventStatus.QUEUED:
-      return event.isEncrypted() ? 'sending' : 'encrypting';
-    default:
-      return 'sent';
-  }
+function membershipOf(event: MatrixEvent): Received['content'] | null {
+  const userId = event.getStateKey();
+  if (event.getType() !== 'm.room.member' || userId === undefined) return null;
+  const [before, after] = [event.getPrevContent(), event.getContent()].map((c) => c['membership']);
+  if (after === 'join' && before !== 'join') return { kind: 'joined', userId };
+  return after !== 'join' && before === 'join' ? { kind: 'left', userId } : null;
 }
 
-export function timelineItems(
+export interface TimelineOptions {
+  readonly me: string;
+  /** Null for a chat of two: it has no lines about joining and leaving. */
+  readonly groupCreator: string | null;
+  /** Deleted by this device, although the answer of the server is still on its way. */
+  readonly removed?: ReadonlySet<string>;
+}
+
+/** `outgoing`: of this room, in the order they were written. */
+export function receivedFrom(
   events: readonly MatrixEvent[],
-  outgoing: ReadonlyMap<string, Outgoing>,
-  roomId: string,
-  me: string,
-): readonly TimelineItem[] {
-  const shown = events.filter(
-    (e) => !e.isState() && !e.isRedaction() && e.status !== EventStatus.CANCELLED,
-  );
-  const items = shown.map((event): TimelineItem => {
-    const key = keyOf(event);
+  outgoing: readonly Outgoing[],
+  { me, groupCreator, removed = new Set() }: TimelineOptions,
+): readonly Received[] {
+  const arrived = events.flatMap((event, position): readonly Received[] => {
+    if (!isOnServer(event) || event.isRedaction()) return [];
+    const eventId = event.getId() ?? null;
+    const common = { eventId, at: event.getTs(), position };
+    if (event.isState()) {
+      const content = groupCreator === null ? null : membershipOf(event);
+      if (content === null || !('userId' in content)) return [];
+      // Whoever makes a group is its first member, which tells nothing.
+      if (content.kind === 'joined' && content.userId === groupCreator) return [];
+      return [{ ...common, senderId: content.userId, content, delivery: null }];
+    }
     const senderId = event.getSender() ?? '';
-    const mine = outgoing.get(key);
-    return {
-      key,
-      eventId:
-        event.status === null || event.status === EventStatus.SENT ? (event.getId() ?? null) : null,
-      senderId,
-      isMine: senderId === me,
-      sentAt: event.getTs(),
-      body: bodyOf(event, mine),
-      delivery: senderId === me ? deliveryOf(event, mine) : null,
-    };
+    const isRemoved = event.isRedacted() || removed.has(eventId ?? '');
+    const content = messageOf(event, isRemoved);
+    return [{ ...common, senderId, content, delivery: senderId === me ? 'sent' : null }];
   });
-  const known = new Set(items.map(({ key }) => key));
-  const waiting = [...outgoing.values()].filter((o) => o.roomId === roomId && !known.has(o.key));
-  return [
-    ...items,
-    ...waiting.map(
-      ({ key, text, writtenAt, hasFailed }): TimelineItem => ({
-        key,
-        eventId: null,
-        senderId: me,
-        isMine: true,
-        sentAt: writtenAt,
-        body: { kind: 'text', text },
-        delivery: hasFailed ? 'not_sent' : 'encrypting',
-      }),
-    ),
-  ];
+  const waiting = outgoing.map(
+    ({ key, content, writtenAt, delivery }, index): Received => ({
+      ...{ eventId: null, senderId: me, at: writtenAt, position: events.length + index },
+      ...{ content: { ...content, id: key }, delivery },
+    }),
+  );
+  return [...arrived, ...waiting];
 }

@@ -23,7 +23,7 @@ import { createRescue } from './keys/rescue.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
 import { createObservable } from './observable.js';
-import { createConversations } from './rooms/conversations.js';
+import { createConversations, type OpenedConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
@@ -36,9 +36,10 @@ export { MessengerError, type MessengerErrorCode } from './errors.js';
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
 export type OpenedClient = Pick<
   MessengerClient,
-  'backup' | 'closed' | 'close' | 'conversations' | 'pauseSending' | 'wipe'
+  'backup' | 'closed' | 'close' | 'pauseSending' | 'wipe'
 > & {
   readonly keys: OpenedKeys;
+  readonly conversations: OpenedConversations;
 };
 
 /**
@@ -251,7 +252,7 @@ async function start(
       updateBlock();
     };
     const conversations = createConversations({ matrix, now, ownBlock: block });
-    await matrix.startClient({ initialSyncLimit: 20 });
+    await matrix.startClient({ initialSyncLimit: 30 });
     return { backup: backup.state, conversations, keys, pauseSending, sessionEnd, stop };
   } catch (error) {
     stop();

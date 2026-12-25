@@ -1,3 +1,5 @@
+import { MatrixClient, MatrixError, Method } from 'matrix-js-sdk';
+import type { RoomMessageEventContent } from 'matrix-js-sdk/lib/@types/events.js';
 import { createMessengerClient, MessengerError, type OpenedClient } from '../src/client.js';
 import type {
   BackupState,
@@ -68,6 +70,18 @@ async function openSession(resumeDeviceId: string | null): Promise<SessionResult
   return result;
 }
 
+/** The SDK's own client, which the package hides. Only a modified client could use it. */
+let sdk: MatrixClient | null = null;
+const startClient = MatrixClient.prototype.startClient;
+MatrixClient.prototype.startClient = function (...args) {
+  sdk = this;
+  return startClient.apply(this, args);
+};
+const modified = (): MatrixClient => {
+  if (sdk === null) throw new Error('not open');
+  return sdk;
+};
+
 const relay: RelayPort = { openSession, bindIdentityReset: async () => false };
 
 const opened = (): OpenedClient => {
@@ -118,7 +132,30 @@ window.messengerLab = {
   createDirect: (userId) => opened().conversations.createDirect(userId),
   join: (roomId) => opened().conversations.join(roomId),
   send: (roomId, text) => opened().conversations.send(roomId, { kind: 'text', text }).catch(codeOf),
+  sendContent: (roomId, content) => opened().conversations.send(roomId, content).catch(codeOf),
   retry: (key) => opened().conversations.retry(key),
+  react: (roomId, eventId, reaction) => opened().conversations.react(roomId, eventId, reaction),
+  deleteForEveryone: (roomId, eventId) =>
+    opened()
+      .conversations.deleteForEveryone(roomId, eventId)
+      .then(() => 'done', codeOf),
+  showEarlier: (roomId) => opened().conversations.showEarlier(roomId),
+  markRead: (roomId) => opened().conversations.markRead(roomId),
+  readMarks: () => opened().conversations.readMarks.getSnapshot(),
+  setReadMarks: (on) => opened().conversations.setReadMarks(on),
+
+  sendAnything: async (roomId, content) => {
+    await modified().sendMessage(roomId, content as RoomMessageEventContent);
+  },
+  redactAnything: async (roomId, eventId) => {
+    const parts = ['rooms', roomId, 'redact', eventId, crypto.randomUUID()].map(encodeURIComponent);
+    try {
+      await modified().http.authedRequest(Method.Put, `/${parts.join('/')}`, undefined, {});
+      return 200;
+    } catch (error) {
+      return error instanceof MatrixError ? (error.httpStatus ?? 0) : 0;
+    }
+  },
 
   inspect: () => opened().keys.inspect(),
   prepare: async () => {

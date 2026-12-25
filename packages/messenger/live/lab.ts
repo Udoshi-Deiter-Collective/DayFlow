@@ -2,7 +2,9 @@ import type {
   BackupState,
   Conversation,
   KeyProblem,
+  OutgoingContent,
   PathResult,
+  Reaction,
   RealState,
   RestoreResult,
   TimelineItem,
@@ -28,7 +30,20 @@ export interface Lab {
   join(roomId: string): Promise<void>;
   /** The key of the message, or the code of the error. */
   send(roomId: string, text: string): Promise<string>;
+  sendContent(roomId: string, content: OutgoingContent): Promise<string>;
   retry(key: string): Promise<void>;
+  react(roomId: string, eventId: string, reaction: Reaction): Promise<void>;
+  /** `done`, or the code of the error. */
+  deleteForEveryone(roomId: string, eventId: string): Promise<string>;
+  showEarlier(roomId: string): Promise<'more' | 'all'>;
+  markRead(roomId: string): Promise<void>;
+  readMarks(): boolean;
+  setReadMarks(on: boolean): Promise<void>;
+
+  /** What a modified client could do: this content, encrypted, without any check of ours. */
+  sendAnything(roomId: string, content: object): Promise<void>;
+  /** The HTTP status of the answer. */
+  redactAnything(roomId: string, eventId: string): Promise<number>;
 
   inspect(): Promise<RealState>;
   prepare(): Promise<string>;

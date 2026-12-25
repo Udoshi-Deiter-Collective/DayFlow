@@ -1,9 +1,14 @@
-import { EventStatus, MatrixEvent } from 'matrix-js-sdk';
+import { EventStatus, type MatrixClient, MatrixEvent, type Room } from 'matrix-js-sdk';
+import type { CryptoApi } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import { describe, expect, it } from 'vitest';
+import type { SentContent } from './content.js';
 import { directRoom } from './create-room.js';
-import { type Outgoing, timelineItems } from './timeline.js';
+import { joinUp } from './join-up.js';
+import { createSender } from './sender.js';
+import { type Outgoing, receivedFrom } from './timeline.js';
 
 const ME = '@ann:test';
+const KEY = 'a'.repeat(32);
 const event = (over: object): MatrixEvent =>
   new MatrixEvent({
     ...{ type: 'm.room.encrypted', sender: '@ben:test', room_id: '!r', event_id: '$1' },
@@ -11,7 +16,11 @@ const event = (over: object): MatrixEvent =>
     ...over,
   });
 const items = (events: readonly MatrixEvent[], outgoing: readonly Outgoing[] = []) =>
-  timelineItems(events, new Map(outgoing.map((o) => [o.key, o])), '!r', ME);
+  joinUp(receivedFrom(events, outgoing, { me: ME, groupCreator: '@cem:test' }), { me: ME }).items;
+const waiting = (over: Partial<Outgoing> = {}): Outgoing => ({
+  ...{ key: KEY, roomId: '!r', writtenAt: 9, delivery: 'waiting' },
+  ...{ content: { kind: 'text', text: 'Hi' }, ...over },
+});
 const decrypted = async (clear: object, over: object = {}): Promise<MatrixEvent> => {
   const made = event(over);
   await made.attemptDecryption({
@@ -41,7 +50,7 @@ describe('a new room', () => {
 describe('the timeline', () => {
   it('shows a decrypted text', async () => {
     const content = { msgtype: 'm.text', body: 'Hello' };
-    expect(items([await decrypted({ type: 'm.room.message', content })])).toEqual([
+    expect(items([await decrypted({ type: 'm.room.message', content })])).toMatchObject([
       {
         ...{ key: '$1', eventId: '$1', senderId: '@ben:test', isMine: false, sentAt: 5 },
         ...{ body: { kind: 'text', text: 'Hello' }, delivery: null },
@@ -54,13 +63,6 @@ describe('the timeline', () => {
     const shown = items([plain]);
     expect(shown).toMatchObject([{ body: { kind: 'unprotected' } }]);
     expect(JSON.stringify(shown)).not.toContain('canary');
-    // Also if it claims to be the echo of a message of ours.
-    const echo = event({
-      ...{ type: 'm.room.message', sender: ME, unsigned: { transaction_id: 'k' } },
-      content: { msgtype: 'm.text', body: 'canary' },
-    });
-    const outgoing = { key: 'k', roomId: '!r', text: 'mine', writtenAt: 1, hasFailed: false };
-    expect(items([echo], [outgoing])).toMatchObject([{ body: { kind: 'unprotected' } }]);
   });
 
   it('marks what it does not know, and leaves out state', async () => {
@@ -85,23 +87,65 @@ describe('the timeline', () => {
     expect(items([failed])).toMatchObject([{ body: { kind } }]);
   });
 
-  it('keeps one key for a message of ours from writing to sent, also after a failure', () => {
-    const outgoing = { key: 't1', roomId: '!r', text: 'Hi', writtenAt: 9, hasFailed: false };
-    const other = { ...outgoing, key: 't2', roomId: '!other' };
-    const base = { key: 't1', body: { kind: 'text', text: 'Hi' }, isMine: true };
-    expect(items([], [outgoing, other])).toMatchObject([{ ...base, delivery: 'encrypting' }]);
-    expect(items([], [{ ...outgoing, hasFailed: true }])).toMatchObject([
-      { ...base, delivery: 'not_sent' },
-    ]);
+  it('keeps one key for a message of ours from writing to sent', async () => {
+    const base = { key: KEY, body: { kind: 'text', text: 'Hi' }, isMine: true };
+    expect(items([], [waiting()])).toMatchObject([{ ...base, delivery: 'waiting' }]);
+    // The SDK's own copy on its way is not a second message.
     const local = event({ type: 'm.room.message', sender: ME, event_id: '~!r:t1', content: {} });
-    local.setTxnId('t1');
     local.setStatus(EventStatus.ENCRYPTING);
-    expect(items([local], [outgoing])).toMatchObject([
-      { ...base, eventId: null, delivery: 'encrypting' },
+    expect(items([local], [waiting()])).toHaveLength(1);
+    const content = { msgtype: 'm.text', body: 'Hi', 'my.dayflow.id': KEY };
+    const arrived = await decrypted({ type: 'm.room.message', content }, { sender: ME });
+    expect(items([arrived], [waiting()])).toMatchObject([
+      { ...base, eventId: '$1', delivery: 'sent' },
     ]);
-    local.setStatus(EventStatus.NOT_SENT);
-    expect(items([local], [{ ...outgoing, hasFailed: true }])).toMatchObject([
-      { ...base, delivery: 'not_sent' },
+  });
+
+  it('shows who joined and left a group, but not that somebody made it', () => {
+    const member = (state_key: string, membership: string, before?: string) =>
+      event({
+        ...{ type: 'm.room.member', state_key, content: { membership } },
+        unsigned: before === undefined ? {} : { prev_content: { membership: before } },
+      });
+    const shown = items([
+      member('@cem:test', 'join'),
+      member('@ben:test', 'invite'),
+      member('@ben:test', 'join', 'invite'),
+      member('@ben:test', 'join', 'join'),
+      member('@ben:test', 'leave', 'join'),
+      member('@dan:test', 'leave', 'invite'),
     ]);
+    expect(shown.map((i) => i.body)).toEqual([
+      { kind: 'joined', userId: '@ben:test' },
+      { kind: 'left', userId: '@ben:test' },
+    ]);
+  });
+});
+
+describe('what the SDK gets to send', () => {
+  const contents: readonly SentContent[] = [
+    { kind: 'text', text: 'x', replyTo: '$1' },
+    { kind: 'edit', text: 'x', target: '$1' },
+    { kind: 'reaction', reaction: 'heart', target: '$1' },
+    { kind: 'deletion', target: '$1' },
+    { kind: 'group_name', name: 'x', setAt: 1 },
+  ];
+  it.each(contents)('$kind: no readable relation, and no names', async (content) => {
+    const sent: unknown[] = [];
+    const room = {
+      hasEncryptionStateEvent: () => true,
+      getLiveTimeline: () => ({ getEvents: () => [] }),
+    };
+    const matrix = {
+      ...{ getSafeUserId: () => ME, getRoom: () => room },
+      sendMessage: async (...args: unknown[]) => void sent.push(args),
+    } as unknown as MatrixClient;
+    const sender = createSender(matrix, {} as CryptoApi, () => room as unknown as Room);
+    await sender.send('!r', KEY, content);
+    const [roomId, body, id] = sent[0] as [string, object, string];
+    expect([roomId, id]).toEqual(['!r', KEY]);
+    expect(Object.keys(body)).not.toContain('m.relates_to');
+    expect(Object.keys(body)).not.toContain('m.mentions');
+    expect(body).toMatchObject({ 'my.dayflow.id': KEY });
   });
 });

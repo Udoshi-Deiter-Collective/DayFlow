@@ -9,8 +9,8 @@ last_activity: 2026-12-24 -- Phase 2 complete, two owner questions open
 progress:
   total_phases: 8
   completed_phases: 2
-  total_plans: 51
-  completed_plans: 23
+  total_plans: 61
+  completed_plans: 30
   percent: 25
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md, docs/DayFlow-Messenger-Plan.md
 ## Current Position
 
 Phase: 3 (encrypted-client-core) — EXECUTING
-Plan: 5 of 32, in the order given in ROADMAP.md
+Plan: basics done; now 03-24 (restore), 03-26, half of 03-19 and 04-01, in the order of ROADMAP.md and 04-OVERVIEW.md
 Status: Executing Phase 3. The owner rejected D-45 and D-30/D-56 on 2026-12-24; instead, the person who blocks leaves the shared groups (gap plan 02-13, before 03-02)
 Last activity: 2026-12-24 -- Phase 2 complete
 

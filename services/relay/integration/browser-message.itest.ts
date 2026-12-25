@@ -165,6 +165,43 @@ describe('two browsers', () => {
     await eventually(async () => (await blockOf(ann.browser, roomId)) === 'waiting_for_member');
     await expectFew();
   });
+
+  it('send a message once, although its answer was lost', async () => {
+    const [ann, ben] = await annAndBen();
+    const roomId = await startRoom(ann, ben);
+    const isSend = (r: Request): boolean => pathOf(r).includes('/send/m.room.encrypted/');
+    const cut = await interruptAt(ann.browser.page, isSend, 'lost');
+    const key = await ann.browser.lab.send(roomId, 'just once');
+    const mine = async () => (await ann.browser.lab.timeline(roomId)).filter((item) => item.isMine);
+    await cut.happened;
+    await reads(ben.browser, roomId, 'just once');
+    await cut.restore();
+    // Its own sync may bring the message back before anybody has to try again.
+    await eventually(async () => {
+      const [item] = await mine();
+      if (item?.delivery === 'not_sent') await ann.browser.lab.retry(key).catch(() => undefined);
+      return item?.delivery === 'sent';
+    });
+    expect(await mine()).toMatchObject([{ key, body: { kind: 'text', text: 'just once' } }]);
+    expect(await textsIn(ben.browser, roomId)).toEqual(['just once']);
+  });
+
+  it('keep a message that never left, and send it on request', async () => {
+    const [ann, ben] = await annAndBen();
+    const roomId = await startRoom(ann, ben);
+    const isSend = (r: Request): boolean => pathOf(r).includes('/send/m.room.encrypted/');
+    const cut = await interruptAt(ann.browser.page, isSend, 'before');
+    const key = await ann.browser.lab.send(roomId, 'later');
+    const deliveryOf = async () =>
+      (await ann.browser.lab.timeline(roomId)).find((item) => item.key === key)?.delivery;
+    await eventually(async () => (await deliveryOf()) === 'not_sent', { timeoutMs: 60_000 });
+    expect(await textsIn(ben.browser, roomId)).toEqual([]);
+    await cut.restore();
+    await ann.browser.lab.retry(key);
+    await reads(ben.browser, roomId, 'later');
+    await eventually(async () => (await deliveryOf()) === 'sent');
+    expect(await textsIn(ann.browser, roomId)).toEqual(['later']);
+  });
 });
 
 describe('the harness', () => {
