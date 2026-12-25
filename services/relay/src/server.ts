@@ -117,10 +117,7 @@ export interface BuildServerOptions {
   readonly messengerStore?: MessengerStore;
   readonly safetyStore?: SafetyStore;
   readonly reportStore?: ReportStore;
-  /**
-   * Give it together with the other three. Without it the relay builds one in memory, which knows
-   * only the accounts of a relay that runs in memory as a whole, and so allows nobody else.
-   */
+  /** Give it together with the other three, or none of the four. */
   readonly resetStore?: ResetStore;
   readonly matrixFetch?: MatrixFetch;
   readonly enableMessengerWorker?: boolean;
@@ -128,22 +125,28 @@ export interface BuildServerOptions {
 
 /** The given stores, or memory ones that share their data, so that a review ends sessions. */
 function messengerStores(
-  { messengerStore, safetyStore, reportStore }: BuildServerOptions,
+  { messengerStore, safetyStore, reportStore, resetStore }: BuildServerOptions,
   settings: SafetySettings,
   relay: MemoryRelayStore | undefined,
+  admin: AdminRepository,
 ): {
   readonly store: MessengerStore;
   readonly safetyStore: SafetyStore;
   readonly reports: ReportStore;
+  readonly reset: ResetStore;
 } {
-  if (messengerStore && safetyStore && reportStore) {
-    return { store: messengerStore, safetyStore, reports: reportStore };
+  if (messengerStore && safetyStore && reportStore && resetStore) {
+    return { store: messengerStore, safetyStore, reports: reportStore, reset: resetStore };
   }
-  if (messengerStore || safetyStore || reportStore) {
-    throw new Error('messengerStore, safetyStore and reportStore must be given together');
+  if (messengerStore || safetyStore || reportStore || resetStore) {
+    throw new Error(
+      'messengerStore, safetyStore, reportStore and resetStore must be given together',
+    );
   }
   const state = createMemoryMessengerState();
   return {
+    // Without the accounts it knows nobody, and so allows nobody.
+    reset: createMemoryResetStore({ relay: relay ?? createMemoryRelayStore(), state, admin }),
     store: createMemoryMessengerStore({ state, ...(relay ? { relay } : {}) }),
     // Without the accounts it knows nobody, and so allows nobody.
     safetyStore: createMemorySafetyStore({
@@ -290,18 +293,13 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   let matrix: MatrixClient | null = null;
   let reset: ResetStore | null = null;
   if (config.messenger) {
-    reset =
-      options.resetStore ??
-      createMemoryResetStore({
-        relay: sharedMemoryStore ?? createMemoryRelayStore(),
-        state: { now: Date.now },
-        admin: adminRepo,
-      });
     const { store, safetyStore, ...others } = messengerStores(
       options,
       config.messenger.safety,
       sharedMemoryStore,
+      adminRepo,
     );
+    reset = others.reset;
     const client = createMatrixClient({
       config: config.messenger,
       fetch: options.matrixFetch ?? fetch,

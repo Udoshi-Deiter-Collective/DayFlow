@@ -1,8 +1,9 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
+import { newUlid } from '../crypto/ulid.js';
 import { withAccountTx } from '../db/pool.js';
 import type { FactorFacts } from './factors.js';
-import type { ResetPermission, ResetStore } from './reset-store.js';
+import type { NoticeKind, ResetPermission, ResetStore } from './reset-store.js';
 
 /** `methodFor` decides on this, so a changed or partial answer must fail here. */
 const factsSchema = z.strictObject({
@@ -16,10 +17,28 @@ const factsSchema = z.strictObject({
   ),
 });
 
+const markSchema = z.strictObject({
+  markId: z.string(),
+  at: z.number().int(),
+  deviceId: z.string().nullable(),
+  byThisDevice: z.boolean(),
+  approvedBefore: z.boolean(),
+  answer: z.enum(['me', 'not_me']).nullable(),
+});
+
+interface NoticeRecord {
+  readonly id: string;
+  readonly email: string;
+  readonly kind: NoticeKind;
+  readonly happened_at_ms: string;
+  readonly attempts: number;
+}
+
 /**
- * Each method is one call of one function in 010_messenger_identity_reset.sql, in one transaction.
- * The relay role has no access to the table. The caller goes into the transaction setting, and the
- * functions take it only from there.
+ * Each method is one call of one function in 010_messenger_identity_reset.sql or
+ * 011_messenger_restart_marks.sql, in one transaction. The relay role has no access to the tables.
+ * For a person the caller goes into the transaction setting, and the functions take it only from
+ * there. What Synapse asks names the person by their Matrix name, and runs for no account.
  */
 export function createPostgresResetStore(pool: Pool): ResetStore {
   const callAs = async <T>(
@@ -33,6 +52,8 @@ export function createPostgresResetStore(pool: Pool): ResetStore {
       async (client) =>
         (await client.query<{ result: T | null }>(sql, [...values])).rows[0]?.result ?? null,
     );
+  const call = async <T>(sql: string, values: readonly unknown[]): Promise<T | null> =>
+    (await pool.query<{ result: T | null }>(sql, [...values])).rows[0]?.result ?? null;
   const permission = (permissionId: string, expiresAt: Date | null): ResetPermission | null =>
     expiresAt === null ? null : { permissionId, expiresAt: expiresAt.toISOString() };
 
@@ -67,5 +88,51 @@ export function createPostgresResetStore(pool: Pool): ResetStore {
       (await callAs<boolean>(accountId, 'SELECT messenger_void_reset_permission($1) AS result', [
         permissionId,
       ])) === true,
+
+    usePermission: async ({ localpart, masterKey }) =>
+      (await call<boolean>('SELECT messenger_use_reset_permission($1, $2, $3) AS result', [
+        localpart,
+        masterKey,
+        newUlid(),
+      ])) === true,
+    reportOutcome: async ({ localpart, masterKey, outcome }) =>
+      (await call<boolean>('SELECT messenger_report_reset_outcome($1, $2, $3, $4) AS result', [
+        localpart,
+        masterKey,
+        outcome,
+        newUlid(),
+      ])) === true,
+    readMark: async (accountId, deviceId) => {
+      const found = await callAs<unknown>(
+        accountId,
+        'SELECT messenger_restart_mark($1) AS result',
+        [deviceId],
+      );
+      if (found === null) return null;
+      const mark = markSchema.parse(found);
+      return { ...mark, at: new Date(mark.at).toISOString() };
+    },
+    answerMark: async (accountId, { deviceId, markId, answer }) =>
+      (await callAs<boolean>(
+        accountId,
+        'SELECT messenger_answer_restart_mark($1, $2, $3) AS result',
+        [deviceId, markId, answer],
+      )) === true,
+    claimNotices: async (limit) => {
+      const res = await pool.query<NoticeRecord>(
+        'SELECT id, email, kind, happened_at_ms, attempts FROM messenger_claim_security_notices($1)',
+        [limit],
+      );
+      return res.rows.map(({ id, email, kind, happened_at_ms, attempts }) => ({
+        id,
+        to: email,
+        kind,
+        at: new Date(Number(happened_at_ms)).toISOString(),
+        attempts,
+      }));
+    },
+    finishNotice: async (id, kind) => {
+      await pool.query('SELECT messenger_finish_security_notice($1, $2)', [id, kind]);
+    },
   };
 }

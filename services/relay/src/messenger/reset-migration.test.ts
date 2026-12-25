@@ -16,6 +16,8 @@ interface Expected {
   readonly personFunctions: readonly string[];
   /** Called by the relay itself, for no person or for one that Synapse names. */
   readonly relayFunctions: readonly string[];
+  /** Work on rows of many accounts, each row locked by itself. */
+  readonly queueFunctions: readonly string[];
 }
 
 const MIGRATIONS: readonly Expected[] = [
@@ -30,12 +32,27 @@ const MIGRATIONS: readonly Expected[] = [
       'messenger_void_reset_permission',
     ],
     relayFunctions: [],
+    queueFunctions: [],
+  },
+  {
+    file: '011_messenger_restart_marks.sql',
+    tables: ['messenger_restart_marks', 'messenger_restart_answers', 'messenger_security_notices'],
+    helpers: ['messenger_lock_tied_permission'],
+    personFunctions: ['messenger_restart_mark', 'messenger_answer_restart_mark'],
+    relayFunctions: [
+      'messenger_use_reset_permission',
+      'messenger_report_reset_outcome',
+      'messenger_claim_security_notices',
+      'messenger_finish_security_notice',
+    ],
+    queueFunctions: ['messenger_claim_security_notices', 'messenger_finish_security_notice'],
   },
 ];
 
 const sorted = (names: readonly string[]): readonly string[] => [...names].sort();
 
-describe.each(MIGRATIONS)('$file', ({ file, tables, helpers, personFunctions, relayFunctions }) => {
+describe.each(MIGRATIONS)('$file', (expected) => {
+  const { file, tables, helpers, personFunctions, relayFunctions, queueFunctions } = expected;
   const code = readFileSync(`${DIR}/${file}`, 'utf8').replace(/--.*$/gm, '');
   const functions = code
     .split('CREATE OR REPLACE FUNCTION ')
@@ -99,13 +116,21 @@ describe.each(MIGRATIONS)('$file', ({ file, tables, helpers, personFunctions, re
   });
 
   it('takes the lock of the account before it changes a row', () => {
-    for (const { name, text } of functions.filter((f) =>
-      /\b(UPDATE|INSERT|DELETE)\b/.test(f.text),
-    )) {
-      const lock = text.indexOf('PERFORM messenger_lock_account(');
+    const changing = functions.filter(
+      (f) => /\b(UPDATE|INSERT|DELETE)\b/.test(f.text) && !queueFunctions.includes(f.name),
+    );
+    expect(changing.length).toBeGreaterThan(0);
+    for (const { name, text } of changing) {
+      // Directly, or through the helper that finds the permission of a person and a key.
+      const lock = text.search(
+        /PERFORM messenger_lock_account\(|:= messenger_lock_tied_permission\(/,
+      );
       const change = text.search(/\b(UPDATE|INSERT INTO|DELETE FROM)\b/);
       expect(lock, name).toBeGreaterThan(-1);
       expect(lock, name).toBeLessThan(change);
+    }
+    for (const { name, text } of functions.filter((f) => queueFunctions.includes(f.name))) {
+      expect(text, name).toMatch(/FOR UPDATE SKIP LOCKED|WHERE id = p_id AND sent_at IS NULL/);
     }
   });
 });
@@ -134,6 +159,11 @@ describe('Postgres reset store', () => {
       (s) => s.tiePermission('acct', { permissionId: 'id', deviceId: 'dev', masterKey: KEY }),
     ],
     ['void_reset_permission', (s) => s.voidPermission('acct', 'id')],
+    ['restart_mark', (s) => s.readMark('acct', 'dev')],
+    [
+      'answer_restart_mark',
+      (s) => s.answerMark('acct', { deviceId: 'dev', markId: 'mark', answer: 'me' }),
+    ],
   ])('runs %s as the account, in a transaction of its own', async (name, run) => {
     const { log, store } = createRecorder();
     await run(store);
@@ -149,6 +179,45 @@ describe('Postgres reset store', () => {
     });
     expect(log[2]?.sql).toContain(`messenger_${name}(`);
     expect(log[2]?.values).not.toContain('acct');
+  });
+
+  it("asks Synapse's questions for no account, in one statement each", async () => {
+    const { log, store } = createRecorder();
+    await store.usePermission({ localpart: 'u1', masterKey: KEY });
+    await store.reportOutcome({ localpart: 'u1', masterKey: KEY, outcome: 'refused' });
+    await store.claimNotices(5);
+    await store.finishNotice('id', 'unknown');
+    expect(log.map(({ sql }) => sql.match(/messenger_\w+/)?.[0])).toEqual([
+      'messenger_use_reset_permission',
+      'messenger_report_reset_outcome',
+      'messenger_claim_security_notices',
+      'messenger_finish_security_notice',
+    ]);
+    expect(log[0]?.values.slice(0, 2)).toEqual(['u1', KEY]);
+    expect(log[1]?.values.slice(0, 3)).toEqual(['u1', KEY, 'refused']);
+    // Each audit entry gets an ID of its own.
+    expect(log[0]?.values[2]).not.toBe(log[1]?.values[3]);
+    expect(JSON.stringify(log)).not.toContain('app.current_account_id');
+  });
+
+  it('refuses a mark that lacks a part or holds a strange one', async () => {
+    const mark = {
+      markId: 'm',
+      at: 1_800_000_000_000,
+      deviceId: null,
+      byThisDevice: false,
+      approvedBefore: true,
+      answer: null,
+    };
+    const read = (result: unknown) => {
+      const query = async () => ({ rows: [{ result }] });
+      const pool = { connect: async () => ({ query, release: () => {} }) };
+      return createPostgresResetStore(pool as unknown as Pool).readMark('acct', 'dev');
+    };
+    await expect(read(mark)).resolves.toEqual({ ...mark, at: '2027-01-15T08:00:00.000Z' });
+    await expect(read(null)).resolves.toBeNull();
+    await expect(read({ ...mark, answer: 'perhaps' })).rejects.toThrow();
+    await expect(read({ ...mark, approvedBefore: undefined })).rejects.toThrow();
   });
 
   it('refuses facts that lack a part or hold a strange one', async () => {

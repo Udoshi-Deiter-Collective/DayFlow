@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { createMemoryAdminRepository } from '../db/admin-repository.js';
 import { createMemoryRelayStore, createMemoryRepository } from '../db/repository.js';
@@ -14,8 +15,9 @@ async function createMemoryResetDriver(): Promise<ResetDriver> {
   const admin = createMemoryAdminRepository(relay);
   const data = createMemoryResetData();
   const state = createMemoryMessengerState();
+  const store = createMemoryResetStore({ relay, state, data, admin });
   return {
-    store: createMemoryResetStore({ relay, state, data, admin }),
+    store,
     repo,
     admin,
     newAccount: async (email = 'with_account') => {
@@ -51,6 +53,23 @@ async function createMemoryResetDriver(): Promise<ResetDriver> {
         })),
     deleteDevice: async (_accountId, deviceId) => {
       relay.devices.delete(deviceId);
+    },
+    nameOf: async (accountId) => {
+      const localpart = state.localparts.get(accountId) ?? `u${randomBytes(16).toString('hex')}`;
+      state.localparts.set(accountId, localpart);
+      return localpart;
+    },
+    marks: async (accountId) => {
+      await store.claimNotices(0); // lets the store drop what went with a device or an account
+      return [...data.marks.values()]
+        .filter((mark) => mark.accountId === accountId)
+        .map(({ id, deviceId }) => ({ id, deviceId }));
+    },
+    notices: async (accountId) => {
+      await store.claimNotices(0);
+      return [...data.notices.values()]
+        .filter((notice) => notice.accountId === accountId)
+        .map(({ id, outcome, sentAs, attempts }) => ({ id, outcome, sentAs, attempts }));
     },
   };
 }

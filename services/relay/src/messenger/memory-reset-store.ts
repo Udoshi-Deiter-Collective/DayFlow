@@ -1,3 +1,4 @@
+import { newUlid } from '../crypto/ulid.js';
 import type { AdminRepository } from '../db/admin-repository.js';
 import type { MemoryRelayStore } from '../db/repository.js';
 import type { FactorFacts, Method } from './factors.js';
@@ -5,9 +6,14 @@ import type { MemoryMessengerState } from './memory-store.js';
 import {
   LOSS_WINDOW_MS,
   MASTER_KEY_PATTERN,
+  NOTICE_GIVE_UP_MS,
+  NOTICE_RETRY_MS,
+  NOTICE_WAIT_MS,
+  type NoticeKind,
   RESET_PERMISSION_TTL_MS,
   type ResetPermission,
   type ResetStore,
+  type RestartOutcome,
 } from './reset-store.js';
 
 export interface PermissionRow {
@@ -21,11 +27,36 @@ export interface PermissionRow {
   readonly expiresAt: number;
 }
 
-/** The table, so that a restarted relay finds its permissions again. */
+export interface MarkRow {
+  readonly id: string;
+  readonly accountId: string;
+  readonly deviceId: string | null;
+  readonly createdAt: number;
+  /** By device. */
+  readonly answers: ReadonlyMap<string, 'me' | 'not_me'>;
+}
+
+export interface NoticeRow {
+  readonly id: string;
+  readonly accountId: string;
+  readonly happenedAt: number;
+  readonly outcome: RestartOutcome | null;
+  readonly dueAt: number;
+  readonly attempts: number;
+  readonly sentAs: NoticeKind | null;
+}
+
+/** The tables, so that a restarted relay finds its permissions, marks and emails again. */
 export interface MemoryResetData {
   readonly permissions: Map<string, PermissionRow>;
+  readonly marks: Map<string, MarkRow>;
+  readonly notices: Map<string, NoticeRow>;
 }
-export const createMemoryResetData = (): MemoryResetData => ({ permissions: new Map() });
+export const createMemoryResetData = (): MemoryResetData => ({
+  permissions: new Map(),
+  marks: new Map(),
+  notices: new Map(),
+});
 
 const LOSSES: Readonly<Record<string, 'passkey' | 'totp'>> = {
   'passkey.removed': 'passkey',
@@ -45,13 +76,13 @@ export function createMemoryResetStore({
   admin,
 }: {
   readonly relay: MemoryRelayStore;
-  /** Knows the time. */
-  readonly state: Pick<MemoryMessengerState, 'now'>;
+  /** Knows the time, and the Matrix name of each account. */
+  readonly state: Pick<MemoryMessengerState, 'now' | 'localparts'>;
   readonly data?: MemoryResetData;
   /** What administrators did. Without it, a factor that one of them removed is not seen as lost. */
   readonly admin?: Pick<AdminRepository, 'listAdminAudit'>;
 }): ResetStore {
-  const { permissions } = data;
+  const { permissions, marks, notices } = data;
   const view = ({ id, expiresAt }: PermissionRow): ResetPermission => ({
     permissionId: id,
     expiresAt: new Date(expiresAt).toISOString(),
@@ -63,7 +94,53 @@ export function createMemoryResetStore({
         permissions.delete(id);
       }
     }
+    for (const [id, row] of marks) {
+      if (!relay.accounts.has(row.accountId)) marks.delete(id);
+      else if (row.deviceId !== null && !relay.devices.has(row.deviceId)) {
+        marks.set(id, { ...row, deviceId: null });
+      }
+    }
+    for (const [id, row] of marks) {
+      const answers = [...row.answers].filter(([deviceId]) => relay.devices.has(deviceId));
+      if (answers.length !== row.answers.size) marks.set(id, { ...row, answers: new Map(answers) });
+    }
+    for (const [id, row] of notices) {
+      if (!relay.accounts.has(row.accountId)) notices.delete(id);
+    }
   };
+  /** The newest permission of this person that is tied to this key. */
+  const tiedPermission = (localpart: string, masterKey: string): PermissionRow | null => {
+    prune();
+    const [accountId] = [...state.localparts].find(([, name]) => name === localpart) ?? [];
+    // Newest first. Rows of the same moment keep the order in which they were stored.
+    const rows = [...permissions.values()]
+      .reverse()
+      .filter((row) => row.accountId === accountId && row.masterKey === masterKey)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return rows[0] ?? null;
+  };
+  const audit = ({ accountId, deviceId, method }: PermissionRow, eventType: string): void => {
+    relay.audits.unshift({
+      id: newUlid(),
+      accountId,
+      deviceId,
+      eventType,
+      ipHash: null,
+      metadata: { method },
+      createdAt: new Date(state.now()).toISOString(),
+    });
+  };
+  const newestMark = (accountId: string): MarkRow | null =>
+    [...marks.values()]
+      .reverse()
+      .filter((mark) => mark.accountId === accountId)
+      .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  const approvedDevice = (accountId: string, deviceId: string) => {
+    const device = relay.devices.get(deviceId);
+    return device?.accountId === accountId && device.approvalStatus === 'approved' ? device : null;
+  };
+  const isAsked = (mark: MarkRow, device: { id: string; approvedAt: string | null }): boolean =>
+    device.approvedAt !== null && ms(device.approvedAt) < mark.createdAt;
   const lossesByAdmin = async (accountId: string): Promise<FactorFacts['lostFactors']> => {
     const { items } = (await admin?.listAdminAudit({ limit: 500 })) ?? { items: [] };
     return items.flatMap(({ action, targetId, details, createdAt }): FactorFacts['lostFactors'] => {
@@ -165,6 +242,130 @@ export function createMemoryResetStore({
       if (row?.accountId !== accountId || row.state !== 'granted') return false;
       permissions.set(permissionId, { ...row, state: 'voided' });
       return true;
+    },
+
+    usePermission: async ({ localpart, masterKey }) => {
+      const row = tiedPermission(localpart, masterKey);
+      const account = row ? relay.accounts.get(row.accountId) : undefined;
+      const now = state.now();
+      if (
+        !row ||
+        !account ||
+        row.state !== 'granted' ||
+        row.expiresAt <= now ||
+        account.suspendedAt !== null ||
+        account.deletionScheduledFor !== null ||
+        approvedDevice(row.accountId, row.deviceId) === null
+      ) {
+        return false;
+      }
+      permissions.set(row.id, { ...row, state: 'used' });
+      audit(row, 'messenger.restarted');
+      marks.set(row.id, {
+        id: row.id,
+        accountId: row.accountId,
+        deviceId: row.deviceId,
+        createdAt: now,
+        answers: new Map(),
+      });
+      notices.set(row.id, {
+        id: row.id,
+        accountId: row.accountId,
+        happenedAt: now,
+        outcome: null,
+        dueAt: now + NOTICE_WAIT_MS,
+        attempts: 0,
+        sentAs: null,
+      });
+      return true;
+    },
+
+    reportOutcome: async ({ localpart, masterKey, outcome }) => {
+      const row = tiedPermission(localpart, masterKey);
+      if (!row) return false;
+      const now = state.now();
+      const notice = notices.get(row.id);
+      const isUnsent = notice !== undefined && notice.sentAs === null;
+      if (outcome === 'replaced' && row.state === 'used') {
+        permissions.set(row.id, { ...row, state: 'replaced' });
+        if (isUnsent) notices.set(row.id, { ...notice, outcome, dueAt: now });
+      } else if (outcome === 'refused' && (row.state === 'granted' || row.state === 'used')) {
+        permissions.set(row.id, { ...row, state: 'voided' });
+        marks.delete(row.id);
+        audit(row, 'messenger.restart_refused');
+        if (isUnsent) notices.set(row.id, { ...notice, outcome, dueAt: now });
+        if (notice === undefined) {
+          notices.set(row.id, {
+            id: row.id,
+            accountId: row.accountId,
+            happenedAt: now,
+            outcome,
+            dueAt: now,
+            attempts: 0,
+            sentAs: null,
+          });
+        }
+      }
+      return true;
+    },
+
+    readMark: async (accountId, deviceId) => {
+      prune();
+      const mark = newestMark(accountId);
+      const device = approvedDevice(accountId, deviceId);
+      if (!mark || !device) return null;
+      return {
+        markId: mark.id,
+        at: new Date(mark.createdAt).toISOString(),
+        deviceId: mark.deviceId,
+        byThisDevice: mark.deviceId === deviceId,
+        approvedBefore: isAsked(mark, device),
+        answer: mark.answers.get(deviceId) ?? null,
+      };
+    },
+
+    answerMark: async (accountId, { deviceId, markId, answer }) => {
+      prune();
+      const mark = newestMark(accountId);
+      const device = approvedDevice(accountId, deviceId);
+      if (!mark || !device || mark.id !== markId) return false;
+      if (!isAsked(mark, device) || mark.deviceId === deviceId) return false;
+      const stored = mark.answers.get(deviceId) === 'not_me' ? 'not_me' : answer;
+      marks.set(mark.id, { ...mark, answers: new Map([...mark.answers, [deviceId, stored]]) });
+      return stored === answer;
+    },
+
+    claimNotices: async (limit) => {
+      prune();
+      const now = state.now();
+      const due = [...notices.values()]
+        .filter(
+          (n) => n.sentAs === null && n.dueAt <= now && n.happenedAt > now - NOTICE_GIVE_UP_MS,
+        )
+        .sort((a, b) => a.dueAt - b.dueAt || (a.id < b.id ? -1 : 1))
+        .slice(0, Math.max(limit, 0));
+      return due
+        .map((notice) => {
+          const pause = Math.min(
+            NOTICE_RETRY_MS[0] * 2 ** Math.min(notice.attempts, 10),
+            NOTICE_RETRY_MS[1],
+          );
+          const claimed = { ...notice, attempts: notice.attempts + 1, dueAt: now + pause };
+          notices.set(notice.id, claimed);
+          return {
+            id: claimed.id,
+            to: relay.accounts.get(claimed.accountId)?.email ?? '',
+            kind: claimed.outcome ?? ('unknown' as const),
+            at: new Date(claimed.happenedAt).toISOString(),
+            attempts: claimed.attempts,
+          };
+        })
+        .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1));
+    },
+
+    finishNotice: async (id, kind) => {
+      const notice = notices.get(id);
+      if (notice && notice.sentAs === null) notices.set(id, { ...notice, sentAs: kind });
     },
   };
 }

@@ -21,6 +21,43 @@ export interface NewResetPermission {
   readonly method: Method;
 }
 
+/** What Synapse reports after it was told yes: the keys were replaced, or it refused after all. */
+export type RestartOutcome = 'replaced' | 'refused';
+
+/** How long Synapse may stay silent before the email says that nobody can tell yet. */
+export const NOTICE_WAIT_MS = 60_000;
+/** The pauses between tries to send an email grow from the first to the second number. */
+export const NOTICE_RETRY_MS = [60_000, 60 * 60_000] as const;
+/** An email that could not be sent for this long is given up. */
+export const NOTICE_GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The newest mark of an account, as one of its devices sees it: messages were started again, or
+ * may have been. Both times that decide `approvedBefore` are those of the store.
+ */
+export interface RestartMark {
+  readonly markId: string;
+  readonly at: string;
+  /** The DayFlow device that passed the identity check, if it still exists. */
+  readonly deviceId: string | null;
+  readonly byThisDevice: boolean;
+  /** Whether the asking device was approved before the mark. Only such a device is asked. */
+  readonly approvedBefore: boolean;
+  readonly answer: 'me' | 'not_me' | null;
+}
+
+/** What an email can say: what Synapse reported, or that it has not reported yet. */
+export type NoticeKind = RestartOutcome | 'unknown';
+
+export interface SecurityNotice {
+  readonly id: string;
+  readonly to: string;
+  readonly kind: NoticeKind;
+  /** When the permission reached Synapse, from the clock of the store. */
+  readonly at: string;
+  readonly attempts: number;
+}
+
 /**
  * Permissions to start messages again, and the facts that decide which proof counts (D-03, D-34).
  * A permission belongs to one account, works once, ends after 10 minutes and is tied to one public
@@ -51,4 +88,44 @@ export interface ResetStore {
   ): Promise<ResetPermission | null>;
   /** Ends a permission that was not used, for good. False if there is none that could end. */
   voidPermission(accountId: string, permissionId: string): Promise<boolean>;
+
+  /**
+   * Synapse asks whether this person may replace their identity keys with this one (D-31). True
+   * once, for a permission tied to exactly this key that has not ended, while its device is still
+   * approved and the account may act. The yes is stored together with its audit entry, the mark and
+   * the job for the email, before anyone hears it.
+   */
+  usePermission(use: { readonly localpart: string; readonly masterKey: string }): Promise<boolean>;
+  /**
+   * Synapse reports what became of it (D-35). A refusal ends the permission and removes its mark,
+   * whether it arrives before or after the yes. False if no permission of this person is tied to
+   * this key; true otherwise, also when the report changes nothing.
+   */
+  reportOutcome(report: {
+    readonly localpart: string;
+    readonly masterKey: string;
+    readonly outcome: RestartOutcome;
+  }): Promise<boolean>;
+  /** The newest mark of the account. Null without one, and for a device that is not approved. */
+  readMark(accountId: string, deviceId: string): Promise<RestartMark | null>;
+  /**
+   * A device answers the newest mark. Only a device that is asked may: approved before the mark,
+   * and not the one that started again. `not_me` stays; `me` can still become `not_me`. True if the
+   * stored answer is now the one given.
+   */
+  answerMark(
+    accountId: string,
+    answer: {
+      readonly deviceId: string;
+      readonly markId: string;
+      readonly answer: 'me' | 'not_me';
+    },
+  ): Promise<boolean>;
+  /**
+   * The emails that are due, each with what is known by now. A claimed one comes back after a
+   * growing pause unless `finishNotice` is called, so a crash can send one twice, never not at all.
+   */
+  claimNotices(limit: number): Promise<readonly SecurityNotice[]>;
+  /** The email went out and said this. A later outcome sends nothing more. */
+  finishNotice(id: string, kind: NoticeKind): Promise<void>;
 }

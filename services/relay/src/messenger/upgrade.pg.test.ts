@@ -24,7 +24,7 @@ const CONTACTS_FILE = '008_messenger_contacts.sql';
 const REPORTS_FILE = '009_messenger_reports.sql';
 const NAMES_FILE = '013_messenger_names.sql';
 /** Numbered below 013, and written after it. */
-const RESET_FILES = ['010_messenger_identity_reset.sql'];
+const RESET_FILES = ['010_messenger_identity_reset.sql', '011_messenger_restart_marks.sql'];
 const DAY = 86_400_000;
 const TABLES = ['accounts', 'devices', 'refresh_sessions'];
 
@@ -286,7 +286,7 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
       const tables = await owner.query<{ name: string }>(
         `SELECT tablename AS name FROM pg_tables
          WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
-           AND tablename !~ '^messenger_(reset|restart)_' ORDER BY 1`,
+           AND tablename !~ '^messenger_(reset|restart|security)_' ORDER BY 1`,
       );
       return Promise.all(
         tables.rows.map(
