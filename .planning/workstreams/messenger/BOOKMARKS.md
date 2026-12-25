@@ -32,3 +32,5 @@ Rule of the product owner, 2026-12-24: move with speed. Fix at once only what bl
 - 03-07: the backup state notices a backup that another device replaced only at the next upload or failure; O1 should ask again before it says "complete" (03-26).
 - 03-07, not tested live: a deletion that is scheduled while a session is starting. The answer itself (`MESSENGER_SESSION_ENDED`) is tested.
 - 03-07: the full live run takes 33 minutes; 15 before the browser tests.
+- `packages/core/src/tuning/codec.test.ts`: a test with random values failed once in a full run (2026-12-25), not messenger.
+- 04-06: leaving a chat drops messages still waiting there without saying so; the name for messages can't be changed in settings.

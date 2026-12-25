@@ -131,7 +131,7 @@ Plans:
 - [x] 04-03-PLAN.md — Waiting messages, groups, order
 - [ ] 04-04-PLAN.md — Page /messages, contacts, invites
 - [ ] 04-05-PLAN.md — List, chat, message, writing
-- [ ] 04-06-PLAN.md — Dialogs for groups, block, remove, report
+- [x] 04-06-PLAN.md — Dialogs for groups, block, remove, report
 - [ ] 04-07-PLAN.md — Connect, three accounts live, trial files (end of Part A)
 - [ ] 04-08-PLAN.md — Files in the package
 - [ ] 04-09-PLAN.md — Files and pictures
