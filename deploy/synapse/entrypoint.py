@@ -208,6 +208,17 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
         "encryption_enabled_by_default_for_room_type": "all",
         "presence": {"enabled": False},
         "max_upload_size": "100M",
+        # Counted from the last time a file was asked for, not from its upload. Our client asks for
+        # none that is older than 90 days, so a file is gone after 180 days at most (D-13).
+        "media_retention": {"local_media_lifetime": "90d"},
+        # Messages for a year (PRD 13.8). Synapse keeps the last event of a room.
+        "retention": {
+            "enabled": True,
+            "default_policy": {"min_lifetime": "1d", "max_lifetime": "365d"},
+            "allowed_lifetime_min": "1d",
+            "allowed_lifetime_max": "365d",
+            "purge_jobs": [{"interval": "1d"}],
+        },
         "report_stats": False,
         "require_auth_for_profile_requests": True,
         "limit_profile_requests_to_users_who_share_rooms": True,
