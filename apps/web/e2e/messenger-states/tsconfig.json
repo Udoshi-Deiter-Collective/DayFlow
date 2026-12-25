@@ -9,5 +9,5 @@
     "outDir": "../../../../.tsbuild/web-messenger-states"
   },
   "references": [{ "path": "../../tsconfig.json" }],
-  "include": ["*.tsx"]
+  "include": ["*.ts", "*.tsx", "states/*.tsx"]
 }

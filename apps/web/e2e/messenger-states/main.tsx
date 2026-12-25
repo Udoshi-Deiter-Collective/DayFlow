@@ -57,8 +57,13 @@ function Frame({
   );
 }
 
-const STATES: Readonly<Record<string, () => JSX.Element>> = {
+type States = Readonly<Record<string, () => JSX.Element>>;
+/** Every file in `states` adds its own, so that nobody has to change this one. */
+const FILES = import.meta.glob<{ readonly STATES: States }>('./states/*.tsx', { eager: true });
+
+const STATES: States = {
   ...SCREENS,
+  ...Object.assign({}, ...Object.values(FILES).map((file) => file.STATES)),
   field: () => (
     <Frame>
       <Typing />

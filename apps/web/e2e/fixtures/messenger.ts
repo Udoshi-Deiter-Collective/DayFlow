@@ -121,7 +121,11 @@ export const showState = async (page: Page, state: string, more = ''): Promise<L
 export async function expectFits(page: Page, label: string): Promise<void> {
   const found = await messenger(page).evaluate((dialog) => {
     const body = dialog.querySelector('.df-ws-dialog__body');
-    const small = [...dialog.querySelectorAll('button, input:not([type=radio]), .df-tune-radio')]
+    const small = [
+      ...dialog.querySelectorAll(
+        'button, input:not([type=radio], [type=checkbox]), .df-tune-radio, .df-msg-check',
+      ),
+    ]
       .map((el) => [el.textContent, el.getBoundingClientRect().height] as const)
       .filter(([, height]) => height < 43.5);
     return {
