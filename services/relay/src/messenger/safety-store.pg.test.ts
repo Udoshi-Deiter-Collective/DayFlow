@@ -381,6 +381,8 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('on live Postgres', () => {
              SELECT 'filler' || n, n, FALSE, NOW() - INTERVAL '1 hour'
              FROM generate_series(1, 20000) AS n`,
           );
+          // Otherwise Postgres may still plan for the few rows it last counted, and take 12 seconds.
+          await owner.query('ANALYZE messenger_room_jobs');
           let claiming: ReturnType<typeof actors.store.claimRoomJobs> = Promise.resolve([]);
           await withAccountTx(app, ann, async (client) => {
             await client.query('SELECT messenger_block(NULL, $1)', [localpart]);

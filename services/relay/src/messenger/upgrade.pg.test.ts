@@ -106,7 +106,9 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
   });
   afterAll(async () => {
     await Promise.all([owner.end(), app.end()]);
-    await server.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    // `end()` returns while its connections are still closing. Postgres waits up to 5 seconds for
+    // them. With FORCE it would end them itself, and a client reports that as an error of its own.
+    await server.query(`DROP DATABASE ${name}`);
     await server.end();
     rmSync(before, { recursive: true });
   });
