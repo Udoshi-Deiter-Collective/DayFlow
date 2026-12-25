@@ -10,6 +10,7 @@ Rule of the product owner, 2026-12-24: move with speed. Fix at once only what bl
 - 01: one unexplained 403 in Phase 1; load never tested.
 - 02: no way to ask for a change of a locked age band until a contact address exists.
 - Live site, not messenger: device approval and device recovery need a stronger check.
+- 03-04: a local store that can no longer be opened (damaged or wrong key) keeps the messenger "unavailable" on that browser. It should become a kept store with a new device. Nothing is deleted.
 
 ## Later
 - 02-13: a group of three that shrinks to two people who are not contacts can't write.
@@ -17,5 +18,7 @@ Rule of the product owner, 2026-12-24: move with speed. Fix at once only what bl
 - 02-13: a refused invitation can let someone guess a block; leaving many groups at once is noticeable.
 - 02-13: a group joined within ten seconds after an unblock may be left; mutual blocks and a deleted account can leave one side in a larger group.
 - 02: ten people with hanging room jobs slow the others down; report bodies are read before sign-in.
-- 03-01: the SDK's global logger prints room and event IDs; to be silenced in 03-04 (D-09).
+- 03-03: the SDK budget has 16 KB gzip left for all other client code of Phases 3 and 4. Import less of the SDK, or ask for a higher limit.
+- 03-03: no automated test that the dialog downloads nothing while the messenger is unavailable; add it in 03-22.
+- 03-04: closing a client before its first sync leaves one unhandled `AbortError` of the SDK in the console; it holds no ID.
 - Live site: `POST /v1/telemetry/events` is refused with 400 once a minute.
