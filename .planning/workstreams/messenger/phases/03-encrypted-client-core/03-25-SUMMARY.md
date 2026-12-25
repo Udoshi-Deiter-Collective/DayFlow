@@ -30,7 +30,7 @@ K4 and R3 ("Devices and recovery key"), a new key that the last check stopped (N
 - Task 3, `browser-app-devices.itest.ts`: needs the two answers below.
 - The relay has no `GET /v1/messenger/devices` yet (plan 20). Until then D1 says "We couldn't load your devices."
 - The package has no list of own devices with their trust. `clientHolder.ts` reads an optional `trust.ownDevices()`; without it "Check" (D2), L1's list and R1's "Use another device" never appear in the app.
-- "Revoke" in `AccountSecurityDialog` does not ask D3's question: that file is in the workspace chunk, and the first load has 19 bytes left.
+- "Revoke" in `AccountSecurityDialog` does not ask D3's question: that file is in the workspace chunk, and the first load has fewer than 30 bytes left.
 - O1's "Make a new recovery key" is not connected. A request to compare is not held back while O1 is open.
 - After E4 on a new device the app looks again by routing; that this leads to R2 is not tested.
 

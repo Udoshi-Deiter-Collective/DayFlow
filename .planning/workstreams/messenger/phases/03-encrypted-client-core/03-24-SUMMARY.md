@@ -33,7 +33,7 @@ new device; page closed in the middle; lost answer to the sign-in, with a messag
 ## Not built or not live
 - No live test of starting again (task 3): the relay's `after_wait` and `first_setup` ways and its wait routes come with plans 13 and 15. Until then those paths end in the relay's honest refusal.
 - L1 lists other devices only if the package says which are confirmed. It has no such list yet, so the list is empty in the app.
-- The audit labels of the new events are not in `authApi.ts`: the first load has 19 bytes left.
+- The audit labels of the new events are not in `authApi.ts`: the first load has fewer than 30 bytes left.
 - P1 says "We sent you a new code." after "Send a new code". These words are not in UI-SPEC.
 
 ## Fixed in the live test tools
