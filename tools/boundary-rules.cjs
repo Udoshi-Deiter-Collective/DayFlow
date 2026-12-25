@@ -95,6 +95,24 @@ const boundaryRules = (root = '') => [
     from: { path: `^${root}packages/` },
     to: { path: `^${root}apps/` },
   },
+  {
+    name: 'matrix-sdk-only-in-messenger',
+    severity: 'error',
+    comment:
+      'ADR-0015: packages/messenger is the only importer of the Matrix SDK, so that keys are ' +
+      'handled in one place and nothing pulls the SDK into the initial bundle. The one exception ' +
+      'counts the key queries of the bare SDK against the live homeserver: it tests the SDK and ' +
+      'our policy module, not our package.',
+    from: {
+      path: `^${root}`,
+      pathNot: [
+        `^${root}packages/messenger/`,
+        `^${root}services/relay/integration/key-queries\\.itest\\.ts$`,
+      ],
+    },
+    // Also without node_modules, for a name that does not resolve from where it is imported.
+    to: { path: '(^|/)(matrix-js-sdk|@matrix-org/[^/]+)(/|$)' },
+  },
 ];
 
 module.exports = { boundaryRules };

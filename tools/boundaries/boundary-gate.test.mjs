@@ -55,6 +55,7 @@ const RULE_EXPECTATIONS = {
   },
   'no-app-imports-app': { expectFixture: true },
   'no-package-imports-app': { expectFixture: true },
+  'matrix-sdk-only-in-messenger': { expectFixture: true },
 };
 
 /** Run `pnpm boundaries:fixtures`, capturing stdout even on the expected non-zero exit. */
@@ -105,6 +106,18 @@ describe('boundary gate', () => {
       });
     }
   }
+
+  it('reports each name of the Matrix SDK, and a second file beside the one exception', () => {
+    const reported = output
+      .split('\n')
+      .filter((line) => line.includes('error matrix-sdk-only-in-messenger:'));
+    const from = (file, target) =>
+      reported.filter((line) => line.includes(file) && line.split('→')[1]?.includes(target));
+    expect(from('apps/web/imports-matrix-sdk.ts', 'matrix-js-sdk')).toHaveLength(1);
+    expect(from('apps/web/imports-matrix-sdk.ts', '@matrix-org/')).toHaveLength(1);
+    expect(from('integration/second-sdk-user.itest.ts', 'matrix-js-sdk')).toHaveLength(1);
+    expect(reported).toHaveLength(3);
+  });
 
   it('the negative control packages/core/src/clean.ts produces no violation', () => {
     expect(output).not.toContain('packages/core/src/clean.ts');

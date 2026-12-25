@@ -13,6 +13,7 @@
     "@dayflow/connectors": "workspace:*",
     "@dayflow/core": "workspace:*",
     "@dayflow/forms": "workspace:*",
+    "@dayflow/messenger": "workspace:*",
     "@dayflow/store": "workspace:*",
     "@dayflow/sync": "workspace:*",
     "@dayflow/tokens": "workspace:*",
