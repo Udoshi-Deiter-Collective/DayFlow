@@ -61,8 +61,25 @@ export async function openDialog(page: Page): Promise<Locator> {
 export const seesChats = (page: Page): Promise<void> =>
   page.getByRole('navigation', { name: 'Chats' }).waitFor({ timeout: 60_000 });
 
+/** A failure names what the page shows in place of what was expected. */
+export async function orSays<T>(page: Page, wanted: string, waiting: Promise<T>): Promise<T> {
+  try {
+    return await waiting;
+  } catch {
+    const shown = await page
+      .locator('body')
+      .innerText()
+      .catch(() => 'nothing: the page is closed');
+    throw new Error(`Not there: ${wanted}. The page shows: ${shown.slice(0, 1200)}`);
+  }
+}
+
 export const seesHeading = (page: Page, name: string): Promise<void> =>
-  dialogOf(page).getByRole('heading', { name, level: 3 }).waitFor({ timeout: 60_000 });
+  orSays(
+    page,
+    `the heading "${name}"`,
+    dialogOf(page).getByRole('heading', { name, level: 3 }).waitFor({ timeout: 60_000 }),
+  );
 
 /** From K1. Reads the key from the screen, as a person would. */
 export async function readKey(page: Page): Promise<string> {
