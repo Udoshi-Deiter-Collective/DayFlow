@@ -1,13 +1,17 @@
 import type {
+  ActiveComparison,
   BackupState,
   Conversation,
   KeyProblem,
+  NewKeyConditions,
+  NewKeyReason,
   OutgoingContent,
   PathResult,
   PersonTrust,
   Reaction,
   RealState,
   RestoreResult,
+  Resume,
   TimelineItem,
 } from '../src/contract.js';
 
@@ -70,7 +74,26 @@ export interface Lab {
   inspect(): Promise<RealState>;
   prepare(): Promise<string>;
   confirm(lastTwoGroups: string): boolean;
-  run(kind: 'setup' | 'finish'): Promise<PathResult>;
+  /** With the key that was prepared last. For `start_again`: the permission of the relay. */
+  run(
+    kind: 'setup' | 'finish' | NewKeyReason | 'start_again',
+    permissionId?: string,
+  ): Promise<PathResult>;
+  /** The steps that the last `run` reported, in order. */
+  steps(): readonly number[];
+  resume(): Promise<Resume | null>;
+  /** What the app does when the person has read what became of an interrupted change. */
+  forgetRecord(): Promise<void>;
+  newKeyConditions(): Promise<NewKeyConditions>;
+  /** A new backup with a new key although keys are missing here: what the check for "seen" prevents. */
+  replaceBackupAnyway(): Promise<void>;
+
+  comparison(): ActiveComparison | null;
+  /** The id of the comparison, or the code of the error. */
+  compareWithPerson(userId: string): Promise<string>;
+  compareWithDevice(deviceId: string): Promise<string>;
+  /** `done`, or the code of the error. */
+  answerComparison(answer: 'accept' | 'same' | 'different' | 'stop'): Promise<string>;
   checkText(text: string): KeyProblem | null;
   restore(text: string): Promise<RestoreResult>;
   continueRestore(): Promise<string>;
