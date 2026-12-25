@@ -91,6 +91,27 @@ it('leads from the button to messages that a contact can read', async () => {
   }
 });
 
+it('K4 leads on to the devices, where this one is confirmed by the setup itself', async () => {
+  const ann = await newDevice(newEmail());
+  await ann.browser.page.close();
+  const page = await openApp(ann);
+  await openDialog(page);
+  await seesHeading(page, 'Turn on messages');
+  await introduce(page, 'Ann');
+  await seesHeading(page, 'Save your recovery key');
+  await confirmKey(page);
+  await seesHeading(page, 'Messages are on');
+  await pressIn(page, 'Devices and recovery key');
+  await seesHeading(page, 'Devices and recovery key');
+  const rows = dialogOf(page).locator('.df-msg-device');
+  await rows
+    .filter({ hasText: 'This device' })
+    .getByText('Confirmed', { exact: true })
+    .waitFor({ timeout: 60_000 });
+  expect(await rows.count()).toBe(1);
+  await page.close();
+});
+
 it('can be finished after the page was closed in the middle', async () => {
   const ann = await newDevice(newEmail());
   await ann.browser.page.close();

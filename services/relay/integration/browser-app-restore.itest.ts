@@ -97,6 +97,26 @@ it('brings earlier messages to a new device, and leaves no trace of the key', as
   expect(isThere).toBe(false);
 });
 
+it('R3 leads on to the devices: both are listed, and the restored one is confirmed', async () => {
+  const { key, second } = await withSecondDevice();
+  const page = await openToR1(second);
+  await enterKey(page, key);
+  await seesHeading(page, 'Your messages are back');
+  await pressIn(page, 'Devices and recovery key');
+  await seesHeading(page, 'Devices and recovery key');
+  const rows = dialogOf(page).locator('.df-msg-device');
+  await rows
+    .filter({ hasText: 'This device' })
+    .getByText('Confirmed', { exact: true })
+    .waitFor({ timeout: 60_000 });
+  await expect.poll(() => rows.count(), { timeout: 60_000 }).toBe(2);
+  // The key made this browser one of hers: nothing here is left to confirm.
+  await expect
+    .poll(() => rows.filter({ hasText: 'Not confirmed' }).count(), { timeout: 60_000 })
+    .toBe(0);
+  await page.close();
+});
+
 it('goes on with a restore after the page was closed in the middle', async () => {
   const { key, roomId, second } = await withSecondDevice();
   const first = await openToR1(second);
