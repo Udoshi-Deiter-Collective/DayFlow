@@ -38,6 +38,7 @@ import {
 import { FileDraft } from './files/FileDraft';
 import { deleteNote, fileLabel } from './files/fileText';
 import { useFileDraft } from './files/useFileDraft';
+import { useVoice, VoiceRecording } from './files/VoiceNote';
 import { discardLabel, MessageItem } from './MessageItem';
 import { useComposer } from './useComposer';
 import { useMessageScroll } from './useMessageScroll';
@@ -106,6 +107,16 @@ export function Conversation(props: ConversationProps): JSX.Element {
   } | null>(null);
   const composer = useComposer(conversations, roomId, field);
   const fileDraft = useFileDraft(conversations, roomId);
+  const voice = useVoice((file) => {
+    fileDraft.choose(file);
+    // "Stop recording" is gone, and Enter sends from here.
+    field.current?.focus();
+  });
+  const cancelVoice = voice?.cancel;
+  useEffect(() => {
+    // Under the curtain nothing shows that the microphone is on, so it is not.
+    if (masked) cancelVoice?.();
+  }, [masked, cancelVoice]);
 
   // ---- Reading ----
 
@@ -428,9 +439,15 @@ export function Conversation(props: ConversationProps): JSX.Element {
               masked={masked}
               field={field}
               attach={{
-                draft: <FileDraft draft={fileDraft} masked={masked} />,
+                draft: (
+                  <>
+                    {voice === null ? null : <VoiceRecording voice={voice} />}
+                    <FileDraft draft={fileDraft} masked={masked} />
+                  </>
+                ),
                 hasFile: fileDraft.file !== null,
                 onFile: fileDraft.choose,
+                ...(voice === null ? {} : { voice: { isOn: voice.isOn, onRecord: voice.start } }),
               }}
               onSend={submit}
               onCancel={composer.cancel}

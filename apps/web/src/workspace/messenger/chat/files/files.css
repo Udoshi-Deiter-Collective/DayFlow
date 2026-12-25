@@ -89,3 +89,11 @@
 .df-chat__attach {
   flex: none;
 }
+
+.df-voice__dot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--df-status-critical);
+}

@@ -34,6 +34,8 @@ export interface ComposerProps {
     readonly draft: ReactNode;
     readonly hasFile: boolean;
     readonly onFile: (file: File) => void;
+    /** Without it this browser cannot record, and there is no button. */
+    readonly voice?: { readonly isOn: boolean; readonly onRecord: () => void };
   };
 }
 
@@ -42,7 +44,9 @@ export function Composer(props: ComposerProps): JSX.Element {
   const { attach } = props;
   const id = useId();
   const picker = useRef<HTMLInputElement>(null);
-  const canAttach = attach !== undefined && !isEditing && !isOff && !isBusy;
+  const isRecording = attach?.voice?.isOn === true;
+  const canAttach = attach !== undefined && !isEditing && !isOff && !isBusy && !isRecording;
+  const canRecord = canAttach && !attach.hasFile;
   const take = (files: FileList | null): void => {
     // One file for each message.
     const [file] = files ?? [];
@@ -105,6 +109,17 @@ export function Composer(props: ComposerProps): JSX.Element {
           >
             <Icon name="paperclip" size={16} />
           </button>
+          {attach.voice === undefined ? null : (
+            <button
+              type="button"
+              className="df-msg-more df-chat__attach"
+              aria-label="Record voice note"
+              aria-disabled={!canRecord || undefined}
+              onClick={() => (canRecord ? attach.voice?.onRecord() : undefined)}
+            >
+              <Icon name="mic" size={16} />
+            </button>
+          )}
         </>
       )}
       <label htmlFor={id} className="df-visually-hidden">

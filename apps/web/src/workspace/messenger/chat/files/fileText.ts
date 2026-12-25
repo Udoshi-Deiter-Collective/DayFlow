@@ -74,3 +74,12 @@ export const PROBLEMS: Readonly<Record<FileProblem, string>> = {
   damaged: DAMAGED,
   no_answer: NO_ANSWER,
 };
+
+export const MIC_REFUSED =
+  'DayFlow can’t use the microphone. You can allow it in your browser’s settings.';
+export const MIC_FAILED = 'DayFlow found no microphone that works.';
+/** 0:42, 12:05. */
+export function timeText(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1_000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}

@@ -9,6 +9,7 @@ import {
   problemOf,
   reportText,
   sizeText,
+  timeText,
   untilText,
 } from './fileText';
 
@@ -69,5 +70,14 @@ describe('words about files', () => {
     expect(problemOf(new Error('anything'))).toBe('no_answer');
     expect(problemOf(null)).toBe('no_answer');
     expect(problemOf({ code: 'stopped' })).toBeNull();
+  });
+});
+
+describe('timeText', () => {
+  it('counts minutes and seconds', () => {
+    expect(timeText(0)).toBe('0:00');
+    expect(timeText(42_900)).toBe('0:42');
+    expect(timeText(725_000)).toBe('12:05');
+    expect(timeText(-5)).toBe('0:00');
   });
 });

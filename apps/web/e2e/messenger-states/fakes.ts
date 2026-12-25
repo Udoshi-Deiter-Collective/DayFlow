@@ -216,6 +216,8 @@ export interface FakeControls {
   wait(name: string): void;
   readonly marked: string[];
   readonly opened: string[];
+  /** Name, type and whether there is anything in it. */
+  readonly sentFiles: string[];
   readonly drafts: Record<string, string>;
 }
 
@@ -262,6 +264,7 @@ export function fakeClient(
   let hasBroken = false;
   /** Names of the files that were asked for. */
   const opened: string[] = [];
+  const sentFiles: string[] = [];
   const drafts: Record<string, string> = {};
 
   const send = async (roomId: string, content: OutgoingContent): Promise<string> => {
@@ -342,7 +345,12 @@ export function fakeClient(
           throw coded('not_sent');
         }
       }
-      const shows = /\.(jpg|png)$/.test(name) ? 'picture' : 'download';
+      const shows = /\.(jpg|png)$/.test(name)
+        ? 'picture'
+        : file.type.startsWith('audio/')
+          ? 'audio'
+          : 'download';
+      sentFiles.push(`${name} ${file.type} ${file.size > 0 ? 'with sound' : 'empty'}`);
       const body = { ...fileBody(name, shows, Date.now(), { text }), size: file.size };
       const item = message(ME, body, Date.now(), { delivery: 'sending', eventId: null });
       add(roomId, item);
@@ -429,7 +437,7 @@ export function fakeClient(
     controls: {
       say: (name, text) => add(`!${name}:x.test`, message(id(name), text, Date.now())),
       wait: (name) => setChat(`!${name}:x.test`, { isWaitingForMe: true }),
-      ...{ marked, opened, drafts },
+      ...{ marked, opened, sentFiles, drafts },
     },
   };
 }

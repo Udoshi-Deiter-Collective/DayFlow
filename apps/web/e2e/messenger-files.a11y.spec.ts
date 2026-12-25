@@ -97,6 +97,8 @@ test('a file is attached and sent with the keyboard alone', async ({ page }) => 
   await expect(field(page)).toBeFocused();
   const choosing = page.waitForEvent('filechooser');
   await page.keyboard.press('Shift+Tab');
+  await expect(chat.getByRole('button', { name: 'Record voice note' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(chat.getByRole('button', { name: 'Attach file' })).toBeFocused();
   await page.keyboard.press('Enter');
   await (await choosing).setFiles({
