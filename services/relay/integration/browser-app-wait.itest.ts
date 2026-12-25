@@ -1,6 +1,14 @@
 import type { Request } from '@playwright/test';
 import { expect, it } from 'vitest';
-import { interruptAt, openMessenger, pathOf, reads, say, useBrowsers } from './browser.js';
+import {
+  addDevice,
+  interruptAt,
+  openMessenger,
+  pathOf,
+  reads,
+  say,
+  useBrowsers,
+} from './browser.js';
 import {
   backToTestPage,
   confirmKey,
@@ -14,6 +22,7 @@ import {
 import { appWait, heading, notice, outside, ready, typeMailCode } from './browser-app-waiting.js';
 import { mailsFor, mailsTo } from './mail-sink.js';
 import { useRealRelay } from './real-relay.js';
+import { eventually } from './relay-harness.js';
 import { masterKey } from './start-again.js';
 
 /**
@@ -157,4 +166,41 @@ it('a lost answer to "Start the wait" is said as it is, and "Check again" finds 
   expect(told).toHaveLength(1);
   expect(await masterKey(userId)).toBe(keyBefore);
   await page.close();
+});
+
+it('another browser of hers without a key says that the wait began elsewhere, and stops it', async () => {
+  const { first, second, userId, keyBefore, page } = await startsWaiting();
+  await page.close();
+  const third = await addDevice(browsers, first);
+  await third.browser.page.close();
+
+  // ---- W1 in a sign-in that did not start it: in the place of L2, not at the opening ----
+  const other = await openApp(third);
+  await openDialog(other);
+  await seesHeading(other, 'Enter your recovery key');
+  await pressIn(other, 'I don’t have my key');
+  await seesHeading(other, 'Look for your key first');
+  await pressIn(other, 'I have no key and no device');
+  await heading(other, /^You can start again after /);
+  await dialogOf(other)
+    .getByText('This was not started in this sign-in. If that wasn’t you, stop it now.', {
+      exact: false,
+    })
+    .waitFor();
+  expect(await waits(first.person)).toEqual([{ state: 'waiting', reason: null }]);
+  await pressIn(other, 'Stop it');
+  await eventually(async () => (await waits(first.person)).at(0)?.state === 'over', {
+    timeoutMs: 60_000,
+  });
+  expect(await waits(first.person)).toEqual([{ state: 'over', reason: 'stopped' }]);
+  await dialogOf(other)
+    .getByText('The wait was stopped. Nothing was changed.', { exact: false })
+    .waitFor({ timeout: 60_000 });
+  expect(await masterKey(userId)).toBe(keyBefore);
+  await other.close();
+
+  // The browser that waited hears of the end at its next opening.
+  const back = await openApp(second);
+  await openDialog(back);
+  await seesHeading(back, 'The wait has ended');
 });
