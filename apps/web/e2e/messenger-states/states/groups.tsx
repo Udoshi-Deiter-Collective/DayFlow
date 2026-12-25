@@ -55,6 +55,9 @@ const details = (over: Partial<Conversation> = {}) =>
       me="me"
       contacts={people('ann', 'ben', 'tom', 'maria')}
       onInvite={(id) => act(`invite ${id}`)}
+      onRename={async (name) => {
+        if (!(await act(`rename ${name}`))) throw new Error('refused');
+      }}
       onRemove={(id) => act(`remove ${id}`)}
       onWrite={(id) => void act(`write ${id}`)}
       canReport={(id) => id === 'ben'}

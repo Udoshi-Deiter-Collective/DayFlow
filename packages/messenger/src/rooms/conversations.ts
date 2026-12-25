@@ -426,6 +426,10 @@ export function createConversations(options: RoomsOptions): RunningConversations
       await matrix.setRoomAccountData(roomId, ANSWERED as never, content as never);
     },
     createGroup: groups.create,
+    renameGroup: async (roomId, name) => {
+      await groups.rename(groupOf(roomId).roomId, name, views.of(roomId).name);
+      updateList();
+    },
     invite: async (roomId, userId) => void (await matrix.invite(groupOf(roomId).roomId, userId)),
     removeFromGroup: async (roomId, userId) => {
       if (groupOf(roomId).getCreator() !== me || userId === me) {

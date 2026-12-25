@@ -397,6 +397,10 @@ export function fakeClient(
       return added.roomId;
     },
     invite: async () => undefined,
+    renameGroup: async (roomId, name) => {
+      setChat(roomId, { name });
+      add(roomId, message(ME, { kind: 'renamed', name }, Date.now()));
+    },
     removeFromGroup: async (roomId, userId) => {
       const others = list.getSnapshot().find((c) => c.roomId === roomId)?.joinedIds ?? [];
       const joinedIds = others.filter((other) => other !== userId);

@@ -96,7 +96,8 @@ function renames(all: readonly Received[]): ReadonlyMap<Received, string> {
     if (event.content.kind !== 'group_name') continue;
     const { name } = event.content;
     const setAt = Math.min(event.content.setAt, event.at);
-    if (current !== null && setAt <= current.setAt) continue;
+    // Of two names of the same moment the later one counts, as in `newestName`.
+    if (current !== null && setAt < current.setAt) continue;
     if (current !== null && current.name !== name) lines.set(event, name);
     current = { name, setAt };
   }

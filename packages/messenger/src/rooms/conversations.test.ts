@@ -219,6 +219,35 @@ describe('groups', () => {
     await until(() => expect(kinds()).toEqual(['joined', 'joined', 'joined']));
   });
 
+  it('are renamed by a message that only their people read, once for each new name', async () => {
+    await chat.put('group_name', G, { name: 'Hiking', setAt: 5 });
+    server.addRoom(G, 'group', [ANN, BEN]);
+    await until(() => expect(chatOf(G)?.name).toBe('Hiking'));
+    const before = Date.now();
+    await chats.renameGroup(G, '  Hiking 2027 ');
+    expect(sends()).toHaveLength(1);
+    expect(JSON.stringify(server.writes)).not.toContain('Hiking');
+    const stored = chat.get('group_name', G) as { readonly name: string; readonly setAt: number };
+    expect(stored.name).toBe('Hiking 2027');
+    expect(stored.setAt).toBeGreaterThanOrEqual(before);
+    await until(() => expect(chatOf(G)?.name).toBe('Hiking 2027'));
+    // The same name again says nothing to anybody.
+    await chats.renameGroup(G, 'Hiking 2027');
+    expect(sends()).toHaveLength(1);
+    // A name is never empty, never longer than 100 signs, and only a group has one.
+    await expect(chats.renameGroup(G, '   ')).rejects.toMatchObject({ code: 'not_possible' });
+    await expect(chats.renameGroup(R, 'Two')).rejects.toMatchObject({ code: 'not_possible' });
+    await chats.renameGroup(G, 'x'.repeat(150));
+    expect((chat.get('group_name', G) as { readonly name: string }).name).toHaveLength(100);
+    // Newer than the one before, even on a clock that stands still.
+    clock = -10 * 60_000;
+    await chats.renameGroup(G, 'Later');
+    const last = chat.get('group_name', G) as { readonly name: string; readonly setAt: number };
+    expect(last.name).toBe('Later');
+    expect(last.setAt).toBeGreaterThan(stored.setAt);
+    await until(() => expect(chatOf(G)?.name).toBe('Later'));
+  });
+
   it('get the names of their people from the relay, and keep them', async () => {
     groupNames.mockResolvedValue([{ userId: BEN, displayName: 'Ben B.' }]);
     server.addRoom(G, 'group', [ANN, BEN]);

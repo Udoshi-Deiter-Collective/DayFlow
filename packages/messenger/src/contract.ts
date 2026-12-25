@@ -353,6 +353,11 @@ export interface MessengerConversations {
   nothingToAnswer(roomId: string): Promise<void>;
   /** 1 to 10 people. Answers with the ID of the room. */
   createGroup(name: string, userIds: readonly string[]): Promise<string>;
+  /**
+   * Another name for a group, for everybody in it and everybody who joins later. Up to 100 signs.
+   * Rejects with `not_possible` for an empty name, and for a chat of two.
+   */
+  renameGroup(roomId: string, name: string): Promise<void>;
   invite(roomId: string, userId: string): Promise<void>;
   /** Only for the person who made the group. */
   removeFromGroup(roomId: string, userId: string): Promise<void>;

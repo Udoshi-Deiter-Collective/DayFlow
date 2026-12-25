@@ -21,6 +21,7 @@ import {
   madeBy,
   makerHasLeft,
   type NameOf,
+  nameProblem,
   peopleChosen,
   peopleIn,
 } from './groupModel';
@@ -91,11 +92,11 @@ export function NewGroupDialog({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [isChecked, setIsChecked] = useState(false);
   const { isWorking, hasFailed, attempt } = useAttempt();
-  const nameProblem = name.trim() === '' ? 'Give the group a name.' : null;
+  const problemWithName = nameProblem(name, null);
   const choiceProblem = problemWithChoice(chosen.size, MOST_AT_ONCE);
   const submit = (): void => {
     setIsChecked(true);
-    if (nameProblem !== null || choiceProblem !== null) return;
+    if (problemWithName !== null || choiceProblem !== null) return;
     void attempt(() => onCreate(name.trim(), [...chosen]));
   };
   return (
@@ -115,7 +116,7 @@ export function NewGroupDialog({
           <Field
             label="Name of the group"
             hint="Only people in the group can read it."
-            error={isChecked ? nameProblem : null}
+            error={isChecked ? problemWithName : null}
             autoComplete="off"
             value={name}
             onChange={setName}
@@ -202,6 +203,8 @@ export interface GroupDetailsProps {
   readonly contacts: readonly Person[] | null;
   readonly masked: boolean;
   readonly onInvite: (userId: string) => Promise<unknown>;
+  /** Everybody in the group may: the chat says who it was. */
+  readonly onRename: (name: string) => Promise<unknown>;
   readonly onRemove: (userId: string) => Promise<unknown>;
   readonly onWrite: (userId: string) => void;
   /** Whether there is a message to report. */
@@ -213,7 +216,8 @@ export interface GroupDetailsProps {
 }
 
 type DetailsView =
-  { readonly kind: 'details' | 'add' } | { readonly kind: 'person'; readonly userId: string };
+  | { readonly kind: 'details' | 'add' | 'rename' }
+  | { readonly kind: 'person'; readonly userId: string };
 
 export function GroupDetailsDialog(props: GroupDetailsProps): JSX.Element {
   const [view, setView] = useState<DetailsView>({ kind: 'details' });
@@ -224,8 +228,10 @@ export function GroupDetailsDialog(props: GroupDetailsProps): JSX.Element {
   const person =
     view.kind === 'person' ? people.others.find((p) => p.userId === view.userId) : undefined;
   return (
-    <MessageDialog onClose={onClose} closeOnBackdrop={view.kind !== 'add'}>
-      {view.kind === 'add' ? (
+    <MessageDialog onClose={onClose} closeOnBackdrop={view.kind === 'details'}>
+      {view.kind === 'rename' ? (
+        <Rename key="rename" {...props} onBack={back} />
+      ) : view.kind === 'add' ? (
         <AddPeople
           key="add"
           {...props}
@@ -270,6 +276,7 @@ function Details({
       heading={masked ? 'This group' : title}
       actions={[
         ...(canAdd ? [{ label: 'Add people', onPress: () => onView({ kind: 'add' }) }] : []),
+        { label: 'Rename', onPress: () => onView({ kind: 'rename' }) },
         { label: 'Leave group', style: 'danger', onPress: onLeave },
       ]}
     >
@@ -346,6 +353,44 @@ function PersonInGroup({
     >
       {noteOn(person) === null ? null : <p className="df-msg-small">{noteOn(person)}</p>}
       <Failure isShown={hasFailed} />
+    </MessengerScreen>
+  );
+}
+
+function Rename({
+  chat,
+  masked,
+  onRename,
+  onBack,
+}: GroupDetailsProps & { readonly onBack: () => void }): JSX.Element {
+  const [name, setName] = useState(chat.name ?? '');
+  const [isChecked, setIsChecked] = useState(false);
+  const { isWorking, hasFailed, attempt } = useAttempt();
+  const problem = nameProblem(name, chat.name);
+  const save = async (): Promise<void> => {
+    setIsChecked(true);
+    if (problem === null && (await attempt(() => onRename(name.trim())))) onBack();
+  };
+  if (masked) return <CurtainUp heading="Rename group" onClose={onBack} />;
+  return (
+    <MessengerScreen
+      heading="Rename group"
+      isForm
+      status={isWorking ? 'Saving the name…' : ''}
+      actions={[
+        { label: 'Save name', style: 'primary', isBusy: isWorking, onPress: () => void save() },
+        { label: 'Back', isBusy: isWorking, onPress: onBack },
+      ]}
+    >
+      <Field
+        label="Name of the group"
+        hint="Only people in the group can read it. The chat shows that you changed it."
+        error={isChecked ? problem : null}
+        autoComplete="off"
+        value={name}
+        onChange={setName}
+      />
+      <Failure isShown={hasFailed}>The name wasn’t changed. Try again later.</Failure>
     </MessengerScreen>
   );
 }

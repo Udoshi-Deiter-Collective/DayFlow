@@ -104,7 +104,10 @@ const isEventId = (value: unknown): value is string =>
 const isReaction = (value: unknown): value is Reaction =>
   REACTIONS.some((reaction) => reaction === value);
 
-const GROUP_NAME_MAX = 100;
+export const GROUP_NAME_MAX = 100;
+/** A name as it is shown: without space around it, and never longer than this. */
+export const groupNameOf = (name: string): string =>
+  [...name.trim()].slice(0, GROUP_NAME_MAX).join('');
 
 /** Never throws: whoever is in the chat can send anything. */
 export function readContent(type: string, content: unknown): ReadContent {
@@ -161,7 +164,7 @@ export function readContent(type: string, content: unknown): ReadContent {
       if (typeof name !== 'string' || typeof setAt !== 'number' || !Number.isFinite(setAt)) {
         return nothing;
       }
-      const shown = [...name.trim()].slice(0, GROUP_NAME_MAX).join('');
+      const shown = groupNameOf(name);
       return shown === '' ? nothing : { kind: 'group_name', id, name: shown, setAt };
     }
     default:
