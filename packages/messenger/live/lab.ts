@@ -6,6 +6,7 @@ import type {
   NewKeyConditions,
   NewKeyReason,
   OutgoingContent,
+  OwnDevice,
   PathResult,
   PersonTrust,
   Reaction,
@@ -57,6 +58,7 @@ export interface Lab {
   setDraft(roomId: string, text: string): Promise<void>;
   person(userId: string): PersonTrust;
   sendWithoutChecking(userId: string): Promise<void>;
+  ownDevices(): Promise<readonly OwnDevice[] | null>;
 
   /** The counter-test: keys also for devices that nobody confirmed. */
   trustEveryDevice(): void;
