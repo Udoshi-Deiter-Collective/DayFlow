@@ -2,6 +2,7 @@ import {
   type JSX,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -600,7 +601,8 @@ export function KeyFlow({
   const isGuarded = screen === 'K1' || screen === 'K2' || screen === 'X1';
 
   const askedAt = useRef(0);
-  useEffect(() => {
+  // Before the screen is painted: an Escape right after K1 appears must meet X1, not close.
+  useLayoutEffect(() => {
     if (!isGuarded) return;
     onGuard(() => {
       // By the state itself: a quick second Escape comes before the screen has changed.
