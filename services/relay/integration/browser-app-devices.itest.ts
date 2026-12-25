@@ -154,6 +154,44 @@ it('seven emoji on both screens confirm the second browser, and D1 says so', asy
   );
 });
 
+it('"They are different" confirms nothing on either side (E5), and D1 still says "Not confirmed"', async () => {
+  const { second, page, name } = await onDevices();
+  await pressIn(page, `Check ${name}`);
+  await seesHeading(page, 'Is this device yours?');
+  await pressIn(page, 'It’s mine, compare emoji');
+  await seesHeading(page, `Compare emoji with ${name}`);
+  await pressIn(page, 'Start comparing');
+  await eventually(async () => (await lab(second).comparison())?.kind === 'incoming', {
+    timeoutMs: 60_000,
+  });
+  expect(await lab(second).answerComparison('accept')).toBe('done');
+  await seesHeading(page, 'Do both screens show the same?');
+  await eventually(async () => (await lab(second).comparison())?.kind === 'compare', {
+    timeoutMs: 60_000,
+  });
+  // The other side has said "same" already: one "different" still ends it for both.
+  expect(await lab(second).answerComparison('same')).toBe('done');
+  await pressIn(page, 'They are different');
+  await heading(page, / is not confirmed$/);
+  await dialogOf(page)
+    .getByText(/^The pictures were different\./)
+    .waitFor();
+  await dialogOf(page)
+    .getByText(/sign that device out\.$/)
+    .waitFor();
+  await eventually(async () => (await lab(second).comparison())?.kind === 'different', {
+    timeoutMs: 60_000,
+  });
+  expect(await lab(second).inspect()).toMatchObject({ thisDevice: 'lacks_keys' });
+
+  await pressIn(page, 'Close');
+  await seesHeading(page, 'Devices and recovery key');
+  await rows(page).filter({ hasText: 'Not confirmed' }).waitFor({ timeout: 60_000 });
+  expect(await rows(page).count()).toBe(2);
+  // Nothing was handed over: the second browser still has no keys.
+  expect(await lab(second).inspect()).toMatchObject({ thisDevice: 'lacks_keys' });
+});
+
 it('a lost recovery key is replaced from D1 (N1, K1, K2, K4), and only the new one opens a new browser', async () => {
   const first = await browsers.newDevice();
   const old = await turnOn(first);
