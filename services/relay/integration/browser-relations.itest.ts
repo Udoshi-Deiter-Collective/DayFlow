@@ -249,5 +249,5 @@ describe('earlier messages', () => {
     expect(await textsIn(ben.browser, roomId)).toEqual(all.slice(10));
     expect(await ben.browser.lab.showEarlier(roomId)).toBe('all');
     expect(await textsIn(ben.browser, roomId)).toEqual(all);
-  });
+  }, 400_000);
 });

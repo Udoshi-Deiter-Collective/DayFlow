@@ -30,7 +30,7 @@ const withTwoStores = async (): Promise<Device> => {
   await replaceMapping(relay, ann);
   await ann.browser.reload();
   await openMessenger(ann);
-  expect(await names(ann)).toHaveLength(6);
+  expect(await names(ann)).toHaveLength(7);
   return ann;
 };
 /** The relay renews the sign-in, but the browser never learns the new token. */
@@ -58,7 +58,7 @@ describe('a device that was revoked', () => {
     const other = await addDevice(browsers, ann);
     await ann.browser.reload();
     await revoke(other, ann);
-    expect(await names(ann)).toHaveLength(6);
+    expect(await names(ann)).toHaveLength(7);
     expect(await ann.browser.lab.open(ann.person.accountId)).toBe('signed out: DEVICE_REVOKED');
     expect(await names(ann)).toEqual([NOTE]);
   });

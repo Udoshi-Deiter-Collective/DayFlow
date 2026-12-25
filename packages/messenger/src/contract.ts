@@ -315,6 +315,13 @@ export interface MessengerConversations {
   leave(roomId: string): Promise<void>;
   /** Off the list at once, for example after a block (D-03). */
   hide(roomIds: readonly string[]): Promise<void>;
+  /**
+   * By user ID: names of people in groups, also of those seen before. For contacts the app has a
+   * fresher name.
+   */
+  readonly names: Readable<Readonly<Record<string, string>>>;
+  /** Keeps the names of contacts for the time after they are contacts no more. */
+  rememberNames(names: readonly PersonName[]): Promise<void>;
   /** Text that was not sent yet, kept encrypted on this device. */
   draft(roomId: string): Promise<string>;
   setDraft(roomId: string, text: string): Promise<void>;

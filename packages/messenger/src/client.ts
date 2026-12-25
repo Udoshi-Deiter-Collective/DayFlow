@@ -7,6 +7,7 @@ import {
   preloadRustCrypto,
 } from 'matrix-js-sdk';
 import { OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
+import { type ChatStore, openChatStore } from './chat/chat-store.js';
 import type { MessengerClient, MessengerOptions, OpenResult, RelaySession } from './contract.js';
 import { MessengerError } from './errors.js';
 import { createBackupWatch } from './keys/backup-state.js';
@@ -14,9 +15,10 @@ import { createKeyRing } from './keys/key-ring.js';
 import { createKeys, type OpenedKeys } from './keys/keys.js';
 import { readOldStore } from './keys/old-store.js';
 import { createRescue } from './keys/rescue.js';
+import { chatDatabase, deleteDatabases, existingDatabases } from './local/databases.js';
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
-import { createConversations, type OpenedConversations } from './rooms/conversations.js';
+import { createConversations, type RunningConversations } from './rooms/conversations.js';
 import { askRelay } from './session/ask-relay.js';
 import { createMatrixFetch } from './session/matrix-fetch.js';
 import { takeOwnership } from './session/owner-lock.js';
@@ -26,9 +28,12 @@ import { createTokenKeeper, type SessionEnd } from './session/token-keeper.js';
 export { MessengerError, type MessengerErrorCode } from './errors.js';
 
 /** What `createMessengerClient` can do so far. Later plans add the other groups of the contract. */
-export type OpenedClient = Pick<MessengerClient, 'backup' | 'closed' | 'close' | 'wipe'> & {
+export type OpenedClient = Pick<
+  MessengerClient,
+  'backup' | 'closed' | 'close' | 'wipe' | 'conversations'
+> & {
   readonly keys: OpenedKeys;
-  readonly conversations: OpenedConversations;
+  readonly trust: RunningConversations['trust'];
 };
 
 /**
@@ -133,7 +138,7 @@ async function settleEnd(
   }
 }
 
-interface Running extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys'> {
+interface Running extends Pick<OpenedClient, 'backup' | 'conversations' | 'keys' | 'trust'> {
   readonly sessionEnd: Promise<SessionEnd>;
   /** Stops syncing, closes the encryption store and forgets the tokens. */
   readonly stop: () => void;
@@ -154,6 +159,40 @@ function firstSync(matrix: MatrixClient, stopped: AbortSignal): Promise<void> {
   return synced;
 }
 
+/**
+ * Opens what this device keeps of its chats. After a mismatch, what was not sent yet comes over from
+ * the store before, which is emptied at once, so that nothing can come over twice.
+ */
+async function openChat(
+  local: OwnerState,
+  scope: string,
+  deviceId: string,
+  storageKey: Uint8Array<ArrayBuffer>,
+): Promise<ChatStore> {
+  const { prefix = '' } = (await local.current(scope)) ?? {};
+  const chat = await openChatStore(chatDatabase(prefix), storageKey);
+  try {
+    const existing = await existingDatabases();
+    for (const old of [...(await local.kept(scope))].reverse()) {
+      const name = chatDatabase(old.prefix);
+      if (old.deviceId === deviceId || !existing.has(name)) continue;
+      const before = await openChatStore(name, await local.storageKey(scope, old.deviceId));
+      try {
+        await chat.adopt(before.records());
+        await before.clear();
+      } finally {
+        before.close();
+      }
+      // It is empty. If it stays, it goes with its store.
+      await deleteDatabases([name]).catch(() => undefined);
+    }
+    return chat;
+  } catch (error) {
+    chat.close();
+    throw error;
+  }
+}
+
 async function start(
   { relay, now, accountScope: scope }: MessengerOptions,
   local: OwnerState,
@@ -169,6 +208,7 @@ async function start(
     onEnd = resolve;
   });
   let matrix: MatrixClient | undefined;
+  let chat: ChatStore | undefined;
   const tokens = createTokenKeeper({
     session,
     relay,
@@ -183,6 +223,7 @@ async function start(
   const stop = (): void => {
     stopping.abort();
     tokens.stop();
+    chat?.close();
     if (matrix === undefined) return;
     matrix.stopClient();
     matrix.setAccessToken('');
@@ -196,7 +237,8 @@ async function start(
       fetchFn: backup.watch(createMatrixFetch(baseUrl, tokens)),
       logger: silentLogger,
       disableVoip: true,
-      scheduler: new MatrixScheduler(),
+      // Our outbox repeats, because it also does so after the browser was closed.
+      scheduler: new MatrixScheduler(() => -1),
       // In memory: the SDK's own store on disk is not encrypted (D-08).
       store: new MemoryStore(),
       cryptoCallbacks: ring.callbacks,
@@ -221,9 +263,12 @@ async function start(
     const { keys, ownBlock } = createKeys({
       ...{ matrix, crypto, ring, local, scope, now, stopped, whenSynced, rescue },
     });
-    const conversations = createConversations({ matrix, now, ownBlock });
+    chat = await openChat(local, scope, deviceId, storageKey);
+    const { conversations, trust } = createConversations({
+      ...{ matrix, now, ownBlock, chat, relay, stopped },
+    });
     await matrix.startClient({ initialSyncLimit: 30 });
-    return { backup: backup.state, conversations, keys, sessionEnd, stop };
+    return { backup: backup.state, conversations, keys, trust, sessionEnd, stop };
   } catch (error) {
     stop();
     throw error;
@@ -231,7 +276,7 @@ async function start(
 }
 
 function lifecycle(
-  { backup, conversations, keys, sessionEnd, stop }: Running,
+  { backup, conversations, keys, trust, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -271,6 +316,7 @@ function lifecycle(
     backup,
     conversations,
     keys,
+    trust,
     closed,
     close: () => finish('closed'),
     wipe: async () => {

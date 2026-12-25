@@ -16,11 +16,6 @@ export interface RoomView {
   readonly last: Conversation['last'];
 }
 
-const EMPTY: RoomView = {
-  ...{ received: [], items: [], name: null },
-  ...{ hasNew: false, firstNewKey: null, last: null },
-};
-
 /** Lines about people and names, and what is gone, make nothing new. */
 const NO_MESSAGE: ReadonlySet<TimelineBody['kind']> = new Set([
   ...(['joined', 'left', 'renamed', 'deleted'] as const),
@@ -37,12 +32,14 @@ export interface RoomViewsOptions {
   readonly receipts: Pick<Receipts, 'readsOf' | 'myPosition'>;
   readonly outgoingOf: (roomId: string) => readonly Outgoing[];
   readonly removed: ReadonlySet<string>;
+  readonly senders: ReadonlyMap<string, string>;
   /** After the views have changed. */
   readonly onChange: () => void;
 }
 
 export interface RoomViews {
   of(roomId: string): RoomView;
+  known(): ReadonlyMap<string, RoomView>;
   timeline(roomId: string): Readable<readonly TimelineItem[]>;
   /** Something in this room changed. Many changes in a row are worked out once. */
   touch(roomId: string | undefined): void;
@@ -52,7 +49,7 @@ export interface RoomViews {
 }
 
 export function createRoomViews(options: RoomViewsOptions): RoomViews {
-  const { matrix, receipts, outgoingOf, removed, onChange } = options;
+  const { matrix, receipts, outgoingOf, removed, senders, onChange } = options;
   const me = matrix.getSafeUserId();
   const views = new Map<string, RoomView>();
   const timelines = new Map<string, Observable<readonly TimelineItem[]>>();
@@ -61,15 +58,16 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
 
   const workOut = (roomId: string): RoomView => {
     const room = matrix.getRoom(roomId);
-    if (room === null) return EMPTY;
-    const events = room.getLiveTimeline().getEvents();
-    const groupCreator = kindOf(room) === 'group' ? (room.getCreator() ?? '') : null;
+    // Before the first sync there is no room yet, but there may be messages that wait.
+    const events = room?.getLiveTimeline().getEvents() ?? [];
+    const groupCreator = room && kindOf(room) === 'group' ? (room.getCreator() ?? '') : null;
     const received = receivedFrom(events, outgoingOf(roomId), { me, groupCreator, removed });
     const positionOf = new Map(
       received.flatMap((r) => (r.eventId === null ? [] : [[r.eventId, r.position] as const])),
     );
     for (const [index, event] of events.entries()) positionOf.set(event.getId() ?? '', index);
-    const joined = joinUp(received, { me, reads: receipts.readsOf(room, positionOf) });
+    const reads = room === null ? [] : receipts.readsOf(room, positionOf);
+    const joined = joinUp(received, { me, reads, senders });
 
     // An item that did not change stays the same object, so that only the others are drawn again.
     const old = new Map(views.get(roomId)?.items.map((item) => [item.key, item]));
@@ -77,7 +75,7 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
       const same = old.get(item.key);
       return same !== undefined && isSameData(same, item) ? same : item;
     });
-    const mine = receipts.myPosition(room, positionOf);
+    const mine = room === null ? -1 : receipts.myPosition(room, positionOf);
     const firstNew = items.find(
       (item) =>
         !item.isMine && isMessage(item) && (positionOf.get(item.eventId ?? '') ?? -1) > mine,
@@ -121,6 +119,7 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
 
   return {
     of,
+    known: () => views,
     flush,
     timeline: (roomId) => {
       const known = timelines.get(roomId);

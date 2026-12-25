@@ -8,23 +8,29 @@ import {
   RoomStateEvent,
   SyncState,
 } from 'matrix-js-sdk';
+import type { ChatStore } from '../chat/chat-store.js';
+import { type OrderedChat, orderChats, waitingSince } from '../chat/order.js';
+import { createOutbox } from '../chat/outbox.js';
 import type {
   Conversation,
-  Delivery,
   MessengerConversations,
+  MessengerTrust,
   OutgoingContent,
   Readable,
+  RelayPort,
   SendBlock,
 } from '../contract.js';
 import { MessengerError } from '../errors.js';
 import { createObservable } from '../observable.js';
+import { createPeople } from '../trust/people.js';
 import { newMessageId } from './content.js';
 import { directRoom } from './create-room.js';
+import { createGroups } from './groups.js';
 import { trailOf } from './join-up.js';
+import { createNames } from './names.js';
 import { createReceipts } from './receipts.js';
 import { createRoomViews, kindOf } from './room-views.js';
-import { createSender } from './sender.js';
-import type { Outgoing } from './timeline.js';
+import { createSender, resultOf } from './sender.js';
 
 const ONLINE: ReadonlySet<SyncState | null> = new Set([
   SyncState.Prepared,
@@ -32,86 +38,165 @@ const ONLINE: ReadonlySet<SyncState | null> = new Set([
   SyncState.Catchup,
 ]);
 const PAGE = 30;
-
-/** What works so far. The rest comes with plan 04-03. */
-export type OpenedConversations = Omit<
-  MessengerConversations,
-  | 'nothingToAnswer'
-  | 'createGroup'
-  | 'invite'
-  | 'removeFromGroup'
-  | 'leave'
-  | 'hide'
-  | 'draft'
-  | 'setDraft'
->;
+/** With these one can write, and the message waits. */
+const CAN_WAIT: ReadonlySet<SendBlock | null> = new Set([null, 'offline', 'waiting_for_member']);
+/** Account data of one room: the newest message when "Nothing to answer" was pressed. */
+const ANSWERED = 'my.dayflow.answered';
+const SAVE_LIST_AFTER_MS = 1_000;
 
 export interface RoomsOptions {
   readonly matrix: MatrixClient;
   readonly now: () => number;
   /** What stands in the way of this device itself, or null. */
   readonly ownBlock: Readable<SendBlock | null>;
+  readonly chat: ChatStore;
+  readonly relay: Pick<RelayPort, 'groupNames'>;
+  readonly stopped: AbortSignal;
+}
+export interface RunningConversations {
+  readonly conversations: MessengerConversations;
+  readonly trust: Pick<MessengerTrust, 'person' | 'sendWithoutChecking'>;
 }
 
-export function createConversations({ matrix, now, ownBlock }: RoomsOptions): OpenedConversations {
+export function createConversations(options: RoomsOptions): RunningConversations {
+  const { matrix, now, ownBlock, chat, relay, stopped } = options;
   const crypto = matrix.getCrypto();
   if (crypto === undefined) throw new MessengerError('no_encryption');
   const me = matrix.getSafeUserId();
-  const list = createObservable<readonly Conversation[]>([]);
-  let outgoing: ReadonlyMap<string, Outgoing> = new Map();
+  // Until the first sync has told more, the list is the one of last time.
+  const list = createObservable<readonly Conversation[]>(readList(chat.get('list', '')));
   /** Deleted here. The answer of the server comes a moment later. */
   const removed = new Set<string>();
+  /** Left here. The server says so a moment later. */
+  const left = new Set<string>();
+  const senders = new Map<string, string>();
+  const askedSenders = new Set<string>();
 
   // ---- What is there ----
+
+  const people = createPeople({ matrix, crypto, chat, now, onChange: () => updateList() });
+  const idsOf = (room: Room, membership: string): readonly string[] =>
+    room
+      .getMembers()
+      .filter((member) => member.membership === membership)
+      .map(({ userId }) => userId)
+      .sort();
+  const joinedOthers = (room: Room | null): readonly string[] =>
+    room === null ? [] : idsOf(room, 'join').filter((userId) => userId !== me);
 
   const blockOf = (room: Room): SendBlock | null => {
     if (!ONLINE.has(matrix.getSyncState())) return 'offline';
     const own = ownBlock.getSnapshot();
     if (own !== null) return own;
-    const hasOthers = room.getJoinedMembers().some(({ userId }) => userId !== me);
-    return room.getMyMembership() === 'join' && hasOthers ? null : 'waiting_for_member';
+    const others = joinedOthers(room);
+    if (room.getMyMembership() !== 'join') return 'waiting_for_member';
+    if (others.length === 0) {
+      return idsOf(room, 'invite').length === 0 ? 'left_alone' : 'waiting_for_member';
+    }
+    return others.some(people.mustBeChecked) ? 'check_contact' : null;
   };
   const receipts = createReceipts(matrix, () => views.touchAll());
   const views = createRoomViews({
-    ...{ matrix, receipts, removed },
-    outgoingOf: (roomId) => [...outgoing.values()].filter((o) => o.roomId === roomId),
+    ...{ matrix, receipts, removed, senders },
+    outgoingOf: (roomId) =>
+      outbox.of(roomId).map(({ id, content, writtenAt, state }) => {
+        const waiting = outbox.isSending(id) ? 'sending' : 'waiting';
+        const delivery = state === 'failed' ? 'not_sent' : waiting;
+        return { ...{ key: id, roomId, content, writtenAt }, delivery };
+      }),
     onChange: () => updateList(),
   });
-  const conversationOf = (room: Room): Conversation => {
-    const { name, hasNew, firstNewKey, last } = views.of(room.roomId);
-    const idsOf = (membership: string): readonly string[] =>
-      room
-        .getMembers()
-        .filter((member) => member.membership === membership)
-        .map(({ userId }) => userId)
-        .sort();
-    const [joinedIds, invitedIds] = [idsOf('join'), idsOf('invite')];
+  /** Whose message a reply answers, if it is not loaded: the server says who, never what. */
+  const askForSenders = (roomId: string): void => {
+    for (const { isMine, replyTo } of views.of(roomId).items) {
+      if (isMine || replyTo === null || replyTo.senderId !== null) continue;
+      const { eventId } = replyTo;
+      if (askedSenders.has(eventId)) continue;
+      askedSenders.add(eventId);
+      matrix.fetchRoomEvent(roomId, eventId).then(
+        ({ sender: senderId }) => {
+          if (senderId === undefined) return;
+          senders.set(eventId, senderId);
+          views.touch(roomId);
+        },
+        () => undefined,
+      );
+    }
+  };
+  const answeredIn = (room: Room): string | null => {
+    const id: unknown = room.getAccountData(ANSWERED as never)?.getContent()['event_id'];
+    return typeof id === 'string' ? id : null;
+  };
+  const chatOf = (room: Room): OrderedChat => {
+    const { roomId } = room;
+    const kind = kindOf(room);
+    const { items, received, name, hasNew, firstNewKey, last } = views.of(roomId);
+    const [joinedIds, invitedIds] = [idsOf(room, 'join'), idsOf(room, 'invite')];
     const isInvitation = room.getMyMembership() === 'invite';
+    const since = isInvitation
+      ? null
+      : waitingSince({ kind, items, me, answeredId: answeredIn(room) });
+    if (kind === 'group' && !isInvitation) {
+      askForSenders(roomId);
+      names.look(roomId, joinedIds);
+      groups.tell(room, received, name);
+    }
     return {
-      roomId: room.roomId,
-      kind: kindOf(room),
-      name: name?.name ?? null,
-      creatorId: room.getCreator() ?? '',
-      isInvitation,
-      inviterId: isInvitation ? (room.getMember(me)?.events.member?.getSender() ?? null) : null,
-      memberIds: [...joinedIds, ...invitedIds].sort(),
-      ...{ joinedIds, invitedIds },
-      blockedBy: blockOf(room),
-      isWaitingForMe: false,
-      ...{ hasNew, firstNewKey, last },
+      waitingSince: since,
+      conversation: {
+        ...{ roomId, kind, isInvitation },
+        name: kind === 'group' ? (groups.nameOf(roomId, name)?.name ?? null) : null,
+        creatorId: room.getCreator() ?? '',
+        inviterId: isInvitation ? (room.getMember(me)?.events.member?.getSender() ?? null) : null,
+        memberIds: [...joinedIds, ...invitedIds].sort(),
+        ...{ joinedIds, invitedIds },
+        blockedBy: blockOf(room),
+        isWaitingForMe: since !== null,
+        ...{ hasNew, firstNewKey, last },
+      },
     };
   };
-  const updateList = (): void =>
-    list.set(
-      matrix
-        .getRooms()
-        .filter((room) => ['join', 'invite'].includes(room.getMyMembership()))
-        .map(conversationOf),
+  const isShown = (room: Room): boolean =>
+    ['join', 'invite'].includes(room.getMyMembership()) &&
+    !left.has(room.roomId) &&
+    chat.get('hidden', room.roomId) !== true;
+
+  const updateList = (): void => {
+    if (!matrix.isInitialSyncComplete() || stopped.aborted) return;
+    const before = new Map(list.getSnapshot().map((c) => [c.roomId, c.blockedBy]));
+    list.set(orderChats(matrix.getRooms().filter(isShown).map(chatOf)));
+    outbox.start();
+    for (const { roomId, blockedBy } of list.getSnapshot()) {
+      if (blockedBy === null && before.get(roomId) !== null) outbox.wake(roomId);
+    }
+  };
+  let saving: ReturnType<typeof setTimeout> | undefined;
+  let savedRooms = '';
+  const save = (): void => {
+    clearTimeout(saving);
+    saving = undefined;
+    savedRooms = roomsNow();
+    void chat.put('list', '', list.getSnapshot()).catch(() => undefined);
+  };
+  const roomsNow = (): string =>
+    JSON.stringify(
+      list
+        .getSnapshot()
+        .map((c) => c.roomId)
+        .sort(),
     );
+  list.subscribe(() => {
+    // One can only write before the first sync in a chat that is in the stored list.
+    if (roomsNow() !== savedRooms) save();
+    else saving ??= setTimeout(save, SAVE_LIST_AFTER_MS);
+  });
 
   matrix.on(ClientEvent.Sync, updateList);
   matrix.on(ClientEvent.Room, (room) => views.touch(room.roomId));
-  matrix.on(RoomEvent.MyMembership, (room) => views.touch(room.roomId));
+  matrix.on(RoomEvent.MyMembership, (room, membership) => {
+    if (membership !== 'join' && membership !== 'invite') void forget(room.roomId);
+    views.touch(room.roomId);
+  });
   matrix.on(RoomStateEvent.Events, (event) => views.touch(event.getRoomId()));
   matrix.on(RoomMemberEvent.Membership, (_event, { roomId, userId, membership }) => {
     if (membership === 'join' && userId !== me) sender.joined(roomId, userId);
@@ -122,6 +207,7 @@ export function createConversations({ matrix, now, ownBlock }: RoomsOptions): Op
   matrix.on(RoomEvent.LocalEchoUpdated, (_event, room) => views.touch(room.roomId));
   matrix.on(RoomEvent.Redaction, (_event, room) => views.touch(room.roomId));
   matrix.on(RoomEvent.Receipt, (_event, room) => views.touch(room.roomId));
+  matrix.on(RoomEvent.AccountData, (_event, room) => views.touch(room.roomId));
   matrix.on(MatrixEventEvent.Decrypted, (event) => views.touch(event.getRoomId()));
   ownBlock.subscribe(updateList);
 
@@ -132,45 +218,50 @@ export function createConversations({ matrix, now, ownBlock }: RoomsOptions): Op
     if (room === null || blockOf(room) !== null) throw new MessengerError('sending_blocked');
     return room;
   };
-  const sender = createSender(matrix, crypto, openRoom);
+  const sender = createSender(matrix, crypto, openRoom, (roomId) =>
+    people.refresh(joinedOthers(matrix.getRoom(roomId))),
+  );
+  const outbox = createOutbox({
+    ...{ store: chat, now },
+    send: ({ id, roomId, content }) =>
+      sender
+        .inTurn(roomId, () => sender.send(roomId, id, content))
+        .then(() => ({ kind: 'done' }) as const, resultOf),
+    onChange: (roomId) => {
+      views.touch(roomId);
+      views.flush();
+    },
+  });
+  const names = createNames({ chat, relay, stopped });
+  const groups = createGroups({ matrix, chat, sender, now, stopped });
+  stopped.addEventListener('abort', () => {
+    outbox.stop();
+    clearTimeout(saving);
+  });
 
-  const change = (key: string, entry: Outgoing | null): void => {
-    const roomId = entry?.roomId ?? outgoing.get(key)?.roomId;
-    outgoing =
-      entry === null
-        ? new Map([...outgoing].filter(([k]) => k !== key))
-        : new Map([...outgoing, [key, entry]]);
-    views.touch(roomId);
-    views.flush();
+  /** Nothing of a chat stays that I have left. The list goes with the next change. */
+  const forget = async (roomId: string): Promise<void> => {
+    left.delete(roomId);
+    const kinds = ['draft', 'hidden', 'group_name'] as const;
+    const all = [outbox.forget(roomId), ...kinds.map((kind) => chat.remove(kind, roomId))];
+    await Promise.allSettled(all);
   };
-  const setDelivery = (key: string, delivery: Delivery): void => {
-    const entry = outgoing.get(key);
-    if (entry !== undefined) change(key, { ...entry, delivery });
-  };
-  const deliver = async ({ key, roomId, content }: Outgoing): Promise<void> => {
-    if (!outgoing.has(key)) return; // discarded while it waited
-    try {
-      setDelivery(key, 'sending');
-      await sender.send(roomId, key, content);
-      change(key, null);
-    } catch {
-      // A refusal and an outage look the same (D-18).
-      setDelivery(key, 'not_sent');
-    }
-  };
-  const enqueue = (entry: Outgoing): void => {
-    change(entry.key, entry);
-    void sender.inTurn(entry.roomId, () => deliver(entry));
-  };
-  /** The message behind the key of an item. An edit that failed belongs to the item it changes. */
-  const failedOf = (key: string): Outgoing => {
-    const failed = [...outgoing.values()].filter((o) => o.delivery === 'not_sent');
-    const isEditOf = ({ roomId, content }: Outgoing): boolean =>
-      content.kind === 'edit' &&
-      views.of(roomId).items.some((i) => i.key === key && i.eventId === content.target);
-    const entry = failed.find((o) => o.key === key) ?? failed.find(isEditOf);
+
+  /** The entry behind the key of an item. An edit that failed belongs to the item it changes. */
+  const failedOf = (key: string): string => {
+    const byItem = [...views.known()].flatMap(([roomId, { items }]) => {
+      const eventId = items.find((item) => item.key === key)?.eventId;
+      return outbox
+        .of(roomId)
+        .filter(
+          ({ id, content, state }) =>
+            state === 'failed' &&
+            (id === key || (content.kind === 'edit' && content.target === eventId)),
+        );
+    });
+    const entry = byItem[0];
     if (entry === undefined) throw new MessengerError('not_waiting');
-    return entry;
+    return entry.id;
   };
   const trail = (roomId: string, eventId: string) => {
     views.flush();
@@ -180,6 +271,14 @@ export function createConversations({ matrix, now, ownBlock }: RoomsOptions): Op
     if (content.kind !== 'edit') return;
     const target = trail(roomId, content.target);
     if (target?.isMine !== true || target.isRemoved) throw new MessengerError('not_yours');
+  };
+  /** Whether a message may at least wait here. */
+  const checkRoom = (roomId: string): void => {
+    const room = matrix.getRoom(roomId);
+    const isKnown = room !== null || list.getSnapshot().some((c) => c.roomId === roomId);
+    if (!isKnown || !CAN_WAIT.has(room === null ? 'offline' : blockOf(room))) {
+      throw new MessengerError('sending_blocked');
+    }
   };
 
   const redact = async (roomId: string, eventId: string): Promise<void> => {
@@ -224,29 +323,38 @@ export function createConversations({ matrix, now, ownBlock }: RoomsOptions): Op
     return room.oldState.paginationToken === null ? 'all' : 'more';
   };
 
+  /** A chat of two that both are in or invited to. */
+  const directWith = (userId: string): Room | undefined =>
+    matrix.getRooms().find((room) => {
+      const isThere = [...idsOf(room, 'join'), ...idsOf(room, 'invite')].includes(userId);
+      return isShown(room) && kindOf(room) === 'direct' && isThere;
+    });
+  const groupOf = (roomId: string): Room => {
+    const room = matrix.getRoom(roomId);
+    if (room === null || kindOf(room) !== 'group') throw new MessengerError('not_possible');
+    return room;
+  };
+
   updateList();
-  return {
+  const conversations: MessengerConversations = {
     list,
     timeline: views.timeline,
-    createDirect: async (userId) => (await matrix.createRoom(directRoom(userId))).room_id,
+    createDirect: async (userId) =>
+      directWith(userId)?.roomId ?? (await matrix.createRoom(directRoom(userId))).room_id,
     join: async (roomId) => {
       // Whoever has joined gets messages, which a device without keys could never read.
       if (ownBlock.getSnapshot() !== null) throw new MessengerError('sending_blocked');
       await matrix.joinRoom(roomId);
     },
     send: async (roomId, content) => {
-      openRoom(roomId);
+      checkRoom(roomId);
       checkContent(roomId, content);
-      const key = newMessageId();
-      enqueue({ key, roomId, content, writtenAt: now(), delivery: 'encrypting' });
-      return key;
+      const id = newMessageId();
+      await outbox.add(id, roomId, content);
+      return id;
     },
-    retry: async (key) => {
-      const entry = failedOf(key);
-      openRoom(entry.roomId);
-      enqueue({ ...entry, delivery: 'encrypting' });
-    },
-    discard: async (key) => change(failedOf(key).key, null),
+    retry: async (key) => outbox.retry(failedOf(key)),
+    discard: async (key) => outbox.discard(failedOf(key)),
     react: (roomId, eventId, reaction) =>
       sender.inTurn(roomId, async () => {
         const target = trail(roomId, eventId);
@@ -270,5 +378,50 @@ export function createConversations({ matrix, now, ownBlock }: RoomsOptions): Op
     },
     readMarks: receipts.readMarks,
     setReadMarks: receipts.setReadMarks,
+    nothingToAnswer: async (roomId) => {
+      const newest = views
+        .of(roomId)
+        .items.filter((i) => i.eventId !== null)
+        .at(-1);
+      if (newest === undefined) return;
+      const content = { event_id: newest.eventId };
+      await matrix.setRoomAccountData(roomId, ANSWERED as never, content as never);
+    },
+    createGroup: groups.create,
+    invite: async (roomId, userId) => void (await matrix.invite(groupOf(roomId).roomId, userId)),
+    removeFromGroup: async (roomId, userId) => {
+      if (groupOf(roomId).getCreator() !== me || userId === me) {
+        throw new MessengerError('not_possible');
+      }
+      // Without a reason: the server refuses one, because everybody could read it.
+      await matrix.kick(roomId, userId);
+    },
+    leave: async (roomId) => {
+      await matrix.leave(roomId);
+      left.add(roomId);
+      updateList();
+    },
+    hide: async (roomIds) => {
+      await Promise.all(roomIds.map((roomId) => chat.put('hidden', roomId, true)));
+      updateList();
+    },
+    names: names.names,
+    rememberNames: names.remember,
+    draft: async (roomId) => {
+      const text = chat.get('draft', roomId);
+      return typeof text === 'string' ? text : '';
+    },
+    setDraft: (roomId, text) =>
+      text === '' ? chat.remove('draft', roomId) : chat.put('draft', roomId, text),
+  };
+  return {
+    conversations,
+    trust: { person: people.person, sendWithoutChecking: people.sendWithoutChecking },
   };
 }
+
+/** Written by this package, encrypted. Nothing can be sent before the first sync. */
+const readList = (value: unknown): readonly Conversation[] =>
+  Array.isArray(value)
+    ? (value as readonly Conversation[]).map((c) => ({ ...c, blockedBy: 'offline' }))
+    : [];

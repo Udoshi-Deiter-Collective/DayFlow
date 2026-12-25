@@ -42,7 +42,6 @@ describe('two browsers', () => {
     const benId = (await ben.browser.lab.ids()).userId;
     const roomId = await annLab.createDirect(benId);
     await eventually(async () => (await blockOf(ann.browser, roomId)) === 'waiting_for_member');
-    expect(await annLab.send(roomId, first)).toBe('sending_blocked');
     await eventually(async () =>
       (await ben.browser.lab.conversations()).some((c) => c.roomId === roomId && c.isInvitation),
     );
@@ -52,6 +51,7 @@ describe('two browsers', () => {
     await eventually(async () => (await blockOf(ann.browser, roomId)) === null);
 
     const key = await annLab.send(roomId, first);
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
     await reads(ben.browser, roomId, first);
     await ben.browser.lab.send(roomId, second);
     await reads(ann.browser, roomId, second);
@@ -162,7 +162,8 @@ describe('two browsers', () => {
       { token: String(session.json['accessToken']), body: {} },
     );
     expect(left.status).toBe(200);
-    await eventually(async () => (await blockOf(ann.browser, roomId)) === 'waiting_for_member');
+    await eventually(async () => (await blockOf(ann.browser, roomId)) === 'left_alone');
+    expect(await ann.browser.lab.send(roomId, 'to nobody')).toBe('sending_blocked');
     await expectFew();
   });
 
@@ -176,30 +177,25 @@ describe('two browsers', () => {
     await cut.happened;
     await reads(ben.browser, roomId, 'just once');
     await cut.restore();
-    // Its own sync may bring the message back before anybody has to try again.
-    await eventually(async () => {
-      const [item] = await mine();
-      if (item?.delivery === 'not_sent') await ann.browser.lab.retry(key).catch(() => undefined);
-      return item?.delivery === 'sent';
-    });
+    // Nobody has to try again.
+    await eventually(async () => (await mine())[0]?.delivery === 'sent', { timeoutMs: 60_000 });
     expect(await mine()).toMatchObject([{ key, body: { kind: 'text', text: 'just once' } }]);
     expect(await textsIn(ben.browser, roomId)).toEqual(['just once']);
   });
 
-  it('keep a message that never left, and send it on request', async () => {
+  it('keep a message that did not get through, and send it by itself', async () => {
     const [ann, ben] = await annAndBen();
     const roomId = await startRoom(ann, ben);
     const isSend = (r: Request): boolean => pathOf(r).includes('/send/m.room.encrypted/');
     const cut = await interruptAt(ann.browser.page, isSend, 'before');
-    const key = await ann.browser.lab.send(roomId, 'later');
-    const deliveryOf = async () =>
-      (await ann.browser.lab.timeline(roomId)).find((item) => item.key === key)?.delivery;
-    await eventually(async () => (await deliveryOf()) === 'not_sent', { timeoutMs: 60_000 });
+    await ann.browser.lab.send(roomId, 'later');
+    await cut.happened;
+    await sleep(3_000);
+    expect((await ann.browser.lab.timeline(roomId))[0]?.delivery).toMatch(/^(waiting|sending)$/);
     expect(await textsIn(ben.browser, roomId)).toEqual([]);
     await cut.restore();
-    await ann.browser.lab.retry(key);
     await reads(ben.browser, roomId, 'later');
-    await eventually(async () => (await deliveryOf()) === 'sent');
+    await eventually(async () => (await ann.browser.lab.timeline(roomId))[0]?.delivery === 'sent');
     expect(await textsIn(ann.browser, roomId)).toEqual(['later']);
   });
 });

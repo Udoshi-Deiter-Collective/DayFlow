@@ -25,6 +25,7 @@ export interface FakeHomeserver {
   /** Puts an event into a room. Answers with its ID. */
   add(roomId: string, event: ServerEvent): string;
   addRoom(roomId: string, kind: 'direct' | 'group', members: readonly string[]): void;
+  member(roomId: string, userId: string, membership: string, by: string): void;
   /** Ends every waiting `/sync`, and refuses all others until `isOnline` is true again. */
   isOnline: boolean;
 }
@@ -32,6 +33,8 @@ export interface FakeHomeserver {
 export async function startHomeserver(): Promise<FakeHomeserver> {
   const rooms = new Map<string, object[]>();
   let news = new Map<string, object[]>();
+  let accountData = new Map<string, object[]>();
+  const memberships = new Map<string, { readonly membership: string; readonly by: string }>();
   let count = 0;
   const wake = new Set<() => void>();
   const writes: FakeHomeserver['writes'] = [];
@@ -44,7 +47,7 @@ export async function startHomeserver(): Promise<FakeHomeserver> {
     if (!server.isOnline) throw new TypeError('offline');
     if (path === 'versions') return Response.json({ versions: ['v1.11'] });
     if (path === 'sync') {
-      if (news.size === 0) {
+      if (news.size + accountData.size === 0) {
         await new Promise<void>((resolve, reject) => {
           wake.add(resolve);
           setTimeout(resolve, 50);
@@ -52,10 +55,17 @@ export async function startHomeserver(): Promise<FakeHomeserver> {
         });
       }
       if (!server.isOnline) throw new TypeError('offline');
+      const [events, data] = [news, accountData];
+      [news, accountData] = [new Map(), new Map()];
       const join = Object.fromEntries(
-        [...news].map(([id, events]) => [id, { timeline: { events, limited: false } }]),
+        [...new Set([...events.keys(), ...data.keys()])].map((id) => [
+          id,
+          {
+            timeline: { events: events.get(id) ?? [], limited: false },
+            account_data: { events: data.get(id) ?? [] },
+          },
+        ]),
       );
-      news = new Map();
       return Response.json({ next_batch: `s${++count}`, rooms: { join } });
     }
     if (path === 'keys/upload') {
@@ -91,6 +101,9 @@ export async function startHomeserver(): Promise<FakeHomeserver> {
       });
       done.set(txn, id);
     }
+    if (action === 'rooms' && parts[4] === 'account_data') {
+      accountData.set(target, [{ type: parts[5], content: body }]);
+    }
     if (answer === 'lost') throw new TypeError('lost');
     return Response.json({ event_id: id, room_id: '!new:test' });
   };
@@ -113,12 +126,23 @@ export async function startHomeserver(): Promise<FakeHomeserver> {
       wake.clear();
       return event_id;
     },
+    member: (roomId, userId, membership, by) => {
+      const key = `${roomId} ${userId}`;
+      const before = memberships.get(key);
+      memberships.set(key, { membership, by });
+      const unsigned =
+        before === undefined
+          ? {}
+          : { prev_content: { membership: before.membership }, prev_sender: before.by };
+      const event = { type: 'm.room.member', state_key: userId, sender: by };
+      server.add(roomId, { ...event, content: { membership }, unsigned });
+    },
     addRoom: (roomId, kind, members) => {
       const [creator = ANN] = members;
       const state = (type: string, state_key: string, content: object, sender = creator) =>
         void server.add(roomId, { type, state_key, sender, content });
       state('m.room.create', '', { 'my.dayflow.room_kind': kind, room_version: '12' });
-      for (const id of members) state('m.room.member', id, { membership: 'join' }, id);
+      for (const id of members) server.member(roomId, id, 'join', id);
       state('m.room.encryption', '', { algorithm: 'm.megolm.v1.aes-sha2' });
       state('m.room.history_visibility', '', { history_visibility: 'joined' });
     },

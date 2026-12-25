@@ -4,6 +4,7 @@ import type {
   KeyProblem,
   OutgoingContent,
   PathResult,
+  PersonTrust,
   Reaction,
   RealState,
   RestoreResult,
@@ -40,6 +41,27 @@ export interface Lab {
   readMarks(): boolean;
   setReadMarks(on: boolean): Promise<void>;
 
+  nothingToAnswer(roomId: string): Promise<void>;
+  createGroup(name: string, userIds: readonly string[]): Promise<string>;
+  invite(roomId: string, userId: string): Promise<void>;
+  /** `done`, or the code of the error. */
+  removeFromGroup(roomId: string, userId: string): Promise<string>;
+  leave(roomId: string): Promise<void>;
+  hide(roomIds: readonly string[]): Promise<void>;
+  names(): Readonly<Record<string, string>>;
+  draft(roomId: string): Promise<string>;
+  setDraft(roomId: string, text: string): Promise<void>;
+  person(userId: string): PersonTrust;
+  sendWithoutChecking(userId: string): Promise<void>;
+
+  /** The counter-test: keys also for devices that nobody confirmed. */
+  trustEveryDevice(): void;
+  /** What a comparison of emoji ends with, until there is one. */
+  confirmPerson(userId: string): Promise<void>;
+  /** What starting again ends with. The server must have allowed it. */
+  replaceIdentity(): Promise<void>;
+  /** The HTTP status of the answer. */
+  kickAnyway(roomId: string, userId: string): Promise<number>;
   /** What a modified client could do: this content, encrypted, without any check of ours. */
   sendAnything(roomId: string, content: object): Promise<void>;
   /** The HTTP status of the answer. */

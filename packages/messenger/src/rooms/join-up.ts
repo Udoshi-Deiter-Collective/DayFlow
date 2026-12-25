@@ -28,6 +28,8 @@ export interface JoinUpOptions {
   readonly me: string;
   /** How far others have read. Empty while read marks are off. */
   readonly reads?: readonly { readonly userId: string; readonly position: number }[];
+  /** Who wrote messages that are not loaded, by event ID, as far as the server has said. */
+  readonly senders?: ReadonlyMap<string, string>;
 }
 
 export interface GroupName {
@@ -100,7 +102,10 @@ function renames(all: readonly Received[]): ReadonlyMap<Received, string> {
   return lines;
 }
 
-export function joinUp(received: readonly Received[], { me, reads = [] }: JoinUpOptions): Joined {
+export function joinUp(
+  received: readonly Received[],
+  { me, reads = [], senders }: JoinUpOptions,
+): Joined {
   const { all, byEventId } = sort(received);
   const targetOf = (event: Received): Received | undefined =>
     'target' in event.content ? byEventId.get(event.content.target) : undefined;
@@ -156,7 +161,7 @@ export function joinUp(received: readonly Received[], { me, reads = [] }: JoinUp
     const target = byEventId.get(content.replyTo);
     return {
       eventId: content.replyTo,
-      senderId: target?.senderId ?? null,
+      senderId: target?.senderId ?? senders?.get(content.replyTo) ?? null,
       text: target === undefined ? null : textOf(target),
     };
   };

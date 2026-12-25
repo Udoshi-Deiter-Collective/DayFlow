@@ -1,5 +1,6 @@
 import { MessengerError } from '../errors.js';
 import {
+  chatDatabase,
   cryptoDatabases,
   deleteDatabases,
   existingDatabases,
@@ -131,7 +132,8 @@ const deviceOf = ({ userId, deviceId, prefix }: StoreEntry): StoredDevice => ({
 
 /** The databases go first, so that a failure leaves the entry and the next try finds them again. */
 async function deleteStore([scope, deviceId]: StoreId): Promise<void> {
-  await deleteDatabases(cryptoDatabases(prefixOf(deviceId)));
+  const prefix = prefixOf(deviceId);
+  await deleteDatabases([chatDatabase(prefix), ...cryptoDatabases(prefix)]);
   await transact('readwrite', (tx) =>
     promised(tx.objectStore(STORES).delete([scope, deviceId])).then(() => undefined),
   );

@@ -1,9 +1,11 @@
 import { MatrixClient, MatrixError, Method } from 'matrix-js-sdk';
 import type { RoomMessageEventContent } from 'matrix-js-sdk/lib/@types/events.js';
+import { AllDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import { createMessengerClient, MessengerError, type OpenedClient } from '../src/client.js';
 import type {
   BackupState,
   KeyDraft,
+  PersonName,
   RelayPort,
   RelaySession,
   SessionResult,
@@ -82,7 +84,27 @@ const modified = (): MatrixClient => {
   return sdk;
 };
 
-const relay: RelayPort = { openSession, bindIdentityReset: async () => false };
+/** Parts of the SDK that have no public name. */
+interface Inside {
+  getOlmMachineOrThrow(): {
+    readonly userId: { readonly constructor: new (id: string) => unknown };
+    getIdentity(userId: unknown): Promise<{ verify(): Promise<unknown> }>;
+  };
+  readonly outgoingRequestProcessor: { makeOutgoingRequest(request: unknown): Promise<void> };
+}
+const statusOf = (request: Promise<unknown>): Promise<number> =>
+  request.then(
+    () => 200,
+    (error: unknown) => (error instanceof MatrixError ? (error.httpStatus ?? 0) : 0),
+  );
+
+async function groupNames(roomId: string): Promise<readonly PersonName[] | null> {
+  const response = await ask('messenger/names', { roomId });
+  if (!response.ok) return null;
+  return ((await response.json()) as { readonly people: readonly PersonName[] }).people;
+}
+
+const relay: RelayPort = { openSession, groupNames, bindIdentityReset: async () => false };
 
 const opened = (): OpenedClient => {
   if (client === null) throw new Error('not open');
@@ -144,17 +166,47 @@ window.messengerLab = {
   readMarks: () => opened().conversations.readMarks.getSnapshot(),
   setReadMarks: (on) => opened().conversations.setReadMarks(on),
 
+  nothingToAnswer: (roomId) => opened().conversations.nothingToAnswer(roomId),
+  createGroup: (name, userIds) => opened().conversations.createGroup(name, userIds),
+  invite: (roomId, userId) => opened().conversations.invite(roomId, userId),
+  removeFromGroup: (roomId, userId) =>
+    opened()
+      .conversations.removeFromGroup(roomId, userId)
+      .then(() => 'done', codeOf),
+  leave: (roomId) => opened().conversations.leave(roomId),
+  hide: (roomIds) => opened().conversations.hide(roomIds),
+  names: () => opened().conversations.names.getSnapshot(),
+  draft: (roomId) => opened().conversations.draft(roomId),
+  setDraft: (roomId, text) => opened().conversations.setDraft(roomId, text),
+  person: (userId) => opened().trust.person(userId).getSnapshot(),
+  sendWithoutChecking: (userId) => opened().trust.sendWithoutChecking(userId),
+
+  trustEveryDevice: () => {
+    modified().getCrypto()?.setDeviceIsolationMode(new AllDevicesIsolationMode(false));
+  },
+  confirmPerson: async (userId) => {
+    const inside = modified().getCrypto() as unknown as Inside;
+    const machine = inside.getOlmMachineOrThrow();
+    const identity = await machine.getIdentity(new machine.userId.constructor(userId));
+    await inside.outgoingRequestProcessor.makeOutgoingRequest(await identity.verify());
+    await opened().trust.person(userId);
+  },
+  replaceIdentity: async () => {
+    await modified()
+      .getCrypto()
+      ?.bootstrapCrossSigning({
+        setupNewCrossSigning: true,
+        authUploadDeviceSigningKeys: async (upload) => void (await upload(null)),
+      });
+  },
+  kickAnyway: (roomId, userId) => statusOf(modified().kick(roomId, userId)),
   sendAnything: async (roomId, content) => {
     await modified().sendMessage(roomId, content as RoomMessageEventContent);
   },
   redactAnything: async (roomId, eventId) => {
     const parts = ['rooms', roomId, 'redact', eventId, crypto.randomUUID()].map(encodeURIComponent);
-    try {
-      await modified().http.authedRequest(Method.Put, `/${parts.join('/')}`, undefined, {});
-      return 200;
-    } catch (error) {
-      return error instanceof MatrixError ? (error.httpStatus ?? 0) : 0;
-    }
+    const path = `/${parts.join('/')}`;
+    return statusOf(modified().http.authedRequest(Method.Put, path, undefined, {}));
   },
 
   inspect: () => opened().keys.inspect(),

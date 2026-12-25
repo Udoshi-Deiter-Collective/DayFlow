@@ -111,6 +111,7 @@ describe('createMessengerClient', () => {
     expect(await local.hasNote()).toBe(true);
     expect(await databases()).toEqual([
       'dayflow-messenger',
+      `dayflow-messenger-${D1}-chat`,
       `dayflow-messenger-${D1}::matrix-sdk-crypto`,
       `dayflow-messenger-${D1}::matrix-sdk-crypto-meta`,
     ]);
@@ -165,13 +166,16 @@ describe('createMessengerClient', () => {
   });
 
   it('keeps the old store after a mismatch and opens a new one beside it', async () => {
-    await (await open(fakeRelay(session(D1)))).close();
+    const first = await open(fakeRelay(session(D1)));
+    await first.conversations.setDraft('!room', 'not sent yet');
+    await first.close();
     const relay = fakeRelay({ kind: 'mismatch' }, session(D2));
-    await open(relay);
+    const second = await open(relay);
+    expect(await second.conversations.draft('!room')).toBe('not sent yet');
     expect(relay.asked).toEqual([D1, null]);
     expect((await local.kept('ann')).map((d) => d.deviceId)).toEqual([D1]);
     expect((await local.current('ann'))?.deviceId).toBe(D2);
-    expect(await databases()).toHaveLength(5);
+    expect(await databases()).toHaveLength(6);
   });
 
   it('does not use the ID of a device whose store the browser deleted', async () => {

@@ -9,6 +9,9 @@ export const cryptoDatabases = (prefix: string): readonly string[] => [
   `${prefix}::matrix-sdk-crypto-meta`,
 ];
 
+/** What the package itself keeps of the chats. Without it, the device is still usable. */
+export const chatDatabase = (prefix: string): string => `${prefix}-chat`;
+
 export const promised = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);

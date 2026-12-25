@@ -140,7 +140,12 @@ describe('what the SDK gets to send', () => {
       ...{ getSafeUserId: () => ME, getRoom: () => room },
       sendMessage: async (...args: unknown[]) => void sent.push(args),
     } as unknown as MatrixClient;
-    const sender = createSender(matrix, {} as CryptoApi, () => room as unknown as Room);
+    const sender = createSender(
+      matrix,
+      {} as CryptoApi,
+      () => room as unknown as Room,
+      async () => undefined,
+    );
     await sender.send('!r', KEY, content);
     const [roomId, body, id] = sent[0] as [string, object, string];
     expect([roomId, id]).toEqual(['!r', KEY]);

@@ -16,6 +16,8 @@ export type MessengerErrorCode =
   | 'sending_blocked'
   /** Someone else's message, or none that can be changed. */
   | 'not_yours'
+  /** Too many people or none, or something that only the person who made the group may do. */
+  | 'not_possible'
   /** The message is not one that failed. */
   | 'not_waiting'
   /** The devices of someone who joined are not known yet. */
