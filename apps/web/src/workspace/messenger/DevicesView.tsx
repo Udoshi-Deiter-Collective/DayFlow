@@ -109,28 +109,49 @@ export function DevicesView(props: DevicesViewProps): JSX.Element {
     if (isHere.current) setConditions(answer);
     return answer;
   }, [keys]);
-  const load = useCallback(async (): Promise<void> => {
+  /** Answers with the conditions it asked for: a second question at the same time counts as busy. */
+  const load = useCallback(async (): Promise<NewKeyConditions | null> => {
     setIsLoading(true);
-    const [loaded] = await Promise.all([source.load().catch(() => null), askConditions()]);
-    if (!isHere.current) return;
-    setIsLoading(false);
-    setHasLoadFailed(loaded === null);
-    // The last known list stays.
-    if (loaded !== null) setDevices(loaded);
+    const conditionsAsked = askConditions();
+    const loaded = await source.load().catch(() => null);
+    if (isHere.current) {
+      setIsLoading(false);
+      setHasLoadFailed(loaded === null);
+      // The last known list stays.
+      if (loaded !== null) setDevices(loaded);
+    }
+    return conditionsAsked;
   }, [source, askConditions]);
 
   const isBegun = useRef(false);
   useEffect(() => {
     if (isBegun.current) return;
     isBegun.current = true;
-    void load();
+    const loading = load();
     if (start.at !== 'N1') return;
     const { notice } = start;
-    void askConditions().then((answer) => {
+    void loading.then((answer) => {
       if (isHere.current)
         setView(answer === null ? { at: 'D1' } : { at: 'N1', conditions: answer, notice });
     });
-  }, [start, load, askConditions]);
+  }, [start, load]);
+
+  // What N1 names as the reason may end while it is open: the backup gets done. Without this the
+  // person reads "Wait until your backup is done." for as long as the screen stays.
+  const isAskingWhy = view.at === 'N1';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of the backup asks again.
+  useEffect(() => {
+    if (!isAskingWhy) return;
+    let isCurrent = true;
+    void askConditions().then((answer) => {
+      // "Offline" is also the answer while something else is being asked: what is shown stays.
+      if (!isCurrent || !isHere.current || answer === null || answer.lost === 'offline') return;
+      setView((now) => (now.at === 'N1' ? { ...now, conditions: answer } : now));
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [backup, isAskingWhy, askConditions]);
 
   const makeNewKey = async (): Promise<void> => {
     setView({ at: 'asking' });
