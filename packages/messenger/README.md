@@ -15,18 +15,18 @@ No cryptography of its own, except wrapping the key of the local store.
 
 `createMessengerClient` answers with one object. The app never sees the SDK, a Matrix event or a token.
 
-| Part | Holds |
-|---|---|
-| `conversations.list` | Chats, those that wait for me first. `blockedBy` says why one cannot be written to now |
-| `conversations.timeline(roomId)` | Items in order, bounded; `showEarlier` adds at least 30. Each has a `key` that stays the same from the moment it is written until it is sent |
-| `send`, `retry`, `discard` | A message is stored on this device first and shown at once (`delivery`: waiting, sending, sent, refused). It is sent once, in order, also after a reload or a lost answer. `retry` and `discard` are for the refused ones |
-| `sendFile`, `openFile` | A file is locked on this device, uploaded, and then named in a message. Up to 100 MB. The upload and the download go to Synapse directly: they do not pass through the fetch function that answers refused paths, and they carry no file name |
-| `react`, `deleteForEveryone`, replies and edits | Relations travel inside the encrypted content (`my.dayflow.relation`), so the server cannot tell an answer from a reaction. It refuses Matrix's own readable ones |
-| `createGroup`, `renameGroup`, `invite`, `leave` | Groups of up to 10 people. The name travels encrypted |
-| `draft`, `setDraft`, `unsent` | Text that was not sent, and what a deletion of the local data would lose |
-| `keys` | Setup, restore, a new recovery key, starting again, and the rescue of an older store |
-| `trust` | Who is confirmed, whose identity changed, my own devices, and the comparison of seven emoji. No QR code (D-21) |
-| `backup` | Whether every message key is on the server |
+| Part                                            | Holds                                                                                                                                                                                                                                         |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations.list`                            | Chats, those that wait for me first. `blockedBy` says why one cannot be written to now                                                                                                                                                        |
+| `conversations.timeline(roomId)`                | Items in order, bounded; `showEarlier` adds at least 30. Each has a `key` that stays the same from the moment it is written until it is sent                                                                                                  |
+| `send`, `retry`, `discard`                      | A message is stored on this device first and shown at once (`delivery`: waiting, sending, sent, refused). It is sent once, in order, also after a reload or a lost answer. `retry` and `discard` are for the refused ones                     |
+| `sendFile`, `openFile`                          | A file is locked on this device, uploaded, and then named in a message. Up to 100 MB. The upload and the download go to Synapse directly: they do not pass through the fetch function that answers refused paths, and they carry no file name |
+| `react`, `deleteForEveryone`, replies and edits | Relations travel inside the encrypted content (`my.dayflow.relation`), so the server cannot tell an answer from a reaction. It refuses Matrix's own readable ones                                                                             |
+| `createGroup`, `renameGroup`, `invite`, `leave` | Groups of up to 10 people. The name travels encrypted                                                                                                                                                                                         |
+| `draft`, `setDraft`, `unsent`                   | Text that was not sent, and what a deletion of the local data would lose                                                                                                                                                                      |
+| `keys`                                          | Setup, restore, a new recovery key, starting again, and the rescue of an older store                                                                                                                                                          |
+| `trust`                                         | Who is confirmed, whose identity changed, my own devices, and the comparison of seven emoji. No QR code (D-21)                                                                                                                                |
+| `backup`                                        | Whether every message key is on the server                                                                                                                                                                                                    |
 
 The waiting messages and the drafts are in the encrypted store of this device, so they last through a reload and are lost with a sign-out. The sign-out counts them first.
 
