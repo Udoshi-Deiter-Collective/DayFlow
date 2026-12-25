@@ -1,4 +1,5 @@
 import { GEMINI_VOICE_IDS } from '../assistant/gemini.js';
+import { currentGeminiModel, GEMINI_MODELS } from '../assistant/gemini-models.js';
 import type { AiProviderConfig, RelayConfig, TtsProviderConfig } from '../config.js';
 import { decryptSecret, encryptSecret } from '../crypto/envelope.js';
 import type { AdminRepository } from '../db/admin-repository.js';
@@ -6,10 +7,10 @@ import type { AdminRepository } from '../db/admin-repository.js';
 const SETTINGS_KEY = 'ai_credentials';
 const AAD_SUBJECT = 'system:ai';
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
-const DEFAULT_FAST_MODEL = 'gemini-2.5-flash';
-const DEFAULT_PRO_MODEL = 'gemini-2.5-pro';
-const DEFAULT_LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025';
-const DEFAULT_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const DEFAULT_FAST_MODEL = GEMINI_MODELS.fast;
+const DEFAULT_PRO_MODEL = GEMINI_MODELS.pro;
+const DEFAULT_LIVE_MODEL = GEMINI_MODELS.live;
+const DEFAULT_TTS_MODEL = GEMINI_MODELS.tts;
 
 export type AdminAiOverrideMode = 'gemini' | 'disabled';
 
@@ -90,16 +91,16 @@ function parseStoredOverride(raw: unknown): StoredAiOverride | null {
     mode,
     ...(typeof obj['apiKeyEnvelope'] === 'string' ? { apiKeyEnvelope: obj['apiKeyEnvelope'] } : {}),
     ...(typeof obj['model'] === 'string' && obj['model'].trim()
-      ? { model: obj['model'].trim() }
+      ? { model: currentGeminiModel(obj['model'].trim()) }
       : {}),
     ...(typeof obj['proModel'] === 'string' && obj['proModel'].trim()
-      ? { proModel: obj['proModel'].trim() }
+      ? { proModel: currentGeminiModel(obj['proModel'].trim()) }
       : {}),
     ...(typeof obj['liveModel'] === 'string' && obj['liveModel'].trim()
-      ? { liveModel: obj['liveModel'].trim() }
+      ? { liveModel: currentGeminiModel(obj['liveModel'].trim()) }
       : {}),
     ...(typeof obj['ttsModel'] === 'string' && obj['ttsModel'].trim()
-      ? { ttsModel: obj['ttsModel'].trim() }
+      ? { ttsModel: currentGeminiModel(obj['ttsModel'].trim()) }
       : {}),
     ...(typeof obj['ttsVoice'] === 'string' && GEMINI_VOICE_IDS.has(obj['ttsVoice'].trim())
       ? { ttsVoice: obj['ttsVoice'].trim() }

@@ -1,5 +1,6 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
+import { GEMINI_MODELS } from './assistant/gemini-models.js';
 import { type MessengerConfig, parseMessengerConfig } from './messenger/config.js';
 
 export interface OAuthProviderConfig {
@@ -391,10 +392,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
         provider: 'gemini',
         apiKey: v.GEMINI_API_KEY,
         baseUrl: 'https://generativelanguage.googleapis.com',
-        model: v.DAYFLOW_AI_MODEL || 'gemini-2.5-flash',
-        proModel: v.DAYFLOW_AI_PRO_MODEL || 'gemini-2.5-pro',
-        liveModel: v.DAYFLOW_GEMINI_LIVE_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025',
-        ttsModel: v.DAYFLOW_GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts',
+        model: v.DAYFLOW_AI_MODEL || GEMINI_MODELS.fast,
+        proModel: v.DAYFLOW_AI_PRO_MODEL || GEMINI_MODELS.pro,
+        liveModel: v.DAYFLOW_GEMINI_LIVE_MODEL || GEMINI_MODELS.live,
+        ttsModel: v.DAYFLOW_GEMINI_TTS_MODEL || GEMINI_MODELS.tts,
         searchGrounding: v.DAYFLOW_GEMINI_SEARCH_GROUNDING === '1',
       };
     }

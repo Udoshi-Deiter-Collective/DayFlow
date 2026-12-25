@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AiProviderConfig } from '../config.js';
+import { followsSpokenStyle, lowEffort } from './gemini-models.js';
 import {
   contextContainsHubData,
   GLANCE_FACT_CATEGORIES,
@@ -779,8 +780,10 @@ Response format for Gemini:
     : [{ functionDeclarations: buildGeminiFunctionDeclarations() }];
 
   const generationConfig: Record<string, unknown> = {
-    maxOutputTokens: mode === 'deep' ? 2400 : 1200,
+    // Thinking counts too, so there has to be room for it beside the answer.
+    maxOutputTokens: mode === 'deep' ? 8000 : 4000,
     temperature: mode === 'deep' ? 0.45 : 0.65,
+    ...lowEffort(chosenModel),
   };
 
   const payload = {
@@ -981,7 +984,13 @@ export async function synthesizeGeminiSpeech(input: {
       'x-goog-api-key': input.apiKey,
     },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: `${styleCue}${input.text}` }] }],
+      contents: [
+        {
+          parts: [
+            { text: followsSpokenStyle(input.model) ? `${styleCue}${input.text}` : input.text },
+          ],
+        },
+      ],
       generationConfig: {
         responseModalities: ['AUDIO'],
         speechConfig: {
@@ -1054,7 +1063,7 @@ export async function transcribeGeminiAudio(input: {
           ],
         },
       ],
-      generationConfig: { maxOutputTokens: 400, temperature: 0 },
+      generationConfig: { maxOutputTokens: 2000, temperature: 0, ...lowEffort(input.model) },
     }),
     signal: AbortSignal.timeout(25_000),
   });

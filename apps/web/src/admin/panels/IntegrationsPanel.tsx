@@ -26,8 +26,8 @@ export function IntegrationsPanel({
   const [drafts, setDrafts] = useState<Partial<Record<AdminOAuthProviderId, ProviderDraft>>>({});
   const [aiCfg, setAiCfg] = useState<AdminAiConfigSummary | null>(null);
   const [aiKey, setAiKey] = useState('');
-  const [aiModel, setAiModel] = useState('gemini-2.5-flash');
-  const [aiProModel, setAiProModel] = useState('gemini-2.5-pro');
+  const [aiModel, setAiModel] = useState('gemini-4-hydrogen');
+  const [aiProModel, setAiProModel] = useState('gemini-4-neon');
   const [aiVoice, setAiVoice] = useState('Kore');
   const [aiVerify, setAiVerify] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
@@ -61,8 +61,8 @@ export function IntegrationsPanel({
       syncDrafts(res.providers);
       if (aiRes?.ai) {
         setAiCfg(aiRes.ai);
-        setAiModel(aiRes.ai.model || 'gemini-2.5-flash');
-        setAiProModel(aiRes.ai.proModel || 'gemini-2.5-pro');
+        setAiModel(aiRes.ai.model || 'gemini-4-hydrogen');
+        setAiProModel(aiRes.ai.proModel || 'gemini-4-neon');
         setAiVoice(aiRes.ai.ttsVoice || 'Kore');
       }
     } catch (err) {
@@ -82,8 +82,8 @@ export function IntegrationsPanel({
       const res = await adminApi.saveAiCredentials({
         mode: 'gemini',
         ...(aiKey.trim() ? { geminiApiKey: aiKey.trim() } : {}),
-        model: aiModel.trim() || 'gemini-2.5-flash',
-        proModel: aiProModel.trim() || 'gemini-2.5-pro',
+        model: aiModel.trim() || 'gemini-4-hydrogen',
+        proModel: aiProModel.trim() || 'gemini-4-neon',
         ttsVoice: aiVoice,
         verify: aiVerify,
       });

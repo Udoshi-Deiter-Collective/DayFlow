@@ -57,7 +57,7 @@ describe('Glance assistant relay routes', () => {
       }),
     );
     expect(config.ai.provider).toBe('gemini');
-    expect(config.ai.model).toBe('gemini-2.5-flash');
+    expect(config.ai.model).toBe('gemini-4-hydrogen');
     expect(config.secretValuesForRedaction).toContain('super-secret-gemini-key-1234');
   });
 
@@ -428,8 +428,8 @@ describe('Glance assistant relay routes', () => {
     expect(st.json()).toMatchObject({
       enabled: true,
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
-      proModel: 'gemini-2.5-pro',
+      model: 'gemini-4-hydrogen',
+      proModel: 'gemini-4-neon',
       capabilities: {
         liveVoice: true,
         stt: true,
@@ -451,7 +451,7 @@ describe('Glance assistant relay routes', () => {
       },
     });
     expect(res.statusCode).toBe(200);
-    expect(requestedUrl).toContain('gemini-2.5-pro:streamGenerateContent?alt=sse');
+    expect(requestedUrl).toContain('gemini-4-neon:streamGenerateContent?alt=sse');
     expect(requestedHeaders['x-goog-api-key']).toBe('AIza-test-secret-gemini-key-9999');
     const contents = requestedBody['contents'] as Array<{ parts: Array<Record<string, unknown>> }>;
     expect(contents[0]?.parts[0]).toEqual({
@@ -503,7 +503,7 @@ describe('Glance assistant relay routes', () => {
             headers: { 'Content-Type': 'application/json' },
           });
         }
-        if (u.includes('preview-tts:generateContent')) {
+        if (u.includes('-tts:generateContent')) {
           // 8 bytes of raw 16-bit PCM encoded as base64
           const pcmBase64 = Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]).toString('base64');
           return new Response(

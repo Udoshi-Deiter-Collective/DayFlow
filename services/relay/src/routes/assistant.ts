@@ -15,6 +15,7 @@ import {
   synthesizeGeminiSpeech,
   transcribeGeminiAudio,
 } from '../assistant/gemini.js';
+import { GEMINI_MODELS } from '../assistant/gemini-models.js';
 import {
   contextContainsHubData,
   hasProxyForwardHeaders,
@@ -356,7 +357,7 @@ async function synthesizeSpeech(
     return synthesizeGeminiSpeech({
       baseUrl: tts.baseUrl,
       apiKey: tts.apiKey,
-      model: ai.ttsModel || 'gemini-2.5-flash-preview-tts',
+      model: ai.ttsModel || GEMINI_MODELS.tts,
       text,
       voice: voice || 'Kore',
       persona,
@@ -612,10 +613,10 @@ export function registerAssistantRoutes(
           provider: 'gemini',
           apiKey,
           baseUrl,
-          model: parsed.data.model || 'gemini-2.5-flash',
-          proModel: parsed.data.proModel || 'gemini-2.5-pro',
-          liveModel: 'gemini-2.5-flash-native-audio-preview-12-2025',
-          ttsModel: 'gemini-2.5-flash-preview-tts',
+          model: parsed.data.model || GEMINI_MODELS.fast,
+          proModel: parsed.data.proModel || GEMINI_MODELS.pro,
+          liveModel: GEMINI_MODELS.live,
+          ttsModel: GEMINI_MODELS.tts,
           searchGrounding: true,
         },
         tts: {
