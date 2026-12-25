@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { expectCleanAxe } from './fixtures/axe.js';
 import { expectFits, messenger, showState } from './fixtures/messenger.js';
 
-/** W0, the screen before a wait, and what may be said on it (plan 27). */
+/** W0, the screen before a wait, what may be said on it (plan 27), and W1, the wait (plan 28). */
 
 const heading = (page: Page, name: string) =>
   messenger(page).getByRole('heading', { name, level: 3 });
@@ -36,13 +36,39 @@ const STATES: Readonly<Record<string, readonly string[]>> = {
     'W0-second&left=0',
     'W0&left=0&said=no-key',
   ],
-  'the stand-in for W1': [
+  'W1 while it waits': [
     'W1-waiting',
-    'W1-ready',
-    'W1-used',
-    'W1-elsewhere',
-    'W1-over',
+    'W1-lost-passkey',
+    'W1-waiting-elsewhere',
+    'W1-waiting&said=no-key',
+    'W1-waiting&left=0',
+    'W1-step1',
+    'W1-step2',
+    'W1-step2&left=1',
     'W1-starting',
+    'W1-stopping',
+    'W1-stop-unclear',
+    'W1-later-ready',
+    'W1-later-ended',
+  ],
+  'W1 ready and over': [
+    'W1-ready',
+    'W1-ready&old-store=1',
+    'W1-ready&said=refused',
+    'W1-app-ready',
+    'W1-step1-ready',
+    'W1-step1-used',
+    'W1-used',
+    'W1-used&complete=1',
+    'W1-used&said=a2',
+    'W1-elsewhere',
+    'W1-undone',
+    'W1-over-stopped',
+    'W1-over-factor',
+    'W1-over-expired',
+    'W1-over-other',
+    'W1-over-used',
+    'W1-over-stopped&said=no-key',
   ],
 };
 
@@ -249,16 +275,276 @@ test('without a clear answer the relay is asked, and the wait it names is shown'
   await expect(messenger(page).getByRole('status')).toHaveText('The wait has not begun.');
 });
 
-test('the stand-in for W1 leads on only once the wait is ready', async ({ page }) => {
-  await showState(page, 'W1-waiting');
+test('W1 leads on only once the wait is ready', async ({ page }) => {
+  const waiting = await showState(page, 'W1-waiting');
+  await expect(heading(page, 'You can start again after December 25 at 03:40 PM')).toBeFocused();
+  await expect(waiting).toContainText('Come back after that time and before January 1 at 03:40 PM');
+  await expect(waiting).toContainText('You will need a code sent to your email.');
+  await expect(waiting).toContainText('If you stop, you have to begin again with a new wait.');
   await expect(button(page, 'Go on')).toHaveCount(0);
+  await expect(button(page, 'Close')).toHaveClass(/primary/);
+  await expect(button(page, 'Stop waiting')).toHaveClass(/danger/);
+  // A time is a time: nothing counts down.
+  await expect(waiting).not.toContainText(/hours? left|minutes? left|remaining/i);
+  await expect(waiting.getByRole('progressbar')).toHaveCount(0);
+
   const ready = await showState(page, 'W1-ready');
   await expect(ready).toContainText('The wait is over. Nothing has been deleted yet.');
+  await expect(ready).toContainText('Only after that are your earlier messages gone for good.');
   await expect(button(page, 'Go on')).toHaveClass(/primary/);
+  await expect(await showState(page, 'W1-ready', '&old-store=1')).toContainText(
+    'Only after that may your earlier messages be gone for good.',
+  );
   const used = await showState(page, 'W1-used');
+  await expect(heading(page, 'You can finish starting again')).toBeFocused();
   await expect(used).toContainText('Starting again was already tried.');
   await expect(used).not.toContainText('Nothing has been deleted');
-  await expect(await showState(page, 'W1-elsewhere')).toContainText(
-    'This was not started in this sign-in.',
+});
+
+test('a used wait offers a key only with a complete setup, and never after "No"', async ({
+  page,
+}) => {
+  const none = await showState(page, 'W1-used');
+  await expect(button(page, 'Enter my key')).toHaveCount(0);
+  await expect(none).not.toContainText('complete setup');
+
+  const complete = await showState(page, 'W1-used', '&complete=1');
+  await expect(button(page, 'Enter my key')).toBeVisible();
+  await expect(complete).toContainText(
+    'There is a complete setup on the server. If you have its newest recovery key, use it. If you go on, the messages it opens are gone for good.',
+  );
+
+  // The complete setup may be the other person's.
+  const afterNo = await showState(page, 'W1-used', '&said=a2&complete=1');
+  await expect(button(page, 'Enter my key')).toHaveCount(0);
+  await expect(afterNo).not.toContainText('complete setup');
+});
+
+test('on a device that did not start the wait, "Stop it" comes first', async ({ page }) => {
+  for (const state of ['W1-waiting-elsewhere', 'W1-elsewhere']) {
+    const shown = await showState(page, state);
+    await expect(shown).toContainText(
+      'This was not started in this sign-in. If that wasn’t you, stop it now.',
+    );
+    const buttons = messenger(page).locator('.df-msg__actions button');
+    await expect(buttons.first()).toHaveText('Stop it');
+    await expect(buttons.first()).toHaveClass(/primary/);
+    await expect(messenger(page).locator('.df-msg__actions .df-auth-btn--primary')).toHaveCount(1);
+    await expect(button(page, 'Stop waiting')).toHaveCount(0);
+    await expect(button(page, 'Stop, change nothing')).toHaveCount(0);
+  }
+});
+
+test('two steps are named as steps, with the earliest time of all', async ({ page }) => {
+  const first = await showState(page, 'W1-step1');
+  await expect(heading(page, 'Step 1 of 2: wait until December 25 at 03:40 PM')).toBeFocused();
+  await expect(first).toContainText('to start the second wait. It doesn’t start by itself.');
+  await expect(first).toContainText('The earliest you can start again is December 26 at 03:40 PM.');
+  await expect(first).not.toContainText('24 hours');
+
+  await showState(page, 'W1-step1-ready');
+  await expect(heading(page, 'Step 1 of 2 is done')).toBeFocused();
+  await expect(button(page, 'I can’t use my authenticator app')).toHaveClass(/primary/);
+  await expect(button(page, 'Use my authenticator app')).toBeVisible();
+
+  const second = await showState(page, 'W1-step2');
+  await expect(heading(page, 'Step 2 of 2: wait until December 25 at 03:40 PM')).toBeFocused();
+  await expect(second).toContainText('If you stop, you begin again with the first wait.');
+  await expect(await showState(page, 'W1-step2', '&left=1')).toContainText(
+    'If you stop, you may not be able to start again until January 23 at 03:40 PM.',
+  );
+});
+
+test('a wait that is over says why, and never "nothing was changed" once it was used', async ({
+  page,
+}) => {
+  const stopped = await showState(page, 'W1-over-stopped');
+  await expect(heading(page, 'The wait has ended')).toBeFocused();
+  await expect(stopped).toContainText('Someone stopped it, on a signed-in device or with the link');
+  await expect(stopped).toContainText(
+    'Nothing was changed. If that wasn’t you: Change the password',
+  );
+  await expect(button(page, 'Look for my key')).toHaveClass(/primary/);
+  await expect(await showState(page, 'W1-over-factor')).toContainText(
+    'For safety, that ends the wait. Nothing was changed in your messages.',
+  );
+  await expect(await showState(page, 'W1-over-expired')).toContainText(
+    'The time to use it ended on January 1 at 03:40 PM.',
+  );
+  const used = await showState(page, 'W1-over-used');
+  await expect(used).toContainText('Starting again was already tried.');
+  await expect(used).not.toContainText('Nothing was changed');
+
+  await showState(page, 'W1-over-stopped', '&said=no-key');
+  await expect(button(page, 'Look for my key')).toHaveCount(0);
+  await expect(button(page, 'Start again')).toHaveClass(/primary/);
+});
+
+const toW1 = async (page: Page, more: string): Promise<void> => {
+  await showState(page, 'wait-flow', more.includes('way=') ? more : `&way=email${more}`);
+  // The line below the buttons belongs to W1 alone.
+  await expect(messenger(page).locator('.df-msg__later')).toBeAttached();
+  await expect(messenger(page).getByRole('heading', { level: 3 })).toBeFocused();
+};
+const asked = (page: Page) => page.evaluate(() => Number(document.body.dataset.asked ?? 0));
+
+test('stopping takes one press and leads to L1, which says that nothing was changed', async ({
+  page,
+}) => {
+  await toW1(page, '&wait=waiting');
+  await press(page, 'Stop waiting');
+  await expect(heading(page, 'Look for your key first')).toBeFocused();
+  await expect(messenger(page)).toContainText('The wait was stopped. Nothing was changed.');
+  expect(await page.evaluate(() => document.body.dataset.stops)).toBe('1');
+});
+
+test('stopped after a use: the routing decides, and nothing claims that nothing was changed', async ({
+  page,
+}) => {
+  await toW1(page, '&wait=used');
+  await press(page, 'Stop');
+  await expect(messenger(page)).toContainText('Led to back used');
+  await toW1(page, '&wait=ready&stop=used');
+  await press(page, 'Stop, change nothing');
+  await expect(messenger(page)).toContainText('Led to back used');
+  // After I1 the person comes back to that screen, with the notice.
+  await toW1(page, '&wait=waiting&said=first&interrupted=1');
+  await press(page, 'Stop waiting');
+  await expect(messenger(page)).toContainText('Led to back unused');
+});
+
+test('without a clear answer to "Stop" the screen stays and says so', async ({ page }) => {
+  await toW1(page, '&wait=waiting&stop=unclear');
+  await press(page, 'Stop waiting');
+  await expect(messenger(page).getByRole('status').first()).toHaveText(
+    'We don’t know if the wait was stopped. Try again.',
+  );
+  await expect(heading(page, 'You can start again after December 25 at 03:40 PM')).toBeVisible();
+  await press(page, 'Stop waiting');
+  await expect(heading(page, 'Look for your key first')).toBeFocused();
+});
+
+test('nothing left to stop: W1 shows how the wait ended', async ({ page }) => {
+  await toW1(page, '&wait=ready&stop=nothing&then=expired');
+  await press(page, 'Stop, change nothing');
+  await expect(heading(page, 'The wait has ended')).toBeFocused();
+  await expect(messenger(page)).toContainText('The time to use it ended on');
+  expect(await page.evaluate(() => document.body.dataset.shown)).toBe('1');
+});
+
+test('the wait ends while W1 is open: a line appears, nothing moves, and focus stays', async ({
+  page,
+}) => {
+  await toW1(page, '&wait=waiting&then=ready');
+  const title = heading(page, 'You can start again after December 25 at 03:40 PM');
+  await button(page, 'Close').focus();
+  const before = await button(page, 'Close').boundingBox();
+  // The page becomes visible again: that is when the relay is asked.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const line = messenger(page).locator('.df-msg__later');
+  await expect(line.getByRole('status')).toHaveText('The wait is over.');
+  await expect(title).toBeVisible();
+  await expect(button(page, 'Close')).toBeFocused();
+  expect(await button(page, 'Close').boundingBox()).toEqual(before);
+  await expect(button(page, 'Go on')).toHaveCount(0);
+  await line.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page, 'You can start again now')).toBeFocused();
+  await expect(button(page, 'Go on')).toHaveClass(/primary/);
+});
+
+test('stopped elsewhere while W1 is open: the line says that the wait has ended', async ({
+  page,
+}) => {
+  await toW1(page, '&wait=waiting&then=stopped');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const line = messenger(page).locator('.df-msg__later');
+  await expect(line.getByRole('status')).toHaveText('The wait has ended.');
+  await line.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page, 'The wait has ended')).toBeFocused();
+  await expect(messenger(page)).toContainText('Someone stopped it');
+});
+
+test('while the page is hidden the relay is not asked, and a wrong clock decides nothing', async ({
+  page,
+}) => {
+  // A browser clock that is a day ahead: the wait would long be over by it.
+  await page.clock.install({ time: new Date('2026-12-27T00:00:00Z') });
+  await toW1(page, '&wait=waiting');
+  await expect(heading(page, 'You can start again after December 25 at 03:40 PM')).toBeVisible();
+  await expect(button(page, 'Go on')).toHaveCount(0);
+  const first = await asked(page);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.clock.runFor(10 * 60_000);
+  expect(await asked(page)).toBe(first);
+  // Visible again: asked once more, and the relay still says that it waits.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => 'visible',
+      configurable: true,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.clock.runFor(1000);
+  await expect.poll(() => asked(page)).toBe(first + 1);
+  await expect(button(page, 'Go on')).toHaveCount(0);
+  await expect(messenger(page).locator('.df-msg__later').getByRole('status')).toHaveText('');
+});
+
+test('"Go on" leads to the new key, and the other ways out lead where they say', async ({
+  page,
+}) => {
+  await toW1(page, '&wait=ready');
+  await press(page, 'Go on');
+  await expect(heading(page, 'Save your recovery key')).toBeFocused();
+
+  await toW1(page, '&wait=ready');
+  await press(page, 'Enter my key');
+  await expect(messenger(page)).toContainText('Led to R1 from the wait');
+
+  await toW1(page, '&wait=lost-passkey&way=passkey');
+  await press(page, 'Use my passkey after all');
+  await expect(heading(page, 'Save your recovery key')).toBeFocused();
+
+  await toW1(page, '&wait=app&way=passkey&weaker=1');
+  await press(page, 'I can’t use my authenticator app');
+  await expect(heading(page, 'Now the second wait: about 24 hours')).toBeFocused();
+  await press(page, 'Go back');
+  await expect(heading(page, 'You can start again now')).toBeFocused();
+
+  await toW1(page, '&wait=stopped');
+  await press(page, 'Start again');
+  await expect(heading(page, 'Start again without your old messages?')).toBeFocused();
+  await toW1(page, '&wait=stopped');
+  await press(page, 'Look for my key');
+  await expect(heading(page, 'Look for your key first')).toBeFocused();
+});
+
+test('W1 works with the keyboard alone, and fits at 200% zoom', async ({ page }) => {
+  await toW1(page, '&wait=waiting');
+  await page.keyboard.press('Tab');
+  await expect(button(page, 'Close')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button(page, 'Enter my key')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button(page, 'Stop waiting')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Look for your key first')).toBeFocused();
+
+  // 200% zoom of 1280px.
+  await page.setViewportSize({ width: 640, height: 400 });
+  for (const state of ['W1-waiting', 'W1-step1-ready', 'W1-later-ready']) {
+    await showState(page, state);
+    await expectFits(page, `${state} at 200%`);
+    await expectCleanAxe(page, `${state} at 200%`);
+  }
+});
+
+test('an interrupted try leaves its notice on W1', async ({ page }) => {
+  await toW1(page, '&wait=ready&undone=1');
+  await expect(messenger(page)).toContainText(
+    'Starting again didn’t go through. Nothing was deleted. Throw away the new key you saved.',
   );
 });

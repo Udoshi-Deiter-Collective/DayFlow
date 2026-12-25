@@ -31,6 +31,7 @@ const lastUsed = (at: number | null): string =>
 
 export function LookForKey({
   devices,
+  notice = null,
   noKeyWorks,
   isChecking,
   onEnterKey,
@@ -38,6 +39,8 @@ export function LookForKey({
   onNothingLeft,
 }: {
   readonly devices: readonly OtherDevice[];
+  /** A wait was just stopped. */
+  readonly notice?: string | null;
   /** Routing row 12: no key opens anything any more. */
   readonly noKeyWorks: boolean;
   readonly isChecking: boolean;
@@ -92,6 +95,7 @@ export function LookForKey({
         },
       ]}
     >
+      {notice === null ? null : <p>{notice}</p>}
       {/* Another device is the better way, so it comes first where there is one (D-11). */}
       {hasDevice ? deviceWay : hints}
       {hasDevice ? hints : deviceWay}
@@ -99,7 +103,7 @@ export function LookForKey({
   );
 }
 
-const L2_NOTICES = {
+export const L2_NOTICES = {
   undone:
     'Starting again didn’t go through. Nothing was deleted. Throw away the new key you saved.',
   not_first:

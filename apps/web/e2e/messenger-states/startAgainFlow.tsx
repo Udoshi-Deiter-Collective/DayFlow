@@ -42,6 +42,7 @@ export const WAIT: Wait = {
   earliestAt: AT,
   startedHere: true,
   used: false,
+  reason: null,
 };
 export const DEVICES: readonly OtherDevice[] = [
   { id: 'd2', name: 'Firefox on Linux', lastUsedAt: AT - DAY, matrixDeviceId: 'DEVICETWO' },
@@ -52,6 +53,19 @@ export const DEVICES: readonly OtherDevice[] = [
     matrixDeviceId: 'DEVICETHREE',
   },
 ];
+
+/** `?wait=`: where the wait stands when the relay is first asked. `?then=`: at every later asking. */
+export const WAITS: Readonly<Record<string, Wait | null>> = {
+  waiting: WAIT,
+  ready: { ...WAIT, state: 'ready' },
+  used: { ...WAIT, state: 'ready', used: true },
+  elsewhere: { ...WAIT, startedHere: false },
+  app: { ...WAIT, state: 'ready', method: 'totp', lost: ['passkey'] },
+  'lost-passkey': { ...WAIT, method: 'totp', lost: ['passkey'] },
+  stopped: { ...WAIT, state: 'over', reason: 'stopped' },
+  expired: { ...WAIT, state: 'over', reason: 'expired' },
+  gone: null,
+};
 
 const CHOICES: Readonly<Record<string, Choice>> = {
   passkey: { kind: 'now', method: 'passkey' },
@@ -82,7 +96,7 @@ export function pretendFacts(): IdentityFacts | null {
       : [],
     firstSetupRefused: false,
     starts: { left, oneFrom: left > 0 ? null : AT + 9 * DAY, twoFrom: AT + 12 * DAY },
-    wait: wait === null ? null : { ...WAIT, state: wait === 'ready' ? 'ready' : 'waiting' },
+    wait: wait === null ? null : (WAITS[wait] ?? WAIT),
   };
 }
 
@@ -91,13 +105,23 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 150));
 function pretendCheck(): IdentityCheck {
   const prove = ask.get('prove');
   const mail = ask.get('mail');
+  const then = ask.get('then');
+  const stop = ask.get('stop');
   let tries = 0;
+  let asked = 0;
+  let stops = 0;
   let wait: Wait | null = null;
+  let isStopped = false;
   return {
     choiceNow: async () => {
       await pause();
+      asked += 1;
+      document.body.setAttribute('data-asked', String(asked));
       const facts = pretendFacts();
-      return facts === null || wait === null ? facts : { ...facts, wait };
+      if (facts === null) return null;
+      if (isStopped) return { ...facts, wait: null };
+      if (asked > 1 && then !== null) return { ...facts, wait: WAITS[then] ?? null };
+      return wait === null ? facts : { ...facts, wait };
     },
     begin: async () => ({ kind: 'check', checkId: 'check-1', method: null }),
     sendCode: async () => true,
@@ -124,7 +148,18 @@ function pretendCheck(): IdentityCheck {
       wait = WAIT;
       return { kind: 'started', wait };
     },
-    waitShown: async () => undefined,
+    waitShown: async () => {
+      document.body.setAttribute('data-shown', '1');
+    },
+    stopWait: async () => {
+      await pause();
+      stops += 1;
+      document.body.setAttribute('data-stops', String(stops));
+      if (stop === 'unclear' && stops === 1) return { kind: 'unclear' };
+      if (stop === 'nothing') return { kind: 'nothing', starts: null };
+      isStopped = true;
+      return { kind: 'stopped', used: stop === 'used', starts: null };
+    },
   };
 }
 
@@ -181,7 +216,9 @@ export function WholeStartAgain({
             document.title = `stopped: ${exit.stopped}`;
             return close();
           }
-          setLed(exit.to);
+          const more = exit.to === 'back' && exit.stoppedWait !== undefined ? exit.stoppedWait : '';
+          const from = exit.to === 'R1' && exit.fromWait === true ? 'from the wait' : '';
+          setLed([exit.to, more, from].filter(Boolean).join(' '));
         },
         onOver: () => setIsOver(true),
       },

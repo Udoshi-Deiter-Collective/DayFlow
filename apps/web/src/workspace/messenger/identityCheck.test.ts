@@ -321,4 +321,45 @@ describe('the wait', () => {
     await check.waitShown('w1');
     expect(sent).toEqual([{ name: 'PUT /v1/messenger/reset-waits/w1/shown', body: null }]);
   });
+
+  const STOP = 'DELETE /v1/messenger/reset-waits/w1';
+  const STARTS = { left: 1, oneFrom: null, twoFrom: '2027-01-03T15:40:00.000Z' };
+  const starts = { left: 1, oneFrom: null, twoFrom: Date.UTC(2027, 0, 3, 15, 40) };
+  it.each([
+    [
+      [200, { result: 'stopped', used: false, starts: STARTS }],
+      { kind: 'stopped', used: false, starts },
+    ],
+    [[200, { result: 'stopped', used: true }], { kind: 'stopped', used: true, starts: null }],
+    // Without the field nobody may say that nothing was changed.
+    [[200, { result: 'stopped' }], { kind: 'stopped', used: 'unknown', starts: null }],
+    [[200, { result: 'nothing', starts: STARTS }], { kind: 'nothing', starts }],
+    [[200, {}], { kind: 'unclear' }],
+    [[404, refusal('NOT_FOUND')], { kind: 'unclear' }],
+    [[503, refusal('UNAVAILABLE')], { kind: 'unclear' }],
+    [null, { kind: 'unclear' }],
+  ] as const)('stopping: %j', async (reply, expected) => {
+    const { check, sent } = relay({ [STOP]: reply });
+    expect(await check.stopWait('w1')).toEqual(expected);
+    expect(sent).toEqual([{ name: STOP, body: null }]);
+  });
+
+  it.each([
+    ['stopped', 'stopped'],
+    ['factor_changed', 'factor_changed'],
+    ['expired', 'expired'],
+    ['stronger_used', 'stronger_used'],
+    ['continued', 'continued'],
+    ['account', 'other'],
+    [undefined, 'other'],
+  ])('a wait that is over for %s reads as %s', (reason, expected) => {
+    const wait = { ...WAIT, state: 'over', ...(reason === undefined ? {} : { reason }) };
+    expect(readFacts({ ...FACTS, wait })?.wait).toMatchObject({ state: 'over', reason: expected });
+  });
+
+  it('a wait that runs has no reason', () => {
+    expect(readFacts({ ...FACTS, wait: { ...WAIT, reason: 'stopped' } })?.wait).toMatchObject({
+      reason: null,
+    });
+  });
 });

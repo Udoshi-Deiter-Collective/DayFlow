@@ -7,7 +7,9 @@ import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
 import { type AppClient, type AppKeys, openClient } from './clientHolder';
 import { type LocalFacts, type SignIn, settleLocalData } from './localData';
 import { type AgeBand, createMessengerApi, type SavedProfile } from './messengerApi';
-import { type RoutingFacts, type Screen, screenFor } from './routing';
+import { holdsKeys, type RoutingFacts, type Screen, screenFor } from './routing';
+import { identityCheck } from './startAgain';
+import { waitFact } from './waitView';
 
 const LOCAL_RETRY_MS = 5000;
 
@@ -65,7 +67,7 @@ const factsFrom = (
     isLoaded: false,
     deletionScheduled: false,
     otherTab: false,
-    // Starting again and its wait come after the trial (plans 08 to 17), and with them these three.
+    // The wait is asked for once the package has looked; the mark comes with plan 30.
     mark: null,
     wait: null,
     hasRecord: false,
@@ -137,13 +139,18 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
       const { keys, closed, trust, backup } = opened.client;
       const noAnswer: RealState = { kind: 'no_answer' };
       const real = await keys.inspect().catch(() => noAnswer);
+      // A wait matters only where this device lacks its keys, so only then is the relay asked.
+      const wait =
+        holdsKeys(real) === false
+          ? waitFact(await identityCheck.choiceNow().catch(() => null))
+          : null;
       const [kept, record, isRestoring] = await Promise.all([
         local.kept(scope),
         local.record(scope),
         local.isRestoring(scope),
       ]);
       return lookOf(
-        { ...facts, real, mismatch: kept.length > 0, storeWasCleared },
+        { ...facts, real, wait, mismatch: kept.length > 0, storeWasCleared },
         {
           isSetupUnfinished: record?.path === 'setup',
           isRestoreUnfinished: isRestoring || kept.length > 0,

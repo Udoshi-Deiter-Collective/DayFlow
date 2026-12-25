@@ -1,24 +1,28 @@
 import { type JSX, type ReactNode, useCallback, useState } from 'react';
 import { type ConsequenceFacts, consequences } from '../../../src/workspace/messenger/consequences';
+import type { Choice, Starts, Wait } from '../../../src/workspace/messenger/identityCheck';
 import type { CloseGuard } from '../../../src/workspace/messenger/MessengerDialog';
-import { BeforeWait, WaitStandIn } from '../../../src/workspace/messenger/screens/BeforeWaitScreen';
+import { BeforeWait } from '../../../src/workspace/messenger/screens/BeforeWaitScreen';
 import {
   ConfirmIdentity,
   LookForKey,
   NoWay,
   StartAgain,
 } from '../../../src/workspace/messenger/screens/StartAgainScreens';
-import type { WaitPlan } from '../../../src/workspace/messenger/startAgainFlow';
+import { TheWait, type TheWaitProps } from '../../../src/workspace/messenger/screens/WaitScreen';
+import { dayAndTime } from '../../../src/workspace/messenger/screens/when';
+import type { Origin, WaitPlan } from '../../../src/workspace/messenger/startAgainFlow';
 import type {
   StartAgainEntry,
   StartAgainView,
 } from '../../../src/workspace/messenger/startAgainSession';
 import { type AskWait, openWait, type WaitState } from '../../../src/workspace/messenger/waitFlow';
+import { waitView } from '../../../src/workspace/messenger/waitView';
 import { Dialog } from '../../../src/workspace/ui/Dialog';
 import { AT, DEVICES, pretendFacts, WAIT, WholeStartAgain } from '../startAgainFlow';
 
 /**
- * L1, L2, P1, P2 and W0 (plans 24 and 27). `?said=` is what may be said: `used` after a wait was
+ * L1, L2, P1, P2, W0 and W1 (plans 24, 27 and 28). `?said=` is what may be said: `used` after a wait was
  * used, `no-key` where no key works, `first` after I1, `refused` after its refusal.
  */
 
@@ -189,8 +193,55 @@ const w0 = (
       />
     );
   });
-const w1 = (wait: Parameters<typeof WaitStandIn>[0]['wait']) =>
-  still((close) => <WaitStandIn wait={wait} said={said} onGoOn={nothing} onClose={close} />);
+const DAY = 86_400_000;
+const PASSKEY_NOW: Choice = { kind: 'now', method: 'passkey' };
+const TWO: Partial<Wait> = {
+  step: { at: 1, of: 2 },
+  method: 'totp',
+  lost: ['passkey', 'totp'],
+  earliestAt: AT + DAY,
+};
+/** `?left=`: how many starts are free. */
+const starts: Starts = {
+  left: Number(ask.get('left') ?? 3),
+  oneFrom: AT + 29 * DAY,
+  twoFrom: AT + 29 * DAY,
+};
+const w1 = (
+  wait: Partial<Wait> | 'starting',
+  more: { readonly choice?: Choice; readonly canGoWeaker?: boolean } & Partial<TheWaitProps> = {},
+) =>
+  still((close) => {
+    const { choice = null, canGoWeaker = false, ...props } = more;
+    const shown = wait === 'starting' ? wait : { ...WAIT, ...wait };
+    // What may be said follows the wait, as in the app.
+    const says =
+      shown !== 'starting' && shown.used && !ask.has('said')
+        ? consequences({
+            used: true,
+            origin: 'other',
+            real: ask.has('complete')
+              ? { kind: 'complete', thisDevice: 'lacks_keys', marks: MARKS }
+              : null,
+            oldStoreHere: hasOldStore,
+            refusedAfterI1: false,
+          })
+        : said;
+    return (
+      <TheWait
+        view={waitView({ wait: shown, said: says, choice, starts, canGoWeaker, when: dayAndTime })}
+        notice={null}
+        isStopping={false}
+        unclearStops={0}
+        isChecking={false}
+        later={null}
+        onPress={(does) => (does === 'close' ? close() : undefined)}
+        onContinue={nothing}
+        {...props}
+      />
+    );
+  });
+const ORIGINS: Readonly<Record<string, Origin>> = { first: 'I1', a2: 'A2' };
 
 export const STATES: Readonly<Record<string, () => JSX.Element>> = {
   'start-again-flow': whole({ at: 'L1', origin: 'R1' }),
@@ -232,10 +283,40 @@ export const STATES: Readonly<Record<string, () => JSX.Element>> = {
   'W0-refused': w0(ONLY_EMAIL, { problem: 'refused', problems: 1 }),
   'W0-unclear': w0(ONLY_EMAIL, { problem: 'unclear', problems: 1 }),
   'W0-not-begun': w0(ONLY_EMAIL, { problem: 'not_begun', problems: 2 }),
-  'W1-waiting': w1(WAIT),
-  'W1-ready': w1({ ...WAIT, state: 'ready' }),
-  'W1-used': w1({ ...WAIT, state: 'ready', used: true }),
-  'W1-elsewhere': w1({ ...WAIT, state: 'ready', startedHere: false }),
-  'W1-over': w1({ ...WAIT, state: 'over' }),
+  'wait-flow': whole({
+    at: 'W1',
+    origin: ORIGINS[ask.get('said') ?? ''] ?? 'R1',
+    notice: ask.has('undone') ? 'undone' : null,
+  }),
+  'W1-waiting': w1({}),
+  'W1-lost-passkey': w1({ method: 'totp', lost: ['passkey'] }, { choice: PASSKEY_NOW }),
+  'W1-waiting-elsewhere': w1({ startedHere: false }),
+  'W1-step1': w1(TWO),
+  'W1-step1-ready': w1({ ...TWO, state: 'ready' }),
+  'W1-step1-used': w1({ ...TWO, state: 'ready', used: true }),
+  'W1-step2': w1({ step: { at: 2, of: 2 }, lost: ['passkey', 'totp'] }),
+  'W1-ready': w1({ state: 'ready' }),
+  'W1-app-ready': w1(
+    { state: 'ready', method: 'totp', lost: ['passkey'] },
+    { choice: PASSKEY_NOW, canGoWeaker: true },
+  ),
+  'W1-used': w1({ state: 'ready', used: true }),
+  'W1-elsewhere': w1({ state: 'ready', startedHere: false }),
+  'W1-over-stopped': w1({ state: 'over', reason: 'stopped' }),
+  'W1-over-factor': w1({ state: 'over', reason: 'factor_changed' }),
+  'W1-over-expired': w1({ state: 'over', reason: 'expired' }),
+  'W1-over-other': w1({ state: 'over', reason: 'other' }),
+  'W1-over-used': w1({ state: 'over', reason: 'stopped', used: true }),
   'W1-starting': w1('starting'),
+  'W1-stopping': w1({}, { isStopping: true }),
+  'W1-stop-unclear': w1({}, { unclearStops: 1 }),
+  'W1-later-ready': w1({}, { later: 'ready' }),
+  'W1-later-ended': w1({}, { later: 'ended' }),
+  'W1-undone': w1(
+    { state: 'ready' },
+    {
+      notice:
+        'Starting again didn’t go through. Nothing was deleted. Throw away the new key you saved.',
+    },
+  ),
 };

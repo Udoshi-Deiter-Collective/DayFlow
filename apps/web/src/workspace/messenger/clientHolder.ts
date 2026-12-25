@@ -15,6 +15,7 @@ import { loadMessenger } from './loadMessenger';
 import { createObservable } from './observable';
 import type { RestoreSession } from './restoreSession';
 import type { StartAgainSession } from './startAgainSession';
+import type { StoppedWait } from './waitView';
 
 /**
  * The one open client of this tab. It outlives the dialog, so that a setup, a restore or a backup
@@ -104,6 +105,8 @@ export const restoreSession = createObservable<RestoreSession | null>(null);
 export const startAgainSession = createObservable<StartAgainSession | null>(null);
 /** P1 was stopped with a new key saved. The next screen says what that try changed. */
 export const stoppedTry = createObservable<Consequences['thisTry'] | null>(null);
+/** A wait was stopped on W1. The next screen says once what that means. */
+export const stoppedWait = createObservable<StoppedWait | null>(null);
 
 const release = (mine: Held): void => {
   if (held !== mine) return;

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { CompareTarget } from './CompareView';
 import {
+  type AppKeys,
   type AppTrust,
   comparingOf,
   keySession,
@@ -16,6 +17,7 @@ import {
   restoreSession,
   startAgainSession,
   stoppedTry,
+  stoppedWait,
 } from './clientHolder';
 import { THIS_TRY } from './consequences';
 import { DevicesView } from './DevicesView';
@@ -50,6 +52,7 @@ import { signOutRequest } from './signOutRequest';
 import { beginStartAgain } from './startAgain';
 import type { StartAgainEntry, StartAgainExit } from './startAgainSession';
 import { type Look, type SignInState, useMessenger } from './useMessenger';
+import { STOPPED_WAIT } from './waitView';
 
 /** X1 ignores a second Escape that belongs to the first one. */
 const SAME_PRESS_MS = 500;
@@ -96,6 +99,9 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
     setDevicesAt((now) => (now?.at === 'compare' ? now : { at: 'compare', target: incoming }));
   }, [incoming, isBusy]);
 
+  /** R1 was opened from W1, so leaving it without a key comes back there. */
+  const [isKeyFromWait, setIsKeyFromWait] = useState(false);
+  const keys = look?.keys ?? null;
   const leave = (exit: StartAgainExit): void => {
     switch (exit.to) {
       case 'closed':
@@ -119,12 +125,18 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
         void lookAgain();
         break;
       case 'R1':
+        // While a wait runs, routing would show W1 again, so the key is asked for here.
+        if (exit.fromWait === true && keys !== null) {
+          setIsKeyFromWait(true);
+          openRestore(keys, 'new_device');
+        } else void lookAgain();
+        break;
       case 'back':
+        stoppedWait.set(exit.stoppedWait ?? null);
         void lookAgain();
         break;
     }
   };
-  const keys = look?.keys ?? null;
   const begin =
     keys === null
       ? null
@@ -163,22 +175,35 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   }
   if (restore !== null) {
     const finish = (): void => {
+      setIsKeyFromWait(false);
       restore.setShown(false);
       void lookAgain();
     };
     const toDevices = (): void => {
+      setIsKeyFromWait(false);
       restore.setShown(false);
       setDevicesAt({ at: 'D1' });
     };
+    const toWait = (): void => {
+      setIsKeyFromWait(false);
+      restore.setShown(false);
+      void lookAgain();
+    };
+    // Only R1 leads back: a restore that runs goes on behind a closed dialog as always.
+    const closeFromWait = (): void =>
+      restore.state.getSnapshot().screen === 'R1' ? toWait() : onClose();
     return (
-      <RestoreView
-        session={restore}
-        onClose={onClose}
-        onDone={finish}
-        onDevices={inside === null ? undefined : toDevices}
-        onNoKey={() => begin?.({ at: 'L1', origin: 'R1' })}
-        onGuard={props.onGuard}
-      />
+      <>
+        <StoppedTry />
+        <RestoreView
+          session={restore}
+          onClose={isKeyFromWait ? closeFromWait : onClose}
+          onDone={finish}
+          onDevices={inside === null ? undefined : toDevices}
+          onNoKey={isKeyFromWait ? toWait : () => begin?.({ at: 'L1', origin: 'R1' })}
+          onGuard={props.onGuard}
+        />
+      </>
     );
   }
   if (look === null || look.screen.id === 'load') {
@@ -189,12 +214,7 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
   if (place !== null && keys !== null && inside !== null) {
     const begins = (start: KeyStart): void => keySession.set(createKeySession(keys, ...start));
     const noKeyWorks = look.facts.real?.kind === 'no_usable_setup';
-    const restores = (reason: RestoreReason | null): void => {
-      const next = createRestoreSession(keys, reason, () => {
-        if (restoreSession.getSnapshot() === next) restoreSession.set(null);
-      });
-      restoreSession.set(next);
-    };
+    const restores = (reason: RestoreReason | null): void => openRestore(keys, reason);
     return (
       <DevicesView
         key={place.at}
@@ -251,6 +271,13 @@ export function MessengerFlow(props: MessengerFlowProps): JSX.Element {
 
 const reasonOf = (screen: Screen): unknown => ('reason' in screen ? screen.reason : undefined);
 
+function openRestore(keys: AppKeys, reason: RestoreReason | null): void {
+  const next = createRestoreSession(keys, reason, () => {
+    if (restoreSession.getSnapshot() === next) restoreSession.set(null);
+  });
+  restoreSession.set(next);
+}
+
 const NOBODY = { getSnapshot: () => null, subscribe: () => () => undefined };
 /** The one who asks to compare emoji right now, or null. */
 function useIncoming(trust: AppTrust | null): CompareTarget | null {
@@ -281,20 +308,30 @@ function useEndsWithDialog(session: { dialogClosed(): void } | null): void {
 
 const SEEN_AFTER_MS = 1000;
 
-/** What a stopped try left to say, once, above the next screen that is shown. */
+/** What a stopped try or a stopped wait left to say, once, above the next screen that is shown. */
 function StoppedTry(): JSX.Element | null {
   const stopped = useSyncExternalStore(stoppedTry.subscribe, stoppedTry.getSnapshot);
+  const wait = useSyncExternalStore(stoppedWait.subscribe, stoppedWait.getSnapshot);
   useEffect(() => {
-    if (stopped === null) return;
+    if (stopped === null && wait === null) return;
     let isSeen = false;
     const timer = setTimeout(() => {
       isSeen = true;
     }, SEEN_AFTER_MS);
     return () => {
       clearTimeout(timer);
-      if (isSeen) stoppedTry.set(null);
+      if (!isSeen) return;
+      stoppedTry.set(null);
+      stoppedWait.set(null);
     };
-  }, [stopped]);
+  }, [stopped, wait]);
+  if (wait !== null) {
+    return (
+      <p role="status" className="df-msg__notice">
+        {STOPPED_WAIT[wait]}
+      </p>
+    );
+  }
   return stopped === null ? null : (
     <p role="status" className="df-msg__notice">
       {THIS_TRY[stopped]} Throw away the new key you just saved.
@@ -401,13 +438,15 @@ function RoutedScreen({
   const { id } = screen;
   const reason = 'reason' in screen ? screen.reason : undefined;
   const notice = 'notice' in screen && screen.notice === 'start_again_undone' ? 'undone' : null;
-  // L1 and L2 belong to the course of starting again, which asks the relay as it opens.
+  // L1, L2 and W1 belong to the course of starting again, which asks the relay as it opens.
   const entry: StartAgainEntry | null =
     id === 'L1'
       ? { at: 'L1', origin: reason === 'no_key_works' ? 'row12' : 'R1' }
       : id === 'L2'
         ? { at: 'L2', origin: reason === 'no_key_works' ? 'row12' : 'R1', notice }
-        : null;
+        : id === 'W1'
+          ? { at: 'W1', origin: waitOrigin(look), notice }
+          : null;
   useEffect(() => {
     if (entry === null || onStartAgain === null || usedLooks.has(look)) return;
     usedLooks.add(look);
@@ -445,6 +484,7 @@ function RoutedScreen({
       );
     case 'L1':
     case 'L2':
+    case 'W1':
       return onStartAgain === null ? (
         <Unavailable onTryAgain={onTryAgain} onClose={onClose} />
       ) : (
@@ -455,8 +495,8 @@ function RoutedScreen({
         return <Ready scope={signIn.accountId} onReady={onReady} onClose={onClose} />;
       }
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
-    // A1, A2, N1 and W1 come with later plans. The others need a record of an interrupted change,
-    // which nothing reads before plan 12.
+    // A1 and A2 come with plan 30. The others need a record of an interrupted change, which
+    // nothing reads before plan 12.
     case 'T1':
     case 'K1':
     case 'K4':
@@ -467,9 +507,14 @@ function RoutedScreen({
     case 'A2':
     case 'N1':
     case 'R1':
-    case 'W1':
       return <Unavailable onTryAgain={onTryAgain} onClose={onClose} />;
   }
+}
+
+/** Where W1 stands in place of another screen: after "No", where no key works, or anywhere else. */
+function waitOrigin({ facts: { mark, real } }: Look): 'A2' | 'I1' | 'R1' {
+  if (mark?.answer === 'not_me') return 'A2';
+  return real?.kind === 'no_usable_setup' && !real.holdsKeys ? 'I1' : 'R1';
 }
 
 /** T1 to T3. The answers live here and are forgotten with the dialog. */

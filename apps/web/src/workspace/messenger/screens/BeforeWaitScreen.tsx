@@ -1,6 +1,5 @@
 import { type JSX, useState } from 'react';
-import { type Consequences, SO_FAR, THIS_TRY, waitSays } from '../consequences';
-import type { Wait } from '../identityCheck';
+import { type Consequences, SO_FAR, THIS_TRY } from '../consequences';
 import { MessengerScreen, type ScreenAction } from '../MessengerScreen';
 import type { AskWait, NoStart, WaitState } from '../waitFlow';
 import { useFocusOnProblem } from './IntroScreens';
@@ -273,83 +272,6 @@ function NoStartNow({
         If you didn’t start those waits: Change the password of your email. Then sign out every
         device you don’t know, and remove every passkey or authenticator app you don’t know.
       </p>
-    </MessengerScreen>
-  );
-}
-
-const NEEDED = { totp: 'your authenticator app', email: 'a code sent to your email' } as const;
-
-/**
- * The place of W1 until plan 28 builds it: the time, and the way on once the wait is ready. It
- * can't stop a wait, and it shows nothing of a wait that is over or has two steps.
- */
-export function WaitStandIn({
-  wait,
-  said,
-  onGoOn,
-  onClose,
-}: {
-  readonly wait: Wait | 'starting';
-  readonly said: Consequences;
-  readonly onGoOn: () => void;
-  readonly onClose: () => void;
-}): JSX.Element {
-  const close: ScreenAction = { label: 'Close', onPress: onClose };
-  if (wait === 'starting' || wait.state === 'over') {
-    return (
-      <MessengerScreen
-        heading={
-          wait === 'starting' ? 'We don’t know yet if the wait has begun' : 'The wait has ended'
-        }
-        actions={[{ ...close, style: 'primary' }]}
-      >
-        {wait === 'starting' ? <p>Open messages again in a moment.</p> : null}
-      </MessengerScreen>
-    );
-  }
-  const says = waitSays(wait, said);
-  const soFar = SO_FAR[says.soFar];
-  const method = NEEDED[wait.method];
-  // W1 offers to stop it here. Until it is built, the link in the email is the only way.
-  const notHere = wait.startedHere ? null : (
-    <p>
-      This was not started in this sign-in. If that wasn’t you, stop it with the link in the email
-      about it.
-    </p>
-  );
-  if (wait.state === 'waiting') {
-    return (
-      <MessengerScreen
-        heading={`You can start again after ${dayAndTime(wait.endsAt)}`}
-        actions={[{ ...close, style: 'primary' }]}
-      >
-        {notHere}
-        <p>
-          {soFar === null ? '' : `${soFar} `}We sent an email about this. You don’t have to keep
-          DayFlow open.
-        </p>
-        <p>
-          Come back after that time and before {dayAndTime(wait.usableUntil)}. You will need{' '}
-          {method}.
-        </p>
-      </MessengerScreen>
-    );
-  }
-  return (
-    <MessengerScreen
-      heading={says.finishes ? 'You can finish starting again' : 'You can start again now'}
-      actions={[
-        { label: 'Go on', style: 'primary', onPress: onGoOn },
-        { label: 'Not now', onPress: onClose },
-      ]}
-    >
-      {notHere}
-      <p>
-        {says.finishes
-          ? `${SO_FAR.may_be_gone} You can finish until ${dayAndTime(wait.usableUntil)}.`
-          : `The wait is over. ${said.soFar === 'nothing_deleted' ? 'Nothing has been deleted yet.' : (soFar ?? '')} You can go on until ${dayAndTime(wait.usableUntil)}.`}
-      </p>
-      <p>You save a new recovery key first. Then you confirm that it’s you with {method}.</p>
     </MessengerScreen>
   );
 }

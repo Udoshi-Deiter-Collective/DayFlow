@@ -39,7 +39,16 @@ export interface Wait {
   readonly startedHere: boolean;
   /** Starting again was tried with it, and its outcome is not a certain refusal. */
   readonly used: boolean;
+  /** Why it is over. Null while it runs, or if the relay did not say. */
+  readonly reason: WaitEnd | null;
 }
+
+/**
+ * `stronger_used` and `continued` have no screen: messages were started again with a stronger way,
+ * or the second wait follows. `other`: anything else, the account's state included.
+ */
+export type WaitEnd =
+  'stopped' | 'factor_changed' | 'expired' | 'stronger_used' | 'continued' | 'other';
 
 /** `starting`: the email is on its way; for 30 seconds nobody knows whether the wait begins. */
 export type WaitNow = Wait | 'starting' | null;
@@ -105,6 +114,13 @@ export type WaitStarted =
   /** Anything else. Ask `choiceNow` before saying a word about the wait. */
   | { readonly kind: 'unclear' };
 
+export type WaitStopped =
+  /** `used`: `unknown` if the relay did not say, so "nothing was changed" is not said. */
+  | { readonly kind: 'stopped'; readonly used: boolean | 'unknown'; readonly starts: Starts | null }
+  /** It had ended already. */
+  | { readonly kind: 'nothing'; readonly starts: Starts | null }
+  | { readonly kind: 'unclear' };
+
 export interface IdentityCheck {
   /** Null: no answer. */
   choiceNow(): Promise<IdentityFacts | null>;
@@ -126,6 +142,8 @@ export interface IdentityCheck {
   }): Promise<WaitStarted>;
   /** W1 has shown a wait that is over. */
   waitShown(waitId: string): Promise<void>;
+  /** Needs no proof, because it can only stop. */
+  stopWait(waitId: string): Promise<WaitStopped>;
 }
 
 /** The shared identity check of the account, as far as this needs it. */
@@ -173,6 +191,11 @@ function readLost(value: unknown): readonly LostFactor[] | null {
   return Array.isArray(value) && value.every(isLost) ? value : null;
 }
 
+const ENDS: readonly unknown[] = [
+  ...(['stopped', 'factor_changed', 'expired', 'stronger_used', 'continued'] satisfies WaitEnd[]),
+];
+const isWaitEnd = (value: unknown): value is WaitEnd => ENDS.includes(value);
+
 /** Undefined: it does not look as agreed. */
 function readWait(value: unknown): WaitNow | undefined {
   if (value === null || value === undefined) return null;
@@ -184,7 +207,7 @@ function readWait(value: unknown): WaitNow | undefined {
   const [endsAt, usableUntil, earliestAt] = ['endsAt', 'usableUntil', 'earliestAt'].map((name) =>
     time(get(name)),
   );
-  const [startedHere, used] = [get('startedHere'), get('used')];
+  const [startedHere, used, reason] = [get('startedHere'), get('used'), get('reason')];
   if (state !== 'waiting' && state !== 'ready' && state !== 'over') return undefined;
   if (typeof id !== 'string' || (method !== 'totp' && method !== 'email') || lost === null) {
     return undefined;
@@ -203,6 +226,7 @@ function readWait(value: unknown): WaitNow | undefined {
     earliestAt,
     startedHere,
     used,
+    reason: state !== 'over' ? null : isWaitEnd(reason) ? reason : 'other',
   };
 }
 
@@ -253,7 +277,7 @@ const stepUpAnswer = ({ method, code }: Exclude<Proof, { readonly method: 'passk
 export function createIdentityCheck(client: RelayClient, stepUp: StepUpPort): IdentityCheck {
   const ask = async (
     path: string,
-    method: 'GET' | 'POST' | 'PUT' = 'GET',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
     body?: unknown,
   ): Promise<Reply | null> => {
     try {
@@ -368,6 +392,15 @@ export function createIdentityCheck(client: RelayClient, stepUp: StepUpPort): Id
     },
     waitShown: async (waitId) => {
       await ask(`/v1/messenger/reset-waits/${encodeURIComponent(waitId)}/shown`, 'PUT');
+    },
+    stopWait: async (waitId) => {
+      const reply = await ask(`/v1/messenger/reset-waits/${encodeURIComponent(waitId)}`, 'DELETE');
+      const result = reply?.status === 200 ? field(reply.body, 'result') : undefined;
+      const starts = readStarts(field(reply?.body, 'starts'));
+      if (result === 'nothing') return { kind: 'nothing', starts };
+      if (result !== 'stopped') return { kind: 'unclear' };
+      const used = field(reply?.body, 'used');
+      return { kind: 'stopped', used: typeof used === 'boolean' ? used : 'unknown', starts };
     },
   };
 }

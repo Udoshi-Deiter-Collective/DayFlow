@@ -270,3 +270,17 @@
 .df-msg .df-msg-link {
   min-height: var(--df-layout-target);
 }
+
+/* W1: what the relay says by now, below the buttons, so that nothing above it moves. */
+.df-msg__later {
+  /* The room is kept, so that the dialog does not grow when the line appears. */
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-sm);
+}
+
+.df-msg__later p {
+  margin: 0;
+}

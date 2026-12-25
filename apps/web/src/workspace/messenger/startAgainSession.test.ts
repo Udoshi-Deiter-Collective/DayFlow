@@ -9,6 +9,7 @@ import type {
   Wait,
   WaitBegun,
   WaitStarted,
+  WaitStopped,
   Way,
 } from './identityCheck';
 import type { KeySession } from './keySession';
@@ -38,6 +39,7 @@ const WAIT: Wait = {
   earliestAt: 2,
   startedHere: true,
   used: false,
+  reason: null,
 };
 const facts = (choice: Choice, more: Partial<IdentityFacts> = {}): IdentityFacts => ({
   choice,
@@ -56,6 +58,7 @@ interface World {
   proved: readonly Proved[];
   waitBegun: readonly WaitBegun[];
   waitStarted: readonly WaitStarted[];
+  stopped: readonly WaitStopped[];
   results: readonly PathResult[];
   real: RealState;
   /** The work waits for this. */
@@ -69,6 +72,7 @@ const start = (entry: StartAgainEntry, given: Partial<World> = {}) => {
     proved: [{ kind: 'permission', permissionId: 'p1' }],
     waitBegun: [{ kind: 'check', checkId: 'w-c1', method: null }],
     waitStarted: [{ kind: 'started', wait: WAIT }],
+    stopped: [{ kind: 'stopped', used: false, starts: null }],
     results: [DONE],
     real: entry.at === 'I1' ? INTERRUPTED : COMPLETE,
     hold: Promise.resolve(),
@@ -78,7 +82,15 @@ const start = (entry: StartAgainEntry, given: Partial<World> = {}) => {
   const ways: Way[] = [];
   const paths: KeyPath[] = [];
   const exits: StartAgainExit[] = [];
-  const counts = { asked: 0, proved: 0, waitBegun: 0, waitStarted: 0, made: 0, over: 0 };
+  const counts = {
+    asked: 0,
+    proved: 0,
+    waitBegun: 0,
+    waitStarted: 0,
+    stopped: 0,
+    made: 0,
+    over: 0,
+  };
   const at = <T>(list: readonly T[], index: number): T => {
     const value = list[Math.min(index, list.length - 1)];
     if (value === undefined) throw new Error('nothing prepared');
@@ -110,7 +122,13 @@ const start = (entry: StartAgainEntry, given: Partial<World> = {}) => {
       calls.push(`startWait ${lost.join('+')} ${checkId} ${proof.code}`);
       return at(world.waitStarted, counts.waitStarted++);
     },
-    waitShown: async () => undefined,
+    waitShown: async (waitId) => {
+      calls.push(`shown ${waitId}`);
+    },
+    stopWait: async (waitId) => {
+      calls.push(`stop ${waitId}`);
+      return at(world.stopped, counts.stopped++);
+    },
   };
   const shown = createObservable<KeySession | null>(null);
   const session = createStartAgainSession(
@@ -610,4 +628,322 @@ it('the dialog going away ends everything before the work, and nothing after it 
   finish();
   await vi.waitFor(() => expect(second.state.getSnapshot().screen).toBe('K4'));
   expect(working.counts.over).toBe(1);
+});
+
+describe('W1, the wait itself', () => {
+  const AT_W1 = { at: 'W1', origin: 'R1', notice: null } as const;
+  const READY: Wait = { ...WAIT, state: 'ready' };
+  const waits = (wait: IdentityFacts['wait'], more: Partial<IdentityFacts> = {}) =>
+    facts(ONLY_EMAIL, { wait, ...more });
+
+  it('opens with what the relay says, and with what it offers beside the wait', async () => {
+    const starts = { left: 0, oneFrom: 9, twoFrom: 9 };
+    const run = start(AT_W1, { answers: [waits(WAIT, { choice: PASSKEY, starts })] });
+    expect(await run.on('W1')).toMatchObject({
+      wait: WAIT,
+      choice: PASSKEY,
+      starts,
+      isStopping: false,
+      later: null,
+      notice: null,
+    });
+    expect(run.session.state.getSnapshot().said).toMatchObject({ soFar: 'nothing_deleted' });
+  });
+
+  it('without a wait, goes where the relay’s answer leads', async () => {
+    const run = start({ ...AT_W1, notice: 'undone' }, { answers: [facts(PASSKEY)] });
+    expect(await run.on('L2')).toMatchObject({ answer: 'now', notice: 'undone' });
+  });
+
+  it('keeps the notice of an interrupted try on W1', async () => {
+    const run = start({ ...AT_W1, notice: 'undone' }, { answers: [waits(READY)] });
+    expect(await run.on('W1')).toMatchObject({ notice: 'undone' });
+  });
+
+  it('a used wait changes what may be said', async () => {
+    const run = start(AT_W1, { answers: [waits({ ...READY, used: true })] });
+    await run.on('W1');
+    expect(run.session.state.getSnapshot().said).toMatchObject({
+      soFar: 'may_be_gone',
+      offerKey: true,
+      mentionCompleteSetup: true,
+    });
+  });
+
+  it('after A2 no key is offered on a used wait, though a complete setup is there', async () => {
+    const run = start(
+      { at: 'W1', origin: 'A2', notice: null },
+      { answers: [waits({ ...READY, used: true })], real: COMPLETE },
+    );
+    await run.on('W1');
+    expect(run.session.state.getSnapshot().said).toMatchObject({
+      offerKey: false,
+      mentionCompleteSetup: false,
+      noKeyWorks: true,
+    });
+  });
+
+  it('"Go on" leads through K1 and K2 to P1 with this wait, and to the work', async () => {
+    const run = start(AT_W1, { answers: [waits(READY)] });
+    await run.on('W1');
+    run.session.useWait();
+    await run.saveKey();
+    expect(await run.on('P1')).toMatchObject({ method: 'email' });
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ isWorking: false }));
+    run.session.confirm('123456');
+    await vi.waitFor(() => expect(run.paths).toHaveLength(1));
+    const way = { way: 'after_wait', waitId: 'w1' };
+    expect(run.ways).toEqual([way, way]);
+  });
+
+  it('a wait that still runs cannot be used', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT)] });
+    await run.on('W1');
+    run.session.useWait();
+    expect(run.view().screen).toBe('W1');
+    expect(run.counts.made).toBe(0);
+  });
+
+  it('"Use my passkey after all" asks with the way that counts now', async () => {
+    const lost: Wait = { ...WAIT, method: 'totp', lost: ['passkey'] };
+    const run = start(AT_W1, { answers: [waits(lost, { choice: PASSKEY })] });
+    await run.on('W1');
+    run.session.useStronger();
+    await run.saveKey();
+    expect(await run.on('P1')).toMatchObject({ method: 'passkey' });
+    await vi.waitFor(() => expect(run.ways).toEqual([{ way: 'now' }]));
+  });
+
+  it('offers no stronger way that the relay does not name', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT)] });
+    await run.on('W1');
+    run.session.useStronger();
+    expect(run.view().screen).toBe('W1');
+  });
+
+  it('"Enter my key" leads to R1, from where closing comes back', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT)] });
+    await run.on('W1');
+    run.session.enterKey();
+    expect(run.exits).toEqual([{ to: 'R1', fromWait: true }]);
+  });
+
+  it('stopped for certain and unused: L1 says that nothing was changed', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT)] });
+    await run.on('W1');
+    run.session.stopWait();
+    expect(run.view()).toMatchObject({ screen: 'W1', isStopping: true });
+    expect(await run.on('L1')).toMatchObject({ notice: 'unused' });
+    expect(run.calls).toEqual(['stop w1']);
+    expect(run.exits).toEqual([]);
+  });
+
+  it.each([
+    ['the wait was used', { ...READY, used: true }, { kind: 'stopped', used: true, starts: null }],
+    ['the answer says so', READY, { kind: 'stopped', used: true, starts: null }],
+    ['the answer does not say', READY, { kind: 'stopped', used: 'unknown', starts: null }],
+  ] as const)(
+    'stopped, and %s: the routing decides, and nothing says "nothing was changed"',
+    async (_name, wait, stopped) => {
+      const run = start(AT_W1, { answers: [waits(wait)], stopped: [stopped] });
+      await run.on('W1');
+      run.session.stopWait();
+      await vi.waitFor(() => expect(run.exits).toEqual([{ to: 'back', stoppedWait: 'used' }]));
+    },
+  );
+
+  it.each(['I1', 'A2'] as const)(
+    'stopped after %s: back to that screen, with the notice',
+    async (origin) => {
+      const run = start({ at: 'W1', origin, notice: null }, { answers: [waits(WAIT)] });
+      await run.on('W1');
+      run.session.stopWait();
+      await vi.waitFor(() => expect(run.exits).toEqual([{ to: 'back', stoppedWait: 'unused' }]));
+    },
+  );
+
+  it('no clear answer to "Stop": stays, says so, and can be tried again', async () => {
+    const run = start(AT_W1, {
+      answers: [waits(WAIT)],
+      stopped: [
+        { kind: 'unclear' },
+        { kind: 'unclear' },
+        { kind: 'stopped', used: false, starts: null },
+      ],
+    });
+    await run.on('W1');
+    run.session.stopWait();
+    await vi.waitFor(() =>
+      expect(run.view()).toMatchObject({ unclearStops: 1, isStopping: false }),
+    );
+    run.session.stopWait();
+    await vi.waitFor(() =>
+      expect(run.view()).toMatchObject({ unclearStops: 2, isStopping: false }),
+    );
+    run.session.stopWait();
+    await run.on('L1');
+    expect(run.calls).toEqual(['stop w1', 'stop w1', 'stop w1']);
+  });
+
+  it('a second press while it stops sends nothing', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT)] });
+    await run.on('W1');
+    run.session.stopWait();
+    run.session.stopWait();
+    await run.on('L1');
+    expect(run.calls).toEqual(['stop w1']);
+  });
+
+  it('nothing left to stop: shows how the relay says it ended', async () => {
+    const over: Wait = { ...WAIT, state: 'over', reason: 'expired' };
+    const run = start(AT_W1, {
+      answers: [waits(READY), waits(over)],
+      stopped: [{ kind: 'nothing', starts: null }],
+    });
+    await run.on('W1');
+    run.session.stopWait();
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ screen: 'W1', wait: over }));
+    expect(run.calls).toEqual(['stop w1', 'shown w1']);
+  });
+
+  it('the wait ends while W1 is open: nothing changes until "Continue"', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT), waits(READY)] });
+    await run.on('W1');
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ wait: WAIT, later: READY }));
+    // Asking again changes nothing while the line stands.
+    run.session.checkWait();
+    expect(run.counts.asked).toBe(2);
+    run.session.continueWait();
+    expect(run.view()).toMatchObject({ screen: 'W1', wait: READY, later: null });
+  });
+
+  it('stopped elsewhere while W1 is open: "Continue" shows why it ended', async () => {
+    const over: Wait = { ...WAIT, state: 'over', reason: 'stopped' };
+    const run = start(AT_W1, { answers: [waits(WAIT), waits(over)] });
+    await run.on('W1');
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ later: over }));
+    expect(run.calls).toEqual([]);
+    run.session.continueWait();
+    expect(run.view()).toMatchObject({ wait: over, later: null });
+    expect(run.calls).toEqual(['shown w1']);
+  });
+
+  it('no wait any more while W1 is open: "Continue" lets the routing decide', async () => {
+    const run = start(AT_W1, { answers: [waits({ ...WAIT, startedHere: false }), waits(null)] });
+    await run.on('W1');
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ later: 'gone' }));
+    run.session.continueWait();
+    expect(run.exits).toEqual([{ to: 'back' }]);
+  });
+
+  it('asking again with the same state moves nothing, and no answer changes nothing', async () => {
+    const starts = { left: 1, oneFrom: null, twoFrom: 5 };
+    const run = start(AT_W1, { answers: [waits(WAIT), null, waits(WAIT, { starts })] });
+    await run.on('W1');
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.counts.asked).toBe(2));
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ isChecking: false, later: null }));
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ starts, later: null }));
+  });
+
+  it('a wait that is over is shown once, and the relay is told', async () => {
+    const over: Wait = { ...WAIT, state: 'over', reason: 'stopped' };
+    const run = start(AT_W1, { answers: [waits(over), facts(ONLY_EMAIL)] });
+    await run.on('W1');
+    expect(run.calls).toEqual(['shown w1']);
+    // It is not asked about again.
+    run.session.checkWait();
+    expect(run.counts.asked).toBe(1);
+    run.session.startAfterWait();
+    expect(await run.on('L2')).toMatchObject({ answer: 'after_wait' });
+  });
+
+  it('over: "Look for my key" opens L1, but not where no key works', async () => {
+    const over: Wait = { ...WAIT, state: 'over', reason: 'expired' };
+    const run = start(AT_W1, { answers: [waits(over)] });
+    await run.on('W1');
+    run.session.lookForKey();
+    expect(run.view()).toMatchObject({ screen: 'L1', notice: null });
+
+    const broken = start(AT_W1, { answers: [waits(over)], real: INTERRUPTED });
+    await broken.on('W1');
+    broken.session.lookForKey();
+    expect(broken.view().screen).toBe('W1');
+  });
+
+  it('over after I1: "Start again" leads back to I1', async () => {
+    const over: Wait = { ...WAIT, state: 'over', reason: 'stopped' };
+    const run = start({ at: 'W1', origin: 'I1', notice: null }, { answers: [waits(over)] });
+    await run.on('W1');
+    run.session.startAfterWait();
+    await vi.waitFor(() => expect(run.exits).toEqual([{ to: 'back' }]));
+  });
+
+  it.each(['stronger_used', 'continued'] as const)('over by "%s" has no screen', async (reason) => {
+    const run = start(AT_W1, { answers: [waits({ ...WAIT, state: 'over', reason })] });
+    await vi.waitFor(() => expect(run.exits).toEqual([{ to: 'back' }]));
+    expect(run.calls).toEqual([]);
+  });
+
+  it('"I can’t use my authenticator app" on a ready wait opens W0 for the second wait', async () => {
+    const app: Wait = { ...READY, method: 'totp', lost: ['passkey'], usableUntil: 77 };
+    const run = start(AT_W1, { answers: [waits(app)] });
+    await run.on('W1');
+    run.session.cantUse();
+    expect(await run.on('W0')).toMatchObject({
+      wait: { kind: 'ask', isSecond: true, method: 'email', lost: ['passkey', 'totp'] },
+    });
+    await vi.waitFor(() => expect(run.calls).toEqual(['beginWait passkey+totp', 'code w-c1']));
+    // "Go back" returns to the wait.
+    run.session.back();
+    expect(await run.on('W1')).toMatchObject({ wait: app });
+  });
+
+  it('the second wait without a free start names the date, and leads back to W1', async () => {
+    const app: Wait = { ...READY, method: 'totp', lost: ['passkey'], usableUntil: 77 };
+    const starts = { left: 0, oneFrom: 99, twoFrom: 99 };
+    const run = start(AT_W1, { answers: [waits(app, { starts })] });
+    await run.on('W1');
+    run.session.cantUse();
+    expect(await run.on('W0')).toMatchObject({
+      wait: { kind: 'no_start', reason: 'second_none_left', possibleAt: 99, usableUntil: 77 },
+    });
+    expect(run.calls).toEqual([]);
+    run.session.back();
+    await run.on('W1');
+  });
+
+  it('a wait that still runs cannot be followed by a second one', async () => {
+    const app: Wait = { ...WAIT, method: 'totp', lost: ['passkey'] };
+    const run = start(AT_W1, { answers: [waits(app)] });
+    await run.on('W1');
+    run.session.cantUse();
+    expect(run.view().screen).toBe('W1');
+  });
+
+  it('before anybody knows whether it began: "Check again" shows what the relay knows then', async () => {
+    const run = start(AT_W1, { answers: [waits('starting'), waits('starting'), waits(WAIT)] });
+    expect(await run.on('W1')).toMatchObject({ wait: 'starting' });
+    run.session.stopWait();
+    expect(run.calls).toEqual([]);
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.counts.asked).toBe(2));
+    await vi.waitFor(() =>
+      expect(run.view()).toMatchObject({ wait: 'starting', isChecking: false }),
+    );
+    run.session.checkWait();
+    await vi.waitFor(() => expect(run.view()).toMatchObject({ wait: WAIT }));
+  });
+
+  it('closing leaves the wait as it is', async () => {
+    const run = start(AT_W1, { answers: [waits(WAIT)] });
+    await run.on('W1');
+    run.session.close();
+    expect(run.exits).toEqual([{ to: 'closed', stopped: null }]);
+    expect(run.calls).toEqual([]);
+  });
 });

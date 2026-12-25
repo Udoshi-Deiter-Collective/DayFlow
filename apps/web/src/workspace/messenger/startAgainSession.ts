@@ -2,11 +2,13 @@ import type { Readable, RealState } from '@dayflow/messenger';
 import type { AppKeys } from './clientHolder';
 import { type ConsequenceFacts, type Consequences, consequences } from './consequences';
 import type {
+  Choice,
   IdentityCheck,
   IdentityFacts,
   LostFactor,
   Method,
   ProofProblem,
+  Starts,
   Wait,
   Way,
 } from './identityCheck';
@@ -25,9 +27,10 @@ import {
   type P2Reason,
 } from './startAgainFlow';
 import { openWait, type WaitEvent, type WaitOpening, type WaitState, waitFlow } from './waitFlow';
+import { canGoWeaker, endsSilently, type StoppedWait, strongerWay } from './waitView';
 
 /**
- * Runs L1, L2, P1, P2 and W0 against the relay and the package. It lives beside the key session:
+ * Runs L1, L2, P1, P2, W0 and W1 against the relay and the package. It lives beside the key session:
  * that one shows K1 to K6, this one everything between them. The new key is made before the
  * identity check and waits in the key session's memory, never here.
  */
@@ -54,6 +57,8 @@ export type StartAgainView =
       readonly screen: 'L1';
       readonly isChecking: boolean;
       readonly devices: readonly OtherDevice[];
+      /** A wait was just stopped here. */
+      readonly notice: StoppedWait | null;
     }
   | {
       readonly screen: 'L2';
@@ -84,8 +89,21 @@ export type StartAgainView =
       readonly lostPasskey: boolean;
     }
   | { readonly screen: 'W0'; readonly wait: WaitState; readonly isCodeNew: boolean }
-  /** Built in plan 28. Until then its place holds the time only. */
-  | { readonly screen: 'W1'; readonly wait: Wait | 'starting' };
+  | {
+      readonly screen: 'W1';
+      readonly wait: Wait | 'starting';
+      /** What the relay said beside the wait, for the sentences and buttons that depend on it. */
+      readonly choice: Choice | null;
+      readonly starts: Starts | null;
+      readonly canGoWeaker: boolean;
+      readonly isStopping: boolean;
+      /** Counts the answers to "Stop" that were not clear, so that each is read out. */
+      readonly unclearStops: number;
+      readonly isChecking: boolean;
+      /** The relay says something else by now; shown after "Continue". `gone`: no wait any more. */
+      readonly later: Wait | 'gone' | null;
+      readonly notice: L2Notice | null;
+    };
 
 export interface StartAgainState {
   readonly origin: Origin;
@@ -98,7 +116,11 @@ export interface StartAgainState {
 }
 
 export type StartAgainExit =
-  | { readonly to: 'R1' | 'O1' | 'back' }
+  | { readonly to: 'O1' }
+  /** `fromWait`: closing R1 comes back to W1. */
+  | { readonly to: 'R1'; readonly fromWait?: true }
+  /** `stoppedWait`: what the next screen says once about the wait that was stopped. */
+  | { readonly to: 'back'; readonly stoppedWait?: StoppedWait }
   | { readonly to: 'E1'; readonly device: OtherDevice }
   /** `stopped`: P1 was stopped with a new key saved. What the next screen says about this try. */
   | { readonly to: 'closed'; readonly stopped: Consequences['thisTry'] | null };
@@ -108,6 +130,8 @@ export type StartAgainEntry =
   | { readonly at: 'L2'; readonly origin: Origin; readonly notice: L2Notice | null }
   /** "Set up again" on I1. */
   | { readonly at: 'I1' }
+  /** Row 8a, or where L2 or I1 would open while a wait runs. */
+  | { readonly at: 'W1'; readonly origin: Origin; readonly notice: L2Notice | null }
   /** From W1: the wait is ready. */
   | { readonly at: 'after_wait'; readonly origin: Origin; readonly wait: Wait }
   /** From W1: the second wait. */
@@ -133,6 +157,16 @@ export interface StartAgainSession {
   checkAgain(): void;
   /** "Go on" on W1, once the wait is ready. */
   useWait(): void;
+  /** "Stop waiting", "Stop it" and "Stop, change nothing" on W1. One press, no question. */
+  stopWait(): void;
+  /** "Use my passkey after all" on W1. */
+  useStronger(): void;
+  /** Asks the relay where the wait stands. What is shown changes only after "Continue". */
+  checkWait(): void;
+  continueWait(): void;
+  /** "Look for my key" and "Start again", once the wait is over. */
+  lookForKey(): void;
+  startAfterWait(): void;
   signOut(): void;
   /** Every button that closes, and "Stop, change nothing". */
   close(): void;
@@ -160,6 +194,9 @@ const UNKNOWN: Consequences = consequences({
   oldStoreHere: false,
   refusedAfterI1: false,
 });
+
+const isSecond = (wait: WaitState): boolean =>
+  wait.kind === 'ask' ? wait.isSecond : wait.reason === 'second_none_left';
 
 export function createStartAgainSession(
   deps: StartAgainDeps,
@@ -315,6 +352,40 @@ export function createStartAgainSession(
 
   // ---- Where an answer leads ----
 
+  /** When the relay was told that the end of a wait was shown. */
+  let shownDone: Promise<void> = Promise.resolve();
+  const showWait = (wait: Wait | 'starting', notice: L2Notice | null = null): void => {
+    // Started again with a stronger way, or the second wait follows: the routing goes on.
+    if (wait !== 'starting' && endsSilently(wait)) {
+      leave({ to: 'back' });
+      return;
+    }
+    dropKey();
+    show({
+      screen: 'W1',
+      wait,
+      choice: facts?.choice ?? null,
+      starts: facts?.starts ?? null,
+      canGoWeaker: wait !== 'starting' && canGoWeaker(facts, wait),
+      isStopping: false,
+      unclearStops: 0,
+      isChecking: false,
+      later: null,
+      notice,
+    });
+    if (wait !== 'starting' && wait.state === 'over' && wait.startedHere) {
+      shownDone = check.waitShown(wait.id).catch(() => undefined);
+    }
+  };
+  /** W1 as the relay sees it now, or where its answer leads if no wait is left. */
+  const showWaitNow = async (): Promise<void> => {
+    show({ screen: 'asking' });
+    const answer = await look();
+    const wait = answer?.wait ?? null;
+    if (wait === null) return follow(afterAsking(answer));
+    showWait(wait);
+  };
+
   const follow = (
     next: Next,
     more: { readonly notFirst?: boolean; readonly notice?: L2Notice } = {},
@@ -348,8 +419,7 @@ export function createStartAgainSession(
         void openW0({ ...next, throwAwayKey });
         break;
       case 'W1':
-        dropKey();
-        show({ screen: 'W1', wait: next.wait });
+        showWait(next.wait, more.notice ?? null);
         break;
       case 'P1':
         if (next.way.way === 'first_setup') lost = next.way.lost;
@@ -387,10 +457,8 @@ export function createStartAgainSession(
   /** The relay no longer takes the way on the screen. */
   const wayClosed = (way: Way): void => {
     const wait = facts?.wait ?? null;
-    if (way.way === 'after_wait' && wait !== null) {
-      dropKey();
-      show({ screen: 'W1', wait });
-    } else follow(afterAsking(facts), { notice: 'undone' });
+    if (way.way === 'after_wait' && wait !== null) showWait(wait);
+    else follow(afterAsking(facts), { notice: 'undone' });
   };
   /** Opens the check for the way of the screen. False: it is not open now. */
   const openCheck = async (): Promise<boolean> => {
@@ -481,7 +549,7 @@ export function createStartAgainSession(
         return true;
       }
       case 'wait':
-        show({ screen: 'W1', wait: begun.wait });
+        showWait(begun.wait);
         return false;
       case 'limit':
         w0({
@@ -525,13 +593,15 @@ export function createStartAgainSession(
     if (checkId === null) return;
     const result = await check.startWait({ lost, checkId, proof: { method, code } });
     if (isOver) return;
-    if (result.kind === 'started') return show({ screen: 'W1', wait: result.wait });
+    if (result.kind === 'started') {
+      // What may be said beside the wait, a free start fewer included, is asked anew.
+      await look();
+      return showWait(result.wait);
+    }
     if (result.kind !== 'unclear') return w0({ type: 'answered', result });
     // Before a word about the wait, the relay is asked for its state.
     const wait = (await look())?.wait ?? null;
-    if (wait !== null && (wait === 'starting' || wait.state !== 'over')) {
-      return show({ screen: 'W1', wait });
-    }
+    if (wait !== null && (wait === 'starting' || wait.state !== 'over')) return showWait(wait);
     w0({ type: 'answered', result });
   };
 
@@ -542,7 +612,7 @@ export function createStartAgainSession(
       case 'L1': {
         const [found] = await Promise.all([deps.devices().catch(() => []), look()]);
         devices = found;
-        return show({ screen: 'L1', isChecking: false, devices });
+        return show({ screen: 'L1', isChecking: false, devices, notice: null });
       }
       case 'L2':
         return follow(
@@ -564,6 +634,21 @@ export function createStartAgainSession(
         const choice = answer?.choice;
         const method = choice !== undefined && 'method' in choice ? choice.method : null;
         return follow({ to: 'P1', way: { way: 'first_setup', lost: [] }, method });
+      }
+      case 'W1': {
+        let answer = await look();
+        // A wait after I1 follows a refusal: an earlier setup could not be ruled out.
+        if (
+          origin === 'I1' &&
+          answer !== null &&
+          (answer.firstSetupRefused || answer.wait !== null)
+        ) {
+          refusedAfterI1 = true;
+          answer = await look();
+        }
+        const wait = answer?.wait ?? null;
+        if (wait !== null) return showWait(wait, entry.notice);
+        return follow(afterAsking(answer), entry.notice === null ? {} : { notice: entry.notice });
       }
       case 'after_wait': {
         await look();
@@ -588,8 +673,21 @@ export function createStartAgainSession(
     show({ ...now, isChecking: true });
     follow(afterAsking(await look()));
   };
+  /** W1, ready: the app is lost too, so a second wait is asked for. */
+  const secondWait = (wait: Wait): void => {
+    if (wait.state !== 'ready' || wait.method !== 'totp') return;
+    lost = [...wait.lost.filter((factor) => factor !== 'totp'), 'totp'];
+    void openW0({
+      why: 'lost',
+      lost,
+      method: 'email',
+      isSecond: true,
+      usableUntil: wait.usableUntil,
+    });
+  };
   const reportLost = async (): Promise<void> => {
     const now = view();
+    if (now.screen === 'W1') return now.wait === 'starting' ? undefined : secondWait(now.wait);
     const method = now.screen === 'P1' ? now.method : now.screen === 'W0' ? 'totp' : null;
     if (!canBeLost(method)) return;
     if (now.screen === 'W0' && (now.wait.kind !== 'ask' || !now.wait.canReportLost)) return;
@@ -599,20 +697,73 @@ export function createStartAgainSession(
     follow(next);
   };
 
+  const stopWait = async (): Promise<void> => {
+    const now = view();
+    if (now.screen !== 'W1' || now.wait === 'starting' || now.isStopping) return;
+    const { wait } = now;
+    show({ ...now, isStopping: true });
+    const result = await check.stopWait(wait.id);
+    const after = view();
+    if (isOver || after.screen !== 'W1') return;
+    if (result.kind === 'unclear') {
+      return show({ ...after, isStopping: false, unclearStops: after.unclearStops + 1 });
+    }
+    // It had ended already: the relay says how.
+    if (result.kind === 'nothing') return void showWaitNow();
+    // "Nothing was changed" is said only where the relay and the wait both allow it.
+    const stoppedWait = result.used !== false || wait.used ? 'used' : 'unused';
+    if (stoppedWait === 'used' || origin === 'I1' || origin === 'A2') {
+      return leave({ to: 'back', stoppedWait });
+    }
+    if (facts !== null) facts = { ...facts, wait: null, starts: result.starts ?? facts.starts };
+    show({ screen: 'L1', isChecking: false, devices, notice: stoppedWait });
+  };
+  const checkWait = async (): Promise<void> => {
+    const now = view();
+    if (now.screen !== 'W1' || now.isChecking || now.isStopping || now.later !== null) return;
+    if (now.wait !== 'starting' && now.wait.state === 'over') return;
+    show({ ...now, isChecking: true });
+    const answer = await look();
+    const after = view();
+    if (isOver || after.screen !== 'W1') return;
+    const same = { ...after, isChecking: false };
+    if (answer === null) return show(same);
+    const { wait } = answer;
+    const shown = after.wait;
+    if (shown === 'starting') {
+      if (wait === 'starting') return show(same);
+      return wait === null ? follow(afterAsking(answer)) : showWait(wait);
+    }
+    if (wait === null || wait === 'starting' || wait.id !== shown.id) {
+      return show({ ...same, later: 'gone' });
+    }
+    if (wait.state !== shown.state) return show({ ...same, later: wait });
+    show({
+      ...same,
+      wait,
+      choice: answer.choice,
+      starts: answer.starts,
+      canGoWeaker: canGoWeaker(answer, wait),
+    });
+  };
+
   return {
     state,
-    enterKey: () => leave({ to: 'R1' }),
+    enterKey: () => leave(view().screen === 'W1' ? { to: 'R1', fromWait: true } : { to: 'R1' }),
     useDevice: () => {
       const [device] = devices;
       if (device !== undefined) leave({ to: 'E1', device });
     },
     ask: () => void ask(),
     back: () => {
+      const now = view();
+      // The second wait was asked for from W1.
+      if (now.screen === 'W0' && isSecond(now.wait)) return void showWaitNow();
       // Where no key works, there is nothing to look for: back to where the person came from.
       if (origin === 'I1' || origin === 'A2') return leave({ to: 'back' });
-      if (view().screen === 'L1') return;
+      if (now.screen === 'L1') return;
       dropKey();
-      show({ screen: 'L1', isChecking: false, devices });
+      show({ screen: 'L1', isChecking: false, devices, notice: null });
     },
     goOn: () => {
       const now = view();
@@ -638,9 +789,7 @@ export function createStartAgainSession(
       w0({ type: 'check_again' });
       void look().then((answer) => {
         const wait = answer?.wait ?? null;
-        if (wait !== null && wait !== 'starting' && wait.state !== 'over') {
-          return show({ screen: 'W1', wait });
-        }
+        if (wait !== null && wait !== 'starting' && wait.state !== 'over') return showWait(wait);
         w0({ type: 'checked', facts: answer });
       });
     },
@@ -650,6 +799,39 @@ export function createStartAgainSession(
       const { id, method, lost: lostThen } = now.wait;
       lost = lostThen;
       follow({ to: 'P1', way: { way: 'after_wait', waitId: id }, method });
+    },
+    stopWait: () => void stopWait(),
+    useStronger: () => {
+      const now = view();
+      if (now.screen !== 'W1' || now.wait === 'starting' || now.wait.state === 'over') return;
+      const method = strongerWay(now.wait, facts?.choice ?? null);
+      if (method === null) return;
+      lost = [];
+      // The relay ends the wait once the stronger way was used.
+      follow({ to: 'P1', way: { way: 'now' }, method });
+    },
+    checkWait: () => void checkWait(),
+    continueWait: () => {
+      const now = view();
+      if (now.screen !== 'W1' || now.later === null) return;
+      if (now.later === 'gone') return leave({ to: 'back' });
+      showWait(now.later);
+    },
+    lookForKey: () => {
+      const now = view();
+      if (now.screen !== 'W1' || now.wait === 'starting' || now.wait.state !== 'over') return;
+      if (state.getSnapshot().said.noKeyWorks) return;
+      show({ screen: 'L1', isChecking: false, devices, notice: null });
+    },
+    startAfterWait: () => {
+      const now = view();
+      if (now.screen !== 'W1' || now.wait === 'starting' || now.wait.state !== 'over') return;
+      show({ screen: 'asking' });
+      void shownDone.then(async () => {
+        // After I1 that screen: the routing finds it, now that the wait is gone.
+        if (origin === 'I1') return leave({ to: 'back' });
+        follow(afterAsking(await look()));
+      });
     },
     signOut: () => leave({ to: 'O1' }),
     close: () => {

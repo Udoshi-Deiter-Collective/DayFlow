@@ -20,6 +20,7 @@ const WAIT: Wait = {
   earliestAt: 2,
   startedHere: true,
   used: false,
+  reason: null,
 };
 const PASSKEY: Choice = { kind: 'now', method: 'passkey' };
 const ONLY_EMAIL: Choice = { kind: 'after_wait', method: 'email', why: 'only_email' };

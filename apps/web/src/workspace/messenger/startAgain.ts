@@ -1,6 +1,12 @@
 import { authApi, runBrowserPasskeyCheck } from '../api/authApi';
 import { relayClient } from '../api/relayClient';
-import { type AppKeys, keySession, startAgainSession, stoppedTry } from './clientHolder';
+import {
+  type AppKeys,
+  keySession,
+  startAgainSession,
+  stoppedTry,
+  stoppedWait,
+} from './clientHolder';
 import { createIdentityCheck } from './identityCheck';
 import {
   createStartAgainSession,
@@ -29,6 +35,7 @@ export function beginStartAgain(
   startAgainSession.getSnapshot()?.stop();
   // What an earlier try left to say is said or outdated by now.
   stoppedTry.set(null);
+  stoppedWait.set(null);
   const session = createStartAgainSession(
     {
       check: identityCheck,

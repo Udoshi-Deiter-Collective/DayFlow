@@ -24,6 +24,7 @@ const WAIT: Wait = {
   earliestAt: 2,
   startedHere: true,
   used: false,
+  reason: null,
 };
 const ONLY_EMAIL = { why: 'only_email', lost: [], method: 'email' } as const;
 const ask = (more: Partial<AskWait> = {}): AskWait => ({

@@ -1,4 +1,5 @@
 import type { NewKeyReason, PathVariant, RealState } from '@dayflow/messenger';
+import type { WaitFact } from './waitView';
 
 /**
  * Which screen of the messenger opens: the table "Which screen opens" of 03-UI-SPEC, as code. No
@@ -35,10 +36,7 @@ export interface RoutingFacts {
     readonly answer: 'me' | 'not_me' | null;
   } | null;
   /** Null: there is none. */
-  readonly wait:
-    | { readonly state: 'waiting' | 'ready' | 'over'; readonly startedHere: boolean }
-    | null
-    | 'unknown';
+  readonly wait: WaitFact;
   readonly hasRecord: boolean;
   /** Null until the package has looked. If it cannot, `no_answer`. */
   readonly resume: Resume | null;
@@ -111,7 +109,7 @@ const LOAD: Screen = { id: 'load' };
 const U1: Screen = { id: 'U1' };
 
 /** Null while nobody knows. */
-const holdsKeys = (real: RealState | null): boolean | null => {
+export const holdsKeys = (real: RealState | null): boolean | null => {
   if (real === null || real.kind === 'no_answer') return null;
   if (real.kind === 'no_keys') return false;
   if (real.kind === 'no_usable_setup') return real.holdsKeys;
