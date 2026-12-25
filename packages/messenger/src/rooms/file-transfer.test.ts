@@ -44,7 +44,13 @@ class FakeRequest implements UploadRequest {
   setRequestHeader(name: string, value: string): void {
     this.#headers = { ...this.#headers, [name]: value };
   }
-  send(body: ArrayBuffer): void {
+  send(blob: Blob): void {
+    // No type of its own, so that the header alone says what it is.
+    expect(blob.type).toBe('');
+    void this.#arrive(blob);
+  }
+  async #arrive(blob: Blob): Promise<void> {
+    const body = await blob.arrayBuffer();
     const upload = { url: this.#url, headers: this.#headers, body, request: this };
     FakeRequest.uploads = [...FakeRequest.uploads, upload];
     const answer = FakeRequest.answer(upload, FakeRequest.uploads.length);

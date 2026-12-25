@@ -103,10 +103,18 @@ async function startSite(): Promise<ChildProcess> {
   return site;
 }
 
+/** For Chromium: a microphone that plays a tone, granted without a question, and sound without a press. */
+export const FALSE_MICROPHONE: readonly string[] = [
+  '--use-fake-device-for-media-stream',
+  '--use-fake-ui-for-media-stream',
+  '--autoplay-policy=no-user-gesture-required',
+];
+
 /** `site`: what answers under the origin. With `app` there is no `lab`. */
 export function useBrowsers(
   relay: Pick<RealRelay, 'api'>,
   site: 'test page' | 'app' = 'test page',
+  args: readonly string[] = [],
 ): Browsers {
   let chrome: Browser | null = null;
   let server: Awaited<ReturnType<typeof preview>> | null = null;
@@ -118,7 +126,7 @@ export function useBrowsers(
     // The network of containers that have just started changes for a moment. Chromium then ends
     // every open request with ERR_NETWORK_CHANGED, also those to this computer.
     await new Promise((resolve) => setTimeout(resolve, 4_000));
-    chrome = await chromium.launch();
+    chrome = await chromium.launch({ args: [...args] });
     if (site === 'app') {
       app = await startSite();
       return;

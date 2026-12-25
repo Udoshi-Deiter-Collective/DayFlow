@@ -51,9 +51,9 @@ class FakeUpload implements UploadRequest {
   open = (): void => undefined;
   setRequestHeader = (): void => undefined;
   abort = (): void => queueMicrotask(() => this.onabort?.());
-  send(body: ArrayBuffer): void {
+  send(blob: Blob): void {
     const answer = uploadAnswer();
-    queueMicrotask(() => {
+    void blob.arrayBuffer().then((body) => {
       if (answer === 'hang') return;
       if (answer === 'broken') return this.onerror?.();
       uploads.push(body);

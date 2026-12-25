@@ -35,7 +35,7 @@ type EndListener = { listen(event?: object): void }['listen'];
 export interface UploadRequest {
   open(method: string, url: string): void;
   setRequestHeader(name: string, value: string): void;
-  send(body: ArrayBuffer): void;
+  send(body: Blob): void;
   abort(): void;
   readonly status: number;
   readonly responseText: string;
@@ -114,7 +114,7 @@ export function createFileTransfer(options: FileTransferOptions): FileTransfer {
 
   const upload = (
     token: string,
-    body: ArrayBuffer,
+    body: Blob,
     onPercent: (percent: number) => void,
     stop: AbortSignal,
   ): Promise<{ readonly status: number; readonly text: string }> =>
@@ -220,8 +220,10 @@ export function createFileTransfer(options: FileTransferOptions): FileTransfer {
       onProgress('locking', 100);
 
       onProgress('sending', 0);
+      // As a blob, which the browser hands on in pieces and holds only once.
+      const locked = new Blob([data]);
       const answer = await withToken('not_sent', (token) =>
-        upload(token, data, (percent) => onProgress('sending', percent), stop),
+        upload(token, locked, (percent) => onProgress('sending', percent), stop),
       );
       const url = answer.status === 200 ? addressOf(answer.text) : null;
       const source = readFileSource({
