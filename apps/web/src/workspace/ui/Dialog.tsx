@@ -8,6 +8,8 @@ export interface DialogProps {
   readonly title: string;
   readonly description?: string;
   readonly className?: string;
+  /** Off where a slip of the mouse would lose what was typed. */
+  readonly closeOnBackdrop?: boolean;
   readonly children: ReactNode;
 }
 
@@ -21,6 +23,7 @@ export function Dialog({
   title,
   description,
   className,
+  closeOnBackdrop = true,
   children,
 }: DialogProps): JSX.Element | null {
   const titleId = useId();
@@ -65,7 +68,7 @@ export function Dialog({
         onClose();
       }}
       onClick={(ev) => {
-        if (ev.target === dialogRef.current) onClose();
+        if (closeOnBackdrop && ev.target === dialogRef.current) onClose();
       }}
       onKeyDown={(ev) => {
         if (ev.key === 'Escape') {

@@ -23,15 +23,26 @@ export default defineConfig({
       scale: 'css',
     },
   },
-  webServer: {
-    command: 'pnpm --filter @dayflow/web preview',
-    // The preview proxies /v1 to the relay, which on some machines is the live one. Requests that a
-    // closing page still sends get past the stubs, so they must lead nowhere (port 9 is closed).
-    env: { VITE_RELAY_URL: 'http://127.0.0.1:9' },
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 120_000,
-  },
+  // Never reused: whatever already listens there, such as an older build, would be tested in place of
+  // this one without a word. Playwright stops instead and says that the port is taken.
+  webServer: [
+    {
+      command: 'pnpm --filter @dayflow/web preview',
+      // The preview proxies /v1 to the relay, which on some machines is the live one. Requests that a
+      // closing page still sends get past the stubs, so they must lead nowhere (port 9 is closed).
+      env: { VITE_RELAY_URL: 'http://127.0.0.1:9' },
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      // The messenger's screens with prepared data (apps/web/e2e/messenger-states).
+      command: 'pnpm --filter @dayflow/web preview:messenger-states',
+      url: 'http://127.0.0.1:4174',
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
   use: {
     baseURL: 'http://127.0.0.1:4173',
     timezoneId: 'UTC',
