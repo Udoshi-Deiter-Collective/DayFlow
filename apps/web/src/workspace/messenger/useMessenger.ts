@@ -4,7 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { relayClient } from '../api/relayClient';
 import { useAuth } from '../state/authStore';
 import { STORAGE_KEYS, workspaceStorage } from '../state/storage';
-import { type AppClient, type AppKeys, openClient, restartMark } from './clientHolder';
+import {
+  type AppClient,
+  type AppKeys,
+  type AppTrust,
+  openClient,
+  restartMark,
+} from './clientHolder';
 import { type LocalFacts, type SignIn, settleLocalData } from './localData';
 import { type AgeBand, createMessengerApi, type SavedProfile } from './messengerApi';
 import { createNoticeApi, type Mark } from './notices';
@@ -23,6 +29,19 @@ const askWait = async (): Promise<WaitFact> => {
     import('./waitView'),
   ]);
   return waitFact(await identityCheck.choiceNow().catch(() => null));
+};
+
+/** Row 12 alone needs it, so only a device that no key helps loads the list. */
+const askOtherDevice = async (trust: AppTrust): Promise<boolean | 'unknown'> => {
+  const [{ devicesOf }, { hasDeviceToAsk }] = await Promise.all([
+    import('./devicesPlace'),
+    import('./devices'),
+  ]);
+  return hasDeviceToAsk(
+    await devicesOf(trust)
+      .load()
+      .catch(() => null),
+  );
 };
 
 export const openMessengerClient = (scope: string) =>
@@ -85,7 +104,7 @@ const factsFrom = (
     resume: null,
     profile: 'unknown',
     real: null,
-    // Which devices have messages is not known before plan 20.
+    // Asked for once the package has looked, and only where row 12 needs it.
     hasOtherConfirmedDevice: 'unknown',
     mismatch: false,
     storeWasCleared: false,
@@ -160,8 +179,19 @@ async function lookInside(scope: string, facts: RoutingFacts): Promise<Look> {
         local.record(scope),
         local.isRestoring(scope),
       ]);
+      const hasOtherConfirmedDevice =
+        real.kind === 'no_usable_setup' && !real.holdsKeys
+          ? await askOtherDevice(trust)
+          : facts.hasOtherConfirmedDevice;
       return lookOf(
-        { ...facts, real, wait, mismatch: kept.length > 0, storeWasCleared },
+        {
+          ...facts,
+          real,
+          wait,
+          hasOtherConfirmedDevice,
+          mismatch: kept.length > 0,
+          storeWasCleared,
+        },
         {
           isSetupUnfinished: record?.path === 'setup',
           isRestoreUnfinished: isRestoring || kept.length > 0,

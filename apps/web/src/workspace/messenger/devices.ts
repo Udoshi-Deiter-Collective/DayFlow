@@ -125,6 +125,15 @@ export const otherToCompareWith = (devices: readonly MessagingDevice[]): readonl
     .filter((device) => !device.isThisDevice && device.signed && device.relayDeviceId !== null)
     .map(({ id, name, lastUsedAt, matrixDeviceId }) => ({ id, name, lastUsedAt, matrixDeviceId }));
 
+/**
+ * Routing row 12: can another device hand over the keys? Unknown without a fresh answer of both
+ * the relay and the package, so that neither L1 nor I1 opens on a guess.
+ */
+export const hasDeviceToAsk = (devices: readonly MessagingDevice[] | null): boolean | 'unknown' => {
+  if (devices === null || devices.some((device) => device.trust === 'unknown')) return 'unknown';
+  return otherToCompareWith(devices).length > 0;
+};
+
 export interface DevicesSource {
   /** Null: the relay did not answer as agreed. */
   load(): Promise<readonly MessagingDevice[] | null>;

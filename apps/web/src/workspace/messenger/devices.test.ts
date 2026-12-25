@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  hasDeviceToAsk,
   joinDevices,
   otherToCompareWith,
   type RelayDevice,
@@ -153,5 +154,25 @@ describe('readDevices', () => {
 
   it.each([[null], [{}], [{ devices: 'none' }]])('%j does not look as agreed', (body) => {
     expect(readDevices(body)).toBeNull();
+  });
+});
+
+describe('hasDeviceToAsk', () => {
+  const SIGNED = { confirmed: false, signed: true };
+  it.each([
+    ['another device that the identity signed', [HERE, relay(2)], ['M1', 'M2'], true],
+    ['this device alone', [HERE], ['M1'], false],
+    ['another device that the identity did not sign', [HERE, relay(2)], ['M1'], false],
+  ] as const)('%s', (_name, listed, signed, expected) => {
+    const trusted = signed.map((matrixDeviceId) => ({ matrixDeviceId, ...SIGNED }));
+    expect(hasDeviceToAsk(joinDevices(listed, trusted))).toBe(expected);
+  });
+
+  it.each([
+    ['the relay did not answer', null],
+    ['the package has no fresh answer', joinDevices([HERE, relay(2)], null)],
+    ['the package can not say', joinDevices([HERE], undefined)],
+  ] as const)('is unknown where %s, so that nothing begins anew on a guess', (_name, devices) => {
+    expect(hasDeviceToAsk(devices)).toBe('unknown');
   });
 });
