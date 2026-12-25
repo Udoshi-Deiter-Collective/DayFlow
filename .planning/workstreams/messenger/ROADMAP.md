@@ -79,7 +79,7 @@ Plans:
 **Plans**: 32 plans
 
 Plans:
-- [ ] 03-01-PLAN.md — Key-query fix and start conditions (wave 1)
+- [x] 03-01-PLAN.md — Key-query fix and start conditions (wave 1)
 - [ ] 03-02-PLAN.md — Package and its boundary (wave 2)
 - [ ] 03-03-PLAN.md — Licences and size budgets (wave 3)
 - [ ] 03-04-PLAN.md — Local records and tokens (wave 4)
