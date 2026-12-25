@@ -13,6 +13,8 @@
     { "path": "./packages/store/tsconfig.test.json" },
     { "path": "./packages/sync/tsconfig.json" },
     { "path": "./packages/sync/tsconfig.test.json" },
+    { "path": "./packages/messenger/tsconfig.json" },
+    { "path": "./packages/messenger/tsconfig.test.json" },
     { "path": "./packages/connectors/tsconfig.json" },
     { "path": "./packages/connectors/tsconfig.test.json" },
     { "path": "./apps/web/tsconfig.json" },

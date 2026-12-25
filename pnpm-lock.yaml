@@ -77,6 +77,9 @@ importers:
       '@dayflow/forms':
         specifier: workspace:*
         version: link:../../packages/forms
+      '@dayflow/messenger':
+        specifier: workspace:*
+        version: link:../../packages/messenger
       '@dayflow/store':
         specifier: workspace:*
         version: link:../../packages/store
@@ -188,6 +191,12 @@ importers:
       '@dayflow/tokens':
         specifier: workspace:*
         version: link:../tokens
+
+  packages/messenger:
+    dependencies:
+      matrix-js-sdk:
+        specifier: 45.4.0
+        version: 45.4.0
 
   packages/store:
     dependencies:

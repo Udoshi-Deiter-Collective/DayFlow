@@ -1,0 +1,33 @@
+{
+  "name": "@dayflow/messenger",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./local": {
+      "types": "./dist/local/index.d.ts",
+      "default": "./dist/local/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run --project messenger"
+  },
+  "dependencies": {
+    "matrix-js-sdk": "45.4.0"
+  },
+  "peerDependencies": {},
+  "optionalDependencies": {}
+}

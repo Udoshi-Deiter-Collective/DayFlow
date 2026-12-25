@@ -23,9 +23,14 @@ packages:
 # Reviewed 2026-12-23 (services/relay: nodemailer 6 → 10 for its high-severity advisories):
 #   - nodemailer (npm run build): author-side `prepare` script only, and the build script it names is
 #     not in the published package; zero preinstall/install/postinstall scripts.
+#
+# Reviewed 2026-12-24 (packages/messenger: matrix-js-sdk and its transitive deps):
+#   - content-type (ts-scripts install && npm run build): author-side `prepare` script only; zero
+#     preinstall/install/postinstall scripts.
 onlyBuiltDependencies:
   - aria-hidden
   - chrono-node
+  - content-type
   - cookie
   - nodemailer
   - orderedmap
