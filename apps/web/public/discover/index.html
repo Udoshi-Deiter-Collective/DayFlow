@@ -1,0 +1,1724 @@
+<!doctype html>
+<html lang="en" class="still no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DayFlow — Your day, in orbit.</title>
+    <meta
+      name="description"
+      content="Experience DayFlow: a self-organizing personal operating surface that turns the waterfall of digital life into a calm, explainable orbital glance."
+    />
+    <meta name="theme-color" content="#06080f" /> <!-- /* palette-allow: a meta tag cannot read a style variable */ -->
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/discover/story.css" />
+    <script defer src="/discover/story.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#top">Skip to content</a>
+
+    <header class="topbar-shell">
+      <div class="topbar wrap">
+        <a class="brand" href="#top">
+          <img src="/dayflow-logo.png" width="38" height="38" alt="" />
+          <span>DayFlow</span>
+        </a>
+
+        <nav class="topbar-nav" aria-label="Primary">
+          <a href="#collapse">Waterfall → Orbit</a>
+          <a href="#day">Thursday</a>
+          <a href="#tour">Tour</a>
+          <a href="#priorities">Salience</a>
+          <a href="#hub">Hub &amp; Glance</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+
+        <div class="topbar-actions">
+          <button
+            id="why-global"
+            class="glass-chip util-chip"
+            type="button"
+            aria-pressed="false"
+            title="Inspect ranking math on live demos (Shortcut: ?)"
+            hidden
+          >
+            <kbd>?</kbd><span>Why</span>
+          </button>
+          <a class="nav-link login" href="/login">Sign in</a>
+          <a class="cta-pill" href="/request-account">
+            Get started <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ACT I: REAL-TIME WEBGL LIVING EARTH & ORBITAL TELEMETRY HERO -->
+      <section class="flight" aria-label="Introduction">
+        <div class="sky">
+          <canvas class="starfield" aria-hidden="true"></canvas>
+
+          <div class="hero wrap">
+            <div class="intro">
+              <div class="eyebrow">
+                <span class="dot live" aria-hidden="true"></span>
+                <span>Personal Operating Surface</span>
+              </div>
+
+              <h1>Your day,<br />in <em>orbit.</em></h1>
+
+              <p class="hero-copy">
+                Every app hands you another reverse-chronological feed. DayFlow replaces the
+                waterfall with a calm, self-organizing orbital surface — lifting what deviated from
+                <strong>your</strong> baseline and quietly shelving the rest.
+              </p>
+
+              <div class="hero-actions">
+                <a class="cta-pill cta-lg" href="/request-account">
+                  Get started <span aria-hidden="true">↗</span>
+                </a>
+                <a class="ghost-pill" href="#collapse">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    <path d="M10 8.5L16 12L10 15.5Z" fill="currentColor" />
+                  </svg>
+                  <span>Feel how it works</span>
+                </a>
+              </div>
+
+              <div class="hero-metrics" role="group" aria-label="Core capabilities">
+                <div class="metric-pill">
+                  <strong>Local-first</strong>
+                  <span>OPFS SQLite + E2EE sync</span>
+                </div>
+                <div class="metric-pill">
+                  <strong>Explainable</strong>
+                  <span>Deterministic offline rank</span>
+                </div>
+                <div class="metric-pill">
+                  <strong>9 Lumen forms</strong>
+                  <span>Zero pie charts or noise</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="world-stage">
+              <div class="world" id="orbit-world">
+                <div class="planet-aura" aria-hidden="true"></div>
+
+                <!-- Rear orbital paths behind Earth -->
+                <svg
+                  class="rings rings-back"
+                  viewBox="-520 -520 1040 1040"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <g transform="rotate(-22)">
+                    <path d="M-470 0A470 128 0 0 1 470 0" stroke-width="1.3" style="stroke:color-mix(in srgb, var(--c-7dd3fc) 42%, transparent)" />
+                    <path d="M-555 0A555 186 0 0 1 555 0" stroke-width="1.2" style="stroke:color-mix(in srgb, var(--c-56b4ff) 28%, transparent)" />
+                    <path
+                      d="M-640 0A640 244 0 0 1 640 0"
+                     
+                      stroke-width="1.1"
+                      stroke-dasharray="4 8" style="stroke:color-mix(in srgb, var(--c-94c5ff) 22%, transparent)"
+                    />
+                  </g>
+                </svg>
+
+                <!-- Zero-latency static fallback Earth + Live WebGL2 Earth -->
+                <div class="globe-shell">
+                  <img
+                    class="earth-fallback"
+                    src="/discover/planet.webp"
+                    fetchpriority="high"
+                    alt="DayFlow 3D Earth showing twilight and city lights"
+                  />
+                  <canvas
+                    id="earth-gl"
+                    class="earth-gl"
+                    aria-label="Interactive 3D Earth — drag to spin"
+                  ></canvas>
+                  <div class="glint" aria-hidden="true"></div>
+                </div>
+
+                <!-- Front orbital paths in front of Earth -->
+                <svg
+                  class="rings rings-front"
+                  viewBox="-520 -520 1040 1040"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <g transform="rotate(-22)">
+                    <path d="M-470 0A470 128 0 0 0 470 0" stroke-width="1.45" style="stroke:color-mix(in srgb, var(--c-e0f2fe) 72%, transparent)" />
+                    <path d="M-555 0A555 186 0 0 0 555 0" stroke-width="1.2" style="stroke:color-mix(in srgb, var(--c-7dd3fc) 38%, transparent)" />
+                    <path
+                      d="M-640 0A640 244 0 0 0 640 0"
+                     
+                      stroke-width="1.1"
+                      stroke-dasharray="4 8" style="stroke:color-mix(in srgb, var(--c-94c5ff) 24%, transparent)"
+                    />
+                  </g>
+                </svg>
+
+                <!-- Interactive Orbiting Satellites -->
+                <button
+                  type="button"
+                  class="sat sat-weather is-focused"
+                  data-sat="weather"
+                  data-lat="40.7"
+                  data-lon="-74.0"
+                  data-orbit-r="0.56"
+                  data-orbit-a="-2.35"
+                  aria-pressed="true"
+                >
+                  <span class="sat-icon weather-ico" aria-hidden="true">
+                    <svg aria-hidden="true" width="34" height="30" viewBox="0 0 52 48">
+                      <defs>
+                        <linearGradient id="df-cloud" x2=".32" y2="1">
+                          <stop style="stop-color:var(--c-ffffff)" />
+                          <stop offset="1" style="stop-color:var(--c-9ccfff)" />
+                        </linearGradient>
+                      </defs>
+                      <circle cx="33" cy="16" r="11" style="fill:var(--c-fbbf24)" />
+                      <path
+                        d="M12 41a10 10 0 0 1-1-19A13.5 13.5 0 0 1 38 25a8.5 8.5 0 0 1 0 16Z"
+                        fill="url(#df-cloud)"
+                      />
+                    </svg>
+                  </span>
+                  <span class="sat-body">
+                    <strong class="num">72°</strong>
+                    <small>Partly cloudy · Rain 5 PM</small>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="sat sat-market"
+                  data-sat="market"
+                  data-lat="51.5"
+                  data-lon="-0.1"
+                  data-orbit-r="0.64"
+                  data-orbit-a="0.28"
+                  aria-pressed="false"
+                >
+                  <span class="sat-body">
+                    <strong>S&amp;P 500</strong>
+                    <small class="delta-up num">↗ +0.84%</small>
+                  </span>
+                  <svg class="mini-spark" width="66" height="28" viewBox="0 0 84 36" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="df-spark" x2="0" y2="1">
+                        <stop stop-opacity=".42" style="stop-color:var(--c-34d399)" />
+                        <stop offset="1" stop-opacity="0" style="stop-color:var(--c-34d399)" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M1 30L8 24L14 26L21 19L25 22L31 20L38 11L42 13L47 10L53 18L61 12L66 14L74 5L78 7L83 3"
+                      fill="none"
+                     
+                      stroke-width="2.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round" style="stroke:var(--c-34d399)"
+                    />
+                    <path
+                      d="M1 30L8 24L14 26L21 19L25 22L31 20L38 11L42 13L47 10L53 18L61 12L66 14L74 5L78 7L83 3V36H1Z"
+                      fill="url(#df-spark)"
+                    />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  class="sat sat-news"
+                  data-sat="news"
+                  data-lat="35.6"
+                  data-lon="139.7"
+                  data-orbit-r="0.60"
+                  data-orbit-a="2.25"
+                  aria-pressed="false"
+                >
+                  <span class="sat-dot dot-world" aria-hidden="true"></span>
+                  <span class="sat-body">
+                    <strong>Top stories</strong>
+                    <small>3 active · 18 shelved</small>
+                  </span>
+                  <span class="sat-count num">3</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="sat sat-hub"
+                  data-sat="hub"
+                  data-lat="37.7"
+                  data-lon="-122.4"
+                  data-orbit-r="0.68"
+                  data-orbit-a="-0.92"
+                  aria-pressed="false"
+                >
+                  <span class="sat-dot dot-amber" aria-hidden="true"></span>
+                  <span class="sat-body">
+                    <strong>Launch review</strong>
+                    <small>Due 3:00 PM · Maya</small>
+                  </span>
+                </button>
+              </div>
+
+              <!-- Live Orbital Focus Callout Pill -->
+              <div class="orbit-callout glass-card" aria-live="polite" id="orbit-callout">
+                <div class="callout-meta">
+                  <span class="dot dot-amber" id="callout-dot" aria-hidden="true"></span>
+                  <span id="callout-tag">Weather &amp; day · Example</span>
+                  <span class="callout-hint" id="orbit-drag-hint">Drag Earth to spin</span>
+                </div>
+                <strong id="callout-title">Rain arrives by 5 PM — take the train today</strong>
+                <p id="callout-desc">
+                  80% chance of rain before your usual bike commute (+50 pts above your 30-day
+                  baseline).
+                </p>
+              </div>
+            </div>
+
+            <div class="rail">
+              <a class="scroll-cue" href="#collapse">
+                <span class="scroll-circle" aria-hidden="true">↓</span>
+                <span>Scroll to explore</span>
+              </a>
+              <div class="rail-controls">
+                <span class="shortcut-legend" aria-hidden="true">
+                  <kbd>?</kbd> Why overlay · <kbd>P</kbd> Privacy curtain
+                </span>
+                <button id="motion" class="glass-chip" type="button" hidden>Pause motion</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT II: THE WATERFALL COLLAPSE (CORE THESIS INTERACTION) -->
+      <section id="collapse" class="section wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">
+              <span class="line" aria-hidden="true"></span>
+              <span>Why state-ordered beats recency</span>
+            </div>
+            <h2>Collapse the <em>waterfall.</em></h2>
+            <p class="lead">
+              Every app sorts by what arrived last, giving a promo email the same weight as a
+              changed deadline. Toggle DayFlow’s salience lens to watch 22 noisy notifications
+              collapse into one calm orbital surface.
+            </p>
+          </div>
+
+          <div class="lens-switch" role="group" aria-label="Display mode" hidden id="lens-controls">
+            <button type="button" class="lens-btn" data-lens="waterfall" aria-pressed="false">
+              Recency waterfall <span class="count-badge num">22</span>
+            </button>
+            <button type="button" class="lens-btn is-active" data-lens="surface" aria-pressed="true">
+              DayFlow surface <span class="count-badge num">2 active</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="collapse-stage glass-card" id="collapse-stage" data-mode="surface">
+          <div class="collapse-toolbar">
+            <div class="collapse-status" aria-live="polite" id="collapse-status">
+              <span class="dot live" aria-hidden="true"></span>
+              <strong>State-ordered surface</strong>
+              <span>2 active · 3 in brief · 17 quietly shelved</span>
+            </div>
+            <div class="collapse-kpis">
+              <span class="kpi-pill"><i class="dot dot-rose"></i> Active <b class="num" id="kpi-active">2</b></span>
+              <span class="kpi-pill"><i class="dot dot-azure"></i> In brief <b class="num" id="kpi-brief">3</b></span>
+              <span class="kpi-pill"><i class="dot dot-muted"></i> Shelved <b class="num" id="kpi-shelved">17</b></span>
+            </div>
+          </div>
+
+          <div class="collapse-grid" id="collapse-grid">
+            <div class="collapse-col col-active">
+              <div class="col-label">
+                <span>Needs you now</span>
+                <small>High baseline deviation or deadline</small>
+              </div>
+              <div class="signal-stack" id="stack-active">
+                <div class="signal-card is-urgent" data-sig="rain">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-amber"></i>Weather · Personal</span>
+                    <span class="sig-age num">6m ago</span>
+                  </div>
+                  <strong>Rain jumps to 80% by 5 PM</strong>
+                  <p>Crossed your 50% evening bike-commute threshold.</p>
+                  <div class="why-xray" hidden>
+                    <span>Baseline Δ <b>+2.8σ</b></span>
+                    <span>Horizon <b>4h</b></span>
+                    <span>Score <b class="num">0.91</b></span>
+                  </div>
+                </div>
+
+                <div class="signal-card is-deadline" data-sig="maya">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-rose"></i>Mail · Work</span>
+                    <span class="sig-age num">14m ago</span>
+                  </div>
+                  <strong>Maya Chen: Launch photos needed by 3 PM</strong>
+                  <p>Moved 90 minutes earlier than yesterday’s schedule.</p>
+                  <div class="why-xray" hidden>
+                    <span>Actionable <b>Yes</b></span>
+                    <span>Horizon <b>2h 20m</b></span>
+                    <span>Score <b class="num">0.87</b></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="collapse-col col-brief">
+              <div class="col-label">
+                <span>In your brief</span>
+                <small>Ready when you look up</small>
+              </div>
+              <div class="signal-stack" id="stack-brief">
+                <div class="signal-card" data-sig="transit">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-azure"></i>Transit · Local</span>
+                    <span class="sig-age num">22m ago</span>
+                  </div>
+                  <strong>5:15 train moved to Track 4</strong>
+                  <p>Relevant because rain puts you on the train today.</p>
+                  <div class="why-xray" hidden>
+                    <span>Context <b>Commute</b></span>
+                    <span>Score <b class="num">0.64</b></span>
+                  </div>
+                </div>
+
+                <div class="signal-card" data-sig="sp500">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-emerald"></i>Markets · Watch</span>
+                    <span class="sig-age num">31m ago</span>
+                  </div>
+                  <strong>S&amp;P 500 +0.84% vs 24h open</strong>
+                  <p>Within your normal volatility band — no alert spent.</p>
+                  <div class="why-xray" hidden>
+                    <span>Baseline Δ <b>+0.4σ</b></span>
+                    <span>Score <b class="num">0.48</b></span>
+                  </div>
+                </div>
+
+                <div class="signal-card" data-sig="observatory">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-violet"></i>Space &amp; science</span>
+                    <span class="sig-age num">1h ago</span>
+                  </div>
+                  <strong>Inside the new city observatory</strong>
+                  <p>Matched your saved interest — queued for train reading.</p>
+                  <div class="why-xray" hidden>
+                    <span>Affinity <b>High</b></span>
+                    <span>Score <b class="num">0.42</b></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="collapse-col col-shelf">
+              <div class="col-label">
+                <span>Calm shelf</span>
+                <small>17 updates held quietly — zero pings</small>
+              </div>
+              <div class="signal-stack" id="stack-shelf">
+                <div class="signal-card is-quiet" data-sig="promo1">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-muted"></i>Newsletter</span>
+                    <span class="sig-age num">1m ago</span>
+                  </div>
+                  <strong>Weekly SaaS Growth Digest 214</strong>
+                  <p>Routine cadence — shelved automatically.</p>
+                  <div class="why-xray" hidden>
+                    <span>Novelty <b>Low</b></span>
+                    <span>Score <b class="num">0.12</b></span>
+                  </div>
+                </div>
+
+                <div class="signal-card is-quiet" data-sig="promo2">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-muted"></i>Slack · #random</span>
+                    <span class="sig-age num">3m ago</span>
+                  </div>
+                  <strong>11 emoji reactions on coffee poll</strong>
+                  <p>Low actionability — held out of focus.</p>
+                  <div class="why-xray" hidden>
+                    <span>Quietude <b>Muted</b></span>
+                    <span>Score <b class="num">0.08</b></span>
+                  </div>
+                </div>
+
+                <div class="signal-card is-quiet" data-sig="promo3">
+                  <div class="sig-top">
+                    <span class="sig-source"><i class="dot dot-muted"></i>Store · Receipt</span>
+                    <span class="sig-age num">9m ago</span>
+                  </div>
+                  <strong>Your package left a regional hub</strong>
+                  <p>On time — surfaces only if delayed.</p>
+                  <div class="why-xray" hidden>
+                    <span>Baseline Δ <b>0.0σ</b></span>
+                    <span>Score <b class="num">0.09</b></span>
+                  </div>
+                </div>
+
+                <div class="shelf-summary">
+                  <span>+ 14 more routine newsletters, promos &amp; status pings</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT III: A THURSDAY IN ORBIT (24-HOUR ORBITAL SUN DIAL + LIVING PREVIEW) -->
+      <section id="day" class="section wrap">
+        <div class="eyebrow">
+          <span class="line" aria-hidden="true"></span>
+          <span>A day with DayFlow</span>
+        </div>
+        <h2>What changed while<br />you were <em>away?</em></h2>
+        <p class="lead">
+          Your priorities at 7:15 AM aren’t your priorities at 12:40 PM. Scrub across Thursday — or
+          scroll — to watch the sun, scenarios, and your living board shift automatically.
+        </p>
+
+        <div class="jump" role="navigation" aria-label="Jump to interactive demos">
+          <a href="#tour">Explore the workspace</a>
+          <a href="#priorities">Try the rain watch</a>
+          <a href="#hub">Command Glance AI</a>
+          <a href="#privacy">Draw the Privacy Curtain</a>
+        </div>
+
+        <div class="timeline" id="day-timeline">
+          <div class="day-stage-wrap">
+            <div class="day-scene glass-card" id="day-scene" data-phase="0">
+              <div class="day-sky-layer sky-dawn" aria-hidden="true"></div>
+              <div class="day-sky-layer sky-midday" aria-hidden="true"></div>
+              <div class="day-sky-layer sky-dusk" aria-hidden="true"></div>
+              <div class="day-sky-layer sky-night" aria-hidden="true"></div>
+
+              <div class="day-hud-top">
+                <div class="day-clock">
+                  <span class="day-weekday">Thursday</span>
+                  <b class="num" id="day-time">7:15 AM</b>
+                </div>
+                <div class="scenario-strip" role="group" aria-label="Active scenario">
+                  <span class="sc-pill is-active" data-sc="Personal">Personal</span>
+                  <span class="sc-pill" data-sc="Work">Work</span>
+                  <span class="sc-pill" data-sc="Quiet">Quiet</span>
+                </div>
+              </div>
+
+              <!-- Orbital Celestial Arc -->
+              <svg class="sun-arc" viewBox="0 0 600 240" preserveAspectRatio="xMidYMax meet" fill="none" aria-hidden="true">
+                <path
+                  d="M 48 216 Q 300 -72 552 216"
+                 
+                  stroke-width="1.5"
+                  stroke-dasharray="4 7" style="stroke:color-mix(in srgb, var(--c-ffffff) 42%, transparent)"
+                />
+                <circle cx="48" cy="216" r="3.5" style="fill:color-mix(in srgb, var(--c-ffffff) 75%, transparent)" />
+                <circle cx="552" cy="216" r="3.5" style="fill:color-mix(in srgb, var(--c-ffffff) 75%, transparent)" />
+                <g id="sun-orb" transform="translate(128, 134)">
+                  <circle r="34" fill="url(#sun-halo)" />
+                  <circle r="11" style="fill:var(--c-fffceb)" />
+                </g>
+                <defs>
+                  <radialGradient id="sun-halo">
+                    <stop offset="0%" stop-opacity="0.95" style="stop-color:var(--c-fff8cc)" />
+                    <stop offset="45%" stop-opacity="0.45" style="stop-color:var(--c-ffb870)" />
+                    <stop offset="100%" stop-opacity="0" style="stop-color:var(--c-ffb870)" />
+                  </radialGradient>
+                </defs>
+              </svg>
+
+              <div class="day-horizon" aria-hidden="true"></div>
+
+              <!-- Interactive Live Card Inside the Day Stage -->
+              <div class="day-preview-slot" id="day-preview" aria-live="polite">
+                <div class="day-live-card">
+                  <div class="dlc-head">
+                    <span class="dot dot-amber"></span>
+                    <small>Daily brief · Example</small>
+                    <span class="dlc-tag">Commute shift</span>
+                  </div>
+                  <strong>Rain arrives by 5 PM</strong>
+                  <p>80% chance of rain · Up from 30% baseline</p>
+                  <div class="lumen-horizon-mini" aria-hidden="true">
+                    <span style="--h:22%">1 PM</span>
+                    <span style="--h:30%">2 PM</span>
+                    <span style="--h:42%">3 PM</span>
+                    <span style="--h:68%">4 PM</span>
+                    <span class="is-peak" style="--h:86%">5 PM</span>
+                    <span class="is-peak" style="--h:80%">6 PM</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Interactive Scrub Bar -->
+              <div class="day-scrubber" id="day-scrubber" hidden>
+                <div class="day-stops" role="tablist" aria-label="Time of day">
+                  <button type="button" role="tab" aria-selected="true" data-phase="0">7:15 AM</button>
+                  <button type="button" role="tab" aria-selected="false" data-phase="1">12:40 PM</button>
+                  <button type="button" role="tab" aria-selected="false" data-phase="2">6:20 PM</button>
+                  <button type="button" role="tab" aria-selected="false" data-phase="3">10:15 PM</button>
+                </div>
+                <label class="sr-only" for="day-range">Scrub through Thursday</label>
+                <input id="day-range" type="range" min="0" max="100" value="8" />
+              </div>
+            </div>
+          </div>
+
+          <div class="moments">
+            <article class="moment is-current" data-phase="0">
+              <div class="timestamp t-dawn">7:15 AM · Personal</div>
+              <h3>Take the train today.</h3>
+              <p>
+                You usually bike. Today rain arrives right on time for the ride home. Open your
+                Daily Brief over coffee to see the forecast, your leading stories, and a short
+                explanation for every pick.
+              </p>
+              <p>
+                Taking the train hands you half an hour to read. Save a story for the ride or export
+                the whole brief as Markdown.
+              </p>
+              <div class="inline-sample sample-dawn">
+                <small>Daily brief · Example</small>
+                <strong>Rain arrives by 5 PM</strong>
+                <span>80% chance of rain · Up from 30% baseline</span>
+              </div>
+            </article>
+
+            <article class="moment" data-phase="1">
+              <div class="timestamp t-midday">12:40 PM · Work</div>
+              <h3>Catch the earlier deadline.</h3>
+              <p>
+                Maya needs the launch photos by three. Switch to Work and open Hub. Read her email,
+                check the afternoon calendar, then ask Glance to turn that message into a task.
+              </p>
+              <p>
+                Set the due time for 3 PM. When review time arrives, open Notebook and link today’s
+                decisions straight to your launch plan.
+              </p>
+              <div class="inline-sample sample-midday">
+                <small>Hub · Example</small>
+                <strong>Send Maya the launch photos</strong>
+                <span>Due today at 3:00 PM · Review at 3:30 PM</span>
+              </div>
+            </article>
+
+            <article class="moment" data-phase="2">
+              <div class="timestamp t-dusk">6:20 PM · Personal</div>
+              <h3>Pick up where you left off.</h3>
+              <p>
+                The photos are out. Switch back to Personal, open Saved on the train, and finish the
+                observatory piece from this morning. The rest of the evening is yours.
+              </p>
+              <p>
+                Mute a noisy topic for 24 hours or keep quiet hours every night. The board is always
+                waiting when you decide to look.
+              </p>
+              <div class="inline-sample sample-dusk">
+                <small>Saved · Example</small>
+                <strong>Inside the new city observatory</strong>
+                <span>Space &amp; science · Saved this morning · 8 min read</span>
+              </div>
+            </article>
+
+            <article class="moment" data-phase="3">
+              <div class="timestamp t-night">10:15 PM · Quiet Hours</div>
+              <h3>Let the board go still.</h3>
+              <p>
+                Quiet hours engage automatically. Non-urgent updates fold onto the Calm Shelf so
+                your night stays unhurried — and tomorrow’s brief builds itself silently on your
+                device.
+              </p>
+              <div class="inline-sample sample-night">
+                <small>Quiet hours · Example</small>
+                <strong>22:00 – 07:00 · Calm shelf active</strong>
+                <span>0 alerts allowed · 2 of 3 daily budget used today</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT IV: INTERACTIVE SPATIAL PRODUCT TOUR & LUMEN 9 FORMS -->
+      <section class="section wrap" id="tour">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">
+              <span class="line" aria-hidden="true"></span>
+              <span>Inside the web app</span>
+            </div>
+            <h2>Six surfaces, one <em>glass grammar.</em></h2>
+            <p class="lead">
+              Inspect real captures of the DayFlow web workspace. Switch surfaces like the real Top
+              Glass Bar, compare Cool Abyssal Dark with Frosted Pearl Light, and click any hotspot
+              or frame to inspect in full detail.
+            </p>
+          </div>
+
+          <div class="theme-preview-toggle" id="theme-toggle-wrap" hidden>
+            <span class="toggle-hint">Overview theme</span>
+            <div class="segmented" role="group" aria-label="Overview glass theme">
+              <button type="button" data-theme-view="dark" aria-pressed="true">Abyssal Dark</button>
+              <button type="button" data-theme-view="light" aria-pressed="false">Frosted Light</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tour-shell glass-card" id="tour-shell">
+          <!-- Authentic Top Glass Bar Tabs (enhanced via JS) -->
+          <div class="tour-chrome" id="tour-chrome" hidden>
+            <div class="chrome-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="tour-tabs" role="tablist" aria-label="DayFlow views">
+              <button type="button" role="tab" aria-selected="true" data-view="orbit">Orbit</button>
+              <button type="button" role="tab" aria-selected="false" data-view="overview">Overview</button>
+              <button type="button" role="tab" aria-selected="false" data-view="watches">Watches</button>
+              <button type="button" role="tab" aria-selected="false" data-view="hub">Hub</button>
+              <button type="button" role="tab" aria-selected="false" data-view="why">Why overlay</button>
+              <button type="button" role="tab" aria-selected="false" data-view="glance">Glance AI</button>
+            </div>
+            <button type="button" class="expand-btn" id="tour-expand" aria-label="Expand current screenshot">
+              Expand ↗
+            </button>
+          </div>
+
+          <!-- Views container (all visible & accessible without JS; interactive stage with JS) -->
+          <div class="tour-views" id="tour-views">
+            <article class="tour-panel is-active" data-view="orbit">
+              <div class="tour-copy">
+                <span class="tour-kicker">01 · Spatial Globe</span>
+                <h3>Orbit</h3>
+                <p>
+                  See your interests as satellites around a living WebGL Earth with real-time
+                  twilight and city lights. Click any topic to inspect its stories, add up to 20 of
+                  your own websites as satellites, or flip to stationary Grid mode.
+                </p>
+                <div class="hotspot-pills">
+                  <span class="hp-chip">Real-time solar terminator</span>
+                  <span class="hp-chip">Tilted satellite rings</span>
+                  <span class="hp-chip">Focused inspector</span>
+                </div>
+              </div>
+              <figure class="tour-media">
+                <a
+                  class="media-link"
+                  href="/discover/orbit-fullscreen.webp"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <img
+                    src="/discover/orbit-fullscreen.webp"
+                    alt="DayFlow fullscreen 3D Orbit showing living Earth, topic satellites, and focused story inspector"
+                  />
+                </a>
+                <div class="hotspots" hidden>
+                  <button
+                    type="button"
+                    class="hotspot"
+                    style="left: 48%; top: 53%"
+                    data-title="Living WebGL Earth"
+                    data-text="Real twilight shadow, city lights, and clickable topic beacons projected in 3D."
+                    aria-label="Inspect Living WebGL Earth"
+                  >+</button>
+                  <button
+                    type="button"
+                    class="hotspot"
+                    style="left: 25%; top: 34%"
+                    data-title="Custom HTTPS Satellites"
+                    data-text="Pin up to 20 of your own websites along tilted orbital rings around your interests."
+                    aria-label="Inspect Custom HTTPS Satellites"
+                  >+</button>
+                  <button
+                    type="button"
+                    class="hotspot"
+                    style="left: 86%; top: 28%"
+                    data-title="Synchronized Story Inspector"
+                    data-text="Every selected satellite opens its evidence, source, age, and original link without leaving the globe."
+                    aria-label="Inspect Synchronized Story Inspector"
+                  >+</button>
+                </div>
+              </figure>
+            </article>
+
+            <article class="tour-panel" data-view="overview">
+              <div class="tour-copy">
+                <span class="tour-kicker">02 · Bento Control Deck</span>
+                <h3>Overview</h3>
+                <p>
+                  An asymmetric 3-column Liquid Glass deck: telemetry &amp; weather on the left,
+                  interactive 3D Orbit &amp; priority updates in the center, and synchronized story
+                  evidence plus the Calm Shelf on the right. Available in Dark and Light Glass.
+                </p>
+                <div class="hotspot-pills">
+                  <span class="hp-chip">Signal KPIs &amp; Alert Budget</span>
+                  <span class="hp-chip">Embedded 3D Orbit</span>
+                  <span class="hp-chip">Calm Shelf</span>
+                </div>
+              </div>
+              <figure class="tour-media">
+                <a
+                  class="media-link"
+                  href="/discover/overview-dark.webp"
+                  target="_blank"
+                  rel="noopener"
+                  id="overview-link"
+                >
+                  <img
+                    loading="lazy"
+                    id="overview-img-dark"
+                    src="/discover/overview-dark.webp"
+                    alt="DayFlow Overview in Cool Abyssal Liquid Glass dark mode"
+                  />
+                  <img
+                    loading="lazy"
+                    id="overview-img-light"
+                    class="theme-alt"
+                    src="/discover/overview-light.webp"
+                    alt="DayFlow Overview in Frosted Pearl Light Glass mode"
+                    hidden
+                  />
+                </a>
+                <div class="hotspots" hidden>
+                  <button
+                    type="button"
+                    class="hotspot"
+                    style="left: 12%; top: 44%"
+                    data-title="6-Hour Weather Horizon"
+                    data-text="Lumen Horizon Strip shows temperature and precipitation pressure at a glance."
+                    aria-label="Inspect 6-Hour Weather Horizon"
+                  >+</button>
+                  <button
+                    type="button"
+                    class="hotspot"
+                    style="left: 48%; top: 36%"
+                    data-title="Interactive Orbit Hero Card"
+                    data-text="Spin right inside the Overview or expand into fullscreen spatial Orbit with one click."
+                    aria-label="Inspect Interactive Orbit Hero Card"
+                  >+</button>
+                  <button
+                    type="button"
+                    class="hotspot"
+                    style="left: 86%; top: 82%"
+                    data-title="Calm Shelf"
+                    data-text="Quieter topics are gently demoted here instead of shouting for your attention."
+                    aria-label="Inspect Calm Shelf"
+                  >+</button>
+                </div>
+              </figure>
+            </article>
+
+            <article class="tour-panel" data-view="watches">
+              <div class="tour-copy">
+                <span class="tour-kicker">03 · Attention Routing</span>
+                <h3>Watches</h3>
+                <p>
+                  Decide how each topic is allowed to reach you: Alert me, Daily brief, or Board
+                  only. Cap daily interruptions with an Alert Budget, pin favorites, or snooze
+                  topics until tomorrow.
+                </p>
+                <div class="hotspot-pills">
+                  <span class="hp-chip">Per-topic routing</span>
+                  <span class="hp-chip">Daily alert caps</span>
+                  <span class="hp-chip">Quiet hours</span>
+                </div>
+              </div>
+              <figure class="tour-media">
+                <a class="media-link" href="/discover/watches.webp" target="_blank" rel="noopener">
+                  <img
+                    loading="lazy"
+                    src="/discover/watches.webp"
+                    alt="DayFlow Watches view showing tracked topics, routing rules, and daily alert budget"
+                  />
+                </a>
+              </figure>
+            </article>
+
+            <article class="tour-panel" data-view="hub">
+              <div class="tour-copy">
+                <span class="tour-kicker">04 · Unified Cockpit</span>
+                <h3>Hub</h3>
+                <p>
+                  Bring Gmail, Outlook, IMAP, Calendars, Tasks, and a backlinked Tiptap Notebook
+                  into one calm workspace. Connect GitHub, Slack, Drive, Canvas, Classroom, or
+                  Spotify only when you want them.
+                </p>
+                <div class="hotspot-pills">
+                  <span class="hp-chip">Mail &amp; Calendar Studio</span>
+                  <span class="hp-chip">Natural-language Tasks</span>
+                  <span class="hp-chip">Wiki-linked Notebook</span>
+                </div>
+              </div>
+              <figure class="tour-media">
+                <a class="media-link" href="/discover/hub.webp" target="_blank" rel="noopener">
+                  <img
+                    loading="lazy"
+                    src="/discover/hub.webp"
+                    alt="DayFlow Hub workspace cockpit with Mail, Calendar, Tasks, Notebook, and connectors"
+                  />
+                </a>
+              </figure>
+            </article>
+
+            <article class="tour-panel" data-view="why">
+              <div class="tour-copy">
+                <span class="tour-kicker">05 · Radical Transparency</span>
+                <h3>Why this order?</h3>
+                <p>
+                  Hold <kbd>?</kbd> (or press <kbd>W</kbd> to latch) on any board to inspect the
+                  exact deterministic math behind every rank. See what changed, freeze automatic
+                  reflows, or undo a move in one click.
+                </p>
+                <div class="hotspot-pills">
+                  <span class="hp-chip">Zero black-box algorithms</span>
+                  <span class="hp-chip">Reflow narration</span>
+                  <span class="hp-chip">Keep-still focus lock</span>
+                </div>
+              </div>
+              <figure class="tour-media">
+                <a class="media-link" href="/discover/why-overlay.webp" target="_blank" rel="noopener">
+                  <img
+                    loading="lazy"
+                    src="/discover/why-overlay.webp"
+                    alt="DayFlow Why overlay displaying deterministic salience scores and ranking explanations"
+                  />
+                </a>
+              </figure>
+            </article>
+
+            <article class="tour-panel" data-view="glance">
+              <div class="tour-copy">
+                <span class="tour-kicker">06 · Contextual Assistant</span>
+                <h3>Glance AI</h3>
+                <p>
+                  Press <kbd>G</kbd> to summon Glance beside your live board. Runs an offline-first
+                  local brain on your device for briefings and workspace actions — with optional
+                  streaming Gemini and Live dictation when you turn cloud AI on.
+                </p>
+                <div class="hotspot-pills">
+                  <span class="hp-chip">Offline local brain</span>
+                  <span class="hp-chip">Live voice dictation</span>
+                  <span class="hp-chip">Undoable actions</span>
+                </div>
+              </div>
+              <figure class="tour-media">
+                <a class="media-link" href="/discover/glance-drawer.webp" target="_blank" rel="noopener">
+                  <img
+                    loading="lazy"
+                    src="/discover/glance-drawer.webp"
+                    alt="DayFlow Glance AI assistant drawer opened beside the workspace"
+                  />
+                </a>
+              </figure>
+            </article>
+          </div>
+
+          <div class="hotspot-tooltip glass-card" id="hotspot-tooltip" hidden role="status">
+            <strong id="ht-title"></strong>
+            <p id="ht-text"></p>
+          </div>
+        </div>
+
+        <!-- LUMEN NINE FORMS INTERACTIVE GRAMMAR STRIP -->
+        <div class="lumen-strip glass-card" id="lumen-strip">
+          <div class="lumen-head">
+            <div>
+              <span class="tour-kicker">Lumen Quantitative Grammar</span>
+              <h3>Compared to what?</h3>
+              <p>
+                Every chart in DayFlow comes from nine strict, human-factors forms. Every number
+                names its comparator, and forecasts, provisional baselines, or stale feeds are
+                visually unmistakable — never faked.
+              </p>
+            </div>
+            <div class="segmented" id="lumen-state-switch" role="group" aria-label="Data certainty state" hidden>
+              <button type="button" data-lumen="observed" aria-pressed="true">Observed</button>
+              <button type="button" data-lumen="forecast" aria-pressed="false">Forecast</button>
+              <button type="button" data-lumen="provisional" aria-pressed="false">Provisional</button>
+              <button type="button" data-lumen="stale" aria-pressed="false">Stale</button>
+            </div>
+          </div>
+
+          <div class="lumen-grid" id="lumen-grid" data-state="observed">
+            <!-- Baseline Band -->
+            <div class="lumen-tile">
+              <div class="lt-top">
+                <span>Baseline band</span>
+                <em class="lt-badge" data-lumen-badge>Observed · 30d normal</em>
+              </div>
+              <svg viewBox="0 0 220 68" class="lumen-svg" aria-hidden="true">
+                <rect x="6" y="20" width="208" height="24" rx="4" class="band-fill" />
+                <line x1="6" y1="32" x2="214" y2="32" class="band-mid" />
+                <path
+                  d="M10 35 L42 31 L74 34 L106 28 L138 33 L170 22 L206 11"
+                  fill="none"
+                  class="lumen-line"
+                />
+                <circle cx="206" cy="11" r="4.5" class="lumen-dot" />
+              </svg>
+              <div class="lt-foot">
+                <strong class="num">80%</strong>
+                <span>Rain vs 30% personal normal</span>
+              </div>
+            </div>
+
+            <!-- Arc Meter -->
+            <div class="lumen-tile">
+              <div class="lt-top">
+                <span>Arc meter</span>
+                <em class="lt-badge" data-lumen-badge>Observed · Daily cap</em>
+              </div>
+              <svg viewBox="0 0 220 68" class="lumen-svg" aria-hidden="true">
+                <path
+                  d="M 62 56 A 48 48 0 1 1 158 56"
+                  fill="none"
+                  class="arc-track"
+                  stroke-width="8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 62 56 A 48 48 0 0 1 146 24"
+                  fill="none"
+                  class="arc-fill"
+                  stroke-width="8"
+                  stroke-linecap="round"
+                />
+                <text x="110" y="50" text-anchor="middle" class="arc-val">2 / 3</text>
+              </svg>
+              <div class="lt-foot">
+                <strong class="num">67%</strong>
+                <span>Daily alert budget used</span>
+              </div>
+            </div>
+
+            <!-- Bullet Goal -->
+            <div class="lumen-tile">
+              <div class="lt-top">
+                <span>Bullet</span>
+                <em class="lt-badge" data-lumen-badge>Observed · Focus goal</em>
+              </div>
+              <svg viewBox="0 0 220 68" class="lumen-svg" aria-hidden="true">
+                <rect x="8" y="22" width="204" height="24" rx="4" style="fill:color-mix(in srgb, var(--c-ffffff) 6%, transparent)" />
+                <rect x="8" y="22" width="142" height="24" rx="4" style="fill:color-mix(in srgb, var(--c-56b4ff) 12%, transparent)" />
+                <rect x="8" y="28" width="166" height="12" rx="3" class="bullet-bar" />
+                <line x1="178" y1="16" x2="178" y2="52" stroke-width="2.5" style="stroke:var(--c-f8fbff)" />
+              </svg>
+              <div class="lt-foot">
+                <strong class="num">3.4h</strong>
+                <span>Deep work vs 4.0h target</span>
+              </div>
+            </div>
+
+            <!-- Heat Grid -->
+            <div class="lumen-tile">
+              <div class="lt-top">
+                <span>Heat grid</span>
+                <em class="lt-badge" data-lumen-badge>Observed · 7-day cadence</em>
+              </div>
+              <svg viewBox="0 0 220 68" class="lumen-svg heat-svg" aria-hidden="true">
+                <g transform="translate(10,12)">
+                  <rect x="0" y="0" width="14" height="14" rx="3" opacity=".22" />
+                  <rect x="18" y="0" width="14" height="14" rx="3" opacity=".48" />
+                  <rect x="36" y="0" width="14" height="14" rx="3" opacity=".82" />
+                  <rect x="54" y="0" width="14" height="14" rx="3" opacity=".95" />
+                  <rect x="72" y="0" width="14" height="14" rx="3" opacity=".55" />
+                  <rect x="90" y="0" width="14" height="14" rx="3" opacity=".25" />
+                  <rect x="108" y="0" width="14" height="14" rx="3" opacity=".18" />
+                  <rect x="126" y="0" width="14" height="14" rx="3" opacity=".62" />
+                  <rect x="144" y="0" width="14" height="14" rx="3" opacity=".88" />
+                  <rect x="162" y="0" width="14" height="14" rx="3" opacity=".4" />
+                  <rect x="180" y="0" width="14" height="14" rx="3" opacity=".2" />
+
+                  <rect x="0" y="18" width="14" height="14" rx="3" opacity=".15" />
+                  <rect x="18" y="18" width="14" height="14" rx="3" opacity=".32" />
+                  <rect x="36" y="18" width="14" height="14" rx="3" opacity=".65" />
+                  <rect x="54" y="18" width="14" height="14" rx="3" opacity=".78" />
+                  <rect x="72" y="18" width="14" height="14" rx="3" opacity=".92" />
+                  <rect x="90" y="18" width="14" height="14" rx="3" opacity=".44" />
+                  <rect x="108" y="18" width="14" height="14" rx="3" opacity=".28" />
+                  <rect x="126" y="18" width="14" height="14" rx="3" opacity=".35" />
+                  <rect x="144" y="18" width="14" height="14" rx="3" opacity=".72" />
+                  <rect x="162" y="18" width="14" height="14" rx="3" opacity=".58" />
+                  <rect x="180" y="18" width="14" height="14" rx="3" opacity=".16" />
+                </g>
+              </svg>
+              <div class="lt-foot">
+                <strong class="num">9–11 AM</strong>
+                <span>Peak focus window vs prior week</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT V: INTERACTIVE SALIENCE ENGINE LAB (RAIN WATCH + REFLOW NARRATION + WHY OVERLAY) -->
+      <section id="priorities" class="section band-dark">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">
+                <span class="line" aria-hidden="true"></span>
+                <span>Live Salience Engine Lab</span>
+              </div>
+              <h2>What moves to <em>the top?</em></h2>
+              <p class="lead">
+                Test DayFlow’s deterministic ranking right here. Drag the 5 PM rain forecast across
+                your 50% watch line in either direction — watch the board physically reflow, narrate
+                its own decision, and let you freeze or inspect the math.
+              </p>
+            </div>
+          </div>
+
+          <div class="lab glass-card" id="salience-lab">
+            <div class="lab-controls">
+              <noscript>
+                <p class="noscript-note">
+                  Enable JavaScript to adjust the example forecast and watch the board reorder.
+                </p>
+              </noscript>
+
+              <div class="control-group">
+                <div class="cg-head">
+                  <h3>Your rain watch</h3>
+                  <span class="threshold-tag">Watch threshold: 50%</span>
+                </div>
+                <p>Flag rain risk of 50% or more before your 5 PM evening commute.</p>
+
+                <label class="slider-label" for="rain">
+                  <span>Rain at 5 PM</span>
+                  <output id="rain-output" for="rain" class="num">30%</output>
+                </label>
+                <div class="slider-wrap">
+                  <input
+                    id="rain"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value="30"
+                    disabled
+                  />
+                  <span class="threshold-mark" aria-hidden="true" title="50% watch threshold"></span>
+                </div>
+                <div class="bounds num">
+                  <span>0% Clear</span>
+                  <span>50% Watch line</span>
+                  <span>100% Storm</span>
+                </div>
+              </div>
+
+              <div class="lab-toggles" id="lab-toggles" hidden>
+                <div class="toggle-row">
+                  <span>Scenario focus</span>
+                  <div class="segmented" role="group" aria-label="Lab scenario">
+                    <button type="button" data-lab-scenario="personal" aria-pressed="true">Personal</button>
+                    <button type="button" data-lab-scenario="work" aria-pressed="false">Work</button>
+                  </div>
+                </div>
+
+                <div class="toggle-row">
+                  <span>Explainable Why overlay</span>
+                  <button type="button" class="pill-toggle" id="lab-why-btn" aria-pressed="false">
+                    <kbd>?</kbd> Show math
+                  </button>
+                </div>
+
+                <div class="budget-meter">
+                  <div class="bm-info">
+                    <strong>Alert budget</strong>
+                    <span id="budget-label" class="num">1 of 3 daily alerts used</span>
+                  </div>
+                  <div class="bm-bar" aria-hidden="true">
+                    <span id="budget-fill" style="width: 33%"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="lab-board-wrap">
+              <!-- Authentic DayFlow Reflow Narration Banner -->
+              <div class="reflow-banner" id="reflow-banner" aria-live="polite" hidden>
+                <div class="reflow-msg">
+                  <span class="dot dot-azure" aria-hidden="true"></span>
+                  <span id="reflow-text">Board steady · Weather is below your 50% rain threshold.</span>
+                </div>
+                <div class="reflow-actions">
+                  <button type="button" class="mini-btn" id="keep-still-btn" aria-pressed="false">
+                    Keep still
+                  </button>
+                  <button type="button" class="mini-btn" id="undo-rain-btn" hidden>
+                    Undo
+                  </button>
+                </div>
+              </div>
+
+              <div class="board" id="priority-board" aria-live="polite">
+                <div class="row train" data-card="train">
+                  <div class="row-rank num">#1</div>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span class="dot dot-azure" aria-hidden="true"></span>
+                      <strong>Transit</strong>
+                      <span class="row-badge">Commute</span>
+                    </div>
+                    <p class="row-desc">New platform for the 5:15 train — Track 4</p>
+                    <div class="row-why" hidden>
+                      <span>Horizon <b>+0.42</b></span>
+                      <span>Actionability <b>+0.26</b></span>
+                      <span>Score <b class="num" data-score="train">0.68</b></span>
+                    </div>
+                  </div>
+                  <div class="row-score num" data-score-pill="train">0.68</div>
+                </div>
+
+                <div class="row forecast" data-card="forecast">
+                  <div class="row-rank num">#2</div>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span class="dot dot-amber" aria-hidden="true"></span>
+                      <strong>Weather</strong>
+                      <span class="row-badge" id="weather-badge">Watch 50%</span>
+                    </div>
+                    <p class="row-desc" id="weather-desc">Below your rain threshold (30% at 5 PM)</p>
+                    <div class="row-why" hidden>
+                      <span>Baseline Δ <b id="weather-delta">+0.0σ</b></span>
+                      <span>Horizon <b>+0.28</b></span>
+                      <span>Score <b class="num" data-score="forecast">0.44</b></span>
+                    </div>
+                  </div>
+                  <div class="row-score num" data-score-pill="forecast">0.44</div>
+                </div>
+
+                <div class="row deadline" data-card="deadline">
+                  <div class="row-rank num">#3</div>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span class="dot dot-rose" aria-hidden="true"></span>
+                      <strong>Launch review</strong>
+                      <span class="row-badge">Work · 3 PM</span>
+                    </div>
+                    <p class="row-desc">Send Maya the three final photos before review</p>
+                    <div class="row-why" hidden>
+                      <span>Scenario <b id="work-boost">Personal</b></span>
+                      <span>Actionability <b>+0.34</b></span>
+                      <span>Score <b class="num" data-score="deadline">0.52</b></span>
+                    </div>
+                  </div>
+                  <div class="row-score num" data-score-pill="deadline">0.52</div>
+                </div>
+
+                <div class="row markets" data-card="markets">
+                  <div class="row-rank num">#4</div>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span class="dot dot-emerald" aria-hidden="true"></span>
+                      <strong>Markets</strong>
+                      <span class="row-badge">Calm shelf</span>
+                    </div>
+                    <p class="row-desc">S&amp;P 500 +0.84% — within your usual daily range</p>
+                    <div class="row-why" hidden>
+                      <span>Baseline Δ <b>+0.3σ</b></span>
+                      <span>Quietude <b>Shelved</b></span>
+                      <span>Score <b class="num" data-score="markets">0.29</b></span>
+                    </div>
+                  </div>
+                  <div class="row-score num" data-score-pill="markets">0.29</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pillars-3">
+            <div class="pillar-card glass-card">
+              <h3>Personal baselines</h3>
+              <p>
+                DayFlow compares incoming signals against <em>your</em> normal using robust statistics
+                (MAD/IQR). A quiet shift in a steady metric rises faster than routine volatility.
+              </p>
+            </div>
+            <div class="pillar-card glass-card">
+              <h3>Focus-lock stability</h3>
+              <p>
+                The board never shuffles under your cursor or while you read. Reflows are damped,
+                narrated, and always reversible with Keep Still or a 30-second Undo.
+              </p>
+            </div>
+            <div class="pillar-card glass-card">
+              <h3>Explainable by design</h3>
+              <p>
+                Placement runs locally and deterministically with zero AI black box. Hold
+                <kbd>?</kbd> or press <kbd>W</kbd> anytime to inspect every score driver.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT VI: DAYFLOW HUB & GLANCE AI COCKPIT -->
+      <section id="hub" class="section wrap">
+        <div class="eyebrow">
+          <span class="line" aria-hidden="true"></span>
+          <span>DayFlow Hub &amp; Glance AI</span>
+        </div>
+        <h2>From inbox to <em>done.</em></h2>
+        <p class="lead">
+          The request arrived in Gmail. The review sits on your Outlook calendar. Your decisions
+          belong in Notebook. Hub unites them in one cockpit, with Glance ready beside you.
+        </p>
+
+        <div class="cockpit-grid">
+          <!-- Mail Studio Pane -->
+          <div class="mail-pane glass-card">
+            <div class="pane-bar">
+              <span class="pane-tab is-active">Mail Studio</span>
+              <span class="pane-tab">Calendar · 3:30 PM Review</span>
+              <span class="sample-badge">Example</span>
+            </div>
+
+            <div class="sender">
+              <span class="avatar-badge" aria-hidden="true">MC</span>
+              <div>
+                <strong>Maya Chen</strong>
+                <span>Today, 12:36 PM · Launch team</span>
+              </div>
+            </div>
+
+            <h3>Launch photos</h3>
+            <p>
+              Can you send the three final photos by 3 PM? I’d love to have them ready in the deck
+              before our 3:30 PM launch review.
+            </p>
+
+            <div class="context-link-pill">
+              <span class="dot dot-azure" aria-hidden="true"></span>
+              <span>Linked event: <strong>Launch Review · Outlook · 3:30 PM</strong></span>
+            </div>
+
+            <div class="commands" id="glance-commands" hidden>
+              <button type="button" data-cmd="task" aria-pressed="true">
+                Create task from this email
+              </button>
+              <button type="button" data-cmd="notes" aria-pressed="false">
+                Take notes on this
+              </button>
+              <button type="button" data-cmd="context" aria-pressed="false">
+                What am I looking at?
+              </button>
+              <button type="button" data-cmd="prep" aria-pressed="false">
+                Prep for 3:30 review
+              </button>
+            </div>
+          </div>
+
+          <!-- Glance AI Drawer Pane -->
+          <div class="glance-pane glass-card">
+            <div class="glance-header">
+              <div class="glance-avatar-wrap">
+                <div class="glance-halo" aria-hidden="true"></div>
+                <img
+                  src="/discover/glance.webp"
+                  width="78"
+                  height="106"
+                  loading="lazy"
+                  alt="Glance AI assistant avatar"
+                />
+              </div>
+              <div class="glance-id">
+                <div class="glance-title-row">
+                  <h3>Meet Glance</h3>
+                  <kbd>G</kbd>
+                </div>
+                <p>
+                  Ask questions or dictate tasks beside your live work. This preview runs locally in
+                  the page and saves nothing.
+                </p>
+              </div>
+            </div>
+
+            <div class="brain-mode-bar" id="brain-mode-bar" hidden>
+              <span>Engine</span>
+              <div class="segmented" role="group" aria-label="Glance engine mode">
+                <button type="button" data-brain="local" aria-pressed="true">Local brain (Offline)</button>
+                <button type="button" data-brain="cloud" aria-pressed="false">Cloud Gemini</button>
+              </div>
+            </div>
+
+            <div class="glance-reply" id="glance-reply" aria-live="polite">
+              <div class="reply-card" data-cmd-panel="task">
+                <div class="rc-top">
+                  <small>Glance · Task draft</small>
+                  <span class="rc-mode" data-mode-tag>Local brain · 0 ms network</span>
+                </div>
+                <strong>Send Maya the launch photos</strong>
+                <p>Due today at 3:00 PM · Linked to Maya’s email &amp; 3:30 PM Launch Review.</p>
+                <div class="rc-actions" hidden>
+                  <button type="button" class="mini-cta" id="save-task-btn">Save to Tasks</button>
+                  <span class="save-feedback" id="save-feedback" aria-live="polite"></span>
+                </div>
+              </div>
+
+              <div class="reply-card" data-cmd-panel="notes" hidden>
+                <div class="rc-top">
+                  <small>Glance · Notebook draft</small>
+                  <span class="rc-mode" data-mode-tag>Local brain · 0 ms network</span>
+                </div>
+                <strong>Launch photos — 3:30 PM review notes</strong>
+                <p>
+                  Created a Tiptap page backlinked to <code>[[Launch Plan]]</code> with action items
+                  for the three hero shots.
+                </p>
+              </div>
+
+              <div class="reply-card" data-cmd-panel="context" hidden>
+                <div class="rc-top">
+                  <small>Glance · Current view</small>
+                  <span class="rc-mode" data-mode-tag>Local brain · 0 ms network</span>
+                </div>
+                <strong>Hub · Mail Studio (Work scenario)</strong>
+                <p>
+                  You’re reading “Launch photos” from Maya Chen. Your Outlook calendar shows Launch
+                  Review starting in 2 hours 54 minutes.
+                </p>
+              </div>
+
+              <div class="reply-card" data-cmd-panel="prep" hidden>
+                <div class="rc-top">
+                  <small>Glance · Meeting prep</small>
+                  <span class="rc-mode" data-mode-tag>Local brain · 0 ms network</span>
+                </div>
+                <strong>3:30 PM Launch Review — 2 items open</strong>
+                <p>
+                  1) Deliver 3 final photos to Maya by 3:00 PM. 2) Confirm final copy on the
+                  backlinked <code>[[Launch Plan]]</code> notebook page.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workspace Ecosystem Bento -->
+        <div class="connectors-section">
+          <div class="connectors-head">
+            <h3>Bring the tools you already use.</h3>
+            <p>
+              Keyless weather, solar ephemeris, RSS, and ICS calendars work on day zero with no
+              server. Add OAuth workspace connections only as you need them.
+            </p>
+          </div>
+          <div class="connectors-grid">
+            <div class="conn-card glass-card">
+              <div class="conn-icon" aria-hidden="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <path d="M3 7.5L12 13L21 7.5" />
+                </svg>
+              </div>
+              <h4>Mail &amp; calendar</h4>
+              <p>Read Gmail, Outlook, or Apple/IMAP mail alongside Google, Outlook, and keyless ICS calendars.</p>
+              <div class="conn-pills">
+                <span>Gmail</span><span>Outlook</span><span>IMAP</span><span>ICS</span>
+              </div>
+            </div>
+
+            <div class="conn-card glass-card">
+              <div class="conn-icon" aria-hidden="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M9 19c-4.5 1.5-4.5-2.5-6-3m12 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
+                </svg>
+              </div>
+              <h4>Projects &amp; files</h4>
+              <p>Track GitHub activity, digest Slack mentions without channel doomscroll, and reach recent Drive, OneDrive, or Dropbox files.</p>
+              <div class="conn-pills">
+                <span>GitHub</span><span>Slack</span><span>Drive</span><span>OneDrive</span><span>Dropbox</span>
+              </div>
+            </div>
+
+            <div class="conn-card glass-card">
+              <div class="conn-icon" aria-hidden="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M12 3L2 8l10 5 10-5-10-5z" />
+                  <path d="M6 10.5v5.5c0 1.8 2.7 3 6 3s6-1.2 6-3v-5.5" />
+                </svg>
+              </div>
+              <h4>Classes &amp; coursework</h4>
+              <p>Flip to the School scenario to isolate assignments from Canvas or Google Classroom and break deadlines into tasks.</p>
+              <div class="conn-pills">
+                <span>Canvas LMS</span><span>Google Classroom</span>
+              </div>
+            </div>
+
+            <div class="conn-card glass-card">
+              <div class="conn-icon" aria-hidden="true">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M8 10.5c2.5-.8 5.5-.5 8 .8M8.8 13.5c2-.6 4.4-.4 6.4.6M9.6 16.3c1.5-.4 3.2-.2 4.6.5" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h4>Music &amp; focus</h4>
+              <p>Control Spotify playback directly from your workspace bar while you read your brief or write in Notebook.</p>
+              <div class="conn-pills">
+                <span>Spotify</span><span>Keyless RSS</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT VII: PRIVACY CURTAIN THEATER & LOCAL-FIRST ARCHITECTURE -->
+      <section id="privacy" class="section band-dark">
+        <div class="wrap">
+          <div class="eyebrow">
+            <span class="line" aria-hidden="true"></span>
+            <span>Privacy &amp; sovereign control</span>
+          </div>
+          <h2>About to share <em>your screen?</em></h2>
+
+          <div class="privacy-grid">
+            <div class="privacy-copy">
+              <p>
+                Press <kbd>P</kbd> anywhere in DayFlow — or right here on this page — to draw the
+                <strong>Privacy Curtain</strong>. Financial watches and anything you mark private
+                instantly frost over, while public weather and transit stay crystal clear.
+              </p>
+              <p>
+                Try drawing the curtain on the sample board. In the workspace, it protects your
+                selected watches in one keystroke before you present.
+              </p>
+
+              <div class="privacy-cta-row">
+                <button
+                  type="button"
+                  class="cta-pill"
+                  id="curtain-btn"
+                  aria-pressed="false"
+                  hidden
+                >
+                  <span>Draw Privacy Curtain</span>
+                  <kbd>P</kbd>
+                </button>
+                <span class="curtain-status" id="curtain-status" aria-live="polite">
+                  Showing all sample watches
+                </span>
+              </div>
+            </div>
+
+            <div class="mask-demo glass-card" id="mask-demo" data-curtain="open">
+              <div class="md-head">
+                <small>Example board</small>
+                <span class="md-state" id="md-state-badge">Public &amp; Private visible</span>
+              </div>
+
+              <div class="md-row is-public">
+                <div class="md-left">
+                  <span class="dot dot-azure" aria-hidden="true"></span>
+                  <span>Weather</span>
+                </div>
+                <strong class="num">72° · Partly cloudy</strong>
+              </div>
+
+              <div class="md-row is-public">
+                <div class="md-left">
+                  <span class="dot dot-emerald" aria-hidden="true"></span>
+                  <span>Transit</span>
+                </div>
+                <strong>5:15 train · Track 4</strong>
+              </div>
+
+              <div class="md-row is-private" data-private="Markets">
+                <div class="md-left">
+                  <span class="dot dot-amber" aria-hidden="true"></span>
+                  <span>Markets</span>
+                </div>
+                <strong class="num" data-private-val>S&amp;P 500 ↗ +0.84%</strong>
+              </div>
+
+              <div class="md-row is-private" data-private="Checking">
+                <div class="md-left">
+                  <span class="dot dot-rose" aria-hidden="true"></span>
+                  <span>Checking watch</span>
+                </div>
+                <strong class="num" data-private-val>$14,280.40 · On pace</strong>
+              </div>
+
+              <div class="md-row is-private" data-private="Private watch">
+                <div class="md-left">
+                  <span class="dot dot-violet" aria-hidden="true"></span>
+                  <span>Private watch</span>
+                </div>
+                <strong data-private-val>Apartment listings · 2 new</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Local-First Architecture Flow -->
+          <div class="arch-flow">
+            <div class="arch-node glass-card">
+              <span class="arch-step">01 · On your device</span>
+              <h3>Local SQLite &amp; ranking</h3>
+              <p>
+                Signals, baselines, and ranking stay inside your browser’s OPFS SQLite database.
+                Turn off cloud AI and the entire board keeps working offline.
+              </p>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-node glass-card">
+              <span class="arch-step">02 · Across devices</span>
+              <h3>Client-side E2EE sync</h3>
+              <p>
+                When you enable sync, tasks, notebook pages, layout, and attachments are encrypted
+                on your device first. The relay only sees opaque ciphertext blobs.
+              </p>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-node glass-card">
+              <span class="arch-step">03 · Open &amp; self-hostable</span>
+              <h3>Apache 2.0 core</h3>
+              <p>
+                Inspect “What DayFlow collects” right on the sign-in screen, or self-host the entire
+                relay with Docker Compose.
+              </p>
+            </div>
+          </div>
+
+          <div class="pledge-strip glass-card">
+            <strong>What DayFlow will never build:</strong>
+            <ul>
+              <li>No surveillance of anyone else</li>
+              <li>No streaks or loss-framed nudges</li>
+              <li>No engagement-maximizing feeds</li>
+              <li>No dark patterns in consent or deletion</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT VIII: PRACTICAL FAQ -->
+      <section id="faq" class="section wrap">
+        <div class="faq-layout">
+          <div class="faq-intro">
+            <div class="eyebrow">
+              <span class="line" aria-hidden="true"></span>
+              <span>Practical details</span>
+            </div>
+            <h2>Before you <em>start.</em></h2>
+            <p>
+              Straight answers on guest access, offline capability, personalization, and how sample
+              data on this tour differs from your live workspace.
+            </p>
+          </div>
+
+          <div class="faq-list">
+            <details>
+              <summary>Can I try it without an account?</summary>
+              <p>
+                Yes. Choose <a href="/login">Explore as a Guest</a> on the sign-in screen to look
+                around the full workspace before creating an account.
+              </p>
+            </details>
+            <details>
+              <summary>What should I set up first?</summary>
+              <p>
+                Pick your location for live weather, choose a few interests in Watches, and pin one
+                you want in view. Open Daily Brief to check the result, then connect mail or a
+                calendar in Hub whenever you’re ready.
+              </p>
+            </details>
+            <details>
+              <summary>What happens when I switch between Work, Personal, and School?</summary>
+              <p>
+                Scenarios refocus your board for that part of the day, while All shows everything
+                together. Use the Privacy Curtain (<kbd>P</kbd>) whenever someone else can see your
+                screen.
+              </p>
+            </details>
+            <details>
+              <summary>Where can I use DayFlow?</summary>
+              <p>
+                Open the web PWA on your laptop or phone. On supported browsers you can install it
+                straight to your home screen or dock.
+              </p>
+            </details>
+            <details>
+              <summary>What can I personalize?</summary>
+              <p>
+                Choose interests, add up to 20 custom HTTPS websites as Orbit satellites, set alert
+                budgets and quiet hours, and switch between Cool Abyssal Dark, Frosted Pearl Light,
+                and four additional validated Lumen themes.
+              </p>
+            </details>
+            <details>
+              <summary>Does Glance need a cloud AI service?</summary>
+              <p>
+                No. Glance includes an offline local brain for briefings, workspace actions, and
+                task creation. When configured, streaming Gemini handles deeper online requests and
+                Live dictation.
+              </p>
+            </details>
+            <details>
+              <summary>Are the readings on this page live?</summary>
+              <p>
+                No — every reading, email, and Thursday scenario on this tour is an illustrative
+                example running locally in your browser. Nothing here calls an external email,
+                assistant, or account API.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- CINEMATIC ORBITAL HORIZON CLOSE -->
+      <section class="close-horizon">
+        <div class="horizon-backdrop" aria-hidden="true"></div>
+        <div class="close-card glass-card wrap">
+          <div class="eyebrow centered">
+            <span class="dot live" aria-hidden="true"></span>
+            <span>Ready when you are</span>
+          </div>
+          <h2>Bring your day <em>into orbit.</em></h2>
+          <p>
+            Start with the forecast, one topic you care about, and tomorrow’s first appointment.
+            Calm takes two minutes to set up.
+          </p>
+          <div class="close-actions">
+            <a class="cta-pill cta-lg" href="/request-account">
+              Get started <span aria-hidden="true">↗</span>
+            </a>
+            <a class="ghost-pill" href="/login">Explore as a guest →</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer wrap">
+      <a class="brand" href="#top">
+        <img src="/dayflow-logo.png" width="32" height="32" alt="" />
+        <span>DayFlow</span>
+      </a>
+      <div class="footer-links">
+        <a href="/login">Sign in</a>
+        <a href="/request-account">Create account</a>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </footer>
+
+    <!-- Native Lightbox Dialog for Full-Res Tour Screenshots -->
+    <dialog class="lightbox" id="lightbox" aria-label="Screenshot detail">
+      <div class="lightbox-head">
+        <strong id="lightbox-title">DayFlow screenshot</strong>
+        <button type="button" class="glass-chip" id="lightbox-close" aria-label="Close preview">
+          Close <kbd>Esc</kbd>
+        </button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightbox-img" src="" alt="" />
+      </div>
+    </dialog>
+  </body>
+</html>

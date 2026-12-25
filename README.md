@@ -11,7 +11,7 @@ DayFlow inverts this. It replaces recency-ordered streams with **state-ordered s
 > **Current status: active implementation (Web PWA + Fastify Relay + feature-flagged E2EE Messenger).**
 > The React 19 web workspace, pure-TypeScript salience engine (`@dayflow/core`), nine declarative Lumen forms (`@dayflow/forms`), six-theme Liquid Glass & Lumen token system (`@dayflow/tokens`), OPFS SQLite local store (`@dayflow/store`), keyless connectors (`@dayflow/connectors`), E2EE sync (`@dayflow/sync`), Fastify relay & admin console (`services/relay`), Glance AI assistant, and feature-flagged Matrix-backed Messenger (`@dayflow/messenger`) are implemented in this repository. Desktop (Tauri 2) and mobile (React Native + WidgetKit/Glance) shells remain on the roadmap.
 
-**Start here:** [Full PRD (`docs/DayFlow-PRD.md`)](docs/DayFlow-PRD.md) · [Design Guide (`DESIGN.md`)](DESIGN.md) · [Visual Spec (`docs/DayFlow-Visual-Spec.html`)](docs/DayFlow-Visual-Spec.html) · [Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
+**Start here:** [Promotional site and previews](docs/discover/BRIEF.md) · [Full PRD (`docs/DayFlow-PRD.md`)](docs/DayFlow-PRD.md) · [Design Guide (`DESIGN.md`)](DESIGN.md) · [Visual Spec (`docs/DayFlow-Visual-Spec.html`)](docs/DayFlow-Visual-Spec.html) · [Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
 
 ---
 
