@@ -13,6 +13,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./chat": {
+      "types": "./dist/chat/index.d.ts",
+      "default": "./dist/chat/index.js"
+    },
     "./local": {
       "types": "./dist/local/index.d.ts",
       "default": "./dist/local/index.js"
