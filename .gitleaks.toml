@@ -13,8 +13,6 @@ description = "Paths that legitimately contain high-entropy strings that are not
 paths = [
   # Integrity hashes (sha512 subresource digests), not credentials.
   "pnpm-lock\\.yaml",
-  # 40-character action commit SHAs, required by PRD 17.1 T-3 provenance pinning.
-  "\\.github/workflows/.*\\.ya?ml",
   # Binary PNG visual-regression baselines — opaque pixel data triggers entropy heuristics.
   "apps/web/e2e/__screenshots__/.*",
   # Generated colour values (hex/OKLab) emitted from the token source.

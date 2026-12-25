@@ -75,11 +75,9 @@ tree that proves each one still fires. **Adding a rule without adding its fixtur
 
 ## 4. Definition of Done
 
-Items 1 through 8 below are now **mechanically checked on every PR** by the jobs in
-[`.github/workflows/ci.yml`](../.github/workflows/README.md); a breach fails the merge rather than
-warning. The required-check names a maintainer configures once a remote exists are in
-[`.github/BRANCH_PROTECTION.md`](../.github/BRANCH_PROTECTION.md). Run `pnpm ci` to reproduce the gate
-locally.
+[CircleCI](../.circleci/README.md) checks items 1 through 8 on pull requests.
+The [branch protection guide](../.github/BRANCH_PROTECTION.md) describes merge settings.
+Run `pnpm run ci` locally and set `RUN_BROWSER=1` to include browser checks.
 
 A change is done when all of the following hold. CI checks most of them; the last one is yours.
 

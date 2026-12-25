@@ -97,11 +97,9 @@ Every connector ships all six. `pnpm test:connectors --connector=<name>` runs it
 
 ## CI
 
-Every PR runs the jobs in [`.github/workflows/ci.yml`](../.github/workflows/README.md). Each is
-required and non-bypassable: a breach fails the merge, it does not warn. The `Activates` column reads
-`now` for the ten live suites so a reader can see at a glance which are real today; `integration` and
-`E2E` are carried as **deferred** rows — a suite may be deferred but it may never silently disappear,
-the same rule `perf-budgets.json` enforces for the hardware-dependent budgets.
+The [CircleCI workflow](../.circleci/config.yml) runs twelve suites. Each suite gates
+`ci-ok`. See the [job list](../.circleci/README.md) for reproduction commands and the
+[branch protection guide](../.github/BRANCH_PROTECTION.md) for merge settings.
 
 | Suite | Job | Activates | Command(s) / what it asserts |
 |---|---|---|---|
@@ -116,12 +114,10 @@ the same rule `perf-budgets.json` enforces for the hardware-dependent budgets.
 | boundaries | `boundaries` | now | `pnpm boundaries` + core-purity + the rule-firing meta-test |
 | Orphaned actions (BOARD-07) | `boundaries` | now | `pnpm check:actions` — every registry id has a handler naming it, every `data-action` is registered, one handler file per registry group, and no component calls a discrete board mutator directly (it dispatches). Self-test: `pnpm test:check-actions` |
 | security | `security` | now | gitleaks (pinned + checksum-verified) · `pnpm audit high --prod` · install-script ban · workflow hygiene |
-| integration | — | Phase 2 | Needs `packages/store` and `packages/connectors` — the SQLite store, migrations, and the first keyless connectors (SIG-01..05, CONN-01/02) |
-| E2E | — | Phase 5 | Needs a board a user can drive; the gate is "Top 20 journeys green", which presupposes the board UI and control surface (BOARD-01..09) |
+| integration | `integration` | now | Store round-trips and connector tests |
+| relay database | `relay-database` | now | Relay suite with Postgres 17 and Redis 7 |
+| E2E | — | Phase 5 | Top 20 board journeys |
 
-The replay-corpus conditional (`pnpm test:replay` when `packages/core/salience` or
-`packages/core/layout` changed) is stubbed as a commented job at the end of `ci.yml` and owned by
-Phase 6 (**QUAL-02**): the corpus runner and the consented histories do not exist until then, and a
-required check with no subject would be a green light that proves nothing.
+Phase 6 (QUAL-02) owns the replay corpus for salience and layout changes.
 
 Release trains: **web weekly, desktop biweekly, mobile every 3 weeks** (store review latency). Feature flags for anything user-visible; staged rollout 5% → 25% → 100% with automatic rollback on crash-rate or error-rate regression.

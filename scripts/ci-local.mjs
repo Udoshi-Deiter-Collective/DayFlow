@@ -2,30 +2,15 @@
 /**
  * scripts/ci-local.mjs — reproduce the PR gate locally, in the same order CI runs it.
  *
- * `pnpm ci` runs every Phase-1 CI suite the way `.github/workflows/ci.yml` does, stops at the first
- * failure, and prints a per-suite pass/fail table. A contributor can reproduce the exact gate that
- * guards `main` without reading YAML or waiting on a runner.
- *
- * SINGLE SOURCE OF TRUTH for the job-name list is the CI_JOBS array below. It MUST stay in step
- * with the `name:` values of the suite jobs in `.github/workflows/ci.yml`:
- * scripts/check-workflow-hygiene.mjs asserts, mechanically, that the two match — so a job added to
- * one and forgotten in the other fails the `security` gate. The `ci-ok` aggregator and the
- * commented `replay` stub are workflow-only (there is no local equivalent of "all jobs succeeded")
- * and are deliberately NOT in this array; the hygiene checker knows to exclude them.
- *
- * Each entry lists the shell commands that job runs, in order. The commands are the same `pnpm`
- * scripts the workflow invokes — the local run and the PR gate cannot drift because they call the
- * identical script names. Two suites (visual, a11y) need a browser the plain local run may not have;
- * they are marked `browser: true` and skipped with a loud note unless RUN_BROWSER=1, because a
- * contributor's first `pnpm ci` should not fail on a missing Playwright download rather than on
- * their actual change. CI always runs them (the workflow has the browser), and that is where they
- * are authoritative.
+ * Run with pnpm run ci. Set RUN_BROWSER=1 to include Playwright.
+ * scripts/check-workflow-hygiene.mjs checks the suite IDs against .circleci/config.yml.
+ * CircleCI also runs network-dependent security checks and splits accessibility over ten nodes.
  */
 
 import { spawnSync } from 'node:child_process';
 
 /**
- * The CI suite jobs, in workflow order. `job` matches the `name:` in ci.yml character for
+ * The CI suite jobs, in workflow order. `job` matches the job ID in config.yml character for
  * character. `cmds` is the ordered command list; a job fails on the first non-zero command.
  * `browser: true` marks a job that needs a real browser — skipped locally unless RUN_BROWSER=1.
  *
@@ -58,7 +43,7 @@ const CI_JOBS = [
     job: 'unit',
     cmds: [
       ['pnpm', 'run', 'test'],
-      // Only the core project, as in ci.yml. Other projects load the compiled copy of core, and a
+      // Only the core project, as in CircleCI. Other projects load the compiled copy of core, and a
       // merged report counts those functions a second time, as uncovered.
       ['pnpm', 'run', 'test:core:coverage'],
     ],

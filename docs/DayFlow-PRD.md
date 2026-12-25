@@ -984,7 +984,7 @@ export interface WidgetManifest {
 |---|---|---|---|
 | Needs you | Status list | Count of blocking items vs. yesterday | GitHub / Linear / Jira |
 | Review queue | Bullet | Open reviews vs. your median | GitHub |
-| CI health | Status list | Pass rate vs. 14-day | GitHub Actions |
+| CI health | Status list | Pass rate vs. 14-day | CircleCI |
 | Deploy horizon | Horizon strip | Time to window | GitHub / manual |
 | Ticket flow | Flow | Created vs. closed, this week vs. last | Linear / Jira |
 | VIP inbox | Status list | Unread from named senders vs. typical | Gmail metadata |

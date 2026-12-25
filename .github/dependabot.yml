@@ -1,9 +1,4 @@
 # Dependabot — PRD 17.1 T-3 names Dependabot explicitly as a dependency-compromise mitigation.
-#
-# Two ecosystems. `npm` keeps runtime and dev dependencies patched; `github-actions` keeps the
-# SHA-pinned actions in .github/workflows/*.yml from fossilising — pinning to a commit SHA trades
-# the "mutable tag repointed" risk for a "pinned-to-a-now-vulnerable-version" risk, and this is what
-# pays that second risk down. Grouping the dev toolchain keeps the weekly PR count reviewable.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -23,11 +18,4 @@ updates:
           - '@vitejs/*'
     commit-message:
       prefix: chore
-      include: scope
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: ci
       include: scope

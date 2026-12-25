@@ -4,7 +4,7 @@
 
 ## Definition of Done
 
-Proven by CI (see [`.github/workflows/README.md`](workflows/README.md)):
+Proven by CI (see [CircleCI checks](../.circleci/README.md)):
 
 - [ ] `lint`, `typecheck`, `build` green
 - [ ] `boundaries` green — no named package-boundary violation
@@ -14,6 +14,8 @@ Proven by CI (see [`.github/workflows/README.md`](workflows/README.md)):
 - [ ] `a11y` green — zero serious or critical axe violations
 - [ ] `perf` green — the bundle ceiling holds
 - [ ] `security` green — no secrets, no high advisories, no install scripts
+- [ ] `integration` and `relay-database` green
+- [ ] `ci-ok` green
 
 Yours to confirm:
 
