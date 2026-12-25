@@ -116,6 +116,11 @@ class FakeStore:
             raise self.found
         return None if self.found is NOTHING else self.found
 
+    async def get_rooms_for_local_user_where_membership_is(
+        self, user_id: str, membership_list: Any, excluded_rooms: Any = ()
+    ) -> list[Any]:
+        return []
+
 
 class FakeApi:
     def __init__(self, respond: Responder) -> None:
@@ -132,6 +137,10 @@ class FakeApi:
         )
         self.http_client = FakeHttpClient(respond)
         self.callbacks: dict[str, Callable[..., Awaitable[Any]]] = {}
+        self.resources: dict[str, Any] = {}
+
+    def register_web_resource(self, path: str, resource: Any) -> None:
+        self.resources[path] = resource
 
     def register_spam_checker_callbacks(self, **callbacks: Callable[..., Awaitable[Any]]) -> None:
         self.callbacks = {**self.callbacks, **callbacks}
@@ -191,6 +200,9 @@ class DecisionTest(PolicyTestCase):
                 decision = self.result(defer.ensureDeferred(call))  # type: ignore[arg-type]
                 self.assertEqual(decision, Codes.FORBIDDEN)
                 self.assertEqual(api.http_client.requests, [])
+
+    def test_answers_the_relay_at_one_path_that_no_proxy_opens(self) -> None:
+        self.assertEqual(list(load(replying({})).resources), ["/_synapse/dayflow/shared_rooms"])
 
     def test_a_synapse_without_the_private_interface_does_not_start(self) -> None:
         api = FakeApi(replying({"allow": True}))

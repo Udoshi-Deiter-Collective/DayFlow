@@ -50,6 +50,8 @@ const loginBody = z.strictObject({
   refresh_token: z.boolean(),
 });
 
+const sharedRoomsBody = z.strictObject({ userId: z.string(), otherUserId: z.string() });
+
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), {
     status,
@@ -63,10 +65,12 @@ const json = (status: number, body: unknown): Response =>
 export function createFakeMatrix({
   serverName,
   publicKey,
+  policySecret,
   now = Date.now,
 }: {
   readonly serverName: string;
   readonly publicKey: KeyObject;
+  readonly policySecret: string;
   readonly now?: () => number;
 }): FakeMatrix {
   const requests: FakeMatrixRequest[] = [];
@@ -117,42 +121,31 @@ export function createFakeMatrix({
   const userOf = (authorization: string | null): string | null =>
     tokens.get(authorization?.replace(/^Bearer /, '') ?? '')?.split('|')[0] ?? null;
 
-  /** Without the invitations from ignored people, as Synapse does. */
-  const sync = (userId: string): Response => {
-    const list = ignoreLists.get(userId) as { ignored_users?: object } | undefined;
-    const ignored = Object.keys(list?.ignored_users ?? {});
-    const eventsOf = ({ kind, members, inviterId }: FakeRoom) => [
-      {
-        type: 'm.room.create',
-        state_key: '',
-        sender: inviterId ?? userId,
-        content: kind === undefined ? {} : { 'my.dayflow.room_kind': kind },
-      },
-      ...Object.entries(members).map(([member, membership]) => ({
-        type: 'm.room.member',
-        state_key: member,
-        sender: membership === 'invite' ? (inviterId ?? userId) : member,
-        content: { membership },
-      })),
-    ];
-    const withMembership = (wanted: string) =>
-      [...rooms].filter(([, { members }]) => members[userId] === wanted);
-    return json(200, {
-      next_batch: 's1',
-      rooms: {
-        join: Object.fromEntries(
-          withMembership('join').map(([id, room]) => {
-            const [create, ...members] = eventsOf(room);
-            return [id, { state: { events: members }, timeline: { events: [create] } }];
-          }),
-        ),
-        invite: Object.fromEntries(
-          withMembership('invite')
-            .filter(([, { inviterId }]) => !ignored.includes(inviterId ?? ''))
-            .map(([id, room]) => [id, { invite_state: { events: eventsOf(room) } }]),
-        ),
-      },
+  /** As the policy module answers: rooms with both people, and invitations from the other one. */
+  const sharedRooms = (raw: unknown): Response => {
+    const body = sharedRoomsBody.safeParse(raw);
+    if (!body.success) return json(400, { errcode: 'M_BAD_JSON' });
+    const { userId, otherUserId } = body.data;
+    const isPresent = (membership: string | undefined) =>
+      membership === 'join' || membership === 'invite';
+    const shared = [...rooms].flatMap(([roomId, { kind, members, inviterId = null }]) => {
+      const membership = members[userId];
+      if (!isPresent(membership)) return [];
+      const inviter = membership === 'invite' ? inviterId : null;
+      if (!isPresent(members[otherUserId]) && inviter !== otherUserId) return [];
+      return [
+        {
+          roomId,
+          kind: kind === 'direct' || kind === 'group' ? kind : null,
+          membership,
+          inviterId: inviter,
+          members: Object.entries(members)
+            .filter(([, state]) => isPresent(state))
+            .map(([member, state]) => ({ userId: member, membership: state })),
+        },
+      ];
     });
+    return json(200, { rooms: shared });
   };
 
   const leave = (userId: string, roomId: string): Response => {
@@ -172,7 +165,6 @@ export function createFakeMatrix({
     path: string,
     body: unknown,
   ): Response | null => {
-    if (method === 'GET' && path === '/_matrix/client/v3/sync') return sync(userId);
     const room = path.match(/^\/_matrix\/client\/v3\/rooms\/([^/]+)\/leave$/)?.[1];
     if (method === 'POST' && room !== undefined) return leave(userId, decodeURIComponent(room));
     const ignoreList = `/_matrix/client/v3/user/${encodeURIComponent(userId)}/account_data/m.ignored_user_list`;
@@ -211,6 +203,11 @@ export function createFakeMatrix({
       if (request.method === 'POST' && isLogin) return login(body);
       if (request.method === 'POST' && path === '/_matrix/client/v3/logout') {
         return logout(authorization);
+      }
+      if (request.method === 'POST' && path === '/_synapse/dayflow/shared_rooms') {
+        return authorization === `Bearer ${policySecret}`
+          ? sharedRooms(body)
+          : json(401, { errcode: 'M_MISSING_TOKEN' });
       }
       const userId = userOf(authorization);
       const answer = userId === null ? null : asPerson(userId, request.method, path, body);

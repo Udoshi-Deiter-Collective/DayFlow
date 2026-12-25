@@ -28,7 +28,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 const noAnswer = async () => failure({ status: 500 });
 const noActions: MatrixSessionActions = {
-  overview: noAnswer,
+  sharedRooms: noAnswer,
   leave: noAnswer,
   ignoredUsers: noAnswer,
   setIgnoredUsers: noAnswer,

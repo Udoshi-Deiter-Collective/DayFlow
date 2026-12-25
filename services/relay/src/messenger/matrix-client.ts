@@ -9,22 +9,10 @@ export const MATRIX_JWT_ISSUER = 'dayflow-relay';
 export const MATRIX_JWT_AUDIENCE = 'dayflow-synapse';
 const JWT_TTL_SECONDS = 60;
 const REQUEST_TIMEOUT_MS = 5000;
-/** An initial sync lists every room of the person. */
-const SYNC_TIMEOUT_MS = 15_000;
-/** In the create event of a room (D-24). */
-const ROOM_KIND_KEY = 'my.dayflow.room_kind';
+const CLIENT_API = '/_matrix/client/v3';
+/** Answered by the policy module (shared_rooms.py). No client can reach it through the proxy. */
+const SHARED_ROOMS = '/_synapse/dayflow/shared_rooms';
 const IGNORE_LIST = 'm.ignored_user_list';
-/** Rooms and who is in them. No message is asked for. */
-const OVERVIEW_FILTER = JSON.stringify({
-  presence: { types: [] },
-  account_data: { types: [IGNORE_LIST] },
-  room: {
-    account_data: { types: [] },
-    ephemeral: { types: [] },
-    timeline: { limit: 1, types: ['m.room.create'] },
-    state: { types: ['m.room.create', 'm.room.member'] },
-  },
-});
 
 export interface MatrixSession {
   readonly userId: string;
@@ -48,27 +36,24 @@ export interface MatrixFailure {
 export type MatrixResult<T> = { readonly ok: true; readonly value: T } | MatrixFailure;
 
 export type RoomKind = 'direct' | 'group';
+export type Membership = 'join' | 'invite';
 
-export interface JoinedRoom {
+/** A room that two people have joined or are invited to. */
+export interface SharedRoom {
   readonly roomId: string;
   /** Null when the room does not say, or says something else. */
   readonly kind: RoomKind | null;
-  readonly members: readonly { readonly userId: string; readonly membership: string }[];
-}
-export interface InvitedRoom {
-  readonly roomId: string;
-  readonly kind: RoomKind | null;
+  /** Of the person who asks. */
+  readonly membership: Membership;
+  /** Only for an open invitation. Whoever sent it may have left since. */
   readonly inviterId: string | null;
-}
-export interface RoomOverview {
-  readonly joined: readonly JoinedRoom[];
-  /** Without invitations from people on the ignore list: Synapse leaves those out. */
-  readonly invited: readonly InvitedRoom[];
+  readonly members: readonly { readonly userId: string; readonly membership: Membership }[];
 }
 
 /** What the relay can do as one person. */
 export interface MatrixSessionActions {
-  overview(): Promise<MatrixResult<RoomOverview>>;
+  /** Also open invitations, those from people on the ignore list included. */
+  sharedRooms(otherUserId: string): Promise<MatrixResult<readonly SharedRoom[]>>;
   /** Also rejects an invitation. */
   leave(roomId: string): Promise<MatrixResult<null>>;
   /** The whole `m.ignored_user_list` document, with fields that the relay does not know. */
@@ -106,29 +91,18 @@ const sessionAnswer = loginAnswer.extend({
   expires_in_ms: z.number().int().positive(),
 });
 const jsonObject = z.record(z.string(), z.unknown());
-// Other people choose what is in an event, so an odd one must not spoil the whole answer. The frame
-// around the events is Synapse's own. If that is odd, nothing may be concluded from it.
-const roomEvent = z
-  .object({
-    type: z.string(),
-    state_key: z.string().nullable().catch(null).default(null),
-    sender: z.string().nullable().catch(null).default(null),
-    content: jsonObject.catch({}).default({}),
-  })
-  .nullable()
-  .catch(null);
-const roomEvents = z
-  .object({ events: z.array(roomEvent) })
-  .transform(({ events }) => events.filter((event) => event !== null));
-type RoomEvent = z.infer<typeof roomEvents>[number];
-const syncAnswer = z.object({
-  next_batch: z.string(),
-  rooms: z
-    .object({
-      join: z.record(z.string(), z.object({ state: roomEvents, timeline: roomEvents })).default({}),
-      invite: z.record(z.string(), z.object({ invite_state: roomEvents })).default({}),
-    })
-    .default({ join: {}, invite: {} }),
+const membership = z.enum(['join', 'invite']);
+/** The shape in deploy/synapse/contract/shared-rooms.json. */
+const sharedRoomsAnswer = z.strictObject({
+  rooms: z.array(
+    z.strictObject({
+      roomId: z.string(),
+      kind: z.enum(['direct', 'group']).nullable(),
+      membership,
+      inviterId: z.string().nullable(),
+      members: z.array(z.strictObject({ userId: z.string(), membership })),
+    }),
+  ),
 });
 const errorAnswer = z.object({
   errcode: z
@@ -148,35 +122,6 @@ const unavailable = (status: number | null): MatrixFailure => ({
 });
 
 const done: MatrixResult<null> = { ok: true, value: null };
-
-function kindOf(events: readonly RoomEvent[]): RoomKind | null {
-  const kind = events.find(({ type }) => type === 'm.room.create')?.content[ROOM_KIND_KEY];
-  return kind === 'direct' || kind === 'group' ? kind : null;
-}
-
-function readOverview(sync: z.infer<typeof syncAnswer>, userId: string): RoomOverview {
-  return {
-    joined: Object.entries(sync.rooms.join).map(([roomId, { state, timeline }]) => ({
-      roomId,
-      // The create event of a small room can be in either list.
-      kind: kindOf([...state, ...timeline]),
-      members: state.flatMap(({ type, state_key, content }) =>
-        type === 'm.room.member' && state_key !== null && typeof content['membership'] === 'string'
-          ? [{ userId: state_key, membership: content['membership'] }]
-          : [],
-      ),
-    })),
-    invited: Object.entries(sync.rooms.invite).map(([roomId, { invite_state }]) => ({
-      roomId,
-      kind: kindOf(invite_state),
-      inviterId:
-        invite_state.find(
-          ({ type, state_key, content }) =>
-            type === 'm.room.member' && state_key === userId && content['membership'] === 'invite',
-        )?.sender ?? null,
-    })),
-  };
-}
 
 async function readJson(res: Response): Promise<unknown> {
   try {
@@ -227,10 +172,10 @@ export function createMatrixClient({
     {
       token,
       body,
-      timeoutMs = REQUEST_TIMEOUT_MS,
-    }: { readonly token?: string; readonly body?: unknown; readonly timeoutMs?: number },
+      api = CLIENT_API,
+    }: { readonly token?: string; readonly body?: unknown; readonly api?: string },
   ): Promise<Response> =>
-    fetch(`${config.internalUrl}/_matrix/client/v3/${path}`, {
+    fetch(`${config.internalUrl}${api}${path}`, {
       method,
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -239,7 +184,7 @@ export function createMatrixClient({
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       // A redirect would carry the signed token to another address.
       redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
   const login = async <T extends z.infer<typeof loginAnswer>>(
@@ -247,7 +192,7 @@ export function createMatrixClient({
     withRefreshToken: boolean,
     schema: z.ZodType<T>,
   ): Promise<MatrixResult<T>> => {
-    const res = await send('POST', 'login', {
+    const res = await send('POST', '/login', {
       body: {
         type: 'org.matrix.login.jwt',
         token: await signToken(device.localpart),
@@ -291,21 +236,21 @@ export function createMatrixClient({
       return parsed.success ? { ok: true, value: parsed.data } : unavailable(200);
     });
 
-  const logout = (token: string) => confirm('POST', 'logout', { token, body: {} });
+  const logout = (token: string) => confirm('POST', '/logout', { token, body: {} });
   const actionsAs = (userId: string, token: string): MatrixSessionActions => {
-    const ignoreList = `user/${encodeURIComponent(userId)}/account_data/${IGNORE_LIST}`;
+    const ignoreList = `/user/${encodeURIComponent(userId)}/account_data/${IGNORE_LIST}`;
     return {
-      overview: async () => {
-        const query = new URLSearchParams({ timeout: '0', filter: OVERVIEW_FILTER });
-        const sync = await read(syncAnswer, 'GET', `sync?${query}`, {
-          token,
-          timeoutMs: SYNC_TIMEOUT_MS,
+      sharedRooms: async (otherUserId) => {
+        const answer = await read(sharedRoomsAnswer, 'POST', '', {
+          api: SHARED_ROOMS,
+          token: config.policySecret,
+          body: { userId, otherUserId },
         });
-        return sync.ok ? { ok: true, value: readOverview(sync.value, userId) } : sync;
+        return answer.ok ? { ok: true, value: answer.value.rooms } : answer;
       },
       // Nothing in the body: a reason would show the others that this was no ordinary leave.
       leave: (roomId) =>
-        confirm('POST', `rooms/${encodeURIComponent(roomId)}/leave`, { token, body: {} }),
+        confirm('POST', `/rooms/${encodeURIComponent(roomId)}/leave`, { token, body: {} }),
       ignoredUsers: async () => {
         const list = await read(jsonObject, 'GET', ignoreList, { token });
         const isAbsent = !list.ok && list.status === 404 && list.errcode === 'M_NOT_FOUND';

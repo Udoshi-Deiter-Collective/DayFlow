@@ -80,8 +80,14 @@ interface Relations {
   isMixed(p: string, q: string): boolean;
 }
 
-const isMixedPair = (p: AgeBand | null, q: AgeBand | null): boolean =>
+const areMixed = (p: AgeBand | null, q: AgeBand | null): boolean =>
   p === null || q === null || isMinorBand(p) !== isMinorBand(q);
+
+/** One adult and one minor, who need a contact to share a group. Not without an account: then nobody writes. */
+export function isMixedPair({ people }: PolicyFacts, p: string, q: string): boolean {
+  const [first, second] = [p, q].map((name) => people.find(({ localpart }) => localpart === name));
+  return first !== undefined && second !== undefined && areMixed(first.band, second.band);
+}
 
 const directed = (from: string, to: string): string => JSON.stringify([from, to]);
 
@@ -116,7 +122,7 @@ function relate(facts: PolicyFacts, rules: RuleTable): Relations {
     hasBlocked,
     isBlockedEitherWay: (p, q) => hasBlocked(p, q) || hasBlocked(q, p),
     isLeaving: (who, from) => leaving.has(directed(who, from)),
-    isMixed: (p, q) => isMixedPair(bandOf(p), bandOf(q)),
+    isMixed: (p, q) => areMixed(bandOf(p), bandOf(q)),
   };
 }
 

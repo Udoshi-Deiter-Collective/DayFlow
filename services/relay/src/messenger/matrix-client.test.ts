@@ -1,4 +1,5 @@
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { decodeJwt, jwtVerify } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SAFETY, type MessengerConfig } from './config.js';
@@ -13,7 +14,6 @@ import {
   type MatrixFetch,
   type MatrixResult,
   type MatrixSessionActions,
-  type RoomOverview,
 } from './matrix-client.js';
 
 const NOW = Date.parse('2026-12-24T12:00:00.900Z');
@@ -24,7 +24,7 @@ const config: MessengerConfig = {
   publicUrl: 'https://matrix.example.test',
   internalUrl: 'http://synapse:8008',
   jwtPrivateKey: privateKey,
-  policySecret: 'unused',
+  policySecret: 'policy-secret',
   safety: DEFAULT_SAFETY,
 };
 const device = newMatrixIdentifiers();
@@ -38,8 +38,7 @@ const goodAnswer = {
 
 const clientWith = (fetch: MatrixFetch): MatrixClient =>
   createMatrixClient({ config, fetch, now: () => NOW });
-const newFake = () =>
-  createFakeMatrix({ serverName: config.serverName, publicKey, now: () => NOW });
+const newFake = () => createFakeMatrix({ ...config, publicKey, now: () => NOW });
 const answer = (status: number, body: unknown): MatrixFetch =>
   vi.fn<MatrixFetch>(async () => new Response(JSON.stringify(body), { status }));
 const sentToken = (body: unknown): string => (body as { readonly token: string }).token;
@@ -361,100 +360,45 @@ describe('withSession', () => {
     expect(refused).toHaveBeenCalledTimes(1);
   });
 
-  it('lists rooms with kind and members, and invitations with their sender', async () => {
-    const fake = newFake();
-    const direct = fake.addRoom({ kind: 'direct', members: { [me]: 'join', [other]: 'invite' } });
-    const group = fake.addRoom({ kind: 'group', members: { [me]: 'join' } });
-    const bare = fake.addRoom({ kind: undefined, members: { [me]: 'join' } });
-    const odd = fake.addRoom({ kind: ['direct'], members: { [me]: 'join' } });
-    const invited = fake.addRoom({
-      kind: 'direct',
-      members: { [other]: 'join', [me]: 'invite' },
-      inviterId: other,
-    });
-    fake.addRoom({ kind: 'direct', members: { [me]: 'leave', [other]: 'join' } });
-
-    const mine = { userId: me, membership: 'join' };
-    expect(await act(fake.fetch, (a) => a.overview())).toEqual({
+  it('asks the policy module for shared rooms as the shared contract says', async () => {
+    const contract = JSON.parse(
+      readFileSync(
+        new URL('../../../../deploy/synapse/contract/shared-rooms.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const fetch = vi.fn(answering(contract.answer));
+    expect(await act(fetch, (a) => a.sharedRooms(other))).toEqual({
       ok: true,
-      value: {
-        joined: [
-          {
-            roomId: direct,
-            kind: 'direct',
-            members: [mine, { userId: other, membership: 'invite' }],
-          },
-          { roomId: group, kind: 'group', members: [mine] },
-          { roomId: bare, kind: null, members: [mine] },
-          { roomId: odd, kind: null, members: [mine] },
-        ],
-        invited: [{ roomId: invited, kind: 'direct', inviterId: other }],
-      } satisfies RoomOverview,
+      value: contract.answer.rooms,
     });
+    const [url, init] = fetch.mock.calls[1] ?? [];
+    expect(url).toBe('http://synapse:8008/_synapse/dayflow/shared_rooms');
+    expect(init?.method).toBe('POST');
+    // The secret, and not the token of the person: this answer is for the relay only.
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer policy-secret');
+    const sent = JSON.parse(String(init?.body));
+    expect(sent).toEqual({ userId: me, otherUserId: other });
+    expect(Object.keys(sent)).toEqual(Object.keys(contract.request));
   });
 
-  it('asks for no message, and allows a sync 15 seconds', async () => {
-    const timeout = vi.spyOn(AbortSignal, 'timeout');
-    const fake = newFake();
-    await act(fake.fetch, (a) => a.overview());
-    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([5000, 15_000, 5000]);
-    const { searchParams } = new URL(fake.requests[1]?.url ?? '');
-    expect(searchParams.get('timeout')).toBe('0');
-    expect(JSON.parse(searchParams.get('filter') ?? '')).toEqual({
-      presence: { types: [] },
-      account_data: { types: ['m.ignored_user_list'] },
-      room: {
-        account_data: { types: [] },
-        ephemeral: { types: [] },
-        timeline: { limit: 1, types: ['m.room.create'] },
-        state: { types: ['m.room.create', 'm.room.member'] },
-      },
-    });
-  });
-
-  it('reads past odd events, which other people can write', async () => {
-    const events = [
-      null,
-      7,
-      { type: 'm.room.member' },
-      { type: 'm.room.member', state_key: 5, content: { membership: 'join' } },
-      { type: 'm.room.member', state_key: '@x:y', content: { membership: ['join'] } },
-      { type: 'm.room.member', state_key: '@x:y', content: 'join' },
-      { type: 'm.room.create', state_key: '', content: { 'my.dayflow.room_kind': 'direct' } },
-      { type: 'm.room.member', state_key: other, content: { membership: 'join' } },
-    ];
-    const body = {
-      next_batch: 's1',
-      rooms: { join: { '!r:x': { state: { events }, timeline: { events: [] } } } },
-    };
-    expect(await act(answering(body), (a) => a.overview())).toEqual({
-      ok: true,
-      value: {
-        joined: [
-          { roomId: '!r:x', kind: 'direct', members: [{ userId: other, membership: 'join' }] },
-        ],
-        invited: [],
-      },
-    });
-  });
-
-  it('takes an answer without rooms as no rooms, and any other odd answer as unavailable', async () => {
-    const overview = (body: unknown) => act(answering(body), (a) => a.overview());
-    expect(await overview({ next_batch: 's1' })).toEqual({
-      ok: true,
-      value: { joined: [], invited: [] },
-    });
+  it('takes any odd answer about shared rooms as unavailable', async () => {
+    const room = { roomId: '!r', kind: null, membership: 'join', inviterId: null, members: [] };
+    const ask = (body: unknown) => act(answering(body), (a) => a.sharedRooms(other));
+    expect(await ask({ rooms: [room] })).toEqual({ ok: true, value: [room] });
     // Read as "no rooms", these would end the job with nothing done.
     for (const body of [
       {},
       [],
       '<html>',
-      { next_batch: 's1', rooms: [] },
-      { next_batch: 's1', rooms: { join: [] } },
-      { next_batch: 's1', rooms: { join: { '!r:x': {} } } },
-      { next_batch: 's1', rooms: { invite: { '!r:x': { invite_state: {} } } } },
+      { rooms: {} },
+      { rooms: [null] },
+      { rooms: [{ ...room, kind: 'space' }] },
+      { rooms: [{ ...room, membership: 'leave' }] },
+      { rooms: [{ ...room, members: [{ userId: other }] }] },
+      { rooms: [room], more: 1 },
     ]) {
-      expect(await overview(body), JSON.stringify(body)).toEqual(unavailable(200));
+      expect(await ask(body), JSON.stringify(body)).toEqual(unavailable(200));
     }
   });
 
@@ -499,7 +443,7 @@ describe('withSession', () => {
     const roomId = fake.addRoom({ kind: 'direct', members: { [me]: 'join' } });
     const fetch = vi.fn<MatrixFetch>(fake.fetch);
     await act(fetch, async (a) => {
-      await a.overview();
+      await a.sharedRooms(other);
       await a.leave(roomId);
       await a.ignoredUsers();
       await a.setIgnoredUsers({});
@@ -509,10 +453,10 @@ describe('withSession', () => {
   });
 
   it('returns nothing that Synapse or fetch echoed', async () => {
-    const leaks = `${me} !r:x syt_secret`;
+    const leaks = `${me} !r:x syt_secret policy-secret`;
     const echo = answering({ errcode: leaks, error: leaks }, 500);
     const actions: readonly ((a: MatrixSessionActions) => Promise<MatrixResult<unknown>>)[] = [
-      (a) => a.overview(),
+      (a) => a.sharedRooms(other),
       (a) => a.leave('!r:x'),
       (a) => a.ignoredUsers(),
       (a) => a.setIgnoredUsers({}),

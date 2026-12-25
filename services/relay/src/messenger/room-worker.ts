@@ -17,8 +17,7 @@ const INTERVAL_MS = 5000;
 /** People served at the same time. */
 const MAX_PARALLEL = 10;
 /**
- * For the jobs of a relay that crashed. Longer than one usual attempt, with its 15 seconds for the
- * sync. A job that takes even longer is safe too: nothing is claimed for a person who is busy.
+ * For the jobs of a relay that crashed. Longer than one usual attempt. A job that takes even longer is safe too: nothing is claimed for a person who is busy.
  */
 const LEASE_MS = 60_000;
 /** For a job that fails although Synapse answers. Trying it again soon would only cost time. */

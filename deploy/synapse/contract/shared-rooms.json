@@ -1,0 +1,29 @@
+{
+  "request": { "userId": "@a:localhost", "otherUserId": "@b:localhost" },
+  "answer": {
+    "rooms": [
+      {
+        "roomId": "!joined:localhost",
+        "kind": "group",
+        "membership": "join",
+        "inviterId": null,
+        "members": [
+          { "userId": "@a:localhost", "membership": "join" },
+          { "userId": "@b:localhost", "membership": "join" },
+          { "userId": "@c:localhost", "membership": "invite" }
+        ]
+      },
+      {
+        "roomId": "!invited:localhost",
+        "kind": "group",
+        "membership": "invite",
+        "inviterId": "@c:localhost",
+        "members": [
+          { "userId": "@a:localhost", "membership": "invite" },
+          { "userId": "@b:localhost", "membership": "join" },
+          { "userId": "@c:localhost", "membership": "join" }
+        ]
+      }
+    ]
+  }
+}

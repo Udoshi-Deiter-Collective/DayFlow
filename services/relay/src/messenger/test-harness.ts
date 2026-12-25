@@ -120,7 +120,7 @@ function createWorld(isEnabled: boolean, overrides: Record<string, string>): Wor
   const env = isEnabled ? makeMessengerTestEnv(overrides) : makeValidTestEnv(overrides);
   const relay = createMemoryRelayStore();
   let skewMs = 0;
-  const { serverName, jwtPrivateKey } = messengerConfig(loadConfig(env));
+  const config = messengerConfig(loadConfig(env));
   return {
     env,
     relay,
@@ -129,7 +129,7 @@ function createWorld(isEnabled: boolean, overrides: Record<string, string>): Wor
     state: createMemoryMessengerState(() => Date.now() + skewMs),
     safetyData: createMemorySafetyData(),
     reportData: createMemoryReportData(),
-    fake: createFakeMatrix({ serverName, publicKey: createPublicKey(jwtPrivateKey) }),
+    fake: createFakeMatrix({ ...config, publicKey: createPublicKey(config.jwtPrivateKey) }),
     advance: (ms) => {
       skewMs += ms;
     },

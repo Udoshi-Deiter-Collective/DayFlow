@@ -125,7 +125,7 @@ describe('messenger service', () => {
     const state = createMemoryMessengerState(() => time);
     store = createMemoryMessengerStore({ relay, state });
     safety = createMemorySafetyStore({ relay, messenger: state, settings: DEFAULT_SAFETY });
-    fake = createFakeMatrix({ serverName: config.serverName, publicKey, now: () => time });
+    fake = createFakeMatrix({ ...config, publicKey, now: () => time });
     log = { warn: vi.fn(), error: vi.fn() };
     opened = [];
     afterNextLogin = null;

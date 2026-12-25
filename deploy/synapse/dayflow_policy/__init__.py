@@ -21,6 +21,7 @@ from synapse.util.async_helpers import timeout_deferred
 from . import structure
 from .lookups import guard_keys, guard_profiles
 from .private_api import checked_method, store_of
+from .shared_rooms import PATH, SharedRooms
 from .to_device import guard_to_device
 
 logger = logging.getLogger(__name__)
@@ -181,6 +182,7 @@ class DayFlowPolicy:
         guard_to_device(api, self._ask_who_may_receive)
         guard_profiles(api)
         guard_keys(api)
+        api.register_web_resource(PATH, SharedRooms(api, config.secret))
         # Sees every event of every room, by whatever path it comes (D-23).
         api.register_third_party_rules_callbacks(check_event_allowed=self.check_event_allowed)
         # Second checks, except for a new room: only there a refusal leaves no room behind.
