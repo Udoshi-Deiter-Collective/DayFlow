@@ -80,6 +80,9 @@ const STATES: States = {
   ),
 };
 
+/** For the test that no screen is left out. */
+(globalThis as { messengerStates?: readonly string[] }).messengerStates = Object.keys(STATES);
+
 const query = new URLSearchParams(location.search);
 const name = query.get('state') ?? '';
 document.documentElement.setAttribute(

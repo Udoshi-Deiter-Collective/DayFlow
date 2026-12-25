@@ -38,7 +38,12 @@ import {
   SetupInterrupted,
   StartAgainUnclear,
 } from '../../src/workspace/messenger/screens/KeyResultScreens';
-import { SaveKey, StopKey, Working } from '../../src/workspace/messenger/screens/KeyScreens';
+import {
+  ConfirmKey,
+  SaveKey,
+  StopKey,
+  Working,
+} from '../../src/workspace/messenger/screens/KeyScreens';
 import {
   EnterKey,
   Restored,
@@ -370,6 +375,13 @@ export const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   )),
   'key-flow': WholeKeyFlow,
   K1: saveKey({ kind: 'setup' }),
+  K2: still(() => (
+    <ConfirmKey
+      state={{ ...startKeyFlow({ kind: 'setup' }), screen: 'K2' }}
+      send={nothing}
+      onConfirm={() => null}
+    />
+  )),
   'K1-unfinished': saveKey({ kind: 'finish' }, 'setup_unfinished'),
   'K1-new': saveKey(NEW_KEY),
   'K1-seen': saveKey({ kind: 'new_key', reason: 'seen' }),

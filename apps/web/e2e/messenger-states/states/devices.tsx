@@ -7,6 +7,7 @@ import type {
   PersonTrust,
 } from '@dayflow/messenger';
 import { type JSX, type ReactNode, useCallback, useState } from 'react';
+import { ChangedContactQuestion } from '../../../src/workspace/messenger/ChangedContactQuestion';
 import type { CompareTarget } from '../../../src/workspace/messenger/CompareView';
 import type { AppTrust } from '../../../src/workspace/messenger/clientHolder';
 import { type DevicesStart, DevicesView } from '../../../src/workspace/messenger/DevicesView';
@@ -316,6 +317,25 @@ export const STATES: Readonly<Record<string, () => JSX.Element>> = {
       onNotNow={close}
     />
   )),
+  C1: still((close) => (
+    <ChangedContactQuestion
+      name="Ben"
+      masked={masked}
+      onNotYet={close}
+      onCompare={nothing}
+      onSendAnyway={close}
+    />
+  )),
+  C2: () => (
+    <main>
+      <h1>Messenger states</h1>
+      <section aria-label="Notices about Ben">
+        <TrustNotice notice={{ kind: 'unconfirmed_device' }} name="Ben" masked={masked} />
+        <TrustNotice notice={{ kind: 'unprotected' }} name="Ben" masked={masked} />
+        <TrustNotice notice={{ kind: 'changed', at: NOW - HOUR }} name="Ben" masked={masked} />
+      </section>
+    </main>
+  ),
   'E1-contact-unconfirmed': still((close) => (
     <CompareIntro
       {...BEN}
