@@ -14,6 +14,8 @@ export interface DialogProps {
   readonly closeAs?: 'close' | 'minimize';
   /** More buttons of the window, before the one that closes it. */
   readonly actions?: ReactNode;
+  /** Decorative backdrop layer rendered behind the dialog header content. */
+  readonly headBackdrop?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -30,6 +32,7 @@ export function Dialog({
   closeOnBackdrop = true,
   closeAs = 'close',
   actions,
+  headBackdrop,
   children,
 }: DialogProps): JSX.Element | null {
   const titleId = useId();
@@ -97,7 +100,12 @@ export function Dialog({
       }}
     >
       <div className="df-ws-dialog__surface">
-        <header className="df-ws-dialog__head">
+        <header
+          className={
+            headBackdrop ? 'df-ws-dialog__head df-ws-dialog__head--backdrop' : 'df-ws-dialog__head'
+          }
+        >
+          {headBackdrop}
           <div>
             <h2 id={titleId} className="df-ws-dialog__title">
               {title}

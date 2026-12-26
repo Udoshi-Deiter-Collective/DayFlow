@@ -335,6 +335,17 @@
   flex: none;
 }
 
+.df-ws-dialog__head--backdrop {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.df-ws-dialog__head--backdrop > :not(.df-auth-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
 .df-ws-dialog__title {
   margin: 0;
   font: var(--df-font-title-md);

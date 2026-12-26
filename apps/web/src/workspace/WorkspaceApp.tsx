@@ -908,6 +908,7 @@ function WorkspaceInner(): JSX.Element {
       <Suspense fallback={null}>
         <ChatRoot
           masked={state.tuning.privacy}
+          stillMotion={state.tuning.stillMotion}
           isOpen={messengerOpen && !isAuthRoute}
           onOpen={() => setMessengerOpen(true)}
           onClose={closeMessenger}

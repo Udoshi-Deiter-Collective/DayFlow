@@ -1,6 +1,7 @@
 /** The messenger: conversations, the open chat with its call, and what the chat holds. */
 
 import { type JSX, type ReactNode, useEffect, useState } from 'react';
+import { LoginSwirl } from '../auth/LoginSwirl';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { canAlert, turnOnAlerts } from './alerts';
@@ -15,6 +16,7 @@ export interface ChatWindowProps {
   readonly store: ChatStore;
   readonly chat: ChatState;
   readonly masked: boolean;
+  readonly stillMotion?: boolean;
   readonly onClose: () => void;
   readonly onCall: (roomId: string, video: boolean) => void;
   readonly banner: ReactNode;
@@ -30,6 +32,7 @@ export function ChatWindow({
   store,
   chat,
   masked,
+  stillMotion = false,
   onClose,
   onCall,
   banner,
@@ -98,6 +101,7 @@ export function ChatWindow({
       closeOnBackdrop={false}
       title="Messenger"
       className={`df-chat-window${isExpanded ? ' is-expanded' : ''}`}
+      headBackdrop={<LoginSwirl variant="banner" paused={stillMotion} />}
       actions={
         <>
           <button type="button" className="df-chat-btn df-chat-jump" onClick={jump}>

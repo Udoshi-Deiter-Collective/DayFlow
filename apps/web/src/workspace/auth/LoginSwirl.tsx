@@ -1,7 +1,13 @@
 import { type JSX, memo, useEffect, useRef, useState } from 'react';
+import './login-swirl.css';
+
+export type LoginSwirlVariant = 'page' | 'banner';
 
 export interface LoginSwirlProps {
   readonly paused?: boolean;
+  /** Full-viewport login backdrop (`page`) or compact horizontal header panel (`banner`). */
+  readonly variant?: LoginSwirlVariant;
+  readonly className?: string;
 }
 
 type ParticleTier = 'dust' | 'swirl' | 'orb' | 'bokeh';
@@ -67,11 +73,16 @@ const COLOR_ROLES: readonly ColorRole[] = [
 
 /** Matches DayFlow /discover orbital ring inclination (-24 deg). */
 const ORBIT_ROLL = (-24 * Math.PI) / 180;
+const BANNER_ROLL = (-6 * Math.PI) / 180;
 const BASE_PITCH = 0.72;
 const DUST_COUNT = 520;
 const SWIRL_COUNT = 380;
 const ORB_COUNT = 92;
 const BOKEH_COUNT = 22;
+const BANNER_DUST_COUNT = 170;
+const BANNER_SWIRL_COUNT = 165;
+const BANNER_ORB_COUNT = 38;
+const BANNER_BOKEH_COUNT = 12;
 
 function createRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -96,16 +107,21 @@ function pickArmRole(arm: number, rand: () => number, allowAccents: boolean): Co
   return shade < 0.52 ? 'star' : 'silver';
 }
 
-function createParticles(): Particle[] {
+function createParticles(variant: LoginSwirlVariant): Particle[] {
   const rand = createRng(0xdf0817);
   const particles: Particle[] = [];
+  const isBanner = variant === 'banner';
+  const dustCount = isBanner ? BANNER_DUST_COUNT : DUST_COUNT;
+  const swirlCount = isBanner ? BANNER_SWIRL_COUNT : SWIRL_COUNT;
+  const orbCount = isBanner ? BANNER_ORB_COUNT : ORB_COUNT;
+  const bokehCount = isBanner ? BANNER_BOKEH_COUNT : BOKEH_COUNT;
 
   // 1. Deep-space micro stardust (power-law size contrast inspired by /discover starfield).
-  for (let i = 0; i < DUST_COUNT; i += 1) {
+  for (let i = 0; i < dustCount; i += 1) {
     const arm = i % 3;
     const rawU = rand();
-    const u = 0.08 + rawU ** 0.72 * 1.12;
-    const isSpiralDust = rand() < 0.58;
+    const u = isBanner ? 0.06 + rawU ** 0.76 * 1.08 : 0.08 + rawU ** 0.72 * 1.12;
+    const isSpiralDust = rand() < (isBanner ? 0.64 : 0.58);
     const spiralAngle =
       (arm / 3) * TAU + Math.log(u * 24 + 1) * 1.65 + (rand() - 0.5) * (0.45 + u * 0.9);
     const baseAngle = isSpiralDust ? spiralAngle : rand() * TAU;
@@ -118,8 +134,8 @@ function createParticles(): Particle[] {
       baseAngle,
       zOffset: (rand() - 0.5) * (0.12 + u * 0.18),
       angularSpeed: 0.035 + (1 - Math.min(1, u)) * 0.085,
-      size: 0.45 + powerSize * 1.15,
-      baseAlpha: 0.22 + rand() * 0.52,
+      size: isBanner ? 0.45 + powerSize * 0.95 : 0.45 + powerSize * 1.15,
+      baseAlpha: (isBanner ? 0.26 : 0.22) + rand() * 0.52,
       depthLayer: 0.45 + rand() * 0.35,
       phase: rand() * TAU,
       twinkleRate: 0.9 + rand() * 1.9,
@@ -132,7 +148,7 @@ function createParticles(): Particle[] {
   }
 
   // 2. Three logarithmic galaxy swirl arms (fx-galaxy-swirl DNA in pure crisp particles).
-  for (let i = 0; i < SWIRL_COUNT; i += 1) {
+  for (let i = 0; i < swirlCount; i += 1) {
     const arm = i % 3;
     const rawU = rand();
     const u = 0.05 + rawU ** 0.85 * 0.98;
@@ -148,8 +164,8 @@ function createParticles(): Particle[] {
       baseAngle,
       zOffset: (rand() - 0.5) * (0.04 + u * 0.08),
       angularSpeed: 0.11 + (1 - Math.min(1, u)) * 0.17,
-      size: 1.1 + sizeCurve * 2.9,
-      baseAlpha: 0.44 + rand() * 0.46,
+      size: isBanner ? 0.9 + sizeCurve * 2.1 : 1.1 + sizeCurve * 2.9,
+      baseAlpha: (isBanner ? 0.48 : 0.44) + rand() * 0.46,
       depthLayer: 0.85 + rand() * 0.35,
       phase: rand() * TAU,
       twinkleRate: 1.1 + rand() * 1.6,
@@ -162,11 +178,11 @@ function createParticles(): Particle[] {
   }
 
   // 3. Luminous orbital satellite orbs & focal nodes (inspired by /discover orbit beads).
-  for (let i = 0; i < ORB_COUNT; i += 1) {
+  for (let i = 0; i < orbCount; i += 1) {
     const arm = i % 3;
     const rawU = rand();
     // Bias slightly outward so luminous orbs frame the frosted glass login cards.
-    const u = 0.16 + rawU ** 0.78 * 0.92;
+    const u = isBanner ? 0.14 + rawU ** 0.8 * 0.92 : 0.16 + rawU ** 0.78 * 0.92;
     const spread = 0.14 + u * 0.32;
     const baseAngle = (arm / 3) * TAU + Math.log(u * 26 + 1) * 1.72 + (rand() - 0.5) * 2 * spread;
     const sizeCurve = rand() ** 1.8;
@@ -178,8 +194,8 @@ function createParticles(): Particle[] {
       baseAngle,
       zOffset: (rand() - 0.5) * 0.09,
       angularSpeed: 0.09 + (1 - Math.min(1, u)) * 0.14,
-      size: 3.2 + sizeCurve * 5.2,
-      baseAlpha: 0.58 + rand() * 0.38,
+      size: isBanner ? 2.1 + sizeCurve * 3.3 : 3.2 + sizeCurve * 5.2,
+      baseAlpha: (isBanner ? 0.52 : 0.58) + rand() * 0.38,
       depthLayer: 1.05 + rand() * 0.4,
       phase: rand() * TAU,
       twinkleRate: 0.7 + rand() * 1.2,
@@ -192,7 +208,7 @@ function createParticles(): Particle[] {
   }
 
   // 4. Large atmospheric depth-of-field bokeh particles drifting slowly in foreground/periphery.
-  for (let i = 0; i < BOKEH_COUNT; i += 1) {
+  for (let i = 0; i < bokehCount; i += 1) {
     const arm = i % 3;
     const u = 0.28 + rand() * 0.84;
     const baseAngle = (arm / 3) * TAU + Math.log(u * 20 + 1) * 1.55 + (rand() - 0.5) * 0.8;
@@ -204,8 +220,8 @@ function createParticles(): Particle[] {
       baseAngle,
       zOffset: (rand() - 0.5) * 0.16,
       angularSpeed: 0.045 + (1 - Math.min(1, u)) * 0.06,
-      size: 10 + rand() * 16,
-      baseAlpha: 0.14 + rand() * 0.16,
+      size: isBanner ? 6.5 + rand() * 9.5 : 10 + rand() * 16,
+      baseAlpha: (isBanner ? 0.12 : 0.14) + rand() * (isBanner ? 0.13 : 0.16),
       depthLayer: 1.45 + rand() * 0.5,
       phase: rand() * TAU,
       twinkleRate: 0.45 + rand() * 0.55,
@@ -374,6 +390,8 @@ function prefersReducedMotion(): boolean {
  */
 export const LoginSwirl = memo(function LoginSwirl({
   paused = false,
+  variant = 'page',
+  className,
 }: LoginSwirlProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -407,7 +425,8 @@ export const LoginSwirl = memo(function LoginSwirl({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const particles = createParticles();
+    const isBanner = variant === 'banner';
+    const particles = createParticles(variant);
     const shockwaves: Shockwave[] = [];
     let palette = readSwirlPalette();
     let sprites = buildGlowSprites(palette);
@@ -473,10 +492,11 @@ export const LoginSwirl = memo(function LoginSwirl({
         pointer.nx += (targetNx - pointer.nx) * tiltSmooth;
         pointer.ny += (targetNy - pointer.ny) * tiltSmooth;
 
+        const waveSpeed = isBanner ? 320 : 460;
         for (let i = shockwaves.length - 1; i >= 0; i -= 1) {
           const wave = shockwaves[i];
           if (!wave) continue;
-          wave.radius += dt * 460;
+          wave.radius += dt * waveSpeed;
           wave.strength = Math.max(0, 1 - wave.radius / wave.maxRadius);
           if (wave.radius >= wave.maxRadius) {
             shockwaves.splice(i, 1);
@@ -484,21 +504,32 @@ export const LoginSwirl = memo(function LoginSwirl({
         }
       }
 
-      const maxR = Math.hypot(width, height) * 0.54;
-      const focal = Math.max(width, height) * 1.45;
+      const maxR = isBanner
+        ? Math.max(width * 0.56, height * 2.4)
+        : Math.hypot(width, height) * 0.54;
+      const focal = Math.max(width, height) * (isBanner ? 1.65 : 1.45);
       // Offset center subtly toward the right showcase panel, echoing /discover's orbital framing.
-      const cx = width * 0.53;
-      const cy = height * 0.5;
+      const cx = width * (isBanner ? 0.54 : 0.53);
+      const cy = height * (isBanner ? 0.52 : 0.5);
 
       // Dynamic 3D galaxy inclination that tilts smoothly with cursor position.
-      const roll = ORBIT_ROLL + pointer.nx * 0.08;
-      const pitch = BASE_PITCH + pointer.ny * 0.14;
+      const basePitch = isBanner
+        ? Math.acos(Math.max(0.11, Math.min(0.62, (height * 0.88) / maxR)))
+        : BASE_PITCH;
+      const roll = isBanner
+        ? BANNER_ROLL + pointer.nx * 0.035
+        : ORBIT_ROLL + pointer.nx * 0.08;
+      const pitch = isBanner
+        ? Math.max(0.45, Math.min(1.5, basePitch + pointer.ny * 0.06))
+        : basePitch + pointer.ny * 0.14;
       const cosRoll = Math.cos(roll);
       const sinRoll = Math.sin(roll);
       const cosPitch = Math.cos(pitch);
       const sinPitch = Math.sin(pitch);
 
-      const interactR = Math.min(280, Math.max(185, Math.min(width, height) * 0.28));
+      const interactR = isBanner
+        ? Math.min(150, Math.max(76, height * 1.45))
+        : Math.min(280, Math.max(185, Math.min(width, height) * 0.28));
       const interactR2 = interactR * interactR;
       const stepScale = Math.min(dt * 60, 2);
       const damping = 0.88 ** stepScale;
@@ -506,23 +537,27 @@ export const LoginSwirl = memo(function LoginSwirl({
       const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
       // Slow/hovering cursor gently orbits nearby particles; fast sweeps stir a lively vortex wake.
       const hoverCalm = Math.max(0, 1 - pointerSpeed / 420);
+      const zDepthScale = isBanner ? Math.max(height * 1.15, 76) : maxR;
+      const parallaxScaleX = isBanner ? 14 : 24;
+      const parallaxScaleY = isBanner ? 5 : 18;
+      const waveBand = isBanner ? 42 : 68;
 
       for (const p of particles) {
         const angle = p.baseAngle + elapsed * p.angularSpeed;
         const radius = p.u * maxR;
         const gx = Math.cos(angle) * radius;
         const gy = Math.sin(angle) * radius;
-        const gz = p.zOffset * maxR;
+        const gz = p.zOffset * zDepthScale;
 
-        // 3D pitch (tilts the disc toward the viewer) then roll (-24 deg orbital inclination).
+        // 3D pitch (tilts the disc toward the viewer) then roll (orbital inclination).
         const py3 = gy * cosPitch - gz * sinPitch;
         const pz3 = gy * sinPitch + gz * cosPitch;
         const px3 = gx * cosRoll - py3 * sinRoll;
         const pyRot = gx * sinRoll + py3 * cosRoll;
 
         const perspective = focal / Math.max(focal * 0.45, focal - pz3);
-        const parallaxX = pointer.nx * 24 * p.depthLayer;
-        const parallaxY = pointer.ny * 18 * p.depthLayer;
+        const parallaxX = pointer.nx * parallaxScaleX * p.depthLayer;
+        const parallaxY = pointer.ny * parallaxScaleY * p.depthLayer;
         const homeX = cx + px3 * perspective + parallaxX;
         const homeY = cy + pyRot * perspective + parallaxY;
 
@@ -567,8 +602,8 @@ export const LoginSwirl = memo(function LoginSwirl({
             const wdy = curY - wave.y;
             const wDist = Math.hypot(wdx, wdy);
             const band = Math.abs(wDist - wave.radius);
-            if (band < 68 && wDist > 1) {
-              const waveHit = (1 - band / 68) * wave.strength;
+            if (band < waveBand && wDist > 1) {
+              const waveHit = (1 - band / waveBand) * wave.strength;
               const invW = 1 / wDist;
               const impulse = waveHit * (p.tier === 'bokeh' ? 1.8 : 4.8) * stepScale;
               p.vx += (wdx * invW - wdy * invW * 0.45) * impulse;
@@ -603,9 +638,12 @@ export const LoginSwirl = memo(function LoginSwirl({
           const drawR = visualRadius * 2.4;
           ctx.globalAlpha = Math.min(0.62, alpha);
           ctx.drawImage(sprite, x - drawR, y - drawR, drawR * 2, drawR * 2);
-        } else if (p.tier === 'orb' || (p.tier === 'swirl' && (p.size > 2.2 || p.energy > 0.35))) {
+        } else if (
+          p.tier === 'orb' ||
+          (p.tier === 'swirl' && (p.size > (isBanner ? 1.8 : 2.2) || p.energy > 0.35))
+        ) {
           const sprite = sprites.orb[p.role];
-          const drawR = visualRadius * 3.1;
+          const drawR = visualRadius * (isBanner ? 2.85 : 3.1);
           ctx.globalAlpha = alpha;
           ctx.drawImage(sprite, x - drawR, y - drawR, drawR * 2, drawR * 2);
         } else {
@@ -621,7 +659,7 @@ export const LoginSwirl = memo(function LoginSwirl({
       // Soft pure-light particle aura at the pointer position when active.
       if (pointer.energy > 0.02) {
         const auraSprite = sprites.bokeh.ice;
-        const auraR = 96 + pointer.energy * 36;
+        const auraR = isBanner ? 52 + pointer.energy * 18 : 96 + pointer.energy * 36;
         ctx.globalAlpha = (palette.isDark ? 0.16 : 0.1) * pointer.energy;
         ctx.drawImage(auraSprite, pointer.x - auraR, pointer.y - auraR, auraR * 2, auraR * 2);
       }
@@ -648,10 +686,23 @@ export const LoginSwirl = memo(function LoginSwirl({
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const isInsideBanner = (rect: DOMRect, x: number, y: number): boolean => {
+      const margin = 16;
+      return (
+        x >= -margin && x <= rect.width + margin && y >= -margin && y <= rect.height + margin
+      );
+    };
+
     const onPointerMove = (event: PointerEvent): void => {
       const rect = container.getBoundingClientRect();
-      pointer.targetX = event.clientX - rect.left;
-      pointer.targetY = event.clientY - rect.top;
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      if (isBanner && !isInsideBanner(rect, x, y)) {
+        pointer.active = false;
+        return;
+      }
+      pointer.targetX = x;
+      pointer.targetY = y;
       if (!pointer.active) {
         pointer.x = pointer.targetX;
         pointer.y = pointer.targetY;
@@ -663,6 +714,9 @@ export const LoginSwirl = memo(function LoginSwirl({
       const rect = container.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
+      if (isBanner && !isInsideBanner(rect, x, y)) {
+        return;
+      }
       pointer.targetX = x;
       pointer.targetY = y;
       pointer.active = true;
@@ -671,7 +725,7 @@ export const LoginSwirl = memo(function LoginSwirl({
           x,
           y,
           radius: 10,
-          maxRadius: Math.max(width, height) * 0.45,
+          maxRadius: isBanner ? Math.min(width * 0.38, 280) : Math.max(width, height) * 0.45,
           strength: 1,
         });
       }
@@ -736,18 +790,28 @@ export const LoginSwirl = memo(function LoginSwirl({
       document.documentElement.removeEventListener('mouseleave', onPointerLeave);
       window.removeEventListener('blur', onPointerLeave);
     };
-  }, []);
+  }, [variant]);
 
   useEffect(() => {
     void isPaused;
     syncPauseRef.current?.();
   }, [isPaused]);
 
+  const backdropClass = [
+    'df-auth-backdrop',
+    variant === 'banner' ? 'df-auth-backdrop--banner' : '',
+    isPaused ? 'is-paused' : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div
       ref={containerRef}
-      className={isPaused ? 'df-auth-backdrop is-paused' : 'df-auth-backdrop'}
+      className={backdropClass}
       data-fx="galaxy-swirl"
+      data-swirl-variant={variant}
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className="df-auth-swirl-canvas" />

@@ -4,6 +4,7 @@
  */
 
 import { type JSX, useEffect, useState, useSyncExternalStore } from 'react';
+import { LoginSwirl } from '../auth/LoginSwirl';
 import { useAuth } from '../state/authStore';
 import { Dialog } from '../ui/Dialog';
 import { turnOffAlerts } from './alerts';
@@ -20,6 +21,7 @@ import './chat.css';
 export interface ChatRootProps {
   /** The Privacy Curtain. */
   readonly masked: boolean;
+  readonly stillMotion?: boolean;
   readonly isOpen: boolean;
   readonly onOpen: () => void;
   readonly onClose: () => void;
@@ -57,7 +59,13 @@ export function ChatRoot(props: ChatRootProps): JSX.Element | null {
   if (running) return <Chat {...running} {...props} />;
   if (!props.isOpen || hasLiveSession) return null;
   return (
-    <Dialog open onClose={props.onClose} title="Messenger">
+    <Dialog
+      open
+      onClose={props.onClose}
+      title="Messenger"
+      className="df-chat-signin"
+      headBackdrop={<LoginSwirl variant="banner" paused={props.stillMotion ?? false} />}
+    >
       <p>Sign in to your DayFlow account to message and call people.</p>
       <button type="button" className="df-chat-btn df-chat-btn--main" onClick={props.onSignIn}>
         Sign in
@@ -66,7 +74,15 @@ export function ChatRoot(props: ChatRootProps): JSX.Element | null {
   );
 }
 
-function Chat({ store, call, masked, isOpen, onOpen, onClose }: Running & ChatRootProps) {
+function Chat({
+  store,
+  call,
+  masked,
+  stillMotion = false,
+  isOpen,
+  onOpen,
+  onClose,
+}: Running & ChatRootProps) {
   const chat = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const active: CallState = useSyncExternalStore(call.subscribe, call.getSnapshot);
   const [isFolded, setFolded] = useState(false);
@@ -123,6 +139,7 @@ function Chat({ store, call, masked, isOpen, onOpen, onClose }: Running & ChatRo
           store={store}
           chat={chat}
           masked={masked}
+          stillMotion={stillMotion}
           onClose={onClose}
           onCall={startCall}
           banner={notice}
