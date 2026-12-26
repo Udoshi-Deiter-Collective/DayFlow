@@ -216,48 +216,50 @@ impl P {
 }
 pub struct Orbit(pub P);
 impl canvas::Program<Msg> for Orbit {
-    type State = ();
+    type State = [canvas::Cache; 2];
     fn draw(
         &self,
-        _: &(),
+        cache: &Self::State,
         renderer: &Renderer,
         _: &Theme,
         bounds: Rectangle,
         _: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let p = self.0;
-        let mut seed = 303u32;
-        let mut rand = || {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            seed as f32 / u32::MAX as f32
-        };
-        for _ in 0..(bounds.width * 0.84) as usize {
-            let t = rand();
-            let x = bounds.width * (0.08 + 0.92 * t);
-            let y = bounds.height
-                * (0.46 + 0.29 * (t * 9.).sin() + (rand() + rand() - 1.) * (0.22 + t));
-            let color = if rand() < 0.12 {
-                P::color(p.dark, "ui-warning")
-            } else {
-                p.blue
-            };
-            let size = 0.5 + rand().powi(8) * 1.6;
-            let a = rand() * t.min(0.65);
-            let at = Point::new(x, y);
-            if size > 1.2 {
-                for i in 1..6 {
+        vec![
+            cache[self.0.dark as usize].draw(renderer, bounds.size(), |frame| {
+                let p = self.0;
+                let mut seed = 303u32;
+                let mut rand = || {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    seed as f32 / u32::MAX as f32
+                };
+                for _ in 0..(bounds.width * 0.84) as usize {
+                    let t = rand();
+                    let x = bounds.width * (0.08 + 0.92 * t);
+                    let y = bounds.height
+                        * (0.46 + 0.29 * (t * 9.).sin() + (rand() + rand() - 1.) * (0.22 + t));
+                    let color = if rand() < 0.12 {
+                        P::color(p.dark, "ui-warning")
+                    } else {
+                        p.blue
+                    };
+                    let size = 0.5 + rand().powi(8) * 1.6;
+                    let a = rand() * t.min(0.65);
+                    let at = Point::new(x, y);
+                    if size > 1.2 {
+                        for i in 1..6 {
+                            frame.fill(
+                                &canvas::Path::circle(at, size * i as f32),
+                                fade(color, a * 0.13),
+                            );
+                        }
+                    }
                     frame.fill(
-                        &canvas::Path::circle(at, size * i as f32),
-                        fade(color, a * 0.13),
+                        &canvas::Path::circle(at, size),
+                        fade(blend(color, p.ink, 0.27), a),
                     );
                 }
-            }
-            frame.fill(
-                &canvas::Path::circle(at, size),
-                fade(blend(color, p.ink, 0.27), a),
-            );
-        }
-        vec![frame.into_geometry()]
+            }),
+        ]
     }
 }

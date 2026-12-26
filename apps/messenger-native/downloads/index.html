@@ -21,22 +21,24 @@ footer{border-top:1px solid #30435b;padding-top:16px}h2{font-size:20px;margin:0}
 @media(max-width:850px){section{grid-template-columns:1fr;gap:24px;margin:32px 0}header{font-size:16px}article{padding:12px}}
 </style>
 <main>
-<header><img src="/dayflow-logo.png" width="42" height="42" alt="">DayFlow<span>Native preview 0.2.0</span></header>
+<header><img src="/dayflow-logo.png" width="42" height="42" alt="">DayFlow<span>Native preview 0.3.1</span></header>
 <section><div>
 <h1>Messenger for desktop</h1>
-<p>A standalone Rust app for text conversations. Choose <strong>Sign in with browser</strong>, then confirm your account in the browser you already use for DayFlow.</p>
+<p>Native chat, encrypted file sharing and video calls. Choose <strong>Sign in with browser</strong>, then confirm your account in the browser you already use for DayFlow.</p>
+<article><div><strong>Windows</strong><small>x64 · installer</small></div><a download href="DayFlow-Native-Windows-Setup.exe" aria-label="Install on Windows">Download</a></article>
 <article><div><strong>Windows</strong><small>x64 · portable EXE</small></div><a download href="DayFlow-Native-Windows-x64.exe" aria-label="Download for Windows">Download</a></article>
 <article><div><strong>macOS</strong><small>Apple silicon and Intel · ZIP</small></div><a download href="DayFlow-Native-macOS-universal.zip" aria-label="Download for macOS">Download</a></article>
 <article><div><strong>Linux</strong><small>Ubuntu 24.04+ · amd64 DEB</small></div><a download href="DayFlow-Native-Linux-amd64.deb" aria-label="Download for Linux">Download</a></article>
 </div>
-<figure><a href="preview.png"><img src="preview.png" alt="DayFlow’s native three-pane chat window showing a sample conversation"></a><figcaption>Linux demo · <a href="sign-in.png">Sign-in</a> · <a href="light.png">Light theme</a> · <a href="encrypted.png">Encrypted test chat</a></figcaption></figure>
+<figure><a href="preview.png"><img src="preview.png" alt="DayFlow’s native three-pane chat window showing a sample conversation"></a><figcaption>Linux demo · <a href="sign-in.png">Sign-in</a> · <a href="light.png">Light theme</a> · <a href="encrypted.png">Encrypted test chat</a> · <a href="windows.png">Windows</a> · <a href="macos.png">macOS</a></figcaption></figure>
 </section>
 <footer>
 <h2>Before installing</h2>
 <p>These preview builds don’t carry a verified publisher signature. The Mac app has an ad hoc signature and has not been notarized. Your operating system may block installation. <a href="SHA256SUMS.txt">Check download hashes</a>.</p>
 <p>Use the default browser on the same computer. If it isn’t approved yet, sign in to DayFlow and approve the browser first. Messenger appears separately in your device list.</p>
-<p>The app supports encrypted text chats. A new device may be unable to read earlier messages. Without an unlocked system keyring, keys and sign-in last only until the app closes.</p>
-<p>Use <a href="/messages">Messenger on the web</a> for calls, file sharing, reactions and recovery. Keep the desktop app open for message sounds.</p>
+<p>Before replacing a recovery key, keep your approved device signed in. Refresh DayFlow in other browsers before using the new key.</p>
+<p>For older messages, choose <strong>Unlock → Verify with another device</strong>. Compare all seven symbols with an approved browser that can read the chat. If needed, use your existing recovery key in Messenger. Without an unlocked system keyring, keys and sign-in last only until the app closes.</p>
+<p>Keep Messenger open or minimized to receive alerts. Video attachment previews require FFmpeg. Camera, microphone and screen sharing depend on your device and OS permissions. For a backup restart, use <a href="/messages">Messenger on the web</a>.</p>
 </footer>
 </main>
 </html>

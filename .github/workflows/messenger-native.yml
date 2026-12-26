@@ -16,6 +16,8 @@ jobs:
         os: [macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      ICED_BACKEND: tiny-skia
     defaults:
       run:
         working-directory: apps/messenger-native
@@ -26,23 +28,56 @@ jobs:
       - name: Build Windows portable app
         if: runner.os == 'Windows'
         run: |
-          cargo build --release --locked
+          cargo build --release --locked --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item target/release/dayflow-native.exe DayFlow-Native-Windows-x64.exe
+          cargo test --release --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/x86_64-pc-windows-msvc/release/dayflow-native.exe DayFlow-Native-Windows-x64.exe
+      - name: Install, launch and uninstall on Windows
+        if: runner.os == 'Windows'
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          & $compiler installer.nsi
+          if ($LASTEXITCODE) { throw 'NSIS failed' }
+          $setup = Start-Process .\DayFlow-Native-Windows-Setup.exe -ArgumentList '/S' -PassThru -Wait
+          if ($setup.ExitCode) { throw 'Install failed' }
+          $dir = "$env:LOCALAPPDATA\Programs\DayFlow Messenger"
+          $app = Start-Process "$dir\dayflow-native.exe" -WorkingDirectory $PWD.Path -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(60000) -or $app.ExitCode) { throw 'Native launch failed' }
+          if (!(Test-Path dark.png) -or !(Test-Path light.png)) { throw 'Render failed' }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          if (Test-Path "$dir\dayflow-native.exe") { throw 'Uninstall failed' }
       - name: Build universal Mac app
         if: runner.os == 'macOS'
         run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
           cargo build --locked --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+          cargo test --release --locked --target aarch64-apple-darwin
           app='DayFlow Messenger.app'
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp ../messenger-desktop/icons/icon.icns "$app/Contents/Resources/"
+          cp assets/icon.icns "$app/Contents/Resources/"
           cp Info.plist "$app/Contents/"
           lipo -create target/*-apple-darwin/release/dayflow-native -output "$app/Contents/MacOS/dayflow-native"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/dayflow-native" -verify_arch x86_64 arm64
+          "$app/Contents/MacOS/dayflow-native" --smoke-test
+          test -s dark.png && test -s light.png || exit 1
+          if arch -x86_64 /usr/bin/true; then
+            mkdir intel
+            (cd intel && arch -x86_64 "../$app/Contents/MacOS/dayflow-native" --smoke-test)
+            test -s intel/dark.png && test -s intel/light.png || exit 1
+            echo "Verified Intel binary via Rosetta"
+          fi
           ditto -c -k --keepParent "$app" DayFlow-Native-macOS-universal.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Render-${{ runner.os }}
+          path: |
+            apps/messenger-native/light.png
+            apps/messenger-native/dark.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Native-${{ runner.os }}

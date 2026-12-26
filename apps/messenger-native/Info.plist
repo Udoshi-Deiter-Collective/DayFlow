@@ -5,7 +5,9 @@
 <key>CFBundleExecutable</key><string>dayflow-native</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>0.3.1</string>
+<key>NSCameraUsageDescription</key><string>Share video in a DayFlow call when you enable your camera.</string>
+<key>NSMicrophoneUsageDescription</key><string>Record voice notes and talk in DayFlow calls.</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

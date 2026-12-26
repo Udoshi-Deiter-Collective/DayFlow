@@ -16,6 +16,7 @@ import { matrixStack, publicProxy } from './matrix-stack.mjs';
 const ROOT = resolve(import.meta.dirname, '..');
 /** `--matrix`: the same scenario with words and reactions over Matrix. */
 const NATIVE = process.argv.includes('--native');
+const NATIVE_RELAY = process.argv.includes('--native-relay');
 const ENCRYPTED = NATIVE || process.argv.includes('--encrypted');
 const MATRIX = ENCRYPTED || process.argv.includes('--matrix');
 const relayDist = (path) => import(join(ROOT, 'services/relay/dist', path));
@@ -246,6 +247,7 @@ async function main() {
         m
           .text()
           .replace(/(access_token|join_request)=[^& ]+/g, '$1=…')
+          .replace(/^Error decrypting event .*DecryptionError/, 'DecryptionError')
           .slice(0, 250),
       ),
     );
@@ -372,21 +374,75 @@ async function main() {
   }
 
   const alice = await user('alice');
-  if (NATIVE) {
+  if (NATIVE || NATIVE_RELAY) {
     // Prebuild with cargo test --no-run in apps/messenger-native before starting the stack.
     const a = await openChat(alice);
+    const third = await user('casey');
+    const fourth = await user('robin');
+    const c = await openChat(third);
+    const r = await openChat(fourth);
     const taylor = await user('taylor');
     const path = join(work, 'desktop-approval');
-    const native = spawn('cargo', ['test', '--locked', 'encrypted_desktop', '--', '--ignored'], {
-      cwd: join(ROOT, 'apps/messenger-native'),
-      env: {
-        ...process.env,
-        DAYFLOW_TEST_URL_FILE: path,
-        DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
-        XDG_DATA_HOME: join(work, 'data'),
+    if (NATIVE) {
+      const t = await openChat(taylor);
+      await t.getByRole('button', { name: 'Recovery key', exact: true }).click({ timeout: 30000 });
+      const sheet = taylor.page.getByRole('dialog', { name: 'Recovery key' });
+      await sheet.getByRole('button', { name: 'Make a recovery key' }).click({ timeout: 25000 });
+      writeFileSync(`${path}.recovery`, await sheet.locator('code').innerText(), { mode: 0o600 });
+      await sheet.getByRole('button', { name: 'I saved it' }).click();
+      await t
+        .getByRole('button', { name: /^Message alice,/ })
+        .first()
+        .click();
+      const before = t.getByRole('textbox', { name: 'Message' });
+      await before.fill('Before desktop login');
+      await before.press('Enter');
+      await expect(t.locator('.df-chat-messages')).toContainText('Before desktop login');
+      await expect(t.getByText('Encrypted', { exact: false }).first()).toBeVisible({
+        timeout: 30000,
+      });
+      step('encrypted history created before the desktop signed in');
+    }
+    const virtual = process.argv.includes('--virtual-screen');
+    const args = [
+      'test',
+      '--locked',
+      NATIVE ? 'encrypted_desktop' : 'relay_desktop',
+      '--',
+      '--ignored',
+      '--nocapture',
+    ];
+    // Give only the test process a new, isolated X server. No desktop from the host is captured.
+    const native = spawn(
+      virtual ? 'xvfb-run' : 'cargo',
+      virtual
+        ? [
+            '-a',
+            '-s',
+            '-screen 0 960x600x24 -nolisten tcp',
+            'bash',
+            '-ec',
+            'unset WAYLAND_DISPLAY; export XDG_SESSION_TYPE=x11 DAYFLOW_TEST_SCREEN=xvfb; xsetroot -solid green; exec cargo "$@"',
+            '--',
+            ...args,
+          ]
+        : args,
+      {
+        cwd: join(ROOT, 'apps/messenger-native'),
+        env: {
+          ...process.env,
+          DAYFLOW_TEST_URL_FILE: path,
+          DAYFLOW_TEST_KEYRING: undefined,
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: process.argv.includes('--private-keyring')
+            ? './test-keyring-runner.sh'
+            : undefined,
+          DAYFLOW_TEST_SCREEN: undefined,
+          DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
+          XDG_DATA_HOME: join(work, 'data'),
+        },
+        stdio: 'inherit',
       },
-      stdio: 'inherit',
-    });
+    );
     cleanups.push(() => native.kill());
     await until('desktop sign-in request', () => readFileSync(path, 'utf8'));
     const approval = await taylor.context.newPage();
@@ -394,6 +450,54 @@ async function main() {
     await approval.getByRole('button', { name: 'Continue to Messenger' }).click();
     await expect(approval.locator('body')).toContainText('Return to DayFlow Messenger');
     step('approved browser returned control to the desktop');
+    if (NATIVE_RELAY) {
+      await a
+        .getByRole('button', { name: /^taylor/ })
+        .first()
+        .click({ timeout: 30000 });
+      await expect(a.locator('.df-chat-messages')).toContainText('Relay test from native', {
+        timeout: 30000,
+      });
+      const composer = a.getByRole('textbox', { name: 'Message' });
+      await composer.fill('Relay response');
+      await composer.press('Enter');
+      await until('ready to ring', () => readFileSync(`${path}.ring`, 'utf8'));
+      await a.getByRole('button', { name: 'Voice call', exact: true }).click();
+      await expect(a.locator('.df-chat-messages').getByText('Voice call declined')).toBeVisible({
+        timeout: 20000,
+      });
+      await expect(inCall(alice)).toBeHidden();
+      await a.getByRole('button', { name: 'Video call', exact: true }).click();
+      await expect.poll(() => playing(alice), { timeout: 20000 }).toBe(2);
+      await expect.poll(() => hearing(alice), { timeout: 20000 }).toBeGreaterThan(0);
+      writeFileSync(`${path}.answered`, 'received');
+      await third.page
+        .getByRole('dialog', { name: 'Incoming video call' })
+        .getByRole('button', { name: 'Answer with video' })
+        .click({ timeout: 20000 });
+      await expect.poll(() => playing(third), { timeout: 20000 }).toBe(3);
+      await expect.poll(() => playing(alice), { timeout: 20000 }).toBe(3);
+      await inCall(third).getByRole('button', { name: 'Leave call' }).click();
+      writeFileSync(`${path}.conference`, 'received');
+      step('native directory invitation and three simultaneous video feeds');
+      await expect(inCall(alice)).toBeHidden({ timeout: 20000 });
+      step('native incoming voice decline and video answer, two-way media and hang-up');
+      await until('desktop pagination', () => native.exitCode !== null);
+      expect(native.exitCode).toBe(0);
+      step('relay-only send and receive, paging, file transfer and reaction toggles');
+      return;
+    }
+    const ask = taylor.page.getByRole('dialog', { name: 'Approve a browser' });
+    await ask.getByRole('button', { name: 'Continue' }).click({ timeout: 35000 });
+    await expect(ask.getByRole('listitem')).toHaveCount(7, { timeout: 25000 });
+    await until('native comparison', () => readFileSync(`${path}.compare`, 'utf8'));
+    const words = await ask.locator('li span:last-child').allInnerTexts();
+    expect(words.join('  ·  ').toLowerCase()).toBe(
+      readFileSync(`${path}.compare`, 'utf8').toLowerCase(),
+    );
+    await ask.getByRole('button', { name: 'They match' }).click();
+    writeFileSync(`${path}.confirm`, 'match');
+    step('same seven verification symbols on web and desktop');
     await a
       .getByRole('button', { name: /^taylor/ })
       .first()
@@ -404,9 +508,81 @@ async function main() {
     const composer = a.getByRole('textbox', { name: 'Message' });
     await composer.fill('See you at six');
     await composer.press('Enter');
+    const timeline = a.locator('.df-chat-messages');
+    const original = timeline.locator('.df-chat-msg', { hasText: 'Hello from Linux' });
+    await original.getByRole('button', { name: 'Add a reaction' }).click();
+    await original.getByRole('button', { name: 'React with ❤️' }).click();
+    await expect(timeline.getByRole('button', { name: '👍 1' })).toBeVisible({ timeout: 20000 });
+    const download = alice.page.waitForEvent('download');
+    await timeline.getByRole('button', { name: /^Download native\.txt/ }).click();
+    expect(readFileSync(await (await download).path(), 'utf8')).toBe('from the desktop');
+    await a.getByLabel('Files to send').setInputFiles({
+      name: 'reply.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('from the browser'),
+    });
+    await a.getByRole('button', { name: 'Send' }).click();
+    step('native reactions and encrypted attachment interop');
+    await alice.page.bringToFront();
+    await alice.page
+      .getByRole('dialog', { name: 'Incoming video call' })
+      .getByRole('button', { name: 'Answer with video' })
+      .click({ timeout: 30000 });
+    await expect
+      .poll(() => playing(alice), { message: 'two moving video streams', timeout: 20000 })
+      .toBe(2);
+    await expect.poll(() => hearing(alice), { timeout: 20000 }).toBeGreaterThan(0);
+    await expect
+      .poll(() => showing(alice), { message: 'two visible green test patterns', timeout: 20000 })
+      .toBe(2);
+    step('native LiveKit audio and video received by browser');
+    writeFileSync(`${path}.received`, 'received');
+    if (virtual) {
+      const share = alice.page.locator('.df-chat-tile.is-screen video');
+      await expect(share).toBeVisible({ timeout: 30000 });
+      await expect
+        .poll(() => share.evaluate((v) => v.videoWidth > 0 && v.currentTime > 0.4 && !v.paused), {
+          timeout: 20000,
+        })
+        .toBe(true);
+      writeFileSync(`${path}.screen`, 'received');
+      step('native Xvfb screen share played in browser');
+    }
+    await c
+      .getByRole('button', { name: /Trail team/ })
+      .first()
+      .click({ timeout: 40000 });
+    await expect(c.locator('.df-chat-messages')).toContainText('Group hello', { timeout: 30000 });
+    await r
+      .getByRole('button', { name: /Trail team/ })
+      .first()
+      .click({ timeout: 40000 });
+    await expect(r.locator('.df-chat-messages')).toContainText('Everyone is here', {
+      timeout: 30000,
+    });
+    step('direct chat converted to a separate group and new member added');
     await until('native encrypted reply', () => native.exitCode !== null);
     expect(native.exitCode).toBe(0);
     step('encrypted messages from desktop to web and back');
+    const other = await newBrowser('taylor');
+    const another = await openChat(other);
+    await another
+      .getByRole('button', { name: /^alice/ })
+      .first()
+      .click({ timeout: 30000 });
+    await another.getByRole('button', { name: 'Read earlier messages' }).click({ timeout: 30000 });
+    const unlock = other.page.getByRole('dialog', { name: 'Recovery key' });
+    await unlock.getByLabel('Recovery key').fill(readFileSync(`${path}.recovery`, 'utf8'));
+    await unlock.getByRole('button', { name: 'Open messages' }).click();
+    await expect(unlock).toContainText('You have a recovery key', { timeout: 30000 });
+    await unlock.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await another
+      .getByRole('button', { name: 'Earlier messages', exact: true })
+      .click({ timeout: 30000 });
+    await expect(another.locator('.df-chat-messages')).toContainText('Hello from Linux', {
+      timeout: 30000,
+    });
+    step('desktop replacement key restored earlier history in a new browser');
     return;
   }
   const bob = await user('bob');

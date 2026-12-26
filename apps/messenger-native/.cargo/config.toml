@@ -1,0 +1,3 @@
+# The native LiveKit WebRTC archive is built with MSVC /MT.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

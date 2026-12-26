@@ -1,9 +1,16 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod actions;
 mod browser;
+mod call;
+mod media;
+use iced::widget::text_editor;
+use std::path::PathBuf;
+mod chrome;
 mod demo;
 mod design;
 mod matrix;
 mod service;
+mod video;
 mod view;
 use design::*;
 use iced::{
@@ -16,46 +23,106 @@ use std::collections::HashMap;
 type El = Element<'static, Msg>;
 const LOGO: &[u8] = include_bytes!("../assets/logo.png");
 fn main() -> iced::Result {
-    iced::application("DayFlow Messenger", App::update, App::view)
-        .subscription(|_| {
-            Subscription::batch([
-                time::every(std::time::Duration::from_millis(180)).map(|_| Msg::Poll),
-                window::resize_events().map(|(_, size)| Msg::Width(size.width)),
-                keyboard::on_key_press(|key, m| match key.as_ref() {
-                    keyboard::Key::Character("k") if m.command() => Some(Msg::Find),
-                    keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Close),
-                    _ => None,
-                }),
-            ])
-        })
-        .theme(|a| if a.dark { Theme::Dark } else { Theme::Light })
-        .font(include_bytes!("../assets/source-sans-3-400.ttf").as_slice())
-        .font(include_bytes!("../assets/source-sans-3-600.ttf").as_slice())
-        .default_font(FONT)
-        .window(window::Settings {
-            size: Size::new(1280., 820.),
-            min_size: Some(Size::new(740., 540.)),
-            icon: window::icon::from_file_data(LOGO, None).ok(),
-            ..Default::default()
-        })
-        .run_with(|| {
-            (
-                App::new(std::env::args().any(|a| a == "--demo")),
-                Task::none(),
-            )
-        })
+    iced::application(
+        |a: &App| {
+            let count: u64 = a
+                .rooms
+                .iter()
+                .map(|r| r["unread"].as_u64().unwrap_or(0))
+                .sum();
+            if count > 0 && a.worker.is_some() {
+                format!("({count}) DayFlow Messenger")
+            } else {
+                "DayFlow Messenger".into()
+            }
+        },
+        App::update,
+        App::view,
+    )
+    .subscription(|app: &App| {
+        Subscription::batch([
+            time::every(std::time::Duration::from_millis(
+                if app.extra.video.is_some() || app.extra.session.is_some() {
+                    33
+                } else {
+                    180
+                },
+            ))
+            .map(|_| Msg::Poll),
+            iced::event::listen_with(|event, _, _| {
+                use chrome::Action as W;
+                Some(Msg::Window(match event {
+                    iced::Event::Window(window::Event::FileDropped(path)) => {
+                        return Some(Msg::Drop(path))
+                    }
+                    iced::Event::Window(window::Event::Focused) => return Some(Msg::Focused(true)),
+                    iced::Event::Window(window::Event::Unfocused) => {
+                        return Some(Msg::Focused(false))
+                    }
+                    iced::Event::Window(window::Event::Moved(pos)) => W::Position(pos),
+                    iced::Event::Window(window::Event::Opened { position, size }) => {
+                        W::Geometry(position, size)
+                    }
+                    iced::Event::Window(window::Event::Resized(size)) => W::Geometry(None, size),
+                    iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                        W::Pointer(position)
+                    }
+                    iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                        W::Release
+                    }
+                    _ => return None,
+                }))
+            }),
+            window::resize_events().map(|(_, size)| Msg::Width(size.width)),
+            keyboard::on_key_press(|key, m| match key.as_ref() {
+                keyboard::Key::Character("k") if m.command() => Some(Msg::Find),
+                keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Close),
+                _ => None,
+            }),
+        ])
+    })
+    .style(|a: &App, _| iced::application::Appearance {
+        background_color: Color::TRANSPARENT,
+        text_color: P::new(a.dark).ink,
+    })
+    .theme(|a| if a.dark { Theme::Dark } else { Theme::Light })
+    .font(include_bytes!("../assets/source-sans-3-400.ttf").as_slice())
+    .font(include_bytes!("../assets/source-sans-3-600.ttf").as_slice())
+    .default_font(FONT)
+    .window(window::Settings {
+        decorations: false,
+        transparent: true,
+        size: Size::new(1280., 820.),
+        min_size: Some(Size::new(740., 540.)),
+        icon: window::icon::from_file_data(LOGO, None).ok(),
+        ..Default::default()
+    })
+    .run_with(|| {
+        (
+            App::new(std::env::args().any(|a| a == "--demo" || a == "--smoke-test")),
+            Task::none(),
+        )
+    })
 }
 #[derive(Clone, PartialEq)]
 enum Screen {
+    Keys,
     Loading,
     Login,
     Inbox,
     New,
     Account,
+    Invite,
 }
 #[derive(Clone)]
 enum Msg {
+    Window(chrome::Action),
+    Focused(bool),
+    Keys(&'static str),
+    Secret(String),
+    Replace,
     Poll,
+    Captured(window::Screenshot),
     Width(f32),
     Find,
     Theme,
@@ -67,7 +134,27 @@ enum Msg {
     Search(String),
     Filter(u8),
     Select(String),
-    Draft(String),
+    Edit(text_editor::Action),
+    Attach,
+    Stage(String, Vec<PathBuf>),
+    Drop(PathBuf),
+    Remove(usize),
+    StopUpload,
+    Download(V),
+    Save(String, V, Option<PathBuf>),
+    Preview(V),
+    StopMedia,
+    Pause,
+    Record,
+    Discard,
+    Reaction(V),
+    React(V, String),
+    Open(String),
+    More,
+    Invite,
+    Add(bool),
+    Suppress,
+    Notifications,
     Send,
     Shared,
     Tab(u8),
@@ -79,6 +166,14 @@ enum Msg {
     Close,
     Account,
     Copy(String),
+    Dial(String, bool),
+    Decline(String),
+    Control(call::Control),
+    Fold,
+    Devices,
+    Ring(String),
+    ConfirmShare,
+    Spotlight(String),
     Retry,
 }
 impl std::fmt::Debug for Msg {
@@ -87,6 +182,10 @@ impl std::fmt::Debug for Msg {
     }
 }
 struct App {
+    chrome: chrome::Chrome,
+    recent: std::collections::VecDeque<(String, V)>,
+    smoke: Option<u8>,
+    extra: actions::Extras,
     worker: Option<Worker>,
     screen: Screen,
     wide: bool,
@@ -108,10 +207,10 @@ struct App {
     chosen: Vec<String>,
     group: String,
 }
-fn alert() {
-    std::thread::spawn(|| {
+fn alert(delivery: bool) {
+    std::thread::spawn(move || {
         use rodio::*;
-        let data: &[u8] = if rand::random::<f64>() < 0.05 {
+        let data: &[u8] = if delivery && rand::random::<f64>() < 0.05 {
             include_bytes!("../assets/dayflow-alert.mp3")
         } else {
             include_bytes!("../assets/message.mp3")
@@ -132,6 +231,10 @@ fn bottom() -> Task<Msg> {
 impl App {
     fn new(demo: bool) -> Self {
         let mut app = Self {
+            chrome: Default::default(),
+            recent: Default::default(),
+            smoke: (demo && std::env::args().any(|a| a == "--smoke-test")).then_some(0),
+            extra: Default::default(),
             worker: if demo { None } else { Some(service::spawn()) },
             screen: Screen::Loading,
             wide: true,
@@ -158,6 +261,12 @@ impl App {
         }
         app
     }
+    fn fresh(&self, m: &V) -> bool {
+        m["senderId"] != self.directory["me"]
+            && m["kind"] != "call"
+            && chrono::DateTime::parse_from_rfc3339(s(m, "at"))
+                .is_ok_and(|t| (chrono::Utc::now() - t.to_utc()).num_seconds().abs() <= 60)
+    }
     fn command(&self, c: Command) {
         if let Some(w) = &self.worker {
             let _ = w.tx.send(c);
@@ -165,9 +274,25 @@ impl App {
     }
     fn receive(&mut self, event: Event) -> Task<Msg> {
         match event {
+            Event::Approval if self.screen != Screen::Keys => {
+                self.error =
+                    "Another device wants approval. Open Account → Recovery & devices.".into();
+            }
+            Event::Approval => {}
+            Event::Keys(state) => {
+                self.extra.key_busy = false;
+                if self.screen == Screen::Keys {
+                    if state["held"] == true && state["result"].is_string() {
+                        self.command(Command::Refresh);
+                    }
+                    self.extra.keys = state;
+                }
+            }
             Event::Login => {
+                self.extra = Default::default();
                 self.directory = V::Null;
                 self.rooms.clear();
+                self.recent.clear();
                 self.history.clear();
                 self.drafts.clear();
                 self.active.clear();
@@ -183,23 +308,22 @@ impl App {
                     self.busy = false;
                     self.error.clear();
                 }
-                if self.sound
-                    && !self.directory.is_null()
-                    && rooms.iter().any(|r| {
+                if !self.directory.is_null() {
+                    for r in &rooms {
                         let unread = r["unread"].as_u64().unwrap_or(0);
-                        unread > 0
-                            && r["id"] != self.active
-                            && r["last"]["senderId"] != dir["me"]
-                            && unread
-                                > self
-                                    .rooms
-                                    .iter()
-                                    .find(|o| o["id"] == r["id"])
-                                    .and_then(|o| o["unread"].as_u64())
-                                    .unwrap_or_default()
-                    })
-                {
-                    alert()
+                        let before = self
+                            .rooms
+                            .iter()
+                            .find(|o| o["id"] == r["id"])
+                            .and_then(|o| o["unread"].as_u64())
+                            .unwrap_or(0);
+                        if unread > before
+                            && (r["id"] != self.active || dir["_focused"] == false)
+                            && self.fresh(&r["last"])
+                        {
+                            self.arrived(s(r, "id"), r["last"]["id"].clone());
+                        }
+                    }
                 }
                 self.directory = dir;
                 self.rooms = rooms;
@@ -207,6 +331,7 @@ impl App {
             Event::Selected(id) => {
                 self.busy = false;
                 self.active = id;
+                self.sync_editor();
                 self.screen = Screen::Inbox;
                 self.search.clear();
                 self.filter = 0;
@@ -216,6 +341,11 @@ impl App {
                 self.sending = false;
                 if self.drafts.get(&id).is_some_and(|d| d.trim() == body) {
                     self.drafts.remove(&id);
+                    if id == self.active {
+                        self.extra.editor = text_editor::Content::new();
+                        self.extra.preview = None;
+                        self.extra.quiet = false;
+                    }
                 }
             }
             Event::History(id, lines) => {
@@ -225,11 +355,8 @@ impl App {
                     && old.as_ref().and_then(|v| v.last()).map(|v| &v["id"])
                         != latest.map(|v| &v["id"])
                 {
-                    if self.sound
-                        && old.is_some()
-                        && latest.is_some_and(|v| v["senderId"] != self.directory["me"])
-                    {
-                        alert()
+                    if old.is_some() && latest.is_some_and(|v| self.fresh(v)) {
+                        self.arrived(&id, latest.unwrap()["id"].clone())
                     }
                     return bottom();
                 }
@@ -239,6 +366,9 @@ impl App {
                 self.busy = false;
             }
             Event::Error(e) => {
+                self.extra.key_busy = false;
+                self.extra.transfer = None;
+                self.extra.status.clear();
                 if self.directory.is_null() {
                     self.screen = Screen::Login;
                 }
@@ -246,12 +376,67 @@ impl App {
                 self.busy = false;
                 self.error = e;
             }
+            other => self.receive_extra(other),
         }
         Task::none()
     }
     fn update(&mut self, m: Msg) -> Task<Msg> {
         match m {
+            Msg::Focused(value) => {
+                if !value {
+                    let _ = self.chrome.update(chrome::Action::Release);
+                }
+                self.command(Command::Focus(value));
+            }
+            Msg::Window(a) => return self.chrome.update(a),
+            Msg::Captured(shot) if self.smoke.is_some() => {
+                let name = if self.dark { "dark.png" } else { "light.png" };
+                assert!(shot.size.width >= 720 && shot.size.height >= 480);
+                let colors: std::collections::HashSet<_> =
+                    shot.bytes.chunks_exact(4).step_by(29).collect();
+                assert!(colors.len() > 50);
+                ::image::save_buffer(
+                    name,
+                    &shot.bytes,
+                    shot.size.width,
+                    shot.size.height,
+                    ::image::ColorType::Rgba8,
+                )
+                .expect("save smoke screenshot");
+                if !self.dark {
+                    return iced::exit();
+                }
+                let _ = self.update(Msg::Theme);
+                let _ = self.update(Msg::Select("2".into()));
+                let sample = "Trail update\nSee you at sunset";
+                self.edit(text_editor::Action::Edit(text_editor::Edit::Paste(
+                    std::sync::Arc::new(sample.to_string()),
+                )));
+                let task = self.update(Msg::Send);
+                assert_eq!(self.history["2"].last().unwrap()["text"], sample);
+                self.smoke = Some(0);
+                return task;
+            }
             Msg::Poll => {
+                if let Some(tick) = &mut self.smoke {
+                    *tick = tick.saturating_add(1);
+                    if *tick == 5 {
+                        return window::get_latest()
+                            .and_then(window::screenshot)
+                            .map(Msg::Captured);
+                    }
+                }
+                if self.screen == Screen::Keys
+                    && !self.extra.key_busy
+                    && self.extra.keys["waiting"] == true
+                {
+                    self.extra.key_tick += 1;
+                    if self.extra.key_tick >= 6 {
+                        self.extra.key_tick = 0;
+                        let _ = self.update(Msg::Keys("status"));
+                    }
+                }
+                self.tick();
                 let events: Vec<_> = self.worker.iter().flat_map(|w| w.rx.try_iter()).collect();
                 return Task::batch(
                     events
@@ -295,11 +480,41 @@ impl App {
                     self.screen = Screen::Loading;
                 }
             }
+            Msg::Dial(id, video) => {
+                self.extra.incoming = None;
+                self.extra.fold = false;
+                self.command(Command::Dial(id, video))
+            }
+            Msg::Decline(id) => {
+                self.extra.incoming = None;
+                self.command(Command::Decline(id))
+            }
+            Msg::Ring(who) => {
+                if let Some((id, _)) = &self.extra.session {
+                    self.command(Command::Ring(id.clone(), who));
+                    self.extra.devices = false
+                }
+            }
+            Msg::Devices => self.extra.devices = !self.extra.devices,
+            Msg::ConfirmShare => self.extra.confirm = !self.extra.confirm,
+            Msg::Spotlight(id) => {
+                self.extra.spotlight = if self.extra.spotlight == id {
+                    String::new()
+                } else {
+                    id
+                }
+            }
+            Msg::Fold => self.extra.fold = !self.extra.fold,
+            Msg::Control(c) => {
+                self.extra.confirm = false;
+                self.command(Command::Control(c))
+            }
             Msg::Search(v) => self.search = v,
             Msg::Filter(n) => self.filter = n,
             Msg::Select(id) => {
                 self.error.clear();
                 self.active = id.clone();
+                self.sync_editor();
                 self.screen = Screen::Inbox;
                 if self.worker.is_none() {
                     if let Some(r) = self.rooms.iter_mut().find(|r| r["id"] == id) {
@@ -309,10 +524,169 @@ impl App {
                 self.command(Command::Select(id));
                 return Task::batch([bottom(), text_input::focus("draft")]);
             }
-            Msg::Draft(v) => {
-                self.drafts.insert(self.active.clone(), v);
+            Msg::Edit(a) => self.edit(a),
+            Msg::Drop(path) => {
+                if self.screen == Screen::Inbox && !self.active.is_empty() {
+                    return self.update(Msg::Stage(self.active.clone(), vec![path]));
+                }
+            }
+            Msg::Attach => {
+                let id = self.active.clone();
+                return Task::perform(
+                    async {
+                        rfd::AsyncFileDialog::new()
+                            .pick_files()
+                            .await
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|f| f.path().to_owned())
+                            .collect()
+                    },
+                    move |files| Msg::Stage(id.clone(), files),
+                );
+            }
+            Msg::Stage(id, paths) => {
+                let files = self.extra.files.entry(id).or_default();
+                for path in paths {
+                    if !files.contains(&path) {
+                        files.push(path)
+                    }
+                }
+            }
+            Msg::Remove(i) => {
+                if let Some(files) = self.extra.files.get_mut(&self.active) {
+                    if i < files.len() && self.extra.transfer.is_none() {
+                        files.remove(i);
+                    }
+                }
+            }
+            Msg::StopUpload => {
+                if let Some((cancel, _)) = &self.extra.transfer {
+                    cancel.store(true, std::sync::atomic::Ordering::Relaxed)
+                }
+            }
+            Msg::Download(file) => {
+                let id = self.active.clone();
+                let name = s(&file, "name").replace(['/', ':', '\\', '\0'], "_");
+                return Task::perform(
+                    async move {
+                        rfd::AsyncFileDialog::new()
+                            .set_file_name(name)
+                            .save_file()
+                            .await
+                            .map(|v| v.path().to_owned())
+                    },
+                    move |dest| Msg::Save(id.clone(), file.clone(), dest),
+                );
+            }
+            Msg::Save(id, file, Some(dest)) => {
+                self.extra.status = "Saving…".into();
+                self.command(Command::Get(id, file, Some(dest)))
+            }
+            Msg::Preview(file) => {
+                self.extra.status = "Opening…".into();
+                self.command(Command::Get(self.active.clone(), file, None))
+            }
+            Msg::StopMedia => {
+                self.extra.video = None;
+                self.extra.audio = None;
+                self.extra.picture = None;
+                self.extra.status.clear();
+            }
+            Msg::Pause => {
+                if let Some(v) = &mut self.extra.video {
+                    v.toggle()
+                }
+                if let Some(play) = &self.extra.audio {
+                    if play.sink.is_paused() {
+                        play.sink.play()
+                    } else {
+                        play.sink.pause()
+                    }
+                }
+            }
+            Msg::Discard => self.extra.recording = None,
+            Msg::Record => {
+                if let Some(c) = self.extra.recording.take() {
+                    match c.finish() {
+                        Ok(path) => {
+                            self.extra
+                                .files
+                                .entry(self.active.clone())
+                                .or_default()
+                                .push(path.to_path_buf());
+                            self.extra.notes.push(path)
+                        }
+                        Err(e) => self.error = e.to_string(),
+                    }
+                } else {
+                    match media::Capture::start() {
+                        Ok(c) => self.extra.recording = Some(c),
+                        Err(e) => self.error = e.to_string(),
+                    }
+                }
+            }
+            Msg::Reaction(id) => {
+                self.extra.react = if self.extra.react == id { V::Null } else { id }
+            }
+            Msg::React(event, emoji) => {
+                self.extra.react = V::Null;
+                if self.worker.is_some() {
+                    self.command(Command::React(self.active.clone(), event, emoji))
+                } else if let Some(m) = self
+                    .history
+                    .get_mut(&self.active)
+                    .and_then(|l| l.iter_mut().find(|m| m["id"] == event))
+                {
+                    let mut all = list(&m["reactions"]);
+                    if all.iter().any(|a| a["emoji"] == emoji) {
+                        all.retain(|a| a["emoji"] != emoji)
+                    } else {
+                        all.push(json!({"emoji":emoji,"by":["you"]}))
+                    }
+                    m["reactions"] = json!(all);
+                }
+            }
+            Msg::Open(link) => {
+                if let Some(u) = actions::url(&link) {
+                    if open::that_detached(u).is_err() {
+                        self.error = "Could not open link.".into()
+                    }
+                }
+            }
+            Msg::More => {
+                self.extra.more = true;
+                self.command(Command::More(self.active.clone()))
+            }
+            Msg::Invite => {
+                self.chosen.clear();
+                self.group.clear();
+                self.screen = Screen::Invite;
+            }
+            Msg::Add(post) if !self.busy => {
+                if self.worker.is_none() {
+                    self.error = "Sign in to invite people.".into()
+                } else {
+                    self.busy = true;
+                    self.command(Command::Invite(
+                        self.active.clone(),
+                        self.chosen.clone(),
+                        if self.group.trim().is_empty() {
+                            "Meeting".into()
+                        } else {
+                            self.group.clone()
+                        },
+                        post,
+                    ));
+                }
+            }
+            Msg::Notifications => self.extra.notifications = !self.extra.notifications,
+            Msg::Suppress => {
+                self.extra.preview = None;
+                self.extra.quiet = true;
             }
             Msg::Send if !self.sending => {
+                self.send_attachment();
                 let id = self.active.clone();
                 let body = self
                     .drafts
@@ -332,10 +706,19 @@ impl App {
                             r["last"] = line
                         }
                         self.drafts.remove(&id);
+                        if id == self.active {
+                            self.extra.editor = text_editor::Content::new();
+                            self.extra.preview = None;
+                            self.extra.quiet = false;
+                        }
                         return bottom();
                     }
                     self.sending = true;
-                    self.command(Command::Send(id, body));
+                    self.command(if self.extra.quiet {
+                        Command::Quiet(id, body)
+                    } else {
+                        Command::Send(id, body)
+                    });
                 }
             }
             Msg::Shared => self.shared = !self.shared,
@@ -376,7 +759,25 @@ impl App {
                 self.busy = true;
                 self.command(Command::Create(self.chosen.clone(), self.group.clone()));
             }
+            Msg::Keys(action) if !self.extra.key_busy => {
+                self.screen = Screen::Keys;
+                self.error.clear();
+                self.extra.replace = false;
+                self.extra.key_busy = true;
+                let secret = std::mem::take(&mut self.extra.secret);
+                self.command(Command::Keys(action, secret));
+            }
+            Msg::Secret(input) => self.extra.secret = input,
+            Msg::Replace => self.extra.replace = !self.extra.replace,
             Msg::Close => {
+                if self.screen == Screen::Keys {
+                    if self.extra.keys["waiting"] == true {
+                        self.command(Command::Keys("cancel", String::new()));
+                    }
+                    self.extra.secret.clear();
+                    self.extra.keys = V::Null;
+                    self.extra.replace = false;
+                }
                 self.error.clear();
                 if self.directory.is_object() {
                     self.screen = Screen::Inbox
@@ -396,3 +797,5 @@ impl App {
         Task::none()
     }
 }
+#[cfg(test)]
+mod regression;
