@@ -64,9 +64,10 @@ export function CallHost({ masked, quietHours, isPageOpen }: CallHostProps): JSX
     if (keySession.getSnapshot() !== null) return;
     let isCurrent = true;
     void (async () => {
-      if (!(await areCallsOffered()) || !isCurrent) return;
       // Only a browser that already has messages: opening elsewhere would sign in a new device.
+      // Looked up first, on this device, so that any other browser asks the relay nothing.
       if (!(await openLocalState().holdsStore(accountId)) || !isCurrent) return;
+      if (!(await areCallsOffered()) || !isCurrent) return;
       const opened = await openMessengerClient(accountId);
       if (opened.kind !== 'open' || !isCurrent) return;
       const isReady = holdsKeys(await opened.client.keys.inspect()) === true;

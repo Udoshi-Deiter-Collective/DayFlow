@@ -106,6 +106,8 @@
 .df-handoff a {
   display: inline-block;
   padding: 12px 0;
+  /* The browser's own link blue is unreadable on the dark surface. */
+  color: var(--df-ui-primary-strong);
 }
 .df-contacts__ways input[type="time"] {
   min-height: var(--df-layout-target);
