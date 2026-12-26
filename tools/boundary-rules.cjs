@@ -16,7 +16,8 @@ const boundaryRules = (root = '') => [
       'An unresolvable import is silently dropped by dependency-cruiser and therefore bypasses ' +
       'every boundary rule below it. A typo in a relative path must fail loudly, not quietly.',
     from: { path: `^${root}(packages|apps|services)/` },
-    to: { couldNotResolve: true },
+    // Vite's `?worker` suffix is beyond the resolver. Only this one import, by its whole name.
+    to: { couldNotResolve: true, pathNot: '^livekit-client/e2ee-worker\\?worker$' },
   },
   {
     name: 'core-no-runtime-deps',
