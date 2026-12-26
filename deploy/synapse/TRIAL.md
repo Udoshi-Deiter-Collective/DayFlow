@@ -173,29 +173,9 @@ unset DAYFLOW_TRIAL_TOKEN_LISTED DAYFLOW_TRIAL_TOKEN_UNLISTED
 
 With two accounts: set up, save the recovery keys, become contacts, write both ways, make a group, report, block. The report must open, see below. Then tell the others.
 
-**Reports and age reviews** have no page yet. Sign in on `https://www.dayflow.my/admin`, open the browser's console there, and paste:
+**Reports, age reviews and the queues** are on `https://www.dayflow.my/admin` → **Messenger Safety**. Opening a report is recorded.
 
-```js
-const admin = async (path, method = 'GET', body) => {
-  const answer = await fetch(`/v1/admin/messenger/${path}`, {
-    method,
-    credentials: 'include',
-    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  });
-  return { status: answer.status, ...(await answer.json()) };
-};
-```
-
-| What | Call |
-|------|------|
-| Open reports | `await admin('reports')`, closed ones: `await admin('reports?status=closed')` |
-| Read one. This is recorded | `await admin('reports/<report ID>/read', 'POST')` |
-| Close it | `await admin('reports/<report ID>/close', 'POST')` |
-| Keep it from being deleted, 365 days at most | `await admin('reports/<report ID>/hold', 'PUT', { until: '2027-06-30T00:00:00Z' })`, release: `{ until: null }` |
-| Accounts whose age has to be checked. They can't write until then | `await admin('age-band-reviews')` |
-| Set the age: `13-15`, `16-17` or `18+` | `await admin('accounts/<account ID>/age-band', 'PUT', { ageBand: '18+' })` |
-
-`status` must be 200. Close the tab afterwards, because the console still shows the messages.
+Operation after the trial: [`docs/MESSENGER_RUNBOOKS.md`](../../docs/MESSENGER_RUNBOOKS.md). `scripts/messenger-backup.sh` does what the block below does.
 
 From now on, back up both databases and Synapse's files together:
 

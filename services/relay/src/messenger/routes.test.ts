@@ -361,8 +361,8 @@ describe('messenger routes with the flag on', () => {
     await plain.app.close();
 
     h = await createMessengerHarness({ options: { enableMessengerWorker: true } });
-    // One each for revocations, rooms, old reports and the emails about starting again.
-    expect(start).toHaveBeenCalledTimes(4);
+    // One each for revocations, rooms, old reports, erasures and the emails about starting again.
+    expect(start).toHaveBeenCalledTimes(5);
     await h.app.close();
     for (const { value } of start.mock.results) expect(stop).toHaveBeenCalledWith(value);
   });

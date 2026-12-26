@@ -15,6 +15,7 @@ import { RemoveContactDialog } from './safety/RemoveContactDialog';
 import { ReportDialog } from './safety/ReportDialog';
 import type { ReportSource } from './safety/reportSource';
 import { sharedChats } from './safety/sharedChats';
+import { collectChats, downloadChats } from './saveMessages';
 
 /** Whom a block is about. Somebody who only asked to be a contact has no user ID here yet. */
 export interface BlockTarget {
@@ -109,6 +110,19 @@ export function MessagesDialogs(props: MessagesDialogsProps): JSX.Element {
           onReadMarks={conversations.setReadMarks}
           myName={people.myName}
           onDevices={props.onDevices}
+          onSave={async () => {
+            const saved = await collectChats(
+              conversations,
+              (roomId) => {
+                const chat = chats.find((c) => c.roomId === roomId);
+                return chat === undefined ? UNKNOWN_NAME : title(chat);
+              },
+              nameOr,
+              new AbortController().signal,
+            );
+            await downloadChats(saved);
+            return saved.missing;
+          }}
           loadBlocked={api.blocks}
           onUnblock={api.unblock}
           masked={masked}

@@ -14,16 +14,18 @@ export interface ReportPurge {
 export function createReportPurge({
   store,
   log,
+  days = REPORT_RETENTION_DAYS,
 }: {
   readonly store: Pick<ReportStore, 'purge'>;
   readonly log: FastifyBaseLogger;
+  readonly days?: number;
 }): ReportPurge {
   let timer: NodeJS.Timeout | null = null;
   let running: Promise<void> | null = null;
 
   const purge = async (): Promise<void> => {
     try {
-      const count = await store.purge(REPORT_RETENTION_DAYS);
+      const count = await store.purge(days);
       log.info({ count }, 'Old messenger reports deleted');
     } catch {
       // The next hour tries again. A database error could quote a row, so it is not logged.

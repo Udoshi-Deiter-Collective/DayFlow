@@ -29,6 +29,25 @@ DayFlow holds calendar, financial, health, location, and message-metadata signal
 
 ---
 
+## Messenger threat model
+
+The relay decides who may contact whom; Synapse, with [`dayflow_policy`](../deploy/synapse/dayflow_policy/README.md), enforces it and stores ciphertext. Procedures: [`MESSENGER_RUNBOOKS.md`](MESSENGER_RUNBOOKS.md). No external review has been done yet.
+
+| # | Threat | Mitigation | What remains |
+|---|---|---|---|
+| M-1 | The server or its operator reads messages | End-to-end encryption; no key reaches the server | The server sends the web code. Whoever controls it can send other code |
+| M-2 | A modified client writes to strangers or gets round a block | Rules enforced in Synapse on every event, failing closed | A modified client can hide bytes inside fields it may set ([known limits](../deploy/synapse/README.md#known-limits)) |
+| M-3 | A Synapse admin bypasses the rules | No admin user exists; erasure and retention use the policy secret on paths no proxy passes on | Whoever has the database or the host can make one |
+| M-4 | The policy secret leaks | Paths are not exposed by the proxy | With access to Synapse's port it allows erasing any account and listing shared rooms |
+| M-5 | A stolen Matrix token | Short lifetime, device removal, identity replacement needs the relay | It can delete the key backup until it expires |
+| M-6 | A stolen admin session | Reports hold only what reporters attached; every opening, list and action is audited; no route returns messages | Any admin can read reports and release holds; no separate role (H-6) |
+| M-7 | Database or backup theft | Reports are encrypted with the master key; messages are ciphertext | Metadata is readable. A backup with `.env` opens the reports |
+| M-8 | A report carries hostile text | Shown as plain text, never as markup or links | The text itself may be distressing or illegal to hold |
+| M-9 | Deleted data survives | Purge queues the erasure in the database, retried until Synapse confirms | Rooms already left, media rows, backups, other people's devices |
+| M-10 | Children and strangers | Age bands, 13–15 and 16–17 limits, minors off by default, contacts only | Age is what people say |
+
+---
+
 ## Relay security model
 
 The relay holds live OAuth tokens for a user's bank, mail, and calendar. It is the most sensitive component in the system.

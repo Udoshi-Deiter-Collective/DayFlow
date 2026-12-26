@@ -42,6 +42,9 @@ SECRET_VARIABLES = frozenset(
 SERVER_NAME = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
 POLICY_SECRET = re.compile(r"[A-Za-z0-9_-]{43,}")
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+MESSAGE_DAYS = 365
+FILE_DAYS = 90
+DAYS_MAX = 3650
 
 
 class SettingsError(Exception):
@@ -60,6 +63,8 @@ class Settings:
     form_secret: str = field(repr=False)
     # Optional: without it Synapse gets no pusher at all.
     push_gateway_url: str | None = None
+    message_days: int = MESSAGE_DAYS
+    file_days: int = FILE_DAYS
 
 
 def _server_name(value: str) -> str | None:
@@ -141,10 +146,24 @@ def _check(name: str, raw: str) -> tuple[str, str | None]:
     return (value, None) if value is not None else ("", f"{name} {message}")
 
 
+def _days(env: Mapping[str, str], name: str, fallback: int) -> tuple[int, str | None]:
+    """A retention time. Empty means the default."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return fallback, None
+    if not re.fullmatch(r"[0-9]{1,4}", raw) or not 1 <= int(raw) <= DAYS_MAX:
+        return fallback, f"{name} must be a whole number of days from 1 to {DAYS_MAX}"
+    return int(raw), None
+
+
 def read_settings(env: Mapping[str, str]) -> Settings:
     checked = {name: _check(name, env.get(name, "")) for name in VARIABLES}
     values = {name: value for name, (value, _) in checked.items()}
     problems = [problem for _, problem in checked.values() if problem is not None]
+
+    message_days, message_problem = _days(env, "DAYFLOW_MESSENGER_MESSAGE_DAYS", MESSAGE_DAYS)
+    file_days, file_problem = _days(env, "DAYFLOW_MESSENGER_FILE_DAYS", FILE_DAYS)
+    problems += [problem for problem in (message_problem, file_problem) if problem]
 
     # The name can never change later, so a public server must not start on the development default.
     is_local_name = values["DAYFLOW_MATRIX_SERVER_NAME"].split(":")[0] == "localhost"
@@ -174,6 +193,8 @@ def read_settings(env: Mapping[str, str]) -> Settings:
         macaroon_secret=values["SYNAPSE_MACAROON_SECRET"],
         form_secret=values["SYNAPSE_FORM_SECRET"],
         push_gateway_url=push or None,
+        message_days=message_days,
+        file_days=file_days,
     )
 
 
@@ -226,15 +247,17 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
         "max_upload_size": "100M",
         # Counted from the last time a file was asked for, not from its upload. Our client asks for
         # none that is older than 90 days, so a file is gone after 180 days at most (D-13).
-        "media_retention": {"local_media_lifetime": "90d"},
-        # Messages for a year (PRD 13.8). Synapse keeps the last event of a room.
+        "media_retention": {"local_media_lifetime": f"{settings.file_days}d"},
+        # Messages for a year by default (PRD 13.8). Synapse keeps the last event of a room.
         "retention": {
             "enabled": True,
-            "default_policy": {"min_lifetime": "1d", "max_lifetime": "365d"},
+            "default_policy": {"min_lifetime": "1d", "max_lifetime": f"{settings.message_days}d"},
             "allowed_lifetime_min": "1d",
-            "allowed_lifetime_max": "365d",
+            "allowed_lifetime_max": f"{settings.message_days}d",
             "purge_jobs": [{"interval": "1d"}],
         },
+        # What was redacted leaves the database after this.
+        "redaction_retention_period": "7d",
         "report_stats": False,
         "require_auth_for_profile_requests": True,
         "limit_profile_requests_to_users_who_share_rooms": True,

@@ -12,6 +12,7 @@ import { AdminLogin } from './panels/AdminLogin';
 import { AiFeedsPanel } from './panels/AiFeedsPanel';
 import { IntegrationsPanel } from './panels/IntegrationsPanel';
 import { LogsPanel } from './panels/LogsPanel';
+import { MessengerPanel } from './panels/MessengerPanel';
 import { OverviewPanel } from './panels/OverviewPanel';
 import {
   AdminSecurityPanel,
@@ -24,6 +25,7 @@ import { UsersPanel } from './panels/UsersPanel';
 type NavSection =
   | 'overview'
   | 'users'
+  | 'messenger'
   | 'logs'
   | 'ai-feeds'
   | 'integrations'
@@ -35,6 +37,7 @@ type NavSection =
 const SECTION_TITLES: Record<NavSection, string> = {
   overview: 'Executive Overview',
   users: 'User Intelligence & Management',
+  messenger: 'Messenger Safety',
   logs: 'Live Logs & Telemetry Explorer',
   'ai-feeds': 'Glance AI & RSS Feed Governance',
   integrations: 'Hub & OAuth Integrations',
@@ -216,6 +219,14 @@ export function AdminApp(): JSX.Element {
           <button
             type="button"
             className="adm-nav-btn"
+            aria-current={section === 'messenger' ? 'page' : undefined}
+            onClick={() => handleNavigate('messenger')}
+          >
+            <span className="adm-nav-btn__left">Messenger Safety</span>
+          </button>
+          <button
+            type="button"
+            className="adm-nav-btn"
             aria-current={section === 'ai-feeds' ? 'page' : undefined}
             onClick={() => handleNavigate('ai-feeds')}
           >
@@ -374,6 +385,7 @@ export function AdminApp(): JSX.Element {
               onToast={showToast}
             />
           )}
+          {section === 'messenger' && <MessengerPanel onToast={showToast} />}
           {section === 'logs' && (
             <LogsPanel range={range} onSelectUser={handleSelectUser} onToast={showToast} />
           )}

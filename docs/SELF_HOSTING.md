@@ -96,7 +96,7 @@ If you expose the relay beyond localhost:
 3. Never publish the Postgres or Redis ports; keep them on the compose network.
 4. Keep `DAYFLOW_ALLOW_ORIGINS` tight.
 5. Use your orchestrator's secret store rather than a `.env` file on a multi-user host.
-6. Rotate `DAYFLOW_MASTER_KEY` on your policy's schedule — the relay supports online re-wrapping (`pnpm relay:rewrap`).
+6. Keep `DAYFLOW_MASTER_KEY` secret. There is no tool yet to change it: data encrypted under the old key would be unreadable.
 
 Full model: [`SECURITY.md`](SECURITY.md).
 
@@ -120,6 +120,16 @@ gunzip -c df-2027-06-01.sql.gz | docker compose exec -T postgres psql -U dayflow
 ```
 
 **Your signals are not in this backup** — they live on your devices. The relay holds credentials, connector registry, and a 72-hour delivery buffer. Losing the relay database means reconnecting your accounts; it does not mean losing your history.
+
+## Messenger
+
+Optional and off by default. Setup: [`deploy/synapse/TRIAL.md`](../deploy/synapse/TRIAL.md). Operation, backup of its two databases and files, restore and the kill switch: [`MESSENGER_RUNBOOKS.md`](MESSENGER_RUNBOOKS.md).
+
+| Variable | Default | |
+|---|---|---|
+| `DAYFLOW_MESSENGER_MESSAGE_DAYS` | 365 | How long Synapse keeps messages |
+| `DAYFLOW_MESSENGER_FILE_DAYS` | 90 | Files, counted from the last download. The app still says 90 on screen |
+| `DAYFLOW_MESSENGER_REPORT_DAYS` | 180 | Closed reports; 180 or more |
 
 ## Upgrading
 

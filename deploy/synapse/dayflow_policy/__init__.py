@@ -22,6 +22,7 @@ from . import structure
 from .call_people import CALL_PEOPLE_PATH, CallPeople
 from .group_people import GROUP_PEOPLE_PATH, GroupPeople
 from .identity import guard_identity
+from .lifecycle import ERASE_PATH, RETENTION_PATH, Erasure, Retention
 from .lookups import guard_keys, guard_profiles
 from .private_api import checked_method, store_of
 from .pushers import guard_pushers
@@ -193,6 +194,9 @@ class DayFlowPolicy:
         api.register_web_resource(PATH, SharedRooms(api, config.secret))
         api.register_web_resource(GROUP_PEOPLE_PATH, GroupPeople(api, config.secret))
         api.register_web_resource(CALL_PEOPLE_PATH, CallPeople(api, config.secret))
+        self._erasure = Erasure(api, config.secret)
+        api.register_web_resource(ERASE_PATH, self._erasure)
+        api.register_web_resource(RETENTION_PATH, Retention(api, config.secret))
         # Sees every event of every room, by whatever path it comes (D-23).
         api.register_third_party_rules_callbacks(check_event_allowed=self.check_event_allowed)
         # Second checks, except for a new room: only there a refusal leaves no room behind.
@@ -214,6 +218,12 @@ class DayFlowPolicy:
         )
 
     async def check_event_allowed(self, event: EventBase, state: State) -> tuple[bool, None]:
+        # An account that is being erased takes back its own messages. The relay has no account to
+        # answer for any more.
+        if event.type == REDACTION and event.sender in self._erasure.erasing:
+            is_valid = structure.redaction_content(event.content, event.redacts)
+            return is_valid and await self._redacts_own_message(event), None
+
         async def question() -> bool | Question:
             answer = classify(event, state)
             if answer is not False and event.type == REDACTION:

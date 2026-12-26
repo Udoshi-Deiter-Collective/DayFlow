@@ -149,6 +149,8 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
         metadata: {},
       });
 
+      const messenger = await ctx.messengerExport?.(principal.accountId);
+
       reply.header('content-disposition', 'attachment; filename="dayflow-account-export.json"');
       return reply.code(200).send({
         schemaVersion: 1,
@@ -172,6 +174,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: AuthContext): v
         totpEnabled: totp?.verifiedAt !== null && totp !== null,
         devices: devices.map(toPublicDevice),
         preferences,
+        ...(messenger ? { messenger } : {}),
         auditEvents: auditEvents.map((e) => ({
           id: e.id,
           deviceId: e.deviceId,

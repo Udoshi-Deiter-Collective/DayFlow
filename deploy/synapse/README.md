@@ -49,7 +49,12 @@ The secrets end up in `/data/homeserver.yaml`, readable only by Synapse, and are
 - **A file is locked before it is uploaded.** The server holds bytes without a name and without a type; both stand inside the encrypted message, beside the key. The server does learn the size of a file, who uploaded it and when, and who asked for it and when.
 - **Deleting a message does not delete its file at once.** The key is gone with the message, so nobody can open the file any more. The locked bytes stay until the 90 days are over.
 - **Messages: 365 days.** `retention` is on with a purge job once a day. Synapse keeps the last event of every room, whatever its age.
-- Both jobs run inside Synapse. The policy module deletes nothing.
+- Both times are settings: `DAYFLOW_MESSENGER_MESSAGE_DAYS` and `DAYFLOW_MESSENGER_FILE_DAYS`. The client says 90 days on screen whatever the setting is.
+- Both jobs run inside Synapse. A redacted message's content is removed from the database after 7 days.
+
+## Erasing an account
+
+When the relay purges an account, it asks `POST /_synapse/dayflow/erase` with `{"userId"}` and the policy secret. The module redacts the person's messages in the rooms they are in, deletes their files and deactivates the account. No Synapse admin user is involved. `POST /_synapse/dayflow/retention` runs both retention jobs at once, for checks. No proxy may pass either path on.
 
 ## Starting
 
@@ -71,6 +76,7 @@ docker compose --env-file .env -f deploy/docker/docker-compose.yml --profile mes
 
 ## Known limits
 
+- **Erasure** does not reach messages in rooms the person had already left. Retention ends them. The database keeps the rows that describe deleted files.
 What the messenger does not do, or cannot promise. The rules on ages and contacts are defaults until counsel has reviewed them (H-5).
 
 ### Blocking and contact
@@ -103,7 +109,7 @@ What the messenger does not do, or cannot promise. The rules on ages and contact
 ### Reports
 
 - **A report is the reporter's statement.** DayFlow does not check whether the messages, names and times are real, and cannot.
-- **What is encrypted.** The chosen messages and the reason. Who sent the report, whom it is about, the category, the number of messages and the times are not encrypted by the relay. Admins see them in the list. Opening the list is not entered in the record of openings.
+- **What is encrypted.** The chosen messages and the reason. Who sent the report, whom it is about, the category, the number of messages and the times are not encrypted by the relay. Admins see them in the list. Opening the list is entered in the admin audit log.
 - **Who can read.** Every DayFlow admin. There is no separate role for reports yet (H-6).
 - **The record of openings** is reliable for the admin pages only. Someone with the database password of the relay's role could fetch the encrypted report and undo the record. To read it, they would also need the relay's master key.
 - **Legal holds.** Any admin can set, shorten or release a hold alone. A hold lasts at most 365 days, but can be set again.
@@ -157,6 +163,7 @@ The module puts its own check before these methods of Synapse's handlers. They a
 |---|---|---|
 | Device messages | `send_device_message` | Room keys only reach people who share a room, in the form that is allowed |
 | Profile | `dispatch_set_profile_field` | Nobody sets a display name or picture at Synapse |
+| Media, deactivation, pagination | `delete_local_media_ids`, `_apply_media_retention_rules`, `deactivate_account`, `purge_history_for_rooms_in_range` (called by `lifecycle.py`) | Erasure and retention end what they should |
 | Keys | `query_devices` | Device lists only of people one may see; an empty entry for everybody else |
 | Keys | `claim_one_time_keys` | The same rule for the keys that start an encrypted session |
 | Keys | `check_cross_signing_setup` | A changed identity needs the relay's permission, not Synapse's own check |

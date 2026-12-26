@@ -5,7 +5,9 @@ import { z } from 'zod';
 import { type AdminContext, type AuthenticatedAdmin, authenticateAdmin } from '../admin/auth.js';
 import { hashClientIp } from '../auth/sessions.js';
 import { newUlid } from '../crypto/ulid.js';
+import type { MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, isPlainId, noStore, refuse } from './http.js';
+import type { LifecycleStore } from './lifecycle-store.js';
 import { AGE_BANDS } from './pair-rules.js';
 import type { ReportChange, ReportStore } from './report-store.js';
 import { openReport } from './reports.js';
@@ -20,6 +22,8 @@ export const MESSENGER_ADMIN_ROUTES = [
   ['POST', '/v1/admin/messenger/reports/:id/read'],
   ['POST', '/v1/admin/messenger/reports/:id/close'],
   ['PUT', '/v1/admin/messenger/reports/:id/hold'],
+  ['POST', '/v1/admin/messenger/accounts/:accountId/messaging-off'],
+  ['GET', '/v1/admin/messenger/health'],
 ] as const;
 
 const REVIEWS_PER_PAGE = 100;
@@ -47,6 +51,8 @@ export function registerMessengerAdminRoutes(
   ctx: AdminContext,
   messenger: {
     readonly service: Pick<MessengerService, 'kick'>;
+    readonly config: Pick<MessengerConfig, 'internalUrl' | 'safety'>;
+    readonly lifecycle: Pick<LifecycleStore, 'health'>;
     readonly safety: SafetyStore;
     readonly reports: ReportStore;
   } | null,
@@ -57,7 +63,7 @@ export function registerMessengerAdminRoutes(
     }
     return;
   }
-  const { service, safety, reports } = messenger;
+  const { service, safety, reports, config, lifecycle } = messenger;
   const options = (max: number) => ({
     onRequest: noStore,
     errorHandler: handleMessengerError,
@@ -113,6 +119,47 @@ export function registerMessengerAdminRoutes(
     },
   );
 
+  // An account limit: messaging off and its sessions ended, until an admin sets the age band again.
+  app.post<{ Params: { accountId: string } }>(
+    '/v1/admin/messenger/accounts/:accountId/messaging-off',
+    options(30),
+    async (request, reply) => {
+      const admin = await authenticateAdmin(ctx, request, reply);
+      if (!admin) return reply;
+      const { accountId } = request.params;
+      const isOff = isPlainId(accountId) && (await safety.requireReview(accountId));
+      if (!isOff) return refuse(reply, 404, 'NOT_FOUND', 'Not found.');
+      service.kick();
+      await audit(request, admin, {
+        action: 'messenger.account.messaging_off',
+        targetType: 'account',
+        targetId: accountId,
+        details: {},
+      });
+      return { ok: true };
+    },
+  );
+
+  /** Whether Synapse answers. Nothing of the answer is used. */
+  const isHomeserverUp = async (): Promise<boolean> => {
+    try {
+      const res = await fetch(`${config.internalUrl}/health`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  // Counts, ages and limits only: no names, IDs or content.
+  app.get('/v1/admin/messenger/health', options(60), async (request, reply) => {
+    const admin = await authenticateAdmin(ctx, request, reply);
+    if (!admin) return reply;
+    const [counts, homeserverUp] = await Promise.all([lifecycle.health(), isHomeserverUp()]);
+    return { homeserverUp, counts, limits: config.safety };
+  });
+
   const reportReader = async (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -156,6 +203,13 @@ export function registerMessengerAdminRoutes(
       return refuse(reply, 400, 'INVALID_REQUEST', 'The request is not valid.');
     }
     const { status, offset } = query.data;
+    // Who looked at the queue. Opening a report is recorded by the store as well.
+    await audit(request, admin, {
+      action: 'messenger.report.list',
+      targetType: 'messenger_report',
+      targetId: null,
+      details: { status },
+    });
     return {
       reports: await reports.list({
         isClosed: status === 'closed',

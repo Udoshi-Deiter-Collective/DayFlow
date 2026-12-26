@@ -12,6 +12,7 @@ A Synapse module that enforces DayFlow's contact rules on the server, so they al
 | `identity.py` | Whether someone may replace their identity keys |
 | `shared_rooms.py` | Nothing. It tells the relay which rooms two people share |
 | `group_people.py` | Nothing. It tells the relay who has joined a group |
+| `lifecycle.py` | Nothing. On the relay's request it erases one account, or runs retention now |
 | `private_api.py` | Nothing. It checks at the start that the private parts of Synapse are as expected |
 
 ### Decided here, without asking
@@ -36,6 +37,10 @@ In a group of three or more, a block refuses only the person who blocked. The ot
 ### People of a group
 
 `POST /_synapse/dayflow/group_people` with `{"userId", "roomId"}` and the policy secret lists who has joined a group, if `userId` has joined it too. The relay gives these people each other's names. `{"members": null}` stands for every other case: a direct room, a room that does not exist, and someone who is only invited, has left or was never there. People who are only invited are not listed. The same rules hold as for shared rooms: no proxy may pass this path on, and an error is a 503.
+
+### Erasure and retention
+
+`POST /_synapse/dayflow/erase` and `/_synapse/dayflow/retention`, with the policy secret. While an account is being erased, its redactions of its own messages pass without a question to the relay, which no longer knows the account. See [`../README.md`](../README.md#erasing-an-account).
 
 ### To-device messages
 

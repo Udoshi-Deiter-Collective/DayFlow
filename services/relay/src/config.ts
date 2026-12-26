@@ -2,6 +2,7 @@ import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 import { GEMINI_MODELS } from './assistant/gemini-models.js';
 import { type MessengerConfig, parseMessengerConfig } from './messenger/config.js';
+import { parseReportDays } from './messenger/retention.js';
 
 export interface OAuthProviderConfig {
   readonly google: { readonly clientId: string; readonly clientSecret: string } | null;
@@ -74,6 +75,8 @@ export interface RelayConfig {
   readonly oauth: OAuthProviderConfig;
   readonly ai: AiProviderConfig;
   readonly tts: TtsProviderConfig;
+  /** Days a closed messenger report is kept. Read also while the messenger is off. */
+  readonly messengerReportDays: number;
   /** Null while the messenger is switched off. */
   readonly messenger: MessengerConfig | null;
   readonly secretValuesForRedaction: readonly string[];
@@ -144,6 +147,7 @@ const rawEnvSchema = z.object({
     .string()
     .trim()
     .min(1, 'DAYFLOW_ALLOW_ORIGINS is required (comma-separated origins)'),
+  DAYFLOW_MESSENGER_REPORT_DAYS: z.string().optional(),
   DAYFLOW_TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   DAYFLOW_SYNC_QUOTA_MB: z.coerce.number().int().min(1).max(100_000).default(500),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -489,6 +493,12 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     }
   }
 
+  let messengerReportDays = 0;
+  try {
+    messengerReportDays = parseReportDays(v.DAYFLOW_MESSENGER_REPORT_DAYS);
+  } catch (error) {
+    issues.push(error instanceof Error ? error.message : 'DAYFLOW_MESSENGER_REPORT_DAYS is wrong');
+  }
   const messenger = parseMessengerConfig(v, jwtPrivateKey, parseEd25519PrivateKey);
   issues.push(...messenger.issues);
 
@@ -551,6 +561,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     oauth: { google, github, microsoft, apple, slack, dropbox, spotify },
     ai,
     tts,
+    messengerReportDays,
     messenger: messenger.config,
     secretValuesForRedaction: [...new Set(secretValues)],
   };

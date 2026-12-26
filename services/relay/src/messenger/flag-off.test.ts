@@ -50,6 +50,8 @@ const PHASE_2_ROUTES = [
   ['POST', '/v1/admin/messenger/reports/:id/read'],
   ['POST', '/v1/admin/messenger/reports/:id/close'],
   ['PUT', '/v1/admin/messenger/reports/:id/hold'],
+  ['POST', '/v1/admin/messenger/accounts/:accountId/messaging-off'],
+  ['GET', '/v1/admin/messenger/health'],
 ] as const;
 /** Phase 6. Listed apart only so that each phase can be read by itself. */
 const CALL_ROUTES = [

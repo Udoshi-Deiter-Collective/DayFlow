@@ -40,9 +40,25 @@ The relay has no signal store. Its delivery buffer exists only to bridge the gap
 
 **On your device,** DayFlow's content is not encrypted, and it stays after you sign out. Anyone who can use your browser profile can read it.
 
+## Messages (DayFlow Messenger)
+
+Off unless the operator switches it on. Messages and files are **end-to-end encrypted**: the server stores ciphertext and cannot read it.
+
+**What the server does see:** your name for messages, your age band (not your birth date), your contacts and blocks, who is in which chat, when messages and files were sent and how large files are, and your devices and IP addresses.
+
+**The one time content reaches us** is a report: the messages you choose to attach are sent to DayFlow, stored encrypted, and read by admins. Each opening is recorded.
+
+**How long:** messages 365 days; files 90 days after they were last downloaded (180 at most); closed reports 180 days, longer under a legal hold. An operator of their own instance can change the first two and lengthen the third. Backups keep deleted data until they are removed.
+
+**Export:** the account export holds your messaging profile, contacts, blocks, invitations and the reports you sent. Messages and files can only be saved on a device with your keys: message settings → *Save my messages and files*.
+
+**Deletion:** when your account is purged after the 30 days, the homeserver account is erased too: your messages are deleted for everyone and your files are removed. Messages in chats you had already left stay, encrypted, until the 365 days end. Copies that others saved are theirs.
+
+---
+
 ## What we never ask for
 
-- **Message content.** Gmail uses the `metadata` scope — senders, counts, timestamps. Never bodies. Slack gives us presence and counts. Never messages.
+- **Message content of other services.** Gmail uses the `metadata` scope — senders, counts, timestamps. Never bodies. Slack gives us presence and counts. Never messages.
 - **What is inside your Dropbox files.** We ask for file names, folders and dates only. The relay holds these in memory so it need not list everything again, clears them within an hour of your last visit, and never writes them to disk.
 - **Payment initiation.** Financial connections are read-only. DayFlow cannot move your money, which removes the highest-consequence failure mode from the product entirely.
 - **Health data on our servers.** Apple Health and Health Connect data is device-only and architecturally cannot reach the relay. An egress test asserts it.

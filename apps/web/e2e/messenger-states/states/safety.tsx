@@ -159,6 +159,7 @@ export const STATES: Readonly<Record<string, () => JSX.Element>> = {
         }}
         myName="Sam"
         onDevices={null}
+        onSave={async () => 0}
         loadBlocked={async () => (query.has('refused') ? null : blocked)}
         onUnblock={async (id) => {
           setBlocked((all) => all.filter((b) => b.id !== id));
