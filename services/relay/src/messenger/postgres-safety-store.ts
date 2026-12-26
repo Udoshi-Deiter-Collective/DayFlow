@@ -11,8 +11,10 @@ import {
   type Contact,
   INVITE_TTL_SECONDS,
   type Invite,
+  type ListedPerson,
   type MessagingName,
   type MessagingProfile,
+  type PeopleAccess,
   type RoomJob,
   type SafetyStore,
   type SetBandResult,
@@ -67,6 +69,56 @@ export function createPostgresSafetyStore(pool: Pool, settings: SafetySettings):
     (await pool.query<{ result: T | null }>(sql, [...values])).rows[0]?.result ?? null;
 
   return {
+    peopleAccess: async (accountId) =>
+      (await callAs<PeopleAccess>(
+        accountId,
+        'SELECT messenger_people_access($1::jsonb) AS result',
+        [rules],
+      )) ?? 'refused',
+    joinPeople: async (accountId) =>
+      (await callAs<boolean>(accountId, 'SELECT messenger_join_people($1::jsonb) AS result', [
+        rules,
+      ])) === true,
+    listPeople: async (accountId) => {
+      const rows = await queryAs<{
+        accountId: string;
+        listingId: string;
+        displayName: string;
+        contactId: string | null;
+        status: 'requested' | 'accepted' | null;
+        isMineToAnswer: boolean | null;
+        localpart: string | null;
+      }>(
+        accountId,
+        `SELECT account_id AS "accountId", listing_id AS "listingId",
+                display_name AS "displayName", contact_id AS "contactId", status,
+                is_mine_to_answer AS "isMineToAnswer", localpart
+         FROM messenger_list_people($1::jsonb)`,
+        [rules],
+      );
+      return rows.map(
+        ({ contactId, status, isMineToAnswer, localpart, ...person }): ListedPerson => ({
+          ...person,
+          contact:
+            contactId === null || status === null
+              ? null
+              : { id: contactId, status, isMineToAnswer: isMineToAnswer === true, localpart },
+        }),
+      );
+    },
+    requestPerson: (accountId, listingId) =>
+      callAs<string>(
+        accountId,
+        'SELECT messenger_request_person($1, $2::jsonb, $3, $4, $5, $6) AS result',
+        [
+          listingId,
+          rules,
+          settings.invitesPerDay,
+          settings.newAccountInvitesPerDay,
+          settings.newAccountDays,
+          settings.pendingRequestsMax,
+        ],
+      ),
     getProfile: async (accountId) => {
       const [row] = await queryAs<MessagingProfile>(
         accountId,

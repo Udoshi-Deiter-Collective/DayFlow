@@ -72,6 +72,17 @@ Off unless the operator switches it on. Messages and files are **end-to-end encr
 
 ---
 
+## Messenger: your name and online status are visible
+
+If you turn on DayFlow Messenger and you are 18 or older, **every other messenger user who is 18 or older can see the name you chose for messages and whether you are online**, and can ask to be your contact. You see the same of them in the People list.
+
+- Your email address and account ID are never shown.
+- You are listed only after DayFlow has shown you this notice. If you turned messaging on earlier, that happens when you open People and choose "Show me in People".
+- "Online" means DayFlow is open with messaging on. The server keeps that mark for 90 seconds and no history of it.
+- People under 18 are not listed and cannot see the list. If you block someone, or they block you, neither of you sees the other in it.
+
+---
+
 ## Telemetry
 
 **Opt-in, off by default.** The product is complete without it, and nothing — no feature, tier, or quality improvement — is withheld from users who decline.

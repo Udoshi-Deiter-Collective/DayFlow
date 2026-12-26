@@ -1,0 +1,59 @@
+/* The People list, in the place of the chat list. */
+
+.df-people__search {
+  width: 100%;
+  min-height: var(--df-layout-target);
+  padding-inline: var(--df-space-md);
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+}
+
+.df-people__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--df-space-xs) var(--df-space-sm);
+  align-items: center;
+  padding: var(--df-space-sm);
+  border-top: 1px solid var(--df-ui-outline-variant);
+}
+
+.df-people__name {
+  overflow-wrap: anywhere;
+}
+
+.df-people__hint,
+.df-people__state,
+.df-people__actions small {
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+/* The word says it; the filled dot only helps the eye. */
+.df-people__state::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: var(--df-space-xs);
+  border: 1px solid currentcolor;
+  border-radius: var(--df-shape-full);
+  content: "";
+}
+
+.df-people__state--on {
+  color: var(--df-ui-primary-strong);
+}
+
+.df-people__state--on::before {
+  background: currentcolor;
+}
+
+.df-people__actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--df-space-sm);
+}

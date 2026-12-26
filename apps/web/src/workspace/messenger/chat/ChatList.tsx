@@ -28,6 +28,7 @@ export interface ChatListProps {
   readonly onInvitation: (chat: Conversation) => void;
   readonly onNewChat: () => void;
   readonly onContacts: () => void;
+  readonly onPeople: () => void;
   readonly onInvite: () => void;
   readonly onUseInvite: () => void;
   readonly menu: ReactNode;
@@ -245,6 +246,9 @@ export function ChatList(props: ChatListProps): JSX.Element {
       <footer>
         <button type="button" className="df-auth-btn df-auth-btn--soft" onClick={props.onContacts}>
           Contacts
+        </button>
+        <button type="button" className="df-auth-btn df-auth-btn--soft" onClick={props.onPeople}>
+          People
         </button>
       </footer>
     </nav>

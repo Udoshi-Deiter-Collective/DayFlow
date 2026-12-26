@@ -1,6 +1,6 @@
 import { type JSX, useState } from 'react';
 import { ChatsPage } from '../../../src/workspace/messenger/ChatsPage';
-import { type FakeControls, fakeClient, fakeContacts } from '../fakes';
+import { type FakeControls, fakeClient, fakeContacts, fakePeople } from '../fakes';
 
 /** M3: the chat with Ivy holds files. The query says more: `masked`, `files=slow`, `files=breaks`. */
 
@@ -20,7 +20,13 @@ function Files(): JSX.Element {
   return (
     <main style={{ padding: 'min(16px, 2vw)' }}>
       <h1 className="df-visually-hidden">Messenger states</h1>
-      <ChatsPage scope="states" client={client} api={api} masked={ask.has('masked')} />
+      <ChatsPage
+        scope="states"
+        client={client}
+        api={api}
+        peopleApi={fakePeople()}
+        masked={ask.has('masked')}
+      />
     </main>
   );
 }

@@ -3,6 +3,7 @@ import { lazyPart } from '../../version/lazyPart';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
 import { useBoard } from '../state/boardStore';
+import { startHeartbeat } from './people/heartbeat';
 import { hasMark, messengerNote, signOutRequest } from './signOutRequest';
 
 const SignOutGuard = lazyPart(() => import('./SignOutGuard').then((m) => m.SignOutGuard));
@@ -62,6 +63,12 @@ export function MessengerParts({
       setMessengerSignals([]);
     };
   }, [accountId, hasLiveSession, setMessengerSignals]);
+
+  // While DayFlow is open with messages on, others see this person as online.
+  useEffect(() => {
+    if (accountId === null || !hasLiveSession || !hasMark()) return;
+    return startHeartbeat();
+  }, [accountId, hasLiveSession]);
 
   return (
     <>

@@ -88,7 +88,12 @@ export function createMessengerApi(client: RelayClient): MessengerApi {
       // The relay wants no name with this answer.
       const body = ageBand === 'under-13' ? { ageBand } : { ageBand, displayName };
       const answer = await ask('/v1/messenger/profile', { method: 'PUT', body });
-      if (answer?.status === 200 && readProfile(answer.body) === 'allowed') return 'allowed';
+      if (answer?.status === 200 && readProfile(answer.body) === 'allowed') {
+        // The screen before has said that name and online status are visible to others. Should
+        // this not arrive, the People list shows the notice again and lists nobody until then.
+        if (ageBand === '18+') await ask('/v1/messenger/people/listing', { method: 'POST' });
+        return 'allowed';
+      }
       return codeOf(answer?.body) === 'MESSENGER_NAME_INVALID' ? 'name_refused' : 'not_saved';
     },
     isDeletionScheduled: async () => {

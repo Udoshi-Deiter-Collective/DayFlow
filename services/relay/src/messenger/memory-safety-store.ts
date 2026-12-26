@@ -11,6 +11,8 @@ import {
   type Contact,
   INVITE_TTL_SECONDS,
   type Invite,
+  type ListedPerson,
+  type PeopleAccess,
   type RoomJob,
   type SafetyStore,
 } from './safety-store.js';
@@ -82,6 +84,10 @@ export interface MemorySafetyData {
   readonly blocks: Map<string, BlockRow>;
   readonly attempts: Map<string, readonly number[]>;
   readonly jobs: Map<string, JobRow>;
+  /** By account: the ID of its row in the People list. */
+  readonly listings: Map<string, string>;
+  /** By account: when it asked somebody from the list. */
+  readonly peopleRequests: Map<string, readonly number[]>;
 }
 
 export function createMemorySafetyData(): MemorySafetyData {
@@ -93,6 +99,8 @@ export function createMemorySafetyData(): MemorySafetyData {
     blocks: new Map(),
     attempts: new Map(),
     jobs: new Map(),
+    listings: new Map(),
+    peopleRequests: new Map(),
   };
 }
 
@@ -129,6 +137,7 @@ export function createMemorySafetyStore({
   const rules = ruleTable(settings.minorsEnabled);
   const { localparts } = messenger;
   const { profiles, bandChanges, invites, contacts, blocks, attempts, jobs } = data;
+  const { listings, peopleRequests } = data;
 
   const exists = (accountId: string): boolean => relay.accounts.has(accountId);
   const isOpen = (accountId: string): boolean => {
@@ -199,7 +208,72 @@ export function createMemorySafetyStore({
   const jobAs = (id: string, version: string): readonly [string, JobRow] | null =>
     [...jobs].find(([, job]) => String(job.id) === id && String(job.version) === version) ?? null;
 
+  const peopleAccess = (accountId: string): PeopleAccess => {
+    if (activeBand(accountId) !== '18+') return 'refused';
+    return listings.has(accountId) ? 'listed' : 'notice';
+  };
+
   return {
+    peopleAccess: async (accountId) => peopleAccess(accountId),
+    joinPeople: async (accountId) => {
+      if (activeBand(accountId) !== '18+') return false;
+      if (!listings.has(accountId)) listings.set(accountId, randomUUID());
+      return true;
+    },
+    listPeople: async (accountId) => {
+      if (peopleAccess(accountId) !== 'listed') return [];
+      return [...listings].flatMap(([other, listingId]): readonly ListedPerson[] => {
+        const profile = profiles.get(other);
+        if (other === accountId || !profile || activeBand(other) !== '18+') return [];
+        if (blocks.has(directed(accountId, other)) || blocks.has(directed(other, accountId))) {
+          return [];
+        }
+        const known = contacts.get(keyOf(accountId, other));
+        const contact =
+          known?.status === 'requested' || known?.status === 'accepted'
+            ? {
+                id: known.id,
+                status: known.status,
+                isMineToAnswer: known.status === 'requested' && known.requestedBy !== accountId,
+                localpart: known.status === 'accepted' ? (localparts.get(other) ?? null) : null,
+              }
+            : null;
+        return [{ accountId: other, listingId, displayName: profile.displayName, contact }];
+      });
+    },
+    requestPerson: async (accountId, listingId) => {
+      const account = relay.accounts.get(accountId);
+      const other = [...listings].find(([, id]) => id === listingId)?.[0];
+      if (!account || other === undefined || other === accountId) return null;
+      if (peopleAccess(accountId) !== 'listed' || activeBand(other) !== '18+') return null;
+      if (!allows(accountId, other, 'link')) return null;
+      const at = now();
+      const known = contacts.get(keyOf(accountId, other));
+      if (known?.status === 'requested' || known?.status === 'accepted') return null;
+      const isDeclined = known?.status === 'declined' && known.requestedBy === accountId;
+      if (isDeclined && known.updatedAt > at - 30 * DAY) return null;
+      const isNew = Date.parse(account.createdAt) > at - settings.newAccountDays * DAY;
+      const limit = isNew
+        ? Math.min(settings.newAccountInvitesPerDay, settings.invitesPerDay)
+        : settings.invitesPerDay;
+      const today = (peopleRequests.get(accountId) ?? []).filter((asked) => asked >= at - DAY);
+      if (today.length >= limit) return null;
+      const isFull = [accountId, other].some(
+        (who) => pendingCount(who) >= settings.pendingRequestsMax,
+      );
+      if (isFull) return null;
+      peopleRequests.set(accountId, [...today, at]);
+      const id = randomUUID();
+      contacts.set(keyOf(accountId, other), {
+        id,
+        pair: pairOf(accountId, other),
+        status: 'requested',
+        requestedBy: accountId,
+        method: 'link',
+        updatedAt: at,
+      });
+      return id;
+    },
     getProfile: async (accountId) => {
       const profile = exists(accountId) ? profiles.get(accountId) : undefined;
       if (!profile) return null;
