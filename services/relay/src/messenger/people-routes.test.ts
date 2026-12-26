@@ -12,7 +12,12 @@ let h: MessengerHarness;
 afterEach(() => h.app.close());
 
 let requests = 0;
-const call = (who: SignedIn | null, method: 'GET' | 'POST', path: string, payload?: object) => {
+const call = (
+  who: SignedIn | null,
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  payload?: object,
+) => {
   requests += 1;
   return h.app.inject({
     method,
@@ -69,6 +74,23 @@ describe('People list', () => {
       expect((await call(null, method, path)).statusCode).toBe(401);
       expect((await call(pending, method, path)).statusCode).toBe(403);
     }
+  });
+
+  it('takes a person off the list, with their online mark, until they join again', async () => {
+    h = await createMessengerHarness();
+    const ann = await person('Ann');
+    const bob = await person('Bob');
+    for (const who of [ann, bob]) await call(who, 'POST', 'people/listing');
+    expect(await rowOf(bob, 'Ann')).toMatchObject({ isOnline: true });
+
+    expect((await call(ann, 'DELETE', 'people/listing')).statusCode).toBe(200);
+    expect(await namesOf(bob)).toEqual([]);
+    expect((await call(ann, 'GET', 'people')).json()).toEqual({ isNoticeNeeded: true, people: [] });
+    expect((await call(ann, 'POST', 'presence')).statusCode).toBe(403);
+
+    // The mark from before is gone too: joining again is a new start.
+    await call(ann, 'POST', 'people/listing');
+    expect(await namesOf(bob)).toEqual(['Ann']);
   });
 
   it('lists nobody, and shows nothing, before the notice was seen', async () => {

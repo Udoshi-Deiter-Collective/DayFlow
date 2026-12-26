@@ -220,6 +220,9 @@ export function createMemorySafetyStore({
       if (!listings.has(accountId)) listings.set(accountId, randomUUID());
       return true;
     },
+    leavePeople: async (accountId) => {
+      listings.delete(accountId);
+    },
     listPeople: async (accountId) => {
       if (peopleAccess(accountId) !== 'listed') return [];
       return [...listings].flatMap(([other, listingId]): readonly ListedPerson[] => {

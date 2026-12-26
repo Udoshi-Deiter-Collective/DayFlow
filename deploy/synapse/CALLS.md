@@ -10,6 +10,9 @@ host. They need the messenger to be on already ([TRIAL.md](TRIAL.md)) and the pr
   60 seconds. Every 2 seconds, and at each block or removal, it takes out whoever may not stay.
 - Media is encrypted in the browser. LiveKit forwards it and cannot read it. LiveKit does see who is
   in which room, the media volume and IP addresses.
+- A ring that was neither answered nor declined shows in the chat as a missed call, and the board counts
+  it until the chat is read. It is read from the chat's history, so it also covers quiet hours (which
+  silence the ringing only) and a closed app.
 - There is no `lk-jwt-service`: it cannot check room membership and needs Matrix federation, which is off.
 
 ## What is needed

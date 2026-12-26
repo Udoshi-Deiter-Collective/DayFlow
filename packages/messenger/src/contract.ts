@@ -318,6 +318,8 @@ export type TimelineBody =
   | {
       readonly kind: 'waiting_for_key' | 'unreadable' | 'unprotected' | 'unsupported' | 'deleted';
     }
+  /** Another person rang, and this person neither answered nor declined. */
+  | { readonly kind: 'missed_call'; readonly video: boolean }
   /** Groups only. */
   | { readonly kind: 'joined' | 'left'; readonly userId: string }
   | { readonly kind: 'renamed'; readonly name: string };
@@ -388,6 +390,8 @@ export interface Conversation {
   /** While `isWaitingForMe`: since when, epoch ms. */
   readonly waitingSince?: number;
   readonly hasNew: boolean;
+  /** Missed calls that this person has not seen yet. Missing: none. */
+  readonly missedCalls?: number;
   /** `key` of the first message that I have not read. */
   readonly firstNewKey: string | null;
   /** `text` is null for anything without a readable text. */
@@ -509,6 +513,8 @@ export interface MessengerCalls {
   /** Answers with the ID of the call. */
   ring(roomId: string, video: boolean): Promise<string>;
   decline(roomId: string, callId: string): Promise<void>;
+  /** This person joined the call that last rang in the room, so none of their devices missed it. */
+  answered(roomId: string): Promise<void>;
   isMember(roomId: string, userId: string): boolean;
   /** Only to devices of members that their owner confirmed. */
   sendKey(

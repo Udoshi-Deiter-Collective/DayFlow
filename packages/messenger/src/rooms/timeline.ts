@@ -1,6 +1,6 @@
 import { EventStatus, type MatrixEvent } from 'matrix-js-sdk';
 import { DecryptionFailureCode } from 'matrix-js-sdk/lib/crypto-api/index.js';
-import { CALL_EVENT } from '../calls/signalling.js';
+import { CALL_EVENT, RING_MS } from '../calls/signalling.js';
 import type { Delivery } from '../contract.js';
 import { readContent, type SentContent } from './content.js';
 import type { Received } from './join-up.js';
@@ -55,7 +55,21 @@ function membershipOf(event: MatrixEvent): Received['content'] | null {
   return after !== 'join' && before === 'join' ? { kind: 'left', userId } : null;
 }
 
+/** The calls that this person answered or declined, on whichever device. */
+function handledCalls(events: readonly MatrixEvent[], me: string): ReadonlySet<unknown> {
+  return new Set(
+    events.flatMap((event) => {
+      if (event.getType() !== CALL_EVENT || !event.isEncrypted()) return [];
+      if (event.getSender() !== me) return [];
+      const { action, call_id: callId } = event.getContent();
+      return action === 'answer' || action === 'decline' ? [callId] : [];
+    }),
+  );
+}
+
 export interface TimelineOptions {
+  /** A call still rings, for so many ms. After them it may count as missed. */
+  readonly onRinging?: (msLeft: number) => void;
   readonly me: string;
   /** Null for a chat of two: it has no lines about joining and leaving. */
   readonly groupCreator: string | null;
@@ -67,14 +81,27 @@ export interface TimelineOptions {
 export function receivedFrom(
   events: readonly MatrixEvent[],
   outgoing: readonly Outgoing[],
-  { me, groupCreator, removed = new Set() }: TimelineOptions,
+  { me, groupCreator, removed = new Set(), onRinging }: TimelineOptions,
 ): readonly Received[] {
+  const handled = handledCalls(events, me);
+  /** Ringing is no message of the chat. A call that nobody here took is one, once it is over. */
+  const missed = (event: MatrixEvent): Received['content'] | null => {
+    const { action, call_id: callId, video } = event.getContent();
+    if (action !== 'ring' || event.getSender() === me || handled.has(callId)) return null;
+    const msLeft = RING_MS - event.getLocalAge();
+    if (msLeft <= 0) return { kind: 'missed_call', video: video === true };
+    onRinging?.(msLeft);
+    return null;
+  };
   const arrived = events.flatMap((event, position): readonly Received[] => {
     if (!isOnServer(event) || event.isRedaction()) return [];
-    // Ringing is no message of the chat.
-    if (event.getType() === CALL_EVENT && event.isEncrypted()) return [];
     const eventId = event.getId() ?? null;
     const common = { eventId, at: event.getTs(), position };
+    if (event.getType() === CALL_EVENT && event.isEncrypted()) {
+      const content = missed(event);
+      const senderId = event.getSender() ?? '';
+      return content === null ? [] : [{ ...common, senderId, content, delivery: null }];
+    }
     if (event.isState()) {
       const content = groupCreator === null ? null : membershipOf(event);
       if (content === null || !('userId' in content)) return [];

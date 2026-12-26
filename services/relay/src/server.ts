@@ -42,8 +42,8 @@ import { createErasureWorker } from './messenger/erasure-worker.js';
 import { createMessengerExport } from './messenger/export.js';
 import { isUnrecordedPath } from './messenger/http.js';
 import { registerMessengerIdentityCheckRoutes } from './messenger/identity-check-routes.js';
-import { createLiveKit } from './messenger/livekit.js';
 import { createMemoryLifecycleStore, type LifecycleStore } from './messenger/lifecycle-store.js';
+import { createLiveKit } from './messenger/livekit.js';
 import {
   createMatrixClient,
   type MatrixClient,

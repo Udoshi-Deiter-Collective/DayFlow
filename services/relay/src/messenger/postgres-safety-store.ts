@@ -79,6 +79,9 @@ export function createPostgresSafetyStore(pool: Pool, settings: SafetySettings):
       (await callAs<boolean>(accountId, 'SELECT messenger_join_people($1::jsonb) AS result', [
         rules,
       ])) === true,
+    leavePeople: async (accountId) => {
+      await callAs(accountId, 'SELECT messenger_leave_people() AS result', []);
+    },
     listPeople: async (accountId) => {
       const rows = await queryAs<{
         accountId: string;

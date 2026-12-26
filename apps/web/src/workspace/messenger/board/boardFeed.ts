@@ -9,7 +9,7 @@ import { readyMessenger } from '../messengerHost';
 import { createObservable } from '../observable';
 import { record, type Sample, stateOf, waitingSignal } from './waiting';
 
-/** The seam for Phase 6: calls set how many were missed. */
+/** Missed calls that were not seen yet, over all chats. */
 export const missedCalls = createObservable(0);
 
 const LOOK_EVERY_MS = 60_000;
@@ -46,6 +46,7 @@ export function startBoardFeed(
     const { list } = client.conversations;
     const look = (): void => {
       const now = Date.now();
+      missedCalls.set(list.getSnapshot().reduce((sum, chat) => sum + (chat.missedCalls ?? 0), 0));
       const state = stateOf(list.getSnapshot(), missedCalls.getSnapshot(), now);
       if (state === null) return;
       const history = record(readHistory(scope), state.waiting, now);
@@ -53,9 +54,10 @@ export function startBoardFeed(
       const signal = waitingSignal(state, history, now);
       show(signal === null ? [] : [signal]);
     };
-    const off = [list.subscribe(look), missedCalls.subscribe(look)];
+    const off = [list.subscribe(look)];
     const timer = window.setInterval(look, LOOK_EVERY_MS);
     detach = () => {
+      missedCalls.set(0);
       window.clearInterval(timer);
       for (const stop of off) stop();
     };

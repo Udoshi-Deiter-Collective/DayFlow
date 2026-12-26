@@ -248,7 +248,7 @@ export function MessageItem(props: MessageItemProps): JSX.Element {
 
 /** Someone joined, left or changed the name of the group. Never a reason. */
 function Line({
-  item: { key, body, senderId },
+  item: { key, body, senderId, sentAt },
   name,
   isCurrent,
   masked,
@@ -261,6 +261,11 @@ function Line({
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields.
     <div role="group" className="df-chat__event" data-roving={key} tabIndex={isCurrent ? 0 : -1}>
+      {body.kind === 'missed_call' ? (
+        <>
+          Missed {body.video ? 'video' : 'voice'} call from {name(senderId)}, {clockTime(sentAt)}.
+        </>
+      ) : null}
       {body.kind === 'joined' ? <>{name(body.userId)} joined.</> : null}
       {body.kind === 'left' ? <>{name(body.userId)} left.</> : null}
       {body.kind === 'renamed' ? (

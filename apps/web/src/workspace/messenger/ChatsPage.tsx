@@ -12,6 +12,8 @@ import {
 import { lazyPart } from '../../version/lazyPart';
 import { ActionMenu } from './ActionMenu';
 import { useRaised } from './alerts/useRaised';
+import { PersonCallButtons } from './calls/CallButtons';
+import { callWish } from './calls/callStore';
 import { ChatList } from './chat/ChatList';
 import { Conversation, type MessageActions } from './chat/Conversation';
 import { partnerOf, titleOf, UNKNOWN_NAME } from './chat/chatModel';
@@ -118,15 +120,19 @@ export function ChatsPage(props: ChatsPageProps): JSX.Element {
       setStatus(FAILED);
     });
   };
-  const write = async (userId: string): Promise<void> => {
+  /** Opens the chat of two, a new one if there is none. Answers with a chat that was there before. */
+  const write = async (userId: string): Promise<string | null> => {
     setView(null);
     const there = conversations.list
       .getSnapshot()
       .find(
         (c) => c.kind === 'direct' && c.blockedBy !== 'left_alone' && partnerOf(c, me) === userId,
       );
-    if (there !== undefined) return open(there.roomId);
-    if (isStarting) return;
+    if (there !== undefined) {
+      open(there.roomId);
+      return there.roomId;
+    }
+    if (isStarting) return null;
     setIsStarting(true);
     setStatus('Opening the chat…');
     try {
@@ -135,6 +141,18 @@ export function ChatsPage(props: ChatsPageProps): JSX.Element {
       setStatus(FAILED);
     }
     setIsStarting(false);
+    return null;
+  };
+  const call = async (userId: string, video: boolean): Promise<void> => {
+    const roomId = await write(userId);
+    // Nobody can be rung in a chat that they have not opened yet.
+    if (roomId === null) {
+      setStatus('You can call once they have opened this chat.');
+      return;
+    }
+    const chat = conversations.list.getSnapshot().find((c) => c.roomId === roomId);
+    if (chat?.isInvitation === true) await conversations.join(roomId).catch(() => undefined);
+    callWish.set({ roomId, video, ring: true });
   };
   // Asked for by the board or by Glance. A name is matched here, against the titles on this device.
   const wanted = useSyncExternalStore(openRequest.subscribe, openRequest.getSnapshot);
@@ -243,6 +261,15 @@ export function ChatsPage(props: ChatsPageProps): JSX.Element {
             setIsPeople(false);
             void write(userId);
           }}
+          callActions={({ userId, name }) => (
+            <PersonCallButtons
+              name={masked ? null : name}
+              onCall={(video) => {
+                setIsPeople(false);
+                void call(userId, video);
+              }}
+            />
+          )}
         />
       ) : (
         <ChatList

@@ -264,6 +264,34 @@ class SettingsTest(unittest.TestCase):
         self.assertNotIn("canary", repr(entrypoint.read_settings(ENV)))
 
 
+class PushAllowlistTest(unittest.TestCase):
+    def rendered(self, url: str | None) -> dict[str, Any]:
+        env = {**ENV, **({"DAYFLOW_MATRIX_PUSH_GATEWAY_URL": url} if url else {})}
+        return entrypoint.render_homeserver(entrypoint.read_settings(env))
+
+    def test_no_gateway_opens_nothing(self) -> None:
+        self.assertNotIn("ip_range_whitelist", self.rendered(None))
+
+    def test_only_the_gateway_address_is_opened(self) -> None:
+        config = self.rendered("http://172.17.0.1:18787/_matrix/push/v1/notify")
+        self.assertEqual(config["ip_range_whitelist"], ["172.17.0.1/32"])
+
+    def test_a_name_is_looked_up(self) -> None:
+        def resolve(host: str, port: None, **kwargs: Any) -> list[Any]:
+            self.assertEqual(host, "relay")
+            return [(2, 1, 6, "", ("10.1.2.3", 0))] * 2
+
+        url = "http://relay:8787/_matrix/push/v1/notify"
+        self.assertEqual(entrypoint.gateway_addresses(url, resolve), ["10.1.2.3/32"])
+
+    def test_a_name_without_an_address_opens_nothing(self) -> None:
+        def resolve(*args: Any, **kwargs: Any) -> list[Any]:
+            raise OSError
+
+        url = "http://nowhere:1/_matrix/push/v1/notify"
+        self.assertEqual(entrypoint.gateway_addresses(url, resolve), [])
+
+
 class RenderTest(unittest.TestCase):
     maxDiff = None
 

@@ -28,6 +28,8 @@ export interface PeopleApi {
   list(): Promise<PeopleAnswer | 'off' | null>;
   /** After the notice: list me. */
   join(): Promise<boolean>;
+  /** Unlist me: nobody sees my name here or whether I am online. */
+  leave(): Promise<boolean>;
   request(personId: string): Promise<boolean>;
 }
 
@@ -65,6 +67,7 @@ export function createPeopleApi(client: RelayClient): PeopleApi {
       return Array.isArray(people) && people.every(isPerson) ? { isNoticeNeeded, people } : null;
     },
     join: async () => (await ask(`${BASE}/listing`, { method: 'POST' }))?.status === 200,
+    leave: async () => (await ask(`${BASE}/listing`, { method: 'DELETE' }))?.status === 200,
     request: async (personId) =>
       (await ask(`${BASE}/requests`, { method: 'POST', body: { personId } }))?.status === 200,
   };

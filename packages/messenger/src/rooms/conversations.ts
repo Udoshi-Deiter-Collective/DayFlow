@@ -135,7 +135,8 @@ export function createConversations(options: RoomsOptions): RunningConversations
   const chatOf = (room: Room): OrderedChat => {
     const { roomId } = room;
     const kind = kindOf(room);
-    const { items, received, name, hasNew, firstNewKey, last } = views.of(roomId);
+    const view = views.of(roomId);
+    const { items, received, name, hasNew, firstNewKey, last, missedCalls } = view;
     const [joinedIds, invitedIds] = [idsOf(room, 'join'), idsOf(room, 'invite')];
     const isInvitation = room.getMyMembership() === 'invite';
     const since = isInvitation
@@ -159,6 +160,7 @@ export function createConversations(options: RoomsOptions): RunningConversations
         isWaitingForMe: since !== null,
         ...(since === null ? {} : { waitingSince: since }),
         ...{ hasNew, firstNewKey, last },
+        ...(missedCalls === 0 ? {} : { missedCalls }),
       },
     };
   };

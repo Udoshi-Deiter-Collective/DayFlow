@@ -119,7 +119,7 @@ export interface Placed {
   /** The last of this minute, so its time is shown. */
   readonly endsMinute: boolean;
 }
-const EVENTS: ReadonlySet<string> = new Set(['joined', 'left', 'renamed']);
+const EVENTS: ReadonlySet<string> = new Set(['joined', 'left', 'renamed', 'missed_call']);
 export const isLine = ({ body }: TimelineItem): boolean => EVENTS.has(body.kind);
 
 export function place(

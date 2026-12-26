@@ -1,10 +1,14 @@
-import { FILE_DAYS, FILE_MAX_BYTES, fileUntil } from '@dayflow/messenger/files';
+import { FILE_MAX_BYTES, fileUntil } from '@dayflow/messenger/files';
 
-/** Every word about files (M3), and the dates, which all come from the 90 days of the package. */
+/**
+ * Every word about files (M3). The dates come from the package: after that day the app asks for no
+ * file. The server may remove one sooner or later, as its operator set it and counted from the last
+ * download, so no words here may promise a time.
+ */
 
 export const TOO_LARGE = 'This file is larger than 100 MB. Choose a smaller one.';
 export const NOT_SENT = 'Not sent. Try again later.';
-export const EXPIRED = `This file is no longer available. Files are kept for ${FILE_DAYS} days.`;
+export const EXPIRED = 'This file is no longer available. The server removes files after a while.';
 export const DAMAGED = 'This file can’t be opened. It isn’t the file that was sent.';
 export const NO_ANSWER = 'The file didn’t load. Try again later.';
 export const NO_PICTURE = 'This file isn’t a picture. You can download it.';
@@ -35,13 +39,14 @@ export function dayText(at: number, now: number): string {
 
 /** Before sending. */
 export const draftNote = (now: number): string =>
-  `Locked on this device before it is sent. Can be opened until ${dayText(fileUntil(now), now)} (${FILE_DAYS} days).`;
+  `Locked on this device before it is sent. Can be opened until ${dayText(fileUntil(now), now)} at the latest, or for less long if this server removes files sooner.`;
 /** In the chat. */
-export const untilText = (until: number, now: number): string => `Until ${dayText(until, now)}`;
+export const untilText = (until: number, now: number): string =>
+  `Until ${dayText(until, now)} at the latest`;
 export const isExpired = (until: number, now: number): boolean => now > until;
 
-export const deleteNote = (until: number, now: number): string =>
-  `The locked file stays on DayFlow’s server until ${dayText(until, now)}. Nobody can open it without this message.`;
+export const DELETE_NOTE =
+  'The locked file stays on DayFlow’s server until the server removes it. Nobody can open it without this message.';
 
 export const runWarning = (sender: string): string =>
   `Open this only if you expected it from ${sender}.`;

@@ -7,6 +7,8 @@ export const PRESENCE_TTL_SECONDS = 90;
 
 export interface PresenceStore {
   beat(accountId: string): Promise<void>;
+  /** Removes the mark at once. */
+  forget(accountId: string): Promise<void>;
   /** Those of `accountIds` who are online. */
   online(accountIds: readonly string[]): Promise<ReadonlySet<string>>;
 }
@@ -16,6 +18,9 @@ export function createRedisPresenceStore(redis: Redis, prefix = 'wh:relay:'): Pr
   return {
     beat: async (accountId) => {
       await redis.set(key(accountId), '1', 'EX', PRESENCE_TTL_SECONDS);
+    },
+    forget: async (accountId) => {
+      await redis.del(key(accountId));
     },
     online: async (accountIds) => {
       if (accountIds.length === 0) return new Set();
@@ -30,6 +35,9 @@ export function createMemoryPresenceStore(now: () => number = Date.now): Presenc
   return {
     beat: async (accountId) => {
       until.set(accountId, now() + PRESENCE_TTL_SECONDS * 1000);
+    },
+    forget: async (accountId) => {
+      until.delete(accountId);
     },
     online: async (accountIds) =>
       new Set(accountIds.filter((accountId) => (until.get(accountId) ?? 0) > now())),

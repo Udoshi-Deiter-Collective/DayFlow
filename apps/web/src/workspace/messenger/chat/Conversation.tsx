@@ -38,7 +38,7 @@ import {
   titleOf,
 } from './chatModel';
 import { FileDraft } from './files/FileDraft';
-import { deleteNote, fileLabel } from './files/fileText';
+import { DELETE_NOTE, fileLabel } from './files/fileText';
 import { useFileDraft } from './files/useFileDraft';
 import { useVoice, VoiceRecording } from './files/VoiceNote';
 import { discardLabel, MessageItem } from './MessageItem';
@@ -507,7 +507,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
       </footer>
       {deleting === null ? null : (
         <DeleteMessage
-          note={deleting.body.kind === 'file' ? deleteNote(deleting.body.until, Date.now()) : null}
+          note={deleting.body.kind === 'file' ? DELETE_NOTE : null}
           isOffline={blockedBy === 'offline'}
           onDelete={() => conversations.deleteForEveryone(roomId, deleting.eventId ?? '')}
           onClose={() => setDeleting(null)}

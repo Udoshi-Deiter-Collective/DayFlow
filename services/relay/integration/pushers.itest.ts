@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventually } from './relay-harness.js';
 import { createRoom, invite, join, write } from './rooms.js';
-import { compose, login, matrix, text } from './support.js';
+import { compose, login, matrix, setPolicy, text } from './support.js';
 
 /** As scripts/test-messenger-integration.mjs sets it. */
 const GATEWAY = 'http://policy-stub:8080/_matrix/push/v1/notify';
@@ -20,6 +20,8 @@ const pusher = (url: string, over: Record<string, unknown> = {}) => ({
 
 describe('pushers in the real Synapse', () => {
   it('refuses every gateway but ours, and reaches ours with a new message', async () => {
+    // The stub refuses everything until told otherwise; no other file may have told it yet.
+    await setPolicy('allow');
     const [anna, ben] = [await login(), await login()];
     for (const body of [
       pusher('https://evil.example/_matrix/push/v1/notify'),

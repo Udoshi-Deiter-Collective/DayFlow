@@ -95,8 +95,8 @@
 }
 
 .df-auth-btn.df-call__leave {
-  background: var(--df-ui-warning-container);
-  color: var(--df-ui-on-warning-container);
+  background: var(--df-ui-error-container);
+  color: var(--df-ui-on-error-container);
 }
 
 @media (max-width: 760px) {

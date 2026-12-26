@@ -485,6 +485,7 @@ const FAR = '2026-12-26T14:30:00.000Z';
 export const fakePeople = (): PeopleApi => ({
   list: async () => ({ isNoticeNeeded: false, people: [] }),
   join: async () => true,
+  leave: async () => true,
   request: async () => true,
 });
 

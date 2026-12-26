@@ -61,6 +61,17 @@ BEGIN
 END;
 $$;
 
+-- Leaving is always allowed, also for someone who may no longer read the list.
+CREATE OR REPLACE FUNCTION messenger_leave_people()
+RETURNS VOID
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+SET row_security = off
+AS $$
+  DELETE FROM messenger_listings WHERE account_id = messenger_me();
+$$;
+
 -- The account ID is for the relay, which keeps online status by it. It never leaves the relay.
 CREATE OR REPLACE FUNCTION messenger_list_people(p_rules JSONB)
 RETURNS TABLE(
@@ -196,6 +207,7 @@ $$;
 
 REVOKE ALL ON FUNCTION messenger_people_access(JSONB) FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_join_people(JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION messenger_leave_people() FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_list_people(JSONB) FROM PUBLIC;
 REVOKE ALL ON FUNCTION messenger_request_person(TEXT, JSONB, INTEGER, INTEGER, INTEGER, INTEGER)
   FROM PUBLIC;
@@ -204,6 +216,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dayflow_app') THEN
     GRANT EXECUTE ON FUNCTION messenger_people_access(JSONB) TO dayflow_app;
     GRANT EXECUTE ON FUNCTION messenger_join_people(JSONB) TO dayflow_app;
+    GRANT EXECUTE ON FUNCTION messenger_leave_people() TO dayflow_app;
     GRANT EXECUTE ON FUNCTION messenger_list_people(JSONB) TO dayflow_app;
     GRANT EXECUTE ON FUNCTION
       messenger_request_person(TEXT, JSONB, INTEGER, INTEGER, INTEGER, INTEGER) TO dayflow_app;

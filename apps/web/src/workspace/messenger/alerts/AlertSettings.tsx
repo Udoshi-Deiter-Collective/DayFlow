@@ -1,6 +1,7 @@
 import type { MessengerPush } from '@dayflow/messenger';
 import { type JSX, useEffect, useState } from 'react';
 import { Failure, useAttempt } from '../MessageDialog';
+import '../contacts/contacts.css';
 import {
   addManifest,
   currentSupport,

@@ -374,7 +374,18 @@ async function start(
 }
 
 function lifecycle(
-  { backup, calls, conversations, keys, pauseSending, push, trust, unsent, sessionEnd, stop }: Running,
+  {
+    backup,
+    calls,
+    conversations,
+    keys,
+    pauseSending,
+    push,
+    trust,
+    unsent,
+    sessionEnd,
+    stop,
+  }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,

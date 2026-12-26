@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DELETE_NOTE,
   dayText,
-  deleteNote,
   draftNote,
   fileLabel,
   isExpired,
@@ -35,17 +35,15 @@ describe('words about files', () => {
     expect(isTooLarge({ size: 104_857_601 })).toBe(true);
   });
 
-  it('promises 90 days before sending, and the same day afterwards', () => {
+  it('names the last day as a limit, not as a promise', () => {
     const until = NOON + 90 * DAY;
     expect(draftNote(NOON)).toBe(
-      `Locked on this device before it is sent. Can be opened until ${dayText(until, NOON)} (90 days).`,
+      `Locked on this device before it is sent. Can be opened until ${dayText(until, NOON)} at the latest, or for less long if this server removes files sooner.`,
     );
     expect(dayText(until, NOON)).toContain('2027');
     expect(dayText(NOON + DAY, NOON)).toBe(day(NOON + DAY));
-    expect(untilText(NOON + DAY, NOON)).toBe(`Until ${day(NOON + DAY)}`);
-    expect(deleteNote(NOON + DAY, NOON)).toBe(
-      `The locked file stays on DayFlow’s server until ${day(NOON + DAY)}. Nobody can open it without this message.`,
-    );
+    expect(untilText(NOON + DAY, NOON)).toBe(`Until ${day(NOON + DAY)} at the latest`);
+    expect(DELETE_NOTE).not.toMatch(/\d/);
     expect(isExpired(until, until)).toBe(false);
     expect(isExpired(until, until + 1)).toBe(true);
   });

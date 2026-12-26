@@ -79,6 +79,7 @@ const PHASE_3_ROUTES = [
 const PEOPLE_LIST_ROUTES = [
   ['GET', '/v1/messenger/people'],
   ['POST', '/v1/messenger/people/listing'],
+  ['DELETE', '/v1/messenger/people/listing'],
   ['POST', '/v1/messenger/people/requests'],
   ['POST', '/v1/messenger/presence'],
 ] as const;

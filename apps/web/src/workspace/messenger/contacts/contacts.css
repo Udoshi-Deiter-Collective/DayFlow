@@ -107,3 +107,12 @@
   display: inline-block;
   padding: 12px 0;
 }
+.df-contacts__ways input[type="time"] {
+  min-height: var(--df-layout-target);
+  padding-inline: var(--df-space-sm);
+  border: 1px solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-md);
+  background: var(--df-ui-surface-container);
+  color: var(--df-ink-primary);
+  font: var(--df-font-body-md);
+}

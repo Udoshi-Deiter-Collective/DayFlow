@@ -109,7 +109,7 @@ test('a file is attached and sent with the keyboard alone', async ({ page }) => 
   const draft = chat.locator('.df-file--draft');
   await expect(draft).toContainText('photo.jpg · 4.1 MB');
   await expect(draft).toContainText(
-    /Locked on this device before it is sent\. Can be opened until [\w ,]+ \(90 days\)\./,
+    /Locked on this device before it is sent\. Can be opened until [\w ,]+ at the latest, or for less long if this server removes files sooner\./,
   );
   await expect(field(page)).toHaveAttribute('placeholder', 'Text to go with it');
   await field(page).focus();
@@ -291,13 +291,19 @@ test('everything else only downloads, with a warning for what can run', async ({
 test('expired, damaged and unreachable files each say so, and blame nobody', async ({ page }) => {
   await open(page);
   const old = fileOf(page, 'old.zip');
-  await expect(old).toContainText('This file is no longer available. Files are kept for 90 days.');
+  await expect(old).toContainText(
+    'This file is no longer available. The server removes files after a while.',
+  );
   await expect(old.getByRole('button', { name: 'Download' })).toHaveCount(0);
   expect(await opened(page)).toEqual([]);
 
   for (const [name, button, words] of [
     ['damaged.jpg', 'Show picture', 'This file can’t be opened. It isn’t the file that was sent.'],
-    ['gone.pdf', 'Download', 'This file is no longer available. Files are kept for 90 days.'],
+    [
+      'gone.pdf',
+      'Download',
+      'This file is no longer available. The server removes files after a while.',
+    ],
     ['offline.pdf', 'Download', 'The file didn’t load. Try again later.'],
   ] as const) {
     await fileOf(page, name).getByRole('button', { name: button }).click();
@@ -328,7 +334,7 @@ test('a quote of a file shows its name, and deleting one says what stays', async
   await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   await expect(messenger(page)).toContainText(
-    /The locked file stays on DayFlow’s server until [\w ,]+\. Nobody can open it without this message\./,
+    /The locked file stays on DayFlow’s server until the server removes it\. Nobody can open it without this message\./,
   );
   await messenger(page).getByRole('button', { name: 'Delete for everyone' }).click();
   await expect(chat.getByText('You deleted this message.')).toBeVisible();

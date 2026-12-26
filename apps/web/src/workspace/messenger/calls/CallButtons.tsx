@@ -6,14 +6,45 @@ import { callWish, inCall } from './callStore';
 
 const LOOK_EVERY_MS = 4000;
 
-/**
- * Voice and video call of one chat, at any moment. While a call goes on, one can join it.
- */
-export function CallButtons({ roomId }: { readonly roomId: string }): JSX.Element | null {
-  const [isOffered, setIsOffered] = useState(false);
-  const [count, setCount] = useState(0);
+/** For a contact in the People list, where no chat is open yet. */
+export function PersonCallButtons({
+  name,
+  onCall,
+}: {
+  /** Null under the Privacy Curtain. */
+  readonly name: string | null;
+  readonly onCall: (video: boolean) => void;
+}): JSX.Element | null {
+  const isOffered = useCallsOffered();
   const current = useSyncExternalStore(inCall.subscribe, inCall.getSnapshot);
+  if (!isOffered || current !== null) return null;
+  const named = (label: string): string => (name === null ? label : `${label}: ${name}`);
+  return (
+    <span className="df-call-buttons">
+      <button
+        type="button"
+        className="df-msg-more"
+        aria-label={named('Start voice call')}
+        title="Start voice call"
+        onClick={() => onCall(false)}
+      >
+        <PhoneGlyph />
+      </button>
+      <button
+        type="button"
+        className="df-msg-more"
+        aria-label={named('Start video call')}
+        title="Start video call"
+        onClick={() => onCall(true)}
+      >
+        <Icon name="video" size={16} />
+      </button>
+    </span>
+  );
+}
 
+function useCallsOffered(): boolean {
+  const [isOffered, setIsOffered] = useState(false);
   useEffect(() => {
     let isCurrent = true;
     void areCallsOffered().then((yes) => isCurrent && setIsOffered(yes));
@@ -21,6 +52,16 @@ export function CallButtons({ roomId }: { readonly roomId: string }): JSX.Elemen
       isCurrent = false;
     };
   }, []);
+  return isOffered;
+}
+
+/**
+ * Voice and video call of one chat, at any moment. While a call goes on, one can join it.
+ */
+export function CallButtons({ roomId }: { readonly roomId: string }): JSX.Element | null {
+  const isOffered = useCallsOffered();
+  const [count, setCount] = useState(0);
+  const current = useSyncExternalStore(inCall.subscribe, inCall.getSnapshot);
   useEffect(() => {
     if (!isOffered) return;
     let isCurrent = true;

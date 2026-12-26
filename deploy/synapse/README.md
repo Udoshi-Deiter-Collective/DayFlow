@@ -49,7 +49,7 @@ The secrets end up in `/data/homeserver.yaml`, readable only by Synapse, and are
 - **A file is locked before it is uploaded.** The server holds bytes without a name and without a type; both stand inside the encrypted message, beside the key. The server does learn the size of a file, who uploaded it and when, and who asked for it and when.
 - **Deleting a message does not delete its file at once.** The key is gone with the message, so nobody can open the file any more. The locked bytes stay until the 90 days are over.
 - **Messages: 365 days.** `retention` is on with a purge job once a day. Synapse keeps the last event of every room, whatever its age.
-- Both times are settings: `DAYFLOW_MESSENGER_MESSAGE_DAYS` and `DAYFLOW_MESSENGER_FILE_DAYS`. The client says 90 days on screen whatever the setting is.
+- Both times are settings: `DAYFLOW_MESSENGER_MESSAGE_DAYS` and `DAYFLOW_MESSENGER_FILE_DAYS`. The client says that a file can be opened until 90 days after sending at the latest, and sooner gone if the server keeps files for less.
 - Both jobs run inside Synapse. A redacted message's content is removed from the database after 7 days.
 
 ## Erasing an account
@@ -137,6 +137,8 @@ What the messenger does not do, or cannot promise. The rules on ages and contact
 - **Shared rooms and people of a group.** The module answers the relay at `/_synapse/dayflow/shared_rooms` and `/_synapse/dayflow/group_people`, with the policy secret only. The example proxy does not pass these paths on. Leave them closed.
 - **Relay and module go together.** Update Synapse's module before the relay. With an older module, the relay cannot leave rooms after a block, and keeps trying.
 - **Upgrades.** The policy module replaces private parts of Synapse. Recheck them on every upgrade, see [Upgrading Synapse](#upgrading-synapse).
+
+**Alerts and private addresses.** With `DAYFLOW_MATRIX_PUSH_GATEWAY_URL` set, Synapse's `ip_range_whitelist` holds only the addresses that the gateway's name has when Synapse starts. The list knows no ports; the policy module is what holds a pusher to the exact URL. Restart Synapse if the gateway's address changes.
 
 ## Tests
 

@@ -77,6 +77,7 @@ Off unless the operator switches it on. Messages and files are **end-to-end encr
 If you turn on DayFlow Messenger and you are 18 or older, **every other messenger user who is 18 or older can see the name you chose for messages and whether you are online**, and can ask to be your contact. You see the same of them in the People list.
 
 - Your email address and account ID are never shown.
+- **Leaving:** People → *Remove me from People* takes you off the list and deletes your online mark at once. You are then neither listed nor shown online, and you no longer see the list until you join it again. Contacts, chats and requests already sent stay. The limit record of requests you sent from the list is kept for a day.
 - You are listed only after DayFlow has shown you this notice. If you turned messaging on earlier, that happens when you open People and choose "Show me in People".
 - "Online" means DayFlow is open with messaging on. The server keeps that mark for 90 seconds and no history of it.
 - People under 18 are not listed and cannot see the list. If you block someone, or they block you, neither of you sees the other in it.

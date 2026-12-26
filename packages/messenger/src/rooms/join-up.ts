@@ -12,6 +12,8 @@ type Unread = {
 };
 type Membership = { readonly kind: 'joined' | 'left'; readonly userId: string };
 
+type MissedCall = { readonly kind: 'missed_call'; readonly video: boolean };
+
 /** One event, or one message that waits on this device. */
 export interface Received {
   /** Null while the server does not have it. */
@@ -21,7 +23,7 @@ export interface Received {
   /** Its place in the server's order. What waits here comes after everything else. */
   readonly position: number;
   /** `removed`: the server has emptied it, and nothing tells what it was. */
-  readonly content: ReadContent | Unread | Membership;
+  readonly content: ReadContent | Unread | Membership | MissedCall;
   readonly delivery: Delivery | null;
 }
 
@@ -151,6 +153,8 @@ export function joinUp(
         const name = renamed.get(event);
         return name === undefined ? null : { kind: 'renamed', name };
       }
+      case 'missed_call':
+        return { kind: 'missed_call', video: content.video };
       case 'joined':
       case 'left':
         return { kind: content.kind, userId: content.userId };

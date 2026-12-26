@@ -128,7 +128,7 @@ Optional and off by default. Setup: [`deploy/synapse/TRIAL.md`](../deploy/synaps
 | Variable | Default | |
 |---|---|---|
 | `DAYFLOW_MESSENGER_MESSAGE_DAYS` | 365 | How long Synapse keeps messages |
-| `DAYFLOW_MESSENGER_FILE_DAYS` | 90 | Files, counted from the last download. The app still says 90 on screen |
+| `DAYFLOW_MESSENGER_FILE_DAYS` | 90 | Files, counted from the last download. The app never opens one sent over 90 days ago |
 | `DAYFLOW_MESSENGER_REPORT_DAYS` | 180 | Closed reports; 180 or more |
 
 ## Upgrading

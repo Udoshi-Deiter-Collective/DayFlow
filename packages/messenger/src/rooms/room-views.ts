@@ -12,6 +12,7 @@ export interface RoomView {
   readonly items: readonly TimelineItem[];
   readonly name: GroupName | null;
   readonly hasNew: boolean;
+  readonly missedCalls: number;
   readonly firstNewKey: string | null;
   readonly last: Conversation['last'];
 }
@@ -25,6 +26,7 @@ export const isMessage = ({ body }: TimelineItem): boolean => !NO_MESSAGE.has(bo
 /** Of a file: what was written to go with it, or else its name. */
 const textOfLast = (body: TimelineBody): string | null => {
   if (body.kind === 'text') return body.text;
+  if (body.kind === 'missed_call') return 'Missed call';
   if (body.kind !== 'file') return null;
   return body.text.trim() === '' ? body.name : body.text;
 };
@@ -62,13 +64,26 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
   const timelines = new Map<string, Observable<readonly TimelineItem[]>>();
   let touched: ReadonlySet<string> = new Set();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** By room. At most as long as a call rings. */
+  const ringing = new Map<string, ReturnType<typeof setTimeout>>();
 
   const workOut = (roomId: string): RoomView => {
     const room = matrix.getRoom(roomId);
     // Before the first sync there is no room yet, but there may be messages that wait.
     const events = room?.getLiveTimeline().getEvents() ?? [];
     const groupCreator = room && kindOf(room) === 'group' ? (room.getCreator() ?? '') : null;
-    const received = receivedFrom(events, outgoingOf(roomId), { me, groupCreator, removed });
+    // A call that rings now is worked out again when the ringing is over.
+    clearTimeout(ringing.get(roomId));
+    const onRinging = (msLeft: number): void => {
+      clearTimeout(ringing.get(roomId));
+      ringing.set(
+        roomId,
+        setTimeout(() => touch(roomId), msLeft),
+      );
+    };
+    const received = receivedFrom(events, outgoingOf(roomId), {
+      ...{ me, groupCreator, removed, onRinging },
+    });
     const positionOf = new Map(
       received.flatMap((r) => (r.eventId === null ? [] : [[r.eventId, r.position] as const])),
     );
@@ -88,8 +103,12 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
         !item.isMine && isMessage(item) && (positionOf.get(item.eventId ?? '') ?? -1) > mine,
     );
     const last = items.filter(isMessage).at(-1);
+    const missedCalls = items.filter(
+      (item) =>
+        item.body.kind === 'missed_call' && (positionOf.get(item.eventId ?? '') ?? -1) > mine,
+    ).length;
     return {
-      ...{ received, items, name: joined.name },
+      ...{ received, items, name: joined.name, missedCalls },
       ...{ hasNew: firstNew !== undefined, firstNewKey: firstNew?.key ?? null },
       last:
         last === undefined
@@ -100,6 +119,11 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
               at: last.sentAt,
             },
     };
+  };
+  const touch = (roomId: string | undefined): void => {
+    if (roomId === undefined) return;
+    touched = new Set([...touched, roomId]);
+    schedule();
   };
   const of = (roomId: string): RoomView => {
     const known = views.get(roomId);
@@ -135,11 +159,7 @@ export function createRoomViews(options: RoomViewsOptions): RoomViews {
       timelines.set(roomId, made);
       return made;
     },
-    touch: (roomId) => {
-      if (roomId === undefined) return;
-      touched = new Set([...touched, roomId]);
-      schedule();
-    },
+    touch,
     touchAll: () => {
       touched = new Set([...touched, ...views.keys()]);
       schedule();

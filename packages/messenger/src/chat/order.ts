@@ -3,7 +3,7 @@ import type { Conversation, TimelineItem } from '../contract.js';
 /** Which chats wait for me, and in which order they stand (D-01). */
 
 const NOT_COUNTED: ReadonlySet<TimelineItem['body']['kind']> = new Set([
-  ...(['joined', 'left', 'renamed', 'deleted', 'unprotected'] as const),
+  ...(['joined', 'left', 'renamed', 'deleted', 'unprotected', 'missed_call'] as const),
 ]);
 
 export interface WaitingOptions {

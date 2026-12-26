@@ -16,6 +16,7 @@ import type { SafetyStore } from './safety-store.js';
 export const PEOPLE_ROUTES = [
   ['GET', '/v1/messenger/people'],
   ['POST', '/v1/messenger/people/listing'],
+  ['DELETE', '/v1/messenger/people/listing'],
   ['POST', '/v1/messenger/people/requests'],
   ['POST', '/v1/messenger/presence'],
 ] as const;
@@ -32,7 +33,7 @@ export function registerMessengerPeopleRoutes(
     readonly config: MessengerConfig;
     readonly safety: Pick<
       SafetyStore,
-      'peopleAccess' | 'joinPeople' | 'listPeople' | 'requestPerson'
+      'peopleAccess' | 'joinPeople' | 'leavePeople' | 'listPeople' | 'requestPerson'
     >;
     readonly presence: PresenceStore;
   } | null,
@@ -100,6 +101,14 @@ export function registerMessengerPeopleRoutes(
     if (accountId === null) return reply;
     if (!(await safety.joinPeople(accountId))) return notAvailable(reply);
     await presence.beat(accountId);
+    return { ok: true };
+  });
+
+  app.delete('/v1/messenger/people/listing', options(20), async (request, reply) => {
+    const accountId = await signedIn(request, reply);
+    if (accountId === null) return reply;
+    await safety.leavePeople(accountId);
+    await presence.forget(accountId);
     return { ok: true };
   });
 

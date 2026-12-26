@@ -163,6 +163,12 @@ function Calls({
           return;
         }
         setStatus(null);
+        // Joined somebody else's call: none of this person's devices missed it.
+        if (!isRinging || session.room.remoteParticipants.size > 0) {
+          const ring = calls.incoming.getSnapshot();
+          if (ring?.roomId === roomId) calls.dismiss(ring.callId);
+          void calls.answered(roomId).catch(() => undefined);
+        }
         setActive({ session, roomId });
         inCall.set(roomId);
         if (isRinging && session.room.remoteParticipants.size === 0) {

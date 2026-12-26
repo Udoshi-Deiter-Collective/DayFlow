@@ -5,10 +5,12 @@ Must not import synapse: this file is Apache-2.0, Synapse is AGPL-3.0.
 """
 
 import base64
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -198,6 +200,38 @@ def read_settings(env: Mapping[str, str]) -> Settings:
     )
 
 
+def gateway_addresses(url: str, resolve: Callable[..., Any] = socket.getaddrinfo) -> list[str]:
+    """The addresses of the push gateway, each as a network of one. Empty if it has none."""
+    try:
+        found = resolve(urlsplit(url).hostname, None, type=socket.SOCK_STREAM)
+        addresses = {ipaddress.ip_address(entry[4][0]) for entry in found}
+    except (OSError, ValueError):
+        return []
+    return sorted(
+        f"{address}/{address.max_prefixlen}"
+        for address in addresses
+        if not (address.is_unspecified or address.is_multicast or address.is_link_local)
+    )
+
+
+def _push_allowlist(url: str | None) -> dict[str, list[str]]:
+    """Lets pushers reach the gateway inside our own network, and no other private address.
+
+    Synapse takes addresses only, so the name is looked up once, at the start. If the gateway moves,
+    Synapse has to be restarted.
+    """
+    if url is None:
+        return {}
+    addresses = gateway_addresses(url)
+    if not addresses:
+        print(
+            "The push gateway's name has no address, so no alerts are sent until a restart.",
+            file=sys.stderr,
+        )
+        return {}
+    return {"ip_range_whitelist": addresses}
+
+
 def render_homeserver(settings: Settings) -> dict[str, Any]:
     return {
         "server_name": settings.server_name,
@@ -307,12 +341,8 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
             }
         ],
         # The gateway is inside our own network, which Synapse's pushers may not reach by default.
-        # The policy module lets no pusher name any other address, and URL previews are off.
-        **(
-            {"ip_range_whitelist": ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]}
-            if settings.push_gateway_url
-            else {}
-        ),
+        # The list knows no ports: the policy module is what holds a pusher to the exact URL.
+        **_push_allowlist(settings.push_gateway_url),
     }
 
 

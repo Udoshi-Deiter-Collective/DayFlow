@@ -42,6 +42,8 @@ export function createCallSignalling({
     null,
   );
   const seen = new Set<string>();
+  /** By room: the last call that another person rang. */
+  const rung = new Map<string, string>();
   const listeners = new Set<(key: CallKey) => void>();
 
   const isMember = (roomId: string, who: string): boolean =>
@@ -59,10 +61,11 @@ export function createCallSignalling({
     if (roomId === undefined || sender === undefined || eventId === undefined) return;
     if (seen.has(eventId) || sender === userId || !isMember(roomId, sender)) return;
     seen.add(eventId);
-    const left = RING_MS - event.getLocalAge();
-    if (left <= 0) return;
     const { action, call_id: callId, video } = event.getContent();
     if (typeof callId !== 'string') return;
+    if (action === 'ring') rung.set(roomId, callId);
+    const left = RING_MS - event.getLocalAge();
+    if (left <= 0) return;
     if (action === 'decline') declined.set({ callId, userId: sender });
     if (action !== 'ring') return;
     const ring = { roomId, callId, from: sender, video: video === true, until: Date.now() + left };
@@ -117,6 +120,12 @@ export function createCallSignalling({
       return callId;
     },
     decline: (roomId, callId) => send(roomId, { action: 'decline', call_id: callId }),
+    answered: async (roomId) => {
+      const callId = rung.get(roomId);
+      if (callId === undefined) return;
+      rung.delete(roomId);
+      await send(roomId, { action: 'answer', call_id: callId });
+    },
     isMember,
     sendKey: async (roomId, to, key, index) => {
       const members = to.filter((device) => isMember(roomId, device.userId));

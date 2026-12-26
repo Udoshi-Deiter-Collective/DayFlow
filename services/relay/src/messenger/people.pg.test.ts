@@ -88,6 +88,16 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('the People list on Postgres', () => {
     expect(await store().requestPerson(ann, bobRow.listingId)).toBeNull();
   });
 
+  it('lets a person leave the list, and only themselves', async () => {
+    const [dee, eve] = [await person('Dee'), await person('Eve')];
+    for (const who of [dee, eve]) await store().joinPeople(who);
+    await store().leavePeople(dee);
+    expect(await store().peopleAccess(dee)).toBe('notice');
+    expect(await seenBy(eve)).not.toContain('Dee');
+    expect(await seenBy(eve)).not.toHaveLength(0);
+    await store().leavePeople(dee);
+  });
+
   it('gives the relay role no way to the tables', async () => {
     for (const table of ['messenger_listings', 'messenger_people_requests']) {
       await expect(app.query(`SELECT 1 FROM ${table}`)).rejects.toMatchObject({ code: '42501' });

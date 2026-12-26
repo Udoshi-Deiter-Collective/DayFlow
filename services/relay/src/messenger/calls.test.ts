@@ -1,5 +1,5 @@
 import { jwtVerify } from 'jose';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CALL_LIMIT, UNCONFIRMED_GRACE_MS } from './calls.js';
 import { createMessengerHarness, type MessengerHarness, type SignedIn } from './test-harness.js';
 
@@ -172,8 +172,8 @@ describe('who stays in a call', () => {
   it('takes both out of a call of two at a block, and lets neither back', async () => {
     const { ann, ben, contactId, roomId } = await pair();
     expect((await send(ann, 'POST', 'blocks', { contactId })).statusCode).toBeLessThan(300);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(livekit.of(roomId)).toEqual([]);
+    // The sweep that the block starts is not waited for by its answer.
+    await vi.waitFor(() => expect(livekit.of(roomId)).toEqual([]));
     for (const who of [ann, ben]) expect((await askToken(who, roomId)).statusCode).toBe(404);
   });
 

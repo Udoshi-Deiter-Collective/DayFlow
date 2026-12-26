@@ -109,6 +109,8 @@ export interface SafetyStore {
   peopleAccess(accountId: string): Promise<PeopleAccess>;
   /** The notice was seen: list this person. False: they may not be listed. */
   joinPeople(accountId: string): Promise<boolean>;
+  /** Takes the person off the list. Also succeeds when they are not on it. */
+  leavePeople(accountId: string): Promise<void>;
   /** Empty for anyone who is not listed. Never includes the caller or a blocked pair. */
   listPeople(accountId: string): Promise<readonly ListedPerson[]>;
   /** The ID of the new request. Null for every refusal. */

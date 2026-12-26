@@ -153,6 +153,14 @@ export function PeopleList(props: PeopleListProps): JSX.Element {
         <p className="df-people__hint">
           Everyone here can see your name and whether you are online.
         </p>
+        <button
+          type="button"
+          className="df-auth-btn df-auth-btn--soft"
+          aria-disabled={isWorking || undefined}
+          onClick={() => void act(api.leave, 'You are no longer listed or shown as online.')}
+        >
+          Remove me from People
+        </button>
         {found.length === 0 ? (
           <p>{answer.people.length === 0 ? 'Nobody else is here yet.' : 'No one by that name.'}</p>
         ) : (
