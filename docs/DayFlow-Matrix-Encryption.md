@@ -73,7 +73,7 @@ A chat where someone has never opened the messenger therefore stays unencrypted,
 
 1. [x] **Key backup and the optional recovery key** (`matrix/keys.ts`, `KeySheet.tsx`).
 1b. [x] **Approval from another browser** (verification), the second way to earlier messages
-    (`matrix/approvals.ts`). Not yet run end to end.
+    (`matrix/approvals.ts`).
 1c. [x] **Start again** for someone with no browser and no key: a new backup, after saying that what
        only the lost key opened is gone. The old backup is removed. The signing identity stays as it
        is, so a browser that started again is not signed by it: verification (1b) has to replace the
@@ -109,5 +109,8 @@ answers only `/sealed-media/`.
 - "Not encrypted" is on messages in the chat itself, not in the shared panel or the chat list.
 
 ## Open
+
+- A browser whose key backup another browser replaced by starting again cannot hand earlier
+  messages to someone it adds to a group. They are invited all the same and read what follows.
 
 - Groups over 50 cannot use Matrix and stay on the relay, unencrypted and unlabelled.
