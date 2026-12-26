@@ -214,6 +214,8 @@ const rawEnvSchema = z.object({
   DAYFLOW_MATRIX_INTERNAL_URL: z.string().optional(),
   DAYFLOW_MATRIX_JWT_PRIVATE_KEY: z.string().optional(),
   DAYFLOW_MATRIX_POLICY_SECRET: z.string().optional(),
+  DAYFLOW_MATRIX_OPEN_DIRECTORY: z.string().optional(),
+  DAYFLOW_MATRIX_PLAINTEXT: z.string().optional(),
   DAYFLOW_MESSENGER_MINORS_ENABLED: z.string().optional(),
   DAYFLOW_MESSENGER_INVITES_PER_DAY: z.string().optional(),
   DAYFLOW_MESSENGER_NEW_ACCOUNT_INVITES_PER_DAY: z.string().optional(),

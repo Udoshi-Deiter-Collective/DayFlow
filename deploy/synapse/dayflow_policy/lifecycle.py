@@ -28,7 +28,8 @@ ERASE_PATH = "/_synapse/dayflow/erase"
 RETENTION_PATH = "/_synapse/dayflow/retention"
 
 REDACTION = "m.room.redaction"
-ENCRYPTED = "m.room.encrypted"
+# Everything a person can have written. The readable ones exist only where plaintext mode is or was on.
+WRITTEN = ["m.room.encrypted", "m.room.message", "m.reaction"]
 # More than anyone can send in the year that messages are kept.
 EVENTS_PER_ROOM = 1_000_000
 MEDIA_PAGE = 100
@@ -64,8 +65,8 @@ class Erasure(_SecretResource):
     """Redacts the person's messages, deletes their files and deactivates the account.
 
     In that order: a deactivated account has left its rooms and can redact nothing. Every step can be
-    repeated. Messages in rooms that the person had already left stay, encrypted, until retention
-    ends them.
+    repeated. Messages in rooms that the person had already left stay, as they were sent, until
+    retention ends them.
     """
 
     def __init__(self, api: ModuleApi, secret: str) -> None:
@@ -118,7 +119,7 @@ class Erasure(_SecretResource):
             self.erasing.discard(user_id)
 
     async def _redact_room(self, user_id: str, room_id: str) -> None:
-        ids = await self._events_of(user_id, room_id, EVENTS_PER_ROOM, filter=[ENCRYPTED])
+        ids = await self._events_of(user_id, room_id, EVENTS_PER_ROOM, filter=WRITTEN)
         if not ids:
             return
         in_content = (await self._room_version(room_id)).updated_redaction_rules

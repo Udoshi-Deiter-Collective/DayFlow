@@ -14,6 +14,7 @@ import type { SafetyStore } from './safety-store.js';
 const PEOPLE_MAX = 100;
 
 const id = z.string().min(1).max(255); // Matrix limits its IDs to 255 bytes
+const PLAIN_EVENTS = ['m.room.message', 'm.reaction'] as const;
 const roomKind = z.enum(['direct', 'group']);
 const roomEvent = {
   action: z.literal('send_event'),
@@ -37,6 +38,8 @@ const decisionRequest = z.union([
   z.strictObject({ action: z.literal('invite'), userId: id, targetUserId: id, roomId: id }),
   z.strictObject({ action: z.literal('join_room'), userId: id, roomId: id, invited: z.boolean() }),
   z.strictObject({ ...roomEvent, eventType: z.enum(['m.room.encrypted', 'm.room.redaction']) }),
+  // The module asks about these only in plaintext mode, and the route checks that as well.
+  z.strictObject({ ...roomEvent, eventType: z.enum(PLAIN_EVENTS) }),
   z.strictObject({ ...memberEvent, membership: z.literal('invite'), targetUserId: id }),
   z.strictObject({ ...memberEvent, membership: z.literal('join'), inviterUserId: id }),
 ]);
@@ -131,6 +134,8 @@ export interface PolicyRouteDeps {
   readonly serverName: string;
   readonly store: Pick<SafetyStore, 'policyFacts'>;
   readonly rules: RuleTable;
+  /** Whether readable messages and reactions may be asked about at all. */
+  readonly isPlaintext?: boolean;
   readonly reset: Pick<ResetStore, 'usePermission' | 'reportOutcome'>;
   /** An email may be due now. Must not wait for it: no mail is sent inside a request. */
   readonly onNotice?: () => void;
@@ -232,6 +237,12 @@ export function registerMessengerPolicyRoute(
         return refuse(reply, 400, 'INVALID_REQUEST', 'The request is not valid.');
       }
       const body = parsed.data;
+      const isPlainEvent =
+        body.action === 'send_event' &&
+        (PLAIN_EVENTS as readonly string[]).includes(body.eventType);
+      if (isPlainEvent && !deps.isPlaintext) {
+        return refuse(reply, 400, 'INVALID_REQUEST', 'The request is not valid.');
+      }
       if (body.action === 'replace_identity' || body.action === 'identity_outcome') {
         return answerIdentity(body);
       }

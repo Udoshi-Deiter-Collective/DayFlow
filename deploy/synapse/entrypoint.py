@@ -65,6 +65,7 @@ class Settings:
     form_secret: str = field(repr=False)
     # Optional: without it Synapse gets no pusher at all.
     push_gateway_url: str | None = None
+    plaintext: bool = False
     message_days: int = MESSAGE_DAYS
     file_days: int = FILE_DAYS
 
@@ -182,6 +183,9 @@ def read_settings(env: Mapping[str, str]) -> Settings:
             "DAYFLOW_MATRIX_PUSH_GATEWAY_URL must be an http or https URL with the path "
             "/_matrix/push/v1/notify",
         ]
+    plaintext = env.get("DAYFLOW_MATRIX_PLAINTEXT", "").strip()
+    if plaintext not in ("", "0", "1"):
+        problems = [*problems, "DAYFLOW_MATRIX_PLAINTEXT must be 0 or 1"]
     if problems:
         raise SettingsError("\n".join(problems))
 
@@ -195,6 +199,7 @@ def read_settings(env: Mapping[str, str]) -> Settings:
         macaroon_secret=values["SYNAPSE_MACAROON_SECRET"],
         form_secret=values["SYNAPSE_FORM_SECRET"],
         push_gateway_url=push or None,
+        plaintext=plaintext == "1",
         message_days=message_days,
         file_days=file_days,
     )
@@ -337,6 +342,7 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
                         if settings.push_gateway_url
                         else {}
                     ),
+                    **({"plaintext": True} if settings.plaintext else {}),
                 },
             }
         ],

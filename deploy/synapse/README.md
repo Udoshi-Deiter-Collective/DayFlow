@@ -17,6 +17,7 @@ The entrypoint refuses to start if a value is missing or malformed. The message 
 | Variable | Meaning |
 |----------|---------|
 | `DAYFLOW_MATRIX_SERVER_NAME` | The part after the colon in every Matrix ID. **Permanent**, see below |
+| `DAYFLOW_MATRIX_PLAINTEXT` | Optional. `1` allows readable messages and reactions as well as encrypted ones. Default: off |
 | `DAYFLOW_MATRIX_PUBLIC_URL` | Where browsers reach Synapse. HTTPS, except on a loopback host |
 | `DAYFLOW_MATRIX_POLICY_SECRET` | Shared by the relay and the policy module |
 | `SYNAPSE_POLICY_URL` | The relay's policy endpoint, as seen from the container |

@@ -292,6 +292,23 @@ class PushAllowlistTest(unittest.TestCase):
         self.assertEqual(entrypoint.gateway_addresses(url, resolve), [])
 
 
+class PlaintextSettingTest(unittest.TestCase):
+    def module_config(self, **extra: str) -> dict[str, Any]:
+        rendered = entrypoint.render_homeserver(entrypoint.read_settings({**ENV, **extra}))
+        return rendered["modules"][0]["config"]
+
+    def test_off_unless_set(self) -> None:
+        for extra in ({}, {"DAYFLOW_MATRIX_PLAINTEXT": "0"}, {"DAYFLOW_MATRIX_PLAINTEXT": ""}):
+            self.assertNotIn("plaintext", self.module_config(**extra))
+
+    def test_on(self) -> None:
+        self.assertIs(self.module_config(DAYFLOW_MATRIX_PLAINTEXT="1")["plaintext"], True)
+
+    def test_anything_else_is_refused(self) -> None:
+        with self.assertRaises(entrypoint.SettingsError):
+            self.module_config(DAYFLOW_MATRIX_PLAINTEXT="yes")
+
+
 class RenderTest(unittest.TestCase):
     maxDiff = None
 

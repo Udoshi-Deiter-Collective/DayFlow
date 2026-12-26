@@ -162,3 +162,55 @@ def encrypted_content(content: Mapping[str, Any]) -> bool:
         and all(isinstance(content[key], str) for key in ENCRYPTED_TEXTS & set(content))
         and isinstance(content.get("m.relates_to", {}), Mapping)
     )
+
+
+# --- Plaintext mode ------------------------------------------------------------------------------
+# Readable events, for an installation that has switched encryption off. The forms stay as narrow as
+# the client needs, so that nothing else travels in them.
+
+MEDIA_TYPES = frozenset({"m.file", "m.image", "m.audio", "m.video"})
+INFO_NUMBERS = frozenset({"size", "w", "h", "duration"})
+# Longest emoji, joined sequences included.
+REACTION_KEY_MAX = 16
+
+
+def _media_info(value: Any) -> bool:
+    """A thumbnail would name a second file, so it has no place here."""
+    return (
+        isinstance(value, Mapping)
+        and set(value) <= INFO_NUMBERS | {"mimetype"}
+        and isinstance(value.get("mimetype", ""), str)
+        and all(_is_level(value[key]) for key in INFO_NUMBERS & set(value))
+    )
+
+
+def message_content(content: Mapping[str, Any]) -> bool:
+    if not isinstance(content.get("body"), str):
+        return False
+    msgtype = content.get("msgtype")
+    if msgtype == "m.text":
+        return set(content) == {"msgtype", "body"}
+    if not isinstance(msgtype, str) or msgtype not in MEDIA_TYPES:
+        return False
+    url = content.get("url")
+    return (
+        set(content) <= {"msgtype", "body", "url", "info", "filename"}
+        and isinstance(url, str)
+        and url.startswith("mxc://")
+        and isinstance(content.get("filename", ""), str)
+        and _media_info(content.get("info", {}))
+    )
+
+
+def reaction_content(content: Mapping[str, Any]) -> bool:
+    relation = content.get("m.relates_to")
+    if set(content) != {"m.relates_to"} or not isinstance(relation, Mapping):
+        return False
+    key = relation.get("key")
+    return (
+        set(relation) == {"rel_type", "event_id", "key"}
+        and relation["rel_type"] == "m.annotation"
+        and isinstance(relation["event_id"], str)
+        and isinstance(key, str)
+        and 0 < len(key) <= REACTION_KEY_MAX
+    )
