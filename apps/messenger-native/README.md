@@ -1,4 +1,4 @@
-# DayFlow Messenger native preview
+# DayFlow Messenger
 
 This app uses Rust, Iced, the Matrix Rust SDK and native audio. It draws its own window. The OS opens the default browser for sign-in and web links. No DayFlow web page runs in the app.
 

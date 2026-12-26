@@ -129,7 +129,7 @@ impl Api {
         let http = Client::builder()
             .cookie_provider(jar.clone())
             .default_headers(headers)
-            .user_agent("DayFlow Messenger/0.3.1")
+            .user_agent(concat!("DayFlow Messenger/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(25))
             .redirect(reqwest::redirect::Policy::none())
             .build()

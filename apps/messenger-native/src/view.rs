@@ -122,9 +122,14 @@ impl App {
             .into()
     }
     fn header(&self, p: P) -> El {
-        let mut items = center(row![logo(38), label("Messenger", 19, p.ink, true)]);
-        if self.worker.is_none() {
-            items = items.push(p.sub("Demo"))
+        let mut items = center(row![logo(38), label(APP_NAME, 19, p.ink, true)]);
+        let unread: u64 = self
+            .rooms
+            .iter()
+            .filter_map(|room| room["unread"].as_u64())
+            .sum();
+        if unread > 0 && self.worker.is_some() {
+            items = items.push(label(unread.to_string(), 15, p.blue, true));
         }
         let title = mouse_area(container(items.push(gap())).width(Fill).center_y(76))
             .on_press(Msg::Window(chrome::Action::Title));
@@ -305,7 +310,7 @@ impl App {
             Screen::Account => {
                 card = card
                     .push(center(row![
-                        p.title("DayFlow Messenger"),
+                        p.title(APP_NAME),
                         gap(),
                         p.tool("x", "Close", Msg::Close)
                     ]))
@@ -334,9 +339,7 @@ impl App {
                     ))
             }
             _ => {
-                card = card
-                    .push(logo(68))
-                    .push(label("DayFlow Messenger", 28, p.ink, true));
+                card = card.push(logo(68)).push(label(APP_NAME, 28, p.ink, true));
                 match &self.screen {
                     Screen::Login if self.busy => {
                         card = card

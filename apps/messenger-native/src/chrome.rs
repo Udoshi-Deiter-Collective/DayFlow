@@ -141,7 +141,7 @@ impl Chrome {
         row![
             control("minus", "Minimize", Action::Minimize),
             control(name, hint, Action::Maximize),
-            control("x", "Close Messenger", Action::Close)
+            control("x", "Close DayFlow Messenger", Action::Close)
         ]
         .spacing(1)
         .into()

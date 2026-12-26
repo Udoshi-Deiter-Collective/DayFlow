@@ -22,87 +22,84 @@ use service::{list, s, Command, Event, Worker};
 use std::collections::HashMap;
 type El = Element<'static, Msg>;
 const LOGO: &[u8] = include_bytes!("../assets/logo.png");
+const APP_NAME: &str = "DayFlow Messenger";
 fn main() -> iced::Result {
-    iced::application(
-        |a: &App| {
-            let count: u64 = a
-                .rooms
-                .iter()
-                .map(|r| r["unread"].as_u64().unwrap_or(0))
-                .sum();
-            if count > 0 && a.worker.is_some() {
-                format!("({count}) DayFlow Messenger")
-            } else {
-                "DayFlow Messenger".into()
-            }
-        },
-        App::update,
-        App::view,
-    )
-    .subscription(|app: &App| {
-        Subscription::batch([
-            time::every(std::time::Duration::from_millis(
-                if app.extra.video.is_some() || app.extra.session.is_some() {
-                    33
-                } else {
-                    180
-                },
-            ))
-            .map(|_| Msg::Poll),
-            iced::event::listen_with(|event, _, _| {
-                use chrome::Action as W;
-                Some(Msg::Window(match event {
-                    iced::Event::Window(window::Event::FileDropped(path)) => {
-                        return Some(Msg::Drop(path))
-                    }
-                    iced::Event::Window(window::Event::Focused) => return Some(Msg::Focused(true)),
-                    iced::Event::Window(window::Event::Unfocused) => {
-                        return Some(Msg::Focused(false))
-                    }
-                    iced::Event::Window(window::Event::Moved(pos)) => W::Position(pos),
-                    iced::Event::Window(window::Event::Opened { position, size }) => {
-                        W::Geometry(position, size)
-                    }
-                    iced::Event::Window(window::Event::Resized(size)) => W::Geometry(None, size),
-                    iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                        W::Pointer(position)
-                    }
-                    iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                        W::Release
-                    }
-                    _ => return None,
-                }))
-            }),
-            window::resize_events().map(|(_, size)| Msg::Width(size.width)),
-            keyboard::on_key_press(|key, m| match key.as_ref() {
-                keyboard::Key::Character("k") if m.command() => Some(Msg::Find),
-                keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Close),
-                _ => None,
-            }),
-        ])
-    })
-    .style(|a: &App, _| iced::application::Appearance {
-        background_color: Color::TRANSPARENT,
-        text_color: P::new(a.dark).ink,
-    })
-    .theme(|a| if a.dark { Theme::Dark } else { Theme::Light })
-    .font(include_bytes!("../assets/source-sans-3-400.ttf").as_slice())
-    .font(include_bytes!("../assets/source-sans-3-600.ttf").as_slice())
-    .default_font(FONT)
-    .window(window::Settings {
-        decorations: false,
-        transparent: true,
-        size: Size::new(1280., 820.),
-        min_size: Some(Size::new(740., 540.)),
-        icon: window::icon::from_file_data(LOGO, None).ok(),
-        ..Default::default()
-    })
-    .run_with(|| {
-        (
-            App::new(std::env::args().any(|a| a == "--demo" || a == "--smoke-test")),
-            Task::none(),
-        )
-    })
+    iced::application(APP_NAME, App::update, App::view)
+        .subscription(|app: &App| {
+            Subscription::batch([
+                time::every(std::time::Duration::from_millis(
+                    if app.extra.video.is_some() || app.extra.session.is_some() {
+                        33
+                    } else {
+                        180
+                    },
+                ))
+                .map(|_| Msg::Poll),
+                iced::event::listen_with(|event, _, _| {
+                    use chrome::Action as W;
+                    Some(Msg::Window(match event {
+                        iced::Event::Window(window::Event::FileDropped(path)) => {
+                            return Some(Msg::Drop(path))
+                        }
+                        iced::Event::Window(window::Event::Focused) => {
+                            return Some(Msg::Focused(true))
+                        }
+                        iced::Event::Window(window::Event::Unfocused) => {
+                            return Some(Msg::Focused(false))
+                        }
+                        iced::Event::Window(window::Event::Moved(pos)) => W::Position(pos),
+                        iced::Event::Window(window::Event::Opened { position, size }) => {
+                            W::Geometry(position, size)
+                        }
+                        iced::Event::Window(window::Event::Resized(size)) => {
+                            W::Geometry(None, size)
+                        }
+                        iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                            W::Pointer(position)
+                        }
+                        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                            W::Release
+                        }
+                        _ => return None,
+                    }))
+                }),
+                window::resize_events().map(|(_, size)| Msg::Width(size.width)),
+                keyboard::on_key_press(|key, m| match key.as_ref() {
+                    keyboard::Key::Character("k") if m.command() => Some(Msg::Find),
+                    keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Close),
+                    _ => None,
+                }),
+            ])
+        })
+        .style(|a: &App, _| iced::application::Appearance {
+            background_color: Color::TRANSPARENT,
+            text_color: P::new(a.dark).ink,
+        })
+        .theme(|a| if a.dark { Theme::Dark } else { Theme::Light })
+        .font(include_bytes!("../assets/source-sans-3-400.ttf").as_slice())
+        .font(include_bytes!("../assets/source-sans-3-600.ttf").as_slice())
+        .default_font(FONT)
+        .window(window::Settings {
+            decorations: false,
+            transparent: true,
+            size: Size::new(1280., 820.),
+            min_size: Some(Size::new(740., 540.)),
+            icon: window::icon::from_file_data(LOGO, None).ok(),
+            // The dock and the task switcher find the icon by this name: it is the name of the
+            // desktop entry that the package installs. Wayland has no icon of a window's own.
+            #[cfg(target_os = "linux")]
+            platform_specific: window::settings::PlatformSpecific {
+                application_id: "dayflow-native".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .run_with(|| {
+            (
+                App::new(std::env::args().any(|a| a == "--demo" || a == "--smoke-test")),
+                Task::none(),
+            )
+        })
 }
 #[derive(Clone, PartialEq)]
 enum Screen {

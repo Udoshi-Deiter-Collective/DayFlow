@@ -1,4 +1,4 @@
-name: Native Messenger
+name: DayFlow Messenger
 on:
   push:
     branches: [desktop/messenger-preview]
@@ -32,7 +32,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --release --locked --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item target/x86_64-pc-windows-msvc/release/dayflow-native.exe DayFlow-Native-Windows-x64.exe
+          Copy-Item target/x86_64-pc-windows-msvc/release/dayflow-native.exe DayFlow-Messenger-Windows-x64.exe
       - name: Install, launch and uninstall on Windows
         if: runner.os == 'Windows'
         run: |
@@ -40,14 +40,32 @@ jobs:
           if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
           & $compiler installer.nsi
           if ($LASTEXITCODE) { throw 'NSIS failed' }
-          $setup = Start-Process .\DayFlow-Native-Windows-Setup.exe -ArgumentList '/S' -PassThru -Wait
+          $setup = Start-Process .\DayFlow-Messenger-Windows-Setup.exe -ArgumentList '/S' -PassThru -Wait
           if ($setup.ExitCode) { throw 'Install failed' }
           $dir = "$env:LOCALAPPDATA\Programs\DayFlow Messenger"
-          $app = Start-Process "$dir\dayflow-native.exe" -WorkingDirectory $PWD.Path -ArgumentList '--smoke-test' -PassThru
+          $exe = "$dir\DayFlow Messenger.exe"
+          $shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "DayFlow Messenger.lnk"
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+          if ($link.TargetPath -ne $exe) { throw "Start menu shortcut points to a different app" }
+          $registration = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DayFlowMessenger'
+          if ($registration.DisplayName -ne "DayFlow Messenger" -or (Get-Item $exe).VersionInfo.ProductName -ne "DayFlow Messenger") { throw "Incorrect application name" }
+          if ($registration.DisplayIcon -ne $exe) { throw "Missing app icon registration" }
+          Add-Type -Namespace DayFlow -Name Icons -MemberDefinition @'
+          [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+          public static extern uint ExtractIconEx(string file, int index, System.IntPtr large, System.IntPtr small, uint count);
+          '@
+          foreach ($file in @($exe, "$dir\Uninstall.exe", "$PWD\DayFlow-Messenger-Windows-Setup.exe")) {
+            $icons = [DayFlow.Icons]::ExtractIconEx($file, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+            if ($icons -eq 0 -or $icons -eq [uint32]::MaxValue) { throw "Missing icon in $file" }
+          }
+          Write-Output "Windows icon verified for executable, installer, uninstaller and Start menu target"
+          $app = Start-Process "$dir\DayFlow Messenger.exe" -WorkingDirectory $PWD.Path -ArgumentList '--smoke-test' -PassThru
           if (!$app.WaitForExit(60000) -or $app.ExitCode) { throw 'Native launch failed' }
           if (!(Test-Path dark.png) -or !(Test-Path light.png)) { throw 'Render failed' }
           Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
-          if (Test-Path "$dir\dayflow-native.exe") { throw 'Uninstall failed' }
+          for ($retry=0; $retry -lt 20 -and (Test-Path $shortcut); $retry++) { Start-Sleep -Milliseconds 250 }
+          if (Test-Path $shortcut) { throw "Shortcut left behind" }
+          if (Test-Path "$dir\DayFlow Messenger.exe") { throw 'Uninstall failed' }
       - name: Build universal Mac app
         if: runner.os == 'macOS'
         run: |
@@ -58,19 +76,27 @@ jobs:
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp assets/icon.icns "$app/Contents/Resources/"
           cp Info.plist "$app/Contents/"
-          lipo -create target/*-apple-darwin/release/dayflow-native -output "$app/Contents/MacOS/dayflow-native"
+          for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
+            test "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "DayFlow Messenger"
+          done
+          icon=$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")
+          cmp "assets/icon.icns" "$app/Contents/Resources/$icon"
+          sips -s format png "$app/Contents/Resources/$icon" --out "$RUNNER_TEMP/dock.png"
+          test -s "$RUNNER_TEMP/dock.png"
+          echo "Mac icon verified against bundle metadata and decoded"
+          lipo -create target/*-apple-darwin/release/dayflow-native -output "$app/Contents/MacOS/DayFlow Messenger"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
-          lipo "$app/Contents/MacOS/dayflow-native" -verify_arch x86_64 arm64
-          "$app/Contents/MacOS/dayflow-native" --smoke-test
+          lipo "$app/Contents/MacOS/DayFlow Messenger" -verify_arch x86_64 arm64
+          "$app/Contents/MacOS/DayFlow Messenger" --smoke-test
           test -s dark.png && test -s light.png || exit 1
           if arch -x86_64 /usr/bin/true; then
             mkdir intel
-            (cd intel && arch -x86_64 "../$app/Contents/MacOS/dayflow-native" --smoke-test)
+            (cd intel && arch -x86_64 "../$app/Contents/MacOS/DayFlow Messenger" --smoke-test)
             test -s intel/dark.png && test -s intel/light.png || exit 1
             echo "Verified Intel binary via Rosetta"
           fi
-          ditto -c -k --keepParent "$app" DayFlow-Native-macOS-universal.zip
+          ditto -c -k --keepParent "$app" DayFlow-Messenger-macOS-universal.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Render-${{ runner.os }}
@@ -81,5 +107,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Native-${{ runner.os }}
-          path: apps/messenger-native/DayFlow-Native-*
+          path: apps/messenger-native/DayFlow-Messenger-*
           if-no-files-found: error

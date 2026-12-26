@@ -48,7 +48,8 @@ fn notify(body: &str) {
     let body = body.to_string();
     std::thread::spawn(move || {
         let _ = notify_rust::Notification::new()
-            .summary("DayFlow Messenger")
+            .appname(APP_NAME)
+            .summary(APP_NAME)
             .body(&body)
             .show();
     });

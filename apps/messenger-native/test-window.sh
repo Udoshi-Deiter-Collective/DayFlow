@@ -13,7 +13,9 @@ sleep .6
 pid=$!
 trap 'kill "$pid" "$manager" 2>/dev/null || true' EXIT
 sleep 2
-id=$(xdotool search --name 'DayFlow Messenger' | tail -1)
+id=$(xdotool search --name '^DayFlow Messenger$' | tail -1)
+xprop -id "$id" WM_CLASS | grep -F '"dayflow-native"'
+xprop -len 24 -id "$id" -f _NET_WM_ICON 32c _NET_WM_ICON | grep -F 'CARDINAL) = 512, 512,'
 geometry() {
     sleep .8
     eval "$(xdotool getwindowgeometry --shell "$id")"
