@@ -27,6 +27,7 @@ export const preview = (message: Message | null): string => {
   if (!message) return '';
   if (message.kind === 'text') return message.text;
   if (message.kind === 'call') return callText(message);
+  if (message.kind === 'invite') return `Invite: ${invite(message).title}`;
   return message.file?.name ?? 'File';
 };
 
@@ -34,3 +35,20 @@ export const fileSize = (bytes: number): string =>
   bytes >= 1024 * 1024
     ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+export const invite = (message: Message): { title: string; video: boolean } =>
+  JSON.parse(message.text) as { title: string; video: boolean };
+
+export const initials = (name: string): string =>
+  name
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? '')
+    .join('') || '?';
+
+export const firstLink = (text: string): string | null =>
+  /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/.exec(text)?.[0] ?? null;
+
+export const clock = (seconds: number): string =>
+  `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;

@@ -16,6 +16,7 @@ import { type PushFetch, sendEmptyPush, vapidPublicKey } from '../messenger/web-
 import type { ChatConfig } from './config.js';
 import { createHub } from './hub.js';
 import { createLiveKit, type LiveKit } from './livekit.js';
+import { fetchPreview, type LinkPreview, refuseOwn } from './preview.js';
 import type { ChatStore, NewMessage, Person, Room, StoredMessage } from './store.js';
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;
@@ -52,7 +53,17 @@ const roomBody = z.strictObject({
 const textBody = z.strictObject({
   text: z.string().trim().min(1).max(8000),
   clientId: z.string().min(8).max(64),
+  noPreview: z.boolean().optional(),
 });
+export const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🔥'] as const;
+const reactionBody = z.strictObject({ emoji: z.enum(REACTIONS) });
+const inviteCardBody = z.strictObject({
+  title: z.string().trim().min(1).max(120),
+  video: z.boolean(),
+  clientId: z.string().min(8).max(64),
+});
+const previewQuery = z.object({ url: z.string().min(1).max(2000) });
+const PREVIEW_CACHE = 500;
 const fileQuery = z.object({
   name: z.string().min(1).max(300),
   clientId: z.string().min(8).max(64),
@@ -70,6 +81,9 @@ export interface ChatDeps {
   readonly linkKey: Buffer;
   readonly fetch?: typeof fetch;
   readonly pushFetch?: PushFetch;
+  readonly preview?: typeof fetchPreview;
+  /** The name the app is reached by, which previews must not fetch. */
+  readonly siteHost?: string;
 }
 
 const refuse = (reply: FastifyReply, status: number, code: string, message: string) =>
@@ -342,6 +356,67 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
     // The other tabs of the same person drop their badge.
     hub.send([found.me], { type: 'read', roomId: found.roomId });
     return { ok: true };
+  });
+
+  app.get('/v1/chat/rooms/:roomId/shared', options(600), async (request, reply) => {
+    const found = await member(request, reply);
+    if (!found) return reply;
+    const { files, links } = await store.shared(found.roomId);
+    return { files: files.map(present), links: links.map(present) };
+  });
+
+  app.post(
+    '/v1/chat/rooms/:roomId/messages/:messageId/reactions',
+    options(300),
+    async (request, reply) => {
+      const found = await member(request, reply);
+      if (!found) return reply;
+      const body = reactionBody.safeParse(request.body);
+      const messageId = Number((request.params as { messageId: string }).messageId);
+      if (!body.success || !Number.isSafeInteger(messageId)) return invalid(reply);
+      const message = await store.react(found.roomId, messageId, found.me, body.data.emoji);
+      if (!message) return notFound(reply);
+      const shown = present(message);
+      hub.send(found.members, { type: 'reaction', message: shown });
+      return { message: shown };
+    },
+  );
+
+  /** A card in the chat that people join a meeting from. */
+  app.post('/v1/chat/rooms/:roomId/invite-card', options(30), async (request, reply) => {
+    const found = await member(request, reply);
+    if (!found) return reply;
+    const body = inviteCardBody.safeParse(request.body);
+    if (!body.success) return invalid(reply);
+    const { title, video, clientId } = body.data;
+    return {
+      message: await post({
+        roomId: found.roomId,
+        senderId: found.me,
+        kind: 'invite',
+        text: JSON.stringify({ title, video }),
+        clientId,
+      }),
+    };
+  });
+
+  const previews = new Map<string, LinkPreview | null>();
+  const ownRefused = deps.siteHost ? refuseOwn(deps.siteHost) : Promise.resolve();
+  app.get('/v1/chat/preview', options(60), async (request, reply) => {
+    const me = await signedIn(request, reply);
+    if (!me) return reply;
+    const query = previewQuery.safeParse(request.query);
+    if (!query.success) return invalid(reply);
+    const { url } = query.data;
+    let preview = previews.get(url);
+    if (preview === undefined) {
+      await ownRefused;
+      preview = await (deps.preview ?? fetchPreview)(url).catch(() => null);
+      const oldest = previews.size >= PREVIEW_CACHE ? previews.keys().next().value : undefined;
+      if (oldest !== undefined) previews.delete(oldest);
+      previews.set(url, preview);
+    }
+    return { preview };
   });
 
   /* ---------------------------------- files --------------------------------- */

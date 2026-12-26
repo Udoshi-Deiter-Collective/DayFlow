@@ -197,7 +197,7 @@ test('Chat, Files and Work each suggest their own services', async ({ page }) =>
   await page.setViewportSize({ width: 320, height: 900 });
   await expectCleanAxe(page, 'the Chat filter at 320 px');
   await card.getByRole('button', { name: 'DayFlow Messenger' }).click();
-  await expect(page.getByRole('dialog', { name: 'DayFlow Messenger' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Messenger' })).toBeVisible();
   await expect(page).toHaveURL(/\/hub$/);
 });
 

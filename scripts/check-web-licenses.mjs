@@ -21,7 +21,7 @@ import {
 
 const WEB_APP = 'apps/web';
 /** Always part of the web app. If it is missing, this gate looks in the wrong place. */
-const MUST_BE_FOUND = 'matrix-js-sdk';
+const MUST_BE_FOUND = 'react';
 /**
  * Packages without a readable licence that someone looked at: name to reason.
  * @type {Readonly<Record<string, string>>}

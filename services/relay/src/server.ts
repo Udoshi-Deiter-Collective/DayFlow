@@ -488,6 +488,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     registerChatRoutes(app, authCtx, {
       config: config.chat,
       store: options.chatStore,
+      siteHost: new URL(config.publicUrl).hostname,
       linkKey: createHmac('sha256', config.masterKey).update('dayflow chat file links').digest(),
       ...(options.livekitFetch ? { fetch: options.livekitFetch } : {}),
       ...(options.pushFetch ? { pushFetch: options.pushFetch } : {}),

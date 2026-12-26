@@ -12,6 +12,8 @@ export interface DialogProps {
   readonly closeOnBackdrop?: boolean;
   /** A window that comes back as it was is minimized, not closed. */
   readonly closeAs?: 'close' | 'minimize';
+  /** More buttons of the window, before the one that closes it. */
+  readonly actions?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export function Dialog({
   className,
   closeOnBackdrop = true,
   closeAs = 'close',
+  actions,
   children,
 }: DialogProps): JSX.Element | null {
   const titleId = useId();
@@ -105,6 +108,7 @@ export function Dialog({
               </p>
             ) : null}
           </div>
+          {actions}
           <button
             type="button"
             className="df-ws-icon-btn"

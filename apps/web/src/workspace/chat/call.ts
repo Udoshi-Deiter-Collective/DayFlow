@@ -16,6 +16,8 @@ export interface Tile {
 export interface CallState {
   readonly roomId: string | null;
   readonly status: 'idle' | 'joining' | 'in';
+  /** When this device got in. */
+  readonly since: number | null;
   readonly tiles: readonly Tile[];
   readonly mic: boolean;
   readonly camera: boolean;
@@ -28,6 +30,7 @@ export interface CallState {
 const IDLE: CallState = {
   roomId: null,
   status: 'idle',
+  since: null,
   tiles: [],
   mic: false,
   camera: false,
@@ -169,7 +172,7 @@ export function createCall() {
         });
         await next.connect(answer.url, answer.token);
         if (room !== next) return void next.disconnect();
-        set({ status: 'in' });
+        set({ status: 'in', since: Date.now() });
         look();
         await tryDevice('microphone', (r) => r.localParticipant.setMicrophoneEnabled(true));
         if (video) await tryDevice('camera', (r) => r.localParticipant.setCameraEnabled(true));

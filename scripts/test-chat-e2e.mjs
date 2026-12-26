@@ -8,6 +8,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect } from '@playwright/test';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -236,7 +237,8 @@ async function main() {
     page
       .locator('body > audio')
       .evaluateAll((all) => all.filter((a) => !a.paused && a.currentTime > 0.5).length);
-  const inCall = ({ page }) => page.getByRole('dialog', { name: 'Call' });
+  /** The call, docked above the chat. */
+  const inCall = ({ page }) => page.getByRole('region', { name: 'Call' });
   /** Tiles whose picture is really drawn on screen. Playing is not enough: a video can play unseen. */
   async function showing({ page }) {
     let drawn = 0;
@@ -261,6 +263,21 @@ async function main() {
     return drawn;
   }
 
+  /** No serious accessibility finding in the messenger. */
+  async function accessible({ page }, what) {
+    const { violations } = await new AxeBuilder({ page }).include('dialog[open]').analyze();
+    const serious = violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map(
+        (v) =>
+          `${v.id}: ${v.nodes
+            .map((n) => n.target.join(' '))
+            .slice(0, 4)
+            .join(', ')}`,
+      );
+    expect(serious, what).toEqual([]);
+  }
+
   const alice = await user('alice');
   const bob = await user('bob');
   const carol = await user('carol', { width: 390, height: 780 });
@@ -270,6 +287,8 @@ async function main() {
   await expect(a.getByRole('button', { name: 'Message bob, online' })).toBeVisible();
   await expect(a.getByRole('button', { name: 'Message carol, online' })).toBeVisible();
   step('everyone is listed and online, with nothing to set up');
+  await alice.page.keyboard.press('Control+k');
+  await expect(a.getByRole('searchbox', { name: 'Find people or chats' })).toBeFocused();
 
   await a.getByRole('button', { name: 'Message bob, online' }).click();
   await a.getByRole('textbox', { name: 'Message' }).fill('Hello Bob');
@@ -296,10 +315,13 @@ async function main() {
   await a
     .getByLabel('Files to send')
     .setInputFiles([join(work, 'dot.png'), join(work, 'report.bin')]);
-  const image = b.getByRole('img', { name: 'dot.png' });
+  // Files wait with the message until Send.
+  await expect(a.getByRole('list', { name: 'Files to be sent' })).toContainText('report.bin');
+  await a.getByRole('button', { name: 'Send' }).click();
+  const image = b.locator('.df-chat-messages').getByRole('img', { name: 'dot.png' });
   await expect.poll(() => image.evaluate((i) => i.naturalWidth)).toBe(2);
-  const link = b.getByRole('link', { name: /report\.bin/ });
-  await expect(link).toContainText('30.0 MB', { timeout: 30_000 });
+  const link = b.locator('.df-chat-messages').getByRole('link', { name: /report\.bin/ });
+  await expect(link).toHaveAccessibleName(/30\.0 MB/, { timeout: 30_000 });
   const got = await bob.page.request.get(`${web}${await link.getAttribute('href')}`);
   expect(Buffer.from(await got.body()).equals(big)).toBe(true);
   const part = await bob.page.request.get(`${web}${await link.getAttribute('href')}`, {
@@ -312,6 +334,21 @@ async function main() {
   );
   expect(forged.status()).toBe(404);
   step('a picture shows inline; a 30 MB file arrives byte for byte');
+  const shared = a.getByRole('complementary', { name: 'Shared files, links and people' });
+  await expect(shared.getByRole('tab', { name: 'Files (2)' })).toBeVisible();
+  await a.getByRole('textbox', { name: 'Message' }).fill('see https://example.com/page today');
+  await a.getByRole('textbox', { name: 'Message' }).press('Enter');
+  await expect(b.locator('.df-chat-link')).toContainText('example.com');
+  await expect(shared.getByRole('tab', { name: 'Links (1)' })).toBeVisible();
+  step('files and links are gathered in the shared panel; a link shows as a card');
+
+  const hello = b.locator('.df-chat-msg', { hasText: 'Hello Bob' });
+  await hello.getByRole('button', { name: 'Add a reaction' }).click();
+  await hello.getByRole('button', { name: 'React with 👍' }).click();
+  await expect(
+    a.locator('.df-chat-msg', { hasText: 'Hello Bob' }).getByRole('button', { name: '👍 1' }),
+  ).toBeVisible();
+  step('a reaction reaches the other side');
 
   await a.getByRole('button', { name: 'Voice call', exact: true }).click();
   const ring = bob.page.getByRole('dialog', { name: 'Incoming call' });
@@ -319,7 +356,7 @@ async function main() {
   await ring.getByRole('button', { name: 'Answer', exact: true }).click();
   await expect.poll(() => hearing(alice), { timeout: 20_000 }).toBeGreaterThan(0);
   await expect.poll(() => hearing(bob), { timeout: 20_000 }).toBeGreaterThan(0);
-  await inCall(alice).getByRole('button', { name: 'Hang up' }).click();
+  await inCall(alice).getByRole('button', { name: 'Leave call' }).click();
   await expect(inCall(bob)).toBeHidden({ timeout: 15_000 });
   await expect(a.locator('.df-chat-messages').getByText(/^Voice call, 0:/)).toBeVisible();
   step('voice call: rings, answers, sound both ways, hang up ends it for both');
@@ -334,14 +371,19 @@ async function main() {
   await expect.poll(() => showing(alice)).toBe(2);
   await expect.poll(() => showing(bob)).toBe(2);
   step('video call: both pictures are on screen on both sides');
-  await inCall(alice).getByRole('button', { name: 'Back to chat' }).click();
   await a.getByRole('textbox', { name: 'Message' }).fill('typing during the call');
   await a.getByRole('textbox', { name: 'Message' }).press('Enter');
-  await a.getByRole('button', { name: 'Return to call' }).click();
-  step('chat stays usable during a call');
+  await inCall(alice).getByRole('button', { name: 'Minimize call' }).click();
+  await expect(inCall(alice).locator('video')).toHaveCount(0);
+  await inCall(alice).getByRole('button', { name: 'Expand call' }).click();
+  await expect.poll(() => showing(alice)).toBe(2);
+  await a.getByRole('button', { name: 'Minimize', exact: true }).click();
+  await alice.page.locator('.df-chat-pill__open').click();
+  await expect.poll(() => showing(alice), { timeout: 20_000 }).toBe(2);
+  step('the chat stays usable during a call; the call and the window fold away and come back');
 
   const c = await openChat(carol);
-  await inCall(alice).getByRole('button', { name: 'Add people' }).click();
+  await inCall(alice).getByRole('button', { name: 'Ring someone' }).click();
   await inCall(alice).getByRole('button', { name: 'Ring carol' }).click();
   await carol.page
     .getByRole('dialog', { name: 'Incoming video call' })
@@ -353,15 +395,17 @@ async function main() {
   for (const who of [alice, bob, carol]) await expect.poll(() => showing(who)).toBe(3);
   step('a third person is rung into a running call: three-way video');
   for (const who of [carol, bob]) {
-    await inCall(who).getByRole('button', { name: 'Hang up' }).click();
+    await inCall(who).getByRole('button', { name: 'Leave call' }).click();
   }
   await expect(inCall(alice)).toBeHidden({ timeout: 20_000 });
 
-  await a.getByRole('button', { name: 'New group' }).click();
-  await a.getByLabel('Group name').fill('Everyone');
-  await a.locator('label', { hasText: 'bob' }).click();
-  await a.locator('label', { hasText: 'carol' }).click();
-  await a.getByRole('button', { name: 'Create group' }).click();
+  await a.getByRole('button', { name: 'New meeting or group' }).click();
+  const sheet = alice.page.getByRole('dialog', { name: 'Conference and invite' });
+  await sheet.getByLabel('Title').fill('Everyone');
+  await alice.page.screenshot({ path: join(ROOT, 'test-results', 'chat-sheet.png') });
+  await sheet.locator('label', { hasText: 'bob' }).click();
+  await sheet.locator('label', { hasText: 'carol' }).click();
+  await sheet.getByRole('button', { name: 'Create group' }).click();
   await expect(a.getByRole('heading', { name: 'Everyone' })).toBeVisible();
   await a.getByRole('textbox', { name: 'Message' }).fill('Hello all');
   await a.getByRole('textbox', { name: 'Message' }).press('Enter');
@@ -370,6 +414,9 @@ async function main() {
     [carol, c],
   ]) {
     await openChat(who);
+    // On a phone the list is one step back from the open chat.
+    const back = window.getByRole('button', { name: 'Back to conversations' });
+    if (await back.isVisible()) await back.click();
     await window.getByRole('button', { name: /^Everyone/ }).click();
     await expect(window.locator('.df-chat-messages').getByText('Hello all')).toBeVisible();
   }
@@ -385,15 +432,35 @@ async function main() {
   }
   for (const who of [alice, bob, carol]) await expect.poll(() => showing(who)).toBe(3);
   step('group chat and a video conference of three');
+  await accessible(alice, 'during a conference');
+  await accessible(carol, 'on a phone');
   await alice.page.screenshot({ path: join(ROOT, 'test-results', 'chat-conference.png') });
   await carol.page.screenshot({ path: join(ROOT, 'test-results', 'chat-conference-phone.png') });
   for (const who of [bob, carol, alice]) {
     const view = inCall(who);
-    if (await view.isVisible()) await view.getByRole('button', { name: 'Hang up' }).click();
+    if (await view.isVisible()) await view.getByRole('button', { name: 'Leave call' }).click();
   }
   await expect(a.getByRole('button', { name: 'Video call', exact: true })).toBeVisible({
     timeout: 20_000,
   });
+
+  await a.getByRole('button', { name: 'Conf / Invite' }).click();
+  await sheet.getByRole('button', { name: 'Launch and post invite' }).click();
+  await expect(inCall(alice)).toBeVisible();
+  for (const who of [carol, bob]) {
+    await who.page
+      .getByRole('dialog', { name: 'Incoming video call' })
+      .getByRole('button', { name: 'Decline' })
+      .click();
+  }
+  const card = b.locator('.df-chat-invite');
+  await expect(card).toContainText('Live now');
+  await card.getByRole('button', { name: 'Join audio only' }).click();
+  await expect.poll(() => hearing(bob), { timeout: 20_000 }).toBeGreaterThan(0);
+  step('an invite card is posted, shows the meeting as live, and is joined from');
+  await inCall(bob).getByRole('button', { name: 'Leave call' }).click();
+  await inCall(alice).getByRole('button', { name: 'Leave call' }).click();
+  await expect(card).not.toContainText('Live now', { timeout: 60_000 });
 
   await a.getByRole('button', { name: /^bob/ }).first().click();
   await a.getByRole('button', { name: 'Voice call', exact: true }).click();
@@ -404,6 +471,11 @@ async function main() {
   await expect(inCall(alice)).toBeHidden();
   await expect(a.locator('.df-chat-messages').getByText('Voice call declined')).toBeVisible();
   step('a declined call ends for the caller and is written down');
+  await accessible(alice, 'a chat with files and links');
+  await a.getByRole('button', { name: 'Conf / Invite' }).click();
+  await accessible(alice, 'the invite sheet');
+  await sheet.getByRole('button', { name: 'Close dialog' }).click();
+  step('no serious accessibility findings');
 
   await alice.page.screenshot({ path: join(ROOT, 'test-results', 'chat-window.png') });
   await carol.page.screenshot({ path: join(ROOT, 'test-results', 'chat-phone.png') });

@@ -11,11 +11,18 @@ export interface StoredMessage {
   readonly id: number;
   readonly roomId: string;
   readonly senderId: string;
-  readonly kind: 'text' | 'file' | 'call';
+  readonly kind: 'text' | 'file' | 'call' | 'invite';
   readonly text: string;
+  readonly noPreview: boolean;
+  readonly reactions: readonly Reaction[];
   readonly file: { id: string; name: string; mime: string; size: number } | null;
   readonly clientId: string | null;
   readonly at: string;
+}
+
+export interface Reaction {
+  readonly emoji: string;
+  readonly by: readonly string[];
 }
 
 export interface Room {
@@ -35,6 +42,7 @@ export interface NewMessage {
   readonly text: string;
   readonly file?: NonNullable<StoredMessage['file']>;
   readonly clientId?: string;
+  readonly noPreview?: boolean | undefined;
 }
 
 interface MessageRow {
@@ -49,6 +57,7 @@ interface MessageRow {
   file_size: string | null;
   client_id: string | null;
   created_at: Date;
+  no_preview: boolean;
 }
 
 const toMessage = (r: MessageRow): StoredMessage => ({
@@ -57,6 +66,8 @@ const toMessage = (r: MessageRow): StoredMessage => ({
   senderId: r.sender_id,
   kind: r.kind,
   text: r.body,
+  noPreview: r.no_preview,
+  reactions: [],
   file:
     r.file_id === null
       ? null
@@ -71,6 +82,23 @@ const toMessage = (r: MessageRow): StoredMessage => ({
 });
 
 export function createChatStore(pool: Pool) {
+  /** The messages with what people said about them by emoji. */
+  const withReactions = async (list: StoredMessage[]): Promise<StoredMessage[]> => {
+    if (list.length === 0) return list;
+    const res = await pool.query<{ message_id: string; emoji: string; by: string[] }>(
+      `SELECT message_id, emoji, array_agg(account_id ORDER BY account_id) AS by
+         FROM chat_reactions WHERE message_id = ANY($1::bigint[])
+        GROUP BY message_id, emoji ORDER BY emoji`,
+      [list.map((m) => m.id)],
+    );
+    return list.map((m) => ({
+      ...m,
+      reactions: res.rows
+        .filter((r) => Number(r.message_id) === m.id)
+        .map((r) => ({ emoji: r.emoji, by: r.by })),
+    }));
+  };
+
   const members = async (roomId: string): Promise<string[]> => {
     const res = await pool.query<{ account_id: string }>(
       'SELECT account_id FROM chat_members WHERE room_id = $1',
@@ -165,14 +193,58 @@ export function createChatStore(pool: Pool) {
           ORDER BY id DESC LIMIT 50`,
         [roomId, before],
       );
-      return res.rows.reverse().map(toMessage);
+      return withReactions(res.rows.reverse().map(toMessage));
+    },
+
+    /** The files and the messages with a link, newest first. */
+    async shared(roomId: string): Promise<{ files: StoredMessage[]; links: StoredMessage[] }> {
+      const pick = async (condition: string): Promise<StoredMessage[]> => {
+        const res = await pool.query<MessageRow>(
+          `SELECT * FROM chat_messages WHERE room_id = $1 AND ${condition}
+            ORDER BY id DESC LIMIT 100`,
+          [roomId],
+        );
+        return res.rows.map(toMessage);
+      };
+      return {
+        files: await pick("kind = 'file'"),
+        links: await pick("kind = 'text' AND body ~* 'https?://'"),
+      };
+    },
+
+    /** Adds the reaction, or takes it back. Null when the room has no such message. */
+    async react(
+      roomId: string,
+      messageId: number,
+      accountId: string,
+      emoji: string,
+    ): Promise<StoredMessage | null> {
+      const res = await pool.query<MessageRow>(
+        'SELECT * FROM chat_messages WHERE id = $1 AND room_id = $2',
+        [messageId, roomId],
+      );
+      const row = res.rows[0];
+      if (!row) return null;
+      const removed = await pool.query(
+        'DELETE FROM chat_reactions WHERE message_id = $1 AND account_id = $2 AND emoji = $3',
+        [messageId, accountId, emoji],
+      );
+      if (removed.rowCount === 0) {
+        await pool.query(
+          `INSERT INTO chat_reactions (message_id, account_id, emoji) VALUES ($1, $2, $3)
+           ON CONFLICT DO NOTHING`,
+          [messageId, accountId, emoji],
+        );
+      }
+      return (await withReactions([toMessage(row)]))[0] ?? null;
     },
 
     async addMessage(input: NewMessage): Promise<{ message: StoredMessage; isNew: boolean }> {
       const res = await pool.query<MessageRow>(
         `INSERT INTO chat_messages
-           (room_id, sender_id, kind, body, file_id, file_name, file_mime, file_size, client_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           (room_id, sender_id, kind, body, file_id, file_name, file_mime, file_size, client_id,
+            no_preview)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (sender_id, client_id) DO NOTHING RETURNING *`,
         [
           input.roomId,
@@ -184,6 +256,7 @@ export function createChatStore(pool: Pool) {
           input.file?.mime ?? null,
           input.file?.size ?? null,
           input.clientId ?? null,
+          input.noPreview ?? false,
         ],
       );
       const row = res.rows[0];

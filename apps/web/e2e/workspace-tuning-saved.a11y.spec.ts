@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp } from './fixtures/messenger.js';
+import { openApp } from './fixtures/signed-in.js';
 
 test('signing in does not claim that the tuning was lost', async ({ page }) => {
   await page.addInitScript(() => {

@@ -8,9 +8,11 @@ import { useAuth } from '../state/authStore';
 import { Dialog } from '../ui/Dialog';
 import { turnOffAlerts } from './alerts';
 import { chatApi } from './api';
-import { CallView } from './CallView';
+import { CallStage } from './CallStage';
 import { ChatWindow } from './ChatWindow';
 import { type Call, type CallState, createCall } from './call';
+import { roomName } from './names';
+import { Timer } from './parts';
 import { ringTone } from './ringTone';
 import { type ChatStore, createChatStore } from './store';
 import './chat.css';
@@ -67,12 +69,15 @@ export function ChatRoot(props: ChatRootProps): JSX.Element | null {
 function Chat({ store, call, masked, isOpen, onOpen, onClose }: Running & ChatRootProps) {
   const chat = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const active: CallState = useSyncExternalStore(call.subscribe, call.getSnapshot);
-  const [isMinimized, setMinimized] = useState(false);
+  const [isFolded, setFolded] = useState(false);
+  /** It has been open: it then waits as a pill in the corner. */
+  const [wasOpened, setOpened] = useState(false);
   const ringing = chat.ringing.map((id) => chat.calls[id]).find((c) => c !== undefined);
   const isRinging = ringing !== undefined && ringing.roomId !== active.roomId;
 
   useEffect(() => {
     store.setShown(isOpen);
+    if (isOpen) setOpened(true);
   }, [store, isOpen]);
 
   useEffect(() => (isRinging ? ringTone() : undefined), [isRinging]);
@@ -85,34 +90,31 @@ function Chat({ store, call, masked, isOpen, onOpen, onClose }: Running & ChatRo
   }, [call]);
 
   const roomIsDirect = (roomId: string): boolean =>
-    !(chat.rooms.find((r) => r.id === roomId)?.isGroup ?? false);
+    !(store.getSnapshot().rooms.find((r) => r.id === roomId)?.isGroup ?? false);
 
   const startCall = (roomId: string, video: boolean): void => {
-    setMinimized(false);
+    setFolded(false);
     store.silence(roomId);
+    if (store.getSnapshot().rooms.some((r) => r.id === roomId)) store.openRoom(roomId);
+    onOpen();
     void call.join(roomId, video, roomIsDirect(roomId));
   };
 
   const inCall = active.status !== 'idle';
-  const callBar = inCall && isMinimized && (
-    <div className="df-chat-callbar" role="status">
-      <span>In a call</span>
-      <button type="button" className="df-chat-btn" onClick={() => setMinimized(false)}>
-        Return to call
-      </button>
-      <button type="button" className="df-chat-btn df-chat-btn--end" onClick={call.hangUp}>
-        Hang up
-      </button>
-    </div>
-  );
+  const titleOf = (roomId: string | null): string => {
+    const room = chat.rooms.find((r) => r.id === roomId);
+    return room && !masked ? roomName(room, chat.directory) : 'Call';
+  };
   const notice = active.error && (
-    <div className="df-chat-callbar df-chat-callbar--error" role="alert">
+    <div className="df-chat-banner" role="alert">
       <span>{active.error}</span>
-      <button type="button" className="df-chat-btn" onClick={call.clearError}>
+      <button type="button" className="df-chat-btn df-chat-btn--small" onClick={call.clearError}>
         OK
       </button>
     </div>
   );
+  const open = chat.rooms.find((r) => r.id === chat.activeRoom);
+  const unread = chat.rooms.reduce((sum, r) => sum + r.unread, 0);
 
   return (
     <>
@@ -123,30 +125,51 @@ function Chat({ store, call, masked, isOpen, onOpen, onClose }: Running & ChatRo
           masked={masked}
           onClose={onClose}
           onCall={startCall}
-          banner={
-            <>
-              {callBar}
-              {notice}
-            </>
+          banner={notice}
+          callRoom={active.roomId}
+          stage={
+            inCall ? (
+              <CallStage
+                call={call}
+                state={active}
+                chat={chat}
+                title={titleOf(active.roomId)}
+                isFolded={isFolded}
+                onFold={setFolded}
+              />
+            ) : null
           }
         />
-      ) : (
-        <div className="df-chat-floating">
-          {callBar}
+      ) : inCall || wasOpened || notice ? (
+        <div className="df-chat-dock">
           {notice}
+          <div className="df-chat-pill">
+            <button type="button" className="df-chat-pill__open" onClick={onOpen}>
+              Messenger{open && !masked ? ` · ${roomName(open, chat.directory)}` : ''}
+              {unread > 0 ? <span className="df-chat-unread">{unread}</span> : null}
+              <span className="df-chat-pill__go">Open</span>
+            </button>
+            {inCall ? (
+              <>
+                <Timer from={active.since} />
+                <button
+                  type="button"
+                  className="df-chat-btn df-chat-btn--small"
+                  onClick={call.toggleMic}
+                >
+                  {active.mic ? 'Mute' : 'Unmute'}
+                </button>
+                <button
+                  type="button"
+                  className="df-chat-btn df-chat-btn--small df-chat-btn--end"
+                  onClick={call.hangUp}
+                >
+                  Leave call
+                </button>
+              </>
+            ) : null}
+          </div>
         </div>
-      )}
-      {inCall && !isMinimized ? (
-        <CallView
-          call={call}
-          state={active}
-          chat={chat}
-          onMinimize={() => {
-            setMinimized(true);
-            if (active.roomId) store.openRoom(active.roomId);
-            onOpen();
-          }}
-        />
       ) : null}
       {isRinging ? (
         <Dialog

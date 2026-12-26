@@ -18,11 +18,22 @@ export interface Message {
   readonly id: number;
   readonly roomId: string;
   readonly senderId: string;
-  readonly kind: 'text' | 'file' | 'call';
+  readonly kind: 'text' | 'file' | 'call' | 'invite';
   readonly text: string;
+  readonly noPreview: boolean;
+  readonly reactions: readonly { readonly emoji: string; readonly by: readonly string[] }[];
   readonly file: ChatFile | null;
   readonly clientId: string | null;
   readonly at: string;
+}
+
+export const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🔥'] as const;
+
+export interface LinkPreview {
+  readonly url: string;
+  readonly domain: string;
+  readonly title: string | null;
+  readonly description: string | null;
 }
 
 export interface Room {
@@ -55,6 +66,7 @@ export type ServerEvent =
   | { type: 'hello'; online: string[]; calls: CallInfo[] }
   | { type: 'presence'; id: string; online: boolean }
   | { type: 'message'; message: Message }
+  | { type: 'reaction'; message: Message }
   | { type: 'rooms' }
   | { type: 'read'; roomId: string }
   | { type: 'call'; call: CallInfo; ring: boolean }
@@ -74,8 +86,28 @@ export const chatApi = {
     relayClient.get<{ messages: Message[] }>(
       `${room(roomId)}/messages${before ? `?before=${before}` : ''}`,
     ),
-  send: (roomId: string, text: string, clientId: string) =>
-    relayClient.post<{ message: Message }>(`${room(roomId)}/messages`, { text, clientId }),
+  send: (roomId: string, text: string, clientId: string, noPreview = false) =>
+    relayClient.post<{ message: Message }>(`${room(roomId)}/messages`, {
+      text,
+      clientId,
+      ...(noPreview ? { noPreview } : {}),
+    }),
+  react: (roomId: string, messageId: number, emoji: string) =>
+    relayClient.post<{ message: Message }>(`${room(roomId)}/messages/${messageId}/reactions`, {
+      emoji,
+    }),
+  inviteCard: (roomId: string, title: string, video: boolean, clientId: string) =>
+    relayClient.post<{ message: Message }>(`${room(roomId)}/invite-card`, {
+      title,
+      video,
+      clientId,
+    }),
+  shared: (roomId: string) =>
+    relayClient.get<{ files: Message[]; links: Message[] }>(`${room(roomId)}/shared`),
+  preview: (url: string) =>
+    relayClient.get<{ preview: LinkPreview | null }>(
+      `/v1/chat/preview?${new URLSearchParams({ url })}`,
+    ),
   read: (roomId: string, id: number) => relayClient.post(`${room(roomId)}/read`, { id }),
   joinCall: (roomId: string, video: boolean) =>
     relayClient.post<{ url: string; token: string; video: boolean }>(`${room(roomId)}/call`, {

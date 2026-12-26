@@ -127,6 +127,14 @@ export function createChatStore(token: () => string | null) {
     }
   };
 
+  /** A message that is here already, as it is now. */
+  const changed = (message: Message): void => {
+    const list = state.messages[message.roomId];
+    if (list?.some((m) => m.id === message.id)) {
+      set({ messages: { ...state.messages, [message.roomId]: merge(list, [message]) } });
+    }
+  };
+
   const stopRinging = (roomId: string): string[] => state.ringing.filter((r) => r !== roomId);
 
   const apply = (event: ServerEvent): void => {
@@ -154,6 +162,9 @@ export function createChatStore(token: () => string | null) {
       }
       case 'message':
         received(event.message);
+        break;
+      case 'reaction':
+        changed(event.message);
         break;
       case 'rooms':
         quietly(loadRooms());
@@ -271,9 +282,22 @@ export function createChatStore(token: () => string | null) {
       });
     },
 
-    async send(roomId: string, text: string): Promise<void> {
-      const { message } = await chatApi.send(roomId, text, crypto.randomUUID());
+    async send(roomId: string, text: string, noPreview = false): Promise<void> {
+      const { message } = await chatApi.send(roomId, text, crypto.randomUUID(), noPreview);
       received(message);
+    },
+
+    async react(roomId: string, messageId: number, emoji: string): Promise<void> {
+      changed((await chatApi.react(roomId, messageId, emoji)).message);
+    },
+
+    async postInvite(roomId: string, title: string, video: boolean): Promise<void> {
+      received((await chatApi.inviteCard(roomId, title, video, crypto.randomUUID())).message);
+    },
+
+    async addMembers(roomId: string, members: readonly string[]): Promise<void> {
+      await chatApi.addMembers(roomId, members);
+      await loadRooms();
     },
 
     sendFile(roomId: string, file: File): void {
