@@ -163,7 +163,8 @@ services:
       - '${DAYFLOW_LIVEKIT_MEDIA_BIND:-127.0.0.1}:${DAYFLOW_LIVEKIT_TCP_PORT:-7881}:${DAYFLOW_LIVEKIT_TCP_PORT:-7881}'
       - '${DAYFLOW_LIVEKIT_MEDIA_BIND:-127.0.0.1}:${DAYFLOW_LIVEKIT_UDP_PORT:-7882}:${DAYFLOW_LIVEKIT_UDP_PORT:-7882}/udp'
     networks:
-      - messenger
+      # Its own network: it faces the internet and must not reach the way to the relay.
+      - media
 
 volumes:
   dayflow_pg_data:
@@ -174,4 +175,6 @@ networks:
   internal:
     driver: bridge
   messenger:
+    driver: bridge
+  media:
     driver: bridge
