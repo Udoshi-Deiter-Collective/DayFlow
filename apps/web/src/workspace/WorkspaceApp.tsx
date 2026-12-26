@@ -920,7 +920,13 @@ function WorkspaceInner(): JSX.Element {
   const messengerParts =
     signingOut || messengerNote.getSnapshot() || hasMark() ? (
       <Suspense fallback={null}>
-        <MessengerParts onNavigate={navigate} onAccount={setAccountOpen} />
+        <MessengerParts
+          onNavigate={navigate}
+          onAccount={setAccountOpen}
+          masked={state.tuning.privacy}
+          quietHours={state.quiet ? { start: state.start, end: state.end } : null}
+          isPageOpen={messengerOpen}
+        />
       </Suspense>
     ) : null;
 

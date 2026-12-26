@@ -1,0 +1,14 @@
+{
+  "request": { "userId": "@a:localhost", "roomId": "!group:localhost" },
+  "answer": {
+    "room": {
+      "kind": "group",
+      "members": [
+        { "userId": "@a:localhost", "membership": "join" },
+        { "userId": "@b:localhost", "membership": "join" },
+        { "userId": "@c:localhost", "membership": "invite" }
+      ]
+    }
+  },
+  "refusal": { "room": null }
+}

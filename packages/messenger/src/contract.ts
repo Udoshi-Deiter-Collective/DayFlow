@@ -475,7 +475,52 @@ export interface Unsent {
   readonly drafts: number;
 }
 
+/** A call that rings now. */
+export interface CallRing {
+  readonly roomId: string;
+  readonly callId: string;
+  readonly from: string;
+  readonly video: boolean;
+  /** Local time in ms, at which the ringing stops. */
+  readonly until: number;
+}
+
+export interface CallDevice {
+  readonly userId: string;
+  readonly deviceId: string;
+}
+
+/** The key with which one device encrypts what it sends into a call. */
+export interface CallKey extends CallDevice {
+  readonly roomId: string;
+  readonly key: Uint8Array<ArrayBuffer>;
+  readonly index: number;
+}
+
+/** Ringing and media keys. Both travel encrypted. */
+export interface MessengerCalls {
+  readonly userId: string;
+  readonly deviceId: string;
+  readonly incoming: Readable<CallRing | null>;
+  readonly declined: Readable<{ readonly callId: string; readonly userId: string } | null>;
+  dismiss(callId: string): void;
+  /** Answers with the ID of the call. */
+  ring(roomId: string, video: boolean): Promise<string>;
+  decline(roomId: string, callId: string): Promise<void>;
+  isMember(roomId: string, userId: string): boolean;
+  /** Only to devices of members that their owner confirmed. */
+  sendKey(
+    roomId: string,
+    to: readonly CallDevice[],
+    key: Uint8Array<ArrayBuffer>,
+    index: number,
+  ): Promise<void>;
+  /** Answers with the way to stop listening. */
+  onKey(listener: (key: CallKey) => void): () => void;
+}
+
 export interface MessengerClient {
+  readonly calls: MessengerCalls;
   readonly conversations: MessengerConversations;
   readonly keys: MessengerKeys;
   readonly trust: MessengerTrust;

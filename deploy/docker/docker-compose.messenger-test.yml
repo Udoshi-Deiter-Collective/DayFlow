@@ -19,6 +19,9 @@ services:
   redis:
     restart: 'no'
 
+  livekit:
+    restart: 'no'
+
   # The relay as shipped, on its own port. Leave out what docker-compose.yml should set, such as
   # DAYFLOW_MATRIX_INTERNAL_URL: a value here would hide that it is missing there. Never read a real .env, and never publish 8787: the
   # production relay may run on this machine.
@@ -37,6 +40,10 @@ services:
       DAYFLOW_JWT_PRIVATE_KEY: ${DAYFLOW_JWT_PRIVATE_KEY:-}
       DAYFLOW_MESSENGER_ENABLED: ${DAYFLOW_MESSENGER_ENABLED:-1}
       DAYFLOW_MESSENGER_ACCOUNTS: everyone
+      DAYFLOW_CALLS_ENABLED: '1'
+      DAYFLOW_LIVEKIT_URL: ${DAYFLOW_LIVEKIT_URL:-}
+      DAYFLOW_LIVEKIT_API_KEY: ${DAYFLOW_LIVEKIT_API_KEY:-}
+      DAYFLOW_LIVEKIT_API_SECRET: ${DAYFLOW_LIVEKIT_API_SECRET:-}
       DAYFLOW_MATRIX_SERVER_NAME: ${DAYFLOW_MATRIX_SERVER_NAME:-}
       DAYFLOW_MATRIX_PUBLIC_URL: ${DAYFLOW_MATRIX_PUBLIC_URL:-}
       DAYFLOW_MATRIX_JWT_PRIVATE_KEY: ${DAYFLOW_MATRIX_JWT_PRIVATE_KEY:-}

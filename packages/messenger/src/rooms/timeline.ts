@@ -1,5 +1,6 @@
 import { EventStatus, type MatrixEvent } from 'matrix-js-sdk';
 import { DecryptionFailureCode } from 'matrix-js-sdk/lib/crypto-api/index.js';
+import { CALL_EVENT } from '../calls/signalling.js';
 import type { Delivery } from '../contract.js';
 import { readContent, type SentContent } from './content.js';
 import type { Received } from './join-up.js';
@@ -70,6 +71,8 @@ export function receivedFrom(
 ): readonly Received[] {
   const arrived = events.flatMap((event, position): readonly Received[] => {
     if (!isOnServer(event) || event.isRedaction()) return [];
+    // Ringing is no message of the chat.
+    if (event.getType() === CALL_EVENT && event.isEncrypted()) return [];
     const eventId = event.getId() ?? null;
     const common = { eventId, at: event.getTs(), position };
     if (event.isState()) {

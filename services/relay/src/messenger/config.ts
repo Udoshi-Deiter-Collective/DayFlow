@@ -37,6 +37,18 @@ export interface MessengerConfig {
   readonly safety: SafetySettings;
   /** The only accounts that may use messages, for a trial. Null: everyone, by explicit choice. */
   readonly accounts: ReadonlySet<string> | null;
+  /** Calls through LiveKit. Missing or null: there are none. */
+  readonly calls?: CallSettings | null;
+}
+
+export interface CallSettings {
+  /** Origin of LiveKit that the browser opens a WebSocket to. */
+  readonly publicUrl: string;
+  /** Origin that the relay asks. */
+  readonly internalUrl: string;
+  readonly apiKey: string;
+  /** Whoever holds it can put anyone into any call. */
+  readonly apiSecret: string;
 }
 
 /** Whether the messenger is on for this account. */
@@ -58,6 +70,11 @@ export interface MessengerEnv {
   readonly DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR?: string | undefined;
   readonly DAYFLOW_MESSENGER_REPORTS_PER_DAY?: string | undefined;
   readonly DAYFLOW_MESSENGER_ACCOUNTS?: string | undefined;
+  readonly DAYFLOW_CALLS_ENABLED?: string | undefined;
+  readonly DAYFLOW_LIVEKIT_URL?: string | undefined;
+  readonly DAYFLOW_LIVEKIT_INTERNAL_URL?: string | undefined;
+  readonly DAYFLOW_LIVEKIT_API_KEY?: string | undefined;
+  readonly DAYFLOW_LIVEKIT_API_SECRET?: string | undefined;
 }
 
 const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/;
@@ -120,6 +137,50 @@ function parseLimit(raw: string | undefined, label: string, fallback: number): n
     throw new Error(`${label} must be a whole number from 1 to ${MAX_LIMIT}`);
   }
   return Number(value);
+}
+
+/** The browser opens a WebSocket: wss, or ws on a loopback host. */
+function parseSocketOrigin(raw: string | undefined, label: string): string {
+  const value = required(raw, label);
+  const url = URL.canParse(value) ? new URL(value) : null;
+  const isOrigin = url !== null && url.pathname === '/' && !/[?#@]/.test(value);
+  const isAllowed =
+    url?.protocol === 'wss:' || (url?.protocol === 'ws:' && LOOPBACK_HOSTS.includes(url.hostname));
+  if (!isOrigin || !isAllowed) {
+    throw new Error(`${label} must be wss, or ws on a loopback host, with no path or query`);
+  }
+  return `${url.protocol}//${url.host}`;
+}
+
+function parseMatching(raw: string | undefined, label: string, pattern: RegExp, shape: string) {
+  const value = required(raw, label);
+  if (!pattern.test(value)) throw new Error(`${label} must be ${shape}`);
+  return value;
+}
+
+/** Null when calls are off. Throws when they are on and something is missing. */
+function parseCalls(env: MessengerEnv): CallSettings | null {
+  if (!parseSwitch(env.DAYFLOW_CALLS_ENABLED, 'DAYFLOW_CALLS_ENABLED', false)) return null;
+  return {
+    publicUrl: parseSocketOrigin(env.DAYFLOW_LIVEKIT_URL, 'DAYFLOW_LIVEKIT_URL'),
+    internalUrl: parseOrigin(
+      env.DAYFLOW_LIVEKIT_INTERNAL_URL,
+      'DAYFLOW_LIVEKIT_INTERNAL_URL',
+      false,
+    ),
+    apiKey: parseMatching(
+      env.DAYFLOW_LIVEKIT_API_KEY,
+      'DAYFLOW_LIVEKIT_API_KEY',
+      /^[A-Za-z0-9_-]{8,}$/,
+      'at least 8 base64url characters',
+    ),
+    apiSecret: parseMatching(
+      env.DAYFLOW_LIVEKIT_API_SECRET,
+      'DAYFLOW_LIVEKIT_API_SECRET',
+      POLICY_SECRET,
+      'at least 43 base64url characters (32 random bytes)',
+    ),
+  };
 }
 
 const EVERYONE = 'everyone';
@@ -214,6 +275,8 @@ export function parseMessengerConfig(
   // Checked by the number of issues below, because null is a valid value.
   const accounts = attempt(() => parseAccounts(env.DAYFLOW_MESSENGER_ACCOUNTS));
 
+  const calls = attempt(() => parseCalls(env));
+
   // The name can never change later, so a public server must not start on the development default.
   if (serverName?.split(':')[0] === 'localhost' && publicUrl?.startsWith('https:')) {
     issues.push(
@@ -255,6 +318,7 @@ export function parseMessengerConfig(
         reportsPerDay,
       },
       accounts,
+      calls,
     },
     issues,
     secrets: [
@@ -262,6 +326,7 @@ export function parseMessengerConfig(
       // The body of the PEM form, whichever form was configured.
       jwtPrivateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
       policySecret,
+      ...(calls ? [calls.apiSecret] : []),
     ],
   };
 }

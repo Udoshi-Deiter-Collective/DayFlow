@@ -35,7 +35,15 @@ const COMPOSE_FILES = [
   path.join(ROOT, 'deploy/docker/docker-compose.messenger-test.yml'),
 ];
 const SERVICES = [
-  ...['postgres', 'synapse-postgres', 'synapse', 'policy-stub', 'matrix-proxy', 'mail-sink'],
+  ...[
+    'postgres',
+    'synapse-postgres',
+    'synapse',
+    'policy-stub',
+    'matrix-proxy',
+    'mail-sink',
+    'livekit',
+  ],
 ];
 /** On 127.0.0.1, as slot 0 has them. */
 const PORT = Object.fromEntries(
@@ -48,6 +56,9 @@ const PORT = Object.fromEntries(
     matrixProxy: 28081,
     relayProxy: 28082,
     relay: 28787,
+    livekit: 28880,
+    livekitTcp: 28881,
+    livekitUdp: 28882,
   }).map(([name, port]) => [name, slotPort(SLOT, port)]),
 );
 const local = (port) => `http://127.0.0.1:${port}`;
@@ -187,6 +198,10 @@ async function writeSettings(folder) {
     MESSENGER_IT_MATRIX_PROXY_PORT: String(PORT.matrixProxy),
     MESSENGER_IT_RELAY_PROXY_PORT: String(PORT.relayProxy),
     MESSENGER_IT_PAGE_ORIGIN: PAGE_ORIGIN,
+    DAYFLOW_LIVEKIT_URL: `ws://127.0.0.1:${PORT.livekit}`,
+    DAYFLOW_LIVEKIT_PORT: String(PORT.livekit),
+    DAYFLOW_LIVEKIT_TCP_PORT: String(PORT.livekitTcp),
+    DAYFLOW_LIVEKIT_UDP_PORT: String(PORT.livekitUdp),
     SYNAPSE_POLICY_URL: 'http://policy-stub:8080/v1/internal/messenger/policy',
     POSTGRES_PASSWORD: randomBytes(32).toString('base64url'),
     POSTGRES_APP_PASSWORD: randomBytes(32).toString('base64url'),

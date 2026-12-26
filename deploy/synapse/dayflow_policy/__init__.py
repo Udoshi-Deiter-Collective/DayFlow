@@ -19,6 +19,7 @@ from synapse.types import RoomAlias
 from synapse.util.async_helpers import timeout_deferred
 
 from . import structure
+from .call_people import CALL_PEOPLE_PATH, CallPeople
 from .group_people import GROUP_PEOPLE_PATH, GroupPeople
 from .identity import guard_identity
 from .lookups import guard_keys, guard_profiles
@@ -187,6 +188,7 @@ class DayFlowPolicy:
         guard_identity(api, self._ask)
         api.register_web_resource(PATH, SharedRooms(api, config.secret))
         api.register_web_resource(GROUP_PEOPLE_PATH, GroupPeople(api, config.secret))
+        api.register_web_resource(CALL_PEOPLE_PATH, CallPeople(api, config.secret))
         # Sees every event of every room, by whatever path it comes (D-23).
         api.register_third_party_rules_callbacks(check_event_allowed=self.check_event_allowed)
         # Second checks, except for a new room: only there a refusal leaves no room behind.

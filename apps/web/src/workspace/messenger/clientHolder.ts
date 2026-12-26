@@ -80,7 +80,10 @@ export function comparingOf(trust: AppTrust): AppComparing | null {
   return { compareWithPerson, compareWithDevice, comparison, accept, same, different, stop };
 }
 export interface AppClient
-  extends Pick<MessengerClient, 'backup' | 'close' | 'closed' | 'pauseSending' | 'unsent'> {
+  extends Pick<
+    MessengerClient,
+    'backup' | 'calls' | 'close' | 'closed' | 'pauseSending' | 'unsent'
+  > {
   readonly keys: AppKeys;
   readonly conversations: AppConversations;
   readonly trust: AppTrust;
@@ -144,6 +147,7 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
     kind: 'open',
     client: {
       userId,
+      calls: client.calls,
       keys: {
         ...client.keys,
         // A package from before these paths would take them for another one. Nothing runs then.

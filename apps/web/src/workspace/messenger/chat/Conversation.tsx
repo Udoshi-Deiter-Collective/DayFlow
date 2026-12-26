@@ -15,6 +15,8 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { ActionMenu, type MenuEntry } from '../ActionMenu';
 import { ChangedContactQuestion } from '../ChangedContactQuestion';
+import { CallButtons } from '../calls/CallButtons';
+import { mutedChats, setMuted } from '../calls/callStore';
 import type { AppConversations, AppTrust } from '../clientHolder';
 import { FAILED } from '../contacts/InviteDialogs';
 import { CANNOT_WRITE, cannotWrite } from '../groups/groupModel';
@@ -277,7 +279,15 @@ export function Conversation(props: ConversationProps): JSX.Element {
       ),
     ];
   };
+  const [isSilent, setIsSilent] = useState(() => mutedChats().includes(roomId));
   const chatEntries: readonly MenuEntry[] = [
+    {
+      label: isSilent ? 'Ring for calls from this chat' : 'Don’t ring for calls from this chat',
+      onSelect: () => {
+        setMuted(roomId, !isSilent);
+        setIsSilent(!isSilent);
+      },
+    },
     ...(chat.isWaitingForMe
       ? [
           {
@@ -336,6 +346,7 @@ export function Conversation(props: ConversationProps): JSX.Element {
         <h2 ref={heading} tabIndex={-1}>
           <MaskedText text={title} masked={masked} />
         </h2>
+        {isOver || chat.isInvitation ? null : <CallButtons roomId={roomId} />}
         <ActionMenu
           name={masked ? 'Actions for this chat' : `Actions for the chat with ${title}`}
           title={<MaskedText text={title} masked={masked} />}

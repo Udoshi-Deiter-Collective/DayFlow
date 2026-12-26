@@ -32,11 +32,15 @@ import { createMemorySyncStore, type SyncStore } from './db/sync-store.js';
 import { createLoggerOptions } from './logger.js';
 import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
+import { registerMessengerCallRoutes } from './messenger/call-routes.js';
+import { type Calls, createCalls } from './messenger/calls.js';
 import type { SafetySettings } from './messenger/config.js';
+import { isOnFor } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { createRefreshWarnings, registerMessengerDeviceRoutes } from './messenger/device-routes.js';
 import { isUnrecordedPath } from './messenger/http.js';
 import { registerMessengerIdentityCheckRoutes } from './messenger/identity-check-routes.js';
+import { createLiveKit } from './messenger/livekit.js';
 import {
   createMatrixClient,
   type MatrixClient,
@@ -126,6 +130,7 @@ export interface BuildServerOptions {
   /** Give it together with the other three, or none of the four. */
   readonly resetStore?: ResetStore;
   readonly matrixFetch?: MatrixFetch;
+  readonly livekitFetch?: typeof fetch;
   readonly enableMessengerWorker?: boolean;
 }
 
@@ -300,6 +305,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   let matrix: MatrixClient | null = null;
   let reset: ResetStore | null = null;
   let notices: SecurityNoticeWorker | null = null;
+  let calls: Calls | null = null;
   if (config.messenger) {
     const { store, safetyStore, ...others } = messengerStores(
       options,
@@ -344,6 +350,27 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     safety = safetyStore;
     rooms = roomWorker;
     reports = others.reports;
+    const callSettings = config.messenger.calls ?? null;
+    if (callSettings) {
+      const messengerConfig = config.messenger;
+      const running = createCalls({
+        serverName: messengerConfig.serverName,
+        isOnFor: (accountId) => isOnFor(messengerConfig, accountId),
+        store,
+        safety: safetyStore,
+        matrix: client,
+        livekit: createLiveKit({
+          settings: callSettings,
+          fetch: options.livekitFetch ?? fetch,
+          now: Date.now,
+        }),
+        rules: ruleTable(messengerConfig.safety.minorsEnabled),
+        now: () => Date.now(),
+        log: app.log,
+      });
+      calls = running;
+      app.addHook('onClose', () => running.stop());
+    }
     // The setting for minors may have been turned off. If this fails, so does the start: running on
     // with sessions that should have ended would be worse.
     await safetyStore.endDisallowedSessions();
@@ -352,6 +379,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       roomWorker.start();
       reportPurge.start();
       noticeWorker.start();
+      calls?.start();
     }
   }
 
@@ -425,7 +453,24 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix, reset }
       : null;
   registerMessengerRoutes(app, authCtx, messengerDeps);
+  registerMessengerCallRoutes(
+    app,
+    authCtx,
+    messengerDeps && calls && messengerDeps.config.calls
+      ? {
+          calls,
+          url: messengerDeps.config.calls.publicUrl,
+          isOnFor: (accountId) => isOnFor(messengerDeps.config, accountId),
+        }
+      : null,
+  );
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
+  // A block or removal ends calls at once, not only at the next round.
+  app.addHook('onResponse', async (request) => {
+    if (request.method === 'GET' || !/^\/v1\/messenger\/(blocks|contacts)/.test(request.url))
+      return;
+    void calls?.sweep();
+  });
   registerMessengerNameRoute(app, authCtx, messengerDeps);
   registerMessengerReportRoute(app, authCtx, messengerDeps);
   registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);

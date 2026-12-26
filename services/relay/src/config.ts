@@ -216,6 +216,11 @@ const rawEnvSchema = z.object({
   DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR: z.string().optional(),
   DAYFLOW_MESSENGER_REPORTS_PER_DAY: z.string().optional(),
   DAYFLOW_MESSENGER_ACCOUNTS: z.string().optional(),
+  DAYFLOW_CALLS_ENABLED: z.string().optional(),
+  DAYFLOW_LIVEKIT_URL: z.string().optional(),
+  DAYFLOW_LIVEKIT_INTERNAL_URL: z.string().optional(),
+  DAYFLOW_LIVEKIT_API_KEY: z.string().optional(),
+  DAYFLOW_LIVEKIT_API_SECRET: z.string().optional(),
 });
 
 function extractUrlPassword(rawUrl: string): string | null {

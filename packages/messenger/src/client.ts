@@ -7,6 +7,7 @@ import {
   preloadRustCrypto,
 } from 'matrix-js-sdk';
 import { OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
+import { createCallSignalling } from './calls/signalling.js';
 import { type ChatStore, openChatStore } from './chat/chat-store.js';
 import type {
   MessengerClient,
@@ -46,6 +47,7 @@ export { MessengerError, type MessengerErrorCode } from './errors.js';
 export type OpenedClient = Pick<
   MessengerClient,
   | 'backup'
+  | 'calls'
   | 'closed'
   | 'close'
   | 'conversations'
@@ -194,7 +196,7 @@ async function settleEnd(
 interface Running
   extends Pick<
     OpenedClient,
-    'backup' | 'conversations' | 'keys' | 'pauseSending' | 'trust' | 'unsent'
+    'backup' | 'calls' | 'conversations' | 'keys' | 'pauseSending' | 'trust' | 'unsent'
   > {
   readonly sessionEnd: Promise<SessionEnd>;
   /** Stops syncing, closes the encryption store and forgets the tokens. */
@@ -356,9 +358,10 @@ async function start(
       },
     });
     const trust = { ...people, ...comparisons, ownDevices: createOwnDevices({ matrix, crypto }) };
+    const calls = createCallSignalling({ matrix, crypto, stopped });
     await matrix.startClient({ initialSyncLimit: 30 });
     return {
-      ...{ backup: backup.state, conversations, keys, pauseSending, trust, unsent },
+      ...{ backup: backup.state, calls, conversations, keys, pauseSending, trust, unsent },
       ...{ sessionEnd, stop },
     };
   } catch (error) {
@@ -368,7 +371,7 @@ async function start(
 }
 
 function lifecycle(
-  { backup, conversations, keys, pauseSending, trust, unsent, sessionEnd, stop }: Running,
+  { backup, calls, conversations, keys, pauseSending, trust, unsent, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -406,6 +409,7 @@ function lifecycle(
 
   return {
     backup,
+    calls,
     conversations,
     keys,
     trust,

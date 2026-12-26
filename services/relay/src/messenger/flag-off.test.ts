@@ -51,6 +51,12 @@ const PHASE_2_ROUTES = [
   ['POST', '/v1/admin/messenger/reports/:id/close'],
   ['PUT', '/v1/admin/messenger/reports/:id/hold'],
 ] as const;
+/** Phase 6. Listed apart only so that each phase can be read by itself. */
+const CALL_ROUTES = [
+  ['GET', '/v1/messenger/calls'],
+  ['POST', '/v1/messenger/calls/token'],
+  ['POST', '/v1/messenger/calls/state'],
+] as const;
 const NAMES_PATH = '/v1/messenger/names';
 /** Every route that Phase 3 added, written out for the same reason. */
 const PHASE_3_ROUTES = [
@@ -127,7 +133,7 @@ describe('the relay with the messenger off', () => {
       new Set([
         ...PHASE_1_PATHS,
         NAMES_PATH,
-        ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES].map(([, path]) => path),
+        ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES, ...CALL_ROUTES].map(([, path]) => path),
       ]),
     );
     expect(PHASE_3_ROUTES).toEqual([

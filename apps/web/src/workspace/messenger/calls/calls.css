@@ -1,0 +1,106 @@
+.df-call-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--df-space-2xs);
+  align-items: center;
+}
+
+.df-ws-dialog.df-call {
+  width: calc(100vw - 32px);
+  max-width: 1080px;
+  max-height: calc(100dvh - 32px);
+}
+
+/* "Leave call" is the way out. */
+.df-call > .df-ws-dialog__surface > .df-ws-dialog__head .df-ws-icon-btn {
+  display: none;
+}
+
+.df-call__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--df-space-sm);
+}
+
+.df-call__people {
+  display: grid;
+  gap: var(--df-space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-call__person {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 120px;
+  border: var(--df-layout-focus-width) solid var(--df-ui-outline-variant);
+  border-radius: var(--df-shape-lg);
+  background: var(--df-ui-surface-container-low);
+  overflow: hidden;
+}
+
+/* The active speaker is larger, outlined and named as such. */
+.df-call__person[data-speaking] {
+  border-color: var(--df-ui-primary-strong);
+}
+
+.df-call__people:not([data-count="1"], [data-count="2"]) .df-call__person[data-speaking] {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.df-call__video,
+.df-call__screen {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.df-call__screen {
+  object-fit: contain;
+}
+
+.df-call__video[data-own] {
+  transform: scaleX(-1);
+}
+
+.df-call__name,
+.df-call__note,
+.df-call__capture {
+  margin: 0;
+  padding: var(--df-space-2xs) var(--df-space-sm);
+  color: var(--df-ink-secondary);
+  font: var(--df-font-body-sm);
+}
+
+.df-call__controls,
+.df-call__devices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--df-space-sm);
+}
+
+.df-call__controls button {
+  min-height: var(--df-layout-target);
+}
+
+.df-call__device {
+  display: flex;
+  flex-direction: column;
+  font: var(--df-font-label-md);
+}
+
+.df-auth-btn.df-call__leave {
+  background: var(--df-ui-warning-container);
+  color: var(--df-ui-on-warning-container);
+}
+
+@media (max-width: 760px) {
+  .df-call__people:not([data-count="1"], [data-count="2"]) .df-call__person[data-speaking] {
+    grid-row: span 1;
+  }
+}

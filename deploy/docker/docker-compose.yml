@@ -51,6 +51,8 @@ services:
       REDIS_URL: redis://redis:6379
       # Read only with the messenger on. In .env this is the address for a relay on the host.
       DAYFLOW_MATRIX_INTERNAL_URL: http://synapse:8008
+      # Read only with calls on.
+      DAYFLOW_LIVEKIT_INTERNAL_URL: http://livekit:7880
     ports:
       - '${DAYFLOW_RELAY_BIND:-127.0.0.1}:${DAYFLOW_RELAY_PORT:-8787}:8787'
     healthcheck:
@@ -111,6 +113,43 @@ services:
     ports:
       # Loopback only. The public reaches Synapse through a proxy that blocks sign-in and admin paths.
       - '127.0.0.1:${DAYFLOW_SYNAPSE_PORT:-8008}:8008'
+    networks:
+      - messenger
+
+  # Forwards call media, which is encrypted end to end: it cannot see or hear any of it. It has no
+  # login of its own; it accepts only tokens that the relay signs. Without a key it only waits.
+  livekit:
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    profiles: ['messenger']
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        if [ -z "$$API_KEY" ]; then echo 'Calls are off: no LiveKit key.'; exec sleep 2147483647; fi;
+        LIVEKIT_KEYS="$$API_KEY: $$API_SECRET" exec /livekit-server --node-ip "$$NODE_IP"
+    environment:
+      API_KEY: ${DAYFLOW_LIVEKIT_API_KEY:-}
+      API_SECRET: ${DAYFLOW_LIVEKIT_API_SECRET:-}
+      NODE_IP: ${DAYFLOW_LIVEKIT_NODE_IP:-127.0.0.1}
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: ${DAYFLOW_LIVEKIT_TCP_PORT:-7881}
+          udp_port: ${DAYFLOW_LIVEKIT_UDP_PORT:-7882}
+          use_external_ip: false
+        room:
+          auto_create: true
+          max_participants: 12
+          empty_timeout: 30
+          departure_timeout: 15
+        logging:
+          level: warn
+    ports:
+      # Signalling on loopback only: a proxy adds TLS. Media has to be reachable to make calls.
+      - '127.0.0.1:${DAYFLOW_LIVEKIT_PORT:-7880}:7880'
+      - '${DAYFLOW_LIVEKIT_MEDIA_BIND:-127.0.0.1}:${DAYFLOW_LIVEKIT_TCP_PORT:-7881}:${DAYFLOW_LIVEKIT_TCP_PORT:-7881}'
+      - '${DAYFLOW_LIVEKIT_MEDIA_BIND:-127.0.0.1}:${DAYFLOW_LIVEKIT_UDP_PORT:-7882}:${DAYFLOW_LIVEKIT_UDP_PORT:-7882}/udp'
     networks:
       - messenger
 
