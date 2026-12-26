@@ -10,6 +10,7 @@ import {
   upload,
 } from './api';
 import { chatBadge } from './badge';
+import { type MessageTransport, relayTransport } from './transport';
 
 export interface Upload {
   readonly key: string;
@@ -32,6 +33,8 @@ export interface ChatState {
   readonly ringing: readonly string[];
   readonly uploads: readonly Upload[];
   readonly connected: boolean;
+  /** Matrix is meant to carry messages and cannot be reached: some may not be arriving. */
+  readonly isLimited: boolean;
 }
 
 const EMPTY: ChatState = {
@@ -45,13 +48,17 @@ const EMPTY: ChatState = {
   ringing: [],
   uploads: [],
   connected: false,
+  isLimited: false,
 };
 
 const RETRY_MS = 3000;
-const PAGE = 50;
+const MATRIX_RETRY_MS = 30_000;
 
 const merge = (old: readonly Message[], next: readonly Message[]): Message[] =>
-  [...new Map([...old, ...next].map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id);
+  [...new Map([...old, ...next].map((m) => [m.id, m])).values()].sort(
+    // By time: what was copied back from Matrix has a later number than its place.
+    (a, b) => a.at.localeCompare(b.at) || a.id - b.id,
+  );
 
 const without = <T>(all: Readonly<Record<string, T>>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(all).filter(([k]) => k !== key));
@@ -63,6 +70,9 @@ export function createChatStore(token: () => string | null) {
   const stop = new AbortController();
   /** The window of chats is open, so the chat in it is being read. */
   let isShown = false;
+  let via: MessageTransport = relayTransport;
+  let isConnecting = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
 
   const set = (patch: Partial<ChatState>): void => {
     state = { ...state, ...patch };
@@ -79,19 +89,25 @@ export function createChatStore(token: () => string | null) {
     const room = state.rooms.find((r) => r.id === roomId);
     if (!isShown || document.hidden || !last || !room || room.unread === 0) return;
     set({ rooms: state.rooms.map((r) => (r.id === roomId ? { ...r, unread: 0 } : r)) });
-    quietly(chatApi.read(roomId, last.id));
+    quietly(via.read(roomId, last.id));
   };
 
   const loadRooms = async (): Promise<void> => {
-    set({ rooms: (await chatApi.rooms()).rooms });
+    const used = via;
+    const rooms = await used.rooms();
+    // Numbered by a transport that has been replaced meanwhile.
+    if (used !== via) return;
+    set({ rooms });
     if (state.activeRoom) markRead(state.activeRoom);
   };
 
   const loadMessages = async (roomId: string): Promise<void> => {
-    const { messages } = await chatApi.messages(roomId);
+    const used = via;
+    const { messages, hasMore } = await used.messages(roomId);
+    if (used !== via) return;
     set({
       messages: { ...state.messages, [roomId]: merge(state.messages[roomId] ?? [], messages) },
-      hasMore: { ...state.hasMore, [roomId]: state.hasMore[roomId] ?? messages.length === PAGE },
+      hasMore: { ...state.hasMore, [roomId]: state.hasMore[roomId] ?? hasMore },
     });
     markRead(roomId);
   };
@@ -161,10 +177,10 @@ export function createChatStore(token: () => string | null) {
         break;
       }
       case 'message':
-        received(event.message);
+        received(via.fromRelay(event.message));
         break;
       case 'reaction':
-        changed(event.message);
+        changed(via.fromRelay(event.message));
         break;
       case 'rooms':
         quietly(loadRooms());
@@ -195,10 +211,45 @@ export function createChatStore(token: () => string | null) {
     }
   };
 
+  /** Loaded only where Matrix is switched on. Until it answers, chat runs on the relay. */
+  const connectMatrix = async (me: string): Promise<void> => {
+    if (stop.signal.aborted) return;
+    try {
+      const { createMatrixTransport } = await import('./matrix/transport');
+      const matrix = await createMatrixTransport(me, {
+        message: received,
+        changed,
+        rooms: () => {
+          quietly(loadRooms());
+          // A chat that was just joined has a history now.
+          if (state.activeRoom) quietly(loadMessages(state.activeRoom));
+        },
+        health: (isUp) => {
+          if (state.isLimited === isUp) set({ isLimited: !isUp });
+        },
+      });
+      if (stop.signal.aborted) return matrix.dispose();
+      via = matrix;
+      // What is shown is numbered the relay's way: load it again.
+      set({ messages: {}, hasMore: {}, isLimited: false });
+      quietly(loadRooms());
+      if (state.activeRoom) quietly(loadMessages(state.activeRoom));
+    } catch {
+      if (stop.signal.aborted) return;
+      set({ isLimited: true });
+      retry = setTimeout(() => void connectMatrix(me), MATRIX_RETRY_MS);
+    }
+  };
+
   /** One connection: what there is now, then what happens. */
   const follow = async (): Promise<void> => {
     // Through the client, which renews an old sign-in first.
-    set({ directory: await chatApi.directory() });
+    const directory = await chatApi.directory();
+    set({ directory });
+    if (directory.transport === 'matrix' && !isConnecting) {
+      isConnecting = true;
+      void connectMatrix(directory.me);
+    }
     const response = await fetch('/v1/chat/stream', {
       headers: { Authorization: `Bearer ${token() ?? ''}` },
       signal: stop.signal,
@@ -266,7 +317,7 @@ export function createChatStore(token: () => string | null) {
 
     /** The direct chat with one person, or a group of several. */
     async openWith(members: readonly string[], title?: string): Promise<string> {
-      const { room } = await chatApi.createRoom(members, title);
+      const room = await via.createRoom(members, title);
       set({ rooms: [room, ...state.rooms.filter((r) => r.id !== room.id)] });
       openRoom(room.id);
       return room.id;
@@ -275,28 +326,32 @@ export function createChatStore(token: () => string | null) {
     async older(roomId: string): Promise<void> {
       const first = state.messages[roomId]?.[0];
       if (!first) return;
-      const { messages } = await chatApi.messages(roomId, first.id);
+      const used = via;
+      const { messages, hasMore } = await used.messages(roomId, first.id);
+      if (used !== via) return;
       set({
         messages: { ...state.messages, [roomId]: merge(messages, state.messages[roomId] ?? []) },
-        hasMore: { ...state.hasMore, [roomId]: messages.length === PAGE },
+        hasMore: { ...state.hasMore, [roomId]: hasMore },
       });
     },
 
     async send(roomId: string, text: string, noPreview = false): Promise<void> {
-      const { message } = await chatApi.send(roomId, text, crypto.randomUUID(), noPreview);
-      received(message);
+      received(await via.send(roomId, text, crypto.randomUUID(), noPreview));
     },
 
     async react(roomId: string, messageId: number, emoji: string): Promise<void> {
-      changed((await chatApi.react(roomId, messageId, emoji)).message);
+      changed(await via.react(roomId, messageId, emoji));
     },
 
     async postInvite(roomId: string, title: string, video: boolean): Promise<void> {
-      received((await chatApi.inviteCard(roomId, title, video, crypto.randomUUID())).message);
+      const { message } = await chatApi.inviteCard(roomId, title, video, crypto.randomUUID());
+      received(via.fromRelay(message));
     },
 
     async addMembers(roomId: string, members: readonly string[]): Promise<void> {
       await chatApi.addMembers(roomId, members);
+      // They can also be brought in by the next message.
+      quietly(via.membersAdded(roomId));
       await loadRooms();
     },
 
@@ -310,11 +365,14 @@ export function createChatStore(token: () => string | null) {
       upload(roomId, file, key, token, (share) => update({ share })).then(
         (message) => {
           set({ uploads: state.uploads.filter((u) => u.key !== key) });
-          received(message);
+          received(via.fromRelay(message));
         },
         (error: Error) => update({ error: error.message }),
       );
     },
+
+    /** What the shared panel lists. */
+    shared: (roomId: string) => via.shared(roomId),
 
     dismissUpload(key: string): void {
       set({ uploads: state.uploads.filter((u) => u.key !== key) });
@@ -326,6 +384,8 @@ export function createChatStore(token: () => string | null) {
 
     dispose(): void {
       stop.abort();
+      clearTimeout(retry);
+      via.dispose();
       document.removeEventListener('visibilitychange', onVisible);
       chatBadge.set(0);
       endListeners.clear();

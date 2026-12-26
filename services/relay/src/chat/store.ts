@@ -33,6 +33,7 @@ export interface Room {
   readonly unread: number;
   readonly lastAt: string;
   readonly last: StoredMessage | null;
+  readonly matrixRoomId?: string;
 }
 
 export interface NewMessage {
@@ -81,7 +82,10 @@ const toMessage = (r: MessageRow): StoredMessage => ({
   at: r.created_at.toISOString(),
 });
 
-export function createChatStore(pool: Pool) {
+export function createChatStore(pool: Pool, { isMatrixOn = false } = {}) {
+  /** What may be shown: with Matrix on, the copies of its own messages stay out. */
+  const shown = isMatrixOn ? 'matrix_event_id IS NULL' : 'TRUE';
+
   /** The messages with what people said about them by emoji. */
   const withReactions = async (list: StoredMessage[]): Promise<StoredMessage[]> => {
     if (list.length === 0) return list;
@@ -116,13 +120,16 @@ export function createChatStore(pool: Pool) {
       members: string[];
       unread: string;
       last: MessageRow | null;
+      matrix_room_id: string | null;
     }>(
-      `SELECT r.id, r.is_group, r.title, r.last_message_at,
+      `SELECT r.id, r.is_group, r.title, r.last_message_at, r.matrix_room_id,
               (SELECT array_agg(account_id) FROM chat_members WHERE room_id = r.id) AS members,
               (SELECT count(*) FROM chat_messages
-                WHERE room_id = r.id AND id > me.read_id AND sender_id <> me.account_id) AS unread,
+                WHERE room_id = r.id AND id > me.read_id AND sender_id <> me.account_id
+                  AND matrix_event_id IS NULL) AS unread,
               (SELECT to_jsonb(m) FROM chat_messages m
-                WHERE m.room_id = r.id ORDER BY m.id DESC LIMIT 1) AS last
+                WHERE m.room_id = r.id AND ${shown}
+                ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last
          FROM chat_members me JOIN chat_rooms r ON r.id = me.room_id
         WHERE me.account_id = $1 AND ($2::text IS NULL OR r.id = $2)
         ORDER BY r.last_message_at DESC`,
@@ -137,12 +144,41 @@ export function createChatStore(pool: Pool) {
       lastAt: r.last_message_at.toISOString(),
       // In JSON the time is a string.
       last: r.last ? toMessage({ ...r.last, created_at: new Date(r.last.created_at) }) : null,
+      ...(r.matrix_room_id ? { matrixRoomId: r.matrix_room_id } : {}),
     }));
   };
 
   return {
     members,
     rooms,
+
+    /** Who is in the chat that this Matrix room carries, or null when it carries none. */
+    async matrixRoomMembers(matrixRoomId: string): Promise<string[] | null> {
+      const res = await pool.query<{ account_id: string }>(
+        `SELECT m.account_id FROM chat_rooms r JOIN chat_members m ON m.room_id = r.id
+          WHERE r.matrix_room_id = $1`,
+        [matrixRoomId],
+      );
+      return res.rows.length > 0 ? res.rows.map((r) => r.account_id) : null;
+    },
+
+    /**
+     * Records the Matrix room of a chat and returns the one that counts: the first to be recorded
+     * stays. Null when that Matrix room belongs to another chat.
+     */
+    async setMatrixRoom(roomId: string, matrixRoomId: string): Promise<string | null> {
+      try {
+        const res = await pool.query<{ matrix_room_id: string }>(
+          `UPDATE chat_rooms SET matrix_room_id = COALESCE(matrix_room_id, $2)
+            WHERE id = $1 RETURNING matrix_room_id`,
+          [roomId, matrixRoomId],
+        );
+        return res.rows[0]?.matrix_room_id ?? null;
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') return null;
+        throw error;
+      }
+    },
 
     async people(): Promise<Person[]> {
       return (await pool.query<Person>('SELECT id, name FROM chat_people()')).rows;
@@ -189,8 +225,10 @@ export function createChatStore(pool: Pool) {
 
     async messages(roomId: string, before: number | null): Promise<StoredMessage[]> {
       const res = await pool.query<MessageRow>(
-        `SELECT * FROM chat_messages WHERE room_id = $1 AND ($2::bigint IS NULL OR id < $2)
-          ORDER BY id DESC LIMIT 50`,
+        `SELECT * FROM chat_messages
+          WHERE room_id = $1 AND ${shown} AND ($2::bigint IS NULL OR
+                (created_at, id) < (SELECT created_at, id FROM chat_messages WHERE id = $2))
+          ORDER BY created_at DESC, id DESC LIMIT 50`,
         [roomId, before],
       );
       return withReactions(res.rows.reverse().map(toMessage));
@@ -200,8 +238,8 @@ export function createChatStore(pool: Pool) {
     async shared(roomId: string): Promise<{ files: StoredMessage[]; links: StoredMessage[] }> {
       const pick = async (condition: string): Promise<StoredMessage[]> => {
         const res = await pool.query<MessageRow>(
-          `SELECT * FROM chat_messages WHERE room_id = $1 AND ${condition}
-            ORDER BY id DESC LIMIT 100`,
+          `SELECT * FROM chat_messages WHERE room_id = $1 AND ${shown} AND ${condition}
+            ORDER BY created_at DESC, id DESC LIMIT 100`,
           [roomId],
         );
         return res.rows.map(toMessage);

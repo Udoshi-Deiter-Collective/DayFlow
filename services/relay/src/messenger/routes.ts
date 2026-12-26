@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { type AuthContext, authenticateRequest } from '../auth/sessions.js';
 import { isOnFor, type MessengerConfig } from './config.js';
 import { handleMessengerError, hideRoute, noStore, refuse } from './http.js';
+import { matrixUserId } from './identifiers.js';
+import type { OpenDirectory } from './open-directory.js';
 import type { MessengerService, StartSessionResult } from './service.js';
 
 /**
@@ -40,6 +42,8 @@ export function registerMessengerRoutes(
   app: FastifyInstance,
   ctx: AuthContext,
   messenger: { readonly config: MessengerConfig; readonly service: MessengerService } | null,
+  /** Null: the open directory is off, and there is no list. */
+  directory: OpenDirectory | null = null,
 ): void {
   const options = (max: number) => ({
     onRequest: noStore,
@@ -57,6 +61,7 @@ export function registerMessengerRoutes(
     const hidden = { onRequest: [noStore, hideRoute] };
     app.post('/v1/messenger/session', hidden, hideRoute);
     app.delete('/v1/messenger/session', hidden, hideRoute);
+    app.get('/v1/messenger/directory', hidden, hideRoute);
     return;
   }
   const { config, service } = messenger;
@@ -105,6 +110,24 @@ export function registerMessengerRoutes(
     }
     return refuse(reply, ...REFUSALS[result.kind]);
   });
+
+  if (directory !== null) {
+    /** The Matrix ID of everyone, by DayFlow account. Names and presence come from chat. */
+    app.get('/v1/messenger/directory', options(60), async (request, reply) => {
+      const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+      if (!principal) return reply;
+      if (!isOnFor(config, principal.accountId)) return refuse(reply, ...REFUSALS.not_available);
+      const members = await directory.members();
+      return {
+        people: members
+          .filter(({ accountId }) => isOnFor(config, accountId))
+          .map(({ accountId, localpart }) => ({
+            id: accountId,
+            userId: matrixUserId(localpart, config.serverName),
+          })),
+      };
+    });
+  }
 
   app.delete('/v1/messenger/session', options(20), async (request, reply) => {
     const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });

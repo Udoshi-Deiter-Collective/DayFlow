@@ -48,6 +48,10 @@ export interface MessengerConfig {
   readonly push?: PushConfig | null;
   /** The only accounts that may use messages, for a trial. Null: everyone, by explicit choice. */
   readonly accounts: ReadonlySet<string> | null;
+  /** Every account may use Matrix and reach every other, with nothing to set up. */
+  readonly openDirectory?: boolean;
+  /** Readable messages and reactions, as well as encrypted ones. */
+  readonly plaintext?: boolean;
   /** Calls through LiveKit. Missing or null: there are none. */
   readonly calls?: CallSettings | null;
 }
@@ -73,6 +77,8 @@ export interface MessengerEnv {
   readonly DAYFLOW_MATRIX_INTERNAL_URL?: string | undefined;
   readonly DAYFLOW_MATRIX_JWT_PRIVATE_KEY?: string | undefined;
   readonly DAYFLOW_MATRIX_POLICY_SECRET?: string | undefined;
+  readonly DAYFLOW_MATRIX_OPEN_DIRECTORY?: string | undefined;
+  readonly DAYFLOW_MATRIX_PLAINTEXT?: string | undefined;
   readonly DAYFLOW_MESSENGER_MINORS_ENABLED?: string | undefined;
   readonly DAYFLOW_MESSENGER_INVITES_PER_DAY?: string | undefined;
   readonly DAYFLOW_MESSENGER_NEW_ACCOUNT_INVITES_PER_DAY?: string | undefined;
@@ -323,6 +329,12 @@ export function parseMessengerConfig(
     DEFAULT_SAFETY.wrongCodesPerHour,
   );
   const reportsPerDay = limit('DAYFLOW_MESSENGER_REPORTS_PER_DAY', DEFAULT_SAFETY.reportsPerDay);
+  const openDirectory = attempt(() =>
+    parseSwitch(env.DAYFLOW_MATRIX_OPEN_DIRECTORY, 'DAYFLOW_MATRIX_OPEN_DIRECTORY', false),
+  );
+  const plaintext = attempt(() =>
+    parseSwitch(env.DAYFLOW_MATRIX_PLAINTEXT, 'DAYFLOW_MATRIX_PLAINTEXT', false),
+  );
   // Checked by the number of issues below, because null is a valid value.
   const accounts = attempt(() => parseAccounts(env.DAYFLOW_MESSENGER_ACCOUNTS));
   const push = attempt(() => parsePush(env));
@@ -370,6 +382,8 @@ export function parseMessengerConfig(
         reportsPerDay,
       },
       accounts,
+      openDirectory: openDirectory === true,
+      plaintext: plaintext === true,
       calls,
       push,
     },

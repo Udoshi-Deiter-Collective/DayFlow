@@ -3,7 +3,6 @@ import type { RelayRepository } from '../db/repository.js';
 import { newMatrixIdentifiers } from './identifiers.js';
 import type { MatrixSessions } from './matrix-client.js';
 import type { RevocationWorker } from './revocation-worker.js';
-import type { SafetyStore } from './safety-store.js';
 import type { MatrixDevice, MessengerStore } from './store.js';
 
 export type StartSessionResult =
@@ -71,7 +70,10 @@ export function createMessengerService({
 }: {
   readonly repo: Pick<RelayRepository, 'getAccount' | 'getDevice'>;
   readonly store: MessengerStore;
-  readonly safety: Pick<SafetyStore, 'getProfile'>;
+  /** Whether this account may use messages: its profile says so, or the directory is open. */
+  readonly safety: {
+    getProfile(accountId: string): Promise<{ readonly isAvailable: boolean } | null>;
+  };
   readonly matrix: MatrixSessions;
   readonly worker: Pick<RevocationWorker, 'kick'>;
   readonly log: FastifyBaseLogger;

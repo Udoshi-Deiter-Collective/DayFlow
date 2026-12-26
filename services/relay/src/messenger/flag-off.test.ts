@@ -143,6 +143,8 @@ describe('the relay with the messenger off', () => {
       new Set([
         ...PHASE_1_PATHS,
         NAMES_PATH,
+        // The open directory (024). Its own tests cover both switches.
+        '/v1/messenger/directory',
         // Phase 5. Its rooms route is under the same address.
         '/v1/messenger/push',
         ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES, ...CALL_ROUTES, ...PEOPLE_LIST_ROUTES].map(

@@ -31,6 +31,7 @@ import {
   createMemoryMessengerStore,
   type MemoryMessengerState,
 } from './memory-store.js';
+import { createMemoryOpenDirectory } from './open-directory.js';
 import type { AgeBand } from './pair-rules.js';
 import {
   createMemoryReportData,
@@ -83,6 +84,8 @@ export async function giveBand(
 }
 
 export interface MessengerHarness {
+  /** The accounts and devices behind `repo`, for a state that it has no method for. */
+  readonly relayData: MemoryRelayStore;
   readonly app: FastifyInstance;
   readonly config: RelayConfig;
   readonly repo: RelayRepository;
@@ -222,6 +225,7 @@ async function startHarness(
     adminRepo,
     mailer,
     messengerStore: store,
+    openDirectory: createMemoryOpenDirectory({ relay, state }),
     safetyStore: wrapSafety(safety),
     reportStore: wrapReports(
       createMemoryReportStore({ state, settings: messenger.safety, data: world.reportData }),
@@ -275,6 +279,7 @@ async function startHarness(
   return {
     app,
     config,
+    relayData: relay,
     repo,
     adminRepo,
     safety,

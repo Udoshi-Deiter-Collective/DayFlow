@@ -37,6 +37,7 @@ import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import { registerMessengerCallRoutes } from './messenger/call-routes.js';
 import { type Calls, createCalls } from './messenger/calls.js';
+import { chatRoomGate } from './messenger/chat-rooms.js';
 import type { SafetySettings } from './messenger/config.js';
 import { isOnFor } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
@@ -59,6 +60,11 @@ import {
   createMemoryMessengerStore,
 } from './messenger/memory-store.js';
 import { registerMessengerNameRoute } from './messenger/name-routes.js';
+import {
+  createMemoryOpenDirectory,
+  type OpenDirectory,
+  openPolicyFacts,
+} from './messenger/open-directory.js';
 import { ruleTable } from './messenger/pair-rules.js';
 import { registerMessengerPeopleRoutes } from './messenger/people-routes.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
@@ -136,6 +142,8 @@ export interface BuildServerOptions {
   readonly logDestination?: NodeJS.WritableStream;
   /** Give all three stores or none: they share data, such as who has which Matrix name. */
   readonly messengerStore?: MessengerStore;
+  /** Needed with the open directory on, when the stores are given. */
+  readonly openDirectory?: OpenDirectory;
   readonly safetyStore?: SafetyStore;
   readonly reportStore?: ReportStore;
   /** Give it together with the other three, or none of the four. */
@@ -155,7 +163,7 @@ export interface BuildServerOptions {
 
 /** The given stores, or memory ones that share their data, so that a review ends sessions. */
 function messengerStores(
-  { messengerStore, safetyStore, reportStore, resetStore }: BuildServerOptions,
+  { messengerStore, safetyStore, reportStore, resetStore, openDirectory }: BuildServerOptions,
   settings: SafetySettings,
   relay: MemoryRelayStore | undefined,
   admin: AdminRepository,
@@ -164,9 +172,17 @@ function messengerStores(
   readonly safetyStore: SafetyStore;
   readonly reports: ReportStore;
   readonly reset: ResetStore;
+  readonly directory: OpenDirectory | null;
 } {
   if (messengerStore && safetyStore && reportStore && resetStore) {
-    return { store: messengerStore, safetyStore, reports: reportStore, reset: resetStore };
+    const directory = openDirectory ?? null;
+    return {
+      store: messengerStore,
+      safetyStore,
+      reports: reportStore,
+      reset: resetStore,
+      directory,
+    };
   }
   if (messengerStore || safetyStore || reportStore || resetStore) {
     throw new Error(
@@ -175,6 +191,9 @@ function messengerStores(
   }
   const state = createMemoryMessengerState();
   return {
+    directory:
+      openDirectory ??
+      createMemoryOpenDirectory({ relay: relay ?? createMemoryRelayStore(), state }),
     // Without the accounts it knows nobody, and so allows nobody.
     reset: createMemoryResetStore({ relay: relay ?? createMemoryRelayStore(), state, admin }),
     store: createMemoryMessengerStore({ state, ...(relay ? { relay } : {}) }),
@@ -318,6 +337,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   const mailer = options.mailer ?? createMemoryMailer();
   let messenger: MessengerService | null = null;
+  let directory: OpenDirectory | null = null;
   let safety: SafetyStore | null = null;
   let rooms: RoomWorker | null = null;
   let reports: ReportStore | null = null;
@@ -334,6 +354,10 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       adminRepo,
     );
     reset = others.reset;
+    if (config.messenger.openDirectory) {
+      if (!others.directory) throw new Error('openDirectory must be given with the other stores');
+      directory = others.directory;
+    }
     const client = createMatrixClient({
       config: config.messenger,
       fetch: options.matrixFetch ?? fetch,
@@ -344,7 +368,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     messenger = createMessengerService({
       repo,
       store,
-      safety: safetyStore,
+      // With the open directory nobody needs a profile; the account itself is checked anyway.
+      safety: directory ? { getProfile: async () => ({ isAvailable: true }) } : safetyStore,
       matrix: client,
       worker,
       log: app.log,
@@ -383,7 +408,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     safety = safetyStore;
     rooms = roomWorker;
     reports = others.reports;
-    const callSettings = config.messenger.calls ?? null;
+    // The open directory is chat's, and so are its calls. The calls here share chat's LiveKit, and
+    // their rounds would put out everyone in a call that they do not know.
+    const callSettings = directory ? null : (config.messenger.calls ?? null);
     if (callSettings) {
       const messengerConfig = config.messenger;
       const running = createCalls({
@@ -406,7 +433,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     }
     // The setting for minors may have been turned off. If this fails, so does the start: running on
     // with sessions that should have ended would be worse.
-    await safetyStore.endDisallowedSessions();
+    // The open directory asks for no age band, so this would end nearly everyone's session.
+    if (!directory) await safetyStore.endDisallowedSessions();
     if (options.enableMessengerWorker) {
       worker.start();
       roomWorker.start();
@@ -504,7 +532,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     config.messenger && messenger && safety && rooms && reports && matrix && reset
       ? { config: config.messenger, service: messenger, safety, rooms, reports, matrix, reset }
       : null;
-  registerMessengerRoutes(app, authCtx, messengerDeps);
+  registerMessengerRoutes(app, authCtx, messengerDeps, directory);
   registerMessengerCallRoutes(
     app,
     authCtx,
@@ -556,8 +584,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     messengerDeps && {
       policySecret: messengerDeps.config.policySecret,
       serverName: messengerDeps.config.serverName,
-      store: messengerDeps.safety,
+      store: directory ? openPolicyFacts(messengerDeps.safety, directory) : messengerDeps.safety,
       rules: ruleTable(messengerDeps.config.safety.minorsEnabled),
+      isPlaintext: messengerDeps.config.plaintext === true,
+      ...(directory && options.chatStore
+        ? {
+            gate: chatRoomGate(options.chatStore, directory, config.chat.transport === 'matrix'),
+          }
+        : {}),
       reset: messengerDeps.reset,
       // Only where the workers run: elsewhere the relay that runs them finds the job by itself.
       ...(options.enableMessengerWorker && notices ? { onNotice: notices.kick } : {}),

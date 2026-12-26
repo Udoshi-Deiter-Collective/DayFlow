@@ -10,10 +10,22 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect } from '@playwright/test';
+import { matrixStack, publicProxy } from './matrix-stack.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
+/** `--matrix`: the same scenario with words and reactions over Matrix. */
+const MATRIX = process.argv.includes('--matrix');
 const relayDist = (path) => import(join(ROOT, 'services/relay/dist', path));
-const PORT = { pg: 25432, relay: 28787, web: 24173, lk: 27880, lkTcp: 27881, lkUdp: 27882 };
+const PORT = {
+  pg: 25432,
+  relay: 28787,
+  web: 24173,
+  lk: 27880,
+  lkTcp: 27881,
+  lkUdp: 27882,
+  synapse: 28019,
+  proxy: 28020,
+};
 const LIVEKIT =
   'livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c';
 // The address of this machine on its network: a browser can always reach it, also on a host with
@@ -29,9 +41,14 @@ const cleanups = [];
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
 const step = (text) => console.log(`ok - ${text}`);
 
-function container(name, args) {
-  docker('run', '-d', '--rm', '--name', name, ...args);
-  cleanups.push(() => docker('rm', '-f', name));
+/** `env` values go by name, so that no secret shows in the list of processes. */
+function container(name, args, env = {}) {
+  const named = Object.keys(env).flatMap((k) => ['-e', k]);
+  execFileSync('docker', ['run', '-d', '--name', name, ...named, ...args], {
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  cleanups.push(() => docker('rm', '-f', '-v', name));
 }
 
 async function until(what, check) {
@@ -79,6 +96,24 @@ async function main() {
     HOST_IP,
   ]);
 
+  // The browser reaches the homeserver through the same path rules as in production.
+  const proxy = MATRIX
+    ? publicProxy({ root: ROOT, target: `http://127.0.0.1:${PORT.synapse}`, port: PORT.proxy })
+    : null;
+  await proxy?.listen();
+  if (proxy) cleanups.push(() => proxy.close());
+  const matrixServer = MATRIX
+    ? matrixStack({
+        root: ROOT,
+        run,
+        synapsePort: PORT.synapse,
+        publicUrl: proxy.url,
+        container,
+        docker: (args) => docker(...args),
+        until,
+      })
+    : null;
+
   const { createDbPool } = await relayDist('db/pool.js');
   const { runMigrations } = await relayDist('db/migrate.js');
   const owner = createDbPool(`postgres://dayflow:${ownerPass}@127.0.0.1:${PORT.pg}/dayflow`);
@@ -96,7 +131,8 @@ async function main() {
   const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' });
   const { loadConfig } = await relayDist('config.js');
   const config = loadConfig({
-    DAYFLOW_RELAY_BIND: '127.0.0.1',
+    // Synapse's container reaches the relay through the Docker gateway, not through loopback.
+    DAYFLOW_RELAY_BIND: MATRIX ? '0.0.0.0' : '127.0.0.1',
     DAYFLOW_RELAY_PORT: String(PORT.relay),
     DAYFLOW_PUBLIC_URL: web,
     DAYFLOW_WEB_ORIGIN: web,
@@ -116,6 +152,7 @@ async function main() {
     DAYFLOW_LIVEKIT_API_KEY: apiKey,
     DAYFLOW_LIVEKIT_API_SECRET: apiSecret,
     DAYFLOW_CHAT_FILES_DIR: join(work, 'files'),
+    ...(matrixServer && { ...matrixServer.relay, DAYFLOW_CHAT_TRANSPORT: 'matrix' }),
   });
   const { buildServer } = await relayDist('server.js');
   const { createPostgresRepository } = await relayDist('db/repository.js');
@@ -123,17 +160,30 @@ async function main() {
   const { createChatStore } = await relayDist('chat/store.js');
   const { createMemoryMailer } = await relayDist('mail/mailer.js');
   const mailer = createMemoryMailer();
-  const app = await buildServer({
+  const relayParts = async (config, isMatrixOn) => ({
     config,
     checkDb: async () => true,
     checkRedis: async () => true,
     repo: createPostgresRepository(pool),
     adminRepo: createPostgresAdminRepository(pool),
-    chatStore: createChatStore(pool),
+    chatStore: createChatStore(pool, { isMatrixOn }),
     mailer,
+    ...(await matrixServer?.stores({ relayDist, pool, safety: config.messenger.safety })),
   });
-  await app.listen({ host: '127.0.0.1', port: PORT.relay });
+  const listen = async (config, isMatrixOn) => {
+    const server = await buildServer(await relayParts(config, isMatrixOn));
+    await server.listen({ host: MATRIX ? '0.0.0.0' : '127.0.0.1', port: PORT.relay });
+    return server;
+  };
+  let app = await listen(config, MATRIX);
   cleanups.push(() => app.close());
+  /** Restarts the relay with Matrix switched off, as a way back would. */
+  const turnMatrixOff = async () => {
+    app.server.closeAllConnections();
+    await app.close();
+    app = await listen({ ...config, chat: { ...config.chat, transport: 'relay' } }, false);
+  };
+  const synapse = await matrixServer?.start(PORT.relay);
 
   const preview = spawn(
     'pnpm',
@@ -179,6 +229,7 @@ async function main() {
       console.log(trace.slice(-25).join('\n'));
     }
     console.log(docker('logs', '--tail', '40', `${run}-livekit`));
+    if (synapse) console.log(docker('logs', '--tail', '40', synapse));
     console.log(problems);
   };
   async function user(name, viewport = { width: 1280, height: 800 }) {
@@ -199,6 +250,13 @@ async function main() {
       (r) => r.url().includes('/call') && trace.push(`${r.method()} ${r.url().split('/v1/')[1]}`),
     );
     page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
+    let isSynced = !MATRIX;
+    page.on('response', (r) => {
+      if (r.url().includes('/_matrix/client/v3/sync') && r.ok()) isSynced = true;
+      if (r.url().includes('/_matrix/') && !r.ok()) {
+        trace.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
+      }
+    });
     const email = `${name}@example.test`;
     await page.goto(`${web}/request-account`);
     await page.locator('#df-auth-first-name').fill(name);
@@ -215,6 +273,7 @@ async function main() {
       .press('Enter')
       .catch(() => {});
     await expect(page.getByRole('button', { name: 'DayFlow Messenger' })).toBeVisible();
+    await until(`Matrix for ${name}`, () => isSynced);
     return { name, page, context };
   }
   const openChat = async ({ page }) => {
@@ -494,8 +553,262 @@ async function main() {
   await expect(again.locator('.df-chat-messages').getByText('Hello Bob')).toBeVisible();
   step('after a reload the history is there');
 
+  const box = a.getByRole('textbox', { name: 'Message' });
+  const say = async (text) => {
+    await box.fill(text);
+    await box.press('Enter');
+    await expect(a.locator('.df-chat-messages').getByText(text, { exact: true })).toBeVisible();
+  };
+  const list = (window) => window.locator('.df-chat-messages');
+  const withChat = async (who, name) => {
+    const window = await openChat(who);
+    const back = window.getByRole('button', { name: 'Back to conversations' });
+    if (await back.isVisible()) await back.click();
+    await window.getByRole('button', { name }).first().click();
+    return window;
+  };
+
+  await withChat(alice, /^bob/);
+  const mine = list(a).locator('.df-chat-msg', { hasText: 'Hello Bob' });
+  await expect(mine.getByRole('button', { name: '👍 1' })).toBeVisible();
+  await list(again)
+    .locator('.df-chat-msg', { hasText: 'Hello Bob' })
+    .getByRole('button', { name: '👍 1' })
+    .click();
+  await expect(mine.getByRole('button', { name: '👍 1' })).toBeHidden();
+  step('a reaction is taken back, and goes on the other side too');
+
+  await box.fill('no card for https://example.com/quiet please');
+  await a.getByRole('button', { name: 'Remove link preview' }).click();
+  await box.press('Enter');
+  const quiet = list(again).locator('.df-chat-msg', { hasText: 'no card for' });
+  await expect(quiet).toBeVisible();
+  await expect(quiet.locator('.df-chat-link')).toHaveCount(0);
+  step('a link sent without its preview stays without one');
+
+  for (let i = 1; i <= 55; i++) await say(`filler ${i}`);
+  await bob.page.reload();
+  const fresh = await withChat(bob, /^alice/);
+  await expect(list(fresh).getByText('filler 55', { exact: true })).toBeVisible();
+  await expect(list(fresh).getByText('Hello Bob')).toBeHidden();
+  await fresh.getByRole('button', { name: 'Earlier messages' }).click();
+  await expect(list(fresh).getByText('Hello Bob')).toBeVisible();
+  await expect(list(fresh).getByText('filler 1', { exact: true })).toBeVisible();
+  step('earlier messages load, in one history with the files and call notes');
+
+  const dave = await user('dave');
+  await expect(a.getByRole('button', { name: /^Message dave/ })).toBeVisible();
+  await dave.page.goto('about:blank');
+  await a.getByRole('button', { name: /^Message dave/ }).click();
+  await expect(a.getByRole('heading', { name: 'dave' })).toBeVisible();
+  await say('While you were away');
+  await dave.page.goto(web);
+  await expect(dave.page.locator('.df-ws-messenger-badge')).toHaveText('1', { timeout: 20_000 });
+  const d = await withChat(dave, /^alice/);
+  await expect(list(d).getByText('While you were away')).toBeVisible();
+  step('a new chat with someone who was away is waiting, and counted as unread');
+
+  const tab = await bob.context.newPage();
+  tab.on('pageerror', (e) => problems.push(`bob, second tab: ${e.message}`));
+  await tab.goto(web);
+  const second = await withChat({ page: tab }, /^alice/);
+  await withChat(alice, /^bob/);
+  await expect(list(second).getByText('filler 55', { exact: true })).toBeVisible();
+  await say('to both tabs');
+  await expect(list(second).getByText('to both tabs')).toBeVisible();
+  await expect(list(fresh).getByText('to both tabs')).toBeVisible();
+  await tab.close();
+  step('two tabs of one person both receive');
+
+  await withChat(alice, /^Everyone/);
+  await a.getByRole('button', { name: 'Conf / Invite' }).click();
+  await sheet.locator('label', { hasText: 'dave' }).click();
+  await sheet.getByRole('button', { name: 'Post invite card' }).click();
+  await expect(sheet).toBeHidden();
+  await say('welcome dave');
+  const group = await withChat(dave, /^Everyone/);
+  await expect(list(group).getByText('welcome dave')).toBeVisible();
+  await expect(list(group).getByText('Hello all')).toBeVisible();
+  step('someone added to a group reads it, what was said before included');
+
+  /** The Matrix room of the group. */
+  let everyone;
+  if (MATRIX) {
+    const onRelay = await owner.query(
+      "SELECT count(*)::int AS n FROM chat_messages WHERE kind = 'text'",
+    );
+    expect(onRelay.rows[0].n, 'words that went over the relay').toBe(0);
+    const rooms = await owner.query(
+      'SELECT count(*)::int AS n FROM chat_rooms WHERE matrix_room_id IS NOT NULL',
+    );
+    expect(rooms.rows[0].n).toBe(3);
+    step('every message went over Matrix');
+
+    everyone = (
+      await owner.query("SELECT matrix_room_id AS id FROM chat_rooms WHERE title = 'Everyone'")
+    ).rows[0].id;
+    // With a real member's own Matrix token, around the app.
+    const chats = await owner.query(
+      `SELECT r.matrix_room_id AS id FROM chat_rooms r JOIN chat_members m ON m.room_id = r.id
+         JOIN chat_people() p ON p.id = m.account_id
+        WHERE NOT r.is_group GROUP BY r.id HAVING array_agg(p.name ORDER BY p.name) = $1`,
+      [['alice', 'bob']],
+    );
+    const outsider = await dave.page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage[Object.keys(localStorage).find((k) => k.startsWith('df.chat.matrix.'))],
+        ).userId,
+    );
+    const status = await alice.page.evaluate(
+      async ([room, userId]) => {
+        const key = Object.keys(localStorage).find((k) => k.startsWith('df.chat.matrix.'));
+        const { homeserverUrl, accessToken } = JSON.parse(localStorage[key]);
+        const res = await fetch(
+          `${homeserverUrl}/_matrix/client/v3/rooms/${encodeURIComponent(room)}/invite`,
+          {
+            method: 'POST',
+            headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ user_id: userId }),
+          },
+        );
+        return res.status;
+      },
+      [chats.rows[0].id, outsider],
+    );
+    expect(status, 'inviting an outsider into a chat').toBe(403);
+    step('a member cannot let an outsider into a chat by going around the app');
+
+    const banner = 'Some messages may not be arriving';
+    await dave.page.route(`${proxy.url}/**`, (route) => route.abort());
+    await dave.page.reload();
+    const cut = await withChat(dave, /^Everyone/);
+    await expect(cut.getByText(banner)).toBeVisible();
+    await cut.locator('textarea').fill('sent without Matrix');
+    await cut.locator('textarea').press('Enter');
+    await expect(list(cut).getByText('sent without Matrix', { exact: true })).toBeVisible();
+    await dave.page.unroute(`${proxy.url}/**`);
+    step('with the homeserver out of reach, the person is told and can still send');
+
+    await owner.query(
+      "UPDATE chat_rooms SET matrix_room_id = '!gone:localhost' WHERE title = 'Everyone'",
+    );
+    await dave.page.reload();
+    const broken = await withChat(dave, /^Everyone/);
+    await broken.locator('textarea').fill('sent past a broken room');
+    await broken.locator('textarea').press('Enter');
+    await expect(list(broken).getByText('sent past a broken room', { exact: true })).toBeVisible();
+    const viaRelay = await owner.query(
+      "SELECT count(*)::int AS n FROM chat_messages WHERE body = 'sent past a broken room'",
+    );
+    expect(viaRelay.rows[0].n).toBe(1);
+    await owner.query("UPDATE chat_rooms SET matrix_room_id = $1 WHERE title = 'Everyone'", [
+      everyone,
+    ]);
+    step('a chat whose Matrix room is broken still sends');
+  }
+  // As after a switch-over: what was written on the relay before stays, among the new.
+  await owner.query(
+    `INSERT INTO chat_messages (room_id, sender_id, kind, body)
+     SELECT r.id, p.id, 'text', 'written on the relay'
+       FROM chat_rooms r, chat_people() p WHERE r.title = 'Everyone' AND p.name = 'alice'`,
+  );
+  await dave.page.reload();
+  const kept = await withChat(dave, /^Everyone/);
+  const older = list(kept).locator('.df-chat-msg', { hasText: 'written on the relay' });
+  await older.getByRole('button', { name: 'Add a reaction' }).click();
+  await older.getByRole('button', { name: 'React with 🎉' }).click();
+  await expect(older.getByRole('button', { name: '🎉 1' })).toBeVisible();
+  step('history kept on the relay shows among the rest and takes reactions');
+
+  if (MATRIX) {
+    // As deploy/synapse/README.md says to do it.
+    const copy = () =>
+      JSON.parse(
+        execFileSync('node', [join(ROOT, 'services/relay/dist/chat/copy-back.js')], {
+          env: {
+            ...process.env,
+            DATABASE_URL: `postgres://dayflow_app:${appPass}@127.0.0.1:${PORT.pg}/dayflow`,
+          },
+          input: execFileSync(
+            'docker',
+            ['exec', '-i', `${run}-synapse-pg`, 'psql', '-U', 'synapse', '-d', 'synapse', '-At'],
+            { input: readFileSync(join(ROOT, 'deploy/synapse/copy-back.sql')), encoding: 'utf8' },
+          ),
+          encoding: 'utf8',
+        }),
+      );
+    const onMatrix = list(await withChat(dave, /^Everyone/)).locator('.df-chat-msg', {
+      hasText: 'welcome dave',
+    });
+    await onMatrix.getByRole('button', { name: 'Add a reaction' }).click();
+    await onMatrix.getByRole('button', { name: 'React with 🎉' }).click();
+    await expect(onMatrix.getByRole('button', { name: '🎉 1' })).toBeVisible();
+    // A character Postgres cannot hold, as anyone could send it around the app.
+    const odd = await alice.page.evaluate(async (room) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('df.chat.matrix.'));
+      const { homeserverUrl, accessToken } = JSON.parse(localStorage[key]);
+      const res = await fetch(
+        `${homeserverUrl}/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/odd`,
+        {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ msgtype: 'm.text', body: 'odd\u0000one' }),
+        },
+      );
+      return res.status;
+    }, everyone);
+    expect(odd).toBe(200);
+    const first = copy();
+    expect(first.messages).toBeGreaterThan(55);
+    expect(first.reactions).toBeGreaterThan(0);
+    expect(first.skipped).toBe(0);
+    expect(copy(), 'a second run').toMatchObject({ messages: 0, reactions: 0 });
+    await dave.page.reload();
+    const still = await withChat(dave, /^Everyone/);
+    await expect(list(still).getByText('welcome dave')).toHaveCount(1);
+    step('what was copied back does not show twice while Matrix is on');
+
+    await turnMatrixOff();
+    const late = await alice.page.evaluate(async (room) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('df.chat.matrix.'));
+      const { homeserverUrl, accessToken } = JSON.parse(localStorage[key]);
+      const res = await fetch(
+        `${homeserverUrl}/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/late`,
+        {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ msgtype: 'm.text', body: 'late' }),
+        },
+      );
+      return res.status;
+    }, everyone);
+    expect(late, 'a tab left open writing to Matrix').toBe(403);
+    await dave.page.reload();
+    const back = await withChat(dave, /^Everyone/);
+    for (const text of ['Hello all', 'welcome dave', 'oddone', 'written on the relay']) {
+      await expect(list(back).getByText(text, { exact: true })).toHaveCount(1);
+    }
+    const shown = await list(back).innerText();
+    expect(shown.indexOf('Hello all')).toBeLessThan(shown.indexOf('Video call'));
+    expect(shown.indexOf('welcome dave')).toBeLessThan(shown.indexOf('written on the relay'));
+    await expect(back.locator('.df-chat-unread')).toHaveCount(0);
+    await expect(
+      list(back)
+        .locator('.df-chat-msg', { hasText: 'welcome dave' })
+        .getByRole('button', { name: '🎉 1' }),
+    ).toBeVisible();
+    step('with Matrix off again, everything written over it is still there, in order');
+
+    expect(
+      [...proxy.refused].filter((path) => !/\/(voip\/turnServer|rtc\/transports)$/.test(path)),
+      'paths that the production proxy would refuse',
+    ).toEqual([]);
+    step('the production proxy lets through all that the messenger needs');
+  }
+
   expect(problems).toEqual([]);
-  console.log('\nThe messenger works end to end.');
+  console.log(`\nThe messenger works end to end over ${MATRIX ? 'Matrix' : 'the relay'}.`);
 }
 
 let code = 0;

@@ -37,6 +37,10 @@ MEMBER = "m.room.member"
 CREATE = "m.room.create"
 REDACTION = "m.room.redaction"
 ENCRYPTED = "m.room.encrypted"
+MESSAGE = "m.room.message"
+REACTION = "m.reaction"
+# What may be readable when the installation has switched encryption off.
+PLAIN = {MESSAGE: structure.message_content, REACTION: structure.reaction_content}
 
 Decision = Literal["NOT_SPAM"] | Codes
 Question = dict[str, Any]
@@ -50,6 +54,8 @@ class PolicyConfig:
     secret: str = field(repr=False)
     # DayFlow's push gateway. None: no pusher at all.
     push_url: str | None = None
+    # Readable messages and reactions as well as encrypted ones. Off unless set.
+    plaintext: bool = False
 
 
 def _required(config: dict[str, Any], key: str) -> str:
@@ -141,7 +147,9 @@ def _state_event(event: EventBase, state_key: str, room: Room) -> bool:
     return is_valid and is_new and event.sender == room.creator
 
 
-def _message(event: EventBase, room: Room) -> bool | Question:
+def _message(event: EventBase, room: Room, plaintext: bool) -> bool | Question:
+    if plaintext and event.type in PLAIN:
+        return PLAIN[event.type](event.content) and _question(event, room)
     if event.type == ENCRYPTED:
         return structure.encrypted_content(event.content) and _question(event, room)
     if event.type == REDACTION:
@@ -152,7 +160,7 @@ def _message(event: EventBase, room: Room) -> bool | Question:
     return False
 
 
-def classify(event: EventBase, state: State) -> bool | Question:
+def classify(event: EventBase, state: State, plaintext: bool = False) -> bool | Question:
     """An answer, or the question for the relay. Whatever has no rule here is refused."""
     state_key = event.get_state_key()
     if (
@@ -168,7 +176,7 @@ def classify(event: EventBase, state: State) -> bool | Question:
     if room is None:
         return False
     if state_key is None:
-        return _message(event, room)
+        return _message(event, room, plaintext)
     if event.type == MEMBER:
         return _member_event(event, state_key, room)
     return _state_event(event, state_key, room)
@@ -215,6 +223,7 @@ class DayFlowPolicy:
             url=_required(config, "url"),
             secret=_required(config, "secret"),
             push_url=config.get("push_url") or None,
+            plaintext=config.get("plaintext") is True,
         )
 
     async def check_event_allowed(self, event: EventBase, state: State) -> tuple[bool, None]:
@@ -225,7 +234,7 @@ class DayFlowPolicy:
             return is_valid and await self._redacts_own_message(event), None
 
         async def question() -> bool | Question:
-            answer = classify(event, state)
+            answer = classify(event, state, self._config.plaintext)
             if answer is not False and event.type == REDACTION:
                 return answer if await self._redacts_own_message(event) else False
             return answer
@@ -240,7 +249,8 @@ class DayFlowPolicy:
         target = await self._find_event(event.redacts, allow_none=True)
         return (
             target is not None
-            and target.type == ENCRYPTED
+            # Also with plaintext turned off again: taking back adds nothing that can be read.
+            and (target.type == ENCRYPTED or target.type in PLAIN)
             and target.get_state_key() is None
             and target.room_id == event.room_id
             and target.sender == event.sender
