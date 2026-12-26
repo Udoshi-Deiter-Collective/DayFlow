@@ -516,9 +516,7 @@ export const LoginSwirl = memo(function LoginSwirl({
       const basePitch = isBanner
         ? Math.acos(Math.max(0.11, Math.min(0.62, (height * 0.88) / maxR)))
         : BASE_PITCH;
-      const roll = isBanner
-        ? BANNER_ROLL + pointer.nx * 0.035
-        : ORBIT_ROLL + pointer.nx * 0.08;
+      const roll = isBanner ? BANNER_ROLL + pointer.nx * 0.035 : ORBIT_ROLL + pointer.nx * 0.08;
       const pitch = isBanner
         ? Math.max(0.45, Math.min(1.5, basePitch + pointer.ny * 0.06))
         : basePitch + pointer.ny * 0.14;
@@ -688,9 +686,7 @@ export const LoginSwirl = memo(function LoginSwirl({
 
     const isInsideBanner = (rect: DOMRect, x: number, y: number): boolean => {
       const margin = 16;
-      return (
-        x >= -margin && x <= rect.width + margin && y >= -margin && y <= rect.height + margin
-      );
+      return x >= -margin && x <= rect.width + margin && y >= -margin && y <= rect.height + margin;
     };
 
     const onPointerMove = (event: PointerEvent): void => {
