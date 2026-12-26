@@ -135,6 +135,44 @@ class FakeStore:
     ) -> list[Any]:
         return []
 
+    async def get_events_sent_by_user_in_room(
+        self, user_id: str, room_id: str, limit: int, filter: Any = None
+    ) -> list[str]:
+        return []
+
+    async def get_events_as_list(self, event_ids: Any) -> list[Any]:
+        return []
+
+    async def get_room_version(self, room_id: str) -> Any:
+        return SimpleNamespace(updated_redaction_rules=True)
+
+    async def get_local_media_by_user_paginate(
+        self, start: int, limit: int, user_id: str
+    ) -> tuple[list[Any], int]:
+        return [], 0
+
+
+class FakeMedia:
+    async def delete_local_media_ids(self, media_ids: list[str]) -> tuple[list[str], int]:
+        return media_ids, len(media_ids)
+
+    async def _apply_media_retention_rules(self) -> None:
+        return None
+
+
+class FakeDeactivation:
+    async def deactivate_account(
+        self, user_id: str, erase_data: bool, requester: Any, by_admin: bool = False
+    ) -> bool:
+        return True
+
+
+class FakePagination:
+    async def purge_history_for_rooms_in_range(
+        self, min_ms: int | None, max_ms: int | None
+    ) -> None:
+        return None
+
 
 class FakeApi:
     def __init__(self, respond: Responder) -> None:
@@ -152,6 +190,9 @@ class FakeApi:
             get_datastores=lambda: SimpleNamespace(main=self.store),
             get_profile_handler=FakeProfiles,
             get_e2e_keys_handler=lambda: self.keys,
+            get_media_repository=FakeMedia,
+            get_deactivate_account_handler=FakeDeactivation,
+            get_pagination_handler=FakePagination,
         )
         self.http_client = FakeHttpClient(respond)
         self.callbacks: dict[str, Callable[..., Awaitable[Any]]] = {}
@@ -228,7 +269,12 @@ class DecisionTest(PolicyTestCase):
     def test_answers_the_relay_at_paths_that_no_proxy_opens(self) -> None:
         self.assertEqual(
             list(load(replying({})).resources),
-            ["/_synapse/dayflow/shared_rooms", "/_synapse/dayflow/group_people"],
+            [
+                "/_synapse/dayflow/shared_rooms",
+                "/_synapse/dayflow/group_people",
+                "/_synapse/dayflow/erase",
+                "/_synapse/dayflow/retention",
+            ],
         )
 
     def test_a_synapse_without_the_private_interface_does_not_start(self) -> None:

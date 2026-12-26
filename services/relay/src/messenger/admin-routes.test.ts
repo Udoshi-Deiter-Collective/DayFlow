@@ -228,7 +228,9 @@ describe('reports', () => {
       ...(payload ? { payload } : {}),
     });
   const reportAudits = async () =>
-    (await h.adminRepo.listAdminAudit({ action: 'messenger.report' })).items;
+    (await h.adminRepo.listAdminAudit({ action: 'messenger.report' })).items.filter(
+      (entry) => entry.action !== 'messenger.report.list',
+    );
 
   it('are for admins only', async () => {
     h = await createMessengerHarness();

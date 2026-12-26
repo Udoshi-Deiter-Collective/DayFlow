@@ -112,6 +112,7 @@ EXPECTED: dict[str, Any] = {
         "allowed_lifetime_max": "365d",
         "purge_jobs": [{"interval": "1d"}],
     },
+    "redaction_retention_period": "7d",
     "report_stats": False,
     "require_auth_for_profile_requests": True,
     "limit_profile_requests_to_users_who_share_rooms": True,
@@ -150,6 +151,30 @@ EXPECTED: dict[str, Any] = {
 
 def mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
+
+
+class RetentionTest(unittest.TestCase):
+    def rendered(self, **changes: str) -> dict[str, Any]:
+        return entrypoint.render_homeserver(entrypoint.read_settings({**ENV, **changes}))
+
+    def test_a_year_for_messages_and_90_days_for_files(self) -> None:
+        for changes in ({}, {"DAYFLOW_MESSENGER_MESSAGE_DAYS": ""}):
+            config = self.rendered(**changes)
+            self.assertEqual(config["retention"]["default_policy"]["max_lifetime"], "365d")
+            self.assertEqual(config["media_retention"], {"local_media_lifetime": "90d"})
+
+    def test_both_can_be_set(self) -> None:
+        config = self.rendered(
+            DAYFLOW_MESSENGER_MESSAGE_DAYS="30", DAYFLOW_MESSENGER_FILE_DAYS="14"
+        )
+        self.assertEqual(config["retention"]["default_policy"]["max_lifetime"], "30d")
+        self.assertEqual(config["retention"]["allowed_lifetime_max"], "30d")
+        self.assertEqual(config["media_retention"], {"local_media_lifetime": "14d"})
+
+    def test_a_wrong_time_stops_the_start(self) -> None:
+        for value in ("0", "-1", "90d", "forever", "3651"):
+            with self.assertRaisesRegex(entrypoint.SettingsError, "DAYFLOW_MESSENGER_FILE_DAYS"):
+                self.rendered(DAYFLOW_MESSENGER_FILE_DAYS=value)
 
 
 class SettingsTest(unittest.TestCase):

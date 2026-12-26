@@ -288,6 +288,21 @@ class MessageTest(EventTestCase):
                     self.assertEqual(self.ask(api, event, state), (False, None))
                     self.assertEqual(api.http_client.requests, [])
 
+    def test_an_account_being_erased_redacts_its_own_messages_without_the_relay(self) -> None:
+        def decide(found: Any, sender: str) -> Any:
+            api = load(replying({"allow": False}))
+            api.store.found = found
+            erasure = api.resources["/_synapse/dayflow/erase"]
+            erasure.erasing.add(ANN)
+            event = make("m.room.redaction", sender, {"redacts": "$message"})
+            return self.ask(api, event, GROUP), len(api.http_client.requests)
+
+        own = make(ENCRYPTED_TYPE, ANN, ENCRYPTED)
+        self.assertEqual(decide(own, ANN), ((True, None), 0))
+        # Not someone else's message, and nobody else gets past the relay.
+        self.assertEqual(decide(make(ENCRYPTED_TYPE, BEN, ENCRYPTED), ANN), ((False, None), 0))
+        self.assertEqual(decide(make(ENCRYPTED_TYPE, BEN, ENCRYPTED), BEN), ((False, None), 1))
+
     def test_a_failing_lookup_refuses_a_redaction(self) -> None:
         api = load(replying({"allow": True}))
         api.store.found = RuntimeError(f"canary {ANN}")

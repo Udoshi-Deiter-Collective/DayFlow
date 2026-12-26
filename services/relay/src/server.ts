@@ -373,15 +373,6 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       noticeWorker.start();
       erasureWorker.start();
     }
-  } else if (options.reportStore && options.enableMessengerWorker) {
-    // Retention does not stop because the messenger is switched off.
-    const reportPurge = createReportPurge({
-      store: options.reportStore,
-      log: app.log,
-      days: config.messengerReportDays,
-    });
-    app.addHook('onClose', () => reportPurge.stop());
-    reportPurge.start();
   }
 
   const authCtx: AuthContext = {

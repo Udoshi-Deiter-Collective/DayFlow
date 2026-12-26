@@ -5,7 +5,6 @@ import { checkDbHealth, createDbPool } from './db/pool.js';
 import { createPostgresRepository } from './db/repository.js';
 import { createPostgresSyncStore } from './db/sync-store.js';
 import { createSmtpMailer } from './mail/mailer.js';
-import { DEFAULT_SAFETY } from './messenger/config.js';
 import { createPostgresLifecycleStore } from './messenger/lifecycle-store.js';
 import { createPostgresResetStore } from './messenger/postgres-reset-store.js';
 import { createPostgresSafetyStore } from './messenger/postgres-safety-store.js';
@@ -105,8 +104,7 @@ async function main(): Promise<void> {
           reportStore: createPostgresReportStore(pool, config.messenger.safety),
           resetStore: createPostgresResetStore(pool),
         }
-      : // Switched off, the report store only deletes what is due.
-        { reportStore: createPostgresReportStore(pool, DEFAULT_SAFETY) }),
+      : {}),
     enableMessengerWorker: true,
   });
 

@@ -26,17 +26,21 @@ export function createMessengerExport({
     return {
       note: MESSAGES_NOTE,
       ...data,
-      reports: data.reports.map(({ sealed, ...report }) => {
-        try {
-          const content: unknown = JSON.parse(
-            openReport(masterKey, report.id, sealed).toString('utf8'),
-          );
-          return { ...report, content };
-        } catch {
-          // A changed master key. The export must still arrive, and say what is missing.
-          return { ...report, content: null };
-        }
-      }),
+      // Left out when empty: someone who was reported must find no trace of it here.
+      reports:
+        data.reports.length === 0
+          ? undefined
+          : data.reports.map(({ sealed, ...report }) => {
+              try {
+                const content: unknown = JSON.parse(
+                  openReport(masterKey, report.id, sealed).toString('utf8'),
+                );
+                return { ...report, content };
+              } catch {
+                // A changed master key. The export must still arrive, and say what is missing.
+                return { ...report, content: null };
+              }
+            }),
     };
   };
 }
