@@ -7,8 +7,8 @@ import type { LifecycleStore } from './lifecycle-store.js';
 import { openReport } from './reports.js';
 
 const MESSAGES_NOTE =
-  'Messages and files are end-to-end encrypted: the server cannot read them. Save them from the ' +
-  'Messages settings on a device that has your keys.';
+  'Messages and files are end-to-end encrypted: the server cannot read them. Save them in the ' +
+  'message settings (“Save my messages and files”), on a device that has your keys.';
 
 export type MessengerExport = (accountId: string) => Promise<object | null>;
 
