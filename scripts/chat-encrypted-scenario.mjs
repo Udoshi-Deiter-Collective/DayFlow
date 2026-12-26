@@ -367,6 +367,7 @@ export async function encryptedScenario({
   await second.getByRole('button', { name: 'Insert a meeting invite' }).click();
   await meet.locator('label', { hasText: 'carol' }).click();
   await meet.getByRole('button', { name: 'Post invite card' }).click();
+  await c.getByRole('button', { name: 'Back to conversations' }).click();
   await c.getByRole('button', { name: /^Rounds/ }).click();
   await expect(list(c).getByText('said before carol joined')).toBeVisible({ timeout: 40_000 });
   step('someone added to a group reads what was written before');
