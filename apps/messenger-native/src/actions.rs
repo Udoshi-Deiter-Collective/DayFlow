@@ -6,6 +6,9 @@ use std::{
 };
 #[derive(Default)]
 pub struct Extras {
+    pub library: SharedItems,
+    pub pictures: HashMap<String, image::Handle>,
+    pub requested: Vec<String>,
     pub video: Option<video::Video>,
     pub keys: V,
     pub secret: String,
@@ -56,6 +59,9 @@ fn notify(body: &str) {
 }
 impl App {
     pub fn sync_editor(&mut self) {
+        self.extra.picture = None;
+        self.extra.pictures.clear();
+        self.extra.requested.clear();
         self.extra.video = None;
         self.extra.audio = None;
         self.extra.editor = text_editor::Content::with_text(
@@ -136,7 +142,10 @@ impl App {
                     self.extra.preview = Some((link, v))
                 }
             }
-            Event::Media(file, data) => {
+            Event::Media(id, file, data) => {
+                if self.active != id {
+                    return;
+                }
                 self.extra.status.clear();
                 self.extra.video = None;
                 self.extra.audio = None;
@@ -277,5 +286,74 @@ impl App {
         if self.extra.audio.as_ref().is_some_and(|a| a.sink.empty()) {
             self.extra.audio = None
         }
+    }
+}
+
+#[derive(Default)]
+pub struct SharedItems {
+    pub request: uuid::Uuid,
+    pub items: Vec<V>,
+    pub next: Option<String>,
+    pub loading: bool,
+    pub partial: bool,
+}
+impl App {
+    pub fn load_shared(&mut self, more: bool) {
+        let state = &mut self.extra.library;
+        let next = if more {
+            state.next.take()
+        } else {
+            *state = SharedItems::default();
+            None
+        };
+        if self.worker.is_none() || self.active.is_empty() || !self.shared {
+            return;
+        }
+        let request = uuid::Uuid::new_v4();
+        state.request = request;
+        state.loading = true;
+        self.command(Command::Shared(self.active.clone(), request, next));
+    }
+    // The visible conversation can contain newer items and newly recovered keys.
+    pub fn shared_items(&self) -> Vec<&V> {
+        let mut seen = std::collections::HashSet::new();
+        let mut items: Vec<_> = self
+            .history
+            .get(&self.active)
+            .into_iter()
+            .flatten()
+            .rev()
+            .chain(&self.extra.library.items)
+            .filter(|m| seen.insert(&m["id"]))
+            .collect();
+        items.sort_by(|a, b| s(b, "at").cmp(s(a, "at")));
+        items
+    }
+}
+
+impl App {
+    pub fn load_pictures(&mut self) {
+        let images: Vec<_> = self
+            .shared_items()
+            .into_iter()
+            .filter_map(|m| {
+                let file = &m["file"];
+                (s(file, "mime").starts_with("image/")
+                    && file["size"].as_u64().is_some_and(|n| n <= 16 * 1024 * 1024))
+                .then(|| file.clone())
+            })
+            .take(12)
+            .collect();
+        let ids: Vec<_> = images.iter().map(|f| s(f, "id").to_owned()).collect();
+        if ids == self.extra.requested {
+            return;
+        }
+        self.extra.pictures.retain(|id, _| ids.contains(id));
+        self.extra.requested = ids;
+        let needed = images
+            .into_iter()
+            .filter(|f| !self.extra.pictures.contains_key(s(f, "id")))
+            .collect();
+        self.command(Command::Thumbnails(self.active.clone(), needed));
     }
 }

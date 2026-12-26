@@ -28,7 +28,7 @@ DESKTOP
 glibc=$(objdump -T target/release/dayflow-native | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
 cat >"$stage/DEBIAN/control" <<CONTROL
 Package: dayflow-native
-Version: 0.3.3
+Version: 0.3.4
 Architecture: amd64
 Maintainer: DayFlow
 Depends: libglib2.0-0t64 | libglib2.0-0, libc6 (>= ${glibc#GLIBC_}), libgcc-s1, libasound2t64 | libasound2, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0 | libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2, xdg-utils

@@ -10,96 +10,113 @@ mod demo;
 mod design;
 mod matrix;
 mod service;
+mod swirl;
 mod video;
 mod view;
 use design::*;
-use iced::{
-    widget::{scrollable, text_input},
-    window, *,
-};
+use iced::{widget::operation, window, *};
 use serde_json::{json, Value as V};
 use service::{list, s, Command, Event, Worker};
 use std::collections::HashMap;
 type El = Element<'static, Msg>;
 const LOGO: &[u8] = include_bytes!("../assets/logo.png");
+// Windows draws the taskbar button from the one icon the window gives it and shrinks a large
+// picture badly, so there the window gets one near the size it is shown at.
+#[cfg(windows)]
+const WINDOW_ICON: &[u8] = include_bytes!("../assets/linux/64.png");
+#[cfg(not(windows))]
+const WINDOW_ICON: &[u8] = LOGO;
 const APP_NAME: &str = "DayFlow Messenger";
 fn main() -> iced::Result {
-    iced::application(APP_NAME, App::update, App::view)
-        .subscription(|app: &App| {
-            Subscription::batch([
-                time::every(std::time::Duration::from_millis(
-                    if app.extra.video.is_some() || app.extra.session.is_some() {
-                        33
-                    } else {
-                        180
-                    },
-                ))
-                .map(|_| Msg::Poll),
-                iced::event::listen_with(|event, _, _| {
-                    use chrome::Action as W;
-                    Some(Msg::Window(match event {
-                        iced::Event::Window(window::Event::FileDropped(path)) => {
-                            return Some(Msg::Drop(path))
-                        }
-                        iced::Event::Window(window::Event::Focused) => {
-                            return Some(Msg::Focused(true))
-                        }
-                        iced::Event::Window(window::Event::Unfocused) => {
-                            return Some(Msg::Focused(false))
-                        }
-                        iced::Event::Window(window::Event::Moved(pos)) => W::Position(pos),
-                        iced::Event::Window(window::Event::Opened { position, size }) => {
-                            W::Geometry(position, size)
-                        }
-                        iced::Event::Window(window::Event::Resized(size)) => {
-                            W::Geometry(None, size)
-                        }
-                        iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                            W::Pointer(position)
-                        }
-                        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                            W::Release
-                        }
-                        _ => return None,
-                    }))
-                }),
-                window::resize_events().map(|(_, size)| Msg::Width(size.width)),
-                keyboard::on_key_press(|key, m| match key.as_ref() {
+    iced::application(
+        || App::new(std::env::args().any(|a| a == "--demo" || a == "--smoke-test")),
+        App::update,
+        App::view,
+    )
+    .title(APP_NAME)
+    .subscription(|app: &App| {
+        Subscription::batch([
+            time::every(std::time::Duration::from_millis(
+                if app.extra.video.is_some() || app.extra.session.is_some() {
+                    33
+                } else {
+                    180
+                },
+            ))
+            .map(|_| Msg::Poll),
+            iced::event::listen_with(|event, _, id| {
+                use chrome::Action as W;
+                Some(Msg::Window(match event {
+                    iced::Event::Window(window::Event::FileDropped(path)) => {
+                        return Some(Msg::Drop(path))
+                    }
+                    iced::Event::Window(window::Event::Focused) => return Some(Msg::Focused(true)),
+                    iced::Event::Window(window::Event::Unfocused) => {
+                        return Some(Msg::Focused(false))
+                    }
+                    iced::Event::Window(window::Event::Moved(pos)) => W::Position(pos),
+                    iced::Event::Window(window::Event::Opened { position, size }) => {
+                        W::Geometry(id, position, size)
+                    }
+                    iced::Event::Window(window::Event::Resized(size)) => {
+                        W::Geometry(id, None, size)
+                    }
+                    iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                        W::Pointer(position)
+                    }
+                    iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                        W::Release
+                    }
+                    iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                        W::Press
+                    }
+                    iced::Event::Mouse(mouse::Event::CursorLeft) => W::Leave,
+                    _ => return None,
+                }))
+            }),
+            window::resize_events().map(|(_, size)| Msg::Width(size.width)),
+            iced::event::listen_with(|event, status, _| {
+                let iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                    key, modifiers: m, ..
+                }) = event
+                else {
+                    return None;
+                };
+                if status == iced::event::Status::Captured {
+                    return None;
+                }
+                match key.as_ref() {
                     keyboard::Key::Character("k") if m.command() => Some(Msg::Find),
                     keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Close),
                     _ => None,
-                }),
-            ])
-        })
-        .style(|a: &App, _| iced::application::Appearance {
-            background_color: Color::TRANSPARENT,
-            text_color: P::new(a.dark).ink,
-        })
-        .theme(|a| if a.dark { Theme::Dark } else { Theme::Light })
-        .font(include_bytes!("../assets/source-sans-3-400.ttf").as_slice())
-        .font(include_bytes!("../assets/source-sans-3-600.ttf").as_slice())
-        .default_font(FONT)
-        .window(window::Settings {
-            decorations: false,
-            transparent: true,
-            size: Size::new(1280., 820.),
-            min_size: Some(Size::new(740., 540.)),
-            icon: window::icon::from_file_data(LOGO, None).ok(),
-            // The dock and the task switcher find the icon by this name: it is the name of the
-            // desktop entry that the package installs. Wayland has no icon of a window's own.
-            #[cfg(target_os = "linux")]
-            platform_specific: window::settings::PlatformSpecific {
-                application_id: "dayflow-native".into(),
-                ..Default::default()
-            },
+                }
+            }),
+        ])
+    })
+    .style(|a: &App, _| iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: P::new(a.dark).ink,
+    })
+    .theme(|a: &App| if a.dark { Theme::Dark } else { Theme::Light })
+    .font(include_bytes!("../assets/source-sans-3-400.ttf").as_slice())
+    .font(include_bytes!("../assets/source-sans-3-600.ttf").as_slice())
+    .default_font(FONT)
+    .window(window::Settings {
+        decorations: false,
+        transparent: true,
+        size: Size::new(1280., 820.),
+        min_size: Some(Size::new(740., 540.)),
+        icon: window::icon::from_file_data(WINDOW_ICON, None).ok(),
+        // The dock and the task switcher find the icon by this name: it is the name of the
+        // desktop entry that the package installs. Wayland has no icon of a window's own.
+        #[cfg(target_os = "linux")]
+        platform_specific: window::settings::PlatformSpecific {
+            application_id: "dayflow-native".into(),
             ..Default::default()
-        })
-        .run_with(|| {
-            (
-                App::new(std::env::args().any(|a| a == "--demo" || a == "--smoke-test")),
-                Task::none(),
-            )
-        })
+        },
+        ..Default::default()
+    })
+    .run()
 }
 #[derive(Clone, PartialEq)]
 enum Screen {
@@ -154,6 +171,7 @@ enum Msg {
     Notifications,
     Send,
     Shared,
+    LoadShared(bool),
     Tab(u8),
     New,
     ToggleDirect(String),
@@ -220,10 +238,7 @@ fn alert(delivery: bool) {
     });
 }
 fn bottom() -> Task<Msg> {
-    scrollable::snap_to(
-        scrollable::Id::new("history"),
-        scrollable::RelativeOffset::END,
-    )
+    operation::snap_to_end("history")
 }
 impl App {
     fn new(demo: bool) -> Self {
@@ -238,7 +253,7 @@ impl App {
             dark: true,
             sound: true,
             shared: true,
-            tab: 0,
+            tab: 2,
             attempt: 0,
             error: String::new(),
             busy: false,
@@ -271,6 +286,21 @@ impl App {
     }
     fn receive(&mut self, event: Event) -> Task<Msg> {
         match event {
+            Event::Thumbnail(id, fid, pic) => {
+                if id == self.active && self.extra.requested.contains(&fid) {
+                    self.extra.pictures.insert(fid, pic);
+                }
+            }
+            Event::Shared(request, items, next, done, partial) => {
+                let library = &mut self.extra.library;
+                if library.request == request {
+                    library.items.extend(items);
+                    library.next = next;
+                    library.loading = !done;
+                    library.partial |= partial;
+                    self.load_pictures();
+                }
+            }
             Event::Approval if self.screen != Screen::Keys => {
                 self.error =
                     "Another device wants approval. Open Account → Recovery & devices.".into();
@@ -281,6 +311,7 @@ impl App {
                 if self.screen == Screen::Keys {
                     if state["held"] == true && state["result"].is_string() {
                         self.command(Command::Refresh);
+                        self.load_shared(false);
                     }
                     self.extra.keys = state;
                 }
@@ -322,17 +353,21 @@ impl App {
                         }
                     }
                 }
+                if self.directory["_backup"] == false && dir["_backup"] == true {
+                    self.load_shared(false);
+                }
                 self.directory = dir;
                 self.rooms = rooms;
             }
             Event::Selected(id) => {
                 self.busy = false;
                 self.active = id;
+                self.load_shared(false);
                 self.sync_editor();
                 self.screen = Screen::Inbox;
                 self.search.clear();
                 self.filter = 0;
-                return text_input::focus("draft");
+                return operation::focus("draft");
             }
             Event::Sent(id, body) => {
                 self.sending = false;
@@ -345,8 +380,19 @@ impl App {
                     }
                 }
             }
+            Event::RelayHistory(id, mut lines) => {
+                // A temporary Matrix outage must not hide earlier relay uploads.
+                if let Some(cached) = self.history.get(&id) {
+                    lines.extend(cached.iter().filter(|m| m["id"].is_string()).cloned());
+                    lines.sort_by(|a, b| s(a, "at").cmp(s(b, "at")));
+                }
+                return self.receive(Event::History(id, lines));
+            }
             Event::History(id, lines) => {
                 let old = self.history.insert(id.clone(), lines);
+                if id == self.active {
+                    self.load_pictures();
+                }
                 let latest = self.history[&id].last();
                 if id == self.active
                     && old.as_ref().and_then(|v| v.last()).map(|v| &v["id"])
@@ -380,7 +426,9 @@ impl App {
     fn update(&mut self, m: Msg) -> Task<Msg> {
         match m {
             Msg::Focused(value) => {
+                self.chrome.idle = !value;
                 if !value {
+                    let _ = self.chrome.update(chrome::Action::Leave);
                     let _ = self.chrome.update(chrome::Action::Release);
                 }
                 self.command(Command::Focus(value));
@@ -390,11 +438,11 @@ impl App {
                 let name = if self.dark { "dark.png" } else { "light.png" };
                 assert!(shot.size.width >= 720 && shot.size.height >= 480);
                 let colors: std::collections::HashSet<_> =
-                    shot.bytes.chunks_exact(4).step_by(29).collect();
+                    shot.rgba.chunks_exact(4).step_by(29).collect();
                 assert!(colors.len() > 50);
                 ::image::save_buffer(
                     name,
-                    &shot.bytes,
+                    &shot.rgba,
                     shot.size.width,
                     shot.size.height,
                     ::image::ColorType::Rgba8,
@@ -418,7 +466,7 @@ impl App {
                 if let Some(tick) = &mut self.smoke {
                     *tick = tick.saturating_add(1);
                     if *tick == 5 {
-                        return window::get_latest()
+                        return window::latest()
                             .and_then(window::screenshot)
                             .map(Msg::Captured);
                     }
@@ -442,8 +490,15 @@ impl App {
                         .collect::<Vec<_>>(),
                 );
             }
-            Msg::Width(w) => self.wide = w >= 1090.,
-            Msg::Find => return text_input::focus("search"),
+            Msg::Width(w) => {
+                let wide = w >= 1090.;
+                if wide != self.wide {
+                    self.wide = wide;
+                    self.shared = wide;
+                    self.load_shared(false);
+                }
+            }
+            Msg::Find => return operation::focus("search"),
             Msg::Theme => self.dark = !self.dark,
             Msg::Sound => self.sound = !self.sound,
             Msg::Browser if !self.busy => {
@@ -519,7 +574,8 @@ impl App {
                     }
                 }
                 self.command(Command::Select(id));
-                return Task::batch([bottom(), text_input::focus("draft")]);
+                self.load_shared(false);
+                return Task::batch([bottom(), operation::focus("draft")]);
             }
             Msg::Edit(a) => self.edit(a),
             Msg::Drop(path) => {
@@ -581,6 +637,10 @@ impl App {
                 self.command(Command::Get(id, file, Some(dest)))
             }
             Msg::Preview(file) => {
+                if let Some(pic) = self.extra.pictures.get(s(&file, "id")) {
+                    self.extra.picture = Some((s(&file, "id").into(), pic.clone()));
+                    return Task::none();
+                }
                 self.extra.status = "Opening…".into();
                 self.command(Command::Get(self.active.clone(), file, None))
             }
@@ -718,7 +778,16 @@ impl App {
                     });
                 }
             }
-            Msg::Shared => self.shared = !self.shared,
+            Msg::Shared => {
+                self.shared = !self.shared;
+                self.load_shared(false);
+            }
+            Msg::LoadShared(more) => {
+                if !more {
+                    self.extra.requested.clear();
+                }
+                self.load_shared(more);
+            }
             Msg::Tab(n) => self.tab = n,
             Msg::New => {
                 self.chosen.clear();
@@ -766,6 +835,7 @@ impl App {
             }
             Msg::Secret(input) => self.extra.secret = input,
             Msg::Replace => self.extra.replace = !self.extra.replace,
+            Msg::Close if self.extra.picture.is_some() => self.extra.picture = None,
             Msg::Close => {
                 if self.screen == Screen::Keys {
                     if self.extra.keys["waiting"] == true {

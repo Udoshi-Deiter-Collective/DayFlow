@@ -20,8 +20,8 @@ fn time(at: &str) -> String {
 }
 fn logo(size: u16) -> El {
     image(image::Handle::from_bytes(LOGO))
-        .width(size)
-        .height(size)
+        .width(f32::from(size))
+        .height(f32::from(size))
         .into()
 }
 impl App {
@@ -56,8 +56,11 @@ impl App {
         let body: Element<'_, Msg> = if self.screen == Screen::Inbox {
             let mut panes = row![self.inbox(p)];
             if let Some(r) = self.rooms.iter().find(|r| r["id"] == self.active) {
+                if self.shared && !self.wide {
+                    panes = row![];
+                }
                 panes = panes.push(self.thread(p, r));
-                if self.shared && self.wide {
+                if self.shared {
                     panes = panes.push(self.details(p, r))
                 }
             } else {
@@ -69,7 +72,7 @@ impl App {
                             p.sub("Search your contacts or start a new chat."),
                             self.new_button(p)
                         ]
-                        .push_maybe(
+                        .extend(
                             (self.directory["transport"] == "matrix"
                                 && self.directory["_backup"] != true
                                 && self.rooms.iter().any(|r| r["encrypted"] == true))
@@ -106,7 +109,26 @@ impl App {
                 .padding(8),
             ))
         }
-        layout = layout.push(body);
+        if let Some((_, pic)) = &self.extra.picture {
+            layout = layout.push(
+                column![
+                    center(row![
+                        p.title("Image preview"),
+                        gap(),
+                        p.tool("x", "Close preview", Msg::StopMedia)
+                    ]),
+                    image(pic.clone())
+                        .width(Fill)
+                        .height(Fill)
+                        .content_fit(iced::ContentFit::Contain)
+                ]
+                .padding(18)
+                .spacing(10)
+                .height(Fill),
+            );
+        } else {
+            layout = layout.push(body);
+        }
         container(self.chrome.frame(layout.into()))
             .width(Fill)
             .height(Fill)
@@ -121,7 +143,9 @@ impl App {
             })
             .into()
     }
-    fn header(&self, p: P) -> El {
+    fn header(&self, _: P) -> El {
+        // The top of the window is dark in both appearances, as the orbit in it is.
+        let p = P::new(true);
         let mut items = center(row![logo(38), label(APP_NAME, 19, p.ink, true)]);
         let unread: u64 = self
             .rooms
@@ -160,11 +184,23 @@ impl App {
             "Switch appearance",
             Msg::Theme,
         ));
+        let round = if self.chrome.maximized { 0. } else { 11. };
+        let orbit = canvas(swirl::Swirl {
+            pointer: self.chrome.pointer(),
+            press: self.chrome.press,
+            still: self.chrome.idle,
+            round,
+        });
+        let night = container(orbit.width(Fill).height(76)).style(move |_| container::Style {
+            background: Some(wash(blend(p.bg, p.blue, 0.035), p.bg)),
+            border: iced::border::rounded(round),
+            ..Default::default()
+        });
         stack![
-            canvas(Orbit(p)).width(Fill).height(76),
+            night,
             container(
                 items
-                    .push(container(vertical_rule(1)).height(24))
+                    .push(container(rule::vertical(1)).height(24))
                     .push(self.chrome.buttons(p))
             )
             .width(Fill)
@@ -324,10 +360,10 @@ impl App {
                         Msg::Notifications,
                         3,
                     ))
-                    .push_maybe(
-                        (self.directory["transport"] == "matrix")
-                            .then(|| p.btn(p.txt("Recovery & devices"), Msg::Keys("status"), 3)),
-                    )
+                    .extend((self.directory["transport"] == "matrix").then(|| {
+                        p.btn(p.txt("Recovery & devices"), Msg::Keys("status"), 3)
+                            .into()
+                    }))
                     .push(p.action(
                         if self.worker.is_some() {
                             "Sign out"
@@ -541,9 +577,7 @@ impl App {
             }
         }
         top = top.push(p.tool("users", "Conference and invite", Msg::Invite));
-        if self.wide {
-            top = top.push(p.tool("layers", "Shared items", Msg::Shared))
-        }
+        top = top.push(p.tool("layers", "Shared items", Msg::Shared));
         let mut messages = column![].spacing(17).padding(15).width(Fill);
         let mut day = String::new();
         let locked = self
@@ -571,9 +605,9 @@ impl App {
                     if day != date {
                         day = date;
                         messages = messages.push(center(row![
-                            horizontal_rule(1),
+                            rule::horizontal(1),
                             p.sub(&day),
-                            horizontal_rule(1)
+                            rule::horizontal(1)
                         ]))
                     }
                 }
@@ -646,7 +680,19 @@ impl App {
                         )),
                         p.tool("download", "Save a copy", Msg::Download(file.clone()))
                     ]);
-                    if mime.starts_with("video/")
+                    if let Some(pic) = self.extra.pictures.get(s(file, "id")) {
+                        content = content.push(
+                            p.btn(
+                                image(pic.clone())
+                                    .width(245)
+                                    .height(155)
+                                    .content_fit(iced::ContentFit::Contain),
+                                Msg::Preview(file.clone()),
+                                0,
+                            )
+                            .padding(0),
+                        );
+                    } else if mime.starts_with("video/")
                         || mime.starts_with("audio/")
                         || mime.starts_with("image/")
                     {
@@ -661,15 +707,6 @@ impl App {
                                 Msg::Pause,
                                 0,
                             ))
-                        }
-                    }
-                    if let Some((fid, pic)) = &self.extra.picture {
-                        if file["id"] == *fid {
-                            content = content.push(p.btn(
-                                image(pic.clone()).width(260).height(190),
-                                Msg::StopMedia,
-                                0,
-                            ));
                         }
                     }
                 }
@@ -746,7 +783,7 @@ impl App {
                     ]));
                 }
                 composer =
-                    composer.push(scrollable(staged).height((files.len().min(3) * 46) as u16));
+                    composer.push(scrollable(staged).height((files.len().min(3) * 46) as f32));
             }
         }
         if let Some(v) = &self.extra.video {
@@ -803,12 +840,12 @@ impl App {
                 .on_action(Msg::Edit)
                 .placeholder(format!("Message {}…", clip(&name, 21)))
                 .size(16)
-                .height((self.extra.editor.line_count().clamp(1, 5) * 22 + 22) as u16)
+                .height((self.extra.editor.line_count().clamp(1, 5) * 22 + 22) as f32)
                 .padding(10)
                 .style(move |theme, status| text_editor::Style {
                     background: p.surface.into(),
                     border: border(
-                        if status == text_editor::Status::Focused {
+                        if matches!(status, text_editor::Status::Focused { .. }) {
                             p.blue
                         } else {
                             p.edge
@@ -820,7 +857,7 @@ impl App {
                     ..text_editor::default(theme, status)
                 })
                 .key_binding(|press| {
-                    if press.status == text_editor::Status::Focused
+                    if matches!(press.status, text_editor::Status::Focused { .. })
                         && press.key == keyboard::Key::Named(keyboard::key::Named::Enter)
                         && !press.modifiers.shift()
                     {
@@ -853,7 +890,7 @@ impl App {
             });
         container(
             column![p.panel(top, p.base, 0.).padding(17).width(Fill),]
-                .push_maybe(need_keys.then(|| {
+                .extend(need_keys.then(|| {
                     p.panel(
                         center(row![
                             icon("key-round", p.blue),
@@ -881,12 +918,9 @@ impl App {
                     )
                     .padding(10)
                     .width(Fill)
+                    .into()
                 }))
-                .push(
-                    scrollable(messages)
-                        .id(scrollable::Id::new("history"))
-                        .height(Fill),
-                )
+                .push(scrollable(messages).id("history").height(Fill))
                 .push(container(composer).padding(14)),
         )
         .width(Fill)
@@ -899,13 +933,21 @@ impl App {
     }
     fn details(&self, p: P, r: &V) -> El {
         let mut tabs = row![].spacing(3);
-        for (i, t) in ["Links", "People", "Files"].into_iter().enumerate() {
-            let active = self.tab == i as u8;
+        let library = &self.extra.library;
+        let shared = self.shared_items();
+        let locked = shared.iter().any(|m| m["locked"] == true);
+        let count = shared.iter().filter(|m| m["file"].is_object()).count();
+        for (i, t) in [
+            (2, format!("Files ({count})")),
+            (0, "Links".into()),
+            (1, "People".into()),
+        ] {
+            let active = self.tab == i;
             tabs = tabs.push(
                 p.btn(
                     container(label(t, 15, if active { p.ink } else { p.sub }, true))
                         .center_x(Fill),
-                    Msg::Tab(i as u8),
+                    Msg::Tab(i),
                     if active { 2 } else { 0 },
                 )
                 .padding([11, 3])
@@ -913,9 +955,23 @@ impl App {
             )
         }
         let mut items = column![].spacing(16).padding(8);
+        if self.tab != 1 {
+            if library.loading {
+                items = items.push(p.sub("Checking earlier messages…"));
+            }
+            if library.partial {
+                items = items.push(p.sub("Some shared items couldn’t be loaded."));
+            }
+            if locked {
+                items = items
+                    .push(p.sub("Some older messages are locked. They may contain files."))
+                    .push(p.btn(p.txt("Unlock history"), Msg::Keys("status"), 3));
+            }
+        }
+        let complete = !library.partial && !library.loading && !locked && library.next.is_none();
         if self.tab == 0 {
             let mut count = 0;
-            for m in self.history.get(&self.active).into_iter().flatten() {
+            for m in &shared {
                 for url in s(m, "text")
                     .split_whitespace()
                     .filter(|x| x.starts_with("https://") || x.starts_with("http://"))
@@ -928,7 +984,7 @@ impl App {
                     ))
                 }
             }
-            if count == 0 {
+            if count == 0 && complete {
                 items = items.push(
                     container(
                         column![icon("file-text", p.blue), p.sub("No shared links yet")]
@@ -940,27 +996,45 @@ impl App {
                 )
             }
         } else if self.tab == 2 {
-            let mut any = false;
-            for m in self
-                .history
-                .get(&self.active)
-                .into_iter()
-                .flatten()
-                .rev()
-                .filter(|m| m["file"].is_object())
-            {
-                any = true;
+            for m in shared.iter().filter(|m| m["file"].is_object()) {
                 let file = &m["file"];
-                items = items.push(p.btn(
-                    center(row![
-                        icon("download", p.blue),
-                        p.txt(clip(s(file, "name"), 20))
-                    ]),
-                    Msg::Download(file.clone()),
-                    3,
-                ));
+                let author = if m["senderId"] == self.directory["me"] {
+                    "You"
+                } else {
+                    self.person(s(m, "senderId")).0
+                };
+                let date = DateTime::parse_from_rfc3339(s(m, "at"))
+                    .map(|d| d.with_timezone(&Local).format("%b %-d, %Y").to_string())
+                    .unwrap_or_default();
+                if let Some(pic) = self.extra.pictures.get(s(file, "id")) {
+                    items = items.push(
+                        p.btn(
+                            image(pic.clone()).width(Fill).height(110),
+                            Msg::Preview(file.clone()),
+                            0,
+                        )
+                        .padding(0)
+                        .width(Fill),
+                    );
+                }
+                items = items.push(
+                    p.btn(
+                        center(row![
+                            icon("download", p.blue),
+                            column![
+                                p.txt(clip(s(file, "name"), 23)),
+                                p.sub(format!("{} · {}", clip(author, 12), date))
+                            ]
+                            .spacing(3)
+                            .width(Fill)
+                        ]),
+                        Msg::Download(file.clone()),
+                        3,
+                    )
+                    .width(Fill),
+                );
             }
-            if !any {
+            if count == 0 && complete {
                 items = items.push(p.sub("No shared files yet"))
             }
         } else {
@@ -968,6 +1042,12 @@ impl App {
                 let (name, on) = self.person(id.as_str().unwrap_or_default());
                 items = items.push(center(row![p.avatar(name, on), p.txt(name)]))
             }
+        }
+        if self.tab != 1 && !library.loading && self.worker.is_some() {
+            if library.next.is_some() {
+                items = items.push(p.btn(p.txt("Load older items"), Msg::LoadShared(true), 3));
+            }
+            items = items.push(p.btn(p.sub("Refresh shared items"), Msg::LoadShared(false), 3));
         }
         p.panel(
             column![

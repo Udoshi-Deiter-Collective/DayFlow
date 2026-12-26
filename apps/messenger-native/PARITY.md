@@ -27,7 +27,8 @@ Reference implementation in `apps/web/src/workspace/chat`. Checks below require 
 - [x] In a relay-only installation, send and receive between Chromium and desktop, page back across 53 messages, add and remove a reaction, upload and download a text file.
 - [x] Check focused and unfocused read receipts over Matrix and the relay. Page through 51 additional encrypted messages to the pre-login message.
 - [ ] Check reconnect across both transports. The desktop fetches at most 2,000 Matrix messages.
-- [ ] Compare shared links and files, preview suppression and navigation with web, including older items. Preview requests are restricted to relay-only conversations.
+- [x] Find a same-account web image uploaded before sign-in behind over 50 newer messages on both transports. Compare downloaded bytes and decode a thumbnail. Deduplicate the timeline and shared list and discard late previews after switching rooms.
+- [ ] Compare shared links, preview suppression and navigation with web. Preview requests are restricted to relay-only conversations.
 - [ ] Test interrupted live transfers, retry, seek, codec coverage and physical microphone permissions. Video preview needs local FFmpeg.
 - [ ] Check native OS notification delivery, badges and mute across restarts. Closing exits the app. Minimize for background reception.
 

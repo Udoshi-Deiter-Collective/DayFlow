@@ -618,18 +618,35 @@ impl Matrix {
     /// chat that has no Matrix room, or one that cannot be entered yet. One request: this is asked
     /// often.
     pub async fn messages(&self, room: &Value) -> Result<Vec<Value>> {
-        Ok(self.read_back(room, PAGE, 1).await?.0)
+        Ok(self.read_back(room, PAGE, 1, None).await?.0)
     }
 
     /// The newest `limit` messages, however far back they are, and tells the others that they
     /// were read.
     pub async fn history(&self, room: &Value, limit: u32) -> Result<Vec<Value>> {
         let limit = limit.clamp(1, MOST);
-        let (messages, read) = self.read_back(room, limit, limit / PAGE + 2).await?;
+        let (messages, read, _) = self.read_back(room, limit, limit / PAGE + 2, None).await?;
         if let Some((joined, newest)) = read {
             self.mark_read(&joined, newest).await;
         }
         Ok(messages)
+    }
+
+    /// Read older shared items without sending a receipt or changing the conversation page.
+    pub async fn shared_page(
+        &self,
+        room: &Value,
+        cursor: Option<String>,
+    ) -> Result<(Vec<Value>, Option<String>)> {
+        let (items, entered, next) = self.read_back(room, PAGE, 1, cursor).await?;
+        if entered.is_none()
+            && text(room, "matrixRoomId").is_some()
+            && members(room).len() <= GROUP_LIMIT
+            && self.reading(room).await?.is_none()
+        {
+            bail!(UNAVAILABLE);
+        }
+        Ok((items, next))
     }
 
     /// The Matrix room of a chat, entered. None: it has none, or it cannot be entered yet.
@@ -651,27 +668,30 @@ impl Matrix {
         room: &Value,
         want: u32,
         requests: u32,
-    ) -> Result<(Vec<Value>, Option<(Room, String)>)> {
+        mut from: Option<String>,
+    ) -> Result<(Vec<Value>, Option<(Room, String)>, Option<String>)> {
         let chat = chat_id(room)?;
         let in_chat = members(room);
         let Some(joined) = self.reading(room).await? else {
-            return Ok((Vec::new(), None));
+            return Ok((Vec::new(), None, None));
         };
 
         // Newest first, as they come.
         let mut seen: Vec<Seen> = Vec::new();
-        let mut from: Option<String> = None;
+
         for _ in 0..requests {
             let mut options = MessagesOptions::backward();
             options.limit = PAGE.into();
-            options.from = from.take();
+            options.from = from.clone();
             let page = joined
                 .messages(options)
                 .await
                 .map_err(|_| anyhow!(UNAVAILABLE))?;
             let is_empty = page.chunk.is_empty();
             seen.extend(page.chunk.iter().filter_map(Seen::of));
-            from = page.end;
+            from = page
+                .end
+                .filter(|end| !is_empty && Some(end) != from.as_ref());
             let messages = seen.iter().filter(|s| s.is_message()).count();
             if is_empty || from.is_none() || messages >= want as usize {
                 break;
@@ -693,7 +713,7 @@ impl Matrix {
         let mut messages = listed(&seen, chat, &account_of);
         let extra = messages.len().saturating_sub(want as usize);
         messages.drain(..extra);
-        Ok((messages, newest.map(|id| (joined, id))))
+        Ok((messages, newest.map(|id| (joined, id)), from))
     }
 
     /// Not waited on by anything that matters: a receipt that fails is sent with the next page.

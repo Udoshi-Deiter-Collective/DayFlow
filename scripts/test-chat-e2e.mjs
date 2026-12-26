@@ -383,8 +383,8 @@ async function main() {
     const r = await openChat(fourth);
     const taylor = await user('taylor');
     const path = join(work, 'desktop-approval');
+    const t = await openChat(taylor);
     if (NATIVE) {
-      const t = await openChat(taylor);
       await t.getByRole('button', { name: 'Recovery key', exact: true }).click({ timeout: 30000 });
       const sheet = taylor.page.getByRole('dialog', { name: 'Recovery key' });
       await sheet.getByRole('button', { name: 'Make a recovery key' }).click({ timeout: 25000 });
@@ -403,6 +403,22 @@ async function main() {
       });
       step('encrypted history created before the desktop signed in');
     }
+    if (NATIVE_RELAY) {
+      await t
+        .getByRole('button', { name: /^Message alice,/ })
+        .first()
+        .click();
+    }
+    await t.getByLabel('Files to send').setInputFiles({
+      name: 'web-image.png',
+      mimeType: 'image/png',
+      buffer: readFileSync(join(ROOT, 'apps/messenger-native/assets/linux/32.png')),
+    });
+    await t.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(
+      t.locator('.df-chat-messages').locator('img[alt="web-image.png"]').first(),
+    ).toBeVisible({ timeout: 30000 });
+    step('same user sent an image from the web before signing in on desktop');
     const virtual = process.argv.includes('--virtual-screen');
     const args = [
       'test',

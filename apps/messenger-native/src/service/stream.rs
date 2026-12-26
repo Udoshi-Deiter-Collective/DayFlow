@@ -1,5 +1,5 @@
 use super::*;
-pub(super) struct Stream(tokio::task::JoinHandle<()>);
+pub(super) struct Stream(pub(super) tokio::task::JoinHandle<()>);
 impl Drop for Stream {
     fn drop(&mut self) {
         self.0.abort()

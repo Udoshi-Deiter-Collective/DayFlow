@@ -1,5 +1,6 @@
 mod files;
 mod keys;
+mod shared;
 mod stream;
 use crate::matrix::Matrix;
 use anyhow::{anyhow, ensure, Result};
@@ -20,6 +21,8 @@ pub fn list(v: &V) -> Vec<V> {
 }
 pub enum Command {
     Focus(bool),
+    Thumbnails(String, Vec<V>),
+    Shared(String, uuid::Uuid, Option<String>),
     Keys(&'static str, String),
     Exchange(String, String),
     Create(Vec<String>, String),
@@ -44,8 +47,10 @@ pub enum Command {
 pub enum Event {
     Keys(V),
     Approval,
+    Thumbnail(String, String, iced::widget::image::Handle),
+    Shared(uuid::Uuid, Vec<V>, Option<String>, bool, bool),
     Live(V),
-    Media(V, Arc<Vec<u8>>),
+    Media(String, V, Arc<Vec<u8>>),
     Uploaded(String, PathBuf),
     Progress(f32),
     Done(String),
@@ -55,6 +60,7 @@ pub enum Event {
     Login,
     Directory(V, Vec<V>),
     Selected(String),
+    RelayHistory(String, Vec<V>),
     History(String, Vec<V>),
     Sent(String, String),
     Error(String),
@@ -68,31 +74,31 @@ pub fn spawn() -> Worker {
     let (tx, mut commands) = tokio::sync::mpsc::unbounded_channel();
     let (events, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        tokio::runtime::Builder::new_multi_thread()
+        let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(3)
             .enable_all()
             .build()
-            .unwrap()
-            .block_on(async move {
-                let mut api = Api::new(BASE, events);
-                api.resume().await;
-                loop {
-                    let next = tokio::time::timeout(Duration::from_secs(4), commands.recv()).await;
-                    let cmd = match next {
-                        Ok(None) => break,
-                        Ok(Some(c)) => c,
-                        Err(_) => Command::Refresh,
-                    };
-                    let background = matches!(cmd, Command::Refresh);
-                    if let Err(e) = api.run(cmd).await {
-                        api.emit(if background {
-                            Event::Notice(e.to_string())
-                        } else {
-                            Event::Error(e.to_string())
-                        });
-                    }
+            .unwrap();
+        tokio::task::LocalSet::new().block_on(&runtime, async move {
+            let mut api = Api::new(BASE, events);
+            api.resume().await;
+            loop {
+                let next = tokio::time::timeout(Duration::from_secs(4), commands.recv()).await;
+                let cmd = match next {
+                    Ok(None) => break,
+                    Ok(Some(c)) => c,
+                    Err(_) => Command::Refresh,
+                };
+                let background = matches!(cmd, Command::Refresh);
+                if let Err(e) = api.run(cmd).await {
+                    api.emit(if background {
+                        Event::Notice(e.to_string())
+                    } else {
+                        Event::Error(e.to_string())
+                    });
                 }
-            });
+            }
+        });
     });
     Worker { tx, rx }
 }
@@ -107,6 +113,8 @@ struct Api {
     token: String,
     limit: u32,
     stream: Option<stream::Stream>,
+    scan: Option<stream::Stream>,
+    thumbnails: Option<stream::Stream>,
     matrix: Option<Matrix>,
     rooms: Vec<V>,
     active: String,
@@ -144,6 +152,8 @@ impl Api {
             token: String::new(),
             limit: 50,
             stream: None,
+            scan: None,
+            thumbnails: None,
             matrix: None,
             keys: Default::default(),
             rooms: vec![],
@@ -253,6 +263,16 @@ impl Api {
     async fn run(&mut self, cmd: Command) -> Result<()> {
         let quiet = matches!(&cmd, Command::Quiet(..));
         match cmd {
+            Command::Thumbnails(id, files) => {
+                if id == self.active {
+                    self.thumbnails(id, files);
+                }
+                return Ok(());
+            }
+            Command::Shared(id, request, cursor) => {
+                self.shared(id, request, cursor).await;
+                return Ok(());
+            }
             Command::Focus(focused) => {
                 self.focused = focused;
                 if !focused || self.token.is_empty() {
@@ -301,7 +321,7 @@ impl Api {
                     self.emit(Event::Done("Saved attachment".into()))
                 } else {
                     let bytes = self.download(&id, &file).await?;
-                    self.emit(Event::Media(file, Arc::new(bytes)))
+                    self.emit(Event::Media(id, file, Arc::new(bytes)))
                 }
                 return Ok(());
             }
@@ -427,6 +447,8 @@ impl Api {
                 self.emit(Event::Selected(self.active.clone()));
             }
             Command::Select(id) => {
+                self.scan = None;
+                self.thumbnails = None;
                 self.limit = 50;
                 self.active = id;
             }
@@ -572,7 +594,13 @@ impl Api {
             }
             if let Some(m) = &self.matrix {
                 if room["matrixRoomId"].is_string() {
-                    history.extend(m.history(&room, self.limit).await?);
+                    match m.history(&room, self.limit).await {
+                        Ok(items) => history.extend(items),
+                        Err(err) => {
+                            self.emit(Event::RelayHistory(id, history));
+                            return Err(err);
+                        }
+                    }
                 }
             }
             history.sort_by(|a, b| s(a, "at").cmp(s(b, "at")));

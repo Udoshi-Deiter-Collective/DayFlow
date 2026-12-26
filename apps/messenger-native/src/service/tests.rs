@@ -1,5 +1,56 @@
 //! Integration tests driven by scripts/test-chat-e2e.mjs on disposable accounts.
 use super::*;
+async fn check_web_file(api: &mut Api, rx: &mpsc::Receiver<Event>, id: &str, me: &V) -> Result<()> {
+    let request = uuid::Uuid::new_v4();
+    let file = tokio::task::LocalSet::new()
+        .run_until(async {
+            api.run(Command::Shared(id.into(), request, None)).await?;
+            tokio::time::timeout(Duration::from_secs(30), async {
+                let mut files = vec![];
+                loop {
+                    for e in rx.try_iter() {
+                        if let Event::Shared(key, items, _, done, partial) = e {
+                            ensure!(key == request && !partial);
+                            files.extend(items.into_iter().filter(|m| {
+                                m["file"]["name"] == "web-image.png" && m["senderId"] == *me
+                            }));
+                            if done {
+                                ensure!(
+                                    files.len() == 1,
+                                    "Expected one earlier web image, got {}",
+                                    files.len()
+                                );
+                                return Ok::<V, anyhow::Error>(files[0]["file"].clone());
+                            }
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+            .await?
+        })
+        .await?;
+    let data = api.download(id, &file).await?;
+    ensure!(
+        data == include_bytes!("../../assets/linux/32.png"),
+        "Image differs"
+    );
+    api.thumbnails(id.into(), vec![file.clone()]);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !rx
+            .try_iter()
+            .any(|e| matches!(e,Event::Thumbnail(room,fid,_) if room==id && fid==file["id"]))
+        {
+            tokio::time::sleep(Duration::from_millis(75)).await;
+        }
+    })
+    .await?;
+    println!(
+        "Same-account web upload found beyond current page, bytes and inline preview verified"
+    );
+    Ok(())
+}
+
 async fn sign_in() -> Result<(Api, mpsc::Receiver<Event>, V)> {
     let base = "http://127.0.0.1:24173";
     let (tx, rx) = mpsc::channel();
@@ -38,6 +89,7 @@ async fn relay_desktop() -> Result<()> {
     api.run(Command::Create(vec![s(&alice, "id").into()], String::new()))
         .await?;
     let id = api.active.clone();
+    let initial_read = api.last_read.clone();
     let endpoint = format!("chat/rooms/{id}/messages");
     for n in 0..52 {
         api.call(
@@ -48,7 +100,7 @@ async fn relay_desktop() -> Result<()> {
     }
     api.run(Command::Focus(false)).await?;
     api.run(Command::Refresh).await?;
-    ensure!(api.last_read.is_none());
+    ensure!(api.last_read == initial_read);
     api.run(Command::Focus(true)).await?;
     ensure!(api.last_read.as_ref().is_some_and(|(chat, _)| chat == &id));
     api.run(Command::Send(id.clone(), "Relay test from native".into()))
@@ -63,18 +115,25 @@ async fn relay_desktop() -> Result<()> {
             .unwrap()
     };
     let first = history();
-    ensure!(first.len() < 53, "Expected one page");
+    ensure!(
+        first.len() < 53 && !first.iter().any(|m| m["file"]["name"] == "web-image.png"),
+        "Expected one page"
+    );
+    check_web_file(&mut api, &rx, &id, &people["me"]).await?;
     api.run(Command::More(id.clone())).await?;
     let all = history();
-    ensure!(all[0]["text"] == "Message 0", "Missing first page");
+    ensure!(
+        all[0]["file"]["name"] == "web-image.png" && all[1]["text"] == "Message 0",
+        "Missing first page"
+    );
     for added in [true, false] {
         api.run(Command::React(
             id.clone(),
-            all[0]["id"].clone(),
+            all[1]["id"].clone(),
             "👍".into(),
         ))
         .await?;
-        ensure!(list(&history()[0]["reactions"]).is_empty() != added);
+        ensure!(list(&history()[1]["reactions"]).is_empty() != added);
     }
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("relay.txt");
@@ -83,7 +142,7 @@ async fn relay_desktop() -> Result<()> {
         .await?;
     let file = history()
         .into_iter()
-        .find(|m| m["file"].is_object())
+        .find(|m| m["file"]["name"] == "relay.txt")
         .unwrap();
     ensure!(api.download(&id, &file["file"]).await? == b"relay file");
     for _ in 0..25 {
@@ -394,6 +453,7 @@ async fn encrypted_desktop() -> Result<()> {
                             page.first().map(|m| &m["text"]),
                             page.last().map(|m| &m["text"])
                         );
+                        check_web_file(&mut api, &rx, &direct, &people["me"]).await?;
                         api.run(Command::More(direct.clone())).await?;
                         let extended = newest();
                         ensure!(extended[0]["text"] == "Before desktop login");

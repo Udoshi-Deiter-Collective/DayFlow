@@ -21,13 +21,13 @@ pub fn icon(name: &str, c: Color) -> El {
 pub fn label(v: impl Into<String>, size: u16, color: Color, bold: bool) -> El {
     text(v.into())
         .font(if bold { BOLD } else { FONT })
-        .size(size)
+        .size(f32::from(size))
         .color(color)
         .shaping(text::Shaping::Advanced)
         .into()
 }
 pub fn gap() -> Space {
-    horizontal_space()
+    Space::new().width(Fill)
 }
 pub fn center(items: Row<'static, Msg>) -> Row<'static, Msg> {
     items.align_y(Vertical::Center).spacing(9)
@@ -86,7 +86,7 @@ impl P {
             green: c("ui-success"),
         }
     }
-    fn color(dark: bool, n: &str) -> Color {
+    pub fn color(dark: bool, n: &str) -> Color {
         let rgb = COLORS[if dark {
             "emberline-dark"
         } else {
@@ -171,7 +171,7 @@ impl P {
             .style(move |_, state| text_input::Style {
                 background: self.surface.into(),
                 border: border(
-                    if matches!(state, text_input::Status::Focused) {
+                    if matches!(state, text_input::Status::Focused { .. }) {
                         self.blue
                     } else {
                         self.edge
@@ -206,60 +206,11 @@ impl P {
         if !online {
             return face.into();
         }
-        let dot = container(Space::new(12, 12)).style(move |_| container::Style {
+        let dot = container(Space::new().width(12).height(12)).style(move |_| container::Style {
             background: Some(self.green.into()),
             border: border(self.base, 8.),
             ..Default::default()
         });
         stack![face, container(dot).align_right(44).align_bottom(44)].into()
-    }
-}
-pub struct Orbit(pub P);
-impl canvas::Program<Msg> for Orbit {
-    type State = [canvas::Cache; 2];
-    fn draw(
-        &self,
-        cache: &Self::State,
-        renderer: &Renderer,
-        _: &Theme,
-        bounds: Rectangle,
-        _: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        vec![
-            cache[self.0.dark as usize].draw(renderer, bounds.size(), |frame| {
-                let p = self.0;
-                let mut seed = 303u32;
-                let mut rand = || {
-                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                    seed as f32 / u32::MAX as f32
-                };
-                for _ in 0..(bounds.width * 0.84) as usize {
-                    let t = rand();
-                    let x = bounds.width * (0.08 + 0.92 * t);
-                    let y = bounds.height
-                        * (0.46 + 0.29 * (t * 9.).sin() + (rand() + rand() - 1.) * (0.22 + t));
-                    let color = if rand() < 0.12 {
-                        P::color(p.dark, "ui-warning")
-                    } else {
-                        p.blue
-                    };
-                    let size = 0.5 + rand().powi(8) * 1.6;
-                    let a = rand() * t.min(0.65);
-                    let at = Point::new(x, y);
-                    if size > 1.2 {
-                        for i in 1..6 {
-                            frame.fill(
-                                &canvas::Path::circle(at, size * i as f32),
-                                fade(color, a * 0.13),
-                            );
-                        }
-                    }
-                    frame.fill(
-                        &canvas::Path::circle(at, size),
-                        fade(blend(color, p.ink, 0.27), a),
-                    );
-                }
-            }),
-        ]
     }
 }

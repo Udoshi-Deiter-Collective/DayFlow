@@ -138,8 +138,7 @@ impl Api {
             .as_u64()
             .filter(|&n| n <= MAX as u64)
             .ok_or(anyhow!("Invalid size."))? as usize;
-        let sealed = &file["sealed"];
-        let url = if sealed.is_object() {
+        let url = if file["sealed"].is_object() {
             let v = self
                 .call(&format!("chat/rooms/{id}/sealed/{fid}"), V::Null)
                 .await?;
@@ -147,13 +146,24 @@ impl Api {
         } else {
             s(file, "url").to_owned()
         };
+        Self::file_bytes(&self.http, &self.base, file, &url, size).await
+    }
+
+    async fn file_bytes(
+        http: &Client,
+        base: &str,
+        file: &V,
+        url: &str,
+        size: usize,
+    ) -> Result<Vec<u8>> {
+        let fid = s(file, "id");
+        let sealed = &file["sealed"];
         ensure!(
             url.starts_with(&format!("/v1/chat/files/{fid}?")),
             "Invalid file link."
         );
-        let mut response = self
-            .http
-            .get(format!("{}{}", self.base, url))
+        let mut response = http
+            .get(format!("{base}{url}"))
             .timeout(Duration::from_secs(600))
             .send()
             .await
@@ -181,6 +191,58 @@ impl Api {
             ensure!(bytes.len() == size, "File incomplete.");
             Ok(bytes)
         }
+    }
+    // Preview only the relay's own bounded attachments. Never fetch remote image URLs.
+    pub(super) fn thumbnails(&mut self, id: String, files: Vec<V>) {
+        let http = self.http.clone();
+        let base = self.base.clone();
+        let token = self.token.clone();
+        let events = self.events.clone();
+        self.thumbnails = Some(stream::Stream(tokio::spawn(async move {
+            for file in files {
+                let fid = s(&file, "id").to_owned();
+                if fid.is_empty()
+                    || fid.len() > 64
+                    || !fid
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                {
+                    continue;
+                }
+                let Some(size) = file["size"].as_u64().filter(|n| *n <= 16 * 1024 * 1024) else {
+                    continue;
+                };
+                let load = async {
+                    let url = if file["sealed"].is_object() {
+                        let info = http
+                            .get(format!("{base}/v1/chat/rooms/{id}/sealed/{fid}"))
+                            .bearer_auth(&token)
+                            .send()
+                            .await
+                            .ok()?
+                            .error_for_status()
+                            .ok()?
+                            .json::<V>()
+                            .await
+                            .ok()?;
+                        s(&info, "url").to_owned()
+                    } else {
+                        s(&file, "url").to_owned()
+                    };
+                    let bytes = Self::file_bytes(&http, &base, &file, &url, size as usize)
+                        .await
+                        .ok()?;
+                    tokio::task::spawn_blocking(move || crate::media::picture(&bytes).ok())
+                        .await
+                        .ok()?
+                };
+                if let Ok(Some(pic)) = tokio::time::timeout(Duration::from_secs(20), load).await {
+                    if events.send(Event::Thumbnail(id.clone(), fid, pic)).is_err() {
+                        return;
+                    }
+                }
+            }
+        })));
     }
     pub(super) async fn save(&mut self, id: &str, file: &V, path: PathBuf) -> Result<()> {
         let bytes = self.download(id, file).await?;

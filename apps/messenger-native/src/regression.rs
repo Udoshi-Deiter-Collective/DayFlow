@@ -171,3 +171,49 @@ fn conference_controls_and_answer_on_another_device() {
     let _ = a.receive(Event::Left("2".into(), true));
     assert!(a.extra.session.is_none());
 }
+
+#[test]
+#[ignore = "Pipe an image fixture into this test to validate desktop decoding without displaying it"]
+fn image_from_pipe() -> anyhow::Result<()> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    std::io::stdin()
+        .lock()
+        .take(32 * 1024 * 1024)
+        .read_to_end(&mut data)?;
+    check_photo(&data)?;
+    Ok(())
+}
+
+#[test]
+fn web_photo_in_chat_and_shared() {
+    check_photo(LOGO).unwrap();
+}
+
+fn check_photo(data: &[u8]) -> anyhow::Result<()> {
+    let pic = crate::media::picture(data)?;
+    let mut a = App::new(true);
+    let file = json!({"id":"img","name":"sample.png","mime":"image/png","size":data.len()});
+    let item = json!({"id":7,"roomId":"1","senderId":"me","kind":"file","file":file});
+    a.shared = true;
+    let request = uuid::Uuid::new_v4();
+    a.extra.library.request = request;
+    let _ = a.receive(Event::History(
+        "1".into(),
+        vec![json!({"id":"$event","kind":"text","text":"cached"})],
+    ));
+    let _ = a.receive(Event::RelayHistory("1".into(), vec![item.clone()]));
+    assert_eq!(a.extra.requested, ["img"]);
+    let _ = a.receive(Event::Shared(request, vec![item], None, true, false));
+    assert_eq!(a.shared_items().len(), 2);
+    let _ = a.receive(Event::Thumbnail("1".into(), "img".into(), pic.clone()));
+    let _ = a.view();
+    let _ = a.update(Msg::Preview(file.clone()));
+    assert!(a.extra.picture.is_some());
+    let _ = a.view();
+    let _ = a.update(Msg::Select("2".into()));
+    let _ = a.receive(Event::Thumbnail("1".into(), "img".into(), pic));
+    let _ = a.receive(Event::Media("1".into(), file, Arc::new(data.to_vec())));
+    assert!(a.extra.picture.is_none() && a.extra.pictures.is_empty());
+    Ok(())
+}

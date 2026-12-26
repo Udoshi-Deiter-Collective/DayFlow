@@ -12,6 +12,12 @@ This app uses Rust, Iced, the Matrix Rust SDK and native audio. It draws its own
 
 Use the command line option `--demo` for a local example with sample conversations. This mode has no network worker.
 
+## Find files sent from another device
+
+Open the conversation and choose **Shared items** (the layers icon), then **Files**. The panel opens automatically in wide windows. Click a thumbnail to enlarge it or choose the filename to save a copy. In a narrow window, close Shared to see your conversation list again.
+
+Messenger combines the current conversation, the relay’s recent shared items and older Matrix history. Select **Load older items** to continue after a batch of 2,000 Matrix events. Choose **Refresh shared items** to retry after a connection problem. Locked messages can contain attachments. Unlock history before checking again. Up to twelve recent images of 16 MiB or less get automatic in-memory previews.
+
 ## Read older messages
 
 Open a conversation and choose **Unlock**, or open **My account → Recovery & devices**. Keep a browser signed in that can already read the chat. Choose **Verify with another device** on desktop and **Continue** in that browser. Confirm on both devices only if every symbol matches in order. If the browser can share the backup key, the desktop retrieves available history. Choose **Sync earlier messages** to retry.
