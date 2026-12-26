@@ -6,6 +6,7 @@ import type { Message, Room } from './api';
 import { fileType } from './MessageItem';
 import { fileSize, firstLink, personName } from './names';
 import { Avatar, host } from './parts';
+import { SealedDownload } from './SealedFile';
 import type { ChatState, ChatStore } from './store';
 
 type Tab = 'files' | 'links' | 'people';
@@ -85,16 +86,25 @@ export function SharedHub({
                       {fileSize(m.file.size)} · {who(m.senderId)}
                     </span>
                   </span>
-                  <a
-                    className="df-chat-icon"
-                    href={m.file.url}
-                    download={m.file.name}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Download ${m.file.name}`}
-                  >
-                    <Icon name="download" size={14} />
-                  </a>
+                  {m.file.sealed ? (
+                    <SealedDownload
+                      roomId={m.roomId}
+                      file={{ ...m.file, sealed: m.file.sealed }}
+                      className="df-chat-icon"
+                      size={14}
+                    />
+                  ) : (
+                    <a
+                      className="df-chat-icon"
+                      href={m.file.url}
+                      download={m.file.name}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Download ${m.file.name}`}
+                    >
+                      <Icon name="download" size={14} />
+                    </a>
+                  )}
                 </li>
               ) : null,
             )

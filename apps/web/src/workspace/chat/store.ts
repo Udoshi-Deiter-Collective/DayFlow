@@ -8,8 +8,13 @@ import {
   type Room,
   type ServerEvent,
   upload,
+  uploadSealed,
 } from './api';
 import { chatBadge } from './badge';
+import { CHUNK_BYTES, encryptFile, newFileKey } from './crypto/files';
+import { prepareStreaming } from './crypto/open';
+import { safeMime, toBase64 } from './crypto/sealed';
+import { noteUnsavedKeys } from './leaving';
 import { type KeyStatus, type MessageTransport, relayTransport } from './transport';
 
 export interface Upload {
@@ -79,6 +84,10 @@ export function createChatStore(token: () => string | null) {
 
   const set = (patch: Partial<ChatState>): void => {
     state = { ...state, ...patch };
+    const me = state.directory?.me;
+    if (me && state.keys !== null) {
+      noteUnsavedKeys(me, state.keys === 'unsaved' && state.rooms.some((r) => r.encrypted));
+    }
     chatBadge.set(state.rooms.reduce((sum, r) => sum + r.unread, 0));
     for (const listener of listeners) listener();
   };
@@ -235,6 +244,7 @@ export function createChatStore(token: () => string | null) {
           if (state.isLimited === isUp) set({ isLimited: !isUp });
         },
       };
+      if (encryption) prepareStreaming();
       const matrix = await connectMatrixTransport(me, listeners, encryption);
       if (stop.signal.aborted) return matrix.dispose();
       via = matrix;
@@ -297,6 +307,8 @@ export function createChatStore(token: () => string | null) {
 
   const onVisible = (): void => {
     if (state.activeRoom) markRead(state.activeRoom);
+    // A recovery key may have been made in another tab.
+    if (!document.hidden && state.keys !== null) quietly(loadKeys());
   };
   document.addEventListener('visibilitychange', onVisible);
 
@@ -305,6 +317,35 @@ export function createChatStore(token: () => string | null) {
     if (!roomId) return;
     markRead(roomId);
     quietly(loadMessages(roomId));
+  };
+
+  /** Sealed here when the chat is encrypted; the relay then only keeps the bytes. */
+  const deliver = async (
+    roomId: string,
+    file: File,
+    clientId: string,
+    onProgress: (share: number) => void,
+  ): Promise<Message> => {
+    const used = via;
+    const isKnown = state.rooms.find((r) => r.id === roomId)?.encrypted === true;
+    if (!isKnown && !(await used.seals(roomId))) {
+      return used.fromRelay(await upload(roomId, file, clientId, token, onProgress));
+    }
+    const key = newFileKey();
+    const sealed = await encryptFile(file, key);
+    const { id } = await uploadSealed(roomId, sealed, token, onProgress);
+    return used.sendSealed(
+      roomId,
+      {
+        id,
+        name: (file.name || 'file').slice(-200),
+        mime: safeMime(file.type),
+        size: file.size,
+        chunk: CHUNK_BYTES,
+        key: toBase64(key),
+      },
+      clientId,
+    );
   };
 
   return {
@@ -371,12 +412,16 @@ export function createChatStore(token: () => string | null) {
       set({
         uploads: [...state.uploads, { key, roomId, name: file.name, share: 0, error: null }],
       });
-      upload(roomId, file, key, token, (share) => update({ share })).then(
+      deliver(roomId, file, key, (share) => update({ share })).then(
         (message) => {
           set({ uploads: state.uploads.filter((u) => u.key !== key) });
-          received(via.fromRelay(message));
+          received(message);
         },
-        (error: Error) => update({ error: error.message }),
+        (error: Error) => {
+          update({ error: error.message });
+          // It may have been encrypted since the list was last read.
+          quietly(loadRooms());
+        },
       );
     },
 
@@ -400,6 +445,13 @@ export function createChatStore(token: () => string | null) {
       await loadKeys();
       if (state.activeRoom) await loadMessages(state.activeRoom);
       return true;
+    },
+
+    async startAgain(): Promise<void> {
+      await via.startAgain();
+      set({ messages: {}, hasMore: {} });
+      await loadKeys();
+      if (state.activeRoom) await loadMessages(state.activeRoom);
     },
 
     dismissUpload(key: string): void {

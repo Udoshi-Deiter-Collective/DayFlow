@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon';
 import { type Message, REACTIONS } from './api';
 import { callText, fileSize, firstLink, invite } from './names';
 import { Avatar, host, useLinkPreview } from './parts';
+import { SealedFileCard } from './SealedFile';
 
 export const fileType = (name: string): string =>
   (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] ?? 'file').toUpperCase();
@@ -161,7 +162,16 @@ export function MessageItem({
             {message.kind === 'call' ? (
               <p className="df-chat-msg__text df-chat-muted">{callText(message)}</p>
             ) : null}
-            {message.kind === 'file' ? <FileCard message={message} /> : null}
+            {message.kind === 'file' ? (
+              message.file?.sealed ? (
+                <SealedFileCard
+                  roomId={message.roomId}
+                  file={{ ...message.file, sealed: message.file.sealed }}
+                />
+              ) : (
+                <FileCard message={message} />
+              )
+            ) : null}
             {message.kind === 'invite' ? (
               <InviteCard message={message} isLive={isLive} onJoin={onJoin} />
             ) : null}

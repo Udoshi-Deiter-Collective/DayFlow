@@ -45,12 +45,23 @@ export function createKeys(
     if (!found) throw new Error('Encryption is off');
     return found;
   };
+  /** Whether a recovery key also brings the signing identity: one made after starting again does not. */
+  const bringsIdentity = async (keyId: string): Promise<boolean> => {
+    for (const part of ['master', 'self_signing', 'user_signing'] as const) {
+      const stored = await client.secretStorage.isStored(`m.cross_signing.${part}`);
+      if (!stored?.[keyId]) return false;
+    }
+    return true;
+  };
   const holdsIdentity = async (): Promise<boolean> => {
     const { privateKeysCachedLocally: held } = await crypto().getCrossSigningStatus();
     return held.masterKey && held.selfSigningKey && held.userSigningKey;
   };
   const status = async (): Promise<KeyStatus> => {
-    const holds = (await holdsIdentity()) && (await crypto().getSessionBackupPrivateKey()) !== null;
+    // The key to the backup that is in use now: one to a backup that was replaced opens nothing.
+    const holds =
+      (await crypto().getSessionBackupPrivateKey()) !== null &&
+      (await crypto().getActiveSessionBackupVersion()) !== null;
     const isSaved = await client.secretStorage.hasKey();
     if (holds) return isSaved ? 'saved' : 'unsaved';
     return isSaved ? 'locked' : 'elsewhere';
@@ -93,6 +104,18 @@ export function createKeys(
       return text;
     },
 
+    /**
+     * For someone who has neither the keys nor the recovery key: a new backup, which what this
+     * browser can read goes into. The old one is removed, with what only it held. The signing
+     * identity stays: replacing that takes proof of who one is.
+     */
+    async startAgain(): Promise<void> {
+      // The old recovery key opens nothing any more, and the new backup must not be written to it.
+      await client.secretStorage.setDefaultKeyId(null);
+      await crypto().resetKeyBackup();
+      await crypto().checkKeyBackupAndEnable();
+    },
+
     /** False: that is not the recovery key. */
     async unlock(text: string): Promise<boolean> {
       let key: Bytes;
@@ -105,12 +128,15 @@ export function createKeys(
       if (!stored) return false;
       if (!(await client.secretStorage.checkKey(key, stored[1] as StorageInfo))) return false;
       await ring.during(key, async () => {
-        // Signs this browser with the identity that is there. It must not make another.
-        await crypto().bootstrapCrossSigning({
-          authUploadDeviceSigningKeys: async () => {
-            throw new Error('The identity must not be replaced');
-          },
-        });
+        // Signs this browser with the identity that is there. It must not make another, which it
+        // would try to where the key does not bring one.
+        if (await bringsIdentity(stored[0])) {
+          await crypto().bootstrapCrossSigning({
+            authUploadDeviceSigningKeys: async () => {
+              throw new Error('The identity must not be replaced');
+            },
+          });
+        }
         await crypto().loadSessionBackupPrivateKeyFromSecretStorage();
         await crypto().checkKeyBackupAndEnable();
         await crypto().restoreKeyBackup();

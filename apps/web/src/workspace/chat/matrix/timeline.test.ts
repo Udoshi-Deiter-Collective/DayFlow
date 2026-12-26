@@ -99,6 +99,32 @@ describe('fromEvents', () => {
   });
 });
 
+describe('a message that carries a sealed file', () => {
+  it('is shown as that file, and as words when the description is not to be trusted', () => {
+    const file = {
+      id: 'f1',
+      name: 'scan.png',
+      mime: 'image/png',
+      size: 3,
+      chunk: 1024 * 1024,
+      key: `${'A'.repeat(43)}=`,
+    };
+    const [good, bad] = fromEvents(
+      [
+        text('$1', 1000, '@a:x', { 'my.dayflow.file': file }),
+        text('$2', 2000, '@a:x', { 'my.dayflow.file': { ...file, id: '../x' } }),
+      ],
+      context(),
+    );
+    expect(good).toMatchObject({
+      kind: 'file',
+      text: '',
+      file: { id: 'f1', name: 'scan.png', url: '', sealed: { key: file.key } },
+    });
+    expect(bad).toMatchObject({ kind: 'text', file: null });
+  });
+});
+
 describe('newestPage', () => {
   const message = (id: number): Message => ({
     id,

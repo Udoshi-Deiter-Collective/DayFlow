@@ -34,12 +34,15 @@ type Method =
   | 'messages'
   | 'send'
   | 'react'
+  | 'seals'
+  | 'sendSealed'
   | 'read'
   | 'shared'
   | 'membersAdded'
   | 'keyStatus'
   | 'saveRecoveryKey'
-  | 'unlock';
+  | 'unlock'
+  | 'startAgain';
 
 type Wire =
   | { kind: 'hello' }
@@ -222,12 +225,15 @@ export async function shareAcrossTabs(options: ShareOptions): Promise<MessageTra
     messages: through('messages'),
     send: through('send'),
     react: through('react'),
+    seals: through('seals'),
+    sendSealed: through('sendSealed'),
     read: through('read'),
     shared: through('shared'),
     membersAdded: through('membersAdded'),
     keyStatus: through('keyStatus'),
     saveRecoveryKey: through('saveRecoveryKey'),
     unlock: through('unlock'),
+    startAgain: through('startAgain'),
     fromRelay: (message) => real?.fromRelay(message) ?? options.fromRelay(message),
     dispose() {
       real?.dispose();

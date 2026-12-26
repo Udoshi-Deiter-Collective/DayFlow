@@ -1,10 +1,37 @@
 /**
  * Encrypted chat end to end: two browsers, and a look into both databases for anything readable.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
 const SECRET = 'ward round moved to four';
 const REPLY = 'understood, four it is';
+const PICTURE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+/** Forty seconds of sound that names what is in it: long enough to be fetched in parts. */
+function recording() {
+  const rate = 44_100;
+  const data = Buffer.alloc(rate * 2 * 40);
+  for (let i = 0; i < data.length; i += 2) data.writeInt16LE(((i * 7) % 2000) - 1000, i);
+  data.write(SECRET, 3_000_000);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + data.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 2, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
 
 export async function encryptedScenario({
   users: [alice, bob],
@@ -14,6 +41,7 @@ export async function encryptedScenario({
   docker,
   run,
   owner,
+  files,
   step,
   problems,
 }) {
@@ -52,16 +80,56 @@ export async function encryptedScenario({
   await expect(list(b).locator('.df-chat-link')).toHaveCount(0);
   step('no link card asks the server about an address');
 
-  await a.getByLabel('Files to send').setInputFiles({
-    name: 'notes.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from(SECRET),
-  });
+  const sound = recording();
+  await a.getByLabel('Files to send').setInputFiles([
+    { name: 'ward-dot.png', mimeType: 'image/png', buffer: PICTURE },
+    { name: 'handover.wav', mimeType: 'audio/wav', buffer: sound },
+  ]);
   await a.getByRole('button', { name: 'Send' }).click();
-  await expect(
-    a.getByText('This chat is encrypted. Files cannot be sent to it yet.'),
-  ).toBeVisible();
-  step('a file is refused until files can be sealed');
+  const picture = list(b).getByRole('img', { name: 'ward-dot.png' });
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBe(1);
+  const downloading = bob.page.waitForEvent('download');
+  await list(b)
+    .getByRole('button', { name: /^Download handover\.wav/ })
+    .click();
+  const saved = await downloading;
+  expect(saved.suggestedFilename()).toBe('handover.wav');
+  expect(readFileSync(await saved.path()).equals(sound)).toBe(true);
+  step('files arrive sealed, are shown, and download as they were sent');
+
+  const player = list(b).locator('audio');
+  await expect(player).toHaveAttribute('src', /^\/sealed-media\//);
+  await expect.poll(() => player.evaluate((el) => Math.round(el.duration))).toBe(40);
+  const reached = await player.evaluate(
+    (el) =>
+      new Promise((resolve, reject) => {
+        el.onseeked = () => resolve(el.currentTime);
+        el.onerror = () => reject(new Error('could not play'));
+        el.currentTime = 35;
+      }),
+  );
+  expect(reached).toBeGreaterThan(34);
+  const part = await player.evaluate(async (el) => {
+    const res = await fetch(el.src, { headers: { Range: 'bytes=3000044-3000067' } });
+    return { status: 206 === res.status, text: await res.text() };
+  });
+  expect(part).toEqual({ status: true, text: SECRET });
+  step('sound plays and can be sought, opened part by part');
+
+  const stored = readdirSync(files).map((name) => readFileSync(join(files, name)));
+  expect(stored.length).toBe(2);
+  for (const bytes of stored) {
+    expect(bytes.includes(SECRET)).toBe(false);
+    expect(bytes.includes(PICTURE.subarray(0, 16))).toBe(false);
+  }
+  const named = await owner.query(
+    "SELECT count(*)::int AS n FROM chat_messages m WHERE to_jsonb(m)::text ~ 'ward-dot|handover'",
+  );
+  expect(named.rows[0].n).toBe(0);
+  await expect(a.locator('.df-chat-hub')).toContainText('Files (2)');
+  step('the server holds neither the bytes nor the names, and the chat lists its files');
 
   const tab = await alice.context.newPage();
   tab.on('pageerror', (e) => problems.push(`alice, second tab: ${e.message}`));
@@ -117,7 +185,74 @@ export async function encryptedScenario({
   await ask.getByRole('button', { name: 'Close', exact: true }).last().click();
   await expect(list(third).getByText(SECRET)).toBeVisible();
   await expect(list(third).getByText('kept for later')).toBeVisible();
-  step('the recovery key opens the earlier messages');
+  await expect(list(third).getByRole('img', { name: 'ward-dot.png' })).toBeVisible();
+  step('the recovery key opens the earlier messages and files');
+
+  const fourth = await newBrowser('alice');
+  const lost = await withChat(fourth, /^bob/);
+  await lost.getByRole('button', { name: 'Read earlier messages' }).click();
+  const sheet = fourth.page.getByRole('dialog', { name: 'Recovery key' });
+  await sheet.getByRole('button', { name: 'I lost the key' }).click();
+  await fourth.page
+    .getByRole('dialog', { name: 'Start again' })
+    .getByRole('button', { name: 'Lose them and start again' })
+    .click();
+  await expect(sheet.getByRole('button', { name: 'Make a recovery key' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await write(again, 'after starting again');
+  await expect(list(lost).getByText('after starting again')).toBeVisible();
+  step('without the key one can start again, and new messages arrive');
+
+  const atRisk = () =>
+    fourth.page.evaluate(
+      () => Object.keys(localStorage).filter((k) => k.startsWith('df.chat.unsaved-keys.')).length,
+    );
+  await expect.poll(atRisk).toBe(1);
+  let asked = '';
+  fourth.page.once('dialog', (dialog) => {
+    asked = dialog.message();
+    void dialog.dismiss();
+  });
+  await fourth.page.keyboard.press('Escape');
+  await fourth.page.getByRole('button', { name: 'Menu' }).click();
+  await fourth.page.locator('[data-action="auth:sign-out"]').click();
+  await expect.poll(() => asked).toContain('You have not saved a recovery key');
+  expect(await atRisk()).toBe(1);
+  step('signing out without a saved key is questioned first, and can be called off');
+
+  const back = await withChat(fourth, /^bob/);
+  await back.getByRole('button', { name: 'Recovery key', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Make a recovery key' }).click();
+  const secondKey = await sheet.locator('code').innerText();
+  expect(secondKey).not.toBe(recoveryKey);
+  await sheet.getByRole('button', { name: 'I saved it' }).click();
+  await expect.poll(atRisk).toBe(0);
+  // Keys go into a backup some seconds after they arrive.
+  const backedUp = () =>
+    Number(
+      docker(
+        'exec',
+        `${run}-synapse-pg`,
+        'psql',
+        '-U',
+        'synapse',
+        '-tAc',
+        `SELECT count(*) FROM e2e_room_keys k WHERE k.version =
+           (SELECT max(version) FROM e2e_room_keys_versions WHERE user_id = k.user_id AND deleted = 0)`,
+      ),
+    );
+  await expect.poll(backedUp, { timeout: 30_000 }).toBeGreaterThan(0);
+  const fifth = await newBrowser('alice');
+  const last = await withChat(fifth, /^bob/);
+  await last.getByRole('button', { name: 'Read earlier messages' }).click();
+  const enter = fifth.page.getByRole('dialog', { name: 'Recovery key' });
+  await enter.getByLabel('Recovery key').fill(secondKey);
+  await enter.getByRole('button', { name: 'Open messages' }).click();
+  await expect(enter).toContainText('You have a recovery key');
+  await enter.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(list(last).getByText('after starting again')).toBeVisible();
+  await expect(list(last).getByText(SECRET)).toBeHidden();
+  step('the new recovery key opens what was written since, and not what was lost');
 
   const events = docker(
     'exec',

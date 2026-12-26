@@ -44,10 +44,11 @@ export async function encryptFile(
 ): Promise<Blob> {
   const key = await importKey(rawKey, 'encrypt');
   const shape = { size: file.size, chunk };
-  const sealed: ArrayBuffer[] = [];
+  // Each part as a Blob of its own, which a browser may keep on disk.
+  const sealed: Blob[] = [];
   for (let i = 0; i < chunkCount(file.size, chunk); i++) {
     const plain = await file.slice(i * chunk, (i + 1) * chunk).arrayBuffer();
-    sealed.push(await crypto.subtle.encrypt(params(i, shape), key, plain));
+    sealed.push(new Blob([await crypto.subtle.encrypt(params(i, shape), key, plain)]));
   }
   return new Blob(sealed);
 }

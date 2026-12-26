@@ -17,6 +17,7 @@ import {
 } from 'matrix-js-sdk';
 import { relayClient } from '../../api/relayClient';
 import { chatApi, type Message, type Room } from '../api';
+import { SEALED_KEY, type SealedRef } from '../crypto/sealed';
 import { type MessageTransport, PAGE, relayTransport } from '../transport';
 import { createKeyRing, createKeys } from './keys';
 import { authorizedFetch, createSessions } from './session';
@@ -466,8 +467,48 @@ export async function createMatrixTransport(
     );
   };
 
+  const sent = (roomId: string, eventId: string, clientId: string) => {
+    quiet(chatApi.notify(roomId));
+    const now = Date.now();
+    return {
+      id: ids.matrix(eventId, now),
+      roomId,
+      senderId: accountId,
+      reactions: [],
+      clientId,
+      at: new Date(now).toISOString(),
+    };
+  };
+
   return {
     fromRelay,
+
+    async seals(roomId) {
+      // A new chat is made and encrypted by its first file as by its first words.
+      if (encryption) await ready(roomId);
+      return (await chat(roomId)).encrypted === true;
+    },
+
+    async sendSealed(roomId, file: SealedRef, clientId) {
+      const joined = await ready(roomId);
+      // `ready` gives a chat that is marked only when this browser will encrypt.
+      if (!joined || !chats.get(roomId)?.encrypted) throw new Error(SEALED_UNREACHABLE);
+      const content = { msgtype: 'm.file', body: file.name, [SEALED_KEY]: file };
+      const { event_id } = await client.sendEvent(
+        joined.roomId,
+        MESSAGE,
+        content as never,
+        clientId,
+      );
+      const { key, chunk, ...shown } = file;
+      return {
+        ...sent(roomId, event_id, clientId),
+        kind: 'file',
+        text: '',
+        noPreview: false,
+        file: { ...shown, url: '', sealed: { key, chunk } },
+      };
+    },
 
     async keyStatus() {
       if (!encryption) return null;
@@ -476,6 +517,11 @@ export async function createMatrixTransport(
     },
 
     saveRecoveryKey: () => keys.saveRecoveryKey(),
+
+    async startAgain() {
+      await keys.startAgain();
+      listeners.rooms();
+    },
 
     async unlock(recoveryKey) {
       const isRight = await keys.unlock(recoveryKey);
@@ -527,20 +573,7 @@ export async function createMatrixTransport(
         if ((error as { errcode?: string }).errcode === 'M_FORBIDDEN') return viaRelay();
         throw error;
       }
-      quiet(chatApi.notify(roomId));
-      const now = Date.now();
-      return {
-        id: ids.matrix(eventId, now),
-        roomId,
-        senderId: accountId,
-        kind: 'text',
-        text,
-        noPreview,
-        reactions: [],
-        file: null,
-        clientId,
-        at: new Date(now).toISOString(),
-      };
+      return { ...sent(roomId, eventId, clientId), kind: 'text', text, noPreview, file: null };
     },
 
     async react(roomId, messageId, emoji) {
@@ -597,8 +630,9 @@ export async function createMatrixTransport(
         await source.more();
         if (source.items().length === had) break;
       }
+      const sealedFiles = source.items().filter((m) => m.kind === 'file');
       return {
-        files: stored.files.map(fromRelay),
+        files: [...stored.files.map(fromRelay), ...sealedFiles].sort((a, b) => b.id - a.id),
         links: [...stored.links.map(fromRelay), ...linked()]
           .sort((a, b) => b.id - a.id)
           .slice(0, LINKS_SHOWN),

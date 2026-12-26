@@ -4,6 +4,7 @@
  */
 
 import type { Message } from '../api';
+import { parseSealed, SEALED_KEY } from '../crypto/sealed';
 
 /** What is used of a Matrix event. */
 export interface MatrixEvent {
@@ -93,18 +94,26 @@ export function fromEvents(events: readonly MatrixEvent[], context: Context): Me
     const { body } = event.content;
     if (event.type !== 'm.room.message' || event.isRedacted) return [];
     if (senderId === undefined || typeof body !== 'string') return [];
+    const file = parseSealed(event.content[SEALED_KEY]);
     return [
       {
         id: context.ids.matrix(event.id, event.ts),
         roomId: context.roomId,
         senderId,
-        kind: 'text',
-        text: body,
+        kind: file ? 'file' : 'text',
+        text: file ? '' : body,
         noPreview: event.content[NO_PREVIEW] === true,
         reactions: [...(reactions.get(event.id) ?? [])]
           .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
           .map(([emoji, by]) => ({ emoji, by: [...by].sort() })),
-        file: null,
+        file: file && {
+          id: file.id,
+          name: file.name,
+          mime: file.mime,
+          size: file.size,
+          url: '',
+          sealed: { key: file.key, chunk: file.chunk },
+        },
         clientId: null,
         at: new Date(event.ts).toISOString(),
       },

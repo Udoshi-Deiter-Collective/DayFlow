@@ -23,8 +23,9 @@ and the owner says so.
 ## Where it stands (2026-12-26)
 
 `DAYFLOW_CHAT_ENCRYPTION=1` (off by default). `pnpm test:chat:encrypted` passes: two browsers read
-each other, reactions arrive, two tabs share one key store and hand it over, a second browser reads
-new messages at once and earlier ones with the recovery key, and neither database holds the words.
+each other, reactions arrive, pictures, sound and downloads work from sealed files, two tabs share
+one key store and hand it over, a second browser reads new messages at once and earlier messages and
+files with the recovery key, and neither database nor the relay's disk holds anything readable.
 
 ## Keys
 
@@ -32,9 +33,18 @@ new messages at once and earlier ones with the recovery key, and neither databas
 - **Recovery key** (optional, in the chat's side column): makes the backup openable elsewhere. Shown
   once; making a new one replaces it. Without one, signing out of the only browser loses the earlier
   messages.
-- Another browser never makes a new identity or backup over an existing one. It shows "Read earlier
-  messages", which takes the recovery key.
+- Another browser never makes a new identity or backup over an existing one on its own. It shows
+  "Read earlier messages", which takes the recovery key, or "start again" when that is lost.
 - A second browser must first be approved as a DayFlow device, as for the rest of chat.
+
+## Files
+
+- Sealed in the browser (`crypto/files.ts`), then uploaded as bytes only. The relay keeps no name and
+  no type (`chat_sealed_files`); both travel in the encrypted message with the file's key.
+- Pictures and downloads are opened whole. Video and sound are opened part by part: the service
+  worker answers `/sealed-media/` by asking the page, which holds the key. Where there is no service
+  worker, or the player refuses it, the file is opened whole when asked for.
+- A type that could run script (HTML, SVG, PDF) is never shown, only downloaded.
 
 ## How a chat becomes encrypted
 
@@ -43,7 +53,7 @@ new messages at once and earlier ones with the recovery key, and neither databas
    only open invitations). Without this, the keys of someone who is away are not shown, and the
    privacy rule that says so is unchanged.
 3. If everyone has a browser with keys, the browser switches encryption on and the relay marks the
-   chat. From then on the relay takes nothing readable into it.
+   chat. From then on the relay takes nothing readable into it. A file sent first does the same.
 
 A chat where someone has never opened the messenger therefore stays unencrypted, and is not labelled.
 
@@ -51,28 +61,31 @@ A chat where someone has never opened the messenger therefore stays unencrypted,
 
 - [x] Encrypted messages in new chats, shown as "Encrypted".
 - [x] One tab runs Matrix; the others go through it (`matrix/shared-tabs.ts`).
-- [x] No fallback to the relay for an encrypted chat; the relay refuses words and files.
+- [x] No fallback to the relay for an encrypted chat; the relay refuses readable words and files.
 - [x] No link cards in an encrypted chat.
-- [x] Sealed file format (`crypto/files.ts`), not wired yet.
+- [x] Sealed files.
 
 ## Still to build, in order
 
 1. [x] **Key backup and the optional recovery key** (`matrix/keys.ts`, `KeySheet.tsx`).
 1b. [ ] **Approval from another browser** (verification), the second way to earlier messages.
-1c. [ ] **Start again** for someone with no browser and no key: today their backup stays closed for
-       good and new messages are not backed up. The relay's permission for a new identity
-       (`replace_identity`) is what this would use.
-1d. [ ] **A word before signing out** when no recovery key was saved.
-2. [ ] **Sealed files, the path.** Upload sealed bytes, send name, type, size and key inside the
-       encrypted message, open them through the service worker so that video seeks. Until then an
-       encrypted chat takes no files.
+1c. [x] **Start again** for someone with no browser and no key: a new backup, after saying that what
+       only the lost key opened is gone. The old backup is removed. The signing identity stays as it
+       is, so a browser that started again is not signed by it: verification (1b) has to replace the
+       identity, with the relay's permission (`replace_identity`), before it can rely on it.
+1d. [x] **A word before signing out** when the only keys are here and no recovery key was saved
+       (`leaving.ts`). A device that is revoked from elsewhere gets no warning.
+2. [x] **Sealed files, the path.** Tried in Chromium only: Safari and Firefox are still to be
+       tried, above all for video.
 3. [ ] **New group members read earlier messages** (MSC4268: `acceptSharedHistory`; needs 1).
 4. [ ] **Existing chats.** They stay unencrypted. Upgrading needs the room's creator.
 5. [ ] **Policy.** Refuse plaintext messages in an encrypted room.
 6. [ ] **The way back.** `copy-back` cannot read encrypted messages; the runbook must say so.
 7. [ ] Review of the whole change for security before it is merged.
 
-Deploying any of it restarts Synapse (the policy module changed) and applies migration 026.
+Deploying any of it restarts Synapse (the policy module changed) and applies migration 026. The new
+`push-sw.js` reaches every browser whether or not encryption is on: it takes over at once, and
+answers only `/sealed-media/`.
 
 ## Not covered
 
@@ -81,6 +94,8 @@ Deploying any of it restarts Synapse (the policy module changed) and applies mig
 - Calls are encrypted to the media server, not end to end.
 - Who talks to whom and when is visible to the server.
 - Invite card titles and call notes are written by the relay.
+- How large a sealed file is, and who uploaded it when, is visible to the server.
+- A sealed upload whose message then fails stays on the relay's disk.
 
 ## Open
 

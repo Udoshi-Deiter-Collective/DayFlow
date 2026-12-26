@@ -7,6 +7,8 @@ interface World {
   backup?: boolean;
   holdsBackupKey?: boolean;
   saved?: boolean;
+  /** The saved key carries no signing identity. */
+  noIdentitySaved?: boolean;
 }
 
 function world(start: World = {}) {
@@ -30,6 +32,7 @@ function world(start: World = {}) {
       w.holdsBackupKey = true;
     }),
     checkKeyBackupAndEnable: vi.fn(async () => null),
+    getActiveSessionBackupVersion: vi.fn(async () => (w.holdsBackupKey ? '1' : null)),
     getSessionBackupPrivateKey: vi.fn(async () => (w.holdsBackupKey ? new Uint8Array(32) : null)),
     loadSessionBackupPrivateKeyFromSecretStorage: vi.fn(async () => {
       w.holdsBackupKey = true;
@@ -50,6 +53,10 @@ function world(start: World = {}) {
       hasKey: async () => !!w.saved,
       getKey: async () => (w.saved ? ['id', {}] : null),
       checkKey: async (bytes: Uint8Array) => bytes[0] === 7,
+      isStored: async () => (w.noIdentitySaved ? null : { id: {} }),
+      setDefaultKeyId: async () => {
+        w.saved = false;
+      },
     },
   } as unknown as KeyClient;
   const decode = (text: string) => {
@@ -98,6 +105,27 @@ describe('the keys of a browser', () => {
     await expect(keys.unlock('wrong')).resolves.toBe(false);
     expect(crypto.restoreKeyBackup).not.toHaveBeenCalled();
     await expect(keys.unlock('right')).resolves.toBe(true);
+    expect(crypto.restoreKeyBackup).toHaveBeenCalledOnce();
+  });
+
+  it('start again with a new backup, leaving the identity as it is', async () => {
+    const { keys, crypto } = world({ identity: true, backup: true, saved: true });
+    await keys.startAgain();
+    expect(crypto.resetKeyBackup).toHaveBeenCalledOnce();
+    expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
+    await expect(keys.status()).resolves.toBe('unsaved');
+    await expect(keys.saveRecoveryKey()).resolves.toBe('EsTc 1111');
+  });
+
+  it('are opened by a key that brings no identity, without trying to make one', async () => {
+    const { keys, crypto } = world({
+      identity: true,
+      backup: true,
+      saved: true,
+      noIdentitySaved: true,
+    });
+    await expect(keys.unlock('right')).resolves.toBe(true);
+    expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
     expect(crypto.restoreKeyBackup).toHaveBeenCalledOnce();
   });
 });

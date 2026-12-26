@@ -379,6 +379,7 @@ async function main() {
       users: [alice, bob],
       openChat,
       newBrowser,
+      files: join(work, 'files'),
       web,
       docker,
       run,

@@ -13,6 +13,7 @@ let posted: string[];
 let marked: boolean[];
 let members: string[];
 let encrypted: boolean;
+let sealedRows: { id: string; roomId: string; size: number }[];
 
 beforeEach(async () => {
   files = await mkdtemp(join(tmpdir(), 'df-enc-'));
@@ -20,6 +21,7 @@ beforeEach(async () => {
   marked = [];
   members = [];
   encrypted = false;
+  sealedRows = [];
 });
 afterEach(async () => {
   await h?.app.close();
@@ -39,6 +41,17 @@ const start = async (env: Record<string, string>) => {
       chatStore: {
         members: async () => members,
         isEncrypted: async () => encrypted,
+        addSealedFile: async (roomId: string, _by: string, file: { id: string; size: number }) => {
+          sealedRows.push({ roomId, ...file });
+        },
+        hasSealedFile: async (roomId: string, id: string) =>
+          sealedRows.some((f) => f.roomId === roomId && f.id === id),
+        file: async (id: string) => {
+          const found = sealedRows.find((f) => f.id === id);
+          return found
+            ? { id, name: 'file', mime: 'application/octet-stream', size: found.size }
+            : null;
+        },
         setMatrixRoom: async (_room: string, id: string, isEncrypted: boolean) => {
           marked.push(isEncrypted);
           return id;
@@ -68,6 +81,22 @@ const start = async (env: Record<string, string>) => {
         headers: { ...headers, 'content-type': 'text/plain' },
         payload: 'readable',
       }),
+    sealed: (bytes: string) =>
+      h.app.inject({
+        method: 'POST',
+        url: `/v1/chat/rooms/${ROOM}/sealed`,
+        headers: { ...headers, 'content-type': 'application/octet-stream' },
+        payload: bytes,
+      }),
+    link: (fileId: string) =>
+      h.app.inject({
+        method: 'GET',
+        url: `/v1/chat/rooms/${ROOM}/sealed/${fileId}`,
+        headers,
+      }),
+    leave: () => {
+      members = [];
+    },
     setRoom: () =>
       h.app.inject({
         method: 'PUT',
@@ -102,5 +131,30 @@ describe('an encrypted chat', () => {
     await h.app.close();
     await (await start({})).setRoom();
     expect(marked).toEqual([true, false]);
+  });
+
+  it('keeps sealed files as bytes, for members to fetch by ranges, and posts nothing', async () => {
+    const api = await start({ DAYFLOW_CHAT_ENCRYPTION: '1' });
+    encrypted = true;
+    const stored = await api.sealed('0123456789');
+    expect(stored.statusCode).toBe(200);
+    const { id } = stored.json();
+    expect(await readdir(files)).toEqual([id]);
+    const { url } = (await api.link(id)).json();
+    const part = await h.app.inject({ method: 'GET', url, headers: { range: 'bytes=2-4' } });
+    expect(part.statusCode).toBe(206);
+    expect(part.body).toBe('234');
+    expect(part.headers['content-type']).toBe('application/octet-stream');
+    expect(posted).toEqual([]);
+    expect((await api.link('nothing-here')).statusCode).toBe(404);
+    api.leave();
+    expect((await api.link(id)).statusCode).toBe(404);
+    expect((await api.sealed('x')).statusCode).toBe(404);
+  });
+
+  it('is the only kind of chat that takes sealed files', async () => {
+    const api = await start({ DAYFLOW_CHAT_ENCRYPTION: '1' });
+    expect((await api.sealed('x')).statusCode).toBe(409);
+    expect(await readdir(files)).toEqual([]);
   });
 });

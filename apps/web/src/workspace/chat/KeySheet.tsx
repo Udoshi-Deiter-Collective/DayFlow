@@ -17,6 +17,8 @@ export function KeySheet({
   const [typed, setTyped] = useState('');
   const [problem, setProblem] = useState('');
   const [isBusy, setBusy] = useState(false);
+  const [isStarting, setStarting] = useState(false);
+  const canStartAgain = chat.keys === 'locked' || chat.keys === 'elsewhere';
 
   const run = (work: () => Promise<string>): void => {
     setBusy(true);
@@ -34,6 +36,39 @@ export function KeySheet({
     run(async () =>
       (await store.unlock(typed)) ? '' : 'That is not the recovery key. Check it and try again.',
     );
+
+  const startAgain = (): void =>
+    run(async () => {
+      await store.startAgain();
+      setStarting(false);
+      return '';
+    });
+
+  if (isStarting && canStartAgain) {
+    return (
+      <Dialog open onClose={onClose} title="Start again" className="df-chat-sheet">
+        <p>
+          Earlier encrypted messages that this browser cannot read will be lost for good. New
+          messages will be backed up again, and you can make a new recovery key.
+        </p>
+        <p>If another browser of yours still shows them, make a recovery key there instead.</p>
+        {problem ? <p role="alert">{problem}</p> : null}
+        <div className="df-chat-call__controls">
+          <button
+            type="button"
+            className="df-chat-btn df-chat-btn--fill"
+            disabled={isBusy}
+            onClick={startAgain}
+          >
+            Lose them and start again
+          </button>
+          <button type="button" className="df-chat-btn" onClick={() => setStarting(false)}>
+            Cancel
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open onClose={onClose} title="Recovery key" className="df-chat-sheet">
@@ -89,6 +124,11 @@ export function KeySheet({
             onClick={save}
           >
             {chat.keys === 'saved' ? 'Make a new key' : 'Make a recovery key'}
+          </button>
+        ) : null}
+        {!made && canStartAgain ? (
+          <button type="button" className="df-chat-btn" onClick={() => setStarting(true)}>
+            {chat.keys === 'locked' ? 'I lost the key' : 'That browser is gone'}
           </button>
         ) : null}
         <button type="button" className="df-chat-btn" onClick={onClose}>

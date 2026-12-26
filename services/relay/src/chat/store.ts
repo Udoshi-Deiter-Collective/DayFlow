@@ -347,7 +347,38 @@ export function createChatStore(pool: Pool, { isMatrixOn = false } = {}) {
         'SELECT * FROM chat_messages WHERE file_id = $1 LIMIT 1',
         [fileId],
       );
-      return res.rows[0] ? toMessage(res.rows[0]).file : null;
+      if (res.rows[0]) return toMessage(res.rows[0]).file;
+      const sealed = await pool.query<{ size: string }>(
+        'SELECT size FROM chat_sealed_files WHERE id = $1',
+        [fileId],
+      );
+      return sealed.rows[0]
+        ? {
+            id: fileId,
+            name: 'file',
+            mime: 'application/octet-stream',
+            size: Number(sealed.rows[0].size),
+          }
+        : null;
+    },
+
+    async addSealedFile(
+      roomId: string,
+      uploaderId: string,
+      file: { id: string; size: number },
+    ): Promise<void> {
+      await pool.query(
+        'INSERT INTO chat_sealed_files (id, room_id, uploader_id, size) VALUES ($1, $2, $3, $4)',
+        [file.id, roomId, uploaderId, file.size],
+      );
+    },
+
+    async hasSealedFile(roomId: string, fileId: string): Promise<boolean> {
+      const res = await pool.query(
+        'SELECT 1 FROM chat_sealed_files WHERE id = $1 AND room_id = $2',
+        [fileId, roomId],
+      );
+      return res.rows.length > 0;
     },
 
     async savePush(accountId: string, endpoint: string): Promise<void> {

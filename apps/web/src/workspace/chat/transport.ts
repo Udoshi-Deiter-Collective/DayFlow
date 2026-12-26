@@ -1,6 +1,7 @@
 /** Where messages are kept and sent: the relay, or Matrix with the relay beside it. */
 
 import { chatApi, type Message, type Room } from './api';
+import type { SealedRef } from './crypto/sealed';
 import { forgetMatrixKeys } from './matrix/storage';
 
 export const PAGE = 50;
@@ -20,6 +21,8 @@ export interface MessageTransport {
   /** Null where nothing is encrypted. */
   keyStatus(): Promise<KeyStatus | null>;
   saveRecoveryKey(): Promise<string>;
+  /** A new backup, when neither the keys nor the recovery key are left. */
+  startAgain(): Promise<void>;
   /** False: that is not the recovery key. */
   unlock(recoveryKey: string): Promise<boolean>;
   rooms(): Promise<Room[]>;
@@ -28,6 +31,10 @@ export interface MessageTransport {
   messages(roomId: string, before?: number): Promise<Page>;
   send(roomId: string, text: string, clientId: string, noPreview: boolean): Promise<Message>;
   react(roomId: string, messageId: number, emoji: string): Promise<Message>;
+  /** Whether a file for this chat has to be sealed before it is uploaded. */
+  seals(roomId: string): Promise<boolean>;
+  /** Tells an encrypted chat of a file whose sealed bytes are uploaded. */
+  sendSealed(roomId: string, file: SealedRef, clientId: string): Promise<Message>;
   /** Everything up to `upTo` has been seen. */
   read(roomId: string, upTo: number): Promise<void>;
   shared(roomId: string): Promise<{ files: Message[]; links: Message[] }>;
@@ -39,8 +46,11 @@ export interface MessageTransport {
 
 export const relayTransport: MessageTransport = {
   keyStatus: async () => null,
+  seals: async () => false,
+  sendSealed: () => Promise.reject(new Error('This chat is encrypted and can’t be reached.')),
   saveRecoveryKey: () => Promise.reject(new Error('Nothing is encrypted')),
   unlock: async () => false,
+  startAgain: () => Promise.reject(new Error('Nothing is encrypted')),
   rooms: async () => (await chatApi.rooms()).rooms,
   createRoom: async (members, title) => (await chatApi.createRoom(members, title)).room,
   async messages(roomId, before) {
