@@ -21,8 +21,8 @@ import {
   type HubCalendarEvent,
   startGoogleConnect,
 } from '../hub/hubApi';
-import { WAITING_ID } from '../messenger/board/waiting';
-import { matchOpenMessages, openRequest } from '../messenger/openRequest';
+import { matchOpenMessages } from '../messenger/openCommand';
+import { openRequest, WAITING_ID } from '../messenger/openRequest';
 import { hasMark } from '../messenger/signOutRequest';
 import { loadQuickAdd } from '../notebook/editor/quickAddLoader';
 import { focusPage } from '../notebook/pageFocus';

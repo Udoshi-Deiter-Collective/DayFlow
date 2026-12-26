@@ -1,6 +1,7 @@
 import { tableTwin } from '@dayflow/forms';
 import { describe, expect, it } from 'vitest';
-import { chatNamed, matchOpenMessages } from '../openRequest';
+import { chatNamed } from '../chatNamed';
+import { matchOpenMessages } from '../openCommand';
 import { record, stateOf, usualAt, waitingSignal } from './waiting';
 
 const NOW = Date.parse('2026-12-25T12:00:00Z');

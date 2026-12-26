@@ -12,23 +12,5 @@ export interface OpenRequest {
 
 export const openRequest = createObservable<OpenRequest | null>(null);
 
-const OPEN =
-  /^(?:open|show)\s+(?:my\s+)?(?:messages|messenger|chats?)(?:\s+(?:with|from)\s+(.{1,60}?))?[.!?]?$/i;
-
-/** Null: not such a command. It is answered here, so it never reaches an AI provider. */
-export function matchOpenMessages(text: string): OpenRequest | null {
-  const found = OPEN.exec(text.trim());
-  return found === null ? null : { name: found[1]?.trim() ?? null };
-}
-
-/** The one chat whose title is that name or begins with it. Null: none, or more than one. */
-export function chatNamed(
-  chats: readonly { readonly roomId: string; readonly title: string }[],
-  name: string,
-): string | null {
-  const wanted = name.toLocaleLowerCase();
-  const titled = chats.map((c) => ({ ...c, title: c.title.toLocaleLowerCase() }));
-  const exact = titled.filter((c) => c.title === wanted);
-  const found = exact.length > 0 ? exact : titled.filter((c) => c.title.startsWith(wanted));
-  return found.length === 1 ? (found[0]?.roomId ?? null) : null;
-}
+/** Here, and not with what computes the card: the initial chunks need only the id. */
+export const WAITING_ID = 'hub-messenger-waiting';

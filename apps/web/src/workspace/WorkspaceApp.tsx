@@ -23,7 +23,6 @@ import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
 import { emitGlancePtt } from './glance/glancePresence';
-import { openRequest } from './messenger/openRequest';
 import {
   asksBeforeSignOut,
   hasMark,
@@ -108,7 +107,6 @@ const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) =>
 const MessengerParts = lazyPart(() =>
   import('./messenger/MessengerParts').then((m) => m.MessengerParts),
 );
-const MessagesPage = lazyPart(() => import('./messenger/MessagesPage').then((m) => m.MessagesPage));
 const CommandPalette = lazyPart(() =>
   import('./palette/CommandPalette').then((m) => m.CommandPalette),
 );
@@ -361,11 +359,6 @@ function WorkspaceInner(): JSX.Element {
     setMessengerOpen(false);
     if (address === 'messages') rawNavigate('overview', { replace: true });
   }, [address, rawNavigate]);
-  // Asked for by the board or by Glance. The chats page takes the name from it.
-  const wanted = useSyncExternalStore(openRequest.subscribe, openRequest.getSnapshot);
-  useEffect(() => {
-    if (wanted !== null) setMessengerOpen(true);
-  }, [wanted]);
   const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
@@ -920,18 +913,18 @@ function WorkspaceInner(): JSX.Element {
     );
   }, [entries, searchQuery]);
 
-  // What the messenger shows outside its page: the question before a sign-out, which the login
-  // page needs too, the notices above the board, and what a sign-in that begins or ends leaves of
-  // messages that were on in this browser (D-33). Loaded only where one of them applies.
+  // Everything of the messenger that is on screen or at work: its window, the question before a
+  // sign-out, which the login page needs too, the notices above the board, and what a sign-in that
+  // begins or ends leaves of messages that were on in this browser (D-33). Loaded only where one of
+  // them applies.
   const messengerParts =
-    signingOut || messengerNote.getSnapshot() || hasMark() ? (
+    messengerOpen || signingOut || messengerNote.getSnapshot() || hasMark() ? (
       <Suspense fallback={null}>
         <MessengerParts
           onNavigate={navigate}
           onAccount={setAccountOpen}
-          masked={state.tuning.privacy}
-          quietHours={state.quiet ? { start: state.start, end: state.end } : null}
-          isPageOpen={messengerOpen}
+          isPageOpen={messengerOpen && !isAuthRoute}
+          onClose={closeMessenger}
         />
       </Suspense>
     ) : null;
@@ -1056,17 +1049,6 @@ function WorkspaceInner(): JSX.Element {
           />
         )}
       </WorkspaceShell>
-
-      {messengerOpen ? (
-        <Suspense fallback={null}>
-          <MessagesPage
-            masked={state.tuning.privacy}
-            onClose={closeMessenger}
-            onSignIn={() => navigate('login')}
-            onOpenAccount={() => setAccountOpen(true)}
-          />
-        </Suspense>
-      ) : null}
 
       {paletteOpen ? (
         <Suspense fallback={null}>

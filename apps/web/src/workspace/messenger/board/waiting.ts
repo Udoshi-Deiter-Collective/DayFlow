@@ -7,8 +7,8 @@
 import { type MessengerState, parseMessengerState } from '@dayflow/core';
 import type { AnyFormInput } from '@dayflow/forms';
 import type { PromotedHubSignal } from '../../hub/hubSalience';
+import { WAITING_ID } from '../openRequest';
 
-export const WAITING_ID = 'hub-messenger-waiting';
 export const WAITING_NAME = 'People waiting on you';
 
 const HOUR_MS = 3_600_000;
