@@ -51,6 +51,11 @@ services:
       REDIS_URL: redis://redis:6379
       # Read only with the messenger on. In .env this is the address for a relay on the host.
       DAYFLOW_MATRIX_INTERNAL_URL: http://synapse:8008
+      # .env also holds Synapse's own secrets. The relay has no use for them, so it gets none.
+      SYNAPSE_DB_PASSWORD: ''
+      SYNAPSE_JWT_PUBLIC_KEY: ''
+      SYNAPSE_MACAROON_SECRET: ''
+      SYNAPSE_FORM_SECRET: ''
     ports:
       - '${DAYFLOW_RELAY_BIND:-127.0.0.1}:${DAYFLOW_RELAY_PORT:-8787}:8787'
     healthcheck:
@@ -105,6 +110,9 @@ services:
       SYNAPSE_JWT_PUBLIC_KEY: ${SYNAPSE_JWT_PUBLIC_KEY:-}
       SYNAPSE_MACAROON_SECRET: ${SYNAPSE_MACAROON_SECRET:-}
       SYNAPSE_FORM_SECRET: ${SYNAPSE_FORM_SECRET:-}
+      # Days that messages and files are kept. Empty: 365 and 90.
+      DAYFLOW_MESSENGER_MESSAGE_DAYS: ${DAYFLOW_MESSENGER_MESSAGE_DAYS:-}
+      DAYFLOW_MESSENGER_FILE_DAYS: ${DAYFLOW_MESSENGER_FILE_DAYS:-}
     volumes:
       - synapse_data:/data
       - ../synapse:/opt/dayflow-src:ro

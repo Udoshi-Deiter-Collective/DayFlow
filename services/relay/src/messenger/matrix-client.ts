@@ -14,6 +14,9 @@ const CLIENT_API = '/_matrix/client/v3';
 const SHARED_ROOMS = '/_synapse/dayflow/shared_rooms';
 /** Answered by the policy module (group_people.py). */
 const GROUP_PEOPLE = '/_synapse/dayflow/group_people';
+/** Answered by the policy module (erase.py). Redacting and deleting can take a while. */
+const ERASE = '/_synapse/dayflow/erase';
+const ERASE_TIMEOUT_MS = 120_000;
 const IGNORE_LIST = 'm.ignored_user_list';
 
 export interface MatrixSession {
@@ -80,6 +83,11 @@ export interface MatrixGroups {
 }
 
 export interface MatrixClient extends MatrixSessions, MatrixGroups {
+  /**
+   * Redacts the person's messages in their rooms, deletes their files and deactivates the account
+   * for good. Also succeeds for an account that is gone already or never signed in. Never throws.
+   */
+  eraseUser(userId: string): Promise<MatrixResult<null>>;
   /**
    * Signs in on the device, runs `work` and always signs out. Succeeds only when both `work` and the
    * logout did. Never throws, also when `work` does. If the relay dies in between, the next call for
@@ -185,7 +193,13 @@ export function createMatrixClient({
       token,
       body,
       api = CLIENT_API,
-    }: { readonly token?: string; readonly body?: unknown; readonly api?: string },
+      timeoutMs = REQUEST_TIMEOUT_MS,
+    }: {
+      readonly token?: string;
+      readonly body?: unknown;
+      readonly api?: string;
+      readonly timeoutMs?: number;
+    },
   ): Promise<Response> =>
     fetch(`${config.internalUrl}${api}${path}`, {
       method,
@@ -196,7 +210,7 @@ export function createMatrixClient({
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       // A redirect would carry the signed token to another address.
       redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
   const login = async <T extends z.infer<typeof loginAnswer>>(
@@ -273,6 +287,13 @@ export function createMatrixClient({
   };
 
   return {
+    eraseUser: (userId) =>
+      confirm('POST', '', {
+        api: ERASE,
+        token: config.policySecret,
+        body: { userId },
+        timeoutMs: ERASE_TIMEOUT_MS,
+      }),
     groupPeople: async (userId, roomId) => {
       const answer = await read(groupPeopleAnswer, 'POST', '', {
         api: GROUP_PEOPLE,

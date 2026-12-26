@@ -41,7 +41,7 @@ describe('the review of age bands', () => {
   it('does not exist while the flag is off, also for an admin', async () => {
     h = await createMessengerHarness({ isEnabled: false });
     const cookie = await h.signInAdmin();
-    expect(MESSENGER_ADMIN_ROUTES).toHaveLength(6);
+    expect(MESSENGER_ADMIN_ROUTES).toHaveLength(8);
     for (const [method, url] of MESSENGER_ADMIN_ROUTES) {
       for (const headers of [{ cookie }, {}]) {
         const res = await h.app.inject({ method, url, headers });

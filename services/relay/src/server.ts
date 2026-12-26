@@ -35,8 +35,11 @@ import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import type { SafetySettings } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
 import { createRefreshWarnings, registerMessengerDeviceRoutes } from './messenger/device-routes.js';
+import { createErasureWorker } from './messenger/erasure-worker.js';
+import { createMessengerExport } from './messenger/export.js';
 import { isUnrecordedPath } from './messenger/http.js';
 import { registerMessengerIdentityCheckRoutes } from './messenger/identity-check-routes.js';
+import { createMemoryLifecycleStore, type LifecycleStore } from './messenger/lifecycle-store.js';
 import {
   createMatrixClient,
   type MatrixClient,
@@ -126,6 +129,8 @@ export interface BuildServerOptions {
   /** Give it together with the other three, or none of the four. */
   readonly resetStore?: ResetStore;
   readonly matrixFetch?: MatrixFetch;
+  /** Export, erasure and counts. With the messenger off it still serves exports. */
+  readonly lifecycleStore?: LifecycleStore;
   readonly enableMessengerWorker?: boolean;
 }
 
@@ -300,6 +305,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   let matrix: MatrixClient | null = null;
   let reset: ResetStore | null = null;
   let notices: SecurityNoticeWorker | null = null;
+  let lifecycle: LifecycleStore | null = options.lifecycleStore ?? null;
   if (config.messenger) {
     const { store, safetyStore, ...others } = messengerStores(
       options,
@@ -330,7 +336,19 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       serverName: config.messenger.serverName,
       log: app.log,
     });
-    const reportPurge = createReportPurge({ store: others.reports, log: app.log });
+    const reportPurge = createReportPurge({
+      store: others.reports,
+      log: app.log,
+      days: config.messengerReportDays,
+    });
+    const lifecycleStore = lifecycle ?? createMemoryLifecycleStore({ safety: safetyStore });
+    lifecycle = lifecycleStore;
+    const erasureWorker = createErasureWorker({
+      store: lifecycleStore,
+      matrix: client,
+      serverName: config.messenger.serverName,
+      log: app.log,
+    });
     const noticeWorker = createSecurityNoticeWorker({ store: others.reset, mailer, log: app.log });
     notices = noticeWorker;
     app.addHook('onClose', async () => {
@@ -339,6 +357,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         roomWorker.stop(),
         reportPurge.stop(),
         noticeWorker.stop(),
+        erasureWorker.stop(),
       ]);
     });
     safety = safetyStore;
@@ -352,7 +371,17 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       roomWorker.start();
       reportPurge.start();
       noticeWorker.start();
+      erasureWorker.start();
     }
+  } else if (options.reportStore && options.enableMessengerWorker) {
+    // Retention does not stop because the messenger is switched off.
+    const reportPurge = createReportPurge({
+      store: options.reportStore,
+      log: app.log,
+      days: config.messengerReportDays,
+    });
+    app.addHook('onClose', () => reportPurge.stop());
+    reportPurge.start();
   }
 
   const authCtx: AuthContext = {
@@ -362,6 +391,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     mailer,
     adminRepo,
     telemetry,
+    ...(lifecycle
+      ? {
+          messengerExport: createMessengerExport({
+            store: lifecycle,
+            masterKey: config.masterKey,
+          }),
+        }
+      : {}),
     ...(messenger
       ? {
           messenger: {
@@ -431,7 +468,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);
   registerMessengerDeviceRoutes(app, authCtx, messengerDeps);
   registerMessengerResetWaitRoutes(app, authCtx, messengerDeps);
-  registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
+  registerMessengerAdminRoutes(
+    app,
+    adminCtx,
+    messengerDeps && lifecycle ? { ...messengerDeps, lifecycle } : null,
+  );
   registerMessengerPolicyRoute(
     app,
     messengerDeps && {

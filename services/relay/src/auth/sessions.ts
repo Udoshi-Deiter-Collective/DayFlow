@@ -36,6 +36,8 @@ export interface AuthContext {
   readonly mailer: Mailer;
   readonly adminRepo?: AdminRepository;
   readonly telemetry?: TelemetryHub;
+  /** The messenger's part of a data export. Present also while the messenger is off. */
+  readonly messengerExport?: (accountId: string) => Promise<object | null>;
   readonly messenger?: MessengerHooks;
 }
 
