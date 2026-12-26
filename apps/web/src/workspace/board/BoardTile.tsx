@@ -135,6 +135,7 @@ const formsFor = (data: WatchCardData, tier: CardTier): readonly AnyFormInput[] 
 export const hubForms = (entry: RankedWatchEntry): readonly AnyFormInput[] => {
   const lead = entry.leadStory;
   if (lead === null) return [];
+  if (lead.forms !== undefined) return lead.forms;
   return [
     {
       form: 'status-list',

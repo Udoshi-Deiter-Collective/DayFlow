@@ -1,6 +1,7 @@
 import { type JSX, useState } from 'react';
 import { MaskedText } from '../../privacy/MaskedText';
 import { ErrorLine, Field } from '../../ui/Field';
+import { HandoffLinks } from '../handoff/HandoffLinks';
 import { MessengerScreen, type ScreenAction } from '../MessengerScreen';
 import type { Contact, ContactsApi, Invite, InviteKind } from './contactsApi';
 import { InviteQr } from './InviteQr';
@@ -138,6 +139,7 @@ export function ShowInvite({
         value={link}
         onFocus={(event) => event.target.select()}
       />
+      <HandoffLinks text={link} />
       <InviteQr link={link} masked={masked} />
       <p>
         Send it only to the person you mean. Whoever opens it first can use it. You still decide

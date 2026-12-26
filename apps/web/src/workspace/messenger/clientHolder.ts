@@ -84,6 +84,8 @@ export interface AppClient
   readonly keys: AppKeys;
   readonly conversations: AppConversations;
   readonly trust: AppTrust;
+  /** For alerts. Missing: the package can't say yet. */
+  readonly push?: MessengerClient['push'];
   /** Of this person. The package does not say it. */
   readonly userId: string;
 }
@@ -159,6 +161,7 @@ async function create(accountScope: string, relay: RelayPort): Promise<OpenResul
       backup: client.backup,
       unsent: client.unsent,
       pauseSending: (isPaused) => client.pauseSending(isPaused),
+      push: client.push,
     },
   };
 }

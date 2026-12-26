@@ -385,6 +385,8 @@ export interface Conversation {
    */
   readonly blockedBy: SendBlock | null;
   readonly isWaitingForMe: boolean;
+  /** While `isWaitingForMe`: since when, epoch ms. */
+  readonly waitingSince?: number;
   readonly hasNew: boolean;
   /** `key` of the first message that I have not read. */
   readonly firstNewKey: string | null;
@@ -475,7 +477,17 @@ export interface Unsent {
   readonly drafts: number;
 }
 
+/**
+ * Where the homeserver reports new messages: only DayFlow's own push gateway, and only event and
+ * room IDs (`event_id_only`). The policy module inside Synapse refuses everything else.
+ */
+export interface MessengerPush {
+  register(pushkey: string, gatewayUrl: string): Promise<void>;
+  remove(pushkey: string): Promise<void>;
+}
+
 export interface MessengerClient {
+  readonly push: MessengerPush;
   readonly conversations: MessengerConversations;
   readonly keys: MessengerKeys;
   readonly trust: MessengerTrust;

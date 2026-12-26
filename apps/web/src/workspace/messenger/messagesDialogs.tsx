@@ -1,4 +1,4 @@
-import type { Conversation as Chat, TimelineItem } from '@dayflow/messenger';
+import type { Conversation as Chat, MessengerPush, TimelineItem } from '@dayflow/messenger';
 import { type JSX, useMemo, useSyncExternalStore } from 'react';
 import { partnerOf, titleOf, UNKNOWN_NAME } from './chat/chatModel';
 import type { AppConversations } from './clientHolder';
@@ -39,6 +39,7 @@ export interface MessagesDialogsProps {
   readonly dialog: PageDialog;
   readonly conversations: AppConversations;
   readonly chats: readonly Chat[];
+  readonly push?: MessengerPush | undefined;
   readonly people: People;
   readonly api: ContactsApi;
   readonly me: string;
@@ -103,6 +104,7 @@ export function MessagesDialogs(props: MessagesDialogsProps): JSX.Element {
     case 'settings':
       return (
         <MessageSettings
+          push={props.push}
           readMarks={readMarks}
           onReadMarks={conversations.setReadMarks}
           myName={people.myName}

@@ -12,6 +12,10 @@
 <LocationMatch "^/v1/internal(/|$)">
     Require all denied
 </LocationMatch>
+# The push gateway is for Synapse alone, which reaches the relay inside.
+<LocationMatch "^/_matrix/push(/|$)">
+    Require all denied
+</LocationMatch>
 
 # These paths would show who made contact with, blocked or reported someone, and when. So they stay
 # out of the access log, and out of the error log unless the server itself is in trouble.

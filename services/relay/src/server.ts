@@ -51,6 +51,8 @@ import {
 import { registerMessengerNameRoute } from './messenger/name-routes.js';
 import { ruleTable } from './messenger/pair-rules.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
+import { registerMessengerPushRoutes } from './messenger/push-routes.js';
+import { createMemoryPushStore, type PushStore } from './messenger/push-store.js';
 import { createReportPurge } from './messenger/report-purge.js';
 import { registerMessengerReportRoute } from './messenger/report-routes.js';
 import { createMemoryReportStore, type ReportStore } from './messenger/report-store.js';
@@ -66,6 +68,7 @@ import {
 } from './messenger/security-notice-worker.js';
 import { createMessengerService, type MessengerService } from './messenger/service.js';
 import type { MessengerStore } from './messenger/store.js';
+import type { PushFetch } from './messenger/web-push.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
@@ -125,6 +128,8 @@ export interface BuildServerOptions {
   readonly reportStore?: ReportStore;
   /** Give it together with the other three, or none of the four. */
   readonly resetStore?: ResetStore;
+  readonly pushStore?: PushStore;
+  readonly pushFetch?: PushFetch;
   readonly matrixFetch?: MatrixFetch;
   readonly enableMessengerWorker?: boolean;
 }
@@ -432,6 +437,16 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerMessengerDeviceRoutes(app, authCtx, messengerDeps);
   registerMessengerResetWaitRoutes(app, authCtx, messengerDeps);
   registerMessengerAdminRoutes(app, adminCtx, messengerDeps);
+  registerMessengerPushRoutes(
+    app,
+    authCtx,
+    messengerDeps && {
+      config: messengerDeps.config,
+      store: options.pushStore ?? createMemoryPushStore(),
+      fetch: options.pushFetch ?? fetch,
+      now: Date.now,
+    },
+  );
   registerMessengerPolicyRoute(
     app,
     messengerDeps && {

@@ -26,6 +26,8 @@ import './spread.css';
 import type { AnyFormInput } from '@dayflow/forms';
 import { FormView, TableTwinView } from '@dayflow/ui';
 import { type JSX, useEffect, useId, useMemo, useState } from 'react';
+import { WAITING_ID } from '../messenger/board/waiting';
+import { openRequest } from '../messenger/openRequest';
 import { motionFreeze } from '../orbit/motionFreeze';
 import { HIDDEN_WATCH, isCurtained } from '../privacy/curtain';
 import { MaskedText } from '../privacy/MaskedText';
@@ -348,20 +350,37 @@ export function WidgetSpread({ watchId, port, onClose }: WidgetSpreadProps): JSX
         </SpreadSection>
 
         <SpreadSection title="Why it's here" className="df-spread__why">
-          <WhyContent
-            item={entry.rankItem}
-            kind={bindingFor(watchId).kind}
-            evidence={entry.rankItem.evidence}
-            holdState={holdState}
-            snoozedUntil={snoozedUntil}
-            tuningNote={
-              sourceClosed === true
-                ? 'You closed this source: its new stories are not counted'
-                : undefined
-            }
-            hub={hub}
-            headingLevel={4}
-          />
+          <div>
+            <WhyContent
+              item={entry.rankItem}
+              kind={bindingFor(watchId).kind}
+              evidence={entry.rankItem.evidence}
+              holdState={holdState}
+              snoozedUntil={snoozedUntil}
+              tuningNote={
+                sourceClosed === true
+                  ? 'You closed this source: its new stories are not counted'
+                  : undefined
+              }
+              hub={hub}
+              headingLevel={4}
+            />
+            {watchId === WAITING_ID ? (
+              <>
+                <p className="df-why__note">{masked ? HIDDEN_WATCH : entry.leadStory?.dek}</p>
+                <button
+                  type="button"
+                  className="df-ws-btn"
+                  onClick={() => {
+                    onClose();
+                    openRequest.set({ name: null });
+                  }}
+                >
+                  Open messages
+                </button>
+              </>
+            ) : null}
+          </div>
         </SpreadSection>
 
         <SpreadSection title="Actions" className="df-spread__actions">

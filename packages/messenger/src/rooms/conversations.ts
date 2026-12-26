@@ -157,6 +157,7 @@ export function createConversations(options: RoomsOptions): RunningConversations
         ...{ joinedIds, invitedIds },
         blockedBy: blockOf(room),
         isWaitingForMe: since !== null,
+        ...(since === null ? {} : { waitingSince: since }),
         ...{ hasNew, firstNewKey, last },
       },
     };

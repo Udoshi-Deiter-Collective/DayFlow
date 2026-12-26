@@ -4,6 +4,7 @@
  * per-Watch stories, Hub-signal entries and ranked-entry assembly. Nothing here touches React.
  */
 
+import type { AnyFormInput } from '@dayflow/forms';
 import {
   type LiveFeedGroup,
   type LiveWeatherSnapshot,
@@ -56,6 +57,8 @@ export interface WorkspaceStory {
   readonly image?: string;
   readonly urgent?: boolean;
   readonly isLive?: boolean;
+  /** Forms that show a promoted signal. */
+  readonly forms?: readonly AnyFormInput[];
 }
 
 export interface RankedWatchEntry {
@@ -431,6 +434,7 @@ export function buildHubEntries(
         ...(sig.url ? { url: sig.url } : {}),
         urgent: sig.urgent,
         isLive: true,
+        ...(sig.forms ? { forms: sig.forms } : {}),
       },
     ]);
   }

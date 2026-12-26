@@ -63,7 +63,7 @@ describe('the paths', () => {
   it.each([
     '/_matrix/client/v3/voip/turnServer',
     '/_matrix/client/v3/login',
-    '/_matrix/client/v3/pushers/set',
+    '/_matrix/client/v3/pushers',
     '/_synapse/admin/v1/users',
     '/_matrix/client/v3/rooms/!a/report/$b',
     '/_matrix/client/v3/rooms/%E0%A4%A',

@@ -69,6 +69,11 @@ Define DAYFLOW_SYNAPSE_UPSTREAM "http://127.0.0.1:8008"
     <LocationMatch "^/_matrix/media/(v3/upload(/[^/]+/[^/]+)?|v1/create)$">
         Require all granted
     </LocationMatch>
+    # Web Push (Phase 5). The policy module inside Synapse accepts only DayFlow's own gateway and
+    # refuses every other pusher, so this is safe only with that module. No GET of /pushers.
+    <LocationMatch "^/_matrix/client/v3/pushers/set$">
+        Require all granted
+    </LocationMatch>
 
     # Reports go to the relay, which keeps only what the person selected (D-34). Below the rules
     # above, so that it wins over them. Apache joins double slashes before it compares, but forwards

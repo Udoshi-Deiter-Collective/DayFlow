@@ -1,5 +1,7 @@
+import type { MessengerPush } from '@dayflow/messenger';
 import { type JSX, useState } from 'react';
 import { MaskedText } from '../privacy/MaskedText';
+import { AlertSettings } from './alerts/AlertSettings';
 import { Failure, MessageDialog, useAttempt } from './MessageDialog';
 import { MessengerScreen } from './MessengerScreen';
 import { BlockedPeople, type BlockedPeopleProps } from './safety/BlockedPeople';
@@ -12,6 +14,7 @@ export interface MessageSettingsProps extends BlockedPeopleProps {
   /** Null until that screen is built. */
   readonly onDevices: (() => void) | null;
   readonly onClose: () => void;
+  readonly push?: MessengerPush | undefined;
 }
 
 export function MessageSettings(props: MessageSettingsProps): JSX.Element {
@@ -50,6 +53,7 @@ export function MessageSettings(props: MessageSettingsProps): JSX.Element {
             </span>
           </label>
           <Failure isShown={hasFailed} />
+          {props.push === undefined ? null : <AlertSettings push={props.push} />}
           {myName === null ? null : (
             <p>
               Your name for messages: <MaskedText text={myName} masked={masked} />

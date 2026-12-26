@@ -58,6 +58,8 @@ class Settings:
     jwt_public_key: str = field(repr=False)
     macaroon_secret: str = field(repr=False)
     form_secret: str = field(repr=False)
+    # Optional: without it Synapse gets no pusher at all.
+    push_gateway_url: str | None = None
 
 
 def _server_name(value: str) -> str | None:
@@ -77,6 +79,12 @@ def _policy_url(value: str) -> str | None:
     _ = url.port
     is_valid = url.scheme in ("http", "https") and url.hostname and not re.search(r"[#@\s]", value)
     return value if is_valid else None
+
+
+def _push_gateway_url(value: str) -> str | None:
+    url = urlsplit(value)
+    is_gateway = url.path == "/_matrix/push/v1/notify" and not (url.query or url.fragment)
+    return value if _policy_url(value) and is_gateway else None
 
 
 def _policy_secret(value: str) -> str | None:
@@ -146,6 +154,13 @@ def read_settings(env: Mapping[str, str]) -> Settings:
             "DAYFLOW_MATRIX_SERVER_NAME must be chosen explicitly for a public server, "
             "not localhost",
         ]
+    push = env.get("DAYFLOW_MATRIX_PUSH_GATEWAY_URL", "").strip()
+    if push and _push_gateway_url(push) is None:
+        problems = [
+            *problems,
+            "DAYFLOW_MATRIX_PUSH_GATEWAY_URL must be an http or https URL with the path "
+            "/_matrix/push/v1/notify",
+        ]
     if problems:
         raise SettingsError("\n".join(problems))
 
@@ -158,6 +173,7 @@ def read_settings(env: Mapping[str, str]) -> Settings:
         jwt_public_key=values["SYNAPSE_JWT_PUBLIC_KEY"],
         macaroon_secret=values["SYNAPSE_MACAROON_SECRET"],
         form_secret=values["SYNAPSE_FORM_SECRET"],
+        push_gateway_url=push or None,
     )
 
 
@@ -256,9 +272,24 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
         "modules": [
             {
                 "module": "dayflow_policy.DayFlowPolicy",
-                "config": {"url": settings.policy_url, "secret": settings.policy_secret},
+                "config": {
+                    "url": settings.policy_url,
+                    "secret": settings.policy_secret,
+                    **(
+                        {"push_url": settings.push_gateway_url}
+                        if settings.push_gateway_url
+                        else {}
+                    ),
+                },
             }
         ],
+        # The gateway is inside our own network, which Synapse's pushers may not reach by default.
+        # The policy module lets no pusher name any other address, and URL previews are off.
+        **(
+            {"ip_range_whitelist": ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]}
+            if settings.push_gateway_url
+            else {}
+        ),
     }
 
 

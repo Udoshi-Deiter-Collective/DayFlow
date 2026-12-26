@@ -23,6 +23,7 @@ import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
 import { emitGlancePtt } from './glance/glancePresence';
+import { openRequest } from './messenger/openRequest';
 import {
   asksBeforeSignOut,
   hasMark,
@@ -360,6 +361,11 @@ function WorkspaceInner(): JSX.Element {
     setMessengerOpen(false);
     if (address === 'messages') rawNavigate('overview', { replace: true });
   }, [address, rawNavigate]);
+  // Asked for by the board or by Glance. The chats page takes the name from it.
+  const wanted = useSyncExternalStore(openRequest.subscribe, openRequest.getSnapshot);
+  useEffect(() => {
+    if (wanted !== null) setMessengerOpen(true);
+  }, [wanted]);
   const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);

@@ -1,4 +1,4 @@
-import { createPublicKey, type KeyObject } from 'node:crypto';
+import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 
 /** Limits and switches that protect people from unwanted contact. */
 export interface SafetySettings {
@@ -23,6 +23,15 @@ export const DEFAULT_SAFETY: SafetySettings = {
   reportsPerDay: 10,
 };
 
+export interface PushConfig {
+  /** P-256. Its public half is given to browsers. */
+  readonly vapidKey: KeyObject;
+  /** `mailto:` or `https:` address that push services may use to reach the operator. */
+  readonly subject: string;
+  /** The same value as Synapse's policy module has. */
+  readonly gatewayUrl: string;
+}
+
 export interface MessengerConfig {
   /** Permanent once accounts exist: it is part of every Matrix ID. */
   readonly serverName: string;
@@ -35,6 +44,8 @@ export interface MessengerConfig {
   /** Shared with the policy module inside Synapse. */
   readonly policySecret: string;
   readonly safety: SafetySettings;
+  /** Web Push for messages. Null or missing: no alerts, and no pusher is offered. */
+  readonly push?: PushConfig | null;
   /** The only accounts that may use messages, for a trial. Null: everyone, by explicit choice. */
   readonly accounts: ReadonlySet<string> | null;
 }
@@ -58,6 +69,9 @@ export interface MessengerEnv {
   readonly DAYFLOW_MESSENGER_WRONG_CODES_PER_HOUR?: string | undefined;
   readonly DAYFLOW_MESSENGER_REPORTS_PER_DAY?: string | undefined;
   readonly DAYFLOW_MESSENGER_ACCOUNTS?: string | undefined;
+  readonly DAYFLOW_WEBPUSH_PRIVATE_KEY?: string | undefined;
+  readonly DAYFLOW_WEBPUSH_SUBJECT?: string | undefined;
+  readonly DAYFLOW_MATRIX_PUSH_GATEWAY_URL?: string | undefined;
 }
 
 const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/;
@@ -120,6 +134,43 @@ function parseLimit(raw: string | undefined, label: string, fallback: number): n
     throw new Error(`${label} must be a whole number from 1 to ${MAX_LIMIT}`);
   }
   return Number(value);
+}
+
+/** All three or none: half a setup must not look like working alerts. */
+function parsePush(env: MessengerEnv): PushConfig | null {
+  const raw = env.DAYFLOW_WEBPUSH_PRIVATE_KEY?.trim();
+  const subject = env.DAYFLOW_WEBPUSH_SUBJECT?.trim();
+  const gatewayUrl = env.DAYFLOW_MATRIX_PUSH_GATEWAY_URL?.trim();
+  if (!raw && !subject && !gatewayUrl) return null;
+  const names =
+    'DAYFLOW_WEBPUSH_PRIVATE_KEY, DAYFLOW_WEBPUSH_SUBJECT and DAYFLOW_MATRIX_PUSH_GATEWAY_URL';
+  if (!raw || !subject || !gatewayUrl) throw new Error(`${names} must be set together`);
+  if (!/^(mailto:|https:)/.test(subject)) {
+    throw new Error('DAYFLOW_WEBPUSH_SUBJECT must begin with mailto: or https:');
+  }
+  if (
+    !URL.canParse(gatewayUrl) ||
+    new URL(gatewayUrl).pathname !== '/_matrix/push/v1/notify' ||
+    !/^https?:/.test(gatewayUrl)
+  ) {
+    throw new Error(
+      'DAYFLOW_MATRIX_PUSH_GATEWAY_URL must be an http or https URL with the path /_matrix/push/v1/notify',
+    );
+  }
+  let vapidKey: KeyObject | null = null;
+  try {
+    vapidKey = createPrivateKey(
+      raw.startsWith('-----') ? raw : Buffer.from(raw, 'base64').toString('utf8'),
+    );
+  } catch {
+    // The cause can quote the value.
+  }
+  if (vapidKey?.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
+    throw new Error(
+      'DAYFLOW_WEBPUSH_PRIVATE_KEY must be a P-256 private key in PEM, or its base64',
+    );
+  }
+  return { vapidKey, subject, gatewayUrl };
 }
 
 const EVERYONE = 'everyone';
@@ -213,6 +264,7 @@ export function parseMessengerConfig(
   const reportsPerDay = limit('DAYFLOW_MESSENGER_REPORTS_PER_DAY', DEFAULT_SAFETY.reportsPerDay);
   // Checked by the number of issues below, because null is a valid value.
   const accounts = attempt(() => parseAccounts(env.DAYFLOW_MESSENGER_ACCOUNTS));
+  const push = attempt(() => parsePush(env));
 
   // The name can never change later, so a public server must not start on the development default.
   if (serverName?.split(':')[0] === 'localhost' && publicUrl?.startsWith('https:')) {
@@ -255,6 +307,7 @@ export function parseMessengerConfig(
         reportsPerDay,
       },
       accounts,
+      push,
     },
     issues,
     secrets: [
@@ -262,6 +315,7 @@ export function parseMessengerConfig(
       // The body of the PEM form, whichever form was configured.
       jwtPrivateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
       policySecret,
+      ...(env.DAYFLOW_WEBPUSH_PRIVATE_KEY ? [env.DAYFLOW_WEBPUSH_PRIVATE_KEY.trim()] : []),
     ],
   };
 }

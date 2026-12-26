@@ -13,6 +13,7 @@ export const ALLOWED_PATHS: readonly RegExp[] = [
   /^\/_matrix\/client\/v1\/media\/(config$|(download|thumbnail)\/)/,
   /^\/_matrix\/client\/v1\/rooms\//,
   /^\/_matrix\/media\/(v3\/upload(\/[^/]+\/[^/]+)?|v1\/create)$/,
+  /^\/_matrix\/client\/v3\/pushers\/set$/,
 ];
 export const REFUSED_PATHS: readonly RegExp[] = [
   /^\/_matrix\/client\/[^/]+\/(rooms|users)(\/.*)?\/report(\/|%2[Ff]|$)/,

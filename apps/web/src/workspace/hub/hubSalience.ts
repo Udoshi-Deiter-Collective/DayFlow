@@ -1,3 +1,4 @@
+import type { AnyFormInput } from '@dayflow/forms';
 import type { HubAssignment, HubCalendarEvent, HubEmailItem, HubGithubItem } from './hubApi';
 
 export interface HubSalienceInput {
@@ -27,6 +28,8 @@ export interface PromotedHubSignal {
   readonly dek: string;
   readonly age: string;
   readonly url?: string;
+  /** Instead of the one status row. */
+  readonly forms?: readonly AnyFormInput[];
 }
 
 const IMMINENT_MEETING_MS = 20 * 60_000;

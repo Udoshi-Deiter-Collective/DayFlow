@@ -2,6 +2,7 @@ import { type JSX, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
+import { useBoard } from '../state/boardStore';
 import { hasMark, messengerNote, signOutRequest } from './signOutRequest';
 
 const SignOutGuard = lazyPart(() => import('./SignOutGuard').then((m) => m.SignOutGuard));
@@ -31,6 +32,24 @@ export function MessengerParts({ onNavigate, onAccount }: MessengerPartsProps): 
       .then((m) => m.startMessenger({ accountId, failedRefresh }, hasLiveSession))
       .catch(() => undefined);
   }, [accountId, failedRefresh, hasLiveSession]);
+
+  // The board says who waits, also while the messenger's window is closed.
+  const { setMessengerSignals } = useBoard();
+  useEffect(() => {
+    if (!hasLiveSession || accountId === null || !hasMark()) return;
+    let stop: (() => void) | null = null;
+    let isCurrent = true;
+    void import('./board/boardFeed')
+      .then((m) => {
+        if (isCurrent) stop = m.startBoardFeed(accountId, setMessengerSignals);
+      })
+      .catch(() => undefined);
+    return () => {
+      isCurrent = false;
+      stop?.();
+      setMessengerSignals([]);
+    };
+  }, [accountId, hasLiveSession, setMessengerSignals]);
 
   return (
     <>

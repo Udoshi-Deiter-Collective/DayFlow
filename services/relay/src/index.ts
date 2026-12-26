@@ -8,6 +8,7 @@ import { createSmtpMailer } from './mail/mailer.js';
 import { createPostgresResetStore } from './messenger/postgres-reset-store.js';
 import { createPostgresSafetyStore } from './messenger/postgres-safety-store.js';
 import { createPostgresMessengerStore } from './messenger/postgres-store.js';
+import { createPostgresPushStore } from './messenger/push-store.js';
 import { createPostgresReportStore } from './messenger/report-store.js';
 import { checkRedisHealth, createRedisClient } from './redis/client.js';
 import { createRedisChallengeStore } from './redis/stores.js';
@@ -101,6 +102,7 @@ async function main(): Promise<void> {
           safetyStore: createPostgresSafetyStore(pool, config.messenger.safety),
           reportStore: createPostgresReportStore(pool, config.messenger.safety),
           resetStore: createPostgresResetStore(pool),
+          pushStore: createPostgresPushStore(pool),
         }
       : {}),
     enableMessengerWorker: true,

@@ -106,6 +106,11 @@ export interface BoardContextValue {
   readonly attachBoardRoot: (root: HTMLElement | null) => void;
   readonly hubSignals: readonly PromotedHubSignal[];
   readonly setHubSignals: (signals: readonly PromotedHubSignal[]) => void;
+  /**
+   * Apart from `hubSignals`, which Glance sends with its questions: what the board knows about
+   * messages stays on the device.
+   */
+  readonly setMessengerSignals: (signals: readonly PromotedHubSignal[]) => void;
   readonly focusWatch: (id: string) => void;
   readonly stepFocus: (delta: -1 | 1) => void;
   readonly refreshFeeds: () => Promise<void>;
@@ -222,8 +227,13 @@ export function BoardProvider({
   // actions in one event see each other.
   const stateRef = useRef(state);
   stateRef.current = state;
+  const [messengerSignals, setMessengerSignals] = useState<readonly PromotedHubSignal[]>([]);
+  const promoted = useMemo(
+    () => [...hubSignals, ...messengerSignals],
+    [hubSignals, messengerSignals],
+  );
   const hubSignalsRef = useRef(hubSignals);
-  hubSignalsRef.current = hubSignals;
+  hubSignalsRef.current = promoted;
 
   const [coreTuningStore, setCoreTuningStore] = useState(() => makeCoreTuningStore(state));
 
@@ -362,11 +372,11 @@ export function BoardProvider({
         scenarioWatchIds: scenarioIds,
         boardKey: scenarioBoardKey,
         now: Date.now(),
-        hubSignals,
+        hubSignals: promoted,
         masked: state.tuning.privacy,
       }),
     [
-      hubSignals,
+      promoted,
       scenarioBoardKey,
       scenarioIds,
       state.tuning.essentialOnly,
@@ -385,14 +395,14 @@ export function BoardProvider({
     // `engineVersion` is read so every new snapshot re-projects; `rank()` itself is synchronous.
     const snapshot = engine.rank(candidateSet.rank, { now: Date.now() });
     const partition = partitionRanked(candidateSet, snapshot);
-    const hub = buildHubEntries(hubSignals, state.tuning.privacy);
+    const hub = buildHubEntries(promoted, state.tuning.privacy);
     const assembled = assembleEntries(partition, state.w, storiesByWatch, hub);
     return { ranked: snapshot, ...assembled, rankedVersion: engineVersion };
   }, [
     candidateSet,
     engine,
     engineVersion,
-    hubSignals,
+    promoted,
     state.tuning.privacy,
     state.w,
     storiesByWatch,
@@ -774,6 +784,7 @@ export function BoardProvider({
       attachBoardRoot,
       hubSignals,
       setHubSignals,
+      setMessengerSignals,
       focusWatch,
       stepFocus,
       refreshFeeds,
