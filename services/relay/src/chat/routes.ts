@@ -68,6 +68,12 @@ const fileQuery = z.object({
   name: z.string().min(1).max(300),
   clientId: z.string().min(8).max(64),
 });
+const matrixRoomBody = z.strictObject({
+  matrixRoomId: z
+    .string()
+    .max(255)
+    .regex(/^![^\s:]+(:[^\s]+)?$/),
+});
 const readBody = z.strictObject({ id: z.number().int().nonnegative() });
 const membersBody = z.strictObject({ members: z.array(id).min(1).max(100) });
 const callBody = z.strictObject({ video: z.boolean() });
@@ -234,6 +240,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
       calls: livekit !== null,
       pushKey: config.push ? vapidPublicKey(config.push.vapidKey) : null,
       maxFileBytes: MAX_FILE_BYTES,
+      ...(config.transport === 'matrix' ? { transport: config.transport } : {}),
     };
   });
 
@@ -320,6 +327,30 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
     hub.send(await store.members(found.roomId), { type: 'rooms' });
     return { ok: true };
   });
+
+  if (config.transport === 'matrix') {
+    app.put('/v1/chat/rooms/:roomId/matrix', options(120), async (request, reply) => {
+      const found = await member(request, reply);
+      if (!found) return reply;
+      const body = matrixRoomBody.safeParse(request.body);
+      if (!body.success) return invalid(reply);
+      const matrixRoomId = await store.setMatrixRoom(found.roomId, body.data.matrixRoomId);
+      if (matrixRoomId === null) {
+        return refuse(reply, 409, 'MATRIX_ROOM_TAKEN', 'That room belongs to another chat.');
+      }
+      // The others learn where to look, and join.
+      hub.send(found.members, { type: 'rooms' });
+      return { matrixRoomId };
+    });
+
+    /** Said after writing over Matrix, which the relay does not see: wakes those who are away. */
+    app.post('/v1/chat/rooms/:roomId/notify', options(300), async (request, reply) => {
+      const found = await member(request, reply);
+      if (!found) return reply;
+      alertQuietly(found.members.filter((m) => m !== found.me));
+      return { ok: true };
+    });
+  }
 
   app.get('/v1/chat/rooms/:roomId/messages', options(600), async (request, reply) => {
     const found = await member(request, reply);

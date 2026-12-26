@@ -52,11 +52,13 @@ Nothing is deployed until M4 passes and the owner says so.
 - [x] **M1 Server.** Open directory, plaintext mode, identities for people who have not signed in yet.
       `pnpm test:matrix` passes against a throwaway Synapse: direct chat with someone who has never
       signed in, history for them, reactions, a 30 MB file, a group of three, outsiders refused.
-- [ ] **M2 Message transport.** `matrix-js-sdk` behind the current `ChatStore`: rooms, history, live
-      messages, reactions, files, unread counts. Lazy chunk; flag off by default.
-- [ ] **M3 Parity.** `pnpm test:chat` passes on both transports.
-- [ ] **M4 Cut-over readiness.** History import or an explicit decision to leave it, Synapse media
-      backup, retention, kill switch back to the relay transport, runbook.
+- [x] **M2 Message transport.** `DAYFLOW_CHAT_TRANSPORT=matrix` (default `relay`). `matrix-js-sdk`
+      behind `ChatStore`, in a chunk that loads only when switched on.
+- [x] **M3 Parity.** One browser scenario on both: `pnpm test:chat` and `pnpm test:chat:matrix`.
+- [x] **M4 Cut-over readiness.** Runbook: [CHAT-CUTOVER.md](../deploy/synapse/CHAT-CUTOVER.md). The way
+      back copies Matrix messages and reactions into the relay's history and closes the Matrix rooms
+      to writing. The browser test goes through the production proxy's path rules. Synapse holds no
+      files, so its database is the only thing added to the backups. Not yet run on production.
 - [ ] **M5 Encryption.** Separate decision, after cut-over.
 
 ## Keeping the live messenger safe
@@ -68,24 +70,35 @@ Nothing is deployed until M4 passes and the owner says so.
 
 ## Notes for the next milestones
 
-**M2.** `ChatStore` calls `chatApi` directly. First cut a transport interface there (rooms' messages,
-send, react, upload, shared files, read marks, live events) with the relay as its only implementation
-and `pnpm test:chat` unchanged. Then add Matrix behind it.
+**What travels where.** Matrix carries words and reactions. Files (200 MB, with seeking), invite
+cards, call notes and all earlier history stay on the relay and are merged into one timeline. Whatever
+Matrix cannot take (a group over 50, a refused room, Matrix not yet connected) is sent over the relay.
 
-- Chat's `Message.id` is a number used for order and read marks; Matrix event IDs are strings. The
-  adapter has to map them.
-- Chat rooms stay the source of membership and titles, so calls, presence and invite cards keep
-  working. Each needs a Matrix room ID beside it (a new column or table).
-- The policy refuses `m.room.name` and `formatted_body`. Titles stay on the relay.
-- Invite cards and call notes are chat messages of their own kinds. Decide whether they stay on the
-  relay and are merged into the timeline, or get an event type that the policy allows.
-- A person added to a Matrix room must join it: their client accepts invitations from the room list.
+**Found while building it, all fixed:**
+
+- Synapse marked every new room as encrypted, so the SDK would not send into it.
+- The old messenger's call rounds removed everyone from chat's calls. They no longer start with the
+  open directory on.
+- Synapse would have purged messages after a year, and throttled quick writing.
+- Matrix counts nothing written before the reader joined, so unread is counted in the client.
+
+**Limits that remain with Matrix on:**
+
+- A group that loses a member to account deletion sends over the relay from then on: the browser
+  cannot tell a deleted member from an outsider who was let in.
+- Plaintext mode keeps messages for good; `DAYFLOW_MESSENGER_MESSAGE_DAYS` does not apply.
+- Someone whose browser reaches DayFlow but not the homeserver sees a notice and does not get new
+  messages until it does.
+- After switching back, what was written over Matrix shows once the copy has run.
+- The proxy refuses `voip/turnServer` and `rtc/transports`, which the SDK asks for and chat does not
+  use. The browser console shows both.
 
 **M4, found while testing.**
 
 - The host firewall lets only containers on Docker's default bridge reach the host. Production has
   `dayflow-messenger-policy.socket` for Synapse to reach the relay; check it before switching on.
-- The old Matrix call routes (`/v1/messenger/calls`) and the room worker still read the closed
-  directory. Chat's calls are the ones in use; remove or wrap the old ones before switching on.
+- The old room worker still reads the closed directory. It has no work in open mode; remove it with
+  the old routes.
+- Production has no `Content-Security-Policy` today. If one is added it must allow the homeserver.
 - The `matrix.dayflow.my` proxy rules must allow what `matrix-js-sdk` calls for plaintext rooms.
 - Turning plaintext off again leaves earlier readable messages in the database.

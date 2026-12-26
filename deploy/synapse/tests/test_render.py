@@ -309,6 +309,34 @@ class PlaintextSettingTest(unittest.TestCase):
             self.module_config(DAYFLOW_MATRIX_PLAINTEXT="yes")
 
 
+class ChatOverMatrixTest(unittest.TestCase):
+    """What chat keeps and allows on the relay, Synapse keeps and allows too."""
+
+    def render(self, **extra: str) -> dict[str, Any]:
+        return entrypoint.render_homeserver(entrypoint.read_settings({**ENV, **extra}))
+
+    def test_nothing_expires(self) -> None:
+        for extra in ({}, {"DAYFLOW_MESSENGER_MESSAGE_DAYS": "30"}):
+            rendered = self.render(DAYFLOW_MATRIX_PLAINTEXT="1", **extra)
+            self.assertEqual(rendered["retention"], {"enabled": False})
+
+    def test_new_rooms_are_not_marked_as_encrypted(self) -> None:
+        key = "encryption_enabled_by_default_for_room_type"
+        self.assertEqual(self.render(DAYFLOW_MATRIX_PLAINTEXT="1")[key], "off")
+        self.assertEqual(self.render()[key], "all")
+
+    def test_quick_writing_is_not_throttled(self) -> None:
+        rendered = self.render(DAYFLOW_MATRIX_PLAINTEXT="1")
+        for limit in (rendered["rc_message"], rendered["rc_joins"]["local"]):
+            self.assertEqual(limit, {"per_second": 5, "burst_count": 100})
+
+    def test_encrypted_installs_are_as_before(self) -> None:
+        rendered = self.render()
+        self.assertTrue(rendered["retention"]["enabled"])
+        self.assertEqual(rendered["rc_message"], {"per_second": 1, "burst_count": 40})
+        self.assertNotIn("rc_joins", rendered)
+
+
 class RenderTest(unittest.TestCase):
     maxDiff = None
 

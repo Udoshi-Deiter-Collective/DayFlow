@@ -44,6 +44,8 @@ export interface Room {
   readonly unread: number;
   readonly lastAt: string;
   readonly last: Message | null;
+  /** The Matrix room that carries its words, once there is one. */
+  readonly matrixRoomId?: string;
 }
 
 export interface CallInfo {
@@ -60,6 +62,8 @@ export interface Directory {
   readonly calls: boolean;
   readonly pushKey: string | null;
   readonly maxFileBytes: number;
+  /** Words and reactions go over Matrix. Absent: over the relay. */
+  readonly transport?: 'matrix';
 }
 
 export type ServerEvent =
@@ -118,6 +122,9 @@ export const chatApi = {
   inviteToCall: (roomId: string, accountId: string) =>
     relayClient.post(`${room(roomId)}/call/invite`, { accountId }),
   savePush: (endpoint: string) => relayClient.put('/v1/chat/push', { endpoint }),
+  setMatrixRoom: (roomId: string, matrixRoomId: string) =>
+    relayClient.put<{ matrixRoomId: string }>(`${room(roomId)}/matrix`, { matrixRoomId }),
+  notify: (roomId: string) => relayClient.post(`${room(roomId)}/notify`, {}),
 };
 
 /** An upload says how far it is, which `fetch` cannot. */

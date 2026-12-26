@@ -37,6 +37,7 @@ import { createMemoryMailer, type Mailer } from './mail/mailer.js';
 import { registerMessengerAdminRoutes } from './messenger/admin-routes.js';
 import { registerMessengerCallRoutes } from './messenger/call-routes.js';
 import { type Calls, createCalls } from './messenger/calls.js';
+import { chatRoomGate } from './messenger/chat-rooms.js';
 import type { SafetySettings } from './messenger/config.js';
 import { isOnFor } from './messenger/config.js';
 import { registerMessengerContactRoutes } from './messenger/contact-routes.js';
@@ -407,7 +408,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     safety = safetyStore;
     rooms = roomWorker;
     reports = others.reports;
-    const callSettings = config.messenger.calls ?? null;
+    // The open directory is chat's, and so are its calls. The calls here share chat's LiveKit, and
+    // their rounds would put out everyone in a call that they do not know.
+    const callSettings = directory ? null : (config.messenger.calls ?? null);
     if (callSettings) {
       const messengerConfig = config.messenger;
       const running = createCalls({
@@ -584,6 +587,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       store: directory ? openPolicyFacts(messengerDeps.safety, directory) : messengerDeps.safety,
       rules: ruleTable(messengerDeps.config.safety.minorsEnabled),
       isPlaintext: messengerDeps.config.plaintext === true,
+      ...(directory && options.chatStore
+        ? {
+            gate: chatRoomGate(options.chatStore, directory, config.chat.transport === 'matrix'),
+          }
+        : {}),
       reset: messengerDeps.reset,
       // Only where the workers run: elsewhere the relay that runs them finds the job by itself.
       ...(options.enableMessengerWorker && notices ? { onNotice: notices.kick } : {}),

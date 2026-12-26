@@ -169,6 +169,8 @@ def encrypted_content(content: Mapping[str, Any]) -> bool:
 # the client needs, so that nothing else travels in them.
 
 MEDIA_TYPES = frozenset({"m.file", "m.image", "m.audio", "m.video"})
+# The writer asked for no card under the links in the text. It can only say yes.
+NO_PREVIEW = "my.dayflow.no_preview"
 INFO_NUMBERS = frozenset({"size", "w", "h", "duration"})
 # Longest emoji, joined sequences included.
 REACTION_KEY_MAX = 16
@@ -189,7 +191,7 @@ def message_content(content: Mapping[str, Any]) -> bool:
         return False
     msgtype = content.get("msgtype")
     if msgtype == "m.text":
-        return set(content) == {"msgtype", "body"}
+        return set(content) - {NO_PREVIEW} == {"msgtype", "body"} and content.get(NO_PREVIEW, True) is True
     if not isinstance(msgtype, str) or msgtype not in MEDIA_TYPES:
         return False
     url = content.get("url")

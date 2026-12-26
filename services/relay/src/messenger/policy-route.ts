@@ -3,6 +3,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { RoomGate } from './chat-rooms.js';
 import { handleMessengerError, hideRoute, refuse } from './http.js';
 import { localpartOf, matrixUserId } from './identifiers.js';
 import type { RuleTable } from './pair-rules.js';
@@ -136,6 +137,8 @@ export interface PolicyRouteDeps {
   readonly rules: RuleTable;
   /** Whether readable messages and reactions may be asked about at all. */
   readonly isPlaintext?: boolean;
+  /** Which rooms are a chat's, and for whom. Without it there are none. */
+  readonly gate?: RoomGate;
   readonly reset: Pick<ResetStore, 'usePermission' | 'reportOutcome'>;
   /** An email may be due now. Must not wait for it: no mail is sent inside a request. */
   readonly onNotice?: () => void;
@@ -183,6 +186,11 @@ export function registerMessengerPolicyRoute(
     // The store would call such a name deleted, and a group may pass over deleted members (D-50).
     if (localparts.length !== names.size) return false;
     const nameOf = (userId: string): string => names.get(userId) ?? '';
+    if (deps.gate && 'roomId' in body) {
+      // Who acts, and who is being brought in.
+      const concerned = [body.userId, ...('targetUserId' in body ? [body.targetUserId] : [])];
+      if (!(await deps.gate(body.roomId, concerned.map(nameOf)))) return false;
+    }
     return decide(toQuestion(body, nameOf), await factsFor(request, localparts), rules);
   };
 

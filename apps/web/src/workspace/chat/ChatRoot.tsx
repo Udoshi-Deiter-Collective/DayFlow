@@ -15,6 +15,7 @@ import { roomName } from './names';
 import { Timer } from './parts';
 import { ringTone } from './ringTone';
 import { type ChatStore, createChatStore } from './store';
+import { forgetMatrixSessions } from './transport';
 import './chat.css';
 
 export interface ChatRootProps {
@@ -51,7 +52,9 @@ export function ChatRoot(props: ChatRootProps): JSX.Element | null {
 
   // Signing out, not merely a page closing.
   useEffect(() => {
-    if (accountId === null) void turnOffAlerts().catch(() => undefined);
+    if (accountId !== null) return;
+    forgetMatrixSessions();
+    void turnOffAlerts().catch(() => undefined);
   }, [accountId]);
 
   if (running) return <Chat {...running} {...props} />;
@@ -105,14 +108,18 @@ function Chat({ store, call, masked, isOpen, onOpen, onClose }: Running & ChatRo
     const room = chat.rooms.find((r) => r.id === roomId);
     return room && !masked ? roomName(room, chat.directory) : 'Call';
   };
-  const notice = active.error && (
+  const notice = active.error ? (
     <div className="df-chat-banner" role="alert">
       <span>{active.error}</span>
       <button type="button" className="df-chat-btn df-chat-btn--small" onClick={call.clearError}>
         OK
       </button>
     </div>
-  );
+  ) : chat.isLimited ? (
+    <div className="df-chat-banner" role="status">
+      <span>Some messages may not be arriving. Reconnecting…</span>
+    </div>
+  ) : null;
   const open = chat.rooms.find((r) => r.id === chat.activeRoom);
   const unread = chat.rooms.reduce((sum, r) => sum + r.unread, 0);
 

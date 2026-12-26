@@ -7,15 +7,14 @@
  * It uses its own containers, network and ports, and never the `dayflow` Compose project.
  */
 import { execFileSync } from 'node:child_process';
-import { createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { matrixStack } from './matrix-stack.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const relayDist = (path) => import(join(ROOT, 'services/relay/dist', path));
 const PORT = { pg: 25433, relay: 28790, synapse: 28018 };
-const SYNAPSE =
-  'matrixdotorg/synapse:v1.167.1@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550';
 const run = `dayflow-matrix-e2e-${process.pid}`;
 const cleanups = [];
 const docker = (args, options) => execFileSync('docker', args, { encoding: 'utf8', ...options });
@@ -70,7 +69,7 @@ async function ok(base, method, path, options) {
 }
 
 async function main() {
-  const [ownerPass, appPass, synapsePass] = [secret(), secret(), secret()];
+  const [ownerPass, appPass] = [secret(), secret()];
   container(
     `${run}-pg`,
     [
@@ -86,21 +85,14 @@ async function main() {
     ],
     { POSTGRES_PASSWORD: ownerPass, POSTGRES_APP_PASSWORD: appPass },
   );
-  container(
-    `${run}-synapse-pg`,
-    [
-      '--tmpfs',
-      '/var/lib/postgresql/data',
-      '-e',
-      'POSTGRES_USER=synapse',
-      '-e',
-      'POSTGRES_DB=synapse',
-      '-e',
-      'POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C',
-      'postgres:17-alpine',
-    ],
-    { POSTGRES_PASSWORD: synapsePass },
-  );
+  const matrixServer = matrixStack({
+    root: ROOT,
+    run,
+    synapsePort: PORT.synapse,
+    container,
+    docker,
+    until,
+  });
 
   const { createDbPool } = await relayDist('db/pool.js');
   const { runMigrations } = await relayDist('db/migrate.js');
@@ -116,8 +108,6 @@ async function main() {
 
   const pem = (key) => key.export({ type: 'pkcs8', format: 'pem' });
   const b64 = (text) => Buffer.from(text).toString('base64');
-  const matrixKey = generateKeyPairSync('ed25519').privateKey;
-  const policySecret = secret();
   const { loadConfig } = await relayDist('config.js');
   const config = loadConfig({
     // Synapse's container reaches the relay through the Docker gateway, not through loopback.
@@ -135,15 +125,7 @@ async function main() {
     DAYFLOW_MASTER_KEY: randomBytes(32).toString('base64'),
     DAYFLOW_TOKEN_HMAC_KEY: randomBytes(32).toString('base64'),
     DAYFLOW_JWT_PRIVATE_KEY: b64(pem(generateKeyPairSync('ed25519').privateKey)),
-    DAYFLOW_MESSENGER_ENABLED: '1',
-    DAYFLOW_MESSENGER_ACCOUNTS: 'everyone',
-    DAYFLOW_MATRIX_SERVER_NAME: 'localhost',
-    DAYFLOW_MATRIX_PUBLIC_URL: HS,
-    DAYFLOW_MATRIX_INTERNAL_URL: HS,
-    DAYFLOW_MATRIX_JWT_PRIVATE_KEY: b64(pem(matrixKey)),
-    DAYFLOW_MATRIX_POLICY_SECRET: policySecret,
-    DAYFLOW_MATRIX_OPEN_DIRECTORY: '1',
-    DAYFLOW_MATRIX_PLAINTEXT: '1',
+    ...matrixServer.relay,
   });
 
   const { buildServer } = await relayDist('server.js');
@@ -151,9 +133,7 @@ async function main() {
   const { createPostgresAdminRepository } = await relayDist('db/admin-repository.js');
   const { createChatStore } = await relayDist('chat/store.js');
   const { createMemoryMailer } = await relayDist('mail/mailer.js');
-  const messenger = (name) => relayDist(`messenger/${name}.js`);
   const mailer = createMemoryMailer();
-  const { safety } = config.messenger;
   const app = await buildServer({
     config,
     checkDb: async () => true,
@@ -161,56 +141,15 @@ async function main() {
     repo: createPostgresRepository(pool),
     adminRepo: createPostgresAdminRepository(pool),
     chatStore: createChatStore(pool),
-    messengerStore: (await messenger('postgres-store')).createPostgresMessengerStore(pool),
-    safetyStore: (await messenger('postgres-safety-store')).createPostgresSafetyStore(pool, safety),
-    reportStore: (await messenger('report-store')).createPostgresReportStore(pool, safety),
-    resetStore: (await messenger('postgres-reset-store')).createPostgresResetStore(pool),
-    pushStore: (await messenger('push-store')).createPostgresPushStore(pool),
-    lifecycleStore: (await messenger('lifecycle-store')).createPostgresLifecycleStore(pool),
-    openDirectory: (await messenger('open-directory')).createPostgresOpenDirectory(pool),
-    enableMessengerWorker: true,
+    ...(await matrixServer.stores({ relayDist, pool, safety: config.messenger.safety })),
     mailer,
   });
   await app.listen({ host: '0.0.0.0', port: PORT.relay });
   cleanups.push(() => app.close());
 
-  // Both on Docker's default bridge, whose containers may reach the host also behind a firewall.
-  // It has no names, and Synapse's HTTP client does not read /etc/hosts, so: addresses.
-  const inspect = (name, field) =>
-    docker(['inspect', name, '-f', `{{.NetworkSettings.Networks.bridge.${field}}}`]).trim();
-  const databaseAddress = inspect(`${run}-synapse-pg`, 'IPAddress');
-  const gateway = inspect(`${run}-synapse-pg`, 'Gateway');
   const synapse = `${run}-synapse`;
-  container(
-    synapse,
-    [
-      '--add-host',
-      `synapse-postgres:${databaseAddress}`,
-      '-p',
-      `127.0.0.1:${PORT.synapse}:8008`,
-      '-v',
-      `${join(ROOT, 'deploy/synapse')}:/opt/dayflow-src:ro`,
-      '--entrypoint',
-      'python',
-      SYNAPSE,
-      '/opt/dayflow-src/entrypoint.py',
-    ],
-    {
-      DAYFLOW_MATRIX_SERVER_NAME: 'localhost',
-      DAYFLOW_MATRIX_PUBLIC_URL: HS,
-      DAYFLOW_MATRIX_POLICY_SECRET: policySecret,
-      DAYFLOW_MATRIX_PLAINTEXT: '1',
-      SYNAPSE_POLICY_URL: `http://${gateway}:${PORT.relay}/v1/internal/messenger/policy`,
-      SYNAPSE_DB_PASSWORD: synapsePass,
-      SYNAPSE_JWT_PUBLIC_KEY: b64(
-        createPublicKey(matrixKey).export({ type: 'spki', format: 'pem' }),
-      ),
-      SYNAPSE_MACAROON_SECRET: secret(),
-      SYNAPSE_FORM_SECRET: secret(),
-    },
-  );
   diagnose = () => console.log(docker(['logs', '--tail', '40', synapse]));
-  await until('Synapse', async () => (await fetch(`${HS}/health`)).ok);
+  await matrixServer.start(PORT.relay);
 
   const signIn = async (name) => {
     const email = `${name}@example.test`;
@@ -339,7 +278,7 @@ async function main() {
   step('thirty messages in a row are accepted');
   // What the relay does when an account is deleted.
   await ok(HS, 'POST', '/_synapse/dayflow/erase', {
-    token: policySecret,
+    token: matrixServer.policySecret,
     body: { userId: a.userId },
   });
   const left = (await history(b, direct)).filter(

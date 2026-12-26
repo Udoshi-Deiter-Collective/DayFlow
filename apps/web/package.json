@@ -30,6 +30,7 @@
     "@tiptap/y-tiptap": "3.3.3",
     "chrono-node": "2.10.3",
     "fflate": "0.8.4",
+    "matrix-js-sdk": "45.4.0",
     "lean-qr": "2.7.4",
     "livekit-client": "2.26.3",
     "react": "19.3.1",

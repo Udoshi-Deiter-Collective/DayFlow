@@ -237,8 +237,25 @@ def _push_allowlist(url: str | None) -> dict[str, list[str]]:
     return {"ip_range_whitelist": addresses}
 
 
-def render_homeserver(settings: Settings) -> dict[str, Any]:
+def _as_chat_keeps_it(settings: Settings) -> dict[str, Any]:
+    """Plaintext mode carries chat, which keeps messages until someone removes them and lets people
+    write far faster than Synapse does by default. Matrix must not take either away."""
+    if not settings.plaintext:
+        return {}
+    often = {"per_second": 5, "burst_count": 100}
     return {
+        "rc_message": often,
+        "rc_joins": {"local": often},
+        "rc_invites": {"per_user": often, "per_room": often, "per_issuer": often},
+        # A client refuses to write readable text into a room that says it is encrypted.
+        "encryption_enabled_by_default_for_room_type": "off",
+        # Not after DAYFLOW_MESSENGER_MESSAGE_DAYS either: the relay keeps its part of each chat.
+        "retention": {"enabled": False},
+    }
+
+
+def render_homeserver(settings: Settings) -> dict[str, Any]:
+    config = {
         "server_name": settings.server_name,
         "public_baseurl": settings.public_url,
         "listeners": [
@@ -350,6 +367,7 @@ def render_homeserver(settings: Settings) -> dict[str, Any]:
         # The list knows no ports: the policy module is what holds a pusher to the exact URL.
         **_push_allowlist(settings.push_gateway_url),
     }
+    return {**config, **_as_chat_keeps_it(settings)}
 
 
 def render_log_config() -> dict[str, Any]:

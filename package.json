@@ -31,6 +31,7 @@
     "test:visual:update": "playwright test --project=visual --update-snapshots",
     "test:perf": "node scripts/check-perf-budgets.mjs",
     "test:chat": "node scripts/test-chat-e2e.mjs",
+    "test:chat:matrix": "node scripts/test-chat-e2e.mjs --matrix",
     "test:matrix": "node scripts/test-matrix.mjs",
     "test:bundle": "node scripts/check-bundle-composition.mjs",
     "boundaries": "depcruise packages apps services --config .dependency-cruiser.cjs --output-type err",

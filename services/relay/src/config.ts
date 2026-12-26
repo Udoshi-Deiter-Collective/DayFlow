@@ -507,6 +507,19 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
   issues.push(...messenger.issues);
   const chat = parseChatConfig(env);
   issues.push(...chat.issues);
+  if (chat.config.transport === 'matrix') {
+    // With less, some accounts could not read what others write.
+    const isReady =
+      v.DAYFLOW_MESSENGER_ENABLED === '1' &&
+      v.DAYFLOW_MESSENGER_ACCOUNTS === 'everyone' &&
+      v.DAYFLOW_MATRIX_OPEN_DIRECTORY === '1' &&
+      v.DAYFLOW_MATRIX_PLAINTEXT === '1';
+    if (!isReady) {
+      issues.push(
+        'DAYFLOW_CHAT_TRANSPORT=matrix needs DAYFLOW_MESSENGER_ENABLED=1, DAYFLOW_MESSENGER_ACCOUNTS=everyone, DAYFLOW_MATRIX_OPEN_DIRECTORY=1 and DAYFLOW_MATRIX_PLAINTEXT=1',
+      );
+    }
+  }
 
   if (issues.length > 0 || !masterKey || !tokenHmacKey || !jwtPrivateKey) {
     throw new ConfigError(issues);

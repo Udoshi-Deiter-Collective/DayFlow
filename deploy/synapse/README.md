@@ -141,6 +141,10 @@ What the messenger does not do, or cannot promise. The rules on ages and contact
 
 **Alerts and private addresses.** With `DAYFLOW_MATRIX_PUSH_GATEWAY_URL` set, Synapse's `ip_range_whitelist` holds only the addresses that the gateway's name has when Synapse starts. The list knows no ports; the policy module is what holds a pusher to the exact URL. Restart Synapse if the gateway's address changes.
 
+## Chat over Matrix
+
+Switching it on and back: [CHAT-CUTOVER.md](CHAT-CUTOVER.md).
+
 ## Tests
 
 The tests run in the pinned image and need no Python packages on the host. From the repository root:

@@ -2,22 +2,24 @@
 
 import { type JSX, useEffect, useState } from 'react';
 import { Icon } from '../ui/Icon';
-import { chatApi, type Message, type Room } from './api';
+import type { Message, Room } from './api';
 import { fileType } from './MessageItem';
 import { fileSize, firstLink, personName } from './names';
 import { Avatar, host } from './parts';
-import type { ChatState } from './store';
+import type { ChatState, ChatStore } from './store';
 
 type Tab = 'files' | 'links' | 'people';
 
 export function SharedHub({
   room,
+  store,
   chat,
   masked,
   onCall,
   onClose,
 }: {
   readonly room: Room;
+  readonly store: ChatStore;
   readonly chat: ChatState;
   readonly masked: boolean;
   readonly onCall: (personId: string, video: boolean) => void;
@@ -33,14 +35,14 @@ export function SharedHub({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new message may carry something.
   useEffect(() => {
     let isWanted = true;
-    chatApi.shared(room.id).then(
+    store.shared(room.id).then(
       (found) => isWanted && setShared(found),
       () => undefined,
     );
     return () => {
       isWanted = false;
     };
-  }, [room.id, last]);
+  }, [store, room.id, last]);
 
   const who = (id: string): string => (masked ? 'Someone' : personName(id, chat.directory));
   const tabs: readonly [Tab, string][] = [

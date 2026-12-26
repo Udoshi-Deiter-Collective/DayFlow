@@ -168,3 +168,82 @@ describe('with the open directory off', () => {
     );
   });
 });
+
+describe('the calls of the old messenger, with the open directory on', () => {
+  // Chat's calls run on the same LiveKit, and these would remove everyone in them.
+  it('are not there, also where calls are set up', async () => {
+    h = await createMessengerHarness({
+      env: {
+        ...OPEN,
+        DAYFLOW_CALLS_ENABLED: '1',
+        DAYFLOW_LIVEKIT_URL: 'wss://rtc.example.test',
+        DAYFLOW_LIVEKIT_INTERNAL_URL: 'http://127.0.0.1:7880',
+        DAYFLOW_LIVEKIT_API_KEY: 'testapikey',
+        DAYFLOW_LIVEKIT_API_SECRET: 'x'.repeat(48),
+      },
+    });
+    const ann = await signInBare('ann@example.test');
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/v1/messenger/calls',
+      headers: { authorization: `Bearer ${ann.accessToken}` },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('a Matrix room that carries a chat', () => {
+  it('is for the people of that chat only', async () => {
+    let members: string[] = [];
+    h = await createMessengerHarness({
+      env: { ...PLAIN, DAYFLOW_CHAT_TRANSPORT: 'matrix' },
+      options: {
+        chatStore: {
+          matrixRoomMembers: async (room: string) => (room === ROOM ? members : null),
+        } as never,
+      },
+    });
+    const ann = await signInBare('ann@example.test');
+    const ben = await signInBare('ben@example.test');
+    const eve = await signInBare('eve@example.test');
+    const ids = await userIds(ann);
+    members = [ann.accountId, ben.accountId];
+    const ask = async (body: object) => (await policy(body)).json().allow;
+    const invite = (who: SignedIn, roomId: string) => ({
+      action: 'invite',
+      userId: ids.get(ann.accountId),
+      targetUserId: ids.get(who.accountId),
+      roomId,
+    });
+    const join = (who: SignedIn) => ({
+      action: 'join_room',
+      userId: ids.get(who.accountId),
+      roomId: ROOM,
+      invited: true,
+    });
+    expect(await ask(invite(ben, ROOM))).toBe(true);
+    expect(await ask(invite(eve, ROOM))).toBe(false);
+    expect(await ask(join(ben))).toBe(true);
+    expect(await ask(join(eve))).toBe(false);
+    // A room that carries no chat is as before.
+    expect(await ask(invite(eve, '!other:localhost'))).toBe(true);
+  });
+});
+
+describe('a chat’s Matrix room after chat went back to the relay', () => {
+  it('takes nothing more', async () => {
+    h = await createMessengerHarness({
+      env: PLAIN,
+      options: { chatStore: { matrixRoomMembers: async () => [] } as never },
+    });
+    const ann = await signInBare('ann@example.test');
+    const ids = await userIds(ann);
+    const res = await policy({
+      action: 'join_room',
+      userId: ids.get(ann.accountId),
+      roomId: ROOM,
+      invited: true,
+    });
+    expect(res.json().allow).toBe(false);
+  });
+});

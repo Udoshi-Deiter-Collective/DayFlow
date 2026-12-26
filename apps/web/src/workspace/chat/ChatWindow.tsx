@@ -159,6 +159,7 @@ export function ChatWindow({
         </div>
         {active && isHubOpen ? (
           <SharedHub
+            store={store}
             key={active.id}
             room={active}
             chat={chat}

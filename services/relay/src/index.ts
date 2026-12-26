@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     rateLimitRedis: redis,
     enableTelemetryTimers: true,
     lifecycleStore: createPostgresLifecycleStore(pool),
-    chatStore: createChatStore(pool),
+    chatStore: createChatStore(pool, { isMatrixOn: config.chat.transport === 'matrix' }),
     ...(config.messenger
       ? {
           messengerStore: createPostgresMessengerStore(pool),

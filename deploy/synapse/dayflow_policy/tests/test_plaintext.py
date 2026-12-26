@@ -34,6 +34,7 @@ class PlaintextTest(EventTestCase):
     def test_readable_messages_and_reactions_are_for_the_relay_to_decide(self) -> None:
         for event_type, content in (
             ("m.room.message", TEXT),
+            ("m.room.message", {**TEXT, "my.dayflow.no_preview": True}),
             ("m.room.message", FILE),
             ("m.room.message", {**FILE, "msgtype": "m.image", "filename": "a.png"}),
             ("m.room.message", {**FILE, "msgtype": "m.audio"}),
@@ -51,6 +52,7 @@ class PlaintextTest(EventTestCase):
     def test_other_forms_are_refused(self) -> None:
         for event_type, content in (
             ("m.room.message", {"msgtype": "m.text"}),
+            ("m.room.message", {**TEXT, "my.dayflow.no_preview": "text"}),
             ("m.room.message", {**TEXT, "formatted_body": "<b>x</b>", "format": "org.matrix.custom.html"}),
             ("m.room.message", {**TEXT, "url": "mxc://localhost/abc"}),
             ("m.room.message", {**TEXT, "body": 1}),
