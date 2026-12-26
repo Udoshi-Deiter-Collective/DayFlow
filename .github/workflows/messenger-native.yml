@@ -13,7 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-2025]
+        # Allow a platform-specific dependency fix to retry just that runner.
+        os: >-
+          ${{ fromJSON(contains(github.event.head_commit.message, '[windows only]') && '["windows-2025"]'
+          || contains(github.event.head_commit.message, '[macos only]') && '["macos-26"]'
+          || '["macos-26","windows-2025"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
