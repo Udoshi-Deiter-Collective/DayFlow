@@ -10,7 +10,7 @@ import {
   upload,
 } from './api';
 import { chatBadge } from './badge';
-import { type MessageTransport, relayTransport } from './transport';
+import { type KeyStatus, type MessageTransport, relayTransport } from './transport';
 
 export interface Upload {
   readonly key: string;
@@ -35,6 +35,8 @@ export interface ChatState {
   readonly connected: boolean;
   /** Matrix is meant to carry messages and cannot be reached: some may not be arriving. */
   readonly isLimited: boolean;
+  /** Null where nothing is encrypted, or not yet known. */
+  readonly keys: KeyStatus | null;
 }
 
 const EMPTY: ChatState = {
@@ -49,6 +51,7 @@ const EMPTY: ChatState = {
   uploads: [],
   connected: false,
   isLimited: false,
+  keys: null,
 };
 
 const RETRY_MS = 3000;
@@ -99,6 +102,10 @@ export function createChatStore(token: () => string | null) {
     if (used !== via) return;
     set({ rooms });
     if (state.activeRoom) markRead(state.activeRoom);
+  };
+
+  const loadKeys = async (): Promise<void> => {
+    set({ keys: await via.keyStatus() });
   };
 
   const loadMessages = async (roomId: string): Promise<void> => {
@@ -212,11 +219,11 @@ export function createChatStore(token: () => string | null) {
   };
 
   /** Loaded only where Matrix is switched on. Until it answers, chat runs on the relay. */
-  const connectMatrix = async (me: string): Promise<void> => {
+  const connectMatrix = async (me: string, encryption: boolean): Promise<void> => {
     if (stop.signal.aborted) return;
     try {
-      const { createMatrixTransport } = await import('./matrix/transport');
-      const matrix = await createMatrixTransport(me, {
+      const { connectMatrixTransport } = await import('./matrix/connect');
+      const listeners = {
         message: received,
         changed,
         rooms: () => {
@@ -224,20 +231,22 @@ export function createChatStore(token: () => string | null) {
           // A chat that was just joined has a history now.
           if (state.activeRoom) quietly(loadMessages(state.activeRoom));
         },
-        health: (isUp) => {
+        health: (isUp: boolean) => {
           if (state.isLimited === isUp) set({ isLimited: !isUp });
         },
-      });
+      };
+      const matrix = await connectMatrixTransport(me, listeners, encryption);
       if (stop.signal.aborted) return matrix.dispose();
       via = matrix;
       // What is shown is numbered the relay's way: load it again.
       set({ messages: {}, hasMore: {}, isLimited: false });
+      quietly(loadKeys());
       quietly(loadRooms());
       if (state.activeRoom) quietly(loadMessages(state.activeRoom));
     } catch {
       if (stop.signal.aborted) return;
       set({ isLimited: true });
-      retry = setTimeout(() => void connectMatrix(me), MATRIX_RETRY_MS);
+      retry = setTimeout(() => void connectMatrix(me, encryption), MATRIX_RETRY_MS);
     }
   };
 
@@ -248,7 +257,7 @@ export function createChatStore(token: () => string | null) {
     set({ directory });
     if (directory.transport === 'matrix' && !isConnecting) {
       isConnecting = true;
-      void connectMatrix(directory.me);
+      void connectMatrix(directory.me, directory.encryption === true);
     }
     const response = await fetch('/v1/chat/stream', {
       headers: { Authorization: `Bearer ${token() ?? ''}` },
@@ -373,6 +382,25 @@ export function createChatStore(token: () => string | null) {
 
     /** What the shared panel lists. */
     shared: (roomId: string) => via.shared(roomId),
+
+    refreshKeys(): void {
+      quietly(loadKeys());
+    },
+
+    async saveRecoveryKey(): Promise<string> {
+      const key = await via.saveRecoveryKey();
+      await loadKeys();
+      return key;
+    },
+
+    async unlock(recoveryKey: string): Promise<boolean> {
+      if (!(await via.unlock(recoveryKey))) return false;
+      // What was loaded could not be read: all of it again.
+      set({ messages: {}, hasMore: {} });
+      await loadKeys();
+      if (state.activeRoom) await loadMessages(state.activeRoom);
+      return true;
+    },
 
     dismissUpload(key: string): void {
       set({ uploads: state.uploads.filter((u) => u.key !== key) });

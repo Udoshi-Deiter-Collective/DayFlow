@@ -46,6 +46,7 @@ export interface Room {
   readonly last: Message | null;
   /** The Matrix room that carries its words, once there is one. */
   readonly matrixRoomId?: string;
+  readonly encrypted?: boolean;
 }
 
 export interface CallInfo {
@@ -64,6 +65,7 @@ export interface Directory {
   readonly maxFileBytes: number;
   /** Words and reactions go over Matrix. Absent: over the relay. */
   readonly transport?: 'matrix';
+  readonly encryption?: boolean;
 }
 
 export type ServerEvent =
@@ -122,8 +124,11 @@ export const chatApi = {
   inviteToCall: (roomId: string, accountId: string) =>
     relayClient.post(`${room(roomId)}/call/invite`, { accountId }),
   savePush: (endpoint: string) => relayClient.put('/v1/chat/push', { endpoint }),
-  setMatrixRoom: (roomId: string, matrixRoomId: string) =>
-    relayClient.put<{ matrixRoomId: string }>(`${room(roomId)}/matrix`, { matrixRoomId }),
+  setMatrixRoom: (roomId: string, matrixRoomId: string, encrypted = false) =>
+    relayClient.put<{ matrixRoomId: string }>(`${room(roomId)}/matrix`, {
+      matrixRoomId,
+      ...(encrypted && { encrypted }),
+    }),
   notify: (roomId: string) => relayClient.post(`${room(roomId)}/notify`, {}),
 };
 
@@ -150,7 +155,12 @@ export function upload(
           return resolve((JSON.parse(xhr.responseText) as { message: Message }).message);
         }
         const code = xhr.status === 401 ? 'UNAUTHORIZED' : 'UPLOAD_FAILED';
-        const why = xhr.status === 413 ? 'That file is too large.' : 'The file was not sent.';
+        const why =
+          xhr.status === 413
+            ? 'That file is too large.'
+            : xhr.status === 409
+              ? 'This chat is encrypted. Files cannot be sent to it yet.'
+              : 'The file was not sent.';
         reject(new RelayApiError(xhr.status, code, why));
       };
       xhr.onerror = () => reject(new RelayApiError(0, 'OFFLINE', 'The file was not sent.'));

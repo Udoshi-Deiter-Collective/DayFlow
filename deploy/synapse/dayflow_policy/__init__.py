@@ -24,6 +24,7 @@ from .group_people import GROUP_PEOPLE_PATH, GroupPeople
 from .identity import guard_identity
 from .lifecycle import ERASE_PATH, RETENTION_PATH, Erasure, Retention
 from .lookups import guard_keys, guard_profiles
+from .join_chat import JOIN_CHAT_PATH, JoinChat
 from .private_api import checked_method, store_of
 from .pushers import guard_pushers
 from .shared_rooms import PATH, SharedRooms
@@ -202,6 +203,7 @@ class DayFlowPolicy:
         api.register_web_resource(PATH, SharedRooms(api, config.secret))
         api.register_web_resource(GROUP_PEOPLE_PATH, GroupPeople(api, config.secret))
         api.register_web_resource(CALL_PEOPLE_PATH, CallPeople(api, config.secret))
+        api.register_web_resource(JOIN_CHAT_PATH, JoinChat(api, config.secret))
         self._erasure = Erasure(api, config.secret)
         api.register_web_resource(ERASE_PATH, self._erasure)
         api.register_web_resource(RETENTION_PATH, Retention(api, config.secret))

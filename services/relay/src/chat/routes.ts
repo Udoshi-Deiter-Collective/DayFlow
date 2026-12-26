@@ -69,6 +69,7 @@ const fileQuery = z.object({
   clientId: z.string().min(8).max(64),
 });
 const matrixRoomBody = z.strictObject({
+  encrypted: z.boolean().optional(),
   matrixRoomId: z
     .string()
     .max(255)
@@ -88,6 +89,8 @@ export interface ChatDeps {
   readonly fetch?: typeof fetch;
   readonly pushFetch?: PushFetch;
   readonly preview?: typeof fetchPreview;
+  /** Accepts the invitations of these accounts to the Matrix room of their chat. */
+  readonly joinMatrixRoom?: (matrixRoomId: string, accountIds: readonly string[]) => Promise<void>;
   /** The name the app is reached by, which previews must not fetch. */
   readonly siteHost?: string;
 }
@@ -241,6 +244,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
       pushKey: config.push ? vapidPublicKey(config.push.vapidKey) : null,
       maxFileBytes: MAX_FILE_BYTES,
       ...(config.transport === 'matrix' ? { transport: config.transport } : {}),
+      ...(config.encryption ? { encryption: true } : {}),
     };
   });
 
@@ -314,6 +318,13 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
     return { me, roomId: params.data.roomId, members };
   };
 
+  /** Nothing that the server can read goes into an encrypted chat, whatever a browser does. */
+  const refuseReadable = async (reply: FastifyReply, roomId: string): Promise<boolean> => {
+    if (!(await store.isEncrypted(roomId))) return false;
+    refuse(reply, 409, 'ENCRYPTED_CHAT', 'This chat is encrypted. That cannot be sent to it yet.');
+    return true;
+  };
+
   app.post('/v1/chat/rooms/:roomId/members', options(30), async (request, reply) => {
     const found = await member(request, reply);
     if (!found) return reply;
@@ -334,10 +345,16 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
       if (!found) return reply;
       const body = matrixRoomBody.safeParse(request.body);
       if (!body.success) return invalid(reply);
-      const matrixRoomId = await store.setMatrixRoom(found.roomId, body.data.matrixRoomId);
+      const matrixRoomId = await store.setMatrixRoom(
+        found.roomId,
+        body.data.matrixRoomId,
+        config.encryption && body.data.encrypted === true,
+      );
       if (matrixRoomId === null) {
         return refuse(reply, 409, 'MATRIX_ROOM_TAKEN', 'That room belongs to another chat.');
       }
+      // Nothing can be sealed for someone who has not joined.
+      if (config.encryption) await deps.joinMatrixRoom?.(matrixRoomId, found.members);
       // The others learn where to look, and join.
       hub.send(found.members, { type: 'rooms' });
       return { matrixRoomId };
@@ -368,6 +385,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
     if (!found) return reply;
     const body = textBody.safeParse(request.body);
     if (!body.success) return invalid(reply);
+    if (await refuseReadable(reply, found.roomId)) return reply;
     return {
       message: await post({
         roomId: found.roomId,
@@ -462,6 +480,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AuthContext, deps:
       if (!found) return reply;
       const query = fileQuery.safeParse(request.query);
       if (!query.success) return invalid(reply);
+      if (await refuseReadable(reply, found.roomId)) return reply;
       const tooLarge = () =>
         refuse(reply, 413, 'FILE_TOO_LARGE', 'Files can be up to 200 MB each.');
       if (Number(request.headers['content-length']) > MAX_FILE_BYTES) return tooLarge();

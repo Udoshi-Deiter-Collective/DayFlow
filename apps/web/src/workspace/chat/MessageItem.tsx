@@ -126,6 +126,7 @@ export function MessageItem({
   me,
   masked,
   isLive,
+  isSealed = false,
   onJoin,
   onReact,
 }: {
@@ -134,11 +135,14 @@ export function MessageItem({
   readonly me: string | undefined;
   readonly masked: boolean;
   readonly isLive: boolean;
+  /** An encrypted chat asks the server about no address. */
+  readonly isSealed?: boolean;
   readonly onJoin: ((video: boolean) => void) | null;
   readonly onReact: (emoji: string) => void;
 }): JSX.Element {
   const [isPicking, setPicking] = useState(false);
-  const link = message.kind === 'text' && !message.noPreview ? firstLink(message.text) : null;
+  const link =
+    message.kind === 'text' && !message.noPreview && !isSealed ? firstLink(message.text) : null;
   return (
     <li className="df-chat-msg">
       <Avatar name={author} />

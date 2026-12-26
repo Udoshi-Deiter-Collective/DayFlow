@@ -64,6 +64,7 @@ export function RoomHeader({
           <h3 className="df-chat-clip">{name}</h3>
           <span className="df-chat-chip df-chat-muted">
             {room.isGroup ? `${room.members.length} members` : 'Direct'}
+            {room.encrypted ? ' · Encrypted' : ''}
           </span>
         </div>
         <p className="df-chat-muted df-chat-clip">{subtitle}</p>
@@ -202,6 +203,7 @@ export function Conversation({
           return [
             divider,
             <MessageItem
+              isSealed={room.encrypted === true}
               key={m.id}
               message={m}
               author={masked ? 'Someone' : personName(m.senderId, chat.directory)}

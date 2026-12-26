@@ -871,3 +871,8 @@
     display: inline-flex;
   }
 }
+
+.df-chat-key {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

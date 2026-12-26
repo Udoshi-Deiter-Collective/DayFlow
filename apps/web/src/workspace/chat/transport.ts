@@ -1,6 +1,7 @@
 /** Where messages are kept and sent: the relay, or Matrix with the relay beside it. */
 
 import { chatApi, type Message, type Room } from './api';
+import { forgetMatrixKeys } from './matrix/storage';
 
 export const PAGE = 50;
 
@@ -9,7 +10,18 @@ export interface Page {
   readonly hasMore: boolean;
 }
 
+/**
+ * Where this browser stands with encrypted messages from before: it holds them and a recovery key is
+ * saved or not, or it needs that key, or only another browser holds them.
+ */
+export type KeyStatus = 'saved' | 'unsaved' | 'locked' | 'elsewhere';
+
 export interface MessageTransport {
+  /** Null where nothing is encrypted. */
+  keyStatus(): Promise<KeyStatus | null>;
+  saveRecoveryKey(): Promise<string>;
+  /** False: that is not the recovery key. */
+  unlock(recoveryKey: string): Promise<boolean>;
   rooms(): Promise<Room[]>;
   createRoom(members: readonly string[], title?: string): Promise<Room>;
   /** The newest messages, or those before `before`. */
@@ -26,6 +38,9 @@ export interface MessageTransport {
 }
 
 export const relayTransport: MessageTransport = {
+  keyStatus: async () => null,
+  saveRecoveryKey: () => Promise.reject(new Error('Nothing is encrypted')),
+  unlock: async () => false,
   rooms: async () => (await chatApi.rooms()).rooms,
   createRoom: async (members, title) => (await chatApi.createRoom(members, title)).room,
   async messages(roomId, before) {
@@ -51,6 +66,7 @@ export const sessionKey = (accountId: string): string => `${SESSION_PREFIX}${acc
 
 /** On signing out: no Matrix token stays in the browser. The relay ends the session itself. */
 export function forgetMatrixSessions(): void {
+  void forgetMatrixKeys().catch(() => undefined);
   for (const key of Object.keys(globalThis.localStorage ?? {})) {
     if (key.startsWith(SESSION_PREFIX)) localStorage.removeItem(key);
   }

@@ -9,6 +9,7 @@ import {
   createClient,
   type EventType,
   type MatrixClient,
+  MatrixEventEvent,
   RoomEvent,
   type MatrixEvent as SdkEvent,
   type Room as SdkRoom,
@@ -17,7 +18,9 @@ import {
 import { relayClient } from '../../api/relayClient';
 import { chatApi, type Message, type Room } from '../api';
 import { type MessageTransport, PAGE, relayTransport } from '../transport';
+import { createKeyRing, createKeys } from './keys';
 import { authorizedFetch, createSessions } from './session';
+import { CRYPTO_PREFIX } from './storage';
 import {
   annotationOf,
   createIds,
@@ -38,6 +41,9 @@ const LINKS_SHOWN = 100;
 /** A message this young that is found on joining is announced. */
 const FRESH_MS = 60_000;
 const MESSAGE = 'm.room.message' as EventType.RoomMessage;
+const ALGORITHM = 'm.megolm.v1.aes-sha2';
+const UNREADABLE = 'This browser can’t read this message. A recovery key may open it.';
+const SEALED_UNREACHABLE = 'This chat is encrypted and can’t be reached just now.';
 const REACTION = 'm.reaction' as EventType.Reaction;
 
 export interface MatrixListeners {
@@ -67,7 +73,9 @@ const plain = (event: SdkEvent): MatrixEvent => ({
   type: event.getType(),
   sender: event.getSender() ?? '',
   ts: event.getTs(),
-  content: event.getContent(),
+  content: event.isDecryptionFailure()
+    ? { msgtype: 'm.text', body: UNREADABLE }
+    : event.getContent(),
   isRedacted: event.isRedacted(),
 });
 
@@ -88,10 +96,13 @@ interface RelayHistory extends Source {
 export async function createMatrixTransport(
   accountId: string,
   listeners: MatrixListeners,
+  { encryption = false }: { readonly encryption?: boolean } = {},
 ): Promise<MessageTransport> {
   const sessions = createSessions(accountId);
   const session = await sessions.open();
+  const ring = createKeyRing();
   const client: MatrixClient = createClient({
+    cryptoCallbacks: ring.callbacks,
     baseUrl: session.homeserverUrl,
     userId: session.userId,
     deviceId: session.deviceId,
@@ -100,6 +111,8 @@ export async function createMatrixTransport(
     logger: silent,
   });
 
+  const keys = createKeys(client, undefined, ring);
+  let preparing: Promise<void> = Promise.resolve();
   const ids = createIds();
   const chats = new Map<string, Room>();
   const byMatrixRoom = new Map<string, string>();
@@ -141,6 +154,16 @@ export async function createMatrixTransport(
     },
     ids,
   });
+  /** What was fetched is still sealed until asked for. */
+  const open = async (matrixRoom: SdkRoom | null | undefined): Promise<void> => {
+    if (!encryption || !matrixRoom) return;
+    await Promise.all(
+      matrixRoom
+        .getLiveTimeline()
+        .getEvents()
+        .map((e) => client.decryptEventIfNeeded(e)),
+    );
+  };
   const matrixMessages = (room: Room): Message[] => {
     const joined = room.matrixRoomId ? client.getRoom(room.matrixRoomId) : null;
     return joined ? fromEvents(eventsOf(joined), context(room)) : [];
@@ -185,6 +208,7 @@ export async function createMatrixTransport(
       // A room that cannot be read must not hide what the relay has.
       more: async () => {
         if (joined) await client.scrollback(joined, PAGE).catch(() => undefined);
+        await open(joined);
       },
     };
   };
@@ -225,6 +249,34 @@ export async function createMatrixTransport(
     return work;
   };
 
+  /**
+   * Only when everyone has a browser that holds keys: what is sealed for someone who has none yet
+   * stays unreadable to them.
+   */
+  const canSeal = async (userIds: string[]): Promise<boolean> => {
+    const crypto = encryption ? client.getCrypto() : undefined;
+    if (!crypto) return false;
+    const devices = await crypto.getUserDeviceInfo(userIds, true);
+    return userIds.every((userId) => (devices.get(userId)?.size ?? 0) > 0);
+  };
+
+  /** Encrypts a new room, once everyone is in it and has a browser with keys. */
+  const seal = async (room: Room, matrixRoomId: string, others: string[]): Promise<void> => {
+    if (!encryption) return;
+    const joined = (): boolean =>
+      others.every((u) => client.getRoom(matrixRoomId)?.getMember(u)?.membership === 'join');
+    if (!(await synced(joined)) || !(await canSeal(others))) return;
+    await client.sendStateEvent(
+      matrixRoomId,
+      'm.room.encryption' as never,
+      { algorithm: ALGORITHM } as never,
+      '',
+    );
+    await synced(() => !!client.getRoom(matrixRoomId)?.hasEncryptionStateEvent());
+    await chatApi.setMatrixRoom(room.id, matrixRoomId, true);
+    remember({ ...room, matrixRoomId, encrypted: true });
+  };
+
   const create = async (room: Room): Promise<string | null> => {
     const others = room.members.filter((m) => m !== accountId);
     const invite = others.flatMap((m) => userOf.get(m) ?? []);
@@ -240,13 +292,17 @@ export async function createMatrixTransport(
     });
     // Someone else may have made one in the same moment. The relay keeps the first.
     const { matrixRoomId } = await chatApi.setMatrixRoom(room.id, room_id);
-    if (matrixRoomId !== room_id) quiet(client.leave(room_id));
-    remember({ ...room, matrixRoomId });
+    if (matrixRoomId !== room_id) {
+      quiet(client.leave(room_id));
+      // Whether it is encrypted is for the one that made it to say.
+      for (const fresh of (await chatApi.rooms()).rooms) remember(fresh);
+    } else remember({ ...room, matrixRoomId });
     if (matrixRoomId === room_id) {
       // Until its members are here, those who were invited would be invited again.
       await synced(
         () => isIn(room_id) && invite.every((u) => !!client.getRoom(room_id)?.getMember(u)),
       );
+      await seal(room, room_id, invite);
     }
     return matrixRoomId;
   };
@@ -280,8 +336,14 @@ export async function createMatrixTransport(
       if (room.members.length > GROUP_LIMIT) return null;
       const matrixRoomId = room.matrixRoomId ?? (await create(room));
       const joined = matrixRoomId ? await join(matrixRoomId) : null;
-      // Readable text does not go into a room that says it is encrypted.
-      if (!joined || joined.hasEncryptionStateEvent()) return null;
+      if (!joined) return null;
+      // Readable text does not go into a room that says it is encrypted, and a sealed chat is
+      // only written to once this browser is sure that it will seal.
+      const crypto = encryption ? client.getCrypto() : undefined;
+      if (joined.hasEncryptionStateEvent() && !crypto) return null;
+      if (chats.get(roomId)?.encrypted) {
+        if (!(await crypto?.isEncryptionEnabledInRoom(joined.roomId))) return null;
+      }
       if (!(await gather(chats.get(roomId) ?? room, joined))) return null;
       return joined;
     })()
@@ -324,11 +386,12 @@ export async function createMatrixTransport(
     return roomId ? chats.get(roomId) : undefined;
   };
 
-  client.on(RoomEvent.Timeline, (event, matrixRoom, toStartOfTimeline, _removed, data) => {
-    if (!isReady || toStartOfTimeline || !data.liveEvent || !matrixRoom) return;
-    if (event.status !== null) return;
-    const room = chatOf(matrixRoom.roomId);
-    if (!room) return listeners.rooms();
+  const arrived = (event: SdkEvent, matrixRoomId: string): void => {
+    const room = chatOf(matrixRoomId);
+    if (!room) {
+      listeners.rooms();
+      return;
+    }
     const shape = plain(event);
     if (shape.type === 'm.room.message') {
       const message = find(room, shape.id);
@@ -338,6 +401,20 @@ export async function createMatrixTransport(
     const target = annotationOf(shape)?.target;
     const message = target ? find(room, target) : undefined;
     if (message) listeners.changed(message);
+  };
+  /** Announced once: those that came sealed, when they open. */
+  const sealed = new WeakSet<SdkEvent>();
+  client.on(RoomEvent.Timeline, (event, matrixRoom, toStartOfTimeline, _removed, data) => {
+    if (!isReady || toStartOfTimeline || !data.liveEvent || !matrixRoom) return;
+    if (event.status !== null) return;
+    if (event.getType() === 'm.room.encrypted' || event.isBeingDecrypted()) sealed.add(event);
+    else arrived(event, matrixRoom.roomId);
+  });
+  client.on(MatrixEventEvent.Decrypted, (event) => {
+    const matrixRoomId = event.getRoomId();
+    if (!isReady || !matrixRoomId || event.status !== null) return;
+    // A key that comes late opens a message that was already announced as unreadable.
+    if (sealed.has(event)) arrived(event, matrixRoomId);
   });
   client.on(RoomEvent.Redaction, (_event, matrixRoom) => {
     const room = chatOf(matrixRoom.roomId);
@@ -349,6 +426,9 @@ export async function createMatrixTransport(
   });
 
   await loadPeople();
+  if (encryption) {
+    await client.initRustCrypto({ cryptoDatabasePrefix: `${CRYPTO_PREFIX}${session.deviceId}` });
+  }
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       client.stopClient();
@@ -364,6 +444,9 @@ export async function createMatrixTransport(
     });
     client.startClient({ initialSyncLimit: PAGE }).catch(reject);
   });
+
+  // Not waited for: chat works while the keys are set up, and another try comes with the next page.
+  if (encryption) preparing = keys.prepare().catch(() => undefined);
 
   /** Invitations to the rooms of one's own chats are accepted unasked, and not waited for. */
   const acceptInvitation = (room: Room, matrixRoomId: string): void => {
@@ -386,6 +469,21 @@ export async function createMatrixTransport(
   return {
     fromRelay,
 
+    async keyStatus() {
+      if (!encryption) return null;
+      await preparing;
+      return keys.status();
+    },
+
+    saveRecoveryKey: () => keys.saveRecoveryKey(),
+
+    async unlock(recoveryKey) {
+      const isRight = await keys.unlock(recoveryKey);
+      // What was shown as unreadable is to be read again.
+      if (isRight) listeners.rooms();
+      return isRight;
+    },
+
     async rooms() {
       const list = (await chatApi.rooms()).rooms;
       for (const room of list) remember(room);
@@ -405,13 +503,16 @@ export async function createMatrixTransport(
     async messages(roomId, before) {
       const room = await chat(roomId);
       if (before === undefined) await refreshRelay(roomId);
+      if (room.matrixRoomId) await open(client.getRoom(room.matrixRoomId));
       return newestPage([history(roomId), matrixSource(room)], before ?? null, PAGE);
     },
 
     async send(roomId, text, clientId, noPreview) {
       const joined = await ready(roomId);
-      const viaRelay = async () =>
-        fromRelay(await relayTransport.send(roomId, text, clientId, noPreview));
+      const viaRelay = async () => {
+        if (chats.get(roomId)?.encrypted) throw new Error(SEALED_UNREACHABLE);
+        return fromRelay(await relayTransport.send(roomId, text, clientId, noPreview));
+      };
       if (!joined) return viaRelay();
       let eventId: string;
       try {

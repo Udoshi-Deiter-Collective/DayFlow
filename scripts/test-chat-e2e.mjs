@@ -10,11 +10,13 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect } from '@playwright/test';
+import { encryptedScenario } from './chat-encrypted-scenario.mjs';
 import { matrixStack, publicProxy } from './matrix-stack.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 /** `--matrix`: the same scenario with words and reactions over Matrix. */
-const MATRIX = process.argv.includes('--matrix');
+const ENCRYPTED = process.argv.includes('--encrypted');
+const MATRIX = ENCRYPTED || process.argv.includes('--matrix');
 const relayDist = (path) => import(join(ROOT, 'services/relay/dist', path));
 const PORT = {
   pg: 25432,
@@ -153,6 +155,7 @@ async function main() {
     DAYFLOW_LIVEKIT_API_SECRET: apiSecret,
     DAYFLOW_CHAT_FILES_DIR: join(work, 'files'),
     ...(matrixServer && { ...matrixServer.relay, DAYFLOW_CHAT_TRANSPORT: 'matrix' }),
+    ...(ENCRYPTED && { DAYFLOW_CHAT_ENCRYPTION: '1' }),
   });
   const { buildServer } = await relayDist('server.js');
   const { createPostgresRepository } = await relayDist('db/repository.js');
@@ -276,6 +279,36 @@ async function main() {
     await until(`Matrix for ${name}`, () => isSynced);
     return { name, page, context };
   }
+  /** Signed in again elsewhere, and approved: here by the database, in life from the first one. */
+  async function newBrowser(name) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => problems.push(`${name}, new browser: ${e.message}`));
+    const trace = [];
+    users.push({ name: `${name}-new`, page, trace });
+    page.on('console', (m) => trace.push(m.text().slice(0, 250)));
+    const email = `${name}@example.test`;
+    const sent = mailer.sent.length;
+    await page.goto(`${web}/login`);
+    await page.locator('#df-auth-email').fill(email);
+    await page.locator('#df-auth-email').press('Enter');
+    let code;
+    await until(`another code for ${name}`, () => {
+      code = mailer.sent.slice(sent).findLast((m) => m.to === email && m.code)?.code;
+      return code;
+    });
+    await page.locator('#df-auth-otp-code').fill(code);
+    await page
+      .locator('#df-auth-otp-code')
+      .press('Enter')
+      .catch(() => {});
+    const check = page.getByRole('button', { name: 'Check approval status' });
+    await expect(check).toBeVisible();
+    await owner.query("UPDATE devices SET approval_status = 'approved'");
+    await check.click();
+    await expect(page.getByRole('button', { name: 'DayFlow Messenger' })).toBeVisible();
+    return { name, page, context };
+  }
   const openChat = async ({ page }) => {
     const window = page.getByRole('dialog', { name: 'Messenger' });
     if (!(await window.isVisible())) {
@@ -341,6 +374,22 @@ async function main() {
   const bob = await user('bob');
   const carol = await user('carol', { width: 390, height: 780 });
   step('three new accounts signed in');
+  if (ENCRYPTED) {
+    const scene = {
+      users: [alice, bob],
+      openChat,
+      newBrowser,
+      web,
+      docker,
+      run,
+      owner,
+      step,
+      problems,
+    };
+    await encryptedScenario(scene);
+    expect(problems).toEqual([]);
+    return;
+  }
 
   const a = await openChat(alice);
   await expect(a.getByRole('button', { name: 'Message bob, online' })).toBeVisible();

@@ -1,0 +1,106 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createMessengerHarness, type MessengerHarness } from '../messenger/test-harness.js';
+
+/** An encrypted chat takes nothing that the server can read. */
+
+const ROOM = 'a'.repeat(24);
+let h: MessengerHarness;
+let files: string;
+let posted: string[];
+let marked: boolean[];
+let members: string[];
+let encrypted: boolean;
+
+beforeEach(async () => {
+  files = await mkdtemp(join(tmpdir(), 'df-enc-'));
+  posted = [];
+  marked = [];
+  members = [];
+  encrypted = false;
+});
+afterEach(async () => {
+  await h?.app.close();
+  await rm(files, { recursive: true, force: true });
+});
+
+const start = async (env: Record<string, string>) => {
+  h = await createMessengerHarness({
+    env: {
+      DAYFLOW_MATRIX_PLAINTEXT: '1',
+      DAYFLOW_MATRIX_OPEN_DIRECTORY: '1',
+      DAYFLOW_CHAT_TRANSPORT: 'matrix',
+      DAYFLOW_CHAT_FILES_DIR: files,
+      ...env,
+    },
+    options: {
+      chatStore: {
+        members: async () => members,
+        isEncrypted: async () => encrypted,
+        setMatrixRoom: async (_room: string, id: string, isEncrypted: boolean) => {
+          marked.push(isEncrypted);
+          return id;
+        },
+        post: async () => {
+          posted.push('post');
+          throw new Error('stored');
+        },
+      } as never,
+    },
+  });
+  const ann = await h.signIn('ann@example.test', { ageBand: null });
+  members = [ann.accountId];
+  const headers = { authorization: `Bearer ${ann.accessToken}` };
+  return {
+    text: () =>
+      h.app.inject({
+        method: 'POST',
+        url: `/v1/chat/rooms/${ROOM}/messages`,
+        headers,
+        payload: { text: 'readable', clientId: crypto.randomUUID() },
+      }),
+    file: () =>
+      h.app.inject({
+        method: 'POST',
+        url: `/v1/chat/rooms/${ROOM}/files?name=a.txt&clientId=${crypto.randomUUID()}`,
+        headers: { ...headers, 'content-type': 'text/plain' },
+        payload: 'readable',
+      }),
+    setRoom: () =>
+      h.app.inject({
+        method: 'PUT',
+        url: `/v1/chat/rooms/${ROOM}/matrix`,
+        headers,
+        payload: { matrixRoomId: '!r:localhost', encrypted: true },
+      }),
+  };
+};
+
+describe('an encrypted chat', () => {
+  it('takes no readable words or files', async () => {
+    const api = await start({ DAYFLOW_CHAT_ENCRYPTION: '1' });
+    encrypted = true;
+    for (const send of [api.text, api.file]) {
+      const res = await send();
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('ENCRYPTED_CHAT');
+    }
+    expect(posted).toEqual([]);
+    expect(await readdir(files)).toEqual([]);
+  });
+
+  it('stays closed to them after encryption is switched off again', async () => {
+    const api = await start({});
+    encrypted = true;
+    expect((await api.text()).statusCode).toBe(409);
+  });
+
+  it('is marked only where encryption is on', async () => {
+    await (await start({ DAYFLOW_CHAT_ENCRYPTION: '1' })).setRoom();
+    await h.app.close();
+    await (await start({})).setRoom();
+    expect(marked).toEqual([true, false]);
+  });
+});
