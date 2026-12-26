@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWearableMic, type MicOptions } from './wearableMic';
+import { createWearableMic, installLocalSpeech, type MicOptions } from './wearableMic';
 
 type Results = readonly {
   readonly isFinal: boolean;
@@ -7,6 +7,7 @@ type Results = readonly {
 }[];
 
 class FakeRecognition {
+  static install: ReturnType<typeof vi.fn> | undefined;
   static last: FakeRecognition | null = null;
   static available: ((o: unknown) => Promise<string>) | undefined;
   processLocally = false;
@@ -17,7 +18,10 @@ class FakeRecognition {
   constructor() {
     FakeRecognition.last = this;
   }
-  start(): void {}
+  track?: MediaStreamTrack;
+  start(track?: MediaStreamTrack): void {
+    if (track) this.track = track;
+  }
   abort(): void {
     this.aborted = true;
     this.onend?.();
@@ -44,10 +48,43 @@ const listen = async (patch: Partial<MicOptions> = {}) => {
 afterEach(() => {
   vi.unstubAllGlobals();
   FakeRecognition.last = null;
+  FakeRecognition.install = undefined;
   FakeRecognition.available = undefined;
 });
 
 describe('the microphone of Voice & glasses', () => {
+  it('uses the chosen microphone for recognition and releases it on completion', async () => {
+    const track = { readyState: 'live', stop: vi.fn() };
+    const getUserMedia = vi.fn(async () => ({ getAudioTracks: () => [track] }));
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    const { rec, onDone } = await listen({ deviceId: 'glasses' });
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: { deviceId: { exact: 'glasses' } } });
+    expect(rec?.track).toBe(track);
+    rec?.hear('what changed');
+    rec?.onend?.();
+    expect(onDone).toHaveBeenCalledWith('what changed', false);
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it('releases a late microphone grant after stop without starting recognition', async () => {
+    const track = { readyState: 'live', stop: vi.fn() };
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
+    vi.stubGlobal('SpeechRecognition', FakeRecognition);
+    const mic = createWearableMic();
+    const start = mic.start({
+      deviceId: 'glasses',
+      lang: 'en-US',
+      onDeviceOnly: false,
+      onCaption: vi.fn(),
+      onDone: vi.fn(),
+    });
+    mic.cancel();
+    expect(await start).toBe('cancelled');
+    expect(FakeRecognition.last?.track).toBeUndefined();
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
   it('delivers what was said once, however often the browser repeats it', async () => {
     const { rec, onDone } = await listen();
     rec?.hear('remind me');
@@ -79,6 +116,18 @@ describe('the microphone of Voice & glasses', () => {
     const { started, rec } = await listen({ onDeviceOnly: true });
     expect(started).toBe('listening');
     expect(rec?.processLocally).toBe(true);
+  });
+
+  it('offers a local speech download and waits for an explicit request', async () => {
+    FakeRecognition.available = async () => 'downloadable';
+    FakeRecognition.install = vi.fn(async () => true);
+    expect((await listen({ onDeviceOnly: true })).started).toBe('downloadable');
+    expect(FakeRecognition.install).not.toHaveBeenCalled();
+    expect(await installLocalSpeech('en-US')).toBe(true);
+    expect(FakeRecognition.install).toHaveBeenCalledWith({
+      langs: ['en-US'],
+      processLocally: true,
+    });
   });
 
   it('does not open after it was cancelled while asking the browser', async () => {

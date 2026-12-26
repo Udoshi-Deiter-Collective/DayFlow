@@ -18,12 +18,13 @@ interface RecognitionLike {
     | null;
   onerror: ((ev?: { readonly error?: string }) => void) | null;
   onend: (() => void) | null;
-  start(): void;
+  start(track?: MediaStreamTrack): void;
   abort(): void;
 }
 
 interface RecognitionCtor {
   new (): RecognitionLike;
+  install?(options: { langs: readonly string[]; processLocally: boolean }): Promise<boolean>;
   /** Newer browsers say whether they can recognise a language without sending the sound away. */
   available?(options: {
     readonly langs: readonly string[];
@@ -31,10 +32,12 @@ interface RecognitionCtor {
   }): Promise<string>;
 }
 
-export type MicStart = 'listening' | 'unsupported' | 'not_on_device' | 'failed' | 'cancelled';
+export type MicStart =
+  'downloadable' | 'listening' | 'unsupported' | 'not_on_device' | 'failed' | 'cancelled';
 
 export interface MicOptions {
   readonly lang: string;
+  readonly deviceId?: string;
   readonly onDeviceOnly: boolean;
   readonly onCaption: (text: string) => void;
   /** Called once when the person has finished; `text` is empty when nothing was understood. */
@@ -52,19 +55,33 @@ const recognition = (): RecognitionCtor | null => {
   return typeof ctor === 'function' ? (ctor as RecognitionCtor) : null;
 };
 
-const canStayOnDevice = async (ctor: RecognitionCtor, lang: string): Promise<boolean> => {
+export async function installLocalSpeech(lang: string): Promise<boolean> {
   try {
-    return (await ctor.available?.({ langs: [lang], processLocally: true })) === 'available';
+    return (await recognition()?.install?.({ langs: [lang], processLocally: true })) === true;
   } catch {
     return false;
+  }
+}
+
+const localSpeech = async (ctor: RecognitionCtor, lang: string): Promise<string | undefined> => {
+  try {
+    return await ctor.available?.({ langs: [lang], processLocally: true });
+  } catch {
+    return undefined;
   }
 };
 
 export const createWearableMic = (): WearableMic => {
   let current: RecognitionLike | null = null;
   let attempt = 0;
+  let input: MediaStreamTrack | null = null;
 
   const release = (): void => {
+    if (input) {
+      input.onended = null;
+      input.stop();
+      input = null;
+    }
     const rec = current;
     current = null;
     if (rec === null) return;
@@ -81,15 +98,17 @@ export const createWearableMic = (): WearableMic => {
 
   return {
     cancel,
-    start: async ({ lang, onDeviceOnly, onCaption, onDone }) => {
+    start: async ({ lang, deviceId, onDeviceOnly, onCaption, onDone }) => {
       cancel();
       const mine = attempt;
       const Ctor = recognition();
       if (Ctor === null) return 'unsupported';
-      if (onDeviceOnly && !(await canStayOnDevice(Ctor, lang))) {
-        return mine === attempt ? 'not_on_device' : 'cancelled';
+      if (onDeviceOnly) {
+        const status = await localSpeech(Ctor, lang);
+        if (mine !== attempt) return 'cancelled';
+        if (status === 'downloadable' && Ctor.install) return 'downloadable';
+        if (status !== 'available') return 'not_on_device';
       }
-      if (mine !== attempt) return 'cancelled';
 
       const rec = new Ctor();
       rec.lang = lang;
@@ -120,11 +139,34 @@ export const createWearableMic = (): WearableMic => {
         finish(ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed');
       };
       rec.onend = () => finish(false);
-      current = rec;
+
       try {
-        rec.start();
+        if (deviceId) {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { deviceId: { exact: deviceId } },
+          });
+          const [track] = stream.getAudioTracks();
+          if (mine !== attempt || !track || track.readyState !== 'live') {
+            for (const item of stream.getTracks()) item.stop();
+            if (mine !== attempt) return 'cancelled';
+            release();
+            return 'failed';
+          }
+          input = track;
+          track.onended = () => {
+            if (mine !== attempt) return;
+            heard = '';
+            finish(false);
+          };
+          current = rec;
+          rec.start(track);
+        } else {
+          current = rec;
+          rec.start();
+        }
         return 'listening';
       } catch {
+        if (mine !== attempt) return 'cancelled';
         release();
         return 'failed';
       }

@@ -34,7 +34,7 @@ import {
   type WearableTaskGateway,
   type WearableTurnExecution,
 } from './wearableExecutor';
-import { createWearableMic } from './wearableMic';
+import { createWearableMic, installLocalSpeech } from './wearableMic';
 import {
   type DetectedAudioRouteInfo,
   loadWearableSettings,
@@ -114,6 +114,9 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
   const [busy, setBusy] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
   const [mic] = useState(createWearableMic);
+  const [speechPack, setSpeechPack] = useState<'idle' | 'needed' | 'installing'>('idle');
+  const [inputId, setInputId] = useState('');
+  const [testResult, setTestResult] = useState('');
   /** Counts up whenever a turn begins or is stopped. A turn may act only while its number is current. */
   const turnRef = useRef(0);
 
@@ -133,6 +136,7 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
     setListening(false);
     setBusy(false);
     setCaption('');
+    setTestResult('');
   }, [mic]);
 
   useEffect(() => {
@@ -178,7 +182,10 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
       probe();
     });
     const onHidden = (): void => {
-      if (document.visibilityState === 'hidden') stopTurn();
+      if (document.visibilityState === 'hidden') {
+        stopTurn();
+        setHeadset(null);
+      }
     };
     document.addEventListener('visibilitychange', onHidden);
     return () => {
@@ -193,7 +200,11 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
     stopTurn();
     setSettings(next);
     saveWearableSettings(accountScope, next);
-    if (!next.enabled) setHeadset(null);
+    if (!next.enabled) {
+      setHeadset(null);
+      setInputId('');
+      setRoute(UNKNOWN_ROUTE);
+    }
   };
 
   const openItem = (link: WearableItemLink): void => {
@@ -305,25 +316,65 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
   const submitRef = useRef(submit);
   submitRef.current = submit;
 
-  const listen = async (): Promise<void> => {
+  const downloadSpeech = async (): Promise<void> => {
+    setSpeechPack('installing');
+    const installed = await installLocalSpeech(LOCALE);
+    setSpeechPack(installed ? 'idle' : 'needed');
+    showToast(
+      installed
+        ? 'Speech is ready. Try your microphone again.'
+        : 'Speech download failed. Check your browser settings.',
+    );
+  };
+
+  const checkDevices = async (): Promise<void> => {
+    stopTurn();
+    const mine = turnRef.current;
+    const info = await probeAfterPermission();
+    if (mine !== turnRef.current) return;
+    applyRoute(info);
+    if (!info.inputs?.length)
+      showToast('Allow microphone access and check your Bluetooth connection.');
+  };
+
+  const listen = async (testOnly = false): Promise<void> => {
     stopTurn();
     const startedAt = Date.now();
+    if (testOnly) setTestResult('Listening for a test phrase…');
     setListening(true);
     const outcome = await mic.start({
       lang: LOCALE,
+      ...(inputId ? { deviceId: inputId } : {}),
       onDeviceOnly: !settings.cloudSpeechEnabled,
       onCaption: setCaption,
       onDone: (text, blocked) => {
         setListening(false);
         setCaption('');
-        if (blocked) showToast('The microphone is blocked. Allow it in your browser, or type.');
-        else if (text !== '') {
+        if (blocked) {
+          setTestResult('');
+          showToast('The microphone is blocked. Allow it in your browser, or type.');
+        } else if (testOnly) {
+          setTestResult(
+            text
+              ? `Heard “${text}”`
+              : 'No speech detected. Check your microphone and speech settings.',
+          );
+        } else if (text !== '') {
           submitRef.current(text, { recognitionMs: Math.max(0, Date.now() - startedAt) });
         }
       },
     });
-    if (outcome === 'listening' || outcome === 'cancelled') return;
+    if (outcome === 'cancelled') return;
+    if (outcome === 'listening') {
+      setSpeechPack('idle');
+      return;
+    }
     setListening(false);
+    setTestResult('');
+    if (outcome === 'downloadable') {
+      setSpeechPack('needed');
+      return;
+    }
     showToast(
       outcome === 'not_on_device'
         ? 'This browser cannot recognise speech on the device. Type instead, or turn on Cloud speech under Controls.'
@@ -471,6 +522,18 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
       {settings.enabled && !privacyCurtain ? (
         <>
           <section className="df-glance-card" aria-label="Ask">
+            {speechPack !== 'idle' && !settings.cloudSpeechEnabled ? (
+              <button
+                type="button"
+                className="df-glance-chip"
+                disabled={speechPack === 'installing'}
+                onClick={() => void downloadSpeech()}
+              >
+                {speechPack === 'installing'
+                  ? 'Downloading…'
+                  : `Download offline speech (${LOCALE})`}
+              </button>
+            ) : null}
             <div className="df-wearable__listen-bar">
               <button
                 type="button"
@@ -568,6 +631,16 @@ export function GlanceWearablePanel(props: GlanceWearablePanelProps): JSX.Elemen
               settings={settings}
               onChange={updateSettings}
               headset={headset}
+              route={route}
+              inputId={inputId}
+              onSelectInput={(id) => {
+                stopTurn();
+                setInputId(id);
+              }}
+              onCheckDevices={() => void checkDevices()}
+              onTestMic={() => void listen(true)}
+              testingDisabled={listening || busy}
+              testResult={testResult}
               onConfirmHeadset={() => void confirmHeadset()}
               onTestSound={() => {
                 stopTurn();

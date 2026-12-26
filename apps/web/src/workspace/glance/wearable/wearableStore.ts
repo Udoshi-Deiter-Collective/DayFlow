@@ -49,6 +49,7 @@ export interface DetectedAudioRouteInfo {
   readonly route: WearableAudioRoute;
   readonly deviceLabel: string;
   readonly verifiable: boolean;
+  readonly inputs?: readonly MediaDeviceInfo[];
 }
 
 /**
@@ -58,11 +59,8 @@ export interface DetectedAudioRouteInfo {
 export function classifyBrowserAudioDevices(
   devices: readonly (Pick<MediaDeviceInfo, 'kind' | 'label'> & { readonly deviceId?: string })[],
 ): DetectedAudioRouteInfo {
-  // Where the browser names the output in use, a headset that is merely connected does not count.
-  const inUse = devices.filter((d) => d.kind === 'audiooutput' && d.deviceId === 'default');
-  const outputs = inUse.some((d) => d.label.trim() !== '')
-    ? inUse
-    : devices.filter((d) => d.kind === 'audiooutput' || d.kind === 'audioinput');
+  // An input or a connected secondary output tells us nothing about where speech plays.
+  const outputs = devices.filter((d) => d.kind === 'audiooutput' && d.deviceId === 'default');
   const labels = outputs.map((d) => d.label.trim()).filter(Boolean);
   if (labels.length === 0) {
     return {
@@ -75,7 +73,7 @@ export function classifyBrowserAudioDevices(
   const headsetMatch = labels.find(
     (l) =>
       !/earpiece/i.test(l) &&
-      /\b(airpods|headset|headphone|earbud|bluetooth|ray-ban|meta|jabra|bose|sony|beats|hands-free)\b/i.test(
+      /\b(airpods|headset|headphone|earbud|bluetooth|ray[ -]?ban|meta|rw4[0-9]+|jabra|bose|sony|beats|hands-free)\b/i.test(
         l,
       ),
   );
@@ -101,7 +99,17 @@ export async function probeBrowserAudioRoute(): Promise<DetectedAudioRouteInfo> 
   }
   try {
     const list = await navigator.mediaDevices.enumerateDevices();
-    return classifyBrowserAudioDevices(list);
+    return {
+      ...classifyBrowserAudioDevices(list),
+      inputs: list.filter(
+        (d) =>
+          d.kind === 'audioinput' &&
+          d.label &&
+          d.deviceId &&
+          d.deviceId !== 'default' &&
+          d.deviceId !== 'communications',
+      ),
+    };
   } catch {
     return { route: 'unverified', deviceLabel: 'Unverified browser audio', verifiable: false };
   }
@@ -118,7 +126,7 @@ export function subscribeAudioRouteChanges(onChange: () => void): () => void {
 /** Browsers name audio devices only to pages that were allowed to use the microphone. */
 export async function probeAfterPermission(): Promise<DetectedAudioRouteInfo> {
   const before = await probeBrowserAudioRoute();
-  if (before.route !== 'unverified') return before;
+  if (before.inputs?.length) return before;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const info = await probeBrowserAudioRoute();

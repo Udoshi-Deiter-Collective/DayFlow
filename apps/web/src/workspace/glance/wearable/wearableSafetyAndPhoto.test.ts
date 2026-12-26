@@ -197,14 +197,28 @@ describe('Section 7 — Privacy Curtain, unverified route redaction, and account
     expect(bad.ok).toBe(false);
   });
 
+  it('keeps private speech off when the glasses are only an input or secondary output', () => {
+    const devices = [
+      { kind: 'audioinput', deviceId: 'default', label: 'Ray-Ban Meta' },
+      { kind: 'audiooutput', deviceId: 'glasses', label: 'Ray-Ban Meta' },
+    ] as const;
+    expect(classifyBrowserAudioDevices(devices).route).toBe('unverified');
+    expect(
+      classifyBrowserAudioDevices([
+        ...devices,
+        { kind: 'audiooutput', deviceId: 'default', label: 'Desktop speakers' },
+      ]).route,
+    ).toBe('phone_speaker');
+  });
+
   it('never labels generic browser audio as verified Meta glasses and keeps wearable state out of cloud sync', () => {
     expect(describeActiveAudioPath('phone_browser', 'paired_headset', true)).toBe('Paired headset');
-    expect(describeActiveAudioPath('phone_browser', 'meta_glasses', true)).toBe('Phone audio');
+    expect(describeActiveAudioPath('phone_browser', 'meta_glasses', true)).toBe('Browser audio');
     expect(describeActiveAudioPath('meta_sdk_session', 'meta_glasses', true)).toBe(
       'Meta device session',
     );
     const classified = classifyBrowserAudioDevices([
-      { kind: 'audiooutput', label: 'Ray-Ban Meta Glasses Bluetooth' },
+      { kind: 'audiooutput', deviceId: 'default', label: 'Ray-Ban Meta Glasses Bluetooth' },
     ]);
     expect(classified.route).toBe('paired_headset'); // NOT meta_glasses until native SDK verifies!
 

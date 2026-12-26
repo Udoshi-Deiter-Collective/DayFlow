@@ -102,7 +102,7 @@ export function describeActiveAudioPath(
     return 'Meta device session';
   }
   if (route === 'paired_headset' && routeConfirmed) return 'Paired headset';
-  return 'Phone audio';
+  return 'Browser audio';
 }
 
 export interface WearableAttachmentRef {

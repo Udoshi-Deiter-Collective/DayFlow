@@ -58,7 +58,8 @@ const open = async (
       constructor() {
         state.recognisers += 1;
       }
-      start(): void {
+      start(track?: MediaStreamTrack): void {
+        Object.assign(state, { track });
         state.open += 1;
         live = this;
       }
@@ -240,6 +241,51 @@ test('the Privacy Curtain ends the turn, saves nothing and hides what was answer
   await toggleCurtain(page);
   await expect(ask(page)).toBeVisible();
   await nothingSaved(page);
+});
+
+test('desktop glasses use the selected input and a mic test cannot save a reminder', async ({
+  page,
+}) => {
+  await open(page);
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices;
+    media.enumerateDevices = async () =>
+      [
+        { kind: 'audioinput', label: 'Ray-Ban Meta microphone', deviceId: 'frames' },
+        { kind: 'audiooutput', label: 'Ray-Ban Meta', deviceId: 'default' },
+      ] as MediaDeviceInfo[];
+    media.getUserMedia = async (options) => {
+      if (JSON.stringify(options?.audio) !== JSON.stringify({ deviceId: { exact: 'frames' } })) {
+        throw new Error('Unexpected input');
+      }
+      return new AudioContext().createMediaStreamDestination().stream;
+    };
+  });
+  await button(page, 'Voice and glasses').click();
+  await button(page, 'Controls').click();
+  await button(page, 'Check devices').click();
+  const picker = drawer(page).getByRole('combobox', { name: 'Microphone' });
+  await picker.selectOption('frames');
+  await button(page, 'Test microphone').click();
+  const trackState = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { wearTest: { track?: MediaStreamTrack } }).wearTest.track
+          ?.readyState,
+    );
+  await expect.poll(trackState).toBe('live');
+  await hear(page, SENTENCE);
+  await finish(page);
+  await expect(drawer(page).getByText(`Heard “${SENTENCE}”`)).toBeVisible();
+  await expect.poll(trackState).toBe('ended');
+  await expect(answer(page)).toHaveCount(0);
+  await expect(hubTasks(page)).not.toContainText(FERNS);
+  await talk(page);
+  await expect.poll(trackState).toBe('live');
+  await hear(page, SENTENCE);
+  await plug(page, false);
+  await expect.poll(trackState).toBe('ended');
+  await expect(hubTasks(page)).not.toContainText(FERNS);
 });
 
 test('a confirmed headset hears names until any audio device changes', async ({ page }) => {
