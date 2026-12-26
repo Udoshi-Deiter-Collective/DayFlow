@@ -29,6 +29,8 @@ export function generateMessengerEnv() {
     SYNAPSE_JWT_PUBLIC_KEY: base64Pem(publicKey, 'spki'),
     SYNAPSE_MACAROON_SECRET: secret(),
     SYNAPSE_FORM_SECRET: secret(),
+    DAYFLOW_LIVEKIT_API_KEY: `df${randomBytes(9).toString('hex')}`,
+    DAYFLOW_LIVEKIT_API_SECRET: secret(),
   };
 }
 

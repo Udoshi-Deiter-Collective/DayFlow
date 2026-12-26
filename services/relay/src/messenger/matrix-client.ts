@@ -14,6 +14,8 @@ const CLIENT_API = '/_matrix/client/v3';
 const SHARED_ROOMS = '/_synapse/dayflow/shared_rooms';
 /** Answered by the policy module (group_people.py). */
 const GROUP_PEOPLE = '/_synapse/dayflow/group_people';
+/** Answered by the policy module (call_people.py). */
+const CALL_PEOPLE = '/_synapse/dayflow/call_people';
 const IGNORE_LIST = 'm.ignored_user_list';
 
 export interface MatrixSession {
@@ -79,7 +81,17 @@ export interface MatrixGroups {
   groupPeople(userId: string, roomId: string): Promise<MatrixResult<readonly string[] | null>>;
 }
 
-export interface MatrixClient extends MatrixSessions, MatrixGroups {
+export interface CallRoom {
+  readonly kind: RoomKind;
+  readonly members: readonly { readonly userId: string; readonly membership: Membership }[];
+}
+
+export interface MatrixCalls {
+  /** Null when `userId` has not joined the room, or it is no chat. Never throws. */
+  callPeople(userId: string, roomId: string): Promise<MatrixResult<CallRoom | null>>;
+}
+
+export interface MatrixClient extends MatrixSessions, MatrixGroups, MatrixCalls {
   /**
    * Signs in on the device, runs `work` and always signs out. Succeeds only when both `work` and the
    * logout did. Never throws, also when `work` does. If the relay dies in between, the next call for
@@ -116,6 +128,15 @@ const sharedRoomsAnswer = z.strictObject({
 });
 /** The shape in deploy/synapse/contract/group-people.json. */
 const groupPeopleAnswer = z.strictObject({ members: z.array(z.string()).nullable() });
+/** The shape in deploy/synapse/contract/call-people.json. */
+const callPeopleAnswer = z.strictObject({
+  room: z
+    .strictObject({
+      kind: z.enum(['direct', 'group']),
+      members: z.array(z.strictObject({ userId: z.string(), membership })),
+    })
+    .nullable(),
+});
 const errorAnswer = z.object({
   errcode: z
     .string()
@@ -273,6 +294,14 @@ export function createMatrixClient({
   };
 
   return {
+    callPeople: async (userId, roomId) => {
+      const answer = await read(callPeopleAnswer, 'POST', '', {
+        api: CALL_PEOPLE,
+        token: config.policySecret,
+        body: { userId, roomId },
+      });
+      return answer.ok ? { ok: true, value: answer.value.room } : answer;
+    },
     groupPeople: async (userId, roomId) => {
       const answer = await read(groupPeopleAnswer, 'POST', '', {
         api: GROUP_PEOPLE,

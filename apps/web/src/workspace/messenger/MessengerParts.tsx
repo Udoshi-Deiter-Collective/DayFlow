@@ -5,6 +5,7 @@ import { useAuth } from '../state/authStore';
 import { hasMark, messengerNote, signOutRequest } from './signOutRequest';
 
 const SignOutGuard = lazyPart(() => import('./SignOutGuard').then((m) => m.SignOutGuard));
+const CallHost = lazyPart(() => import('./calls/CallHost').then((m) => m.CallHost));
 const MessengerNotices = lazyPart(() =>
   import('./MessengerNotices').then((m) => m.MessengerNotices),
 );
@@ -12,6 +13,10 @@ const MessengerNotices = lazyPart(() =>
 export interface MessengerPartsProps {
   readonly onNavigate: (route: WorkspaceRoute) => void;
   readonly onAccount: (isOpen: boolean) => void;
+  /** The Privacy Curtain. */
+  readonly masked: boolean;
+  /** Quiet hours: no call rings. */
+  readonly quiet: boolean;
 }
 
 /**
@@ -19,7 +24,12 @@ export interface MessengerPartsProps {
  * something of it applies, and each piece loads by itself: the question before a sign-out, the
  * notices above the board, and the care for messages that were on in this browser.
  */
-export function MessengerParts({ onNavigate, onAccount }: MessengerPartsProps): JSX.Element {
+export function MessengerParts({
+  onNavigate,
+  onAccount,
+  masked,
+  quiet,
+}: MessengerPartsProps): JSX.Element {
   const { accountId, failedRefresh, hasLiveSession } = useAuth();
   const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const note = useSyncExternalStore(messengerNote.subscribe, messengerNote.getSnapshot);
@@ -34,6 +44,9 @@ export function MessengerParts({ onNavigate, onAccount }: MessengerPartsProps): 
 
   return (
     <>
+      <Suspense fallback={null}>
+        <CallHost masked={masked} quiet={quiet} />
+      </Suspense>
       {hasLiveSession && note ? (
         <Suspense fallback={null}>
           <MessengerNotices
