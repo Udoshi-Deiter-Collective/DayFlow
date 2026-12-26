@@ -15,7 +15,8 @@ import { matrixStack, publicProxy } from './matrix-stack.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 /** `--matrix`: the same scenario with words and reactions over Matrix. */
-const ENCRYPTED = process.argv.includes('--encrypted');
+const NATIVE = process.argv.includes('--native');
+const ENCRYPTED = NATIVE || process.argv.includes('--encrypted');
 const MATRIX = ENCRYPTED || process.argv.includes('--matrix');
 const relayDist = (path) => import(join(ROOT, 'services/relay/dist', path));
 const PORT = {
@@ -371,6 +372,43 @@ async function main() {
   }
 
   const alice = await user('alice');
+  if (NATIVE) {
+    // Prebuild with cargo test --no-run in apps/messenger-native before starting the stack.
+    const a = await openChat(alice);
+    const taylor = await user('taylor');
+    const path = join(work, 'desktop-approval');
+    const native = spawn('cargo', ['test', '--locked', 'encrypted_desktop', '--', '--ignored'], {
+      cwd: join(ROOT, 'apps/messenger-native'),
+      env: {
+        ...process.env,
+        DAYFLOW_TEST_URL_FILE: path,
+        DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
+        XDG_DATA_HOME: join(work, 'data'),
+      },
+      stdio: 'inherit',
+    });
+    cleanups.push(() => native.kill());
+    await until('desktop sign-in request', () => readFileSync(path, 'utf8'));
+    const approval = await taylor.context.newPage();
+    await approval.goto(readFileSync(path, 'utf8'));
+    await approval.getByRole('button', { name: 'Continue to Messenger' }).click();
+    await expect(approval.locator('body')).toContainText('Return to DayFlow Messenger');
+    step('approved browser returned control to the desktop');
+    await a
+      .getByRole('button', { name: /^taylor/ })
+      .first()
+      .click({ timeout: 45000 });
+    await expect(a.locator('.df-chat-messages')).toContainText('Hello from Linux', {
+      timeout: 35000,
+    });
+    const composer = a.getByRole('textbox', { name: 'Message' });
+    await composer.fill('See you at six');
+    await composer.press('Enter');
+    await until('native encrypted reply', () => native.exitCode !== null);
+    expect(native.exitCode).toBe(0);
+    step('encrypted messages from desktop to web and back');
+    return;
+  }
   const bob = await user('bob');
   const carol = await user('carol', { width: 390, height: 780 });
   step('three new accounts signed in');

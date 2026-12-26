@@ -8,6 +8,7 @@ import {
   normalizeCode6,
 } from '../crypto/tokens.js';
 import { newUlid } from '../crypto/ulid.js';
+import { registerDesktop } from './desktop.js';
 import {
   type AuthContext,
   deriveDeviceLabel,
@@ -73,6 +74,7 @@ function linkIndexKey(linkHash: string): string {
 }
 
 export function registerEmailAndSessionRoutes(app: FastifyInstance, ctx: AuthContext): void {
+  registerDesktop(app, ctx);
   app.post(
     '/v1/auth/email/start',
     { config: { rateLimit: { max: 15, timeWindow: '1 hour' } } },

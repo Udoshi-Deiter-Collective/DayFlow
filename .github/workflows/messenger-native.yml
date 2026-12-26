@@ -1,0 +1,50 @@
+name: Native Messenger
+on:
+  push:
+    branches: [desktop/messenger-preview]
+    paths:
+      - 'apps/messenger-native/**'
+      - '.github/workflows/messenger-native.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/messenger-native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build Windows portable app
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/release/dayflow-native.exe DayFlow-Native-Windows-x64.exe
+      - name: Build universal Mac app
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+          app='DayFlow Messenger.app'
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp ../messenger-desktop/icons/icon.icns "$app/Contents/Resources/"
+          cp Info.plist "$app/Contents/"
+          lipo -create target/*-apple-darwin/release/dayflow-native -output "$app/Contents/MacOS/dayflow-native"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo "$app/Contents/MacOS/dayflow-native" -verify_arch x86_64 arm64
+          ditto -c -k --keepParent "$app" DayFlow-Native-macOS-universal.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Native-${{ runner.os }}
+          path: apps/messenger-native/DayFlow-Native-*
+          if-no-files-found: error

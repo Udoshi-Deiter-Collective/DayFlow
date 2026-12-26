@@ -28,7 +28,8 @@ def load_plain(allow: bool = True, plaintext: bool = True) -> FakeApi:
 class PlaintextTest(EventTestCase):
     def decide(self, event_type: str, content: Any, **load: bool) -> tuple[bool, int]:
         api = load_plain(**load)
-        allowed, _ = self.ask(api, make(event_type, ANN, content), DIRECT)
+        plain = {k: v for k, v in DIRECT.items() if k != ("m.room.encryption", "")}
+        allowed, _ = self.ask(api, make(event_type, ANN, content), plain)
         return allowed, len(api.http_client.requests)
 
     def test_readable_messages_and_reactions_are_for_the_relay_to_decide(self) -> None:

@@ -30,6 +30,7 @@ from .device_samples import (
 )
 
 TEXT = "meet me at the station"
+MSGID = "org.matrix.msgid"
 # Text in the alphabet of keys and IDs, but not in their form.
 NEAR = ("meetmeatthestation", "deadbeef", SENDER_KEY + "\n", SENDER_KEY + "=", FLOW.upper(), "")
 ODD: tuple[Any, ...] = (None, True, False, 7, -1, 1.5, "", [], {}, [[]], [{}], {"a": {}}, [None])
@@ -167,6 +168,14 @@ class DetailsTest(unittest.TestCase):
             message = {THEIR_KEY: {"body": body, "type": 1}}
             self.refused("m.room.encrypted", {**encrypted(), "ciphertext": message})
         self.assertTrue(is_allowed("m.room.encrypted", encrypted(1, 63), DEVICE))
+
+    def test_the_id_of_the_desktop_app(self) -> None:
+        ulid = "01JG1Z8Q4W3X5Y7ZABCDEFGHJK"
+        self.assertTrue(is_allowed("m.room.encrypted", {**encrypted(), MSGID: ulid}, DEVICE))
+        # Too long, too short, a time that does not fit, letters a ULID leaves out, small letters.
+        near = (ulid + "0", ulid[:-1], "8" + ulid[1:], ulid[:-1] + "I", ulid[:-1] + "U", ulid.lower())
+        for message_id in (*near, TEXT):
+            self.refused("m.room.encrypted", {**encrypted(), MSGID: message_id})
 
     def test_forms_of_a_room_id(self) -> None:
         for room in (ROOM, OLD_ROOM, "!AbCdEfGhIjKlMnOpQr:chat.example.org:8448"):

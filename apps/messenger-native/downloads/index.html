@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>DayFlow Messenger for desktop</title>
+<link rel="icon" href="/dayflow-logo.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(60rem 36rem at 85% 10%,#113052,transparent),#070c13;color:#eff7ff;font:16px/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:1200px;padding:clamp(20px,5vw,68px)}
+header,article{display:flex;align-items:center;gap:14px}header{font-size:20px;font-weight:600}
+header img{border-radius:12px}header span{margin-left:auto;border:1px solid #335271;padding:5px 14px;border-radius:32px;color:#9ad6ff;font-size:13px}
+section{display:grid;grid-template-columns:1fr 1.2fr;gap:36px;align-items:center;margin:44px 0}
+h1{font-size:clamp(36px,4.5vw,58px);letter-spacing:-.05em;line-height:1.05;margin:0 0 20px}
+p,small{color:#bacbe0}small{display:block;font-size:14px}a{color:#91d8ff}a:focus-visible{outline:3px solid white;outline-offset:3px}
+article{margin:9px 0;border:1px solid #30435b;background:#132131b5;padding:14px 17px;border-radius:18px;justify-content:space-between}
+article a{padding:10px 16px;border-radius:24px;background:#9cdcff;color:#082139;text-decoration:none;font-weight:650;font-size:14px}article a:hover{background:#d3efff}
+figure{margin:0}figure img{width:100%;border-radius:20px;box-shadow:0 20px 70px #0007}figcaption{color:#a7bbd6;font-size:13px;margin-top:8px}
+footer{border-top:1px solid #30435b;padding-top:16px}h2{font-size:20px;margin:0}
+@media(max-width:850px){section{grid-template-columns:1fr;gap:24px;margin:32px 0}header{font-size:16px}article{padding:12px}}
+</style>
+<main>
+<header><img src="/dayflow-logo.png" width="42" height="42" alt="">DayFlow<span>Native preview 0.2.0</span></header>
+<section><div>
+<h1>Messenger for desktop</h1>
+<p>A standalone Rust app for text conversations. Choose <strong>Sign in with browser</strong>, then confirm your account in the browser you already use for DayFlow.</p>
+<article><div><strong>Windows</strong><small>x64 · portable EXE</small></div><a download href="DayFlow-Native-Windows-x64.exe" aria-label="Download for Windows">Download</a></article>
+<article><div><strong>macOS</strong><small>Apple silicon and Intel · ZIP</small></div><a download href="DayFlow-Native-macOS-universal.zip" aria-label="Download for macOS">Download</a></article>
+<article><div><strong>Linux</strong><small>Ubuntu 24.04+ · amd64 DEB</small></div><a download href="DayFlow-Native-Linux-amd64.deb" aria-label="Download for Linux">Download</a></article>
+</div>
+<figure><a href="preview.png"><img src="preview.png" alt="DayFlow’s native three-pane chat window showing a sample conversation"></a><figcaption>Linux demo · <a href="sign-in.png">See sign-in</a></figcaption></figure>
+</section>
+<footer>
+<h2>Before installing</h2>
+<p>These preview builds don’t carry a verified publisher signature. The Mac app has an ad hoc signature and has not been notarized. Your operating system may block installation. <a href="SHA256SUMS.txt">Check download hashes</a>.</p>
+<p>Use the default browser on the same computer. If it isn’t approved yet, sign in to DayFlow and approve the browser first. Messenger appears separately in your device list.</p>
+<p>The app supports encrypted text chats. A new device may be unable to read earlier messages. Without an unlocked system keyring, keys and sign-in last only until the app closes.</p>
+<p>Use <a href="/messages">Messenger on the web</a> for calls, file sharing, reactions and recovery. Keep the desktop app open for message sounds.</p>
+</footer>
+</main>
+</html>
