@@ -35,7 +35,7 @@ function recording() {
 }
 
 export async function encryptedScenario({
-  users: [alice, bob],
+  users: [alice, bob, carol],
   openChat,
   newBrowser,
   web,
@@ -91,7 +91,7 @@ export async function encryptedScenario({
 
   const room = (await owner.query('SELECT matrix_room_id AS id FROM chat_rooms WHERE encrypted'))
     .rows[0].id;
-  await bob.page.evaluate(
+  const planted = await bob.page.evaluate(
     async ({ room, body }) => {
       const key = Object.keys(localStorage).find((k) => k.startsWith('df.chat.matrix.'));
       const { homeserverUrl, accessToken } = JSON.parse(localStorage[key]);
@@ -103,16 +103,14 @@ export async function encryptedScenario({
           body: JSON.stringify({ msgtype: 'm.text', body }),
         },
       );
-      if (!res.ok) throw new Error(`planting: ${res.status}`);
+      return res.status;
     },
     { room, body: PLANTED },
   );
+  expect(planted).toBe(403);
   const marked = (window) => list(window).getByText('Not encrypted', { exact: true });
-  await expect(list(a).locator('.df-chat-msg', { hasText: PLANTED })).toContainText(
-    'Not encrypted',
-  );
-  await expect(marked(a)).toHaveCount(1);
-  step('a message that was not encrypted says so, and only that one');
+  await expect(marked(a)).toHaveCount(0);
+  step('the server takes no readable message into an encrypted chat, and nothing is marked');
 
   const sound = recording();
   await a.getByLabel('Files to send').setInputFiles([
@@ -188,7 +186,7 @@ export async function encryptedScenario({
   const again = await withChat(bob, /^alice/);
   await expect(list(again).getByText(SECRET)).toBeVisible();
   await expect(list(again).getByText('still sending')).toBeVisible();
-  await expect(marked(again)).toHaveCount(1);
+  await expect(marked(again)).toHaveCount(0);
   step('after a reload the history opens');
 
   const toRelay = [];
@@ -247,6 +245,30 @@ export async function encryptedScenario({
   await expect(list(third).getByText('kept for later')).toBeVisible();
   await expect(list(third).getByRole('img', { name: 'ward-dot.png' })).toBeVisible();
   step('the recovery key opens the earlier messages and files');
+
+  const added = await newBrowser('alice');
+  const asking = await withChat(added, /^bob/);
+  await asking.getByRole('button', { name: 'Read earlier messages' }).click();
+  await added.page
+    .getByRole('dialog', { name: 'Recovery key' })
+    .getByRole('button', { name: 'Approve from another browser' })
+    .click();
+  const here = added.page.getByRole('dialog', { name: 'Approve a browser' });
+  const there = tab.getByRole('dialog', { name: 'Approve a browser' });
+  await there.getByRole('button', { name: 'Continue' }).click();
+  await expect(here.getByRole('listitem')).toHaveCount(7);
+  await expect(there.getByRole('listitem')).toHaveCount(7);
+  expect(await here.getByRole('listitem').allInnerTexts()).toEqual(
+    await there.getByRole('listitem').allInnerTexts(),
+  );
+  await there.getByRole('button', { name: 'They match' }).click();
+  await here.getByRole('button', { name: 'They match' }).click();
+  await expect(here).toContainText('This browser is approved', { timeout: 40_000 });
+  await here.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await there.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(list(asking).getByText(SECRET)).toBeVisible();
+  await added.page.close();
+  step('approval from another browser opens the earlier messages, with no key typed');
 
   const fourth = await newBrowser('alice');
   const lost = await withChat(fourth, /^bob/);
@@ -314,6 +336,41 @@ export async function encryptedScenario({
   await expect(list(last).getByText(SECRET)).toBeHidden();
   step('the new recovery key opens what was written since, and not what was lost');
 
+  // As if carol had no browser with keys yet.
+  await alice.context.route('**/_matrix/client/v3/keys/query*', (route) =>
+    route.fulfill({ json: { device_keys: {} } }),
+  );
+  await second.getByRole('button', { name: /^Message carol/ }).click();
+  await expect(second.getByRole('heading', { name: 'carol' })).toBeVisible();
+  await write(second, 'before carol had keys');
+  await expect(second.locator('.df-chat-head')).not.toContainText('Encrypted');
+  await alice.context.unroute('**/_matrix/client/v3/keys/query*');
+  const c = await withChat(carol, /^alice/);
+  await expect(list(c).getByText('before carol had keys')).toBeVisible();
+  await write(second, 'now sealed');
+  await expect(second.locator('.df-chat-head')).toContainText('Encrypted');
+  await expect(list(c).getByText('now sealed')).toBeVisible();
+  await expect(list(c).locator('.df-chat-msg', { hasText: 'before carol' })).toContainText(
+    'Not encrypted',
+  );
+  await expect(marked(c)).toHaveCount(1);
+  step('a chat from before is encrypted by its maker, and what was older says it was not');
+
+  await second.getByRole('button', { name: 'New meeting or group' }).click();
+  const meet = tab.getByRole('dialog', { name: 'Conference and invite' });
+  await meet.getByLabel('Title').fill('Rounds');
+  await meet.locator('label', { hasText: 'bob' }).click();
+  await meet.getByRole('button', { name: 'Create group' }).click();
+  await expect(second.getByRole('heading', { name: 'Rounds' })).toBeVisible();
+  await write(second, 'said before carol joined');
+  await expect(second.locator('.df-chat-head')).toContainText('Encrypted');
+  await second.getByRole('button', { name: 'Insert a meeting invite' }).click();
+  await meet.locator('label', { hasText: 'carol' }).click();
+  await meet.getByRole('button', { name: 'Post invite card' }).click();
+  await c.getByRole('button', { name: /^Rounds/ }).click();
+  await expect(list(c).getByText('said before carol joined')).toBeVisible({ timeout: 40_000 });
+  step('someone added to a group reads what was written before');
+
   const events = docker(
     'exec',
     `${run}-synapse-pg`,
@@ -323,7 +380,7 @@ export async function encryptedScenario({
     '-tAc',
     "SELECT type || '=' || count(*) FROM events WHERE type IN ('m.room.message','m.room.encrypted') GROUP BY type",
   );
-  // The planted one and no other.
+  // The one written before its chat was encrypted, and no other.
   expect(events).toMatch(/m\.room\.message=1\b/);
   expect(events).toMatch(/m\.room\.encrypted=\d+/);
   const readable = docker(

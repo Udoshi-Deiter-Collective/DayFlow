@@ -42,7 +42,8 @@ type Method =
   | 'keyStatus'
   | 'saveRecoveryKey'
   | 'unlock'
-  | 'startAgain';
+  | 'startAgain'
+  | 'approve';
 
 type Wire =
   | { kind: 'hello' }
@@ -105,6 +106,7 @@ export async function shareAcrossTabs(options: ShareOptions): Promise<MessageTra
       changed: tell('changed'),
       rooms: tell('rooms'),
       health: tell('health'),
+      approval: tell('approval'),
     });
     leader = me;
     post({ kind: 'ready', leader: me });
@@ -234,6 +236,7 @@ export async function shareAcrossTabs(options: ShareOptions): Promise<MessageTra
     saveRecoveryKey: through('saveRecoveryKey'),
     unlock: through('unlock'),
     startAgain: through('startAgain'),
+    approve: through('approve'),
     fromRelay: (message) => real?.fromRelay(message) ?? options.fromRelay(message),
     dispose() {
       real?.dispose();

@@ -16,7 +16,13 @@ import { prepareStreaming } from './crypto/open';
 import { safeMime, toBase64 } from './crypto/sealed';
 import { noteUnsavedKeys } from './leaving';
 import { asKnown, isMarked } from './sealedRooms';
-import { type KeyStatus, type MessageTransport, relayTransport } from './transport';
+import {
+  type Approval,
+  type ApprovalStep,
+  type KeyStatus,
+  type MessageTransport,
+  relayTransport,
+} from './transport';
 
 export interface Upload {
   readonly key: string;
@@ -43,6 +49,8 @@ export interface ChatState {
   readonly isLimited: boolean;
   /** Null where nothing is encrypted, or not yet known. */
   readonly keys: KeyStatus | null;
+  /** A browser being approved, here or from here. */
+  readonly approval: Approval | null;
 }
 
 const EMPTY: ChatState = {
@@ -58,6 +66,7 @@ const EMPTY: ChatState = {
   connected: false,
   isLimited: false,
   keys: null,
+  approval: null,
 };
 
 const RETRY_MS = 3000;
@@ -243,6 +252,13 @@ export function createChatStore(token: () => string | null) {
     }
   };
 
+  /** Everything loaded may have been unreadable. */
+  const readAgain = async (): Promise<void> => {
+    set({ messages: {}, hasMore: {} });
+    await loadKeys();
+    if (state.activeRoom) await loadMessages(state.activeRoom);
+  };
+
   /** Loaded only where Matrix is switched on. Until it answers, chat runs on the relay. */
   const connectMatrix = async (me: string, encryption: boolean): Promise<void> => {
     if (stop.signal.aborted) return;
@@ -255,6 +271,11 @@ export function createChatStore(token: () => string | null) {
           quietly(loadRooms());
           // A chat that was just joined has a history now.
           if (state.activeRoom) quietly(loadMessages(state.activeRoom));
+        },
+        approval: (approval: Approval | null) => {
+          set({ approval });
+          // What could not be read can be now.
+          if (approval?.stage === 'approved' && approval.isMine) quietly(readAgain());
         },
         health: (isUp: boolean) => {
           if (state.isLimited === isUp) set({ isLimited: !isUp });
@@ -458,18 +479,19 @@ export function createChatStore(token: () => string | null) {
 
     async unlock(recoveryKey: string): Promise<boolean> {
       if (!(await via.unlock(recoveryKey))) return false;
-      // What was loaded could not be read: all of it again.
-      set({ messages: {}, hasMore: {} });
-      await loadKeys();
-      if (state.activeRoom) await loadMessages(state.activeRoom);
+      await readAgain();
       return true;
     },
 
     async startAgain(): Promise<void> {
       await via.startAgain();
-      set({ messages: {}, hasMore: {} });
-      await loadKeys();
-      if (state.activeRoom) await loadMessages(state.activeRoom);
+      await readAgain();
+    },
+
+    approve: (step: ApprovalStep) => via.approve(step),
+
+    dismissApproval(): void {
+      set({ approval: null });
     },
 
     dismissUpload(key: string): void {

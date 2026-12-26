@@ -21,7 +21,8 @@ import { relayClient } from '../../api/relayClient';
 import { chatApi, type Message, type Room, unproven } from '../api';
 import { SEALED_KEY, type SealedRef } from '../crypto/sealed';
 import { asKnown } from '../sealedRooms';
-import { type MessageTransport, PAGE, relayTransport } from '../transport';
+import { type Approval, type MessageTransport, PAGE, relayTransport } from '../transport';
+import { createApprovals } from './approvals';
 import { createKeyRing, createKeys } from './keys';
 import { authorizedFetch, createSessions } from './session';
 import { CRYPTO_PREFIX } from './storage';
@@ -57,6 +58,7 @@ export interface MatrixListeners {
   rooms(): void;
   /** Whether what others write is arriving. */
   health(isUp: boolean): void;
+  approval(approval: Approval | null): void;
 }
 
 const quiet = (work: Promise<unknown>): void => {
@@ -124,6 +126,7 @@ export async function createMatrixTransport(
   });
 
   const keys = createKeys(client, undefined, ring);
+  const approve = createApprovals(client, (a) => listeners.approval(a));
   let preparing: Promise<void> = Promise.resolve();
   const ids = createIds();
   const chats = new Map<string, Room>();
@@ -270,7 +273,8 @@ export async function createMatrixTransport(
     if (running) return running;
     const work = (async () => {
       if (client.getRoom(matrixRoomId)?.getMyMembership() !== 'join') {
-        await client.joinRoom(matrixRoomId);
+        // With what was written before, where whoever invited handed its keys on.
+        await client.joinRoom(matrixRoomId, { acceptSharedHistory: encryption });
       }
       return (await synced(() => isIn(matrixRoomId))) ? client.getRoom(matrixRoomId) : null;
     })().finally(() => joining.delete(matrixRoomId));
@@ -353,8 +357,25 @@ export async function createMatrixTransport(
     if (joined.getMembers().some((m) => !expected.includes(m.userId))) return false;
     const missing = expected.filter((userId) => !inside().has(userId));
     // Refused when another has just invited them. What counts is who is in.
-    for (const userId of missing) await client.invite(joined.roomId, userId).catch(() => undefined);
+    const share = { shareEncryptedHistory: encryption };
+    for (const userId of missing) {
+      await client.invite(joined.roomId, userId, share).catch(() => undefined);
+    }
     return synced(() => missing.every((userId) => inside().has(userId)));
+  };
+
+  /**
+   * A chat from before, or from when someone had no browser yet: its maker encrypts it as soon as
+   * everyone can read it.
+   */
+  const upgrade = async (room: Room, joined: SdkRoom): Promise<void> => {
+    if (!encryption || room.encrypted) return;
+    if (!joined.currentState.maySendStateEvent('m.room.encryption', session.userId)) return;
+    const others = room.members.filter((m) => m !== accountId).flatMap((m) => userOf.get(m) ?? []);
+    // Not waited for: a message must not be held up by someone who has not come in.
+    if (others.every((u) => joined.getMember(u)?.membership === 'join')) {
+      await seal(room, joined.roomId, others);
+    }
   };
 
   /** The Matrix room that can take a message for this chat now, or null. */
@@ -376,6 +397,7 @@ export async function createMatrixTransport(
         if (!(await crypto?.isEncryptionEnabledInRoom(joined.roomId))) return null;
       }
       if (!(await gather(chats.get(roomId) ?? room, joined))) return null;
+      await upgrade(chats.get(roomId) ?? room, joined);
       return joined;
     })()
       // Whatever is wrong with the room, the relay can still take the message.
@@ -552,6 +574,8 @@ export async function createMatrixTransport(
     },
 
     saveRecoveryKey: () => keys.saveRecoveryKey(),
+
+    approve,
 
     async startAgain() {
       await keys.startAgain();

@@ -376,7 +376,7 @@ async function main() {
   step('three new accounts signed in');
   if (ENCRYPTED) {
     const scene = {
-      users: [alice, bob],
+      users: [alice, bob, carol],
       openChat,
       newBrowser,
       files: join(work, 'files'),

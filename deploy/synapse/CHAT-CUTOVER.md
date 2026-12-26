@@ -83,6 +83,11 @@ erased accounts and of rooms that are no chat's. Run it once for each time you s
 since taken away on the relay. Copies count as read, so whoever had not seen a message yet gets no
 unread badge for it.
 
+**Encrypted chats do not come back.** The copy cannot read an encrypted message, and a chat marked
+encrypted takes nothing readable over the relay, so it stays unusable for as long as chat is on the
+relay. What was written in it stays in Matrix and shows again when Matrix is switched on. Before
+`DAYFLOW_CHAT_ENCRYPTION=1`, accept that there is no way back for those chats.
+
 Keep the other Matrix settings and Synapse running until the copy has run. Switching on again needs
 only step 4: copies are then left out, and Matrix shows the originals. A reaction that someone added
 to a copy while chat was on the relay is not shown while Matrix is on.

@@ -40,6 +40,7 @@ REDACTION = "m.room.redaction"
 ENCRYPTED = "m.room.encrypted"
 MESSAGE = "m.room.message"
 REACTION = "m.reaction"
+ENCRYPTION = "m.room.encryption"
 # What may be readable when the installation has switched encryption off.
 PLAIN = {MESSAGE: structure.message_content, REACTION: structure.reaction_content}
 
@@ -150,6 +151,9 @@ def _state_event(event: EventBase, state_key: str, room: Room) -> bool:
 
 def _message(event: EventBase, room: Room, plaintext: bool) -> bool | Question:
     if plaintext and event.type in PLAIN:
+        # What a room has sealed stays sealed. Reactions are readable everywhere.
+        if event.type == MESSAGE and (ENCRYPTION, "") in room.state:
+            return False
         return PLAIN[event.type](event.content) and _question(event, room)
     if event.type == ENCRYPTED:
         return structure.encrypted_content(event.content) and _question(event, room)

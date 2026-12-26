@@ -94,8 +94,8 @@ export function KeySheet({
         </>
       ) : chat.keys === 'elsewhere' ? (
         <p>
-          Earlier encrypted messages are held by another browser of yours. Make a recovery key
-          there, then enter it here.
+          Earlier encrypted messages are held by another browser of yours. Approve this one from
+          there, or make a recovery key there and enter it here.
         </p>
       ) : (
         <p>
@@ -124,6 +124,22 @@ export function KeySheet({
             onClick={save}
           >
             {chat.keys === 'saved' ? 'Make a new key' : 'Make a recovery key'}
+          </button>
+        ) : null}
+        {!made && canStartAgain ? (
+          <button
+            type="button"
+            className="df-chat-btn"
+            disabled={isBusy}
+            onClick={() =>
+              run(async () => {
+                await store.approve('ask');
+                onClose();
+                return '';
+              })
+            }
+          >
+            Approve from another browser
           </button>
         ) : null}
         {!made && canStartAgain ? (

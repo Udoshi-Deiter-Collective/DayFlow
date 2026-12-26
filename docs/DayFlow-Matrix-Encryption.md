@@ -72,7 +72,8 @@ A chat where someone has never opened the messenger therefore stays unencrypted,
 ## Still to build, in order
 
 1. [x] **Key backup and the optional recovery key** (`matrix/keys.ts`, `KeySheet.tsx`).
-1b. [ ] **Approval from another browser** (verification), the second way to earlier messages.
+1b. [x] **Approval from another browser** (verification), the second way to earlier messages
+    (`matrix/approvals.ts`). Not yet run end to end.
 1c. [x] **Start again** for someone with no browser and no key: a new backup, after saying that what
        only the lost key opened is gone. The old backup is removed. The signing identity stays as it
        is, so a browser that started again is not signed by it: verification (1b) has to replace the
@@ -81,10 +82,10 @@ A chat where someone has never opened the messenger therefore stays unencrypted,
        (`leaving.ts`). A device that is revoked from elsewhere gets no warning.
 2. [x] **Sealed files, the path.** Tried in Chromium only: Safari and Firefox are still to be
        tried, above all for video.
-3. [ ] **New group members read earlier messages** (MSC4268: `acceptSharedHistory`; needs 1).
-4. [ ] **Existing chats.** They stay unencrypted. Upgrading needs the room's creator.
-5. [ ] **Policy.** Refuse plaintext messages in an encrypted room.
-6. [ ] **The way back.** `copy-back` cannot read encrypted messages; the runbook must say so.
+3. [x] **New group members read earlier messages** (MSC4268: `acceptSharedHistory`; needs 1).
+4. [x] **Existing chats.** Encrypted by the room's maker on the next message, once everyone is in.
+5. [x] **Policy.** Refuse plaintext messages in an encrypted room.
+6. [x] **The way back.** `copy-back` cannot read encrypted messages; the runbook must say so.
 7. [x] Review of the whole change for security (2026-12-26). Three findings, fixed: readable text
        could reach the relay, typed links did, and unencrypted messages looked like the others.
        The hiding of a mismatched sender has no end-to-end test: it rests on the library's check.

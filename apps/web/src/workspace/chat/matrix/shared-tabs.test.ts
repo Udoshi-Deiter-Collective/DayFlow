@@ -29,7 +29,13 @@ function fakeLocks(): TabLocks {
   };
 }
 
-const listeners = () => ({ message: vi.fn(), changed: vi.fn(), rooms: vi.fn(), health: vi.fn() });
+const listeners = () => ({
+  message: vi.fn(),
+  changed: vi.fn(),
+  rooms: vi.fn(),
+  health: vi.fn(),
+  approval: vi.fn(),
+});
 const message = { id: 1, text: 'hello' } as never;
 
 function world() {

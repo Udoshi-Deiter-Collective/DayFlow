@@ -17,7 +17,18 @@ export interface Page {
  */
 export type KeyStatus = 'saved' | 'unsaved' | 'locked' | 'elsewhere';
 
+export interface Approval {
+  readonly stage: 'waiting' | 'asked' | 'compare' | 'approved' | 'failed';
+  /** This browser is the one that asks to be approved. */
+  readonly isMine: boolean;
+  readonly emojis?: readonly (readonly [string, string])[];
+}
+
+export type ApprovalStep = 'ask' | 'accept' | 'match' | 'differ' | 'cancel';
+
 export interface MessageTransport {
+  /** Approving one browser of an account from another. */
+  approve(step: ApprovalStep): Promise<void>;
   /** Null where nothing is encrypted. */
   keyStatus(): Promise<KeyStatus | null>;
   saveRecoveryKey(): Promise<string>;
@@ -46,6 +57,7 @@ export interface MessageTransport {
 
 export const relayTransport: MessageTransport = {
   keyStatus: async () => null,
+  approve: () => Promise.reject(new Error('Nothing is encrypted')),
   seals: async () => false,
   sendSealed: () => Promise.reject(new Error('This chat is encrypted and can’t be reached.')),
   saveRecoveryKey: () => Promise.reject(new Error('Nothing is encrypted')),

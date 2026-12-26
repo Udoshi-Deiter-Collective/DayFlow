@@ -4,6 +4,7 @@ import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { LoginSwirl } from '../auth/LoginSwirl';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
+import { ApprovalSheet } from './Approval';
 import { canAlert, turnOnAlerts } from './alerts';
 import type { Room } from './api';
 import { Conversation, RoomHeader } from './Conversation';
@@ -183,6 +184,7 @@ export function ChatWindow({
           />
         ) : null}
       </div>
+      {chat.approval ? <ApprovalSheet store={store} approval={chat.approval} /> : null}
       {isKeyOpen ? <KeySheet store={store} chat={chat} onClose={() => setKeyOpen(false)} /> : null}
       {meet ? (
         <MeetSheet
