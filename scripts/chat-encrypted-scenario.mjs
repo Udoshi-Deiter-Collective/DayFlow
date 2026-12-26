@@ -58,12 +58,26 @@ export async function encryptedScenario({
     return window;
   };
 
+  // Observe actual playback, including detached Audio elements.
+  for (const { page } of [alice, bob]) {
+    await page.evaluate(() => {
+      window.messageAlerts = [];
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = async function () {
+        await play.call(this);
+        if (this.src.includes('/sounds/')) window.messageAlerts.push(this.volume);
+      };
+    });
+  }
+  const alerts = (user) => user.page.evaluate(() => window.messageAlerts);
   const a = await openChat(alice);
   await a.getByRole('button', { name: 'Message bob, online' }).click();
   await write(a, SECRET);
   await expect(a.locator('.df-chat-head')).toContainText('Encrypted');
   const b = await withChat(bob, /^alice/);
   await expect(list(b).getByText(SECRET)).toBeVisible();
+  await expect.poll(() => alerts(bob)).toEqual([1]);
+  expect(await alerts(alice)).toEqual([]);
   await write(b, REPLY);
   await expect(list(a).getByText(REPLY)).toBeVisible();
   step('a new chat is encrypted, and both read each other');
@@ -74,7 +88,9 @@ export async function encryptedScenario({
   await expect(
     list(a).locator('.df-chat-msg', { hasText: SECRET }).getByRole('button', { name: '👍 1' }),
   ).toBeVisible();
-  step('a reaction arrives');
+  await expect.poll(() => alerts(alice)).toEqual([1]);
+  expect(await alerts(bob)).toEqual([1]);
+  step('each recipient hears one full-volume alert, and reactions stay silent');
 
   const previews = [];
   for (const [who, { page }] of Object.entries({ alice, bob })) {

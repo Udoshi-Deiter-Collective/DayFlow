@@ -650,6 +650,7 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
   '.mp4': 'video/mp4',
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
@@ -841,7 +842,7 @@ function sendFile(res, filePath, method, cacheControl, reqHeaders = {}) {
     'Referrer-Policy': 'no-referrer',
   };
 
-  if (ext === '.mp4') {
+  if (ext === '.mp4' || ext === '.mp3') {
     const etag = computeFileEtag(filePath, stat, null);
     const headers = {
       ...baseHeaders,
@@ -1087,7 +1088,7 @@ const server = createServer(async (req, res) => {
     if (
       pathname.startsWith('/assets/') ||
       pathname.startsWith('/api/earth/tile/') ||
-      /\.(?:mp4|png|webp|ico|woff2?|css|js|svg|jpe?g|map)$/i.test(pathname)
+      /\.(?:mp3|mp4|png|webp|ico|woff2?|css|js|svg|jpe?g|map)$/i.test(pathname)
     ) {
       return;
     }

@@ -15,6 +15,7 @@ import { CHUNK_BYTES, encryptFile, newFileKey } from './crypto/files';
 import { prepareStreaming } from './crypto/open';
 import { safeMime, toBase64 } from './crypto/sealed';
 import { noteUnsavedKeys } from './leaving';
+import { createMessageSound } from './messageSound';
 import { asKnown, isMarked } from './sealedRooms';
 import {
   type Approval,
@@ -87,6 +88,7 @@ export function createChatStore(token: () => string | null) {
   const listeners = new Set<() => void>();
   const endListeners = new Set<(roomId: string, declined: boolean) => void>();
   const stop = new AbortController();
+  const sound = createMessageSound();
   /** The window of chats is open, so the chat in it is being read. */
   let isShown = false;
   let via: MessageTransport = relayTransport;
@@ -184,6 +186,12 @@ export function createChatStore(token: () => string | null) {
     }
   };
 
+  const delivered = (message: Message): void => {
+    if (stop.signal.aborted) return;
+    sound(message, state.directory?.me);
+    received(message);
+  };
+
   /** A message that is here already, as it is now. */
   const changed = (message: Message): void => {
     const list = state.messages[message.roomId];
@@ -218,7 +226,7 @@ export function createChatStore(token: () => string | null) {
         break;
       }
       case 'message':
-        received(via.fromRelay(event.message));
+        delivered(via.fromRelay(event.message));
         break;
       case 'reaction':
         changed(via.fromRelay(event.message));
@@ -265,7 +273,7 @@ export function createChatStore(token: () => string | null) {
     try {
       const { connectMatrixTransport } = await import('./matrix/connect');
       const listeners = {
-        message: received,
+        message: delivered,
         changed,
         rooms: () => {
           quietly(loadRooms());
