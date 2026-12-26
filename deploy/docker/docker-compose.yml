@@ -73,6 +73,8 @@ services:
     networks:
       - internal
       - messenger
+      # The call server has its own network, and a relay run here has to reach it.
+      - media
 
   # The messenger's homeserver, off unless `--profile messenger` is given. See deploy/synapse/README.md.
   # Never write a required-variable check (colon, question mark) in these two services: Compose
