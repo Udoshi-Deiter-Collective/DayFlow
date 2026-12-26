@@ -10,6 +10,7 @@ import { createPostgresSafetyStore } from './messenger/postgres-safety-store.js'
 import { createPostgresMessengerStore } from './messenger/postgres-store.js';
 import { createPostgresReportStore } from './messenger/report-store.js';
 import { checkRedisHealth, createRedisClient } from './redis/client.js';
+import { createRedisPresenceStore } from './redis/presence.js';
 import { createRedisChallengeStore } from './redis/stores.js';
 import { buildServer } from './server.js';
 
@@ -92,6 +93,7 @@ async function main(): Promise<void> {
     adminRepo: createPostgresAdminRepository(pool),
     syncStore: createPostgresSyncStore(pool, config.syncQuotaBytes),
     challenges: createRedisChallengeStore(redis),
+    presence: createRedisPresenceStore(redis),
     mailer: createSmtpMailer(config.smtpUrl, config.smtpFrom),
     rateLimitRedis: redis,
     enableTelemetryTimers: true,

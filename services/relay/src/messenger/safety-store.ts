@@ -52,6 +52,25 @@ export interface MessagingName {
   readonly displayName: string;
 }
 
+/** `notice`: may, once they have seen that name and online status are visible to others. */
+export type PeopleAccess = 'listed' | 'notice' | 'refused';
+
+/** One row of the People list. `accountId` is for the relay only and never leaves it. */
+export interface ListedPerson {
+  readonly accountId: string;
+  /** Names the row. Neither an account ID nor a Matrix name. */
+  readonly listingId: string;
+  readonly displayName: string;
+  /** The open request or contact between the two, if there is one. */
+  readonly contact: {
+    readonly id: string;
+    readonly status: 'requested' | 'accepted';
+    readonly isMineToAnswer: boolean;
+    /** Null until both have agreed. */
+    readonly localpart: string | null;
+  } | null;
+}
+
 export type BlockTarget = { readonly contactId: string } | { readonly localpart: string };
 
 /**
@@ -87,6 +106,14 @@ export interface BandReview {
  * would tell someone that they were blocked or that an account is a minor's.
  */
 export interface SafetyStore {
+  peopleAccess(accountId: string): Promise<PeopleAccess>;
+  /** The notice was seen: list this person. False: they may not be listed. */
+  joinPeople(accountId: string): Promise<boolean>;
+  /** Empty for anyone who is not listed. Never includes the caller or a blocked pair. */
+  listPeople(accountId: string): Promise<readonly ListedPerson[]>;
+  /** The ID of the new request. Null for every refusal. */
+  requestPerson(accountId: string, listingId: string): Promise<string | null>;
+
   getProfile(accountId: string): Promise<MessagingProfile | null>;
   /**
    * With the same band this only changes the name and returns `unchanged`. Another band is refused

@@ -50,6 +50,7 @@ import {
 } from './messenger/memory-store.js';
 import { registerMessengerNameRoute } from './messenger/name-routes.js';
 import { ruleTable } from './messenger/pair-rules.js';
+import { registerMessengerPeopleRoutes } from './messenger/people-routes.js';
 import { registerMessengerPolicyRoute } from './messenger/policy-route.js';
 import { createReportPurge } from './messenger/report-purge.js';
 import { registerMessengerReportRoute } from './messenger/report-routes.js';
@@ -66,6 +67,7 @@ import {
 } from './messenger/security-notice-worker.js';
 import { createMessengerService, type MessengerService } from './messenger/service.js';
 import type { MessengerStore } from './messenger/store.js';
+import { createMemoryPresenceStore, type PresenceStore } from './redis/presence.js';
 import { type ChallengeStore, createMemoryChallengeStore } from './redis/stores.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { type AssistantFetch, registerAssistantRoutes } from './routes/assistant.js';
@@ -126,6 +128,8 @@ export interface BuildServerOptions {
   /** Give it together with the other three, or none of the four. */
   readonly resetStore?: ResetStore;
   readonly matrixFetch?: MatrixFetch;
+  /** Who is online. In memory when not given, which is right for one relay only. */
+  readonly presence?: PresenceStore;
   readonly enableMessengerWorker?: boolean;
 }
 
@@ -427,6 +431,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerMessengerRoutes(app, authCtx, messengerDeps);
   registerMessengerContactRoutes(app, authCtx, messengerDeps);
   registerMessengerNameRoute(app, authCtx, messengerDeps);
+  registerMessengerPeopleRoutes(
+    app,
+    authCtx,
+    messengerDeps && {
+      ...messengerDeps,
+      presence: options.presence ?? createMemoryPresenceStore(),
+    },
+  );
   registerMessengerReportRoute(app, authCtx, messengerDeps);
   registerMessengerIdentityCheckRoutes(app, authCtx, messengerDeps);
   registerMessengerDeviceRoutes(app, authCtx, messengerDeps);

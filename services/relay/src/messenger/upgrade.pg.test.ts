@@ -355,8 +355,8 @@ describe.skipIf(!MIGRATE_URL || !APP_URL)('007 on a database in use', () => {
     try {
       expect((await runMigrations(freshOwner)).applied).toEqual(files);
       expect((await runMigrations(freshOwner)).applied).toEqual([]);
-      // The upgraded database has caught up with all of them, in its own order.
-      expect((await runMigrations(owner)).applied).toEqual([]);
+      // The upgraded database catches up with what came after these steps, in its own order.
+      expect((await runMigrations(owner)).applied).toEqual(['019_messenger_people.sql']);
       const upgraded = await messengerSchema(owner);
       expect(upgraded.length).toBeGreaterThan(40);
       expect(await messengerSchema(freshOwner)).toEqual(upgraded);

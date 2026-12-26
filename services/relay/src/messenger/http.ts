@@ -20,7 +20,7 @@ export const noStore = async (_request: FastifyRequest, reply: FastifyReply): Pr
  * quiet themselves. This also covers what has no route: a browser's preflight, or a wrong method.
  */
 export const isUnrecordedPath = (url: string): boolean =>
-  /^\/v1\/messenger\/(profile|invites|contacts|blocks|reports|names|identity-check|reset-permissions|reset-waits|devices|restart-mark)(?![^/?])/i.test(
+  /^\/v1\/messenger\/(profile|people|presence|invites|contacts|blocks|reports|names|identity-check|reset-permissions|reset-waits|devices|restart-mark)(?![^/?])/i.test(
     url,
   );
 

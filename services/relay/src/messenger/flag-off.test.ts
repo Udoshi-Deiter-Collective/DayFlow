@@ -9,6 +9,7 @@ import { DEVICE_ROUTES } from './device-routes.js';
 import { IDENTITY_CHECK_ROUTES } from './identity-check-routes.js';
 import { createMemoryResetStore } from './memory-reset-store.js';
 import { createMemorySafetyStore } from './memory-safety-store.js';
+import { PEOPLE_ROUTES } from './people-routes.js';
 import { createMemoryReportStore, type ReportStore } from './report-store.js';
 import type { ResetStore } from './reset-store.js';
 import { RESET_WAIT_ROUTES } from './reset-wait-routes.js';
@@ -66,6 +67,12 @@ const PHASE_3_ROUTES = [
   ['POST', '/v1/messenger/reset-waits/stop'],
   ['PUT', '/v1/messenger/reset-waits/:id/shown'],
   ['DELETE', '/v1/messenger/reset-waits/:id'],
+] as const;
+const PEOPLE_LIST_ROUTES = [
+  ['GET', '/v1/messenger/people'],
+  ['POST', '/v1/messenger/people/listing'],
+  ['POST', '/v1/messenger/people/requests'],
+  ['POST', '/v1/messenger/presence'],
 ] as const;
 const PHASE_1_PATHS = [
   '/v1/messenger/status',
@@ -127,9 +134,10 @@ describe('the relay with the messenger off', () => {
       new Set([
         ...PHASE_1_PATHS,
         NAMES_PATH,
-        ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES].map(([, path]) => path),
+        ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES, ...PEOPLE_LIST_ROUTES].map(([, path]) => path),
       ]),
     );
+    expect(PEOPLE_LIST_ROUTES).toEqual(PEOPLE_ROUTES);
     expect(PHASE_3_ROUTES).toEqual([
       ...IDENTITY_CHECK_ROUTES,
       ...DEVICE_ROUTES,
@@ -178,7 +186,12 @@ describe('the relay with the messenger off', () => {
         type: 'application/json; charset=utf-8',
         cache: 'no-store',
       });
-      const later = [...PHASE_2_ROUTES, ...PHASE_3_ROUTES, ['POST', NAMES_PATH] as const];
+      const later = [
+        ...PHASE_2_ROUTES,
+        ...PHASE_3_ROUTES,
+        ...PEOPLE_LIST_ROUTES,
+        ['POST', NAMES_PATH] as const,
+      ];
       for (const [method, path] of later) {
         expect(await ask(method, path), `${method} ${path} as ${name}`).toEqual(phase1);
       }
