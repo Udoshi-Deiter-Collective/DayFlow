@@ -23,6 +23,8 @@ import { usePeople } from './contacts/usePeople';
 import type { MessengerStart } from './devicesPlace';
 import { lastChat } from './lastChat';
 import type { PageDialog } from './messagesDialogs';
+import { PeopleList } from './people/PeopleList';
+import type { PeopleApi } from './people/peopleApi';
 import { type ReportSource, sourceFor, sourceFrom } from './safety/reportSource';
 import '../auth/auth.css';
 import '../tasks/tasks.css';
@@ -37,13 +39,15 @@ export interface ChatsPageProps {
   readonly scope: string;
   readonly client: Pick<AppClient, 'conversations' | 'trust' | 'userId'>;
   readonly api: ContactsApi;
+  readonly peopleApi: PeopleApi;
   readonly masked: boolean;
   /** Opens the devices or a comparison of emoji over the chats. Missing: neither can open. */
   readonly onPlace?: ((start: MessengerStart) => void) | undefined;
 }
 
 /** The list and the chat side by side. Up to 760px wide, one at a time. */
-export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProps): JSX.Element {
+export function ChatsPage(props: ChatsPageProps): JSX.Element {
+  const { scope, client, api, peopleApi, masked, onPlace } = props;
   const { conversations, trust, userId: me } = client;
   const chats = useSyncExternalStore(conversations.list.subscribe, conversations.list.getSnapshot);
   const names = useSyncExternalStore(
@@ -57,6 +61,8 @@ export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProp
   });
   useEffect(() => lastChat.set(scope, openId), [scope, openId]);
   const [isStarting, setIsStarting] = useState(false);
+  /** The People list takes the place of the chat list. */
+  const [isPeople, setIsPeople] = useState(false);
   const [status, setStatus] = useState('');
   const [view, setView] = useState<ContactsView | null>(() => {
     const secret = heldInvite(scope);
@@ -205,29 +211,44 @@ export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProp
     userId === null ? null : sourceOf(userId, null);
   return (
     <div ref={box} className="df-chats" data-open={openId === null ? undefined : ''}>
-      <ChatList
-        chats={chats}
-        openId={openId}
-        me={me}
-        nameOf={nameOf}
-        masked={masked}
-        requests={(contacts ?? []).filter((c) => c.status === 'requested' && c.isMineToAnswer)}
-        hasContacts={contacts === null ? null : contacts.some((c) => c.status === 'accepted')}
-        onOpen={open}
-        onRequest={(contact) => setView({ kind: 'request', contact })}
-        onInvitation={(of) => show({ kind: 'invitation', chat: of })}
-        onNewChat={() => setView({ kind: 'new_chat' })}
-        onContacts={() => setView({ kind: 'list' })}
-        onInvite={() => setView({ kind: 'invite' })}
-        onUseInvite={() => setView({ kind: 'use', secret: '' })}
-        menu={
-          <ActionMenu
-            name="Messages menu"
-            title="Messages"
-            entries={[{ label: 'Message settings', onSelect: () => show({ kind: 'settings' }) }]}
-          />
-        }
-      />
+      {isPeople ? (
+        <PeopleList
+          api={peopleApi}
+          contacts={api}
+          masked={masked}
+          onBack={() => setIsPeople(false)}
+          onChanged={() => void people.refresh()}
+          onMessage={(userId) => {
+            setIsPeople(false);
+            void write(userId);
+          }}
+        />
+      ) : (
+        <ChatList
+          chats={chats}
+          openId={openId}
+          me={me}
+          nameOf={nameOf}
+          masked={masked}
+          requests={(contacts ?? []).filter((c) => c.status === 'requested' && c.isMineToAnswer)}
+          hasContacts={contacts === null ? null : contacts.some((c) => c.status === 'accepted')}
+          onOpen={open}
+          onRequest={(contact) => setView({ kind: 'request', contact })}
+          onInvitation={(of) => show({ kind: 'invitation', chat: of })}
+          onNewChat={() => setView({ kind: 'new_chat' })}
+          onContacts={() => setView({ kind: 'list' })}
+          onPeople={() => setIsPeople(true)}
+          onInvite={() => setView({ kind: 'invite' })}
+          onUseInvite={() => setView({ kind: 'use', secret: '' })}
+          menu={
+            <ActionMenu
+              name="Messages menu"
+              title="Messages"
+              entries={[{ label: 'Message settings', onSelect: () => show({ kind: 'settings' }) }]}
+            />
+          }
+        />
+      )}
       {chat === null ? (
         <div className="df-chats__nothing">
           {openId === null ? (

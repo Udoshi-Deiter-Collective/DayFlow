@@ -7,7 +7,7 @@ import {
 import { usePeople } from '../../../src/workspace/messenger/contacts/usePeople';
 import type { MessengerStart } from '../../../src/workspace/messenger/devicesPlace';
 import { MessagesWindow } from '../../../src/workspace/messenger/MessagesWindow';
-import { type FakeControls, fakeClient, fakeContacts } from '../fakes';
+import { type FakeControls, fakeClient, fakeContacts, fakePeople } from '../fakes';
 
 /** M1, M2 and M4. The query says what is different: `masked`, `offline`, `more`, `refuses`. */
 
@@ -47,6 +47,7 @@ const page = (isEmpty: boolean, hasContacts: boolean) => (): JSX.Element => {
         scope="states"
         client={client}
         api={api}
+        peopleApi={fakePeople()}
         masked={ask.has('masked')}
         onPlace={ask.has('place') ? (start) => setPlace(placeName(start)) : undefined}
       />
@@ -78,7 +79,13 @@ const windowed = (): JSX.Element => {
       </button>
       {isOpen ? (
         <MessagesWindow onMinimize={() => setIsOpen(false)}>
-          <ChatsPage scope="states" client={client} api={api} masked={ask.has('masked')} />
+          <ChatsPage
+            scope="states"
+            client={client}
+            api={api}
+            peopleApi={fakePeople()}
+            masked={ask.has('masked')}
+          />
         </MessagesWindow>
       ) : null}
     </main>

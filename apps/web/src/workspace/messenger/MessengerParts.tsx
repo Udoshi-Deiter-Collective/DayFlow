@@ -2,6 +2,7 @@ import { type JSX, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
+import { startHeartbeat } from './people/heartbeat';
 import { hasMark, messengerNote, signOutRequest } from './signOutRequest';
 
 const SignOutGuard = lazyPart(() => import('./SignOutGuard').then((m) => m.SignOutGuard));
@@ -31,6 +32,12 @@ export function MessengerParts({ onNavigate, onAccount }: MessengerPartsProps): 
       .then((m) => m.startMessenger({ accountId, failedRefresh }, hasLiveSession))
       .catch(() => undefined);
   }, [accountId, failedRefresh, hasLiveSession]);
+
+  // While DayFlow is open with messages on, others see this person as online.
+  useEffect(() => {
+    if (accountId === null || !hasLiveSession || !hasMark()) return;
+    return startHeartbeat();
+  }, [accountId, hasLiveSession]);
 
   return (
     <>

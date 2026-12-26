@@ -16,6 +16,7 @@ import { MessagesWindow } from './MessagesWindow';
 import { MessengerBoundary } from './MessengerBoundary';
 import { MessengerDialog } from './MessengerDialog';
 import { readyMessenger, showReady } from './messengerHost';
+import { createPeopleApi } from './people/peopleApi';
 import { placeRequest } from './placeRequest';
 import { Unavailable } from './screens/GeneralScreens';
 import { needsMarkAnswer } from './startedAgain';
@@ -23,6 +24,7 @@ import { marks, useSignIn } from './useMessenger';
 
 const ChatsPage = lazyPart(() => import('./ChatsPage').then((m) => m.ChatsPage));
 const contactsApi = createContactsApi(relayClient);
+const peopleApi = createPeopleApi(relayClient);
 
 export interface MessagesPageProps {
   /** The Privacy Curtain. */
@@ -82,6 +84,7 @@ function Page({ masked, onClose, onSignIn, onOpenAccount }: MessagesPageProps): 
               scope={ready.scope}
               client={ready.client}
               api={contactsApi}
+              peopleApi={peopleApi}
               masked={masked}
               // One at a time: what is open stays until it is closed.
               onPlace={(next) => setPlace((now) => now ?? next)}

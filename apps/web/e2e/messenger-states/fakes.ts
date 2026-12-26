@@ -16,6 +16,7 @@ import type {
   Invite,
 } from '../../src/workspace/messenger/contacts/contactsApi';
 import { createObservable, type Observable } from '../../src/workspace/messenger/observable';
+import type { PeopleApi } from '../../src/workspace/messenger/people/peopleApi';
 import { coded, fakeContent, fileBody, pause } from './fakeFiles';
 
 /** A package and a relay that live in this page only. They keep to the contract. */
@@ -481,6 +482,12 @@ const ASKING = { status: 'requested', userId: null } as const;
 const FAR = '2026-12-26T14:30:00.000Z';
 
 /** `answer`: what redeeming and making an invite end with. */
+export const fakePeople = (): PeopleApi => ({
+  list: async () => ({ isNoticeNeeded: false, people: [] }),
+  join: async () => true,
+  request: async () => true,
+});
+
 export function fakeContacts(
   isEmpty: boolean,
   answer: 'yes' | 'refused' | 'failed' = 'yes',

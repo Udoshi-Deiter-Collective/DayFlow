@@ -104,6 +104,10 @@ export function ChooseName({
         />
       </div>
       <p>People see this name as soon as one of you invites the other, even before you accept.</p>
+      <p>
+        If you are 18 or older, everyone on DayFlow Messenger who is 18 or older can also see this
+        name in the People list, and whether you are online.
+      </p>
     </MessengerScreen>
   );
 }
