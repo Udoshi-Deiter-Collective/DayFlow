@@ -16,20 +16,25 @@ type StorageInfo = Parameters<MatrixClient['secretStorage']['checkKey']>[1];
 /** Holds the recovery key only while something that needs it runs. */
 export function createKeyRing() {
   let held: Bytes | null = null;
+  let checkedId: string | undefined;
   const callbacks: CryptoCallbacks = {
     getSecretStorageKey: async ({ keys }) => {
-      const id = Object.keys(keys)[0];
-      return held && id ? [id, held] : null;
+      // A desktop key rotation can leave more than one encrypted entry.
+      // The browser must use the exact ID it validated, regardless of order.
+      const id = checkedId ?? Object.keys(keys)[0];
+      return held && id && Object.hasOwn(keys, id) ? [id, held] : null;
     },
   };
   return {
     callbacks,
-    async during<T>(key: Bytes, use: () => Promise<T>): Promise<T> {
+    async during<T>(key: Bytes, use: () => Promise<T>, id?: string): Promise<T> {
+      checkedId = id;
       held = key;
       try {
         return await use();
       } finally {
         held = null;
+        checkedId = undefined;
       }
     },
   };
@@ -127,20 +132,24 @@ export function createKeys(
       const stored = await client.secretStorage.getKey();
       if (!stored) return false;
       if (!(await client.secretStorage.checkKey(key, stored[1] as StorageInfo))) return false;
-      await ring.during(key, async () => {
-        // Signs this browser with the identity that is there. It must not make another, which it
-        // would try to where the key does not bring one.
-        if (await bringsIdentity(stored[0])) {
-          await crypto().bootstrapCrossSigning({
-            authUploadDeviceSigningKeys: async () => {
-              throw new Error('The identity must not be replaced');
-            },
-          });
-        }
-        await crypto().loadSessionBackupPrivateKeyFromSecretStorage();
-        await crypto().checkKeyBackupAndEnable();
-        await crypto().restoreKeyBackup();
-      });
+      await ring.during(
+        key,
+        async () => {
+          // Signs this browser with the identity that is there. It must not make another, which it
+          // would try to where the key does not bring one.
+          if (await bringsIdentity(stored[0])) {
+            await crypto().bootstrapCrossSigning({
+              authUploadDeviceSigningKeys: async () => {
+                throw new Error('The identity must not be replaced');
+              },
+            });
+          }
+          await crypto().loadSessionBackupPrivateKeyFromSecretStorage();
+          await crypto().checkKeyBackupAndEnable();
+          await crypto().restoreKeyBackup();
+        },
+        stored[0],
+      );
       return true;
     },
   };

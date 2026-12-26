@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createKeys, type KeyClient } from './keys';
+import { createKeyRing, createKeys, type KeyClient } from './keys';
 
 interface World {
   identity?: boolean;
@@ -128,4 +128,43 @@ describe('the keys of a browser', () => {
     expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
     expect(crypto.restoreKeyBackup).toHaveBeenCalledOnce();
   });
+});
+
+it('selects the verified key when the desktop has rotated recovery keys', async () => {
+  const ring = createKeyRing();
+  const key = new Uint8Array(32);
+  const get = ring.callbacks.getSecretStorageKey;
+  if (!get) throw new Error('missing callback');
+  const offered = (...ids: string[]) =>
+    get(
+      {
+        keys: Object.fromEntries(
+          ids.map((id) => [
+            id,
+            {
+              name: id,
+              iv: '',
+              mac: '',
+              passphrase: {
+                algorithm: 'm.pbkdf2' as const,
+                iterations: 100000,
+                salt: 'fixture',
+                bits: 256,
+              },
+              algorithm: 'm.secret_storage.v1.aes-hmac-sha2',
+            },
+          ]),
+        ),
+      },
+      'm.megolm_backup.v1',
+    );
+  await ring.during(
+    key,
+    async () => {
+      expect(await offered('old', 'current')).toEqual(['current', key]);
+      expect(await offered('old')).toBeNull();
+    },
+    'current',
+  );
+  expect(await offered('current')).toBeNull();
 });
