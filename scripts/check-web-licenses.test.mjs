@@ -10,10 +10,10 @@ import { avoidsAgpl, licencesOf } from './check-web-licenses.mjs';
 const SCRIPT = fileURLToPath(new URL('./check-web-licenses.mjs', import.meta.url));
 
 /**
- * Runs the gate on a tree where the web app uses a workspace package, which uses `matrix-js-sdk`,
+ * Runs the gate on a tree where the web app uses a workspace package, which uses `react`,
  * then `middle`, then `deep`.
  */
-function run(t, { deep = { license: 'MIT' }, sdk = 'matrix-js-sdk', webUses = true } = {}) {
+function run(t, { deep = { license: 'MIT' }, sdk = 'react', webUses = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'web-licenses-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const install = (name, manifest) => {
@@ -25,7 +25,7 @@ function run(t, { deep = { license: 'MIT' }, sdk = 'matrix-js-sdk', webUses = tr
   install('middle', { license: 'MIT' });
   install('deep', deep);
   const web = webUses
-    ? "    dependencies:\n      '@dayflow/messenger':\n        specifier: workspace:*\n        version: link:../../packages/messenger\n"
+    ? "    dependencies:\n      '@dayflow/ui':\n        specifier: workspace:*\n        version: link:../../packages/ui\n"
     : '    devDependencies: {}\n';
   writeFileSync(
     join(root, 'pnpm-lock.yaml'),
@@ -35,7 +35,7 @@ importers:
 
   apps/web:
 ${web}
-  packages/messenger:
+  packages/ui:
     dependencies:
       ${sdk}:
         specifier: 1.0.0
