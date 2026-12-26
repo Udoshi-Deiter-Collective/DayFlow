@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { createChatStore } from './chat/store.js';
 import { loadConfig } from './config.js';
 import { createPostgresAdminRepository } from './db/admin-repository.js';
 import { checkDbHealth, createDbPool } from './db/pool.js';
@@ -100,6 +101,7 @@ async function main(): Promise<void> {
     rateLimitRedis: redis,
     enableTelemetryTimers: true,
     lifecycleStore: createPostgresLifecycleStore(pool),
+    chatStore: createChatStore(pool),
     ...(config.messenger
       ? {
           messengerStore: createPostgresMessengerStore(pool),

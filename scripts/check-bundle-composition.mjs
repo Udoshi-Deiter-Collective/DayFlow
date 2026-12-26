@@ -127,8 +127,7 @@ const LAZY_SURFACES = [
   { name: 'SyncHost', marker: 'argon2id-m65536-t3-p4' },
   { name: 'SyncDialog', marker: 'df-sync__code' },
   { name: 'AuthenticatorSetup', marker: 'df-setup__codes' },
-  { name: 'SignOutGuard', marker: 'Do you have your recovery key?' },
-  { name: 'MessengerNotices', marker: 'df-msg-notice__actions' },
+  { name: 'ChatRoot', marker: 'df-chat-window' },
 ];
 const MAIN_FORBIDDEN_TEXT = ['Tuning Studio', 'Command palette', 'Chronotype'];
 
@@ -174,50 +173,20 @@ for (const asset of contentWorkers) {
   if (/prosemirror|tiptap/i.test(read(asset))) errors.push(`editor code leaked into ${asset}.`);
 }
 
-// The Matrix SDK and its crypto loader: only in their own two chunks, and nothing that the app loads
-// at its start imports those (D-05). `main` and the workspace chunk hold no messenger logic (D-37).
-const SDK_CHUNKS = [
-  { name: 'client', marker: 'm.megolm.v1.aes-sha2' },
-  { name: 'rust-crypto', marker: 'matrix_sdk_crypto_wasm_bg' },
-];
-const MESSENGER_LOGIC = ['/v1/messenger/identity-check', '/v1/messenger/session', 'MESSENGER_'];
-
-/** Every asset loaded with `entry`: itself and its static imports, all the way down. */
-const staticClosure = (entry, seen = new Set()) => {
-  if (seen.has(entry)) return seen;
-  seen.add(entry);
-  for (const [, next] of read(entry).matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) {
-    staticClosure(next, seen);
-  }
-  return seen;
+// The call library is large: only its own chunk, fetched when a call starts.
+const loadedAtStart = new Set();
+const follow = (entry) => {
+  if (loadedAtStart.has(entry)) return;
+  loadedAtStart.add(entry);
+  for (const [, next] of read(entry).matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) follow(next);
 };
-const loadedAtStart = new Set(bootPath.flatMap(({ asset }) => [...staticClosure(asset)]));
-const sdkChunks = SDK_CHUNKS.flatMap(({ name }) => chunkFor(name));
-
-for (const { name, marker } of SDK_CHUNKS) {
-  const chunks = chunkFor(name);
-  if (chunks.length !== 1) {
-    errors.push(`messenger: expected exactly one ${name}-*.js chunk, found ${chunks.length}.`);
-  } else if (!read(chunks[0]).includes(marker)) {
-    errors.push(`messenger: the marker "${marker}" is not in ${chunks[0]}.`);
-  }
-  for (const asset of assets) {
-    if (!sdkChunks.includes(asset) && read(asset).includes(marker)) {
-      errors.push(`Matrix SDK code (marker "${marker}") leaked into ${asset}.`);
-    }
-  }
+for (const { asset } of bootPath) follow(asset);
+const callChunks = assets.filter((a) => /livekit-client/.test(a) && a.endsWith('.js'));
+if (callChunks.length !== 1) {
+  errors.push(`calls: expected exactly one livekit-client chunk, found ${callChunks.length}.`);
 }
-for (const asset of sdkChunks) {
+for (const asset of callChunks) {
   if (loadedAtStart.has(asset)) errors.push(`${asset} is loaded at the start of the app.`);
-}
-const wasmFiles = readdirSync(DIST_ASSETS).filter((f) => /^matrix_sdk_crypto.*\.wasm$/.test(f));
-if (wasmFiles.length !== 1) {
-  errors.push(`expected exactly one crypto wasm file, found ${wasmFiles.length}.`);
-}
-for (const { asset, source } of bootPath) {
-  for (const text of MESSENGER_LOGIC) {
-    if (source.includes(text)) errors.push(`messenger logic ("${text}") leaked into ${asset}.`);
-  }
 }
 
 for (const { asset, source } of bootPath.filter((b) => mains.includes(b.asset))) {

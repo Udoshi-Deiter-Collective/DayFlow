@@ -39,10 +39,6 @@ Enforced in CI. **A budget breach fails the build** — it is not a warning.
 | Web workspace chunk (gzip) | **< 72 KB** | — | — | — |
 | Hub Tasks tab (gzip) | **< 120 KB** | — | — | — |
 | Hub Notebook tab (gzip) | **< 288 KB** | — | — | — |
-| Messenger SDK and crypto loader (gzip) | **< 400,000 B** | — | — | — |
-| Messenger page with contacts and chat (gzip) | **< 60 KB** | — | — | — |
-| Messenger crypto wasm (gzip) | **< 1.9 MB** | — | — | — |
-| Growth of the initial chunks through the messenger (gzip) | **< 1 KB** | — | — | — |
 | Per-widget incremental bundle | < 12 KB | — | — | — |
 | Desktop installer | < 24 MB | — | — | — |
 

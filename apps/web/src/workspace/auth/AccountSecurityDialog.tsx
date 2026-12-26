@@ -7,7 +7,6 @@ import {
   authApi,
 } from '../api/authApi';
 import { RelayApiError } from '../api/relayClient';
-import { asksBeforeSignOut } from '../messenger/signOutRequest';
 import { useAuth } from '../state/authStore';
 import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
@@ -250,12 +249,6 @@ export function AccountSecurityDialog({
   };
 
   const handleRevokeDevice = async (deviceId: string): Promise<void> => {
-    if (
-      currentDevice?.id === deviceId &&
-      (await asksBeforeSignOut({ kind: 'sign_out_device', deviceId }))
-    ) {
-      return;
-    }
     try {
       await authApi.revokeDevice(deviceId);
       if (currentDevice && currentDevice.id === deviceId) {
@@ -289,12 +282,6 @@ export function AccountSecurityDialog({
   };
 
   const handleScheduleDelete = async (): Promise<void> => {
-    const onScheduled = (): void => {
-      showToast('Deletion scheduled (30-day grace period)');
-      wantsCancel.current = true;
-      void loadData();
-    };
-    if (await asksBeforeSignOut({ kind: 'delete_account', onScheduled })) return;
     try {
       await authApi.scheduleAccountDeletion();
       showToast('Deletion scheduled (30-day grace period)');
@@ -315,7 +302,6 @@ export function AccountSecurityDialog({
   };
 
   const handleSignOut = async (): Promise<void> => {
-    if (await asksBeforeSignOut({ kind: 'sign_out' })) return;
     const ok = await signOut();
     if (!ok) {
       showToast('Could not sign out. Please try again.');

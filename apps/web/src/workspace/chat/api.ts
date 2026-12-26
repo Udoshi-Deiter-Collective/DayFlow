@@ -1,0 +1,126 @@
+import { RelayApiError, relayClient } from '../api/relayClient';
+
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+  readonly online: boolean;
+}
+
+export interface ChatFile {
+  readonly id: string;
+  readonly name: string;
+  readonly mime: string;
+  readonly size: number;
+  readonly url: string;
+}
+
+export interface Message {
+  readonly id: number;
+  readonly roomId: string;
+  readonly senderId: string;
+  readonly kind: 'text' | 'file' | 'call';
+  readonly text: string;
+  readonly file: ChatFile | null;
+  readonly clientId: string | null;
+  readonly at: string;
+}
+
+export interface Room {
+  readonly id: string;
+  readonly isGroup: boolean;
+  readonly title: string | null;
+  readonly members: readonly string[];
+  readonly unread: number;
+  readonly lastAt: string;
+  readonly last: Message | null;
+}
+
+export interface CallInfo {
+  readonly roomId: string;
+  readonly video: boolean;
+  readonly by: string;
+  readonly byName: string;
+  readonly answered: boolean;
+}
+
+export interface Directory {
+  readonly me: string;
+  readonly people: readonly Person[];
+  readonly calls: boolean;
+  readonly pushKey: string | null;
+  readonly maxFileBytes: number;
+}
+
+export type ServerEvent =
+  | { type: 'hello'; online: string[]; calls: CallInfo[] }
+  | { type: 'presence'; id: string; online: boolean }
+  | { type: 'message'; message: Message }
+  | { type: 'rooms' }
+  | { type: 'read'; roomId: string }
+  | { type: 'call'; call: CallInfo; ring: boolean }
+  | { type: 'call-ended'; roomId: string; declined: boolean }
+  | { type: 'call-dismissed'; roomId: string };
+
+const room = (id: string): string => `/v1/chat/rooms/${encodeURIComponent(id)}`;
+
+export const chatApi = {
+  directory: () => relayClient.get<Directory>('/v1/chat/people'),
+  rooms: () => relayClient.get<{ rooms: Room[] }>('/v1/chat/rooms'),
+  createRoom: (members: readonly string[], title?: string) =>
+    relayClient.post<{ room: Room }>('/v1/chat/rooms', { members, ...(title ? { title } : {}) }),
+  addMembers: (roomId: string, members: readonly string[]) =>
+    relayClient.post(`${room(roomId)}/members`, { members }),
+  messages: (roomId: string, before?: number) =>
+    relayClient.get<{ messages: Message[] }>(
+      `${room(roomId)}/messages${before ? `?before=${before}` : ''}`,
+    ),
+  send: (roomId: string, text: string, clientId: string) =>
+    relayClient.post<{ message: Message }>(`${room(roomId)}/messages`, { text, clientId }),
+  read: (roomId: string, id: number) => relayClient.post(`${room(roomId)}/read`, { id }),
+  joinCall: (roomId: string, video: boolean) =>
+    relayClient.post<{ url: string; token: string; video: boolean }>(`${room(roomId)}/call`, {
+      video,
+    }),
+  leaveCall: (roomId: string) => relayClient.post(`${room(roomId)}/call/leave`, {}),
+  declineCall: (roomId: string) => relayClient.post(`${room(roomId)}/call/decline`, {}),
+  inviteToCall: (roomId: string, accountId: string) =>
+    relayClient.post(`${room(roomId)}/call/invite`, { accountId }),
+  savePush: (endpoint: string) => relayClient.put('/v1/chat/push', { endpoint }),
+};
+
+/** An upload says how far it is, which `fetch` cannot. */
+export function upload(
+  roomId: string,
+  file: File,
+  clientId: string,
+  token: () => string | null,
+  onProgress: (share: number) => void,
+): Promise<Message> {
+  const attempt = (): Promise<Message> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const query = new URLSearchParams({ name: file.name || 'file', clientId });
+      xhr.open('POST', `${room(roomId)}/files?${query}`);
+      xhr.setRequestHeader('Authorization', `Bearer ${token() ?? ''}`);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress(e.loaded / e.total);
+      };
+      xhr.onload = () => {
+        if (xhr.status === 200) {
+          return resolve((JSON.parse(xhr.responseText) as { message: Message }).message);
+        }
+        const code = xhr.status === 401 ? 'UNAUTHORIZED' : 'UPLOAD_FAILED';
+        const why = xhr.status === 413 ? 'That file is too large.' : 'The file was not sent.';
+        reject(new RelayApiError(xhr.status, code, why));
+      };
+      xhr.onerror = () => reject(new RelayApiError(0, 'OFFLINE', 'The file was not sent.'));
+      xhr.send(file);
+    });
+  return attempt().catch(async (error: unknown) => {
+    if (!(error instanceof RelayApiError) || error.status !== 401) throw error;
+    // Any call through the client renews the sign-in.
+    await chatApi.rooms();
+    return attempt();
+  });
+}

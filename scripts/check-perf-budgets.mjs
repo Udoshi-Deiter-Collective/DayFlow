@@ -257,67 +257,7 @@ const notebookMeasurement = gateSurfaceGzip(
   /^chunk-HubNotebookTab-.*\.js$/,
   'chunk-HubNotebookTab-*.js',
 );
-/** Gate two lazy chunks, of which one loads the other on demand, with everything they import. */
-function gatePair(id, first, second) {
-  const parts = [first, second].map((name) =>
-    gateSurfaceGzip(id, new RegExp(`^chunk-${name}-.*\\.js$`), `chunk-${name}-*.js`),
-  );
-  if (parts.includes(null)) return null;
-  const files = [...new Set(parts.flatMap(({ file }) => file.split(', ')))];
-  const total = files.reduce(
-    (sum, f) => sum + gzipSync(readFileSync(join(DIST_ASSETS, f))).length,
-    0,
-  );
-  return gateTotal(id, total, parts[0].ceiling_bytes, files.join(', '));
-}
-
-/** Gate how much `main` and the workspace chunk together grew since the base in the manifest. */
-function gateInitialGrowth() {
-  const id = 'web-initial-growth-gzip';
-  const { base, ceiling_bytes: ceiling } = budgets.find((b) => b.id === id) ?? {};
-  if (![base?.main_bytes, base?.workspace_bytes, ceiling].every(Number.isInteger)) {
-    errors.push(`${id} needs base.main_bytes, base.workspace_bytes and ceiling_bytes.`);
-    return null;
-  }
-  // A missing chunk is already an error above.
-  if (!bundleMeasurement || !workspaceMeasurement) return null;
-  const main = bundleMeasurement.gzip_bytes - base.main_bytes;
-  const workspace = workspaceMeasurement.gzip_bytes - base.workspace_bytes;
-  const parts = `main ${main} B, workspace ${workspace} B since ${base.commit}`;
-  // gzip sizes differ by some 250 B between Node versions, so another version can hide a breach.
-  const wanted = readFileSync(new URL('../.nvmrc', import.meta.url), 'utf8').trim();
-  if (process.versions.node.split('.')[0] !== wanted) {
-    console.warn(`    ${id}: measured with Node ${process.versions.node}; CI uses Node ${wanted}.`);
-  }
-  return gateTotal(id, main + workspace, ceiling, parts);
-}
-
-function gateTotal(budgetId, total, ceiling, file) {
-  const pct = ((total / ceiling) * 100).toFixed(1);
-  if (total > ceiling) {
-    errors.push(`${budgetId} BREACH: ${total} B gzip exceeds the ${ceiling} B ceiling (${file}).`);
-  }
-  return {
-    file,
-    gzip_bytes: total,
-    ceiling_bytes: ceiling,
-    percent_of_ceiling: Number(pct),
-  };
-}
-
-const messengerMeasurement = gatePair('web-messenger-js-gzip', 'client', 'rust-crypto');
-const messengerPageMeasurement = gatePair('web-messenger-page-gzip', 'MessagesPage', 'ChatsPage');
-const wasmMeasurement = gateChunkGzip(
-  'web-messenger-wasm-gzip',
-  /^matrix_sdk_crypto_wasm_bg-.*\.wasm$/,
-  'matrix_sdk_crypto_wasm_bg-*.wasm',
-);
-const growthMeasurement = gateInitialGrowth();
 const chunkMeasurements = {
-  'web-messenger-js-gzip': messengerMeasurement,
-  'web-messenger-page-gzip': messengerPageMeasurement,
-  'web-messenger-wasm-gzip': wasmMeasurement,
-  'web-initial-growth-gzip': growthMeasurement,
   'web-main-bundle-gzip': bundleMeasurement,
   'web-workspace-chunk-gzip': workspaceMeasurement,
   'web-hub-tasks-gzip': tasksMeasurement,
@@ -337,10 +277,6 @@ if (wantJson) {
         workspace_chunk: workspaceMeasurement,
         hub_tasks: tasksMeasurement,
         hub_notebook: notebookMeasurement,
-        messenger_js: messengerMeasurement,
-        messenger_page: messengerPageMeasurement,
-        messenger_wasm: wasmMeasurement,
-        initial_growth: growthMeasurement,
         enforced: budgets.filter((b) => b.enforcement === 'enforced').map((b) => b.id),
         deferred: budgets
           .filter((b) => b.enforcement === 'deferred')

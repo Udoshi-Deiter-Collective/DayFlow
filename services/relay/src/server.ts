@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
@@ -20,6 +21,8 @@ import { registerPasskeyRoutes } from './auth/passkey.js';
 import type { AuthContext } from './auth/sessions.js';
 import { registerStepUpRoutes } from './auth/step-up-routes.js';
 import { registerTotpRoutes } from './auth/totp.js';
+import { registerChatRoutes } from './chat/routes.js';
+import type { ChatStore } from './chat/store.js';
 import type { RelayConfig } from './config.js';
 import { type AdminRepository, createMemoryAdminRepository } from './db/admin-repository.js';
 import {
@@ -146,6 +149,8 @@ export interface BuildServerOptions {
   /** Who is online. In memory when not given, which is right for one relay only. */
   readonly presence?: PresenceStore;
   readonly enableMessengerWorker?: boolean;
+  /** Chat, presence, files and calls for every account. Without it there is none. */
+  readonly chatStore?: ChatStore;
 }
 
 /** The given stores, or memory ones that share their data, so that a review ends sessions. */
@@ -479,6 +484,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   registerDropboxWorkspaceRoutes(app, authCtx, options.dropboxFetch);
   registerSpotifyWorkspaceRoutes(app, authCtx, options.spotifyFetch);
   registerIcsProxyRoutes(app, authCtx, options.icsFetch);
+  if (options.chatStore) {
+    registerChatRoutes(app, authCtx, {
+      config: config.chat,
+      store: options.chatStore,
+      linkKey: createHmac('sha256', config.masterKey).update('dayflow chat file links').digest(),
+      ...(options.livekitFetch ? { fetch: options.livekitFetch } : {}),
+      ...(options.pushFetch ? { pushFetch: options.pushFetch } : {}),
+    });
+  }
   registerImapMailRoutes(app, authCtx, options.imapMailTransport);
   registerSyncRoutes(
     app,

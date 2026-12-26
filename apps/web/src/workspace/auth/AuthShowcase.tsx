@@ -1,7 +1,5 @@
 import { type FormEvent, type JSX, useActionState, useEffect, useRef, useState } from 'react';
 import { methodLabel, type OAuthProviderId } from '../api/authApi';
-import { hasHeldInvite } from '../messenger/contacts/inviteLink';
-import { asksBeforeSignOut } from '../messenger/signOutRequest';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
 import { BrandWordmark } from '../ui/BrandWordmark';
@@ -42,7 +40,6 @@ function prefersReducedMotion(): boolean {
 export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps): JSX.Element {
   const {
     account,
-    accountId,
     hasLiveSession,
     deviceStatus,
     pendingVerificationCode,
@@ -59,13 +56,9 @@ export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps):
     signOut,
   } = useAuth();
 
-  /** Whoever came with an invite goes on with it after signing in. */
-  const onNavigate: typeof navigate = (route) =>
-    navigate(route === 'overview' && hasHeldInvite() ? 'messages' : route);
+  const onNavigate = navigate;
 
   const handleSignOut = async (): Promise<void> => {
-    // Without an account, as with "Cancel sign-in", signing out deletes no messages.
-    if (accountId !== null && (await asksBeforeSignOut({ kind: 'sign_out' }))) return;
     void signOut();
   };
 

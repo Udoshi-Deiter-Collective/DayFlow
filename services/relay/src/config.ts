@@ -1,6 +1,7 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 import { GEMINI_MODELS } from './assistant/gemini-models.js';
+import { type ChatConfig, parseChatConfig } from './chat/config.js';
 import { type MessengerConfig, parseMessengerConfig } from './messenger/config.js';
 import { parseReportDays } from './messenger/retention.js';
 
@@ -79,6 +80,7 @@ export interface RelayConfig {
   readonly messengerReportDays: number;
   /** Null while the messenger is switched off. */
   readonly messenger: MessengerConfig | null;
+  readonly chat: ChatConfig;
   readonly secretValuesForRedaction: readonly string[];
 }
 
@@ -501,6 +503,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
   }
   const messenger = parseMessengerConfig(v, jwtPrivateKey, parseEd25519PrivateKey);
   issues.push(...messenger.issues);
+  const chat = parseChatConfig(env);
+  issues.push(...chat.issues);
 
   if (issues.length > 0 || !masterKey || !tokenHmacKey || !jwtPrivateKey) {
     throw new ConfigError(issues);
@@ -511,6 +515,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     v.DAYFLOW_TOKEN_HMAC_KEY,
     v.DAYFLOW_JWT_PRIVATE_KEY,
     ...messenger.secrets,
+    ...chat.secrets,
   ];
   for (const maybeSecret of [
     extractUrlPassword(v.DATABASE_URL),
@@ -563,6 +568,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): R
     tts,
     messengerReportDays,
     messenger: messenger.config,
+    chat: chat.config,
     secretValuesForRedaction: [...new Set(secretValues)],
   };
 }

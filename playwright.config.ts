@@ -1,11 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import {
-  STATES_PORT,
-  STATES_URL,
-  TEST_SLOT,
-  WEB_PORT,
-  WEB_URL,
-} from './apps/web/e2e/fixtures/slot.js';
+import { TEST_SLOT, WEB_PORT, WEB_URL } from './apps/web/e2e/fixtures/slot.js';
 import { slotName } from './scripts/test-slot.mjs';
 
 // Two projects: `visual` (toHaveScreenshot regression) and `a11y` (axe). The project NAMES are a
@@ -20,7 +14,6 @@ import { slotName } from './scripts/test-slot.mjs';
 // Without Vite's lock on a project, which would refuse the servers of a second slot in this folder.
 // The fixed ports say when a server is there twice.
 const VITE = 'pnpm --filter @dayflow/web exec vite';
-const STATES = '-c e2e/messenger-states/vite.config.ts --bypass-lock';
 
 export default defineConfig({
   testDir: './apps/web/e2e',
@@ -54,15 +47,6 @@ export default defineConfig({
       // closing page still sends get past the stubs, so they must lead nowhere (port 9 is closed).
       env: { VITE_RELAY_URL: 'http://127.0.0.1:9' },
       url: WEB_URL,
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-    {
-      // The messenger's screens with prepared data (apps/web/e2e/messenger-states).
-      // The package's `preview:messenger-states` script, with the port of the slot. The
-      // configuration reads the slot too, for the folder that it builds into.
-      command: `${VITE} build --logLevel warn ${STATES} && ${VITE} preview ${STATES} --port ${STATES_PORT}`,
-      url: STATES_URL,
       reuseExistingServer: false,
       timeout: 120_000,
     },

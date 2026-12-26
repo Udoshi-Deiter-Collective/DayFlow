@@ -7,14 +7,12 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "preview": "vite preview --port 4173 --strictPort",
-    "preview:messenger-states": "vite build --logLevel warn -c e2e/messenger-states/vite.config.ts && vite preview -c e2e/messenger-states/vite.config.ts"
+    "preview": "vite preview --port 4173 --strictPort"
   },
   "dependencies": {
     "@dayflow/connectors": "workspace:*",
     "@dayflow/core": "workspace:*",
     "@dayflow/forms": "workspace:*",
-    "@dayflow/messenger": "workspace:*",
     "@dayflow/store": "workspace:*",
     "@dayflow/sync": "workspace:*",
     "@dayflow/tokens": "workspace:*",

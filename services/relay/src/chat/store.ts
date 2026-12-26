@@ -1,0 +1,249 @@
+/** Chat in Postgres. Who may see a room is decided here: only its members. */
+
+import type { Pool } from 'pg';
+
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface StoredMessage {
+  readonly id: number;
+  readonly roomId: string;
+  readonly senderId: string;
+  readonly kind: 'text' | 'file' | 'call';
+  readonly text: string;
+  readonly file: { id: string; name: string; mime: string; size: number } | null;
+  readonly clientId: string | null;
+  readonly at: string;
+}
+
+export interface Room {
+  readonly id: string;
+  readonly isGroup: boolean;
+  readonly title: string | null;
+  readonly members: readonly string[];
+  readonly unread: number;
+  readonly lastAt: string;
+  readonly last: StoredMessage | null;
+}
+
+export interface NewMessage {
+  readonly roomId: string;
+  readonly senderId: string;
+  readonly kind: StoredMessage['kind'];
+  readonly text: string;
+  readonly file?: NonNullable<StoredMessage['file']>;
+  readonly clientId?: string;
+}
+
+interface MessageRow {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  kind: StoredMessage['kind'];
+  body: string;
+  file_id: string | null;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: string | null;
+  client_id: string | null;
+  created_at: Date;
+}
+
+const toMessage = (r: MessageRow): StoredMessage => ({
+  id: Number(r.id),
+  roomId: r.room_id,
+  senderId: r.sender_id,
+  kind: r.kind,
+  text: r.body,
+  file:
+    r.file_id === null
+      ? null
+      : {
+          id: r.file_id,
+          name: r.file_name ?? 'file',
+          mime: r.file_mime ?? 'application/octet-stream',
+          size: Number(r.file_size),
+        },
+  clientId: r.client_id,
+  at: r.created_at.toISOString(),
+});
+
+export function createChatStore(pool: Pool) {
+  const members = async (roomId: string): Promise<string[]> => {
+    const res = await pool.query<{ account_id: string }>(
+      'SELECT account_id FROM chat_members WHERE room_id = $1',
+      [roomId],
+    );
+    return res.rows.map((r) => r.account_id);
+  };
+
+  const rooms = async (accountId: string, only?: string): Promise<Room[]> => {
+    const res = await pool.query<{
+      id: string;
+      is_group: boolean;
+      title: string | null;
+      last_message_at: Date;
+      members: string[];
+      unread: string;
+      last: MessageRow | null;
+    }>(
+      `SELECT r.id, r.is_group, r.title, r.last_message_at,
+              (SELECT array_agg(account_id) FROM chat_members WHERE room_id = r.id) AS members,
+              (SELECT count(*) FROM chat_messages
+                WHERE room_id = r.id AND id > me.read_id AND sender_id <> me.account_id) AS unread,
+              (SELECT to_jsonb(m) FROM chat_messages m
+                WHERE m.room_id = r.id ORDER BY m.id DESC LIMIT 1) AS last
+         FROM chat_members me JOIN chat_rooms r ON r.id = me.room_id
+        WHERE me.account_id = $1 AND ($2::text IS NULL OR r.id = $2)
+        ORDER BY r.last_message_at DESC`,
+      [accountId, only ?? null],
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      isGroup: r.is_group,
+      title: r.title,
+      members: r.members,
+      unread: Number(r.unread),
+      lastAt: r.last_message_at.toISOString(),
+      // In JSON the time is a string.
+      last: r.last ? toMessage({ ...r.last, created_at: new Date(r.last.created_at) }) : null,
+    }));
+  };
+
+  return {
+    members,
+    rooms,
+
+    async people(): Promise<Person[]> {
+      return (await pool.query<Person>('SELECT id, name FROM chat_people()')).rows;
+    },
+
+    /** The direct chat of a pair, or a new group. `others` are accounts that exist. */
+    async createRoom(me: string, others: readonly string[], title: string | null): Promise<string> {
+      const [first] = others;
+      const isGroup = others.length > 1 || title !== null;
+      const dmKey = isGroup || !first ? null : [me, first].sort().join(' ');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // The no-op update makes the row of an existing direct chat come back.
+        const res = await client.query<{ id: string }>(
+          `INSERT INTO chat_rooms (is_group, title, dm_key) VALUES ($1, $2, $3)
+           ON CONFLICT (dm_key) DO UPDATE SET dm_key = EXCLUDED.dm_key RETURNING id`,
+          [isGroup, title, dmKey],
+        );
+        const id = (res.rows[0] as { id: string }).id;
+        await client.query(
+          `INSERT INTO chat_members (room_id, account_id) SELECT $1, unnest($2::text[])
+           ON CONFLICT DO NOTHING`,
+          [id, [me, ...others]],
+        );
+        await client.query('COMMIT');
+        return id;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async addMembers(roomId: string, ids: readonly string[]): Promise<void> {
+      await pool.query(
+        `INSERT INTO chat_members (room_id, account_id)
+         SELECT r.id, unnest($2::text[]) FROM chat_rooms r WHERE r.id = $1 AND r.is_group
+         ON CONFLICT DO NOTHING`,
+        [roomId, ids],
+      );
+    },
+
+    async messages(roomId: string, before: number | null): Promise<StoredMessage[]> {
+      const res = await pool.query<MessageRow>(
+        `SELECT * FROM chat_messages WHERE room_id = $1 AND ($2::bigint IS NULL OR id < $2)
+          ORDER BY id DESC LIMIT 50`,
+        [roomId, before],
+      );
+      return res.rows.reverse().map(toMessage);
+    },
+
+    async addMessage(input: NewMessage): Promise<{ message: StoredMessage; isNew: boolean }> {
+      const res = await pool.query<MessageRow>(
+        `INSERT INTO chat_messages
+           (room_id, sender_id, kind, body, file_id, file_name, file_mime, file_size, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (sender_id, client_id) DO NOTHING RETURNING *`,
+        [
+          input.roomId,
+          input.senderId,
+          input.kind,
+          input.text,
+          input.file?.id ?? null,
+          input.file?.name ?? null,
+          input.file?.mime ?? null,
+          input.file?.size ?? null,
+          input.clientId ?? null,
+        ],
+      );
+      const row = res.rows[0];
+      if (!row) {
+        const old = await pool.query<MessageRow>(
+          'SELECT * FROM chat_messages WHERE sender_id = $1 AND client_id = $2',
+          [input.senderId, input.clientId],
+        );
+        return { message: toMessage(old.rows[0] as MessageRow), isNew: false };
+      }
+      await pool.query('UPDATE chat_rooms SET last_message_at = $2 WHERE id = $1', [
+        input.roomId,
+        row.created_at,
+      ]);
+      await pool.query(
+        'UPDATE chat_members SET read_id = $3 WHERE room_id = $1 AND account_id = $2',
+        [input.roomId, input.senderId, row.id],
+      );
+      return { message: toMessage(row), isNew: true };
+    },
+
+    async markRead(roomId: string, accountId: string, id: number): Promise<void> {
+      await pool.query(
+        `UPDATE chat_members SET read_id = GREATEST(read_id, $3)
+          WHERE room_id = $1 AND account_id = $2`,
+        [roomId, accountId, id],
+      );
+    },
+
+    async file(fileId: string): Promise<StoredMessage['file']> {
+      const res = await pool.query<MessageRow>(
+        'SELECT * FROM chat_messages WHERE file_id = $1 LIMIT 1',
+        [fileId],
+      );
+      return res.rows[0] ? toMessage(res.rows[0]).file : null;
+    },
+
+    async savePush(accountId: string, endpoint: string): Promise<void> {
+      await pool.query(
+        `INSERT INTO chat_push (endpoint, account_id) VALUES ($1, $2)
+         ON CONFLICT (endpoint) DO UPDATE SET account_id = EXCLUDED.account_id`,
+        [endpoint, accountId],
+      );
+    },
+
+    async removePush(endpoint: string, accountId?: string): Promise<void> {
+      await pool.query(
+        'DELETE FROM chat_push WHERE endpoint = $1 AND ($2::text IS NULL OR account_id = $2)',
+        [endpoint, accountId ?? null],
+      );
+    },
+
+    async pushEndpoints(accountIds: readonly string[]): Promise<string[]> {
+      const res = await pool.query<{ endpoint: string }>(
+        'SELECT endpoint FROM chat_push WHERE account_id = ANY($1)',
+        [accountIds],
+      );
+      return res.rows.map((r) => r.endpoint);
+    },
+  };
+}
+
+export type ChatStore = ReturnType<typeof createChatStore>;

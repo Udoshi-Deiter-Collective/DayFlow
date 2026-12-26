@@ -23,12 +23,6 @@ import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
 import { emitGlancePtt } from './glance/glancePresence';
-import {
-  asksBeforeSignOut,
-  hasMark,
-  messengerNote,
-  signOutRequest,
-} from './messenger/signOutRequest';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
 import { OverviewDeck } from './overview/OverviewDeck';
@@ -104,9 +98,7 @@ const LocationPickerDialog = lazyPart(() =>
 );
 const GlanceDrawer = lazyPart(() => import('./glance/GlanceDrawer').then((m) => m.GlanceDrawer));
 const SpotifyModal = lazyPart(() => import('./spotify/SpotifyModal').then((m) => m.SpotifyModal));
-const MessengerParts = lazyPart(() =>
-  import('./messenger/MessengerParts').then((m) => m.MessengerParts),
-);
+const ChatRoot = lazyPart(() => import('./chat/ChatRoot').then((m) => m.ChatRoot));
 const CommandPalette = lazyPart(() =>
   import('./palette/CommandPalette').then((m) => m.CommandPalette),
 );
@@ -318,7 +310,7 @@ function WorkspaceInner(): JSX.Element {
   const route = address === 'messages' ? 'overview' : address;
   const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
-  const { account, accountId, hasLiveSession, getAccessToken, signOut } = useAuth();
+  const { account, hasLiveSession, getAccessToken, signOut } = useAuth();
   const {
     state,
     entries,
@@ -359,7 +351,6 @@ function WorkspaceInner(): JSX.Element {
     setMessengerOpen(false);
     if (address === 'messages') rawNavigate('overview', { replace: true });
   }, [address, rawNavigate]);
-  const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
   const [glanceOpen, setGlanceOpen] = useState(false);
   const [glanceCommand, setGlanceCommand] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -651,8 +642,7 @@ function WorkspaceInner(): JSX.Element {
     briefOpen ||
     locationOpen ||
     spotifyOpen ||
-    messengerOpen ||
-    signingOut !== null;
+    messengerOpen;
   // The palette is a modal too, but it raises its own ADR-0014 reason ('palette'), not 'dialog'.
   // The Why popover is a small dialog: no single keys act on the board under it.
   const anyDialogOpen =
@@ -701,7 +691,6 @@ function WorkspaceInner(): JSX.Element {
       toggleAppearance,
       signIn: () => navigate('login'),
       signOut: async () => {
-        if (accountId !== null && (await asksBeforeSignOut({ kind: 'sign_out' }))) return;
         const ok = await signOut();
         showToast(ok ? 'Signed out' : 'Could not sign out');
         if (ok) navigate('login');
@@ -713,7 +702,7 @@ function WorkspaceInner(): JSX.Element {
       },
       openSpread,
     }),
-    [accountId, navigate, openSpread, signOut, toggleAppearance, toggleKiosk],
+    [navigate, openSpread, signOut, toggleAppearance, toggleKiosk],
   );
   const actions = useActionPipeline(uiCommands);
   const { dispatch } = actions;
@@ -913,18 +902,19 @@ function WorkspaceInner(): JSX.Element {
     );
   }, [entries, searchQuery]);
 
-  // Everything of the messenger that is on screen or at work: its window, the question before a
-  // sign-out, which the login page needs too, the notices above the board, and what a sign-in that
-  // begins or ends leaves of messages that were on in this browser (D-33). Loaded only where one of
-  // them applies.
-  const messengerParts =
-    messengerOpen || signingOut || messengerNote.getSnapshot() || hasMark() ? (
+  // Loaded for whoever is signed in, so that they show as online and can be rung on any page.
+  const chat =
+    hasLiveSession || messengerOpen ? (
       <Suspense fallback={null}>
-        <MessengerParts
-          onNavigate={navigate}
-          onAccount={setAccountOpen}
-          isPageOpen={messengerOpen && !isAuthRoute}
+        <ChatRoot
+          masked={state.tuning.privacy}
+          isOpen={messengerOpen && !isAuthRoute}
+          onOpen={() => setMessengerOpen(true)}
           onClose={closeMessenger}
+          onSignIn={() => {
+            closeMessenger();
+            navigate('login');
+          }}
         />
       </Suspense>
     ) : null;
@@ -935,7 +925,7 @@ function WorkspaceInner(): JSX.Element {
         <Suspense fallback={<div className="df-page__lede">Loading DayFlow sign-in…</div>}>
           <AuthShowcase mode={route} onNavigate={navigate} />
         </Suspense>
-        {messengerParts}
+        {chat}
         <ToastViewport />
       </>
     );
@@ -990,7 +980,7 @@ function WorkspaceInner(): JSX.Element {
         onOpenMessenger={() => setMessengerOpen(true)}
         onTune={() => dispatch('tune:open', { source: 'button' })}
       >
-        {messengerParts}
+        {chat}
         {route === 'watches' ? (
           <WatchesView />
         ) : route === 'saved' ? (

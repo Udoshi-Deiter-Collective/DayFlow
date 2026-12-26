@@ -1,9 +1,9 @@
-// The push of a new message carries nothing, so this shows a fixed sentence. No `fetch` handler:
+// The push carries nothing, so this shows a fixed sentence. No `fetch` handler:
 // this worker never sees or keeps anything of the app.
 self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification('DayFlow', {
-      body: 'You have a new message.',
+      body: 'You have a new message or call.',
       tag: 'dayflow-message',
       icon: '/dayflow-logo.png',
     }),

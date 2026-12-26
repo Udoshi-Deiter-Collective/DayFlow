@@ -21,9 +21,6 @@ import {
   type HubCalendarEvent,
   startGoogleConnect,
 } from '../hub/hubApi';
-import { matchOpenMessages } from '../messenger/openCommand';
-import { openRequest, WAITING_ID } from '../messenger/openRequest';
-import { hasMark } from '../messenger/signOutRequest';
 import { loadQuickAdd } from '../notebook/editor/quickAddLoader';
 import { focusPage } from '../notebook/pageFocus';
 import { useScenarios } from '../scenarios/scenariosStore';
@@ -249,8 +246,8 @@ export function GlanceDrawer({
   const { getAccessToken, account, hasLiveSession } = useAuth();
   const {
     state: boardState,
-    entries: boardEntries,
-    focusedEntry: boardFocus,
+    entries,
+    focusedEntry,
     hubSignals,
     weather,
     focusWatch,
@@ -261,12 +258,6 @@ export function GlanceDrawer({
     setLocale,
     updateTuning,
   } = useBoard();
-  // What the board knows about messages is no part of what Glance may send to a provider.
-  const entries = useMemo(
-    () => boardEntries.filter((e) => e.watch.id !== WAITING_ID),
-    [boardEntries],
-  );
-  const focusedEntry = boardFocus?.watch.id === WAITING_ID ? null : boardFocus;
   const dispatch = useDispatch();
   const dispatchUnknown = useDispatchUnknown();
   const { state: scenarioState, toggleScenario, filterEntries } = useScenarios();
@@ -1959,13 +1950,6 @@ export function GlanceDrawer({
           downloadThreadMarkdown(activeThread);
           showToast('Downloaded thread Markdown');
         }
-        return;
-      }
-
-      // Opens the chats on this device. Nothing is stored in the thread or sent to a provider.
-      const chats = hasMark() ? matchOpenMessages(cleanText) : null;
-      if (chats !== null) {
-        openRequest.set(chats);
         return;
       }
 

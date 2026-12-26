@@ -384,3 +384,8 @@ body.df-ws-kiosk .df-ws-main {
     transition: none;
   }
 }
+
+.df-ws-messenger-badge {
+  margin-inline-start: var(--df-space-2xs);
+  font: var(--df-font-label-md);
+}

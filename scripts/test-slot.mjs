@@ -1,11 +1,11 @@
 /**
  * scripts/test-slot.mjs — lets several test runs share one machine.
  *
- *   DAYFLOW_TEST_SLOT=3 pnpm test:messenger:integration <files>
+ *   DAYFLOW_TEST_SLOT=3 pnpm test:relay-database <files>
  *
  * The slot, a whole number from 0 to 5, shifts every host port and marks every container, Compose
  * project and folder that a run takes. Without the variable it is slot 0, which is what the runs
- * were before there were slots. Used by test-messenger-integration.mjs, test-relay-database.mjs and
+ * were before there were slots. Used by test-relay-database.mjs and
  * playwright.config.ts.
  */
 

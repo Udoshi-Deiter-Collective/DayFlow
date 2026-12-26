@@ -1,6 +1,7 @@
-import { type JSX, type ReactNode, type Ref, Suspense, useRef } from 'react';
+import { type JSX, type ReactNode, type Ref, Suspense, useRef, useSyncExternalStore } from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import { useDispatch } from '../actions/ActionDispatchProvider';
+import { chatBadge } from '../chat/badge';
 import '../palette/palette.css';
 import type { WorkspaceRoute } from '../router';
 import type { AppearanceMode } from '../state/appearanceBridge';
@@ -111,6 +112,11 @@ const VIEW_TABS: readonly { readonly id: WorkspaceRoute; readonly label: string 
  * Single-row decluttered topbar (no utility-icon cluster), live context pill,
  * portal NavMenu, optional ambient Ticker, and edge-to-edge Kiosk mode.
  */
+function UnreadBadge(): JSX.Element | null {
+  const unread = useSyncExternalStore(chatBadge.subscribe, chatBadge.getSnapshot);
+  return unread > 0 ? <span className="df-ws-messenger-badge">{unread}</span> : null;
+}
+
 export function WorkspaceShell({
   route,
   onNavigate,
@@ -255,6 +261,7 @@ export function WorkspaceShell({
               onClick={onOpenMessenger}
             >
               <img src="/dayflow-messenger.webp" alt="" width={18} height={18} />
+              <UnreadBadge />
             </button>
 
             <div className="df-ws-context">
