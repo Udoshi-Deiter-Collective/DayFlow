@@ -270,6 +270,42 @@ export async function encryptedScenario({
   await added.page.close();
   step('approval from another browser opens the earlier messages, with no key typed');
 
+  // As if carol had no browser with keys yet.
+  await alice.context.route('**/_matrix/client/v3/keys/query*', (route) =>
+    route.fulfill({ json: { device_keys: {} } }),
+  );
+  await second.getByRole('button', { name: /^Message carol/ }).click();
+  await expect(second.getByRole('heading', { name: 'carol' })).toBeVisible();
+  await write(second, 'before carol had keys');
+  await expect(second.locator('.df-chat-head')).not.toContainText('Encrypted');
+  await alice.context.unroute('**/_matrix/client/v3/keys/query*');
+  const c = await withChat(carol, /^alice/);
+  await expect(list(c).getByText('before carol had keys')).toBeVisible();
+  await write(second, 'now sealed');
+  await expect(second.locator('.df-chat-head')).toContainText('Encrypted');
+  await expect(list(c).getByText('now sealed')).toBeVisible();
+  await expect(list(c).locator('.df-chat-msg', { hasText: 'before carol' })).toContainText(
+    'Not encrypted',
+  );
+  await expect(marked(c)).toHaveCount(1);
+  step('a chat from before is encrypted by its maker, and what was older says it was not');
+
+  await second.getByRole('button', { name: 'New meeting or group' }).click();
+  const meet = tab.getByRole('dialog', { name: 'Conference and invite' });
+  await meet.getByLabel('Title').fill('Rounds');
+  await meet.locator('label', { hasText: 'bob' }).click();
+  await meet.getByRole('button', { name: 'Create group' }).click();
+  await expect(second.getByRole('heading', { name: 'Rounds' })).toBeVisible();
+  await write(second, 'said before carol joined');
+  await expect(second.locator('.df-chat-head')).toContainText('Encrypted');
+  await second.getByRole('button', { name: 'Insert a meeting invite' }).click();
+  await meet.locator('label', { hasText: 'carol' }).click();
+  await meet.getByRole('button', { name: 'Post invite card' }).click();
+  await c.getByRole('button', { name: 'Back to conversations' }).click();
+  await c.getByRole('button', { name: /^Rounds/ }).click();
+  await expect(list(c).getByText('said before carol joined')).toBeVisible({ timeout: 40_000 });
+  step('someone added to a group reads what was written before');
+
   const fourth = await newBrowser('alice');
   const lost = await withChat(fourth, /^bob/);
   await lost.getByRole('button', { name: 'Read earlier messages' }).click();
@@ -335,42 +371,6 @@ export async function encryptedScenario({
   await expect(list(last).getByText('after starting again')).toBeVisible();
   await expect(list(last).getByText(SECRET)).toBeHidden();
   step('the new recovery key opens what was written since, and not what was lost');
-
-  // As if carol had no browser with keys yet.
-  await alice.context.route('**/_matrix/client/v3/keys/query*', (route) =>
-    route.fulfill({ json: { device_keys: {} } }),
-  );
-  await second.getByRole('button', { name: /^Message carol/ }).click();
-  await expect(second.getByRole('heading', { name: 'carol' })).toBeVisible();
-  await write(second, 'before carol had keys');
-  await expect(second.locator('.df-chat-head')).not.toContainText('Encrypted');
-  await alice.context.unroute('**/_matrix/client/v3/keys/query*');
-  const c = await withChat(carol, /^alice/);
-  await expect(list(c).getByText('before carol had keys')).toBeVisible();
-  await write(second, 'now sealed');
-  await expect(second.locator('.df-chat-head')).toContainText('Encrypted');
-  await expect(list(c).getByText('now sealed')).toBeVisible();
-  await expect(list(c).locator('.df-chat-msg', { hasText: 'before carol' })).toContainText(
-    'Not encrypted',
-  );
-  await expect(marked(c)).toHaveCount(1);
-  step('a chat from before is encrypted by its maker, and what was older says it was not');
-
-  await second.getByRole('button', { name: 'New meeting or group' }).click();
-  const meet = tab.getByRole('dialog', { name: 'Conference and invite' });
-  await meet.getByLabel('Title').fill('Rounds');
-  await meet.locator('label', { hasText: 'bob' }).click();
-  await meet.getByRole('button', { name: 'Create group' }).click();
-  await expect(second.getByRole('heading', { name: 'Rounds' })).toBeVisible();
-  await write(second, 'said before carol joined');
-  await expect(second.locator('.df-chat-head')).toContainText('Encrypted');
-  await second.getByRole('button', { name: 'Insert a meeting invite' }).click();
-  await meet.locator('label', { hasText: 'carol' }).click();
-  await meet.getByRole('button', { name: 'Post invite card' }).click();
-  await c.getByRole('button', { name: 'Back to conversations' }).click();
-  await c.getByRole('button', { name: /^Rounds/ }).click();
-  await expect(list(c).getByText('said before carol joined')).toBeVisible({ timeout: 40_000 });
-  step('someone added to a group reads what was written before');
 
   const events = docker(
     'exec',

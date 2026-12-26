@@ -11,6 +11,7 @@ import {
   type EventType,
   type MatrixClient,
   MatrixEventEvent,
+  Method,
   RoomEvent,
   type MatrixEvent as SdkEvent,
   type Room as SdkRoom,
@@ -357,9 +358,17 @@ export async function createMatrixTransport(
     if (joined.getMembers().some((m) => !expected.includes(m.userId))) return false;
     const missing = expected.filter((userId) => !inside().has(userId));
     // Refused when another has just invited them. What counts is who is in.
-    const share = { shareEncryptedHistory: encryption };
     for (const userId of missing) {
-      await client.invite(joined.roomId, userId, share).catch(() => undefined);
+      // The library hands the earlier keys on before it invites, and reads the key backup for
+      // that. Where it cannot, as after another browser replaced the backup, the person has to
+      // come in all the same, and then reads only what is written from now on.
+      await client.invite(joined.roomId, userId).catch((error: unknown) => {
+        console.warn('Chat history not shared with a new member', error);
+        const path = `/rooms/${encodeURIComponent(joined.roomId)}/invite`;
+        return client.http
+          .authedRequest(Method.Post, path, undefined, { user_id: userId })
+          .catch(() => undefined);
+      });
     }
     return synced(() => missing.every((userId) => inside().has(userId)));
   };
