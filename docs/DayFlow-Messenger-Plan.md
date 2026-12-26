@@ -180,6 +180,8 @@ Ticked items pass on feature/messenger; not yet merged. They were run on `messen
 
 ### Phase 6: Calls and conferences
 
+Built on `feature/messenger-calls`, not merged, so nothing is ticked. It uses no MatrixRTC state events and no `lk-jwt-service` ([ADR-0015](adr/README.md#adr-0015), decision 6). Still open: TURN over TLS, a separate device check screen, Firefox and Safari, a direct look at the SFU's frames, and the load test. Switching it on: [CALLS.md](../deploy/synapse/CALLS.md).
+
 - [ ] **Spike, five working days at most:** own interface on MatrixRTC and LiveKit with media encryption and key rotation in Chrome, Firefox and Safari. If it fails, use isolated Element Call
 - [ ] LiveKit and `lk-jwt-service` in Compose, pinned, with TURN over TLS for restrictive networks
 - [ ] Call access limited to current room members, checked at the server

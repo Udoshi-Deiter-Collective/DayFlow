@@ -924,7 +924,8 @@ function WorkspaceInner(): JSX.Element {
           onNavigate={navigate}
           onAccount={setAccountOpen}
           masked={state.tuning.privacy}
-          quiet={state.quiet}
+          quietHours={state.quiet ? { start: state.start, end: state.end } : null}
+          isPageOpen={messengerOpen}
         />
       </Suspense>
     ) : null;

@@ -4,6 +4,7 @@
  */
 
 import type { CallRing } from '@dayflow/messenger';
+import { openLocalState } from '@dayflow/messenger/local';
 import {
   type JSX,
   Suspense,
@@ -14,9 +15,11 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { lazyPart } from '../../../version/lazyPart';
+import { isQuietHoursNow } from '../../glance/glancePatterns';
 import { useAuth } from '../../state/authStore';
 import { Dialog } from '../../ui/Dialog';
 import { titleOf, UNKNOWN_NAME } from '../chat/chatModel';
+import { keySession } from '../clientHolder';
 import { readyMessenger, showReady } from '../messengerHost';
 import { holdsKeys } from '../routing';
 import { openMessengerClient } from '../useMessenger';
@@ -30,11 +33,19 @@ import './calls.css';
 const CallView = lazyPart(() => import('./CallView').then((m) => m.CallView));
 const RING_MS = 45_000;
 
+export interface QuietHours {
+  /** As the board keeps them: "22:00". */
+  readonly start: string;
+  readonly end: string;
+}
+
 export interface CallHostProps {
+  /** The chats are open. Then they open the client themselves, and a setup may be going on. */
+  readonly isPageOpen: boolean;
   /** The Privacy Curtain. */
   readonly masked: boolean;
-  /** Quiet hours: nothing rings. */
-  readonly quiet: boolean;
+  /** In these hours nothing rings. Null: quiet hours are off. */
+  readonly quietHours: QuietHours | null;
 }
 
 const ENDED: Readonly<Record<EndReason, string | null>> = {
@@ -43,27 +54,37 @@ const ENDED: Readonly<Record<EndReason, string | null>> = {
   lost: 'The connection to the call was lost. You can join again from the chat.',
 };
 
-export function CallHost({ masked, quiet }: CallHostProps): JSX.Element | null {
+export function CallHost({ masked, quietHours, isPageOpen }: CallHostProps): JSX.Element | null {
   const ready = useSyncExternalStore(readyMessenger.subscribe, readyMessenger.getSnapshot);
   const { accountId, hasLiveSession } = useAuth();
 
   // With calls on, a device that is ready must hear them ring without the chats being opened.
   useEffect(() => {
-    if (ready !== null || accountId === null || !hasLiveSession) return;
+    if (isPageOpen || ready !== null || accountId === null || !hasLiveSession) return;
+    if (keySession.getSnapshot() !== null) return;
     let isCurrent = true;
     void (async () => {
       if (!(await areCallsOffered()) || !isCurrent) return;
+      // Only a browser that already has messages: opening elsewhere would sign in a new device.
+      if (!(await openLocalState().holdsStore(accountId)) || !isCurrent) return;
       const opened = await openMessengerClient(accountId);
       if (opened.kind !== 'open' || !isCurrent) return;
-      if (holdsKeys(await opened.client.keys.inspect()) === true) await showReady(accountId);
+      const isReady = holdsKeys(await opened.client.keys.inspect()) === true;
+      if (isReady && isCurrent) await showReady(accountId);
     })().catch(() => undefined);
     return () => {
       isCurrent = false;
     };
-  }, [ready, accountId, hasLiveSession]);
+  }, [isPageOpen, ready, accountId, hasLiveSession]);
 
   return ready === null ? null : (
-    <Calls key={ready.scope} ready={ready} masked={masked} quiet={quiet} />
+    <Calls
+      key={ready.scope}
+      ready={ready}
+      masked={masked}
+      quietHours={quietHours}
+      isPageOpen={isPageOpen}
+    />
   );
 }
 
@@ -75,7 +96,7 @@ interface Active {
 function Calls({
   ready,
   masked,
-  quiet,
+  quietHours,
 }: CallHostProps & {
   readonly ready: NonNullable<ReturnType<typeof readyMessenger.getSnapshot>>;
 }): JSX.Element {
@@ -205,8 +226,11 @@ function Calls({
     [],
   );
 
+  const isQuiet =
+    quietHours !== null &&
+    isQuietHoursNow({ quietEnabled: true, quietStart: quietHours.start, quietEnd: quietHours.end });
   const incoming: CallRing | null =
-    ring === null || quiet || active !== null || mutedChats().includes(ring.roomId) ? null : ring;
+    ring === null || isQuiet || active !== null || mutedChats().includes(ring.roomId) ? null : ring;
   useEffect(() => (incoming === null ? undefined : ringTone()), [incoming]);
 
   const answer = (video: boolean): void => {

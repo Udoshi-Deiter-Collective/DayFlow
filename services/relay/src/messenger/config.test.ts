@@ -308,9 +308,9 @@ describe('scripts/messenger-keys.mjs', () => {
     const first = generateMessengerEnv();
     const second = generateMessengerEnv();
     const secretNames = Object.keys(first).filter((n) => /KEY|SECRET|PASSWORD/.test(n));
-    expect(secretNames).toHaveLength(6);
+    expect(secretNames).toHaveLength(8);
     const values = [first, second].flatMap((env: Env) => secretNames.map((n) => env[n]));
-    expect(new Set(values).size).toBe(12);
+    expect(new Set(values).size).toBe(16);
   });
 });
 

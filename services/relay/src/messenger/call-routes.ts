@@ -35,17 +35,19 @@ export function registerMessengerCallRoutes(
     config: { rateLimit: { max, timeWindow: '1 minute' }, isUnrecorded: true },
   });
 
-  app.get('/v1/messenger/calls', options(30), async (request, reply) => {
-    const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
-    if (!principal) return reply;
-    return { available: calls?.isOnFor(principal.accountId) === true };
-  });
   if (calls === null) {
     const hidden = { onRequest: [noStore, hideRoute] };
+    app.get('/v1/messenger/calls', hidden, hideRoute);
     app.post('/v1/messenger/calls/token', hidden, hideRoute);
     app.post('/v1/messenger/calls/state', hidden, hideRoute);
     return;
   }
+
+  app.get('/v1/messenger/calls', options(30), async (request, reply) => {
+    const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });
+    if (!principal) return reply;
+    return { available: calls.isOnFor(principal.accountId) };
+  });
 
   app.post('/v1/messenger/calls/token', options(30), async (request, reply) => {
     const principal = await authenticateRequest(ctx, request, reply, { allowPending: false });

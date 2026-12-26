@@ -15,8 +15,9 @@ export interface MessengerPartsProps {
   readonly onAccount: (isOpen: boolean) => void;
   /** The Privacy Curtain. */
   readonly masked: boolean;
-  /** Quiet hours: no call rings. */
-  readonly quiet: boolean;
+  /** In these hours no call rings. Null: quiet hours are off. */
+  readonly quietHours: { readonly start: string; readonly end: string } | null;
+  readonly isPageOpen: boolean;
 }
 
 /**
@@ -28,7 +29,8 @@ export function MessengerParts({
   onNavigate,
   onAccount,
   masked,
-  quiet,
+  quietHours,
+  isPageOpen,
 }: MessengerPartsProps): JSX.Element {
   const { accountId, failedRefresh, hasLiveSession } = useAuth();
   const signingOut = useSyncExternalStore(signOutRequest.subscribe, signOutRequest.getSnapshot);
@@ -45,7 +47,7 @@ export function MessengerParts({
   return (
     <>
       <Suspense fallback={null}>
-        <CallHost masked={masked} quiet={quiet} />
+        <CallHost masked={masked} quietHours={quietHours} isPageOpen={isPageOpen} />
       </Suspense>
       {hasLiveSession && note ? (
         <Suspense fallback={null}>

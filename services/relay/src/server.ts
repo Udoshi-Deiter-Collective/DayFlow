@@ -365,7 +365,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
           now: Date.now,
         }),
         rules: ruleTable(messengerConfig.safety.minorsEnabled),
-        now: Date.now,
+        now: () => Date.now(),
         log: app.log,
       });
       calls = running;
