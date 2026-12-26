@@ -145,8 +145,8 @@ export function MessageItem({
   const link =
     message.kind === 'text' && !message.noPreview && !isSealed ? firstLink(message.text) : null;
   return (
-    <li className="df-chat-msg">
-      <Avatar name={author} />
+    <li className="df-chat-msg" data-own={message.senderId === me}>
+      {message.senderId !== me ? <Avatar name={author} /> : null}
       <div className="df-chat-grow">
         <div className="df-chat-msg__head">
           <strong>{message.senderId === me ? 'You' : author}</strong>
@@ -195,20 +195,30 @@ export function MessageItem({
             </button>
           ))}
           {isPicking ? (
-            REACTIONS.map((emoji) => (
+            <>
               <button
-                key={emoji}
                 type="button"
                 className="df-chat-reaction"
-                aria-label={`React with ${emoji}`}
-                onClick={() => {
-                  setPicking(false);
-                  onReact(emoji);
-                }}
+                aria-label="Close reactions"
+                onClick={() => setPicking(false)}
               >
-                {emoji}
+                <Icon name="x" size={12} />
               </button>
-            ))
+              {REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  className="df-chat-reaction"
+                  aria-label={`React with ${emoji}`}
+                  onClick={() => {
+                    setPicking(false);
+                    onReact(emoji);
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </>
           ) : (
             <button
               type="button"

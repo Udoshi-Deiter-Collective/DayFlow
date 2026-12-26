@@ -169,7 +169,17 @@ export function ChatWindow({
               onInvite={() => setMeet({ room: active })}
             />
           ) : (
-            <p className="df-chat-empty df-chat-muted">Choose a person to message or call.</p>
+            !stage && (
+              <div className="df-chat-empty">
+                <Icon name="messages-square" size={40} />
+                <h3>Start a conversation</h3>
+                <p className="df-chat-muted">Choose a chat or find someone to message or call.</p>
+                <button type="button" className="df-chat-btn df-chat-btn--fill" onClick={jump}>
+                  <Icon name="search" size={16} />
+                  Find someone
+                </button>
+              </div>
+            )
           )}
         </div>
         {active && isHubOpen ? (

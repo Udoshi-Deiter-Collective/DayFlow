@@ -31,14 +31,20 @@ export function SharedHub({
     files: [],
     links: [],
   });
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const last = chat.messages[room.id]?.at(-1)?.id;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new message may carry something.
   useEffect(() => {
     let isWanted = true;
     store.shared(room.id).then(
-      (found) => isWanted && setShared(found),
-      () => undefined,
+      (found) => {
+        if (isWanted) {
+          setShared(found);
+          setStatus('ready');
+        }
+      },
+      () => isWanted && setStatus('error'),
     );
     return () => {
       isWanted = false;
@@ -75,6 +81,18 @@ export function SharedHub({
         ))}
       </div>
       <ul className="df-chat-hub__list">
+        {tab !== 'people' && (masked || shared[tab].length === 0) ? (
+          <li className="df-chat-empty df-chat-muted">
+            <Icon name={tab === 'files' ? 'file-text' : 'link-2'} size={26} />
+            {masked
+              ? 'Hidden'
+              : status === 'loading'
+                ? 'Loading…'
+                : status === 'error'
+                  ? 'Couldn’t load shared items.'
+                  : `No shared ${tab} yet`}
+          </li>
+        ) : null}
         {tab === 'files' && !masked
           ? shared.files.map((m) =>
               m.file ? (

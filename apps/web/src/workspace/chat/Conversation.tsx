@@ -50,7 +50,7 @@ export function RoomHeader({
       : 'Offline';
 
   return (
-    <header className="df-chat-head">
+    <div className="df-chat-head">
       <button
         type="button"
         className="df-chat-icon df-chat-back"
@@ -59,7 +59,7 @@ export function RoomHeader({
       >
         <Icon name="chevron-left" />
       </button>
-      <Avatar name={name} />
+      <Avatar name={name} online={!room.isGroup && online > 0} />
       <div className="df-chat-grow">
         <div className="df-chat-inline">
           <h3 className="df-chat-clip">{name}</h3>
@@ -106,7 +106,7 @@ export function RoomHeader({
         aria-label="Conf / Invite"
         onClick={onInvite}
       >
-        <Icon name="users" size={14} /> <span className="df-chat-wide">Conf / Invite</span>
+        <Icon name="users" size={14} /> <span className="df-chat-wide">Invite</span>
       </button>
       <button
         type="button"
@@ -117,7 +117,7 @@ export function RoomHeader({
       >
         <Icon name="layers" />
       </button>
-    </header>
+    </div>
   );
 }
 
@@ -144,7 +144,19 @@ export function Conversation({
   const messages = chat.messages[room.id] ?? [];
   const uploads = chat.uploads.filter((u) => u.roomId === room.id);
   const running = chat.calls[room.id];
-  const last = messages.at(-1)?.id;
+  const latest = messages.at(-1);
+  const last = latest?.id;
+  const own = latest?.senderId === me;
+  const following = useRef(true);
+  const [away, setAway] = useState(false);
+  const [hasNew, setHasNew] = useState(false);
+
+  const toLatest = (): void => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    following.current = true;
+    setAway(false);
+    setHasNew(false);
+  };
   const name = masked ? 'Chat' : roomName(room, chat.directory);
 
   const stage = (files: Iterable<File>): void => {
@@ -158,10 +170,21 @@ export function Conversation({
     setStaged((now) => [...now, ...fitting]);
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new last message scrolls down.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only follow new messages.
   useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [last, uploads.length]);
+    if (following.current || own) toLatest();
+    else setHasNew(true);
+  }, [last, own]);
+
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const resize = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
 
   return (
     <section
@@ -181,7 +204,19 @@ export function Conversation({
         stage(e.dataTransfer.files);
       }}
     >
-      <ol className="df-chat-messages" ref={list} aria-live="polite">
+      <ol
+        className="df-chat-messages"
+        ref={list}
+        onScroll={({ currentTarget: el }) => {
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          setAway(!following.current);
+          if (following.current) setHasNew(false);
+        }}
+        onLoadCapture={() => {
+          if (following.current) toLatest();
+        }}
+        aria-live="polite"
+      >
         {chat.hasMore[room.id] ? (
           <li className="df-chat-older">
             <button
@@ -239,6 +274,13 @@ export function Conversation({
         ))}
       </ol>
 
+      {away ? (
+        <div className="df-chat-catchup">
+          <button type="button" className="df-chat-btn" onClick={toLatest}>
+            {hasNew ? 'New messages ↓' : 'Latest ↓'}
+          </button>
+        </div>
+      ) : null}
       {isDropping ? (
         <div className="df-chat-drop">
           <strong>Drop files to send into {name}</strong>
@@ -255,6 +297,7 @@ export function Conversation({
         onUnstage={(index) => setStaged((now) => now.filter((_, i) => i !== index))}
         onFiles={stage}
         onSendStaged={(files) => {
+          toLatest();
           for (const file of files) store.sendFile(room.id, file);
           setStaged((now) => now.filter((f) => !files.includes(f)));
         }}
