@@ -12,8 +12,19 @@ DayFlow **cannot** be used to watch you from somewhere else. By design:
 
 - **It cannot be hidden.** There is no hidden mode, no way to remove the app icon, no disguised name, and no silent-launch option. If it is running, you can see it.
 - **No one can view your board remotely.** There is no feature that shows one person another person's dashboard. Not now, and not in a future version — shared boards, when they arrive, are announced on every participating device and can be left immediately and unilaterally.
-- **It has no location sharing, no message reading, and no camera or microphone access** unless you explicitly turn on voice control, which is off by default and shows a recording indicator whenever it is active.
+- **It has no location sharing, no reading of your messages, and no camera or microphone access** unless you explicitly turn on voice control, which is off by default and shows a recording indicator whenever it is active.
 - **It cannot send your data anywhere without a connection you approved.** Every active data source is listed in the app.
+
+## Messages
+
+If the messenger is on, you can write to people you accepted as contacts, and nobody else can reach you.
+
+- **Block** someone to stop them writing to you. They are not told.
+- **Report** someone and attach messages. The people running DayFlow see only what you attach.
+- **Someone else signed in to your messages?** Message settings → *Devices and recovery key* lists your devices; remove the ones you do not know.
+- **In danger:** contact your local emergency number first. A report is not watched around the clock.
+
+The server cannot read messages, so it cannot warn you about them or filter them.
 
 ## How to see exactly what it is collecting
 
