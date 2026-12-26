@@ -34,6 +34,10 @@ const HALF: f32 = 32.;
 const STEPS: usize = 96;
 /// Thirty pictures a second.
 const FRAME: Duration = Duration::from_millis(33);
+/// Ten a second where there is no graphics card and the pointer is elsewhere. There each picture
+/// makes the renderer paint that part of the window again, background and all, which measured
+/// about three times what painting the orbit itself costs.
+const SLOW: Duration = Duration::from_millis(100);
 /// A color with its strength already in it: red, green, blue, strength.
 type Light = [f32; 4];
 /// A glow from its middle to its edge.
@@ -83,6 +87,8 @@ struct Sim {
     elapsed: f32,
     last: Option<Instant>,
     press: Option<u32>,
+    /// The window is painted without a graphics card.
+    soft: bool,
     colors: [Color; 7],
     /// With a bright middle, and without: one of each for each color.
     glows: [(Glow, Glow); 7],
@@ -304,6 +310,7 @@ impl Sim {
             elapsed: 0.,
             last: None,
             press: None,
+            soft: false,
             colors,
             glows: colors.map(|c| (glow(c, colors[STAR], true), glow(c, colors[STAR], false))),
             paint: Vec::new(),
@@ -342,8 +349,19 @@ impl Sim {
             }
         }
     }
+    /// How long until the next picture: sooner while something answers the pointer.
+    fn pace(&self) -> Duration {
+        let stirred = self.pointer.active || self.pointer.energy > 0.02 || !self.waves.is_empty();
+        if self.soft && !stirred {
+            SLOW
+        } else {
+            FRAME
+        }
+    }
     fn advance(&mut self, dt: f32, width: f32, height: f32) {
+        // The orbit turns by the time that passed; what pushes particles takes short steps.
         self.elapsed += dt;
+        let dt = dt.min(0.05);
         let p = &mut self.pointer;
         let smooth = 1. - (-dt * 10.).exp();
         let next = (
@@ -379,7 +397,7 @@ impl Sim {
         let mut paint = std::mem::take(&mut self.paint);
         paint.clear();
         paint.resize(wide * high, [0.; 4]);
-        let dt = dt.unwrap_or(0.);
+        let dt = dt.unwrap_or(0.).min(0.05);
         let most = (width * 0.56).max(height * 2.4);
         let focal = width.max(height) * 1.65;
         let (cx, cy) = (width * 0.54, height * 0.52);
@@ -521,8 +539,12 @@ impl Sim {
         }
         let mut bytes = Vec::with_capacity(paint.len() * 4);
         for [r, g, b, a] in &paint {
-            let part = |v: &f32| ((v / a.max(1e-4)).min(1.) * 255.).round() as u8;
-            bytes.extend([part(r), part(g), part(b), (a.min(1.) * 255.).round() as u8])
+            if *a < 0.002 {
+                bytes.extend([0; 4]);
+                continue;
+            }
+            let part = |v: &f32| ((v / a).min(1.) * 255. + 0.5) as u8;
+            bytes.extend([part(r), part(g), part(b), (a.min(1.) * 255. + 0.5) as u8])
         }
         self.paint = paint;
         bytes
@@ -579,7 +601,10 @@ impl canvas::Program<Msg> for Swirl {
             event,
             iced::Event::Window(iced::window::Event::RedrawRequested(_))
         );
-        (redrawn && !self.still).then(|| canvas::Action::request_redraw_at(Instant::now() + FRAME))
+        (redrawn && !self.still).then(|| {
+            let pace = SIM.lock().unwrap_or_else(|e| e.into_inner()).pace();
+            canvas::Action::request_redraw_at(Instant::now() + pace)
+        })
     }
     fn draw(
         &self,
@@ -607,7 +632,8 @@ impl canvas::Program<Msg> for Swirl {
             .last
             .replace(now)
             .filter(|_| !self.still)
-            .map(|last| (now - last).as_secs_f32().clamp(0.001, 0.05));
+            .map(|last| (now - last).as_secs_f32().clamp(0.001, 0.25));
+        sim.soft = matches!(renderer, Renderer::Secondary(_));
         let picture = Handle::from_rgba(
             wide as u32,
             high as u32,
