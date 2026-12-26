@@ -27,7 +27,12 @@ packages:
 # Reviewed 2026-12-25 (apps/web calls: livekit-client's transitive deps):
 #   - webrtc-adapter (grunt build), sdp (npm run build): author-side `prepare` scripts only; zero
 #     preinstall/install/postinstall scripts.
+#
+# Reviewed 2026-12-26 (apps/web chat over Matrix: matrix-js-sdk's dependency):
+#   - content-type 3.1.1 (jshttp, MIT, no dependencies, ships only dist/): author-side `prepare`
+#     script only; zero preinstall/install/postinstall scripts.
 onlyBuiltDependencies:
+  - content-type
   - aria-hidden
   - chrono-node
   - cookie
