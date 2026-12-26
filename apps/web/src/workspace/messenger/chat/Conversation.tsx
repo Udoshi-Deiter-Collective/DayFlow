@@ -54,6 +54,9 @@ export interface MessageActions {
   readonly onLeave?: () => void;
   /** The person in a chat of two, the people in a group. */
   readonly onPeople?: () => void;
+  /** Alerts for this chat. Missing: not offered. */
+  readonly onAlerts?: () => void;
+  readonly isAlerting?: boolean;
   readonly onCompare?: (userId: string) => void;
 }
 
@@ -299,6 +302,14 @@ export function Conversation(props: ConversationProps): JSX.Element {
     ...(actions.onPeople === undefined
       ? []
       : [{ label: isGroup ? 'People' : 'Report or block…', onSelect: actions.onPeople }]),
+    ...(actions.onAlerts === undefined
+      ? []
+      : [
+          {
+            label: actions.isAlerting ? 'Stop alerts for this chat' : 'Alert me for this chat',
+            onSelect: actions.onAlerts,
+          },
+        ]),
     ...(actions.onLeave === undefined
       ? []
       : [{ label: 'Leave this chat', onSelect: actions.onLeave }]),

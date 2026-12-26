@@ -136,6 +136,21 @@ class FakeStore:
         return []
 
 
+class FakePushers:
+    async def add_or_update_pusher(
+        self,
+        user_id: str,
+        kind: str,
+        app_id: str,
+        app_display_name: str,
+        device_display_name: str,
+        pushkey: str,
+        lang: str | None,
+        data: dict[str, Any],
+    ) -> None:
+        return None
+
+
 class FakeApi:
     def __init__(self, respond: Responder) -> None:
         self.reactor = task.Clock()
@@ -150,6 +165,7 @@ class FakeApi:
             get_clock=lambda: clock,
             get_device_message_handler=lambda: self.handler,
             get_datastores=lambda: SimpleNamespace(main=self.store),
+            get_pusherpool=lambda: FakePushers(),
             get_profile_handler=FakeProfiles,
             get_e2e_keys_handler=lambda: self.keys,
         )

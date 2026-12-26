@@ -11,9 +11,10 @@ import {
 } from 'react';
 import { lazyPart } from '../../version/lazyPart';
 import { ActionMenu } from './ActionMenu';
+import { useRaised } from './alerts/useRaised';
 import { ChatList } from './chat/ChatList';
 import { Conversation, type MessageActions } from './chat/Conversation';
-import { partnerOf, UNKNOWN_NAME } from './chat/chatModel';
+import { partnerOf, titleOf, UNKNOWN_NAME } from './chat/chatModel';
 import { type AppClient, comparingOf } from './clientHolder';
 import { ContactsDialog, type ContactsView } from './contacts/ContactsDialog';
 import type { Contact, ContactsApi } from './contacts/contactsApi';
@@ -23,6 +24,7 @@ import { usePeople } from './contacts/usePeople';
 import type { MessengerStart } from './devicesPlace';
 import { lastChat } from './lastChat';
 import type { PageDialog } from './messagesDialogs';
+import { chatNamed, openRequest } from './openRequest';
 import { type ReportSource, sourceFor, sourceFrom } from './safety/reportSource';
 import '../auth/auth.css';
 import '../tasks/tasks.css';
@@ -35,7 +37,7 @@ const MessagesDialogs = lazyPart(() => import('./messagesDialogs').then((m) => m
 
 export interface ChatsPageProps {
   readonly scope: string;
-  readonly client: Pick<AppClient, 'conversations' | 'trust' | 'userId'>;
+  readonly client: Pick<AppClient, 'conversations' | 'push' | 'trust' | 'userId'>;
   readonly api: ContactsApi;
   readonly masked: boolean;
   /** Opens the devices or a comparison of emoji over the chats. Missing: neither can open. */
@@ -128,6 +130,19 @@ export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProp
     }
     setIsStarting(false);
   };
+  // Asked for by the board or by Glance. A name is matched here, against the titles on this device.
+  const wanted = useSyncExternalStore(openRequest.subscribe, openRequest.getSnapshot);
+  const openWanted = useRef(open);
+  openWanted.current = open;
+  useEffect(() => {
+    if (wanted === null || chats.length === 0) return;
+    openRequest.set(null);
+    if (wanted.name === null) return;
+    const titles = chats.map((c) => ({ roomId: c.roomId, title: titleOf(c, me, nameOf) }));
+    const roomId = chatNamed(titles, wanted.name);
+    if (roomId !== null) openWanted.current(roomId);
+  }, [wanted, chats, me, nameOf]);
+  const alerts = useRaised();
   const back = (): void => {
     const row = [...(box.current?.querySelectorAll<HTMLElement>('.df-chats__row') ?? [])].find(
       (el) => el.dataset['roving'] === openId,
@@ -197,6 +212,12 @@ export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProp
     },
     onLeave: () => show({ kind: 'leave', chat: of }),
     onPeople: () => show({ kind: of.kind === 'group' ? 'group' : 'person', chat: of }),
+    ...(alerts.rooms === null
+      ? {}
+      : {
+          isAlerting: alerts.rooms.includes(of.roomId),
+          onAlerts: () => void alerts.toggle(of.roomId).catch(() => setStatus(FAILED)),
+        }),
     ...(compare === undefined
       ? {}
       : { onCompare: (userId: string) => compare({ userId, name: nameOf(userId) }) }),
@@ -303,6 +324,7 @@ export function ChatsPage({ scope, client, api, masked, onPlace }: ChatsPageProp
             dialog={dialog}
             conversations={conversations}
             chats={chats}
+            push={client.push}
             people={people}
             api={api}
             me={me}

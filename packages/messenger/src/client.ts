@@ -26,6 +26,7 @@ import { chatDatabase, deleteDatabases, existingDatabases } from './local/databa
 import { KEPT_AFTER_END_MS, type OwnerState, openOwnerState } from './local/local-state.js';
 import type { StoredDevice } from './local/records.js';
 import { createObservable } from './observable.js';
+import { createPush } from './push.js';
 import { createConversations } from './rooms/conversations.js';
 import { createFileTransfer } from './rooms/file-transfer.js';
 import { askRelay } from './session/ask-relay.js';
@@ -53,6 +54,7 @@ export type OpenedClient = Pick<
   | 'conversations'
   | 'keys'
   | 'pauseSending'
+  | 'push'
   | 'trust'
   | 'unsent'
   | 'wipe'
@@ -196,7 +198,7 @@ async function settleEnd(
 interface Running
   extends Pick<
     OpenedClient,
-    'backup' | 'calls' | 'conversations' | 'keys' | 'pauseSending' | 'trust' | 'unsent'
+    'backup' | 'calls' | 'conversations' | 'keys' | 'pauseSending' | 'push' | 'trust' | 'unsent'
   > {
   readonly sessionEnd: Promise<SessionEnd>;
   /** Stops syncing, closes the encryption store and forgets the tokens. */
@@ -360,8 +362,9 @@ async function start(
     const trust = { ...people, ...comparisons, ownDevices: createOwnDevices({ matrix, crypto }) };
     const calls = createCallSignalling({ matrix, crypto, stopped });
     await matrix.startClient({ initialSyncLimit: 30 });
+    const push = createPush(matrix);
     return {
-      ...{ backup: backup.state, calls, conversations, keys, pauseSending, trust, unsent },
+      ...{ backup: backup.state, calls, conversations, keys, pauseSending, push, trust, unsent },
       ...{ sessionEnd, stop },
     };
   } catch (error) {
@@ -371,7 +374,7 @@ async function start(
 }
 
 function lifecycle(
-  { backup, calls, conversations, keys, pauseSending, trust, unsent, sessionEnd, stop }: Running,
+  { backup, calls, conversations, keys, pauseSending, push, trust, unsent, sessionEnd, stop }: Running,
   options: MessengerOptions,
   local: OwnerState,
   release: () => Promise<void>,
@@ -412,6 +415,7 @@ function lifecycle(
     calls,
     conversations,
     keys,
+    push,
     trust,
     unsent,
     pauseSending,

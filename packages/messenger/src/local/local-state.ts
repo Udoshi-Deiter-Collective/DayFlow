@@ -209,6 +209,17 @@ const forgetRestoring = (isOver: (scope: string) => boolean): void => {
   if (restored === null || isOver(restored.scope)) localStorage.removeItem(RESTORED);
 };
 
+/**
+ * What the app itself keeps about an account's messages: the board's history of who waited, and the
+ * settings of its alerts. They go with the messages.
+ */
+const forgetAppState = (isOver: (scope: string) => boolean): void => {
+  const waiting = 'dayflow-messenger-waiting:';
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(waiting) && isOver(key.slice(waiting.length))) localStorage.removeItem(key);
+  }
+};
+
 export function openOwnerState(now: () => number): OwnerState {
   const allStores = (): Promise<readonly StoreId[]> => readOr<readonly StoreId[]>([], storeIds);
   const entries = (scope: string): Promise<readonly StoreEntry[]> =>
@@ -288,6 +299,7 @@ export function openOwnerState(now: () => number): OwnerState {
       await deleteStores(all.filter(([owner]) => owner !== scope));
       await tidy((s) => s !== scope);
       forgetRestoring((s) => s !== scope);
+      forgetAppState((s) => s !== scope);
       if (all.some(([owner]) => owner === scope)) {
         await transact('readwrite', async (tx) => {
           const ended = (await entriesOf(tx, scope)).filter((e) => e.endedAt !== null);
@@ -320,6 +332,9 @@ export function openOwnerState(now: () => number): OwnerState {
       await deleteStores((await allStores()).filter(([owner]) => owner === scope));
       await tidy((s) => s === scope);
       forgetRestoring((s) => s === scope);
+      forgetAppState((s) => s === scope);
+      localStorage.removeItem('dayflow-messenger-pushkey');
+      localStorage.removeItem('dayflow-messenger-quiet');
       localStorage.removeItem(NOTE);
     },
 

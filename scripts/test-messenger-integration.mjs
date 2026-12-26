@@ -203,6 +203,15 @@ async function writeSettings(folder) {
     DAYFLOW_LIVEKIT_TCP_PORT: String(PORT.livekitTcp),
     DAYFLOW_LIVEKIT_UDP_PORT: String(PORT.livekitUdp),
     SYNAPSE_POLICY_URL: 'http://policy-stub:8080/v1/internal/messenger/policy',
+    // Alerts: the stub has no such path, which is enough to see that Synapse reaches it.
+    DAYFLOW_MATRIX_PUSH_GATEWAY_URL: 'http://policy-stub:8080/_matrix/push/v1/notify',
+    DAYFLOW_WEBPUSH_SUBJECT: 'mailto:ops@example.test',
+    DAYFLOW_WEBPUSH_PRIVATE_KEY: Buffer.from(
+      generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({
+        type: 'pkcs8',
+        format: 'pem',
+      }),
+    ).toString('base64'),
     POSTGRES_PASSWORD: randomBytes(32).toString('base64url'),
     POSTGRES_APP_PASSWORD: randomBytes(32).toString('base64url'),
     MESSENGER_IT_HTTPD_CONF: path.join(folder, 'httpd.conf'),

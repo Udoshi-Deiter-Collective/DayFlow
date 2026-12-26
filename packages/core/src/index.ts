@@ -145,6 +145,8 @@ export {
   SIGNAL_VALUE_KINDS,
   STREAM_KEYS,
 } from './signals/index.js';
+export type { MessengerState } from './signals/messenger.js';
+export { parseMessengerState } from './signals/messenger.js';
 // time/clock — the injected Clock/Rng ports (existing).
 export type { Clock, Rng } from './time/clock.js';
 export { advanceBy, fixedClock, nextInt, seededRng } from './time/clock.js';

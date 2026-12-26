@@ -94,3 +94,16 @@
 .df-contacts__qr path {
   fill: black; /* palette-allow: cameras need a QR code to be black on white */
 }
+
+.df-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.df-handoff a {
+  display: inline-block;
+  padding: 12px 0;
+}

@@ -24,6 +24,7 @@ from .group_people import GROUP_PEOPLE_PATH, GroupPeople
 from .identity import guard_identity
 from .lookups import guard_keys, guard_profiles
 from .private_api import checked_method, store_of
+from .pushers import guard_pushers
 from .shared_rooms import PATH, SharedRooms
 from .to_device import guard_to_device
 
@@ -46,6 +47,8 @@ Classify = Callable[[], Awaitable[bool | Question]]
 class PolicyConfig:
     url: str
     secret: str = field(repr=False)
+    # DayFlow's push gateway. None: no pusher at all.
+    push_url: str | None = None
 
 
 def _required(config: dict[str, Any], key: str) -> str:
@@ -186,6 +189,7 @@ class DayFlowPolicy:
         guard_profiles(api)
         guard_keys(api)
         guard_identity(api, self._ask)
+        guard_pushers(api, config.push_url)
         api.register_web_resource(PATH, SharedRooms(api, config.secret))
         api.register_web_resource(GROUP_PEOPLE_PATH, GroupPeople(api, config.secret))
         api.register_web_resource(CALL_PEOPLE_PATH, CallPeople(api, config.secret))
@@ -203,7 +207,11 @@ class DayFlowPolicy:
 
     @staticmethod
     def parse_config(config: dict[str, Any]) -> PolicyConfig:
-        return PolicyConfig(url=_required(config, "url"), secret=_required(config, "secret"))
+        return PolicyConfig(
+            url=_required(config, "url"),
+            secret=_required(config, "secret"),
+            push_url=config.get("push_url") or None,
+        )
 
     async def check_event_allowed(self, event: EventBase, state: State) -> tuple[bool, None]:
         async def question() -> bool | Question:

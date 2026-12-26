@@ -221,6 +221,9 @@ const rawEnvSchema = z.object({
   DAYFLOW_LIVEKIT_INTERNAL_URL: z.string().optional(),
   DAYFLOW_LIVEKIT_API_KEY: z.string().optional(),
   DAYFLOW_LIVEKIT_API_SECRET: z.string().optional(),
+  DAYFLOW_WEBPUSH_PRIVATE_KEY: z.string().optional(),
+  DAYFLOW_WEBPUSH_SUBJECT: z.string().optional(),
+  DAYFLOW_MATRIX_PUSH_GATEWAY_URL: z.string().optional(),
 });
 
 function extractUrlPassword(rawUrl: string): string | null {

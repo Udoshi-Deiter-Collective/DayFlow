@@ -133,6 +133,8 @@ describe('the relay with the messenger off', () => {
       new Set([
         ...PHASE_1_PATHS,
         NAMES_PATH,
+        // Phase 5. Its rooms route is under the same address.
+        '/v1/messenger/push',
         ...[...PHASE_2_ROUTES, ...PHASE_3_ROUTES, ...CALL_ROUTES].map(([, path]) => path),
       ]),
     );
