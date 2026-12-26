@@ -34,6 +34,8 @@ export interface Room {
   readonly lastAt: string;
   readonly last: StoredMessage | null;
   readonly matrixRoomId?: string;
+  /** Nothing readable from a person goes into it. */
+  readonly encrypted?: boolean;
 }
 
 export interface NewMessage {
@@ -121,8 +123,9 @@ export function createChatStore(pool: Pool, { isMatrixOn = false } = {}) {
       unread: string;
       last: MessageRow | null;
       matrix_room_id: string | null;
+      encrypted: boolean;
     }>(
-      `SELECT r.id, r.is_group, r.title, r.last_message_at, r.matrix_room_id,
+      `SELECT r.id, r.is_group, r.title, r.last_message_at, r.matrix_room_id, r.encrypted,
               (SELECT array_agg(account_id) FROM chat_members WHERE room_id = r.id) AS members,
               (SELECT count(*) FROM chat_messages
                 WHERE room_id = r.id AND id > me.read_id AND sender_id <> me.account_id
@@ -145,6 +148,7 @@ export function createChatStore(pool: Pool, { isMatrixOn = false } = {}) {
       // In JSON the time is a string.
       last: r.last ? toMessage({ ...r.last, created_at: new Date(r.last.created_at) }) : null,
       ...(r.matrix_room_id ? { matrixRoomId: r.matrix_room_id } : {}),
+      ...(r.encrypted ? { encrypted: true } : {}),
     }));
   };
 
@@ -166,18 +170,32 @@ export function createChatStore(pool: Pool, { isMatrixOn = false } = {}) {
      * Records the Matrix room of a chat and returns the one that counts: the first to be recorded
      * stays. Null when that Matrix room belongs to another chat.
      */
-    async setMatrixRoom(roomId: string, matrixRoomId: string): Promise<string | null> {
+    async setMatrixRoom(
+      roomId: string,
+      matrixRoomId: string,
+      isEncrypted = false,
+    ): Promise<string | null> {
       try {
         const res = await pool.query<{ matrix_room_id: string }>(
-          `UPDATE chat_rooms SET matrix_room_id = COALESCE(matrix_room_id, $2)
+          // Marked only by whoever's room counts, and never unmarked.
+          `UPDATE chat_rooms SET matrix_room_id = COALESCE(matrix_room_id, $2),
+                  encrypted = encrypted OR ($3 AND COALESCE(matrix_room_id, $2) = $2)
             WHERE id = $1 RETURNING matrix_room_id`,
-          [roomId, matrixRoomId],
+          [roomId, matrixRoomId, isEncrypted],
         );
         return res.rows[0]?.matrix_room_id ?? null;
       } catch (error) {
         if ((error as { code?: string }).code === '23505') return null;
         throw error;
       }
+    },
+
+    async isEncrypted(roomId: string): Promise<boolean> {
+      const res = await pool.query<{ encrypted: boolean }>(
+        'SELECT encrypted FROM chat_rooms WHERE id = $1',
+        [roomId],
+      );
+      return res.rows[0]?.encrypted === true;
     },
 
     async people(): Promise<Person[]> {
@@ -329,7 +347,38 @@ export function createChatStore(pool: Pool, { isMatrixOn = false } = {}) {
         'SELECT * FROM chat_messages WHERE file_id = $1 LIMIT 1',
         [fileId],
       );
-      return res.rows[0] ? toMessage(res.rows[0]).file : null;
+      if (res.rows[0]) return toMessage(res.rows[0]).file;
+      const sealed = await pool.query<{ size: string }>(
+        'SELECT size FROM chat_sealed_files WHERE id = $1',
+        [fileId],
+      );
+      return sealed.rows[0]
+        ? {
+            id: fileId,
+            name: 'file',
+            mime: 'application/octet-stream',
+            size: Number(sealed.rows[0].size),
+          }
+        : null;
+    },
+
+    async addSealedFile(
+      roomId: string,
+      uploaderId: string,
+      file: { id: string; size: number },
+    ): Promise<void> {
+      await pool.query(
+        'INSERT INTO chat_sealed_files (id, room_id, uploader_id, size) VALUES ($1, $2, $3, $4)',
+        [file.id, roomId, uploaderId, file.size],
+      );
+    },
+
+    async hasSealedFile(roomId: string, fileId: string): Promise<boolean> {
+      const res = await pool.query(
+        'SELECT 1 FROM chat_sealed_files WHERE id = $1 AND room_id = $2',
+        [fileId, roomId],
+      );
+      return res.rows.length > 0;
     },
 
     async savePush(accountId: string, endpoint: string): Promise<void> {

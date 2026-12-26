@@ -22,6 +22,7 @@ import { workspaceTelemetry } from './api/telemetry';
 import { shelfFocusRequest } from './board/shelfFocus';
 import { CardDataProvider } from './board/useCardData';
 import { isSampleWatch } from './board/watchBindings';
+import { mayForgetKeys } from './chat/leaving';
 import { emitGlancePtt } from './glance/glancePresence';
 import { motionFreeze } from './orbit/motionFreeze';
 import { type OrbitSplit, splitOrbitEntries } from './orbit/orbitLayout';
@@ -310,7 +311,7 @@ function WorkspaceInner(): JSX.Element {
   const route = address === 'messages' ? 'overview' : address;
   const [, startTransition] = useTransition();
   const { appearance, toggleAppearance } = useAppearanceBridge();
-  const { account, hasLiveSession, getAccessToken, signOut } = useAuth();
+  const { account, accountId, hasLiveSession, getAccessToken, signOut } = useAuth();
   const {
     state,
     entries,
@@ -691,6 +692,7 @@ function WorkspaceInner(): JSX.Element {
       toggleAppearance,
       signIn: () => navigate('login'),
       signOut: async () => {
+        if (!mayForgetKeys(accountId)) return;
         const ok = await signOut();
         showToast(ok ? 'Signed out' : 'Could not sign out');
         if (ok) navigate('login');
@@ -702,7 +704,7 @@ function WorkspaceInner(): JSX.Element {
       },
       openSpread,
     }),
-    [navigate, openSpread, signOut, toggleAppearance, toggleKiosk],
+    [navigate, openSpread, accountId, signOut, toggleAppearance, toggleKiosk],
   );
   const actions = useActionPipeline(uiCommands);
   const { dispatch } = actions;

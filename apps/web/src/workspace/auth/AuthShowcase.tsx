@@ -1,5 +1,6 @@
 import { type FormEvent, type JSX, useActionState, useEffect, useRef, useState } from 'react';
 import { methodLabel, type OAuthProviderId } from '../api/authApi';
+import { mayForgetKeys } from '../chat/leaving';
 import type { WorkspaceRoute } from '../router';
 import { useAuth } from '../state/authStore';
 import { BrandWordmark } from '../ui/BrandWordmark';
@@ -54,12 +55,13 @@ export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps):
     checkDeviceApproval,
     recoverPendingDevice,
     signOut,
+    accountId,
   } = useAuth();
 
   const onNavigate = navigate;
 
   const handleSignOut = async (): Promise<void> => {
-    void signOut();
+    if (mayForgetKeys(accountId)) void signOut();
   };
 
   const requestAccount = mode === 'request-account';

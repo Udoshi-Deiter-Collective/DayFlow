@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../api';
-import { createIds, fromEvents, type MatrixEvent, newestPage, unreadAfter } from './timeline';
+import {
+  createIds,
+  FOREIGN,
+  fromEvents,
+  type MatrixEvent,
+  newestPage,
+  unreadAfter,
+} from './timeline';
 
 const ACCOUNTS = new Map([
   ['@a:x', 'ann'],
@@ -99,6 +106,32 @@ describe('fromEvents', () => {
   });
 });
 
+describe('a message that carries a sealed file', () => {
+  it('is shown as that file, and as words when the description is not to be trusted', () => {
+    const file = {
+      id: 'f1',
+      name: 'scan.png',
+      mime: 'image/png',
+      size: 3,
+      chunk: 1024 * 1024,
+      key: `${'A'.repeat(43)}=`,
+    };
+    const [good, bad] = fromEvents(
+      [
+        text('$1', 1000, '@a:x', { 'my.dayflow.file': file }),
+        text('$2', 2000, '@a:x', { 'my.dayflow.file': { ...file, id: '../x' } }),
+      ],
+      context(),
+    );
+    expect(good).toMatchObject({
+      kind: 'file',
+      text: '',
+      file: { id: 'f1', name: 'scan.png', url: '', sealed: { key: file.key } },
+    });
+    expect(bad).toMatchObject({ kind: 'text', file: null });
+  });
+});
+
 describe('newestPage', () => {
   const message = (id: number): Message => ({
     id,
@@ -167,5 +200,21 @@ describe('unreadAfter', () => {
 
   it('counts everything in a room that was never read', () => {
     expect(unreadAfter(events.slice(1), '@c:x', null)).toBe(2);
+  });
+});
+
+describe('how a message arrived', () => {
+  it('says which were encrypted, and nothing else counts', () => {
+    const shown = fromEvents([{ ...text('$a', 1), isEncrypted: true }, text('$b', 2)], context());
+    expect(shown.map((m) => m.isEncrypted === true)).toEqual([true, false]);
+  });
+
+  it('does not show the words of one that another than its sender encrypted', () => {
+    const [shown] = fromEvents(
+      [{ ...text('send it here', 1), isEncrypted: true, isForeignSender: true }],
+      context(),
+    );
+    expect(shown?.text).toBe(FOREIGN);
+    expect(shown?.file).toBeNull();
   });
 });

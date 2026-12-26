@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon';
 import { type Message, REACTIONS } from './api';
 import { callText, fileSize, firstLink, invite } from './names';
 import { Avatar, host, useLinkPreview } from './parts';
+import { SealedFileCard } from './SealedFile';
 
 export const fileType = (name: string): string =>
   (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] ?? 'file').toUpperCase();
@@ -126,6 +127,7 @@ export function MessageItem({
   me,
   masked,
   isLive,
+  isSealed = false,
   onJoin,
   onReact,
 }: {
@@ -134,11 +136,14 @@ export function MessageItem({
   readonly me: string | undefined;
   readonly masked: boolean;
   readonly isLive: boolean;
+  /** An encrypted chat asks the server about no address. */
+  readonly isSealed?: boolean;
   readonly onJoin: ((video: boolean) => void) | null;
   readonly onReact: (emoji: string) => void;
 }): JSX.Element {
   const [isPicking, setPicking] = useState(false);
-  const link = message.kind === 'text' && !message.noPreview ? firstLink(message.text) : null;
+  const link =
+    message.kind === 'text' && !message.noPreview && !isSealed ? firstLink(message.text) : null;
   return (
     <li className="df-chat-msg">
       <Avatar name={author} />
@@ -148,6 +153,9 @@ export function MessageItem({
           <time className="df-chat-muted" dateTime={message.at}>
             {new Date(message.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </time>
+          {isSealed && !message.isEncrypted && message.kind !== 'call' ? (
+            <span className="df-chat-chip">Not encrypted</span>
+          ) : null}
         </div>
         {masked ? (
           <p className="df-chat-msg__text">Hidden</p>
@@ -157,7 +165,16 @@ export function MessageItem({
             {message.kind === 'call' ? (
               <p className="df-chat-msg__text df-chat-muted">{callText(message)}</p>
             ) : null}
-            {message.kind === 'file' ? <FileCard message={message} /> : null}
+            {message.kind === 'file' ? (
+              message.file?.sealed ? (
+                <SealedFileCard
+                  roomId={message.roomId}
+                  file={{ ...message.file, sealed: message.file.sealed }}
+                />
+              ) : (
+                <FileCard message={message} />
+              )
+            ) : null}
             {message.kind === 'invite' ? (
               <InviteCard message={message} isLive={isLive} onJoin={onJoin} />
             ) : null}

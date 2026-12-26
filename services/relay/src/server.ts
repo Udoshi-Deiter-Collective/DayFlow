@@ -21,6 +21,7 @@ import { registerPasskeyRoutes } from './auth/passkey.js';
 import type { AuthContext } from './auth/sessions.js';
 import { registerStepUpRoutes } from './auth/step-up-routes.js';
 import { registerTotpRoutes } from './auth/totp.js';
+import { joinMatrixRoom } from './chat/join.js';
 import { registerChatRoutes } from './chat/routes.js';
 import type { ChatStore } from './chat/store.js';
 import type { RelayConfig } from './config.js';
@@ -516,6 +517,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     registerChatRoutes(app, authCtx, {
       config: config.chat,
       store: options.chatStore,
+      ...(directory && matrix
+        ? { joinMatrixRoom: joinMatrixRoom(directory, matrix, config.messenger?.serverName ?? '') }
+        : {}),
       siteHost: new URL(config.publicUrl).hostname,
       linkKey: createHmac('sha256', config.masterKey).update('dayflow chat file links').digest(),
       ...(options.livekitFetch ? { fetch: options.livekitFetch } : {}),

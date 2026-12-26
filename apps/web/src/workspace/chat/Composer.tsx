@@ -9,6 +9,7 @@ import { useVoiceNote } from './useVoiceNote';
 
 export function Composer({
   name,
+  isSealed,
   staged,
   onUnstage,
   onFiles,
@@ -18,6 +19,8 @@ export function Composer({
   onError,
 }: {
   readonly name: string;
+  /** The server is then asked about no address. */
+  readonly isSealed: boolean;
   readonly staged: readonly File[];
   readonly onUnstage: (index: number) => void;
   /** Puts files with the message being written. */
@@ -40,7 +43,7 @@ export function Composer({
     const wait = setTimeout(() => setSettled(link), 500);
     return () => clearTimeout(wait);
   }, [link]);
-  const shown = link !== null && link !== dismissed ? link : null;
+  const shown = !isSealed && link !== null && link !== dismissed ? link : null;
   const preview = useLinkPreview(shown === settled ? shown : null);
 
   useEffect(() => field.current?.focus(), []);

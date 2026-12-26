@@ -45,6 +45,14 @@ class PlaintextTest(EventTestCase):
                 self.assertEqual(self.decide(event_type, content), (True, 1))
                 self.assertEqual(self.decide(event_type, content, allow=False), (False, 1))
 
+    def test_a_room_that_is_encrypted_takes_no_readable_message(self) -> None:
+        sealed = {**DIRECT, ("m.room.encryption", ""): make("m.room.encryption", ANN, {}, "")}
+        api = load_plain()
+        allowed, _ = self.ask(api, make("m.room.message", ANN, TEXT), sealed)
+        self.assertEqual((allowed, len(api.http_client.requests)), (False, 0))
+        allowed, _ = self.ask(api, make("m.reaction", ANN, REACTION), sealed)
+        self.assertIs(allowed, True)
+
     def test_without_the_switch_they_are_refused_and_the_relay_is_not_asked(self) -> None:
         for event_type, content in (("m.room.message", TEXT), ("m.reaction", REACTION)):
             self.assertEqual(self.decide(event_type, content, plaintext=False), (False, 0))

@@ -24,6 +24,7 @@ export function Rail({
   onCallPerson,
   onMeet,
   footer,
+  onKeys,
 }: {
   readonly store: ChatStore;
   readonly chat: ChatState;
@@ -32,6 +33,8 @@ export function Rail({
   readonly onCallPerson: (personId: string, video: boolean) => void;
   readonly onMeet: () => void;
   readonly footer: JSX.Element | null;
+  /** Null where nothing is encrypted. */
+  readonly onKeys: (() => void) | null;
 }): JSX.Element {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -176,6 +179,11 @@ export function Rail({
         ) : null}
       </div>
       {footer}
+      {onKeys ? (
+        <button type="button" className="df-chat-btn df-chat-btn--small" onClick={onKeys}>
+          {chat.keys === 'locked' ? 'Read earlier messages' : 'Recovery key'}
+        </button>
+      ) : null}
       <div className="df-chat-self">
         <Avatar name={myName} online={chat.connected} />
         <span className="df-chat-grow">
