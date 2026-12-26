@@ -153,6 +153,9 @@ export function MessageItem({
           <time className="df-chat-muted" dateTime={message.at}>
             {new Date(message.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </time>
+          {isSealed && !message.isEncrypted && message.kind !== 'call' ? (
+            <span className="df-chat-chip">Not encrypted</span>
+          ) : null}
         </div>
         {masked ? (
           <p className="df-chat-msg__text">Hidden</p>

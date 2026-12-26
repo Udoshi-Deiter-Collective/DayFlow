@@ -15,6 +15,7 @@ import { CHUNK_BYTES, encryptFile, newFileKey } from './crypto/files';
 import { prepareStreaming } from './crypto/open';
 import { safeMime, toBase64 } from './crypto/sealed';
 import { noteUnsavedKeys } from './leaving';
+import { asKnown, isMarked } from './sealedRooms';
 import { type KeyStatus, type MessageTransport, relayTransport } from './transport';
 
 export interface Upload {
@@ -61,6 +62,7 @@ const EMPTY: ChatState = {
 
 const RETRY_MS = 3000;
 const MATRIX_RETRY_MS = 30_000;
+const UNREACHABLE = 'This chat is encrypted and can’t be reached just now.';
 
 const merge = (old: readonly Message[], next: readonly Message[]): Message[] =>
   [...new Map([...old, ...next].map((m) => [m.id, m])).values()].sort(
@@ -92,6 +94,20 @@ export function createChatStore(token: () => string | null) {
     for (const listener of listeners) listener();
   };
 
+  const known = (room: Room): Room => {
+    const me = state.directory?.me;
+    return me ? asKnown(me, room) : room;
+  };
+  const isSealed = (roomId: string): boolean => {
+    const me = state.directory?.me;
+    const room = state.rooms.find((r) => r.id === roomId);
+    return room?.encrypted === true || (!!me && isMarked(me, roomId));
+  };
+  /** The relay would get it readable: it is not even sent there to be refused. */
+  const keepFromRelay = (roomId: string): void => {
+    if (via === relayTransport && isSealed(roomId)) throw new Error(UNREACHABLE);
+  };
+
   const quietly = (work: Promise<unknown>): void => {
     void work.catch(() => undefined);
   };
@@ -109,7 +125,7 @@ export function createChatStore(token: () => string | null) {
     const rooms = await used.rooms();
     // Numbered by a transport that has been replaced meanwhile.
     if (used !== via) return;
-    set({ rooms });
+    set({ rooms: rooms.map(known) });
     if (state.activeRoom) markRead(state.activeRoom);
   };
 
@@ -326,8 +342,9 @@ export function createChatStore(token: () => string | null) {
     clientId: string,
     onProgress: (share: number) => void,
   ): Promise<Message> => {
+    keepFromRelay(roomId);
     const used = via;
-    const isKnown = state.rooms.find((r) => r.id === roomId)?.encrypted === true;
+    const isKnown = isSealed(roomId);
     if (!isKnown && !(await used.seals(roomId))) {
       return used.fromRelay(await upload(roomId, file, clientId, token, onProgress));
     }
@@ -367,7 +384,7 @@ export function createChatStore(token: () => string | null) {
 
     /** The direct chat with one person, or a group of several. */
     async openWith(members: readonly string[], title?: string): Promise<string> {
-      const room = await via.createRoom(members, title);
+      const room = known(await via.createRoom(members, title));
       set({ rooms: [room, ...state.rooms.filter((r) => r.id !== room.id)] });
       openRoom(room.id);
       return room.id;
@@ -386,6 +403,7 @@ export function createChatStore(token: () => string | null) {
     },
 
     async send(roomId: string, text: string, noPreview = false): Promise<void> {
+      keepFromRelay(roomId);
       received(await via.send(roomId, text, crypto.randomUUID(), noPreview));
     },
 

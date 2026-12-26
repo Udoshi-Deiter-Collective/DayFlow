@@ -7,6 +7,7 @@ import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
 import { fileSize, personName, roomName } from './names';
 import { Avatar } from './parts';
+import { mayBeSealed } from './sealedRooms';
 import type { ChatState, ChatStore } from './store';
 
 const day = (at: string): string => {
@@ -248,6 +249,7 @@ export function Conversation({
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
       <Composer
+        isSealed={mayBeSealed(room, chat.directory?.encryption === true)}
         name={name}
         staged={staged}
         onUnstage={(index) => setStaged((now) => now.filter((_, i) => i !== index))}

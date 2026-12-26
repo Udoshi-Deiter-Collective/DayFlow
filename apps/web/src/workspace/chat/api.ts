@@ -27,6 +27,13 @@ export interface Message {
   readonly file: ChatFile | null;
   readonly clientId: string | null;
   readonly at: string;
+  /** Set only here, for what this browser saw arrive encrypted. */
+  readonly isEncrypted?: boolean;
+}
+
+/** A message from the relay was not encrypted, whatever it says of itself. */
+export function unproven({ isEncrypted: _claimed, ...message }: Message): Message {
+  return message;
 }
 
 export const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🔥'] as const;

@@ -14,7 +14,12 @@ export interface MatrixEvent {
   readonly ts: number;
   readonly content: Readonly<Record<string, unknown>>;
   readonly isRedacted?: boolean;
+  readonly isEncrypted?: boolean;
+  /** Encrypted by a device of someone other than the named sender. */
+  readonly isForeignSender?: boolean;
 }
+
+export const FOREIGN = 'This message is hidden: it was not encrypted by the person it names.';
 
 export const NO_PREVIEW = 'my.dayflow.no_preview';
 
@@ -94,14 +99,14 @@ export function fromEvents(events: readonly MatrixEvent[], context: Context): Me
     const { body } = event.content;
     if (event.type !== 'm.room.message' || event.isRedacted) return [];
     if (senderId === undefined || typeof body !== 'string') return [];
-    const file = parseSealed(event.content[SEALED_KEY]);
+    const file = event.isForeignSender ? null : parseSealed(event.content[SEALED_KEY]);
     return [
       {
         id: context.ids.matrix(event.id, event.ts),
         roomId: context.roomId,
         senderId,
         kind: file ? 'file' : 'text',
-        text: file ? '' : body,
+        text: event.isForeignSender ? FOREIGN : file ? '' : body,
         noPreview: event.content[NO_PREVIEW] === true,
         reactions: [...(reactions.get(event.id) ?? [])]
           .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -116,6 +121,7 @@ export function fromEvents(events: readonly MatrixEvent[], context: Context): Me
         },
         clientId: null,
         at: new Date(event.ts).toISOString(),
+        ...(event.isEncrypted && { isEncrypted: true }),
       },
     ];
   });

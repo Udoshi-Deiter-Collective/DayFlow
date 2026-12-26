@@ -1,5 +1,6 @@
 /** The Matrix transport, shared between tabs where there are keys to look after. */
 
+import { unproven } from '../api';
 import type { MessageTransport } from '../transport';
 import { browserLocks, shareAcrossTabs } from './shared-tabs';
 import { createIds } from './timeline';
@@ -19,7 +20,7 @@ export async function connectMatrixTransport(
     name,
     locks: browserLocks(name),
     listeners,
-    fromRelay: (m) => ({ ...m, id: ids.relay(m.id, Date.parse(m.at)) }),
+    fromRelay: (m) => ({ ...unproven(m), id: ids.relay(m.id, Date.parse(m.at)) }),
     create: (tell) => createMatrixTransport(accountId, tell, { encryption }),
   });
 }

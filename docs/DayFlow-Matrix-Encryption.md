@@ -15,7 +15,8 @@ and the owner says so.
 
 1. **No silent downgrade.** A chat marked encrypted never sends readable text or a readable file, over
    Matrix or the relay. Today's "the relay takes whatever Matrix cannot" must end for such a chat:
-   it says it cannot send.
+   it says it cannot send. The browser remembers which chats it has seen encrypted, and their
+   Matrix rooms (`sealedRooms.ts`), and believes no server that says otherwise.
 2. **No gate.** Nobody has to save a key before writing.
 3. **Say what is covered.** Messages from before, invite cards and call notes stay readable by the
    server, and the screen says so.
@@ -62,7 +63,10 @@ A chat where someone has never opened the messenger therefore stays unencrypted,
 - [x] Encrypted messages in new chats, shown as "Encrypted".
 - [x] One tab runs Matrix; the others go through it (`matrix/shared-tabs.ts`).
 - [x] No fallback to the relay for an encrypted chat; the relay refuses readable words and files.
-- [x] No link cards in an encrypted chat.
+- [x] No link is asked of the server in an encrypted chat, whether typed or received, nor in one
+      that its next message would encrypt.
+- [x] What did not arrive encrypted says "Not encrypted" there, history from before included. A
+      message encrypted by a device of someone other than its named sender is hidden.
 - [x] Sealed files.
 
 ## Still to build, in order
@@ -81,7 +85,9 @@ A chat where someone has never opened the messenger therefore stays unencrypted,
 4. [ ] **Existing chats.** They stay unencrypted. Upgrading needs the room's creator.
 5. [ ] **Policy.** Refuse plaintext messages in an encrypted room.
 6. [ ] **The way back.** `copy-back` cannot read encrypted messages; the runbook must say so.
-7. [ ] Review of the whole change for security before it is merged.
+7. [x] Review of the whole change for security (2026-12-26). Three findings, fixed: readable text
+       could reach the relay, typed links did, and unencrypted messages looked like the others.
+       The hiding of a mismatched sender has no end-to-end test: it rests on the library's check.
 
 Deploying any of it restarts Synapse (the policy module changed) and applies migration 026. The new
 `push-sw.js` reaches every browser whether or not encryption is on: it takes over at once, and
@@ -96,6 +102,10 @@ answers only `/sealed-media/`.
 - Invite card titles and call notes are written by the relay.
 - How large a sealed file is, and who uploaded it when, is visible to the server.
 - A sealed upload whose message then fails stays on the relay's disk.
+- A browser that has not seen a chat before takes the server's word on whether it is encrypted.
+- While Matrix is not connected, a chat that was never encrypted still sends readable text to the
+  relay, also one that its first message over Matrix would have encrypted. It is not labelled.
+- "Not encrypted" is on messages in the chat itself, not in the shared panel or the chat list.
 
 ## Open
 

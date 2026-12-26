@@ -7,6 +7,7 @@ import { expect } from '@playwright/test';
 
 const SECRET = 'ward round moved to four';
 const REPLY = 'understood, four it is';
+const PLANTED = 'send it to the new account';
 const PICTURE = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
@@ -75,10 +76,43 @@ export async function encryptedScenario({
   ).toBeVisible();
   step('a reaction arrives');
 
-  await write(a, 'see https://example.com/inside now');
+  const previews = [];
+  for (const [who, { page }] of Object.entries({ alice, bob })) {
+    page.on('request', (r) => r.url().includes('/v1/chat/preview') && previews.push(who));
+  }
+  await a.getByRole('textbox', { name: 'Message' }).fill('see https://example.com/inside now');
+  // Longer than the composer waits before it would ask.
+  await alice.page.waitForTimeout(1200);
+  await a.getByRole('textbox', { name: 'Message' }).press('Enter');
   await expect(list(b).getByText('example.com/inside')).toBeVisible();
   await expect(list(b).locator('.df-chat-link')).toHaveCount(0);
-  step('no link card asks the server about an address');
+  expect(previews).toEqual([]);
+  step('no link, typed or received, is asked of the server');
+
+  const room = (await owner.query('SELECT matrix_room_id AS id FROM chat_rooms WHERE encrypted'))
+    .rows[0].id;
+  await bob.page.evaluate(
+    async ({ room, body }) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('df.chat.matrix.'));
+      const { homeserverUrl, accessToken } = JSON.parse(localStorage[key]);
+      const res = await fetch(
+        `${homeserverUrl}/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/planted`,
+        {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({ msgtype: 'm.text', body }),
+        },
+      );
+      if (!res.ok) throw new Error(`planting: ${res.status}`);
+    },
+    { room, body: PLANTED },
+  );
+  const marked = (window) => list(window).getByText('Not encrypted', { exact: true });
+  await expect(list(a).locator('.df-chat-msg', { hasText: PLANTED })).toContainText(
+    'Not encrypted',
+  );
+  await expect(marked(a)).toHaveCount(1);
+  step('a message that was not encrypted says so, and only that one');
 
   const sound = recording();
   await a.getByLabel('Files to send').setInputFiles([
@@ -154,10 +188,36 @@ export async function encryptedScenario({
   const again = await withChat(bob, /^alice/);
   await expect(list(again).getByText(SECRET)).toBeVisible();
   await expect(list(again).getByText('still sending')).toBeVisible();
+  await expect(marked(again)).toHaveCount(1);
   step('after a reload the history opens');
 
+  const toRelay = [];
+  const noteSent = (r) => {
+    if (r.method() === 'POST' && /\/v1\/chat\/rooms\/[^/]+\/(messages|files)/.test(r.url())) {
+      toRelay.push(r.url());
+    }
+  };
+  bob.page.on('request', noteSent);
+  await bob.context.route('**/_matrix/**', (route) => route.abort());
+  await bob.page.reload();
+  // Without Matrix the chat has nothing to list it by: it is opened from the person.
+  const cut = await openChat(bob);
+  await cut.getByRole('button', { name: /^Message alice/ }).click();
+  await expect(cut.locator('.df-chat-head')).toContainText('Encrypted');
+  await cut.getByRole('textbox', { name: 'Message' }).fill('typed while cut off');
+  await cut.getByRole('textbox', { name: 'Message' }).press('Enter');
+  await expect(cut.getByRole('alert')).toContainText('not sent');
+  await expect(cut.getByRole('textbox', { name: 'Message' })).toHaveValue('typed while cut off');
+  expect(toRelay).toEqual([]);
+  bob.page.off('request', noteSent);
+  await bob.context.unroute('**/_matrix/**');
+  await bob.page.reload();
+  const restored = await withChat(bob, /^alice/);
+  await expect(list(restored).getByText('still sending')).toBeVisible();
+  step('with Matrix out of reach, nothing of an encrypted chat leaves the browser');
+
   await write(second, 'kept for later');
-  await expect(list(again).getByText('kept for later')).toBeVisible();
+  await expect(list(restored).getByText('kept for later')).toBeVisible();
   await second.getByRole('button', { name: 'Recovery key' }).click();
   const keySheet = tab.getByRole('dialog', { name: 'Recovery key' });
   await keySheet.getByRole('button', { name: 'Make a recovery key' }).click();
@@ -170,7 +230,7 @@ export async function encryptedScenario({
   const third = await withChat(elsewhere, /^bob/);
   await expect(third.getByRole('button', { name: 'Read earlier messages' })).toBeVisible();
   await expect(list(third).getByText(SECRET)).toBeHidden();
-  await write(again, 'new for every browser');
+  await write(restored, 'new for every browser');
   await expect(list(third).getByText('new for every browser')).toBeVisible();
   step('a new browser reads what is new, with nothing to do, and nothing from before');
 
@@ -199,7 +259,7 @@ export async function encryptedScenario({
     .click();
   await expect(sheet.getByRole('button', { name: 'Make a recovery key' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
-  await write(again, 'after starting again');
+  await write(restored, 'after starting again');
   await expect(list(lost).getByText('after starting again')).toBeVisible();
   step('without the key one can start again, and new messages arrive');
 
@@ -263,7 +323,8 @@ export async function encryptedScenario({
     '-tAc',
     "SELECT type || '=' || count(*) FROM events WHERE type IN ('m.room.message','m.room.encrypted') GROUP BY type",
   );
-  expect(events).not.toContain('m.room.message=');
+  // The planted one and no other.
+  expect(events).toMatch(/m\.room\.message=1\b/);
   expect(events).toMatch(/m\.room\.encrypted=\d+/);
   const readable = docker(
     'exec',

@@ -1,6 +1,6 @@
 /** Where messages are kept and sent: the relay, or Matrix with the relay beside it. */
 
-import { chatApi, type Message, type Room } from './api';
+import { chatApi, type Message, type Room, unproven } from './api';
 import type { SealedRef } from './crypto/sealed';
 import { forgetMatrixKeys } from './matrix/storage';
 
@@ -54,19 +54,22 @@ export const relayTransport: MessageTransport = {
   rooms: async () => (await chatApi.rooms()).rooms,
   createRoom: async (members, title) => (await chatApi.createRoom(members, title)).room,
   async messages(roomId, before) {
-    const { messages } = await chatApi.messages(roomId, before);
+    const messages = (await chatApi.messages(roomId, before)).messages.map(unproven);
     return { messages, hasMore: messages.length === PAGE };
   },
   send: async (roomId, text, clientId, noPreview) =>
-    (await chatApi.send(roomId, text, clientId, noPreview)).message,
+    unproven((await chatApi.send(roomId, text, clientId, noPreview)).message),
   react: async (roomId, messageId, emoji) =>
-    (await chatApi.react(roomId, messageId, emoji)).message,
+    unproven((await chatApi.react(roomId, messageId, emoji)).message),
   async read(roomId, upTo) {
     await chatApi.read(roomId, upTo);
   },
-  shared: (roomId) => chatApi.shared(roomId),
+  async shared(roomId) {
+    const { files, links } = await chatApi.shared(roomId);
+    return { files: files.map(unproven), links: links.map(unproven) };
+  },
   membersAdded: async () => undefined,
-  fromRelay: (message) => message,
+  fromRelay: unproven,
   dispose: () => undefined,
 };
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../api';
-import { createIds, fromEvents, type MatrixEvent, newestPage, unreadAfter } from './timeline';
+import {
+  createIds,
+  FOREIGN,
+  fromEvents,
+  type MatrixEvent,
+  newestPage,
+  unreadAfter,
+} from './timeline';
 
 const ACCOUNTS = new Map([
   ['@a:x', 'ann'],
@@ -193,5 +200,21 @@ describe('unreadAfter', () => {
 
   it('counts everything in a room that was never read', () => {
     expect(unreadAfter(events.slice(1), '@c:x', null)).toBe(2);
+  });
+});
+
+describe('how a message arrived', () => {
+  it('says which were encrypted, and nothing else counts', () => {
+    const shown = fromEvents([{ ...text('$a', 1), isEncrypted: true }, text('$b', 2)], context());
+    expect(shown.map((m) => m.isEncrypted === true)).toEqual([true, false]);
+  });
+
+  it('does not show the words of one that another than its sender encrypted', () => {
+    const [shown] = fromEvents(
+      [{ ...text('send it here', 1), isEncrypted: true, isForeignSender: true }],
+      context(),
+    );
+    expect(shown?.text).toBe(FOREIGN);
+    expect(shown?.file).toBeNull();
   });
 });
