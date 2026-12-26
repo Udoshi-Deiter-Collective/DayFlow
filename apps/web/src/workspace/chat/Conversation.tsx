@@ -65,10 +65,12 @@ export function RoomHeader({
           <h3 className="df-chat-clip">{name}</h3>
           <span className="df-chat-chip df-chat-muted">
             {room.isGroup ? `${room.members.length} members` : 'Direct'}
-            {room.encrypted ? ' · Encrypted' : ''}
           </span>
         </div>
-        <p className="df-chat-muted df-chat-clip">{subtitle}</p>
+        <p className="df-chat-muted df-chat-clip">
+          {room.encrypted ? 'Encrypted · ' : ''}
+          {subtitle}
+        </p>
       </div>
       {chat.directory?.calls && !isInCall ? (
         running ? (
