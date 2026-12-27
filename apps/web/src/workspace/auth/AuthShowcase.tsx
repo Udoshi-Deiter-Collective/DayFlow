@@ -32,6 +32,9 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** The downloads page of the desktop Messenger, served beside the web app. */
+const MESSENGER_DOWNLOADS = '/downloads/messenger/0.3.4/index.html';
+
 /**
  * Split Liquid Glass Auth Showcase (`/next/login` and `/next/request-account`),
  * ported from Alpha with React 19 `useActionState`, zero small logo on left panel,
@@ -593,6 +596,9 @@ export function AuthShowcase({ mode, onNavigate: navigate }: AuthShowcaseProps):
               >
                 What DayFlow collects
               </button>
+              <a className="df-auth-text-btn" href={MESSENGER_DOWNLOADS}>
+                Get the Messenger app
+              </a>
               <button
                 type="button"
                 className="df-auth-text-btn"
