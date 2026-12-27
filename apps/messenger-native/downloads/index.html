@@ -1,23 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-appearance="dark">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>DayFlow Messenger</title>
 <link rel="icon" href="/dayflow-logo.png">
+<link rel="stylesheet" href="/alpha/generated/theme.css">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(60rem 36rem at 85% 10%,#113052,transparent),#070c13;color:#eff7ff;font:16px/1.55 system-ui,sans-serif}
+body{margin:0;background:radial-gradient(60rem 36rem at 85% 10%,color-mix(in srgb,var(--df-ui-primary) 26%,var(--df-ui-on-primary)),transparent),var(--df-ui-background);color:var(--df-ui-on-background);font:16px/1.55 system-ui,sans-serif}
 main{margin:auto;max-width:1200px;padding:clamp(20px,5vw,68px)}
 header,article{display:flex;align-items:center;gap:14px}header{font-size:20px;font-weight:600}
-header img{border-radius:12px}header span{margin-left:auto;border:1px solid #335271;padding:5px 14px;border-radius:32px;color:#9ad6ff;font-size:13px}
+header img{border-radius:12px}header span{margin-left:auto;border:1px solid var(--df-ui-outline);padding:5px 14px;border-radius:32px;color:var(--df-ui-tertiary);font-size:13px}
 section{display:grid;grid-template-columns:1fr 1.2fr;gap:36px;align-items:center;margin:44px 0}
 h1{font-size:clamp(36px,4.5vw,58px);letter-spacing:-.05em;line-height:1.05;margin:0 0 20px}
-p,small{color:#bacbe0}small{display:block;font-size:14px}a{color:#91d8ff}a:focus-visible{outline:3px solid white;outline-offset:3px}
-article{margin:9px 0;border:1px solid #30435b;background:#132131b5;padding:14px 17px;border-radius:18px;justify-content:space-between}
-article a{padding:10px 16px;border-radius:24px;background:#9cdcff;color:#082139;text-decoration:none;font-weight:650;font-size:14px}article a:hover{background:#d3efff}
-figure{margin:0}figure img{width:100%;border-radius:20px;box-shadow:0 20px 70px #0007}figcaption{color:#a7bbd6;font-size:13px;margin-top:8px}
-footer{border-top:1px solid #30435b;padding-top:16px}h2{font-size:20px;margin:0}
+p,small{color:var(--df-ui-on-surface-variant)}small{display:block;font-size:14px}a{color:var(--df-ui-tertiary)}a:focus-visible{outline:3px solid var(--df-ui-on-background);outline-offset:3px}
+article{margin:9px 0;border:1px solid var(--df-ui-outline);background:color-mix(in srgb,var(--df-ui-primary-container) 72%,transparent);padding:14px 17px;border-radius:18px;justify-content:space-between}
+article a{padding:10px 16px;border-radius:24px;background:var(--df-ui-tertiary);color:var(--df-ui-on-tertiary);text-decoration:none;font-weight:650;font-size:14px}article a:hover{background:var(--df-ui-on-tertiary-container)}
+figure{margin:0}figure img{width:100%;border-radius:20px;box-shadow:var(--df-layout-overlay-shadow)}figcaption{color:var(--df-ui-on-surface-variant);font-size:13px;margin-top:8px}
+footer{border-top:1px solid var(--df-ui-outline);padding-top:16px}h2{font-size:20px;margin:0}
 @media(max-width:850px){section{grid-template-columns:1fr;gap:24px;margin:32px 0}header{font-size:16px}article{padding:12px}}
 </style>
 <main>

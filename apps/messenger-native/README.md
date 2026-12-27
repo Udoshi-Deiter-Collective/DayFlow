@@ -26,13 +26,13 @@ If the browser does not have the backup key, enter your existing recovery key in
 
 ## Scope
 
-* Conversations support groups, reactions, voice notes, encrypted files, shared links and files, history loading, and native LiveKit calls. Message drafts live in memory. The rare DayFlow alert plays at source volume on 5% of incoming alerts.
-* In Matrix mode an unavailable encryption key leaves the message unsent. Relay-only installations support readable messages. Web link preview requests are limited to relay-only chats.
-* Live call and presence events arrive over the relay stream. History refreshes periodically and loads up to 2,000 Matrix messages. Recovery & devices supports entering a recovery key and verifying another device. If you have lost all copies, the destructive backup restart remains a web operation.
-* Image and audio previews run locally. Inline video uses an installed FFmpeg executable with a supported container. Sound depends on the native audio decoder. Save a copy to use your preferred player for other formats.
-* See [PARITY.md](PARITY.md) for test coverage and remaining work. Native hardware permissions, screen readers and behavior on each display server need separate validation.
-* The OS credential store holds the relay refresh cookie, Matrix session and local store passphrase when available. Without it, plan to sign in again and expect to lose access to earlier messages when the app closes. Signing out ends the relay session. The local Matrix store is separate from the browser.
-* The app opens a temporary IPv4 loopback listener on a random port and creates a proof key. The relay checks the approved browser family, a three-minute confirmation nonce and the POST origin. The callback carries a single-use code valid for 60 seconds. The app exchanges it with the verifier for an independent desktop session. Browser cookies and access tokens stay out of the callback.
+- Conversations support groups, reactions, voice notes, encrypted files, shared links and files, history loading, and native LiveKit calls. Message drafts live in memory. The rare DayFlow alert plays at source volume on 5% of incoming alerts.
+- In Matrix mode an unavailable encryption key leaves the message unsent. Relay-only installations support readable messages. Web link preview requests are limited to relay-only chats.
+- Live call and presence events arrive over the relay stream. History refreshes periodically and loads up to 2,000 Matrix messages. Recovery & devices supports entering a recovery key and verifying another device. If you have lost all copies, the destructive backup restart remains a web operation.
+- Image and audio previews run locally. Inline video uses an installed FFmpeg executable with a supported container. Sound depends on the native audio decoder. Save a copy to use your preferred player for other formats.
+- See [PARITY.md](PARITY.md) for test coverage and remaining work. Native hardware permissions, screen readers and behavior on each display server need separate validation.
+- The OS credential store holds the relay refresh cookie, Matrix session and local store passphrase when available. Without it, plan to sign in again and expect to lose access to earlier messages when the app closes. Signing out ends the relay session. The local Matrix store is separate from the browser.
+- The app opens a temporary IPv4 loopback listener on a random port and creates a proof key. The relay checks the approved browser family, a three-minute confirmation nonce and the POST origin. The callback carries a single-use code valid for 60 seconds. The app exchanges it with the verifier for an independent desktop session. Browser cookies and access tokens stay out of the callback.
 
 ## Development
 
