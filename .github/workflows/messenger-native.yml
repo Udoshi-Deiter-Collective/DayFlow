@@ -26,7 +26,7 @@ jobs:
       run:
         working-directory: apps/messenger-native
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Build Windows portable app
@@ -101,14 +101,14 @@ jobs:
             echo "Verified Intel binary via Rosetta"
           fi
           ditto -c -k --keepParent "$app" DayFlow-Messenger-macOS-universal.zip
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Render-${{ runner.os }}
           path: |
             apps/messenger-native/light.png
             apps/messenger-native/dark.png
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Native-${{ runner.os }}
           path: apps/messenger-native/DayFlow-Messenger-*
