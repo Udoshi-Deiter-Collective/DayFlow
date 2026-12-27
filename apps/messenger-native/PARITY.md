@@ -6,6 +6,8 @@ Reference implementation in `apps/web/src/workspace/chat`. Checks below require 
 
 - [x] Borderless DayFlow window with rounded corners when restored, embedded Source Sans, theme colors, Orbit header and icons. Dark and light screenshots, including an actual narrow window.
 - [x] Drag the title, resize from the corner, maximize, restore, double-click the title, minimize, remap and close using native controls. Openbox and Xvfb on Linux.
+- [x] Drag every edge and corner outward and inward on X11 and Wayland. Check both window origin and size. On X11 also check minimum size and restore. On macOS, unit tests cover the geometry of the anchored edge and minimum size.
+- [ ] Exercise real mouse drags on Windows and macOS, including a second display with different scaling.
 - [x] Browser approval on the same computer, one-time return to the desktop and separate session. The integration harness exercises the actual loopback listener and relay.
 - [x] Temporary Linux Secret Service write, read and delete. The main integration run also works without a keyring.
 - [x] Reopen the same Matrix device with an isolated Linux keyring and SQLite store, read pre-login history and verify the relay credential is removed after logout. The HTTP fixture removes the secure cookie flag for loopback only.
@@ -41,22 +43,25 @@ Reference implementation in `apps/web/src/workspace/chat`. Checks below require 
 - [x] Share an isolated 960 × 600 Xvfb desktop from native code and verify playback of a distinct screen tile in Chromium.
 - [ ] Verify speaker and microphone selection, mute, camera and screen sharing on physical hardware. Sharing currently captures only the first display with user confirmation.
 
-## Release 0.3.3
+## Release 0.3.4
 
-[Download DayFlow Messenger](https://www.dayflow.my/downloads/messenger/0.3.3/index.html) · [Native runner results](https://github.com/Udoshi-Deiter-Collective/DayFlow/actions/runs/52017637685)
+[Download DayFlow Messenger](https://www.dayflow.my/downloads/messenger/0.3.4/index.html) · [Windows runner](https://github.com/Udoshi-Deiter-Collective/DayFlow/actions/runs/52025156816) · [macOS runner](https://github.com/Udoshi-Deiter-Collective/DayFlow/actions/runs/52052495078)
 
-The Linux run passed seven local tests and four separate tests for video playback, audio and credentials, encrypted messaging and relay messaging. Windows and macOS each passed seven local tests plus launch and packaging checks. The three tests requiring media fixtures or disposable service stacks were not run on Windows or macOS. Physical devices, the user's own chat history and system notification delivery have not been verified.
+Linux passed 12 local tests, standalone media and credential checks, both messaging suites, and an additional image fixture test. A desktop window connected to disposable accounts displayed a browser image in the conversation, the Files panel, a full preview and a narrow window. The launch check verified both themes with the software and Vulkan renderers. Windows passed 12 local tests and the launch and installer checks. The macOS runner passed 12 local tests on Apple silicon and verified dark and light renders for both architectures. The Intel launch ran under Rosetta. The messaging and hardware suites have only run on Linux with virtual devices.
+
+The Linux package was built from the source in `b8a3da0`. The Windows build also includes the Direct3D dependency fix from `6b9089c`. The Mac build includes the Windows dependency fix and the launch check from `3c558ef`, which waits for Iced to draw and verifies the requested theme. The separate change to the software animation rate in `3da69af` is for a later release.
 
 ## Packages
 
+- [x] Fetch all four published packages, compare the public bytes with the local release artifacts and validate the public SHA-256 checksums.
 - [x] Linux amd64 Debian package installed in a clean Ubuntu 24.04 container, rendered both themes, passed window controls and uninstalled. Public download compared with local bytes.
 - [x] Linux launcher name and icon lookup, all five icon sizes, X11 window class and 512 px icon. Headless Weston reported the expected Wayland app ID. Both themes rendered.
 - [x] Windows x64 application name, Start menu link, icon resources, installation, render, uninstall and download verification on Windows.
-- [x] Universal macOS 0.3.3 application, name, icon, architecture checks, ad hoc signing, render and download verification. Both Apple silicon and the Intel build under Rosetta launched.
+- [x] Universal macOS 0.3.4 application, name, icon, architecture checks, ad hoc signing, render and download verification. Both Apple silicon and the Intel build under Rosetta launched.
 - [ ] Windows publisher signing, Apple Developer ID signing and notarization need credentials. Hardware checks on Intel and Apple silicon remain open.
 
 ## Reproduce
 
-In this directory run `cargo test --locked`, `cargo test --locked play_video -- --ignored` and `./test-linux-media.sh`. The Linux script starts an isolated D-Bus session, a temporary GNOME keyring and a null ALSA device. Run `./test-window.sh /path/to/dayflow-native` with Xvfb, Openbox, xdotool and xwininfo. This accepts a release executable.
+In this directory run `cargo test --locked`, `cargo test --locked play_video -- --ignored` and `./test-linux-media.sh`. The Linux script starts an isolated D-Bus session, a temporary GNOME keyring and a null ALSA device. Run `./test-window.sh /path/to/dayflow-native` with Xvfb, Openbox, xdotool and xwininfo. Run `./test-wayland.sh /path/to/dayflow-native` with Xvfb, xauth, Weston and xdotool. Both scripts run the release executable in an isolated display.
 
 From the repository root run `node scripts/test-chat-e2e.mjs --native` after prebuilding the tests, relay and web app. Run `node scripts/test-chat-e2e.mjs --native-relay` separately to exercise a relay-only deployment. Add `--virtual-screen` to the encrypted run on Linux with Xvfb to check screen sharing without capturing the user's desktop. Add `--private-keyring` on x86-64 Linux to exercise an isolated Secret Service and SQLite store. The CI workflow runs the packaged Windows and macOS applications in demo mode. Windows checks run on Windows Server 2025.
