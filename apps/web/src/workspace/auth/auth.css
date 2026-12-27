@@ -302,6 +302,7 @@
   font: var(--df-font-caption);
   color: var(--df-ink-secondary);
   cursor: pointer;
+  text-decoration: none;
 }
 
 .df-auth-text-btn:hover {

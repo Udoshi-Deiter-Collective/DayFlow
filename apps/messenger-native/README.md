@@ -4,7 +4,7 @@ This app uses Rust, Iced, the Matrix Rust SDK and native audio. It draws its own
 
 ## Use
 
-1. Install the Linux amd64 package on Ubuntu 24.04 or later, unzip the universal app on macOS, or run Windows Setup or the portable x64 executable. These previews have no verified publisher signature. The Mac app is ad hoc signed and has no notarization.
+1. Install the Linux amd64 package on Ubuntu 24.04 or later, unzip the universal app on macOS, or run Windows Setup or the portable x64 executable. The Mac app is signed and notarized by Apple. The Windows and Linux previews have no verified publisher signature yet; if Windows shows “Windows protected your PC”, choose **More info**, then **Run anyway**.
 2. Choose **Sign in with browser** on a computer where the default browser has an approved DayFlow session. Check the account, choose **Continue to Messenger**, then return to the desktop window.
 3. Search by contact or conversation name with Ctrl+K or Command+K. Click a person to chat, or choose **New** and select several people. Press Enter to send or Shift+Enter for another line. Drag files onto the conversation to stage them. Click a bubble or shared link to copy it. Click the profile for desktop notifications, recovery and sign-out.
 4. Drag the header to move the window. Use the top-right icons to minimize, maximize or restore, and close. Closing exits Messenger. Keep it minimized to receive alerts.
