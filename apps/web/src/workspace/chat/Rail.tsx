@@ -24,6 +24,7 @@ export function Rail({
   onCallPerson,
   onMeet,
   footer,
+  onKeys,
 }: {
   readonly store: ChatStore;
   readonly chat: ChatState;
@@ -32,6 +33,8 @@ export function Rail({
   readonly onCallPerson: (personId: string, video: boolean) => void;
   readonly onMeet: () => void;
   readonly footer: JSX.Element | null;
+  /** Null where nothing is encrypted. */
+  readonly onKeys: (() => void) | null;
 }): JSX.Element {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -71,7 +74,7 @@ export function Rail({
           <span className="df-chat-grow">
             <span className="df-chat-inline">
               <strong className="df-chat-clip df-chat-grow">{name}</strong>
-              <span className="df-chat-muted">{when(room.lastAt)}</span>
+              <span className="df-chat-muted df-chat-time">{when(room.lastAt)}</span>
             </span>
             <span className="df-chat-inline">
               <span className="df-chat-muted df-chat-clip df-chat-grow">
@@ -94,7 +97,7 @@ export function Rail({
         <button
           type="button"
           className="df-chat-row"
-          aria-label={`Message ${person.name}, ${isOnline ? 'online' : 'offline'}`}
+          aria-label={`Message ${name}, ${isOnline ? 'online' : 'offline'}`}
           onClick={() => onOpenPerson(person.id)}
         >
           <Avatar name={name} online={isOnline} />
@@ -108,7 +111,7 @@ export function Rail({
             <button
               type="button"
               className="df-chat-icon"
-              aria-label={`Voice call ${person.name}`}
+              aria-label={`Voice call ${name}`}
               onClick={() => onCallPerson(person.id, false)}
             >
               <Icon name="phone" size={16} />
@@ -116,7 +119,7 @@ export function Rail({
             <button
               type="button"
               className="df-chat-icon"
-              aria-label={`Video call ${person.name}`}
+              aria-label={`Video call ${name}`}
               onClick={() => onCallPerson(person.id, true)}
             >
               <Icon name="video" size={16} />
@@ -145,7 +148,7 @@ export function Rail({
         <input
           type="search"
           aria-label="Find people or chats"
-          placeholder="Filter people or rooms…"
+          placeholder="Search chats and people"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -165,7 +168,22 @@ export function Rail({
       </div>
       <div className="df-chat-rail__list">
         <ul>{rooms.map(roomRow)}</ul>
-        {filter === 'all' ? (
+        {rooms.length === 0 && (filter !== 'all' || (q && people.length === 0)) ? (
+          <div className="df-chat-empty" role="status">
+            <p>{q ? 'No matches' : filter === 'live' ? 'No live calls' : 'You’re all caught up'}</p>
+            <button
+              type="button"
+              className="df-chat-btn"
+              onClick={() => {
+                setQuery('');
+                setFilter('all');
+              }}
+            >
+              Show all chats
+            </button>
+          </div>
+        ) : null}
+        {filter === 'all' && (!q || people.length > 0) ? (
           <>
             <h4>People · {online} online</h4>
             <ul>{people.map(personRow)}</ul>
@@ -176,8 +194,13 @@ export function Rail({
         ) : null}
       </div>
       {footer}
+      {onKeys ? (
+        <button type="button" className="df-chat-btn df-chat-btn--small" onClick={onKeys}>
+          {chat.keys === 'locked' ? 'Read earlier messages' : 'Recovery key'}
+        </button>
+      ) : null}
       <div className="df-chat-self">
-        <Avatar name={myName} online={chat.connected} />
+        <Avatar name={masked ? 'You' : myName} online={chat.connected} />
         <span className="df-chat-grow">
           <strong className="df-chat-clip">{masked ? 'You' : myName}</strong>
           <span className="df-chat-muted">{chat.connected ? 'Available' : 'Connecting…'}</span>

@@ -28,7 +28,8 @@ def load_plain(allow: bool = True, plaintext: bool = True) -> FakeApi:
 class PlaintextTest(EventTestCase):
     def decide(self, event_type: str, content: Any, **load: bool) -> tuple[bool, int]:
         api = load_plain(**load)
-        allowed, _ = self.ask(api, make(event_type, ANN, content), DIRECT)
+        plain = {k: v for k, v in DIRECT.items() if k != ("m.room.encryption", "")}
+        allowed, _ = self.ask(api, make(event_type, ANN, content), plain)
         return allowed, len(api.http_client.requests)
 
     def test_readable_messages_and_reactions_are_for_the_relay_to_decide(self) -> None:
@@ -44,6 +45,14 @@ class PlaintextTest(EventTestCase):
             with self.subTest(content=content):
                 self.assertEqual(self.decide(event_type, content), (True, 1))
                 self.assertEqual(self.decide(event_type, content, allow=False), (False, 1))
+
+    def test_a_room_that_is_encrypted_takes_no_readable_message(self) -> None:
+        sealed = {**DIRECT, ("m.room.encryption", ""): make("m.room.encryption", ANN, {}, "")}
+        api = load_plain()
+        allowed, _ = self.ask(api, make("m.room.message", ANN, TEXT), sealed)
+        self.assertEqual((allowed, len(api.http_client.requests)), (False, 0))
+        allowed, _ = self.ask(api, make("m.reaction", ANN, REACTION), sealed)
+        self.assertIs(allowed, True)
 
     def test_without_the_switch_they_are_refused_and_the_relay_is_not_asked(self) -> None:
         for event_type, content in (("m.room.message", TEXT), ("m.reaction", REACTION)):

@@ -10,6 +10,9 @@ part makes (matrix-sdk-crypto-wasm 19.3.1, matrix-sdk-crypto 0.21.0 and ruma-eve
 - `m.key.verification.*`: `src/key/verification/` in ruma-events, and `src/verification/`.
   Two people compare emoji with these
 
+The desktop app sends what matrix-sdk 0.13.0 makes. Of that, only the ID of an encrypted message
+differs and is allowed for; its other forms were not compared.
+
 It asks only one's own devices for keys and secrets, so those requests are not here. Recheck this
 file when the client's version changes: what is missing here is dropped without an error.
 """
@@ -75,6 +78,9 @@ _key = _text(BYTES_32)
 # `src/olm/messages/`), and has at least 63 bytes. Text can still be hidden behind that.
 _olm_body = _text(r"Awog(?:[A-Za-z0-9+/]{4}){20,}(?:[A-Za-z0-9+/]{2,3})?")
 _random_id = _text(r"[0-9a-f]{32}")
+# The desktop app names its messages with a ULID, where the browser uses a random ID
+# (matrix-sdk-crypto 0.13.0, `src/identities/device.rs`). It holds as little as that one.
+_message_id = _text(r"[0-9a-f]{32}|[0-7][0-9A-HJKMNP-TV-Z]{25}")
 # As Synapse makes them, in room version 12 and before.
 _room = _text(r"![A-Za-z0-9_-]{43}|![A-Za-z]{18}:[A-Za-z0-9.-]+(?::[0-9]+)?")
 _strings = _some_of("decimal", "emoji")
@@ -111,7 +117,7 @@ def _encrypted(content: Mapping[str, Any], _device: str) -> bool:
             "algorithm": _one_of(OLM),
             "sender_key": _key,
             "ciphertext": for_one_device,
-            "org.matrix.msgid": _random_id,
+            "org.matrix.msgid": _message_id,
         },
     )
 

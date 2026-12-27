@@ -9,6 +9,7 @@ import { useVoiceNote } from './useVoiceNote';
 
 export function Composer({
   name,
+  isSealed,
   staged,
   onUnstage,
   onFiles,
@@ -18,6 +19,8 @@ export function Composer({
   onError,
 }: {
   readonly name: string;
+  /** The server is then asked about no address. */
+  readonly isSealed: boolean;
   readonly staged: readonly File[];
   readonly onUnstage: (index: number) => void;
   /** Puts files with the message being written. */
@@ -40,7 +43,7 @@ export function Composer({
     const wait = setTimeout(() => setSettled(link), 500);
     return () => clearTimeout(wait);
   }, [link]);
-  const shown = link !== null && link !== dismissed ? link : null;
+  const shown = !isSealed && link !== null && link !== dismissed ? link : null;
   const preview = useLinkPreview(shown === settled ? shown : null);
 
   useEffect(() => field.current?.focus(), []);
@@ -51,6 +54,7 @@ export function Composer({
     if (staged.length > 0) onSendStaged(staged);
     const text = draft.trim();
     if (!text) return;
+    field.current?.focus();
     setDraft('');
     setDismissed(null);
     onSendText(text, link !== null && link === dismissed).catch(() => {
@@ -137,11 +141,7 @@ export function Composer({
             ref={field}
             rows={1}
             aria-label="Message"
-            placeholder={
-              matchMedia('(max-width: 760px)').matches
-                ? `Message ${name}…`
-                : `Message ${name}, paste a link, or drag files…`
-            }
+            placeholder={`Message ${name}…`}
             maxLength={8000}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -167,8 +167,13 @@ export function Composer({
             </button>
           ) : null}
         </div>
-        <button type="submit" className="df-chat-btn df-chat-btn--fill" disabled={!canSend}>
-          Send <Icon name="send" size={14} />
+        <button
+          type="submit"
+          aria-label="Send"
+          className="df-chat-btn df-chat-btn--fill"
+          disabled={!canSend}
+        >
+          <span className="df-chat-wide">Send</span> <Icon name="send" size={14} />
         </button>
       </div>
     </form>

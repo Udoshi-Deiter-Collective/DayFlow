@@ -7,6 +7,8 @@ import type { CallSettings } from './livekit.js';
 export interface ChatConfig {
   /** What carries words and reactions. Everything else in chat is the relay's either way. */
   readonly transport: 'relay' | 'matrix';
+  /** New chats are encrypted from end to end. */
+  readonly encryption: boolean;
   /** Where sent files are kept. */
   readonly filesDir: string;
   /** Null: there are no calls. */
@@ -68,10 +70,16 @@ export function parseChatConfig(env: Env): {
     issues.push('DAYFLOW_CHAT_TRANSPORT must be relay or matrix');
   }
 
+  const encryption = read('DAYFLOW_CHAT_ENCRYPTION') === '1';
+  if (encryption && transport !== 'matrix') {
+    issues.push('DAYFLOW_CHAT_ENCRYPTION needs DAYFLOW_CHAT_TRANSPORT=matrix');
+  }
+
   const filesDir = resolve(read('DAYFLOW_CHAT_FILES_DIR') || 'data/chat-files');
   return {
     config: {
       transport: transport === 'matrix' ? 'matrix' : 'relay',
+      encryption,
       filesDir,
       calls,
       push,

@@ -8,9 +8,22 @@ import {
   type Room,
   type ServerEvent,
   upload,
+  uploadSealed,
 } from './api';
 import { chatBadge } from './badge';
-import { type MessageTransport, relayTransport } from './transport';
+import { CHUNK_BYTES, encryptFile, newFileKey } from './crypto/files';
+import { prepareStreaming } from './crypto/open';
+import { safeMime, toBase64 } from './crypto/sealed';
+import { noteUnsavedKeys } from './leaving';
+import { createMessageSound } from './messageSound';
+import { asKnown, isMarked } from './sealedRooms';
+import {
+  type Approval,
+  type ApprovalStep,
+  type KeyStatus,
+  type MessageTransport,
+  relayTransport,
+} from './transport';
 
 export interface Upload {
   readonly key: string;
@@ -35,6 +48,10 @@ export interface ChatState {
   readonly connected: boolean;
   /** Matrix is meant to carry messages and cannot be reached: some may not be arriving. */
   readonly isLimited: boolean;
+  /** Null where nothing is encrypted, or not yet known. */
+  readonly keys: KeyStatus | null;
+  /** A browser being approved, here or from here. */
+  readonly approval: Approval | null;
 }
 
 const EMPTY: ChatState = {
@@ -49,10 +66,13 @@ const EMPTY: ChatState = {
   uploads: [],
   connected: false,
   isLimited: false,
+  keys: null,
+  approval: null,
 };
 
 const RETRY_MS = 3000;
 const MATRIX_RETRY_MS = 30_000;
+const UNREACHABLE = 'This chat is encrypted and can’t be reached just now.';
 
 const merge = (old: readonly Message[], next: readonly Message[]): Message[] =>
   [...new Map([...old, ...next].map((m) => [m.id, m])).values()].sort(
@@ -68,6 +88,7 @@ export function createChatStore(token: () => string | null) {
   const listeners = new Set<() => void>();
   const endListeners = new Set<(roomId: string, declined: boolean) => void>();
   const stop = new AbortController();
+  const sound = createMessageSound();
   /** The window of chats is open, so the chat in it is being read. */
   let isShown = false;
   let via: MessageTransport = relayTransport;
@@ -76,8 +97,26 @@ export function createChatStore(token: () => string | null) {
 
   const set = (patch: Partial<ChatState>): void => {
     state = { ...state, ...patch };
+    const me = state.directory?.me;
+    if (me && state.keys !== null) {
+      noteUnsavedKeys(me, state.keys === 'unsaved' && state.rooms.some((r) => r.encrypted));
+    }
     chatBadge.set(state.rooms.reduce((sum, r) => sum + r.unread, 0));
     for (const listener of listeners) listener();
+  };
+
+  const known = (room: Room): Room => {
+    const me = state.directory?.me;
+    return me ? asKnown(me, room) : room;
+  };
+  const isSealed = (roomId: string): boolean => {
+    const me = state.directory?.me;
+    const room = state.rooms.find((r) => r.id === roomId);
+    return room?.encrypted === true || (!!me && isMarked(me, roomId));
+  };
+  /** The relay would get it readable: it is not even sent there to be refused. */
+  const keepFromRelay = (roomId: string): void => {
+    if (via === relayTransport && isSealed(roomId)) throw new Error(UNREACHABLE);
   };
 
   const quietly = (work: Promise<unknown>): void => {
@@ -97,8 +136,12 @@ export function createChatStore(token: () => string | null) {
     const rooms = await used.rooms();
     // Numbered by a transport that has been replaced meanwhile.
     if (used !== via) return;
-    set({ rooms });
+    set({ rooms: rooms.map(known) });
     if (state.activeRoom) markRead(state.activeRoom);
+  };
+
+  const loadKeys = async (): Promise<void> => {
+    set({ keys: await via.keyStatus() });
   };
 
   const loadMessages = async (roomId: string): Promise<void> => {
@@ -143,6 +186,12 @@ export function createChatStore(token: () => string | null) {
     }
   };
 
+  const delivered = (message: Message): void => {
+    if (stop.signal.aborted) return;
+    sound(message, state.directory?.me);
+    received(message);
+  };
+
   /** A message that is here already, as it is now. */
   const changed = (message: Message): void => {
     const list = state.messages[message.roomId];
@@ -177,7 +226,7 @@ export function createChatStore(token: () => string | null) {
         break;
       }
       case 'message':
-        received(via.fromRelay(event.message));
+        delivered(via.fromRelay(event.message));
         break;
       case 'reaction':
         changed(via.fromRelay(event.message));
@@ -211,33 +260,48 @@ export function createChatStore(token: () => string | null) {
     }
   };
 
+  /** Everything loaded may have been unreadable. */
+  const readAgain = async (): Promise<void> => {
+    set({ messages: {}, hasMore: {} });
+    await loadKeys();
+    if (state.activeRoom) await loadMessages(state.activeRoom);
+  };
+
   /** Loaded only where Matrix is switched on. Until it answers, chat runs on the relay. */
-  const connectMatrix = async (me: string): Promise<void> => {
+  const connectMatrix = async (me: string, encryption: boolean): Promise<void> => {
     if (stop.signal.aborted) return;
     try {
-      const { createMatrixTransport } = await import('./matrix/transport');
-      const matrix = await createMatrixTransport(me, {
-        message: received,
+      const { connectMatrixTransport } = await import('./matrix/connect');
+      const listeners = {
+        message: delivered,
         changed,
         rooms: () => {
           quietly(loadRooms());
           // A chat that was just joined has a history now.
           if (state.activeRoom) quietly(loadMessages(state.activeRoom));
         },
-        health: (isUp) => {
+        approval: (approval: Approval | null) => {
+          set({ approval });
+          // What could not be read can be now.
+          if (approval?.stage === 'approved' && approval.isMine) quietly(readAgain());
+        },
+        health: (isUp: boolean) => {
           if (state.isLimited === isUp) set({ isLimited: !isUp });
         },
-      });
+      };
+      if (encryption) prepareStreaming();
+      const matrix = await connectMatrixTransport(me, listeners, encryption);
       if (stop.signal.aborted) return matrix.dispose();
       via = matrix;
       // What is shown is numbered the relay's way: load it again.
       set({ messages: {}, hasMore: {}, isLimited: false });
+      quietly(loadKeys());
       quietly(loadRooms());
       if (state.activeRoom) quietly(loadMessages(state.activeRoom));
     } catch {
       if (stop.signal.aborted) return;
       set({ isLimited: true });
-      retry = setTimeout(() => void connectMatrix(me), MATRIX_RETRY_MS);
+      retry = setTimeout(() => void connectMatrix(me, encryption), MATRIX_RETRY_MS);
     }
   };
 
@@ -248,7 +312,7 @@ export function createChatStore(token: () => string | null) {
     set({ directory });
     if (directory.transport === 'matrix' && !isConnecting) {
       isConnecting = true;
-      void connectMatrix(directory.me);
+      void connectMatrix(directory.me, directory.encryption === true);
     }
     const response = await fetch('/v1/chat/stream', {
       headers: { Authorization: `Bearer ${token() ?? ''}` },
@@ -288,6 +352,8 @@ export function createChatStore(token: () => string | null) {
 
   const onVisible = (): void => {
     if (state.activeRoom) markRead(state.activeRoom);
+    // A recovery key may have been made in another tab.
+    if (!document.hidden && state.keys !== null) quietly(loadKeys());
   };
   document.addEventListener('visibilitychange', onVisible);
 
@@ -296,6 +362,36 @@ export function createChatStore(token: () => string | null) {
     if (!roomId) return;
     markRead(roomId);
     quietly(loadMessages(roomId));
+  };
+
+  /** Sealed here when the chat is encrypted; the relay then only keeps the bytes. */
+  const deliver = async (
+    roomId: string,
+    file: File,
+    clientId: string,
+    onProgress: (share: number) => void,
+  ): Promise<Message> => {
+    keepFromRelay(roomId);
+    const used = via;
+    const isKnown = isSealed(roomId);
+    if (!isKnown && !(await used.seals(roomId))) {
+      return used.fromRelay(await upload(roomId, file, clientId, token, onProgress));
+    }
+    const key = newFileKey();
+    const sealed = await encryptFile(file, key);
+    const { id } = await uploadSealed(roomId, sealed, token, onProgress);
+    return used.sendSealed(
+      roomId,
+      {
+        id,
+        name: (file.name || 'file').slice(-200),
+        mime: safeMime(file.type),
+        size: file.size,
+        chunk: CHUNK_BYTES,
+        key: toBase64(key),
+      },
+      clientId,
+    );
   };
 
   return {
@@ -317,7 +413,7 @@ export function createChatStore(token: () => string | null) {
 
     /** The direct chat with one person, or a group of several. */
     async openWith(members: readonly string[], title?: string): Promise<string> {
-      const room = await via.createRoom(members, title);
+      const room = known(await via.createRoom(members, title));
       set({ rooms: [room, ...state.rooms.filter((r) => r.id !== room.id)] });
       openRoom(room.id);
       return room.id;
@@ -336,6 +432,7 @@ export function createChatStore(token: () => string | null) {
     },
 
     async send(roomId: string, text: string, noPreview = false): Promise<void> {
+      keepFromRelay(roomId);
       received(await via.send(roomId, text, crypto.randomUUID(), noPreview));
     },
 
@@ -362,17 +459,48 @@ export function createChatStore(token: () => string | null) {
       set({
         uploads: [...state.uploads, { key, roomId, name: file.name, share: 0, error: null }],
       });
-      upload(roomId, file, key, token, (share) => update({ share })).then(
+      deliver(roomId, file, key, (share) => update({ share })).then(
         (message) => {
           set({ uploads: state.uploads.filter((u) => u.key !== key) });
-          received(via.fromRelay(message));
+          received(message);
         },
-        (error: Error) => update({ error: error.message }),
+        (error: Error) => {
+          update({ error: error.message });
+          // It may have been encrypted since the list was last read.
+          quietly(loadRooms());
+        },
       );
     },
 
     /** What the shared panel lists. */
     shared: (roomId: string) => via.shared(roomId),
+
+    refreshKeys(): void {
+      quietly(loadKeys());
+    },
+
+    async saveRecoveryKey(): Promise<string> {
+      const key = await via.saveRecoveryKey();
+      await loadKeys();
+      return key;
+    },
+
+    async unlock(recoveryKey: string): Promise<boolean> {
+      if (!(await via.unlock(recoveryKey))) return false;
+      await readAgain();
+      return true;
+    },
+
+    async startAgain(): Promise<void> {
+      await via.startAgain();
+      await readAgain();
+    },
+
+    approve: (step: ApprovalStep) => via.approve(step),
+
+    dismissApproval(): void {
+      set({ approval: null });
+    },
 
     dismissUpload(key: string): void {
       set({ uploads: state.uploads.filter((u) => u.key !== key) });

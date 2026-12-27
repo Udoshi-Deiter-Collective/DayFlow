@@ -1,9 +1,20 @@
 /** Small pieces that several parts of the messenger draw. */
 
-import { type JSX, useEffect, useState } from 'react';
+import { type CSSProperties, type JSX, useEffect, useState } from 'react';
 import type { LinkPreview } from './api';
 import { chatApi } from './api';
 import { clock, initials } from './names';
+
+const avatarTones = [
+  'var(--df-cat-1)',
+  'var(--df-cat-2)',
+  'var(--df-cat-3)',
+  'var(--df-cat-4)',
+  'var(--df-cat-5)',
+  'var(--df-cat-6)',
+  'var(--df-cat-7)',
+  'var(--df-cat-8)',
+] as const;
 
 export function Avatar({
   name,
@@ -12,9 +23,16 @@ export function Avatar({
   readonly name: string;
   readonly online?: boolean;
 }): JSX.Element {
+  const tone =
+    Array.from(name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarTones.length;
   return (
     // Drawn by the style, so the letters are not words of the button around them.
-    <span className="df-chat-avatar" aria-hidden="true" data-initials={initials(name)}>
+    <span
+      className="df-chat-avatar"
+      aria-hidden="true"
+      data-initials={initials(name)}
+      style={{ '--avatar-tone': avatarTones[tone] } as CSSProperties}
+    >
       {online ? <span className="df-chat-avatar__dot" /> : null}
     </span>
   );

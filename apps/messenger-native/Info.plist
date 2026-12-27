@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>DayFlow Messenger</string>
+<key>CFBundleName</key><string>DayFlow Messenger</string>
+<key>CFBundleIdentifier</key><string>my.dayflow.messenger.native</string>
+<key>CFBundleExecutable</key><string>DayFlow Messenger</string>
+<key>CFBundleIconFile</key><string>icon.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>7</string>
+<key>CFBundleShortVersionString</key><string>0.3.4</string>
+<key>NSCameraUsageDescription</key><string>Share video in a DayFlow call when you enable your camera.</string>
+<key>NSMicrophoneUsageDescription</key><string>Record voice notes and talk in DayFlow calls.</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>

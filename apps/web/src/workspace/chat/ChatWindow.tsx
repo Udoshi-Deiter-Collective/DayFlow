@@ -4,9 +4,11 @@ import { type JSX, type ReactNode, useEffect, useState } from 'react';
 import { LoginSwirl } from '../auth/LoginSwirl';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
+import { ApprovalSheet } from './Approval';
 import { canAlert, turnOnAlerts } from './alerts';
 import type { Room } from './api';
 import { Conversation, RoomHeader } from './Conversation';
+import { KeySheet } from './KeySheet';
 import { MeetSheet } from './MeetSheet';
 import { Rail } from './Rail';
 import { SharedHub } from './SharedHub';
@@ -42,6 +44,7 @@ export function ChatWindow({
   const [isExpanded, setExpanded] = useState(false);
   const [isHubOpen, setHubOpen] = useState(isWide);
   const [meet, setMeet] = useState<{ readonly room: Room | null } | null>(null);
+  const [isKeyOpen, setKeyOpen] = useState(false);
   const [alerts, setAlerts] = useState(() =>
     canAlert() ? Notification.permission : ('denied' as const),
   );
@@ -131,6 +134,14 @@ export function ChatWindow({
           onCallPerson={callPerson}
           onMeet={() => setMeet({ room: null })}
           footer={notify}
+          onKeys={
+            chat.keys === null
+              ? null
+              : () => {
+                  store.refreshKeys();
+                  setKeyOpen(true);
+                }
+          }
         />
         <div className="df-chat-centre">
           {active ? (
@@ -158,7 +169,17 @@ export function ChatWindow({
               onInvite={() => setMeet({ room: active })}
             />
           ) : (
-            <p className="df-chat-empty df-chat-muted">Choose a person to message or call.</p>
+            !stage && (
+              <div className="df-chat-empty">
+                <Icon name="messages-square" size={40} />
+                <h3>Start a conversation</h3>
+                <p className="df-chat-muted">Choose a chat or find someone to message or call.</p>
+                <button type="button" className="df-chat-btn df-chat-btn--fill" onClick={jump}>
+                  <Icon name="search" size={16} />
+                  Find someone
+                </button>
+              </div>
+            )
           )}
         </div>
         {active && isHubOpen ? (
@@ -173,6 +194,8 @@ export function ChatWindow({
           />
         ) : null}
       </div>
+      {chat.approval ? <ApprovalSheet store={store} approval={chat.approval} /> : null}
+      {isKeyOpen ? <KeySheet store={store} chat={chat} onClose={() => setKeyOpen(false)} /> : null}
       {meet ? (
         <MeetSheet
           room={meet.room}

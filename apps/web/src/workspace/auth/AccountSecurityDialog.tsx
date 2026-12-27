@@ -7,6 +7,7 @@ import {
   authApi,
 } from '../api/authApi';
 import { RelayApiError } from '../api/relayClient';
+import { mayForgetKeys } from '../chat/leaving';
 import { useAuth } from '../state/authStore';
 import { openSyncDialog, useSyncState } from '../sync/syncStatus';
 import { Dialog } from '../ui/Dialog';
@@ -41,8 +42,14 @@ export function AccountSecurityDialog({
   onOpenPrivacyManifest,
   onNavigateLogin,
 }: AccountSecurityDialogProps): JSX.Element {
-  const { hasLiveSession, currentDevice, refreshSession, updateLocalDisplayName, signOut } =
-    useAuth();
+  const {
+    accountId,
+    hasLiveSession,
+    currentDevice,
+    refreshSession,
+    updateLocalDisplayName,
+    signOut,
+  } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -249,6 +256,7 @@ export function AccountSecurityDialog({
   };
 
   const handleRevokeDevice = async (deviceId: string): Promise<void> => {
+    if (currentDevice?.id === deviceId && !mayForgetKeys(accountId)) return;
     try {
       await authApi.revokeDevice(deviceId);
       if (currentDevice && currentDevice.id === deviceId) {
@@ -302,6 +310,7 @@ export function AccountSecurityDialog({
   };
 
   const handleSignOut = async (): Promise<void> => {
+    if (!mayForgetKeys(accountId)) return;
     const ok = await signOut();
     if (!ok) {
       showToast('Could not sign out. Please try again.');

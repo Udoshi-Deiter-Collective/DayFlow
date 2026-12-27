@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-appearance="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>DayFlow Messenger</title>
+<link rel="icon" href="/dayflow-logo.png">
+<link rel="stylesheet" href="/alpha/generated/theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(60rem 36rem at 85% 10%,color-mix(in srgb,var(--df-ui-primary) 26%,var(--df-ui-on-primary)),transparent),var(--df-ui-background);color:var(--df-ui-on-background);font:16px/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:1200px;padding:clamp(20px,5vw,68px)}
+header,article{display:flex;align-items:center;gap:14px}header{font-size:20px;font-weight:600}
+header img{border-radius:12px}header span{margin-left:auto;border:1px solid var(--df-ui-outline);padding:5px 14px;border-radius:32px;color:var(--df-ui-tertiary);font-size:13px}
+section{display:grid;grid-template-columns:1fr 1.2fr;gap:36px;align-items:center;margin:44px 0}
+h1{font-size:clamp(36px,4.5vw,58px);letter-spacing:-.05em;line-height:1.05;margin:0 0 20px}
+p,small{color:var(--df-ui-on-surface-variant)}small{display:block;font-size:14px}a{color:var(--df-ui-tertiary)}a:focus-visible{outline:3px solid var(--df-ui-on-background);outline-offset:3px}
+article{margin:9px 0;border:1px solid var(--df-ui-outline);background:color-mix(in srgb,var(--df-ui-primary-container) 72%,transparent);padding:14px 17px;border-radius:18px;justify-content:space-between}
+article a{padding:10px 16px;border-radius:24px;background:var(--df-ui-tertiary);color:var(--df-ui-on-tertiary);text-decoration:none;font-weight:650;font-size:14px}article a:hover{background:var(--df-ui-on-tertiary-container)}
+figure{margin:0}figure img{width:100%;border-radius:20px;box-shadow:var(--df-layout-overlay-shadow)}figcaption{color:var(--df-ui-on-surface-variant);font-size:13px;margin-top:8px}
+footer{border-top:1px solid var(--df-ui-outline);padding-top:16px}h2{font-size:20px;margin:0}
+@media(max-width:850px){section{grid-template-columns:1fr;gap:24px;margin:32px 0}header{font-size:16px}article{padding:12px}}
+</style>
+<main>
+<header><img src="/dayflow-logo.png" width="42" height="42" alt="">DayFlow<span>0.3.4</span></header>
+<section><div>
+<h1>DayFlow Messenger</h1>
+<p>Native chat, encrypted file sharing and video calls. Choose <strong>Sign in with browser</strong>, then confirm your account in the browser you already use for DayFlow.</p>
+<article><div><strong>Windows</strong><small>x64 · installer</small></div><a download="DayFlow Messenger.exe" href="DayFlow-Messenger-Windows-Setup.exe" aria-label="Install on Windows">Download</a></article>
+<article><div><strong>Windows</strong><small>x64 · portable EXE</small></div><a download="DayFlow Messenger.exe" href="DayFlow-Messenger-Windows-x64.exe" aria-label="Download for Windows">Download</a></article>
+<article><div><strong>macOS</strong><small>Apple silicon and Intel · ZIP</small></div><a download="DayFlow Messenger.zip" href="DayFlow-Messenger-macOS-universal.zip" aria-label="Download for macOS">Download</a></article>
+<article><div><strong>Linux</strong><small>Ubuntu 24.04+ · amd64 DEB</small></div><a download="DayFlow Messenger.deb" href="DayFlow-Messenger-Linux-amd64.deb" aria-label="Download for Linux">Download</a></article>
+</div>
+<figure><a href="preview.png"><img src="preview.png" alt="DayFlow’s native three-pane chat window showing a sample conversation"></a><figcaption>Linux demo · <a href="sign-in.png">Sign-in</a> · <a href="light.png">Light theme</a> · <a href="encrypted.png">Encrypted test chat</a> · <a href="windows.png">Windows</a> · <a href="macos.png">macOS</a></figcaption></figure>
+</section>
+<footer>
+<h2>Before installing</h2>
+<p>These preview builds don’t carry a verified publisher signature. The Mac app has an ad hoc signature and has not been notarized. Your operating system may block installation. <a href="SHA256SUMS.txt">Check download hashes</a>.</p>
+<p>Use the default browser on the same computer. If it isn’t approved yet, sign in to DayFlow and approve the browser first. Messenger appears separately in your device list.</p>
+<p>Before replacing a recovery key, keep your approved device signed in. Refresh DayFlow in other browsers before using the new key.</p>
+<p>For older messages, choose <strong>Unlock → Verify with another device</strong>. Compare all seven symbols with an approved browser that can read the chat. If needed, use your existing recovery key in Messenger. Without an unlocked system keyring, keys and sign-in last only until the app closes.</p>
+<p>Keep Messenger open or minimized to receive alerts. Video attachment previews require FFmpeg. Camera, microphone and screen sharing depend on your device and OS permissions. For a backup restart, use <a href="/messages">Messenger on the web</a>.</p>
+</footer>
+</main>
+</html>

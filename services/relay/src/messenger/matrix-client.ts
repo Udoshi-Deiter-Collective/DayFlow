@@ -16,6 +16,8 @@ const SHARED_ROOMS = '/_synapse/dayflow/shared_rooms';
 const GROUP_PEOPLE = '/_synapse/dayflow/group_people';
 /** Answered by the policy module (call_people.py). */
 const CALL_PEOPLE = '/_synapse/dayflow/call_people';
+/** Answered by the policy module (join_chat.py). */
+const JOIN_CHAT = '/_synapse/dayflow/join_chat';
 /** Answered by the policy module (erase.py). Redacting and deleting can take a while. */
 const ERASE = '/_synapse/dayflow/erase';
 const ERASE_TIMEOUT_MS = 120_000;
@@ -100,6 +102,8 @@ export interface MatrixClient extends MatrixSessions, MatrixGroups, MatrixCalls 
    * for good. Also succeeds for an account that is gone already or never signed in. Never throws.
    */
   eraseUser(userId: string): Promise<MatrixResult<null>>;
+  /** Accepts the open invitations of these people to the room of their chat. Never throws. */
+  joinChat(roomId: string, userIds: readonly string[]): Promise<MatrixResult<null>>;
   /**
    * Signs in on the device, runs `work` and always signs out. Succeeds only when both `work` and the
    * logout did. Never throws, also when `work` does. If the relay dies in between, the next call for
@@ -322,6 +326,12 @@ export function createMatrixClient({
         token: config.policySecret,
         body: { userId },
         timeoutMs: ERASE_TIMEOUT_MS,
+      }),
+    joinChat: (roomId, userIds) =>
+      confirm('POST', '', {
+        api: JOIN_CHAT,
+        token: config.policySecret,
+        body: { roomId, userIds },
       }),
     groupPeople: async (userId, roomId) => {
       const answer = await read(groupPeopleAnswer, 'POST', '', {

@@ -1,0 +1,46 @@
+[package]
+name = "dayflow-native"
+version = "0.3.4"
+edition = "2021"
+rust-version = "1.89"
+
+[dependencies]
+livekit = {version="0.15",features=["rustls-tls-webpki-roots"]}
+nokhwa = {version="0.10.11",features=["input-native"]}
+futures-util = "0.3"
+aes-gcm = "0.10"
+rfd = "0.15"
+mime_guess = "2"
+cpal = "0.15"
+hound = "3.5"
+notify-rust = "4"
+tempfile = "3"
+image = {version="0.25",default-features=false,features=["png","jpeg","gif","webp"]}
+iced = {version="0.14",features=["tokio","image","svg","canvas","advanced"]}
+matrix-sdk = {version="0.13",default-features=false,features=["e2e-encryption","bundled-sqlite","rustls-tls"]}
+reqwest = {version="0.12",default-features=false,features=["rustls-tls","json","cookies","stream"]}
+tokio = {version="1",features=["rt-multi-thread","sync","time","macros","fs","io-util","net"]}
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+anyhow = "1"
+uuid = {version="1",features=["v4"]}
+chrono = "0.4"
+dirs = "6"
+rand = "0.8"
+base64 = "0.22"
+sha2 = "0.10"
+rodio = {version="0.20",default-features=false,features=["mp3","wav","symphonia-all"]}
+keyring = {version="3",features=["apple-native","windows-native","sync-secret-service","crypto-rust","vendored"]}
+open = {version="5",features=["shellexecute-on-windows"]}
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.dev]
+debug = 0
+[profile.release]
+strip = true
+opt-level = 1
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.23.2"

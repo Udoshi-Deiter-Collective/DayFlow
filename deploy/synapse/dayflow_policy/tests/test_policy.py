@@ -289,6 +289,7 @@ class DecisionTest(PolicyTestCase):
                 "/_synapse/dayflow/shared_rooms",
                 "/_synapse/dayflow/group_people",
                 "/_synapse/dayflow/call_people",
+                "/_synapse/dayflow/join_chat",
                 "/_synapse/dayflow/erase",
                 "/_synapse/dayflow/retention",
             ],

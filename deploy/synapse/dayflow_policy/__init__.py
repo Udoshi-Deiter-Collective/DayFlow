@@ -24,6 +24,7 @@ from .group_people import GROUP_PEOPLE_PATH, GroupPeople
 from .identity import guard_identity
 from .lifecycle import ERASE_PATH, RETENTION_PATH, Erasure, Retention
 from .lookups import guard_keys, guard_profiles
+from .join_chat import JOIN_CHAT_PATH, JoinChat
 from .private_api import checked_method, store_of
 from .pushers import guard_pushers
 from .shared_rooms import PATH, SharedRooms
@@ -39,6 +40,7 @@ REDACTION = "m.room.redaction"
 ENCRYPTED = "m.room.encrypted"
 MESSAGE = "m.room.message"
 REACTION = "m.reaction"
+ENCRYPTION = "m.room.encryption"
 # What may be readable when the installation has switched encryption off.
 PLAIN = {MESSAGE: structure.message_content, REACTION: structure.reaction_content}
 
@@ -149,6 +151,9 @@ def _state_event(event: EventBase, state_key: str, room: Room) -> bool:
 
 def _message(event: EventBase, room: Room, plaintext: bool) -> bool | Question:
     if plaintext and event.type in PLAIN:
+        # What a room has sealed stays sealed. Reactions are readable everywhere.
+        if event.type == MESSAGE and (ENCRYPTION, "") in room.state:
+            return False
         return PLAIN[event.type](event.content) and _question(event, room)
     if event.type == ENCRYPTED:
         return structure.encrypted_content(event.content) and _question(event, room)
@@ -202,6 +207,7 @@ class DayFlowPolicy:
         api.register_web_resource(PATH, SharedRooms(api, config.secret))
         api.register_web_resource(GROUP_PEOPLE_PATH, GroupPeople(api, config.secret))
         api.register_web_resource(CALL_PEOPLE_PATH, CallPeople(api, config.secret))
+        api.register_web_resource(JOIN_CHAT_PATH, JoinChat(api, config.secret))
         self._erasure = Erasure(api, config.secret)
         api.register_web_resource(ERASE_PATH, self._erasure)
         api.register_web_resource(RETENTION_PATH, Retention(api, config.secret))
