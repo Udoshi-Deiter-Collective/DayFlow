@@ -7,6 +7,10 @@ RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\DayFlow Messenger"
 Icon "assets\icon.ico"
 UninstallIcon "assets\icon.ico"
+; A signed build passes SIGN so that the uninstaller NSIS generates is signed too.
+!ifdef SIGN
+!uninstfinalize '${SIGN} "%1"' = 0
+!endif
 Page directory
 Page instfiles
 UninstPage uninstConfirm

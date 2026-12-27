@@ -22,6 +22,11 @@ jobs:
     timeout-minutes: 60
     env:
       ICED_BACKEND: tiny-skia
+      # Signing happens only when every secret for a platform is present; otherwise the build stays unsigned and says so.
+      MAC_SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_P8 != '' }}
+      # Windows signing also needs the repository variable WINDOWS_SIGNING_ENABLED set to
+      # true, so the build stays unsigned while the Azure signing account is unavailable.
+      WINDOWS_SIGNING: ${{ vars.WINDOWS_SIGNING_ENABLED == 'true' && secrets.WINDOWS_TRUSTED_SIGNING_ENDPOINT != '' && secrets.WINDOWS_TRUSTED_SIGNING_ACCOUNT != '' && secrets.WINDOWS_TRUSTED_SIGNING_PROFILE != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_TENANT_ID != '' }}
     defaults:
       run:
         working-directory: apps/messenger-native
@@ -36,14 +41,40 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --release --locked --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item target/x86_64-pc-windows-msvc/release/dayflow-native.exe DayFlow-Messenger-Windows-x64.exe
+      # Signing runs in its own steps so that the build and its dependencies never see the secrets.
+      - name: Sign Windows app
+        if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
+        env:
+          WINDOWS_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.WINDOWS_TRUSTED_SIGNING_ENDPOINT }}
+          WINDOWS_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.WINDOWS_TRUSTED_SIGNING_ACCOUNT }}
+          WINDOWS_TRUSTED_SIGNING_PROFILE: ${{ secrets.WINDOWS_TRUSTED_SIGNING_PROFILE }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: |
+          cargo install trusted-signing-cli --version 0.11.0 --locked --root "$env:RUNNER_TEMP\sign"
+          if ($LASTEXITCODE) { throw 'Could not install the signing tool' }
+          # NSIS calls this file to sign the uninstaller it generates; the values stay in the environment.
+          Set-Content "$env:RUNNER_TEMP\sign.cmd" '@"%RUNNER_TEMP%\sign\bin\trusted-signing-cli.exe" -e "%WINDOWS_TRUSTED_SIGNING_ENDPOINT%" -a "%WINDOWS_TRUSTED_SIGNING_ACCOUNT%" -c "%WINDOWS_TRUSTED_SIGNING_PROFILE%" -d "DayFlow Messenger" %1'
+          & "$env:RUNNER_TEMP\sign.cmd" target\x86_64-pc-windows-msvc\release\dayflow-native.exe
+          if ($LASTEXITCODE) { throw 'Signing the app failed' }
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          & $compiler "/DSIGN=$env:RUNNER_TEMP\sign.cmd" installer.nsi
+          if ($LASTEXITCODE) { throw 'NSIS failed' }
+          & "$env:RUNNER_TEMP\sign.cmd" DayFlow-Messenger-Windows-Setup.exe
+          if ($LASTEXITCODE) { throw 'Signing Setup failed' }
       - name: Install, launch and uninstall on Windows
         if: runner.os == 'Windows'
         run: |
-          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
-          & $compiler installer.nsi
-          if ($LASTEXITCODE) { throw 'NSIS failed' }
+          Copy-Item target/x86_64-pc-windows-msvc/release/dayflow-native.exe DayFlow-Messenger-Windows-x64.exe
+          if (!(Test-Path DayFlow-Messenger-Windows-Setup.exe)) {
+            Write-Output "::warning::Windows signing is not configured. These files have no publisher signature."
+            $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+            if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+            & $compiler installer.nsi
+            if ($LASTEXITCODE) { throw 'NSIS failed' }
+          }
           $setup = Start-Process .\DayFlow-Messenger-Windows-Setup.exe -ArgumentList '/S' -PassThru -Wait
           if ($setup.ExitCode) { throw 'Install failed' }
           $dir = "$env:LOCALAPPDATA\Programs\DayFlow Messenger"
@@ -63,6 +94,13 @@ jobs:
             if ($icons -eq 0 -or $icons -eq [uint32]::MaxValue) { throw "Missing icon in $file" }
           }
           Write-Output "Windows icon verified for executable, installer, uninstaller and Start menu target"
+          if ($env:WINDOWS_SIGNING -eq 'true') {
+            foreach ($file in @($exe, "$dir\Uninstall.exe", "$PWD\DayFlow-Messenger-Windows-Setup.exe", "$PWD\DayFlow-Messenger-Windows-x64.exe")) {
+              $signature = Get-AuthenticodeSignature $file
+              if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "No valid timestamped signature on $file" }
+              Write-Output "Signed by $($signature.SignerCertificate.Subject): $file"
+            }
+          }
           $app = Start-Process "$dir\DayFlow Messenger.exe" -WorkingDirectory $PWD.Path -ArgumentList '--smoke-test' -PassThru
           if (!$app.WaitForExit(60000) -or $app.ExitCode) { throw 'Native launch failed' }
           if (!(Test-Path dark.png) -or !(Test-Path light.png)) { throw 'Render failed' }
@@ -89,9 +127,34 @@ jobs:
           test -s "$RUNNER_TEMP/dock.png"
           echo "Mac icon verified against bundle metadata and decoded"
           lipo -create target/*-apple-darwin/release/dayflow-native -output "$app/Contents/MacOS/DayFlow Messenger"
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/DayFlow Messenger" -verify_arch x86_64 arm64
+          codesign --force --deep --sign - "$app"
+      - name: Sign Mac app with Developer ID
+        if: runner.os == 'macOS' && env.MAC_SIGNING == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          secret=$(openssl rand -base64 24)
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$secret" "$keychain"
+          security set-keychain-settings -t 3600 -u "$keychain"
+          security unlock-keychain -p "$secret" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$secret" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ {print $2; exit}')
+          test -n "$identity"
+          # The hardened runtime is required for notarization; the entitlements keep calls and voice notes working under it.
+          codesign --force --options runtime --timestamp --entitlements entitlements.plist --sign "$identity" 'DayFlow Messenger.app'
+          security delete-keychain "$keychain"
+      - name: Check and launch Mac app
+        if: runner.os == 'macOS'
+        run: |
+          app='DayFlow Messenger.app'
+          codesign --verify --deep --strict --verbose=2 "$app"
           "$app/Contents/MacOS/DayFlow Messenger" --smoke-test
           test -s dark.png && test -s light.png || exit 1
           if arch -x86_64 /usr/bin/true; then
@@ -100,6 +163,38 @@ jobs:
             test -s intel/dark.png && test -s intel/light.png || exit 1
             echo "Verified Intel binary via Rosetta"
           fi
+          ditto -c -k --keepParent "$app" DayFlow-Messenger-macOS-universal.zip
+          if [ "$MAC_SIGNING" != true ]; then
+            echo "::warning::Mac signing is not configured. This app is ad hoc signed and not notarized."
+          fi
+      - name: Notarize Mac app
+        if: runner.os == 'macOS' && env.MAC_SIGNING == 'true'
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          app='DayFlow Messenger.app'
+          key="$RUNNER_TEMP/notary.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$key"
+          # Apple's notary service sometimes times out during upload; a repeat submission is safe.
+          for attempt in 1 2 3; do
+            if xcrun notarytool submit DayFlow-Messenger-macOS-universal.zip --key "$key" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait | tee notary.log && grep -q 'status: Accepted' notary.log; then
+              accepted=true
+              break
+            fi
+            if grep -q 'status: Invalid' notary.log; then
+              xcrun notarytool log "$(awk '/^ *id:/ {print $2; exit}' notary.log)" --key "$key" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" || true
+              break
+            fi
+            sleep $((attempt * 30))
+          done
+          rm "$key" notary.log
+          test "${accepted:-}" = true
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          rm DayFlow-Messenger-macOS-universal.zip
           ditto -c -k --keepParent "$app" DayFlow-Messenger-macOS-universal.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
