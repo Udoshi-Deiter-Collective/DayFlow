@@ -24,7 +24,9 @@ jobs:
       ICED_BACKEND: tiny-skia
       # Signing happens only when every secret for a platform is present; otherwise the build stays unsigned and says so.
       MAC_SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_P8 != '' }}
-      WINDOWS_SIGNING: ${{ secrets.WINDOWS_TRUSTED_SIGNING_ENDPOINT != '' && secrets.WINDOWS_TRUSTED_SIGNING_ACCOUNT != '' && secrets.WINDOWS_TRUSTED_SIGNING_PROFILE != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_TENANT_ID != '' }}
+      # Windows signing also needs the repository variable WINDOWS_SIGNING_ENABLED set to
+      # true, so the build stays unsigned while the Azure signing account is unavailable.
+      WINDOWS_SIGNING: ${{ vars.WINDOWS_SIGNING_ENABLED == 'true' && secrets.WINDOWS_TRUSTED_SIGNING_ENDPOINT != '' && secrets.WINDOWS_TRUSTED_SIGNING_ACCOUNT != '' && secrets.WINDOWS_TRUSTED_SIGNING_PROFILE != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_TENANT_ID != '' }}
     defaults:
       run:
         working-directory: apps/messenger-native
