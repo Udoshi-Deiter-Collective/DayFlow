@@ -27,6 +27,13 @@ const WINDOW_ICON: &[u8] = include_bytes!("../assets/linux/64.png");
 #[cfg(not(windows))]
 const WINDOW_ICON: &[u8] = LOGO;
 const APP_NAME: &str = "DayFlow Messenger";
+#[derive(Default)]
+struct Smoke {
+    drawn: bool,
+    pending: bool,
+    ticks: u16,
+}
+
 fn main() -> iced::Result {
     iced::application(
         || App::new(std::env::args().any(|a| a == "--demo" || a == "--smoke-test")),
@@ -36,6 +43,11 @@ fn main() -> iced::Result {
     .title(APP_NAME)
     .subscription(|app: &App| {
         Subscription::batch([
+            if app.smoke.as_ref().is_some_and(|s| !s.drawn) {
+                window::frames().map(|_| Msg::Drawn)
+            } else {
+                Subscription::none()
+            },
             time::every(std::time::Duration::from_millis(
                 if app.extra.video.is_some() || app.extra.session.is_some() {
                     33
@@ -136,6 +148,7 @@ enum Msg {
     Secret(String),
     Replace,
     Poll,
+    Drawn,
     Captured(window::Screenshot),
     Width(f32),
     Find,
@@ -199,7 +212,7 @@ impl std::fmt::Debug for Msg {
 struct App {
     chrome: chrome::Chrome,
     recent: std::collections::VecDeque<(String, V)>,
-    smoke: Option<u8>,
+    smoke: Option<Smoke>,
     extra: actions::Extras,
     worker: Option<Worker>,
     screen: Screen,
@@ -245,7 +258,7 @@ impl App {
         let mut app = Self {
             chrome: Default::default(),
             recent: Default::default(),
-            smoke: (demo && std::env::args().any(|a| a == "--smoke-test")).then_some(0),
+            smoke: (demo && std::env::args().any(|a| a == "--smoke-test")).then(Smoke::default),
             extra: Default::default(),
             worker: if demo { None } else { Some(service::spawn()) },
             screen: Screen::Loading,
@@ -434,12 +447,32 @@ impl App {
                 self.command(Command::Focus(value));
             }
             Msg::Window(a) => return self.chrome.update(a),
+            Msg::Drawn => {
+                if let Some(state) = &mut self.smoke {
+                    state.drawn = true;
+                }
+            }
             Msg::Captured(shot) if self.smoke.is_some() => {
                 let name = if self.dark { "dark.png" } else { "light.png" };
                 assert!(shot.size.width >= 720 && shot.size.height >= 480);
                 let colors: std::collections::HashSet<_> =
                     shot.rgba.chunks_exact(4).step_by(29).collect();
-                assert!(colors.len() > 50);
+                // A cold launch under Rosetta can deliver the timer before the first
+                // presentation. Only accept a populated frame of the requested theme.
+                let samples = shot.rgba.chunks_exact(4).step_by(29);
+                let light = samples.clone().filter(|p| p[1] > 150).count() * 2 > samples.len();
+                if colors.len() <= 50 || light == self.dark {
+                    eprintln!(
+                        "Waiting for {name} ({} colors, light={light})",
+                        colors.len()
+                    );
+                    if let Some(state) = &mut self.smoke {
+                        state.pending = false;
+                        state.drawn = false;
+                    }
+                    return Task::none();
+                }
+                println!("Verified {name} with {} colors", colors.len());
                 ::image::save_buffer(
                     name,
                     &shot.rgba,
@@ -459,13 +492,18 @@ impl App {
                 )));
                 let task = self.update(Msg::Send);
                 assert_eq!(self.history["2"].last().unwrap()["text"], sample);
-                self.smoke = Some(0);
+                self.smoke = Some(Smoke::default());
                 return task;
             }
             Msg::Poll => {
-                if let Some(tick) = &mut self.smoke {
-                    *tick = tick.saturating_add(1);
-                    if *tick == 5 {
+                if let Some(state) = &mut self.smoke {
+                    state.ticks += 1;
+                    if state.ticks > 150 {
+                        eprintln!("Timed out waiting for a valid Messenger frame");
+                        std::process::exit(1);
+                    }
+                    if state.drawn && !state.pending && state.ticks >= 5 {
+                        state.pending = true;
                         return window::latest()
                             .and_then(window::screenshot)
                             .map(Msg::Captured);
