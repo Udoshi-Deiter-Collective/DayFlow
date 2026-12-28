@@ -473,9 +473,9 @@ async fn encrypted_desktop() -> Result<()> {
                             ensure!(api.matrix.as_ref().unwrap().persistent().await);
                             let device = sdk.device_id().unwrap().to_string();
                             // Only the disposable loopback relay uses HTTP.
-                            let cookie = entry.get_password()?;
+                            let cookie = entry.get().ok().flatten().ok_or_else(|| anyhow!("No kept session"))?;
                             ensure!(cookie.contains("; Secure;"));
-                            entry.set_password(&cookie.replace("; Secure;", ";"))?;
+                            ensure!(entry.set(&cookie.replace("; Secure;", ";")), "Session not kept");
                             drop(sdk);
                             drop(api);
                             let (tx, _events) = mpsc::channel();
