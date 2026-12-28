@@ -120,7 +120,7 @@ struct Api {
     matrix: Option<Matrix>,
     rooms: Vec<V>,
     active: String,
-    store: Option<keyring::Entry>,
+    store: Option<crate::keychain::Slot>,
     last_read: Option<(String, u64)>,
 }
 impl Api {
@@ -162,7 +162,7 @@ impl Api {
             active: String::new(),
             last_read: None,
             store: if base == BASE {
-                keyring::Entry::new(STORE_SERVICE, STORE_ACCOUNT).ok()
+                Some(crate::keychain::Slot::new(STORE_SERVICE, STORE_ACCOUNT))
             } else {
                 None
             },
@@ -172,7 +172,7 @@ impl Api {
         let _ = self.events.send(event);
     }
     async fn resume(&mut self) {
-        if let Some(cookie) = self.store.as_ref().and_then(|k| k.get_password().ok()) {
+        if let Some(cookie) = self.store.as_ref().and_then(|k| k.get().ok().flatten()) {
             self.jar
                 .add_cookie_str(&cookie, &self.base.parse().unwrap());
             if self.renew().await.is_ok() {
@@ -209,7 +209,7 @@ impl Api {
                     .find(|c| c.name() == "df_refresh" && !c.value().is_empty())
                 {
                     let cookie = format!("df_refresh={}; Path=/v1/auth; Secure; HttpOnly", c.value());
-                    crate::keychain::replace(k, STORE_SERVICE, STORE_ACCOUNT, &cookie);
+                    k.set(&cookie);
                 }
             }
         }
@@ -255,7 +255,7 @@ impl Api {
     }
     fn clear(&mut self) {
         if let Some(k) = &self.store {
-            let _ = k.delete_credential();
+            k.delete();
         }
         *self = Self::new(&self.base, self.events.clone());
         self.emit(Event::Login)

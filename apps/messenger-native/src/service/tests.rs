@@ -56,10 +56,10 @@ async fn sign_in() -> Result<(Api, mpsc::Receiver<Event>, V)> {
     let (tx, rx) = mpsc::channel();
     let mut api = Api::new(base, tx);
     if std::env::var("DAYFLOW_TEST_KEYRING").as_deref() == Ok("yes") {
-        api.store = Some(keyring::Entry::new(
+        api.store = Some(crate::keychain::Slot::new(
             "my.dayflow.messenger.test",
             "loopback",
-        )?);
+        ));
     }
     let (url, listener) = crate::browser::begin(base).await?;
     std::fs::write(std::env::var("DAYFLOW_TEST_URL_FILE")?, url)?;
@@ -495,11 +495,11 @@ async fn encrypted_desktop() -> Result<()> {
                                 "Earlier messages missing on restart"
                             );
                             reopened.run(Command::Logout).await?;
-                            ensure!(matches!(
-                                keyring::Entry::new("my.dayflow.messenger.test", "loopback")?
-                                    .get_password(),
-                                Err(keyring::Error::NoEntry)
-                            ));
+                            ensure!(
+                                crate::keychain::Slot::new("my.dayflow.messenger.test", "loopback")
+                                    .get()
+                                    == Ok(None)
+                            );
                             println!("Reopened the same device, recovered history and cleared session at logout");
                         } else {
                             api.run(Command::Logout).await?;

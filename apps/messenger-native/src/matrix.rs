@@ -190,19 +190,16 @@ fn unreachable_or(room: &Value, otherwise: &'static str) -> anyhow::Error {
 
 /* --------------------------------- keyring -------------------------------- */
 
-fn entry(account: &str) -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, account).ok()
+fn slot(account: &str) -> crate::keychain::Slot {
+    crate::keychain::Slot::new(KEYRING_SERVICE, account)
 }
 
 /// `Err`: there is no keyring to keep anything in.
 async fn kept(account: String) -> Result<Option<Kept>, ()> {
     tokio::task::spawn_blocking(move || {
-        let entry = entry(&account).ok_or(())?;
-        match entry.get_password() {
-            Ok(found) => Ok(serde_json::from_str(&found).ok()),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(_) => Err(()),
-        }
+        Ok(slot(&account)
+            .get()?
+            .and_then(|found| serde_json::from_str(&found).ok()))
     })
     .await
     .unwrap_or(Err(()))
@@ -210,11 +207,7 @@ async fn kept(account: String) -> Result<Option<Kept>, ()> {
 
 async fn keep(account: String, kept: Kept) -> bool {
     tokio::task::spawn_blocking(move || {
-        let Ok(value) = serde_json::to_string(&kept) else {
-            return false;
-        };
-        entry(&account)
-            .is_some_and(|e| crate::keychain::replace(&e, KEYRING_SERVICE, &account, &value))
+        serde_json::to_string(&kept).is_ok_and(|value| slot(&account).set(&value))
     })
     .await
     .unwrap_or(false)
@@ -398,11 +391,7 @@ impl Inner {
                     .build(&old.session, Some((&dir, &old.passphrase)))
                     .await?;
                 match client.whoami().await {
-                    Ok(_) => {
-                        // Kept again, so that the item is this build's before tokens are renewed.
-                        keep(account.clone(), old.clone()).await;
-                        return self.run(client, Some(old.clone())).await;
-                    }
+                    Ok(_) => return self.run(client, Some(old.clone())).await,
                     Err(error) if has_ended(&error) => drop(client),
                     Err(_) => bail!(UNAVAILABLE),
                 }
