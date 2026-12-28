@@ -206,7 +206,8 @@ impl Puppet {
         let t = self.clock;
         let mut pose = Pose {
             stretch: 1.,
-            mirror: self.right,
+            // The portrait faces right, so it is the walk to the left that is turned over.
+            mirror: matches!(self.act, Act::Walk(..) | Act::Look(_)) && !self.right,
             blink: self.blink > 0.,
             ..Default::default()
         };
@@ -593,12 +594,16 @@ mod tests {
         };
         // To the far side, and facing the way he goes.
         assert!(to > 480. + 300. && p.right);
+        // He faces the way he goes: as drawn to the right, turned over to the left.
+        assert!(!p.pose(Cue::default()).mirror);
+        let mut turned = false;
         let mut furthest = p.x;
         let mut looked = false;
         for _ in 0..40 * 30 {
             p.advance(1. / 30., 480., RANGE, Cue::default());
             furthest = furthest.max(p.x);
             looked |= matches!(p.act, Act::Look(_));
+            turned |= matches!(p.act, Act::Walk(_, false)) && p.pose(Cue::default()).mirror;
             // His feet leave the ground only while he walks.
             let feet = p.pose(Cue::default()).feet;
             assert_eq!(
@@ -606,7 +611,7 @@ mod tests {
                 matches!(p.act, Act::Walk(..)) && feet != [0.; 2]
             );
         }
-        assert!(looked && (furthest - to).abs() < 0.01);
+        assert!(looked && turned && (furthest - to).abs() < 0.01);
         assert_eq!((p.act, p.x, p.right), (Act::Idle, 480., false));
     }
     #[test]
