@@ -1,4 +1,5 @@
 mod files;
+pub mod glance;
 mod keys;
 mod shared;
 mod stream;
@@ -42,6 +43,10 @@ pub enum Command {
     Ring(String, String),
     Logout,
     Refresh,
+    GlanceStatus,
+    /// A question for Glance and what is sent with it, or nothing to stop the reply under way.
+    GlanceAsk(Option<(u64, V)>),
+    GlanceDecide(String, u64, bool),
 }
 #[derive(Clone)]
 pub enum Event {
@@ -65,6 +70,7 @@ pub enum Event {
     Sent(String, String),
     Error(String),
     Notice(String),
+    Glance(V),
 }
 pub struct Worker {
     pub tx: tokio::sync::mpsc::UnboundedSender<Command>,
@@ -113,6 +119,8 @@ struct Api {
     token: String,
     limit: u32,
     stream: Option<stream::Stream>,
+    asking: Option<stream::Stream>,
+    hub: glance::Hub,
     scan: Option<stream::Stream>,
     thumbnails: Option<stream::Stream>,
     matrix: Option<Matrix>,
@@ -152,6 +160,8 @@ impl Api {
             token: String::new(),
             limit: 50,
             stream: None,
+            asking: None,
+            hub: Default::default(),
             scan: None,
             thumbnails: None,
             matrix: None,
@@ -271,6 +281,18 @@ impl Api {
             }
             Command::Shared(id, request, cursor) => {
                 self.shared(id, request, cursor).await;
+                return Ok(());
+            }
+            Command::GlanceStatus => {
+                self.glance_status();
+                return Ok(());
+            }
+            Command::GlanceAsk(ask) => {
+                self.glance_ask(ask);
+                return Ok(());
+            }
+            Command::GlanceDecide(id, version, approve) => {
+                self.glance_decide(id, version, approve);
                 return Ok(());
             }
             Command::Focus(focused) => {

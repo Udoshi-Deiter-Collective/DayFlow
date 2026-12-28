@@ -9,6 +9,8 @@ use std::path::PathBuf;
 mod chrome;
 mod demo;
 mod design;
+mod glance;
+mod glance_view;
 mod matrix;
 mod service;
 mod swirl;
@@ -103,6 +105,9 @@ fn main() -> iced::Result {
                 }
                 match key.as_ref() {
                     keyboard::Key::Character("k") if m.command() => Some(Msg::Find),
+                    keyboard::Key::Character("g") if !m.command() && !m.alt() => {
+                        Some(Msg::Glance(glance_view::Act::Toggle))
+                    }
                     keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Msg::Close),
                     _ => None,
                 }
@@ -209,6 +214,7 @@ enum Msg {
     ConfirmShare,
     Spotlight(String),
     Retry,
+    Glance(glance_view::Act),
 }
 impl std::fmt::Debug for Msg {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -425,6 +431,7 @@ impl App {
                     return bottom();
                 }
             }
+            Event::Glance(v) => return self.glance_event(v),
             Event::Notice(e) => {
                 self.error = e;
                 self.busy = false;
@@ -890,6 +897,14 @@ impl App {
             Msg::Secret(input) => self.extra.secret = input,
             Msg::Replace => self.extra.replace = !self.extra.replace,
             Msg::Close if self.extra.picture.is_some() => self.extra.picture = None,
+            Msg::Glance(act) => return self.glance(act),
+            Msg::Close
+                if self.extra.glance.open
+                    && self.screen == Screen::Inbox
+                    && self.error.is_empty() =>
+            {
+                return self.glance(glance_view::Act::Toggle)
+            }
             Msg::Close => {
                 if self.screen == Screen::Keys {
                     if self.extra.keys["waiting"] == true {

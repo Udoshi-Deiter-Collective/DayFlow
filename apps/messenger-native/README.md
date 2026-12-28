@@ -12,6 +12,16 @@ This app uses Rust, Iced, the Matrix Rust SDK and native audio. It draws its own
 
 Use the command line option `--demo` for a local example with sample conversations. This mode has no network worker.
 
+## Ask Glance
+
+Glance stands in the header. He breathes, blinks, paces across the top of the window now and then, and dances once in a while. He holds still when Messenger is not the window in use, while his panel is open, and when the system asks for reduced motion (on other desktops than GNOME, set `DAYFLOW_REDUCED_MOTION=1`).
+
+Click him, or press G outside a text field, to open his panel. Type a question and press Enter. Escape closes the panel. Glance can answer, cite sources as links, draft a message for the open conversation (**Put in my message**), and propose an email or calendar change, which happens only after you choose **Approve**.
+
+Glance sees what you type to him and, when a Google account is connected to DayFlow, the headers of your unread Gmail and your calendar for the next seven days, as on the web. He does not see your conversations. Turn on **Share this conversation** to send the last 20 readable messages of the open conversation with each question. This includes messages from encrypted conversations, which then leave this computer for the DayFlow assistant. Sharing is off each time Messenger starts. His conversation with you is kept in memory only.
+
+This is the first part of Glance on the desktop. Voice, memory, saved threads, tools, attachments and editing a proposal are web-only for now. `GLANCE.md` lists what was checked.
+
 ## Find files sent from another device
 
 Open the conversation and choose **Shared items** (the layers icon), then **Files**. The panel opens automatically in wide windows. Click a thumbnail to enlarge it or choose the filename to save a copy. In a narrow window, close Shared to see your conversation list again.
