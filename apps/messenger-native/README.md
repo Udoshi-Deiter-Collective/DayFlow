@@ -18,7 +18,7 @@ Glance stands in the header. He breathes, blinks, paces across the top of the wi
 
 Click him, or press G outside a text field, to open his panel. Type a question and press Enter. Escape closes the panel. Glance can answer, cite sources as links, draft a message for the open conversation (**Put in my message**), and propose an email or calendar change, which happens only after you choose **Approve**.
 
-Glance sees only what you type to him. Turn on **Share this conversation** to send the last 20 readable messages of the open conversation with each question. This includes messages from encrypted conversations, which then leave this computer for the DayFlow assistant. Sharing is off each time Messenger starts. His conversation with you is kept in memory only.
+Glance sees what you type to him and, when a Google account is connected to DayFlow, the headers of your unread Gmail and your calendar for the next seven days, as on the web. He does not see your conversations. Turn on **Share this conversation** to send the last 20 readable messages of the open conversation with each question. This includes messages from encrypted conversations, which then leave this computer for the DayFlow assistant. Sharing is off each time Messenger starts. His conversation with you is kept in memory only.
 
 This is the first part of Glance on the desktop. Voice, memory, saved threads, tools, attachments and editing a proposal are web-only for now. `GLANCE.md` lists what was checked.
 

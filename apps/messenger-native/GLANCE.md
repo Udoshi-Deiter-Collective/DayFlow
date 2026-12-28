@@ -26,6 +26,8 @@ Reference implementation in `apps/web/src/workspace/glance`. This list is the bu
 - [ ] A reply seen growing in the panel as it streams, and Stop, against a DayFlow relay.
 - [x] Proposal cards with Approve and Cancel, and the web's wording when the outcome is unknown. Unit test of the state only.
 - [ ] A proposal approved and cancelled against a relay with a connected mail or calendar account.
+- [x] Unread Gmail headers and the next seven days of Google Calendar go with each question, in the block the web app writes (`buildGlanceContextPacket`), read through the relay at most once a minute. A source that fails is named as unavailable. Unit test and the stand-in relay. Added after the first desktop run, where Glance said he had no mail here.
+- [ ] Glance answers about new mail and coming events from a signed-in session. Outlook, IMAP, Slack, Teams, GitHub and coursework are web-only.
 - [x] A message draft from Glance can be put into the open conversation's composer. Unit test.
 - [x] "Share this conversation" switch, off by default. Nothing from a conversation is sent while it is off; locked messages and other conversations never are. Unit test.
 - [x] Says why chat is unavailable when the relay has the assistant off. Canned replies in `--demo`. Production reports the assistant enabled (`GET /v1/assistant/status`, 2026-12-28).
@@ -34,7 +36,7 @@ Reference implementation in `apps/web/src/workspace/glance`. This list is the bu
 
 ## Verification on Linux
 
-- [x] `cargo test --release --locked`: 26 passed. `cargo clippy --release --locked --no-deps -- -D warnings` and `cargo fmt --check` clean.
+- [x] `cargo test --release --locked`: 27 passed. `cargo clippy --release --locked --no-deps -- -D warnings` and `cargo fmt --check` clean.
 - [x] `./test-glance.sh`: Xvfb run in `--demo` with pictures of idle, panel open, reply, light, mid-walk and a narrow window.
 - [ ] Run on the desktop against a signed-in session: a streamed reply from the production relay.
 - [x] Processor load in software rendering under Xvfb, 40 seconds each: 15% of one core before Glance; 15 to 16% with him standing; 24% over a stretch that is mostly walking, at twenty pictures a second. With a graphics card the orbit already draws thirty a second, and that was not measured.

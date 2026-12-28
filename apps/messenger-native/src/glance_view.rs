@@ -135,7 +135,7 @@ impl App {
     }
     /// What Glance is told about where he is, and, only if shared, the open conversation.
     pub fn glance_context(&self) -> String {
-        let mut out = String::from("Surface: DayFlow Messenger, the desktop chat app. No board, tasks, calendar or notes are open here, and board actions do nothing in this app: answer in words. Keep replies short. To offer a message the user could send, return it as a message draft.\n");
+        let mut out = String::from("Surface: DayFlow Messenger, the desktop chat app. The DayFlow board, tasks and notes are not open here, and board actions do nothing in this app: answer in words. The user's connected mail and calendar, when there are any, are given below. Keep replies short. To offer a message the user could send, return it as a message draft.\n");
         let room = self.rooms.iter().find(|r| r["id"] == self.active);
         let Some(room) = room.filter(|_| self.extra.glance.share) else {
             out.push_str("The user has not shared a conversation with you.");
