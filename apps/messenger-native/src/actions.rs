@@ -6,6 +6,7 @@ use std::{
 };
 #[derive(Default)]
 pub struct Extras {
+    pub glance: glance_view::Panel,
     pub library: SharedItems,
     pub pictures: HashMap<String, image::Handle>,
     pub requested: Vec<String>,

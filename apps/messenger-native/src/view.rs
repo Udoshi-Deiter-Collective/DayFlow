@@ -25,7 +25,7 @@ fn logo(size: u16, scale: f32) -> El {
         .into()
 }
 impl App {
-    fn person(&self, id: &str) -> (&str, bool) {
+    pub fn person(&self, id: &str) -> (&str, bool) {
         if id == s(&self.directory, "me") {
             return ("You", true);
         }
@@ -37,7 +37,7 @@ impl App {
             .map(|o| (s(o, "name"), o["online"] == true))
             .unwrap_or(("Member", false))
     }
-    fn title(&self, r: &V) -> (String, bool) {
+    pub fn title(&self, r: &V) -> (String, bool) {
         if !s(r, "title").is_empty() {
             return (s(r, "title").into(), false);
         }
@@ -54,13 +54,16 @@ impl App {
     pub fn view(&self) -> Element<'_, Msg> {
         let p = P::new(self.dark);
         let body: Element<'_, Msg> = if self.screen == Screen::Inbox {
+            // Glance's panel takes the place of the shared items, and in a narrow window of the
+            // list of conversations too.
+            let glance = self.extra.glance.open;
             let mut panes = row![self.inbox(p)];
             if let Some(r) = self.rooms.iter().find(|r| r["id"] == self.active) {
-                if self.shared && !self.wide {
+                if (self.shared || glance) && !self.wide {
                     panes = row![];
                 }
                 panes = panes.push(self.thread(p, r));
-                if self.shared {
+                if self.shared && !glance {
                     panes = panes.push(self.details(p, r))
                 }
             } else {
@@ -85,6 +88,9 @@ impl App {
                     )
                     .center(Fill),
                 );
+            }
+            if glance {
+                panes = panes.push(self.glance_panel(p))
             }
             panes.height(Fill).into()
         } else {
@@ -162,20 +168,26 @@ impl App {
             .on_press(Msg::Window(chrome::Action::Title));
         let mut items = center(row![title]);
         if self.screen == Screen::Inbox {
+            // A narrow header keeps the search as an icon, which leaves Glance room to stand.
             items = items
-                .push(p.btn(
-                    center(row![
-                        icon("search", p.ink),
-                        label("Jump to a chat", 15, p.ink, true),
-                        p.sub(if cfg!(target_os = "macos") {
-                            "⌘ K"
-                        } else {
-                            "Ctrl K"
-                        })
-                    ]),
-                    Msg::Find,
-                    3,
-                ))
+                .push(if self.wide {
+                    p.btn(
+                        center(row![
+                            icon("search", p.ink),
+                            label("Jump to a chat", 15, p.ink, true),
+                            p.sub(if cfg!(target_os = "macos") {
+                                "⌘ K"
+                            } else {
+                                "Ctrl K"
+                            })
+                        ]),
+                        Msg::Find,
+                        3,
+                    )
+                    .into()
+                } else {
+                    p.tool("search", "Jump to a chat", Msg::Find)
+                })
                 .push(p.tool(
                     if self.sound { "volume-2" } else { "volume-x" },
                     "Toggle alerts",
@@ -208,7 +220,14 @@ impl App {
             )
             .width(Fill)
             .center_y(76)
-            .padding([0, 10])
+            .padding([0, 10]),
+            canvas(glance::Glance {
+                cue: self.glance_cue(),
+                scale: self.display_scale,
+                roomy: self.wide && self.screen == Screen::Inbox,
+            })
+            .width(Fill)
+            .height(76)
         ]
         .into()
     }
