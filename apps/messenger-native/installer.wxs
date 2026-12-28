@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Built with WiX Toolset 3: candle -arch x64 -dVersion=<version> installer.wxs, then light. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="DayFlow Messenger" Language="1033" Version="$(var.Version)"
+           Manufacturer="Udoshi Deiter Collective" UpgradeCode="23CD2B05-0884-48AA-9830-F571F9D920B6">
+    <!-- Installs for the current user, like Setup, so Windows asks for no administrator approval. -->
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             Platform="x64" Description="DayFlow Messenger" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of DayFlow Messenger is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="assets\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDir" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="DayFlow Messenger" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <Component Id="App" Directory="INSTALLDIR" Guid="5C6649E1-949A-4066-9C52-A9E2670CF7E1" Win64="yes">
+      <File Id="AppExe" Name="DayFlow Messenger.exe"
+            Source="target\x86_64-pc-windows-msvc\release\dayflow-native.exe" />
+      <!-- Windows Installer needs a registry value, not a file, as the key of a component in the user's profile. -->
+      <RegistryValue Root="HKCU" Key="Software\DayFlow\Messenger" Name="Installed" Type="integer" Value="1"
+                     KeyPath="yes" />
+      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DayFlow Messenger"
+                Target="[#AppExe]" WorkingDirectory="INSTALLDIR" />
+      <RemoveFolder Id="RemoveInstallDir" Directory="INSTALLDIR" On="uninstall" />
+      <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+    </Component>
+
+    <Feature Id="Main" Title="DayFlow Messenger" Level="1">
+      <ComponentRef Id="App" />
+    </Feature>
+
+    <!-- The package has no wizard, so opening the app is what shows that a double-clicked install finished.
+         A silent install (/qn) does not open it. -->
+    <CustomAction Id="LaunchApp" FileKey="AppExe" ExeCommand="" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="LaunchApp" After="InstallFinalize"><![CDATA[NOT REMOVE AND UILevel >= 3]]></Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

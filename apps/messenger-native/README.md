@@ -4,7 +4,7 @@ This app uses Rust, Iced, the Matrix Rust SDK and native audio. It draws its own
 
 ## Use
 
-1. Install the Linux amd64 package on Ubuntu 24.04 or later, unzip the universal app on macOS, or run Windows Setup or the portable x64 executable. The Mac app is signed and notarized by Apple. The Windows and Linux previews have no verified publisher signature yet; if Windows shows “Windows protected your PC”, choose **More info**, then **Run anyway**.
+1. Install the Linux amd64 package on Ubuntu 24.04 or later, unzip the universal app on macOS, or run the Windows MSI, Windows Setup or the portable x64 executable. The Mac app is signed and notarized by Apple. The Windows and Linux previews have no verified publisher signature yet; if Windows shows “Windows protected your PC”, choose **More info**, then **Run anyway**.
 2. Choose **Sign in with browser** on a computer where the default browser has an approved DayFlow session. Check the account, choose **Continue to Messenger**, then return to the desktop window.
 3. Search by contact or conversation name with Ctrl+K or Command+K. Click a person to chat, or choose **New** and select several people. Press Enter to send or Shift+Enter for another line. Drag files onto the conversation to stage them. Click a bubble or shared link to copy it. Click the profile for desktop notifications, recovery and sign-out.
 4. Drag the header to move the window. Use the top-right icons to minimize, maximize or restore, and close. Closing exits Messenger. Keep it minimized to receive alerts.
@@ -36,7 +36,7 @@ If the browser does not have the backup key, enter your existing recovery key in
 
 ## Development
 
-Use Rust 1.89 or newer. On Ubuntu install build-essential, pkg-config, libasound2-dev, libglib2.0-dev, clang, libclang-dev, cmake, ffmpeg and a working desktop environment with xdg-utils. Build with `CXX=clang++ cargo build --release --locked` and run `./package-linux.sh` for a Debian package. The script derives the required glibc version from the built executable. Build on the oldest target distribution you intend to support. Windows uses the static MSVC runtime required by WebRTC. Build from this directory with `cargo build --locked --release --target x86_64-pc-windows-msvc` and use NSIS on installer.nsi. Windows and macOS packaging is in `.github/workflows/messenger-native.yml`.
+Use Rust 1.89 or newer. On Ubuntu install build-essential, pkg-config, libasound2-dev, libglib2.0-dev, clang, libclang-dev, cmake, ffmpeg and a working desktop environment with xdg-utils. Build with `CXX=clang++ cargo build --release --locked` and run `./package-linux.sh` for a Debian package. The script derives the required glibc version from the built executable. Build on the oldest target distribution you intend to support. Windows uses the static MSVC runtime required by WebRTC. Build from this directory with `cargo build --locked --release --target x86_64-pc-windows-msvc` and use NSIS on installer.nsi for Setup or WiX Toolset 3 on installer.wxs for the MSI. Windows and macOS packaging is in `.github/workflows/messenger-native.yml`.
 
 Run `cargo test --locked` for local checks and `cargo test --locked play_video -- --ignored` for the generated video. Running the executable with `--smoke-test` writes dark.png and light.png in the working directory and exits. Use a scratch directory.
 
