@@ -18,8 +18,8 @@ fn time(at: &str) -> String {
         .map(|v| v.with_timezone(&Local).format("%-I:%M %p").to_string())
         .unwrap_or_default()
 }
-fn logo(size: u16) -> El {
-    image(image::Handle::from_bytes(LOGO))
+fn logo(size: u16, scale: f32) -> El {
+    image(branding::logo(size, scale))
         .width(f32::from(size))
         .height(f32::from(size))
         .into()
@@ -146,7 +146,10 @@ impl App {
     fn header(&self, _: P) -> El {
         // The top of the window is dark in both appearances, as the orbit in it is.
         let p = P::new(true);
-        let mut items = center(row![logo(38), label(APP_NAME, 19, p.ink, true)]);
+        let mut items = center(row![
+            logo(38, self.display_scale),
+            label(APP_NAME, 19, p.ink, true)
+        ]);
         let unread: u64 = self
             .rooms
             .iter()
@@ -375,7 +378,9 @@ impl App {
                     ))
             }
             _ => {
-                card = card.push(logo(68)).push(label(APP_NAME, 28, p.ink, true));
+                card = card
+                    .push(logo(68, self.display_scale))
+                    .push(label(APP_NAME, 28, p.ink, true));
                 match &self.screen {
                     Screen::Login if self.busy => {
                         card = card

@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod actions;
+mod branding;
 mod browser;
 mod call;
 mod media;
@@ -68,7 +69,10 @@ fn main() -> iced::Result {
                     }
                     iced::Event::Window(window::Event::Moved(pos)) => W::Position(pos),
                     iced::Event::Window(window::Event::Opened { position, size }) => {
-                        W::Geometry(id, position, size)
+                        return Some(Msg::Opened(id, position, size))
+                    }
+                    iced::Event::Window(window::Event::Rescaled(scale)) => {
+                        return Some(Msg::DisplayScale(scale))
                     }
                     iced::Event::Window(window::Event::Resized(size)) => {
                         W::Geometry(id, None, size)
@@ -148,6 +152,8 @@ enum Msg {
     Secret(String),
     Replace,
     Poll,
+    Opened(window::Id, Option<Point>, Size),
+    DisplayScale(f32),
     Drawn,
     Captured(window::Screenshot),
     Width(f32),
@@ -211,6 +217,7 @@ impl std::fmt::Debug for Msg {
 }
 struct App {
     chrome: chrome::Chrome,
+    display_scale: f32,
     recent: std::collections::VecDeque<(String, V)>,
     smoke: Option<Smoke>,
     extra: actions::Extras,
@@ -257,6 +264,7 @@ impl App {
     fn new(demo: bool) -> Self {
         let mut app = Self {
             chrome: Default::default(),
+            display_scale: 1.,
             recent: Default::default(),
             smoke: (demo && std::env::args().any(|a| a == "--smoke-test")).then(Smoke::default),
             extra: Default::default(),
@@ -446,6 +454,14 @@ impl App {
                 }
                 self.command(Command::Focus(value));
             }
+            Msg::Opened(id, position, size) => {
+                return Task::batch([
+                    self.chrome
+                        .update(chrome::Action::Geometry(id, position, size)),
+                    window::scale_factor(id).map(Msg::DisplayScale),
+                ]);
+            }
+            Msg::DisplayScale(scale) => self.display_scale = scale,
             Msg::Window(a) => return self.chrome.update(a),
             Msg::Drawn => {
                 if let Some(state) = &mut self.smoke {

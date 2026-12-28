@@ -108,6 +108,46 @@ jobs:
           for ($retry=0; $retry -lt 20 -and (Test-Path $shortcut); $retry++) { Start-Sleep -Milliseconds 250 }
           if (Test-Path $shortcut) { throw "Shortcut left behind" }
           if (Test-Path "$dir\DayFlow Messenger.exe") { throw 'Uninstall failed' }
+      - name: Build, install, launch and uninstall the Windows MSI
+        if: runner.os == 'Windows'
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"')[0].Matches[0].Groups[1].Value
+          if (!$env:WIX) {
+            choco install wixtoolset -y --no-progress
+            $env:WIX = (Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*" | Select-Object -First 1).FullName
+          }
+          & "$env:WIX\bin\candle.exe" -nologo -arch x64 "-dVersion=$version" -out "$env:RUNNER_TEMP\installer.wixobj" installer.wxs
+          if ($LASTEXITCODE) { throw 'WiX compile failed' }
+          # ICE91 only warns that a per-user package cannot be installed for all users, which is intended.
+          & "$env:WIX\bin\light.exe" -nologo -sw1076 -pdbout "$env:RUNNER_TEMP\installer.wixpdb" -out DayFlow-Messenger-Windows-x64.msi "$env:RUNNER_TEMP\installer.wixobj"
+          if ($LASTEXITCODE) { throw 'WiX link failed' }
+          $package = "$PWD\DayFlow-Messenger-Windows-x64.msi"
+          if ($env:WINDOWS_SIGNING -eq 'true') {
+            & "$env:RUNNER_TEMP\sign.cmd" $package
+            if ($LASTEXITCODE) { throw 'Signing the MSI failed' }
+            $signature = Get-AuthenticodeSignature $package
+            if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "No valid timestamped signature on $package" }
+          }
+          $log = "$env:RUNNER_TEMP\msi-install.log"
+          $install = Start-Process msiexec.exe -ArgumentList "/i `"$package`" /qn /norestart /l*v `"$log`"" -PassThru -Wait
+          if ($install.ExitCode) { Get-Content $log -Tail 80; throw "MSI install failed with $($install.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\DayFlow Messenger"
+          $exe = "$dir\DayFlow Messenger.exe"
+          if (!(Test-Path $exe)) { throw 'The MSI did not install the app' }
+          $shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "DayFlow Messenger.lnk"
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+          if ($link.TargetPath -ne $exe) { throw "Start menu shortcut points to a different app" }
+          # Windows Installer keeps its own record of installed packages, found here by the upgrade code in installer.wxs.
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $product = @($installer.RelatedProducts('{23CD2B05-0884-48AA-9830-F571F9D920B6}'))[0]
+          if (!$product -or $installer.ProductInfo($product, 'VersionString') -ne $version) { throw 'The MSI is not listed in installed apps' }
+          Remove-Item dark.png, light.png
+          $app = Start-Process $exe -WorkingDirectory $PWD.Path -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(60000) -or $app.ExitCode) { throw 'Native launch from the MSI failed' }
+          if (!(Test-Path dark.png) -or !(Test-Path light.png)) { throw 'Render failed' }
+          $remove = Start-Process msiexec.exe -ArgumentList "/x `"$package`" /qn /norestart" -PassThru -Wait
+          if ($remove.ExitCode) { throw "MSI uninstall failed with $($remove.ExitCode)" }
+          if ((Test-Path $exe) -or (Test-Path $shortcut)) { throw 'MSI uninstall left files behind' }
       - name: Build universal Mac app
         if: runner.os == 'macOS'
         run: |
