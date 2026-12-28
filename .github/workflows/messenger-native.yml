@@ -137,8 +137,10 @@ jobs:
           $shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "DayFlow Messenger.lnk"
           $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
           if ($link.TargetPath -ne $exe) { throw "Start menu shortcut points to a different app" }
-          $registration = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'DayFlow Messenger'
-          if (!$registration -or $registration.DisplayVersion -ne $version) { throw 'The MSI is not listed in installed apps' }
+          # Windows Installer keeps its own record of installed packages, found here by the upgrade code in installer.wxs.
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $product = @($installer.RelatedProducts('{23CD2B05-0884-48AA-9830-F571F9D920B6}'))[0]
+          if (!$product -or $installer.ProductInfo($product, 'VersionString') -ne $version) { throw 'The MSI is not listed in installed apps' }
           Remove-Item dark.png, light.png
           $app = Start-Process $exe -WorkingDirectory $PWD.Path -ArgumentList '--smoke-test' -PassThru
           if (!$app.WaitForExit(60000) -or $app.ExitCode) { throw 'Native launch from the MSI failed' }
