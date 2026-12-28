@@ -3,7 +3,7 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="DayFlow Messenger" Language="1033" Version="$(var.Version)"
            Manufacturer="Udoshi Deiter Collective" UpgradeCode="23CD2B05-0884-48AA-9830-F571F9D920B6">
-    <!-- Installs for the current user, like Setup, so Windows asks for no administrator approval. -->
+    <!-- Installs for the current user, so Windows asks for no administrator approval. -->
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
              Platform="x64" Description="DayFlow Messenger" />
     <MajorUpgrade AllowSameVersionUpgrades="yes"
