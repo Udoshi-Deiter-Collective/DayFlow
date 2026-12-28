@@ -9,6 +9,7 @@ use std::path::PathBuf;
 mod chrome;
 mod demo;
 mod design;
+mod keychain;
 mod matrix;
 mod service;
 mod swirl;
