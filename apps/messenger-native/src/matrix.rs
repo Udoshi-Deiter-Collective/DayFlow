@@ -213,7 +213,8 @@ async fn keep(account: String, kept: Kept) -> bool {
         let Ok(value) = serde_json::to_string(&kept) else {
             return false;
         };
-        entry(&account).is_some_and(|e| e.set_password(&value).is_ok())
+        entry(&account)
+            .is_some_and(|e| crate::keychain::replace(&e, KEYRING_SERVICE, &account, &value))
     })
     .await
     .unwrap_or(false)
@@ -397,7 +398,11 @@ impl Inner {
                     .build(&old.session, Some((&dir, &old.passphrase)))
                     .await?;
                 match client.whoami().await {
-                    Ok(_) => return self.run(client, Some(old.clone())).await,
+                    Ok(_) => {
+                        // Kept again, so that the item is this build's before tokens are renewed.
+                        keep(account.clone(), old.clone()).await;
+                        return self.run(client, Some(old.clone())).await;
+                    }
                     Err(error) if has_ended(&error) => drop(client),
                     Err(_) => bail!(UNAVAILABLE),
                 }

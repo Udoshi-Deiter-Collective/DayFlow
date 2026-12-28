@@ -13,6 +13,8 @@ use std::{
 };
 
 pub const BASE: &str = "https://www.dayflow.my";
+const STORE_SERVICE: &str = "my.dayflow.messenger.native";
+const STORE_ACCOUNT: &str = "relay-session";
 pub fn s<'a>(v: &'a V, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()
 }
@@ -160,7 +162,7 @@ impl Api {
             active: String::new(),
             last_read: None,
             store: if base == BASE {
-                keyring::Entry::new("my.dayflow.messenger.native", "relay-session").ok()
+                keyring::Entry::new(STORE_SERVICE, STORE_ACCOUNT).ok()
             } else {
                 None
             },
@@ -206,10 +208,8 @@ impl Api {
                     .cookies()
                     .find(|c| c.name() == "df_refresh" && !c.value().is_empty())
                 {
-                    let _ = k.set_password(&format!(
-                        "df_refresh={}; Path=/v1/auth; Secure; HttpOnly",
-                        c.value()
-                    ));
+                    let cookie = format!("df_refresh={}; Path=/v1/auth; Secure; HttpOnly", c.value());
+                    crate::keychain::replace(k, STORE_SERVICE, STORE_ACCOUNT, &cookie);
                 }
             }
         }
