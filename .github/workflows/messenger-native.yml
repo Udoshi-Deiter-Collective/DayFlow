@@ -119,7 +119,7 @@ jobs:
           & "$env:WIX\bin\candle.exe" -nologo -arch x64 "-dVersion=$version" -out "$env:RUNNER_TEMP\installer.wixobj" installer.wxs
           if ($LASTEXITCODE) { throw 'WiX compile failed' }
           # ICE91 only warns that a per-user package cannot be installed for all users, which is intended.
-          & "$env:WIX\bin\light.exe" -nologo -sw1076 -out DayFlow-Messenger-Windows-x64.msi "$env:RUNNER_TEMP\installer.wixobj"
+          & "$env:WIX\bin\light.exe" -nologo -sw1076 -pdbout "$env:RUNNER_TEMP\installer.wixpdb" -out DayFlow-Messenger-Windows-x64.msi "$env:RUNNER_TEMP\installer.wixobj"
           if ($LASTEXITCODE) { throw 'WiX link failed' }
           $package = "$PWD\DayFlow-Messenger-Windows-x64.msi"
           if ($env:WINDOWS_SIGNING -eq 'true') {
